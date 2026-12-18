@@ -18,6 +18,7 @@ import { NotifDetail } from "./NotifDetail";
 import { MailThreadView } from "./MailThreadView";
 import { InboxEmpty } from "./InboxEmpty";
 import { PriorityLane } from "./PriorityLane";
+import { SummaryCard } from "./SummaryCard";
 import { needsInboxAction, type InboxItem } from "@/lib/inbox/inboxItem";
 import { useOptionalAuthMe } from "@/contexts/AuthDataContext";
 import { bulkMarkRead } from "./bulkMarkRead";
@@ -161,14 +162,16 @@ function InboxRailRows({
     if (group.length === 1) return row(first);
     const unread = group.filter((item) => item.unread).length;
     return (
-      <details key={first.id} className="border-b border-card-border">
-        <summary className="cursor-pointer px-4 py-3 text-body text-foreground">
-          <span className={unread ? "font-semibold" : undefined}>{first.title}</span>
-          <span className="ml-2 text-body-sm text-muted">
+      <details key={first.id} className="border-b border-card-border/70 bg-card-elevated/15">
+        <summary className="flex cursor-pointer items-center justify-between gap-2 px-4 py-3 text-body text-foreground hover:bg-card-elevated/40">
+          <span className={`min-w-0 truncate ${unread ? "font-semibold" : "text-muted"}`}>
+            {first.title}
+          </span>
+          <span className="shrink-0 rounded-full border border-card-border bg-card px-2 py-0.5 text-body-sm text-muted tabular-nums">
             {group.length} notifications{unread > 0 ? ` · ${unread} unread` : ""}
           </span>
         </summary>
-        {group.map(row)}
+        <div className="border-t border-card-border/50 bg-background/30 pl-2">{group.map(row)}</div>
       </details>
     );
   });
@@ -234,6 +237,7 @@ export function InboxClient() {
   const [mobileReader, setMobileReader] = useState(false);
   const [markAllError, setMarkAllError] = useState<string | null>(null);
   const [markingAll, setMarkingAll] = useState(false);
+  const [clearingUpdates, setClearingUpdates] = useState(false);
   // Narrow the list by category and by text, on top of the segment tabs.
   const [categoryFilter, setCategoryFilter] = useState<InboxCategory | "all">(
     returnedCategory === "legislation" ||
@@ -508,6 +512,36 @@ export function InboxClient() {
     setMarkingAll(false);
   }, [visibleItems, state.readIds, markingAll, refetch, refreshNav]);
 
+  const handleClearUpdates = useCallback(async () => {
+    const passiveIds = items
+      .filter(
+        (item) =>
+          item.kind === "notif" &&
+          !state.archivedIds.has(item.id) &&
+          !needsInboxAction(item, item.unread && !state.readIds.has(item.id))
+      )
+      .map((item) => item.id);
+    if (passiveIds.length === 0 || clearingUpdates) return;
+    setClearingUpdates(true);
+    try {
+      const response = await fetch("/api/notifications", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "clearUpdates" }),
+      });
+      if (response.ok) {
+        for (const id of passiveIds) {
+          dispatch({ type: "ARCHIVE", id });
+        }
+        refreshNav?.();
+      }
+    } catch {
+      // Best-effort
+    } finally {
+      setClearingUpdates(false);
+    }
+  }, [items, state.archivedIds, state.readIds, clearingUpdates, refreshNav]);
+
   // Error state
   if (error) {
     return (
@@ -574,20 +608,41 @@ export function InboxClient() {
             </p>
           </div>
 
-          {/* Mark all read */}
-          <button
-            type="button"
-            onClick={() => void handleMarkAllRead()}
-            disabled={
-              loading ||
-              markingAll ||
-              !visibleItems.some((item) => item.unread && !state.readIds.has(item.id))
-            }
-            className="min-h-12 rounded-lg border border-card-border bg-card px-3.5 py-1.5 lg:min-h-0 text-body font-medium text-muted transition-colors hover:border-primary/30 hover:text-foreground disabled:pointer-events-none disabled:opacity-40 motion-reduce:transition-none"
-          >
-            {markingAll ? "Marking…" : "Mark all read"}
-          </button>
+          {/* Triage actions */}
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void handleClearUpdates()}
+              disabled={
+                loading ||
+                clearingUpdates ||
+                !items.some(
+                  (item) =>
+                    item.kind === "notif" &&
+                    !state.archivedIds.has(item.id) &&
+                    !needsInboxAction(item, item.unread && !state.readIds.has(item.id))
+                )
+              }
+              className="min-h-12 rounded-lg border border-card-border bg-card px-3.5 py-1.5 lg:min-h-0 text-body font-medium text-muted transition-colors hover:border-primary/30 hover:text-foreground disabled:pointer-events-none disabled:opacity-40 motion-reduce:transition-none"
+            >
+              {clearingUpdates ? "Clearing…" : "Clear updates"}
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleMarkAllRead()}
+              disabled={
+                loading ||
+                markingAll ||
+                !visibleItems.some((item) => item.unread && !state.readIds.has(item.id))
+              }
+              className="min-h-12 rounded-lg border border-card-border bg-card px-3.5 py-1.5 lg:min-h-0 text-body font-medium text-muted transition-colors hover:border-primary/30 hover:text-foreground disabled:pointer-events-none disabled:opacity-40 motion-reduce:transition-none"
+            >
+              {markingAll ? "Marking…" : "Mark all read"}
+            </button>
+          </div>
         </div>
+
+        {!loading && <SummaryCard />}
 
         {state.seg === "notifs" && !loading && (
           <label className="mb-3 flex w-fit items-center gap-2 text-body text-muted">

@@ -11,7 +11,7 @@ export const notificationsPatchSchema = z.object({
   forUserId: schemas.objectId.optional(),
   /** When marking all read, limit to notifications tagged for this character (metadata.recipientCharacterId). */
   forCharacterId: schemas.objectId.optional(),
-  action: z.enum(["read", "archive", "unarchive", "snooze", "unsnooze"]).optional(),
+  action: z.enum(["read", "archive", "unarchive", "snooze", "unsnooze", "clearUpdates"]).optional(),
   snoozeMinutes: z
     .number()
     .int()

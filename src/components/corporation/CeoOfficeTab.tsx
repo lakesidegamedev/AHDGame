@@ -38,6 +38,10 @@ interface CeoOfficeTabProps {
   myCurrencyBalances?: Partial<Record<string, number>>;
   /** Switches to the tab named by an autopilot advisory. */
   onTabChange?: (tab: CorpTabId) => void;
+  /** Viewer's character id, matched against board seats in the CEO pay hint. */
+  myCharacterId?: string | null;
+  /** Opens the Board tab at the seats or Director desk sub-tab. */
+  onOpenBoard?: (sub: "seats" | "director") => void;
 }
 
 async function postJson(
@@ -68,6 +72,8 @@ export default function CeoOfficeTab({
   myCashOnHand,
   myCurrencyBalances,
   onTabChange,
+  myCharacterId,
+  onOpenBoard,
 }: CeoOfficeTabProps) {
   const [s, set] = useCeoOfficeState(corporation);
 
@@ -236,6 +242,9 @@ export default function CeoOfficeTab({
           setEditRdBudget={(val) => set({ editRdBudget: val })}
           saving={s.saving}
           onSaveSettings={handleSaveSettings}
+          corpId={corpId}
+          myCharacterId={myCharacterId}
+          onOpenBoard={onOpenBoard}
         />
         <CeoCapitalPanel
           corpId={corpId}

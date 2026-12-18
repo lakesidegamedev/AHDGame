@@ -607,16 +607,58 @@ async function notifyAffectedPlayers(
   targetStateIds: string[],
   type: "crisis_start" | "crisis_end"
 ): Promise<void> {
-  // Find all characters in affected states
+  // Only notify players who hold an office or lead a corporation in the affected
+  // area; passive residents do not need per-crisis inbox spam.
   const characters = await charactersCollection(db)
     .find({
-      homeState: { $in: targetStateIds },
       active: { $ne: false },
+      $or: [
+        { homeState: { $in: targetStateIds } },
+        { "currentOffice.stateId": { $in: targetStateIds } },
+      ],
     })
-    .project({ _id: 1, userId: 1 })
+    .project<{ _id: ObjectId; userId?: ObjectId; currentOffice?: unknown }>({
+      _id: 1,
+      userId: 1,
+      currentOffice: 1,
+    })
     .toArray();
 
-  const userIds = [...new Set(characters.map((c) => c.userId?.toString()).filter(Boolean))];
+  const officeHolders = characters.filter((c) => Boolean(c.currentOffice));
+  let recipientChars = officeHolders;
+  if (type === "crisis_start" && characters.length > officeHolders.length) {
+    try {
+      const candidateIds = characters.filter((c) => !c.currentOffice).map((c) => c._id);
+      const ceoIds = new Set<string>();
+      if (candidateIds.length > 0) {
+        const sectors = await corporateSectorsCollection(db)
+          .find({ stateId: { $in: targetStateIds } }, { projection: { corporationId: 1 } })
+          .toArray();
+        const corpIds = sectors
+          .map((s) => s.corporationId)
+          .filter((id): id is ObjectId => Boolean(id));
+        if (corpIds.length > 0) {
+          const { corporationsCollection } = await import("@/lib/db/repositories/corporations");
+          const corps = await corporationsCollection(db)
+            .find(
+              { _id: { $in: corpIds }, ceoId: { $in: candidateIds }, ceoVacant: { $ne: true } },
+              { projection: { ceoId: 1 } }
+            )
+            .toArray();
+          for (const corp of corps) {
+            if (corp.ceoId) ceoIds.add(corp.ceoId.toString());
+          }
+        }
+      }
+      recipientChars = characters.filter(
+        (c) => Boolean(c.currentOffice) || ceoIds.has(c._id.toString())
+      );
+    } catch {
+      recipientChars = officeHolders;
+    }
+  }
+
+  const userIds = [...new Set(recipientChars.map((c) => c.userId?.toString()).filter(Boolean))];
   if (userIds.length === 0) return;
 
   const title = type === "crisis_start" ? crisis.name : `${crisis.name} is over`;

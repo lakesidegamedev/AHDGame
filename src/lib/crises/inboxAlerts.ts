@@ -83,7 +83,7 @@ export async function notifyCrisisChanges(db: Db, turn: number): Promise<number>
     const node = interaction.decisionTree.find((n) => n.nodeId === interaction.currentNodeId);
     const decisionOpen = !interaction.resolvedAt && !!node && node.type !== "terminal";
     const kind = alertKindForChange(before?.signature, signature, decisionOpen);
-    if (kind) due.push({ crisis, kind });
+    if (kind === "decision") due.push({ crisis, kind });
   }
   if (writes.length > 0) {
     await states.bulkWrite(

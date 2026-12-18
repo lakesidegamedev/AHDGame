@@ -1,4 +1,12 @@
 import { inboxVoteFlags } from "@/lib/notifications/inboxVotes";
+import { expireStaleNotifications } from "@/lib/notifications/staleExpiry";
+import {
+  isNotificationSummaryStale,
+  isUserActiveInLast24h,
+  refreshNotificationSummaryIfStale,
+} from "@/lib/notifications/summaryService";
+import type { User } from "@/lib/db/types/user";
+import { ACTION_TYPES } from "@/lib/inbox/priority";
 import { notificationTypeFilter } from "@/lib/notifications/visibility";
 import { NextResponse } from "next/server";
 import { ObjectId } from "mongodb";
@@ -90,6 +98,22 @@ export const GET = withNoStore(async (request: Request) => {
     if (!auth.ok) return auth.response;
 
     const { searchParams } = new URL(request.url);
+    const db = await getDb();
+    const userId = new ObjectId(auth.user.userId);
+
+    if (searchParams.get("summary") === "1") {
+      const user = await usersCollection<Pick<User, "_id" | "lastLogin" | "notificationSummary">>(
+        db
+      ).findOne({ _id: userId }, { projection: { _id: 1, lastLogin: 1, notificationSummary: 1 } });
+      if (!user) return errorResponse(404, "User not found");
+      const now = new Date();
+      let summary = user.notificationSummary ?? null;
+      if (isUserActiveInLast24h(user.lastLogin, now) && isNotificationSummaryStale(summary, now)) {
+        summary = await refreshNotificationSummaryIfStale(db, userId, { now, reason: "view" });
+      }
+      return NextResponse.json({ summary });
+    }
+
     const offset = parsePageInteger(searchParams.get("offset"), 0);
     const requestedLimit = parsePageInteger(searchParams.get("limit"), 50);
     if (!Number.isSafeInteger(offset)) return errorResponse(400, "Invalid offset");
@@ -101,9 +125,6 @@ export const GET = withNoStore(async (request: Request) => {
     const search = searchParams.get("search");
     const accountParam = searchParams.get("account");
     const profileParam = searchParams.get("profile");
-
-    const db = await getDb();
-    const userId = new ObjectId(auth.user.userId);
 
     const ctx = await loadBundleContext(db, userId);
     if (!ctx) {
@@ -230,13 +251,16 @@ export const GET = withNoStore(async (request: Request) => {
 
     const result = listResult[0];
     const notifications = result?.notifications ?? [];
+    const now = new Date();
     const active = scope ? own.find((c) => c._id.toString() === scope.characterId) : own[0];
     const votes =
       active && profileParam === null && include.includes("pendingVotes")
-        ? await inboxVoteFlags(db, notifications, userId, active, new Date())
+        ? await inboxVoteFlags(db, notifications, userId, active, now)
         : null;
+    const staleIds = await expireStaleNotifications(db, notifications, votes, now);
     const total = result?.total[0]?.count ?? 0;
-    const unreadForScope = result?.unread?.[0]?.count ?? 0;
+    const rawUnread = result?.unread?.[0]?.count ?? 0;
+    const unreadForScope = Math.max(0, rawUnread - staleIds.size);
 
     const unreadByUserId: Record<string, number> = {};
     for (const row of unreadByUserAgg) {
@@ -268,8 +292,10 @@ export const GET = withNoStore(async (request: Request) => {
             ? n.metadata.recipientCharacterId
             : undefined;
         const meta = rid ? nameByCharacterId.get(rid) : undefined;
+        const expired = staleIds.has(n._id.toString());
         return {
           ...n,
+          ...(expired ? { read: true } : {}),
           ...(votes?.has(n._id.toString()) ? { pendingVote: votes.get(n._id.toString()) } : {}),
           _id: n._id.toString(),
           userId: n.userId.toString(),
@@ -323,7 +349,38 @@ export async function PATCH(request: Request) {
     const bundleUserIds = getNotificationBundleUserIds(user);
     const bundleSet = new Set(bundleUserIds.map((x) => x.toString()));
 
-    if (ids) {
+    if (parsed.data.action === "clearUpdates" && !id && !ids) {
+      let scopeIds = bundleUserIds;
+      if (forUserId) {
+        const scopeOid = parseObjectId(forUserId);
+        if (!scopeOid || !bundleSet.has(scopeOid.toString())) {
+          return errorResponse(400, "Invalid account scope");
+        }
+        scopeIds = [scopeOid];
+      }
+      const filter: Record<string, unknown> = {
+        userId: { $in: scopeIds },
+        archivedAt: { $exists: false },
+        type: { $nin: [...ACTION_TYPES] },
+      };
+      if (forCharacterId) {
+        const charOid = parseObjectId(forCharacterId);
+        if (!charOid) {
+          return errorResponse(400, "Invalid character id");
+        }
+        const owningChar = await charactersCollection(db).findOne(
+          { _id: charOid, userId: { $in: scopeIds } },
+          { projection: { _id: 1 } }
+        );
+        if (!owningChar) {
+          return errorResponse(400, "Character not in scope");
+        }
+        filter["metadata.recipientCharacterId"] = forCharacterId;
+      }
+      await notificationsCollection(db).updateMany(filter, {
+        $set: { archivedAt: new Date(), read: true },
+      });
+    } else if (ids) {
       const objectIds = ids
         .map((i) => parseObjectId(i))
         .filter((oid): oid is ObjectId => oid !== null);
