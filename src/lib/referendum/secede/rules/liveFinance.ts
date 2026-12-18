@@ -3,6 +3,7 @@ import type {
   ResetDepartmentContinuitySnapshot,
   ResetDepartmentAccountSnapshot,
 } from "@/lib/resetFinance/rules/liveDepartmentAccount";
+import { nonDepartmentSpendingClaimId } from "@/lib/resetFinance/rules/nonDepartmentSpending";
 import type { ResetNationalTreasurySnapshot } from "@/lib/resetFinance/rules/treasurySnapshot";
 import { readMetricEffectMultiplier } from "@/lib/appropriations/rules/effectStrength";
 import type { DepartmentDefinition } from "@/lib/governmentFinance/departmentCatalog";
@@ -190,11 +191,13 @@ export function reconcileSplitTreasuryClaims(
   );
   sourceCategories.set(`${source.countryId}:continuity`, "existing");
   sourceCategories.set(`${source.countryId}:grants`, "grants");
+  sourceCategories.set(nonDepartmentSpendingClaimId(source.countryId), "existing");
   const categories = new Map(
     accounts.map((account) => [account._id, account.externallySettled ? "mandatory" : "existing"])
   );
   categories.set(`${moved.countryId}:continuity`, "existing");
   categories.set(`${moved.countryId}:grants`, "grants");
+  categories.set(nonDepartmentSpendingClaimId(moved.countryId), "existing");
   for (const key of ["arrears", "lastPaid"] as const) {
     const detail = key === "arrears" ? moved.claimArrears : moved.lastPaidByClaim;
     if (!detail || !source[key]) continue;

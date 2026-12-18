@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { Db } from "mongodb";
 import { ObjectId } from "mongodb";
 import { SUBSIDY_COST_MULTIPLIER, processSubsidyBudget } from "./subsidyBudgetTurn";
+import { annualSubsidyCostFromDailyRevenue } from "@/lib/subsidies/rules/subsidyCost";
 import { resetCorpFxRateCacheForTests } from "@/lib/currency/corporationCapital";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 import type {
@@ -11,7 +12,6 @@ import type {
   FederalBudget,
   StateBudget,
 } from "@/lib/db/types";
-import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 
@@ -193,7 +193,7 @@ describe("processSubsidyBudget", () => {
 
     const [filter, update] = (federalUpdateOne as ReturnType<typeof vi.fn>).mock.calls[0];
     expect(filter._id).toBe("federal");
-    const expectedCost = 1_000_000 * TURNS_PER_YEAR * SUBSIDY_COST_MULTIPLIER;
+    const expectedCost = annualSubsidyCostFromDailyRevenue(1_000_000);
     expect(update.$set.spending.byCategory.sectorSubsidies).toBe(expectedCost);
     expect(update.$set.spending.total).toBe(2_750_000 + expectedCost);
     expect(update.$set.surplus).toBe(5_000_000_000 - (2_750_000 + expectedCost));
@@ -219,7 +219,7 @@ describe("processSubsidyBudget", () => {
 
     const [filter, update] = (stateUpdateOne as ReturnType<typeof vi.fn>).mock.calls[0];
     expect(filter._id).toBe("CA");
-    const expectedCost = 500_000 * TURNS_PER_YEAR * SUBSIDY_COST_MULTIPLIER;
+    const expectedCost = annualSubsidyCostFromDailyRevenue(500_000);
     expect(update.$set.spending.byCategory.sectorSubsidies).toBe(expectedCost);
     expect(update.$set.spending.total).toBe(1_000_000 + expectedCost);
     expect(update.$set.surplus).toBe(3_000_000 - (1_000_000 + expectedCost));
@@ -338,17 +338,12 @@ describe("processSubsidyBudget", () => {
     const federalUpdateOne = db.collectionMocks["federalBudget"]!.updateOne;
     const [filter, update] = (federalUpdateOne as ReturnType<typeof vi.fn>).mock.calls[0];
     expect(filter._id).toBe("UK");
-    const expectedCost = 250_000 * TURNS_PER_YEAR * SUBSIDY_COST_MULTIPLIER;
+    const expectedCost = annualSubsidyCostFromDailyRevenue(250_000);
     expect(update.$set.spending.byCategory.sectorSubsidies).toBe(expectedCost);
     expect(update.$set.surplus).toBe(10_000_000 - (2_750_000 + expectedCost));
   });
 
-  // Regression test for #2825: budget spending fields are country-currency
-  // (v0.2.6), so the ₳ subsidy cost must be re-denominated to the granting
-  // country's currency. A USD corp's UK sector yields a ₳ cost that must land
-  // in the UK budget at the GBP rate — a raw ₳ write (old behavior) would
-  // book 1/0.8 of the true GBP cost.
-  it("re-denominates the subsidy cost into the granting country's currency", async () => {
+  it("uses host-market currency so foreign ownership does not distort UK subsidy cost", async () => {
     const subsidy = makeSubsidy({ scope: "national", countryId: "UK", scopeType: "economy_wide" });
     const corp = makeCorp({
       _id: corpId,
@@ -360,7 +355,7 @@ describe("processSubsidyBudget", () => {
       corporationId: corpId,
       countryId: "UK",
       stateId: "ENG",
-      revenue: 250_000, // USD (corp home currency)
+      revenue: 250_000, // GBP (sector host currency)
     });
     const ukBudget = makeFederalBudget({
       _id: "UK",
@@ -384,8 +379,8 @@ describe("processSubsidyBudget", () => {
     const federalUpdateOne = db.collectionMocks["federalBudget"]!.updateOne;
     const [filter, update] = (federalUpdateOne as ReturnType<typeof vi.fn>).mock.calls[0];
     expect(filter._id).toBe("UK");
-    // 250k USD revenue → 250k ₳ (USD rate 1) → annualized ₳ cost → ×0.8 GBP.
-    const expectedCost = 250_000 * TURNS_PER_YEAR * SUBSIDY_COST_MULTIPLIER * 0.8;
+    // 250k GBP daily host revenue -> 312.5k ₳/day -> annualized ₳ cost -> x0.8 GBP = same GBP scale.
+    const expectedCost = annualSubsidyCostFromDailyRevenue(250_000);
     expect(update.$set.spending.byCategory.sectorSubsidies).toBeCloseTo(expectedCost, 6);
   });
 });

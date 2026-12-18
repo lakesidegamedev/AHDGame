@@ -93,8 +93,8 @@ Total margin bonus: **+22.5pp**, a substantial boost that can make the differenc
 
 Subsidies are not free. Every turn, the system calculates the total cost of all active subsidies and writes it into the relevant budget:
 
-- **Cost basis:** Under plants, sum realized revenue for qualifying sectors, multiply by 48 (turns per year), then by \`0.105\`. That is 10.5% of the sector's annual realized revenue.
-- **Currency normalization:** Sector revenues are converted to the anchor currency via each corporation's FX rate before summing, so cross-currency corporations weight consistently.
+- **Cost basis:** Under plants, sum per-turn realized revenue (daily \`realizedRevenue / 24\`) for qualifying sectors, multiply by 48 (turns per year), then by \`0.105\`. That is 10.5% of the sector's annual realized revenue.
+- **Currency normalization:** Sector revenues are converted to the anchor currency via each sector's host-market FX rate before summing, so cross-currency corporations weight consistently.
 - **Budget impact:** The annualized total is written to \`spending.byCategory.sectorSubsidies\` under the federal budget for national subsidies, or the relevant state budget for state subsidies.
 
 A large economy-wide subsidy covering many high-revenue sectors can create a significant budget line item. For example, a sector with realized revenue of ₳1,000,000 per turn costs ₳1,000,000 x 48 x 0.105 = ₳5,040,000 a year, and it gains 7.5 percentage points of margin, worth ₳75,000 per turn, or ₳3,600,000 a year. The government pays 1.4 times what the sector gains. The cost updates every turn, so subsidy creation and termination are immediately reflected in the fiscal picture.

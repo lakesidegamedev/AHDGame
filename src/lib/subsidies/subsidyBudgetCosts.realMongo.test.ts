@@ -1,17 +1,13 @@
 import { ObjectId } from "mongodb";
 import { expect, it } from "vitest";
 import { getNationalBudgetId } from "@/lib/bonds/sovereign";
-import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
 import {
   REAL_MONGO_ENABLED,
   startIsolatedMongod,
   stopIsolatedMongod,
 } from "@/lib/test-utils/realMongoFixture";
-import {
-  withAnnualSubsidyCostMapsCache,
-  loadAnnualSubsidyCostMaps,
-  SUBSIDY_COST_MULTIPLIER,
-} from "./subsidyBudgetCosts";
+import { annualSubsidyCostFromDailyRevenue } from "./rules/subsidyCost";
+import { withAnnualSubsidyCostMapsCache, loadAnnualSubsidyCostMaps } from "./subsidyBudgetCosts";
 
 it.skipIf(!REAL_MONGO_ENABLED)(
   "preserves overlapping grants, headquarters restrictions and revenue order",
@@ -57,7 +53,7 @@ it.skipIf(!REAL_MONGO_ENABLED)(
           counts.push(cursor.firstBatch.length);
       });
       const maps = await loadAnnualSubsidyCostMaps(db);
-      const cost = (n: number) => n * TURNS_PER_YEAR * SUBSIDY_COST_MULTIPLIER;
+      const cost = (n: number) => annualSubsidyCostFromDailyRevenue(n);
       expect([...maps.stateCostByStateId]).toEqual([["CA", cost(0.1) + cost(0.1 + 0.3) * 0.5]]);
       expect([...maps.nationalCostByBudgetId]).toEqual([
         [getNationalBudgetId("US"), cost(0.1 + 0.2 + 0.3)],
