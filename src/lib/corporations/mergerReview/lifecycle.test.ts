@@ -364,7 +364,11 @@ describe("fineOverdueDivestitures", () => {
     vi.mocked(controlledGroupIds)
       .mockResolvedValueOnce(firstGroup)
       .mockResolvedValueOnce(secondGroup);
-    expect(await fineOverdueDivestitures(db, 200)).toEqual({ fined: 2, totalAnchor: 50 });
+    expect(await fineOverdueDivestitures(db, 200)).toEqual({
+      fined: 2,
+      cleared: 0,
+      totalAnchor: 50,
+    });
     expect(loadControlChildren).toHaveBeenCalledTimes(1);
     expect(loadIndustryBasis).toHaveBeenCalledTimes(1);
     expect(getCorpFxRate).toHaveBeenCalledTimes(1);
@@ -379,7 +383,11 @@ describe("fineOverdueDivestitures", () => {
 
   it("skips the industry and ownership reads without overdue orders", async () => {
     const { db } = makeDb();
-    expect(await fineOverdueDivestitures(db, 200)).toEqual({ fined: 0, totalAnchor: 0 });
+    expect(await fineOverdueDivestitures(db, 200)).toEqual({
+      fined: 0,
+      cleared: 0,
+      totalAnchor: 0,
+    });
     expect(loadControlChildren).not.toHaveBeenCalled();
     expect(loadIndustryBasis).not.toHaveBeenCalled();
   });
@@ -427,6 +435,36 @@ describe("fineOverdueDivestitures", () => {
     expect(vi.mocked(creditTreasuryProceedsFromAnchor)).not.toHaveBeenCalled();
     // No $unset of the obligation — it is retried next turn.
     expect(corpUpdate).not.toHaveBeenCalled();
+  });
+
+  it("clears an overdue JP manufacturing order with zero share without fining even if another order throws", async () => {
+    const jpCorpId = new ObjectId();
+    const brokenCorp = {
+      ...overdueCorp,
+      _id: new ObjectId(),
+      name: "Broken Corp",
+    };
+    const jpCorp = {
+      _id: jpCorpId,
+      name: "Zero JP Share Corp",
+      countryId: "US",
+      userId: new ObjectId(),
+      pendingDivestiture: {
+        reviewId: new ObjectId(),
+        sectorType: "manufacturing",
+        dueTurn: 20,
+        thresholdPercent: 50,
+        countryId: "JP",
+      },
+    };
+    vi.mocked(settleDivestitureIfSatisfied)
+      .mockRejectedValueOnce(new Error("transient db read error"))
+      .mockResolvedValueOnce(true);
+
+    const { db } = makeDb({ overdue: [brokenCorp, jpCorp] });
+    const r = await fineOverdueDivestitures(db, 463);
+    expect(r).toEqual({ fined: 0, cleared: 1, totalAnchor: 0 });
+    expect(vi.mocked(atomicallyDebitCorpLiquidCapital)).not.toHaveBeenCalled();
   });
 });
 

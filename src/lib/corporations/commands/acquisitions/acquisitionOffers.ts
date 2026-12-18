@@ -20,6 +20,7 @@ import { executeAgreedAcquisition } from "./executeAgreedAcquisition";
 import { resolveAcquisitionOfferStatus } from "./resolveAcquisitionOfferStatus";
 export { resolveAcquisitionOfferStatus } from "./resolveAcquisitionOfferStatus";
 import { acquisitionsBarredByDivestiture } from "@/lib/corporations/mergerReview/gate";
+import { settleDivestitureIfSatisfied } from "@/lib/corporations/mergerReview/divestiture";
 import { checkSubsidiaryAcquisition } from "./subsidiaryOutcome";
 import { acquisitionOutcomeOf } from "./rules/subsidiaryOutcome";
 import { isSellerInitiatedOffer, resolveBuyerSaleOutcome } from "./rules/subsidiarySale";
@@ -88,7 +89,9 @@ export async function proposeAcquisitionOffer(
   if (!Number.isFinite(priceAnchor) || priceAnchor <= 0)
     return { ok: false, error: "Offer price must be a positive amount", status: 400 };
   const barred = acquisitionsBarredByDivestiture(acquirer, currentTurn);
-  if (barred) return { ok: false, error: barred, status: 403 };
+  if (barred && !(await settleDivestitureIfSatisfied(db, acquirer))) {
+    return { ok: false, error: barred, status: 403 };
+  }
 
   const existing = await acquisitionOffersCollection<AcquisitionOffer>(db).findOne({
     acquirerCorporationId: acquirer._id,

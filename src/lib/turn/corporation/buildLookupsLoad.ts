@@ -149,6 +149,7 @@ const CORPORATION_TURN_BASE_PROJECTION = {
   acquisitionSettlementId: 1,
   advertisingMarketSettledTurnV1: 1,
   antitrustCase: 1,
+  antitrustCaseDismissal: 1,
   antitrustDivestiture: 1,
   assignedSectorTypes: 1,
   autopilot: 1,
