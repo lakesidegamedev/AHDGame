@@ -708,6 +708,8 @@ export async function respondToSwayOffer(
     );
     if (groupUpdate.modifiedCount === 0)
       throw conflict("The group no longer has the funds for this offer.");
+    let offerActivated = false;
+    let targetCredited = false;
     try {
       const offerUpdate = await offers.updateOne(
         { _id: offer._id, status: "pending" },
@@ -722,8 +724,10 @@ export async function respondToSwayOffer(
       );
       if (offerUpdate.modifiedCount === 0)
         throw conflict("This sway offer has already been handled.");
+      offerActivated = true;
       if (offer.mode === "upfront") {
         await creditSwayTarget(db, offer, offer.amount, forex, session);
+        targetCredited = true;
         await ledger.insertOne(
           makePoliticalLedgerEntry({
             groupId: group._id,
@@ -765,7 +769,13 @@ export async function respondToSwayOffer(
         );
       }
     } catch (error) {
-      if (!session) {
+      if (!session && !targetCredited) {
+        if (offerActivated) {
+          await offers.updateOne(
+            { _id: offer._id, status: "active" },
+            { $set: { status: "pending", acceptedTurn: null, updatedAt: new Date() } }
+          );
+        }
         await politicalGroupsCollection(db).updateOne(
           { _id: group._id },
           { $inc: { treasury: offer.amount }, $set: { updatedAt: new Date() } }

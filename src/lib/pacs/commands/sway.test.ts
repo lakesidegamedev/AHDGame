@@ -259,4 +259,208 @@ describe("PAC sway commands", () => {
     } | null;
     expect(groupAfter?.treasury).toBe(10000);
   });
+
+  it("does not refund treasury when an upfront credit already landed and only ledger insert fails", async () => {
+    const memory = createInMemoryDb();
+    const now = new Date("2026-01-01T00:00:00Z");
+    const groupId = new ObjectId();
+    const billId = new ObjectId();
+    const offerId = new ObjectId();
+    const legislatorId = new ObjectId();
+
+    memory.seed("politicalGroups", [
+      {
+        _id: groupId,
+        sourceKey: "player:upfront-ledger-fail",
+        name: "Upfront PAC",
+        countryId: "US",
+        kind: "player",
+        policyArea: "business",
+        treasury: 10000,
+        actionBudget: 10,
+        disbursementPct: 0,
+        scrutiny: 0,
+        restrictedUntilTurn: null,
+        unallocatedReceipts: 0,
+        raceSpend: {},
+        createdAt: now,
+        updatedAt: now,
+      },
+    ]);
+    memory.seed("characters", [
+      {
+        _id: legislatorId,
+        name: "Sen. Upfront",
+        countryId: "US",
+        funds: 1000,
+        currencyBalances: { campaign: 1000 },
+      },
+    ]);
+    memory.seed("bills", [
+      {
+        _id: billId,
+        countryId: "US",
+        stateId: "federal",
+        title: "Upfront Bill",
+        status: "active",
+        currentChamber: "senate",
+        votingEndsOnTurn: 120,
+      },
+    ]);
+    memory.seed("billSwayOffers", [
+      {
+        _id: offerId,
+        groupId,
+        countryId: "US",
+        billId,
+        targetKind: "character",
+        targetId: legislatorId,
+        targetName: "Sen. Upfront",
+        ballotField: "votes",
+        direction: "for",
+        mode: "upfront",
+        amount: 3000,
+        anchorAmount: 3000,
+        force: 3,
+        status: "pending",
+        createdByCharacterId: new ObjectId(),
+        createdTurn: 99,
+        acceptedTurn: null,
+        resolvedTurn: null,
+        createdAt: now,
+        updatedAt: now,
+      },
+    ]);
+
+    const db = new Proxy(memory as unknown as Db, {
+      get(target, prop, receiver) {
+        if (prop === "collection") {
+          return (name: string, options?: unknown) => {
+            const collection = target.collection(name, options as never);
+            if (name !== "politicalGroupLedger") return collection;
+            return new Proxy(collection, {
+              get(colTarget, colProp, colReceiver) {
+                if (colProp === "insertOne") {
+                  return async () => {
+                    throw new Error("ledger write failed");
+                  };
+                }
+                const value = Reflect.get(colTarget, colProp, colReceiver);
+                return typeof value === "function" ? value.bind(colTarget) : value;
+              },
+            });
+          };
+        }
+        const value = Reflect.get(target, prop, receiver);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+
+    await expect(
+      respondToSwayOffer(
+        db,
+        { _id: legislatorId, name: "Sen. Upfront" } as never,
+        billId,
+        offerId,
+        "accept"
+      )
+    ).rejects.toThrow(/ledger write failed/);
+
+    const groupAfter = (await memory.collection("politicalGroups").findOne({ _id: groupId })) as {
+      treasury?: number;
+    } | null;
+    const charAfter = (await memory.collection("characters").findOne({ _id: legislatorId })) as {
+      funds?: number;
+      currencyBalances?: { campaign?: number };
+    } | null;
+    const offerAfter = (await memory.collection("billSwayOffers").findOne({ _id: offerId })) as {
+      status?: string;
+    } | null;
+    expect(groupAfter?.treasury).toBe(7000);
+    expect(charAfter?.currencyBalances?.campaign ?? charAfter?.funds).toBe(4000);
+    expect(offerAfter?.status).toBe("active");
+  });
+
+  it("reverts offer to pending and refunds treasury if upfront credit fails before landing", async () => {
+    const memory = createInMemoryDb();
+    const now = new Date("2026-01-01T00:00:00Z");
+    const groupId = new ObjectId();
+    const billId = new ObjectId();
+    const offerId = new ObjectId();
+    const missingLegislatorId = new ObjectId();
+
+    memory.seed("politicalGroups", [
+      {
+        _id: groupId,
+        sourceKey: "player:upfront-credit-fail",
+        name: "Refund PAC",
+        countryId: "US",
+        kind: "player",
+        policyArea: "business",
+        treasury: 10000,
+        actionBudget: 10,
+        disbursementPct: 0,
+        scrutiny: 0,
+        restrictedUntilTurn: null,
+        unallocatedReceipts: 0,
+        raceSpend: {},
+        createdAt: now,
+        updatedAt: now,
+      },
+    ]);
+    memory.seed("bills", [
+      {
+        _id: billId,
+        countryId: "US",
+        stateId: "federal",
+        title: "Missing Target Bill",
+        status: "active",
+        currentChamber: "senate",
+        votingEndsOnTurn: 120,
+      },
+    ]);
+    memory.seed("billSwayOffers", [
+      {
+        _id: offerId,
+        groupId,
+        countryId: "US",
+        billId,
+        targetKind: "character",
+        targetId: missingLegislatorId,
+        targetName: "Sen. Missing",
+        ballotField: "votes",
+        direction: "for",
+        mode: "upfront",
+        amount: 3000,
+        anchorAmount: 3000,
+        force: 3,
+        status: "pending",
+        createdByCharacterId: new ObjectId(),
+        createdTurn: 99,
+        acceptedTurn: null,
+        resolvedTurn: null,
+        createdAt: now,
+        updatedAt: now,
+      },
+    ]);
+
+    await expect(
+      respondToSwayOffer(
+        memory as unknown as Db,
+        { _id: missingLegislatorId, name: "Sen. Missing" } as never,
+        billId,
+        offerId,
+        "accept"
+      )
+    ).rejects.toThrow(/Legislator character not found/);
+
+    const groupAfter = (await memory.collection("politicalGroups").findOne({ _id: groupId })) as {
+      treasury?: number;
+    } | null;
+    const offerAfter = (await memory.collection("billSwayOffers").findOne({ _id: offerId })) as {
+      status?: string;
+    } | null;
+    expect(groupAfter?.treasury).toBe(10000);
+    expect(offerAfter?.status).toBe("pending");
+  });
 });
