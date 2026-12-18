@@ -315,3 +315,35 @@ describe("PricingPanel asking prices", () => {
     expect(switches[switches.length - 1]!.checked).toBe(true);
   });
 });
+
+describe("PricingPanel automatic ask above market", () => {
+  it("names an automatic ask that sits above what buyers paid", () => {
+    const { container } = panel({
+      posture: null,
+      pricingMode: "market",
+      effectivePosture: null,
+      salesBasis: "settlement",
+      soldFraction: 0.06,
+      clearingFactor: 0.06,
+      asks: [
+        {
+          commodity: "network_services",
+          askingUnitPrice: 27687,
+          paidUnitPrice: 24788,
+          marketUnitPrice: 24788,
+          offeredUnits: 1000,
+          soldUnits: 58,
+          unitCost: 12000,
+          bookDemandRatio: 0.8,
+        },
+      ],
+    });
+    expect(container.textContent).toContain("Sells last \u00b7 Above market");
+    expect(container.textContent).toMatch(/12% above market/);
+    const banner = screen.getByTestId("pricing-auto-above-market");
+    expect(banner.textContent).toContain("Auto ask is above market");
+    expect(banner.textContent).toMatch(/27,?687/);
+    expect(banner.textContent).toMatch(/24,?788/);
+    expect(container.textContent).toMatch(/27,?687\s*\+?11\.7% vs mkt/);
+  });
+});

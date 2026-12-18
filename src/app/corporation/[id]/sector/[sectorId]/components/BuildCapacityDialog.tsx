@@ -529,6 +529,12 @@ export default function BuildCapacityDialog({
           />
         </dl>
 
+        {returns && preview.safeCount > 0 && (
+          <p className="text-body-sm text-muted" data-testid="build-assumption-note">
+            {t("profitBasisNote")}
+          </p>
+        )}
+
         {preview.safeCount > 0 && (
           <p className="text-body-sm" data-testid="build-cash-after">
             <span className="text-muted">{cashAfter >= 0 ? t("cashLeft") : t("cashShort")}</span>{" "}
@@ -553,6 +559,14 @@ export default function BuildCapacityDialog({
             {t("noExtraBuyersNote")}
           </p>
         )}
+
+        <div
+          className="rounded-md border border-warning/30 bg-warning/10 p-3 text-body-sm"
+          data-testid="build-demand-risk"
+        >
+          <p className="font-semibold text-warning">{t("buildRiskTitle")}</p>
+          <p className="mt-1 text-muted">{t("buildRisk")}</p>
+        </div>
 
         <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
           <p className="text-body-sm text-muted" data-testid="build-room">

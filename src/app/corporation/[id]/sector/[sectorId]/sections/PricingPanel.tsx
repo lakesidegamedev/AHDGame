@@ -210,6 +210,31 @@ export default function PricingPanel({
     );
   }
 
+  // Auto asks move at most 6% a turn. When the market falls faster the ask
+  // sits above what buyers paid, yet the panel still read "Adaptive · Steady",
+  // so surface the gap and the fix instead of leaving it to the small % sold.
+  const autoAskRows =
+    draft == null && pricingMode === "market"
+      ? (pricing.asks ?? []).filter(
+          (a) => a.marketUnitPrice != null && a.marketUnitPrice > 0 && a.askingUnitPrice > 0
+        )
+      : [];
+  const autoAskReading = (() => {
+    if (autoAskRows.length === 0) return null;
+    let weight = 0;
+    let ask = 0;
+    let market = 0;
+    for (const a of autoAskRows) {
+      const w = a.offeredUnits && a.offeredUnits > 0 ? a.offeredUnits : 1;
+      weight += w;
+      ask += a.askingUnitPrice * w;
+      market += (a.marketUnitPrice as number) * w;
+    }
+    if (!(weight > 0) || !(market > 0)) return null;
+    return { pct: ((ask - market) / market) * 100, ask: ask / weight, market: market / weight };
+  })();
+  const autoAboveMarket = autoAskReading != null && autoAskReading.pct >= 2;
+
   const projectionInputs = (pricing.asks ?? [])
     .filter((a) => (a.marketUnitPrice ?? a.askingUnitPrice) > 0 && (a.offeredUnits ?? 0) > 0)
     .map((a) => ({
@@ -245,7 +270,9 @@ export default function PricingPanel({
           ? "Sells last · Steady"
           : "Market queue · Steady"
       : draft == null
-        ? "Adaptive · Steady"
+        ? autoAboveMarket
+          ? "Sells last · Above market"
+          : "Adaptive · Steady"
         : draft < 0
           ? "Fills first · Value"
           : draft > 0
@@ -258,7 +285,9 @@ export default function PricingPanel({
     pricingMode === "costPlus"
       ? "Cost-based floor avoids sudden swings."
       : draft == null
-        ? "Moves up to 6% a turn toward the clearing price."
+        ? autoAboveMarket
+          ? `Your automatic ask is ${Math.round(autoAskReading!.pct)}% above the market price, so cheaper sellers fill first.`
+          : "Moves up to 6% a turn toward the clearing price."
         : draft < 0
           ? "Undercuts rivals to fill ahead in the order book."
           : draft > 0
@@ -271,7 +300,7 @@ export default function PricingPanel({
   const isStorableSector = inventory?.hasStorableOutput !== false;
 
   return (
-    <div className="space-y-5 rounded-xl border border-card-border bg-card p-6">
+    <div id="sector-pricing" className="space-y-5 rounded-xl border border-card-border bg-card p-6">
       {/* Header: title, active pill, ? tooltip, and restored Market price | Cost-plus switcher */}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-1">
@@ -280,7 +309,9 @@ export default function PricingPanel({
             <span className="rounded-md border border-card-border bg-card-muted/60 px-2 py-0.5 text-body-sm font-medium text-muted">
               {pricingMode === "costPlus"
                 ? `${costPlusText("costPlusMode")} · ${postureLabel(draft ?? 0.1)}`
-                : `${costPlusText("marketMode")} · ${draft == null ? "Auto" : postureLabel(draft)}`}
+                : `${costPlusText("marketMode")} · ${draft == null ? "Auto" : postureLabel(draft)}${
+                    autoAboveMarket ? ` · ${Math.round(autoAskReading!.pct)}% above market` : ""
+                  }`}
             </span>
             <InfoTooltip
               width={290}
@@ -573,6 +604,21 @@ export default function PricingPanel({
               .
             </div>
           )}
+        {autoAboveMarket && (
+          <div
+            data-testid="pricing-auto-above-market"
+            className="rounded-lg border border-warning/40 bg-warning/10 px-3.5 py-2.5 text-body-sm text-foreground"
+          >
+            <span className="font-semibold">Auto ask is above market:</span> You asked{" "}
+            <span className="font-semibold tabular-nums">{formatPrice(autoAskReading!.ask)}</span>{" "}
+            while buyers here paid{" "}
+            <span className="font-semibold tabular-nums">
+              {formatPrice(autoAskReading!.market)}
+            </span>{" "}
+            on average ({fmtPctSigned(autoAskReading!.pct)}). Cheaper sellers fill first, so your
+            output can go unsold. Choose a posture below 0% to fill first.
+          </div>
+        )}
       </div>
 
       {/* Per-output projection table (replaces lane-jargon ask list) */}
@@ -600,58 +646,74 @@ export default function PricingPanel({
                 </tr>
               </thead>
               <tbody className="divide-y divide-card-border/50 tabular-nums">
-                {projection.rows.map((r) => (
-                  <tr key={r.commodity}>
-                    <td className="px-3 py-2">
-                      <span className="block font-semibold text-foreground">{r.label}</span>
-                      <span className="text-muted">{r.marketTag} market</span>
-                    </td>
-                    <td className="px-2 py-2 text-right">
-                      <span className="block text-foreground">
-                        {formatPrice(r.marketUnitPrice)}
-                      </span>
-                      <span className="block text-muted">
-                        {r.unitCost != null ? `Cost ${formatPrice(r.unitCost)}` : "Cost n/a"}
-                      </span>
-                    </td>
-                    <td className="px-2 py-2 text-right">
-                      <span className="block font-semibold text-foreground">
-                        {formatPrice(r.newAsk)}
-                      </span>
-                      <span
-                        className={`block ${
-                          Math.abs(r.vsMarketPct) < 0.5
+                {projection.rows.map((r) => {
+                  const lastAskRow =
+                    draft == null
+                      ? pricing.asks?.find(
+                          (a) =>
+                            a.commodity === r.commodity &&
+                            a.marketUnitPrice != null &&
+                            a.marketUnitPrice > 0 &&
+                            a.askingUnitPrice > 0
+                        )
+                      : undefined;
+                  const askShown = lastAskRow ? lastAskRow.askingUnitPrice : r.newAsk;
+                  const askVsMarketPct = lastAskRow
+                    ? ((lastAskRow.askingUnitPrice - r.marketUnitPrice) / r.marketUnitPrice) * 100
+                    : r.vsMarketPct;
+                  return (
+                    <tr key={r.commodity}>
+                      <td className="px-3 py-2">
+                        <span className="block font-semibold text-foreground">{r.label}</span>
+                        <span className="text-muted">{r.marketTag} market</span>
+                      </td>
+                      <td className="px-2 py-2 text-right">
+                        <span className="block text-foreground">
+                          {formatPrice(r.marketUnitPrice)}
+                        </span>
+                        <span className="block text-muted">
+                          {r.unitCost != null ? `Cost ${formatPrice(r.unitCost)}` : "Cost n/a"}
+                        </span>
+                      </td>
+                      <td className="px-2 py-2 text-right">
+                        <span className="block font-semibold text-foreground">
+                          {formatPrice(askShown)}
+                        </span>
+                        <span
+                          className={`block ${
+                            Math.abs(askVsMarketPct) < 0.5
+                              ? "text-muted"
+                              : askVsMarketPct > 0
+                                ? "text-warning"
+                                : "text-success"
+                          }`}
+                        >
+                          {fmtPctSigned(askVsMarketPct)} vs mkt
+                        </span>
+                      </td>
+                      <td className="px-2 py-2 text-right">
+                        <span className="block font-semibold text-foreground">
+                          {fmtUnits(r.estSoldUnits)} / {fmtUnits(r.offeredUnits)}
+                        </span>
+                        <span className="block text-muted">{Math.round(r.fillPct)}% fill</span>
+                      </td>
+                      <td className="px-2 py-2 text-right font-semibold text-foreground">
+                        {formatAmount(r.estRevenue)}
+                      </td>
+                      <td
+                        className={`px-3 py-2 text-right font-semibold ${
+                          r.unitCost == null
                             ? "text-muted"
-                            : r.vsMarketPct > 0
-                              ? "text-warning"
-                              : "text-success"
+                            : r.estProfit >= 0
+                              ? "text-success"
+                              : "text-error"
                         }`}
                       >
-                        {fmtPctSigned(r.vsMarketPct)} vs mkt
-                      </span>
-                    </td>
-                    <td className="px-2 py-2 text-right">
-                      <span className="block font-semibold text-foreground">
-                        {fmtUnits(r.estSoldUnits)} / {fmtUnits(r.offeredUnits)}
-                      </span>
-                      <span className="block text-muted">{Math.round(r.fillPct)}% fill</span>
-                    </td>
-                    <td className="px-2 py-2 text-right font-semibold text-foreground">
-                      {formatAmount(r.estRevenue)}
-                    </td>
-                    <td
-                      className={`px-3 py-2 text-right font-semibold ${
-                        r.unitCost == null
-                          ? "text-muted"
-                          : r.estProfit >= 0
-                            ? "text-success"
-                            : "text-error"
-                      }`}
-                    >
-                      {r.unitCost != null ? formatAmount(r.estProfit) : "n/a"}
-                    </td>
-                  </tr>
-                ))}
+                        {r.unitCost != null ? formatAmount(r.estProfit) : "n/a"}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
