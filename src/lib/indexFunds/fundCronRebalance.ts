@@ -8,8 +8,7 @@ import {
   executeFundShareBuys,
   type FundShareBuyBatch,
 } from "./fundFloatBuyExecution";
-import { ObjectId } from "mongodb";
-import type { Db } from "mongodb";
+import { ObjectId, type AnyBulkWriteOperation, type Db } from "mongodb";
 import type { Corporation, ShareOrder } from "@/lib/db/types/corporation";
 import type {
   IndexFund,
@@ -287,6 +286,7 @@ export type FundRebalanceReads = {
   resolveSellTurn?: () => Promise<number>;
   resolveSellRates?: () => Promise<Map<CurrencyCode, number>>;
   openBids?: ShareOrder[];
+  pickedStocksAccepted?: boolean;
 };
 
 export async function executeFundTargetFloatTrades(
@@ -303,7 +303,10 @@ export async function executeFundTargetFloatTrades(
   sells: number;
   plan: ReturnType<typeof planFundTargetRebalance>;
 } | null> {
-  if (fund.mandate?.mode === "picked_stocks" && !(await bankFundAcceptsSubscriptions(db, fund)))
+  if (
+    fund.mandate?.mode === "picked_stocks" &&
+    !(shared?.pickedStocksAccepted ?? (await bankFundAcceptsSubscriptions(db, fund)))
+  )
     return null;
   const bondPrincipalAnchor =
     shared?.bondPrincipalAnchor ?? (await sumFundBondHoldingsValueAnchor(db, fund, exchangeRates));
@@ -625,7 +628,10 @@ export async function finalizeFundTargetQuotes(
   const openBids =
     shared?.openBids ??
     (await shareOrdersCollection(db)
-      .find({ placerFundId: fund._id, type: "buy", status: "open" })
+      .find(
+        { placerFundId: fund._id, type: "buy", status: "open" },
+        { projection: { placerFundId: 1, corporationId: 1, createdAt: 1, escrowAnchor: 1 } }
+      )
       .toArray());
   const cancelled = await cancelTargetBids(
     db,
@@ -814,10 +820,19 @@ export async function rebalanceConstituents(
   /** A7 part 2: corporations holding a committee waiver this turn. */
   waivedIds?: Set<string>,
   /** When given, the rebalance record is appended here for one bulk insert by the caller. */
-  txSink?: Omit<IndexFundTransaction, "_id">[]
+  txSink?: Omit<IndexFundTransaction, "_id">[],
+  /** Optional batch sinks and preloaded eligibility for the cron pass. */
+  batch?: {
+    constituentWriteSink?: AnyBulkWriteOperation<IndexFund>[];
+    pickedStocksAccepted?: boolean;
+    updatedFundSink?: Map<string, IndexFund>;
+  }
 ): Promise<RebalanceOutcome> {
   const definition = resolveFundMandate(fund);
-  if (definition.mode === "picked_stocks" && !(await bankFundAcceptsSubscriptions(db, fund)))
+  if (
+    definition.mode === "picked_stocks" &&
+    !(batch?.pickedStocksAccepted ?? (await bankFundAcceptsSubscriptions(db, fund)))
+  )
     return NO_REBALANCE;
   if (definition.kind === "bond") return NO_REBALANCE;
   const removed = findRemovedConstituentHoldings({ ...fund, ...definition }, corps);
@@ -861,7 +876,22 @@ export async function rebalanceConstituents(
           ]
         : [];
     });
-    await updateFundConstituents(db, fund._id, targets, new Date(), [], definition);
+    const now = new Date();
+    const updatedFields = {
+      targetConstituents: targets,
+      lastRebalancedAt: now,
+      listingFailureStreaks: [] as NonNullable<IndexFund["listingFailureStreaks"]>,
+      mandate: definition,
+      updatedAt: now,
+    };
+    if (batch?.constituentWriteSink) {
+      batch.constituentWriteSink.push({
+        updateOne: { filter: { _id: fund._id }, update: { $set: updatedFields } },
+      });
+    } else {
+      await updateFundConstituents(db, fund._id, targets, now, [], definition);
+    }
+    batch?.updatedFundSink?.set(fund._id.toString(), { ...fund, ...updatedFields });
     return { ...NO_REBALANCE, rebalanced: true };
   }
 
@@ -909,14 +939,29 @@ export async function rebalanceConstituents(
       failures: s.failures,
     }));
 
-  await updateFundConstituents(
-    db,
-    fund._id,
+  const now = new Date();
+  const updatedFields = {
     targetConstituents,
-    new Date(),
+    lastRebalancedAt: now,
     listingFailureStreaks,
-    definition
-  );
+    mandate: definition,
+    updatedAt: now,
+  };
+  if (batch?.constituentWriteSink) {
+    batch.constituentWriteSink.push({
+      updateOne: { filter: { _id: fund._id }, update: { $set: updatedFields } },
+    });
+  } else {
+    await updateFundConstituents(
+      db,
+      fund._id,
+      targetConstituents,
+      now,
+      listingFailureStreaks,
+      definition
+    );
+  }
+  fund = { ...fund, ...updatedFields };
 
   // Divest what ran out of grace. `findRemovedConstituentHoldings` cannot see
   // these: a delisted corp is still mechanically eligible, so without this it
@@ -941,9 +986,12 @@ export async function rebalanceConstituents(
         note: `Delisted for failing listing standards. ${reasons.join(" ")}`.trim(),
         corporationIds: delistedHoldings.map((h) => h.corporationId),
       });
-      fund = (await getFundById(db, fund._id)) ?? fund;
+      const reloaded = await getFundById(db, fund._id);
+      if (reloaded) fund = { ...reloaded, ...updatedFields };
     }
   }
+
+  batch?.updatedFundSink?.set(fund._id.toString(), fund);
 
   const rebalanceRecord: Omit<IndexFundTransaction, "_id"> = {
     fundId: fund._id,

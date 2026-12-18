@@ -792,6 +792,14 @@ export async function processQueuedRedemptions(
       unservedUnits = Math.max(0, unservedUnits - owedUnits);
       continue;
     }
+    if (
+      owedUnits > 0 &&
+      (!Number.isFinite(fundState.quotedNav) ||
+        fundState.quotedNav <= 0 ||
+        (availableCash <= 0 && holdingsLiquidityExhausted && bondLiquidityExhausted))
+    ) {
+      break;
+    }
     budget.claimsLeft--;
     // Fence this claim before liquidation or payout. Its frozen journal, not
     // current prices or an acknowledgement, determines every recovery.

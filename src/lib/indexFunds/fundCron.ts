@@ -44,7 +44,8 @@ import {
 } from "./rules/queuedRedemptionRotation";
 import { assertTransactionSupportAtBoot } from "@/lib/db/transactionSupport";
 import { recordPhaseSubstep, substepMarker } from "@/lib/observability/phaseSubsteps";
-import { ObjectId, type Db } from "mongodb";
+import { ObjectId, type AnyBulkWriteOperation, type Db } from "mongodb";
+import { bankMayManageFunds } from "./sponsorship/rules/eligibility";
 import type { IndexFund, IndexFundTransaction } from "@/lib/db/types/indexFund";
 import { currentTurnPhase } from "@/lib/observability/mongoRoundTrips";
 import { deferAfterTurn } from "@/lib/turn/deferredTurnWork";
@@ -480,8 +481,11 @@ async function runFundCron(db: Db, options?: IndexFundCronOptions): Promise<Fund
   ]);
   void inputs.catch(() => undefined);
   try {
-    await recoverAllFundFloatSettlements(db);
-    result.redemptionsPaid += (await recoverAllQueuedPayouts(db, currentTurn)).recovered;
+    const [, payoutRecovery] = await Promise.all([
+      recoverAllFundFloatSettlements(db),
+      recoverAllQueuedPayouts(db, currentTurn),
+    ]);
+    result.redemptionsPaid += payoutRecovery.recovered;
   } catch (error) {
     result.errors.push(
       `Fund settlement recovery: ${error instanceof Error ? error.message : String(error)}`
@@ -515,23 +519,36 @@ async function runFundCron(db: Db, options?: IndexFundCronOptions): Promise<Fund
     }
   }
   const equityLiquidityEnabled = liquidityConfig?.equityLiquidityFacilityEnabled === true;
+  const exchangeRatesPromise = referenceReads.then(([, rates]) => rates);
   const fundValuationInputs = listServiceableFunds(db).then(async (serviceableFunds) => {
     const redemptionServiceFundIds = serviceableFunds.map((fund) => fund._id);
-    const [openOrdersEscrowByFundId, queuedUnitsByFundId] = await Promise.all([
-      loadOpenOrdersEscrowByFundId(db, redemptionServiceFundIds),
-      loadQueuedRedemptionUnitsByFundId(db, redemptionServiceFundIds),
-    ]);
+    const nonNationalFunds = serviceableFunds.filter((fund) => !fund.nationalIndex);
+    const [openOrdersEscrowByFundId, queuedUnitsByFundId, bondPrincipalByFundId] =
+      await Promise.all([
+        loadOpenOrdersEscrowByFundId(db, redemptionServiceFundIds),
+        loadQueuedRedemptionUnitsByFundId(db, redemptionServiceFundIds),
+        exchangeRatesPromise.then((rates) =>
+          sumFundBondHoldingsByFundId(db, nonNationalFunds, rates)
+        ),
+      ]);
     return {
-      serviceableFunds,
+      nonNationalFunds,
       redemptionServiceFundIds,
       openOrdersEscrowByFundId,
       queuedUnitsByFundId,
+      bondPrincipalByFundId,
     };
   });
   const [
     [forexEnabled, exchangeRates, bondDeployThresholds, turnLengthMinutes, bondSettleInTransaction],
     candidateCorps,
-    { serviceableFunds, redemptionServiceFundIds, openOrdersEscrowByFundId, queuedUnitsByFundId },
+    {
+      nonNationalFunds,
+      redemptionServiceFundIds,
+      openOrdersEscrowByFundId,
+      queuedUnitsByFundId,
+      bondPrincipalByFundId,
+    },
   ] = await Promise.all([
     referenceReads,
     loadIndexFundCandidateCorporations(db),
@@ -551,8 +568,7 @@ async function runFundCron(db: Db, options?: IndexFundCronOptions): Promise<Fund
   );
   // The macro kernel marks national indexes to output. This pass only serves
   // their redemptions and snapshots.
-  let funds = serviceableFunds.filter((fund) => !fund.nationalIndex);
-  const bondPrincipalByFundId = await sumFundBondHoldingsByFundId(db, funds, exchangeRates);
+  let funds = nonNationalFunds;
   let passAudit: ReturnType<typeof loadQueuedPayoutAuditContext> | undefined;
   const loadPassAudit = () =>
     (passAudit ??= loadQueuedPayoutAuditContext(db, {
@@ -664,6 +680,9 @@ async function runFundCron(db: Db, options?: IndexFundCronOptions): Promise<Fund
   const navPreparations = await publishReadyFundNavs(db, preparedNavs);
   mark("pass1a-nav");
 
+  const bondPoolsPromise =
+    deployBondReserves && bondSettleInTransaction ? loadBondPoolsByCurrency(db) : undefined;
+  void bondPoolsPromise?.catch(() => undefined);
   try {
     await settleBankFundSubscriptions(
       db,
@@ -692,7 +711,7 @@ async function runFundCron(db: Db, options?: IndexFundCronOptions): Promise<Fund
   const bondLedgerEntries: TxInput[] = [];
   const crossFundBondResults = new Map<string, DeployBondReserveResult>();
   if (deployBondReserves && bondSettleInTransaction) {
-    bondPools = await loadBondPoolsByCurrency(db);
+    bondPools = await bondPoolsPromise!;
     const planPools = new Map(
       [...bondPools].map(([currency, pool]) => [currency, { ...pool }] as const)
     );
@@ -937,9 +956,11 @@ async function runFundCron(db: Db, options?: IndexFundCronOptions): Promise<Fund
   };
   funds = [];
   const navReady = new Set(navReadyFundIds.map(String));
-  const settledFunds = new Map(
-    (await listActiveFunds(db)).map((fund) => [fund._id.toString(), fund])
-  );
+  const [activeFundsList, waivedIds] = await Promise.all([
+    listActiveFunds(db),
+    resolveListingWaivers(db, currentTurn, result.errors),
+  ]);
+  const settledFunds = new Map(activeFundsList.map((fund) => [fund._id.toString(), fund]));
   for (const fund of settledFunds.values()) {
     if (!navReady.has(String(fund._id))) continue;
     if (!queuedUnitsByFundId.has(fund._id.toString())) funds.push(fund);
@@ -970,12 +991,31 @@ async function runFundCron(db: Db, options?: IndexFundCronOptions): Promise<Fund
     dirtyFunds.clear();
   };
 
-  const waivedIds = await resolveListingWaivers(db, currentTurn, result.errors);
+  const dueFunds = funds.filter(rebalanceDue);
+  const pickedSponsorIds = [
+    ...new Map(
+      dueFunds
+        .filter((fund) => fund.mandate?.mode === "picked_stocks" && fund.sponsorCorporationId)
+        .map((fund) => [String(fund.sponsorCorporationId), fund.sponsorCorporationId!])
+    ).values(),
+  ];
+  const acceptedManagers = new Set<string>();
+  if (pickedSponsorIds.length > 0) {
+    const managers = await corporationsCollection<{ _id: ObjectId; bankCharter?: string }>(db)
+      .find({ _id: { $in: pickedSponsorIds } }, { projection: { bankCharter: 1 } })
+      .toArray();
+    for (const manager of managers) {
+      if (bankMayManageFunds(manager.bankCharter)) acceptedManagers.add(String(manager._id));
+    }
+  }
 
-  // One bulk insert for every fund's rebalance record instead of one per fund.
+  // One bulk insert for every fund's rebalance record and one bulk write for
+  // constituent updates instead of one per fund.
   const rebalanceRecords: Omit<IndexFundTransaction, "_id">[] = [];
+  const constituentWrites: AnyBulkWriteOperation<IndexFund>[] = [];
+  const updatedRebalanceFunds = new Map<string, IndexFund>();
   const constituentLocks = new KeyedQueue();
-  await runInLanes(funds.filter(rebalanceDue), 8, (fund) => {
+  await runInLanes(dueFunds, 8, (fund) => {
     const lockKeys = fund.holdings.flatMap((holding) => {
       if (holding.shares <= 0) return [];
       const corp = candidateCorpById.get(String(holding.corporationId));
@@ -987,6 +1027,12 @@ async function runFundCron(db: Db, options?: IndexFundCronOptions): Promise<Fund
     return constituentLocks.run(lockKeys, async () => {
       // Bond funds hold no equities, so they are never due.
       try {
+        const pickedStocksAccepted =
+          fund.mandate?.mode === "picked_stocks"
+            ? fund.status === "active" &&
+              Boolean(fund.sponsorCorporationId) &&
+              acceptedManagers.has(String(fund.sponsorCorporationId))
+            : undefined;
         const outcome = await rebalanceConstituents(
           db,
           fund,
@@ -994,7 +1040,12 @@ async function runFundCron(db: Db, options?: IndexFundCronOptions): Promise<Fund
           exchangeRates,
           currentTurn,
           waivedIds,
-          rebalanceRecords
+          rebalanceRecords,
+          {
+            constituentWriteSink: constituentWrites,
+            pickedStocksAccepted,
+            updatedFundSink: updatedRebalanceFunds,
+          }
         );
         if (outcome.rebalanced) {
           result.rebalances++;
@@ -1019,11 +1070,40 @@ async function runFundCron(db: Db, options?: IndexFundCronOptions): Promise<Fund
     });
   });
 
-  try {
-    await insertFundTransactionsBulk(db, rebalanceRecords);
-  } catch (err) {
-    result.errors.push(`Rebalance records: ${err instanceof Error ? err.message : String(err)}`);
-  }
+  const flushConstituentWrites = async () => {
+    if (constituentWrites.length === 0) return;
+    try {
+      await indexFundsCollection<IndexFund>(db).bulkWrite(constituentWrites, { ordered: false });
+    } catch {
+      await Promise.all(
+        constituentWrites.map(async (op) => {
+          if (!("updateOne" in op)) return;
+          const id = (op.updateOne.filter as { _id: ObjectId })._id;
+          try {
+            await indexFundsCollection<IndexFund>(db).updateOne(
+              op.updateOne.filter,
+              op.updateOne.update
+            );
+          } catch (err) {
+            const key = String(id);
+            dirtyFunds.add(key);
+            rebalancedFundIds.delete(key);
+            updatedRebalanceFunds.delete(key);
+            const slug = settledFunds.get(key)?.slug ?? key;
+            result.errors.push(
+              `Fund ${slug} rebalance: ${err instanceof Error ? err.message : String(err)}`
+            );
+          }
+        })
+      );
+    }
+  };
+  await Promise.all([
+    insertFundTransactionsBulk(db, rebalanceRecords).catch((err) => {
+      result.errors.push(`Rebalance records: ${err instanceof Error ? err.message : String(err)}`);
+    }),
+    flushConstituentWrites(),
+  ]);
 
   mark("pass2-targetWeights+absorb");
   // Pass 3: two-sided rebalance toward target weights (sell overweight, buy underweight).
@@ -1031,16 +1111,15 @@ async function runFundCron(db: Db, options?: IndexFundCronOptions): Promise<Fund
   // the same holdings every turn and repeatedly hit short-window order flow.
   const capRemainingByCorpId = new Map(absorptionRemainingByCorpId);
   if (rebalancedFundIds.size > 0) {
-    const refreshed = await listFundsByIds(
-      db,
-      [...settledFunds.values()]
-        .filter((fund) => rebalancedFundIds.has(fund._id.toString()))
-        .map((fund) => fund._id)
-    );
-    for (const fund of refreshed) settledFunds.set(fund._id.toString(), fund);
-    const rebalancing = refreshed.filter((fund) => {
+    for (const [id, fund] of updatedRebalanceFunds) settledFunds.set(id, fund);
+    const rebalancing = [...settledFunds.values()].filter((fund) => {
       const id = String(fund._id);
-      return fund.status === "active" && navReady.has(id) && !queuedUnitsByFundId.has(id);
+      return (
+        rebalancedFundIds.has(id) &&
+        fund.status === "active" &&
+        navReady.has(id) &&
+        !queuedUnitsByFundId.has(id)
+      );
     });
     // One bond scan and one audit-context load for the whole pass. Float trades
     // settle equities only and the audit inputs are fixed for the turn, so
@@ -1083,6 +1162,14 @@ async function runFundCron(db: Db, options?: IndexFundCronOptions): Promise<Fund
         resolveSellTurn,
         openBids: openBidsByFundId && (openBidsByFundId.get(String(fund._id)) ?? []),
         resolveSellRates,
+        ...(fund.mandate?.mode === "picked_stocks"
+          ? {
+              pickedStocksAccepted:
+                fund.status === "active" &&
+                Boolean(fund.sponsorCorporationId) &&
+                acceptedManagers.has(String(fund.sponsorCorporationId)),
+            }
+          : {}),
         ...(options?.reuseRebalanceReads !== false
           ? { txThresholds: bondDeployThresholds, turnLengthMinutes }
           : {}),
