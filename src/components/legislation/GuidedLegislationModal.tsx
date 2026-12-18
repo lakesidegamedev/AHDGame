@@ -96,6 +96,7 @@ interface LegacyTaxType {
     maxRate: number;
     step: number;
     currentRate: number;
+    revenueDeltaPerPoint?: number;
   };
 }
 
@@ -490,6 +491,13 @@ function useGuidedLegislationModalContext({
       (taxRate - taxEstimate.minRate) / taxEstimate.step -
         Math.round((taxRate - taxEstimate.minRate) / taxEstimate.step)
     ) < 1e-7;
+  const taxRevenueDelta =
+    taxEstimate != null &&
+    typeof taxRate === "number" &&
+    Number.isFinite(taxRate) &&
+    typeof taxEstimate.revenueDeltaPerPoint === "number"
+      ? (taxRate - taxEstimate.currentRate) * taxEstimate.revenueDeltaPerPoint
+      : null;
   const subsidyValid = subsidyAction !== "" && (subsidyScope !== "sector" || subsidySector !== "");
   function clearSelection() {
     setSelectedFamilyId("");
@@ -832,6 +840,7 @@ function useGuidedLegislationModalContext({
       taxEstimate,
       taxRate,
       taxRateValid,
+      taxRevenueDelta,
       title,
     },
   };
