@@ -7,7 +7,8 @@ import { creditIncomeAfterTax } from "@/lib/budget/incomePayout";
  */
 import { getPresetMonetaryScope } from "@/lib/monetaryPolicy/presetMonetaryScope";
 import { getGameStatePresetOrDefault } from "@/lib/db/collections/gameState";
-import type { Db } from "mongodb";
+import { MongoError, MongoErrorLabel, type Db } from "mongodb";
+import { TurnMustStopError } from "./turnMustStop";
 import type { Character, SavingsLedgerEntry } from "@/lib/db/types";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { loadTxThresholds, emitTxBulk } from "@/lib/financialTxLog/emit";
@@ -98,9 +99,30 @@ export async function processSavingsInterestTurn(
   turn: number,
   _rerunSafe = false
 ): Promise<{ charactersProcessed: number; totalInterest: number }> {
-  return withTurnValueSettlement(db, "savings-interest", turn, (db) =>
-    settleSavingsInterestTurn(db, turn, true)
-  );
+  let payoutStop: TurnMustStopError | undefined;
+  try {
+    return await withTurnValueSettlement(db, "savings-interest", turn, async (db) => {
+      payoutStop = undefined;
+      try {
+        return await settleSavingsInterestTurn(db, turn, true);
+      } catch (error) {
+        if (
+          error instanceof TurnMustStopError &&
+          error.phase === "incomePayout" &&
+          error.cause instanceof MongoError &&
+          error.cause.hasErrorLabel(MongoErrorLabel.TransientTransactionError)
+        ) {
+          // The driver retries only if it receives the labeled Mongo error directly.
+          payoutStop = error;
+          throw error.cause;
+        }
+        throw error;
+      }
+    });
+  } catch (error) {
+    if (payoutStop && error === payoutStop.cause) throw payoutStop;
+    throw error;
+  }
 }
 
 async function settleSavingsInterestTurn(
