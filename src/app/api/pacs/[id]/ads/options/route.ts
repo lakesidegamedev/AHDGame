@@ -3,7 +3,7 @@ import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import { requireBasicAuth } from "@/lib/api/requireAuth";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
-import { listPacAdCandidates } from "@/lib/pacs/commands/ads";
+import { listPacAdOptions } from "@/lib/pacs/commands/ads";
 
 export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -12,8 +12,8 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     const auth = await requireBasicAuth();
     if (!auth.ok) return auth.response;
     const db = await getDb();
-    const candidates = await listPacAdCandidates(db, new ObjectId(id));
-    return NextResponse.json({ candidates });
+    const options = await listPacAdOptions(db, new ObjectId(id));
+    return NextResponse.json(options);
   } catch (error) {
     return handleRouteError(error);
   }

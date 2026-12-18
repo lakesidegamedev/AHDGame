@@ -12,11 +12,12 @@ import {
   swayModeLabel,
   swayStatusLabel,
 } from "@/lib/pacs/labels";
-import { formatCount } from "@/lib/ui/numbers";
+import { formatPacMoney } from "@/lib/pacs/rules/view";
 
 interface SwayOfferRow {
   offerId: string;
   groupId: string;
+  countryId?: string;
   groupName: string;
   targetKind: "character" | "npp";
   targetId: string;
@@ -32,6 +33,7 @@ interface SwayOfferRow {
 interface PendingOffer {
   offerId: string;
   groupId: string;
+  countryId?: string;
   groupName: string;
   direction: "for" | "against";
   mode: "conditional" | "upfront";
@@ -142,8 +144,10 @@ export function BillSwayPanel({ billId }: { billId: string }) {
                     {offer.groupName}
                   </Link>{" "}
                   offers{" "}
-                  <span className="font-semibold tabular-nums">{formatCount(offer.amount)}</span> to{" "}
-                  {swayDirectionLabel(offer.direction).toLowerCase()} on this bill.
+                  <span className="font-mono font-semibold tabular-nums">
+                    {formatPacMoney(offer.amount, offer.countryId)}
+                  </span>{" "}
+                  to {swayDirectionLabel(offer.direction).toLowerCase()} on this bill.
                 </p>
                 <p className="text-body-sm text-muted">
                   {swayModeLabel(offer.mode)}. {swayModeDescription(offer.mode)}
@@ -152,7 +156,7 @@ export function BillSwayPanel({ billId }: { billId: string }) {
               <div className="flex shrink-0 flex-wrap gap-2">
                 <Button
                   type="button"
-                  size="lg"
+                  size="sm"
                   disabled={busy}
                   onClick={() => void respond(offer.offerId, "accept")}
                 >
@@ -160,7 +164,7 @@ export function BillSwayPanel({ billId }: { billId: string }) {
                 </Button>
                 <Button
                   type="button"
-                  size="lg"
+                  size="sm"
                   disabled={busy}
                   onClick={() => void respond(offer.offerId, "reject")}
                   variant="secondary"
@@ -206,8 +210,8 @@ export function BillSwayPanel({ billId }: { billId: string }) {
                   </p>
                 </div>
                 <div className="flex shrink-0 items-center justify-between gap-4 sm:flex-col sm:items-end sm:justify-start sm:gap-1">
-                  <span className="text-body font-semibold tabular-nums">
-                    {formatCount(offer.amount)}
+                  <span className="font-mono text-body font-semibold tabular-nums">
+                    {formatPacMoney(offer.amount, offer.countryId)}
                   </span>
                   <span className="rounded-md border border-card-border px-2 py-0.5 text-body-sm text-muted">
                     {swayStatusLabel(offer.status)}
