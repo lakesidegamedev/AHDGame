@@ -150,3 +150,76 @@ it("selects multiple sector types for one subsidiary", async () => {
   ]);
   fetchMock.mockRestore();
 });
+
+describe("technology transfer", () => {
+  const transferableTech = [
+    {
+      id: "corp-1979-1",
+      name: "Brand Standardization",
+      decadeLabel: "1979–1989",
+      lane: "generic" as const,
+      minimumAnchor: 900_000,
+    },
+    {
+      id: "energy-1979-1",
+      name: "Grid Interconnection",
+      decadeLabel: "1979–1989",
+      lane: "sector" as const,
+      minimumAnchor: 500_000,
+    },
+  ];
+
+  it("sends the parent technology and optional premium on spin-off", async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue({ ok: true, json: async () => ({ newCorporationId: "new" }) } as Response);
+    render(
+      <SpinOffModal
+        corporationId="c1"
+        sectors={sectors}
+        parentSectorType="energy"
+        transferableTech={transferableTech}
+        onClose={vi.fn()}
+        onSpunOff={vi.fn()}
+      />
+    );
+    expect(screen.getByText(/\$1400000/)).toBeTruthy();
+    fireEvent.click(screen.getByLabelText("Transfer unlocked technology to the new subsidiary"));
+    expect(screen.getByText("2 technologies will transfer")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText(/Optional premium above the minimum/i), {
+      target: { value: "250000" },
+    });
+    fireEvent.change(screen.getAllByRole("textbox")[0], { target: { value: "Tech Sub" } });
+    fireEvent.click(screen.getByRole("button", { name: "Spin off" }));
+    const body = JSON.parse(fetchMock.mock.calls[0][1]!.body as string);
+    expect(body.transferTechNodeIds).toEqual(["corp-1979-1", "energy-1979-1"]);
+    expect(body.techTransferPremiumLocal).toBe(250000);
+    fetchMock.mockRestore();
+  });
+
+  it("only transfers corporate-lane nodes to a subsidiary of a different sector type", async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue({ ok: true, json: async () => ({ newCorporationId: "new" }) } as Response);
+    render(
+      <SpinOffModal
+        corporationId="c1"
+        sectors={sectors}
+        parentSectorType="technology"
+        transferableTech={[
+          { ...transferableTech[0] },
+          { ...transferableTech[1], id: "technology-1979-1" },
+        ]}
+        onClose={vi.fn()}
+        onSpunOff={vi.fn()}
+      />
+    );
+    fireEvent.click(screen.getByLabelText("Transfer unlocked technology to the new subsidiary"));
+    expect(screen.getByText("1 technology will transfer")).toBeTruthy();
+    fireEvent.change(screen.getAllByRole("textbox")[0], { target: { value: "Energy Sub" } });
+    fireEvent.click(screen.getByRole("button", { name: "Spin off" }));
+    const body = JSON.parse(fetchMock.mock.calls[0][1]!.body as string);
+    expect(body.transferTechNodeIds).toEqual(["corp-1979-1"]);
+    fetchMock.mockRestore();
+  });
+});

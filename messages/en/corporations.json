@@ -247,6 +247,7 @@
         "other": "No profit or payback yet: last turn's results for this sector are incomplete. It appears after this sector's next settled turn."
       },
       "noExtraBuyersNote": "The forecast assumes the extra capacity will add running costs and bring in no extra sales. Sectors of the same type with similar costs show the same figure.",
+      "profitBasisNote": "Profit and payback hold last turn's price, sales and run rate flat; they do not forecast rivals adding supply.",
       "warnFreight": "Freight in {state} is at {share}% of capacity. Output sent to other states will not ship until freight frees up. Local sales are not affected.",
       "baseOrderPrice": "Base price for this order",
       "baseOrderPriceHelp": "Price for the chosen quantity before discounts and surcharges.",

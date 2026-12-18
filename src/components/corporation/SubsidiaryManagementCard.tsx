@@ -220,6 +220,8 @@ export function SubsidiaryManagementCard({
           sectors={sectors}
           subsidiaries={corporation.subsidiaries}
           cooldownTurnsRemaining={corporation.spinOffCooldownTurnsRemaining ?? 0}
+          parentSectorType={corporation.type}
+          transferableTech={corporation.transferableTech}
           onClose={() => setShowSpinOff(false)}
           onSpunOff={() => {
             setShowSpinOff(false);

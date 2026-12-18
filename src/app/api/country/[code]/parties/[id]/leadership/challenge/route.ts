@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { z } from "zod";
 import { getDb } from "@/lib/mongodb";
 import { requireAuthWithCharacter } from "@/lib/api/requireAuth";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
@@ -10,17 +11,22 @@ import { isSameCountry } from "@/lib/api/sameCountry";
 import { getGameTime } from "@/lib/time/gameTime";
 import { initiateLeadershipChallenge } from "@/lib/countries/uk/leadership/leadershipCommands";
 
+const challengeBodySchema = z
+  .object({
+    challengerCharacterId: z.string().trim().min(1).optional(),
+  })
+  .strict();
+
 interface RouteParams {
   params: Promise<{ code: string; id: string }>;
 }
 
 // POST /api/country/[code]/parties/[id]/leadership/challenge — file the first
-// letter/nomination against the sitting party leader (MPs only; the leader
-// cannot challenge themselves). Opens a ballot immediately when the
-// parliamentary party is small enough that one letter meets the threshold.
+// letter/nomination against the sitting party leader (MPs only for removal;
+// any party member when naming a challenger for a member-backed contest).
 // Auth: requireAuthWithCharacter; party member.
 // Errors: 400, 401, 403, 404, 409, 429
-async function postHandler(_request: Request, { params }: RouteParams) {
+async function postHandler(request: Request, { params }: RouteParams) {
   try {
     const { code, id: partyId } = await params;
     const countryId = code.toUpperCase() as CountryId;
@@ -38,6 +44,22 @@ async function postHandler(_request: Request, { params }: RouteParams) {
     const limit = checkRateLimit(`leadership:${authUser.userId}`, 30, 60000);
     if (!limit.ok) return rateLimitResponse(limit.retryAfter);
 
+    let challengerCharacterId: string | undefined;
+    const rawBody = await request.text();
+    if (rawBody.trim() !== "") {
+      let jsonBody: unknown;
+      try {
+        jsonBody = JSON.parse(rawBody);
+      } catch {
+        return errorResponse(400, "Invalid JSON payload");
+      }
+      const parsedBody = challengeBodySchema.safeParse(jsonBody);
+      if (!parsedBody.success) {
+        return errorResponse(400, "Invalid challenge payload");
+      }
+      challengerCharacterId = parsedBody.data.challengerCharacterId;
+    }
+
     const db = await getDb();
     const party = await findPartyBySequentialId(db, partyId, countryId);
     if (!party) {
@@ -48,18 +70,29 @@ async function postHandler(_request: Request, { params }: RouteParams) {
     }
 
     const gameTime = await getGameTime();
-    const result = await initiateLeadershipChallenge(
-      db,
-      countryId,
-      String(party.sequentialId),
-      {
-        _id: authUser.character._id,
-        name: authUser.character.name,
-        party: authUser.character.party,
-      },
-      gameTime.currentTurn,
-      gameTime.effectiveNow
-    );
+    const actor = {
+      _id: authUser.character._id,
+      name: authUser.character.name,
+      party: authUser.character.party,
+    };
+    const result = challengerCharacterId
+      ? await initiateLeadershipChallenge(
+          db,
+          countryId,
+          String(party.sequentialId),
+          actor,
+          gameTime.currentTurn,
+          gameTime.effectiveNow,
+          { challengerCharacterId }
+        )
+      : await initiateLeadershipChallenge(
+          db,
+          countryId,
+          String(party.sequentialId),
+          actor,
+          gameTime.currentTurn,
+          gameTime.effectiveNow
+        );
     return NextResponse.json(result);
   } catch (error) {
     return handleRouteError(error);

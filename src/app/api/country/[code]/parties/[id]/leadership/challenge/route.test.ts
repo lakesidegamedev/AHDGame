@@ -211,4 +211,35 @@ describe("POST /api/country/[code]/parties/[id]/leadership/challenge", () => {
     });
     expect(response.status).toBe(400);
   });
+
+  it("forwards a named challengerCharacterId for member-backed contests", async () => {
+    const { initiateLeadershipChallenge } = await setup();
+    const challengeId = new ObjectId().toString();
+    const challengerId = new ObjectId().toString();
+    vi.mocked(initiateLeadershipChallenge).mockResolvedValue({
+      success: true,
+      challengeId,
+      status: "gathering",
+    } as never);
+
+    const { POST } = await import("./route");
+    const req = new Request("http://localhost/api/country/uk/parties/2/leadership/challenge", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ challengerCharacterId: challengerId }),
+    });
+    const response = await POST(req, {
+      params: Promise.resolve({ code: "uk", id: "2" }),
+    });
+    expect(response.status).toBe(200);
+    expect(vi.mocked(initiateLeadershipChallenge)).toHaveBeenCalledWith(
+      db,
+      "UK",
+      "2",
+      { _id: characterId, name: "MP One", party: "2" },
+      100,
+      NOW,
+      { challengerCharacterId: challengerId }
+    );
+  });
 });

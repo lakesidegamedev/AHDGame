@@ -2,11 +2,12 @@ import type { Db, ObjectId } from "mongodb";
 import "@/lib/events/pree/index";
 import { getEventDefinitionsCollection } from "@/lib/db/collections/eventDefinitions";
 import { getEventInstancesCollection } from "@/lib/db/collections/eventInstances";
-import type { EventEffect } from "@/lib/db/types/events";
+import type { EventDeciderRole, EventEffect } from "@/lib/db/types/events";
 import { STAT_META } from "@/lib/stats/statMeta";
 import { getEventHandler } from "@/lib/events/substrate/registry";
 import { pickTier } from "@/lib/events/substrate/tiers";
 import { countryScopeId } from "@/lib/events/substrate/countryScopeId";
+import { resolveCountryEventDeciderCharacterId } from "@/lib/events/worldEvents/officeRouting";
 import type { CountryId } from "@/lib/constants/countries";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 
@@ -30,6 +31,7 @@ export interface ActiveEventDto {
   expiresAtRealtimeMs: number;
   options: ActiveEventOptionDto[];
   defaultOptionId: string;
+  deciderRole?: EventDeciderRole;
 }
 
 export interface ResolvedEventDto {
@@ -183,7 +185,8 @@ export async function buildActiveEventForCharacter(
 export async function buildActiveEventForCountry(
   db: Db,
   countryId: CountryId,
-  nowMs: number
+  nowMs: number,
+  callerCharacterId?: ObjectId
 ): Promise<ActiveEventDto | null> {
   const instance = await getEventInstancesCollection(db).findOne({
     scope: "country",
@@ -200,6 +203,16 @@ export async function buildActiveEventForCountry(
   }
 
   const definition = await getEventDefinitionsCollection(db).findOne({ kind: instance.kind });
+  if (callerCharacterId) {
+    const deciderId = await resolveCountryEventDeciderCharacterId(
+      db,
+      countryId,
+      definition?.deciderRole
+    );
+    if (!deciderId || !deciderId.equals(callerCharacterId)) {
+      return null;
+    }
+  }
   const defOptionById = new Map((definition?.options ?? []).map((o) => [o.id, o]));
 
   return {
@@ -211,6 +224,7 @@ export async function buildActiveEventForCountry(
     image: definition?.image,
     offeredAtTurn: instance.offeredAtTurn,
     expiresAtRealtimeMs: instance.expiresAtRealtimeMs,
+    ...(definition?.deciderRole ? { deciderRole: definition.deciderRole } : {}),
     options: handler.options.map((option) => {
       const defOption = defOptionById.get(option.id);
       return {

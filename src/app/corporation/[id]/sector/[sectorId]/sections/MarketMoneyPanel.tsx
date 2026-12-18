@@ -31,9 +31,11 @@ import { facilityPlural } from "@/lib/constants/facilityVocabulary";
 import type { OperatingSectorType } from "@/lib/constants/corporationsClient";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import DetailsDisclosure from "../components/DetailsDisclosure";
+import UnsoldNote from "../components/UnsoldNote";
+import type { UnsoldReading } from "@/lib/corporations/rules/unsoldReason";
 import PeriodToggle from "../components/PeriodToggle";
 import SiteModifiersDrawer from "../components/SiteModifiersDrawer";
-import { fmtUnits } from "../lib/plants";
+import { fmtUnits, fmtPct } from "../lib/plants";
 import type { PlantsData, Financials, CorporationRef, Margins } from "../types";
 
 interface MarketMoneyPanelProps {
@@ -50,8 +52,10 @@ interface MarketMoneyPanelProps {
    * products that can be priced far apart and is labelled as covering all.
    */
   outputCount?: number;
-  /** Each product this site makes, with its own sold share. */
-  outputs?: readonly OutputSale[];
+  /** Each product this site makes, with its own sold share and unsold reading. */
+  outputs?: readonly (OutputSale & { unsold?: UnsoldReading })[];
+  /** CEO only: jump to the Operations tab's Pricing panel. */
+  onOpenPricing?: () => void;
 }
 
 /**
@@ -68,6 +72,7 @@ export default function MarketMoneyPanel({
   stateName,
   outputCount,
   outputs,
+  onOpenPricing,
 }: MarketMoneyPanelProps) {
   const t = useTranslations("corporations.sectorInvestment");
   const supplyText = useTranslations("corporations.internalSupply");
@@ -95,6 +100,19 @@ export default function MarketMoneyPanel({
   const ownSite = settlement?.ownSites ?? plants.ownSiteUnits ?? 0;
   const sellingShare = settlement ? unitsSoldShare(offered, sold) : (truth?.soldFraction ?? null);
   const split = outputSalesSplit(outputs);
+  // The strongest per-product reason a player can act on ("you asked X, buyers
+  // paid Y"), so the Overview alert says why and where to fix it, not just
+  // that output went unsold.
+  const unsoldReading = (() => {
+    let worst: { label: string; unsold: UnsoldReading } | null = null;
+    for (const o of outputs ?? []) {
+      if (!o.unsold || !(o.unsold.unsoldShare > 0)) continue;
+      if (!worst || o.unsold.unsoldShare > worst.unsold.unsoldShare) {
+        worst = { label: o.label, unsold: o.unsold };
+      }
+    }
+    return worst;
+  })();
   const hasUnfilledOrders = plants.buildDemand?.some((row) => (row.unmet ?? 0) > 0) ?? false;
   const placement = outputPlacement({
     sold: sellingShare,
@@ -345,34 +363,53 @@ export default function MarketMoneyPanel({
 
       {/* Unsold / delivery-limited alert when relevant */}
       {unsold > 0 && (
-        <p className="rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-body-sm text-foreground">
-          {fmtUnits(unsold)} units went unsold.{" "}
-          {deliveryLimitedShown ? (
-            <>
-              <strong>{deliveryLabel} limited:</strong> About{" "}
-              {fmtUnits(Math.min(deliveryLimitedUnits, unsold))} of them had buyers in other states
-              but could not reach them. {deliveryExplanation} Cutting production does not fix that.{" "}
-              {deliveryAction}
-            </>
-          ) : split ? (
-            <>
-              {`Most of it was ${listOutputs(split.stuck)}. ${listOutputs(split.selling)} ${split.selling.some((o) => o.ownSites) ? "found buyers or fed your sites" : "found buyers"}. Check Market & supply for each product.`}
-            </>
-          ) : hasUnfilledOrders ? (
-            <>
-              Paid orders went unfilled. Check Market &amp; supply for the orders and sales by
-              product.
-            </>
-          ) : (plants.demandGapUnits ?? 0) >= 1 ? (
-            <>{t("mixedOutputAppetite")}</>
-          ) : (
-            <>
-              The market for what you make is oversupplied right now, so buyers took all they needed
-              and no more. Lower your price to win share from rivals, and hold off building until
-              more of your output sells.
-            </>
+        <div className="rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-body-sm text-foreground">
+          <p>
+            {fmtUnits(unsold)} units went unsold.{" "}
+            {deliveryLimitedShown ? (
+              <>
+                <strong>{deliveryLabel} limited:</strong> About{" "}
+                {fmtUnits(Math.min(deliveryLimitedUnits, unsold))} of them had buyers in other
+                states but could not reach them. {deliveryExplanation} Cutting production does not
+                fix that. {deliveryAction}
+              </>
+            ) : split ? (
+              <>
+                {`Most of it was ${listOutputs(split.stuck)}. ${listOutputs(split.selling)} ${split.selling.some((o) => o.ownSites) ? "found buyers or fed your sites" : "found buyers"}. Check Market & supply for each product.`}
+              </>
+            ) : hasUnfilledOrders ? (
+              <>
+                Paid orders went unfilled. Check Market &amp; supply for the orders and sales by
+                product.
+              </>
+            ) : (plants.demandGapUnits ?? 0) >= 1 ? (
+              <>{t("mixedOutputAppetite")}</>
+            ) : (
+              <>
+                The market for what you make is oversupplied right now, so buyers took all they
+                needed and no more. Lower your price to win share from rivals, and hold off building
+                until more of your output sells.
+              </>
+            )}
+          </p>
+          {!deliveryLimitedShown && unsoldReading && (
+            <UnsoldNote
+              unsold={unsoldReading.unsold}
+              label={unsoldReading.label}
+              share={fmtPct(unsoldReading.unsold.unsoldShare)}
+              money={(v) => formatPrice(v)}
+            />
           )}
-        </p>
+          {onOpenPricing && (
+            <button
+              type="button"
+              onClick={onOpenPricing}
+              className="mt-2 text-body-sm font-semibold text-primary hover:underline"
+            >
+              Adjust your pricing
+            </button>
+          )}
+        </div>
       )}
       {placement != null && placement.unsold > 0.5 && !split && !hasUnfilledOrders && (
         <p className="text-body-sm text-muted">

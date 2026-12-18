@@ -145,6 +145,7 @@ const TX_TYPE_TO_AUDIT_ACTION: Partial<Record<FinancialTxType, string>> = {
   corp_tax_paid: "corp.tax_paid",
   corp_capital_seed: "corp.capital_seed",
   corp_capital_injection: "corp.capital_injection",
+  corp_tech_transfer: "corp.tech_transfer",
   corp_sector_sale: "corp.sector_sale",
   corp_sector_purchase: "corp.sector_purchase",
   corp_supply_agreement: "corp.supply_agreement",
