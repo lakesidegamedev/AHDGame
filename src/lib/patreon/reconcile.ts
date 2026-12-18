@@ -187,7 +187,8 @@ export async function runReconcile(
     // never downgraded or left unchanged by Patreon: higher tier wins. If the
     // Patreon tier is equal or lower, leave the Stripe grant untouched so the
     // Lakeside webhook stays the source of truth for their benefits/expiry.
-    if (user.supporterProvider === "stripe" && tierRank(patron.tier) <= tierRank(current)) {
+    const externalManaged = user.supporterProvider === "stripe" || user.supporterProvider === "apple";
+    if (externalManaged && tierRank(patron.tier) <= tierRank(current)) {
       continue;
     }
 
@@ -205,9 +206,9 @@ export async function runReconcile(
           {
             userId: user._id,
             tier: patron.tier,
-            expiresAt: user.supporterProvider === "stripe" ? (user.patreonExpiresAt ?? null) : null,
+            expiresAt: externalManaged ? (user.patreonExpiresAt ?? null) : null,
             adsDisabledDefault: true,
-            provider: user.supporterProvider === "stripe" ? "stripe" : undefined,
+            provider: externalManaged ? user.supporterProvider : undefined,
             // Keep the explicit provider mapping used for this match.
             patreonUserId: patron.patreonUserId ?? user.patreonUserId,
           },
@@ -236,7 +237,7 @@ export async function runReconcile(
     // UPGRADE such a user if they ALSO pledge on Patreon at a higher tier
     // (higher tier wins), but we skip every Patreon-driven downgrade/removal
     // decision for them below.
-    if (u.supporterProvider === "stripe") {
+    if (u.supporterProvider === "stripe" || u.supporterProvider === "apple") {
       continue;
     }
     // Referral contest Supporter lasts one iteration with no end date; the

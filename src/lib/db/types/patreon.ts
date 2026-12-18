@@ -15,12 +15,13 @@ export function isPlusOrBetter(tier: PatreonTier): boolean {
  * Which system granted a user's current supporter benefits.
  * - "patreon": pledged via Patreon (default, legacy behaviour).
  * - "stripe": subscribed via the Lakeside account portal (Stripe).
+ * - "apple": subscribed via Apple App Store in-app purchase (StoreKit 2).
  * - "bot": granted manually by the Discord bot / staff.
  * - "contest": a referral contest award, always with an expiry.
- * Used to keep the Patreon reconciler from grace-out'ing Stripe subscribers,
- * who never appear in Patreon's member list.
+ * Used to keep the Patreon reconciler from grace-out'ing Stripe or Apple
+ * subscribers, who never appear in Patreon's member list.
  */
-export type SupporterProvider = "patreon" | "stripe" | "bot" | "contest" | null;
+export type SupporterProvider = "patreon" | "stripe" | "apple" | "bot" | "contest" | null;
 
 export type BorderAccessTier = "free" | "supporter" | "supporter-plus" | "supporter-plus-plus";
 
