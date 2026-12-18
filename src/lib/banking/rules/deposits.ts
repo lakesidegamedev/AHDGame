@@ -5,21 +5,22 @@
 import { clampWithUpperPriority as clamp } from "@/lib/numeric/rules";
 
 /**
- * Provisional NPC household deposit-capture math - flagged for user review.
- * Base share of externalBroadMoney each deposit-taking bank attracts at the
- * central-bank savings APY (zero premium).
+ * Base share of externalBroadMoney each deposit-taking bank attracts when its
+ * deposit rate carries exactly the average competitor premium over the
+ * central-bank savings APY.
  */
 export const NPC_DEPOSIT_BASE_SHARE = 0.08;
 
-/** Provisional - per-bank cap on NPC deposit share of externalBroadMoney. */
+/** Per-bank cap on NPC deposit share of externalBroadMoney. */
 export const NPC_DEPOSIT_MAX_SHARE_PER_BANK = 0.25;
 
-/** Provisional - total NPC share captured by all private banks combined. */
+/** Total NPC share captured by all private banks combined. */
 export const NPC_DEPOSIT_MAX_TOTAL_SHARE = 0.6;
 
 /**
- * Provisional - APY floor (percent) used in the premium ratio so a near-zero
- * CB savings APY cannot explode the share multiplier.
+ * Floor (percentage points) on the peer-average premium used as the premium
+ * ratio denominator, so a near-zero spread across banks cannot explode the
+ * share multiplier.
  */
 export const NPC_DEPOSIT_APY_COMPARISON_FLOOR = 0.5;
 
@@ -36,9 +37,19 @@ export type NpcDepositShare = {
 
 /**
  * Each bank's raw share scales with its deposit-rate premium over the CB
- * savings APY:
+ * savings APY, measured against the average premium its competitors offer:
  *
- *   share = clamp(0.08 * (1 + (depositRate - cbApy) / max(cbApy, 0.5)), 0, 0.25)
+ *   premium_i = depositRate_i - cbApy
+ *   meanPremium = mean(premium_i) across the currency's deposit takers
+ *   share_i = clamp(0.08 * (1 + premium_i / max(meanPremium, 0.5)), 0, 0.25)
+ *
+ * The premium is divided by the peer average, not by the CB APY itself. When
+ * the CB savings APY sits near its floor, dividing by it made every bank that
+ * beat it by a point or two hit the per-bank cap, so every bank received the
+ * same share and deposit rates stopped competing. Measuring against the peer
+ * average keeps the comparison relative at any rate level: a bank paying more
+ * than its competitors takes a larger share, one paying less takes a smaller
+ * share, and one paying below the CB APY takes none once its ratio passes -1.
  *
  * When the sum across banks exceeds {@link NPC_DEPOSIT_MAX_TOTAL_SHARE}, every
  * share is scaled down proportionally.
@@ -48,13 +59,18 @@ export function computeNpcDepositShare(
   centralBankSavingsApyPercent: number
 ): NpcDepositShare[] {
   const cbApy = Number.isFinite(centralBankSavingsApyPercent) ? centralBankSavingsApyPercent : 0;
-  const denom = Math.max(cbApy, NPC_DEPOSIT_APY_COMPARISON_FLOOR);
-
-  const raw: NpcDepositShare[] = banks.map((bank) => {
+  const premiums = banks.map((bank) => {
     const rate = Number.isFinite(bank.effectiveDepositRatePercent)
       ? bank.effectiveDepositRatePercent
       : 0;
-    const premiumRatio = (rate - cbApy) / denom;
+    return rate - cbApy;
+  });
+  const meanPremium =
+    premiums.length > 0 ? premiums.reduce((sum, premium) => sum + premium, 0) / premiums.length : 0;
+  const denom = Math.max(meanPremium, NPC_DEPOSIT_APY_COMPARISON_FLOOR);
+
+  const raw: NpcDepositShare[] = banks.map((bank, index) => {
+    const premiumRatio = premiums[index] / denom;
     const share = clamp(
       NPC_DEPOSIT_BASE_SHARE * (1 + premiumRatio),
       0,
