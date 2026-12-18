@@ -36,6 +36,13 @@ describe("summaryService", () => {
       isUserActiveInLast24h(new Date(now.getTime() - ACTIVE_LOGIN_WINDOW_MS - 1000), now)
     ).toBe(false);
     expect(isUserActiveInLast24h(null, now)).toBe(false);
+    expect(
+      isUserActiveInLast24h(
+        new Date(now.getTime() - 10 * ACTIVE_LOGIN_WINDOW_MS),
+        now,
+        new Date(now.getTime() - 1000)
+      )
+    ).toBe(true);
 
     expect(isNotificationSummaryStale(undefined, now)).toBe(true);
     expect(isNotificationSummaryStale({ nextRefreshAt: new Date(now.getTime() - 1000) }, now)).toBe(
@@ -188,7 +195,7 @@ describe("summaryService", () => {
     expect(result?.nextRefreshAt.getTime()).toBe(now.getTime() + SUMMARY_REFRESH_INTERVAL_MS);
   });
 
-  it("cron sweep queries only players active in the last 24h", async () => {
+  it("cron sweep queries players active via login or session activity in the last 24h", async () => {
     const db = createMockDb();
     const now = new Date("2026-12-18T12:00:00Z");
     db.collection("users").find.mockReturnValue({
@@ -198,9 +205,20 @@ describe("summaryService", () => {
     const stats = await refreshActiveUsersNotificationSummaries(db as unknown as Db, now);
     expect(stats).toEqual({ checked: 0, refreshed: 0, failed: 0 });
     const [query] = db.collection("users").find.mock.calls[0] as [Record<string, unknown>];
+    const cutoff = new Date(now.getTime() - ACTIVE_LOGIN_WINDOW_MS);
     expect(query).toMatchObject({
       isBanned: { $ne: true },
-      lastLogin: { $gte: new Date(now.getTime() - ACTIVE_LOGIN_WINDOW_MS) },
+      $and: [
+        {
+          $or: [{ lastLogin: { $gte: cutoff } }, { lastActivity: { $gte: cutoff } }],
+        },
+        {
+          $or: [
+            { notificationSummary: { $exists: false } },
+            { "notificationSummary.nextRefreshAt": { $lte: now } },
+          ],
+        },
+      ],
     });
   });
 });
