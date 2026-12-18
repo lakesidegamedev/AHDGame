@@ -1,31 +1,23 @@
 import { describe, expect, it } from "vitest";
-import { resolveCharacterAvatarUrl } from "./avatarUrl";
+import { resolveCharacterAvatarUrl, type AvatarUserSource } from "./avatarUrl";
 
 describe("resolveCharacterAvatarUrl", () => {
-  it("prefers the character's uploaded avatar over any linked picture", () => {
+  it("prefers the character's uploaded avatar over the Discord picture", () => {
     expect(
       resolveCharacterAvatarUrl(
         { avatarUrl: "  /api/uploads/avatars/abc.png  " },
-        {
-          googleAvatar: "https://lh3.googleusercontent.com/a",
-          discordId: "111",
-          discordAvatar: "hash",
-        }
+        { discordId: "111", discordAvatar: "hash" }
       )
     ).toBe("/api/uploads/avatars/abc.png");
   });
 
-  it("falls back to the linked Google picture before Discord", () => {
-    expect(
-      resolveCharacterAvatarUrl(
-        { avatarUrl: null },
-        {
-          googleAvatar: "https://lh3.googleusercontent.com/a",
-          discordId: "111",
-          discordAvatar: "hash",
-        }
-      )
-    ).toBe("https://lh3.googleusercontent.com/a");
+  it("never uses a Google picture even when the account has one", () => {
+    const googleOnly = {
+      googleAvatar: "https://lh3.googleusercontent.com/a",
+      discordId: null,
+      discordAvatar: null,
+    };
+    expect(resolveCharacterAvatarUrl({ avatarUrl: null }, googleOnly)).toBeNull();
   });
 
   it("falls back to the Discord avatar when the character has no uploaded portrait", () => {
@@ -48,10 +40,9 @@ describe("resolveCharacterAvatarUrl", () => {
     ).toBe("https://cdn.discordapp.com/embed/avatars/4.png");
   });
 
-  it("returns null when the player has no character, Google or Discord picture", () => {
-    expect(
-      resolveCharacterAvatarUrl({ avatarUrl: null }, { discordId: null, googleAvatar: "   " })
-    ).toBeNull();
+  it("returns null when the player has no character or Discord picture", () => {
+    const noPicture: AvatarUserSource = { discordId: null };
+    expect(resolveCharacterAvatarUrl({ avatarUrl: null }, noPicture)).toBeNull();
     expect(resolveCharacterAvatarUrl(null, undefined)).toBeNull();
   });
 });

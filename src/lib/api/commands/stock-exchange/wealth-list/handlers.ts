@@ -85,12 +85,11 @@ async function computeWealthListFallback(
   );
   const users = await usersCollection(db)
     .find({ _id: { $in: userIds } })
-    .project<Pick<User, "_id" | "isBanned" | "discordId" | "discordAvatar" | "googleAvatar">>({
+    .project<Pick<User, "_id" | "isBanned" | "discordId" | "discordAvatar">>({
       _id: 1,
       isBanned: 1,
       discordId: 1,
       discordAvatar: 1,
-      googleAvatar: 1,
     })
     .toArray();
   const userMap = new Map(users.map((u) => [u._id.toString(), u]));

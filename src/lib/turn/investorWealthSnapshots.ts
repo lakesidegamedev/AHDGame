@@ -209,12 +209,11 @@ export async function generateWealthListSnapshots(currentTurn: number, db?: Db):
   const [users, { exchangeRates, fxByCurrency }] = await Promise.all([
     usersCollection(database)
       .find({ _id: { $in: userIds } })
-      .project<Pick<User, "_id" | "isBanned" | "discordId" | "discordAvatar" | "googleAvatar">>({
+      .project<Pick<User, "_id" | "isBanned" | "discordId" | "discordAvatar">>({
         _id: 1,
         isBanned: 1,
         discordId: 1,
         discordAvatar: 1,
-        googleAvatar: 1,
       })
       .toArray(),
     loadWealthFxRates(database, forexEnabled),
