@@ -1,4 +1,67 @@
-import { KeyedQueue, runInLanes } from "@/lib/turn/settlementLanes";
+import { bankMayManageFunds } from "./sponsorship/rules/eligibility";
+import { corporationsCollection } from "@/lib/db/repositories/corporations";
+import { indexFundsCollection } from "@/lib/db/repositories/indexFunds";
+
+export async function loadAcceptedPickedStockManagers(
+  db: Db,
+  dueFunds: IndexFund[]
+): Promise<Set<string>> {
+  const pickedSponsorIds = [
+    ...new Map(
+      dueFunds
+        .filter((fund) => fund.mandate?.mode === "picked_stocks" && fund.sponsorCorporationId)
+        .map((fund) => [String(fund.sponsorCorporationId), fund.sponsorCorporationId!])
+    ).values(),
+  ];
+  const acceptedManagers = new Set<string>();
+  if (pickedSponsorIds.length > 0) {
+    const managers = await corporationsCollection<{ _id: ObjectId; bankCharter?: string }>(db)
+      .find({ _id: { $in: pickedSponsorIds } }, { projection: { bankCharter: 1 } })
+      .toArray();
+    for (const manager of managers) {
+      if (bankMayManageFunds(manager.bankCharter)) acceptedManagers.add(String(manager._id));
+    }
+  }
+  return acceptedManagers;
+}
+
+export async function flushConstituentWrites(
+  db: Db,
+  constituentWrites: AnyBulkWriteOperation<IndexFund>[],
+  settledFunds: Map<string, IndexFund>,
+  dirtyFunds: Set<string>,
+  rebalancedFundIds: Set<string>,
+  updatedRebalanceFunds: Map<string, IndexFund>,
+  errors: string[]
+): Promise<void> {
+  if (constituentWrites.length === 0) return;
+  try {
+    await indexFundsCollection<IndexFund>(db).bulkWrite(constituentWrites, { ordered: false });
+  } catch {
+    await Promise.all(
+      constituentWrites.map(async (op) => {
+        if (!("updateOne" in op)) return;
+        const id = (op.updateOne.filter as { _id: ObjectId })._id;
+        try {
+          await indexFundsCollection<IndexFund>(db).updateOne(
+            op.updateOne.filter,
+            op.updateOne.update
+          );
+        } catch (err) {
+          const key = String(id);
+          dirtyFunds.add(key);
+          rebalancedFundIds.delete(key);
+          updatedRebalanceFunds.delete(key);
+          const slug = settledFunds.get(key)?.slug ?? key;
+          errors.push(
+            `Fund ${slug} rebalance: ${err instanceof Error ? err.message : String(err)}`
+          );
+        }
+      })
+    );
+  }
+}
+
 import { loadActiveWaiverIds, resolveDueListingPetitions } from "./petitions/service";
 import { bankFundAcceptsSubscriptions } from "./managerEligibility";
 import type { TxThresholds } from "@/lib/db/types/financialTxLog";
@@ -19,7 +82,11 @@ import {
   getFundById,
   updateFundConstituents,
   updateFundHoldings,
+  updateFundNav,
+  updateFundNavsBulk,
+  setFundStatus,
   insertFundTransaction,
+  type FundNavUpdate,
 } from "@/lib/indexFunds/fundQueries";
 import {
   buildIndexFundTargetConstituents,
@@ -1034,6 +1101,90 @@ export async function resolveListingWaivers(
     return loadActiveWaiverIds(db, turn);
   if (waivers.status === "rejected") throw waivers.reason;
   return waivers.value;
+}
+
+export type NavPreparation =
+  | {
+      kind: "ready";
+      fund: IndexFund;
+      bondPrincipalAnchor: number;
+      queuedUnits: number;
+      warning?: string;
+      navUpdate: FundNavUpdate;
+      markedHoldings?: IndexFund["holdings"];
+      statusChange?: { status: IndexFund["status"]; reason?: IndexFund["pauseReason"] };
+    }
+  | { kind: "collapsed"; error: string }
+  | { kind: "error"; error: string };
+
+/** Persist NAV updates for Pass 1a funds via unordered bulkWrite with per-fund fallback. */
+export async function publishReadyFundNavs(
+  db: Db,
+  prepared: NavPreparation[]
+): Promise<NavPreparation[]> {
+  const ready = prepared.flatMap((p) => (p.kind === "ready" ? [p] : []));
+  if (ready.length === 0) return prepared;
+  const failed = new Map<string, string>();
+  try {
+    if (ready.some((p) => p.markedHoldings)) {
+      const now = new Date();
+      await indexFundsCollection<IndexFund>(db).bulkWrite(
+        ready.map((p) => ({
+          updateOne: {
+            filter: { _id: p.fund._id },
+            update: {
+              $set: {
+                quotedNav: p.navUpdate.quotedNav,
+                backingRatio: p.navUpdate.backingRatio,
+                updatedAt: now,
+                ...(p.markedHoldings ? { holdings: p.markedHoldings } : {}),
+              },
+            },
+          },
+        })),
+        { ordered: false }
+      );
+    } else {
+      await updateFundNavsBulk(
+        db,
+        ready.map((p) => ({ fundId: p.fund._id, update: p.navUpdate }))
+      );
+    }
+  } catch {
+    await Promise.all(
+      ready.map(async (p) => {
+        try {
+          if (p.markedHoldings) {
+            await updateFundHoldings(db, p.fund._id, p.markedHoldings);
+          }
+          await updateFundNav(db, p.fund._id, p.navUpdate);
+        } catch (err) {
+          failed.set(p.fund._id.toString(), err instanceof Error ? err.message : String(err));
+        }
+      })
+    );
+  }
+  const statusFailed = new Map<string, string>();
+  await Promise.all(
+    ready.map(async (p) => {
+      if (!p.statusChange || failed.has(p.fund._id.toString())) return;
+      try {
+        if (p.statusChange.reason) {
+          await setFundStatus(db, p.fund._id, p.statusChange.status, p.statusChange.reason);
+        } else {
+          await setFundStatus(db, p.fund._id, p.statusChange.status);
+        }
+      } catch (err) {
+        statusFailed.set(p.fund._id.toString(), err instanceof Error ? err.message : String(err));
+      }
+    })
+  );
+  return prepared.map((p): NavPreparation => {
+    if (p.kind !== "ready") return p;
+    const id = p.fund._id.toString();
+    const message = failed.get(id) ?? statusFailed.get(id);
+    return message === undefined ? p : { kind: "error", error: `Fund ${p.fund.slug}: ${message}` };
+  });
 }
 
 export async function refreshFeeBondPrincipal(

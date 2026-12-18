@@ -45,7 +45,6 @@ import {
 import { assertTransactionSupportAtBoot } from "@/lib/db/transactionSupport";
 import { recordPhaseSubstep, substepMarker } from "@/lib/observability/phaseSubsteps";
 import { ObjectId, type AnyBulkWriteOperation, type Db } from "mongodb";
-import { bankMayManageFunds } from "./sponsorship/rules/eligibility";
 import type { IndexFund, IndexFundTransaction } from "@/lib/db/types/indexFund";
 import { currentTurnPhase } from "@/lib/observability/mongoRoundTrips";
 import { deferAfterTurn } from "@/lib/turn/deferredTurnWork";
@@ -59,9 +58,7 @@ import {
   listActiveFunds,
   listServiceableFunds,
   updateFundNav,
-  updateFundNavsBulk,
   updateFundHoldings,
-  type FundNavUpdate,
   setFundStatus,
   insertFundTransactionsBulk,
 } from "@/lib/indexFunds/fundQueries";
@@ -129,7 +126,11 @@ import {
   shouldRebalanceIndexFundConstituents,
   shouldRunCrossFundRebalancing,
   executeFundTargetFloatPass,
+  flushConstituentWrites,
+  loadAcceptedPickedStockManagers,
+  publishReadyFundNavs,
   settleFundTargetQuoteStages,
+  type NavPreparation,
   fundFxRateMap,
   rebalanceConstituents,
   resolveListingWaivers,
@@ -163,93 +164,6 @@ export type { FundCronResult, RebalanceOutcome } from "./fundCronRebalance";
 // ── Types ─────────────────────────────────────────────────────────────
 
 const REDEMPTION_FINALIZATION_LANES = 16;
-
-type NavPreparation =
-  | {
-      kind: "ready";
-      fund: IndexFund;
-      bondPrincipalAnchor: number;
-      queuedUnits: number;
-      warning?: string;
-      navUpdate: FundNavUpdate;
-      markedHoldings?: IndexFund["holdings"];
-      statusChange?: { status: IndexFund["status"]; reason?: IndexFund["pauseReason"] };
-    }
-  | { kind: "collapsed"; error: string }
-  | { kind: "error"; error: string };
-
-/**
- * Persist the NAV of every fund that finished Pass 1a. One unordered bulk write
- * replaces one update per fund; the stored fields are identical. If the batch
- * fails, every fund falls back to its own update so a single bad document only
- * turns its own fund into an error, as before. Status flips follow the NAV
- * write and stay per fund (they are rare).
- */
-async function publishReadyFundNavs(db: Db, prepared: NavPreparation[]): Promise<NavPreparation[]> {
-  const ready = prepared.flatMap((p) => (p.kind === "ready" ? [p] : []));
-  if (ready.length === 0) return prepared;
-  const failed = new Map<string, string>();
-  try {
-    if (ready.some((p) => p.markedHoldings)) {
-      const now = new Date();
-      await indexFundsCollection<IndexFund>(db).bulkWrite(
-        ready.map((p) => ({
-          updateOne: {
-            filter: { _id: p.fund._id },
-            update: {
-              $set: {
-                quotedNav: p.navUpdate.quotedNav,
-                backingRatio: p.navUpdate.backingRatio,
-                updatedAt: now,
-                ...(p.markedHoldings ? { holdings: p.markedHoldings } : {}),
-              },
-            },
-          },
-        })),
-        { ordered: false }
-      );
-    } else {
-      await updateFundNavsBulk(
-        db,
-        ready.map((p) => ({ fundId: p.fund._id, update: p.navUpdate }))
-      );
-    }
-  } catch {
-    await Promise.all(
-      ready.map(async (p) => {
-        try {
-          if (p.markedHoldings) {
-            await updateFundHoldings(db, p.fund._id, p.markedHoldings);
-          }
-          await updateFundNav(db, p.fund._id, p.navUpdate);
-        } catch (err) {
-          failed.set(p.fund._id.toString(), err instanceof Error ? err.message : String(err));
-        }
-      })
-    );
-  }
-  const statusFailed = new Map<string, string>();
-  await Promise.all(
-    ready.map(async (p) => {
-      if (!p.statusChange || failed.has(p.fund._id.toString())) return;
-      try {
-        if (p.statusChange.reason) {
-          await setFundStatus(db, p.fund._id, p.statusChange.status, p.statusChange.reason);
-        } else {
-          await setFundStatus(db, p.fund._id, p.statusChange.status);
-        }
-      } catch (err) {
-        statusFailed.set(p.fund._id.toString(), err instanceof Error ? err.message : String(err));
-      }
-    })
-  );
-  return prepared.map((p): NavPreparation => {
-    if (p.kind !== "ready") return p;
-    const id = p.fund._id.toString();
-    const message = failed.get(id) ?? statusFailed.get(id);
-    return message === undefined ? p : { kind: "error", error: `Fund ${p.fund.slug}: ${message}` };
-  });
-}
 
 export interface IndexFundCronOptions {
   currentTurn?: number;
@@ -992,22 +906,7 @@ async function runFundCron(db: Db, options?: IndexFundCronOptions): Promise<Fund
   };
 
   const dueFunds = funds.filter(rebalanceDue);
-  const pickedSponsorIds = [
-    ...new Map(
-      dueFunds
-        .filter((fund) => fund.mandate?.mode === "picked_stocks" && fund.sponsorCorporationId)
-        .map((fund) => [String(fund.sponsorCorporationId), fund.sponsorCorporationId!])
-    ).values(),
-  ];
-  const acceptedManagers = new Set<string>();
-  if (pickedSponsorIds.length > 0) {
-    const managers = await corporationsCollection<{ _id: ObjectId; bankCharter?: string }>(db)
-      .find({ _id: { $in: pickedSponsorIds } }, { projection: { bankCharter: 1 } })
-      .toArray();
-    for (const manager of managers) {
-      if (bankMayManageFunds(manager.bankCharter)) acceptedManagers.add(String(manager._id));
-    }
-  }
+  const acceptedManagers = await loadAcceptedPickedStockManagers(db, dueFunds);
 
   // One bulk insert for every fund's rebalance record and one bulk write for
   // constituent updates instead of one per fund.
@@ -1070,39 +969,19 @@ async function runFundCron(db: Db, options?: IndexFundCronOptions): Promise<Fund
     });
   });
 
-  const flushConstituentWrites = async () => {
-    if (constituentWrites.length === 0) return;
-    try {
-      await indexFundsCollection<IndexFund>(db).bulkWrite(constituentWrites, { ordered: false });
-    } catch {
-      await Promise.all(
-        constituentWrites.map(async (op) => {
-          if (!("updateOne" in op)) return;
-          const id = (op.updateOne.filter as { _id: ObjectId })._id;
-          try {
-            await indexFundsCollection<IndexFund>(db).updateOne(
-              op.updateOne.filter,
-              op.updateOne.update
-            );
-          } catch (err) {
-            const key = String(id);
-            dirtyFunds.add(key);
-            rebalancedFundIds.delete(key);
-            updatedRebalanceFunds.delete(key);
-            const slug = settledFunds.get(key)?.slug ?? key;
-            result.errors.push(
-              `Fund ${slug} rebalance: ${err instanceof Error ? err.message : String(err)}`
-            );
-          }
-        })
-      );
-    }
-  };
   await Promise.all([
     insertFundTransactionsBulk(db, rebalanceRecords).catch((err) => {
       result.errors.push(`Rebalance records: ${err instanceof Error ? err.message : String(err)}`);
     }),
-    flushConstituentWrites(),
+    flushConstituentWrites(
+      db,
+      constituentWrites,
+      settledFunds,
+      dirtyFunds,
+      rebalancedFundIds,
+      updatedRebalanceFunds,
+      result.errors
+    ),
   ]);
 
   mark("pass2-targetWeights+absorb");
