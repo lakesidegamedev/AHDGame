@@ -76,7 +76,20 @@ export function DueSoonBody({
   const t = useTranslations("nav.widgets.dueSoon");
   // Measured from when the server built the list, which refreshes with each poll.
   const now = Date.parse(data.asOf);
-  if (data.items.length === 0) return <p className="text-body-sm text-muted">{t("empty")}</p>;
+  if (data.items.length === 0) {
+    return (
+      <div className="space-y-1.5">
+        <p className="text-body-sm text-muted">{t("empty")}</p>
+        <Link
+          href="/timeline"
+          onClick={onNavigate}
+          className="inline-block px-1 text-body-sm font-medium text-primary hover:underline"
+        >
+          {t("openTimeline")} →
+        </Link>
+      </div>
+    );
+  }
   const shown = data.items.slice(0, compact ? 5 : data.items.length);
   const more = data.total - shown.length;
   return (
@@ -107,6 +120,13 @@ export function DueSoonBody({
         ))}
       </ul>
       {more > 0 && <p className="px-1 text-body-sm text-muted">{t("more", { count: more })}</p>}
+      <Link
+        href="/timeline"
+        onClick={onNavigate}
+        className="inline-block px-1 pt-0.5 text-body-sm font-medium text-primary hover:underline"
+      >
+        {t("openTimeline")} →
+      </Link>
     </div>
   );
 }

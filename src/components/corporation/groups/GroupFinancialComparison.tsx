@@ -21,6 +21,7 @@ import {
   comparisonFlowFactor,
   comparisonHistory,
   comparisonCsv,
+  computeConsolidatedExternalSummary,
   selectedFinancialSummary,
   sortComparisonMembers,
   type ComparisonSort,
@@ -71,6 +72,11 @@ export function GroupFinancialComparison({
     }));
   const rows = sortComparisonMembers(selected, sort.key, sort.direction);
   const totals = selectedFinancialSummary(selected),
+    consolidated = computeConsolidatedExternalSummary({
+      latest: totals.latest,
+      fundedSupplySummary: data.fundedSupplySummary,
+      selectedMemberIds: chosen,
+    }),
     history = comparisonHistory(selected, metric, data.currentTurn, range, basis),
     factor = comparisonFlowFactor(basis);
   const format = (n: number) => (Number.isFinite(n) ? formatAmount(n) : t("unavailable"));
@@ -126,6 +132,20 @@ export function GroupFinancialComparison({
       label: t("selectedCash"),
       value: amount(totals.cash),
     },
+    ...(consolidated?.eliminationApplied
+      ? [
+          {
+            key: "externalRevenue",
+            label: t("externalRevenueCard"),
+            value: format(consolidated.externalRevenueAnchor * factor),
+          },
+          {
+            key: "eliminatedInternal",
+            label: t("eliminatedInternalCard"),
+            value: format(consolidated.eliminatedInternalTradeAnchor * factor),
+          },
+        ]
+      : []),
   ];
 
   const selectionSummaryMeta =
@@ -347,7 +367,14 @@ export function GroupFinancialComparison({
             )}
           </table>
         </TableScroll>
-        <p className="pt-2 text-body-sm text-muted">{t("comparisonCombinedNote")}</p>
+        <p className="pt-2 text-body-sm text-muted">
+          {consolidated?.eliminationApplied
+            ? t("consolidatedEliminationNote", {
+                eliminated: format(consolidated.eliminatedInternalTradeAnchor * factor),
+                external: format(consolidated.externalRevenueAnchor * factor),
+              })
+            : t("comparisonCombinedNote")}
+        </p>
       </DenseSection>
 
       {/* Comparison Trend Chart via native DenseSection + Segmented toggles */}

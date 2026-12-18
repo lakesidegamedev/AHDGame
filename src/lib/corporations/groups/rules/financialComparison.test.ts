@@ -148,3 +148,62 @@ describe("current bond debt", () => {
     }
   );
 });
+
+describe("consolidated external revenue and internal trade elimination", () => {
+  it("eliminates settled net intra-group flows on the matching turn", async () => {
+    const { computeConsolidatedExternalSummary } = await import("./financialComparison");
+    const summary = computeConsolidatedExternalSummary({
+      latest: { turn: 200, revenue: 1000, costs: 600, income: 400 },
+      fundedSupplySummary: {
+        turn: 200,
+        flows: [
+          {
+            supplierId: "p",
+            buyerId: "s1",
+            valueAnchor: 250,
+            rebateAnchor: 50,
+            netValueAnchor: 200,
+          },
+          { supplierId: "s1", buyerId: "s2", valueAnchor: 100 },
+          { supplierId: "p", buyerId: "outside", valueAnchor: 300 },
+        ],
+      },
+      selectedMemberIds: ["p", "s1"],
+    });
+
+    expect(summary).toEqual({
+      turn: 200,
+      grossRevenueAnchor: 1000,
+      grossCostsAnchor: 600,
+      eliminatedInternalTradeAnchor: 200,
+      externalRevenueAnchor: 800,
+      externalCostsAnchor: 400,
+      netIncomeAnchor: 400,
+      eliminationApplied: true,
+    });
+  });
+
+  it("skips elimination when turns differ or fewer than two members are selected", async () => {
+    const { computeConsolidatedExternalSummary } = await import("./financialComparison");
+    const mismatch = computeConsolidatedExternalSummary({
+      latest: { turn: 200, revenue: 1000, costs: 600, income: 400 },
+      fundedSupplySummary: {
+        turn: 199,
+        flows: [{ supplierId: "p", buyerId: "s1", valueAnchor: 200 }],
+      },
+      selectedMemberIds: ["p", "s1"],
+    });
+    expect(mismatch?.eliminationApplied).toBe(false);
+    expect(mismatch?.externalRevenueAnchor).toBe(1000);
+
+    const single = computeConsolidatedExternalSummary({
+      latest: { turn: 200, revenue: 500, costs: 300, income: 200 },
+      fundedSupplySummary: {
+        turn: 200,
+        flows: [{ supplierId: "p", buyerId: "s1", valueAnchor: 200 }],
+      },
+      selectedMemberIds: ["p"],
+    });
+    expect(single?.eliminationApplied).toBe(false);
+  });
+});

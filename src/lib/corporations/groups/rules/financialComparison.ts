@@ -34,6 +34,81 @@ export function selectedFinancialSummary(members: readonly ComparisonMember[]) {
     debt: sum("debt"),
   };
 }
+export interface ConsolidatedFlowSlice {
+  supplierId: string;
+  buyerId: string;
+  valueAnchor: number;
+  rebateAnchor?: number;
+  netValueAnchor?: number;
+}
+
+export interface ConsolidatedExternalSummary {
+  turn: number;
+  grossRevenueAnchor: number;
+  grossCostsAnchor: number;
+  eliminatedInternalTradeAnchor: number;
+  externalRevenueAnchor: number;
+  externalCostsAnchor: number;
+  netIncomeAnchor: number;
+  eliminationApplied: boolean;
+}
+
+/**
+ * Eliminates settled intra-group supply flows between the selected group
+ * members on matching completed turns so internal sales are not double-counted
+ * in consolidated external revenue.
+ */
+export function computeConsolidatedExternalSummary(input: {
+  latest: { turn: number; revenue: number; costs: number; income: number } | null | undefined;
+  fundedSupplySummary?: {
+    turn?: number;
+    flows?: readonly ConsolidatedFlowSlice[] | null;
+  } | null;
+  selectedMemberIds: readonly string[];
+}): ConsolidatedExternalSummary | null {
+  const { latest, fundedSupplySummary, selectedMemberIds } = input;
+  if (!latest) return null;
+
+  const grossRevenue = Math.max(0, Number.isFinite(latest.revenue) ? latest.revenue : 0);
+  const grossCosts = Math.max(0, Number.isFinite(latest.costs) ? latest.costs : 0);
+  const selectedSet = new Set(selectedMemberIds);
+
+  let rawEliminated = 0;
+  if (
+    fundedSupplySummary &&
+    fundedSupplySummary.turn === latest.turn &&
+    Array.isArray(fundedSupplySummary.flows) &&
+    selectedSet.size > 1
+  ) {
+    for (const flow of fundedSupplySummary.flows) {
+      if (flow.supplierId === flow.buyerId) continue;
+      if (!selectedSet.has(flow.supplierId) || !selectedSet.has(flow.buyerId)) continue;
+      const gross = Number.isFinite(flow.valueAnchor) ? Math.max(0, flow.valueAnchor) : 0;
+      const rebate =
+        typeof flow.rebateAnchor === "number" && Number.isFinite(flow.rebateAnchor)
+          ? Math.max(0, flow.rebateAnchor)
+          : 0;
+      const net =
+        typeof flow.netValueAnchor === "number" && Number.isFinite(flow.netValueAnchor)
+          ? Math.max(0, flow.netValueAnchor)
+          : Math.max(0, gross - rebate);
+      rawEliminated += net;
+    }
+  }
+
+  const eliminated = Math.min(rawEliminated, grossRevenue, grossCosts);
+  return {
+    turn: latest.turn,
+    grossRevenueAnchor: grossRevenue,
+    grossCostsAnchor: grossCosts,
+    eliminatedInternalTradeAnchor: eliminated,
+    externalRevenueAnchor: Math.max(0, grossRevenue - eliminated),
+    externalCostsAnchor: Math.max(0, grossCosts - eliminated),
+    netIncomeAnchor: latest.income,
+    eliminationApplied: eliminated > 0,
+  };
+}
+
 /** Shared equally-spaced chart: retain only the latest consecutive complete series. */
 export function comparisonHistory(
   members: readonly ComparisonMember[],

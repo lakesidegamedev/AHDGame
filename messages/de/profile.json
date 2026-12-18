@@ -154,6 +154,40 @@
           "staff_adjustment": "Anpassung durch das Team",
           "other": "Sonstiges"
         }
+      },
+      "publicDisclosures": {
+        "title": "Oeffentliche Finanzoffenlegung",
+        "subtitle": "Offengelegte Unternehmensbeteiligungen und bisherige Aktientransaktionen.",
+        "subtitleDelayed": "Offengelegte Unternehmensbeteiligungen und Aktienkaeufe bis Runde {turn} ({turns} Runden Meldeverzoegerung).",
+        "pendingDelayed": "{count} aktuelle Transaktion(en) befinden sich noch in der Meldefrist.",
+        "show": "Offenlegungen anzeigen ({count})",
+        "hide": "Offenlegungen ausblenden",
+        "holdingsTitle": "Offengelegte Unternehmensbeteiligungen",
+        "totalValue": "Offengelegtes Aktienvermoegen: {amount}",
+        "tradesTitle": "Offengelegte Aktientransaktionen",
+        "empty": "Keine oeffentlichen Unternehmensbeteiligungen oder Aktientransaktionen offengelegt.",
+        "emptyNpp": "Keine oeffentlichen Unternehmensbeteiligungen offengelegt.",
+        "noTrades": "Keine Aktientransaktionen offengelegt.",
+        "privateBadge": "Privat",
+        "colCorporation": "Unternehmen",
+        "colShares": "Anteile",
+        "colStake": "Beteiligung",
+        "colValue": "Wert",
+        "colTurn": "Runde",
+        "colType": "Transaktion",
+        "colTotalValue": "Gesamtwert",
+        "buy": "Kauf",
+        "sell": "Verkauf",
+        "kinds": {
+          "market_buy": "Marktkauf",
+          "market_sell": "Marktverkauf",
+          "issuance": "Aktienausgabe",
+          "limit_fill": "Limitorder",
+          "peer_fill": "Direktorder",
+          "listing_fill": "Privatangebot",
+          "takeover_buyout": "Uebernahmeabfindung",
+          "correction": "Registerkorrektur"
+        }
       }
     },
     "career": {
@@ -360,6 +394,48 @@
       "campaignLanded": "Wahlkampf {done} von {goal} erledigt. {message}",
       "campaignLandedPlain": "Wahlkampf {done} von {goal} erledigt.",
       "turnProcessing": "Eine Runde wird verarbeitet, daher dauert die Bestätigung einige Sekunden. Jeder Klick kostet Geld, sobald er ankommt; warte auf die Bestätigung, bevor du erneut klickst."
+    },
+    "timeline": {
+      "title": "Meine Zeitleiste",
+      "subtitle": "Bevorstehende Fristen, Projekte und Marktmeilensteine in Runde {turn}.",
+      "refresh": "Aktualisieren",
+      "refreshing": "Aktualisiere...",
+      "signInRequired": "Melde dich an, um deine Zeitleiste zu sehen.",
+      "loadError": "Deine Zeitleiste konnte gerade nicht geladen werden.",
+      "empty": "Keine aktiven Fristen oder Meilensteine passen zu diesen Filtern.",
+      "actNow": "Handeln",
+      "viewDetails": "Details ansehen",
+      "summaryTotal": "Erfasste Eintraege",
+      "summaryActionRequired": "Handlung noetig",
+      "summaryInProgress": "Laufend",
+      "summaryStalled": "Blockiert",
+      "summaryCompleted": "Abgeschlossen",
+      "filterRole": "Rolle",
+      "filterCategory": "Bereich",
+      "filterStatus": "Status",
+      "filterCorporation": "Unternehmen",
+      "allRoles": "Alle Rollen",
+      "allCategories": "Alle Bereiche",
+      "allStatuses": "Alle Status",
+      "allCorporations": "Alle Unternehmen",
+      "roles": {
+        "personal": "Charakter & Partei",
+        "office": "Oeffentliches Amt",
+        "corporation": "Unternehmen"
+      },
+      "categories": {
+        "politics": "Politik & Wahlen",
+        "markets": "Maerkte & Finanzen",
+        "construction": "Bau & Einfuehrungen",
+        "government": "Regierungsprojekte"
+      },
+      "statuses": {
+        "action_required": "Handlung noetig",
+        "in_progress": "Laufend",
+        "waiting": "Wartend",
+        "stalled": "Blockiert",
+        "completed": "Abgeschlossen"
+      }
     }
   }
 }
