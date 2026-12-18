@@ -43,20 +43,24 @@ export async function GET() {
     }
   );
   if (!user) return errorResponse(401, "User not found");
-  const character = await charactersCollection(db).findOne(
-    user.activeCharacterId
-      ? {
+  const character = user.activeCharacterId
+    ? await charactersCollection(db).findOne(
+        {
           _id: user.activeCharacterId,
           userId: new ObjectId(auth.user.userId),
           retiredAt: { $exists: false },
-        }
-      : {
-          userId: new ObjectId(auth.user.userId),
-          retiredAt: { $exists: false },
         },
-    { projection: { avatarUrl: 1 } }
-  );
-  const avatarUrl = clientAvatarUrl(resolveCharacterAvatarUrl(character, user));
+        { projection: { avatarUrl: 1 } }
+      )
+    : null;
+  const discordAvatar =
+    user.discordId && user.discordAvatar
+      ? `https://cdn.discordapp.com/avatars/${encodeURIComponent(user.discordId)}/${encodeURIComponent(user.discordAvatar)}.png?size=128`
+      : null;
+  const avatarUrl =
+    clientAvatarUrl(character?.avatarUrl) ??
+    clientAvatarUrl(discordAvatar) ??
+    clientAvatarUrl(resolveCharacterAvatarUrl(character, user));
   const nowMs = Date.now();
   const supporter = isPatreonActive(user.patreonTier ?? null, user.patreonExpiresAt ?? null);
   const tierActive = tierIncludesSingleplayer(
