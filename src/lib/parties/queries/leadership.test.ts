@@ -245,4 +245,177 @@ describe("getNationalCommitteeState", () => {
 
     expect(state.canVote).toBe(true);
   });
+
+  it("returns candidate avatars, profile links and borders", async () => {
+    await mockViewer();
+    const db = makeDb();
+    const electionId = new ObjectId();
+    const candidateId = new ObjectId();
+    const userId = new ObjectId();
+    db.collectionMocks["nationalCommitteeElections"]!.findOne.mockResolvedValue({
+      _id: electionId,
+      partyId: "8",
+      countryId: "UK",
+      status: "voting",
+      startTime: new Date("2026-11-01T00:00:00Z"),
+      endTime: new Date("2026-11-09T00:00:00Z"),
+      startTurn: 800,
+      endTurn: 900,
+      durationTurns: 168,
+      winnerIds: [],
+    });
+    db.collectionMocks["nationalCommitteeCandidates"]!.find.mockReturnValue({
+      toArray: async () => [
+        {
+          _id: new ObjectId(),
+          electionId,
+          characterId: candidateId,
+          characterName: "Forrest Gump",
+          partyId: "8",
+          countryId: "UK",
+          status: "active",
+        },
+      ],
+    });
+    db.collectionMocks["nationalCommitteeVotes"]!.find.mockReturnValue({
+      toArray: async () => [],
+    });
+    db.collectionMocks["characters"]!.find.mockImplementation(() => {
+      const cursor = {
+        toArray: async () => [
+          {
+            _id: candidateId,
+            sequentialId: 42,
+            name: "Forrest Gump",
+            avatarUrl: "/forrest.png",
+            userId,
+          },
+        ],
+        project: () => cursor,
+      };
+      return cursor;
+    });
+    db.collectionMocks["users"]!.find.mockImplementation((query: { isBanned?: boolean }) => {
+      const cursor = {
+        toArray: async () =>
+          query?.isBanned
+            ? []
+            : [
+                {
+                  _id: userId,
+                  patreonProfileBorder: "gold-gradient",
+                  patreonHighlightColor: "#d4a24c",
+                },
+              ],
+        project: () => cursor,
+      };
+      return cursor;
+    });
+
+    const { getNationalCommitteeState } = await import("./leadership");
+    const state = await getNationalCommitteeState(db as unknown as Db, makeParty());
+
+    expect(state.election?.candidates).toEqual([
+      expect.objectContaining({
+        sequentialId: 42,
+        characterName: "Forrest Gump",
+        avatarUrl: "/forrest.png",
+        borderKey: "gold-gradient",
+        tintColor: "#d4a24c",
+      }),
+    ]);
+  });
+});
+
+describe("getNationalPartyElectionState — candidate profiles", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("returns candidate avatars, profile links and borders", async () => {
+    await mockViewer();
+    const db = makeDb();
+    const electionId = new ObjectId();
+    const candidateId = new ObjectId();
+    const userId = new ObjectId();
+    db.collectionMocks["nationalPartyElections"]!.find.mockReturnValue({
+      toArray: async () => [
+        {
+          _id: electionId,
+          partyId: "8",
+          countryId: "UK",
+          position: "chair",
+          status: "voting",
+          startTurn: 800,
+          startTime: new Date("2026-11-01T00:00:00Z"),
+          endTurn: 900,
+          endTime: new Date("2026-12-01T00:00:00Z"),
+          durationTurns: 168,
+        },
+      ],
+    });
+    db.collectionMocks["nationalPartyCandidates"]!.find.mockReturnValue({
+      toArray: async () => [
+        {
+          _id: new ObjectId(),
+          electionId,
+          characterId: candidateId,
+          characterName: "Dwight David Eisenhower",
+          partyId: "8",
+          countryId: "UK",
+          status: "active",
+        },
+      ],
+    });
+    db.collectionMocks["nationalPartyVotes"]!.aggregate.mockReturnValue({
+      toArray: async () => [],
+    });
+    db.collectionMocks["nationalPartyVotes"]!.find.mockReturnValue({
+      toArray: async () => [],
+    });
+    db.collectionMocks["characters"]!.find.mockImplementation(() => {
+      const cursor = {
+        toArray: async () => [
+          {
+            _id: candidateId,
+            sequentialId: 43,
+            name: "Dwight David Eisenhower",
+            avatarUrl: "/ike.png",
+            userId,
+          },
+        ],
+        project: () => cursor,
+      };
+      return cursor;
+    });
+    db.collectionMocks["users"]!.find.mockImplementation((query: { isBanned?: boolean }) => {
+      const cursor = {
+        toArray: async () =>
+          query?.isBanned
+            ? []
+            : [
+                {
+                  _id: userId,
+                  patreonProfileBorder: "soft-glow",
+                  patreonHighlightColor: "#abcdef",
+                },
+              ],
+        project: () => cursor,
+      };
+      return cursor;
+    });
+
+    const { getNationalPartyElectionState } = await import("./leadership");
+    const state = await getNationalPartyElectionState(db as unknown as Db, makeParty());
+
+    expect(state.elections.chair?.candidates).toEqual([
+      expect.objectContaining({
+        sequentialId: 43,
+        characterName: "Dwight David Eisenhower",
+        avatarUrl: "/ike.png",
+        borderKey: "soft-glow",
+        tintColor: "#abcdef",
+      }),
+    ]);
+  });
 });

@@ -226,4 +226,22 @@ describe("BondTable", () => {
     const sr = screen.getByText("Action", { selector: "th .sr-only" });
     expect(sr.closest("th")?.className.split(" ")).toContain("relative");
   });
+
+  it("shows the currently sorted column on narrow screens", () => {
+    const bonds = [bondRow({ _id: "sov-1", corporationName: "Greece" })];
+    render(<Harness bonds={bonds} />);
+
+    const header = (label: string) =>
+      screen.getAllByRole("columnheader").find((th) => th.textContent?.includes(label));
+
+    expect(header("Maturity")?.className).toContain("hidden");
+    fireEvent.click(screen.getByRole("button", { name: /Maturity/ }));
+    expect(header("Maturity")?.className).not.toContain("hidden");
+
+    fireEvent.click(screen.getByRole("button", { name: "Available" }));
+    expect(header("Available")?.className).not.toContain("hidden");
+
+    fireEvent.click(screen.getByRole("button", { name: /Holders/ }));
+    expect(header("Holders")?.className).not.toContain("hidden");
+  });
 });

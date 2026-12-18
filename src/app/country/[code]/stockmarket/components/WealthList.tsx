@@ -8,6 +8,7 @@ import { CountryFlag } from "@/components/CountryFlag";
 import { useCurrency } from "@/contexts/CurrencyContext";
 import { getCountryIdByName } from "@/lib/constants/countryClientConfig";
 import type { WealthEntry, WealthSortField, WealthSortDir } from "../types";
+import { sortableColumnClass } from "@/lib/ui/tableColumns";
 
 const WEALTH_SORT_OPTIONS: { field: WealthSortField; label: string }[] = [
   { field: "totalWealth", label: "Net worth" },
@@ -222,9 +223,9 @@ export function WealthList({ entries }: { entries: WealthEntry[] }) {
                 {WEALTH_SORT_OPTIONS.map((opt, i) => {
                   const hidden =
                     i >= 1 && i <= 2
-                      ? "hidden sm:table-cell"
+                      ? sortableColumnClass(sortField === opt.field, "sm")
                       : i >= 3
-                        ? "hidden md:table-cell"
+                        ? sortableColumnClass(sortField === opt.field, "md")
                         : "";
                   return (
                     <th
@@ -314,16 +315,24 @@ export function WealthList({ entries }: { entries: WealthEntry[] }) {
                           </span>
                         )}
                       </td>
-                      <td className="px-4 py-3 text-right font-mono tabular-nums text-muted hidden sm:table-cell">
+                      <td
+                        className={`px-4 py-3 text-right font-mono tabular-nums text-muted ${sortableColumnClass(sortField === "stockValue", "sm")}`}
+                      >
                         {formatAmount(entry.stockValue)}
                       </td>
-                      <td className="px-4 py-3 text-right font-mono tabular-nums text-muted hidden sm:table-cell">
+                      <td
+                        className={`px-4 py-3 text-right font-mono tabular-nums text-muted ${sortableColumnClass(sortField === "bondValue", "sm")}`}
+                      >
                         {formatAmount(entry.bondValue)}
                       </td>
-                      <td className="px-4 py-3 text-right font-mono tabular-nums text-muted hidden md:table-cell">
+                      <td
+                        className={`px-4 py-3 text-right font-mono tabular-nums text-muted ${sortableColumnClass(sortField === "portfolioValue", "md")}`}
+                      >
                         {formatAmount(entry.portfolioValue)}
                       </td>
-                      <td className="px-4 py-3 text-right font-mono tabular-nums text-muted hidden md:table-cell">
+                      <td
+                        className={`px-4 py-3 text-right font-mono tabular-nums text-muted ${sortableColumnClass(sortField === "cashValue", "md")}`}
+                      >
                         {formatAmount(entry.cashValue)}
                       </td>
                       <td className="px-4 py-3 text-right font-mono tabular-nums hidden sm:table-cell">

@@ -2,6 +2,7 @@ import type { Character } from "@/lib/db/types/character";
 import type { ActionType } from "@/lib/db/types/gameState";
 import type { State } from "@/lib/db/types/state";
 import { getHomeCurrency, getTotalPersonalLiquidWealth } from "@/lib/currency/characterFunds";
+import { formatCountDelta, formatPercentDelta } from "@/lib/ui/numbers";
 import { CURRENCY_SYMBOLS, type CurrencyCode } from "@/lib/constants/currencyCodes";
 import { campaignAnchorToLocal } from "@/lib/campaigns/campaignCurrency";
 import type { StatKey } from "@/lib/stats/statsConstants";
@@ -1060,11 +1061,13 @@ export function buildBatchResultMessage(
   const infamyDelta = (after.infamy ?? 0) - (before.infamy ?? 0);
 
   const parts: string[] = [`Completed ${count} times.`];
-  if (piDelta !== 0) {
-    parts.push(`Political influence ${piDelta > 0 ? "+" : ""}${piDelta}% total.`);
+  const piDeltaText = formatPercentDelta(piDelta);
+  if (piDelta !== 0 && piDeltaText !== "0.0%") {
+    parts.push(`Political influence ${piDeltaText} total.`);
   }
-  if (favDelta !== 0) {
-    parts.push(`Favorability ${favDelta > 0 ? "+" : ""}${favDelta} total.`);
+  const favDeltaText = formatPercentDelta(favDelta);
+  if (favDelta !== 0 && favDeltaText !== "0.0%") {
+    parts.push(`Favorability ${favDeltaText} total.`);
   }
   if (fundsDelta !== 0) {
     parts.push(
@@ -1074,10 +1077,11 @@ export function buildBatchResultMessage(
     );
   }
   if (donorDelta !== 0) {
-    parts.push(`Donor network +${donorDelta} level(s) total.`);
+    parts.push(`Donor network ${formatCountDelta(donorDelta)} level(s) total.`);
   }
-  if (infamyDelta !== 0) {
-    parts.push(`Infamy ${infamyDelta > 0 ? "+" : ""}${infamyDelta} total.`);
+  const infamyDeltaText = formatPercentDelta(infamyDelta);
+  if (infamyDelta !== 0 && infamyDeltaText !== "0.0%") {
+    parts.push(`Infamy ${infamyDeltaText} total.`);
   }
 
   if (parts.length === 1) {

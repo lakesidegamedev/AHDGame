@@ -357,3 +357,32 @@ describe("PartyHubPage committee portraits", () => {
     expect(within(roster).queryByText("Vacant")).toBeNull();
   });
 });
+describe("PartyHubPage header chair", () => {
+  it("shows the chair's linked profile picture and name in the header", async () => {
+    query = "";
+    stubHub({
+      user: makeUser(),
+      party: makeParty({
+        chair: {
+          id: "chair-id",
+          sequentialId: 27,
+          name: "Chair One",
+          avatarUrl: "/chair.png",
+          borderKey: "gold-gradient",
+          tintColor: "#d4a24c",
+        },
+      }),
+    });
+    render(<PartyHubPage scope={{ kind: "national", countryCode: "uk", partyId: "2" }} />);
+
+    await screen.findByRole("heading", { name: "Conservative Party" });
+    const header = document.querySelector("header") as HTMLElement;
+    expect(header).toBeTruthy();
+    expect(within(header).getByText("National Chair:")).toBeTruthy();
+    const link = within(header).getByRole("link", { name: /Chair One/ });
+    expect(link.getAttribute("href")).toBe("/character/27");
+    const avatar = link.querySelector("img");
+    expect(avatar?.getAttribute("src")).toContain("chair.png");
+    expect(avatar?.closest("div[style]")?.getAttribute("style")).toContain("linear-gradient");
+  });
+});

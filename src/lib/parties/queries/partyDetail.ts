@@ -10,6 +10,7 @@ import type { NPP } from "@/lib/db/types/npp";
 import type { PoliticalParty } from "@/lib/db/types/party";
 import type { State } from "@/lib/db/types/state";
 import type { User } from "@/lib/db/types/user";
+import { isBorderSeasonallyActive, type ProfileBorderKey } from "@/lib/db/types/patreon";
 import type { PartyData, PartyLeader, PartyMember } from "@/lib/parties/dto/partyView";
 import { resolvePartyPsCap, resolvePartyTier } from "@/lib/parties/partyTier";
 import { nppActionPointCap, nppActionPointRegen } from "@/lib/npp/actionPoints";
@@ -87,25 +88,36 @@ export async function loadPartyLeaders(
               ],
             },
           },
-          { projection: { _id: 1, isBanned: 1 } }
+          {
+            projection: {
+              _id: 1,
+              isBanned: 1,
+              patreonProfileBorder: 1,
+              patreonHighlightColor: 1,
+            },
+          }
         )
         .toArray()
     : [];
-  const bannedUserIds = new Set(
-    users.filter((user) => user.isBanned === true).map((user) => user._id.toString())
-  );
+  const userById = new Map(users.map((user) => [user._id.toString(), user]));
   return new Map(
     characters
-      .filter((character) => !bannedUserIds.has(character.userId.toString()))
-      .map((character) => [
-        character._id.toString(),
-        {
-          id: character._id.toString(),
-          sequentialId: character.sequentialId,
-          name: character.name,
-          avatarUrl: character.avatarUrl,
-        },
-      ])
+      .filter((character) => userById.get(character.userId.toString())?.isBanned !== true)
+      .map((character) => {
+        const user = userById.get(character.userId.toString());
+        const rawBorder = (user?.patreonProfileBorder as ProfileBorderKey | undefined) ?? null;
+        return [
+          character._id.toString(),
+          {
+            id: character._id.toString(),
+            sequentialId: character.sequentialId,
+            name: character.name,
+            avatarUrl: character.avatarUrl,
+            borderKey: rawBorder && isBorderSeasonallyActive(rawBorder) ? rawBorder : null,
+            tintColor: user?.patreonHighlightColor ?? null,
+          },
+        ] as const;
+      })
   );
 }
 
