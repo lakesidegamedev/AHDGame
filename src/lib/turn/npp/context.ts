@@ -405,6 +405,9 @@ export async function loadNPPContext(now: Date, options?: NPPContextOptions): Pr
             favorability: 1,
             // Executive term limits on NPP entry (executiveTermLimits.ts).
             executiveTermsServed: 1,
+            // Engine 7 bounded political memory (max 10 events) and caucus link.
+            politicalMemory: 1,
+            factionId: 1,
             // The ideology pair only. `policies.domainPositions` is a map of
             // ~950 legislation stances (30 KB of a 31 KB NPP document) and
             // only bill voting reads it, so it is hydrated below for the

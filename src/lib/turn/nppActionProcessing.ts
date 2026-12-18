@@ -41,7 +41,7 @@ import { loadTxThresholds, emitTxBulk } from "@/lib/financialTxLog/emit";
 import type { FinancialTxLogEntry } from "@/lib/db/types/financialTxLog";
 import { makeSeededRng } from "@/lib/events/substrate/rng";
 import { getNppAutonomyWorldContext, nppAutonomyLevelAtLeast } from "@/lib/nppAutonomy/featureFlag";
-import { NPP_ENGINE_6_LEVEL } from "@/lib/nppAutonomy/engineVersion";
+import { NPP_ENGINE_6_LEVEL, NPP_ENGINE_LEVEL } from "@/lib/nppAutonomy/engineVersion";
 import { NPP_ACTION_INTERVAL, nppActsThisTurn } from "@/lib/nppAutonomy/v6/rules/actionCadence";
 import { planNppRally, type NppRallyWrite } from "@/lib/turn/npp/nppRally";
 import { getAllCountryAccess } from "@/lib/countryAccess";
@@ -189,6 +189,7 @@ async function runNppActions(db: Db, currentTurn: number): Promise<NppActionProc
     gameConfigCollection(db).findOne({ _id: "default" }, { projection: { nppEconomyEnabled: 1 } }),
   ]);
   const staggered = nppAutonomyLevelAtLeast(level, NPP_ENGINE_6_LEVEL);
+  const v7Campaigning = nppAutonomyLevelAtLeast(level, NPP_ENGINE_LEVEL);
   if (!cycleTurn && !staggered) {
     return zeroResult();
   }
@@ -363,7 +364,11 @@ async function runNppActions(db: Db, currentTurn: number): Promise<NppActionProc
         )
       : null;
     const careerModifiers = idiosyncrasy?.modifiers;
-    const signals = v3Brain && signalLookup ? signalLookup.signalsFor(npp) : undefined;
+    const baseSignals = v3Brain && signalLookup ? signalLookup.signalsFor(npp) : undefined;
+    const signals =
+      baseSignals && v7Campaigning
+        ? { ...baseSignals, v7CompetitiveCampaigning: true }
+        : baseSignals;
 
     // Carried across the cycle so an NPP follows through on what they started
     // rather than re-rolling independently four times.

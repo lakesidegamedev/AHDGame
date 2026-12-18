@@ -106,19 +106,45 @@ checks. A shipped version appears below the roadmap with its own number.
 
 ## 7.0.0 (2026-12-18)
 
-Stage 0 (foundation and tier cleanup).
+NPP engine 7 launch behind autonomy tier `v7`. Every shipped engine 6 behavior
+remains gated on `v6` and continues to run unchanged on `v6` worlds.
 
-- **Autonomy tier v7.** Adds tier `v7` above `v6` as the gate for upcoming
-  engine 7 behavior. Every shipped engine 6 behavior remains gated on `v6` and
-  continues to run unchanged on `v6` worlds.
-- **Retired legacy tier selectors.** Singleplayer setup, client capability
-  manifests, and the admin feature-gates panel now offer the four supported
-  tiers (`off`, `v4`, `v6`, `v7`). Existing worlds stored on legacy tiers (`v0`
-  to `v3` and `v5`) remain readable and rank-compatible.
-- **Engine 7 roadmap.** Replaces the completed engine 6 roadmap above with the
-  six-stage engine 7 roadmap covering political memory, dealmaking, factions
-  and coalitions, competitive campaigns, and smarter NPP corporations. No NPP
-  decisions change in 7.0.0.
+- **Autonomy tier v7 and simplified selectors.** Adds tier `v7` above `v6` and
+  retires intermediate legacy tiers (`v0` to `v3` and `v5`) from singleplayer
+  setup, desktop capability manifests, and the admin panel (`off`, `v4`, `v6`,
+  `v7`). Existing worlds stored on legacy tiers remain readable and
+  rank-compatible.
+- **Political memory and readable profiles (v7).** NPPs keep a bounded ledger
+  of up to 10 notable political events (hard-whip strain, broken or honored
+  deals, endorsements, cabinet moves, and self-interested votes) with read-time
+  decay and zero periodic write overhead. Profiles surface a plain-English
+  career headline, recent political memories, and top allies or grievances.
+- **Personal whipper trust and autonomous party wings (v7).** Party whips now
+  weigh ideological and home-district clashes alongside personal relationship
+  and political memory with the person whipping. A right-leaning regional wing
+  resists a party whip on an opposing bill unless leadership has earned their
+  trust; forcing a hard-whipped flip against strong convictions records a
+  `hard_whip_strain` memory event.
+- **Reciprocal political deals (v7).** Players can propose structured quid pro
+  quo deals on NPP profiles (trading bill votes, endorsements, or primary
+  withdrawals for future bill support, regional support, sector policy, or
+  cabinet consideration), capped at 3 active deals per player and 1 per NPP.
+  Overdue deals settle automatically in a single batched pass, rewarding kept
+  promises and penalizing broken promises across the chamber.
+- **Competitive campaign targeting (v7).** Running NPPs use already-loaded
+  candidate support gaps to surge rallies and campaign spend in close toss-up
+  races while conserving funds in safe seats and blowouts.
+- **Smarter NPP corporations (v7).** Sold-out unsaturated plants in steep
+  shortages (1.8x prices and above) scale existing capacity faster instead of
+  stalling when local sites are filled, while respecting order caps, queues,
+  and demand claims. NPP CEOs and caretakers also target tech tree unlocks to
+  their company's operational bottleneck (input pressure, throughput, or
+  quality) instead of blindly picking the most expensive node.
+- **Engine 7 continuation modules.** Ships pure rule foundations for bicameral
+  plus veto vote projection, minimal-winning coalition scoring, anti-thrash
+  no-confidence coordination, pledge-to-goal priority domains, workforce wage
+  posture during shortage booms, debt refinancing triggers, and defensive
+  buybacks on independent public NPP corporations.
 
 ## 6.23.0 (2026-12-17)
 

@@ -1,5 +1,5 @@
-import { ObjectId, type Db, type Document } from "mongodb";
-import type { NPPVotePrediction } from "@/lib/db/types";
+import { ObjectId, type AnyBulkWriteOperation, type Db, type Document } from "mongodb";
+import type { NPP, NppMemoryEvent, NPPVotePrediction } from "@/lib/db/types";
 import { withSessionDb } from "@/lib/db/sessionDb";
 import { billsCollection } from "@/lib/db/repositories/bills";
 import { nppsCollection } from "@/lib/db/repositories/npps";
@@ -17,6 +17,8 @@ export interface NppBillVotePublication {
     "nppId" | "forces" | "donorsLabel" | "verdict" | "resolvedVote"
   >[];
   interestNppIds: ObjectId[];
+  /** Engine 7: bounded political-memory updates folded into the same npps bulkWrite. */
+  memoryUpdates?: Array<{ nppId: ObjectId; memory: NppMemoryEvent[] }>;
   votesCast: number;
 }
 const BILL_BATCH = 16;
@@ -74,38 +76,47 @@ async function publishBatch(
     );
     if (predictions.length) await nppVotePredictionsCollection(db).bulkWrite(predictions);
     const interests = [...new Set(accepted.flatMap((plan) => plan.interestNppIds.map(String)))];
-    if (interests.length)
-      await nppsCollection(db).bulkWrite(
-        interests.map((id) => ({
-          updateOne: {
-            filter: {
-              _id: new ObjectId(id),
-              $or: [
-                { businessInterestVotePenaltyTurn: { $exists: false } },
-                { businessInterestVotePenaltyTurn: { $lt: turn } },
-              ],
-            },
-            update: [
-              {
-                $set: {
-                  businessInterestVotePenaltyTurn: turn,
-                  favorability: {
-                    $max: [
-                      0,
-                      {
-                        $subtract: [
-                          { $ifNull: ["$favorability", 0] },
-                          INTEREST_VOTE_FAVORABILITY_COST,
-                        ],
-                      },
-                    ],
+    const memoryByNpp = new Map<string, NppMemoryEvent[]>();
+    for (const plan of accepted) {
+      for (const entry of plan.memoryUpdates ?? []) {
+        memoryByNpp.set(entry.nppId.toString(), entry.memory);
+      }
+    }
+    const nppOps: AnyBulkWriteOperation<NPP>[] = interests.map((id) => ({
+      updateOne: {
+        filter: {
+          _id: new ObjectId(id),
+          $or: [
+            { businessInterestVotePenaltyTurn: { $exists: false } },
+            { businessInterestVotePenaltyTurn: { $lt: turn } },
+          ],
+        },
+        update: [
+          {
+            $set: {
+              businessInterestVotePenaltyTurn: turn,
+              favorability: {
+                $max: [
+                  0,
+                  {
+                    $subtract: [{ $ifNull: ["$favorability", 0] }, INTEREST_VOTE_FAVORABILITY_COST],
                   },
-                },
+                ],
               },
-            ],
+            },
           },
-        }))
-      );
+        ],
+      },
+    }));
+    for (const [id, memory] of memoryByNpp) {
+      nppOps.push({
+        updateOne: {
+          filter: { _id: new ObjectId(id) },
+          update: { $set: { politicalMemory: memory, updatedAt: now } },
+        },
+      });
+    }
+    if (nppOps.length) await nppsCollection(db).bulkWrite(nppOps);
     return { count: accepted.reduce((sum, plan) => sum + plan.votesCast, 0), stale };
   });
 }

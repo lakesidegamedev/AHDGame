@@ -11,6 +11,7 @@
 import type { NPPPersonality } from "@/lib/db/types/npp";
 import type { CareerArchetypeModifiers } from "@/lib/nppAutonomy/v3/careerArchetype";
 import type { NppContextSignals } from "@/lib/npp/actionSignals";
+import { computeRaceCompetitivenessMultiplier } from "@/lib/nppAutonomy/v7/rules/competitiveCampaigning";
 import { advertiseFavorabilityGain, getCampaignActionCost } from "@/lib/actions";
 
 export interface NppActionContext {
@@ -205,11 +206,26 @@ function applySignalScaling(
     priorities.campaign *= 1.35;
     priorities.advertise *= 1.35;
   } else if (signals.isCandidate) {
-    // Running unopposed — no reason to burn the war chest.
+    // Running unopposed - no reason to burn the war chest.
     priorities.campaign *= 0.8;
     priorities.advertise *= 0.8;
   } else if (!context.hasOffice) {
     priorities.buildDonorBase *= 1.2;
+  }
+
+  // Engine 7 (v7): competitiveness-weighted campaign targeting. Surges spend in
+  // toss-up races and redirects cash away from safe seats and blowouts.
+  if (signals.v7CompetitiveCampaigning && signals.isCandidate && signals.race) {
+    const comp = computeRaceCompetitivenessMultiplier({
+      isCandidate: true,
+      ownSupport: signals.race.support,
+      strongestRivalSupport: signals.race.strongestRivalSupport ?? null,
+      turnsToElection: signals.turnsToElection,
+    });
+    priorities.campaign *= comp.campaignSpendMultiplier;
+    priorities.advertise *= comp.campaignSpendMultiplier;
+    priorities.partyDonation *= comp.reserveRedirectMultiplier;
+    priorities.buildDonorBase *= comp.reserveRedirectMultiplier;
   }
 
   // Government status.

@@ -13,6 +13,10 @@ import type { TechUnlockLedgerInput } from "@/lib/corporations/techTree/techUnlo
 import { frontierResearchInc } from "@/lib/corporations/techTree/frontierResearch";
 import type { LegacyTechContext } from "@/lib/techTree/rules/legacyTech";
 import { inputEfficiencyHeadroom } from "@/lib/techTree/rules/inputEfficiencyHeadroom";
+import {
+  scoreV7TechNode,
+  type V7TechBottleneckSignals,
+} from "@/lib/nppAutonomy/v7/rules/smarterCorporations";
 
 /**
  * Pick one deterministic, affordable node per turn. Sector-lane nodes win ties
@@ -28,6 +32,8 @@ export function pickBestNppTechNode(
     plantBasis?: TechPlantBasis | null;
     /** Lets the pick value input reduction against the corporation's researched cap. */
     legacy?: LegacyTechContext;
+    /** NPP engine 7: rank candidate tech nodes against operational bottlenecks. */
+    v7Bottleneck?: V7TechBottleneckSignals;
   } = {}
 ): { node: TechTreeNode; cashCost: number } | null {
   const rdScore = corp.rdScore ?? 0;
@@ -70,6 +76,12 @@ export function pickBestNppTechNode(
         canUnlock(corp, node.id, currentYear, { rdScore, cashAvailable, cashCost }).ok
     )
     .sort((a, b) => {
+      if (options.v7Bottleneck) {
+        const diff =
+          scoreV7TechNode(b.node, options.v7Bottleneck) -
+          scoreV7TechNode(a.node, options.v7Bottleneck);
+        if (diff !== 0) return diff;
+      }
       if (a.node.lane !== b.node.lane) return a.node.lane === "sector" ? -1 : 1;
       return b.node.cost - a.node.cost;
     });
@@ -115,6 +127,8 @@ export function maybePushNppTechUnlock(args: {
    * debit as manual ones.
    */
   techLedger?: TechUnlockLedgerInput[];
+  /** NPP engine 7: operational bottleneck signals for smart tech-node targeting. */
+  v7Bottleneck?: V7TechBottleneckSignals;
 }): void {
   const { corp, techCurrentYear, turn, now } = args;
   const cashAfterDecision = Math.max(0, (corp.liquidCapital ?? 0) + (args.liquidCapitalDelta ?? 0));
@@ -127,6 +141,7 @@ export function maybePushNppTechUnlock(args: {
       cashFloorLocal: args.techCashFloorLocal,
       plantBasis: args.techPlantBasis,
       legacy: args.techLegacy,
+      v7Bottleneck: args.v7Bottleneck,
     }
   );
   if (!pick) return;

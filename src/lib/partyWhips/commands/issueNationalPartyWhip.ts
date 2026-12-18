@@ -739,6 +739,7 @@ async function issueNppWhip(
           legislationType,
           stateDemographicsByState,
           currentTurn: gameStateDoc?.currentTurn ?? 0,
+          whipperCharacterId: characterId,
         },
         mode,
         whipStatecraftBonus

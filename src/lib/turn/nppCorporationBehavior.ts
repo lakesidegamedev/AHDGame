@@ -138,7 +138,7 @@ import { loadWorldEraUnitScale } from "@/lib/currency/gdpAnchorRate";
 
 import { loadNppBehaviorConfig } from "@/lib/turn/npp/behaviorConfig";
 import { nppAutonomyAtLeast, withNppAutonomySnapshot } from "@/lib/nppAutonomy/featureFlag";
-import { NPP_ENGINE_6_LEVEL } from "@/lib/nppAutonomy/engineVersion";
+import { NPP_ENGINE_6_LEVEL, NPP_ENGINE_LEVEL } from "@/lib/nppAutonomy/engineVersion";
 import {
   boundNppConstructionFinanceCandidates,
   boundNppShortageGrowthFinanceCandidates,
@@ -776,13 +776,20 @@ async function processNppCorporationDecisions(
     loadGroupDirectionMembership(db, nppCorps, preloaded?.groupMembership),
     withNppAutonomySnapshot(db, async () => {
       const engineSix = new Map<string, boolean>();
-      const levels = await Promise.all(
-        cohortCountryIds.map((countryId) => nppAutonomyAtLeast(db, countryId, NPP_ENGINE_6_LEVEL))
-      );
-      cohortCountryIds.forEach((countryId, index) =>
-        engineSix.set(countryId, levels[index] === true)
-      );
-      return engineSix;
+      const engineSeven = new Map<string, boolean>();
+      const [levelsSix, levelsSeven] = await Promise.all([
+        Promise.all(
+          cohortCountryIds.map((countryId) => nppAutonomyAtLeast(db, countryId, NPP_ENGINE_6_LEVEL))
+        ),
+        Promise.all(
+          cohortCountryIds.map((countryId) => nppAutonomyAtLeast(db, countryId, NPP_ENGINE_LEVEL))
+        ),
+      ]);
+      cohortCountryIds.forEach((countryId, index) => {
+        engineSix.set(countryId, levelsSix[index] === true);
+        engineSeven.set(countryId, levelsSeven[index] === true);
+      });
+      return { engineSix, engineSeven };
     }),
   ]);
 
@@ -1097,7 +1104,8 @@ async function processNppCorporationDecisions(
         sectorResearchByLane,
         techDiffusion,
         frontierEntry: autopilot ? undefined : frontierEntryTurn,
-        engineSix: engineSixByCountry.get(corp.countryId) === true,
+        engineSix: engineSixByCountry.engineSix.get(corp.countryId) === true,
+        engineSeven: engineSixByCountry.engineSeven.get(corp.countryId) === true,
         transitionFirstFundedTurn,
         fundedRecipeWorld,
         fundedWorldEpoch,
@@ -1283,6 +1291,25 @@ async function processNppCorporationDecisions(
           liquidCapitalDelta: decision.liquidCapitalDelta,
           cashReserve: decision.cashFloorLocal,
           techLedger: researchPermission === "allow" ? techLedger : techScratch,
+          v7Bottleneck:
+            decisionContext.engineSeven === true
+              ? {
+                  inputPressure: sectors.reduce((max, s) => {
+                    const prod = s.producedUnits ?? 0;
+                    const sold = s.soldUnits ?? 0;
+                    return prod > 0 && sold / prod < 0.7 ? Math.max(max, 1.25) : max;
+                  }, 1.0),
+                  soldShare:
+                    sectors.length > 0
+                      ? sectors.reduce((sum, s) => {
+                          const prod = s.producedUnits ?? 0;
+                          const sold = s.soldUnits ?? 0;
+                          return sum + (prod > 0 ? Math.min(1, sold / prod) : 0.8);
+                        }, 0) / sectors.length
+                      : 0.8,
+                  qualityLagging: (corp.rdScore ?? 0) < 25,
+                }
+              : undefined,
         });
       }
 
