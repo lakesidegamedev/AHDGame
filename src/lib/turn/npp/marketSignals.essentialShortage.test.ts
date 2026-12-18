@@ -179,6 +179,49 @@ describe("governed fragile-market supply routing", () => {
     expect(fragileMarketCommodityForSector("healthcare", "US", prices)).toBeNull();
   });
 
+  it("prioritizes construction when domestic construction services hit critical shortage (#8929)", () => {
+    const hot = ratios({ construction_services: ESSENTIAL_SHORTAGE_SCORE });
+    expect(fragileMarketCommodityForSector("construction", "US", hot)).toBe(
+      "construction_services"
+    );
+    const calm = ratios({ construction_services: ESSENTIAL_SHORTAGE_SCORE - 0.05 });
+    expect(fragileMarketCommodityForSector("construction", "US", calm)).toBeNull();
+
+    const candidates = new Map([
+      ["US", [us("manufacturing", "PA", 1_000_000), us("construction", "NY", 100_000)]],
+    ]);
+    const hasSameTypeNppIn = (_countryId: string, sectorType: string) =>
+      sectorType === "construction";
+    const preMaterial = findBestMarketCandidate(
+      "US",
+      "PA",
+      "manufacturing",
+      null,
+      new Set(),
+      candidates,
+      new Set(),
+      hot,
+      false,
+      1,
+      { preferFragileMarketSupply: true, materialCapexEnabled: false, hasSameTypeNppIn }
+    );
+    const withMaterialCapex = findBestMarketCandidate(
+      "US",
+      "PA",
+      "manufacturing",
+      null,
+      new Set(),
+      candidates,
+      new Set(),
+      hot,
+      false,
+      1,
+      { preferFragileMarketSupply: true, materialCapexEnabled: true, hasSameTypeNppIn }
+    );
+    expect(preMaterial?.sectorType).toBe("manufacturing");
+    expect(withMaterialCapex?.sectorType).toBe("construction");
+  });
+
   it("keeps rare-earth entry subject to deposit headroom", () => {
     const candidates = new Map([
       ["US", [us("energy", "PA", 1_000_000), us("extraction", "NY", 100_000)]],
