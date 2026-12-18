@@ -31,6 +31,7 @@ import {
 import { FiguresGrid, type FigureCell } from "../ledger/FiguresGrid";
 import { NoticeStrip } from "../ledger/NoticeStrip";
 import { groupOverviewHistory } from "@/lib/corporations/groups/rules/overview";
+import { computeConsolidatedExternalSummary } from "@/lib/corporations/groups/rules/financialComparison";
 import {
   groupMergeBaseTurns,
   quoteGroupMergeExpedite,
@@ -91,6 +92,11 @@ export function GroupOverviewDashboard({
   const current = overview.latest;
   const contributions = overview.contributions;
   const unknown = t("unavailable");
+  const consolidated = computeConsolidatedExternalSummary({
+    latest: current,
+    fundedSupplySummary: data.fundedSupplySummary,
+    selectedMemberIds: data.members.map((m) => m.id),
+  });
 
   const memberCashAvailable = data.members.every(
     (m) => typeof m.liquidCapitalAnchor === "number" && Number.isFinite(m.liquidCapitalAnchor)
@@ -119,8 +125,12 @@ export function GroupOverviewDashboard({
       key: "revenue",
       label: t("overviewRevenue"),
       value: current ? formatAmount(current.revenue * flowFactor) : unknown,
-      sub:
-        period === "turn"
+      sub: consolidated?.eliminationApplied
+        ? t("externalRevenueSub", {
+            external: formatAmount(consolidated.externalRevenueAnchor * flowFactor),
+            eliminated: formatAmount(consolidated.eliminatedInternalTradeAnchor * flowFactor),
+          })
+        : period === "turn"
           ? t("perTurnRevenue")
           : `Operating revenue (${MONEY_PERIOD_PER_LABEL[period]})`,
     },

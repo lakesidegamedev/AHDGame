@@ -533,7 +533,11 @@
           "trade_blocked": "Handel zwischen Konzernen blockiert",
           "seller_player_managed": "Spielergeführte Tochter behält Verkaufsautonomie"
         }
-      }
+      },
+      "externalRevenueCard": "Externer Umsatz (netto)",
+      "eliminatedInternalCard": "Interner Handel eliminiert",
+      "externalRevenueSub": "Extern: {external} ({eliminated} intern eliminiert)",
+      "consolidatedEliminationNote": "Kombinierte Werte summieren 100% jedes ausgewaehlten Unternehmens. Abgerechnete interne Lieferungen zwischen ausgewaehlten Mitgliedern ({eliminated}) werden eliminiert, um den konsolidierten externen Umsatz ({external}) auszuweisen."
     },
     "internalSupply": {
       "flows": {

@@ -123,4 +123,33 @@ describe("Group financial comparison", () => {
     mount(data, stale);
     expect(summary("Selected current cash")).toBe("Unavailable");
   });
+  it("shows consolidated external revenue and eliminated intra-group trade when flows match turn", () => {
+    const withFlows = structuredClone(data);
+    withFlows.fundedSupplySummary = {
+      rootId: "a",
+      turn: 100,
+      policy: "members",
+      flowCount: 1,
+      blockedLanes: [],
+      byMember: [],
+      totals: null,
+      flows: [
+        {
+          supplierId: "a",
+          buyerId: "b",
+          commodity: "steel",
+          units: 10,
+          valueAnchor: 60,
+          rebateAnchor: 10,
+          netValueAnchor: 50,
+          channel: "group_priority",
+        },
+      ],
+    } as unknown as GroupManagementView["fundedSupplySummary"];
+    mount(withFlows);
+    expect(summary("External revenue (net)")).toBe("A250");
+    expect(summary("Internal trade eliminated")).toBe("A50");
+    fireEvent.click(screen.getByRole("button", { name: "Subsidiaries only" }));
+    expect(screen.queryByText("External revenue (net)")).toBeNull();
+  });
 });
