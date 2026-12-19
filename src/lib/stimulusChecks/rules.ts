@@ -5,6 +5,7 @@
  * Isolated completely from crisis-system stimulus actions, crisis v2 levers,
  * and player wallet stimulus claims.
  */
+import type { ActiveModifier } from "@/lib/approval/activeModifier";
 import type { CountryId } from "@/lib/constants/countriesCoreTables";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
@@ -24,6 +25,13 @@ export const STIMULUS_CHECKS_COOLDOWN_TURNS = 12;
 
 /** Upper cap on the legacy/commodity household demand multiplier delta (+20%). */
 export const STIMULUS_CHECKS_MAX_COMMODITY_DEMAND_DELTA = 0.2;
+
+/** Approval points per 1% of annual GDP (2% GDP = +4.0 approval points). */
+export const STIMULUS_CHECKS_APPROVAL_PER_GDP_PCT = 2.0;
+/** Maximum short-term national approval boost from stimulus checks. */
+export const STIMULUS_CHECKS_APPROVAL_MAX_POINTS = 4.0;
+/** Number of turns after `endTurn` over which the approval boost tapers to zero. */
+export const STIMULUS_CHECKS_APPROVAL_TAPER_TURNS = 4;
 
 export const STIMULUS_CHECKS_BILL_CATEGORIES: ReadonlySet<string> = new Set(["economy"]);
 
@@ -397,4 +405,94 @@ export function describeStimulusChecksProvision(provision: StimulusChecksProvisi
   const pct = Number(provision.gdpPercent.toFixed(2));
   const turns = provision.durationTurns;
   return `${pct}% of GDP spread over ${turns} turn${turns === 1 ? "" : "s"}`;
+}
+
+export type StimulusApprovalProgramInput<TId = string> = Pick<
+  StimulusCheckProgram<TId>,
+  "_id" | "countryId" | "gdpPercent" | "durationTurns" | "startTurn" | "endTurn"
+> & {
+  disbursements?: ReadonlyArray<
+    Pick<StimulusCheckTurnDisbursement<TId>, "turn" | "paidLocal" | "targetCashOutlayLocal">
+  >;
+};
+
+/**
+ * Short-term national government approval modifier for an active or recently
+ * completed legislative stimulus checks program. Scales with package size
+ * (up to +4.0 points at 2% of GDP), weights by the share actually funded so
+ * unfunded announcements cannot farm free approval, holds full strength during
+ * disbursement (`startTurn`..`endTurn`), and tapers linearly to zero over
+ * `STIMULUS_CHECKS_APPROVAL_TAPER_TURNS` turns afterward.
+ */
+export function stimulusChecksApprovalModifier<TId = string>(
+  program: StimulusApprovalProgramInput<TId>,
+  turn: number
+): ActiveModifier | null {
+  if (
+    !Number.isFinite(turn) ||
+    !Number.isFinite(program.gdpPercent) ||
+    !(program.gdpPercent > 0) ||
+    turn < program.startTurn
+  ) {
+    return null;
+  }
+  const expiresTurn = program.endTurn + STIMULUS_CHECKS_APPROVAL_TAPER_TURNS;
+  if (turn >= expiresTurn) return null;
+
+  const settled = (program.disbursements ?? []).filter(
+    (entry) => entry.turn <= turn && entry.targetCashOutlayLocal > 0
+  );
+  if (settled.length === 0) return null;
+
+  let totalPaid = 0;
+  let totalTarget = 0;
+  for (const entry of settled) {
+    totalPaid += Math.max(0, entry.paidLocal);
+    totalTarget += Math.max(0, entry.targetCashOutlayLocal);
+  }
+  if (!(totalPaid > 0) || !(totalTarget > 0)) return null;
+
+  const fundedRatio = Math.min(1, totalPaid / totalTarget);
+  const taperFactor =
+    turn <= program.endTurn
+      ? 1
+      : Math.max(0, 1 - (turn - program.endTurn) / STIMULUS_CHECKS_APPROVAL_TAPER_TURNS);
+  const maxBoost = Math.min(
+    STIMULUS_CHECKS_APPROVAL_MAX_POINTS,
+    program.gdpPercent * STIMULUS_CHECKS_APPROVAL_PER_GDP_PCT
+  );
+  const effect = Math.round(maxBoost * fundedRatio * taperFactor * 10) / 10;
+  if (!(effect > 0)) return null;
+
+  const pct = Number(program.gdpPercent.toFixed(2));
+  const turnWord = program.durationTurns === 1 ? "turn" : "turns";
+  return {
+    id: `stimulus_checks:${String(program._id)}`,
+    label: "Stimulus checks",
+    effect,
+    marginEffect: 0,
+    source: "fiscal",
+    detail:
+      turn <= program.endTurn
+        ? `Temporary household stimulus checks (${pct}% of GDP over ${program.durationTurns} ${turnWord}) boosting public sentiment while payments are active.`
+        : `Residual public goodwill from recent stimulus checks (${pct}% of GDP), tapering off through turn ${expiresTurn - 1}.`,
+    sinceTurn: program.startTurn,
+    expiresTurn,
+  };
+}
+
+/** Group active and tapering stimulus checks approval modifiers by country. */
+export function collectStimulusChecksApprovalModifiers<TId = string>(
+  programs: ReadonlyArray<StimulusApprovalProgramInput<TId>>,
+  turn: number
+): Map<string, ActiveModifier[]> {
+  const byCountry = new Map<string, ActiveModifier[]>();
+  for (const program of programs) {
+    const mod = stimulusChecksApprovalModifier(program, turn);
+    if (!mod) continue;
+    const list = byCountry.get(program.countryId) ?? [];
+    list.push(mod);
+    byCountry.set(program.countryId, list);
+  }
+  return byCountry;
 }
