@@ -35,7 +35,7 @@ export type CapabilityKey =
   | "centralBankMargin"
   /** Its named loan book is serviced every turn. */
   | "serviceLoanBook"
-  /** The CEO sets deposit and lending offsets. */
+  /** The CEO sets its lending offset, and its deposit offset where it takes deposits. */
   | "setRates"
   /** Financial-sector capacity is split with a branch network. */
   | "branchNetwork";
@@ -115,6 +115,7 @@ const BY_TYPE: Readonly<Record<BankCharterType, ReadonlySet<CapabilityKey>>> = {
     "proprietaryTrading",
     "centralBankMargin",
     "serviceLoanBook",
+    "setRates",
   ]),
 };
 
@@ -196,7 +197,7 @@ const CAPABILITY_LABEL: Readonly<Record<CapabilityKey, string>> = {
   discountWindow: "draw on the discount window",
   centralBankMargin: "draw on the central bank margin line",
   serviceLoanBook: "service a loan book",
-  setRates: "set deposit and lending rates",
+  setRates: "set its rates",
   branchNetwork: "run a branch network",
 };
 

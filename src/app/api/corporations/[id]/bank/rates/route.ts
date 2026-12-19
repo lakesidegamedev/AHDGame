@@ -17,11 +17,11 @@ interface RouteParams {
 }
 
 const ratesSchema = z.object({
-  depositOffset: z.number().finite(),
+  depositOffset: z.number().finite().optional(),
   lendingOffset: z.number().finite(),
 });
 
-// PUT /api/corporations/[id]/bank/rates — Set deposit and lending offsets (CEO only).
+// PUT /api/corporations/[id]/bank/rates — Set the bank's rate offsets (CEO only).
 // Auth: requireAuth (CEO)
 // Errors: 400, 401, 403, 404
 export async function PUT(request: Request, { params }: RouteParams) {
