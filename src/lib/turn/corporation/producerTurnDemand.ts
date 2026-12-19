@@ -53,6 +53,7 @@ import {
   loadPublicTransitOverlay,
   type PublicTransitReads,
 } from "./publicTransitDemand";
+import { applyStimulusWalletCreditsToDemand } from "@/lib/stimulusChecks/producerTurnIntegration";
 import { marketingBuyerLines } from "@/lib/market/producerMarket/marketingBuyerRules";
 import { readCorpEconomicAnchor } from "@/lib/currency/corpEconomyFields";
 import {
@@ -922,7 +923,8 @@ export async function buildProducerTurnDemand(
   const runHouseholdFlows = (
     opening: Map<string, number>,
     newIncome: ReadonlyMap<string, number>,
-    broadMoney?: ReadonlyMap<string, number>
+    broadMoney?: ReadonlyMap<string, number>,
+    extraTransfers?: readonly { walletId: string; countryId: string; amount: number }[]
   ) =>
     applyConsumerEconomyHouseholdFlows({
       enableBankDeposits: bankDepositsOn,
@@ -935,7 +937,9 @@ export async function buildProducerTurnDemand(
       basket: activeBasket,
       mobilityWeightsByState: publicTransitOverlay?.householdWeightsByState,
       consumerOverlay,
-      federalHouseholdTransfers,
+      federalHouseholdTransfers: extraTransfers?.length
+        ? [...federalHouseholdTransfers, ...extraTransfers]
+        : federalHouseholdTransfers,
       newIncomeByWallet: newIncome,
       householdOpening: opening,
       lookups,
@@ -945,6 +949,10 @@ export async function buildProducerTurnDemand(
       centralBankExternalBroadMoneyByCountry: broadMoney,
       refPrice,
     });
+  let preFlowOpening = new Map(householdOpening);
+  let activeNewIncome: ReadonlyMap<string, number> = rampSpending.newIncomeByWallet;
+  let activeBroadMoney: ReadonlyMap<string, number> | undefined =
+    rampSpending.remainingBroadMoneyByCountry;
   const householdFlows = runHouseholdFlows(
     householdOpening,
     rampSpending.newIncomeByWallet,
@@ -1364,6 +1372,9 @@ export async function buildProducerTurnDemand(
     ...rampDemandResultFields(demandScaleRampPlan),
     reconcileConservedSpendingPower: undefined as
       ((confirmed: ConservedSpendingPowerReconciliation) => boolean) | undefined,
+    applyStimulusWalletCredits: undefined as
+      ((creditsAnchor: ReadonlyMap<string, number>) => boolean) | undefined,
+    effectivePublicPlantShareByCountry,
     householdSpendingPowerStartTurnToStamp:
       input.env.householdSpendingPowerStartTurn == null ? input.turn : undefined,
     extractionRebalanceStartTurnToStamp: extractionRebalance.startTurnToStamp,
@@ -1401,15 +1412,40 @@ export async function buildProducerTurnDemand(
     states,
   };
   if (rampSpending.conservesM2) {
-    result.reconcileConservedSpendingPower = (confirmed) =>
-      reconcileRampHouseholdsWithConfirmedTransfers({
+    result.reconcileConservedSpendingPower = (confirmed) => {
+      const changed = reconcileRampHouseholdsWithConfirmedTransfers({
         rampSpending,
         confirmed,
         runHouseholdFlows,
         publicTransitOn,
         demand: result,
       });
+      if (changed) {
+        const nextBase = new Map(rampSpending.baseHouseholdOpening);
+        const nextInc = new Map(rampSpending.baseNewIncomeByWallet);
+        for (const [walletId, amount] of confirmed.confirmedCreditAnchorByWallet) {
+          if (!(amount > 0)) continue;
+          nextBase.set(walletId, (nextBase.get(walletId) ?? 0) + amount);
+          nextInc.set(walletId, (nextInc.get(walletId) ?? 0) + amount);
+        }
+        preFlowOpening = nextBase;
+        activeNewIncome = nextInc;
+        activeBroadMoney = confirmed.remainingBroadMoneyAnchorByCountry;
+      }
+      return changed;
+    };
   }
+  result.applyStimulusWalletCredits = (creditsAnchor) =>
+    applyStimulusWalletCreditsToDemand({
+      creditsAnchor,
+      householdWallets,
+      preFlowOpening,
+      newIncomeByWallet: activeNewIncome,
+      broadMoneyByCountry: activeBroadMoney,
+      runHouseholdFlows,
+      publicTransitOn,
+      demand: result,
+    });
   return result;
 }
 

@@ -9,7 +9,11 @@ import { renderGuidedLegislationModalView } from "./GuidedLegislationModal.view"
 import { observedDirection } from "./guidedLegislationFormat";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
-import type { ConstitutionalReformProvision, UnionLawProvision } from "@/lib/db/types/legislation";
+import type {
+  ConstitutionalReformProvision,
+  StimulusChecksProvision,
+  UnionLawProvision,
+} from "@/lib/db/types/legislation";
 import type { CountryId } from "@/lib/constants/countriesCore";
 import type { LawChoice } from "@/lib/resetLegislation/rules/eligibility";
 import { useToast } from "@/contexts/ToastContext";
@@ -106,6 +110,7 @@ type DraftProvision =
   | { kind: "tariff"; row: TariffProvisionInput }
   | { kind: "union_law"; provision: UnionLawProvision }
   | { kind: "constitutional_reform"; provision: ConstitutionalReformProvision }
+  | { kind: "stimulus_checks"; provision: StimulusChecksProvision }
   | {
       kind: "law";
       family: CatalogFamily;
@@ -133,6 +138,7 @@ const SUBSIDIES_DOMAIN = "Subsidies";
 const TRADE_DOMAIN = "Trade";
 const UNION_LAW_DOMAIN = "Union law";
 const CONSTITUTIONAL_REFORM_DOMAIN = "Constitutional reform";
+const STIMULUS_CHECKS_DOMAIN = "Stimulus checks";
 
 const SUBSIDY_ACTIONS: { action: SubsidyAction; title: string; description: string }[] = [
   {
@@ -205,9 +211,11 @@ function categoryForDraft(
           ? "tax"
           : provision.kind === "constitutional_reform"
             ? "social"
-            : provision.kind === "subsidy" || provision.kind === "union_law"
-              ? "industry"
-              : categoryForDomain(provision.family.domain, scope)
+            : provision.kind === "stimulus_checks"
+              ? "economy"
+              : provision.kind === "subsidy" || provision.kind === "union_law"
+                ? "industry"
+                : categoryForDomain(provision.family.domain, scope)
     )
   );
   return categories.size === 1 ? ([...categories][0] as BillCategory) : "custom";
@@ -390,6 +398,11 @@ function useGuidedLegislationModalContext({
   const unionLaw = draft.find((p) => p.kind === "union_law");
   const canOfferConstitutionalReform = scope === "national" && !queue && offerSubsidies !== false;
   const constitutionalReform = draft.find((p) => p.kind === "constitutional_reform");
+  const canOfferStimulusChecks = scope === "national" && !queue && offerSubsidies !== false;
+  const stimulusChecks = draft.find((p) => p.kind === "stimulus_checks");
+  const hasTradeOnlyDraft = draft.some(
+    (p) => p.kind === "embargo" || p.kind === "tariff" || p.kind === "operating_limit"
+  );
   const domains = useMemo(() => {
     const values = [...new Set(catalog?.families.map((family) => family.domain) ?? [])].sort();
     return [
@@ -397,6 +410,7 @@ function useGuidedLegislationModalContext({
       ...(availableTaxes.length > 0 ? [TAXES_DOMAIN] : []),
       ...(offerSubsidies ? [SUBSIDIES_DOMAIN] : []),
       ...(canOfferTrade ? [TRADE_DOMAIN] : []),
+      ...(canOfferStimulusChecks && !hasTradeOnlyDraft ? [STIMULUS_CHECKS_DOMAIN] : []),
       ...(canOfferUnionLaw && draft.length === 0 ? [UNION_LAW_DOMAIN] : []),
       ...(canOfferConstitutionalReform && draft.length === 0 ? [CONSTITUTIONAL_REFORM_DOMAIN] : []),
     ];
@@ -405,6 +419,8 @@ function useGuidedLegislationModalContext({
     catalog,
     offerSubsidies,
     canOfferTrade,
+    canOfferStimulusChecks,
+    hasTradeOnlyDraft,
     canOfferUnionLaw,
     canOfferConstitutionalReform,
     draft.length,
@@ -479,7 +495,12 @@ function useGuidedLegislationModalContext({
   const matchingFamilies = useMemo(() => {
     if (!catalog) return [];
     if (path === "domain") {
-      if (domain === TAXES_DOMAIN || domain === SUBSIDIES_DOMAIN) return [];
+      if (
+        domain === TAXES_DOMAIN ||
+        domain === SUBSIDIES_DOMAIN ||
+        domain === STIMULUS_CHECKS_DOMAIN
+      )
+        return [];
       return catalog.families.filter((family) => !domain || family.domain === domain);
     }
     return catalog.families.filter((family) => !metric || family.primaryMetricIds.includes(metric));
@@ -626,6 +647,19 @@ function useGuidedLegislationModalContext({
     setStep("overview");
   }
 
+  function addStimulusChecksToDraft(provision: StimulusChecksProvision) {
+    const replacesExisting = draft.some((candidate) => candidate.kind === "stimulus_checks");
+    if (!replacesExisting && draft.length >= MAX_PROVISIONS) {
+      showToast(`A bill can contain at most ${MAX_PROVISIONS} provisions.`, "error");
+      return;
+    }
+    setDraft((current) => [
+      ...current.filter((candidate) => candidate.kind !== "stimulus_checks"),
+      { kind: "stimulus_checks", provision },
+    ]);
+    setStep("overview");
+  }
+
   function addTariffsToDraft() {
     const error = validateTariffRows(tariffRows);
     if (error) {
@@ -684,6 +718,7 @@ function useGuidedLegislationModalContext({
         if (provision.kind === "tariff") return tariffToPayload(provision.row);
         if (provision.kind === "union_law") return provision.provision;
         if (provision.kind === "constitutional_reform") return provision.provision;
+        if (provision.kind === "stimulus_checks") return provision.provision;
         if (provision.kind === "law") {
           return {
             type: "reset_law",
@@ -768,7 +803,11 @@ function useGuidedLegislationModalContext({
       CONSTITUTIONAL_REFORM_DOMAIN,
       constitutionalReform,
       canOfferConstitutionalReform,
+      STIMULUS_CHECKS_DOMAIN,
+      stimulusChecks,
+      canOfferStimulusChecks,
       addLawToDraft,
+      addStimulusChecksToDraft,
       addSubsidyToDraft,
       addTaxToDraft,
       addTariffsToDraft,

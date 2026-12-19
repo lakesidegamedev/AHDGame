@@ -420,6 +420,19 @@ export interface ConstitutionalReformProvision {
   targetGovernmentType: ConstitutionalReformTarget;
 }
 
+/**
+ * Temporary direct fiscal stimulus checks to households. Capped at 2% of annual
+ * GDP and disbursed over 1 to 12 turns from Treasury cash first, with sovereign
+ * bonds issued automatically for any per-turn shortfall.
+ */
+export interface StimulusChecksProvision {
+  type: "stimulus_checks";
+  /** Total package size as a percentage of annual GDP (0.25 to 2.0). */
+  gdpPercent: number;
+  /** Number of turns over which disbursement is spread (1 to 12, default 12). */
+  durationTurns: number;
+}
+
 export type BillProvision =
   | PolicyProvision
   | TariffProvision
@@ -441,6 +454,7 @@ export type BillProvision =
   | ResetLawProvision
   | EconomicSystemReformProvision
   | ConstitutionalReformProvision
+  | StimulusChecksProvision
   | DeclareWarProvision
   | JoinConflictProvision;
 
@@ -472,7 +486,8 @@ export function isPolicyProvision(p: BillProvision): p is PolicyProvision {
     p.type !== "create_department" &&
     p.type !== "reset_law" &&
     p.type !== "economic_system_reform" &&
-    p.type !== "constitutional_reform"
+    p.type !== "constitutional_reform" &&
+    p.type !== "stimulus_checks"
   );
 }
 

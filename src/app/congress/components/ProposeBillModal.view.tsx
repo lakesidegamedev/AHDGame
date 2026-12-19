@@ -4,6 +4,7 @@ import type { LegacyProposeBillModalViewContext } from "./ProposeBillModal";
 
 import { EuropeanTreatyProvisionEditor } from "@/components/bills/EuropeanTreatyProvisionEditor";
 import { ConstitutionalReformEditor } from "@/components/bills/ConstitutionalReformEditor";
+import { StimulusChecksEditor } from "@/components/bills/StimulusChecksEditor";
 
 import { ladderBounds } from "@/lib/legislature/policyLadder";
 
@@ -54,6 +55,7 @@ export function renderLegacyProposeBillModalView(
     error,
     handleSubmit,
     hasActiveBill,
+    hasStandaloneProvision,
     includeConstitutionalReform,
     includeRegAccess,
     includeUnionLaw,
@@ -61,6 +63,7 @@ export function renderLegacyProposeBillModalView(
     isCustomCat,
     isElectoralCat,
     isNatCat,
+    isStimulusChecksCat,
     isSubsidyCat,
     isTradeCat,
     legislationTypes,
@@ -91,6 +94,7 @@ export function renderLegacyProposeBillModalView(
     setNatRows,
     setProvision,
     setRegistrationAccess,
+    setStimulusChecks,
     setSubsidyProvisions,
     setSummary,
     setTariffRows,
@@ -100,6 +104,7 @@ export function renderLegacyProposeBillModalView(
     setUnionLawAction,
     setUnionLawBias,
     setVotingAge,
+    stimulusChecks,
     subsidyProvisions,
     summary,
     tariffRows,
@@ -551,7 +556,7 @@ export function renderLegacyProposeBillModalView(
                               });
                             }}
                             className="w-full rounded-lg border border-card-border bg-background px-3 py-2 text-body"
-                            required
+                            required={!hasStandaloneProvision}
                           >
                             <option value="">Select type…</option>
                             {legislationTypes.map((lt) => (
@@ -819,6 +824,9 @@ export function renderLegacyProposeBillModalView(
                     target={constitutionalReformTarget}
                     onTargetChange={setConstitutionalReformTarget}
                   />
+                )}
+                {isStimulusChecksCat && (
+                  <StimulusChecksEditor value={stimulusChecks} onChange={setStimulusChecks} />
                 )}
               </>
             )}

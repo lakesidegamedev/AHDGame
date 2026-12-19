@@ -77,6 +77,27 @@ const EVENT_RECORDS_INDEXES: readonly {
     key: { response: 1, turn: 1 },
     options: { name: "financialCrisisFiscalActions_response_turn" },
   },
+  // Legislative stimulus checks programs: active schedule scan, cooldown lookup, and idempotent bill enactment.
+  {
+    collection: "stimulusCheckPrograms",
+    key: { status: 1, startTurn: 1, endTurn: 1 },
+    options: { name: "stimulusCheckPrograms_status_window" },
+  },
+  {
+    collection: "stimulusCheckPrograms",
+    key: { countryId: 1, status: 1, endTurn: -1 },
+    options: { name: "stimulusCheckPrograms_country_status_end" },
+  },
+  {
+    collection: "stimulusCheckPrograms",
+    key: { billId: 1 },
+    options: { name: "stimulusCheckPrograms_billId_unique", unique: true },
+  },
+  {
+    collection: "stimulusCheckPrograms",
+    key: { "disbursements.turn": 1, countryId: 1 },
+    options: { name: "stimulusCheckPrograms_disbursement_turn" },
+  },
   // Prefer the expiry range so the alert feed sorts only current candidates.
   {
     collection: "globalAlerts",

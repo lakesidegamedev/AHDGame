@@ -131,7 +131,7 @@ export function loadFundedCommodityOutcomes(db: Db, worldEpoch: string | undefin
 export async function settleCommodityPrices(
   context: ProcessCommodityPriceTurnStageContext
 ): Promise<CommodityPriceTurnResult> {
-  const { financialDemandRead } = context;
+  const { financialDemandRead, legislativeStimulusDemandRead } = context;
   context = {
     ...context,
     existingPrices: context.existingPrices.flatMap((price) => {
@@ -193,8 +193,14 @@ export async function settleCommodityPrices(
       allStateMetrics: context.allStateMetrics,
       existingPrices: context.existingPrices,
     });
-    const financialDemand = await financialDemandRead;
+    const [financialDemand, legislativeStimulusDemand] = await Promise.all([
+      financialDemandRead,
+      legislativeStimulusDemandRead,
+    ]);
     if (financialDemand.status === "rejected") throw financialDemand.reason;
+    if (legislativeStimulusDemand && legislativeStimulusDemand.status === "rejected") {
+      throw legislativeStimulusDemand.reason;
+    }
     householdFinalDemandByState = applyHouseholdDemand(
       {
         eraUnitScale: context.ledgerEraUnitScale,
@@ -218,6 +224,7 @@ export async function settleCommodityPrices(
         priorGlobalPrice,
         perCapita: perCapitaOverride,
         financialDemandByCountry: financialDemand.value,
+        legislativeStimulusDemandByCountry: legislativeStimulusDemand?.value,
         demandCalibration: context.demandCalibration,
       },
       context.global,

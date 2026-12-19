@@ -94,6 +94,8 @@ export const FLOW_ACCOUNTING = {
   frontier_programme: { txType: "crisis_response_cost", reason: "frontier_programme" },
   // An index listing petition paid to the treasury when nobody holds the seat.
   index_listing_lobbying: { txType: "index_listing_lobbying", reason: "index_listing_lobbying" },
+  // Temporary legislative stimulus check disbursement to households.
+  stimulus_checks: { txType: "gov_budget_transfer", reason: "stimulus_checks" },
 } as const satisfies Record<string, { txType: FinancialTxType; reason: string }>;
 
 export type TreasuryCashFlow = keyof typeof FLOW_ACCOUNTING;
