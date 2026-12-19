@@ -43,6 +43,7 @@ import { statePoliciesCollection } from "./statePolicies";
 import { stateRegistrationPoolCollection } from "./stateRegistrationPool";
 import { stateResourceCapacityCollection } from "./stateResourceCapacity";
 import { statesCollection } from "./states";
+import { stimulusCheckProgramsCollection } from "./stimulusCheckPrograms";
 import { stockExchangeSnapshotsCollection } from "./stockExchangeSnapshots";
 import { strategicSectorDesignationsCollection } from "./strategicSectorDesignations";
 import { subsidiesCollection } from "./subsidies";
@@ -138,6 +139,7 @@ const adapters: [name: string, open: (source: CollectionSource) => unknown][] = 
   ["stateRegistrationPool", stateRegistrationPoolCollection],
   ["stateResourceCapacity", stateResourceCapacityCollection],
   ["states", statesCollection],
+  ["stimulusCheckPrograms", stimulusCheckProgramsCollection],
   ["stockExchangeSnapshots", stockExchangeSnapshotsCollection],
   ["strategicSectorDesignations", strategicSectorDesignationsCollection],
   ["subsidies", subsidiesCollection],

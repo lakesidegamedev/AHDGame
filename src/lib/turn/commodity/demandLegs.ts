@@ -183,6 +183,7 @@ export function collectHouseholdSignals(inputs: HouseholdSignalInputs): {
 
 export interface HouseholdDemandInputs {
   financialDemandByCountry?: ReadonlyMap<string, number>;
+  legislativeStimulusDemandByCountry?: ReadonlyMap<string, number>;
   /** Household ceiling as a multiple of prior supply (default PLANTS_HOUSEHOLD_SUPPLY_CAP). */
   supplyCapMultiple?: number;
   eraUnitScale: number;
@@ -222,6 +223,7 @@ export function applyHouseholdDemand(
     priorGlobalPrice: inputs.priorGlobalPrice,
     perCapita: inputs.perCapita,
     financialDemandByCountry: inputs.financialDemandByCountry,
+    legislativeStimulusDemandByCountry: inputs.legislativeStimulusDemandByCountry,
     demandCalibration: inputs.demandCalibration,
   });
   for (const [commodity, units] of household.global) {

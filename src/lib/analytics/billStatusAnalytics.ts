@@ -84,6 +84,7 @@ const PROVISION_FAMILIES = new Set([
   "nationalize",
   "policy",
   "privatize",
+  "stimulus_checks",
   "subsidy",
   "tariff",
   "union_law",

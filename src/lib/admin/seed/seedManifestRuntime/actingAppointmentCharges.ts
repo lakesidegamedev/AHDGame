@@ -167,6 +167,13 @@ export const RUNTIME_ACTINGAPPOINTMENTCHARGES: CollectionEntry[] = [
 
   { name: "financialCrisisFiscalActions", category: "runtime" },
 
+  {
+    name: "stimulusCheckPrograms",
+    category: "runtime",
+    notes:
+      "Enacted legislative stimulus check programs and their per-turn disbursements. Separate from crisis stimulus actions; wiped on reset.",
+  },
+
   { name: "financialCrisisCreditHistory", category: "runtime" },
 
   { name: "bankMoneyMoves", category: "runtime" },
