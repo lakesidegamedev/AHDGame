@@ -649,9 +649,19 @@ export async function buildSectorCommoditySections(args: {
         ? { inputAvailability: Math.round(inputAvailability(gBal) * 1000) / 1000 }
         : {}),
       ...(() => {
+        const groupInputs =
+          fundedRecord && sector.plantsPnl?.turn === fundedRecord.turn
+            ? sector.plantsPnl?.groupSupplyInputs
+            : undefined;
+        const groupInput = groupInputs?.find((row) => row.commodity === f.commodity) ?? null;
         const reading =
           isCeo && fundedRecord
-            ? inputShortageReading(fundedRecord.inputReceipts, f.commodity, fundedRecord.turn)
+            ? inputShortageReading(
+                fundedRecord.inputReceipts,
+                f.commodity,
+                fundedRecord.turn,
+                groupInput
+              )
             : null;
         return reading ? { inputReceipt: reading } : {};
       })(),

@@ -12,7 +12,20 @@ export interface InputShortageReading {
   missingPerDay: number;
   /** Units a day that came from the company's own sites. Absent on older receipts or when none did. */
   ownSitePerDay?: number;
+  /** Units a day delivered via corporate group priority. Absent when none did. */
+  groupSupplyPerDay?: number;
+  /** Gross market value (anchor per day) of group-priority deliveries. */
+  groupGrossAnchorPerDay?: number;
+  /** Settled intra-group rebate (anchor per day) refunded for group-priority deliveries. */
+  groupRebateAnchorPerDay?: number;
   blocker?: InputBlocker;
+}
+
+export interface GroupSupplyInputReading {
+  commodity: string;
+  unitsPerDay: number;
+  grossAnchorPerDay: number;
+  rebateAnchorPerDay: number;
 }
 
 /**
@@ -23,12 +36,14 @@ export interface InputShortageReading {
 export function inputShortageReading(
   receipts: readonly InputReceipt[] | null | undefined,
   commodity: string,
-  turn: number
+  turn: number,
+  groupInput?: GroupSupplyInputReading | null
 ): InputShortageReading | null {
   const row = receipts?.find((r) => r.commodity === commodity);
   if (!row) return null;
   const missingShare = row.neededUnits > 0 ? row.missingUnits / row.neededUnits : 0;
   const short = missingShare > INPUT_SHORT_SHARE;
+  const hasGroup = groupInput != null && groupInput.unitsPerDay > 0;
   return {
     turn,
     neededPerDay: row.neededUnits * TURNS_PER_DAY,
@@ -36,6 +51,13 @@ export function inputShortageReading(
     missingPerDay: short ? row.missingUnits * TURNS_PER_DAY : 0,
     ...(row.ownSiteUnits && row.ownSiteUnits > 0
       ? { ownSitePerDay: row.ownSiteUnits * TURNS_PER_DAY }
+      : {}),
+    ...(hasGroup
+      ? {
+          groupSupplyPerDay: groupInput.unitsPerDay,
+          groupGrossAnchorPerDay: Math.max(0, groupInput.grossAnchorPerDay),
+          groupRebateAnchorPerDay: Math.max(0, groupInput.rebateAnchorPerDay),
+        }
       : {}),
     ...(short && row.blocker ? { blocker: row.blocker } : {}),
   };

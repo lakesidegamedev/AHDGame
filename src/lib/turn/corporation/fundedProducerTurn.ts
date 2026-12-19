@@ -978,7 +978,14 @@ async function prepareRunFundedProducerTurn(
         settledProfitByCorp.set(id, settledProfitByCorp.get(id)! - paid);
     // Intra-group rebates (up to 100% free transfer between NPP subs & parent)
     // settle before AI profit distributions so rebated sales never pay phantom dividends.
-    const group = prepareFundedGroupClose(lookups, turn, market, closingCash, settledProfitByCorp);
+    const group = prepareFundedGroupClose(
+      lookups,
+      turn,
+      market,
+      closingCash,
+      settledProfitByCorp,
+      demand.planSector
+    );
     const materials = prepareMaterialCapexClose({
       materialCapexTurn: demand.materialCapexTurn,
       turn,
@@ -987,7 +994,8 @@ async function prepareRunFundedProducerTurn(
     });
     const replayStart = performance.now();
     collectBuyerTrades(market.tradeReceipt, group, materials);
-    const groupRebateTransfers = group?.finish() ?? [];
+    const groupSettled = group?.finish();
+    const groupRebateTransfers = groupSettled?.transfers ?? [];
     const materialCapexSettled = materials?.finish();
     recordPhaseSubstep("producerMarket.close.buyerTrades", performance.now() - replayStart);
     const transfers: SettlementClose["transfers"] = planFundedClose({
@@ -1207,6 +1215,7 @@ async function prepareRunFundedProducerTurn(
         grantBySector,
         coverageByCountry: Object.fromEntries(support.coverageByCountry),
         publicCarryTarget: carryTargetByCountry,
+        ...(groupSettled?.meta ? { groupSupplyRebates: groupSettled.meta } : {}),
         ...(materialCapexSettled
           ? {
               capexEscrowRefundsByCorp: materialCapexSettled.escrowRefundsByCorp,

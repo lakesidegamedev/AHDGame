@@ -3,7 +3,8 @@
  * closing intra-group rebates (up to 100% free transfer between formalized
  * NPP subsidiaries and the parent corporation), and summary persistence.
  */
-import { ObjectId, type AnyBulkWriteOperation } from "mongodb";
+import { ObjectId, type AnyBulkWriteOperation, type Db } from "mongodb";
+import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import type { Corporation } from "@/lib/db/types/corporation";
 import type { ProducerTradeReceipt } from "@/lib/market/producerMarket/producerQuotes";
 import type {
@@ -18,8 +19,45 @@ import {
   prepareGroupSettlement,
   summarizeFundedGroupSupply,
   type FundedGroupMember,
+  type FundedGroupSectorInputFlow,
 } from "@/lib/corporations/groups/rules/fundedGroupSupply";
 import type { RunFundedProducerTurnStageContext } from "@/lib/turn/corporation/fundedProducerTurn";
+
+/** Serializable per-sector rebate and group-input summary persisted on settlement close meta. */
+export interface FundedGroupCloseMeta {
+  paidBySector: Record<string, number>;
+  receivedBySector: Record<string, number>;
+  netDeltaByCorp: Record<string, number>;
+  inputsBySector: Record<string, FundedGroupSectorInputFlow[]>;
+}
+
+export interface FundedGroupSectorAdjustment {
+  paid: number;
+  received: number;
+  inputs?: readonly FundedGroupSectorInputFlow[];
+}
+
+export function readFundedGroupCloseMeta(closeMeta: Record<string, unknown> | undefined): {
+  netDeltaByCorp: Record<string, number>;
+  forSector: (sectorId: string) => FundedGroupSectorAdjustment | undefined;
+} | null {
+  const raw = closeMeta?.groupSupplyRebates as FundedGroupCloseMeta | undefined;
+  if (!raw) return null;
+  const paidBySector = raw.paidBySector ?? {};
+  const receivedBySector = raw.receivedBySector ?? {};
+  const inputsBySector = raw.inputsBySector ?? {};
+  const netDeltaByCorp = raw.netDeltaByCorp ?? {};
+  return {
+    netDeltaByCorp,
+    forSector(sectorId: string) {
+      const paid = paidBySector[sectorId] ?? 0;
+      const received = receivedBySector[sectorId] ?? 0;
+      const inputs = inputsBySector[sectorId];
+      if (!(paid > 0) && !(received > 0) && !(inputs && inputs.length > 0)) return undefined;
+      return { paid, received, ...(inputs && inputs.length > 0 ? { inputs } : {}) };
+    },
+  };
+}
 
 interface FundedGroupTurnContext {
   groupRows: ReturnType<typeof resolveGroupRows>;
@@ -107,7 +145,8 @@ export function prepareFundedGroupClose(
   turn: number,
   market: EconomyResult,
   closingCash: Map<string, number>,
-  settledProfitByCorp: Map<string, number>
+  settledProfitByCorp: Map<string, number>,
+  planSector?: ReadonlyMap<string, string>
 ) {
   const groupCtx = fundedGroupContextByLookups.get(lookups);
   if (!groupCtx || groupCtx.groupRows.membersByRootId.size === 0 || !market.tradeReceipt) {
@@ -127,7 +166,7 @@ export function prepareFundedGroupClose(
   });
   return {
     ...collector,
-    finish(): SettlementCloseTransfer[] {
+    finish(): { transfers: SettlementCloseTransfer[]; meta?: FundedGroupCloseMeta } {
       const { planned, summaries } = collector.finish();
       groupCtx.closed.set(market.tradeReceipt, { turn, summaries });
       for (const [corpId, delta] of planned.netDeltaByCorp) {
@@ -135,12 +174,58 @@ export function prepareFundedGroupClose(
           settledProfitByCorp.set(corpId, settledProfitByCorp.get(corpId)! + delta);
         }
       }
-      return planned.transfers;
+      const sectorOf = (producerId: string) => planSector?.get(producerId) ?? producerId;
+      const paidBySector: Record<string, number> = {};
+      for (const [producerId, amount] of planned.rebatePaidByProducerId) {
+        if (!(amount > 0)) continue;
+        const sectorId = sectorOf(producerId);
+        paidBySector[sectorId] = (paidBySector[sectorId] ?? 0) + amount;
+      }
+      const receivedBySector: Record<string, number> = {};
+      for (const [producerId, amount] of planned.rebateReceivedByProducerId) {
+        if (!(amount > 0)) continue;
+        const sectorId = sectorOf(producerId);
+        receivedBySector[sectorId] = (receivedBySector[sectorId] ?? 0) + amount;
+      }
+      const inputsBySector: Record<string, FundedGroupSectorInputFlow[]> = {};
+      for (const [producerId, rows] of planned.groupInputsByProducerId) {
+        if (rows.length === 0) continue;
+        const sectorId = sectorOf(producerId);
+        const existing = inputsBySector[sectorId];
+        if (!existing) {
+          inputsBySector[sectorId] = rows.map((row) => ({ ...row }));
+        } else {
+          for (const row of rows) {
+            const match = existing.find((entry) => entry.commodity === row.commodity);
+            if (match) {
+              match.units += row.units;
+              match.grossAnchor += row.grossAnchor;
+              match.rebateAnchor += row.rebateAnchor;
+            } else {
+              existing.push({ ...row });
+            }
+          }
+        }
+      }
+      const netDeltaByCorp: Record<string, number> = {};
+      for (const [corpId, delta] of planned.netDeltaByCorp) {
+        if (delta !== 0) netDeltaByCorp[corpId] = delta;
+      }
+      const hasMeta =
+        Object.keys(paidBySector).length > 0 ||
+        Object.keys(receivedBySector).length > 0 ||
+        Object.keys(inputsBySector).length > 0;
+      return {
+        transfers: planned.transfers,
+        ...(hasMeta
+          ? { meta: { paidBySector, receivedBySector, netDeltaByCorp, inputsBySector } }
+          : {}),
+      };
     },
   };
 }
 
-export function buildFundedGroupSupplySummaryOps(
+function buildFundedGroupSupplySummaryOps(
   lookups: object,
   turn: number,
   tradeReceipt: ProducerTradeReceipt | undefined
@@ -170,4 +255,14 @@ export function buildFundedGroupSupplySummaryOps(
       update: { $set: { groupFundedSupplySummary: summary } },
     },
   }));
+}
+
+export async function persistFundedGroupSupplySummaries(
+  db: Db,
+  lookups: object,
+  turn: number,
+  tradeReceipt: ProducerTradeReceipt | undefined
+): Promise<void> {
+  const ops = buildFundedGroupSupplySummaryOps(lookups, turn, tradeReceipt);
+  if (ops.length > 0) await corporationsCollection(db).bulkWrite(ops, { ordered: false });
 }

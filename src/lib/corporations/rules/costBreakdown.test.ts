@@ -43,6 +43,16 @@ describe("buildCostBreakdown", () => {
     expect(sum(b)).toBeCloseTo(30);
     expect(mapCostBreakdown(b, (n) => n * 2).wages).toBe(24);
   });
+
+  it("records intra-group supply rebates as a named credit category that reconciles to totalCosts", () => {
+    const sites = emptySiteCostParts();
+    addSiteCostParts(sites, { wages: 20, inputs: 100, maintenance: 5, groupSupplyRebate: -80 });
+    const b = buildCostBreakdown(sites, 5, 50);
+    expect(b.groupSupplyRebate).toBe(-80);
+    expect(b.other).toBeCloseTo(0, 8);
+    expect(sum(b)).toBeCloseTo(50, 8);
+    expect(mapCostBreakdown(b, (n) => n * 2).groupSupplyRebate).toBe(-160);
+  });
 });
 
 describe("costDrivers", () => {

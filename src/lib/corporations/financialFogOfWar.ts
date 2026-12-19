@@ -169,6 +169,12 @@ export function applyFogToFinancials(financials: Financials, factor: number): Fi
     ...(financials.dominanceCost != null
       ? { dominanceCost: fog(financials.dominanceCost, factor) }
       : {}),
+    ...(financials.groupSupplyRebatePaid != null
+      ? { groupSupplyRebatePaid: fog(financials.groupSupplyRebatePaid, factor) }
+      : {}),
+    ...(financials.groupSupplyRebateReceived != null
+      ? { groupSupplyRebateReceived: fog(financials.groupSupplyRebateReceived, factor) }
+      : {}),
   };
 }
 

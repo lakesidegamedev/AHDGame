@@ -431,6 +431,15 @@ export default function CeoBudgetPanel({
           pct={revenue > 0 ? "100%" : null}
           strong
         />
+        {(financials.groupSupplyRebatePaid ?? 0) > 0 && (
+          <StatementLine
+            indent
+            label="Group supply rebates paid"
+            amount={cost(financials.groupSupplyRebatePaid ?? 0)}
+            amountClass="text-muted"
+            note="Already netted from gross revenue"
+          />
+        )}
         <StatementLine
           indent
           label="Sector maintenance"
@@ -438,6 +447,15 @@ export default function CeoBudgetPanel({
           amountClass={financials.maintenanceCosts < 0 ? "text-success" : "text-foreground"}
           pct={pctOfRevenue(financials.maintenanceCosts)}
         />
+        {(financials.groupSupplyRebateReceived ?? 0) > 0 && (
+          <StatementLine
+            indent
+            label="Group supply rebates received"
+            amount={money.fmt(scale(financials.groupSupplyRebateReceived ?? 0))}
+            amountClass="text-success"
+            note="Already netted from sector maintenance"
+          />
+        )}
         {costLine("Wages", financials.laborCosts)}
         {costLine("Cost of goods resold", financials.storeGoodsCost ?? 0)}
         {costLine("Growth investment", financials.growthCosts)}

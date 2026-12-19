@@ -4534,3 +4534,174 @@ it("still zeroes stored ceoSalary when an IMF bailout is active", () => {
     throw new Error("Expected a corporate update");
   expect(op.updateOne.update.$set?.ceoSalary).toBe(0);
 });
+
+describe("funded group supply rebates through corporate tax and cash conservation", () => {
+  it("exempts 100% rebated seller revenue from corporate tax, offsets sibling profit, and avoids cash double-counting", () => {
+    const sellerCorp = makeCorp({
+      countryId: "US",
+      headquartersState: "US-CA",
+      liquidCapital: 10_000,
+    });
+    const mine = makeSector(sellerCorp._id, {
+      revenue: 24_000,
+      profitMargin: 50,
+      stateId: "US-CA",
+      countryId: "US",
+    });
+    const clinic = makeSector(sellerCorp._id, {
+      revenue: 24_000,
+      profitMargin: 50,
+      stateId: "US-CA",
+      countryId: "US",
+    });
+    const buyerCorp = makeCorp({
+      countryId: "US",
+      headquartersState: "US-CA",
+      liquidCapital: 10_000,
+    });
+    const factory = makeSector(buyerCorp._id, {
+      revenue: 24_000,
+      profitMargin: 50,
+      stateId: "US-CA",
+      countryId: "US",
+    });
+
+    const lookups = baseLookups([sellerCorp, buyerCorp], [mine, clinic, factory]);
+    lookups.fundedValuationStage = 1;
+    lookups.domesticCorpTaxRateByCountry.set("US", 20);
+
+    const mineId = mine._id.toString();
+    const clinicId = clinic._id.toString();
+    const factoryId = factory._id.toString();
+    const sellerId = sellerCorp._id.toString();
+    const buyerId = buyerCorp._id.toString();
+
+    const result = processSectors(
+      lookups,
+      749,
+      new Date(),
+      false,
+      undefined,
+      undefined,
+      { ...MARKET_DISABLED, plantsEnabled: true, explicitPlantCostsEnabled: true },
+      false,
+      false,
+      new Set(),
+      false,
+      {
+        receiptsBySectorId: new Map([
+          [
+            mineId,
+            {
+              turn: 749,
+              revenue: 100,
+              profit: 70,
+              producedUnits: 10,
+              soldUnits: 10,
+              inputsConsumed: 0,
+              labour: 20,
+              siteOperating: 10,
+              groupSupplyRebatePaid: 100,
+            },
+          ],
+          [
+            clinicId,
+            {
+              turn: 749,
+              revenue: 50,
+              profit: 40,
+              producedUnits: 5,
+              soldUnits: 5,
+              inputsConsumed: 0,
+              labour: 5,
+              siteOperating: 5,
+            },
+          ],
+          [
+            factoryId,
+            {
+              turn: 749,
+              revenue: 200,
+              profit: 50,
+              producedUnits: 20,
+              soldUnits: 20,
+              inputsConsumed: 120,
+              labour: 20,
+              siteOperating: 10,
+              groupSupplyRebateReceived: 100,
+              groupSupplyInputs: [
+                { commodity: "rare_earth", units: 10, grossAnchor: 100, rebateAnchor: 100 },
+              ],
+            },
+          ],
+        ]),
+        // Settled profit reflects post-rebate cash already moved in producerMarketPhase:
+        // seller: 70 + 40 - 100 = 10; buyer: 50 + 100 = 150.
+        settledProfitByCorp: new Map([
+          [sellerId, 10],
+          [buyerId, 150],
+        ]),
+      }
+    );
+
+    const sellerSnap = result.corpSnapshots.find((s) => String(s.corpId) === sellerId)!;
+    const buyerSnap = result.corpSnapshots.find((s) => String(s.corpId) === buyerId)!;
+    // Seller: mine revenue 0, mine cost 30, clinic revenue 50, clinic cost 10 -> pre-tax profit 10 -> 20% tax = 2.
+    expect(sellerSnap.federalTaxPaid).toBeCloseTo(2, 6);
+    // Buyer: factory revenue 200, net cost 150 - 100 = 50 -> pre-tax profit 150 -> 20% tax = 30.
+    expect(buyerSnap.federalTaxPaid).toBeCloseTo(30, 6);
+
+    const sellerOp = result.corpOps.find(
+      (op) => "updateOne" in op && String(op.updateOne.filter._id) === sellerId
+    );
+    const buyerOp = result.corpOps.find(
+      (op) => "updateOne" in op && String(op.updateOne.filter._id) === buyerId
+    );
+    if (
+      !sellerOp ||
+      !("updateOne" in sellerOp) ||
+      Array.isArray(sellerOp.updateOne.update) ||
+      !buyerOp ||
+      !("updateOne" in buyerOp) ||
+      Array.isArray(buyerOp.updateOne.update)
+    ) {
+      throw new Error("Expected corporate update operations");
+    }
+    // Cash conservation: producer cash + rebate already settled; liquidCapital delta is strictly -tax.
+    expect(sellerOp.updateOne.update.$inc?.liquidCapital).toBeCloseTo(-2, 6);
+    expect(buyerOp.updateOne.update.$inc?.liquidCapital).toBeCloseTo(-30, 6);
+    expect(buyerSnap.costBreakdown?.groupSupplyRebate).toBeCloseTo(-100, 6);
+
+    const mineOp = result.sectorOps.find(
+      (op) => "updateOne" in op && String(op.updateOne.filter._id) === mineId
+    );
+    const factoryOp = result.sectorOps.find(
+      (op) => "updateOne" in op && String(op.updateOne.filter._id) === factoryId
+    );
+    if (
+      !mineOp ||
+      !("updateOne" in mineOp) ||
+      Array.isArray(mineOp.updateOne.update) ||
+      !factoryOp ||
+      !("updateOne" in factoryOp) ||
+      Array.isArray(factoryOp.updateOne.update)
+    ) {
+      throw new Error("Expected sector update operations");
+    }
+    expect(mineOp.updateOne.update.$set?.plantsPnl).toMatchObject({
+      revenue: 0,
+      groupSupplyRebatePaid: 2400,
+    });
+    expect(factoryOp.updateOne.update.$set?.plantsPnl).toMatchObject({
+      groupSupplyRebateReceived: 2400,
+      groupSupplyInputs: [
+        {
+          commodity: "rare_earth",
+          unitsPerDay: 240,
+          grossAnchorPerDay: 2400,
+          rebateAnchorPerDay: 2400,
+        },
+      ],
+    });
+  });
+});
