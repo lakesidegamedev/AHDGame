@@ -49,6 +49,11 @@ describe("reset legislation catalog route", () => {
   });
 
   it("loads the catalog when both dependent live versions are verified", async () => {
+    db.collection("federalBudget").findOne.mockResolvedValueOnce({
+      _id: "federal",
+      gdp: 25_000_000_000_000,
+      gdpSmoothed: 24_000_000_000_000,
+    });
     const response = await GET(
       new Request("http://localhost/api/country/us/reset-legislation/catalog"),
       { params: Promise.resolve({ code: "us" }) }
@@ -67,6 +72,7 @@ describe("reset legislation catalog route", () => {
     await expect(response.json()).resolves.toMatchObject({
       country: "US",
       scope: "national",
+      nationalGdpLocal: 24_000_000_000_000,
       families: [],
     });
   });

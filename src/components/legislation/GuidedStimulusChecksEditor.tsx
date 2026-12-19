@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import type { CurrencyCode } from "@/lib/constants/currencyCodes";
+import { formatLocalAmount } from "@/lib/utils/formatters";
 import {
   STIMULUS_CHECKS_APPROVAL_MAX_POINTS,
   STIMULUS_CHECKS_APPROVAL_PER_GDP_PCT,
@@ -32,9 +34,13 @@ export function stimulusChecksLabel({
 
 export function GuidedStimulusChecksEditor({
   initial,
+  gdpLocal,
+  currencyCode,
   onAdd,
 }: {
   initial?: StimulusChecksProvision;
+  gdpLocal?: number;
+  currencyCode?: CurrencyCode;
   onAdd: (provision: StimulusChecksProvision) => void;
 }) {
   const [gdpPercent, setGdpPercent] = useState<number>(initial?.gdpPercent ?? 1.0);
@@ -46,6 +52,14 @@ export function GuidedStimulusChecksEditor({
     STIMULUS_CHECKS_APPROVAL_MAX_POINTS,
     Math.round(gdpPercent * STIMULUS_CHECKS_APPROVAL_PER_GDP_PCT * 10) / 10
   );
+  const estimatedTotalLocal =
+    typeof gdpLocal === "number" && Number.isFinite(gdpLocal) && gdpLocal > 0
+      ? Math.round(gdpLocal * (gdpPercent / 100))
+      : null;
+  const estimatedPerTurnLocal =
+    estimatedTotalLocal !== null
+      ? Math.round(estimatedTotalLocal / Math.max(1, durationTurns))
+      : null;
 
   return (
     <div className="space-y-4">
@@ -98,6 +112,22 @@ export function GuidedStimulusChecksEditor({
           className="w-full"
         />
       </div>
+
+      {estimatedTotalLocal !== null && estimatedPerTurnLocal !== null && currencyCode ? (
+        <div
+          data-testid="stimulus-cost-preview"
+          className="flex flex-wrap items-baseline gap-x-3 gap-y-1 rounded-xl border border-card-border bg-background/40 px-4 py-3 text-body-sm"
+        >
+          <span className="font-medium text-muted">Estimated one-time cost</span>
+          <span className="font-semibold tabular-nums text-error">
+            {formatLocalAmount(estimatedTotalLocal, currencyCode)}
+          </span>
+          <span className="tabular-nums text-muted">
+            ({formatLocalAmount(estimatedPerTurnLocal, currencyCode)}/turn over {durationTurns}{" "}
+            {durationTurns === 1 ? "turn" : "turns"})
+          </span>
+        </div>
+      ) : null}
 
       <p className="text-body-sm text-muted">
         Pays temporary direct cash transfers to households to lift consumer demand and gives up to +

@@ -83,6 +83,7 @@ interface CatalogMetric {
 interface CatalogResponse {
   balanceNotice: string;
   year?: number;
+  nationalGdpLocal?: number;
   families: CatalogFamily[];
   metrics?: CatalogMetric[];
   taxes: CatalogTax[];

@@ -716,7 +716,12 @@ export function renderLegacyProposeLegislationModalView(
             />
           )}
           {isStimulusChecksCat && (
-            <StimulusChecksEditor value={stimulusChecks} onChange={setStimulusChecks} />
+            <StimulusChecksEditor
+              value={stimulusChecks}
+              onChange={setStimulusChecks}
+              gdpLocal={legislationTypes.find((lt) => (lt.estimatesGdp ?? 0) > 0)?.estimatesGdp}
+              currencyCode={COUNTRY_CURRENCY_MAP[countryId]}
+            />
           )}
           {/* Electoral law — social bills only. Each axis is opt-in on its own:
               a bill touching the franchise must not silently reset the
