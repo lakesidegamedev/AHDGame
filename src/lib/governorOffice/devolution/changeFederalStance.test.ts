@@ -75,3 +75,88 @@ describe("national stances on a country's independence bids", () => {
     expect(collection.updateOne).not.toHaveBeenCalled();
   });
 });
+
+describe("UK stances inherit through the sitting ministry", () => {
+  const changeUK = (db: Db, stateId: string, policy: "independence" | "pro") =>
+    changeFederalStance(db, { countryId: "UK", stateId, policy });
+  const setup = () => {
+    const db = createMockDb();
+    db.collection("states").findOne.mockResolvedValue({ _id: "SCO" });
+    const collection = db.collection("governorOfficeState");
+    collection.findOne.mockResolvedValue({
+      gubernatorialActions: 2,
+      westminsterStances: { WAL: { policy: "pro", changedAtTurn: 99 } },
+    });
+    collection.updateOne.mockResolvedValue({ modifiedCount: 1 });
+    return { db: db as unknown as Db, mock: db, collection };
+  };
+  beforeEach(() => vi.clearAllMocks());
+
+  it("changes Scotland without overwriting Wales or its cooldown", async () => {
+    const { db, collection } = setup();
+    expect((await changeUK(db, "SCO", "independence")).status).toBe(200);
+    const [filter, update] = collection.updateOne.mock.calls[0];
+    expect(filter).toMatchObject({
+      countryId: "UK",
+      stateId: getNationalStateId("UK"),
+      gubernatorialActions: { $gte: 2 },
+      "westminsterStances.SCO.policy": { $exists: false },
+      "westminsterStances.SCO.changedAtTurn": { $exists: false },
+    });
+    expect(update.$set).toHaveProperty("westminsterStances.SCO", {
+      policy: "independence",
+      changedAtTurn: 100,
+    });
+    expect(update.$set).not.toHaveProperty("westminsterStances.WAL");
+    expect(update.$inc).toEqual({ gubernatorialActions: -2 });
+  });
+
+  it("rejects Wales on its own cooldown without spending AP", async () => {
+    const { db, collection } = setup();
+    expect((await changeUK(db, "WAL", "independence")).status).toBe(400);
+    expect(collection.updateOne).not.toHaveBeenCalled();
+  });
+
+  it("reports a lost concurrent update without claiming success", async () => {
+    const { db, collection } = setup();
+    collection.updateOne.mockResolvedValue({ modifiedCount: 0 });
+    expect((await changeUK(db, "SCO", "pro")).status).toBe(409);
+  });
+
+  it("does not create a national office with a new AP balance when missing", async () => {
+    const { db, collection } = setup();
+    collection.findOne.mockResolvedValue(null);
+    expect((await changeUK(db, "NIR", "pro")).status).toBe(409);
+    expect(collection.updateOne).not.toHaveBeenCalled();
+  });
+
+  it("lets a new ministry change each inherited region, then starts a fresh cooldown", async () => {
+    const { db, collection } = setup();
+    const mock = db as unknown as ReturnType<typeof createMockDb>;
+    mock.collection("governmentFormations").findOne.mockResolvedValue({
+      status: "formed",
+      cycle: 2,
+      pmCharacterId: "new-pm",
+      formedTurn: 100,
+    });
+    expect((await changeUK(db, "WAL", "independence")).status).toBe(200);
+    const [filter, update] = collection.updateOne.mock.calls[0];
+    expect(filter["westminsterStances.WAL.changedUnderGovernment"]).toEqual({ $exists: false });
+    const stance = update.$set["westminsterStances.WAL"];
+    expect(stance.changedUnderGovernment).toBeTruthy();
+    collection.findOne.mockResolvedValue({
+      gubernatorialActions: 2,
+      westminsterStances: { WAL: stance },
+    });
+    expect((await changeUK(db, "WAL", "pro")).status).toBe(400);
+    expect(collection.updateOne).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects a departed or missing region without changing policy or spending AP", async () => {
+    const { db, collection } = setup();
+    const mock = db as unknown as ReturnType<typeof createMockDb>;
+    mock.collection("states").findOne.mockResolvedValue(null);
+    expect((await changeUK(db, "SCO", "pro")).status).toBe(404);
+    expect(collection.updateOne).not.toHaveBeenCalled();
+  });
+});

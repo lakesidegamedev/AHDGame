@@ -11,7 +11,7 @@ import { loadIndependenceDesireSnapshots } from "@/lib/governorOffice/devolution
 import { getNationalStateId } from "@/lib/policy/nationalStateId";
 import { getCurrentTurn } from "@/lib/turn/currentTurn";
 import type { GovernorOfficeState } from "@/lib/db/types/governorOfficeState";
-import { loadWestminsterGovernment } from "@/lib/governorOffice/devolution/westminsterGovernment";
+import { loadStanceGovernment } from "@/lib/governorOffice/devolution/stanceGovernment";
 import { governorOfficeStateCollection } from "@/lib/db/repositories/governorOfficeState";
 import { loadBlocMembers } from "@/lib/referendum/blocMembers";
 import { pooledDesire } from "@/lib/referendum/rules/pooledElectorate";
@@ -53,8 +53,7 @@ export async function GET(_request: Request, { params }: Context) {
         stateId: getNationalStateId(countryId),
       }),
       getCurrentTurn(db),
-      // Only the UK inherits its first changes from an incoming ministry.
-      countryId === COUNTRY_CONFIGS.UK.id ? loadWestminsterGovernment(db) : Promise.resolve(null),
+      loadStanceGovernment(db, countryId),
     ]);
     return NextResponse.json(
       {

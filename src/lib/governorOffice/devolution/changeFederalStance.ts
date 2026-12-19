@@ -7,7 +7,7 @@
  * referendum key (a bloc id such as NE_BLOC, or the region itself) so one
  * decision covers every state that votes together.
  */
-import { loadWestminsterGovernment } from "./westminsterGovernment";
+import { loadStanceGovernment } from "./stanceGovernment";
 import type { Db, Filter } from "mongodb";
 import type { DevolutionPolicy, GovernorOfficeState } from "@/lib/db/types/governorOfficeState";
 import type { CountryId } from "@/lib/constants/countriesCore";
@@ -42,8 +42,7 @@ export async function changeFederalStance(db: Db, input: ChangeFederalStanceInpu
   const [office, currentTurn, government, present] = await Promise.all([
     collection.findOne(key),
     getCurrentTurn(db),
-    // Only the UK resolves a Westminster ministry to inherit its first changes.
-    input.countryId === "UK" ? loadWestminsterGovernment(db) : Promise.resolve(null),
+    loadStanceGovernment(db, input.countryId),
     countPresentRegions(db, input.countryId, members),
   ]);
   if (present !== members.length)
