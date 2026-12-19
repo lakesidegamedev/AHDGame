@@ -25,6 +25,7 @@ describe("NPP group directions", () => {
       ["stability", "defend"],
       ["expansion", "expand"],
       ["regional", "expand"],
+      ["supply", "expand"],
     ] as const)
       expect(groupDirectionLevers("harvest", { ...direction, objective }, ctx)).toEqual(
         strategyLevers(expected)
@@ -41,6 +42,7 @@ describe("NPP group directions", () => {
       "expansion",
       "regional",
       "stability",
+      "supply",
     ] as GroupObjective[]) {
       const result = groupDirectionLevers(
         "expand",

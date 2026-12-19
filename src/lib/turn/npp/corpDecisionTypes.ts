@@ -16,6 +16,8 @@ export interface NppCorpDecisionContext {
   /** Validated current group direction; absent preserves autonomous behavior. */
   groupDirection?: import("@/lib/corporations/groups/managementTypes").GroupDirection;
   groupRootId?: string;
+  /** Group input needs by commodity for a subsidiary directed to supply its group. */
+  groupSupplyNeeds?: import("@/lib/corporations/groups/supplyNeeds").GroupSupplyNeeds;
   corp: Corporation;
   sectors: CorporateSector[];
   turn: number;

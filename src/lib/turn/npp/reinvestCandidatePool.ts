@@ -26,6 +26,8 @@ export interface ReinvestCandidate {
   /** Unmet demand in this sector's bucket, net of capacity already claimed. */
   unmetUnits: number;
   interventionPriority: number;
+  /** True when the plant makes a commodity its supplied group went short of. */
+  groupShort?: boolean;
   /** Set when the growth leg was sized on short-lane bank finance (rules/shortageGrowthFinance). */
   shortageGrowth?: { pressure: number; paybackTurns: number };
 }

@@ -740,6 +740,8 @@ export function makeNppCorpDecision(
     retailExpansionPaused: ctx.retailExpansionPaused,
     entryCapReached: newSectors.length >= NPP_SHORTAGE_ENTRIES_PER_TURN,
     fundedRecipeWorld: ctx.fundedRecipeWorld,
+    groupSupplyNeeds: ctx.groupSupplyNeeds,
+    turn: ctx.turn,
   });
   const {
     entryCandidate,

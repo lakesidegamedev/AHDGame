@@ -1,7 +1,7 @@
 /** Group identity, strategy and voluntary receiving preferences belong to the current world. */
 export type GroupSupplyPolicy = "independent" | "members";
 export type GroupObjective =
-  "balanced" | "profit" | "capacity" | "expansion" | "regional" | "stability";
+  "balanced" | "profit" | "capacity" | "expansion" | "regional" | "stability" | "supply";
 export interface GroupManagement {
   name: string;
   logoUrl?: string;

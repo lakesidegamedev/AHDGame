@@ -706,7 +706,8 @@
         "capacity": "Expand existing operations",
         "expansion": "Enter new markets",
         "regional": "Develop selected regions",
-        "stability": "Strengthen financial stability"
+        "stability": "Strengthen financial stability",
+        "supply": "Supply the group"
       },
       "supplyTitle": "Supply chain",
       "supplySubtitle": "Internal supply priority, transfer rebates, and receiving opt-ins across the group.",
@@ -888,7 +889,8 @@
           "capacity": "Favor growth within the existing footprint. This objective does not authorize entry into new sectors.",
           "expansion": "Favor viable expansion and growth, subject to explicit investment authorization.",
           "regional": "Favor viable opportunities in the selected regions. Select at least one region.",
-          "stability": "Favor defending existing operations and financial stability."
+          "stability": "Favor defending existing operations and financial stability.",
+          "supply": "Favor capacity and sector changes that supply the group's input needs."
         },
         "votingControl": "{percent}% voting control",
         "unavailable": "Not available in current game rules",
@@ -1065,7 +1067,8 @@
           "capacity": "Expand existing facilities without entering new sectors.",
           "expansion": "Found new sectors and grow footprint where viable.",
           "regional": "Focus new builds in selected target regions.",
-          "stability": "Defend cash reserves and reduce financial risk."
+          "stability": "Defend cash reserves and reduce financial risk.",
+          "supply": "Grow capacity for the commodities the group needs most."
         },
         "drawerTabs": "Subsidiary management tabs",
         "tabMandate": "Mandate",
