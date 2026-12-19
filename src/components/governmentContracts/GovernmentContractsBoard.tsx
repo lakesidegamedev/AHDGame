@@ -387,7 +387,12 @@ function AwardedSummary({ summary }: { summary: AwardedBoardSummary }) {
                   <span className="tabular w-4 shrink-0 text-body-sm text-muted">{i + 1}</span>
                   <div className="min-w-0">
                     <div className="truncate text-body-sm font-medium text-foreground">
-                      {c.name}
+                      <Link
+                        href={`/corporation/${c.corporationId}`}
+                        className="text-primary hover:underline"
+                      >
+                        {c.name}
+                      </Link>
                     </div>
                     <div className="text-body-sm text-muted">
                       {c.orders} {c.orders === 1 ? "contract" : "contracts"}
@@ -424,7 +429,14 @@ function AwardedSummary({ summary }: { summary: AwardedBoardSummary }) {
                     {award.title}
                   </div>
                   <div className="text-body-sm text-muted">
-                    {award.corporationName} · {award.ministerName ?? "the minister"}
+                    <Link
+                      href={`/corporation/${award.corporationId}`}
+                      className="text-primary hover:underline"
+                    >
+                      {award.corporationName}
+                    </Link>
+                    {" · "}
+                    {award.ministerName ?? "the minister"}
                   </div>
                 </div>
                 <div className="shrink-0 text-right">
@@ -481,7 +493,14 @@ function ContractorsSummary({ summary }: { summary: AwardedBoardSummary }) {
               <div className="flex min-w-0 items-baseline gap-3">
                 <span className="tabular w-4 shrink-0 text-body-sm text-muted">{i + 1}</span>
                 <div className="min-w-0">
-                  <div className="truncate text-body-sm font-medium text-foreground">{c.name}</div>
+                  <div className="truncate text-body-sm font-medium text-foreground">
+                    <Link
+                      href={`/corporation/${c.corporationId}`}
+                      className="text-primary hover:underline"
+                    >
+                      {c.name}
+                    </Link>
+                  </div>
                   <div className="text-body-sm text-muted">
                     {c.orders} {c.orders === 1 ? "contract" : "contracts"}
                   </div>
@@ -648,7 +667,12 @@ function TenderDetails({
               className="flex flex-wrap items-center justify-between gap-3 py-3"
             >
               <span>
-                {b.corporationName}
+                <Link
+                  href={`/corporation/${b.corporationId}`}
+                  className="text-primary hover:underline"
+                >
+                  {b.corporationName}
+                </Link>
                 {b.withdrawn && (
                   <span className="ml-2 text-body-sm text-muted">{t("withdrawn")}</span>
                 )}

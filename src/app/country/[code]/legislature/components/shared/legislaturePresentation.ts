@@ -33,7 +33,13 @@ export function legislatureCompositionData(
       characterId: mp.characterId,
       sequentialId: mp.sequentialId ?? null,
       characterName: mp.characterName,
-      ...(includeAvatars ? { avatarUrl: mp.avatarUrl } : {}),
+      ...(includeAvatars
+        ? {
+            avatarUrl: mp.avatarUrl,
+            borderKey: mp.borderKey ?? null,
+            tintColor: mp.tintColor ?? null,
+          }
+        : {}),
       region: mp.constituency,
       party: mp.party,
       partyName: mp.partyName,

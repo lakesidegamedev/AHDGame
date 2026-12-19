@@ -21,6 +21,7 @@ import {
   type CmRace,
 } from "@/lib/campaignManager/rules/raceIndex";
 import { EYEBROW } from "../ui";
+import { Avatar } from "@/components/Avatar";
 import { PollingChart } from "./PollingChart";
 import { RaceHeader, useRaceHeading } from "./RaceHeader";
 import { RaceSchedule } from "./RaceSchedule";
@@ -434,7 +435,13 @@ function RaceBody(
                   }}
                 >
                   <span style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
-                    <Avatar candidate={c} />
+                    <Avatar
+                      url={c.avatarUrl}
+                      name={c.name}
+                      size="h-9 w-9"
+                      borderKey={c.borderKey}
+                      tintColor={c.tintColor}
+                    />
                     <span style={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
                       <span
                         style={{
@@ -698,47 +705,6 @@ function PrimaryNote({ race }: { race: CmRace }) {
         </p>
       ) : null}
     </div>
-  );
-}
-
-function Avatar({ candidate }: { candidate: CmCandidate }) {
-  const ink = readableInk(candidate.color || "#888888");
-  const initials = candidate.name
-    .split(/\s+/)
-    .map((w) => w[0])
-    .join("")
-    .slice(0, 2)
-    .toUpperCase();
-  return candidate.avatarUrl ? (
-    // eslint-disable-next-line @next/next/no-img-element -- avatars are user-uploaded URLs on arbitrary hosts
-    <img
-      src={candidate.avatarUrl}
-      alt=""
-      width={36}
-      height={36}
-      style={{ flex: "none", borderRadius: "50%", objectFit: "cover" }}
-    />
-  ) : (
-    <span
-      aria-hidden="true"
-      style={{
-        flex: "none",
-        width: 36,
-        height: 36,
-        borderRadius: "50%",
-        display: "grid",
-        placeItems: "center",
-        fontSize: 12,
-        fontWeight: 700,
-        color: ink,
-        background: candidate.color || BLEND.mutedDim,
-        boxShadow: candidate.isYou
-          ? `0 0 0 2px ${BLEND.page}, 0 0 0 4px ${BLEND.accent}`
-          : undefined,
-      }}
-    >
-      {initials}
-    </span>
   );
 }
 

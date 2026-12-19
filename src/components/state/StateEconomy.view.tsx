@@ -448,7 +448,6 @@ export function renderStateEconomyView(context: StateEconomyViewContext): ReactN
                             logoUrl={owner.logoUrl}
                             name={owner.displayName ?? owner.corporationName}
                             size="h-9 w-9"
-                            className="rounded-lg border border-white/10"
                           />
                         </Link>
                         <div className="min-w-0">

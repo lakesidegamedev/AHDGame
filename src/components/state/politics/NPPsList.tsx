@@ -36,7 +36,13 @@ export function NPPsList({
             key={npp._id}
             className="flex items-center gap-3 border-b border-purple-500/20 py-3 last:border-b-0"
           >
-            <Avatar url={npp.avatarUrl} name={npp.name} size="h-9 w-9" />
+            <Avatar
+              url={npp.avatarUrl}
+              name={npp.name}
+              size="h-9 w-9"
+              borderKey={npp.borderKey}
+              tintColor={npp.tintColor}
+            />
             <div className="flex-1 min-w-0">
               <Link
                 href={

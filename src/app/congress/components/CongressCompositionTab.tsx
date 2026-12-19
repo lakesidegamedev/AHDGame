@@ -23,6 +23,8 @@ function mapToCompositionData(
     sequentialId: m.sequentialId,
     characterName: m.characterName,
     avatarUrl: m.avatarUrl,
+    borderKey: m.borderKey ?? null,
+    tintColor: m.tintColor ?? null,
     region: m.state,
     party: m.party,
     partyName: m.partyName,

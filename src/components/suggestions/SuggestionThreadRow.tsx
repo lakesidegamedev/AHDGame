@@ -27,6 +27,8 @@ export interface SuggestionThreadItem {
   reporterCharacterId?: string | null;
   reporterCharacterName?: string | null;
   reporterAvatarUrl?: string | null;
+  reporterBorderKey?: string | null;
+  reporterTintColor?: string | null;
   reporterPartyAbbrev?: string | null;
   reporterStateCode?: string | null;
   reporterCountryId?: CountryId | null;
@@ -75,7 +77,12 @@ export function SuggestionThreadRow({ item, selectMode, selected, onToggleSelect
             className="relative z-10 h-4 w-4 accent-[var(--primary)]"
           />
         )}
-        <AuthorAvatar name={item.reporterCharacterName} url={item.reporterAvatarUrl} />
+        <AuthorAvatar
+          name={item.reporterCharacterName}
+          url={item.reporterAvatarUrl}
+          borderKey={item.reporterBorderKey}
+          tintColor={item.reporterTintColor}
+        />
       </div>
 
       <div className="min-w-0">

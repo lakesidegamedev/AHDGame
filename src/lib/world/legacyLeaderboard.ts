@@ -37,6 +37,7 @@ import { characterAchievementsCollection } from "@/lib/db/repositories/character
 import type { Document } from "mongodb";
 import { indexFundPositionsCollection } from "@/lib/db/repositories/indexFundPositions";
 import { retiredCharactersCollection } from "@/lib/db/repositories/retiredCharacters";
+import { fetchBordersByUserIds } from "@/lib/db/patreonBorders";
 
 function sameIteration(a: GameIteration | null, b: GameIteration | null): boolean {
   if (!a || !b) return false;
@@ -471,6 +472,7 @@ export async function getLegacyLeaderboardData(
   }
 
   const ranked: LegacyLeaderboardEntry[] = [];
+  const borderByUser = await fetchBordersByUserIds(db, [...livesByUser.keys()]);
   for (const [userId, lives] of livesByUser) {
     const inScopeLives =
       scope === "current"
@@ -535,6 +537,8 @@ export async function getLegacyLeaderboardData(
       achievementCount: bestLife.achievementCount,
       highestOffice: bestLife.highestOffice,
       avatarUrl: displayLife.avatarUrl,
+      borderKey: borderByUser.get(userId)?.borderKey ?? null,
+      tintColor: borderByUser.get(userId)?.tintColor ?? null,
       isActive: displayLife.isActive,
       lifetimeLives: lives.length,
     });

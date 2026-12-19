@@ -49,7 +49,13 @@ export function CandidateComparisonCards({
             }`}
           >
             <div className="flex items-start gap-4 mb-4">
-              <Avatar url={c.avatarUrl} name={c.characterName} size="h-16 w-16" />
+              <Avatar
+                url={c.avatarUrl}
+                name={c.characterName}
+                size="h-16 w-16"
+                borderKey={c.borderKey}
+                tintColor={c.tintColor}
+              />
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-2 mb-1">
                   <Link

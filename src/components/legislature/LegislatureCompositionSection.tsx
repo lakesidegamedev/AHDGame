@@ -39,7 +39,13 @@ const MemberListRow = memo(function MemberListRow({
 }) {
   return (
     <div className="flex items-center gap-3 py-3 px-4 border-b border-card-border/40 last:border-0 hover:bg-background/30 transition-colors">
-      <Avatar url={member.avatarUrl ?? null} name={member.characterName} size="h-8 w-8" />
+      <Avatar
+        url={member.avatarUrl ?? null}
+        name={member.characterName}
+        size="h-8 w-8"
+        borderKey={member.borderKey}
+        tintColor={member.tintColor}
+      />
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-2 flex-wrap">
           <Link

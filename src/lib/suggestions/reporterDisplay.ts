@@ -6,6 +6,7 @@ import { charactersCollection } from "@/lib/db/repositories/characters";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
 import { usersCollection } from "@/lib/db/repositories/users";
 import { resolveCharacterAvatarUrl } from "@/lib/character/avatarUrl";
+import { fetchBordersByUserIds } from "@/lib/db/patreonBorders";
 
 export interface ReporterDisplay {
   characterId: string | null;
@@ -13,6 +14,8 @@ export interface ReporterDisplay {
   username: string | null;
   discordUsername: string | null;
   avatarUrl: string | null;
+  borderKey: string | null;
+  tintColor: string | null;
   partyAbbrev: string | null;
   stateCode: string | null;
   countryId: CountryId | null;
@@ -36,6 +39,7 @@ export async function loadReporterDisplayMap(
     .project({ username: 1, discordUsername: 1, discordId: 1, discordAvatar: 1 })
     .toArray();
   const userByStr = new Map(users.map((u) => [u._id.toString(), u]));
+  const borderMap = await fetchBordersByUserIds(db, unique);
 
   const partyIds = new Set<string>();
   for (const c of characters) {
@@ -61,12 +65,15 @@ export async function loadReporterDisplayMap(
     } else if (char?.party === "independent") {
       partyAbbrev = "IND";
     }
+    const border = borderMap.get(idStr);
     map.set(idStr, {
       characterId: char?._id.toString() ?? null,
       characterName: char?.name ?? null,
       username: user?.username ?? null,
       discordUsername: user?.discordUsername ?? null,
       avatarUrl: resolveCharacterAvatarUrl(char, user),
+      borderKey: border?.borderKey ?? null,
+      tintColor: border?.tintColor ?? null,
       partyAbbrev,
       stateCode: char?.homeState?.toUpperCase() ?? null,
       countryId: char?.countryId ?? null,

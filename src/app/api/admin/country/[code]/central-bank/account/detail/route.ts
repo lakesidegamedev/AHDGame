@@ -30,6 +30,7 @@ import { getBankId } from "@/lib/centralBank/helpers";
 import { loadCentralBankPricingAdjustment } from "@/lib/monetaryPolicy/centralBankPricing";
 import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
 import { charactersCollection } from "@/lib/db/repositories/characters";
+import { fetchBordersByUserIds } from "@/lib/db/patreonBorders";
 
 interface RouteContext {
   params: Promise<{ code: string }>;
@@ -73,6 +74,7 @@ export async function GET(request: Request, context: RouteContext) {
 
     const bankId = getBankId(countryId);
     const bank = await centralBanksCollection(db).findOne({ _id: bankId });
+    const borderMap = await fetchBordersByUserIds(db, [character.userId]);
     const primeRate = bank?.primeRate ?? DEFAULT_PRIME;
     const inflationRate = bank?.inflationHistory?.at(-1)?.rate ?? 0;
     const gameState = await getGameState();
@@ -91,12 +93,17 @@ export async function GET(request: Request, context: RouteContext) {
       return errorResponse(404, "Forex is not enabled.");
     }
 
-    const charSummary = {
-      characterId: character._id.toHexString(),
-      sequentialId: character.sequentialId,
-      name: character.name,
-      avatarUrl: character.avatarUrl,
-    };
+    const charSummary = (() => {
+      const border = borderMap.get(character.userId.toString());
+      return {
+        characterId: character._id.toHexString(),
+        sequentialId: character.sequentialId,
+        name: character.name,
+        avatarUrl: character.avatarUrl,
+        borderKey: border?.borderKey ?? null,
+        tintColor: border?.tintColor ?? null,
+      };
+    })();
 
     if (type === "deposit") {
       const ledger = await fetchSavingsLedgerForCharacter(db, character._id, nationalCurrency, 100);

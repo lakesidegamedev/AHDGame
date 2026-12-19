@@ -13,10 +13,22 @@ export function AuthorAvatar({
   name,
   url,
   size = "md",
+  borderKey,
+  tintColor,
 }: {
   name: string | null | undefined;
   url: string | null | undefined;
   size?: keyof typeof SIZES;
+  borderKey?: string | null;
+  tintColor?: string | null;
 }) {
-  return <Avatar name={name?.trim() || "?"} url={url} size={SIZES[size]} />;
+  return (
+    <Avatar
+      name={name?.trim() || "?"}
+      url={url}
+      size={SIZES[size]}
+      borderKey={borderKey}
+      tintColor={tintColor}
+    />
+  );
 }

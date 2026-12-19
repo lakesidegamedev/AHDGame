@@ -176,6 +176,8 @@ function serializeListItem(
     reporterDiscordUsername: rep?.discordUsername ?? discordOnlyHandle,
     reporterUsername: rep?.username ?? null,
     reporterAvatarUrl: rep?.avatarUrl ?? null,
+    reporterBorderKey: rep?.borderKey ?? null,
+    reporterTintColor: rep?.tintColor ?? null,
     reporterPartyAbbrev: rep?.partyAbbrev ?? null,
     reporterStateCode: rep?.stateCode ?? null,
     reporterCountryId: rep?.countryId ?? null,

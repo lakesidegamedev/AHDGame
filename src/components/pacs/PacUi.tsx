@@ -125,7 +125,7 @@ export function PacEntityLink({
   kind,
   id,
   name,
-  className = "font-medium text-primary-ink hover:underline",
+  className = "font-medium text-primary hover:underline",
 }: {
   kind: string | null | undefined;
   id: string | null | undefined;

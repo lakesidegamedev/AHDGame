@@ -8,6 +8,8 @@ export interface PoliticianData {
   sequentialId?: number;
   name: string;
   avatarUrl?: string;
+  borderKey?: string | null;
+  tintColor?: string | null;
   party: string;
   partyName?: string;
   partyColor?: string;

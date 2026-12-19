@@ -115,7 +115,7 @@ export function PacLedgerTab({ countryId, ledger }: PacLedgerTabProps) {
                     <div>
                       <Link
                         href={`/congress/bills/${entry.billId}`}
-                        className="font-medium text-primary-ink hover:underline"
+                        className="font-medium text-primary hover:underline"
                       >
                         View bill
                       </Link>
@@ -182,7 +182,7 @@ export function PacLedgerTab({ countryId, ledger }: PacLedgerTabProps) {
                           <div className="mt-0.5">
                             <Link
                               href={`/congress/bills/${entry.billId}`}
-                              className="font-medium text-primary-ink hover:underline"
+                              className="font-medium text-primary hover:underline"
                             >
                               View bill
                             </Link>

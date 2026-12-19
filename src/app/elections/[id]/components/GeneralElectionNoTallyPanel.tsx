@@ -113,7 +113,13 @@ export function GeneralElectionNoTallyPanel({
                               className="h-2.5 w-2.5 rounded-full shrink-0"
                               style={{ backgroundColor: color }}
                             />
-                            <Avatar url={c.avatarUrl} name={c.characterName} size="h-5 w-5" />
+                            <Avatar
+                              url={c.avatarUrl}
+                              name={c.characterName}
+                              size="h-5 w-5"
+                              borderKey={c.borderKey}
+                              tintColor={c.tintColor}
+                            />
                             <div className="min-w-0">
                               <div className="flex items-center gap-1.5">
                                 <Link

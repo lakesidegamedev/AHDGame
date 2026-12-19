@@ -80,15 +80,10 @@ export function MarketOverview({
         {topStocks.map((l) => (
           <PreviewRow
             key={l._id}
-            href={`/corporation/${l.sequentialId}`}
+            href={`/corporation/${l.sequentialId ?? l._id}`}
             left={
               <span className="flex min-w-0 items-center gap-2">
-                <CorporationLogo
-                  logoUrl={l.logoUrl}
-                  name={l.name}
-                  size="h-5 w-5"
-                  className="rounded"
-                />
+                <CorporationLogo logoUrl={l.logoUrl} name={l.name} size="h-5 w-5" />
                 <span className="truncate">{`${l.tickerSymbol ? `${l.tickerSymbol} ` : ""}${l.name}`}</span>
               </span>
             }
@@ -218,13 +213,13 @@ export function MarketOverview({
         {offerRows.map((o) => (
           <PreviewRow
             key={o.id}
+            href={`/corporation/${o.corporationId}`}
             left={
               <span className="flex min-w-0 items-center gap-2">
                 <CorporationLogo
                   logoUrl={o.corporationLogoUrl}
                   name={o.corporationName}
                   size="h-5 w-5"
-                  className="rounded"
                 />
                 <span className="truncate">{`${COMMODITY_LABELS[o.commodity]} ${o.side === "sell" ? "offered" : "sought"} by ${o.corporationName}${o.ai ? " (NPP)" : ""}`}</span>
               </span>

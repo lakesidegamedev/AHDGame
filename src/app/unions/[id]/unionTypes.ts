@@ -78,6 +78,8 @@ export interface CandidateOption {
   name: string;
   sequentialId: number | null;
   avatarUrl: string | null;
+  borderKey?: string | null;
+  tintColor?: string | null;
   /** True when this seat is held by an NPP (`Union.ownerType === "npp"`). */
   isNPP?: boolean;
 }

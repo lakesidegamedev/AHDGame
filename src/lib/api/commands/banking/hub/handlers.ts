@@ -55,6 +55,7 @@ import type { ObjectId } from "mongodb";
 import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { charactersCollection } from "@/lib/db/repositories/characters";
+import { fetchBordersByUserIds } from "@/lib/db/patreonBorders";
 import { nppsCollection } from "@/lib/db/repositories/npps";
 import { imperialCharactersCollection } from "@/lib/db/repositories/imperialCharacters";
 
@@ -98,6 +99,8 @@ type HubPrivateBank = {
   logoUrl?: string;
   ceoName: string | null;
   ceoAvatarUrl: string | null;
+  ceoBorderKey?: string | null;
+  ceoTintColor?: string | null;
   href: string;
 };
 
@@ -307,7 +310,7 @@ async function handleGET() {
         characterCeoIds.length
           ? charactersCollection(db)
               .find({ _id: { $in: characterCeoIds } })
-              .project({ _id: 1, name: 1, avatarUrl: 1 })
+              .project({ _id: 1, name: 1, avatarUrl: 1, userId: 1 })
               .toArray()
           : [],
         nppCeoIds.length
@@ -323,12 +326,50 @@ async function handleGET() {
               .toArray()
           : [],
       ]);
-      const ceoById = new Map(
-        [...characterCeoDocs, ...nppCeoDocs, ...imperialCeoDocs].map((ceo) => [
-          ceo._id.toString(),
-          { name: ceo.name, avatarUrl: ceo.avatarUrl ?? null },
-        ])
+      const ceoBorderMap = await fetchBordersByUserIds(
+        db,
+        characterCeoDocs
+          .map((ceo) => ceo.userId)
+          .filter((id): id is NonNullable<typeof id> => Boolean(id))
       );
+      const ceoById = new Map([
+        ...characterCeoDocs.map((ceo) => {
+          const border = ceo.userId ? ceoBorderMap.get(ceo.userId.toString()) : undefined;
+          return [
+            ceo._id.toString(),
+            {
+              name: ceo.name,
+              avatarUrl: ceo.avatarUrl ?? null,
+              borderKey: border?.borderKey ?? null,
+              tintColor: border?.tintColor ?? null,
+            },
+          ] as const;
+        }),
+        ...nppCeoDocs.map(
+          (ceo) =>
+            [
+              ceo._id.toString(),
+              {
+                name: ceo.name,
+                avatarUrl: ceo.avatarUrl ?? null,
+                borderKey: null,
+                tintColor: null,
+              },
+            ] as const
+        ),
+        ...imperialCeoDocs.map(
+          (ceo) =>
+            [
+              ceo._id.toString(),
+              {
+                name: ceo.name,
+                avatarUrl: ceo.avatarUrl ?? null,
+                borderKey: null,
+                tintColor: null,
+              },
+            ] as const
+        ),
+      ]);
 
       // Rates and reserve ratios come from the central banks loaded above, so
       // the table costs no query per charter (same resolution as
@@ -390,6 +431,12 @@ async function handleGET() {
           ceoAvatarUrl: corp.ceoVacant
             ? null
             : (ceoById.get(corp.ceoId.toString())?.avatarUrl ?? null),
+          ceoBorderKey: corp.ceoVacant
+            ? null
+            : (ceoById.get(corp.ceoId.toString())?.borderKey ?? null),
+          ceoTintColor: corp.ceoVacant
+            ? null
+            : (ceoById.get(corp.ceoId.toString())?.tintColor ?? null),
           href: `/corporation/${corporationPathIdFromDoc({
             _id: corp._id as ObjectId,
             sequentialId: corp.sequentialId,

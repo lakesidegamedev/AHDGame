@@ -104,6 +104,7 @@ import { applyPresidentialPrimaryDisplay } from "./enrichPresidentialPrimaryDisp
 
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import { charactersCollection } from "@/lib/db/repositories/characters";
+import { fetchBordersByUserIds } from "@/lib/db/patreonBorders";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
 import { nppsCollection } from "@/lib/db/repositories/npps";
@@ -195,6 +196,21 @@ async function prepare_enrichElection(
 
   // Enrich candidates. Ended races keep ballot-time party on labels/colours so
   // later party switches cannot recolour historical results.
+  const borderMap = await fetchBordersByUserIds(
+    db,
+    characters.map((character) => character.userId).filter((id) => Boolean(id))
+  );
+  const candidateBorders = new Map<
+    string,
+    { borderKey: string | null; tintColor: string | null }
+  >();
+  for (const character of characters) {
+    const border = character.userId ? borderMap.get(character.userId.toString()) : undefined;
+    candidateBorders.set(character._id.toString(), {
+      borderKey: border?.borderKey ?? null,
+      tintColor: border?.tintColor ?? null,
+    });
+  }
   const enrichedCandidates = enrichElectionCandidates({
     candidates,
     characters,
@@ -210,6 +226,7 @@ async function prepare_enrichElection(
     electionSeatId,
     preferBallotParty: isEnded,
     includePrimaryScoreBreakdown: isFull && inPrimary && !isEnded,
+    candidateBorders,
   });
 
   // Determine current user's character ID. Multi-profile aware: prefer the

@@ -17,6 +17,7 @@ import {
   getSavingsBalance,
 } from "@/lib/currency/characterFunds";
 import { charactersCollection } from "@/lib/db/repositories/characters";
+import { fetchBordersByUserIds } from "@/lib/db/patreonBorders";
 
 interface RouteContext {
   params: Promise<{ code: string }>;
@@ -54,13 +55,19 @@ export async function GET(_request: Request, context: RouteContext) {
         name: 1,
         sequentialId: 1,
         avatarUrl: 1,
+        userId: 1,
         currencyBalances: 1,
         savingsAccountsOpened: 1,
       })
       .toArray();
+    const borderMap = await fetchBordersByUserIds(
+      db,
+      chars.map((c) => c.userId).filter((id): id is NonNullable<typeof id> => Boolean(id))
+    );
 
     const accounts = chars.map((char) => {
       const full = char as Character;
+      const border = char.userId ? borderMap.get(char.userId.toString()) : undefined;
       const savingsBalance = getSavingsBalance(full, nationalCurrency, true);
       const walletBalance = getPersonalBalance(full, nationalCurrency, true);
       const lifetimeInterest = getLifetimeInterestEarnedInCurrency(full, nationalCurrency, true);
@@ -71,6 +78,8 @@ export async function GET(_request: Request, context: RouteContext) {
         sequentialId: char.sequentialId,
         name: char.name,
         avatarUrl: char.avatarUrl,
+        borderKey: border?.borderKey ?? null,
+        tintColor: border?.tintColor ?? null,
         savingsBalanceFace: savingsBalance,
         walletBalanceFace: walletBalance,
         pendingInterestFace: pendingInterest,

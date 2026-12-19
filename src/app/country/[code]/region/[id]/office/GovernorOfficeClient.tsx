@@ -5,7 +5,7 @@ import { useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import Image from "next/image";
+import { Avatar } from "@/components/Avatar";
 import { regionUrl } from "@/lib/urls";
 import { HeroImage } from "@/components/HeroImage";
 import { type CountryId } from "@/lib/constants/countriesCore";
@@ -74,6 +74,8 @@ interface Props {
   ordersLabel: string;
   officeHolderName: string | null;
   officeHolderAvatarUrl: string | null;
+  officeHolderBorderKey?: string | null;
+  officeHolderTintColor?: string | null;
   officeHolderPartyName: string | null;
   officeHolderPartyAbbreviation: string | null;
   officeHolderPartyColor: string | null;
@@ -190,20 +192,13 @@ export function GovernorOfficeClient(props: Props) {
           <div className="flex items-center divide-x divide-card-border border-t border-card-border">
             {props.officeHolderName && (
               <div className="flex items-center gap-3 px-5 py-3">
-                {props.officeHolderAvatarUrl ? (
-                  <Image
-                    src={props.officeHolderAvatarUrl}
-                    alt={props.officeHolderName}
-                    width={40}
-                    height={40}
-                    className="h-10 w-10 rounded-full object-cover shrink-0"
-                    unoptimized
-                  />
-                ) : (
-                  <div className="flex h-10 w-10 items-center justify-center rounded-full bg-card-border text-body-sm text-muted shrink-0">
-                    {props.officeHolderName.charAt(0)}
-                  </div>
-                )}
+                <Avatar
+                  url={props.officeHolderAvatarUrl}
+                  name={props.officeHolderName}
+                  size="h-10 w-10"
+                  borderKey={props.officeHolderBorderKey}
+                  tintColor={props.officeHolderTintColor}
+                />
                 <div className="flex flex-col min-w-0">
                   <span className="text-body-sm font-medium text-muted">{props.regionalTitle}</span>
                   <div className="flex items-center gap-2">

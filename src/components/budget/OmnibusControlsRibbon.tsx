@@ -198,7 +198,7 @@ export function OmnibusControlsRibbon(props: OmnibusControlsRibbonProps) {
             </ToolbarButton>
           )}
           {importedLabel && (
-            <span className="text-body-sm font-medium text-primary-ink">
+            <span className="text-body-sm font-medium text-primary">
               {t("importedLabel", { label: importedLabel })}
             </span>
           )}

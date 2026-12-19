@@ -14,6 +14,7 @@ import {
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { supplyListingsCollection } from "@/lib/db/repositories/supplyListings";
+import { fetchBordersByUserIds } from "@/lib/db/patreonBorders";
 
 export type PublisherFields = Pick<
   Corporation,
@@ -24,6 +25,8 @@ export type PublisherFields = Pick<
 export interface CeoDisplay {
   name: string;
   avatarUrl?: string;
+  borderKey?: string | null;
+  tintColor?: string | null;
 }
 
 export const PUBLISHER_PROJECTION = {
@@ -71,6 +74,9 @@ export function toListingView(
     ...(publisher.logoUrl ? { corporationLogoUrl: publisher.logoUrl } : {}),
     ...(!ai && ceo ? { ceoName: ceo.name } : {}),
     ...(!ai && ceo?.avatarUrl ? { ceoAvatarUrl: ceo.avatarUrl } : {}),
+    ...(!ai && ceo
+      ? { ceoBorderKey: ceo.borderKey ?? null, ceoTintColor: ceo.tintColor ?? null }
+      : {}),
     side: row.side,
     commodity: row.commodity,
     ...(row.stateId ? { stateId: row.stateId } : {}),
@@ -201,12 +207,30 @@ export async function loadOpenOffers(
       ? []
       : await charactersCollection(db)
           .find({ _id: { $in: ceoIds } })
-          .project<{ _id: ObjectId; name: string; avatarUrl?: string }>({
+          .project<{ _id: ObjectId; name: string; avatarUrl?: string; userId?: ObjectId }>({
             name: 1,
             avatarUrl: 1,
+            userId: 1,
           })
           .toArray();
-  const ceoById = new Map(characters.map((c) => [c._id.toString(), c]));
+  const borderMap = await fetchBordersByUserIds(
+    db,
+    characters.map((c) => c.userId).filter((id): id is NonNullable<typeof id> => Boolean(id))
+  );
+  const ceoById = new Map<string, CeoDisplay>(
+    characters.map((c) => {
+      const border = c.userId ? borderMap.get(c.userId.toString()) : undefined;
+      return [
+        c._id.toString(),
+        {
+          name: c.name,
+          avatarUrl: c.avatarUrl,
+          borderKey: border?.borderKey ?? null,
+          tintColor: border?.tintColor ?? null,
+        },
+      ];
+    })
+  );
   const offers = rows
     .map((row) => {
       const publisher = byId.get(row.corporationId.toString());

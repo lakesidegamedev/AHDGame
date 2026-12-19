@@ -350,7 +350,6 @@ function SectorCard({ sector, view }: { sector: SectorRow; view: SectorView }) {
                 logoUrl={sector.corporationLogoUrl}
                 name={sector.corporationName ?? ""}
                 size="h-8 w-8"
-                className="rounded-md border border-card-border bg-card-elevated"
               />
               <Link
                 href={`/corporation/${sector.corporationSequentialId ?? sector.corporationId}`}

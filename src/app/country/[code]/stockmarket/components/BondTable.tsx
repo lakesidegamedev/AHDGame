@@ -376,8 +376,8 @@ export function BondTable({
                     >
                       <td className="px-4 py-3">
                         <Link href={`/bond/${bond._id}`} className="flex items-center gap-3">
-                          <div className="h-10 w-10 rounded-lg bg-card-elevated flex items-center justify-center border border-card-border shrink-0 shadow-sm group-hover:border-primary/30 transition-colors text-muted overflow-hidden">
-                            {bond.issuerType === "sovereign" && bond.countryId ? (
+                          {bond.issuerType === "sovereign" && bond.countryId ? (
+                            <div className="h-10 w-10 rounded-lg bg-card-elevated flex items-center justify-center border border-card-border shrink-0 shadow-sm group-hover:border-primary/30 transition-colors text-muted overflow-hidden">
                               <Image
                                 src={getCountryFlagUrlForEra(bond.countryId, preset)}
                                 alt={bond.corporationName}
@@ -388,15 +388,14 @@ export function BondTable({
                                   getCountryFlagUrlForEra(bond.countryId, preset)
                                 )}
                               />
-                            ) : (
-                              <CorporationLogo
-                                logoUrl={bond.logoUrl}
-                                name={bond.corporationName}
-                                size="h-10 w-10"
-                                className="rounded-lg"
-                              />
-                            )}
-                          </div>
+                            </div>
+                          ) : (
+                            <CorporationLogo
+                              logoUrl={bond.logoUrl}
+                              name={bond.corporationName}
+                              size="h-10 w-10"
+                            />
+                          )}
                           <div className="flex flex-col min-w-0">
                             <span className="font-bold text-foreground truncate group-hover:text-primary transition-colors">
                               {bond.corporationName}

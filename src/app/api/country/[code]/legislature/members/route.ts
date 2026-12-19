@@ -30,6 +30,7 @@ import { statesCollection } from "@/lib/db/repositories/states";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
 import { nppsCollection } from "@/lib/db/repositories/npps";
+import { fetchBordersByUserIds } from "@/lib/db/patreonBorders";
 import { countryGameStatesCollection } from "@/lib/db/repositories/countryGameStates";
 
 export async function GET(request: Request, { params }: { params: Promise<{ code: string }> }) {
@@ -157,7 +158,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ code
         ? charactersCollection(db)
             .find(
               { _id: { $in: playerIds } },
-              { projection: { _id: 1, avatarUrl: 1, sequentialId: 1 } }
+              { projection: { _id: 1, avatarUrl: 1, sequentialId: 1, userId: 1 } }
             )
             .toArray()
         : [],
@@ -165,22 +166,56 @@ export async function GET(request: Request, { params }: { params: Promise<{ code
         ? nppsCollection(db)
             .find(
               { _id: { $in: nppIds } },
-              { projection: { _id: 1, avatarUrl: 1, sequentialId: 1 } }
+              { projection: { _id: 1, avatarUrl: 1, sequentialId: 1, borderKey: 1, tintColor: 1 } }
             )
             .toArray()
         : [],
     ]);
+    const borderMap = await fetchBordersByUserIds(
+      db,
+      (playerDocs as { userId?: ObjectId }[])
+        .map((c) => c.userId)
+        .filter((id): id is ObjectId => Boolean(id))
+    );
 
     const playerDataMap = new Map(
-      (playerDocs as { _id: ObjectId; avatarUrl?: string; sequentialId?: number }[]).map((c) => [
-        c._id.toString(),
-        { avatarUrl: c.avatarUrl ?? null, sequentialId: c.sequentialId ?? null },
-      ])
+      (
+        playerDocs as {
+          _id: ObjectId;
+          avatarUrl?: string;
+          sequentialId?: number;
+          userId?: ObjectId;
+        }[]
+      ).map((c) => {
+        const border = c.userId ? borderMap.get(c.userId.toString()) : undefined;
+        return [
+          c._id.toString(),
+          {
+            avatarUrl: c.avatarUrl ?? null,
+            sequentialId: c.sequentialId ?? null,
+            borderKey: border?.borderKey ?? null,
+            tintColor: border?.tintColor ?? null,
+          },
+        ];
+      })
     );
     const nppDataMap = new Map(
-      (nppDocs as { _id: ObjectId; avatarUrl?: string; sequentialId?: number }[]).map((n) => [
+      (
+        nppDocs as {
+          _id: ObjectId;
+          avatarUrl?: string;
+          sequentialId?: number;
+          borderKey?: string | null;
+          tintColor?: string | null;
+        }[]
+      ).map((n) => [
         n._id.toString(),
-        { avatarUrl: n.avatarUrl ?? null, sequentialId: n.sequentialId ?? null },
+        {
+          avatarUrl: n.avatarUrl ?? null,
+          sequentialId: n.sequentialId ?? null,
+          borderKey: n.borderKey ?? null,
+          tintColor: n.tintColor ?? null,
+        },
       ])
     );
 
@@ -205,6 +240,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ code
           isNPP,
           seatsHeld: o.seatsHeld ?? 1,
           avatarUrl: data?.avatarUrl ?? null,
+          borderKey: data?.borderKey ?? null,
+          tintColor: data?.tintColor ?? null,
         };
       })
       // Players first, then NPPs, each sorted by name

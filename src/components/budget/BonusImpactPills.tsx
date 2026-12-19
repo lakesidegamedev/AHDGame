@@ -286,7 +286,7 @@ export function NationalMetricImpactPanel({
           <button
             type="button"
             onClick={() => setExpanded((prev) => !prev)}
-            className="text-body-sm font-medium text-primary-ink hover:underline"
+            className="text-body-sm font-medium text-primary hover:underline"
           >
             {expanded ? t("collapse") : t("more", { count: impacts.length - limit })}
           </button>

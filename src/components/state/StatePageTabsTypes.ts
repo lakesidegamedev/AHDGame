@@ -40,6 +40,8 @@ export interface NPPDisplaySimple {
   politicalInfluence: number;
   currentOffice: OfficeType | null;
   avatarUrl?: string | null;
+  borderKey?: string | null;
+  tintColor?: string | null;
   sequentialId?: number;
   partyName?: string;
   partyColor?: string;

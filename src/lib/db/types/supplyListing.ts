@@ -47,6 +47,8 @@ export interface SupplyListingView {
   /** Player CEO of the publisher, absent for NPP corporations. */
   ceoName?: string;
   ceoAvatarUrl?: string;
+  ceoBorderKey?: string | null;
+  ceoTintColor?: string | null;
   side: "buy" | "sell";
   commodity: CommodityType;
   stateId?: string;

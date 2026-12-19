@@ -21,6 +21,8 @@ interface BorrowerRow {
   sequentialId?: number;
   name: string;
   avatarUrl?: string;
+  borderKey?: string | null;
+  tintColor?: string | null;
   creditLimitInternal: number;
   outstandingInternal: number;
   utilization: number;
@@ -34,6 +36,8 @@ interface SavingsAccountRow {
   sequentialId?: number;
   name: string;
   avatarUrl?: string;
+  borderKey?: string | null;
+  tintColor?: string | null;
   savingsBalanceFace: number;
   walletBalanceFace: number;
   pendingInterestFace: number;
@@ -63,6 +67,8 @@ interface DepositDetailResponse {
     sequentialId?: number;
     name: string;
     avatarUrl?: string;
+    borderKey?: string | null;
+    tintColor?: string | null;
   };
   savingsBalance: number;
   liquidBalance: number;
@@ -90,6 +96,8 @@ interface LoanDetailResponse {
     sequentialId?: number;
     name: string;
     avatarUrl?: string;
+    borderKey?: string | null;
+    tintColor?: string | null;
   };
   snapshot: LocSnapshot | null;
   principalFace: number;
@@ -676,7 +684,13 @@ export function CentralBankAdminTab({ countryId, onChanged }: Props) {
                     >
                       <td className="py-2 pr-4">
                         <div className="flex items-center gap-2">
-                          <Avatar url={a.avatarUrl} name={a.name} size="h-8 w-8" />
+                          <Avatar
+                            url={a.avatarUrl}
+                            name={a.name}
+                            size="h-8 w-8"
+                            borderKey={a.borderKey}
+                            tintColor={a.tintColor}
+                          />
                           <span className="font-medium text-foreground truncate max-w-[220px]">
                             {a.name}
                           </span>
@@ -787,7 +801,13 @@ export function CentralBankAdminTab({ countryId, onChanged }: Props) {
                     >
                       <td className="py-2 pr-4">
                         <div className="flex items-center gap-2">
-                          <Avatar url={b.avatarUrl} name={b.name} size="h-8 w-8" />
+                          <Avatar
+                            url={b.avatarUrl}
+                            name={b.name}
+                            size="h-8 w-8"
+                            borderKey={b.borderKey}
+                            tintColor={b.tintColor}
+                          />
                           <span className="font-medium text-foreground truncate max-w-[200px]">
                             {b.name}
                           </span>
@@ -874,7 +894,13 @@ function DepositDetailPanel({
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center gap-3">
-        <Avatar url={detail.character.avatarUrl} name={detail.character.name} size="h-10 w-10" />
+        <Avatar
+          url={detail.character.avatarUrl}
+          name={detail.character.name}
+          size="h-10 w-10"
+          borderKey={detail.character.borderKey}
+          tintColor={detail.character.tintColor}
+        />
         <div>
           <Link
             href={href}
@@ -980,7 +1006,13 @@ function LoanDetailPanel({
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center gap-3">
-        <Avatar url={detail.character.avatarUrl} name={detail.character.name} size="h-10 w-10" />
+        <Avatar
+          url={detail.character.avatarUrl}
+          name={detail.character.name}
+          size="h-10 w-10"
+          borderKey={detail.character.borderKey}
+          tintColor={detail.character.tintColor}
+        />
         <div>
           <Link
             href={href}

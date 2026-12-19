@@ -359,7 +359,7 @@ export function OmnibusAmendmentPanel({
                 lowerRev === amendmentRevision && lowerRev !== undefined
                   ? "text-success"
                   : activeChamber === lowerKey
-                    ? "text-primary-ink"
+                    ? "text-primary"
                     : "text-muted"
               }`}
             >
@@ -382,7 +382,7 @@ export function OmnibusAmendmentPanel({
                   upperRev === amendmentRevision && upperRev !== undefined
                     ? "text-success"
                     : activeChamber === upperKey
-                      ? "text-primary-ink"
+                      ? "text-primary"
                       : "text-muted"
                 }`}
               >
@@ -775,7 +775,7 @@ export function OmnibusAmendmentPanel({
                     </p>
                   )}
                   {item.whipSummary && (
-                    <p className="text-body-sm font-medium text-primary-ink">
+                    <p className="text-body-sm font-medium text-primary">
                       {t("whipSummary", {
                         party: item.whipSummary.partyName ?? item.whipSummary.partyId,
                         fell: item.whipSummary.fellInLine,

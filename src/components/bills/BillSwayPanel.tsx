@@ -50,7 +50,7 @@ function LinkedName({
   name,
   kind,
   id,
-  className = "font-medium text-primary-ink hover:underline",
+  className = "font-medium text-primary hover:underline",
 }: {
   name: string;
   kind: string | null | undefined;
@@ -115,7 +115,7 @@ export function BillSwayPanel({ billId }: { billId: string }) {
     >
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 className="text-body-lg font-semibold text-foreground">Group lobbying on this bill</h2>
-        <Link href="/pacs" className="text-body-sm font-medium text-primary-ink hover:underline">
+        <Link href="/pacs" className="text-body-sm font-medium text-primary hover:underline">
           All PACs and groups
         </Link>
       </div>
@@ -139,7 +139,7 @@ export function BillSwayPanel({ billId }: { billId: string }) {
                 <p className="text-body text-foreground">
                   <Link
                     href={`/pacs/${offer.groupId}`}
-                    className="font-semibold text-primary-ink hover:underline"
+                    className="font-semibold text-primary hover:underline"
                   >
                     {offer.groupName}
                   </Link>{" "}
@@ -190,7 +190,7 @@ export function BillSwayPanel({ billId }: { billId: string }) {
                   <p className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-body-sm text-foreground">
                     <Link
                       href={`/pacs/${offer.groupId}`}
-                      className="font-semibold text-primary-ink hover:underline"
+                      className="font-semibold text-primary hover:underline"
                     >
                       {offer.groupName}
                     </Link>

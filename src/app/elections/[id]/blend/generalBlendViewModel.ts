@@ -39,6 +39,8 @@ export interface GeneralTicketVM {
   /** Candidate profile page (character or NPP politician). */
   href: string;
   avatarUrl?: string | null;
+  borderKey?: string | null;
+  tintColor?: string | null;
   party: string;
   partyId: string;
   /** Country-scoped party page. */
@@ -271,6 +273,8 @@ export function buildGeneralBlendViewModel(inp: GeneralBlendInput): GeneralBlend
         name: c.characterName,
         href: c.isNPP && c.nppId ? `/politicians/npp/${c.nppId}` : `/character/${c.characterId}`,
         avatarUrl: c.avatarUrl ?? null,
+        borderKey: c.borderKey ?? null,
+        tintColor: c.tintColor ?? null,
         party: c.partyName,
         partyId: c.party,
         partyHref: `/country/${countryCode}/parties/${c.party}`,
