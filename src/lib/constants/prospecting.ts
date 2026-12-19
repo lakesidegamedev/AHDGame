@@ -86,11 +86,15 @@ export function prospectCorpSuccessChance(rdScore: number): number {
 
 /**
  * Finder's rights: a corp whose survey strikes new deposits gets a royalty-free
- * extraction contract covering what it found, for this many turns (two game
+ * extraction contract covering what it found, for this many turns (five game
  * years). The share is the found capacity over the state's new capacity, capped
  * by the contract headroom (GOVT_CONTRACT_MAX_TOTAL_SHARE).
+ * BALANCE: was 96 (two game years). Early discoveries lapsed into open access
+ * too quickly on long-running worlds, letting non-prospectors capture the added
+ * deposit; unmined finder's rights already spill back to open access, so a
+ * five-year term rewards prospecting without stranding ore.
  */
-export const PROSPECT_FINDER_RIGHTS_TERM_TURNS = 96;
+export const PROSPECT_FINDER_RIGHTS_TERM_TURNS = 240;
 
 /** Legislature id recorded on finder's-rights contracts. */
 export const PROSPECT_FINDER_RIGHTS_GRANTOR = "prospecting_discovery";

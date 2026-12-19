@@ -69,14 +69,14 @@ Contracts cannot take the total offered and active share above **75%**, so at le
 Capacity caps work as a **multiplier on extraction sector output**, not a hard cutoff:
 
 - If a sector's computed output for a resource is below the state's capacity ceiling, it operates at full output (multiplier = 1.0).
-- If demand from all extraction sectors in a state exceeds available capacity, output is proportionally squeezed.
+- If demand from all extraction sectors in a state exceeds available capacity, output is proportionally squeezed, with each corporation's combined open-access claim capped at 100% of the open-access pool so overbuilding past the deposit cannot crowd out other miners.
 - A truly missing capacity document falls back to uncapped output for compatibility. Normally every seeded state has a document, and an empty resource map means zero capacity.
 
 A state can yield 100,000 barrels of oil a day. Corporation A holds a 40% contract, so 40,000 barrels are reserved for it and 60,000 stay open access. If A wants 40,000 and the other two extraction corporations ask for 50,000 and 30,000, together 80,000 against 60,000, each is scaled to 75% and receives 37,500 and 22,500. If A's sectors want 55,000 instead, its extra 15,000 joins the open pool: 95,000 against 60,000 scales every pool claim to about 63%, so A gets 40,000 plus 9,474 and the others 31,579 and 18,947.
 
 The result: resource-rich states support more extraction activity before running into diminishing returns, while resource-poor states effectively can't supply commodities they don't have in the ground.
 
-So if your output is lower than your sector size implies, capacity is shared: when demand on the open pool exceeds it, every claim on the pool is squeezed proportionally. Only extraction companies can hold contracts, and the government level that awards them is set by the country's Resource Extraction Authority Act.
+So if your output is lower than your sector size implies, capacity is shared: when demand on the open pool exceeds it, every claim on the pool is squeezed proportionally, and no single corporation can claim more than 100% of the open-access pool across its sectors in that state. Only extraction companies can hold contracts, and the government level that awards them is set by the country's Resource Extraction Authority Act.
 
 ## Growing capacity
 
@@ -94,7 +94,7 @@ Prospecting is a deliberate, paid alternative to waiting on R&D breakthroughs. A
 prospecting-success-and-gain
 \`\`\`
 
-Finder's rights: when a corporation's survey succeeds, it also receives a royalty-free extraction contract for 96 turns covering what it found, within the contract headroom. Any share of finder's rights the discoverer does not mine returns to the open-access pool so active miners can still extract the deposit.
+Finder's rights: when a corporation's survey succeeds, it also receives a royalty-free extraction contract for 240 turns (five game years) covering what it found, within the contract headroom. Any share of finder's rights the discoverer does not mine returns to the open-access pool so active miners can still extract the deposit.
 
 A survey has a 6-turn base duration multiplied by the era duration scale. In
 the 1953 preset that is 9 turns. Earlier eras also scale success chance and yield: in 1953 success odds are multiplied by 0.6 and the payout by 1.6 (\`src/lib/constants/prospecting.ts\`). The corporation launching a survey pays a
