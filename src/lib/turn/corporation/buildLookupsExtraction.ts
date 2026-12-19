@@ -370,7 +370,11 @@ export async function buildExtractionAndPortfolioLookups({
   const extractionSectors = allSectors.filter((s) => s.sectorType === "extraction");
   const extractionCapacityUtilBySector = new Map<
     string,
-    { utilization: number; bindingResource: ExtractableResource | null }
+    {
+      utilization: number;
+      bindingResource: ExtractableResource | null;
+      grantedShare?: number;
+    }
   >();
   if (extractionSectors.length > 0) {
     const capacityTurn = options?.productionTurn ?? (await getCurrentTurn(db));

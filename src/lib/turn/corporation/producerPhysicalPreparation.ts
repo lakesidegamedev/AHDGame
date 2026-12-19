@@ -1236,10 +1236,9 @@ export function prepareProducerPhysicalSector(input: {
     automationIndexByState: env.automationIndexByState,
   });
   const extractionEntry = lookups.extractionCapacityUtilBySector.get(sectorId);
-  // `utilization` is weighted over the full recipe and charges the value share
-  // of resources the state does not hold; outputMultiplier already applies the
-  // available-resource yield share below, so use the grant over available
-  // resources where the lookup provides it (ticket 2029 double-count).
+  // `utilization` charges for resources the state lacks; outputMultiplier below
+  // already applies the available-resource yield share, so use the grant over
+  // available resources where the lookup provides it to avoid double-charging.
   const extraction =
     operatingType === "extraction"
       ? activeCapacityConstraintFactor(
