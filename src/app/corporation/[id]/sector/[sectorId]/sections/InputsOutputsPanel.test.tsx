@@ -802,4 +802,54 @@ describe("short input rows", () => {
       expect(rows[0].textContent).not.toContain("Bought:");
     });
   });
+
+  describe("group-supplied input split and rebate reconciliation", () => {
+    it("shows 100% free group supply on input cards and nets the group rebate in supply chain totals", () => {
+      const c: CommoditiesData = {
+        ...healthcare,
+        demands: [
+          {
+            ...healthcare.demands[0],
+            inputAvailability: 1,
+            inputReceipt: {
+              turn: 749,
+              neededPerDay: 240,
+              arrivedPerDay: 240,
+              missingPerDay: 0,
+              groupSupplyPerDay: 240,
+              groupGrossAnchorPerDay: 24_000,
+              groupRebateAnchorPerDay: 24_000,
+            },
+          },
+        ],
+        throughput: { bindingInput: null, applied: 1, projected: 1 },
+      };
+      const { container } = renderPanel(c, {
+        fillRate: 1,
+        pnl: {
+          revenueAnchor: 48_000,
+          inputsAnchor: 24_000,
+          groupSupplyRebateReceivedAnchor: 24_000,
+          labourAnchor: 0,
+          upkeepAnchor: 0,
+          complianceAnchor: 0,
+          otherOperatingAnchor: 0,
+          growthAndBuildAnchor: 0,
+          profitAnchor: 48_000,
+          financialEventsAnchor: 0,
+          avgSalePriceAnchor: null,
+          profitPerUnitAnchor: null,
+        },
+      } as PlantsData);
+      expect(screen.getByText("100% group supply (free)")).toBeTruthy();
+      const split = container.querySelector("[data-group-supply-split]");
+      expect(split?.textContent).toContain("From group:");
+      expect(split?.textContent).toContain("free via 100% rebate");
+      const totals = screen.getByTestId("supply-chain-totals");
+      expect(totals.textContent).toContain("Gross input bill");
+      expect(totals.textContent).toContain("Group supply rebate");
+      expect(totals.textContent).toContain("Cash input bill (net)");
+      expect(totals.textContent).not.toMatch(/[–—]/);
+    });
+  });
 });

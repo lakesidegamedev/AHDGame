@@ -544,6 +544,8 @@ export function buildSectorPlantsSection(args: {
   const engine = money.enginePnl ?? null;
   const inputsAnchor = engine ? engine.inputs : nonNeg(money.inputsAnchor);
   const internalSupplyDiscountAnchor = engine?.internalSupplyDiscountAnchor ?? 0;
+  const groupSupplyRebatePaidAnchor = nonNeg(money.groupSupplyRebatePaidAnchor ?? 0);
+  const groupSupplyRebateReceivedAnchor = nonNeg(money.groupSupplyRebateReceivedAnchor ?? 0);
   const otherOperatingAnchor = money.statement
     ? money.statement.externalCost -
       (money.freightCostAnchor ?? 0) -
@@ -561,7 +563,8 @@ export function buildSectorPlantsSection(args: {
           )
         : nonNeg(money.growthCostAnchor)) +
       (engine?.policyCredit ?? 0) -
-      internalSupplyDiscountAnchor
+      internalSupplyDiscountAnchor +
+      groupSupplyRebateReceivedAnchor
     : engine
       ? // Financial legs (disaster losses) and inventory carry have no line of
         // their own in the cost chain, so they sit here in the residual.
@@ -573,7 +576,8 @@ export function buildSectorPlantsSection(args: {
         upkeepAnchor -
         complianceAnchor -
         inputsAnchor -
-        internalSupplyChargeAnchor;
+        internalSupplyChargeAnchor +
+        groupSupplyRebateReceivedAnchor;
   // The whole modifier stack as one signed line: positive is a credit that
   // lowers cost. Rendered as its own row with a drilldown, so a player can see
   // their subsidy or a live crisis as a number in the same units as the wage
@@ -867,6 +871,8 @@ export function buildSectorPlantsSection(args: {
         ? { internalSupplyIncomeAnchor: money.internalSupplyIncomeAnchor }
         : {}),
       ...(internalSupplyChargeAnchor > 0 ? { internalSupplyChargeAnchor } : {}),
+      ...(groupSupplyRebatePaidAnchor > 0 ? { groupSupplyRebatePaidAnchor } : {}),
+      ...(groupSupplyRebateReceivedAnchor > 0 ? { groupSupplyRebateReceivedAnchor } : {}),
       ...(ownSiteMemoAnchor > 0 ? { ownSiteMemoAnchor } : {}),
       ...(money.revenueEffects
         ? {

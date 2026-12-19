@@ -1019,6 +1019,12 @@ export async function buildSectorDetailPlantsTier({
           : inputsAnchor,
         internalSupplyIncomeAnchor: sectorAmountAnchor(sector.plantsPnl?.internalSupplyIncome ?? 0),
         internalSupplyChargeAnchor: sectorAmountAnchor(sector.plantsPnl?.internalSupplyCharge ?? 0),
+        groupSupplyRebatePaidAnchor: sectorAmountAnchor(
+          sector.plantsPnl?.groupSupplyRebatePaid ?? 0
+        ),
+        groupSupplyRebateReceivedAnchor: sectorAmountAnchor(
+          sector.plantsPnl?.groupSupplyRebateReceived ?? 0
+        ),
         ...(sector.plantsPnl?.source === "funded" && Array.isArray(sector.plantsPnl.revenueEffects)
           ? {
               salesRevenueAnchor: sectorAmountAnchor(sector.plantsPnl.salesRevenue ?? 0),

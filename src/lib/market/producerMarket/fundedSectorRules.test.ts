@@ -9,6 +9,7 @@ import {
   fundedSectorResult,
   SETTLEMENT_OWNED_SECTOR_FIELDS,
   stampFundedSectorUpdate,
+  type FundedReceipt,
 } from "./fundedSectorRules";
 
 const legacy = { hourlyRevenue: 500, effectiveMargin: 40, costs: 300, hourlyGrowthCost: 10, x: 1 };
@@ -451,6 +452,94 @@ describe("funded revenue effects", () => {
       revenueEffects: [
         { key: "homeLocation", amount: 10 },
         { key: "regulatoryBurden", amount: -20 },
+      ],
+    });
+  });
+
+  it("nets 100% free group supply rebates off seller revenue, compliance, and subsidies without cash drift", () => {
+    const sellerReceipt: FundedReceipt = {
+      ...receipt,
+      revenue: 100,
+      profit: 60,
+      inputsConsumed: 10,
+      labour: 20,
+      siteOperating: 10,
+      groupSupplyRebatePaid: 100,
+    };
+    const r = fundedSectorResult(
+      {
+        ...withEffects,
+        hourlyGrowthCost: 10,
+        nameplateHourlyGrowthCost: 20,
+        nameplateHourlyRevenue: 100,
+        fundedRegulatoryBurdenRate: 0.05,
+        fundedSizeCostPp: 2,
+      },
+      sellerReceipt
+    );
+    expect(r.hourlyRevenue).toBe(0);
+    expect(r.fundedSalesRevenue).toBe(0);
+    expect(r.fundedSubsidyReceived).toBe(0);
+    expect(r.costs).toBeCloseTo(40, 8);
+    expect(r.hourlyRevenue - r.costs).toBeCloseTo(-40, 8);
+    // Cash conservation: legacyIncome - adjusted settledProfitByCorp cancels the settled producer+rebate leg.
+    const corpTax = 0;
+    const legacyCashIncome = r.hourlyRevenue - r.costs - corpTax;
+    const adjustedSettledProfit = sellerReceipt.profit - sellerReceipt.groupSupplyRebatePaid!;
+    expect(fundedCashIncome(legacyCashIncome, adjustedSettledProfit)).toBeCloseTo(0, 8);
+
+    const out = fundedSectorOpsAll(
+      [{ updateOne: { filter: { _id: "s-seller" }, update: { $set: { wageLevel: 1 } } } }],
+      new Map([["s-seller", { receipt: sellerReceipt, result: r, daily: (a: number) => a * 24 }]]),
+      24
+    );
+    const pnl = (out[0].updateOne.update.$set as { plantsPnl: Record<string, unknown> }).plantsPnl;
+    expect(pnl).toMatchObject({
+      revenue: 0,
+      compliance: 0,
+      groupSupplyRebatePaid: 2400,
+    });
+  });
+
+  it("credits group supply rebates against buyer operating costs and stamps daily group inputs", () => {
+    const buyerReceipt: FundedReceipt = {
+      ...receipt,
+      revenue: 200,
+      profit: 50,
+      inputsConsumed: 100,
+      labour: 30,
+      siteOperating: 20,
+      groupSupplyRebateReceived: 80,
+      groupSupplyInputs: [{ commodity: "software", units: 10, grossAnchor: 80, rebateAnchor: 80 }],
+    };
+    const r = fundedSectorResult(
+      { ...legacy, hourlyGrowthCost: 0, fundedDominanceCostPct: 10 },
+      buyerReceipt
+    );
+    expect(r.hourlyRevenue).toBe(200);
+    // Net producer cost = 150 - 80 = 70; dominance 10% on 70 = 7; total costs = 77.
+    expect(r.costParts.inputs).toBe(100);
+    expect(r.costParts.groupSupplyRebate).toBe(-80);
+    expect(r.costParts.dominanceCost).toBeCloseTo(7, 8);
+    expect(r.costs).toBeCloseTo(77, 8);
+    const adjustedSettledProfit = buyerReceipt.profit + buyerReceipt.groupSupplyRebateReceived!;
+    expect(fundedCashIncome(r.hourlyRevenue - r.costs, adjustedSettledProfit)).toBeCloseTo(-7, 8);
+
+    const out = fundedSectorOpsAll(
+      [{ updateOne: { filter: { _id: "s-buyer" }, update: { $set: { wageLevel: 1 } } } }],
+      new Map([["s-buyer", { receipt: buyerReceipt, result: r, daily: (a: number) => a * 24 }]]),
+      24
+    );
+    const pnl = (out[0].updateOne.update.$set as { plantsPnl: Record<string, unknown> }).plantsPnl;
+    expect(pnl).toMatchObject({
+      groupSupplyRebateReceived: 80 * 24,
+      groupSupplyInputs: [
+        {
+          commodity: "software",
+          unitsPerDay: 240,
+          grossAnchorPerDay: 80 * 24,
+          rebateAnchorPerDay: 80 * 24,
+        },
       ],
     });
   });

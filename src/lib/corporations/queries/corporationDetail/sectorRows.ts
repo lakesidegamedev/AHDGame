@@ -257,6 +257,10 @@ export interface SectorFinancialTotals {
   revenueEffects: { key: string; label: string; amount: number }[];
   /** State dominance cost summed over funded sectors, already inside maintenance. */
   totalDominanceCost: number;
+  /** Intra-group supply rebates returned by seller sectors, already netted from totalRevenue. */
+  totalGroupSupplyRebatePaid?: number;
+  /** Intra-group supply rebates received by buyer sectors, already netted from totalMaintenanceCosts. */
+  totalGroupSupplyRebateReceived?: number;
   totalRegulatoryBurden: number;
   totalLaborCosts: number;
   totalFreightCosts?: number;
@@ -338,6 +342,8 @@ export function buildSectorDetails(ctx: SectorRowContext) {
   let totalSubsidyBenefit = 0;
   let totalSubsidyReceived = 0;
   let totalDominanceCost = 0;
+  let totalGroupSupplyRebatePaid = 0;
+  let totalGroupSupplyRebateReceived = 0;
   const revenueEffectsByKey = new Map<string, { key: string; label: string; amount: number }>();
   let totalRegulatoryBurden = 0;
   let totalLaborCosts = 0;
@@ -766,6 +772,14 @@ export function buildSectorDetails(ctx: SectorRowContext) {
     if (subsidyPaid != null) totalSubsidyReceived += subsidyPaid;
     if (sector.plantsPnl?.source === "funded") {
       totalDominanceCost += sectorFieldToCorpCcy(sector.plantsPnl.dominanceCost ?? 0, sector);
+      totalGroupSupplyRebatePaid += sectorFieldToCorpCcy(
+        sector.plantsPnl.groupSupplyRebatePaid ?? 0,
+        sector
+      );
+      totalGroupSupplyRebateReceived += sectorFieldToCorpCcy(
+        sector.plantsPnl.groupSupplyRebateReceived ?? 0,
+        sector
+      );
       for (const effect of sector.plantsPnl.revenueEffects ?? []) {
         const line = revenueEffectsByKey.get(effect.key) ?? {
           key: effect.key,
@@ -1071,6 +1085,8 @@ export function buildSectorDetails(ctx: SectorRowContext) {
       totalSubsidyReceived,
       revenueEffects: [...revenueEffectsByKey.values()],
       totalDominanceCost,
+      totalGroupSupplyRebatePaid,
+      totalGroupSupplyRebateReceived,
       totalRegulatoryBurden,
       totalLaborCosts,
       totalFreightCosts,

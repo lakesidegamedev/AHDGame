@@ -178,46 +178,73 @@ export default function InputsOutputsPanel({
     settled: plants.truth?.salesBasis === "settlement",
   });
 
-  // Build reconciled physical input rows so Own + Bought + Missing === Needed.
+  // Build reconciled physical input rows so Own + Group + Bought + Missing === Needed.
   const inputRows = commodities.demands.map((f) => {
     const unitPrice = f.billedUnitPrice ?? f.marketPrice;
     const receipt = f.inputReceipt;
     let needed: number;
     let own: number;
+    let group: number;
     let bought: number;
     let missing: number;
+    let groupGross = 0;
+    let groupRebate = 0;
     if (receipt) {
       needed = Math.max(0, receipt.neededPerDay) * factor;
       const arrived = Math.max(0, receipt.arrivedPerDay) * factor;
       missing = Math.max(0, receipt.missingPerDay) * factor;
       own = Math.min(arrived, Math.max(0, receipt.ownSitePerDay ?? 0) * factor);
-      bought = Math.max(0, arrived - own);
+      group = Math.min(
+        Math.max(0, arrived - own),
+        Math.max(0, receipt.groupSupplyPerDay ?? 0) * factor
+      );
+      bought = Math.max(0, arrived - own - group);
+      if (group > 0) {
+        const rawGross =
+          receipt.groupGrossAnchorPerDay != null && receipt.groupGrossAnchorPerDay > 0
+            ? receipt.groupGrossAnchorPerDay * factor
+            : group * unitPrice;
+        groupGross = rawGross;
+        groupRebate = Math.min(
+          rawGross,
+          Math.max(0, (receipt.groupRebateAnchorPerDay ?? 0) * factor)
+        );
+      }
     } else {
       needed = Math.max(0, f.units * inputUnitScale) * factor;
       own = 0;
+      group = 0;
       bought = needed;
       missing = 0;
     }
     const short = shortInputs.has(f.commodity);
-    const fillPct = needed > 0 ? Math.min(100, ((own + bought) / needed) * 100) : 100;
-    const cashSpend = bought * unitPrice;
+    const fillPct = needed > 0 ? Math.min(100, ((own + group + bought) / needed) * 100) : 100;
+    const marketSpend = bought * unitPrice;
+    const groupNetSpend = Math.max(0, groupGross - groupRebate);
+    const cashSpend = marketSpend + groupNetSpend;
     const ownSaved = own * unitPrice;
     return {
       flow: f,
       unitPrice,
       needed,
       own,
+      group,
       bought,
       missing,
       short,
       fillPct,
+      marketSpend,
+      groupGross,
+      groupRebate,
+      groupNetSpend,
       cashSpend,
       ownSaved,
     };
   });
 
+  const hasGroupInputs = inputRows.some((row) => row.group > 0);
   const filteredInputs = inputRows.filter((row) => {
-    if (inputFilter === "own") return row.own > 0;
+    if (inputFilter === "own") return row.own > 0 || row.group > 0;
     if (inputFilter === "short") return row.short;
     return true;
   });
@@ -263,14 +290,20 @@ export default function InputsOutputsPanel({
     };
   });
 
-  const totalInputCash =
+  const totalInputGrossCash =
     plants.pnl?.inputsAnchor != null
       ? plants.pnl.inputsAnchor * factor
-      : inputRows.reduce((s, r) => s + r.cashSpend, 0);
+      : inputRows.reduce((s, r) => s + r.marketSpend + r.groupGross, 0);
+  const totalGroupRebate =
+    plants.pnl?.groupSupplyRebateReceivedAnchor != null
+      ? plants.pnl.groupSupplyRebateReceivedAnchor * factor
+      : inputRows.reduce((s, r) => s + r.groupRebate, 0);
+  const totalInputCash = Math.max(0, totalInputGrossCash - totalGroupRebate);
   const totalInputOwnSaved = inputRows.reduce((s, r) => s + r.ownSaved, 0);
-  const totalInputValue = totalInputCash + totalInputOwnSaved;
+  const totalInternalOrGroupSaved = totalInputOwnSaved + totalGroupRebate;
+  const totalInputValue = totalInputCash + totalInternalOrGroupSaved;
   const selfSuppliedValuePct =
-    totalInputValue > 0 ? Math.round((totalInputOwnSaved / totalInputValue) * 100) : 0;
+    totalInputValue > 0 ? Math.round((totalInternalOrGroupSaved / totalInputValue) * 100) : 0;
 
   const sumOutputCardSales = outputRows.reduce((s, r) => s + r.cashRev, 0);
   const totalOutputCash =
@@ -375,10 +408,21 @@ export default function InputsOutputsPanel({
             {moneyFlow(totalInputCash)}
             {suffix} paid
           </p>
-          {totalInputOwnSaved > 0 ? (
+          {totalInputOwnSaved > 0 || totalGroupRebate > 0 ? (
             <p className="text-body-sm tabular-nums text-muted">
-              +{moneyFlow(totalInputOwnSaved)}
-              {suffix} saved via own sites
+              {totalInputOwnSaved > 0 && (
+                <span>
+                  +{moneyFlow(totalInputOwnSaved)}
+                  {suffix} saved via own sites
+                </span>
+              )}
+              {totalInputOwnSaved > 0 && totalGroupRebate > 0 && " · "}
+              {totalGroupRebate > 0 && (
+                <span className="text-success">
+                  +{moneyFlow(totalGroupRebate)}
+                  {suffix} rebated by group
+                </span>
+              )}
             </p>
           ) : (
             <p className="text-body-sm text-muted">All bought on market</p>
@@ -454,6 +498,12 @@ export default function InputsOutputsPanel({
           <span className="h-2 w-2 rounded-full bg-sky-500/80" aria-hidden />
           Own sites (free internal supply)
         </span>
+        {hasGroupInputs && (
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2 w-2 rounded-full bg-violet-500/80" aria-hidden />
+            Group supply (free or rebated)
+          </span>
+        )}
         <span className="inline-flex items-center gap-1.5">
           <span className="h-2 w-2 rounded-full bg-success/80" aria-hidden />
           Bought / Sold on market (cash)
@@ -501,17 +551,26 @@ export default function InputsOutputsPanel({
                   flow: f,
                   needed,
                   own,
+                  group,
                   bought,
                   missing,
                   short,
                   fillPct,
+                  marketSpend,
+                  groupGross,
+                  groupRebate,
+                  groupNetSpend,
                   cashSpend,
                   ownSaved,
                 } = row;
                 const ownPct = needed > 0 ? (own / needed) * 100 : 0;
+                const groupPct = needed > 0 ? (group / needed) * 100 : 0;
                 const boughtPct = needed > 0 ? (bought / needed) * 100 : 0;
                 const missPct = needed > 0 ? (missing / needed) * 100 : 0;
-                const allOwn = own > 0 && bought <= 1e-6 && !short;
+                const allOwn = own > 0 && group <= 1e-6 && bought <= 1e-6 && !short;
+                const allGroup = group > 0 && own <= 1e-6 && bought <= 1e-6 && !short;
+                const allGroupFree = allGroup && groupRebate > 0 && groupNetSpend <= 0.005;
+                const allOwnAndGroup = own > 0 && group > 0 && bought <= 1e-6 && !short;
                 const unitLabel = f.unit ? `${f.unit}${suffix}` : suffix;
 
                 return (
@@ -545,6 +604,18 @@ export default function InputsOutputsPanel({
                           <span className="rounded border border-card-border bg-card-muted/60 px-2 py-0.5 text-body-sm font-medium text-muted">
                             100% own supply
                           </span>
+                        ) : allGroupFree ? (
+                          <span className="rounded border border-violet-500/30 bg-violet-500/10 px-2 py-0.5 text-body-sm font-medium text-foreground">
+                            100% group supply (free)
+                          </span>
+                        ) : allGroup ? (
+                          <span className="rounded border border-violet-500/30 bg-violet-500/10 px-2 py-0.5 text-body-sm font-medium text-foreground">
+                            100% group supply
+                          </span>
+                        ) : allOwnAndGroup ? (
+                          <span className="rounded border border-card-border bg-card-muted/60 px-2 py-0.5 text-body-sm font-medium text-muted">
+                            100% own &amp; group supply
+                          </span>
                         ) : (
                           <span className="text-body-sm text-muted">100% filled</span>
                         )}
@@ -557,6 +628,12 @@ export default function InputsOutputsPanel({
                         <div className="flex h-1.5 w-full gap-px overflow-hidden rounded-full bg-track">
                           {ownPct > 0 && (
                             <div className="h-full bg-sky-500/80" style={{ width: `${ownPct}%` }} />
+                          )}
+                          {groupPct > 0 && (
+                            <div
+                              className="h-full bg-violet-500/80"
+                              style={{ width: `${groupPct}%` }}
+                            />
                           )}
                           {boughtPct > 0 && (
                             <div
@@ -584,20 +661,51 @@ export default function InputsOutputsPanel({
                       </div>
                     )}
 
-                    {/* Own-site vs market split */}
-                    {own > 0 && (
+                    {/* Own-site vs group vs market split */}
+                    {(own > 0 || group > 0) && (
                       <div
-                        data-own-site-split={f.commodity}
+                        data-own-site-split={own > 0 ? f.commodity : undefined}
+                        data-group-supply-split={group > 0 ? f.commodity : undefined}
                         className="flex flex-wrap items-center justify-between gap-2 text-body-sm tabular-nums text-muted"
                       >
-                        <span>
-                          From your own sites: {fmtUnits(own, 1)} (no charge, worth{" "}
-                          <span className="font-medium text-foreground">{moneyFlow(ownSaved)}</span>{" "}
-                          at market)
-                        </span>
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
+                          {own > 0 && (
+                            <span>
+                              From your own sites: {fmtUnits(own, 1)} (no charge, worth{" "}
+                              <span className="font-medium text-foreground">
+                                {moneyFlow(ownSaved)}
+                              </span>{" "}
+                              at market)
+                            </span>
+                          )}
+                          {group > 0 && (
+                            <span>
+                              From group: {fmtUnits(group, 1)} (
+                              {groupRebate > 0 && groupNetSpend <= 0.005 ? (
+                                <>
+                                  free via 100% rebate, worth{" "}
+                                  <span className="font-medium text-foreground">
+                                    {moneyFlow(groupGross)}
+                                  </span>{" "}
+                                  at market
+                                </>
+                              ) : groupRebate > 0 ? (
+                                <>
+                                  <span className="font-medium text-foreground">
+                                    {moneyFlow(groupNetSpend)}
+                                  </span>{" "}
+                                  net after {moneyFlow(groupRebate)} rebate
+                                </>
+                              ) : (
+                                <>{moneyFlow(groupGross)}, group priority</>
+                              )}
+                              )
+                            </span>
+                          )}
+                        </div>
                         {bought > 1e-6 && (
                           <span>
-                            Bought: {fmtUnits(bought, 1)} ({moneyFlow(cashSpend)})
+                            Bought: {fmtUnits(bought, 1)} ({moneyFlow(marketSpend)})
                           </span>
                         )}
                       </div>
@@ -952,13 +1060,39 @@ export default function InputsOutputsPanel({
                     </span>
                   </div>
                 )}
-                <div className="flex items-center justify-between">
-                  <span className="text-muted">Cash input bill (bought on market)</span>
-                  <span className="font-medium text-muted">
-                    -{moneyFlow(totalInputCash)}
-                    {suffix}
-                  </span>
-                </div>
+                {totalGroupRebate > 0 ? (
+                  <>
+                    <div className="flex items-center justify-between">
+                      <span className="text-muted">Gross input bill</span>
+                      <span className="font-medium text-muted">
+                        -{moneyFlow(totalInputGrossCash)}
+                        {suffix}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <span className="text-muted">Group supply rebate</span>
+                      <span className="font-medium text-success">
+                        +{moneyFlow(totalGroupRebate)}
+                        {suffix}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <span className="text-muted">Cash input bill (net)</span>
+                      <span className="font-medium text-foreground">
+                        -{moneyFlow(totalInputCash)}
+                        {suffix}
+                      </span>
+                    </div>
+                  </>
+                ) : (
+                  <div className="flex items-center justify-between">
+                    <span className="text-muted">Cash input bill (bought on market)</span>
+                    <span className="font-medium text-muted">
+                      -{moneyFlow(totalInputCash)}
+                      {suffix}
+                    </span>
+                  </div>
+                )}
                 <div className="flex items-center justify-between border-t border-card-border pt-1.5">
                   <span className="font-semibold text-foreground">Gross value added (cash)</span>
                   <span

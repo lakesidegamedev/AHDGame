@@ -15,6 +15,10 @@ export type PlantAccountInput = {
   inputsAnchor: number;
   internalSupplyIncomeAnchor?: number;
   internalSupplyChargeAnchor?: number;
+  /** Funded turn: intra-group rebate returned by this seller sector, ₳ per day. */
+  groupSupplyRebatePaidAnchor?: number;
+  /** Funded turn: intra-group rebate refunded to this buyer sector, ₳ per day. */
+  groupSupplyRebateReceivedAnchor?: number;
   /** Funded turn: sales before revenue effects, ₳ per day. */
   salesRevenueAnchor?: number;
   /** Funded turn: the named revenue effects behind `realizedRevenueAnchor`, ₳ per day. */

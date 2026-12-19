@@ -1,5 +1,6 @@
 import type { ProducerSectorSettlement } from "@/lib/db/types/producerEconomy";
 import type { FundedReceipt } from "@/lib/market/producerMarket/fundedSectorRules";
+import type { FundedGroupSectorAdjustment } from "./fundedGroupSupplyHost";
 
 /** The funded receipt a sector's settlement publishes to its own accounts. */
 export function fundedReceiptOf(
@@ -26,7 +27,8 @@ export function fundedReceiptOf(
         | "store"
       >
     > & { turn?: number },
-  transitionSupport: number
+  transitionSupport: number,
+  groupRebate?: FundedGroupSectorAdjustment
 ): FundedReceipt {
   const receipt: FundedReceipt = {
     ...(r.turn != null ? { turn: r.turn } : {}),
@@ -48,5 +50,10 @@ export function fundedReceiptOf(
   // Valuation only (fundedValuationOwnSiteCreditStage): never shown on a site's accounts.
   if (r.valuationCredit) receipt.valuationCredit = r.valuationCredit;
   if (r.valuationCharge) receipt.valuationCharge = r.valuationCharge;
+  if (groupRebate?.paid && groupRebate.paid > 0) receipt.groupSupplyRebatePaid = groupRebate.paid;
+  if (groupRebate?.received && groupRebate.received > 0)
+    receipt.groupSupplyRebateReceived = groupRebate.received;
+  if (groupRebate?.inputs && groupRebate.inputs.length > 0)
+    receipt.groupSupplyInputs = groupRebate.inputs;
   return receipt;
 }

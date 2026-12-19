@@ -374,6 +374,10 @@ export interface SectorPlantsSection {
     /** Funded turn: government subsidy paid beside profit, not sales revenue, ₳ per day. */
     subsidyReceivedAnchor?: number;
     internalSupplyChargeAnchor?: number;
+    /** Funded turn: intra-group rebate returned by this seller sector, ₳ per day. */
+    groupSupplyRebatePaidAnchor?: number;
+    /** Funded turn: intra-group rebate refunded to this buyer sector, ₳ per day. */
+    groupSupplyRebateReceivedAnchor?: number;
     /**
      * Free internal transfers: what this site sent to the company's own sites
      * last turn at its own asking price, ₳ per day. A memo, not booked; only
