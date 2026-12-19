@@ -930,6 +930,17 @@ describe("buildCapacity — mothball / reactivate", () => {
     expect(db.collectionMocks.corporateSectors.updateOne).not.toHaveBeenCalled();
   });
 
+  it("quotes a build preview while a turn is processing", async () => {
+    await wireMocks(sectorDoc());
+    processingGameState();
+    const res = await buildCapacity(request({ action: "build", units: 10, preview: true }), {
+      params,
+    });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ success: true, preview: true });
+    expect(db.collectionMocks.corporateSectors.updateOne).not.toHaveBeenCalled();
+  });
+
   it("still rejects cancels while a turn is processing", async () => {
     await wireMocks(
       sectorDoc({

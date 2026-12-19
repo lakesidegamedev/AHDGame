@@ -106,14 +106,19 @@ export async function bulkBuildCapacity(request: Request, { params }: RouteParam
   try {
     const auth = await requireBasicAuth();
     if (!auth.ok) return auth.response;
-    const turnBusy = await rejectWhileTurnProcessing();
-    if (turnBusy) return turnBusy;
 
     const parsed = await parseJsonBody(request, bulkBuildCapacitySchema);
     if (!parsed.success) return errorResponse(parsed.status, parsed.error);
     const body = parsed.data;
     if (body.mode === "apply" && body.maxTotalLocal === undefined) {
       return errorResponse(400, "Confirm the total before building");
+    }
+    // A preview only prices the selected sectors and writes nothing, so the
+    // CEO can still quote during the short turn-processing window. An apply
+    // rewrites build queues the turn is reconciling, so it waits out the turn.
+    if (body.mode === "apply") {
+      const turnBusy = await rejectWhileTurnProcessing();
+      if (turnBusy) return turnBusy;
     }
 
     // Separate buckets: previews follow the filters as the CEO changes them,
