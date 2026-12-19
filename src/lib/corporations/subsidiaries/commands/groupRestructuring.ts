@@ -161,7 +161,9 @@ async function checkUpfrontLoanAndSiteTransfer(
     }
   }
 
-  const mergeRefusal = await securedSiteMergeRefusal(db, fromSectors, toCorp._id);
+  const mergeRefusal = await securedSiteMergeRefusal(db, fromSectors, toCorp._id, undefined, {
+    allowFinancedDonorFold: true,
+  });
   if (mergeRefusal) return mergeRefusal;
 
   const claimed = fromSectors.filter((sector) => hasProtectedConstructionClaim(sector));

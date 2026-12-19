@@ -644,7 +644,9 @@ async function runAgreedAcquisition(
   let constructionTransfers = emptyConstructionBorrowerTransferPlan();
   if (!subsidiary) {
     const mergeRefusal =
-      (await securedSiteMergeRefusal(db, targetSectors, acquirer._id)) ??
+      (await securedSiteMergeRefusal(db, targetSectors, acquirer._id, undefined, {
+        allowFinancedDonorFold: true,
+      })) ??
       (await corporateLoanAssumptionCheck(db, {
         fromId: target._id,
         toCurrency: acquirerCurrency ?? undefined,
