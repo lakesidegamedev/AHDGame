@@ -90,6 +90,33 @@ describe("loadIndependenceDesireSnapshots", () => {
     expect(loadPoliticalApprovalBases).toHaveBeenCalledWith(expect.anything(), "UK");
   });
 
+  it("reads the stored independence desire through the query projection", async () => {
+    seedWorld(db, STATES);
+    // Honour the projection like MongoDB does: a field the query does not ask
+    // for comes back missing, which used to reset `previous` to the 50 default
+    // and stop the conditional drift write from ever matching the stored value.
+    db.collection("macroMetrics").find.mockImplementation(
+      (
+        query: { _id: { $in: string[] } },
+        options?: { projection?: Record<string, number> }
+      ) => {
+        const projection = options?.projection ?? {};
+        return cursorOf(
+          query._id.$in.map((id) => {
+            const doc = macro(id, id === "SCO" ? 45 : undefined) as Record<string, unknown>;
+            return Object.fromEntries(
+              Object.entries(doc).filter(([field]) => projection[field] === 1)
+            );
+          })
+        );
+      }
+    );
+    const rows = await loadIndependenceDesireSnapshots(db as unknown as Db);
+    expect(rows.find((row) => row.stateId === "SCO")?.previous).toBe(45);
+    // A region with no stored reading still takes the seeded default.
+    expect(rows.find((row) => row.stateId === "CA_QC")?.previous).toBe(50);
+  });
+
   it("reads only the region's own country for a single-region preview", async () => {
     seedWorld(db, STATES);
     const row = await computeIndependenceDesireDriftForRegion(db as unknown as Db, "ca_qc");
