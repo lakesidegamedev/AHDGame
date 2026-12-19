@@ -7,6 +7,7 @@ export type RoutedPool = {
   internal: Map<string, { offer: ProducerOffer; units: number }[]>;
 };
 import { accountPairMayTrade, type BlockedAccountPairs } from "./accountPairRules";
+import { isCountryBookCommodity } from "@/lib/market/rules/commodityMarketScope";
 import { settleProducerOrders } from "@/lib/market/producerMarket/settleProducerOrders";
 import type {
   ProducerOffer,
@@ -543,13 +544,13 @@ function prepareSettleProducerMarket(input: {
     }
   }
   const orders = ordersAlreadySorted ? input.orders : [...input.orders].sort(compareOrders);
-  // State-first freight: a local buyer clears against its own state's offers
-  // before the national book pass, so a remote buyer sorted earlier cannot
+  // State-first domestic services: a local buyer clears against its own state's
+  // offers before the national book pass, so a remote buyer sorted earlier cannot
   // take the stock a local buyer needs. Indexed per book and state in the
   // book's (price, id) order.
   const freightByState = new Map<string, Map<string, Map<number, ProducerOffer[]>>>();
   for (const offer of input.offers) {
-    if (offer.commodity !== "freight" || !offer.stateId) continue;
+    if (!isCountryBookCommodity(offer.commodity) || !offer.stateId) continue;
     const key = bookKey(offer.commodity, offer.book);
     const byState = freightByState.get(key) ?? new Map<string, Map<number, ProducerOffer[]>>();
     const byPrice = byState.get(offer.stateId) ?? new Map<number, ProducerOffer[]>();
@@ -938,12 +939,12 @@ function prepareSettleProducerMarket(input: {
     }
     carried.set(order.id, { wanted: 0, orderBudget: 0 });
   }
-  // Phase 1: every freight order with a state clears its own state's offers
-  // first, carrying its residual target and budget into the ordinary pass.
-  // Orders marked `stateFirstAfterHigherPriority` defer their state-first pass
-  // until higher-priority tiers (such as factory inputs) have cleared.
+  // Phase 1: every country-book domestic service order with a state clears its
+  // own state's offers first, carrying its residual target and budget into the
+  // ordinary pass. Orders marked `stateFirstAfterHigherPriority` defer their
+  // state-first pass until higher-priority tiers (such as factory inputs) clear.
   for (const order of orders) {
-    if (order.commodity !== "freight" || !order.stateId) continue;
+    if (!isCountryBookCommodity(order.commodity) || !order.stateId) continue;
     if (order.stateFirstAfterHigherPriority) continue;
     if (marketFirst.has(order.accountId) || isOutsideFirstOrder(order)) continue;
     if (order.quantityGroup && pendingReservedQtyGroups.has(order.quantityGroup.id)) continue;
@@ -1241,7 +1242,7 @@ function prepareSettleProducerMarket(input: {
         (hasMarketFirst && marketFirst.has(order.accountId)) || isOutsideFirstOrder(order);
       const isDeferredState =
         order.stateFirstAfterHigherPriority === true &&
-        order.commodity === "freight" &&
+        isCountryBookCommodity(order.commodity) &&
         Boolean(order.stateId) &&
         !order.afterMarket;
       const key = `${order.commodity}\0${order.book}\0${order.priority ?? 0}\0${isMarketFirst ? 1 : 0}\0${isDeferredState ? 1 : 0}`;

@@ -442,7 +442,15 @@ export function buildConsumerEconomyOverlay(input: {
     for (const [countryId, lines] of healthcare.publicLinesByCountry) {
       healthcarePublicLinesByCountry.set(
         countryId,
-        lines.map((l) => ({ ...l, book: shadowBook(l.book, l.commodity, countryId) }))
+        lines.map((l) => ({
+          ...l,
+          ...(l.stateId
+            ? {}
+            : l.book.startsWith("state:")
+              ? { stateId: l.book.slice("state:".length) }
+              : {}),
+          book: shadowBook(l.book, l.commodity, countryId),
+        }))
       );
     }
 

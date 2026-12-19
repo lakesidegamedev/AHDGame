@@ -9,6 +9,7 @@ import type {
 import { eligibleSetOf, compareId } from "@/lib/market/producerMarket/producerQuotes";
 import { ProducerSupplyPool } from "@/lib/market/producerMarket/supplyPoolRules";
 import { bookKey } from "@/lib/market/producerMarket/bookKey";
+import { isCountryBookCommodity } from "@/lib/market/rules/commodityMarketScope";
 import { reconcileWholeHouseholdPurchases } from "./wholeHouseholdPurchases";
 import { curveSegments, type CurveSegment } from "@/lib/market/producerMarket/curveSegments";
 
@@ -1052,7 +1053,7 @@ export function settleProducerOrders(
   const isDeferredStateFreight = (order: PurchaseOrder): boolean =>
     Boolean(
       order.stateFirstAfterHigherPriority &&
-      order.commodity === "freight" &&
+      isCountryBookCommodity(order.commodity) &&
       order.stateId &&
       !order.afterMarket
     );
@@ -1113,7 +1114,7 @@ export function settleProducerOrders(
     }
     if (context.marketFirst.has(order.accountId) || context.isOutsideFirstOrder(order)) {
       deferred.push(order);
-      if (order.commodity === "freight") {
+      if (isCountryBookCommodity(order.commodity)) {
         const p = order.priority ?? 0;
         if (p > maxDeferredFreightPriority) maxDeferredFreightPriority = p;
       }

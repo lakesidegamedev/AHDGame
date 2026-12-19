@@ -6,6 +6,7 @@ import {
   type RustProducerMarketMode,
 } from "@/lib/config/rustProducerMarket";
 import { bookKey } from "./bookKey";
+import { isCountryBookCommodity } from "@/lib/market/rules/commodityMarketScope";
 import {
   registerRustBinaryFills,
   type NativeFillSource,
@@ -847,7 +848,13 @@ export function packRustMarket(
   u32s[18] = marketFirstAccts.length;
   u32s[19] = spOrderIdxs.length;
   u32s[20] = prefAcctIdxs.length;
-  u32s[21] = 0;
+  let stateFirstCommMask = 0;
+  for (let ci = 0; ci < commList.length && ci < 32; ci++) {
+    if (isCountryBookCommodity(commList[ci])) {
+      stateFirstCommMask |= 1 << ci;
+    }
+  }
+  u32s[21] = stateFirstCommMask >>> 0;
 
   u32s.set(laneComm, headerLength);
   u32s.set(laneBook, headerLength + numLanes);
