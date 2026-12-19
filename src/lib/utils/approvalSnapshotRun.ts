@@ -56,6 +56,12 @@ import { cabinetMembersCollection } from "@/lib/db/repositories/cabinetMembers";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { stateApprovalHistoryCollection } from "@/lib/db/repositories/stateApprovalHistory";
 import { organizationLegislationCollection } from "@/lib/db/repositories/organizationLegislation";
+import { stimulusCheckProgramsCollection } from "@/lib/db/repositories/stimulusCheckPrograms";
+import {
+  collectStimulusChecksApprovalModifiers,
+  STIMULUS_CHECKS_APPROVAL_TAPER_TURNS,
+  type StimulusApprovalProgramInput,
+} from "@/lib/stimulusChecks/rules";
 import {
   jointStatementApprovalEffect,
   JOINT_STATEMENT_DURATION_TURNS,
@@ -112,6 +118,7 @@ export async function snapshotApprovalsForTurn(
     congressionalDistricts,
     redistrictPolicies,
     presidents,
+    stimulusPrograms,
   ] = await Promise.all([
     getConflictsCollection(db)
       .find(
@@ -280,6 +287,28 @@ export async function snapshotApprovalsForTurn(
         { projection: { _id: 0, countryId: 1, characterId: 1, electedAt: 1 } }
       )
       .toArray(),
+    stimulusCheckProgramsCollection<StimulusApprovalProgramInput<ObjectId>>(db)
+      .find(
+        {
+          status: { $in: ["active", "completed"] },
+          startTurn: { $lte: turn },
+          endTurn: { $gt: turn - STIMULUS_CHECKS_APPROVAL_TAPER_TURNS },
+        },
+        {
+          projection: {
+            _id: 1,
+            countryId: 1,
+            gdpPercent: 1,
+            durationTurns: 1,
+            startTurn: 1,
+            endTurn: 1,
+            "disbursements.turn": 1,
+            "disbursements.paidLocal": 1,
+            "disbursements.targetCashOutlayLocal": 1,
+          },
+        }
+      )
+      .toArray(),
   ]);
 
   const fiscalConsolidation = new Map<string, FiscalConsolidationEffect>();
@@ -426,6 +455,7 @@ export async function snapshotApprovalsForTurn(
   } catch {
     // Fall back to per-country lookup inside snapshotApprovalHistory when batched state cannot be read.
   }
+  const stimulusModifiersByCountry = collectStimulusChecksApprovalModifiers(stimulusPrograms, turn);
   const ratingBefore = new Map(
     documentedDocs.flatMap((doc) =>
       typeof doc.approvalRating === "number" ? [[doc._id, doc.approvalRating] as const] : []
@@ -438,6 +468,7 @@ export async function snapshotApprovalsForTurn(
       ...marketAdjustmentApprovalModifiers(marketAdjustment.get(id)),
       ...fiscalConsolidationApprovalModifiers(fiscalConsolidation.get(id)),
       ...(defaultModifier ? [defaultModifier] : []),
+      ...(stimulusModifiersByCountry.get(id) ?? []),
     ];
     return snapshotApprovalHistory(
       db,

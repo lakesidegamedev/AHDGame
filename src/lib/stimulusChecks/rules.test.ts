@@ -2,13 +2,16 @@ import { describe, expect, it } from "vitest";
 import {
   allocateStimulusToWallets,
   buildStimulusCheckSchedule,
+  collectStimulusChecksApprovalModifiers,
   describeStimulusChecksProvision,
   planStimulusTurnFunding,
+  STIMULUS_CHECKS_APPROVAL_TAPER_TURNS,
   STIMULUS_CHECKS_COOLDOWN_TURNS,
   STIMULUS_CHECKS_MAX_COMMODITY_DEMAND_DELTA,
   STIMULUS_CHECKS_MAX_DURATION_TURNS,
   STIMULUS_CHECKS_MAX_GDP_PCT,
   STIMULUS_CHECKS_MIN_GDP_PCT,
+  stimulusChecksApprovalModifier,
   stimulusChecksEligibility,
   stimulusChecksIdeologyAlignment,
   stimulusCommodityDemandMultiplier,
@@ -260,5 +263,93 @@ describe("stimulusCommodityDemandMultiplier and ideology helpers", () => {
         durationTurns: 12,
       })
     ).toBe("1.5% of GDP spread over 12 turns");
+  });
+});
+
+describe("stimulusChecksApprovalModifier", () => {
+  const baseProgram = {
+    _id: "prog-1",
+    countryId: "US" as const,
+    gdpPercent: 2.0,
+    durationTurns: 12,
+    startTurn: 751,
+    endTurn: 762,
+    disbursements: [
+      { turn: 751, paidLocal: 10_000, targetCashOutlayLocal: 10_000 },
+      { turn: 752, paidLocal: 10_000, targetCashOutlayLocal: 10_000 },
+    ],
+  };
+
+  it("scales approval by package size (+0.5 to +4.0) while checks are active and tapers over 4 turns", () => {
+    // Before startTurn: no boost yet.
+    expect(stimulusChecksApprovalModifier(baseProgram, 750)).toBeNull();
+
+    // Active window: 2% GDP -> +4.0 points.
+    expect(stimulusChecksApprovalModifier(baseProgram, 751)).toMatchObject({
+      id: "stimulus_checks:prog-1",
+      label: "Stimulus checks",
+      effect: 4.0,
+      marginEffect: 0,
+      source: "fiscal",
+      sinceTurn: 751,
+      expiresTurn: 762 + STIMULUS_CHECKS_APPROVAL_TAPER_TURNS,
+    });
+    expect(stimulusChecksApprovalModifier(baseProgram, 762)?.effect).toBe(4.0);
+
+    // Taper window after endTurn: 75%, 50%, 25%, then expired.
+    expect(stimulusChecksApprovalModifier(baseProgram, 763)?.effect).toBe(3.0);
+    expect(stimulusChecksApprovalModifier(baseProgram, 764)?.effect).toBe(2.0);
+    expect(stimulusChecksApprovalModifier(baseProgram, 765)?.effect).toBe(1.0);
+    expect(stimulusChecksApprovalModifier(baseProgram, 766)).toBeNull();
+
+    // Smaller package: 0.25% GDP -> +0.5 points, 1% GDP -> +2.0 points.
+    expect(stimulusChecksApprovalModifier({ ...baseProgram, gdpPercent: 0.25 }, 751)?.effect).toBe(
+      0.5
+    );
+    expect(stimulusChecksApprovalModifier({ ...baseProgram, gdpPercent: 1.0 }, 751)?.effect).toBe(
+      2.0
+    );
+  });
+
+  it("weights approval by funded share so unfunded programs cannot farm free approval", () => {
+    expect(stimulusChecksApprovalModifier({ ...baseProgram, disbursements: [] }, 751)).toBeNull();
+    expect(
+      stimulusChecksApprovalModifier(
+        {
+          ...baseProgram,
+          disbursements: [{ turn: 751, paidLocal: 0, targetCashOutlayLocal: 10_000 }],
+        },
+        751
+      )
+    ).toBeNull();
+    expect(
+      stimulusChecksApprovalModifier(
+        {
+          ...baseProgram,
+          disbursements: [{ turn: 751, paidLocal: 5_000, targetCashOutlayLocal: 10_000 }],
+        },
+        751
+      )?.effect
+    ).toBe(2.0);
+  });
+
+  it("groups active and tapering modifiers by country", () => {
+    const grouped = collectStimulusChecksApprovalModifiers(
+      [
+        baseProgram,
+        {
+          ...baseProgram,
+          _id: "prog-2",
+          countryId: "UK" as const,
+          gdpPercent: 1.0,
+          startTurn: 740,
+          endTurn: 745,
+        },
+      ],
+      752
+    );
+    expect(grouped.get("US")).toHaveLength(1);
+    expect(grouped.get("US")?.[0].effect).toBe(4.0);
+    expect(grouped.has("UK")).toBe(false);
   });
 });
