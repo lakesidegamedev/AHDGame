@@ -2,11 +2,13 @@ import { describe, expect, it } from "vitest";
 import type { CountryId } from "@/lib/constants/countries";
 import type { CommodityType } from "@/lib/constants/commodities";
 import {
+  fundedBookFirstChoiceDemand,
   fundedReachableBooks,
   selectFundedReachableBooks,
   sortFundedCountryBookRows,
   type FundedCountryBookRow,
 } from "./fundedBookRules";
+import { fundedCountryMarket, fundedReachableBookEntries } from "./fundedCountryViewRules";
 
 const countries = ["US", "UK"] as CountryId[];
 const commodities = ["natural_gas", "food"] as CommodityType[];
@@ -92,6 +94,27 @@ describe("funded reachable books", () => {
       commodities
     );
     expect(books.get("US")!.get("food")).toMatchObject({ demand: 100, domesticDemand: 100 });
+  });
+
+  it("uses deduplicated requested over raw demand so reservation fallback legs match the country view", () => {
+    const usRow = row({
+      commodity: "natural_gas",
+      supply: 380,
+      demand: 827,
+      requested: 320,
+      spilloverRequested: 11,
+      imports: 20,
+      exports: 50,
+    });
+    const books = fundedReachableBooks([usRow], countries, commodities);
+    const reachable = books.get("US")!.get("natural_gas")!;
+    const view = fundedReachableBookEntries({ US: fundedCountryMarket(usRow) }).US!;
+
+    expect(fundedBookFirstChoiceDemand(usRow)).toBe(309);
+    expect(reachable.domesticDemand).toBe(309);
+    expect(reachable.demand).toBe(339);
+    expect(reachable).toEqual(view);
+    expect(fundedBookFirstChoiceDemand(row({ demand: 90, requested: 0 }))).toBe(0);
   });
 
   it("keeps the modelled book until the stage is on and the funded market published rows", () => {

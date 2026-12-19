@@ -468,6 +468,29 @@ describe("demandScaleRamp rules (M4 milestone plateaus + circuit breakers)", () 
       (1000 * COMMODITY_BASE_PRICES.natural_gas + 10 * COMMODITY_BASE_PRICES.vehicles);
     expect(mixedBook.marketFillRate).toBeCloseTo(expectedMixed, 6);
     expect(mixedBook.marketFillRate).toBeLessThan(0.15);
+
+    // Reservation + fallback double-counting inflates raw `demand` above supply; telemetry
+    // uses deduplicated first-choice demand (`requested - spilloverRequested`) so a surplus
+    // market is not misclassified as short or under-filled.
+    const deduplicatedBook = buildCountryRampTelemetry({
+      countryId: "US",
+      activeCapacityVaAnchor: 1_000,
+      bookGdpPerTurnAnchor: 100_000,
+      priceRatios: [1.0],
+      priorBookRows: [
+        {
+          countryId: "US",
+          commodity: "coal",
+          supply: 380,
+          demand: 827,
+          requested: 320,
+          spilloverRequested: 11,
+          filled: 309,
+        },
+      ],
+    });
+    expect(deduplicatedBook.shortageGoodShare).toBe(0);
+    expect(deduplicatedBook.marketFillRate).toBeCloseTo(1.0, 6);
   });
 });
 
