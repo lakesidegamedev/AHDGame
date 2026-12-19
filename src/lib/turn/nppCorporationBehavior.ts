@@ -795,7 +795,9 @@ async function processNppCorporationDecisions(
     supplyMemberIds.length > 0
       ? buildGroupSupplyNeedsByRoot(
           groupMembership,
-          await getCorporateSectorsCollection(db)
+          await (
+            await getCorporateSectorsCollection(db)
+          )
             .find(
               { corporationId: { $in: supplyMemberIds.map((id) => new ObjectId(id)) } },
               { projection: { corporationId: 1, "producerSettlement.inputReceipts": 1 } }
