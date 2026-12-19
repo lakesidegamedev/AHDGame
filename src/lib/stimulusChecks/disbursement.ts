@@ -1,16 +1,10 @@
 /**
  * Turn-by-turn disbursement for enacted legislative Stimulus Checks.
- *
- * Each active turn:
- * 1. Computes the country's tranche (book total / durationTurns).
- * 2. Draws from spendable Treasury cash first (`resetNationalTreasuries.cash`,
- *    `federalBudget.treasuryCashLocal`, or legacy `federalBudget.treasuryBalance`).
- * 3. Issues sovereign bonds against the currency bond pool only for any shortfall.
- * 4. Transfers real cash into the country's state household wallets
- *    (`producerEconomyAccounts`) when the funded producer economy is active,
- *    with balanced double-entry ledger witnesses and strict crash idempotency.
- * 5. Feeds a separate legislative stimulus multiplier into `householdConsumption`
- *    without touching crisis-system stimulus collections or multipliers.
+ * Each active turn pays a tranche (book total / durationTurns) from spendable
+ * Treasury cash first, issuing pool-only sovereign bonds for any shortfall.
+ * Funded producer economies credit state household wallets with balanced
+ * ledger witnesses and crash-idempotent replay; other demand paths use a
+ * separate `householdConsumption` multiplier, never crisis stimulus state.
  */
 import { createHash } from "node:crypto";
 import { ObjectId, type AnyBulkWriteOperation, type Db } from "mongodb";

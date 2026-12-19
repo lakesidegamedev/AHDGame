@@ -868,9 +868,9 @@ async function prepareRunFundedProducerTurn(
   // shortfall sovereign bonds, directly into state household wallets.
   const settledStimulus = await settleStimulusChecksForFundedProducerTurn(db, {
     turn,
-    householdWallets: demand.householdWallets,
-    states: demand.states,
-    plantShareByCountry: demand.effectivePublicPlantShareByCountry,
+    householdWallets: demand.householdWallets ?? new Map(),
+    states: demand.states ?? [],
+    plantShareByCountry: demand.effectivePublicPlantShareByCountry ?? new Map(),
     countryCurrency,
     rateOf,
   });

@@ -12,6 +12,7 @@ import {
   STIMULUS_CHECKS_MIN_GDP_PCT,
 } from "@/lib/stimulusChecks/rules";
 import type { StimulusChecksProvision } from "@/lib/db/types/legislation";
+import { pillClass } from "@/components/ui/selectedState";
 
 function formatPercent(value: number): string {
   const rounded = Math.round(value * 100) / 100;
@@ -52,11 +53,8 @@ export function GuidedStimulusChecksEditor({
               key={preset}
               type="button"
               onClick={() => setGdpPercent(preset)}
-              className={`rounded-lg border px-3 py-1 text-body-sm ${
-                Math.abs(gdpPercent - preset) < 1e-6
-                  ? "border-primary bg-primary/15 text-primary"
-                  : "border-card-border bg-background text-muted hover:text-foreground"
-              }`}
+              aria-pressed={Math.abs(gdpPercent - preset) < 1e-6}
+              className={`px-3 py-1 text-body-sm ${pillClass(Math.abs(gdpPercent - preset) < 1e-6)}`}
             >
               {formatPercent(preset)}% of GDP
             </button>

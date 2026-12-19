@@ -25,24 +25,24 @@ export async function settleStimulusChecksForFundedProducerTurn(
   db: Db,
   input: {
     turn: number;
-    householdWallets: ReadonlyMap<
+    householdWallets?: ReadonlyMap<
       string,
       { accountId: string; stateId: string; countryId: string }
     >;
-    states: ReadonlyArray<{ _id: unknown; countryId?: string; population?: number; gdp?: number }>;
-    plantShareByCountry: ReadonlyMap<string, number>;
-    countryCurrency: ReadonlyMap<string, CurrencyCode>;
+    states?: ReadonlyArray<{ _id: unknown; countryId?: string; population?: number; gdp?: number }>;
+    plantShareByCountry?: ReadonlyMap<string, number>;
+    countryCurrency?: ReadonlyMap<string, CurrencyCode>;
     rateOf: (currency: string | undefined) => number;
   }
 ): Promise<Map<string, number>> {
   const walletsByCountry = new Map<string, StimulusWalletTarget[]>();
-  for (const w of input.householdWallets.values()) {
+  for (const w of input.householdWallets?.values() ?? []) {
     const list = walletsByCountry.get(w.countryId) ?? [];
     list.push({ accountId: w.accountId, stateId: w.stateId, countryId: w.countryId });
     walletsByCountry.set(w.countryId, list);
   }
   const stateWeightsByCountry = new Map<string, Map<string, number>>();
-  for (const s of input.states) {
+  for (const s of input.states ?? []) {
     if (!s.countryId) continue;
     const weight =
       typeof s.population === "number" && Number.isFinite(s.population) && s.population > 0
@@ -55,7 +55,7 @@ export async function settleStimulusChecksForFundedProducerTurn(
     stateWeightsByCountry.set(s.countryId, byState);
   }
   const rateByCurrency = new Map<string, number>();
-  for (const currency of new Set(input.countryCurrency.values())) {
+  for (const currency of new Set(input.countryCurrency?.values() ?? [])) {
     const rate = input.rateOf(currency);
     if (Number.isFinite(rate) && rate > 0) rateByCurrency.set(currency, rate);
   }
@@ -63,7 +63,7 @@ export async function settleStimulusChecksForFundedProducerTurn(
     turn: input.turn,
     walletsByCountry,
     stateWeightsByCountry,
-    plantShareByCountry: input.plantShareByCountry,
+    plantShareByCountry: input.plantShareByCountry ?? new Map(),
     rateByCurrency,
   });
   return result.walletCreditsAnchor;

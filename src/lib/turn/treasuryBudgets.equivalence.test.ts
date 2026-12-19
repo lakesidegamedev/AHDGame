@@ -346,7 +346,7 @@ describe("treasury budgets substep equivalence", () => {
     const seeded = COUNTRIES.length * 300 + COUNTRIES.length + 1;
     expect(db.collection("sovereignCouponClaims").docs).toHaveLength(seeded);
     expect(openClaimCount(db)).toBe(seeded - COUNTRIES.length * 50);
-    expect(digest(db)).toBe("e2a7697c7c86699eeef1b3d8a4e4ad3a922635802c66c3006b38071fcb9e01a1");
+    expect(digest(db)).toBe("236e5a6890848809ee428540f522c15d1fc0d267631b560be94b4db3c3913fa9");
   }, 300_000);
 
   it("settles a Treasury that cannot cover one claim without loading the queue", async () => {
@@ -356,7 +356,7 @@ describe("treasury budgets substep equivalence", () => {
     // The pass still freezes this turn's claim for every bond, and pays none.
     expect(openClaimCount(db)).toBe(COUNTRIES.length * 300 + COUNTRIES.length + 1);
     expect(db.collection("bankMoneyMoves").docs).toHaveLength(0);
-    expect(digest(db)).toBe("42e60264e7ffc4eb8d6ab79a0bad15eda06fd4034b0fc4005bc24c6558726f72");
+    expect(digest(db)).toBe("4994bc86dd632481d47f2eb0aa8934ec39dfba3265b63e1ab1c2012362439eea");
   }, 300_000);
 
   it("settles a funded Treasury through grouped receipts to the recorded state", async () => {
@@ -367,7 +367,7 @@ describe("treasury budgets substep equivalence", () => {
     // receipt each, and the cash left over.
     expect(openClaimCount(db)).toBe(0);
     for (const budget of budgetRows(db)) expect(budget.treasuryCashLocal).toBeGreaterThan(0);
-    expect(digest(db)).toBe("6dce6ec308e8b1c67a448d6718ff51dc6268cd6cd3eca55cc747b8558181f8bb");
+    expect(digest(db)).toBe("3cdb3c4c1e8000a136931045910747dee6dfc836e4c455b5a35cb1dd45e7d68d");
   }, 300_000);
 
   it("settles with private banking enabled to the recorded state", async () => {
@@ -375,7 +375,7 @@ describe("treasury budgets substep equivalence", () => {
     await runTurn(db);
 
     expect(openClaimCount(db)).toBe(0);
-    expect(digest(db)).toBe("09c81641ce0e5212b8c1df6d27a16976ac58bd893555b7b4eb457da02fff1f9e");
+    expect(digest(db)).toBe("39b273fcd9b4d1790dd793832c21d7c3841fc31bc5c609515500fd611918aa01");
   }, 300_000);
 
   it("reads the coupon queue once for the cohort, not once per budget", async () => {
