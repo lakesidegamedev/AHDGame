@@ -342,7 +342,7 @@ export function ActiveCharterPanel({
 
   const tabs: { id: BankTab; label: string; badge?: number; alert?: boolean; hint?: string }[] = [
     { id: "overview", label: "Overview" },
-    { id: "deposits", label: "Deposits & Rates" },
+    { id: "deposits", label: depositTaking ? "Deposits & Rates" : "Rates" },
     {
       id: "lending",
       label: "Lending",
@@ -443,6 +443,12 @@ export function ActiveCharterPanel({
               <p className="text-body-sm text-muted">
                 This bank pays {formatRatePercent(data.rates.depositRatePercent)} on deposits and
                 charges {formatRatePercent(data.rates.lendingRatePercent)} on loans.
+              </p>
+            )}
+            {data.rates && !depositTaking && (
+              <p className="text-body-sm text-muted">
+                This bank charges {formatRatePercent(data.rates.lendingRatePercent)} on corporate
+                loans.
               </p>
             )}
             {charter.status === "active" && (
@@ -598,10 +604,12 @@ export function ActiveCharterPanel({
                 label="Rates"
                 value={
                   data.rates
-                    ? `${formatRatePercent(data.rates.depositRatePercent)} / ${formatRatePercent(data.rates.lendingRatePercent)}`
+                    ? depositTaking
+                      ? `${formatRatePercent(data.rates.depositRatePercent)} / ${formatRatePercent(data.rates.lendingRatePercent)}`
+                      : formatRatePercent(data.rates.lendingRatePercent)
                     : "n/a"
                 }
-                sub="you pay / you charge"
+                sub={depositTaking ? "you pay / you charge" : "you charge on corporate loans"}
                 tooltip={t("tooltips.rates")}
                 action={{ label: t("actions.adjustRates"), onClick: () => setTab("deposits") }}
               />
@@ -623,7 +631,7 @@ export function ActiveCharterPanel({
               householdDeposits={charter.npcDeposits}
             />
           )}
-          {depositTaking && data.corridors && (
+          {data.corridors && (
             <RateOffsetEditor
               corporationId={data.corporation.id}
               corridors={data.corridors}
@@ -631,6 +639,7 @@ export function ActiveCharterPanel({
               lendingOffset={charter.lendingOffset}
               primeRate={data.primeRate ?? data.outlook?.primeRate ?? null}
               canMutate={canMutate}
+              lendingOnly={!depositTaking}
               onChanged={onChanged}
               showToast={showToast}
             />

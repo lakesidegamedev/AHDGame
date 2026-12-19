@@ -17,24 +17,24 @@ import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 
 export type SetBankRatesResult =
-  { ok: true; depositOffset: number; lendingOffset: number } | { ok: false; error: string };
+  { ok: true; depositOffset: number | null; lendingOffset: number } | { ok: false; error: string };
 
 /**
- * CEO sets deposit and lending offsets against prime. Rejects out-of-corridor
- * values (does not silently clamp). Investment charters take no deposits and
- * cannot set rates through this path.
+ * CEO sets the bank's offsets against prime. Rejects out-of-corridor values
+ * (does not silently clamp). Investment charters take no deposits, so only
+ * the lending offset is set and the deposit offset is left untouched.
  */
 export async function setBankRates(
   db: Db,
   corporationId: ObjectId,
-  depositOffset: number,
+  depositOffset: number | undefined,
   lendingOffset: number
 ): Promise<SetBankRatesResult> {
   if (!(await isPrivateBankingEnabled())) {
     return { ok: false, error: "Private banking is not enabled" };
   }
 
-  if (!Number.isFinite(depositOffset) || !Number.isFinite(lendingOffset)) {
+  if (!Number.isFinite(lendingOffset)) {
     return { ok: false, error: "Rate offsets must be finite numbers" };
   }
 
@@ -50,34 +50,35 @@ export async function setBankRates(
     return { ok: false, error: "Corporation has no active bank charter" };
   }
   if (!charterMay(charter, "setRates")) {
-    return {
-      ok: false,
-      error:
-        charter.type === "investment"
-          ? "Investment banks take no deposits and cannot set deposit rates"
-          : "Only retail or universal charters can set bank rates",
-    };
+    return { ok: false, error: "Only an active bank charter can set rates" };
   }
+  const takesDeposits = charterMay(charter, "acceptPlayerDeposits");
+  if (takesDeposits && (typeof depositOffset !== "number" || !Number.isFinite(depositOffset))) {
+    return { ok: false, error: "Rate offsets must be finite numbers" };
+  }
+  const depositToSet = takesDeposits ? (depositOffset as number) : null;
 
   const countryId = getCountryIdForCurrency(charter.currency);
   const corridors = await getRateCorridors(db, countryId);
 
-  if (!isOffsetInCorridor(depositOffset, corridors.deposit)) {
-    return {
-      ok: false,
-      error: `Deposit offset ${depositOffset} is outside corridor [${corridors.deposit.minOffset}, ${corridors.deposit.maxOffset}]`,
-    };
-  }
-  const supMaxDeposit = charter.supervisoryOrder?.maxDepositOffset;
-  if (
-    typeof supMaxDeposit === "number" &&
-    Number.isFinite(supMaxDeposit) &&
-    depositOffset > supMaxDeposit
-  ) {
-    return {
-      ok: false,
-      error: `Deposit offset ${depositOffset} exceeds central bank supervisory cap (${supMaxDeposit} pp)`,
-    };
+  if (depositToSet !== null) {
+    if (!isOffsetInCorridor(depositToSet, corridors.deposit)) {
+      return {
+        ok: false,
+        error: `Deposit offset ${depositToSet} is outside corridor [${corridors.deposit.minOffset}, ${corridors.deposit.maxOffset}]`,
+      };
+    }
+    const supMaxDeposit = charter.supervisoryOrder?.maxDepositOffset;
+    if (
+      typeof supMaxDeposit === "number" &&
+      Number.isFinite(supMaxDeposit) &&
+      depositToSet > supMaxDeposit
+    ) {
+      return {
+        ok: false,
+        error: `Deposit offset ${depositToSet} exceeds central bank supervisory cap (${supMaxDeposit} pp)`,
+      };
+    }
   }
   if (!isOffsetInCorridor(lendingOffset, corridors.lending)) {
     return {
@@ -86,16 +87,17 @@ export async function setBankRates(
     };
   }
 
+  const eligibleTypes = depositToSet !== null ? ["retail", "universal"] : ["investment"];
   const result = await corporationsCollection(db).updateOne(
     {
       _id: corporationId,
       "bankCharter.status": "active",
-      "bankCharter.type": { $in: ["retail", "universal"] },
+      "bankCharter.type": { $in: eligibleTypes },
     },
     {
       $set: {
-        "bankCharter.depositOffset": depositOffset,
         "bankCharter.lendingOffset": lendingOffset,
+        ...(depositToSet !== null ? { "bankCharter.depositOffset": depositToSet } : {}),
         updatedAt: new Date(),
       },
     }
@@ -105,7 +107,7 @@ export async function setBankRates(
     return { ok: false, error: "Failed to update bank rates (charter no longer eligible)" };
   }
 
-  return { ok: true, depositOffset, lendingOffset };
+  return { ok: true, depositOffset: depositToSet, lendingOffset };
 }
 
 /**
