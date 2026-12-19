@@ -3,7 +3,12 @@ import { COLD_CAPACITY_UPKEEP_FRACTION } from "@/lib/corporations/investment/rul
 import { describe, expect, it } from "vitest";
 import { ObjectId } from "mongodb";
 import type { CorporateSector } from "@/lib/db/types";
-import { eraScaledBasePrices, type CommodityType } from "@/lib/constants/commodities";
+import {
+  COMMODITY_BASE_PRICES,
+  eraScaledBasePrices,
+  type CommodityType,
+} from "@/lib/constants/commodities";
+import { getEffectiveStrategyRates } from "@/lib/constants/sectorStrategies";
 import { makeCorporation } from "@/lib/test-utils/factories";
 import { NEUTRAL_TECH_EFFECTS } from "@/lib/constants/techTree/effects";
 import { advanceProducerEconomy } from "@/lib/market/producerMarket/production";
@@ -1409,6 +1414,72 @@ describe("physical producer preparation", () => {
       // recipe test pins the resulting bill to the resource share.
       expect(row.unitsPerOutput).toBeCloseTo(fullRow.unitsPerOutput, 12);
     }
+  });
+
+  it("caps extraction once on the deposits actually available (ticket 2029)", () => {
+    const { input, env, sector } = fixture();
+    env.currentYear = 2027;
+    env.lookups.preset = "2027-default";
+    sector.sectorType = "extraction";
+    sector.strategyId = "standard";
+    // A state like Tennessee: the broad extraction recipe wants iron, oil,
+    // gas and rare earth too, but the state only holds coal and timber.
+    env.lookups.stateResourceCapacityByState.set(sector.stateId, {
+      coal: 1_000_000,
+      timber: 1_000_000,
+    });
+    const sectorId = sector._id.toString();
+    const planFor = (entry: {
+      utilization: number;
+      bindingResource: string | null;
+      grantedShare?: number;
+    }) => {
+      env.lookups.extractionCapacityUtilBySector.set(sectorId, entry as never);
+      return prepareProducerPhysicalSector(input).prepared.plan;
+    };
+    const unconstrained = planFor({
+      utilization: 1,
+      bindingResource: null,
+      grantedShare: 1,
+    });
+    const grantedAll = planFor({ utilization: 0.102, bindingResource: "oil", grantedShare: 1 });
+    const legacy = planFor({ utilization: 0.102, bindingResource: "oil" });
+    // The quantity grant over the resources present is 1: the 0.102 reading is
+    // the missing-resource share, so it must not be charged a second time.
+    expect(grantedAll.outputMultiplier).toBeCloseTo(unconstrained.outputMultiplier, 6);
+    // Without the re-expressed grant the old path charged the same share twice.
+    expect(legacy.outputMultiplier).toBeCloseTo(grantedAll.outputMultiplier * 0.102, 3);
+    // The available-resource yield share still scales the run once against a
+    // state that holds the full recipe.
+    env.lookups.stateResourceCapacityByState.set(sector.stateId, {
+      iron: 1_000_000,
+      coal: 1_000_000,
+      oil: 1_000_000,
+      rare_earth: 1_000_000,
+      natural_gas: 1_000_000,
+      timber: 1_000_000,
+    });
+    const fullState = planFor({
+      utilization: 0.102,
+      bindingResource: null,
+      grantedShare: 1,
+    });
+    const rates = getEffectiveStrategyRates(
+      "extraction",
+      "standard",
+      undefined,
+      undefined,
+      1,
+      "2027-default"
+    ).supply;
+    let present = 0;
+    let all = 0;
+    for (const [commodity, rate] of Object.entries(rates)) {
+      const weight = (rate ?? 0) / COMMODITY_BASE_PRICES[commodity as CommodityType];
+      all += weight;
+      if (commodity === "coal" || commodity === "timber") present += weight;
+    }
+    expect(grantedAll.outputMultiplier / fullState.outputMultiplier).toBeCloseTo(present / all, 6);
   });
 
   it("reuses extraction recipes by resource availability and preserves policy quotes", () => {
