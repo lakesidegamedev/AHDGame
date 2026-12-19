@@ -97,14 +97,15 @@ describe("agreed acquisition of a site with a secured construction loan", () => 
     expect(bankAfter.bankCharter.cashReserves).toBeCloseTo(BANK_RESERVES + served.paidLocal);
   });
 
-  it("refuses before any money moves when the financed site would have to merge", async () => {
+  it("folds the financed site into the acquirer's existing site and carries the loan onto it", async () => {
     const w = await financedWorld();
     const sector = (await w.db
       .collection<CorporateSector>("corporateSectors")
       .findOne({ _id: w.sectorId }))!;
+    const survivorId = new ObjectId();
     w.memory.seed("corporateSectors", [
       {
-        _id: new ObjectId(),
+        _id: survivorId,
         corporationId: w.acq,
         stateId: sector.stateId,
         sectorType: sector.sectorType,
@@ -117,13 +118,21 @@ describe("agreed acquisition of a site with a secured construction loan", () => 
       offer: w.offer as never,
       currentTurn: 200,
     });
-    expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.error).toMatch(/cannot be merged/);
+    expect(r.ok).toBe(true);
     const b = await readBalances(w);
-    expect(b.acquirer).toBe(ACQUIRER_CASH);
-    expect(b.targetGone).toBe(false);
+    expect(b.targetGone).toBe(true);
+    expect(b.acquirer).toBe(ACQUIRER_CASH - PRICE + 5_000_000);
+    expect(
+      await w.db.collection<CorporateSector>("corporateSectors").findOne({ _id: w.sectorId })
+    ).toBeNull();
+    const survivor = (await w.db
+      .collection<CorporateSector>("corporateSectors")
+      .findOne({ _id: survivorId }))!;
+    expect(String(survivor.corporationId)).toBe(String(w.acq));
+    expect(survivor.constructionFinancing?.borrowerId).toBe(String(w.acq));
     const loan = (await w.db.collection<BankLoan>("bankLoans").findOne({ _id: w.loanId }))!;
-    expect(String(loan.borrowerId)).toBe(String(w.tgt));
+    expect(String(loan.borrowerId)).toBe(String(w.acq));
+    expect(String(loan.constructionCollateral?.sectorId)).toBe(String(survivorId));
     expect(loan.constructionSettlementOwner).toBeUndefined();
   });
 
