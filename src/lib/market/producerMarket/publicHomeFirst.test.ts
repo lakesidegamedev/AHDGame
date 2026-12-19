@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { producerTrades, settleProducerMarket, type PurchaseOrder } from "./rules";
-import { markHomeCountryFirst, publicHomeFirstOn } from "./publicHomeFirstRules";
+import {
+  HOUSEHOLD_SHARED_COMMODITIES,
+  markHomeCountryFirst,
+  publicHomeFirstOn,
+} from "./publicHomeFirstRules";
+import { markPublicFairShare } from "./publicFairShareRules";
 
 const tradeUnits = (receipt: Parameters<typeof producerTrades>[0]) => {
   const byOffer = new Map<string, number>();
@@ -98,6 +103,63 @@ describe("markHomeCountryFirst", () => {
       },
     ]);
     expect(marked.map((o) => o.homeCountryFirst ?? false)).toEqual([true, true, false, false]);
+  });
+
+  it("skips excluded household-shared commodities so public buyers share scarce domestic supply with households", () => {
+    const result = settleProducerMarket({
+      turn: 1,
+      trackCountryBooks: true,
+      accounts: [
+        { id: "gov-us", cash: 10_000 },
+        { id: "hh-us", cash: 10_000 },
+        { id: "maker-us", cash: 0 },
+      ],
+      offers: [
+        {
+          id: "offer-us-pharma",
+          accountId: "maker-us",
+          commodity: "pharmaceuticals",
+          book: "world",
+          units: 100,
+          unitPrice: 10,
+          countryId: "US",
+        },
+      ],
+      orders: [
+        ...markPublicFairShare(
+          markHomeCountryFirst(
+            [
+              {
+                id: "public:US:pharmaceuticals:world",
+                accountId: "gov-us",
+                commodity: "pharmaceuticals",
+                book: "world",
+                units: 100,
+                maximumUnitPrice: 50,
+                maximumSpend: 5_000,
+                countryId: "US",
+              },
+            ],
+            HOUSEHOLD_SHARED_COMMODITIES
+          )
+        ),
+        {
+          id: "hh:US:pharmaceuticals:world",
+          accountId: "hh-us",
+          commodity: "pharmaceuticals",
+          book: "world",
+          units: 100,
+          maximumUnitPrice: 50,
+          maximumSpend: 5_000,
+          countryId: "US",
+          fairShare: true,
+        },
+      ],
+    });
+    const govFill = result.orders.find((o) => o.id === "public:US:pharmaceuticals:world")!;
+    const hhFill = result.orders.find((o) => o.id === "hh:US:pharmaceuticals:world")!;
+    expect(govFill.deliveredUnits).toBeCloseTo(50, 6);
+    expect(hhFill.deliveredUnits).toBeCloseTo(50, 6);
   });
 });
 

@@ -140,7 +140,13 @@ export default function RunMeter({
                 label: t("stoppedByInput", { input: c.heldInput }),
                 help: t("stoppedByInputHelp", { input: c.heldInput, sites }),
               }
-            : causeMeta[c.cause];
+            : c.cause === "deposits" && c.heldInput
+              ? {
+                  ...causeMeta.deposits,
+                  label: t("depositsRanShortByResource", { resource: c.heldInput }),
+                  help: t("depositsRanShortHelp", { resource: c.heldInput }),
+                }
+              : causeMeta[c.cause];
       return {
         key: `idle-${c.cause}`,
         group: GROUP_OF[c.cause] ?? "unplanned",

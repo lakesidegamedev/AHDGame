@@ -90,11 +90,11 @@ describe("computeExtractionCapacityMultipliers", () => {
     ];
     for (const ordered of [contracts, [...contracts].reverse()]) {
       const result = computeExtractionCapacityMultipliers(sectors, ordered, capacities);
-      // corp1 reserves 50k of its 100k; its other 50k and corp2's 100k share
-      // the 50k open pool pro rata (1/3 each unit).
-      expect(result.get("s1")?.oil).toBeCloseTo(2 / 3);
-      expect(result.get("s2")?.oil).toBeCloseTo(2 / 3);
-      expect(result.get("s3")?.oil).toBeCloseTo(1 / 3);
+      // corp1 reserves 50k of its 100k; its 50k residual and corp2's 100k
+      // residual (capped at the 50k open pool) split the 50k open pool 50/50.
+      expect(result.get("s1")?.oil).toBeCloseTo(3 / 4);
+      expect(result.get("s2")?.oil).toBeCloseTo(3 / 4);
+      expect(result.get("s3")?.oil).toBeCloseTo(1 / 4);
     }
   });
 
@@ -298,6 +298,151 @@ describe("computeExtractionCapacityMultipliers", () => {
       100_000
     );
   });
+
+  it("caps each corporation's open-access claim at 100% of the open pool so overbuilding buys no extra share", () => {
+    const capacities = [makeCapacity("MI", { iron: 100_000 })];
+    const fair = computeExtractionCapacityMultipliers(
+      [
+        {
+          sectorId: "s1",
+          stateId: "MI",
+          corporationId: corp1,
+          revenueBasedOutput: { iron: 100_000 },
+        },
+        {
+          sectorId: "s2",
+          stateId: "MI",
+          corporationId: corp2,
+          revenueBasedOutput: { iron: 100_000 },
+        },
+      ],
+      [],
+      capacities
+    );
+    const overbuilt = computeExtractionCapacityMultipliers(
+      [
+        {
+          sectorId: "s1",
+          stateId: "MI",
+          corporationId: corp1,
+          revenueBasedOutput: { iron: 100_000 },
+        },
+        // corp2 builds 10x the entire state deposit without prospecting.
+        {
+          sectorId: "s2",
+          stateId: "MI",
+          corporationId: corp2,
+          revenueBasedOutput: { iron: 1_000_000 },
+        },
+      ],
+      [],
+      capacities
+    );
+    expect(100_000 * overbuilt.get("s1")!.iron!).toBeCloseTo(50_000);
+    expect(1_000_000 * overbuilt.get("s2")!.iron!).toBeCloseTo(50_000);
+    expect(100_000 * overbuilt.get("s1")!.iron!).toBeCloseTo(100_000 * fair.get("s1")!.iron!);
+  });
+
+  it("caps open-access claim per corporation across multiple sectors in the same state", () => {
+    const capacities = [makeCapacity("MN", { iron: 100_000 })];
+    const result = computeExtractionCapacityMultipliers(
+      [
+        {
+          sectorId: "s1",
+          stateId: "MN",
+          corporationId: corp1,
+          revenueBasedOutput: { iron: 100_000 },
+        },
+        {
+          sectorId: "s2a",
+          stateId: "MN",
+          corporationId: corp2,
+          revenueBasedOutput: { iron: 200_000 },
+        },
+        {
+          sectorId: "s2b",
+          stateId: "MN",
+          corporationId: corp2,
+          revenueBasedOutput: { iron: 300_000 },
+        },
+      ],
+      [],
+      capacities
+    );
+    const corp1Units = 100_000 * result.get("s1")!.iron!;
+    const corp2Units = 200_000 * result.get("s2a")!.iron! + 300_000 * result.get("s2b")!.iron!;
+    expect(corp1Units).toBeCloseTo(50_000);
+    expect(corp2Units).toBeCloseTo(50_000);
+    expect(200_000 * result.get("s2a")!.iron!).toBeCloseTo(20_000);
+    expect(300_000 * result.get("s2b")!.iron!).toBeCloseTo(30_000);
+  });
+
+  it("strands zero ore when a sole overbuilt open-access miner exceeds the deposit", () => {
+    const result = computeExtractionCapacityMultipliers(
+      [
+        {
+          sectorId: "s1",
+          stateId: "MI",
+          corporationId: corp1,
+          revenueBasedOutput: { iron: 500_000 },
+        },
+      ],
+      [],
+      [makeCapacity("MI", { iron: 100_000 })]
+    );
+    expect(500_000 * result.get("s1")!.iron!).toBeCloseTo(100_000);
+  });
+
+  it("lets a prospector with finder's rights out-produce a massively overbuilt non-prospector", () => {
+    const capacities = [makeCapacity("MN", { iron: 100_000 })];
+    const sectors = [
+      {
+        sectorId: "prospector",
+        stateId: "MN",
+        corporationId: corp1,
+        revenueBasedOutput: { iron: 100_000 },
+      },
+      {
+        sectorId: "spammer",
+        stateId: "MN",
+        corporationId: corp2,
+        revenueBasedOutput: { iron: 1_000_000 },
+      },
+    ];
+    const contracts = [makeContract("MN", corp1, "iron", 0.4, PROSPECT_FINDER_RIGHTS_GRANTOR)];
+    const result = computeExtractionCapacityMultipliers(sectors, contracts, capacities);
+    // 40k reserved for prospector; remaining 60k open pool splits 50/50 (30k each)
+    // because spammer's 1M claim is capped at the 60k open pool.
+    expect(100_000 * result.get("prospector")!.iron!).toBeCloseTo(70_000);
+    expect(1_000_000 * result.get("spammer")!.iron!).toBeCloseTo(30_000);
+  });
+
+  it("preserves lease monotonicity even when all competing miners are heavily overbuilt", () => {
+    const capacities = [makeCapacity("MN", { iron: 100_000 })];
+    const sectors = [
+      {
+        sectorId: "s1",
+        stateId: "MN",
+        corporationId: corp1,
+        revenueBasedOutput: { iron: 500_000 },
+      },
+      {
+        sectorId: "s2",
+        stateId: "MN",
+        corporationId: corp2,
+        revenueBasedOutput: { iron: 500_000 },
+      },
+    ];
+    const without = computeExtractionCapacityMultipliers(sectors, [], capacities);
+    const withLease = computeExtractionCapacityMultipliers(
+      sectors,
+      [makeContract("MN", corp1, "iron", 0.2)],
+      capacities
+    );
+    expect(500_000 * without.get("s1")!.iron!).toBeCloseTo(50_000);
+    expect(500_000 * withLease.get("s1")!.iron!).toBeCloseTo(60_000);
+    expect(withLease.get("s1")!.iron!).toBeGreaterThan(without.get("s1")!.iron!);
+  });
 });
 
 describe("computeExtractionCapacityMultipliers with plant output caps (#4503)", () => {
@@ -343,9 +488,10 @@ describe("computeExtractionCapacityMultipliers with plant output caps (#4503)", 
       },
     ];
     const result = computeExtractionCapacityMultipliers(sectors, [], mn(5000));
-    // The multiplier is the fraction of the CAPPED desire granted.
-    expect(result.get("s1")?.iron).toBeCloseTo(0.5);
-    expect(result.get("s2")?.iron).toBeCloseTo(0.5);
+    // s1's 8000 desire is capped at the 5000 open pool; 5000 vs 2000 splits the
+    // 5000 deposit 5/7 to s1 and 2/7 to s2 without stranding ore.
+    expect(result.get("s1")?.iron).toBeCloseTo((5000 * (5 / 7)) / 8000);
+    expect(result.get("s2")?.iron).toBeCloseTo((5000 * (2 / 7)) / 2000);
     // Granted units fill the deposit exactly, never more.
     expect(8000 * result.get("s1")!.iron! + 2000 * result.get("s2")!.iron!).toBeCloseTo(5000);
   });

@@ -114,8 +114,25 @@ export async function loadWorldBookTotals(
       {
         $group: {
           _id: { turn: "$turn", commodity: "$books.commodity" },
-          supply: { $sum: "$books.supply" },
-          demand: { $sum: "$books.demand" },
+          supply: { $sum: { $max: [0, { $ifNull: ["$books.supply", 0] }] } },
+          demand: {
+            $sum: {
+              $max: [
+                0,
+                {
+                  $subtract: [
+                    {
+                      $max: [
+                        0,
+                        { $ifNull: ["$books.requested", { $ifNull: ["$books.demand", 0] }] },
+                      ],
+                    },
+                    { $max: [0, { $ifNull: ["$books.spilloverRequested", 0] }] },
+                  ],
+                },
+              ],
+            },
+          },
         },
       },
     ])

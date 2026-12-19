@@ -880,6 +880,96 @@ describe("recalculateInflationPerTurn", () => {
     expect(result).toBe(1);
     expect(mockCalculateCountryInflation).toHaveBeenCalledTimes(1);
   });
+
+  it("routes delegated euro monetary union members through ECB with a real-GDP union anchor", async () => {
+    const ecb = {
+      ...makeCentralBank("DE", 14.5),
+      _id: "ECB",
+      policyInflationPressure: -1.2,
+      chairInfamy: 10,
+      forwardGuidance: "hawkish",
+    };
+    const ieDelegated = {
+      ...makeCentralBank("IE", 14.5),
+      _id: "IE",
+      monetaryAuthorityId: "ECB",
+      policyInflationPressure: 0,
+      chairInfamy: 80,
+    };
+    const deBudget = {
+      ...makeBudget("DE", -6.0),
+      currencyCode: "EUR",
+      gdp: 6_000_000_000_000,
+      economicFactors: {
+        inflationRate: -6.0,
+        expectedInflation: -4.5,
+        householdPriceIndex: 1.0,
+        wageGrowth: 4.0,
+      },
+    };
+    const ieBudget = {
+      ...makeBudget("IE", 24.0),
+      currencyCode: "EUR",
+      gdp: 20_000_000_000_000, // inflated nominal GDP (10x HPI -> $2T real)
+      economicFactors: {
+        inflationRate: 24.0,
+        expectedInflation: 23.5,
+        householdPriceIndex: 10.0,
+        wageGrowth: 4.0,
+      },
+    };
+
+    setupBanks(db, [ecb, ieDelegated]);
+    db.collection("federalBudget");
+    db.collectionMocks.federalBudget!.find.mockReturnValue({
+      toArray: async () => [deBudget, ieBudget],
+    });
+    db.collection("gameState");
+    db.collectionMocks.gameState!.findOne = vi.fn().mockResolvedValue({
+      _id: "current",
+      preset: "2019-default",
+      currentYear: 2033,
+      euroMonetaryUnion: {
+        authorityId: "ECB",
+        anchorCountryId: "DE",
+        anchorCurrency: "EUR",
+        anchorUnitsPerEuro: 1,
+        establishedTurn: 1,
+        revision: 1,
+        members: {
+          DE: {
+            countryId: "DE",
+            ledgerCurrency: "EUR",
+            ledgerUnitsPerAnchorUnit: 1,
+            joinedTurn: 1,
+            source: "legacy-settlement",
+          },
+          IE: {
+            countryId: "IE",
+            ledgerCurrency: "EUR",
+            ledgerUnitsPerAnchorUnit: 1,
+            joinedTurn: 1,
+            source: "enacted-law",
+          },
+        },
+      },
+    });
+
+    const { recalculateInflationPerTurn } = await import("./inflationRecalc");
+    const result = await recalculateInflationPerTurn(db as never, 100);
+
+    expect(result).toBe(2);
+    expect(mockCalculateCountryInflation).toHaveBeenCalledTimes(2);
+    const ieCall = mockCalculateCountryInflation.mock.calls.find((c) => c[1] === "IE")!;
+    expect(ieCall).toBeDefined();
+    // IE inherited ECB's policyInflationPressure (-1.2), not its dormant bank's 0.
+    expect(ieCall[6]).toBeCloseTo(-1.2, 6);
+    // Real-GDP-weighted union anchor (DE 6T at -6%/-4.5% + IE 2T at 24%/23.5% -> 1.5% / 2.5%).
+    const anchor = ieCall[12] as { unionRealizedInflation: number; unionExpectedInflation: number };
+    expect(anchor).toBeDefined();
+    expect(anchor.unionRealizedInflation).toBeCloseTo(1.5, 2);
+    expect(anchor.unionExpectedInflation).toBeCloseTo(2.5, 2);
+  });
 });
 
 // Formula/transport fixture; atomic monetary tests exercise the real settlement.

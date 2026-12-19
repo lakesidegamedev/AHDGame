@@ -1,5 +1,5 @@
 import type { CorporateSector } from "@/lib/db/types/corporation";
-import type { CommodityType } from "@/lib/constants/commodities";
+import type { CommodityType, ExtractableResource } from "@/lib/constants/commodities";
 import { COMMODITY_LABELS } from "@/lib/constants/commoditiesCore";
 import { SOLD_OUT_FILL } from "@/lib/turn/corporation/rules/demandThrottle";
 import type { PlantIdleCause } from "./sectorPlantsTypes";
@@ -21,7 +21,9 @@ export function fundedIdleWeights(
   receipt: CorporateSector["producerSettlement"] | null | undefined,
   currentTurn: number,
   /** Extraction geology reading (capacityUtilization) for the idle gap. */
-  geologyUtilization?: number | null
+  geologyUtilization?: number | null,
+  /** Extractable resource whose state deposit caps this sector. */
+  bindingResource?: ExtractableResource | null
 ): IdleWeight[] | null {
   if (!receipt || !(receipt.turn >= currentTurn - 1)) return null;
   const active = receipt.activeUnits;
@@ -66,15 +68,16 @@ export function fundedIdleWeights(
       weights.push({ cause: "cash", w: shortfall - inputCut });
   } else if (shortfall > 0) {
     // A stop the receipt does not explain (no recorded cut, no arrears) is not
-    // blamed on inputs: the Inputs list names none. Extraction capacity held
-    // back by the state's deposits is named; anything else stays under
-    // "other limits" rather than sending the player to a shortage that is not there.
+    // blamed on inputs: the Inputs list names none. A deposit-capped extraction
+    // sector names its binding resource, capped at the unexplained shortfall so
+    // the meter never claims more units than did not run.
     const depositLoss =
+      bindingResource &&
       typeof geologyUtilization === "number" &&
       Number.isFinite(geologyUtilization) &&
       geologyUtilization >= 0 &&
       geologyUtilization < 1
-        ? 1 - geologyUtilization
+        ? Math.min(shortfall, 1 - geologyUtilization)
         : 0;
     const cause =
       cutBy.length > 0
@@ -86,8 +89,10 @@ export function fundedIdleWeights(
           : depositLoss > 0
             ? "deposits"
             : null;
-    if (cause === "deposits") weights.push({ cause: "deposits", w: depositLoss });
-    else if (cause)
+    if (cause === "deposits" && bindingResource) {
+      const label = COMMODITY_LABELS[bindingResource as CommodityType] ?? bindingResource;
+      weights.push({ cause: "deposits", w: depositLoss, heldInput: label });
+    } else if (cause)
       weights.push({
         cause,
         w: shortfall,

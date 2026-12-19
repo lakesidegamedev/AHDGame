@@ -22,6 +22,8 @@ import {
   mergeSurvivorConstructionFilter,
   type ConstructionBorrowerTransferPlan,
 } from "@/lib/banking/constructionBorrowerTransfer";
+import { hasProtectedConstructionClaim } from "@/lib/banking/rules/constructionProperty";
+import { carriedConstructionClaim } from "@/lib/banking/rules/constructionBorrowerTransfer";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
 
 /**
@@ -36,7 +38,9 @@ import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSecto
  *
  * A financed site moves only under `constructionTransfers`: the title write
  * names the new borrower in the same update; caller settles the plan after.
- * A financed site never merges into another row.
+ * When the destination already runs that market, a financed donor folds into
+ * the survivor row with its claim and loan, unless the survivor also carries a
+ * construction loan.
  */
 export async function moveSectorToCorp(
   db: Db,
@@ -81,6 +85,7 @@ async function moveSectorInTransaction(
   constructionTransfers?: ConstructionBorrowerTransferPlan
 ): Promise<void> {
   const financedMove = constructionTransfers?.hasTransfer(sector._id) === true;
+  const mergedInto = constructionTransfers?.mergedIntoFor(sector._id);
   if (hasProtectedConstructionProperty(sector) && !financedMove) {
     throw new Error("A sector with secured construction cannot change ownership yet");
   }
@@ -101,6 +106,11 @@ async function moveSectorInTransaction(
     stateId: sector.stateId,
     sectorType: sector.sectorType,
   });
+  if (mergedInto && (!existing || !existing._id.equals(mergedInto))) {
+    throw new Error(
+      "The destination site for this construction loan changed before the merge completed"
+    );
+  }
 
   // Under plants, `revenue` is restated from `capitalStock × mixPrice` by the
   // turn processor every turn, so it is a DERIVED field on both sides of this
@@ -115,8 +125,17 @@ async function moveSectorInTransaction(
   const plantsEnabled = marketAtLeast(await getMarketSystemModeForDb(db), "plants");
 
   if (existing && !existing._id.equals(sector._id)) {
-    if (financedMove || hasProtectedConstructionProperty(sector)) {
-      throw new Error("A site with a construction loan cannot be merged into another site");
+    const foldClaim =
+      financedMove && mergedInto && sector.constructionFinancing
+        ? carriedConstructionClaim(sector.constructionFinancing, destCorpId.toHexString())
+        : undefined;
+    if (financedMove && !foldClaim) {
+      throw new Error(
+        "The destination site for this construction loan changed before the merge completed"
+      );
+    }
+    if (hasProtectedConstructionClaim(existing) && foldClaim) {
+      throw new Error("Both sites carry construction loans and cannot be merged");
     }
     if (existing.constructionPropertyTransition) {
       throw new Error("The destination sector is in another ownership change");
@@ -163,6 +182,7 @@ async function moveSectorInTransaction(
           },
           $set: {
             ...merged,
+            ...(foldClaim ? { constructionFinancing: foldClaim } : {}),
             updatedAt: now,
           },
         }
@@ -173,7 +193,9 @@ async function moveSectorInTransaction(
         );
       const removed = await sectors.deleteOne({
         _id: sector._id,
-        ...unprotectedConstructionPropertyFilter(),
+        ...(financedMove
+          ? constructionTransfers!.filterFor(sector)
+          : unprotectedConstructionPropertyFilter()),
       });
       if (removed.deletedCount !== 1)
         throw new Error("The source sector became secured before the ownership merge completed");
@@ -189,14 +211,19 @@ async function moveSectorInTransaction(
           workers: sector.workers ?? 0,
           currentGrowthCost: newGrowthCost,
         },
-        $set: { updatedAt: now },
+        $set: {
+          ...(foldClaim ? { constructionFinancing: foldClaim } : {}),
+          updatedAt: now,
+        },
       }
     );
     if (mergedSurvivor.matchedCount !== 1)
       throw new Error("The destination sector became secured before the ownership merge completed");
     const removed = await sectors.deleteOne({
       _id: sector._id,
-      ...unprotectedConstructionPropertyFilter(),
+      ...(financedMove
+        ? constructionTransfers!.filterFor(sector)
+        : unprotectedConstructionPropertyFilter()),
     });
     if (removed.deletedCount !== 1)
       throw new Error("The source sector became secured before the ownership merge completed");
@@ -216,7 +243,9 @@ async function moveSectorInTransaction(
           currentGrowthCost: newGrowthCost,
           updatedAt: now,
         },
-        $unset: { forSale: "" },
+        ...(financedMove && sector.constructionFinancing?.foreclosure !== undefined
+          ? {}
+          : { $unset: { forSale: "" } }),
       }
     );
     if (moved.matchedCount !== 1)

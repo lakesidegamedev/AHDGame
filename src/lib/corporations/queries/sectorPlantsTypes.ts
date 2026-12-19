@@ -31,7 +31,10 @@ export interface PlantIdleCause {
   units: number;
   /** Configured branch share, before idle and mothball caps. Only for bank. */
   capacityShare?: number;
-  /** The input that cut the run, as a label. Only for held; absent means cash held it. */
+  /**
+   * Named cause label: the input that cut a held or input stop, or the binding
+   * deposit resource for deposits. Absent means cash held a held stop.
+   */
   heldInput?: string;
 }
 

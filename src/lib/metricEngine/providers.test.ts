@@ -51,6 +51,45 @@ describe("sectorRevenueTaxProvider", () => {
     expect(out.stateSalesTaxByState.get("s1")).toBe(6);
   });
 
+  it("sizes residual background mass from realized revenue in plants worlds", async () => {
+    const backgroundTotal = async () => {
+      const out = await sectorRevenueTaxProvider(db as unknown as Db);
+      return (out.backgroundByState.get("s1") ?? []).reduce((sum, row) => sum + row.revenue, 0);
+    };
+    const sector = {
+      _id: "sec1",
+      stateId: "s1",
+      revenue: 500,
+      realizedRevenue: 120,
+      currentGrowthRate: 2,
+      sectorType: "retail",
+    };
+
+    setupCollection("corporateSectors", [sector]);
+    setupCollection("states", [{ _id: "s1", countryId: "US", gdp: 1_000_000 }]);
+    setupCollection("federalBudget", []);
+    setupCollection("stateBudgets", []);
+    db.collection("gameConfig");
+    db.collectionMocks.gameConfig!.findOne = vi
+      .fn()
+      .mockResolvedValue({ _id: "default", marketSystemMode: "capital" });
+    const legacyTotal = await backgroundTotal();
+
+    // Plants worlds subtract realized (not nameplate) revenue; idle capacity stays in background.
+    db = createMockDb();
+    setupCollection("corporateSectors", [sector]);
+    setupCollection("states", [{ _id: "s1", countryId: "US", gdp: 1_000_000 }]);
+    setupCollection("federalBudget", []);
+    setupCollection("stateBudgets", []);
+    db.collection("gameConfig");
+    db.collectionMocks.gameConfig!.findOne = vi
+      .fn()
+      .mockResolvedValue({ _id: "default", marketSystemMode: "plants" });
+    const plantsTotal = await backgroundTotal();
+
+    expect(plantsTotal - legacyTotal).toBeCloseTo(380, -1);
+  });
+
   it("reports plantsEnabled from marketSystemMode (P2/D7)", async () => {
     setupCollection("corporateSectors", []);
     setupCollection("states", []);

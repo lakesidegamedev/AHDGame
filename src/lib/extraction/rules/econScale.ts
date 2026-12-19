@@ -108,3 +108,49 @@ export function computeEconScaleByCountry(input: {
   }
   return out;
 }
+
+interface StateEconScaleMetrics {
+  /** Modeled corporate share of this region's macro GDP in `[0, 1]`. */
+  econScale: number;
+  /** Annual regional GDP converted to anchor units. */
+  annualGdpAnchor: number;
+  /** Half-year (one financial day) regional GDP in anchor units. */
+  halfYearGdpAnchor: number;
+  /** Active corporate daily revenue inside this region in anchor units. */
+  activeCorporateDailyAnchor: number;
+}
+
+/**
+ * Computes per-region modeled economy scale (`activeCorporateDailyAnchor / halfYearGdpAnchor`)
+ * so regional labor release and growth weighting reflect each region's own corporate footprint.
+ */
+export function computeStateEconScaleMetrics(input: {
+  states: readonly EconScaleStateInput[];
+  corporateDailyAnchorByState?: ReadonlyMap<string, number>;
+  preset?: string;
+}): Map<string, StateEconScaleMetrics> {
+  const result = new Map<string, StateEconScaleMetrics>();
+  for (const state of input.states) {
+    const countryId = state.countryId ?? "";
+    if (!countryId) continue;
+    const stateId = String(state._id);
+    const gdp =
+      typeof state.gdp === "number" && Number.isFinite(state.gdp) && state.gdp > 0 ? state.gdp : 0;
+    if (!(gdp > 0)) continue;
+    const annualGdpAnchor = gdpToAnchor(gdp, countryId as CountryId, input.preset) * 1_000_000;
+    const halfYearGdpAnchor = annualGdpAnchor / FINANCIAL_DAYS_PER_YEAR;
+    const rawDaily = input.corporateDailyAnchorByState?.get(stateId) ?? 0;
+    const activeCorporateDailyAnchor = Number.isFinite(rawDaily) && rawDaily > 0 ? rawDaily : 0;
+    const econScale =
+      halfYearGdpAnchor > 0 && activeCorporateDailyAnchor > 0
+        ? clamp01(activeCorporateDailyAnchor / halfYearGdpAnchor)
+        : 0;
+    result.set(stateId, {
+      econScale,
+      annualGdpAnchor,
+      halfYearGdpAnchor,
+      activeCorporateDailyAnchor,
+    });
+  }
+  return result;
+}

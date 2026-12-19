@@ -48,7 +48,9 @@ import {
   calculateInflationV2WithBreakdown,
   classifyInflationRegime,
   type InflationRegime,
+  type MonetaryUnionInflationAnchor,
 } from "@/lib/budget/rules/inflationRegimeV2";
+import { euroPolicyBankId } from "@/lib/currency/euro/rules";
 
 export { classifyInflationRegime, type InflationRegime };
 import { computeCountryTariffPressure } from "@/lib/tariffs/tariffEffects";
@@ -392,6 +394,10 @@ export interface InflationInputs {
   expectedInflation?: number;
   /** Signed consecutive turns outside the price-stability band. */
   offTargetInflationStreak?: number;
+  /** Shared currency-union expected CPI anchor (%). */
+  unionExpectedInflation?: number;
+  /** Shared currency-union realized CPI anchor (%). */
+  unionRealizedInflation?: number;
 }
 
 /**
@@ -471,6 +477,8 @@ export function calculateInflationWithBreakdown(inputs: InflationInputs): {
       consumerExpectationsEnabled: inputs.consumerExpectationsEnabled === true,
       expectedInflation: inputs.expectedInflation,
       offTargetInflationStreak: inputs.offTargetInflationStreak,
+      unionExpectedInflation: inputs.unionExpectedInflation,
+      unionRealizedInflation: inputs.unionRealizedInflation,
     });
     return { rate: v2.rate, breakdown: v2.breakdown };
   }
@@ -744,7 +752,9 @@ export async function calculateCountryInflation(
   /** Share of a turn's step (the :30 half tick passes 0.5). Omitted = a full turn. */
   stepFraction?: number,
   /** Physical commodity shortage pressure index (active when inflationRegimeV2Enabled is true). */
-  shortagePressure = 0.0
+  shortagePressure = 0.0,
+  /** Optional real-GDP-weighted union inflation anchor for shared currency unions. */
+  unionAnchor?: MonetaryUnionInflationAnchor
 ): Promise<number> {
   // `typeof NaN === "number"`, so `?? fallback` does not catch NaN that slipped
   // into a persisted field. Any NaN reaching the inflation math recurses every
@@ -762,7 +772,15 @@ export async function calculateCountryInflation(
   const [gameState, gc] = await Promise.all([
     gameStateCollection(db).findOne(
       { _id: "current" },
-      { projection: { currentYear: 1, startingYear: 1, currentTurn: 1, preset: 1 } }
+      {
+        projection: {
+          currentYear: 1,
+          startingYear: 1,
+          currentTurn: 1,
+          preset: 1,
+          euroMonetaryUnion: 1,
+        },
+      }
     ),
     // Command-economy CPI is administered (held at the era target), not market-driven.
     gameConfigCollection(db).findOne(
@@ -796,10 +814,13 @@ export async function calculateCountryInflation(
   const nationalDocId = getNationalDocId(countryId);
   const hasMeasuredTariffRate =
     typeof tariffRateOverride === "number" && Number.isFinite(tariffRateOverride);
+  const policyBankId = gameState?.euroMonetaryUnion
+    ? euroPolicyBankId(countryId, gameState.euroMonetaryUnion)
+    : getBankId(countryId);
   const [nationalMetrics, centralBank, tariffs, sectors, activeFtaPairs, gapStates] =
     await Promise.all([
       nationalDocId ? macroMetricsCollection(db).findOne({ _id: nationalDocId }) : null,
-      centralBanksCollection(db).findOne({ _id: getBankId(countryId) }),
+      centralBanksCollection(db).findOne({ _id: policyBankId }),
       hasMeasuredTariffRate
         ? Promise.resolve([])
         : tariffsCollection(db).find({ countryId }).toArray(),
@@ -909,6 +930,12 @@ export async function calculateCountryInflation(
     consumerExpectationsEnabled: gc?.consumerInflationExpectationsEnabled === true,
     expectedInflation: finiteOr(budget.economicFactors?.expectedInflation, previousInflation),
     offTargetInflationStreak: finiteOr(budget.economicFactors?.offTargetInflationStreak, 0),
+    ...(unionAnchor
+      ? {
+          unionExpectedInflation: unionAnchor.unionExpectedInflation,
+          unionRealizedInflation: unionAnchor.unionRealizedInflation,
+        }
+      : {}),
     forexPressure: finiteOr(forexPressure, 0),
     savingsPressure: finiteOr(savingsPressure, 0),
     policyStancePressure: effectivePolicyPressure,

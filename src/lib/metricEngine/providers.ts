@@ -17,6 +17,7 @@ import {
 import { readCorpEconomicAnchor } from "@/lib/currency/corpEconomyFields";
 import { sovereignBondOutstanding } from "@/lib/bonds/sovereignPrincipal";
 import { resolveRatioGdp } from "@/lib/budget/rules/gdpDenominator";
+import { sumRealizedRevenue } from "@/lib/turn/gdpGrowth";
 import { getInflationTarget } from "@/lib/budget/inflation";
 import type { CountryId } from "@/lib/constants/countries";
 import { loadActiveFtaPairs } from "@/lib/tariffs/ftaOverrides";
@@ -224,7 +225,10 @@ export async function sectorRevenueTaxProvider(
   const backgroundByState = new Map<string, BackgroundSectorMass[]>();
   for (const state of states) {
     if (String(state._id).startsWith("NATIONAL_")) continue;
-    backgroundByState.set(String(state._id), backgroundSectorMass(state, preset));
+    const stateId = String(state._id);
+    // Realized revenue matches econScale in plants worlds; nameplate would understate owned output.
+    const ownedRevenue = sumRealizedRevenue(ownedByState.get(stateId) ?? [], plantsEnabled);
+    backgroundByState.set(stateId, backgroundSectorMass(state, preset, ownedRevenue));
   }
 
   const federalSalesTaxByCountry = new Map<string, number>();

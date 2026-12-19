@@ -20,7 +20,6 @@ export interface FundedCountryBookRow {
   /** Units sold to a buyer in another country. */
   exports: number;
   /**
-   * Measurement only; the price phase does not read these.
    * `requested`: units buyers asked for, counting a reservation and its
    * public fallback once (`demand` adds both). `funded`: the part of
    * `requested` buyers' shared cash could pay for at their limit prices.
@@ -61,6 +60,22 @@ export interface FundedRegionalBookRow {
 
 const compareText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
+const positiveFinite = (value: number | null | undefined): number =>
+  typeof value === "number" && Number.isFinite(value) && value > 0 ? value : 0;
+
+/**
+ * First-choice buyer demand for one country-book row: deduplicated `requested`
+ * (falling back to `demand` on rows written before `requested` existed) less
+ * same-turn household spillover.
+ */
+export function fundedBookFirstChoiceDemand(
+  row: Pick<FundedCountryBookRow, "demand" | "requested" | "spilloverRequested">
+): number {
+  const requested = positiveFinite(row.requested ?? row.demand);
+  const spillover = Math.min(requested, positiveFinite(row.spilloverRequested));
+  return requested - spillover;
+}
+
 /** Deterministic order so a persisted book and its digest do not depend on Map insertion. */
 export function sortFundedCountryBookRows(
   rows: readonly FundedCountryBookRow[]
@@ -87,13 +102,10 @@ export function fundedReachableBooks(
   const wanted = new Set<string>(commodities);
   for (const row of rows) {
     if (!known.has(row.countryId) || !wanted.has(row.commodity)) continue;
-    const finite = (value: number | undefined) =>
-      typeof value === "number" && Number.isFinite(value) && value > 0 ? value : 0;
-    const supply = finite(row.supply);
-    const rawDemand = finite(row.demand);
-    const demand = Math.max(0, rawDemand - Math.min(rawDemand, finite(row.spilloverRequested)));
-    const imports = finite(row.imports);
-    const exports = finite(row.exports);
+    const supply = positiveFinite(row.supply);
+    const demand = fundedBookFirstChoiceDemand(row);
+    const imports = positiveFinite(row.imports);
+    const exports = positiveFinite(row.exports);
     if (supply === 0 && demand === 0 && imports === 0 && exports === 0) continue;
     books.get(row.countryId as CountryId)!.set(row.commodity as CommodityType, {
       supply,

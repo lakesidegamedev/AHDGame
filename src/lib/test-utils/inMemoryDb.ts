@@ -1309,6 +1309,7 @@ class InMemoryCollection {
                 if (v === 1 || v === true) out[field] = getPath(row, field);
                 else if (typeof v === "string" && v.startsWith("$"))
                   out[field] = getPath(row, v.slice(1));
+                else if (isPlainObject(v)) out[field] = evalExpr(v, row);
               }
               return out;
             });
