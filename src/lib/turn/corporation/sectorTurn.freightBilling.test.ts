@@ -219,6 +219,50 @@ describe("sector turn — canonical freight billing, flag OFF", () => {
   });
 });
 
+describe("sector turn - canonical freight billing on funded turns", () => {
+  it("charges inbound freight and cross-state service delivery on funded turns without crediting duplicate haul revenue", () => {
+    const CHARGE = 480; // daily -> 20/turn
+    const CREDIT = 360; // daily -> suppressed to 0 on funded turns
+    const CROSS_STATE_PER_TURN = 15; // 360/day
+    const env = makeEnv(1000);
+    env.isFunded = true;
+    env.market.plantsEnabled = true;
+    env.market.freightBillingChargeBySectorId = new Map([[SECTOR_ID.toString(), CHARGE]]);
+    env.market.freightBillingCreditBySectorId = new Map([[SECTOR_ID.toString(), CREDIT]]);
+    const receipt = {
+      revenue: 500,
+      profit: 300,
+      producedUnits: 10,
+      soldUnits: 10,
+      labour: 80,
+      inputsConsumed: 100,
+      siteOperating: 20,
+      crossStateDeliveryCost: CROSS_STATE_PER_TURN,
+    };
+    const result = processSector(
+      env,
+      makeCorp(),
+      makeSector(),
+      1,
+      undefined,
+      1,
+      true,
+      false,
+      receipt
+    );
+    const update = sectorUpdateOf(env);
+    // Daily persisted charge includes inbound (480) + cross-state (15 * 24 = 360) = 840.
+    expect(update.freightBillingCharge as number).toBeCloseTo(
+      CHARGE + CROSS_STATE_PER_TURN * TURNS_PER_DAY,
+      8
+    );
+    // Duplicate legacy haul revenue credit is suppressed on funded turns.
+    expect(update.freightBillingCredit as number).toBe(0);
+    expect(update.freightBillingTurn).toBe(1000);
+    expect(result.costParts?.freight).toBeCloseTo(CHARGE / TURNS_PER_DAY + CROSS_STATE_PER_TURN, 8);
+  });
+});
+
 describe("buildFreightBillingBySector — corp-phase glue", () => {
   const BUYER_ID = new ObjectId();
   const HAULER_ID = new ObjectId();

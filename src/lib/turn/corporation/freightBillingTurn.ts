@@ -196,6 +196,14 @@ export function resolveSectorFreightBillingLegs(args: {
   sectorFxRate: number;
   /** Logistics-strength discount on the shipping bill (1 = none). Credit is untouched. */
   shippingCostMultiplier?: number;
+  /**
+   * Funded turns bill buyer inbound freight charges without crediting legacy
+   * haul revenue, because logistics sectors already earn freight sales on the
+   * funded market.
+   */
+  buyerChargeOnly?: boolean;
+  /** Additional per-turn delivery charge (anchor/turn), such as cross-state service delivery. */
+  extraTurnCharge?: number;
 }): { charge: number; credit: number; sectorUpdate: Record<string, unknown> } {
   const {
     market,
@@ -205,10 +213,16 @@ export function resolveSectorFreightBillingLegs(args: {
     sectorCurrencyCode,
     sectorFxRate,
     shippingCostMultiplier = 1,
+    buyerChargeOnly = false,
+    extraTurnCharge = 0,
   } = args;
   const charges = market.freightBillingChargeBySectorId;
-  const credits = market.freightBillingCreditBySectorId;
-  const active = charges != null || credits != null;
+  const credits = buyerChargeOnly ? undefined : market.freightBillingCreditBySectorId;
+  const extraDaily =
+    !embargoLegacyMothball && Number.isFinite(extraTurnCharge) && extraTurnCharge > 0
+      ? extraTurnCharge * TURNS_PER_DAY
+      : 0;
+  const active = charges != null || credits != null || extraDaily > 0;
   // Freight billing off and nothing stale to clear: the common case on every
   // world that does not bill freight. Skip the id conversion and the update.
   if (
@@ -218,13 +232,14 @@ export function resolveSectorFreightBillingLegs(args: {
   )
     return { charge: 0, credit: 0, sectorUpdate: NO_SECTOR_UPDATE };
   const sectorId = sector._id.toString();
-  const dailyCharge = embargoLegacyMothball
+  const inboundDailyCharge = embargoLegacyMothball
     ? 0
     : (charges?.get(sectorId) ?? 0) *
       (Number.isFinite(shippingCostMultiplier)
         ? Math.max(0, Math.min(1, shippingCostMultiplier))
         : 1);
-  const dailyCredit = embargoLegacyMothball ? 0 : (credits?.get(sectorId) ?? 0);
+  const dailyCharge = inboundDailyCharge + extraDaily;
+  const dailyCredit = embargoLegacyMothball || buyerChargeOnly ? 0 : (credits?.get(sectorId) ?? 0);
   const charge = dailyCharge / TURNS_PER_DAY;
   const credit = dailyCredit / TURNS_PER_DAY;
   const sectorUpdate: Record<string, unknown> = {};

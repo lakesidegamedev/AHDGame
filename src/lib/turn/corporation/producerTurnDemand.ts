@@ -772,7 +772,10 @@ export async function buildProducerTurnDemand(
     extractionRebalance.governmentRows
   );
   for (const f of baseFunding)
-    for (const l of f.lines) l.book = shadowBook(l.book, l.commodity, f.countryId);
+    for (const l of f.lines) {
+      if (!l.stateId && l.book.startsWith("state:")) l.stateId = l.book.slice("state:".length);
+      l.book = shadowBook(l.book, l.commodity, f.countryId);
+    }
   const publicTransitOverlay = publicTransitOn
     ? await loadPublicTransitOverlay(db, {
         worldEpoch: input.worldEpoch,

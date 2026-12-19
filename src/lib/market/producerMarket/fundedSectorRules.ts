@@ -93,6 +93,8 @@ export interface FundedReceipt {
     grossAnchor: number;
     rebateAnchor: number;
   }[];
+  /** Cross-state delivery charge on domestic service sales, anchor per turn. */
+  crossStateDeliveryCost?: number;
 }
 
 export interface LegacySectorResultLike {
@@ -133,6 +135,8 @@ export interface LegacySectorResultLike {
   fundedRevenueEffects?: RevenueEffectLine[];
   /** Subsidy the government pays the company this turn, anchor per turn, not sales revenue. */
   fundedSubsidyReceived?: number;
+  /** Per-turn freight cost (inbound distance freight + cross-state service delivery), anchor per turn. */
+  fundedFreightCharge?: number;
 }
 
 /**
@@ -169,7 +173,12 @@ export function fundedSectorResult<T extends LegacySectorResultLike>(
   const dominanceCost =
     (Math.max(0, producerCosts) * Math.max(0, finite(legacy.fundedDominanceCostPct ?? 0))) / 100;
   const managementOverhead = (revenue * Math.max(0, finite(legacy.fundedSizeCostPp ?? 0))) / 100;
-  const costs = producerCosts + dominanceCost + growthCost + compliance + managementOverhead;
+  const freightCost = Math.max(
+    0,
+    finite(legacy.fundedFreightCharge ?? r.crossStateDeliveryCost ?? 0)
+  );
+  const costs =
+    producerCosts + dominanceCost + growthCost + compliance + managementOverhead + freightCost;
   const effects = legacy.fundedRevenueLegs
     ? computeRevenueEffects({ soldRevenue: revenue, legs: legacy.fundedRevenueLegs })
     : null;
@@ -184,7 +193,7 @@ export function fundedSectorResult<T extends LegacySectorResultLike>(
       maintenance: Math.max(0, finite(r.siteOperating ?? 0)),
       managementOverhead,
       dominanceCost,
-      freight: 0,
+      freight: freightCost,
       ...(groupRebateReceived > 0 ? { groupSupplyRebate: -groupRebateReceived } : {}),
     },
     hourlyRevenue: totalRevenue,
