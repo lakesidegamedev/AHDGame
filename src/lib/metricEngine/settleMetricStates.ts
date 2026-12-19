@@ -588,7 +588,12 @@ export function buildMetricStateWrites(context: RunMetricEngineStageContext) {
             ...(context.extractionRebalanceShare > 0
               ? {
                   slidingLaborScale: {
-                    econScale: context.econScaleByCountry.get(countryId) ?? 0,
+                    // Use this region's own corporate footprint so non-industrial states do not
+                    // shed background jobs for factories located in other states.
+                    econScale:
+                      context.econScaleByState?.get(state._id) ??
+                      context.econScaleByCountry.get(countryId) ??
+                      0,
                     rebalanceShare: context.extractionRebalanceShare,
                     priorTightness: (0, context.readMetricPath)(
                       priorMetricDoc,

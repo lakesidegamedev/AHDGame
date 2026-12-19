@@ -628,4 +628,28 @@ describe("decoupled funded price pace, smoothing and attribution reconciliation"
     expect(out.globalPrice).toBeLessThan(500);
     expect(out.scarcityMult).toBeLessThan(6.25);
   });
+
+  it("unwinds sticky caps on country-book domestic services using composite country lane clearing prices", () => {
+    const before = commodityPrice({
+      commodity: "freight",
+      basePrice: 100,
+      globalPrice: 942,
+      scarcityMult: 4,
+    });
+    const ctx = pricingContext(
+      { supply: 1000, demand: 1000 },
+      {
+        fundedPricing: true,
+        commodityNominalPriceIndex: 2.355,
+        laneClearingPrices: { "freight|country:US": 130 },
+        fundedPricePace: { maxMove: 0.15, maxMultiplier: 4 },
+        existingPriceMap: new Map([["freight", before]]),
+      }
+    );
+    ctx.global.set("freight", { supply: 1870, demand: 1000 });
+    ctx.byCountry.get("US")!.set("freight", { supply: 1870, demand: 1000 });
+    const out = priceCommodity(ctx, "freight", new Set()).priceOp.updateOne.update.$set;
+    expect(out.globalPrice).toBeLessThan(942);
+    expect(out.scarcityMult).toBeLessThan(4);
+  });
 });

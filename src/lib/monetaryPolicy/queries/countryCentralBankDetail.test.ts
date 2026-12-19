@@ -555,3 +555,109 @@ describe("loadCountryCentralBankDetail money supply", () => {
     expect(result.body.inflationBreakdown.moneySupply).toBeGreaterThan(0.15);
   });
 });
+
+describe("loadCountryCentralBankDetail monetary union outlook", () => {
+  function createUnionDb(partnerInflation: number): Db {
+    const union = {
+      authorityId: "ECB" as const,
+      anchorCountryId: "DE" as const,
+      anchorCurrency: "EUR" as const,
+      anchorUnitsPerEuro: 1,
+      establishedTurn: 10,
+      revision: 1,
+      members: {
+        DE: {
+          countryId: "DE",
+          ledgerCurrency: "EUR",
+          ledgerUnitsPerAnchorUnit: 1,
+          joinedTurn: 10,
+          source: "legacy-settlement",
+        },
+        FR: {
+          countryId: "FR",
+          ledgerCurrency: "EUR",
+          ledgerUnitsPerAnchorUnit: 1,
+          joinedTurn: 10,
+          source: "legacy-settlement",
+        },
+      },
+    };
+    const budgets: Record<string, Record<string, unknown>> = {
+      DE: {
+        _id: "DE",
+        countryId: "DE",
+        gdp: 3_000_000_000_000,
+        currencyCode: "EUR",
+        economicFactors: {
+          inflationRate: 1.5,
+          expectedInflation: 1.5,
+          householdPriceIndex: 100,
+          wageGrowth: 2.5,
+        },
+      },
+      FR: {
+        _id: "FR",
+        countryId: "FR",
+        gdp: 3_000_000_000_000,
+        currencyCode: "EUR",
+        economicFactors: {
+          inflationRate: partnerInflation,
+          expectedInflation: partnerInflation,
+          householdPriceIndex: 100,
+          wageGrowth: 2.5,
+        },
+      },
+    };
+    return {
+      collection: (name: string) => ({
+        findOne: async (filter: Record<string, unknown>) => {
+          if (name === "gameState" && filter._id === "current") {
+            return { _id: "current", euroMonetaryUnion: union };
+          }
+          if (name === "gameConfig" && filter._id === "default") {
+            return {
+              _id: "default",
+              lineOfCreditEnabled: true,
+              inflationRegimeV2Enabled: true,
+              consumerInflationExpectationsEnabled: true,
+            };
+          }
+          if (name === "federalBudget") {
+            return budgets[String(filter._id)] ?? null;
+          }
+          return null;
+        },
+        findOneAndUpdate: async (
+          _filter: unknown,
+          update: { $setOnInsert: Record<string, unknown> }
+        ) => update.$setOnInsert,
+        find: () => ({
+          project: () => ({ toArray: async () => [] }),
+          toArray: async () => (name === "federalBudget" ? Object.values(budgets) : []),
+        }),
+        aggregate: () => ({ toArray: async () => [] }),
+      }),
+    } as unknown as Db;
+  }
+
+  it("passes the euro-wide inflation anchor into a member country outlook", async () => {
+    world.currentTurn = 120;
+    world.currentYear = 2027;
+    world.preset = "2027";
+    const divergent = await loadCountryCentralBankDetail({
+      db: createUnionDb(12),
+      countryId: "DE",
+      viewer: null,
+    });
+    const aligned = await loadCountryCentralBankDetail({
+      db: createUnionDb(1.5),
+      countryId: "DE",
+      viewer: null,
+    });
+    if (!divergent.ok) throw new Error(divergent.error);
+    if (!aligned.ok) throw new Error(aligned.error);
+    expect(divergent.body.consumerExpectationsOutlook.projectedExpectedInflation).toBeGreaterThan(
+      aligned.body.consumerExpectationsOutlook.projectedExpectedInflation
+    );
+  });
+});

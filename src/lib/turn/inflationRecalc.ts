@@ -25,6 +25,10 @@ import type { AnyBulkWriteOperation, Db } from "mongodb";
 import type { FederalBudget } from "@/lib/db/types/budget";
 
 import { calculateCountryInflation, PEGGED_MONEY_GROWTH_COEFF } from "@/lib/budget/inflation";
+import {
+  computeMonetaryUnionInflationAnchor,
+  type MonetaryUnionInflationAnchor,
+} from "@/lib/budget/rules/inflationRegimeV2";
 import { stepInflationExpectations } from "@/lib/budget/rules/inflationExpectations";
 import { resolveEffectiveInflationTarget } from "@/lib/centralBank/rules/policyTarget";
 import { getEraMonetaryBaseline } from "@/lib/constants/monetaryEra";
@@ -167,6 +171,7 @@ async function loadInflationInputs(db: Db, turn: number, priceTurn: number) {
       {
         projection: {
           countryId: 1,
+          monetaryAuthorityId: 1,
           nationalSavingsBalance: 1,
           policyInflationPressure: 1,
           chairInfamy: 1,
@@ -200,7 +205,15 @@ async function loadInflationInputs(db: Db, turn: number, priceTurn: number) {
     getGameStateCollection(db).then((col) =>
       col.findOne(
         { _id: "current" },
-        { projection: { preset: 1, currentYear: 1, resetWorldId: 1, worldEpochId: 1 } }
+        {
+          projection: {
+            preset: 1,
+            currentYear: 1,
+            resetWorldId: 1,
+            worldEpochId: 1,
+            euroMonetaryUnion: 1,
+          },
+        }
       )
     ),
     loadCommodityPressureSnapshots(db, priceTurn),
@@ -243,6 +256,15 @@ async function loadInflationInputs(db: Db, turn: number, priceTurn: number) {
     [gameStateDoc, commodityPressureSnapshots, nationalRows, banks, scopes],
     [exchangeRateDocs, moneyRows, savingsFlowAgg, tariffExposureSnapshot],
   ] = await Promise.all([references, pressures]);
+  const union = gameStateDoc?.euroMonetaryUnion;
+  if (union) {
+    const anchor = union.anchorCountryId;
+    const merged = new Set<CountryId>(scopes.get(anchor) ?? [anchor]);
+    for (const memberId of Object.keys(union.members) as CountryId[]) {
+      if (COUNTRY_CONFIGS[memberId]) merged.add(memberId);
+    }
+    scopes.set(anchor, [...merged]);
+  }
   return {
     gameStateDoc,
     banks,
@@ -264,6 +286,7 @@ async function loadInflationBudgets(db: Db) {
       {
         projection: {
           countryId: 1,
+          currencyCode: 1,
           gdp: 1,
           surplus: 1,
           "economicFactors.inflationRate": 1,
@@ -310,6 +333,7 @@ async function prepareInflationRecalc(
       chairInfamy?: number;
       forwardGuidance?: CentralBank["forwardGuidance"];
       targetInflationOverride?: number | null;
+      unionExpectedInflation?: number;
     }
   ): Promise<boolean> => {
     if (budget.inflationAppliedTurn != null && budget.inflationAppliedTurn >= turn) {
@@ -414,6 +438,9 @@ async function prepareInflationRecalc(
       targetInflation: effectiveTarget,
       chairInfamy: expectationMeta?.chairInfamy ?? 0,
       forwardGuidance: expectationMeta?.forwardGuidance ?? "neutral",
+      ...(expectationMeta?.unionExpectedInflation !== undefined
+        ? { unionExpectedInflation: expectationMeta.unionExpectedInflation }
+        : {}),
     });
     const set = {
       inflationAppliedTurn: turn,
@@ -485,20 +512,95 @@ async function prepareInflationRecalc(
   // Countries covered by a central bank, collected as we go so the unbanked
   // pass below knows who it still has to recompute.
   const bankedCountries = new Set<string>();
+  const union = gameStateDoc?.euroMonetaryUnion;
+  const bankById = new Map(banks.map((b) => [String(b._id), b]));
   // Banks are independent (disjoint member sets, per-country budget writes),
   // and so are the members within a bank - fan both levels out instead of the
   // old strictly serial walk.
   await Promise.all(
     banks.map(async (bank) => {
+      const bankId = String(bank._id);
       const bankCountryId = bank.countryId as CountryId;
       if (!COUNTRY_CONFIGS[bankCountryId]) return;
+      // Delegated national banks inside a monetary union are settled under their
+      // shared monetary authority bank (e.g. ECB) so all members receive unified
+      // policy pressure, credibility, forward guidance, and union CPI anchors.
+      if (
+        bank.monetaryAuthorityId &&
+        bank.monetaryAuthorityId !== bankId &&
+        bankById.has(bank.monetaryAuthorityId)
+      ) {
+        return;
+      }
+      if (
+        union &&
+        bankId !== union.authorityId &&
+        union.members[bankCountryId] &&
+        bankById.has(union.authorityId)
+      ) {
+        return;
+      }
 
       // A shared bank (e.g. the ECB - one doc for all eurozone members, with
       // `countryId` set to the anchor member) must recalculate EVERY member
       // country's inflation, not just the one recorded on the doc. Otherwise the
       // other members' inflation and wage growth freeze forever and crisis $inc
       // shocks never decay (IE froze at 15.34% while DE tracked normally).
-      const memberCountries = scopes.get(bankCountryId) ?? [bankCountryId];
+      const scopeMembers = new Set<CountryId>(scopes.get(bankCountryId) ?? [bankCountryId]);
+      for (const other of banks) {
+        const otherCountry = other.countryId as CountryId;
+        if (other.monetaryAuthorityId === bankId && COUNTRY_CONFIGS[otherCountry]) {
+          scopeMembers.add(otherCountry);
+        }
+      }
+      const memberCountries = [...scopeMembers];
+
+      const unionAnchor: MonetaryUnionInflationAnchor | undefined =
+        memberCountries.length > 1
+          ? computeMonetaryUnionInflationAnchor(
+              memberCountries.flatMap((memberId) => {
+                const memberBudget = budgetById.get(String(getNationalBudgetId(memberId)));
+                if (!memberBudget) return [];
+                const stamped = activeSubhourBase(
+                  memberBudget.subhourStep,
+                  memberBudget.subhourBase?.inflation,
+                  turn
+                );
+                const inflationRate =
+                  !halfStep && stamped
+                    ? restoreAdditive(
+                        memberBudget.economicFactors?.inflationRate,
+                        stamped.inflationRate
+                      )
+                    : memberBudget.economicFactors?.inflationRate;
+                if (typeof inflationRate !== "number" || !Number.isFinite(inflationRate)) {
+                  return [];
+                }
+                const hpi =
+                  !halfStep && stamped
+                    ? restoreMultiplicative(
+                        memberBudget.economicFactors?.householdPriceIndex,
+                        stamped.householdPriceIndex
+                      )
+                    : memberBudget.economicFactors?.householdPriceIndex;
+                const sameAsUnionCurrency =
+                  !memberBudget.currencyCode ||
+                  !union ||
+                  memberBudget.currencyCode === union.anchorCurrency;
+                return [
+                  {
+                    gdpLocal: memberBudget.gdp ?? 0,
+                    householdPriceIndex: hpi,
+                    ledgerUnitsPerAnchorUnit: sameAsUnionCurrency
+                      ? 1
+                      : union?.members[memberId]?.ledgerUnitsPerAnchorUnit,
+                    inflationRate,
+                    expectedInflation: memberBudget.economicFactors?.expectedInflation,
+                  },
+                ];
+              })
+            )
+          : undefined;
 
       // Savings flow pressure is a property of the bank's currency jurisdiction:
       // ledger entries carry the currency's anchor countryId (= bank.countryId for
@@ -546,8 +648,15 @@ async function prepareInflationRecalc(
           // snapshots because forexTurn runs after inflationRecalc.
           // Members without their own doc (eurozone: only the EUR anchor DE carries
           // one) inherit the currency anchor's rate so they feel the same FX signal.
-          const currencyCode = COUNTRY_CURRENCY_MAP[countryId];
-          const currencyAnchorId = currencyCode ? getCountryIdForCurrency(currencyCode) : countryId;
+          const inEuroUnion = Boolean(union?.members[countryId]);
+          const currencyCode = inEuroUnion
+            ? union!.anchorCurrency
+            : COUNTRY_CURRENCY_MAP[countryId];
+          const currencyAnchorId = inEuroUnion
+            ? union!.anchorCountryId
+            : currencyCode
+              ? getCountryIdForCurrency(currencyCode)
+              : countryId;
           const fxDoc =
             exchangeRateByCountry.get(countryId) ?? exchangeRateByCountry.get(currencyAnchorId);
           const forexPressure = calculateFxInflationPressure(fxDoc?.rateHistory ?? [], turn);
@@ -581,31 +690,62 @@ async function prepareInflationRecalc(
             commodityPressureSnapshots,
             countryId
           );
-          const extraArgs: [] | [number] | [number | undefined, number] =
-            shortagePressure > 0 ? [stepFraction, shortagePressure] : stepArgs;
+          const tariffRate = measuredTariffInflationRate(
+            countryTurnTariffInflationExposure(tariffExposureSnapshot, countryId)
+          );
           const stepped = await settle(
             budget,
             (start) =>
-              calculateCountryInflation(
-                db,
-                countryId,
-                start,
-                commodityPressure,
-                forexPressure,
-                savingsPressure,
-                policyStancePressure,
-                moneySupplyGrowthPct,
-                bwMoneyGrowthCoeff,
-                measuredTariffInflationRate(
-                  countryTurnTariffInflationExposure(tariffExposureSnapshot, countryId)
-                ),
-                ...extraArgs
-              ),
+              unionAnchor
+                ? calculateCountryInflation(
+                    db,
+                    countryId,
+                    start,
+                    commodityPressure,
+                    forexPressure,
+                    savingsPressure,
+                    policyStancePressure,
+                    moneySupplyGrowthPct,
+                    bwMoneyGrowthCoeff,
+                    tariffRate,
+                    stepFraction,
+                    shortagePressure > 0 ? shortagePressure : undefined,
+                    unionAnchor
+                  )
+                : shortagePressure > 0
+                  ? calculateCountryInflation(
+                      db,
+                      countryId,
+                      start,
+                      commodityPressure,
+                      forexPressure,
+                      savingsPressure,
+                      policyStancePressure,
+                      moneySupplyGrowthPct,
+                      bwMoneyGrowthCoeff,
+                      tariffRate,
+                      stepFraction,
+                      shortagePressure
+                    )
+                  : calculateCountryInflation(
+                      db,
+                      countryId,
+                      start,
+                      commodityPressure,
+                      forexPressure,
+                      savingsPressure,
+                      policyStancePressure,
+                      moneySupplyGrowthPct,
+                      bwMoneyGrowthCoeff,
+                      tariffRate,
+                      ...stepArgs
+                    ),
             {
               countryId,
               chairInfamy: bank.chairInfamy,
               forwardGuidance: bank.forwardGuidance,
               targetInflationOverride: bank.targetInflationOverride,
+              unionExpectedInflation: unionAnchor?.unionExpectedInflation,
             }
           );
           if (!stepped) return;

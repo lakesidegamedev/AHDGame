@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { calculateInflationWithBreakdown, type InflationInputs } from "@/lib/budget/inflation";
 import { commodityShortagePressureForCountry } from "@/lib/turn/rules/commodityInflationPressure";
-import { classifyInflationRegime } from "./inflationRegimeV2";
+import { classifyInflationRegime, computeMonetaryUnionInflationAnchor } from "./inflationRegimeV2";
+import { stepInflationExpectations } from "./inflationExpectations";
 
 function runTurns(
   turns: number,
@@ -329,5 +330,151 @@ describe("Inflation & Hyperinflation V2 regime", () => {
       stepFraction: 0.5,
     });
     expect(disinfl30Half.rate).toBeCloseTo(29.25, 2);
+  });
+
+  it("caps deeply restrictive nominal rates from printing positive monetary stimulus", () => {
+    // 14.5% nominal vs 3% neutral cannot act as loose-money stimulus even at 26% expected CPI.
+    const restrictive = calculateInflationWithBreakdown({
+      regimeV2Enabled: true,
+      consumerExpectationsEnabled: true,
+      targetInflation: 2.0,
+      neutralPrimeRate: 3.0,
+      unemployment: 5.0,
+      gdpGrowth: 2.0,
+      primeRate: 14.5,
+      surplusToGdp: 0,
+      tariffRate: 3.0,
+      wageGrowth: 2.5,
+      commodityPressure: 0,
+      shortagePressure: 0,
+      forexPressure: 0,
+      savingsPressure: 0,
+      previousInflation: 26.0,
+      expectedInflation: 26.0,
+    });
+    expect(restrictive.breakdown.monetary).toBeLessThanOrEqual(0);
+    expect(sumBreakdown(restrictive.breakdown)).toBeCloseTo(restrictive.rate, 6);
+
+    // An accommodating rate (< neutral + 3pp) still generates positive loose-money stimulus.
+    const loose = calculateInflationWithBreakdown({
+      regimeV2Enabled: true,
+      consumerExpectationsEnabled: true,
+      targetInflation: 2.0,
+      neutralPrimeRate: 3.0,
+      unemployment: 5.0,
+      gdpGrowth: 2.0,
+      primeRate: 4.0,
+      surplusToGdp: 0,
+      tariffRate: 3.0,
+      wageGrowth: 2.5,
+      commodityPressure: 0,
+      shortagePressure: 0,
+      forexPressure: 0,
+      savingsPressure: 0,
+      previousInflation: 20.0,
+      expectedInflation: 20.0,
+    });
+    expect(loose.breakdown.monetary).toBeGreaterThan(3.0);
+  });
+
+  it("weights monetary union anchors by real GDP and converges bifurcated Eurozone members", () => {
+    // Nominal GDP of hyperinflated member is 10x larger only due to 20x price index; real GDP is smaller.
+    const anchor = computeMonetaryUnionInflationAnchor([
+      {
+        gdpLocal: 6_000_000,
+        householdPriceIndex: 1.0,
+        inflationRate: -6.0,
+        expectedInflation: -4.5,
+      },
+      {
+        gdpLocal: 12_000_000,
+        householdPriceIndex: 20.0,
+        inflationRate: 27.0,
+        expectedInflation: 26.0,
+      },
+    ]);
+    expect(anchor).toBeDefined();
+    // Real weights: 6M vs 0.6M (90.9% vs 9.1%) -> weighted realized near -3.0%, not +16%.
+    expect(anchor!.unionRealizedInflation).toBeCloseTo(-3.0, 1);
+    expect(anchor!.unionExpectedInflation).toBeCloseTo(-1.73, 1);
+
+    // Simulate 48 turns of a bifurcated union (DE -6% vs GR +27%) under a shared ECB.
+    let de = { infl: -6.0, exp: -4.5, streak: -100, hpi: 1.0, realGdp: 6.0 };
+    let gr = { infl: 27.0, exp: 26.0, streak: 100, hpi: 19.0, realGdp: 0.7 };
+    let es = { infl: 24.0, exp: 23.5, streak: 100, hpi: 16.0, realGdp: 4.3 };
+    for (let t = 0; t < 48; t++) {
+      const union = computeMonetaryUnionInflationAnchor([
+        {
+          gdpLocal: de.realGdp * de.hpi,
+          householdPriceIndex: de.hpi,
+          inflationRate: de.infl,
+          expectedInflation: de.exp,
+        },
+        {
+          gdpLocal: gr.realGdp * gr.hpi,
+          householdPriceIndex: gr.hpi,
+          inflationRate: gr.infl,
+          expectedInflation: gr.exp,
+        },
+        {
+          gdpLocal: es.realGdp * es.hpi,
+          householdPriceIndex: es.hpi,
+          inflationRate: es.infl,
+          expectedInflation: es.exp,
+        },
+      ])!;
+      // ECB starts hawkish at 14.5% while union CPI is high, easing toward 4% as union cools.
+      const ecbRate =
+        union.unionRealizedInflation > 4 ? 14.5 : union.unionRealizedInflation > 2 ? 6.0 : 3.0;
+      const stepMember = (m: typeof de) => {
+        const res = calculateInflationWithBreakdown({
+          regimeV2Enabled: true,
+          consumerExpectationsEnabled: true,
+          targetInflation: 2.0,
+          neutralPrimeRate: 3.0,
+          unemployment: 5.0,
+          gdpGrowth: 2.5,
+          primeRate: ecbRate,
+          surplusToGdp: -0.02,
+          tariffRate: 3.0,
+          wageGrowth: 3.0,
+          commodityPressure: 0,
+          shortagePressure: 0,
+          forexPressure: 0,
+          savingsPressure: 0,
+          policyStancePressure: ecbRate > 10 ? -1.0 : 0,
+          previousInflation: m.infl,
+          expectedInflation: m.exp,
+          offTargetInflationStreak: m.streak,
+          unionExpectedInflation: union.unionExpectedInflation,
+          unionRealizedInflation: union.unionRealizedInflation,
+        });
+        expect(sumBreakdown(res.breakdown)).toBeCloseTo(res.rate, 6);
+        const nextExp = stepInflationExpectations({
+          prevExpectedInflation: m.exp,
+          prevOffTargetStreak: m.streak,
+          realizedInflation: res.rate,
+          targetInflation: 2.0,
+          chairInfamy: 0,
+          forwardGuidance: ecbRate > 10 ? "hawkish" : "neutral",
+          unionExpectedInflation: union.unionExpectedInflation,
+        });
+        return {
+          ...m,
+          infl: res.rate,
+          exp: nextExp.expectedInflation,
+          streak: nextExp.offTargetInflationStreak,
+        };
+      };
+      de = stepMember(de);
+      gr = stepMember(gr);
+      es = stepMember(es);
+    }
+
+    // Both extremes converge strongly toward target instead of remaining trapped at -6% and +27%.
+    expect(gr.infl).toBeLessThan(12.0);
+    expect(es.infl).toBeLessThan(10.0);
+    expect(de.infl).toBeGreaterThan(-4.5);
+    expect(gr.infl - de.infl).toBeLessThan(18.0);
   });
 });

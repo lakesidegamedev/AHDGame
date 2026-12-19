@@ -124,6 +124,9 @@ export function simulateBaselineInflationOutlook(
       targetInflation: target,
       chairInfamy: scrutiny,
       forwardGuidance: input.forwardGuidance,
+      ...(input.v2Inputs.unionExpectedInflation !== undefined
+        ? { unionExpectedInflation: input.v2Inputs.unionExpectedInflation }
+        : {}),
     });
     cpi = nextCpi;
     exp = nextExp.expectedInflation;
