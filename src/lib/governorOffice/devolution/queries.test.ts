@@ -16,6 +16,7 @@ import {
   loadIndependenceDesireSnapshots,
 } from "./queries";
 import { loadPoliticalApprovalBases } from "@/lib/politicalLegislation/politicalApprovalProvider";
+import { getNationalStateId } from "@/lib/policy/nationalStateId";
 
 function cursorOf<T>(docs: T[]) {
   const cursor = {
@@ -77,6 +78,31 @@ describe("loadIndependenceDesireSnapshots", () => {
     expect(quebec).toMatchObject({ previous: 35, policy: "independence" });
     expect(quebec?.drivers.policy).toBeGreaterThan(0);
     expect(loadPoliticalApprovalBases).toHaveBeenCalledWith(expect.anything(), "CA");
+  });
+
+  it("applies a bloc's national stance to each of its states", async () => {
+    seedWorld(db, [...STATES, { _id: "ME", countryId: "US" }, { _id: "MA", countryId: "US" }]);
+    db.collection("macroMetrics").find.mockImplementation((query: { _id: { $in: string[] } }) =>
+      cursorOf(
+        query._id.$in.map((id) => macro(id, id === "ME" ? 40 : id === "MA" ? 35 : undefined))
+      )
+    );
+    db.collection("governorOfficeState").find.mockImplementation((query: { countryId: string }) =>
+      cursorOf(
+        query.countryId === "US"
+          ? [
+              {
+                stateId: getNationalStateId("US"),
+                westminsterStances: { NE_BLOC: { policy: "pro" } },
+              },
+            ]
+          : []
+      )
+    );
+    const rows = await loadIndependenceDesireSnapshots(db as unknown as Db, "US");
+    expect(rows.map((row) => row.stateId)).toEqual(["ME", "MA"]);
+    expect(rows.every((row) => row.westminsterPolicy === "pro")).toBe(true);
+    expect(rows.find((row) => row.stateId === "ME")?.previous).toBe(40);
   });
 
   it("skips a country with no seeded states without reading its data", async () => {
