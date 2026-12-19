@@ -208,9 +208,18 @@ export function ExecutiveCard({
   );
 }
 
-export type TabKey = "overview" | "address" | "orders" | "endorsements" | "foreign" | "admin";
+export type TabKey =
+  "overview" | "address" | "orders" | "endorsements" | "foreign" | "sovereignty" | "admin";
 
-const TAB_KEYS = ["overview", "address", "orders", "endorsements", "foreign", "admin"] as const;
+const TAB_KEYS = [
+  "overview",
+  "address",
+  "orders",
+  "endorsements",
+  "foreign",
+  "sovereignty",
+  "admin",
+] as const;
 
 /** Narrows an untrusted `?tab=` value. Anything else falls back to the overview. */
 export function isTabKey(value: string | null): value is TabKey {

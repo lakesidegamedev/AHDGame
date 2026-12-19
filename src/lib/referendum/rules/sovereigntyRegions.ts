@@ -174,6 +174,7 @@ export const SOVEREIGNTY_REGIONS: readonly SovereigntyRegion[] = [
     },
     actuates: true,
     wording: "sovereignty",
+    displayName: "Texas",
     parentUpperChamberSeats: 2,
   },
   {
@@ -195,6 +196,7 @@ export const SOVEREIGNTY_REGIONS: readonly SovereigntyRegion[] = [
     },
     actuates: true,
     wording: "sovereignty",
+    displayName: "California",
     parentUpperChamberSeats: 2,
   },
   {
@@ -223,6 +225,11 @@ export const SOVEREIGNTY_REGIONS: readonly SovereigntyRegion[] = [
 ];
 
 /** A bloc id and each of its member states all resolve to the bloc's entry. */
+/** Bids a country can hold (independence or reunification), in registry order; a bloc appears once. */
+export function sovereigntyBidEntries(countryId: string): SovereigntyRegion[] {
+  return SOVEREIGNTY_REGIONS.filter((entry) => entry.countryId === countryId);
+}
+
 const BY_REGION = new Map<string, SovereigntyRegion>(
   SOVEREIGNTY_REGIONS.flatMap((entry) => [
     [entry.regionId, entry] as const,

@@ -4,7 +4,6 @@ import type { ElectedOfficial } from "@/lib/db/types/officials";
 import type { DevolutionPolicy } from "@/lib/db/types/governorOfficeState";
 import {
   COUNTRY_ORDER,
-  COUNTRY_CONFIGS,
   getRegionalExecutiveOfficeKey,
   type CountryId,
 } from "@/lib/constants/countries";
@@ -12,6 +11,7 @@ import { NATIONAL_POLICY_STATE_IDS } from "@/lib/policy/nationalStateId";
 import { GUBERNATORIAL_ACTION_CAP } from "@/lib/constants/governorOffice";
 import { isUKDevolutionRegion } from "@/lib/constants/devolution";
 import { getGameStatePresetOrDefault } from "@/lib/db/collections/gameState";
+import { sovereigntyBidEntries } from "@/lib/referendum/rules/sovereigntyRegions";
 import type { SeedPresetId } from "@/lib/constants/turnTime";
 import { dataPresetFor } from "@/lib/seeds/presetSelector";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
@@ -136,15 +136,9 @@ export async function seedOfficeStates(
           stateId: nationalStateId,
           characterId: null,
           characterName: "National Office",
-          ...(countryId === COUNTRY_CONFIGS.UK.id
-            ? {
-                westminsterStances: {
-                  SCO: { policy: "anti" as const },
-                  WAL: { policy: "anti" as const },
-                  NIR: { policy: "anti" as const },
-                },
-              }
-            : {}),
+          // A new world starts every independence bid with a unionist national
+          // stance. The sitting head of government can change it for 2 AP.
+          ...(defaultStances(countryId) ? { westminsterStances: defaultStances(countryId) } : {}),
           gubernatorialActions: GUBERNATORIAL_ACTION_CAP,
           lastActionGrantedTurn: currentTurn,
           createdAt: now,
@@ -162,4 +156,11 @@ export async function seedOfficeStates(
     await governorOfficeStateCollection(db).insertMany(inserts);
   }
   return { inserted, skipped };
+}
+
+/** Initial national stances: every independence bid starts opposed. */
+function defaultStances(countryId: CountryId): GovernorOfficeState["westminsterStances"] | null {
+  const entries = sovereigntyBidEntries(countryId);
+  if (entries.length === 0) return null;
+  return Object.fromEntries(entries.map((entry) => [entry.regionId, { policy: "anti" as const }]));
 }

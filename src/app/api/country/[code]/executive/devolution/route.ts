@@ -4,45 +4,62 @@ import { requireAuth, requireHumanSessionWithCharacter } from "@/lib/api/require
 import { errorResponse, handleRouteError, statusResponse } from "@/lib/api/errors";
 import { parseJsonBody } from "@/lib/api/validate";
 import { getDb } from "@/lib/mongodb";
+import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { isSittingLeader } from "@/lib/governorOffice/isSittingLeader";
-import { changeWestminsterStance } from "@/lib/governorOffice/devolution/changeWestminsterStance";
+import { changeFederalStance } from "@/lib/governorOffice/devolution/changeFederalStance";
 import { loadIndependenceDesireSnapshots } from "@/lib/governorOffice/devolution/queries";
 import { getNationalStateId } from "@/lib/policy/nationalStateId";
 import { getCurrentTurn } from "@/lib/turn/currentTurn";
 import type { GovernorOfficeState } from "@/lib/db/types/governorOfficeState";
-
-import { loadWestminsterGovernment } from "@/lib/governorOffice/devolution/westminsterGovernment";
-import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
+import { loadStanceGovernment } from "@/lib/governorOffice/devolution/stanceGovernment";
 import { governorOfficeStateCollection } from "@/lib/db/repositories/governorOfficeState";
+import { loadBlocMembers } from "@/lib/referendum/blocMembers";
+import { pooledDesire } from "@/lib/referendum/rules/pooledElectorate";
+import {
+  entryRegionIds,
+  hostsSovereigntyReferendums,
+  sovereigntyBidEntries,
+  sovereigntyRegionIn,
+} from "@/lib/referendum/rules/sovereigntyRegions";
 
 type Context = { params: Promise<{ code: string }> };
 
-// Only the sitting UK PM and admins can view this dashboard; only the PM can change stances.
+// The sitting head of government (or an admin) can view the national stance on
+// every independence bid their country hosts; only the sitting head of
+// government can change one.
 export async function GET(_request: Request, { params }: Context) {
   try {
-    if (!countryHasFeature("ukApi", (await params).code.toUpperCase()))
-      return errorResponse(404, "UK-only feature.");
+    const countryId = (await params).code.toUpperCase() as CountryId;
+    if (!COUNTRY_CONFIGS[countryId]) return errorResponse(400, "Invalid country.");
+    if (!hostsSovereigntyReferendums(countryId))
+      return errorResponse(404, "This country has no sovereignty referendums.");
     const auth = await requireAuth();
     if (!auth.ok) return auth.response;
     const db = await getDb();
     const canManage = auth.user.character
-      ? await isSittingLeader(db, "UK", auth.user.character._id)
+      ? await isSittingLeader(db, countryId, auth.user.character._id)
       : false;
     if (!canManage && !auth.user.isAdmin) {
-      return errorResponse(403, "Only the sitting Prime Minister or an admin can view devolution.");
+      return errorResponse(
+        403,
+        "Only the sitting head of government or an admin can view stances."
+      );
     }
-    const [regions, office, currentTurn, government] = await Promise.all([
-      loadIndependenceDesireSnapshots(db),
+    const [regions, entries, office, currentTurn, government] = await Promise.all([
+      loadIndependenceDesireSnapshots(db, countryId),
+      describeIndependenceBids(db, countryId),
       governorOfficeStateCollection(db).findOne({
-        countryId: "UK",
-        stateId: getNationalStateId("UK"),
+        countryId,
+        stateId: getNationalStateId(countryId),
       }),
       getCurrentTurn(db),
-      loadWestminsterGovernment(db),
+      loadStanceGovernment(db, countryId),
     ]);
     return NextResponse.json(
       {
+        countryId,
         regions,
+        entries,
         currentTurn,
         canManage,
         actions: office?.gubernatorialActions ?? 0,
@@ -58,27 +75,72 @@ export async function GET(_request: Request, { params }: Context) {
 
 export async function POST(request: Request, { params }: Context) {
   try {
-    if (!countryHasFeature("ukApi", (await params).code.toUpperCase()))
-      return errorResponse(404, "UK-only feature.");
+    const countryId = (await params).code.toUpperCase() as CountryId;
+    if (!COUNTRY_CONFIGS[countryId]) return errorResponse(400, "Invalid country.");
+    if (!hostsSovereigntyReferendums(countryId))
+      return errorResponse(404, "This country has no sovereignty referendums.");
     const auth = await requireHumanSessionWithCharacter(request);
     if (!auth.ok) return auth.response;
     const parsed = await parseJsonBody(
       request,
       z
         .object({
-          stateId: z.enum(["SCO", "WAL", "NIR"]),
+          stateId: z.string().trim().min(1).max(32),
           policy: z.enum(["anti", "pro", "independence"]),
         })
         .strict()
     );
     if (!parsed.success) return errorResponse(parsed.status, parsed.error);
-    const db = await getDb();
-    if (!(await isSittingLeader(db, "UK", auth.user.character._id))) {
-      return errorResponse(403, "Only the sitting Prime Minister can change Westminster's stance.");
+    const stateId = parsed.data.stateId.toUpperCase();
+    const entry = sovereigntyRegionIn(countryId, stateId);
+    // A bloc member is not a bid of its own: the bloc id carries the stance.
+    if (!entry || entry.regionId !== stateId) {
+      return errorResponse(400, "That region has no national stance.");
     }
-    const result = await changeWestminsterStance(db, parsed.data);
+    const db = await getDb();
+    if (!(await isSittingLeader(db, countryId, auth.user.character._id))) {
+      return errorResponse(403, "Only the sitting head of government can change this stance.");
+    }
+    const result = await changeFederalStance(db, {
+      countryId,
+      stateId,
+      policy: parsed.data.policy,
+    });
     return statusResponse(result.status, result.body);
   } catch (error) {
     return handleRouteError(error);
   }
 }
+
+/** One row per sovereignty bid: a single region, or a bloc that votes together. */
+async function describeIndependenceBids(
+  db: Awaited<ReturnType<typeof getDb>>,
+  countryId: CountryId
+) {
+  return Promise.all(
+    sovereigntyBidEntries(countryId).map(async (entry) => {
+      const members = await loadBlocMembers(db, entry.regionId);
+      return {
+        regionId: entry.regionId,
+        label: entry.displayName ?? entry.regionId,
+        memberRegionIds: [...entryRegionIds(entry)],
+        desire: pooledDesire(
+          members.map((member) => ({
+            regionId: member.regionId,
+            population: member.population,
+            desire: member.desire,
+          }))
+        ),
+      };
+    })
+  );
+}
+
+export type SovereigntyStanceDashboard = {
+  countryId: CountryId;
+  entries: Awaited<ReturnType<typeof describeIndependenceBids>>;
+  currentTurn: number;
+  canManage: boolean;
+  actions: number;
+  stances: NonNullable<GovernorOfficeState["westminsterStances"]>;
+};
