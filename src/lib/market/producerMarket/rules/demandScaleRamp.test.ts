@@ -658,7 +658,10 @@ it("reaches the 1% plateau within 48 turns when glide tuning is configured and s
   );
   expect(overheated.brakeHeat).toBe(1);
   expect(overheated.severeOverheat).toBeCloseTo(1, 12);
-  expect(overheated.demandScale).toBeCloseTo(state.demandScale * (1 - cfg.maxDropPerTurn), 12);
+  expect(overheated.demandScale).toBeCloseTo(
+    state.demandScale * (1 - cfg.severeCoolingPerTurn),
+    12
+  );
 });
 
 it("blocks plateau unlocks whenever shortage_breadth (or any brake) is active", () => {
@@ -879,7 +882,7 @@ it("holds demandScale steady across sustained caution brakes and cools proportio
     state = res.nextState;
   }
 
-  // Mild severeOverheat (+14% median price drift => severeOverheat = 0.25) cools gently at -1%/turn (0.04 * 0.25).
+  // Mild severeOverheat (+14% median price drift => severeOverheat = 0.25) cools gently at severeCoolingPerTurn (0.04 * 0.25).
   const mildOverheat = stepDemandScaleRamp(
     state,
     {
@@ -892,7 +895,7 @@ it("holds demandScale steady across sustained caution brakes and cools proportio
     458
   );
   expect(mildOverheat.severeOverheat).toBeCloseTo(0.25, 6);
-  expect(mildOverheat.demandScale).toBeCloseTo(0.008 * (1 - cfg.maxDropPerTurn * 0.25), 12);
+  expect(mildOverheat.demandScale).toBeCloseTo(0.008 * (1 - cfg.severeCoolingPerTurn * 0.25), 12);
 });
 
 it("smooths fill-rate and shortage brakes during broad disinflation while preserving plateau unlock gates and inflationary sensitivity", () => {
@@ -1068,12 +1071,12 @@ it("cools gently on price-spike severeOverheat and holds without contracting on 
   );
   expect(mildOverheatAboveTarget.severeOverheat).toBeCloseTo(0.25, 6);
   expect(mildOverheatAboveTarget.demandScale).toBeCloseTo(
-    prev.demandScale * (1 - cfg.maxDropPerTurn * 0.25),
+    prev.demandScale * (1 - cfg.severeCoolingPerTurn * 0.25),
     12
   );
   expect(mildOverheatAboveTarget.demandScale).toBeLessThan(prev.demandScale);
 
-  // Full severeOverheat from price inflation (+20% median drift) cools at maxDropPerTurn (-1%/turn).
+  // Full severeOverheat from price inflation (+20% median drift) cools at severeCoolingPerTurn (-4%/turn).
   const fullInflationAboveTarget = stepDemandScaleRamp(
     prev,
     { ...highCapBase, avgPriceRatio: 1.2, medianPriceRatio: 1.2, p90PriceRatio: 1.35 },
@@ -1081,8 +1084,9 @@ it("cools gently on price-spike severeOverheat and holds without contracting on 
     201
   );
   expect(fullInflationAboveTarget.severeOverheat).toBeCloseTo(1, 12);
+  expect(cfg.severeCoolingPerTurn).toBe(0.04);
   expect(fullInflationAboveTarget.demandScale).toBeCloseTo(
-    prev.demandScale * (1 - cfg.maxDropPerTurn),
+    prev.demandScale * (1 - cfg.severeCoolingPerTurn),
     12
   );
 
@@ -1097,34 +1101,68 @@ it("cools gently on price-spike severeOverheat and holds without contracting on 
   expect(laborWallAtCapacity.severeOverheat).toBe(0);
   expect(laborWallAtCapacity.demandScale).toBeCloseTo(0.008, 12);
 
-  // Starved economy far below installed capacity (e.g., 0.037% vs 29.9% US capacity) recovers gently
-  // under calm prices even when extraction ceilings bind, instead of contracting toward the floor.
+  // Starved economy far below installed capacity (0.037% vs 29.9% capacity) must not recover
+  // into a binding extraction or labor wall; it holds at its current scale instead.
+  const starvedState: DemandScaleRampCountryState = {
+    ...prev,
+    demandScale: 0.00037,
+    plateauIndex: 1,
+    medianPriceEma: 3.2,
+    p90PriceEma: 9.4,
+    maxPriceEma: 9.4,
+    shortageShareEma: 0.67,
+  };
+  const starvedCalmTelemetry: DemandScaleRampTelemetry = {
+    ...CALM_TELEMETRY,
+    activeCapacityGdpShare: 0.299,
+    medianPriceRatio: 3.1,
+    p90PriceRatio: 9.42,
+    maxPriceRatio: 9.42,
+    shortageGoodShare: 0.67,
+    marketFillRate: 0.74,
+    extractionCeilingFactor: 0.47,
+  };
+  const starvedWallBound = stepDemandScaleRamp(
+    starvedState,
+    starvedCalmTelemetry,
+    normalizeDemandScaleRampConfig({ demandScaleRampStage: 2 }),
+    201
+  );
+  expect(starvedWallBound.tripwireReason).toBe("physical_supply_wall");
+  expect(starvedWallBound.severeOverheat).toBe(0);
+  expect(starvedWallBound.demandScale).toBeCloseTo(0.00037, 12);
+
+  // With no supply wall or shortage brake, the same starved economy recovers gently (+2%/turn).
   const starvedRecovery = stepDemandScaleRamp(
+    starvedState,
     {
-      ...prev,
-      demandScale: 0.00037,
-      plateauIndex: 1,
-      medianPriceEma: 3.2,
-      p90PriceEma: 9.4,
-      maxPriceEma: 9.4,
-      shortageShareEma: 0.67,
-    },
-    {
-      ...CALM_TELEMETRY,
-      activeCapacityGdpShare: 0.299,
-      medianPriceRatio: 3.1,
-      p90PriceRatio: 9.42,
-      maxPriceRatio: 9.42,
-      shortageGoodShare: 0.67,
-      marketFillRate: 0.74,
-      extractionCeilingFactor: 0.47,
+      ...starvedCalmTelemetry,
+      extractionCeilingFactor: 0.95,
+      laborTightness: 0.8,
+      householdWalletTurns: 2.9,
     },
     normalizeDemandScaleRampConfig({ demandScaleRampStage: 2 }),
     201
   );
-  expect(starvedRecovery.tripwireReason).toBe("physical_supply_wall");
+  expect(starvedRecovery.tripwireReason).toBeNull();
   expect(starvedRecovery.severeOverheat).toBe(0);
   expect(starvedRecovery.demandScale).toBeCloseTo(0.00037 * 1.02, 12);
+
+  // A genuine shortage brake also blocks underutilized recovery even with healthy capacity walls.
+  const starvedShortage = stepDemandScaleRamp(
+    { ...starvedState, shortageShareEma: 0.1 },
+    {
+      ...starvedCalmTelemetry,
+      extractionCeilingFactor: 0.95,
+      laborTightness: 0.8,
+      shortageGoodShare: 0.3,
+      marketFillRate: 0.5,
+    },
+    normalizeDemandScaleRampConfig({ demandScaleRampStage: 2 }),
+    201
+  );
+  expect(starvedShortage.tripwireReason).toBe("shortage_breadth");
+  expect(starvedShortage.demandScale).toBeCloseTo(0.00037, 12);
 });
 
 it("weights extractionCeilingFactor by extractionWeight so tiny bound miners stay clear while large bound mines hold expansion", () => {

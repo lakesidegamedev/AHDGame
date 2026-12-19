@@ -65,6 +65,8 @@ import {
 import type { InflationBreakdown } from "@/lib/budget/inflation";
 import { reconstructExpectedInflationHistory } from "@/lib/budget/rules/inflationExpectations";
 import { simulateBaselineInflationOutlook } from "@/lib/budget/rules/inflationOutlook";
+import { computeMonetaryUnionInflationAnchor } from "@/lib/budget/rules/inflationRegimeV2";
+import { loadEuroMonetaryUnion } from "@/lib/currency/euro/service";
 import { moneyGrowthCoefficient, resolveMonetaryRegime } from "@/lib/monetary/brettonWoods";
 import { nationalOutputGap } from "@/lib/metricEngine/outputTrend";
 import { calculateFxInflationPressure } from "@/lib/turn/rules/fxInflationPressure";
@@ -286,15 +288,60 @@ export async function loadCountryCentralBankDetail(params: {
   // governance (and the government that holds the pen) is the UK's.
   const bankHomeCountryId = (policyBank.countryId ?? countryId) as CountryId;
   // Independent of one another once the bank doc is loaded — one round.
-  const [governmentControlled, { chairData, chairMode, chairNppId }, forexEnabled, budgetDoc] =
-    await Promise.all([
-      isBankGovernmentControlledLive(policyBank, bankHomeCountryId),
-      buildCentralBankChairData(db, bank),
-      isForexEnabled(),
-      federalBudgetCollection(db).findOne({ _id: getNationalBudgetId(countryId) } as {
-        _id: "federal";
-      }),
-    ]);
+  // Member budgets feed the same real-GDP-weighted union inflation anchor the turn settles.
+  const unionMemberIds = policyScope.memberCountries.length > 1 ? policyScope.memberCountries : [];
+  const [
+    governmentControlled,
+    { chairData, chairMode, chairNppId },
+    forexEnabled,
+    budgetDoc,
+    [euroUnion, unionMemberBudgets],
+  ] = await Promise.all([
+    isBankGovernmentControlledLive(policyBank, bankHomeCountryId),
+    buildCentralBankChairData(db, bank),
+    isForexEnabled(),
+    federalBudgetCollection(db).findOne({ _id: getNationalBudgetId(countryId) } as {
+      _id: "federal";
+    }),
+    unionMemberIds.length > 0
+      ? Promise.all([
+          loadEuroMonetaryUnion(db),
+          federalBudgetCollection(db)
+            .find(
+              { _id: { $in: unionMemberIds.map((memberId) => getNationalBudgetId(memberId)) } },
+              { projection: { gdp: 1, currencyCode: 1, economicFactors: 1 } }
+            )
+            .toArray(),
+        ])
+      : Promise.resolve([undefined, []] as const),
+  ]);
+  const unionBudgetsById = new Map(
+    unionMemberBudgets.map((memberBudget) => [String(memberBudget._id), memberBudget])
+  );
+  const unionInflationAnchor =
+    euroUnion && unionMemberIds.length > 1
+      ? computeMonetaryUnionInflationAnchor(
+          unionMemberIds.flatMap((memberId) => {
+            const memberBudget = unionBudgetsById.get(getNationalBudgetId(memberId));
+            if (!memberBudget) return [];
+            const inflationRate = memberBudget.economicFactors?.inflationRate;
+            if (typeof inflationRate !== "number" || !Number.isFinite(inflationRate)) return [];
+            const sameAsUnionCurrency =
+              !memberBudget.currencyCode || memberBudget.currencyCode === euroUnion.anchorCurrency;
+            return [
+              {
+                gdpLocal: memberBudget.gdp ?? 0,
+                householdPriceIndex: memberBudget.economicFactors?.householdPriceIndex,
+                ledgerUnitsPerAnchorUnit: sameAsUnionCurrency
+                  ? 1
+                  : euroUnion.members[memberId]?.ledgerUnitsPerAnchorUnit,
+                inflationRate,
+                expectedInflation: memberBudget.economicFactors?.expectedInflation,
+              },
+            ];
+          })
+        )
+      : undefined;
   const viewerSetsRate =
     governmentControlled && viewer?.character
       ? await isNationalIssuer(db, bankHomeCountryId, viewer.character._id)
@@ -617,6 +664,12 @@ export async function loadCountryCentralBankDetail(params: {
       moneyGrowthCoeff: breakdownMoneyGrowthCoeff,
       centralBankScrutiny: breakdownCentralBankScrutiny,
       ...(measuredGap ? { outputGap: measuredGap.gap, outputGapWeight: measuredGap.weight } : {}),
+      ...(unionInflationAnchor
+        ? {
+            unionExpectedInflation: unionInflationAnchor.unionExpectedInflation,
+            unionRealizedInflation: unionInflationAnchor.unionRealizedInflation,
+          }
+        : {}),
     },
     expectedInflation: expectedInflationValue,
     offTargetInflationStreak: offTargetInflationStreakValue,
