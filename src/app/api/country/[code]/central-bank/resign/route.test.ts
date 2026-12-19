@@ -73,3 +73,12 @@ it("lets only one concurrent resignation publish the vacancy", async () => {
   const responses = await Promise.all([POST(request(), context), POST(request(), context)]);
   expect(responses.map((response) => response.status).sort()).toEqual([200, 403]);
 });
+it("stamps the vacancy turn on resignation for the caretaker grace window", async () => {
+  const f = fixture();
+  f.memory.seed("gameState", [{ _id: "current", currentTurn: 761 }]);
+  expect((await POST(request(), context)).status).toBe(200);
+  const bank = f.memory.collection("centralBanks").docs[0];
+  expect(bank.chairCharacterId).toBeNull();
+  expect(bank.vacancyAwaitingAutomaticSelection).toBe(true);
+  expect(bank.chairVacatedAtTurn).toBe(761);
+});

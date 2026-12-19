@@ -563,6 +563,7 @@ async function resignCentralBankChair(
   now: Date
 ): Promise<boolean> {
   if (!bank.chairCharacterId?.equals(character._id)) return false;
+  const currentTurn = await getCurrentTurn(db);
   await vacateCentralBankChairCharacter(db, character._id);
   await vacateFomcChairSeat(db, bank._id);
   const result = await centralBanksCollection(db).updateOne(
@@ -575,6 +576,7 @@ async function resignCentralBankChair(
         chairAppointedBy: null,
         chairTermExpiresAtTurn: null,
         vacancyAwaitingAutomaticSelection: true,
+        chairVacatedAtTurn: currentTurn,
         updatedAt: now,
       },
     }

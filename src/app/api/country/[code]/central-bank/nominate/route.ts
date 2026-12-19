@@ -124,7 +124,7 @@ export async function POST(request: Request, context: RouteContext) {
       if (!isNominationWindowOpen(bank, currentTurn))
         return NextResponse.json(
           badRequest(
-            "Nominations are not open. The window opens during the final year of the chair's term or when the seat is vacant."
+            "Nominations are not open. The window opens during the final year of the chair's term, or at any time when the seat is vacant or held by a caretaker."
           ).toJson(),
           { status: 400 }
         );
