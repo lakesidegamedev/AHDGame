@@ -185,6 +185,28 @@ function ProvisionFiscalRow({ fiscal }: { fiscal: NonNullable<BillProvisionView[
     );
   }
 
+  if (fiscal.temporaryTotalCost !== undefined && fiscal.temporaryTotalCost > 0) {
+    const turns = fiscal.temporaryDurationTurns ?? 1;
+    const turnWord = turns === 1 ? "turn" : "turns";
+    return (
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 rounded-md bg-background/60 px-2.5 py-1.5 text-body-sm">
+        <span className="text-body-sm font-medium text-muted">Budget effect</span>
+        <span className="font-medium tabular-nums text-error">
+          One-time total {money(fiscal.temporaryTotalCost)}
+          {fiscal.temporaryGdpPercent !== undefined
+            ? ` (${fiscal.temporaryGdpPercent}% of GDP)`
+            : ""}
+        </span>
+        {fiscal.temporaryPerTurnCost !== undefined && fiscal.temporaryPerTurnCost > 0 && (
+          <span className="tabular-nums text-muted">
+            {money(fiscal.temporaryPerTurnCost)}/turn over {turns} {turnWord}
+          </span>
+        )}
+        <span className="text-muted">Treasury cash first; bonds cover shortfall</span>
+      </div>
+    );
+  }
+
   const proposed = fiscal.proposed;
   if (!proposed) {
     return (

@@ -539,3 +539,52 @@ describe("reset-law frozen fiscal display", () => {
     });
   });
 });
+
+describe("stimulus checks budget cost resolution", () => {
+  it("resolves live estimated cost from national GDP for a pending bill and frozen cost for an enacted program", async () => {
+    const { resolveBillProvisions } = await import("./billEnrichment");
+    const billId = "507f1f77bcf86cd799439011";
+    db.collection("stimulusCheckPrograms").findOne.mockResolvedValueOnce(null);
+    db.collection("federalBudget").findOne.mockResolvedValueOnce({
+      _id: "federal",
+      countryId: "US",
+      currencyCode: "USD",
+      gdp: 25_000_000_000_000,
+      gdpSmoothed: 24_000_000_000_000,
+    });
+
+    const pendingBill = {
+      _id: billId,
+      countryId: "US",
+      stateId: "federal",
+      provisions: [{ type: "stimulus_checks", gdpPercent: 2, durationTurns: 12 }],
+    } as unknown as Bill;
+    const pending = await resolveBillProvisions(db as unknown as Db, pendingBill);
+    expect(pending.provisionsResolved[0]).toMatchObject({
+      legislationTypeName: "Stimulus Checks",
+      current: { name: "No active stimulus checks" },
+      proposed: { name: "2% of GDP spread over 12 turns" },
+      fiscal: {
+        currencyCode: "USD",
+        temporaryTotalCost: 480_000_000_000,
+        temporaryPerTurnCost: 40_000_000_000,
+        temporaryDurationTurns: 12,
+        temporaryGdpPercent: 2,
+      },
+    });
+
+    // When an enacted program exists, its frozen totalAuthorizedLocal wins.
+    db.collection("stimulusCheckPrograms").findOne.mockResolvedValueOnce({
+      totalAuthorizedLocal: 504_000_000_000,
+      currencyCode: "USD",
+    });
+    const enacted = await resolveBillProvisions(db as unknown as Db, pendingBill);
+    expect(enacted.provisionsResolved[0]?.fiscal).toMatchObject({
+      currencyCode: "USD",
+      temporaryTotalCost: 504_000_000_000,
+      temporaryPerTurnCost: 42_000_000_000,
+      temporaryDurationTurns: 12,
+      temporaryGdpPercent: 2,
+    });
+  });
+});
