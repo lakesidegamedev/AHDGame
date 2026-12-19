@@ -185,7 +185,9 @@
     },
     "runHold": {
       "stoppedByInput": "Gestoppt: {input} fehlt",
-      "stoppedByInputHelp": "{sites} konnten nicht genug {input} kaufen, daher wurde ein Teil des Laufs gestoppt. Prüfe {input} in der Liste der Einsatzstoffe unten."
+      "stoppedByInputHelp": "{sites} konnten nicht genug {input} kaufen, daher wurde ein Teil des Laufs gestoppt. Prüfe {input} in der Liste der Einsatzstoffe unten.",
+      "depositsRanShortByResource": "Vorkommen erschöpft: {resource}",
+      "depositsRanShortHelp": "Diese Region hat nicht genug {resource}, um deine gesamte Kapazität zu versorgen. Baue in einer Region mit mehr Vorkommen."
     },
     "commodityMarket": {
       "priceBasisWorld": "Weltdurchschnittspreis",

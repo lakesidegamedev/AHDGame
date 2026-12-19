@@ -155,3 +155,19 @@ describe("run meter input shortage", () => {
     expect(container.textContent).toContain("Stopped: short of Steel");
   });
 });
+
+describe("run meter deposit cap", () => {
+  it("names the binding resource when a deposit caps the run", () => {
+    const { container } = render(
+      <RunMeter
+        capacityUnits={1000}
+        producedUnits={184}
+        soldUnits={184}
+        idleCauses={[{ cause: "deposits", units: 816, heldInput: "Iron Ore" }]}
+        sectorType="extraction"
+      />
+    );
+    expect(container.textContent).toContain("Deposits ran short: Iron Ore");
+    expect(container.textContent).not.toContain("Other limits");
+  });
+});
