@@ -36,6 +36,7 @@ const STRUCTURAL: Record<BankCharterType, CapabilityKey[]> = {
     "proprietaryTrading",
     "centralBankMargin",
     "serviceLoanBook",
+    "setRates",
   ],
   universal: [...CAPABILITY_KEYS],
 };

@@ -134,6 +134,49 @@ describe("BankConsoleTab state groups", () => {
     });
   });
 
+  it("lets an investment charter set its lending rate only", async () => {
+    const investmentPayload = {
+      ...payload,
+      switchableTypes: ["universal"],
+      charter: {
+        ...payload.charter,
+        type: "investment",
+        depositOffset: -1,
+        lendingOffset: 2,
+        totalDeposits: 0,
+        npcDeposits: 0,
+        depositCeiling: 172_800_000,
+        branchCapacityShare: 0.6,
+      },
+      rates: { depositRatePercent: 0.05, lendingRatePercent: 4 },
+    };
+    const fetchMock = vi.fn(async (_url: string, init?: RequestInit) =>
+      init?.method === "PUT" ? ok({ success: true }) : ok(investmentPayload)
+    );
+    global.fetch = fetchMock as typeof fetch;
+
+    render(<BankConsoleTab corporationId="corp1" isCeo />);
+
+    await screen.findByRole("button", { name: "Rates" });
+    fireEvent.click(screen.getByRole("button", { name: "Rates" }));
+    expect(await screen.findByText("You charge 4.00% (prime 2.00% + offset 2.00)")).toBeTruthy();
+    expect(screen.queryByLabelText("Deposit rate offset")).toBeNull();
+    fireEvent.change(screen.getByLabelText("Lending rate offset"), {
+      target: { value: "2.5" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save rates" }));
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/corporations/corp1/bank/rates",
+        expect.objectContaining({
+          method: "PUT",
+          body: JSON.stringify({ lendingOffset: 2.5 }),
+        })
+      );
+    });
+  });
+
   it("renders blacklist entries by name and saves ids, never raw hex", async () => {
     const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
       if (init?.method === "PUT") return ok({ success: true });
