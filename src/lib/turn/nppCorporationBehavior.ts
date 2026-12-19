@@ -18,6 +18,7 @@ import {
 } from "@/lib/turn/npp/rules/shortageGrowthFinance";
 import { wholePlantsOn } from "@/lib/corporations/wholePlants/rules";
 import { loadGroupDirectionMembership } from "./npp/groupDirectionMembership";
+import { buildGroupSupplyNeedsByRoot } from "@/lib/corporations/groups/supplyNeeds";
 import { ceoLevel } from "@/lib/corporations/rules/nppCeoCareer";
 import { corporationLane } from "@/lib/corporations/caretakerCeo";
 /**
@@ -48,7 +49,7 @@ import {
   buildNppDecisionCashWrites,
   type NppFoundingCashWitness,
 } from "@/lib/turn/npp/foundingCashLedger";
-import type { Db, ObjectId } from "mongodb";
+import { ObjectId, type Db } from "mongodb";
 import { buildAutopilotProposalOps } from "./npp/autopilotProposals";
 import type { Corporation, CorporateSector, State } from "@/lib/db/types";
 import type { CorporationType } from "@/lib/constants/corporations";
@@ -779,6 +780,30 @@ async function processNppCorporationDecisions(
     loadCountryNppEngineLevels(db, cohortCountryIds),
   ]);
 
+  const supplyRootIds = new Set(
+    nppCorps
+      .filter((corp) => corp.groupDirection?.objective === "supply" && !corp.caretakerCeo)
+      .map((corp) => groupMembership?.rootByCorpId.get(corp._id.toString()))
+      .filter((rootId): rootId is string => !!rootId)
+  );
+  const supplyMemberIds = [
+    ...new Set(
+      [...supplyRootIds].flatMap((rootId) => groupMembership?.membersByRootId.get(rootId) ?? [])
+    ),
+  ];
+  const groupSupplyNeedsByRoot =
+    supplyMemberIds.length > 0
+      ? buildGroupSupplyNeedsByRoot(
+          groupMembership,
+          await getCorporateSectorsCollection(db)
+            .find(
+              { corporationId: { $in: supplyMemberIds.map((id) => new ObjectId(id)) } },
+              { projection: { corporationId: 1, "producerSettlement.inputReceipts": 1 } }
+            )
+            .toArray()
+        )
+      : new Map();
+
   if (plantsEnabled && plantsBundle) {
     const [bankSnapshot, colByState, nppGameConfig, eraUnitScale, groupResolver] = plantsBundle;
     const plantsYear =
@@ -1031,6 +1056,9 @@ async function processNppCorporationDecisions(
       const lane = corporationLane(corp);
       const nppTrack = corp.ceoId ? trackRecordByNppId.get(corp.ceoId.toString()) : undefined;
       const effectiveCeoLevel = corp.ceoPay?.level ?? ceoLevel(lane ? nppTrack?.[lane] : undefined);
+      const groupRootIdForCorp = groupMembership?.rootByCorpId.get(corp._id.toString());
+      const groupDirectionEligible =
+        groupMembership?.eligibleManagementRoots?.has(groupRootIdForCorp ?? "") === true;
       const decisionContext: NppCorpDecisionContext = {
         corp,
         ceoLevel: effectiveCeoLevel,
@@ -1048,12 +1076,12 @@ async function processNppCorporationDecisions(
                 );
               }
             : undefined,
-        groupDirection: groupMembership?.eligibleManagementRoots?.has(
-          groupMembership.rootByCorpId.get(corp._id.toString()) ?? ""
-        )
-          ? corp.groupDirection
-          : undefined,
-        groupRootId: groupMembership?.rootByCorpId.get(corp._id.toString()),
+        groupDirection: groupDirectionEligible ? corp.groupDirection : undefined,
+        groupRootId: groupRootIdForCorp,
+        groupSupplyNeeds:
+          groupDirectionEligible && corp.groupDirection?.objective === "supply"
+            ? groupSupplyNeedsByRoot.get(groupRootIdForCorp ?? "")
+            : undefined,
         sectors,
         turn,
         now,

@@ -318,7 +318,8 @@
           "capacity": "Bestehende Standorte ausbauen, ohne neue Branchen zu gründen.",
           "expansion": "Neue Sektoren gründen und Präsenz rentabel ausbauen.",
           "regional": "Neubauten gezielt in den gewählten Zielregionen bündeln.",
-          "stability": "Liquiditätsreserven schützen und Finanzrisiken senken."
+          "stability": "Liquiditätsreserven schützen und Finanzrisiken senken.",
+          "supply": "Kapazität für die Güter aufbauen, die die Gruppe am dringendsten braucht."
         },
         "drawerTabs": "Tochterverwaltungs-Reiter",
         "tabMandate": "Mandat",

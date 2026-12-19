@@ -1,5 +1,16 @@
 import { expect, it } from "vitest";
 import { groupManagementSchema } from "./managementSchema";
+it("accepts the supply objective for a subsidiary mandate", () => {
+  expect(
+    groupManagementSchema.safeParse({
+      action: "direction",
+      memberId: "123456789012345678901234",
+      objective: "supply",
+      regions: [],
+      allowInvestment: true,
+    }).success
+  ).toBe(true);
+});
 it("accepts optional boolean primary-only mandates and rejects non-booleans", () => {
   const command = {
     action: "direction",
