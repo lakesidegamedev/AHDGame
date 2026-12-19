@@ -8,8 +8,16 @@ import type { BankLoan } from "@/lib/db/types/bank";
  * (see `constructionBorrowerTransfer`).
  */
 
-/** Loan statuses that still have a balance to service. */
-export const ASSUMABLE_LOAN_STATUSES: readonly BankLoan["status"][] = ["current", "arrears"];
+/**
+ * Loan statuses that still have a balance owed, so the absorbing corporation
+ * takes them on. A defaulted loan stays owed by its borrower and moves with
+ * the rest instead of being orphaned on the deleted corporation.
+ */
+export const ASSUMABLE_LOAN_STATUSES: readonly BankLoan["status"][] = [
+  "current",
+  "arrears",
+  "defaulted",
+];
 
 /**
  * Why the absorbing corporation cannot take the loans on, in words a player

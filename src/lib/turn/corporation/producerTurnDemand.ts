@@ -5,6 +5,7 @@ import {
   publicFairShareOn,
 } from "@/lib/market/producerMarket/publicFairShareRules";
 import {
+  HOUSEHOLD_SHARED_COMMODITIES,
   markHomeCountryFirst,
   publicHomeFirstOn,
 } from "@/lib/market/producerMarket/publicHomeFirstRules";
@@ -1152,10 +1153,15 @@ export async function buildProducerTurnDemand(
     buyerHeadroom
   );
   // Public and construction buyers clear their own country's sellers first (publicHomeFirstRules).
+  // Consumer-basket goods skip home-first when fair share is active so governments share domestic
+  // supply pro rata with households instead of clearing ahead of them.
+  const homeFirstExclude = publicFairShareOn(env.publicFairShareStage)
+    ? HOUSEHOLD_SHARED_COMMODITIES
+    : undefined;
   if (publicHomeFirstOn(env.publicHomeFirstStage)) {
-    markHomeCountryFirst(publicBuyerOrders);
-    markHomeCountryFirst(statePublicBuyerOrders);
-    markHomeCountryFirst(investmentBuyerOrders);
+    markHomeCountryFirst(publicBuyerOrders, homeFirstExclude);
+    markHomeCountryFirst(statePublicBuyerOrders, homeFirstExclude);
+    markHomeCountryFirst(investmentBuyerOrders, homeFirstExclude);
   }
   // What is left on the world book is shared pro rata (publicFairShareRules).
   if (publicFairShareOn(env.publicFairShareStage)) {

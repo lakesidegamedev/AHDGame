@@ -3,17 +3,24 @@ import { corporateLoanAssumptionRefusal } from "./corporateLoanAssumption";
 import { assumedSecuredPrincipalAnchor } from "./constructionBorrowerTransfer";
 
 describe("ordinary loans an absorbing corporation takes on", () => {
-  it("allows live loans in the new owner's currency", () => {
+  it("allows live and defaulted loans in the new owner's currency", () => {
     expect(
       corporateLoanAssumptionRefusal(
         [
           { status: "current", currency: "USD" },
           { status: "arrears", currency: "USD" },
+          { status: "defaulted", currency: "USD" },
         ],
         "USD"
       )
     ).toBeNull();
     expect(corporateLoanAssumptionRefusal([], undefined)).toBeNull();
+  });
+
+  it("refuses a defaulted loan in another currency", () => {
+    expect(
+      corporateLoanAssumptionRefusal([{ status: "defaulted", currency: "EUR" }], "USD")
+    ).toMatch(/repaid in EUR.*cash in USD/);
   });
 
   it("refuses a request still waiting on the bank", () => {

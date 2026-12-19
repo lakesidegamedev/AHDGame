@@ -34,9 +34,9 @@ export function loanServiceKeyTurn(loanId: string, key: string): number | null {
 
 /**
  * Why a claim cannot move to a new borrower right now, in words a player can
- * act on, or null when the move is allowed. Only stable, funded builds with a
- * live loan move. Requests still waiting on the bank, defaulted loans held for
- * the lender's sale, and claims with a sale or refund in flight stay put
+ * act on, or null when the move is allowed. Stable, funded builds with a live
+ * loan (including a loan in default) move with their site. Requests still
+ * waiting on the bank and claims with a sale or refund in flight stay put
  * because each of those has its own settlement already running.
  */
 export function constructionBorrowerTransferRefusal(input: {
@@ -60,8 +60,6 @@ export function constructionBorrowerTransferRefusal(input: {
   const { claim, loan, sectorId, fromId, toId, toCurrency } = input;
   if (claim.status === "awaiting_approval" || claim.status === "funding")
     return "A construction loan request on this site is still waiting on the bank. Wait for the decision or withdraw the request first.";
-  if (claim.foreclosure || claim.defaultedTurn !== undefined)
-    return "This site's construction loan is in default and the site is held for the lender's sale.";
   if (
     claim.status !== "building" ||
     claim.escrowLocal !== 0 ||
@@ -84,7 +82,7 @@ export function constructionBorrowerTransferRefusal(input: {
     loan.currency !== claim.currency ||
     loan.constructionCollateral?.claimId !== claim.claimId ||
     String(loan.constructionCollateral.sectorId) !== sectorId ||
-    !["current", "arrears"].includes(loan.status) ||
+    !["current", "arrears", "defaulted"].includes(loan.status) ||
     !Number.isFinite(loan.outstanding) ||
     !(loan.outstanding > 0)
   )
@@ -97,8 +95,10 @@ export function constructionBorrowerTransferRefusal(input: {
 /**
  * Mongo predicate for the single sector write that hands the site to its new
  * owner. It matches only while the claim is still exactly the stable, funded
- * build that was checked, so a sale, refund, default or final repayment that
- * lands first makes the write miss instead of moving a changed claim.
+ * build that was checked, so a sale, refund or final repayment that lands
+ * first makes the write miss instead of moving a changed claim. A defaulted
+ * claim still moves with its site: the loan stays in default and the site
+ * follows the borrower to the new owner.
  */
 export function transferableConstructionClaimFilter(
   claim: Pick<ConstructionBuildClaim, "claimId" | "borrowerId">
@@ -110,8 +110,6 @@ export function transferableConstructionClaimFilter(
       { "constructionFinancing.status": "building" },
       { "constructionFinancing.escrowLocal": 0 },
       { "constructionFinancing.loanFunded": true },
-      { "constructionFinancing.defaultedTurn": { $exists: false } },
-      { "constructionFinancing.foreclosure": { $exists: false } },
       {
         $or: [
           { "constructionFinancing.sale": { $exists: false } },
@@ -126,6 +124,25 @@ export function transferableConstructionClaimFilter(
       },
     ],
   };
+}
+
+/**
+ * The claim a surviving site carries when a financed site folds into it on an
+ * ownership change. The borrower becomes the surviving corporation; a prior
+ * foreclosure listing marker is cleared (with any aborted sale attempt) so
+ * the next turn lists the defaulted security again against the survivor's
+ * full market value.
+ */
+export function carriedConstructionClaim<T extends ConstructionBuildClaim>(
+  claim: T,
+  toId: string
+): T {
+  const { foreclosure: _foreclosure, sale, ...rest } = claim;
+  return {
+    ...rest,
+    borrowerId: toId,
+    ...(sale && sale.aborted !== true ? { sale } : {}),
+  } as T;
 }
 
 /**

@@ -289,7 +289,14 @@ export function buildSectorPlantsSection(args: {
     const weights: IdleWeight[] = [];
     const geologyUtilization =
       sector.sectorType === "extraction" ? num(sector.capacityUtilization) : null;
-    const funded = fundedIdleWeights(sector.producerSettlement, currentTurn, geologyUtilization);
+    const bindingResource =
+      sector.sectorType === "extraction" ? (sector.capacityBindingResource ?? null) : null;
+    const funded = fundedIdleWeights(
+      sector.producerSettlement,
+      currentTurn,
+      geologyUtilization,
+      bindingResource
+    );
     if (funded) {
       weights.push(...funded);
     } else {
@@ -306,6 +313,13 @@ export function buildSectorPlantsSection(args: {
       if (demandThrottle != null && demandThrottle < 1) {
         const cause = fillRate != null && fillRate >= SOLD_OUT_FILL ? "ramping" : "demand";
         weights.push({ cause, w: 1 - Math.max(0, demandThrottle) });
+      }
+      if (bindingResource && geologyUtilization != null && geologyUtilization < 1) {
+        weights.push({
+          cause: "deposits",
+          w: 1 - Math.max(0, geologyUtilization),
+          heldInput: COMMODITY_LABELS[bindingResource as CommodityType] ?? bindingResource,
+        });
       }
     }
     if (sector.strikeStartedAtTurn != null) {
@@ -326,10 +340,8 @@ export function buildSectorPlantsSection(args: {
     if (staffing != null && staffing < 1) {
       weights.push({ cause: "staffing", w: 1 - Math.max(0, staffing) });
     }
-    // A deposit constraint is only a yes/no signal, not a measured loss.
-    // Assigning the entire remaining idle share to it fabricates a quantity,
-    // including for output legs whose deposits have ample headroom. Keep
-    // unmeasured losses under "other"; the resource panel shows constraints.
+    // Named weights are scaled to fit the actual idle share; any remainder
+    // stays under "other" rather than fabricating a quantity.
     const sumW = weights.reduce((s, x) => s + x.w, 0);
     const scale = sumW > 0 ? Math.min(1, idleShare / sumW) : 0;
     let attributed = coldUnits;

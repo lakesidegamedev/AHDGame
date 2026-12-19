@@ -30,7 +30,10 @@ import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
 import { getCountryConfig } from "@/lib/constants/countries";
 import { getBankId } from "@/lib/centralBank/helpers";
 import { resolveLiveExtractionRebalanceShare } from "@/lib/extraction/rules/extractionRebalance";
-import { computeEconScaleByCountry } from "@/lib/extraction/rules/econScale";
+import {
+  computeEconScaleByCountry,
+  computeStateEconScaleMetrics,
+} from "@/lib/extraction/rules/econScale";
 import { sumRealizedRevenue } from "@/lib/turn/gdpGrowth";
 
 import {
@@ -616,23 +619,30 @@ async function prepareRunMetricEngine(
   const macroInputs = buildMacroGrowthInputs(rows, eraGameState?.preset, activeCountryIds);
 
   const extractionRebalanceShare = resolveLiveExtractionRebalanceShare(gameConfig, turn);
-  const econScaleByCountry =
-    extractionRebalanceShare > 0
-      ? (() => {
-          const corporateDailyAnchorByState = new Map<string, number>();
-          for (const state of realStates) {
-            const owned = sectorTax.ownedByState.get(state._id);
-            if (!owned?.length) continue;
-            const dailyAnchor = sumRealizedRevenue(owned, sectorTax.plantsEnabled);
-            if (dailyAnchor > 0) corporateDailyAnchorByState.set(state._id, dailyAnchor);
-          }
-          return computeEconScaleByCountry({
-            states: realStates,
-            corporateDailyAnchorByState,
-            preset: eraGameState?.preset,
-          });
-        })()
-      : new Map<string, number>();
+  let econScaleByState = new Map<string, number>();
+  let econScaleByCountry = new Map<string, number>();
+  if (extractionRebalanceShare > 0) {
+    const corporateDailyAnchorByState = new Map<string, number>();
+    for (const state of realStates) {
+      const owned = sectorTax.ownedByState.get(state._id);
+      if (!owned?.length) continue;
+      const dailyAnchor = sumRealizedRevenue(owned, sectorTax.plantsEnabled);
+      if (dailyAnchor > 0) corporateDailyAnchorByState.set(state._id, dailyAnchor);
+    }
+    const stateEconMetrics = computeStateEconScaleMetrics({
+      states: realStates,
+      corporateDailyAnchorByState,
+      preset: eraGameState?.preset,
+    });
+    econScaleByState = new Map(
+      [...stateEconMetrics.entries()].map(([stateId, metrics]) => [stateId, metrics.econScale])
+    );
+    econScaleByCountry = computeEconScaleByCountry({
+      states: realStates,
+      corporateDailyAnchorByState,
+      preset: eraGameState?.preset,
+    });
+  }
 
   return {
     kind: "context" as const,
@@ -651,6 +661,7 @@ async function prepareRunMetricEngine(
       directiveNudgesByCountry,
       employmentPolicies,
       econScaleByCountry,
+      econScaleByState,
       eraGameState,
       eraYear,
       extractionRebalanceShare,

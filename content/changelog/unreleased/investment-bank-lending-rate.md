@@ -1,13 +1,13 @@
 ---
 date: 2026-12-19
-title: Investment banks can set their own lending rate
-summary: An investment charter can now set its lending offset from the Rates panel, so its corporate loans no longer stay priced off the rate it carried over from an earlier charter. The console also stops showing a deposit ceiling and branch-network share for a bank with no branch network.
-tags: [banking, economy]
+title: Investment banks can set their lending rate
+summary: An investment charter now shows a lending-rate control in the bank console and can move its lending offset against prime within the legal corridor, instead of keeping the offset frozen from its previous charter.
+tags: [banking]
 badges: [minor]
-areas: [frontend, backend]
+areas: [fullstack]
 ---
 
 ## What changed
 
-- An investment charter now sets its lending offset (lending-only rate control) from the Deposits & Rates tab and through the bank rates endpoint. Deposit offsets remain limited to retail and universal charters, which still take deposits.
+An investment charter now shows a lending-rate control in the bank console. It can set its lending offset against prime within the same legal corridor as other charters, and its corporate loans are priced from it. The deposit offset is left untouched because an investment charter takes no deposits.
 - Switching to a charter with no branch network removes the stored deposit ceiling and branch capacity share, and the console shows lending headroom from the bank's own cash instead of a deposit-network ceiling.

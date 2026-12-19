@@ -309,8 +309,6 @@ export function ActiveCharterPanel({
   const t = useTranslations("corporations.bankConsole");
   const charter = data.charter!;
   const depositTaking = charter.type === "retail" || charter.type === "universal";
-  // Investment charters take no deposits but do set their lending offset.
-  const setsLendingRate = depositTaking || charter.type === "investment";
   const propEligible = charter.type === "investment" || charter.type === "universal";
   const playerPointerDeposits = Math.max(
     0,
@@ -344,7 +342,7 @@ export function ActiveCharterPanel({
 
   const tabs: { id: BankTab; label: string; badge?: number; alert?: boolean; hint?: string }[] = [
     { id: "overview", label: "Overview" },
-    { id: "deposits", label: "Deposits & Rates" },
+    { id: "deposits", label: depositTaking ? "Deposits & Rates" : "Rates" },
     {
       id: "lending",
       label: "Lending",
@@ -445,6 +443,12 @@ export function ActiveCharterPanel({
               <p className="text-body-sm text-muted">
                 This bank pays {formatRatePercent(data.rates.depositRatePercent)} on deposits and
                 charges {formatRatePercent(data.rates.lendingRatePercent)} on loans.
+              </p>
+            )}
+            {data.rates && !depositTaking && (
+              <p className="text-body-sm text-muted">
+                This bank charges {formatRatePercent(data.rates.lendingRatePercent)} on corporate
+                loans.
               </p>
             )}
             {charter.status === "active" && (
@@ -614,7 +618,7 @@ export function ActiveCharterPanel({
                       : formatRatePercent(data.rates.lendingRatePercent)
                     : "n/a"
                 }
-                sub={depositTaking ? "you pay / you charge" : "you charge on loans"}
+                sub={depositTaking ? "you pay / you charge" : "you charge on corporate loans"}
                 tooltip={t("tooltips.rates")}
                 action={{ label: t("actions.adjustRates"), onClick: () => setTab("deposits") }}
               />
@@ -636,7 +640,7 @@ export function ActiveCharterPanel({
               householdDeposits={charter.npcDeposits}
             />
           )}
-          {setsLendingRate && data.corridors && (
+          {data.corridors && (
             <RateOffsetEditor
               corporationId={data.corporation.id}
               corridors={data.corridors}

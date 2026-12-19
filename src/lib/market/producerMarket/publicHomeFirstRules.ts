@@ -11,6 +11,12 @@
  * sellers before the ordinary pass. Plain data in, plain data out.
  */
 import type { ProducerOffer, PurchaseOrder } from "./rules";
+import { HOUSEHOLD_CONSUMER_BASKET } from "./householdRules";
+
+/** Commodities households actively purchase alongside public buyers. */
+export const HOUSEHOLD_SHARED_COMMODITIES: ReadonlySet<string> = new Set(
+  Object.keys(HOUSEHOLD_CONSUMER_BASKET)
+);
 
 /** gameConfig.producerPublicHomeFirstStage: >= 1 lets public buyers buy at home first. */
 export function publicHomeFirstOn(stage: number | null | undefined): boolean {
@@ -18,13 +24,19 @@ export function publicHomeFirstOn(stage: number | null | undefined): boolean {
 }
 
 /**
- * Flag every world-book order that names its country. State and country books
- * already hold only domestic sellers, so they are left as they are. Mutates
- * and returns the orders, like the route eligibility pass beside it.
+ * Flag every world-book order that names its country, optionally skipping
+ * commodities shared with households so public buyers do not drain domestic
+ * consumer supply before household fair-share clearing.
  */
-export function markHomeCountryFirst<T extends PurchaseOrder>(orders: T[]): T[] {
-  for (const order of orders)
-    if (order.book === "world" && order.countryId) order.homeCountryFirst = true;
+export function markHomeCountryFirst<T extends PurchaseOrder>(
+  orders: T[],
+  excludeCommodities?: ReadonlySet<string>
+): T[] {
+  for (const order of orders) {
+    if (order.book === "world" && order.countryId && !excludeCommodities?.has(order.commodity)) {
+      order.homeCountryFirst = true;
+    }
+  }
   return orders;
 }
 

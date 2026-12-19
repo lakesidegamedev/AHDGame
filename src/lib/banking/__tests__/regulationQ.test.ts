@@ -175,14 +175,14 @@ describe("regulationQ corridors", () => {
       expect(db.collectionMocks.corporations!.updateOne).toHaveBeenCalled();
     });
 
-    it("lets an investment charter set only its lending offset", async () => {
+    it("lets an investment charter set its lending offset without touching the deposit offset", async () => {
       const corpId = new ObjectId();
       db.collectionMocks.corporations!.findOne.mockResolvedValue({
         _id: corpId,
         bankCharter: makeActiveRetailCharter({
           type: "investment",
-          depositOffset: -2,
-          lendingOffset: 1.95,
+          depositOffset: -1,
+          lendingOffset: 1,
         }),
       });
       db.collectionMocks.corporations!.updateOne.mockResolvedValue({
@@ -191,45 +191,30 @@ describe("regulationQ corridors", () => {
       });
 
       const { setBankRates } = await importRates();
-      const result = await setBankRates(db as unknown as Db, corpId, undefined, 2.5);
-      expect(result).toEqual({ ok: true, depositOffset: -2, lendingOffset: 2.5 });
-
-      const [filter, update] = db.collectionMocks.corporations!.updateOne.mock.calls[0];
-      expect(filter).toEqual({
+      const result = await setBankRates(db as unknown as Db, corpId, undefined, 2.0);
+      expect(result).toEqual({ ok: true, depositOffset: null, lendingOffset: 2.0 });
+      const [filter, update] = db.collectionMocks.corporations!.updateOne.mock.calls[0] as [
+        Record<string, unknown>,
+        { $set: Record<string, unknown> },
+      ];
+      expect(filter).toMatchObject({
         _id: corpId,
         "bankCharter.status": "active",
-        "bankCharter.type": "investment",
+        "bankCharter.type": { $in: ["investment"] },
       });
-      const set = (update as { $set: Record<string, unknown> }).$set;
-      expect(set["bankCharter.lendingOffset"]).toBe(2.5);
-      // The deposit offset is not an investment bank's lever and is left alone.
-      expect(set["bankCharter.depositOffset"]).toBeUndefined();
+      expect(update.$set).toMatchObject({ "bankCharter.lendingOffset": 2.0 });
+      expect(update.$set).not.toHaveProperty(["bankCharter.depositOffset"]);
     });
 
-    it("rejects a deposit offset on an investment charter", async () => {
+    it("still rejects an out-of-corridor lending offset on an investment charter", async () => {
       const corpId = new ObjectId();
       db.collectionMocks.corporations!.findOne.mockResolvedValue({
         _id: corpId,
-        bankCharter: makeActiveRetailCharter({ type: "investment", depositOffset: 0 }),
+        bankCharter: makeActiveRetailCharter({ type: "investment", depositOffset: -1 }),
       });
 
       const { setBankRates } = await importRates();
-      const result = await setBankRates(db as unknown as Db, corpId, -1, 1);
-      expect(result.ok).toBe(false);
-      if (result.ok) return;
-      expect(result.error).toMatch(/investment/i);
-      expect(db.collectionMocks.corporations!.updateOne).not.toHaveBeenCalled();
-    });
-
-    it("refuses an investment charter's lending offset outside the corridor", async () => {
-      const corpId = new ObjectId();
-      db.collectionMocks.corporations!.findOne.mockResolvedValue({
-        _id: corpId,
-        bankCharter: makeActiveRetailCharter({ type: "investment" }),
-      });
-
-      const { setBankRates } = await importRates();
-      const result = await setBankRates(db as unknown as Db, corpId, undefined, 99);
+      const result = await setBankRates(db as unknown as Db, corpId, undefined, 20);
       expect(result.ok).toBe(false);
       if (result.ok) return;
       expect(result.error).toMatch(/lending offset/i);

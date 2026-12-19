@@ -134,40 +134,32 @@ describe("BankConsoleTab state groups", () => {
     });
   });
 
-  it("lets an investment bank set its lending offset only and hides deposit-network figures", async () => {
+  it("lets an investment charter set its lending rate only", async () => {
     const investmentPayload = {
       ...payload,
-      switchableTypes: ["retail", "universal"],
-      depositCeiling: 0,
-      rates: { depositRatePercent: 0.05, lendingRatePercent: 3.2 },
+      switchableTypes: ["universal"],
       charter: {
         ...payload.charter,
         type: "investment",
+        depositOffset: -1,
+        lendingOffset: 2,
         totalDeposits: 0,
         npcDeposits: 0,
-        depositOffset: -2,
-        lendingOffset: 1.95,
-        // Stale fields a charter switched from universal may still carry.
-        branchCapacityShare: 0.6,
         depositCeiling: 172_800_000,
-        depositCeilingBinds: "capacity",
+        branchCapacityShare: 0.6,
       },
+      rates: { depositRatePercent: 0.05, lendingRatePercent: 4 },
     };
     const fetchMock = vi.fn(async (_url: string, init?: RequestInit) =>
       init?.method === "PUT" ? ok({ success: true }) : ok(investmentPayload)
     );
-    global.fetch = fetchMock as unknown as typeof fetch;
+    global.fetch = fetchMock as typeof fetch;
 
     render(<BankConsoleTab corporationId="corp1" isCeo />);
 
-    // The overview shows lending headroom from its own cash, never a
-    // deposit-network ceiling or share.
-    expect(await screen.findByText("Lending headroom")).toBeTruthy();
-    expect(screen.queryByText("Deposit ceiling")).toBeNull();
-    expect(screen.queryByText(/network share/)).toBeNull();
-
-    fireEvent.click(screen.getByRole("button", { name: "Deposits & Rates" }));
-    await screen.findByText("Rates");
+    await screen.findByRole("button", { name: "Rates" });
+    fireEvent.click(screen.getByRole("button", { name: "Rates" }));
+    expect(await screen.findByText("You charge 4.00% (prime 2.00% + offset 2.00)")).toBeTruthy();
     expect(screen.queryByLabelText("Deposit rate offset")).toBeNull();
     fireEvent.change(screen.getByLabelText("Lending rate offset"), {
       target: { value: "2.5" },

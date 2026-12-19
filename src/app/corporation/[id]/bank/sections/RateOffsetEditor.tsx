@@ -12,7 +12,7 @@ import { apiErrorText } from "@/lib/errors/catalog";
 function corridorSentence(
   corridors: { deposit: Corridor; lending: Corridor },
   primeRate: number | null,
-  lendingOnly = false
+  lendingOnly: boolean
 ): string {
   const prime = primeRate != null ? ` against today's prime of ${primeRate.toFixed(2)}%` : "";
   const lending =
@@ -20,7 +20,7 @@ function corridorSentence(
       ? `Loans must always price above prime (at least ${corridors.lending.minOffset.toFixed(2)} points over).`
       : "Loans may price near prime.";
   if (lendingOnly) {
-    return `Your central bank holds lending offsets between ${corridors.lending.minOffset.toFixed(2)} and ${corridors.lending.maxOffset.toFixed(2)} points${prime}. ${lending} You set the lending offset only: an investment bank takes no deposits.`;
+    return `Your central bank holds lending offsets between ${corridors.lending.minOffset.toFixed(2)} and ${corridors.lending.maxOffset.toFixed(2)} points${prime}. ${lending}`;
   }
   const deposit =
     corridors.deposit.maxOffset <= 0
@@ -47,7 +47,7 @@ export function RateOffsetEditor({
   /** Prime rate, so the editor can show effective rates beside the offsets. */
   primeRate: number | null;
   canMutate: boolean;
-  /** Charter takes no deposits: only the lending offset is editable. */
+  /** A charter that takes no deposits sets its lending offset only. */
   lendingOnly?: boolean;
   onChanged: () => Promise<void>;
   showToast: ShowToast;
@@ -90,7 +90,7 @@ export function RateOffsetEditor({
       }
       showToast(
         lendingOnly
-          ? `Lending rate saved: you charge ${effective.lendingRatePercent.toFixed(2)}% on loans.`
+          ? `Lending rate saved: you charge ${effective.lendingRatePercent.toFixed(2)}%.`
           : `Rates saved: you pay ${effective.depositRatePercent.toFixed(2)}%, charge ${effective.lendingRatePercent.toFixed(2)}%, spread ${spread.toFixed(2)}pp.`,
         "success"
       );
@@ -148,7 +148,7 @@ export function RateOffsetEditor({
   return (
     <BankPanel
       kind="ceoControl"
-      title="Rates"
+      title={lendingOnly ? "Lending rate" : "Rates"}
       actions={
         canMutate ? (
           <SmallButton tone="primary" onClick={() => void save()} disabled={busy}>
@@ -164,8 +164,8 @@ export function RateOffsetEditor({
             <span className="font-mono text-foreground">
               {effective.lendingRatePercent.toFixed(2)}%
             </span>{" "}
-            on loans. An investment bank takes no deposits, so the lending offset is the rate you
-            set; it prices your named corporate loans above prime.
+            on corporate loans. An investment charter takes no deposits, so there is no deposit rate
+            to set.
           </p>
         ) : (
           <p className="text-body-sm text-muted">
@@ -188,7 +188,11 @@ export function RateOffsetEditor({
           {corridorSentence(corridors, primeRate, lendingOnly)}
         </p>
       </div>
-      <div className="grid gap-x-8 gap-y-4 pt-2 md:grid-cols-2">
+      <div
+        className={
+          lendingOnly ? "grid gap-x-8 gap-y-4 pt-2" : "grid gap-x-8 gap-y-4 pt-2 md:grid-cols-2"
+        }
+      >
         {!lendingOnly &&
           offsetControl(
             "deposit",

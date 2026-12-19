@@ -1444,11 +1444,7 @@ export function advanceProducerEconomy(
         : {}),
       ...(wideSales.length > 0 ? { wideEconomySales: wideSales } : {}),
       ...(storeSales ? { storeSales } : {}),
-      orderOutcomes: productionOrderOutcomes(
-        hasExcludedBuyers ? [...consumerOrders, ...seedInputOrders] : buyerById,
-        market.orders,
-        spilloverUnits
-      ),
+      orderOutcomes: productionOrderOutcomes(buyerById, market.orders, spilloverUnits),
     };
   } finally {
     preparedRef.current?.dispose();

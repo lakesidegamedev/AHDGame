@@ -565,7 +565,9 @@ async function completeMergeTransition(
   }
 
   const sectors = await corporateSectorsCollection(db).find({ corporationId: fromId }).toArray();
-  const securedMergeErr = await securedSiteMergeRefusal(db, sectors, toId);
+  const securedMergeErr = await securedSiteMergeRefusal(db, sectors, toId, undefined, {
+    allowFinancedDonorFold: true,
+  });
   if (securedMergeErr) {
     await abortTransition(db, parent, tr, securedMergeErr, turn, now, notifications);
     return "aborted";

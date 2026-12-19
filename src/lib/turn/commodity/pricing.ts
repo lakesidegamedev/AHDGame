@@ -30,6 +30,7 @@ import {
   updateScarcityMultiplierMomentum,
 } from "@/lib/market/scarcityDrift";
 import { laneKeyOf } from "@/lib/market/producerMarket/laneKey";
+import { resolveTradedGlobalLanePrice } from "./rules/compositeLanePrice";
 import { COMMODITY_FIX_STAGE, commodityFixStageActive } from "@/lib/market/commodityFixStages";
 import { dampedMemoryMultiplier } from "@/lib/market/marketRecoveryStages";
 import { administeredNationalPrice, dualTrackPrice } from "@/lib/economy/administeredPricing";
@@ -323,7 +324,10 @@ export function priceCommodity(
     const p = laneClearingPrices[laneKeyOf(commodity, book)];
     return typeof p === "number" && Number.isFinite(p) && p > 0 ? p : undefined;
   };
-  const tradedWorldPrice = tradedLanePrice("world");
+  const tradedWorldPrice =
+    fundedPricing && laneClearingPrices
+      ? resolveTradedGlobalLanePrice({ commodity, laneClearingPrices, byCountry })
+      : undefined;
   const scarcityCeiling =
     typeof fundedPricePace?.maxMultiplier === "number" && fundedPricePace.maxMultiplier >= 1
       ? fundedPricePace.maxMultiplier

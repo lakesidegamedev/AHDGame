@@ -6,6 +6,7 @@ import type { CorporateSector } from "@/lib/db/types/corporation";
 import type { ConstructionBuildClaim } from "../rules/constructionBuild";
 import {
   prepareConstructionBorrowerTransfers,
+  securedSiteMergeRefusal,
   settleConstructionBorrowerTransfers,
 } from "../constructionBorrowerTransfer";
 import { acquireConstructionLoanLock } from "../constructionLoanLock";
@@ -250,15 +251,89 @@ describe("secured construction borrower transfer", () => {
     expect((await w.loanDoc()).constructionSettlementOwner).toBeUndefined();
   });
 
-  it("keeps defaulted sites held for the lender's sale", async () => {
+  it("moves a defaulted site and its loan to the new owner instead of blocking", async () => {
     const w = securedSiteWorld({ defaulted: true });
+    await w.db.collection("corporateSectors").updateOne(
+      { _id: w.sectorId },
+      {
+        $set: {
+          "constructionFinancing.foreclosure": { turn: 19 },
+          forSale: { listedAt: new Date(0), foreclosed: true, pledged: true, priceAnchor: 1 },
+        },
+      }
+    );
     const prepared = await prepareConstructionBorrowerTransfers(w.db, {
       sectors: [await w.sector()],
       toId: w.buyerId,
       toCurrency: "USD",
       operationKey: "acquisition:default",
     });
-    expect(prepared).toMatchObject({ ok: false, error: expect.stringMatching(/in default/) });
+    if (!prepared.ok) throw new Error(prepared.error);
+    expect(await w.moveTitle(prepared)).toMatchObject({ matchedCount: 1 });
+    await settleConstructionBorrowerTransfers(w.db, prepared.plan);
+    expect((await w.sector()).constructionFinancing?.borrowerId).toBe(String(w.buyerId));
+    const loan = await w.loanDoc();
+    expect(String(loan.borrowerId)).toBe(String(w.buyerId));
+    expect(loan.status).toBe("defaulted");
+    expect(loan.constructionSettlementOwner).toBeUndefined();
+  });
+
+  it("marks the survivor site when the moving site folds into the new owner's market", async () => {
+    const w = securedSiteWorld();
+    const survivorId = new ObjectId();
+    await w.db.collection("corporateSectors").insertOne({
+      _id: survivorId,
+      corporationId: w.buyerId,
+      stateId: "CA",
+      sectorType: "manufacturing",
+    });
+    const prepared = await prepareConstructionBorrowerTransfers(w.db, {
+      sectors: [await w.sector()],
+      toId: w.buyerId,
+      toCurrency: "USD",
+      operationKey: "acquisition:fold",
+    });
+    if (!prepared.ok) throw new Error(prepared.error);
+    expect(String(prepared.plan.mergedIntoFor(w.sectorId))).toBe(String(survivorId));
+  });
+
+  it("allows a merger caller to fold a financed site into an unclaimed site in that market", async () => {
+    const w = securedSiteWorld({ defaulted: true });
+    const survivorId = new ObjectId();
+    await w.db.collection("corporateSectors").insertOne({
+      _id: survivorId,
+      corporationId: w.buyerId,
+      stateId: "CA",
+      sectorType: "manufacturing",
+    });
+    const donor = await w.sector();
+    expect(await securedSiteMergeRefusal(w.db, [donor], w.buyerId)).toMatch(/cannot be merged/);
+    expect(
+      await securedSiteMergeRefusal(w.db, [donor], w.buyerId, undefined, {
+        allowFinancedDonorFold: true,
+      })
+    ).toBeNull();
+  });
+
+  it("refuses when both the moving and destination sites carry construction loans", async () => {
+    const w = securedSiteWorld();
+    await w.db.collection("corporateSectors").insertOne({
+      _id: new ObjectId(),
+      corporationId: w.buyerId,
+      stateId: "CA",
+      sectorType: "manufacturing",
+      constructionFinancing: { ...w.claim, claimId: "other", borrowerId: String(w.buyerId) },
+    });
+    const prepared = await prepareConstructionBorrowerTransfers(w.db, {
+      sectors: [await w.sector()],
+      toId: w.buyerId,
+      toCurrency: "USD",
+      operationKey: "acquisition:both",
+    });
+    expect(prepared).toMatchObject({
+      ok: false,
+      error: expect.stringMatching(/Both the moving site/),
+    });
   });
 
   it("refuses pending requests, in-flight refunds and self-lending", () => {
