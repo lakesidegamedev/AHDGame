@@ -6,6 +6,7 @@
  * independent circuit breakers and 12-turn green-streak plateau gates.
  */
 import { COMMODITY_BASE_PRICES, type CommodityType } from "@/lib/constants/commodities";
+import { fundedBookFirstChoiceDemand } from "../fundedBookRules";
 import { HOUSEHOLD_SPENDING_POWER_SHARE } from "../householdSpendingPowerRules";
 import type { PurchaseOrder } from "../producerQuotes";
 
@@ -522,6 +523,8 @@ interface CountryBookSample {
   commodity: string;
   supply: number;
   demand: number;
+  requested?: number;
+  spilloverRequested?: number;
   filled?: number;
 }
 
@@ -580,7 +583,7 @@ export function buildCountryRampTelemetry(input: CountryTelemetryInputs): Demand
   let filledValueSum = 0;
   for (const row of input.priorBookRows ?? []) {
     const sup = Math.max(0, finiteOr(row.supply, 0));
-    const dem = Math.max(0, finiteOr(row.demand, 0));
+    const dem = fundedBookFirstChoiceDemand(row);
     if (sup <= 0 && dem <= 0) continue;
     activeGoods += 1;
     if (dem > sup * 1.1) shortCount += 1;

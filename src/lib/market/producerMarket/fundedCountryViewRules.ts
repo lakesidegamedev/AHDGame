@@ -6,7 +6,7 @@
 import type { UnitsByKind } from "./marketAttributionRules";
 import type { ReachableBookEntry } from "@/lib/trade/reachableBook";
 import { reachableDemandUnits } from "@/lib/market/tradePartition";
-import type { FundedCountryBookRow } from "./fundedBookRules";
+import { fundedBookFirstChoiceDemand, type FundedCountryBookRow } from "./fundedBookRules";
 import { getNationalCommodityBalance } from "@/lib/commodity-map/nationalBalances";
 
 /** Where a country view's supply and demand came from. */
@@ -60,7 +60,7 @@ export function fundedCountryMarket(row: FundedCountryBookRow): FundedCountryMar
   const spilloverRequested = Math.min(requested, nonNegative(row.spilloverRequested));
   return {
     supply: nonNegative(row.supply),
-    demand: requested - spilloverRequested,
+    demand: fundedBookFirstChoiceDemand(row),
     spilloverRequested,
     filled: optional(row.filled),
     funded: optional(row.funded),
@@ -248,10 +248,8 @@ export function priceRowsTurn(prices: readonly { turn?: number }[]): number | nu
 /**
  * The reachable-book entries one commodity's funded country markets imply,
  * shaped like `fundedReachableBooks` builds them for the price phase, so the
- * map's Reachable lens shows the book prices were set from. Demand here is
- * first-choice `requested` like every other country view; the price phase
- * reads `demand`, which also counts a reservation and its public fallback
- * twice and includes household spillover.
+ * map's Reachable lens shows the book prices were set from. Both use
+ * first-choice `requested` less household spillover.
  */
 export function fundedReachableBookEntries(
   markets: Readonly<Record<string, FundedCountryMarket>>
