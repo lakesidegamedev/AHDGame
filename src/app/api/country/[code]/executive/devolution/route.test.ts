@@ -165,6 +165,26 @@ describe("UK executive devolution API", () => {
     });
     expect((await POST(request({ stateId: "SCO", policy: "pro" }), context())).status).toBe(400);
   });
+  it("lets the sitting US president read and change a state bid in his own country", async () => {
+    const cursor = (docs: unknown[]) => ({ toArray: vi.fn().mockResolvedValue(docs) });
+    db.collection("macroMetrics").find.mockImplementation(() => cursor([]));
+    db.collection("states").find.mockImplementation(() => cursor([{ _id: "ME", population: 10 }]));
+    const dashboard = await (await GET(request(), context("us"))).json();
+    expect(dashboard.canManage).toBe(true);
+    expect(dashboard.entries.map((entry: { regionId: string }) => entry.regionId)).toEqual([
+      "TX",
+      "CA",
+      "NE_BLOC",
+    ]);
+    expect(dashboard.entries[2].memberRegionIds).toHaveLength(6);
+    expect((await POST(request({ stateId: "TX", policy: "pro" }), context("us"))).status).toBe(200);
+    const [filter, update] = db.collection("governorOfficeState").updateOne.mock.calls[0];
+    expect(filter.countryId).toBe("US");
+    expect(update.$set).toHaveProperty("westminsterStances.TX");
+    // A New England member is not a bid of its own: the bloc id takes the stance.
+    expect((await POST(request({ stateId: "ME", policy: "pro" }), context("us"))).status).toBe(400);
+    expect(db.collection("governorOfficeState").updateOne).toHaveBeenCalledTimes(1);
+  });
   it("rejects an otherwise valid PM request for a region that has left the UK", async () => {
     db.collection("states").findOne.mockResolvedValue(null);
     expect((await POST(request(), context())).status).toBe(404);

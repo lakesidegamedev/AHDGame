@@ -404,7 +404,18 @@
       "federalist": "Federalist",
       "autonomist": "Autonomist",
       "sovereignty": "Pro-Sovereignty",
-      "sovereigntyPolicyHelp": "{national} has half the direct policy and maximum approval influence of the {regional}. Regional approval strengthens or weakens the {regional}\u2019s stance. {national} approval below 50% raises sovereignty desire. Approval above 50% lowers it regardless of {national}\u2019s stance. The Autonomist stance has no direct policy effect on separation."
+      "sovereigntyPolicyHelp": "{national} has half the direct policy and maximum approval influence of the {regional}. Regional approval strengthens or weakens the {regional}\u2019s stance. {national} approval below 50% raises sovereignty desire. Approval above 50% lowers it regardless of {national}\u2019s stance. The Autonomist stance has no direct policy effect on separation.",
+      "stanceNone": "No independence bids are open to a national stance.",
+      "stanceActions": "National office AP: {value}",
+      "stanceBloc": "{count, plural, one {# state votes together on this bid.} other {# states vote together on this bid.}}",
+      "stanceCurrent": "{national} stance: {policy}",
+      "stanceReadOnly": "Only the sitting {decisionMaker} can change {national}\u2019s stance.",
+      "stanceCost": "Changing a stance costs {cost} national office AP and applies to the whole bid. Each bid has its own cooldown after a change.",
+      "stanceLoadError": "Could not load the independence bids.",
+      "stanceSaveError": "Could not change the national stance.",
+      "confirmStance": "Change {national}\u2019s stance on {region} to {policy} for {cost} AP?",
+      "stanceSave": "Change {national} stance",
+      "stanceSaved": "{national}\u2019s stance has been updated."
     },
     "settingsMenu": {
       "themes": {

@@ -22,6 +22,7 @@ import {
   MastheadStat,
 } from "@/components/national/InstitutionMasthead";
 import type { InstitutionIdentity } from "@/lib/constants/institutionIdentity";
+import { hostsSovereigntyReferendums } from "@/lib/referendum/rules/sovereigntyRegions";
 import { getExecutiveSurface } from "@/lib/constants/executiveSurface";
 import { getExecutiveSeal } from "@/lib/constants/executiveSeals";
 import { type CountryId, type GovernmentType } from "@/lib/constants/countriesCore";
@@ -78,6 +79,13 @@ const WhiteHouseAddressTab = dynamic(
 const WhiteHouseEndorsementsTab = dynamic(
   () =>
     import("./WhiteHouseEndorsementsTab").then((m) => ({ default: m.WhiteHouseEndorsementsTab })),
+  { loading: PanelFallback }
+);
+const WhiteHouseSovereigntyTab = dynamic(
+  () =>
+    import("./WhiteHouseSovereigntyTab").then((m) => ({
+      default: m.WhiteHouseSovereigntyTab,
+    })),
   { loading: PanelFallback }
 );
 const ForeignAffairsTab = dynamic(
@@ -593,6 +601,14 @@ export default function WhiteHouseClient({
               Foreign affairs
             </TabButton>
           )}
+          {(data.isPresident || data.isAdmin) && hostsSovereigntyReferendums(countryId) && (
+            <TabButton
+              active={activeTab === "sovereignty"}
+              onClick={() => setActiveTab("sovereignty")}
+            >
+              Sovereignty
+            </TabButton>
+          )}
           {data.isAdmin && (
             <TabButton
               active={activeTab === "admin"}
@@ -616,6 +632,12 @@ export default function WhiteHouseClient({
             canAct={data.isPresident || data.isAdmin}
           />
         )}
+
+        {activeTab === "sovereignty" &&
+          (data.isPresident || data.isAdmin) &&
+          hostsSovereigntyReferendums(countryId) && (
+            <WhiteHouseSovereigntyTab countryId={countryId} />
+          )}
 
         {activeTab === "admin" && data.isAdmin && (
           <div data-testid="whitehouse-admin-tab" className="space-y-6">
