@@ -49,9 +49,11 @@ import type {
   ConstitutionalReformProvision,
   EconomicSystemReformProvision,
   ElectoralLawProvision,
+  StimulusChecksProvision,
 } from "@/lib/db/types/legislation";
 import { applyEconomicSystemReformProvision } from "@/lib/economy/economicSystemReform";
 import { applyConstitutionalReformProvision } from "@/lib/constitution/constitutionalReform";
+import { applyStimulusChecksProvision } from "@/lib/stimulusChecks/enactment";
 import { FOMC_COMMITTEE_COUNTRY_IDS } from "@/lib/db/types/centralBank";
 import { getBankId } from "@/lib/centralBank/helpers";
 import { seedFomcBoards } from "@/lib/centralBank/seedFomcBoard";
@@ -429,6 +431,24 @@ export async function onBillEnacted(
         enactingCountryId as CountryId,
         currentTurn,
         bill._id.toString()
+      );
+    }
+  }
+
+  // Legislative stimulus checks: start a temporary per-turn household disbursement schedule.
+  const stimulusChecksProvisions = (bill.provisions ?? []).filter(
+    (p) => p.type === "stimulus_checks"
+  );
+  if (stimulusChecksProvisions.length > 0 && isNationalBill) {
+    const enactingCountryId = await getResolvedCountry();
+    for (const p of stimulusChecksProvisions) {
+      await applyStimulusChecksProvision(
+        db,
+        p as StimulusChecksProvision,
+        enactingCountryId as CountryId,
+        currentTurn,
+        bill._id,
+        bill.title
       );
     }
   }

@@ -623,6 +623,7 @@ async function proposeNationalBillInTransaction(
     centralBankProvisions: validatedCentralBankProvisions,
     economicSystemReformProvisions: validatedEconomicSystemReformProvisions,
     constitutionalReformProvisions: validatedConstitutionalReformProvisions,
+    stimulusChecksProvisions: validatedStimulusChecksProvisions,
     euroAdoptionProvisions: validatedEuroAdoptionProvisions,
     europeanTreatyProvisions: validatedEuropeanTreatyProvisions,
     resetLawProvisions: validatedResetLawProvisions,
@@ -806,6 +807,7 @@ async function proposeNationalBillInTransaction(
         validatedCentralBankProvisions.length +
         validatedEconomicSystemReformProvisions.length +
         validatedConstitutionalReformProvisions.length +
+        validatedStimulusChecksProvisions.length +
         validatedElectoralLawProvisions.length +
         validatedEuroAdoptionProvisions.length +
         validatedEuropeanTreatyProvisions.length +
@@ -873,6 +875,7 @@ async function proposeNationalBillInTransaction(
     ...validatedCentralBankProvisions,
     ...validatedEconomicSystemReformProvisions,
     ...validatedConstitutionalReformProvisions,
+    ...validatedStimulusChecksProvisions,
     ...validatedEuroAdoptionProvisions,
     ...validatedEuropeanTreatyProvisions,
     ...validatedResetLawProvisions,

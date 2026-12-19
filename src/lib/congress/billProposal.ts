@@ -12,6 +12,7 @@ import type {
   CentralBankIndependenceProvision,
   ConstitutionalReformProvision,
   EconomicSystemReformProvision,
+  StimulusChecksProvision,
   EuroAdoptionProvision,
   ElectoralLawProvision,
   ResetLawProvision,
@@ -75,6 +76,8 @@ import {
   isConstitutionalReformTarget,
 } from "@/lib/constitution/constitutionalReformRules";
 import { validateCorporateOperatingLimit } from "@/lib/corporations/foreignOperations/validateOperatingLimit";
+import { validateStimulusChecksInput } from "@/lib/stimulusChecks/rules";
+import { checkStimulusChecksProposalEligibility } from "@/lib/stimulusChecks/enactment";
 
 // snapshotBillPolicyProvisions now lives in the shared provision-enrichment core
 // so the regional bill paths can call it too. Re-exported for existing importers.
@@ -116,6 +119,7 @@ export type ValidatedProvisions =
       centralBankProvisions: CentralBankIndependenceProvision[];
       economicSystemReformProvisions: EconomicSystemReformProvision[];
       constitutionalReformProvisions: ConstitutionalReformProvision[];
+      stimulusChecksProvisions: StimulusChecksProvision[];
       euroAdoptionProvisions: EuroAdoptionProvision[];
       europeanTreatyProvisions: EuropeanTreatyProvision[];
       resetLawProvisions: ResetLawProvision[];
@@ -175,6 +179,7 @@ export async function validateBillProvisions(
   const validatedLegislationTypes: LegislationType[] = [];
   const validatedEconomicSystemReformProvisions: EconomicSystemReformProvision[] = [];
   const validatedConstitutionalReformProvisions: ConstitutionalReformProvision[] = [];
+  const validatedStimulusChecksProvisions: StimulusChecksProvision[] = [];
   const validatedEuroAdoptionProvisions: EuroAdoptionProvision[] = [];
   const validatedEuropeanTreatyProvisions: EuropeanTreatyProvision[] = [];
   const validatedResetLawProvisions: ResetLawProvision[] = [];
@@ -222,6 +227,7 @@ export async function validateBillProvisions(
       rawType !== "end_embargo" &&
       rawType !== "corporate_operating_limit" &&
       rawType !== "constitutional_reform" &&
+      rawType !== "stimulus_checks" &&
       !(countryHasFeature("guidedUnionLaw", sourceCountry) && rawType === "union_law")
     ) {
       return {
@@ -644,6 +650,36 @@ export async function validateBillProvisions(
       continue;
     }
 
+    if (rawType === "stimulus_checks") {
+      const checked = validateStimulusChecksInput(
+        rawP as { gdpPercent?: unknown; durationTurns?: unknown },
+        category,
+        resetLegislationV2
+      );
+      if (!checked.ok) {
+        return { ok: false, status: 400, error: checked.error };
+      }
+      if (validatedStimulusChecksProvisions.length > 0) {
+        return {
+          ok: false,
+          status: 400,
+          error: "A bill can contain only one stimulus checks provision.",
+        };
+      }
+      if (sourceCountry) {
+        const eligible = await checkStimulusChecksProposalEligibility(
+          db,
+          sourceCountry,
+          currentTurn ?? 0
+        );
+        if (!eligible.ok) {
+          return { ok: false, status: eligible.status, error: eligible.error };
+        }
+      }
+      validatedStimulusChecksProvisions.push(checked.provision);
+      continue;
+    }
+
     // Handle union-law provisions (v3 Phase 7b)
     if (rawType === "union_law") {
       if (
@@ -931,6 +967,7 @@ export async function validateBillProvisions(
     centralBankProvisions: validatedCentralBankProvisions,
     economicSystemReformProvisions: validatedEconomicSystemReformProvisions,
     constitutionalReformProvisions: validatedConstitutionalReformProvisions,
+    stimulusChecksProvisions: validatedStimulusChecksProvisions,
     euroAdoptionProvisions: validatedEuroAdoptionProvisions,
     europeanTreatyProvisions: validatedEuropeanTreatyProvisions,
     resetLawProvisions: validatedResetLawProvisions,

@@ -16,6 +16,7 @@ import { SubsidySectorSelect } from "@/components/bills/SubsidySectorSelect";
 import { CentralBankProvisionEditor } from "@/components/bills/CentralBankProvisionEditor";
 import { ConstitutionalReformEditor } from "@/components/bills/ConstitutionalReformEditor";
 import { EconomicSystemReformEditor } from "@/components/bills/EconomicSystemReformEditor";
+import { StimulusChecksEditor } from "@/components/bills/StimulusChecksEditor";
 
 import { NationalizationProvisionEditor } from "@/components/bills/NationalizationProvisionEditor";
 import { BillAutoFailWarningBanner } from "@/components/bills/BillAutoFailWarning";
@@ -75,6 +76,7 @@ export function renderLegacyProposeLegislationModalView(
     isCustomCat,
     isElectoralCat,
     isNatCat,
+    isStimulusChecksCat,
     isSubsidyCat,
     isTradeCat,
     legislationTypes,
@@ -97,6 +99,7 @@ export function renderLegacyProposeLegislationModalView(
     setIncludeEuroAdoption,
     setIncludeUnionLaw,
     setNatRows,
+    setStimulusChecks,
     setSubsidyProvisions,
     setSummary,
     setTariffRows,
@@ -105,6 +108,7 @@ export function renderLegacyProposeLegislationModalView(
     setTreatyAction,
     setUnionLawAction,
     setUnionLawBias,
+    stimulusChecks,
     submitBlockedByActiveBill,
     submitDisabled,
     submitting,
@@ -710,6 +714,9 @@ export function renderLegacyProposeLegislationModalView(
               action={cbIndependenceAction}
               onActionChange={setCbIndependenceAction}
             />
+          )}
+          {isStimulusChecksCat && (
+            <StimulusChecksEditor value={stimulusChecks} onChange={setStimulusChecks} />
           )}
           {/* Electoral law — social bills only. Each axis is opt-in on its own:
               a bill touching the franchise must not silently reset the

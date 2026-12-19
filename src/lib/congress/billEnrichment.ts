@@ -2,6 +2,7 @@ import { resolveResetLawProvision } from "@/lib/legislature/provisionEnrichment/
 import { describeElectoralLaw } from "@/lib/elections/electoralLaws";
 import { ECONOMIC_SYSTEM_TARGET_LABEL } from "@/lib/economy/economicSystemReformRules";
 import { CONSTITUTIONAL_REFORM_LABELS } from "@/lib/constitution/constitutionalReformRules";
+import { describeStimulusChecksProvision } from "@/lib/stimulusChecks/rules";
 import { warGoalLabel } from "@/lib/military/warGoals";
 import type { Db } from "mongodb";
 import { getPartyHex, formatBillPositionLabel } from "@/lib/utils/politics";
@@ -554,6 +555,16 @@ export async function resolveBillProvisions(
           provisionsResolved.push({
             legislationTypeName: "Constitutional Reform",
             proposed: { name: CONSTITUTIONAL_REFORM_LABELS[provision.targetGovernmentType] },
+            effectDirection: 0,
+            directionLabel: "Center",
+          });
+          continue;
+        }
+
+        if (provision.type === "stimulus_checks") {
+          provisionsResolved.push({
+            legislationTypeName: "Stimulus Checks",
+            proposed: { name: describeStimulusChecksProvision(provision) },
             effectDirection: 0,
             directionLabel: "Center",
           });

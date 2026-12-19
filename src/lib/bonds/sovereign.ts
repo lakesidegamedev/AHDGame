@@ -488,6 +488,35 @@ export async function issueDepositInsuranceBackstopBond(
   });
 }
 
+/**
+ * Issue a sovereign bond series against the currency bond pool to cover a
+ * Treasury cash shortfall on a legislative stimulus checks disbursement.
+ * Uses the caller's pre-computed book face amount (already adjusted for
+ * fiscalScale poolCashPerFace when active) and never monetizes via central bank.
+ */
+export async function issueStimulusChecksShortfallBond(
+  db: Db,
+  args: {
+    countryId: CountryId;
+    turn: number;
+    now: Date;
+    faceAmount: number;
+    issuanceKey: string;
+  }
+): Promise<SovereignBondIssueResult | null> {
+  if (!Number.isFinite(args.faceAmount) || args.faceAmount < BOND_UNIT_FACE_VALUE) return null;
+  const units = Math.ceil(args.faceAmount / BOND_UNIT_FACE_VALUE);
+  if (!Number.isSafeInteger(units) || units < 1) return null;
+  return issueSovereignBondSeries(db, {
+    countryId: args.countryId,
+    turn: args.turn,
+    now: args.now,
+    issueAmount: units * BOND_UNIT_FACE_VALUE,
+    issuanceKey: args.issuanceKey,
+    poolOnly: true,
+  });
+}
+
 function quarterlyDeficitIssuance(budget: FederalBudget, countryId: CountryId, turn: number) {
   const supply = fiscalSupply(
     countryId,
