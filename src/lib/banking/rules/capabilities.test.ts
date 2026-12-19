@@ -27,7 +27,8 @@ const STRUCTURAL: Record<BankCharterType, CapabilityKey[]> = {
     "interbankLending",
     "discountWindow",
     "serviceLoanBook",
-    "setRates",
+    "setDepositRate",
+    "setLendingRate",
     "branchNetwork",
   ],
   investment: [
@@ -36,6 +37,7 @@ const STRUCTURAL: Record<BankCharterType, CapabilityKey[]> = {
     "proprietaryTrading",
     "centralBankMargin",
     "serviceLoanBook",
+    "setLendingRate",
   ],
   universal: [...CAPABILITY_KEYS],
 };

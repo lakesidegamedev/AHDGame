@@ -309,6 +309,8 @@ export function ActiveCharterPanel({
   const t = useTranslations("corporations.bankConsole");
   const charter = data.charter!;
   const depositTaking = charter.type === "retail" || charter.type === "universal";
+  // Investment charters take no deposits but do set their lending offset.
+  const setsLendingRate = depositTaking || charter.type === "investment";
   const propEligible = charter.type === "investment" || charter.type === "universal";
   const playerPointerDeposits = Math.max(
     0,
@@ -559,20 +561,29 @@ export function ActiveCharterPanel({
                 tooltip={t("tooltips.deposits")}
                 action={{ label: t("actions.adjustRates"), onClick: () => setTab("deposits") }}
               />
-              <StatCell
-                label="Deposit ceiling"
-                value={formatBankMoney(
-                  data.depositCeiling ?? charter.depositCeiling,
-                  charter.currency
-                )}
-                sub={
-                  charter.depositCeilingBinds
-                    ? `network share ${((charter.branchCapacityShare ?? data.defaultBranchCapacityShare) * 100).toFixed(0)}% · binds: ${charter.depositCeilingBinds === "equity" ? "12x equity" : "deposit network"}`
-                    : `network share ${((charter.branchCapacityShare ?? data.defaultBranchCapacityShare) * 100).toFixed(0)}%`
-                }
-                tooltip={t("tooltips.depositCeiling")}
-                action={{ label: t("actions.raiseCeiling"), onClick: () => setTab("deposits") }}
-              />
+              {depositTaking ? (
+                <StatCell
+                  label="Deposit ceiling"
+                  value={formatBankMoney(
+                    data.depositCeiling ?? charter.depositCeiling,
+                    charter.currency
+                  )}
+                  sub={
+                    charter.depositCeilingBinds
+                      ? `network share ${((charter.branchCapacityShare ?? data.defaultBranchCapacityShare) * 100).toFixed(0)}% · binds: ${charter.depositCeilingBinds === "equity" ? "12x equity" : "deposit network"}`
+                      : `network share ${((charter.branchCapacityShare ?? data.defaultBranchCapacityShare) * 100).toFixed(0)}%`
+                  }
+                  tooltip={t("tooltips.depositCeiling")}
+                  action={{ label: t("actions.raiseCeiling"), onClick: () => setTab("deposits") }}
+                />
+              ) : (
+                <StatCell
+                  label="Lending headroom"
+                  value={formatBankMoney(charter.cashReserves, charter.currency)}
+                  sub="lends from its own cash, not deposits"
+                  action={{ label: t("actions.manageLoans"), onClick: () => setTab("lending") }}
+                />
+              )}
               <StatCell
                 label="Loans out"
                 value={formatBankMoney(charter.totalLoans, charter.currency)}
@@ -598,10 +609,12 @@ export function ActiveCharterPanel({
                 label="Rates"
                 value={
                   data.rates
-                    ? `${formatRatePercent(data.rates.depositRatePercent)} / ${formatRatePercent(data.rates.lendingRatePercent)}`
+                    ? depositTaking
+                      ? `${formatRatePercent(data.rates.depositRatePercent)} / ${formatRatePercent(data.rates.lendingRatePercent)}`
+                      : formatRatePercent(data.rates.lendingRatePercent)
                     : "n/a"
                 }
-                sub="you pay / you charge"
+                sub={depositTaking ? "you pay / you charge" : "you charge on loans"}
                 tooltip={t("tooltips.rates")}
                 action={{ label: t("actions.adjustRates"), onClick: () => setTab("deposits") }}
               />
@@ -623,7 +636,7 @@ export function ActiveCharterPanel({
               householdDeposits={charter.npcDeposits}
             />
           )}
-          {depositTaking && data.corridors && (
+          {setsLendingRate && data.corridors && (
             <RateOffsetEditor
               corporationId={data.corporation.id}
               corridors={data.corridors}
@@ -631,6 +644,7 @@ export function ActiveCharterPanel({
               lendingOffset={charter.lendingOffset}
               primeRate={data.primeRate ?? data.outlook?.primeRate ?? null}
               canMutate={canMutate}
+              lendingOnly={!depositTaking}
               onChanged={onChanged}
               showToast={showToast}
             />

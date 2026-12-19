@@ -844,7 +844,10 @@ async function switchCharterTypeInner(
 
   // Deposit aggregates are cleared by `returnDepositBook`, after its cash legs
   // land. Clearing them here as well would be harmless today and wrong the day
-  // the waterfall stops half way, because it would hide the hole.
+  // the waterfall stops half way, because it would hide the hole. The
+  // branch-network figures are not aggregate money: they are the ceiling and
+  // share a deposit taker carried, and a charter with no branch network has
+  // none, so they are removed rather than left to read as a stale ceiling.
 
   const updated = await corporationsCollection(db).findOneAndUpdate(
     {
@@ -864,6 +867,14 @@ async function switchCharterTypeInner(
         "bankCharter.charterSwitchCooldownUntilTurn": cooldownUntilTurn,
         updatedAt: now,
       },
+      ...(charterTypeMay(targetType, "branchNetwork")
+        ? {}
+        : {
+            $unset: {
+              "bankCharter.depositCeiling": "",
+              "bankCharter.branchCapacityShare": "",
+            },
+          }),
     },
     { returnDocument: "after" }
   );

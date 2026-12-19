@@ -17,7 +17,9 @@ interface RouteParams {
 }
 
 const ratesSchema = z.object({
-  depositOffset: z.number().finite(),
+  // Optional because an investment charter sets only its lending offset; a
+  // deposit-taking charter still needs both (validated in setBankRates).
+  depositOffset: z.number().finite().optional(),
   lendingOffset: z.number().finite(),
 });
 

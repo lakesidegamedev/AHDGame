@@ -11,17 +11,21 @@ import { apiErrorText } from "@/lib/errors/catalog";
 
 function corridorSentence(
   corridors: { deposit: Corridor; lending: Corridor },
-  primeRate: number | null
+  primeRate: number | null,
+  lendingOnly = false
 ): string {
   const prime = primeRate != null ? ` against today's prime of ${primeRate.toFixed(2)}%` : "";
-  const deposit =
-    corridors.deposit.maxOffset <= 0
-      ? "In this country and era, banks must pay savers below prime: you compete for deposits underneath it, not above it."
-      : `In this country and era, you may pay up to ${corridors.deposit.maxOffset.toFixed(2)} points above prime to pull savers in.`;
   const lending =
     corridors.lending.minOffset > 0
       ? `Loans must always price above prime (at least ${corridors.lending.minOffset.toFixed(2)} points over).`
       : "Loans may price near prime.";
+  if (lendingOnly) {
+    return `Your central bank holds lending offsets between ${corridors.lending.minOffset.toFixed(2)} and ${corridors.lending.maxOffset.toFixed(2)} points${prime}. ${lending} You set the lending offset only: an investment bank takes no deposits.`;
+  }
+  const deposit =
+    corridors.deposit.maxOffset <= 0
+      ? "In this country and era, banks must pay savers below prime: you compete for deposits underneath it, not above it."
+      : `In this country and era, you may pay up to ${corridors.deposit.maxOffset.toFixed(2)} points above prime to pull savers in.`;
   return `Your central bank holds deposit offsets between ${corridors.deposit.minOffset.toFixed(2)} and ${corridors.deposit.maxOffset.toFixed(2)} points, and lending offsets between ${corridors.lending.minOffset.toFixed(2)} and ${corridors.lending.maxOffset.toFixed(2)} points${prime}. ${deposit} ${lending}`;
 }
 
@@ -32,6 +36,7 @@ export function RateOffsetEditor({
   lendingOffset,
   primeRate,
   canMutate,
+  lendingOnly = false,
   onChanged,
   showToast,
 }: {
@@ -42,6 +47,8 @@ export function RateOffsetEditor({
   /** Prime rate, so the editor can show effective rates beside the offsets. */
   primeRate: number | null;
   canMutate: boolean;
+  /** Charter takes no deposits: only the lending offset is editable. */
+  lendingOnly?: boolean;
   onChanged: () => Promise<void>;
   showToast: ShowToast;
 }) {
@@ -69,7 +76,11 @@ export function RateOffsetEditor({
       const res = await fetch(`/api/corporations/${corporationId}/bank/rates`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ depositOffset: deposit, lendingOffset: lending }),
+        body: JSON.stringify(
+          lendingOnly
+            ? { lendingOffset: lending }
+            : { depositOffset: deposit, lendingOffset: lending }
+        ),
       });
       const json = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) {
@@ -78,7 +89,9 @@ export function RateOffsetEditor({
         return;
       }
       showToast(
-        `Rates saved: you pay ${effective.depositRatePercent.toFixed(2)}%, charge ${effective.lendingRatePercent.toFixed(2)}%, spread ${spread.toFixed(2)}pp.`,
+        lendingOnly
+          ? `Lending rate saved: you charge ${effective.lendingRatePercent.toFixed(2)}% on loans.`
+          : `Rates saved: you pay ${effective.depositRatePercent.toFixed(2)}%, charge ${effective.lendingRatePercent.toFixed(2)}%, spread ${spread.toFixed(2)}pp.`,
         "success"
       );
       await onChanged();
@@ -145,29 +158,45 @@ export function RateOffsetEditor({
       }
     >
       <div className="space-y-1 py-1.5">
+        {lendingOnly ? (
+          <p className="text-body-sm text-muted">
+            You charge{" "}
+            <span className="font-mono text-foreground">
+              {effective.lendingRatePercent.toFixed(2)}%
+            </span>{" "}
+            on loans. An investment bank takes no deposits, so the lending offset is the rate you
+            set; it prices your named corporate loans above prime.
+          </p>
+        ) : (
+          <p className="text-body-sm text-muted">
+            You pay{" "}
+            <span className="font-mono text-foreground">
+              {effective.depositRatePercent.toFixed(2)}%
+            </span>{" "}
+            on deposits and charge{" "}
+            <span className="font-mono text-foreground">
+              {effective.lendingRatePercent.toFixed(2)}%
+            </span>{" "}
+            on loans. The spread between them,{" "}
+            <span className="font-mono font-medium text-foreground">
+              {spread.toFixed(2)} points
+            </span>
+            , is what the loan book earns before losses and insurance.
+          </p>
+        )}
         <p className="text-body-sm text-muted">
-          You pay{" "}
-          <span className="font-mono text-foreground">
-            {effective.depositRatePercent.toFixed(2)}%
-          </span>{" "}
-          on deposits and charge{" "}
-          <span className="font-mono text-foreground">
-            {effective.lendingRatePercent.toFixed(2)}%
-          </span>{" "}
-          on loans. The spread between them,{" "}
-          <span className="font-mono font-medium text-foreground">{spread.toFixed(2)} points</span>,
-          is what the loan book earns before losses and insurance.
+          {corridorSentence(corridors, primeRate, lendingOnly)}
         </p>
-        <p className="text-body-sm text-muted">{corridorSentence(corridors, primeRate)}</p>
       </div>
       <div className="grid gap-x-8 gap-y-4 pt-2 md:grid-cols-2">
-        {offsetControl(
-          "deposit",
-          deposit,
-          corridors.deposit,
-          `You pay ${effective.depositRatePercent.toFixed(2)}% (prime ${prime.toFixed(2)}% + offset ${deposit.toFixed(2)})`,
-          depositDirection
-        )}
+        {!lendingOnly &&
+          offsetControl(
+            "deposit",
+            deposit,
+            corridors.deposit,
+            `You pay ${effective.depositRatePercent.toFixed(2)}% (prime ${prime.toFixed(2)}% + offset ${deposit.toFixed(2)})`,
+            depositDirection
+          )}
         {offsetControl(
           "lending",
           lending,

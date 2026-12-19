@@ -95,7 +95,12 @@ describe("switchCharterType", () => {
         type: "financial",
         countryId: "US",
         liquidCapital: 50_000_000,
-        bankCharter: { ...makeCharter(), cashReserves: 6_000_000 },
+        bankCharter: {
+          ...makeCharter(),
+          cashReserves: 6_000_000,
+          branchCapacityShare: 0.6,
+          depositCeiling: 25_000_000,
+        },
       },
     ]);
     memory.seed("centralBanks", [{ _id: "US", externalBroadMoney: 100_000_000 }]);
@@ -137,6 +142,11 @@ describe("switchCharterType", () => {
     // The floor has to follow the deposits out, or the CEO stays locked out of
     // their own treasury until the next banking turn recomputes it.
     expect(corp.bankCharter.reserveFloor).toBe(0);
+    // The branch-network figures belong to a deposit-taking charter; they
+    // leave with the book instead of reading as a stale ceiling on an
+    // investment charter.
+    expect(corp.bankCharter.branchCapacityShare).toBeUndefined();
+    expect(corp.bankCharter.depositCeiling).toBeUndefined();
   });
 
   it("flips depositor pointers without touching a single savings balance", async () => {
@@ -174,6 +184,10 @@ describe("switchCharterType", () => {
     expect(result.npcDepositsReturned).toBe(0);
     expect(db.collectionMocks.characters!.updateMany).not.toHaveBeenCalled();
     expect(expectSwitchWrite()["bankCharter.totalDeposits"]).toBeUndefined();
+    // A target that still takes deposits keeps its branch-network figures.
+    expect(
+      db.collectionMocks.corporations!.findOneAndUpdate.mock.calls[0][1].$unset
+    ).toBeUndefined();
   });
 
   function statefulSwitchFixture(corp: Corporation) {
