@@ -18,7 +18,7 @@ import {
 } from "@/lib/turn/npp/rules/shortageGrowthFinance";
 import { wholePlantsOn } from "@/lib/corporations/wholePlants/rules";
 import { loadGroupDirectionMembership } from "./npp/groupDirectionMembership";
-import { buildGroupSupplyNeedsByRoot } from "@/lib/corporations/groups/supplyNeeds";
+import { loadGroupSupplyNeedsByRoot } from "./npp/groupSupplyNeeds";
 import { ceoLevel } from "@/lib/corporations/rules/nppCeoCareer";
 import { corporationLane } from "@/lib/corporations/caretakerCeo";
 /**
@@ -780,31 +780,7 @@ async function processNppCorporationDecisions(
     loadCountryNppEngineLevels(db, cohortCountryIds),
   ]);
 
-  const supplyRootIds = new Set(
-    nppCorps
-      .filter((corp) => corp.groupDirection?.objective === "supply" && !corp.caretakerCeo)
-      .map((corp) => groupMembership?.rootByCorpId.get(corp._id.toString()))
-      .filter((rootId): rootId is string => !!rootId)
-  );
-  const supplyMemberIds = [
-    ...new Set(
-      [...supplyRootIds].flatMap((rootId) => groupMembership?.membersByRootId.get(rootId) ?? [])
-    ),
-  ];
-  const groupSupplyNeedsByRoot =
-    supplyMemberIds.length > 0
-      ? buildGroupSupplyNeedsByRoot(
-          groupMembership,
-          await (
-            await getCorporateSectorsCollection(db)
-          )
-            .find(
-              { corporationId: { $in: supplyMemberIds.map((id) => new ObjectId(id)) } },
-              { projection: { corporationId: 1, "producerSettlement.inputReceipts": 1 } }
-            )
-            .toArray()
-        )
-      : new Map();
+  const groupSupplyNeedsByRoot = await loadGroupSupplyNeedsByRoot(db, nppCorps, groupMembership);
 
   if (plantsEnabled && plantsBundle) {
     const [bankSnapshot, colByState, nppGameConfig, eraUnitScale, groupResolver] = plantsBundle;

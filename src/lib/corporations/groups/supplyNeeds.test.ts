@@ -43,9 +43,6 @@ describe("group supply needs", () => {
     const needs = new Map([["steel", { neededUnits: 130, missingUnits: 50 }]]);
     const sector = {
       sectorType: "manufacturing" as const,
-      strategyId: null,
-      transitionFromStrategyId: null,
-      transitionStartTurn: null,
     };
     expect(groupNeedForSector(sector, needs, 12)).toEqual({ neededUnits: 130, missingUnits: 50 });
     expect(groupNeedForLane("manufacturing", needs, 12).missingUnits).toBeGreaterThan(0);
