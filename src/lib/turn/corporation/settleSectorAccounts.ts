@@ -629,7 +629,7 @@ export function settleSectorAccounts(
   }
   // Canonical freight billing: persist both legs as named daily lines (or
   // clear stale ones); see `resolveSectorFreightBillingLegs`.
-  if (!inlineFunded) Object.assign(sectorUpdate, context.freightBilling.sectorUpdate);
+  Object.assign(sectorUpdate, context.freightBilling.sectorUpdate);
   // Labour telemetry: persist the per-turn labor cost on a daily basis (like
   // `revenue`), in the sector's host-state currency. Display/analytics only;
   // never read back into the economy. Only written when the labour system is on.
@@ -934,6 +934,7 @@ export function settleSectorAccounts(
       : context.fundedRegulatoryBurdenRate,
     fundedDominancePenaltyPp:
       context.dominanceCostPct > 0 ? -context.dominanceCostPct : context.fundedSizeLegs.dominance,
+    fundedFreightCharge: context.freightBilling.charge,
     nameplateHourlyGrowthCost: context.embargoLegacyMothball
       ? 0
       : context.nameplateHourlyGrowthCost,

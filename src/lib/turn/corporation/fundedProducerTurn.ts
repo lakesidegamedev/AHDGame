@@ -12,6 +12,7 @@ import { resumeFundedProducerTurn, snapshotFundedHost } from "./fundedProducerRe
 import { reconcileExcludedEntrants } from "./reconcileExcludedEntrants";
 import { settleFundedProducerTurn } from "./settleFundedProducerTurn";
 import { collectBuyerTrades } from "@/lib/market/producerMarket/collectBuyerTrades";
+import { applyCrossStateDeliveryCosts } from "@/lib/market/producerMarket/domesticServiceDeliveryRules";
 import { prepareFundedGroupClose } from "./fundedGroupSupplyHost";
 import { prepareMaterialCapexClose } from "./materialCapexTurn";
 import { FISCAL_SCALE_STAGE, treasuryPublicFunding } from "@/lib/budget/rules/fiscalScale";
@@ -1333,7 +1334,15 @@ export async function runFundedProducerTurn(
     Promise.all(pending)
   );
   recordPhaseSubstep("fundedProducer.prepare", performance.now() - preparedAt);
-  return settleFundedProducerTurn(prepared.context);
+  const settled = await settleFundedProducerTurn(prepared.context);
+  if (settled.tradeReceipt) {
+    applyCrossStateDeliveryCosts(
+      settled.receiptsBySectorId,
+      settled.tradeReceipt,
+      prepared.context.demand.planSector
+    );
+  }
+  return settled;
 }
 
 /**

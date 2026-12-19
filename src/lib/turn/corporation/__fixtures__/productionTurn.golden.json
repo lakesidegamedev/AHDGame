@@ -16,7 +16,7 @@
     "accounts": 70,
     "carriedPlants": 420,
     "payables": 0,
-    "sha256": "041b6338be06b86be75e2e195df24d56925261a358f5087be445185a81dcc05b"
+    "sha256": "44561b44caa4d95fb2e5bb49fa7cebe9c9b74899fdb2f7fe2e308f71e341659d"
   },
   "clearing": {
     "sectorsWithClearing": 382,
@@ -48,6 +48,6 @@
     "accounts": 70,
     "carriedPlants": 420,
     "payables": 0,
-    "sha256": "fd57ec360c9486d933aa9bdbccff2eb51d07eaae5bbb51a9d780ff332795b088"
+    "sha256": "7aafb9851711fdbe82bbf2741c9a051e09c56a27190abe1488cabcf43bb6baa3"
   }
 }

@@ -1200,6 +1200,20 @@ function prepareProcessSector(
       newStrikeStartedAtTurn,
       newStrikeCooldownUntilTurn
     );
+    const inlineFreightBilling = resolveSectorFreightBillingLegs({
+      market,
+      sector,
+      embargoLegacyMothball,
+      currentTurn,
+      sectorCurrencyCode,
+      sectorFxRate,
+      shippingCostMultiplier: corpIsStateOwned
+        ? 1
+        : getLogisticsShippingMultiplier(corp.logisticsStrength),
+      buyerChargeOnly: true,
+      extraTurnCharge: sectorReceipt.crossStateDeliveryCost ?? 0,
+    });
+    Object.assign(sectorUpdate, inlineFreightBilling.sectorUpdate);
     const updateDoc: SectorUpdateOp["updateOne"]["update"] = { $set: sectorUpdate };
     appendSectorUpdateDirect(
       sectorOps,
@@ -1223,6 +1237,7 @@ function prepareProcessSector(
       }),
       fundedRegulatoryBurdenRate: embargoLegacyMothball ? 0 : fundedRegulatoryBurdenRate,
       fundedDominancePenaltyPp: dominanceCostPct > 0 ? -dominanceCostPct : fundedSizeLegs.dominance,
+      fundedFreightCharge: inlineFreightBilling.charge,
       nameplateHourlyGrowthCost: embargoLegacyMothball ? 0 : nameplateHourlyGrowthCost,
       nameplateHourlyRevenue: nominalHourlyRevenue,
       // O1c: paid growth cost this turn (0 only under legacy mothball - froze, paid
@@ -1312,17 +1327,17 @@ function prepareProcessSector(
   const shippingCostMultiplier = corpIsStateOwned
     ? 1
     : getLogisticsShippingMultiplier(corp.logisticsStrength);
-  const freightBilling = fundedReceiptPath
-    ? { charge: 0, credit: 0, sectorUpdate: {} }
-    : resolveSectorFreightBillingLegs({
-        market,
-        sector,
-        embargoLegacyMothball,
-        currentTurn,
-        sectorCurrencyCode,
-        sectorFxRate,
-        shippingCostMultiplier,
-      });
+  const freightBilling = resolveSectorFreightBillingLegs({
+    market,
+    sector,
+    embargoLegacyMothball,
+    currentTurn,
+    sectorCurrencyCode,
+    sectorFxRate,
+    shippingCostMultiplier,
+    buyerChargeOnly: fundedReceiptPath,
+    extraTurnCharge: fundedReceiptPath ? (sectorReceipt?.crossStateDeliveryCost ?? 0) : 0,
+  });
   return {
     kind: "context" as const,
     context: {
