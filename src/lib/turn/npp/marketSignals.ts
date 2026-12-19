@@ -511,7 +511,8 @@ export function findBestMarketCandidate(
   signals?: PlacementSignals,
   preferredStateIds?: ReadonlySet<string>,
   stats?: CandidateExclusionStats,
-  openMarketFallback: boolean = false
+  openMarketFallback: boolean = false,
+  outputBoost?: (sectorType: string) => number
 ): MarketCandidate | null {
   const countryCandidates = candidatesByCountry.get(countryId);
   if (!countryCandidates || countryCandidates.length === 0) return null;
@@ -644,6 +645,7 @@ export function findBestMarketCandidate(
     // entry crowding (prevents an entire cohort stampeding into one state)
     // and existing competitor density (steers entrants to underserved states).
     let s = marketSizeOf(c) * shortageOf(c);
+    if (outputBoost) s *= outputBoost(c.sectorType);
     if (c.stateId === hqState) s *= HQ_STATE_SCORE_BONUS;
     const inPassCount = signals?.inPassFoundingsByCell?.get(c.key) ?? 0;
     if (inPassCount > 0) s /= 1 + inPassCount * 2;

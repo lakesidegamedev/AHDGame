@@ -19,6 +19,7 @@ import type { CorporationType } from "@/lib/constants/corporations";
 import type { CorporateSector, SectorBuildOrder } from "@/lib/db/types";
 import { isStateOwned } from "@/lib/nationalization/nationalCorporation";
 import { pacedCandidate, type ReinvestCandidate } from "@/lib/turn/npp/reinvestCandidatePool";
+import { groupNeedForSector } from "@/lib/corporations/groups/supplyNeeds";
 import {
   AUTOPILOT_CAPEX_SIZING_SLACK,
   AUTOPILOT_GROWTH_STEP_OF_RUN,
@@ -371,6 +372,8 @@ export function decideNppCapacityReinvestment({
         (sum, o) => sum + (Number.isFinite(o.unitsOrdered) ? Math.max(0, o.unitsOrdered) : 0),
         0
       );
+      const groupShort =
+        groupNeedForSector(sector, ctx.groupSupplyNeeds, ctx.turn).missingUnits > 0;
       const canGrow =
         // Autopilot never grows on a shortage alone: the plant must already earn.
         (sp.isProfitable || (criticalShortage && !autopilot)) &&
@@ -379,7 +382,7 @@ export function decideNppCapacityReinvestment({
         operatorMay(operator, "grow") &&
         operatorAllowsPlacement(operator, sector.sectorType, sectorCountryId) &&
         !(ctx.retailExpansionPaused && sector.sectorType === "retail") &&
-        stateShortage > NPP_GROWTH_MIN_SHORTAGE &&
+        (stateShortage > NPP_GROWTH_MIN_SHORTAGE || groupShort) &&
         // Utilization is measured on throttled output. In a critical shortage
         // the throttle, not demand, is what holds the run rate down, so the
         // gate would lock out exactly the capacity the market is missing.
@@ -568,6 +571,7 @@ export function decideNppCapacityReinvestment({
         fill,
         unmetUnits,
         interventionPriority,
+        groupShort,
         shortageGrowth: growthUnits > 0 ? shortageSizing?.shortageGrowth : undefined,
       });
     }
@@ -579,6 +583,7 @@ export function decideNppCapacityReinvestment({
       (a, b) =>
         Number(groupDirection?.regions.includes(b.sector.stateId) ?? false) -
           Number(groupDirection?.regions.includes(a.sector.stateId) ?? false) ||
+        Number(b.groupShort === true) - Number(a.groupShort === true) ||
         Number(b.interventionPriority > 0) - Number(a.interventionPriority > 0) ||
         b.interventionPriority - a.interventionPriority ||
         b.fill * (b.unmetUnits + b.units) - a.fill * (a.unmetUnits + a.units)

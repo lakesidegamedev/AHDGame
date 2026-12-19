@@ -22,6 +22,7 @@ import { GROWTH_COST_MARGIN_SHARE } from "@/lib/turn/npp/nppCorporationTuning";
 import { buildNppGlutMothballUpdates } from "@/lib/turn/npp/glutMothballing";
 import { operatorMay } from "@/lib/corporations/rules/operatorPolicy";
 import { chooseTransitionConversion } from "@/lib/turn/npp/rules/transitionConversion";
+import { groupNeedForLane, groupNeedForSector } from "@/lib/corporations/groups/supplyNeeds";
 import { industryConversionFields } from "@/lib/corporations/retooling/conversion";
 import { hasConversionBudget } from "@/lib/market/producerMarket/transitionRules";
 import { pushFundedZeroSalesMothballs } from "@/lib/turn/npp/fundedZeroSalesMothball";
@@ -177,6 +178,15 @@ export function applyNppSectorPolicies({
       constraintFlags.glut_signal = true;
       targetGrowth = Math.max(0, targetGrowth - 1);
     }
+    // A subsidy directed to supply its group grows the commodities its group
+    // went short of last turn, even when the open local market shows a glut.
+    if (
+      sp.marginCategory !== "loss" &&
+      !growthUnaffordable &&
+      groupNeedForSector(sp.sector, ctx.groupSupplyNeeds, ctx.turn).missingUnits > 0
+    ) {
+      targetGrowth = Math.min(5, targetGrowth + 1);
+    }
 
     // Chronic low fill overrides every upward signal: never grow a sector
     // that can't sell what it already makes.
@@ -203,6 +213,10 @@ export function applyNppSectorPolicies({
     const sectorCountryId = sp.sector.countryId ?? corp.countryId;
     let target = computeMacroProductionPolicy(sp.sector.sectorType, sectorCountryId, priceRatioOf);
     if (target == null) continue;
+    // Supply-directed subsidiaries ramp the lanes their group is short of.
+    if (groupNeedForSector(sp.sector, ctx.groupSupplyNeeds, ctx.turn).missingUnits > 0) {
+      target = Math.max(target, 10);
+    }
     // Fill-awareness: under chronic low fill, cap the production policy at 0.
     // A shortage price signal is no reason to ramp output this sector
     // demonstrably cannot sell.
@@ -252,6 +266,9 @@ export function applyNppSectorPolicies({
       shortageOf: (lane, countryId) => sectorShortageScore(lane, countryId, priceRatioOf),
       inputPressureOf: (lane, countryId) => sectorInputPressure(lane, countryId, priceRatioOf),
       allowedLanes: operator.sectorTypes,
+      groupSupplyNeedOf: ctx.groupSupplyNeeds
+        ? (lane) => groupNeedForLane(lane, ctx.groupSupplyNeeds, ctx.turn).missingUnits > 0
+        : undefined,
       laneAllowed: ctx.foreignOperationAllowed
         ? (sector, lane) => ctx.foreignOperationAllowed!(sector.stateId, lane)
         : undefined,
@@ -318,6 +335,7 @@ export function applyNppSectorPolicies({
       techDiffusion: ctx.techDiffusion,
       plantsEnabled: plants?.enabled === true,
       priceRatioOf,
+      groupSupplyNeeds: ctx.groupSupplyNeeds,
     });
     if (retool) {
       sectorUpdates.push({

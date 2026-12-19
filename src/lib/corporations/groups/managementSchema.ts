@@ -11,6 +11,7 @@ const objectiveEnum = z.enum([
   "expansion",
   "regional",
   "stability",
+  "supply",
 ]);
 const permissionEnum = z.enum(["allow", "ask", "never"]);
 const compensationTierEnum = z.enum(["austerity", "market", "incentive"]);
