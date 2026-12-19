@@ -826,7 +826,14 @@ export function renderLegacyProposeBillModalView(
                   />
                 )}
                 {isStimulusChecksCat && (
-                  <StimulusChecksEditor value={stimulusChecks} onChange={setStimulusChecks} />
+                  <StimulusChecksEditor
+                    value={stimulusChecks}
+                    onChange={setStimulusChecks}
+                    gdpLocal={
+                      legislationTypes.find((lt) => (lt.estimatesGdp ?? 0) > 0)?.estimatesGdp
+                    }
+                    currencyCode={COUNTRY_CURRENCY_MAP[countryId]}
+                  />
                 )}
               </>
             )}

@@ -1078,7 +1078,7 @@ describe("GuidedLegislationModal", () => {
   });
 
   it("drafts and submits a national stimulus checks bill in the guided composer", async () => {
-    stubCatalog();
+    stubCatalog({ ...catalog, nationalGdpLocal: 25_000_000_000_000 });
     mocks.postBill.mockResolvedValue({ response: { ok: true }, data: {}, cancelled: false });
     renderModal(vi.fn(), "US");
 
@@ -1089,9 +1089,12 @@ describe("GuidedLegislationModal", () => {
     fireEvent.change(screen.getByLabelText("Payout duration (turns)"), {
       target: { value: "10" },
     });
+    expect(screen.getByTestId("stimulus-cost-preview").textContent).toContain("$500B");
+    expect(screen.getByTestId("stimulus-cost-preview").textContent).toContain("$50B/turn");
     fireEvent.click(screen.getByRole("button", { name: "Include stimulus checks" }));
 
     expect(screen.getByText("Stimulus checks: 2% of GDP over 10 turns")).toBeTruthy();
+    expect(screen.getByText(/Estimated one-time total \$500B \(\$50B\/turn\)/)).toBeTruthy();
 
     fireEvent.change(screen.getByLabelText("Bill title"), {
       target: { value: "Household Stimulus Act" },

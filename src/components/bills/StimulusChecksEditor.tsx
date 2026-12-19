@@ -1,5 +1,7 @@
 "use client";
 
+import type { CurrencyCode } from "@/lib/constants/currencyCodes";
+import { formatLocalAmount } from "@/lib/utils/formatters";
 import {
   STIMULUS_CHECKS_APPROVAL_MAX_POINTS,
   STIMULUS_CHECKS_APPROVAL_PER_GDP_PCT,
@@ -39,15 +41,27 @@ function formatPercent(value: number): string {
 export function StimulusChecksEditor({
   value,
   onChange,
+  gdpLocal,
+  currencyCode,
 }: {
   value: StimulusChecksDraft;
   onChange: (next: StimulusChecksDraft) => void;
+  gdpLocal?: number;
+  currencyCode?: CurrencyCode;
 }) {
   const perTurnPct = value.gdpPercent / Math.max(1, value.durationTurns);
   const approvalBoost = Math.min(
     STIMULUS_CHECKS_APPROVAL_MAX_POINTS,
     Math.round(value.gdpPercent * STIMULUS_CHECKS_APPROVAL_PER_GDP_PCT * 10) / 10
   );
+  const estimatedTotalLocal =
+    typeof gdpLocal === "number" && Number.isFinite(gdpLocal) && gdpLocal > 0
+      ? Math.round(gdpLocal * (value.gdpPercent / 100))
+      : null;
+  const estimatedPerTurnLocal =
+    estimatedTotalLocal !== null
+      ? Math.round(estimatedTotalLocal / Math.max(1, value.durationTurns))
+      : null;
 
   return (
     <div className="mt-3 space-y-3 rounded-lg border border-dashed border-primary/35 bg-primary/5 p-3">
@@ -138,6 +152,17 @@ export function StimulusChecksEditor({
           </span>
         </div>
       </div>
+
+      {value.include &&
+        estimatedTotalLocal !== null &&
+        estimatedPerTurnLocal !== null &&
+        currencyCode && (
+          <p className="text-body-sm font-medium tabular-nums text-foreground">
+            Estimated one-time total: {formatLocalAmount(estimatedTotalLocal, currencyCode)} (
+            {formatLocalAmount(estimatedPerTurnLocal, currencyCode)}/turn over {value.durationTurns}{" "}
+            {value.durationTurns === 1 ? "turn" : "turns"})
+          </p>
+        )}
 
       <p className="text-body-sm italic text-muted/60">
         {value.include

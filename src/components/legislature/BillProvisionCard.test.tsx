@@ -152,4 +152,30 @@ describe("BillProvisionCard impacts", () => {
 
     expect(screen.queryByText("Metric effect information unavailable")).toBeNull();
   });
+
+  it("renders temporary one-time total and per-turn budget cost for stimulus checks", () => {
+    render(
+      <BillProvisionCard
+        index={0}
+        view={{
+          legislationTypeName: "Stimulus Checks",
+          current: { title: "No active stimulus checks" },
+          proposed: { title: "2% of GDP spread over 12 turns" },
+          effectDirection: 0,
+          fiscal: {
+            currencyCode: "USD",
+            temporaryTotalCost: 600_000_000_000,
+            temporaryPerTurnCost: 50_000_000_000,
+            temporaryDurationTurns: 12,
+            temporaryGdpPercent: 2,
+          },
+        }}
+      />
+    );
+
+    expect(screen.getByText("Budget effect")).toBeTruthy();
+    expect(screen.getByText(/One-time total \$600B \(2% of GDP\)/)).toBeTruthy();
+    expect(screen.getByText(/\$50B\/turn over 12 turns/)).toBeTruthy();
+    expect(screen.queryByText("Budget effect information unavailable")).toBeNull();
+  });
 });
