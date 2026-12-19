@@ -1,5 +1,6 @@
 import { decodeSectorSnapshots } from "@/lib/db/sectorSnapshot";
 import { loadFinancialCrisisDemand } from "@/lib/livingConflict/financialDemand";
+import { loadLegislativeStimulusDemand } from "@/lib/stimulusChecks/disbursement";
 import { commodityFlowsCollection } from "@/lib/db/repositories/commodityFlows";
 import { producerEconomyTurnsCollection } from "@/lib/db/repositories/producerEconomyTurns";
 import type { ElectricityNetwork } from "@/lib/electricityNetwork/rules/types";
@@ -451,6 +452,16 @@ async function prepareProcessCommodityPriceTurn(turn: number) {
         )
       : null
   );
+  const legislativeStimulusDemandPromise = Promise.all([
+    householdConsumptionEnabledRead,
+    federalBudgetsRead,
+  ]).then(([enabled, budgets]) =>
+    enabled
+      ? Promise.allSettled([loadLegislativeStimulusDemand(db, turn, budgets)]).then(
+          ([result]) => result
+        )
+      : null
+  );
   const electricityNetworkRead = Promise.allSettled([
     configAndStateRead.then(([, mode, state]) =>
       marketAtLeast(mode, "ledger") && state?.worldEpochId
@@ -499,6 +510,12 @@ async function prepareProcessCommodityPriceTurn(turn: number) {
   const financialDemandRead = householdConsumptionEnabled
     ? financialDemandPromise.then((res) => {
         if (!res) throw new Error("Missing financial demand");
+        return res;
+      })
+    : null;
+  const legislativeStimulusDemandRead = householdConsumptionEnabled
+    ? legislativeStimulusDemandPromise.then((res) => {
+        if (!res) throw new Error("Missing legislative stimulus demand");
         return res;
       })
     : null;
@@ -846,6 +863,7 @@ async function prepareProcessCommodityPriceTurn(turn: number) {
       roadConditionByState,
       supplyByCorporation,
       financialDemandRead,
+      legislativeStimulusDemandRead,
       electricityNetworkRead,
       prevFlowsRead,
       tradeContextRead,

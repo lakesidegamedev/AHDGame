@@ -91,6 +91,9 @@ export const ECONOMY_RESET_WIPE_COLLECTIONS = Object.freeze([
   "corporationTurnJournal",
   "producerMarketShadows",
   "producerMarketShadowState",
+  // Legislative stimulus programs hold per-turn disbursement journals, cooldown
+  // timers and wallet credit anchors keyed to the wiped producer wallets.
+  "stimulusCheckPrograms",
   "moneySupplySnapshots",
   "bondSaleIntents",
   "pendingNationalizations",

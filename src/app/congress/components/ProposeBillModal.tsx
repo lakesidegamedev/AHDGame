@@ -20,6 +20,7 @@ import {
   TARIFF_BILL_CATEGORIES,
   NATIONALIZATION_BILL_CATEGORIES,
   ELECTORAL_LAW_BILL_CATEGORIES,
+  STIMULUS_CHECKS_BILL_CATEGORIES,
   BILL_PROPOSE_ACTION_COST,
   getProvisionCostTotal,
   getProposableBillCategories,
@@ -44,6 +45,10 @@ import {
   type EmbargoProvisionInput,
 } from "@/components/bills/embargoProvisionTypes";
 import type { ConstitutionalReformTarget } from "@/lib/db/types/legislation";
+import {
+  DEFAULT_STIMULUS_CHECKS_DRAFT,
+  type StimulusChecksDraft,
+} from "@/components/bills/StimulusChecksEditor";
 import type { ChamberTab } from "./CongressConstants";
 import type { CountryId } from "@/lib/constants/countriesCore";
 import { useEnabledCountryIds } from "@/lib/hooks/useEnabledCountryIds";
@@ -215,6 +220,7 @@ function useLegacyProposeBillModalContext({
   const isTradeCat = TARIFF_BILL_CATEGORIES.has(cat as BillCategory);
   const isNatCat = NATIONALIZATION_BILL_CATEGORIES.has(cat as BillCategory);
   const isElectoralCat = ELECTORAL_LAW_BILL_CATEGORIES.has(cat as BillCategory);
+  const isStimulusChecksCat = STIMULUS_CHECKS_BILL_CATEGORIES.has(cat as BillCategory);
   // Custom (flavor/roleplay) bills carry no provisions and have no in-game effect.
   const isCustomCat = cat === "custom";
   const { maastrichtEligibleCountries } = useWorldFlags();
@@ -282,6 +288,9 @@ function useLegacyProposeBillModalContext({
     setConstitutionalReform((prev) => ({ ...prev, include }));
   const setConstitutionalReformTarget = (target: ConstitutionalReformTarget) =>
     setConstitutionalReform((prev) => ({ ...prev, target }));
+  const [stimulusChecks, setStimulusChecks] = useState<StimulusChecksDraft>(
+    DEFAULT_STIMULUS_CHECKS_DRAFT
+  );
   // Union ban (player suggestion #93): "bias" = the slider law; "ban"/"repeal_ban"
   // are standalone actions that leave the bias untouched at enactment.
   const [unionLawAction, setUnionLawAction] = useState<"bias" | "ban" | "repeal_ban">("bias");
@@ -386,11 +395,13 @@ function useLegacyProposeBillModalContext({
     loadCurrentPolicies();
   }, [loadCurrentPolicies]);
 
-  // Standalone provisions (electoral law, treaty) consume a MAX_PROVISIONS slot, so policy provisions get the remainder or the body schema rejects the bill.
+  // Standalone provisions (electoral law, stimulus checks, treaty) consume a MAX_PROVISIONS slot, so policy provisions get the remainder or the body schema rejects the bill.
   const standaloneProvisionCount =
     (isElectoralCat && (includeVotingAge || includeRegAccess) ? 1 : 0) +
     (isElectoralCat && includeConstitutionalReform ? 1 : 0) +
+    (isStimulusChecksCat && stimulusChecks.include ? 1 : 0) +
     (includeTreaty ? 1 : 0);
+  const hasStandaloneProvision = standaloneProvisionCount > 0;
   const maxPolicyProvisions = Math.max(0, MAX_PROVISIONS - standaloneProvisionCount);
 
   const provisionCountForInfluenceCost = isCustomCat
@@ -401,9 +412,8 @@ function useLegacyProposeBillModalContext({
         ? natRows.length
         : isSubsidyCat
           ? subsidyProvisions.length
-          : // An electoral-law provision rides the NPI ladder like any other, so
-            // Must be counted here: otherwise the modal quotes a cost lower than the route charges, and `canAffordNpi` clears a bill the server refuses for insufficient influence.
-            (includeTreaty
+          : // Standalone provisions ride the NPI ladder like any other, so count them accurately here.
+            (hasStandaloneProvision
               ? provisions.filter((p) => p.legislationTypeId.trim()).length
               : provisions.length) + standaloneProvisionCount;
   const totalCost = getProvisionCostTotal(provisionCountForInfluenceCost);
@@ -620,7 +630,7 @@ function useLegacyProposeBillModalContext({
       // the bill with a bare count.
       if (policyProvisions.length + standaloneProvisionCount > MAX_PROVISIONS) {
         setError(
-          `A bill carries at most ${MAX_PROVISIONS} provisions, and the electoral-law change is one of them. Remove a policy provision.`
+          `A bill carries at most ${MAX_PROVISIONS} provisions, including the optional provision selected below. Remove a policy provision.`
         );
         return;
       }
@@ -652,6 +662,13 @@ function useLegacyProposeBillModalContext({
         provisionPayload.push({
           type: "constitutional_reform",
           targetGovernmentType: constitutionalReformTarget,
+        });
+      }
+      if (isStimulusChecksCat && stimulusChecks.include) {
+        provisionPayload.push({
+          type: "stimulus_checks",
+          gdpPercent: stimulusChecks.gdpPercent,
+          durationTurns: stimulusChecks.durationTurns,
         });
       }
     }
@@ -716,6 +733,7 @@ function useLegacyProposeBillModalContext({
       error,
       handleSubmit,
       hasActiveBill,
+      hasStandaloneProvision,
       includeConstitutionalReform,
       includeRegAccess,
       includeUnionLaw,
@@ -723,6 +741,7 @@ function useLegacyProposeBillModalContext({
       isCustomCat,
       isElectoralCat,
       isNatCat,
+      isStimulusChecksCat,
       isSubsidyCat,
       isTradeCat,
       legislationTypes,
@@ -753,6 +772,7 @@ function useLegacyProposeBillModalContext({
       setNatRows,
       setProvision,
       setRegistrationAccess,
+      setStimulusChecks,
       setSubsidyProvisions,
       setSummary,
       setTariffRows,
@@ -762,6 +782,7 @@ function useLegacyProposeBillModalContext({
       setUnionLawAction,
       setUnionLawBias,
       setVotingAge,
+      stimulusChecks,
       subsidyProvisions,
       summary,
       tariffRows,

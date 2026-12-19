@@ -54,6 +54,9 @@ export const CENTRAL_BANK_INDEPENDENCE_BILL_CATEGORIES: ReadonlySet<BillCategory
   "economy",
 ]);
 
+/** Categories that may carry a temporary legislative stimulus checks provision. */
+export const STIMULUS_CHECKS_BILL_CATEGORIES: ReadonlySet<BillCategory> = new Set(["economy"]);
+
 /** Categories available for state legislature bills (excludes national-only categories) */
 export const STATE_BILL_CATEGORIES = [
   "economy",

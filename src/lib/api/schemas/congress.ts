@@ -271,6 +271,12 @@ const constitutionalReformProvisionSchema = z.object({
   targetGovernmentType: z.enum(["parliamentaryRepublic", "parliamentaryMonarchy", "presidential"]),
 });
 
+const stimulusChecksProvisionSchema = z.object({
+  type: z.literal("stimulus_checks"),
+  gdpPercent: z.number().min(0.25).max(2),
+  durationTurns: z.number().int().min(1).max(12).default(12),
+});
+
 const euroAdoptionProvisionSchema = z.object({
   type: z.literal("euro_adoption"),
 });
@@ -381,6 +387,7 @@ export const proposeBillSchema = z
           centralBankIndependenceProvisionSchema,
           economicSystemReformProvisionSchema,
           constitutionalReformProvisionSchema,
+          stimulusChecksProvisionSchema,
           euroAdoptionProvisionSchema,
           europeanTreatyProvisionSchema,
           resetLawSelectionSchema,

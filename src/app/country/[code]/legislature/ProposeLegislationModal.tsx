@@ -19,6 +19,7 @@ import {
   NATIONALIZATION_BILL_CATEGORIES,
   ELECTORAL_LAW_BILL_CATEGORIES,
   CENTRAL_BANK_INDEPENDENCE_BILL_CATEGORIES,
+  STIMULUS_CHECKS_BILL_CATEGORIES,
   SUBSIDY_BILL_CATEGORIES,
   TARIFF_BILL_CATEGORIES,
   getProvisionCostTotal,
@@ -27,6 +28,10 @@ import {
 import type { BillCategory } from "@shared/constants/legislation";
 
 import { type CentralBankIndependenceAction } from "@/components/bills/CentralBankProvisionEditor";
+import {
+  DEFAULT_STIMULUS_CHECKS_DRAFT,
+  type StimulusChecksDraft,
+} from "@/components/bills/StimulusChecksEditor";
 
 import { canLegislateEconomicSystem } from "@/lib/economy/economicSystemReformRules";
 import type { ConstitutionalReformTarget, EconomicSystemTarget } from "@/lib/db/types/legislation";
@@ -204,6 +209,7 @@ function useLegacyProposeLegislationModalContext({
   const canProposeEuro = cat === "economy" && euroAdoptionEligibleCountries.includes(countryId);
   const [includeEuroAdoption, setIncludeEuroAdoption] = useState(false);
   const isCentralBankCat = CENTRAL_BANK_INDEPENDENCE_BILL_CATEGORIES.has(cat as BillCategory);
+  const isStimulusChecksCat = STIMULUS_CHECKS_BILL_CATEGORIES.has(cat as BillCategory);
   // Custom (flavor/roleplay) bills carry no provisions and have no in-game effect.
   const isCustomCat = cat === "custom";
   const [natRows, setNatRows] = useState<NatProvisionInput[]>([{ type: "nationalize" }]);
@@ -253,6 +259,9 @@ function useLegacyProposeLegislationModalContext({
   const [includeConstitutionalReform, setIncludeConstitutionalReform] = useState(false);
   const [constitutionalReformTarget, setConstitutionalReformTarget] =
     useState<ConstitutionalReformTarget>("parliamentaryRepublic");
+  const [stimulusChecks, setStimulusChecks] = useState<StimulusChecksDraft>(
+    DEFAULT_STIMULUS_CHECKS_DRAFT
+  );
   // Union ban (player suggestion #93): "bias" = the slider law; "ban"/"repeal_ban"
   // are standalone actions that leave the bias untouched at enactment.
   const [unionLawAction, setUnionLawAction] = useState<"bias" | "ban" | "repeal_ban">("bias");
@@ -266,6 +275,7 @@ function useLegacyProposeLegislationModalContext({
     (includeTreaty ? 1 : 0) +
     (isCentralBankCat && includeCbIndependence ? 1 : 0) +
     (canReformEconomicSystem && includeEconomicReform ? 1 : 0) +
+    (isStimulusChecksCat && stimulusChecks.include ? 1 : 0) +
     (isElectoralCat && (includeVotingAge || includeRegAccess) ? 1 : 0) +
     (isElectoralCat && includeConstitutionalReform ? 1 : 0);
   const hasStandaloneProvision = standaloneProvisionCount > 0;
@@ -497,6 +507,13 @@ function useLegacyProposeLegislationModalContext({
           targetGovernmentType: constitutionalReformTarget,
         });
       }
+      if (isStimulusChecksCat && stimulusChecks.include) {
+        provisionsPayload.push({
+          type: "stimulus_checks",
+          gdpPercent: stimulusChecks.gdpPercent,
+          durationTurns: stimulusChecks.durationTurns,
+        });
+      }
     }
 
     setSubmitting(true);
@@ -611,6 +628,7 @@ function useLegacyProposeLegislationModalContext({
       isCustomCat,
       isElectoralCat,
       isNatCat,
+      isStimulusChecksCat,
       isSubsidyCat,
       isTradeCat,
       legislationTypes,
@@ -633,6 +651,7 @@ function useLegacyProposeLegislationModalContext({
       setIncludeEuroAdoption,
       setIncludeUnionLaw,
       setNatRows,
+      setStimulusChecks,
       setSubsidyProvisions,
       setSummary,
       setTariffRows,
@@ -641,6 +660,7 @@ function useLegacyProposeLegislationModalContext({
       setTreatyAction,
       setUnionLawAction,
       setUnionLawBias,
+      stimulusChecks,
       submitBlockedByActiveBill,
       submitDisabled,
       submitting,

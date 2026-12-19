@@ -71,6 +71,7 @@ import type { SovereignCouponCorporationQuote } from "@/lib/banking/rules/sovere
 import { RESET_V2_READY } from "@/lib/resetVersions/availability";
 import { resetSystemVersionsForCountry } from "@/lib/resetVersions/rules";
 import { collectFiscalTaxes, measureFiscalScales } from "@/lib/budget/fiscalScaleTurn";
+import { disburseActiveStimulusChecksForTurn } from "@/lib/stimulusChecks/disbursement";
 import { demandScaleRampActive } from "@/lib/market/producerMarket/rules/demandScaleRamp";
 import {
   FISCAL_SCALE_CLAIM_LOAD_LIMIT,
@@ -1210,6 +1211,7 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
   }
   budgetSteps.mark("budgets.publication");
   steps.mark("budgets");
+  await disburseActiveStimulusChecksForTurn(db, { turn: _turn });
   return { countriesProcessed };
 }
 

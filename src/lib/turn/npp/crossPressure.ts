@@ -27,6 +27,7 @@ import { getRegionCensusData } from "@/lib/seeds/regionCensusData";
 import { isPolicyProvision } from "@/lib/db/types/legislation";
 import { economicSystemReformDirection } from "@/lib/economy/economicSystemReformRules";
 import { constitutionalReformAlignment } from "@/lib/constitution/constitutionalReformRules";
+import { stimulusChecksIdeologyAlignment } from "@/lib/stimulusChecks/rules";
 import { getCountryConfig } from "@/lib/constants/countries";
 import { isNewGenerationType } from "@/lib/politicalLegislation/project";
 import type { CrossPressureForces } from "@/lib/db/types/nppVotePrediction";
@@ -251,6 +252,12 @@ export function computeIdeologyForce(
         currentSystem,
         constitutionalReform.targetGovernmentType
       ) * 100
+    );
+  }
+  const stimulusChecks = bill.provisions?.find((provision) => provision.type === "stimulus_checks");
+  if (stimulusChecks) {
+    return clamp100(
+      stimulusChecksIdeologyAlignment(npp.policies?.economic ?? 0, stimulusChecks.gdpPercent)
     );
   }
   const alignment = computePolicyAlignment(npp, bill, legislationType);

@@ -159,6 +159,10 @@ const SPEND_REGISTRY: Record<string, Registered> = {
     writers: ["spendFromTreasury"],
     witness: [{ kind: "flow", flows: ["settlement_mobilisation"] }],
   },
+  "src/lib/stimulusChecks/disbursement.ts": {
+    writers: ["spendFromTreasury"],
+    witness: [{ kind: "flow", flows: ["stimulus_checks"] }],
+  },
   "src/lib/events/substrate/applyEffects.ts": {
     writers: ["creditTreasury", "spendFromTreasury"],
     witness: [{ kind: "own-row", txTypes: ["world_event_payout"] }],

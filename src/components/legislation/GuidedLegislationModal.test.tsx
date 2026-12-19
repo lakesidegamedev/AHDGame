@@ -1076,4 +1076,35 @@ describe("GuidedLegislationModal", () => {
     });
     expect(mocks.showToast).toHaveBeenCalledWith("Bill queued.", "success");
   });
+
+  it("drafts and submits a national stimulus checks bill in the guided composer", async () => {
+    stubCatalog();
+    mocks.postBill.mockResolvedValue({ response: { ok: true }, data: {}, cancelled: false });
+    renderModal(vi.fn(), "US");
+
+    fireEvent.change(await screen.findByLabelText("Policy domain"), {
+      target: { value: "Stimulus checks" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "2% of GDP" }));
+    fireEvent.change(screen.getByLabelText("Payout duration (turns)"), {
+      target: { value: "10" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Include stimulus checks" }));
+
+    expect(screen.getByText("Stimulus checks: 2% of GDP over 10 turns")).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText("Bill title"), {
+      target: { value: "Household Stimulus Act" },
+    });
+    fireEvent.change(screen.getByLabelText("Summary"), {
+      target: { value: "Send temporary stimulus checks to boost consumer demand." },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Propose bill" }));
+
+    await waitFor(() => expect(mocks.postBill).toHaveBeenCalledOnce());
+    expect(mocks.postBill.mock.calls[0][0].body).toMatchObject({
+      category: "economy",
+      provisions: [{ type: "stimulus_checks", gdpPercent: 2, durationTurns: 10 }],
+    });
+  });
 });
