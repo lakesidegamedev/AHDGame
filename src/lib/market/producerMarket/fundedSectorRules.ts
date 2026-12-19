@@ -82,6 +82,17 @@ export interface FundedReceipt {
   siteOperating?: number;
   /** Anchor per turn, stores only: wholesale value of the goods the store resold. Not revenue. */
   storeGoodsResold?: number;
+  /** Anchor per turn: intra-group rebate returned by this seller sector to group buyers. */
+  groupSupplyRebatePaid?: number;
+  /** Anchor per turn: intra-group rebate refunded to this buyer sector from group sellers. */
+  groupSupplyRebateReceived?: number;
+  /** Per-commodity group-priority inputs delivered to this sector, per turn. */
+  groupSupplyInputs?: readonly {
+    commodity: string;
+    units: number;
+    grossAnchor: number;
+    rebateAnchor: number;
+  }[];
 }
 
 export interface LegacySectorResultLike {
@@ -143,13 +154,20 @@ export function fundedSectorResult<T extends LegacySectorResultLike>(
     "fundedSalesRevenue" | "fundedRevenueEffects" | "fundedSubsidyReceived"
   > & { costParts: SiteCostParts } {
   // Management allocations stay out of economic revenue, tax and valuation bases.
-  const revenue = Math.max(0, finite(r.revenue));
-  const producerCosts = Math.max(0, revenue - finite(r.profit));
+  const grossSalesRevenue = Math.max(0, finite(r.revenue));
+  const groupRebatePaid = Math.min(
+    grossSalesRevenue,
+    Math.max(0, finite(r.groupSupplyRebatePaid ?? 0))
+  );
+  const groupRebateReceived = Math.max(0, finite(r.groupSupplyRebateReceived ?? 0));
+  const revenue = grossSalesRevenue - groupRebatePaid;
+  const rawProducerCosts = Math.max(0, grossSalesRevenue - finite(r.profit));
+  const producerCosts = rawProducerCosts - groupRebateReceived;
   const growthCost = fundedGrowthCost(legacy, revenue);
   const compliance = revenue * Math.max(0, finite(legacy.fundedRegulatoryBurdenRate ?? 0));
   // State dominance raises the site's operating bill by a share of it.
   const dominanceCost =
-    (producerCosts * Math.max(0, finite(legacy.fundedDominanceCostPct ?? 0))) / 100;
+    (Math.max(0, producerCosts) * Math.max(0, finite(legacy.fundedDominanceCostPct ?? 0))) / 100;
   const managementOverhead = (revenue * Math.max(0, finite(legacy.fundedSizeCostPp ?? 0))) / 100;
   const costs = producerCosts + dominanceCost + growthCost + compliance + managementOverhead;
   const effects = legacy.fundedRevenueLegs
@@ -167,6 +185,7 @@ export function fundedSectorResult<T extends LegacySectorResultLike>(
       managementOverhead,
       dominanceCost,
       freight: 0,
+      ...(groupRebateReceived > 0 ? { groupSupplyRebate: -groupRebateReceived } : {}),
     },
     hourlyRevenue: totalRevenue,
     ...(r.storeGoodsResold != null && r.storeGoodsResold > 0
@@ -360,6 +379,28 @@ function fundedPlantsPnl(
   }
   if ((receipt.internalSupplyCharge ?? 0) > 0) {
     pnl.internalSupplyCharge = fundedDailyValue(receipt.internalSupplyCharge!, daily, turnsPerDay);
+  }
+  if ((receipt.groupSupplyRebatePaid ?? 0) > 0) {
+    pnl.groupSupplyRebatePaid = fundedDailyValue(
+      Math.min(Math.max(0, finite(receipt.revenue)), finite(receipt.groupSupplyRebatePaid!)),
+      daily,
+      turnsPerDay
+    );
+  }
+  if ((receipt.groupSupplyRebateReceived ?? 0) > 0) {
+    pnl.groupSupplyRebateReceived = fundedDailyValue(
+      finite(receipt.groupSupplyRebateReceived!),
+      daily,
+      turnsPerDay
+    );
+  }
+  if (receipt.groupSupplyInputs && receipt.groupSupplyInputs.length > 0) {
+    pnl.groupSupplyInputs = receipt.groupSupplyInputs.map((row) => ({
+      commodity: row.commodity,
+      unitsPerDay: Math.round(Math.max(0, finite(row.units)) * turnsPerDay * 100) / 100,
+      grossAnchorPerDay: Math.max(0, finite(row.grossAnchor)) * turnsPerDay,
+      rebateAnchorPerDay: Math.max(0, finite(row.rebateAnchor)) * turnsPerDay,
+    }));
   }
   return pnl;
 }

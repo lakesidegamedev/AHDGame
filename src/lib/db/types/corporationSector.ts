@@ -806,6 +806,17 @@ export interface CorporateSector {
     /** Matched own-site management-account entries, daily host-currency money. */
     internalSupplyIncome?: number;
     internalSupplyCharge?: number;
+    /** Funded market: intra-group rebate returned by this seller sector, daily host-currency money. */
+    groupSupplyRebatePaid?: number;
+    /** Funded market: intra-group rebate refunded to this buyer sector, daily host-currency money. */
+    groupSupplyRebateReceived?: number;
+    /** Funded market: per-commodity group-priority inputs delivered to this sector, daily basis. */
+    groupSupplyInputs?: {
+      commodity: string;
+      unitsPerDay: number;
+      grossAnchorPerDay: number;
+      rebateAnchorPerDay: number;
+    }[];
     inputs: number;
     labour: number;
     upkeep: number;

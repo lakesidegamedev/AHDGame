@@ -544,6 +544,10 @@
       "consolidatedEliminationNote": "Kombinierte Werte summieren 100% jedes ausgewaehlten Unternehmens. Abgerechnete interne Lieferungen zwischen ausgewaehlten Mitgliedern ({eliminated}) werden eliminiert, um den konsolidierten externen Umsatz ({external}) auszuweisen."
     },
     "internalSupply": {
+      "groupRebatePaid": "Konzernlieferrabatt (gezahlt)",
+      "groupRebatePaidNote": "Erlöse, die im Rahmen des Konzernlieferrabatts an Konzernmitglieder erstattet wurden. Von Nettoerlösen und Körperschaftsteuer ausgenommen.",
+      "groupRebateReceived": "Konzernlieferrabatt",
+      "groupRebateReceivedNote": "Rabatt, der bei der Abrechnung für konzernintern gelieferte Vorleistungen erstattet wurde. Bei 100% kostenlosem Transfer sinken die Nettokosten auf null.",
       "flows": {
         "usedInternally": "Intern genutzt",
         "commoditiesLabel": "Rohstoffe",

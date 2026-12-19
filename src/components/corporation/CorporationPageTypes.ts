@@ -687,6 +687,10 @@ export interface Financials {
   freightCosts?: number;
   /** Recorded haul revenue, already included in totalRevenue. */
   freightIncome?: number;
+  /** Intra-group supply rebates returned to group buyers, already netted from totalRevenue (daily local). */
+  groupSupplyRebatePaid?: number;
+  /** Intra-group supply rebates refunded from group sellers, already netted from maintenanceCosts (daily local). */
+  groupSupplyRebateReceived?: number;
   /** Stores: what they paid producers for the goods inside totalRevenue, daily, corporation currency. */
   storeGoodsCost?: number;
   growthCosts: number;

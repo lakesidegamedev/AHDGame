@@ -52,8 +52,18 @@ export interface FundedGroupReservationMeta {
   rootId: string;
   supplierCorpId: string;
   buyerCorpId: string;
+  supplierProducerId?: string;
+  buyerProducerId?: string;
   commodity: string;
   channel: "own" | "group";
+}
+
+/** Per-commodity group-priority input volume and settled rebate for one buyer sector (per turn). */
+export interface FundedGroupSectorInputFlow {
+  commodity: string;
+  units: number;
+  grossAnchor: number;
+  rebateAnchor: number;
 }
 
 export interface BuildFundedGroupSupplyInput {
@@ -402,6 +412,8 @@ export function buildFundedGroupSupplyReservations(
             rootId,
             supplierCorpId: offer.accountId,
             buyerCorpId: buyer.id,
+            supplierProducerId: offer.planId,
+            buyerProducerId: plan.id,
             commodity: recipe.commodity,
             channel,
           });
@@ -464,6 +476,12 @@ export interface PlanFundedGroupRebatesResult {
   transfers: FundedGroupRebateTransfer[];
   netDeltaByCorp: Map<string, number>;
   settledRebateByFlowKey: Map<string, number>;
+  /** Anchor per turn rebated by each seller producer back to group buyers. */
+  rebatePaidByProducerId: Map<string, number>;
+  /** Anchor per turn refunded to each buyer producer from group sellers. */
+  rebateReceivedByProducerId: Map<string, number>;
+  /** Per-commodity group-priority deliveries and settled rebates for each buyer producer. */
+  groupInputsByProducerId: Map<string, FundedGroupSectorInputFlow[]>;
 }
 
 /**
@@ -487,10 +505,22 @@ function rebateCollector(input: PlanFundedGroupRebatesInput) {
   const transfers: FundedGroupRebateTransfer[] = [];
   const netDeltaByCorp = new Map<string, number>();
   const settledRebateByFlowKey = new Map<string, number>();
+  const rebatePaidByProducerId = new Map<string, number>();
+  const rebateReceivedByProducerId = new Map<string, number>();
+  const rawGroupInputsByProducer = new Map<string, Map<string, FundedGroupSectorInputFlow>>();
 
+  type PlannedSectorLeg = {
+    supplierProducerId?: string;
+    buyerProducerId?: string;
+    commodity: string;
+    planned: number;
+  };
   const plannedBySeller = new Map<
     string,
-    Map<string, { buyerId: string; flowKey: string; planned: number }>
+    Map<
+      string,
+      { buyerId: string; flowKey: string; planned: number; legs: Map<string, PlannedSectorLeg> }
+    >
   >();
 
   const offers = input.tradeReceipt.offers;
@@ -527,6 +557,28 @@ function rebateCollector(input: PlanFundedGroupRebatesInput) {
 
     if (reservation.rootId !== buyerRoot) return;
 
+    const buyerProducerId = reservation.buyerProducerId;
+    const supplierProducerId = reservation.supplierProducerId;
+    if (buyerProducerId) {
+      let byCommodity = rawGroupInputsByProducer.get(buyerProducerId);
+      if (!byCommodity) {
+        byCommodity = new Map();
+        rawGroupInputsByProducer.set(buyerProducerId, byCommodity);
+      }
+      const existing = byCommodity.get(order.commodity);
+      if (existing) {
+        existing.units += units;
+        existing.grossAnchor += amount;
+      } else {
+        byCommodity.set(order.commodity, {
+          commodity: order.commodity,
+          units,
+          grossAnchor: amount,
+          rebateAnchor: 0,
+        });
+      }
+    }
+
     const rootDiscount = clampGroupDiscount(input.discountByRootId.get(buyerRoot));
     if (!(rootDiscount > 0)) return;
 
@@ -542,8 +594,27 @@ function rebateCollector(input: PlanFundedGroupRebatesInput) {
 
     const flowKey = `${sellerId}|${buyerId}|${order.commodity}|group_priority`;
     const sellerFlows = plannedBySeller.get(sellerId) ?? new Map();
-    const row = sellerFlows.get(flowKey) ?? { buyerId, flowKey, planned: 0 };
+    const row = sellerFlows.get(flowKey) ?? {
+      buyerId,
+      flowKey,
+      planned: 0,
+      legs: new Map<string, PlannedSectorLeg>(),
+    };
     row.planned += planned;
+    if (supplierProducerId || buyerProducerId) {
+      const legKey = `${supplierProducerId ?? ""}|${buyerProducerId ?? ""}|${order.commodity}`;
+      const leg = row.legs.get(legKey);
+      if (leg) {
+        leg.planned += planned;
+      } else {
+        row.legs.set(legKey, {
+          supplierProducerId,
+          buyerProducerId,
+          commodity: order.commodity,
+          planned,
+        });
+      }
+    }
     sellerFlows.set(flowKey, row);
     plannedBySeller.set(sellerId, sellerFlows);
   };
@@ -568,6 +639,36 @@ function rebateCollector(input: PlanFundedGroupRebatesInput) {
         totalSettled += settled;
         settledRebateByFlowKey.set(flowKey, (settledRebateByFlowKey.get(flowKey) ?? 0) + settled);
         byBuyer.set(row.buyerId, (byBuyer.get(row.buyerId) ?? 0) + settled);
+
+        if (row.legs.size > 0 && row.planned > 0) {
+          const legKeys = [...row.legs.keys()].sort();
+          let allocated = 0;
+          for (let i = 0; i < legKeys.length; i++) {
+            const leg = row.legs.get(legKeys[i])!;
+            const legSettled =
+              i === legKeys.length - 1
+                ? Math.max(0, settled - allocated)
+                : Math.min(settled - allocated, settled * (leg.planned / row.planned));
+            if (!(legSettled > 1e-12)) continue;
+            allocated += legSettled;
+            if (leg.supplierProducerId) {
+              rebatePaidByProducerId.set(
+                leg.supplierProducerId,
+                (rebatePaidByProducerId.get(leg.supplierProducerId) ?? 0) + legSettled
+              );
+            }
+            if (leg.buyerProducerId) {
+              rebateReceivedByProducerId.set(
+                leg.buyerProducerId,
+                (rebateReceivedByProducerId.get(leg.buyerProducerId) ?? 0) + legSettled
+              );
+              const inputRow = rawGroupInputsByProducer
+                .get(leg.buyerProducerId)
+                ?.get(leg.commodity);
+              if (inputRow) inputRow.rebateAnchor += legSettled;
+            }
+          }
+        }
       }
 
       if (!(totalSettled > 1e-9)) continue;
@@ -588,7 +689,20 @@ function rebateCollector(input: PlanFundedGroupRebatesInput) {
       }
     }
 
-    return { transfers, netDeltaByCorp, settledRebateByFlowKey };
+    const groupInputsByProducerId = new Map<string, FundedGroupSectorInputFlow[]>();
+    for (const [producerId, byCommodity] of rawGroupInputsByProducer) {
+      const rows = [...byCommodity.values()].sort((a, b) => a.commodity.localeCompare(b.commodity));
+      if (rows.length > 0) groupInputsByProducerId.set(producerId, rows);
+    }
+
+    return {
+      transfers,
+      netDeltaByCorp,
+      settledRebateByFlowKey,
+      rebatePaidByProducerId,
+      rebateReceivedByProducerId,
+      groupInputsByProducerId,
+    };
   };
   return { visit, finish };
 }

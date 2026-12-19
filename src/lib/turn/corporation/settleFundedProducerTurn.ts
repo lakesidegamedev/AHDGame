@@ -126,10 +126,10 @@ import {
   sellerPreferenceFactor,
 } from "@/lib/market/producerMarket/demandCurveRules";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
-import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import {
-  buildFundedGroupSupplySummaryOps,
+  persistFundedGroupSupplySummaries,
   prepareFundedGroupSupplyContext,
+  readFundedGroupCloseMeta,
 } from "@/lib/turn/corporation/fundedGroupSupplyHost";
 import { partitionBulkOpsById } from "@/lib/turn/corporation/partitionedBulkWrite";
 import { runInLanes } from "@/lib/turn/settlementLanes";
@@ -605,6 +605,7 @@ async function completeFundedPublication(
     for (const result of await pending) if (result.status === "rejected") throw result.reason;
   };
   const treasuryFunded = context.treasuryFunded;
+  const groupRebates = readFundedGroupCloseMeta(settled.result.close?.meta);
   const supportBySector =
     (settled.result.close?.meta?.supportBySector as Record<string, number> | undefined) ?? {};
   const retiredBookBySector =
@@ -674,7 +675,10 @@ async function completeFundedPublication(
           }
         }
       }
-      receiptsBySectorId.set(id, (0, context.fundedReceiptOf)(r, supportBySector[id] ?? 0));
+      receiptsBySectorId.set(
+        id,
+        (0, context.fundedReceiptOf)(r, supportBySector[id] ?? 0, groupRebates?.forSector(id))
+      );
       throttleBySectorId?.set(id, fundedDemandThrottle(r.soldUnits, r.offeredUnits));
       throughputBySectorId?.set(id, fundedInputThroughput(r));
       sellThroughBySectorId?.set(
@@ -847,7 +851,7 @@ async function completeFundedPublication(
       receiptsBySectorId.set(sectorId, { revenue: 0, profit: 0, producedUnits: 0, soldUnits: 0 });
   const settledProfitByCorp = new Map<string, number>();
   for (const [id, o] of settled.operatingByCorporation) {
-    settledProfitByCorp.set(id, o.profit);
+    settledProfitByCorp.set(id, o.profit + (groupRebates?.netDeltaByCorp[id] ?? 0));
   }
 
   const sectorState = new Map<string, string>();
@@ -1341,19 +1345,16 @@ async function completeFundedPublication(
   }
   const outcomeWrites: (() => Promise<unknown>)[] = [
     () => timedTail("publishMarketOutcome", publishMarketOutcome),
-  ];
-  const summaryOps = buildFundedGroupSupplySummaryOps(
-    context.lookups,
-    context.turn,
-    settled.result.tradeReceipt
-  );
-  if (summaryOps.length > 0) {
-    outcomeWrites.push(() =>
+    () =>
       timedTail("groupFundedSupplySummaries", () =>
-        corporationsCollection(context.db).bulkWrite(summaryOps, { ordered: false })
-      )
-    );
-  }
+        persistFundedGroupSupplySummaries(
+          context.db,
+          context.lookups,
+          context.turn,
+          settled.result.tradeReceipt
+        )
+      ),
+  ];
   if (context.input.env.retailV2Enabled === true) {
     const stateCountryByStateId = new Map<string, string>();
     for (const scope of context.scopeById.values()) {

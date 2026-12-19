@@ -924,6 +924,10 @@ export interface PlantsData {
     /** Funded turn: government subsidy paid beside profit, ₳ per day. */
     subsidyReceivedAnchor?: number;
     internalSupplyChargeAnchor?: number;
+    /** Funded turn: intra-group rebate returned by this seller sector, ₳ per day. */
+    groupSupplyRebatePaidAnchor?: number;
+    /** Funded turn: intra-group rebate refunded to this buyer sector, ₳ per day. */
+    groupSupplyRebateReceivedAnchor?: number;
     /** Free transfers: own-site deliveries at this site's ask, ₳ per day. Not booked. */
     ownSiteMemoAnchor?: number;
     freightCostAnchor?: number;

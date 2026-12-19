@@ -377,6 +377,61 @@ it("names own-site charges and identifies allocated income already included in r
   expect(screen.getByText("Charges from your sites")).toBeTruthy();
 });
 
+it("shows group supply rebates as a credit on buyer operating costs and a deduction on seller revenue", () => {
+  const { unmount } = render(
+    <MarketMoneyPanel
+      plants={{
+        ...plants,
+        pnl: {
+          ...plants.pnl,
+          revenueAnchor: 48_000,
+          inputsAnchor: 24_000,
+          groupSupplyRebateReceivedAnchor: 24_000,
+          labourAnchor: 4_800,
+          upkeepAnchor: 0,
+          complianceAnchor: 0,
+          otherOperatingAnchor: 0,
+          growthAndBuildAnchor: 0,
+          profitAnchor: 43_200,
+        },
+      }}
+      sectorType="manufacturing"
+      financials={null}
+      corporation={{ _id: "fixture", name: "Subsidiary Buyer" }}
+    />
+  );
+  expect(screen.getByText("Group supply rebate")).toBeTruthy();
+  expect(screen.getByText("Net costs after credits")).toBeTruthy();
+  unmount();
+
+  render(
+    <MarketMoneyPanel
+      plants={{
+        ...plants,
+        pnl: {
+          ...plants.pnl,
+          revenueAnchor: 0,
+          groupSupplyRebatePaidAnchor: 24_000,
+          inputsAnchor: 0,
+          labourAnchor: 2_400,
+          upkeepAnchor: 0,
+          complianceAnchor: 0,
+          otherOperatingAnchor: 0,
+          growthAndBuildAnchor: 0,
+          profitAnchor: -2_400,
+        },
+      }}
+      sectorType="extraction"
+      financials={null}
+      corporation={{ _id: "fixture", name: "Subsidiary Seller" }}
+    />
+  );
+  expect(screen.getByText("Sales to buyers")).toBeTruthy();
+  expect(screen.getByText("Group supply rebate (paid)")).toBeTruthy();
+  expect(screen.getByText("M1000")).toBeTruthy();
+  expect(screen.getByText("− M1000")).toBeTruthy();
+});
+
 it("shows a free supplier's own-site deliveries in the memo bridge, not as revenue", () => {
   render(
     <MarketMoneyPanel

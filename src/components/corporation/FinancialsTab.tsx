@@ -412,6 +412,16 @@ export default function FinancialsTab({
                         note="Included in gross revenue"
                       />
                     )}
+                    {(financials.groupSupplyRebatePaid ?? 0) > 0 && (
+                      <StatementLine
+                        indent
+                        label="Group supply rebates paid"
+                        amount={cost(financials.groupSupplyRebatePaid ?? 0)}
+                        amountClass="text-muted"
+                        note="Already netted from gross revenue"
+                        title="Revenue rebated back to group members under your group supply discount. Excluded from gross revenue and corporate tax."
+                      />
+                    )}
                     {(financials.revenueEffects ?? []).map((effect) => (
                       <StatementLine
                         key={effect.key}
@@ -445,6 +455,16 @@ export default function FinancialsTab({
                         pct={pctOf(financials.dominanceCost ?? 0)}
                         note="Included in sector maintenance"
                         title="Extra running cost in states where you hold more than half of a sector. It applies to sites in those states only."
+                      />
+                    )}
+                    {(financials.groupSupplyRebateReceived ?? 0) > 0 && (
+                      <StatementLine
+                        indent
+                        label="Group supply rebates received"
+                        amount={fmt(scale(financials.groupSupplyRebateReceived ?? 0))}
+                        amountClass="text-success"
+                        note="Already netted from sector maintenance"
+                        title="Rebates refunded by your corporate group for discounted or free group-supplied inputs. Already subtracted from sector maintenance."
                       />
                     )}
                     {financials.laborCosts > 0 && (

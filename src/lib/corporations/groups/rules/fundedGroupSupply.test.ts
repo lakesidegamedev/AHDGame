@@ -1100,4 +1100,158 @@ describe("fundedGroupSupply rules and TS/Rust parity", () => {
     expect(rust.res.accounts).toEqual(ts.res.accounts);
     expect(rust.res.producers).toEqual(ts.res.producers);
   });
+
+  it("attributes settled rebates and group inputs per sector with exact conservation under full and cash-capped rebates", () => {
+    const parentId = "corp-parent";
+    const subAId = "corp-sub-a";
+    const subBId = "corp-sub-b";
+    const membersByRootId = new Map([[parentId, [parentId, subAId, subBId]]]);
+    const rootByCorpId = new Map([
+      [parentId, parentId],
+      [subAId, parentId],
+      [subBId, parentId],
+    ]);
+    const members = new Map<string, FundedGroupMember>([
+      [
+        parentId,
+        {
+          id: parentId,
+          rootId: parentId,
+          operator: "player",
+          ceoId: "ceo-p",
+          policy: "members",
+          vacant: false,
+          stateOwned: false,
+        },
+      ],
+      [
+        subAId,
+        {
+          id: subAId,
+          rootId: parentId,
+          operator: "npp",
+          ceoId: "ceo-a",
+          policy: "members",
+          vacant: false,
+          stateOwned: false,
+        },
+      ],
+      [
+        subBId,
+        {
+          id: subBId,
+          rootId: parentId,
+          operator: "npp",
+          ceoId: "ceo-b",
+          policy: "members",
+          vacant: false,
+          stateOwned: false,
+        },
+      ],
+    ]);
+
+    const plans: ProductionPlan[] = [
+      makeSteelMill("sec-parent-steel", parentId, "US_TX", 100, 10),
+      makeFactory("sec-sub-a-mfg", subAId, "US_TX", 40, 20),
+      makeFactory("sec-sub-b-mfg", subBId, "US_IL", 60, 20),
+    ];
+    const countryByProducer = new Map(plans.map((p) => [p.id, "US"]));
+    const groupPlan = buildFundedGroupSupplyReservations({
+      turn: 750,
+      ownSitesFirst: true,
+      membersByRootId,
+      rootByCorpId,
+      members,
+      plans,
+      countryByProducer,
+    });
+
+    const settled = advanceProducerEconomy({
+      turn: 750,
+      accounts: [
+        { id: parentId, cash: 50_000 },
+        { id: subAId, cash: 50_000 },
+        { id: subBId, cash: 50_000 },
+        { id: "households", cash: 500_000 },
+      ],
+      producers: plans,
+      inputReservations: groupPlan.reservations,
+      ownSitesFirst: true,
+      externalOrders: [
+        {
+          id: "hh-goods",
+          accountId: "households",
+          commodity: "consumer_goods",
+          book: WORLD_BOOK,
+          units: 200,
+          maximumUnitPrice: 40,
+        },
+      ],
+    });
+
+    // Full 100% free transfer
+    const fullCash = new Map(settled.accounts.map((a) => [a.id, a.cash]));
+    const full = planFundedGroupSupplyRebates({
+      tradeReceipt: settled.tradeReceipt,
+      rootByCorpId,
+      members,
+      discountByRootId: new Map([[parentId, 1]]),
+      reservationMetaByOrderId: groupPlan.reservationMetaByOrderId,
+      closingCash: fullCash,
+    });
+    const paidTotal = full.rebatePaidByProducerId.get("sec-parent-steel") ?? 0;
+    const recA = full.rebateReceivedByProducerId.get("sec-sub-a-mfg") ?? 0;
+    const recB = full.rebateReceivedByProducerId.get("sec-sub-b-mfg") ?? 0;
+    expect(paidTotal).toBeGreaterThan(0);
+    expect(recA + recB).toBeCloseTo(paidTotal, 8);
+    expect(full.netDeltaByCorp.get(parentId)).toBeCloseTo(-paidTotal, 8);
+    expect(full.netDeltaByCorp.get(subAId)).toBeCloseTo(recA, 8);
+    expect(full.netDeltaByCorp.get(subBId)).toBeCloseTo(recB, 8);
+    const inputsA = full.groupInputsByProducerId.get("sec-sub-a-mfg") ?? [];
+    expect(inputsA).toHaveLength(1);
+    expect(inputsA[0].commodity).toBe("steel");
+    expect(inputsA[0].units).toBeCloseTo(40, 6);
+    expect(inputsA[0].rebateAnchor).toBeCloseTo(recA, 8);
+    expect(inputsA[0].rebateAnchor).toBeCloseTo(inputsA[0].grossAnchor, 8);
+
+    // Cash-capped seller: rebates scale proportionally and remain conserved across sectors
+    const cappedCash = new Map(settled.accounts.map((a) => [a.id, a.cash]));
+    cappedCash.set(parentId, paidTotal * 0.25);
+    const capped = planFundedGroupSupplyRebates({
+      tradeReceipt: settled.tradeReceipt,
+      rootByCorpId,
+      members,
+      discountByRootId: new Map([[parentId, 1]]),
+      reservationMetaByOrderId: groupPlan.reservationMetaByOrderId,
+      closingCash: cappedCash,
+    });
+    const capPaid = capped.rebatePaidByProducerId.get("sec-parent-steel") ?? 0;
+    const capRecA = capped.rebateReceivedByProducerId.get("sec-sub-a-mfg") ?? 0;
+    const capRecB = capped.rebateReceivedByProducerId.get("sec-sub-b-mfg") ?? 0;
+    expect(capPaid).toBeCloseTo(paidTotal * 0.25, 6);
+    expect(capRecA + capRecB).toBeCloseTo(capPaid, 8);
+    expect(capped.netDeltaByCorp.get(parentId)).toBeCloseTo(-capPaid, 8);
+    expect(capped.groupInputsByProducerId.get("sec-sub-a-mfg")?.[0].rebateAnchor).toBeCloseTo(
+      capRecA,
+      8
+    );
+
+    // Zero discount: priority input units still recorded, zero rebates moved
+    const zeroCash = new Map(settled.accounts.map((a) => [a.id, a.cash]));
+    const zero = planFundedGroupSupplyRebates({
+      tradeReceipt: settled.tradeReceipt,
+      rootByCorpId,
+      members,
+      discountByRootId: new Map([[parentId, 0]]),
+      reservationMetaByOrderId: groupPlan.reservationMetaByOrderId,
+      closingCash: zeroCash,
+    });
+    expect(zero.transfers).toHaveLength(0);
+    expect(zero.rebatePaidByProducerId.size).toBe(0);
+    expect(zero.rebateReceivedByProducerId.size).toBe(0);
+    expect(zero.groupInputsByProducerId.get("sec-sub-a-mfg")?.[0]).toMatchObject({
+      commodity: "steel",
+      rebateAnchor: 0,
+    });
+  });
 });
