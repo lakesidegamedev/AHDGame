@@ -399,4 +399,39 @@ describe("snapshotApprovalsForTurn", () => {
     await run();
     expect(db.collection("governmentApprovals").deleteMany).not.toHaveBeenCalled();
   });
+
+  it("attaches temporary stimulus checks approval modifiers only to countries with funded active or tapering programs", async () => {
+    wire({ documented: ACTIVE });
+    const progId = new ObjectId();
+    db.collection("stimulusCheckPrograms").find.mockReturnValue(
+      cursorOf([
+        {
+          _id: progId,
+          countryId: "US",
+          gdpPercent: 1.5,
+          durationTurns: 12,
+          startTurn: 751,
+          endTurn: 762,
+          disbursements: [{ turn: 751, paidLocal: 10_000, targetCashOutlayLocal: 10_000 }],
+        },
+      ])
+    );
+
+    await snapshotApprovalsForTurn(db as unknown as Db, 751);
+
+    const modifiersFor = (id: string) =>
+      vi.mocked(snapshotApprovalHistory).mock.calls.find((row) => row[1] === id)?.[4];
+    expect(modifiersFor("US")).toEqual([
+      expect.objectContaining({
+        id: `stimulus_checks:${progId.toString()}`,
+        label: "Stimulus checks",
+        effect: 3.0,
+        marginEffect: 0,
+        source: "fiscal",
+        sinceTurn: 751,
+        expiresTurn: 766,
+      }),
+    ]);
+    expect(modifiersFor("UK")).toEqual([]);
+  });
 });
