@@ -450,6 +450,7 @@ struct BinMarket {
     num_orders: usize,
     num_lanes: usize,
     freight_comm: u32,
+    state_first_comm_mask: u32,
 
     // Flags
     tracked: bool,
@@ -1420,6 +1421,15 @@ fn allocate_fair_curve_into(
 }
 
 impl BinMarket {
+    #[inline]
+    fn is_state_first_comm(&self, ci: u32) -> bool {
+        if self.state_first_comm_mask != 0 {
+            ci < 32 && (self.state_first_comm_mask & (1u32 << ci)) != 0
+        } else {
+            self.freight_comm != NONE && ci == self.freight_comm
+        }
+    }
+
     fn trade_flow_summary(
         &self,
         order_kinds: &[u32],
@@ -2144,11 +2154,12 @@ impl BinMarket {
                 }
             }
         }
-        // Index freight_by_state: (lane_idx, state_idx) -> sorted levels [(price, Vec<offer_idx>)]
-        let freight_by_state = if self.freight_comm != NONE {
+        // Index freight_by_state (all state-first domestic services): (lane_idx, state_idx) -> sorted levels
+        let has_state_first = self.state_first_comm_mask != 0 || self.freight_comm != NONE;
+        let freight_by_state = if has_state_first {
             let mut raw: FxHashMap<(u32, u32), IndexMap<u64, Vec<u32>>> = FxHashMap::default();
             for fi in 0..self.num_offers {
-                if self.offer_comm[fi] != self.freight_comm || self.offer_state[fi] == NONE {
+                if !self.is_state_first_comm(self.offer_comm[fi]) || self.offer_state[fi] == NONE {
                     continue;
                 }
                 raw.entry((self.offer_lane[fi], self.offer_state[fi]))
@@ -2262,7 +2273,7 @@ impl BinMarket {
                 || (!outside_first_lanes.is_empty()
                     && outside_first_lanes.contains(&(acct, self.order_lane[oi])));
             let is_def_state = (of & OF_STATE_FIRST_AFTER_HIGHER) != 0
-                && self.order_comm[oi] == self.freight_comm
+                && self.is_state_first_comm(self.order_comm[oi])
                 && self.order_state[oi] != NONE
                 && (of & OF_AFTER_MARKET) == 0;
             fair_group_buckets
@@ -2293,7 +2304,7 @@ impl BinMarket {
         let is_deferred_state_freight = |oi: usize, this: &BinMarket| -> bool {
             let of = this.order_flags[oi];
             (of & OF_STATE_FIRST_AFTER_HIGHER) != 0
-                && this.order_comm[oi] == this.freight_comm
+                && this.is_state_first_comm(this.order_comm[oi])
                 && this.order_state[oi] != NONE
                 && (of & OF_AFTER_MARKET) == 0
         };
@@ -2321,7 +2332,7 @@ impl BinMarket {
                 freight_priority_markers[oi] = (deferred_freight_by_prio.contains_key(&priority)
                     && seen_priorities.insert(priority))
                     || is_deferred_state_freight(oi, self)
-                    || (self.order_comm[oi] == self.freight_comm
+                    || (self.is_state_first_comm(self.order_comm[oi])
                         && (self.market_first[acct]
                             || (!outside_first_lanes.is_empty()
                                 && outside_first_lanes
@@ -5096,7 +5107,7 @@ impl BinMarket {
                 continue;
             }
             active_orders.push(order_idx);
-            if self.order_comm[oi] == self.freight_comm && self.order_state[oi] != NONE {
+            if self.is_state_first_comm(self.order_comm[oi]) && self.order_state[oi] != NONE {
                 active_freight.push(order_idx);
             }
             if (self.order_flags[oi] & OF_HOME_COUNTRY_FIRST) != 0 && self.order_country[oi] != NONE
@@ -5264,7 +5275,7 @@ impl BinMarket {
         for &order_idx in active_freight.iter() {
             let oi = order_idx as usize;
             if cached_order(oi)
-                || self.order_comm[oi] != self.freight_comm
+                || !self.is_state_first_comm(self.order_comm[oi])
                 || self.order_state[oi] == NONE
             {
                 continue;
@@ -5414,7 +5425,7 @@ impl BinMarket {
         let is_deferred_state_freight = |oi: usize, this: &BinMarket| -> bool {
             let of = this.order_flags[oi];
             (of & OF_STATE_FIRST_AFTER_HIGHER) != 0
-                && this.order_comm[oi] == this.freight_comm
+                && this.is_state_first_comm(this.order_comm[oi])
                 && this.order_state[oi] != NONE
                 && (of & OF_AFTER_MARKET) == 0
         };
@@ -5606,7 +5617,7 @@ impl BinMarket {
                 || topology.is_outside_first(acct as u32, self.order_lane[oi])
             {
                 deferred.push(order_idx);
-                if self.order_comm[oi] == self.freight_comm {
+                if self.is_state_first_comm(self.order_comm[oi]) {
                     let p = self.order_priority[oi];
                     if p > max_deferred_freight_prio {
                         max_deferred_freight_prio = p;
@@ -6591,7 +6602,7 @@ impl BinMarket {
             if self.order_priority[oi].to_bits() != priority
                 || self.order_flags[oi] & OF_AFTER_MARKET != 0
                 || !deferred_pass
-                    && self.order_comm[oi] == self.freight_comm
+                    && self.is_state_first_comm(self.order_comm[oi])
                     && self.order_state[oi] != NONE
                     && self.order_flags[oi] & OF_STATE_FIRST_AFTER_HIGHER != 0
                 || deferred_pass
@@ -7831,6 +7842,7 @@ fn parse_market(u32s: &[u32], f64s: &[f64]) -> Result<BinMarket, String> {
     let num_market_first = u32s[18] as usize;
     let num_spillover_entries = u32s[19] as usize;
     let num_pref_factors = u32s[20] as usize;
+    let state_first_comm_mask = u32s[21];
 
     let mut u = 22usize;
     let lane_comm = u32s[u..u + num_lanes].to_vec();
@@ -8126,6 +8138,7 @@ fn parse_market(u32s: &[u32], f64s: &[f64]) -> Result<BinMarket, String> {
         num_orders,
         num_lanes,
         freight_comm,
+        state_first_comm_mask,
         tracked,
         defer_whole_on_overdraft: (hflags & HF_DEFER_WHOLE_ON_OVERDRAFT) != 0,
         own_sites_first: (hflags & HF_OWN_SITES_FIRST) != 0,

@@ -70,6 +70,7 @@ export interface SectorTurnResult {
   fundedRegulatoryBurdenRate?: number;
   /** Dominance margin penalty (pp) a funded turn applies; recorded instead of the legacy one. */
   fundedDominancePenaltyPp?: number;
+  fundedFreightCharge?: number;
   /** Percent state dominance adds to the funded site's operating costs. */
   fundedDominanceCostPct?: number;
   /** Fit, policy, event and monopoly legs a funded turn applies as revenue effects (points of sold revenue). */

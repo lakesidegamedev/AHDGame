@@ -23,6 +23,13 @@ fn non_negative(val: f64, label: &str) -> Result<f64, String> {
     Ok(val)
 }
 
+fn is_country_book_commodity(commodity: &str) -> bool {
+    matches!(
+        commodity,
+        "freight" | "construction_services" | "healthcare_services" | "real_estate_services"
+    )
+}
+
 fn own_tier(offer: &ProducerOffer, order: &PurchaseOrder) -> u8 {
     if offer.state_id.is_some() && offer.state_id == order.state_id {
         0
@@ -1194,13 +1201,13 @@ pub fn settle_producer_market(
         run_electricity(&mut ctx, ledger, &regular_orders, false)?;
     }
 
-    // Stage 2b: State-first freight pass (for orders without stateFirstAfterHigherPriority)
+    // Stage 2b: State-first domestic-service pass (for orders without stateFirstAfterHigherPriority)
     for &oi in &regular_orders {
         if named_done[oi] {
             continue;
         }
         let order = &input.orders[oi];
-        if order.commodity != "freight"
+        if !is_country_book_commodity(&order.commodity)
             || order.state_id.is_none()
             || order.state_first_after_higher_priority.unwrap_or(false)
             || order.supplier_offer_id.is_some()
@@ -1753,11 +1760,11 @@ fn clear_orders_slice(
     }
     let mut processed = vec![false; ctx.input.orders.len()];
     let mut deferred_state_done: FxHashSet<u64> = FxHashSet::default();
-    // Pre-index deferred state-first freight orders by priority in O(N)
+    // Pre-index deferred state-first domestic-service orders by priority in O(N)
     let mut deferred_by_prio: FxHashMap<u64, Vec<usize>> = FxHashMap::default();
     for &oj in order_idxs {
         let o2 = &ctx.input.orders[oj];
-        if o2.commodity == "freight"
+        if is_country_book_commodity(&o2.commodity)
             && o2.state_id.is_some()
             && o2.state_first_after_higher_priority.unwrap_or(false)
             && o2.supplier_offer_id.is_none()
