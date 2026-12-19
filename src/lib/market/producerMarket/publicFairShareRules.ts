@@ -19,13 +19,14 @@ export function publicFairShareOn(stage: number | null | undefined): boolean {
 }
 
 /**
- * Flag every world-book order that names its country, the same set the
- * home-first pass flags. Mutates and returns the orders.
+ * Flag world-book and country-book orders that name a country, plus state-tagged
+ * freight orders, so public and investment buyers share scarce supply pro rata
+ * alongside households instead of clearing alphabetically by account id.
  */
 export function markPublicFairShare<T extends PurchaseOrder>(orders: T[]): T[] {
   for (const order of orders) {
     if (
-      (order.book === "world" && order.countryId) ||
+      ((order.book === "world" || order.book.startsWith("country:")) && order.countryId) ||
       (order.commodity === "freight" && order.stateId)
     )
       order.fairShare = true;

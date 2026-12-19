@@ -268,7 +268,7 @@ describe("demandScaleRamp rules (M4 milestone plateaus + circuit breakers)", () 
     expect(broadTailSpike.leadMultiplier).toBeLessThanOrEqual(1.0);
   });
 
-  it("auto-parks cleanly when physical labor or extraction walls bind", () => {
+  it("auto-parks cleanly without forced contraction when physical labor or extraction walls bind", () => {
     const cfg = normalizeDemandScaleRampConfig({ demandScaleRampStage: 2 });
     const prev: DemandScaleRampCountryState = {
       demandScale: 0.009,
@@ -283,7 +283,9 @@ describe("demandScaleRamp rules (M4 milestone plateaus + circuit breakers)", () 
       21
     );
     expect(laborBound.tripwireReason).toBe("physical_supply_wall");
-    expect(laborBound.leadMultiplier).toBeLessThan(1.0);
+    expect(laborBound.severeOverheat).toBe(0);
+    expect(laborBound.leadMultiplier).toBe(1.0);
+    expect(laborBound.demandScale).toBeCloseTo(prev.demandScale, 12);
     expect(laborBound.nextState.greenStreakAtPlateau).toBe(0);
 
     const resourceBound = stepDemandScaleRamp(
@@ -293,7 +295,9 @@ describe("demandScaleRamp rules (M4 milestone plateaus + circuit breakers)", () 
       21
     );
     expect(resourceBound.tripwireReason).toBe("physical_supply_wall");
-    expect(resourceBound.leadMultiplier).toBeLessThan(1.0);
+    expect(resourceBound.severeOverheat).toBe(0);
+    expect(resourceBound.brakeHeat).toBeGreaterThanOrEqual(0.5);
+    expect(resourceBound.demandScale).toBeCloseTo(prev.demandScale, 12);
   });
 
   it("is replay-idempotent when called again on the same turn", () => {
@@ -991,15 +995,16 @@ it("steps demandScale down to target across multiple turns on a calm capacity lo
   };
   const expectedTarget = 0.004 * (1 + cfg.maxLeadPremium);
 
-  // Turn 1 immediately steps down by maxDropPerTurn (-4%) rather than sticking at prevScale.
+  // Turn 1 steps down gently by maxDropPerTurn (-1%) rather than sticking at prevScale.
   const firstDrop = stepDemandScaleRamp(state, reducedCapacityTelemetry, cfg, 101);
+  expect(cfg.maxDropPerTurn).toBe(0.01);
   expect(firstDrop.brakeHeat).toBe(0);
   expect(firstDrop.severeOverheat).toBe(0);
   expect(firstDrop.demandScale).toBeCloseTo(0.009 * (1 - cfg.maxDropPerTurn), 12);
   state = firstDrop.nextState;
 
-  // Over 25 calm turns, demandScale converges cleanly to the new capacity target.
-  for (let t = 102; t <= 125; t++) {
+  // Across calm turns at -1%/turn, demandScale converges cleanly to the new capacity target.
+  for (let t = 102; t <= 180; t++) {
     const step = stepDemandScaleRamp(state, reducedCapacityTelemetry, cfg, t);
     expect(step.demandScale).toBeLessThanOrEqual(state.demandScale);
     state = step.nextState;
@@ -1007,19 +1012,19 @@ it("steps demandScale down to target across multiple turns on a calm capacity lo
   expect(state.demandScale).toBeCloseTo(expectedTarget, 6);
 
   // Even when a caution brake coincides with a capacity drop (glide disabled), scale still steps down
-  // toward the unbraked capacity target rather than freezing at the stale high scale.
+  // gently toward the unbraked capacity target rather than freezing at the stale high scale.
   const capacityDropUnderCaution = stepDemandScaleRamp(
-    { ...state, demandScale: 0.009, turn: 125 },
+    { ...state, demandScale: 0.009, turn: 180 },
     { ...reducedCapacityTelemetry, householdWalletTurns: 3.2 },
     cfg,
-    126
+    181
   );
   expect(capacityDropUnderCaution.brakeHeat).toBeGreaterThanOrEqual(0.5);
   expect(capacityDropUnderCaution.severeOverheat).toBe(0);
   expect(capacityDropUnderCaution.demandScale).toBeCloseTo(0.009 * (1 - cfg.maxDropPerTurn), 12);
 });
 
-it("guarantees cooling on severeOverheat and holds on caution tripwires even when capacity keeps rawTarget above prevScale", () => {
+it("cools gently on price-spike severeOverheat and holds without contracting on physical supply walls", () => {
   const cfg = normalizeDemandScaleRampConfig({
     demandScaleRampStage: 2,
     demandScaleRampMaxRise: 0.1,
@@ -1054,7 +1059,7 @@ it("guarantees cooling on severeOverheat and holds on caution tripwires even whe
   expect(cautionAboveTarget.tripwireReason).toBe("wallet_overhang");
   expect(cautionAboveTarget.demandScale).toBeCloseTo(prev.demandScale, 12);
 
-  // Mild severeOverheat (+14% median price drift => severeOverheat = 0.25) cools strictly below prevScale.
+  // Mild severeOverheat (+14% median price drift => severeOverheat = 0.25) cools gently below prevScale.
   const mildOverheatAboveTarget = stepDemandScaleRamp(
     prev,
     { ...highCapBase, avgPriceRatio: 1.14, medianPriceRatio: 1.14 },
@@ -1068,8 +1073,7 @@ it("guarantees cooling on severeOverheat and holds on caution tripwires even whe
   );
   expect(mildOverheatAboveTarget.demandScale).toBeLessThan(prev.demandScale);
 
-  // Full severeOverheat from either inflation (+20% median drift) or physical labor wall (1.25)
-  // cools at the full -4%/turn rate even when unpaused with installed capacity above prevScale.
+  // Full severeOverheat from price inflation (+20% median drift) cools at maxDropPerTurn (-1%/turn).
   const fullInflationAboveTarget = stepDemandScaleRamp(
     prev,
     { ...highCapBase, avgPriceRatio: 1.2, medianPriceRatio: 1.2, p90PriceRatio: 1.35 },
@@ -1082,21 +1086,48 @@ it("guarantees cooling on severeOverheat and holds on caution tripwires even whe
     12
   );
 
-  const laborWallAboveTarget = stepDemandScaleRamp(
-    prev,
+  // Physical labor wall at capacity holds instead of forcing contraction.
+  const laborWallAtCapacity = stepDemandScaleRamp(
+    { ...prev, demandScale: 0.008 },
     { ...highCapBase, laborTightness: 1.25 },
     cfg,
     201
   );
-  expect(laborWallAboveTarget.tripwireReason).toBe("physical_supply_wall");
-  expect(laborWallAboveTarget.severeOverheat).toBeCloseTo(1, 12);
-  expect(laborWallAboveTarget.demandScale).toBeCloseTo(
-    prev.demandScale * (1 - cfg.maxDropPerTurn),
-    12
+  expect(laborWallAtCapacity.tripwireReason).toBe("physical_supply_wall");
+  expect(laborWallAtCapacity.severeOverheat).toBe(0);
+  expect(laborWallAtCapacity.demandScale).toBeCloseTo(0.008, 12);
+
+  // Starved economy far below installed capacity (e.g., 0.037% vs 29.9% US capacity) recovers gently
+  // under calm prices even when extraction ceilings bind, instead of contracting toward the floor.
+  const starvedRecovery = stepDemandScaleRamp(
+    {
+      ...prev,
+      demandScale: 0.00037,
+      plateauIndex: 1,
+      medianPriceEma: 3.2,
+      p90PriceEma: 9.4,
+      maxPriceEma: 9.4,
+      shortageShareEma: 0.67,
+    },
+    {
+      ...CALM_TELEMETRY,
+      activeCapacityGdpShare: 0.299,
+      medianPriceRatio: 3.1,
+      p90PriceRatio: 9.42,
+      maxPriceRatio: 9.42,
+      shortageGoodShare: 0.67,
+      marketFillRate: 0.74,
+      extractionCeilingFactor: 0.47,
+    },
+    normalizeDemandScaleRampConfig({ demandScaleRampStage: 2 }),
+    201
   );
+  expect(starvedRecovery.tripwireReason).toBe("physical_supply_wall");
+  expect(starvedRecovery.severeOverheat).toBe(0);
+  expect(starvedRecovery.demandScale).toBeCloseTo(0.00037 * 1.02, 12);
 });
 
-it("weights extractionCeilingFactor by extractionWeight so tiny bound miners do not trip severeOverheat while large bound mines still do", () => {
+it("weights extractionCeilingFactor by extractionWeight so tiny bound miners stay clear while large bound mines hold expansion", () => {
   const cfg = normalizeDemandScaleRampConfig({
     demandScaleRampStage: 2,
     demandScaleRampMax: 0.01,
@@ -1154,8 +1185,10 @@ it("weights extractionCeilingFactor by extractionWeight so tiny bound miners do 
     ],
   });
   expect(majorBound.extractionCeilingFactor).toBeLessThan(0.6);
-  const cool = stepDemandScaleRamp(prev, majorBound, cfg, 486);
-  expect(cool.tripwireReason).toBe("physical_supply_wall");
-  expect(cool.severeOverheat).toBeCloseTo(1, 12);
-  expect(cool.demandScale).toBeCloseTo(prev.demandScale * (1 - cfg.maxDropPerTurn), 12);
+  // At capacity (prevScale >= 0.8 * capShare), large bound extraction holds scale instead of shrinking.
+  const holdAtCap = stepDemandScaleRamp({ ...prev, demandScale: 0.0014 }, majorBound, cfg, 486);
+  expect(holdAtCap.tripwireReason).toBe("physical_supply_wall");
+  expect(holdAtCap.brakeHeat).toBe(1);
+  expect(holdAtCap.severeOverheat).toBe(0);
+  expect(holdAtCap.demandScale).toBeCloseTo(0.0014, 12);
 });

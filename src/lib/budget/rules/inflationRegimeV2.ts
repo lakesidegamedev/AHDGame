@@ -73,6 +73,74 @@ const M2_CEILING_PP = 25.0;
 
 const BASE_INERTIA = 0.82;
 const BASE_MEAN_REVERSION = 0.02;
+const RESTRICTIVE_NOMINAL_BUFFER = 3.0;
+const UNION_REAL_RATE_ANCHOR_WEIGHT = 0.75;
+const UNION_ARBITRAGE_PULL_COEFF = 0.12;
+const UNION_ARBITRAGE_MAX_PP = 1.5;
+
+export interface MonetaryUnionInflationAnchor {
+  /** Real-GDP-weighted expected annual CPI (%) across the monetary union. */
+  unionExpectedInflation: number;
+  /** Real-GDP-weighted realized annual CPI (%) across the monetary union. */
+  unionRealizedInflation: number;
+}
+
+/**
+ * Computes a real-GDP-weighted inflation and expectations anchor for a
+ * multi-member currency union (e.g. Eurozone). Normalizes nominal GDP by each
+ * member's price index so hyperinflated members do not dominate the weights.
+ */
+export function computeMonetaryUnionInflationAnchor(
+  members: ReadonlyArray<{
+    gdpLocal: number;
+    householdPriceIndex?: number;
+    ledgerUnitsPerAnchorUnit?: number;
+    inflationRate: number;
+    expectedInflation?: number;
+  }>
+): MonetaryUnionInflationAnchor | undefined {
+  const valid: Array<{ weight: number; realized: number; expected: number }> = [];
+  let maxWeight = 0;
+  for (const member of members) {
+    if (!Number.isFinite(member.gdpLocal) || !(member.gdpLocal > 0)) continue;
+    if (!Number.isFinite(member.inflationRate)) continue;
+    const priceIndex =
+      typeof member.householdPriceIndex === "number" &&
+      Number.isFinite(member.householdPriceIndex) &&
+      member.householdPriceIndex > 0
+        ? Math.max(0.1, member.householdPriceIndex)
+        : 1;
+    const unitsPerAnchor =
+      typeof member.ledgerUnitsPerAnchorUnit === "number" &&
+      Number.isFinite(member.ledgerUnitsPerAnchorUnit) &&
+      member.ledgerUnitsPerAnchorUnit > 0
+        ? member.ledgerUnitsPerAnchorUnit
+        : 1;
+    const weight = member.gdpLocal / (priceIndex * unitsPerAnchor);
+    if (!Number.isFinite(weight) || !(weight > 0)) continue;
+    const expected =
+      typeof member.expectedInflation === "number" && Number.isFinite(member.expectedInflation)
+        ? member.expectedInflation
+        : member.inflationRate;
+    valid.push({ weight, realized: member.inflationRate, expected });
+    if (weight > maxWeight) maxWeight = weight;
+  }
+  if (valid.length < 2 || !(maxWeight > 0)) return undefined;
+  let totalNormWeight = 0;
+  let weightedRealized = 0;
+  let weightedExpected = 0;
+  for (const row of valid) {
+    const w = row.weight / maxWeight;
+    totalNormWeight += w;
+    weightedRealized += w * row.realized;
+    weightedExpected += w * row.expected;
+  }
+  if (!(totalNormWeight > 0)) return undefined;
+  return {
+    unionRealizedInflation: Math.round((weightedRealized / totalNormWeight) * 100) / 100,
+    unionExpectedInflation: Math.round((weightedExpected / totalNormWeight) * 100) / 100,
+  };
+}
 
 function resolveRegimeDeltaCaps(
   prevInfl: number,
@@ -132,6 +200,10 @@ export interface InflationV2Inputs {
   expectedInflation?: number;
   /** Signed consecutive off-target inflation streak (+ high, - deflation). */
   offTargetInflationStreak?: number;
+  /** Real-GDP-weighted union expected CPI (%) for members of a shared currency union. */
+  unionExpectedInflation?: number;
+  /** Real-GDP-weighted union realized CPI (%) for members of a shared currency union. */
+  unionRealizedInflation?: number;
 }
 
 export interface InflationV2Breakdown {
@@ -180,10 +252,22 @@ export function calculateInflationV2WithBreakdown(inputs: InflationV2Inputs): {
 
   const expectationsMode = inputs.consumerExpectationsEnabled === true;
   const expInfl = expectationsMode ? finiteOr(inputs.expectedInflation, prevInfl) : prevInfl;
+  const hasUnionExpected =
+    typeof inputs.unionExpectedInflation === "number" &&
+    Number.isFinite(inputs.unionExpectedInflation);
+  const hasUnionRealized =
+    typeof inputs.unionRealizedInflation === "number" &&
+    Number.isFinite(inputs.unionRealizedInflation);
   const offTargetStreak = finiteOr(inputs.offTargetInflationStreak, 0);
   const neutralReal = neutral - target;
-  // Real policy stance: measured against expected CPI when expectations mode is active.
-  const realRate = effectiveRate - expInfl;
+  // Shared-currency members anchor their real policy rate mostly to union expectations
+  // so a single hawkish central bank cools high-inflation members instead of stimulating them.
+  const monetaryExpInfl =
+    expectationsMode && hasUnionExpected
+      ? UNION_REAL_RATE_ANCHOR_WEIGHT * inputs.unionExpectedInflation! +
+        (1 - UNION_REAL_RATE_ANCHOR_WEIGHT) * expInfl
+      : expInfl;
+  const realRate = effectiveRate - monetaryExpInfl;
   const inflOvershoot = Math.max(0, (expectationsMode ? expInfl : prevInfl) - target);
 
   // 1. Demand-pull (Phillips curve / output gap)
@@ -207,7 +291,12 @@ export function calculateInflationV2WithBreakdown(inputs: InflationV2Inputs): {
   if (expectationsMode) {
     const realRateGap = Math.max(-18, Math.min(18, neutralReal - realRate));
     const rateTransmission = 0.75 + 0.25 * credMult;
-    const monetaryRaw = realRateGap >= 0 ? realRateGap * 0.48 : realRateGap * 0.68;
+    let monetaryRaw = realRateGap >= 0 ? realRateGap * 0.48 : realRateGap * 0.68;
+    // Deeply restrictive nominal rates never generate loose-money stimulus even if
+    // unanchored domestic expectations exceed the nominal policy rate.
+    if (effectiveRate >= neutral + RESTRICTIVE_NOMINAL_BUFFER && monetaryRaw > 0) {
+      monetaryRaw = 0;
+    }
     const highInflRamp = Math.max(0, Math.min(1, (prevInfl - (target + 2.0)) / 4.0));
     const volckerBonus =
       highInflRamp > 0 && realRate > neutralReal + 0.5
@@ -340,6 +429,18 @@ export function calculateInflationV2WithBreakdown(inputs: InflationV2Inputs): {
     expectations = (linearDrift + behindCurveKick + spiralKick) * realDampener;
   } else if (prevInfl > target + 4.0 && realRate >= 2.0) {
     expectations = -Math.min(8.0, (realRate - 1.5) * 0.4 * credMult);
+  }
+  if (hasUnionRealized) {
+    // Common-market goods and factor arbitrage pulls extreme currency-union
+    // outliers gradually back toward the shared union inflation rate.
+    const unionArbitrage = Math.max(
+      -UNION_ARBITRAGE_MAX_PP,
+      Math.min(
+        UNION_ARBITRAGE_MAX_PP,
+        (inputs.unionRealizedInflation! - prevInfl) * UNION_ARBITRAGE_PULL_COEFF
+      )
+    );
+    expectations += unionArbitrage;
   }
 
   const base = target;

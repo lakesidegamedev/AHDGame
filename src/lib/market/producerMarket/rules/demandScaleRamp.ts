@@ -29,8 +29,11 @@ const DEFAULT_DEMAND_SCALE_TARGET_PCE_SHARE = 0.58;
 const DEFAULT_DEMAND_SCALE_MAX_LEAD_PREMIUM = 0.14;
 /** Default maximum relative upward glide of demandScale per turn (+3.5%). */
 const DEFAULT_DEMAND_SCALE_MAX_RISE_PER_TURN = 0.035;
-/** Default maximum relative downward glide of demandScale per turn (-4.0%). */
-const DEFAULT_DEMAND_SCALE_MAX_DROP_PER_TURN = 0.04;
+/** Default maximum relative downward glide of demandScale per turn (-1.0%). */
+const DEFAULT_DEMAND_SCALE_MAX_DROP_PER_TURN = 0.01;
+/** Gentle recovery glide cap when a starved country sits well below installed capacity under calm prices. */
+const CAPACITY_UNDERUTILIZED_RECOVERY_SHARE = 0.8;
+const CAPACITY_UNDERUTILIZED_MAX_RISE = 0.02;
 /** Default glide blend toward active plateau ceiling when brakes are green (0 = strictly capacity-tethered). */
 const DEFAULT_DEMAND_SCALE_GLIDE_SHARE = 0;
 /** Slow EMA smoothing factor for rolling price and shortage baselines (half-life ~5.5 turns). */
@@ -306,7 +309,7 @@ export function stepDemandScaleRamp(
     ? Math.max(0.35, prevShortageEma + 0.12)
     : Math.max(0.25, prevShortageEma + 0.08);
   const fillShortageHeat = broadDisinflation
-    ? clamp01((0.8 - fillRate) / 0.2)
+    ? clamp01((0.7 - fillRate) / 0.2)
     : clamp01((0.85 - fillRate) / 0.15);
   const shortageHeat = Math.max(
     clamp01((shortageShare - shortageBaseline) / 0.2),
@@ -327,14 +330,14 @@ export function stepDemandScaleRamp(
     solvencyHeat,
     walletHeat
   );
+  // Physical supply walls hold expansion via brakeHeat instead of compounding forced contraction;
+  // only genuine price spikes trigger active demand cooling (capped at maxDropPerTurn = -1%/turn).
   const severeOverheat = Math.max(
     clamp01((medianPriceDrift - 0.12) / 0.08),
     broadDisinflation
       ? clamp01((p90PriceDrift - 0.25) / 0.15)
       : clamp01((p90PriceDrift - 0.18) / 0.12),
-    maxPrice > 2.8 ? clamp01((maxPriceDrift - 0.45) / 0.3) : 0,
-    clamp01((laborTightness - 1.0) / 0.25),
-    clamp01((0.8 - extractionFactor) / 0.2)
+    maxPrice > 2.8 ? clamp01((maxPriceDrift - 0.45) / 0.3) : 0
   );
 
   // Small epsilon avoids IEEE-754 boundary misses on exact decimal tripwires (e.g. (3.1 - 2.7) / 0.8).
@@ -415,10 +418,10 @@ export function stepDemandScaleRamp(
       : capacityTarget;
   // Hold-on-caution hysteresis only protects against brake-induced target collapse relative to
   // the unbraked target:
-  // - Calm capacity losses (calmTarget < prevScale) step down smoothly toward target (up to -4%/turn).
+  // - Calm capacity losses (calmTarget < prevScale) step down smoothly toward target (up to -1%/turn).
   // - Caution-only brakes (brakeHeat > 0, severeOverheat = 0) hold at min(prevScale, calmTarget)
   //   and taper upward steps to 0 by brakeHeat >= 0.5.
-  // - Severe overheat lowers both the caution floor and maxUp proportionally (up to -4%/turn),
+  // - Severe overheat lowers both the caution floor and maxUp proportionally (up to -1%/turn),
   //   guaranteeing cooling below prevScale even when installed capacity keeps rawTarget above prevScale.
   const calmCapacityTarget = clamp(capShare * effectiveMaxLead, floor, activeCeiling);
   const calmGlideShare = config.glideShare * laborGlideMultiplier;
@@ -439,12 +442,30 @@ export function stepDemandScaleRamp(
       ? Math.min(prevScale, calmTarget) * (1 - config.maxDropPerTurn * severeOverheat)
       : 0;
   const effectiveTarget = Math.max(rawTarget, cautionFloor);
+  const priceOrWalletHeat = Math.max(avgPriceHeat, tailPriceHeat, solvencyHeat, walletHeat);
+  const underutilizedCapacityCeiling = Math.min(
+    activeCeiling,
+    capShare * CAPACITY_UNDERUTILIZED_RECOVERY_SHARE
+  );
+  const allowUnderutilizedRecovery =
+    !config.paused &&
+    severeOverheat === 0 &&
+    priceOrWalletHeat < tripwireHeatThreshold &&
+    medianPriceDrift <= 0.03 &&
+    prevScale < underutilizedCapacityCeiling;
+  const standardMaxUp = prevScale * (1 + config.maxRisePerTurn * clamp01(1 - brakeHeat * 2));
+  const recoveryMaxUp = Math.min(
+    underutilizedCapacityCeiling,
+    prevScale * (1 + Math.min(config.maxRisePerTurn, CAPACITY_UNDERUTILIZED_MAX_RISE))
+  );
   const maxUp =
     severeOverheat > 0
       ? Math.min(prevScale, severeCoolingScale)
       : config.paused
         ? prevScale
-        : prevScale * (1 + config.maxRisePerTurn * clamp01(1 - brakeHeat * 2));
+        : allowUnderutilizedRecovery
+          ? Math.max(standardMaxUp, recoveryMaxUp)
+          : standardMaxUp;
   const minDown = prevScale * (1 - config.maxDropPerTurn);
   const nextScale = hasPriorScale
     ? clamp(effectiveTarget, Math.min(minDown, activeCeiling), Math.min(maxUp, activeCeiling))

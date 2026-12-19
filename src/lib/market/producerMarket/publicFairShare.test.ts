@@ -78,13 +78,14 @@ describe("publicFairShareOn", () => {
 });
 
 describe("markPublicFairShare", () => {
-  it("flags world-book orders that name a country only", () => {
+  it("flags world-book and country-book orders that name a country, but skips state-only books", () => {
     const marked = markPublicFairShare([
       gov("AT", 1),
+      { ...gov("US", 1), id: "country", commodity: "construction_services", book: "country:US" },
       { ...gov("AT", 1), id: "state", book: "state:CA" },
       { ...gov("AT", 1), id: "stateless", countryId: undefined },
     ]);
-    expect(marked.map((o) => o.fairShare ?? false)).toEqual([true, false, false]);
+    expect(marked.map((o) => o.fairShare ?? false)).toEqual([true, true, false, false]);
   });
 });
 

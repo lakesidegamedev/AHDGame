@@ -224,7 +224,12 @@ export async function sectorRevenueTaxProvider(
   const backgroundByState = new Map<string, BackgroundSectorMass[]>();
   for (const state of states) {
     if (String(state._id).startsWith("NATIONAL_")) continue;
-    backgroundByState.set(String(state._id), backgroundSectorMass(state, preset));
+    const stateId = String(state._id);
+    const ownedRevenue = (ownedByState.get(stateId) ?? []).reduce(
+      (sum, row) => sum + row.revenue,
+      0
+    );
+    backgroundByState.set(stateId, backgroundSectorMass(state, preset, ownedRevenue));
   }
 
   const federalSalesTaxByCountry = new Map<string, number>();
