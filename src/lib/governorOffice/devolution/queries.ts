@@ -130,8 +130,7 @@ async function loadCountrySnapshots(
         projection: {
           _id: 1,
           countryId: 1,
-          // Top-level mechanic state: without it the read falls back to the
-          // default 50 and the conditional drift write never matches the stored value.
+          // Top-level mechanic state read by the drift calculation.
           independenceDesire: 1,
           economic: 1,
           education: 1,
