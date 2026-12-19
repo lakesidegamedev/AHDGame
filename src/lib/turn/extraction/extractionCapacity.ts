@@ -195,6 +195,35 @@ export function computeExtractionCapacityMultipliers(
  * fraction, so a bound mine then digs exactly its grant. An unbound resource
  * stays 1; sectors without a cap are returned unchanged.
  */
+/**
+ * Plants hard-min factor over the resources the state can actually supply.
+ *
+ * `utilization` (revenue-weighted over the full recipe) charges a sector for
+ * resources its state does not hold at all, while the producer planner already
+ * scales output by the available-resource yield share. That value share would
+ * be charged twice. This re-expresses the grant over the resources present in
+ * the state: 1 means the deposits grant everything the available mix wants,
+ * below 1 means the deposit quantity itself binds.
+ */
+export function availableResourceGrantShare(
+  outputUnits: Partial<Record<ExtractableResource, number>> | undefined,
+  multipliers: Partial<Record<ExtractableResource, number>> | undefined,
+  isAvailable: (resource: ExtractableResource) => boolean
+): number {
+  let total = 0;
+  let granted = 0;
+  for (const resource of EXTRACTABLE_RESOURCES) {
+    if (!isAvailable(resource)) continue;
+    const units = outputUnits?.[resource] ?? 0;
+    if (!(units > 0)) continue;
+    const raw = multipliers?.[resource] ?? 1;
+    const mult = Number.isFinite(raw) ? Math.max(0, Math.min(1, raw)) : 1;
+    total += units;
+    granted += units * mult;
+  }
+  return total > 0 ? granted / total : 1;
+}
+
 export function fullOutputMultipliers(
   sectors: ExtractionSectorInput[],
   multipliers: Map<string, Partial<Record<ExtractableResource, number>>>

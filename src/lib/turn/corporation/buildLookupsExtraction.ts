@@ -37,6 +37,7 @@ import {
 } from "@/lib/db/collections/extractionContracts";
 import {
   type ExtractionSectorInput,
+  availableResourceGrantShare,
   fullOutputMultipliers,
   computeExtractionCapacityMultipliers,
 } from "@/lib/turn/extraction/extractionCapacity";
@@ -369,7 +370,11 @@ export async function buildExtractionAndPortfolioLookups({
   const extractionSectors = allSectors.filter((s) => s.sectorType === "extraction");
   const extractionCapacityUtilBySector = new Map<
     string,
-    { utilization: number; bindingResource: ExtractableResource | null }
+    {
+      utilization: number;
+      bindingResource: ExtractableResource | null;
+      grantedShare?: number;
+    }
   >();
   if (extractionSectors.length > 0) {
     const capacityTurn = options?.productionTurn ?? (await getCurrentTurn(db));
@@ -509,18 +514,26 @@ export async function buildExtractionAndPortfolioLookups({
             )
           )
         : stateResourceCapacityDocs;
+    const capacityDocsForMultipliers =
+      options?.plantsEnabled === true
+        ? scaledCapacityDocs.map((doc) =>
+            depletedCapacityDoc(extractionOpeningDoc(doc, capacityTurn))
+          )
+        : scaledCapacityDocs;
     const multipliers = fullOutputMultipliers(
       extractionInputs,
       computeExtractionCapacityMultipliers(
         extractionInputs,
         activeContracts,
-        options?.plantsEnabled === true
-          ? scaledCapacityDocs.map((doc) =>
-              depletedCapacityDoc(extractionOpeningDoc(doc, capacityTurn))
-            )
-          : scaledCapacityDocs
+        capacityDocsForMultipliers
       )
     );
+    // Same presence test as the producer's yield filter (raw state capacity
+    // docs): a resource the state has no deposit for is not in the recipe mix.
+    const capacityResourcesByState = new Map(
+      stateResourceCapacityDocs.map((doc) => [doc.stateId, doc.resources])
+    );
+    const stateIdBySector = new Map(extractionInputs.map((s) => [s.sectorId, s.stateId]));
     // Scarcity relief: lift the haircut off resources in global shortage
     // (lagged balances : same one-turn lag as every market input) so the
     // haircut stops taxing exactly the extraction the economy is short of.
@@ -536,18 +549,22 @@ export async function buildExtractionAndPortfolioLookups({
       // state's deposit ceiling cannot have the haircut lifted past what
       // those deposits can actually yield. A rise eases in from last turn's
       // persisted reading; a fall applies at once.
-      extractionCapacityUtilBySector.set(
-        sectorId,
-        limitExtractionUtilizationRise(
-          scarcityReliefCappedUtilization(
-            rates,
-            multipliers.get(sectorId),
-            reliefByResource,
-            outputUnitsBySector.get(sectorId)
-          ),
-          priorUtilizationBySector.get(sectorId)
-        )
+      const limited = limitExtractionUtilizationRise(
+        scarcityReliefCappedUtilization(
+          rates,
+          multipliers.get(sectorId),
+          reliefByResource,
+          outputUnitsBySector.get(sectorId)
+        ),
+        priorUtilizationBySector.get(sectorId)
       );
+      const stateResources = capacityResourcesByState.get(stateIdBySector.get(sectorId) ?? "");
+      const grantedShare = availableResourceGrantShare(
+        outputUnitsBySector.get(sectorId),
+        multipliers.get(sectorId),
+        (resource) => stateResources == null || (stateResources[resource] ?? 0) > 0
+      );
+      extractionCapacityUtilBySector.set(sectorId, { ...limited, grantedShare });
     }
   }
 

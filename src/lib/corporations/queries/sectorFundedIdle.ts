@@ -19,7 +19,9 @@ export type IdleWeight = { cause: PlantIdleCause["cause"]; w: number; heldInput?
  */
 export function fundedIdleWeights(
   receipt: CorporateSector["producerSettlement"] | null | undefined,
-  currentTurn: number
+  currentTurn: number,
+  /** Extraction geology reading (capacityUtilization) for the idle gap. */
+  geologyUtilization?: number | null
 ): IdleWeight[] | null {
   if (!receipt || !(receipt.turn >= currentTurn - 1)) return null;
   const active = receipt.activeUnits;
@@ -64,8 +66,16 @@ export function fundedIdleWeights(
       weights.push({ cause: "cash", w: shortfall - inputCut });
   } else if (shortfall > 0) {
     // A stop the receipt does not explain (no recorded cut, no arrears) is not
-    // blamed on inputs: the Inputs list names none, so the gap stays under
-    // "other limits" instead of sending the player to a shortage that is not there.
+    // blamed on inputs: the Inputs list names none. Extraction capacity held
+    // back by the state's deposits is named; anything else stays under
+    // "other limits" rather than sending the player to a shortage that is not there.
+    const depositLoss =
+      typeof geologyUtilization === "number" &&
+      Number.isFinite(geologyUtilization) &&
+      geologyUtilization >= 0 &&
+      geologyUtilization < 1
+        ? 1 - geologyUtilization
+        : 0;
     const cause =
       cutBy.length > 0
         ? cutBy.includes("inputs")
@@ -73,8 +83,11 @@ export function fundedIdleWeights(
           : "cash"
         : (receipt.operatingArrears ?? 0) > 0
           ? "cash"
-          : null;
-    if (cause)
+          : depositLoss > 0
+            ? "deposits"
+            : null;
+    if (cause === "deposits") weights.push({ cause: "deposits", w: depositLoss });
+    else if (cause)
       weights.push({
         cause,
         w: shortfall,

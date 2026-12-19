@@ -287,7 +287,9 @@ export function buildSectorPlantsSection(args: {
     if (coldUnits > 0) idleCauses.push({ cause: "mothballed", units: coldUnits });
     const idleShare = (idleUnits - coldUnits) / capacityUnits;
     const weights: IdleWeight[] = [];
-    const funded = fundedIdleWeights(sector.producerSettlement, currentTurn);
+    const geologyUtilization =
+      sector.sectorType === "extraction" ? num(sector.capacityUtilization) : null;
+    const funded = fundedIdleWeights(sector.producerSettlement, currentTurn, geologyUtilization);
     if (funded) {
       weights.push(...funded);
     } else {

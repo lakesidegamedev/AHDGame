@@ -1235,10 +1235,14 @@ export function prepareProducerPhysicalSector(input: {
     wageIndexByState: env.wageIndexByState,
     automationIndexByState: env.automationIndexByState,
   });
+  const extractionEntry = lookups.extractionCapacityUtilBySector.get(sectorId);
+  // `utilization` charges for resources the state lacks; outputMultiplier below
+  // already applies the available-resource yield share, so use the grant over
+  // available resources where the lookup provides it to avoid double-charging.
   const extraction =
     operatingType === "extraction"
       ? activeCapacityConstraintFactor(
-          lookups.extractionCapacityUtilBySector.get(sectorId)?.utilization ?? 0,
+          extractionEntry ? (extractionEntry.grantedShare ?? extractionEntry.utilization) : 0,
           plan.activeFraction
         )
       : 1;
