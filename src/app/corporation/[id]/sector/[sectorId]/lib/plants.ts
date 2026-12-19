@@ -140,7 +140,7 @@ export function idleCauseMeta(
     deposits: {
       label: "Deposits ran short",
       tone: "warning",
-      help: "This region does not hold enough of the resource to feed all your capacity. Build in a region with more left in the ground.",
+      help: "This region does not hold enough of the resources your plants extract to feed all your capacity. Build in a region with more left in the ground.",
     },
     mothballed: {
       label: "Mothballed",

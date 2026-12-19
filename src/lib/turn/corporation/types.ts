@@ -459,7 +459,16 @@ export interface CorporationLookups {
    */
   extractionCapacityUtilBySector: Map<
     string,
-    { utilization: number; bindingResource: ExtractableResource | null }
+    {
+      utilization: number;
+      bindingResource: ExtractableResource | null;
+      /**
+       * Share of the sector's available-resource output the deposits grant
+       * (1 when the deposit quantity does not bind). Absent falls back to
+       * `utilization`, which also charges for resources the state lacks.
+       */
+      grantedShare?: number;
+    }
   >;
   /**
    * sectorId → market-share percent (0–100) within its (state, sectorType).

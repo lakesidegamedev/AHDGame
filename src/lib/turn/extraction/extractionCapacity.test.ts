@@ -1,5 +1,9 @@
 import { describe, it, expect } from "vitest";
-import { computeExtractionCapacityMultipliers, fullOutputMultipliers } from "./extractionCapacity";
+import {
+  availableResourceGrantShare,
+  computeExtractionCapacityMultipliers,
+  fullOutputMultipliers,
+} from "./extractionCapacity";
 import type { ExtractableResource } from "@/lib/constants/commodities";
 import { PROSPECT_FINDER_RIGHTS_GRANTOR } from "@/lib/constants/prospecting";
 import type { StateResourceCapacity } from "@/lib/db/types/stateResourceCapacity";
@@ -519,5 +523,36 @@ describe("fullOutputMultipliers (#4503 corp phase)", () => {
     expect(full.get("idle")?.iron).toBe(1);
     expect(full.get("parked")?.iron).toBe(1);
     expect(full.get("plain")).toEqual(capped.get("plain"));
+  });
+});
+
+describe("availableResourceGrantShare", () => {
+  it("is 1 when the state holds the available resources and grants them all", () => {
+    const share = availableResourceGrantShare(
+      { coal: 300, timber: 50, oil: 400, natural_gas: 500 },
+      { coal: 1, timber: 1, oil: 0, natural_gas: 0 },
+      (r) => r === "coal" || r === "timber"
+    );
+    // Missing oil and gas are excluded from the denominator: the producer
+    // planner's yield share already charges for them.
+    expect(share).toBe(1);
+  });
+
+  it("measures quantity limits over the resources present in the state", () => {
+    const share = availableResourceGrantShare(
+      { coal: 300, timber: 100, oil: 400 },
+      { coal: 0.5, timber: 1, oil: 0 },
+      (r) => r === "coal" || r === "timber"
+    );
+    expect(share).toBeCloseTo((300 * 0.5 + 100) / 400, 12);
+  });
+
+  it("is 1 when no capacity doc exists (uncapped)", () => {
+    const share = availableResourceGrantShare(
+      { coal: 300, oil: 400 },
+      { coal: 1, oil: 1 },
+      () => true
+    );
+    expect(share).toBe(1);
   });
 });
