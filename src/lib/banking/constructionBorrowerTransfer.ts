@@ -52,9 +52,9 @@ export interface ConstructionBorrowerTransferPlan {
    * claim" match for every other site. Neither covers the ownership marker,
    * which the caller already guards in its own way.
    */
-  claimFilterFor(sector: TransferSector): Record<string, unknown>;
+  claimFilterFor(sector: Pick<CorporateSector, "_id">): Record<string, unknown>;
   /** The same predicate plus "no other ownership change is running". */
-  filterFor(sector: TransferSector): Record<string, unknown>;
+  filterFor(sector: Pick<CorporateSector, "_id">): Record<string, unknown>;
   /** Fields to `$set` in that same write so the claim names the new owner. */
   setFor(sectorId: ObjectId): Record<string, unknown>;
   hasTransfer(sectorId: ObjectId): boolean;
@@ -67,7 +67,7 @@ type PrepareResult =
 
 function planFor(transfers: ConstructionBorrowerTransfer[]): ConstructionBorrowerTransferPlan {
   const bySector = new Map(transfers.map((t) => [t.sectorId.toHexString(), t]));
-  const claimFilterFor = (sector: TransferSector) => {
+  const claimFilterFor = (sector: Pick<CorporateSector, "_id">) => {
     const transfer = bySector.get(sector._id.toHexString());
     return transfer
       ? transferableConstructionClaimFilter({
