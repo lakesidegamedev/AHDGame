@@ -32,7 +32,7 @@ export interface CentralBankChairExecutiveRemovalResult {
 
 export async function processCentralBankChairExecutiveRemoval(
   db: Db,
-  _currentTurn: number,
+  currentTurn: number,
   gameNow: Date
 ): Promise<CentralBankChairExecutiveRemovalResult> {
   const result: CentralBankChairExecutiveRemovalResult = {
@@ -68,7 +68,7 @@ export async function processCentralBankChairExecutiveRemoval(
         { _id: bank.chairCharacterId },
         { projection: { _id: 1, name: 1, userId: 1 } }
       );
-      await persistVacancy(db, bank._id, gameNow);
+      await persistVacancy(db, bank._id, gameNow, currentTurn);
       // Independence removal must clear the committee seat as well, otherwise
       // the new executive keeps voting the bank's rate from seat 0.
       await vacateFomcChairSeat(db, bank._id);
@@ -83,7 +83,7 @@ export async function processCentralBankChairExecutiveRemoval(
       !bank.chairSelectionPending.fomcNominationId &&
       executiveIds.has(bank.chairSelectionPending.characterId.toString())
     ) {
-      await persistVacancy(db, bank._id, gameNow);
+      await persistVacancy(db, bank._id, gameNow, currentTurn);
       result.pendingCleared++;
     }
   }

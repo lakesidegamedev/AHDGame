@@ -78,6 +78,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ cod
 
     if (parsed.data.characterId === null) {
       // Vacate only — next chair selection phase may propose a replacement (same as player resign)
+      const currentTurn = (await getGameState(db))?.currentTurn ?? 0;
       await centralBanks.updateOne(
         { _id: bankId },
         {
@@ -90,6 +91,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ cod
             chairTermExpiresAtTurn: null,
             chairSelectionPending: null,
             vacancyAwaitingAutomaticSelection: true,
+            chairVacatedAtTurn: currentTurn,
             updatedAt: new Date(),
           },
         }
@@ -134,6 +136,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ cod
           chairTermExpiresAtTurn: currentTurn + CHAIR_TERM_TURNS,
           chairSelectionPending: null,
           vacancyAwaitingAutomaticSelection: false,
+          chairVacatedAtTurn: null,
           updatedAt: new Date(),
         },
       }

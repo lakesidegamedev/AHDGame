@@ -1,11 +1,14 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { ObjectId } from "mongodb";
+import { CARETAKER_VACANCY_GRACE_TURNS } from "@/lib/centralBank/rules/fomcSeatSchedule";
 import {
   weightedRandomPick,
   isNominationWindowOpen,
+  isChairVacancyInGrace,
   CHAIR_TERM_TURNS,
   NOMINATION_WINDOW_TURNS,
   CHAIR_ACCEPTANCE_WINDOW_TURNS,
+  CHAIR_VACANCY_GRACE_TURNS,
 } from "./centralBankChairSelection";
 
 vi.mock("@/lib/db/runRequiredTransaction", async (original) => ({
@@ -139,6 +142,24 @@ describe("constants", () => {
 
   it("CHAIR_ACCEPTANCE_WINDOW_TURNS is 24 (turns a nominee has to accept)", () => {
     expect(CHAIR_ACCEPTANCE_WINDOW_TURNS).toBe(24);
+  });
+});
+
+describe("isChairVacancyInGrace", () => {
+  it("does not hold seats without a vacancy stamp", () => {
+    expect(isChairVacancyInGrace({ chairVacatedAtTurn: null }, 100)).toBe(false);
+    expect(isChairVacancyInGrace({}, 100)).toBe(false);
+  });
+
+  it("holds a vacated seat for the grace window and releases it at the boundary", () => {
+    expect(isChairVacancyInGrace({ chairVacatedAtTurn: 100 }, 100)).toBe(true);
+    expect(isChairVacancyInGrace({ chairVacatedAtTurn: 100 }, 105)).toBe(true);
+    expect(isChairVacancyInGrace({ chairVacatedAtTurn: 100 }, 106)).toBe(false);
+  });
+
+  it("CHAIR_VACANCY_GRACE_TURNS mirrors the committee caretaker grace", () => {
+    expect(CHAIR_VACANCY_GRACE_TURNS).toBe(6);
+    expect(CHAIR_VACANCY_GRACE_TURNS).toBe(CARETAKER_VACANCY_GRACE_TURNS);
   });
 });
 
@@ -1249,6 +1270,7 @@ describe("processCentralBankChairSelection — NPP autonomy fallback", () => {
     nppAutonomyEnabled: boolean;
     enabledForPlayers: boolean;
     country?: string;
+    bank?: Record<string, unknown>;
   }) {
     const id = opts.country ?? bankId;
     const updateOneCalls: unknown[][] = [];
@@ -1270,6 +1292,7 @@ describe("processCentralBankChairSelection — NPP autonomy fallback", () => {
                   nominations: [],
                   lobbyingPool: [],
                   chairInfamy: 0,
+                  ...(opts.bank ?? {}),
                 },
               ]),
             }),
@@ -1455,6 +1478,103 @@ describe("processCentralBankChairSelection — NPP autonomy fallback", () => {
     const $set = (bankUpdate![1] as Record<string, Record<string, unknown>>).$set;
     expect($set.chairCharacterId).toBeNull();
     expect($set.vacancyAwaitingAutomaticSelection).toBe(true);
+  });
+
+  it("defers the caretaker during the vacancy grace window after a resignation", async () => {
+    const { db, updateOneCalls, nppInsertOne } = createNoCandidateMockDb({
+      nppAutonomyEnabled: true,
+      enabledForPlayers: true,
+      bank: {
+        chairCharacterId: null,
+        chairCharacterName: null,
+        chairTermExpiresAtTurn: null,
+        vacancyAwaitingAutomaticSelection: true,
+        chairVacatedAtTurn: 10,
+      },
+    });
+
+    const { processCentralBankChairSelection } = await import("./centralBankChairSelection");
+    const result = await processCentralBankChairSelection(db, 13, gameNow);
+
+    expect(result.selectionsTriggered).toBe(1);
+    expect(result.vacanciesRemaining).toBe(1);
+    expect(nppInsertOne).not.toHaveBeenCalled();
+    const seated = updateOneCalls.some(
+      (args: unknown[]) =>
+        (args[1] as { $set?: Record<string, unknown> } | undefined)?.$set?.chairMode === "npp"
+    );
+    expect(seated).toBe(false);
+  });
+
+  it("seats the caretaker once the vacancy grace window has elapsed", async () => {
+    const { db, updateOneCalls, nppInsertOne } = createNoCandidateMockDb({
+      nppAutonomyEnabled: true,
+      enabledForPlayers: true,
+      bank: {
+        chairCharacterId: null,
+        chairCharacterName: null,
+        chairTermExpiresAtTurn: null,
+        vacancyAwaitingAutomaticSelection: true,
+        chairVacatedAtTurn: 10,
+      },
+    });
+
+    const { processCentralBankChairSelection } = await import("./centralBankChairSelection");
+    const result = await processCentralBankChairSelection(db, 16, gameNow);
+
+    expect(result.selectionsTriggered).toBe(1);
+    expect(nppInsertOne).toHaveBeenCalledTimes(1);
+    const bankUpdate = updateOneCalls.find(
+      (args: unknown[]) => (args[0] as Record<string, unknown>)?._id === bankId
+    );
+    const $set = (bankUpdate![1] as Record<string, Record<string, unknown>>).$set;
+    expect($set.chairMode).toBe("npp");
+    expect($set.chairVacatedAtTurn).toBeNull();
+  });
+
+  it("still draws an executive nomination during the vacancy grace window", async () => {
+    const { createTransactionalMemoryDb } = await import("@/lib/test-utils/transactionalMemoryDb");
+    const { processCentralBankChairSelection } = await import("./centralBankChairSelection");
+    const f = createTransactionalMemoryDb();
+    const nomineeId = new ObjectId();
+    const nomineeUserId = new ObjectId();
+    const execId = new ObjectId();
+    f.memory.seed("gameState", [{ _id: "current", nppAutonomyEnabled: true }]);
+    f.memory.seed("countryGameStates", [{ _id: "CA", enabledForPlayers: true }]);
+    f.memory.seed("users", [{ _id: nomineeUserId, activeCharacterId: nomineeId }]);
+    f.memory.seed("characters", [
+      { _id: nomineeId, userId: nomineeUserId, countryId: "CA", name: "Winston Churchill" },
+    ]);
+    f.memory.seed("centralBanks", [
+      {
+        _id: "CA",
+        countryId: "CA",
+        chairCharacterId: null,
+        chairCharacterName: null,
+        chairTermExpiresAtTurn: null,
+        vacancyAwaitingAutomaticSelection: true,
+        chairVacatedAtTurn: 10,
+        nominations: [
+          {
+            characterId: nomineeId,
+            characterName: "Winston Churchill",
+            nominatedBy: execId,
+            nominatedByName: "PM",
+            nominatedAt: new Date(),
+          },
+        ],
+        lobbyingPool: [],
+        chairInfamy: 0,
+      },
+    ]);
+
+    const res = await processCentralBankChairSelection(f.db, 11, new Date("2026-12-10T00:00:00Z"));
+    expect(res.politicalPicks).toBe(1);
+    const ca = f.memory.collection("centralBanks").docs[0];
+    expect(ca.chairSelectionPending).toMatchObject({
+      characterId: nomineeId,
+      characterName: "Winston Churchill",
+    });
   });
 });
 
