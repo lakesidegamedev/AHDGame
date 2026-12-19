@@ -117,26 +117,33 @@ export function computeExtractionCapacityMultipliers(
       // unmined, whereas royalty-free finder's rights release unmined capacity
       // back to open access so small or idle discoverers do not strand ore.
       const reservedByCorporation = new Map<string, { allocated: number; desired: number }>();
+      const exclusiveCapByCorporation = new Map<string, number>();
       let totalAllocated = 0;
-      let totalLocked = 0;
       if (contractsForResource) {
         for (const [corporationId, bucket] of contractsForResource) {
           const exclusiveCap = totalCapacity * bucket.exclusiveShare;
+          exclusiveCapByCorporation.set(corporationId, exclusiveCap);
           const totalShareCap = totalCapacity * (bucket.exclusiveShare + bucket.finderShare);
           const desired = desiredByCorporation.get(corporationId) ?? 0;
           const allocated = Math.min(desired, totalShareCap);
           totalAllocated += allocated;
-          totalLocked += Math.max(allocated, exclusiveCap);
           if (desired > 0) {
             reservedByCorporation.set(corporationId, { allocated, desired });
           }
         }
       }
-      if (totalAllocated > totalCapacity && totalAllocated > 0) {
+      if (totalAllocated > totalCapacity) {
         const scale = totalCapacity / totalAllocated;
         for (const entry of reservedByCorporation.values()) {
           entry.allocated *= scale;
         }
+      }
+      // Lock capacity from the post-rescale allocations so a forced over-100%
+      // grant cannot reserve more than the deposit.
+      let totalLocked = 0;
+      for (const [corporationId, exclusiveCap] of exclusiveCapByCorporation) {
+        const allocated = reservedByCorporation.get(corporationId)?.allocated ?? 0;
+        totalLocked += Math.max(allocated, exclusiveCap);
       }
       const openAccessPool = Math.max(0, totalCapacity - totalLocked);
 
