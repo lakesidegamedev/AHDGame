@@ -314,7 +314,7 @@ async function prepareProcessCommodityPriceTurn(turn: number) {
         .toArray(),
       extractionContractsCollection(db)
         .find(activeExtractionContractFilter(), {
-          projection: { stateId: 1, corporationId: 1, resource: 1, share: 1 },
+          projection: { stateId: 1, corporationId: 1, resource: 1, share: 1, grantedBy: 1 },
         })
         .toArray(),
     ] as const),
