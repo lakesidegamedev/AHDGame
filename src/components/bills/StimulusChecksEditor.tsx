@@ -1,6 +1,9 @@
 "use client";
 
 import {
+  STIMULUS_CHECKS_APPROVAL_MAX_POINTS,
+  STIMULUS_CHECKS_APPROVAL_PER_GDP_PCT,
+  STIMULUS_CHECKS_APPROVAL_TAPER_TURNS,
   STIMULUS_CHECKS_COOLDOWN_TURNS,
   STIMULUS_CHECKS_DEFAULT_DURATION_TURNS,
   STIMULUS_CHECKS_GDP_PCT_PRESETS,
@@ -41,6 +44,10 @@ export function StimulusChecksEditor({
   onChange: (next: StimulusChecksDraft) => void;
 }) {
   const perTurnPct = value.gdpPercent / Math.max(1, value.durationTurns);
+  const approvalBoost = Math.min(
+    STIMULUS_CHECKS_APPROVAL_MAX_POINTS,
+    Math.round(value.gdpPercent * STIMULUS_CHECKS_APPROVAL_PER_GDP_PCT * 10) / 10
+  );
 
   return (
     <div className="mt-3 space-y-3 rounded-lg border border-dashed border-primary/35 bg-primary/5 p-3">
@@ -134,7 +141,7 @@ export function StimulusChecksEditor({
 
       <p className="text-body-sm italic text-muted/60">
         {value.include
-          ? `Distributes ${formatPercent(value.gdpPercent)}% of annual GDP to households over ${value.durationTurns} ${value.durationTurns === 1 ? "turn" : "turns"} (${formatPercent(perTurnPct)}% of GDP per turn). Paid from Treasury cash first each turn, issuing sovereign bonds automatically for any shortfall. One active program per country with a ${STIMULUS_CHECKS_COOLDOWN_TURNS}-turn cooldown after completion.`
+          ? `Distributes ${formatPercent(value.gdpPercent)}% of annual GDP to households over ${value.durationTurns} ${value.durationTurns === 1 ? "turn" : "turns"} (${formatPercent(perTurnPct)}% of GDP per turn) and gives up to +${formatPercent(approvalBoost)} short-term government approval while payments run (tapering over ${STIMULUS_CHECKS_APPROVAL_TAPER_TURNS} turns after completion). Paid from Treasury cash first each turn, issuing sovereign bonds automatically for any shortfall. One active program per country with a ${STIMULUS_CHECKS_COOLDOWN_TURNS}-turn cooldown after completion.`
           : "No stimulus checks provision will be included in this bill."}
       </p>
     </div>

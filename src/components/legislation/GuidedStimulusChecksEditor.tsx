@@ -2,6 +2,9 @@
 
 import { useState } from "react";
 import {
+  STIMULUS_CHECKS_APPROVAL_MAX_POINTS,
+  STIMULUS_CHECKS_APPROVAL_PER_GDP_PCT,
+  STIMULUS_CHECKS_APPROVAL_TAPER_TURNS,
   STIMULUS_CHECKS_COOLDOWN_TURNS,
   STIMULUS_CHECKS_DEFAULT_DURATION_TURNS,
   STIMULUS_CHECKS_GDP_PCT_PRESETS,
@@ -39,6 +42,10 @@ export function GuidedStimulusChecksEditor({
     initial?.durationTurns ?? STIMULUS_CHECKS_DEFAULT_DURATION_TURNS
   );
   const perTurnPct = gdpPercent / Math.max(1, durationTurns);
+  const approvalBoost = Math.min(
+    STIMULUS_CHECKS_APPROVAL_MAX_POINTS,
+    Math.round(gdpPercent * STIMULUS_CHECKS_APPROVAL_PER_GDP_PCT * 10) / 10
+  );
 
   return (
     <div className="space-y-4">
@@ -93,9 +100,11 @@ export function GuidedStimulusChecksEditor({
       </div>
 
       <p className="text-body-sm text-muted">
-        Pays temporary direct cash transfers to households to lift consumer demand. Each turn draws
-        from Treasury cash first and issues sovereign bonds automatically for any remaining
-        shortfall. Only one stimulus checks program may run per country at a time, followed by a{" "}
+        Pays temporary direct cash transfers to households to lift consumer demand and gives up to +
+        {formatPercent(approvalBoost)} short-term government approval while payments run (tapering
+        over {STIMULUS_CHECKS_APPROVAL_TAPER_TURNS} turns after completion). Each turn draws from
+        Treasury cash first and issues sovereign bonds automatically for any remaining shortfall.
+        Only one stimulus checks program may run per country at a time, followed by a{" "}
         {STIMULUS_CHECKS_COOLDOWN_TURNS}-turn cooldown.
       </p>
 
