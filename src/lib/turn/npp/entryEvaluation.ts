@@ -29,6 +29,7 @@ import type { CorporationType } from "@/lib/constants/corporations";
 import { SECTOR_STRATEGIES } from "@/lib/constants/sectorStrategies";
 import { foundingRecipeFor, type FoundingRecipeWorld } from "@/lib/turn/npp/foundingRecipeChoice";
 import { recipePeakOutputRatio } from "@/lib/turn/npp/rules/foundingRecipe";
+import { groupNeedForLane, type GroupSupplyNeeds } from "@/lib/corporations/groups/supplyNeeds";
 
 export interface NppEntryEvaluationInput {
   corp: Corporation;
@@ -67,6 +68,9 @@ export interface NppEntryEvaluationInput {
    * are short (rules/foundingRecipe). Absent keeps the standard recipe.
    */
   fundedRecipeWorld?: FoundingRecipeWorld;
+  /** Group input needs by commodity; present only for a supply-directed subsidiary. */
+  groupSupplyNeeds?: GroupSupplyNeeds;
+  turn?: number;
 }
 
 export interface NppEntryEvaluation {
@@ -110,7 +114,19 @@ export function evaluateNppEntry(input: NppEntryEvaluationInput): NppEntryEvalua
     input.eraUnitScale,
     placementSignals,
     frontierStates,
-    candidateExclusions
+    candidateExclusions,
+    undefined,
+    input.groupSupplyNeeds && input.turn != null
+      ? (sectorType: string) => {
+          const need = groupNeedForLane(
+            sectorType as CorporationType,
+            input.groupSupplyNeeds,
+            input.turn ?? 0
+          );
+          if (need.missingUnits > 0) return 1.5;
+          return need.neededUnits > 0 ? 1.15 : 1;
+        }
+      : undefined
   );
   const {
     candidatePriceRatioOf: entryCandidatePriceRatioOf,

@@ -94,6 +94,7 @@ export const OBJECTIVES: readonly GroupObjective[] = [
   "expansion",
   "regional",
   "stability",
+  "supply",
 ];
 
 export interface PermissionGroupDef {

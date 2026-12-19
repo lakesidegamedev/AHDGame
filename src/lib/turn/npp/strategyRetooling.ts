@@ -45,6 +45,8 @@ interface StrategyRetoolContext {
   techDiffusion?: TechDiffusionSnapshot;
   plantsEnabled: boolean;
   priceRatioOf: CommodityPriceRatioFn;
+  /** Group input needs by commodity for a supply-directed subsidiary. */
+  groupSupplyNeeds?: ReadonlyMap<string, { neededUnits: number; missingUnits: number }>;
 }
 
 /**
@@ -120,6 +122,14 @@ export function chooseNppStrategyRetool(ctx: StrategyRetoolContext): StrategyRet
     if (currentScore == null) continue;
 
     const distressed = (sector.effectiveProfitMargin ?? 0) <= STRATEGY_SHIFT_MARGIN_TRIGGER;
+    const groupNeedOf = (supply: Partial<Record<string, number>> | undefined) => {
+      if (!ctx.groupSupplyNeeds) return 0;
+      let missing = 0;
+      for (const [commodity, ratio] of Object.entries(supply ?? {}))
+        if ((ratio ?? 0) > 0) missing += ctx.groupSupplyNeeds.get(commodity)?.missingUnits ?? 0;
+      return missing;
+    };
+    const currentGroupNeed = groupNeedOf(current.supply);
     for (const candidate of strategies) {
       if (candidate.id === currentId) continue;
       const availability = getStrategyAvailability(
@@ -133,9 +143,13 @@ export function chooseNppStrategyRetool(ctx: StrategyRetoolContext): StrategyRet
       const score = strategyPriceScore(candidate, countryId, ctx.priceRatioOf);
       if (score == null) continue;
       const advantage = score - currentScore;
-      const requiredAdvantage = distressed
-        ? STRATEGY_SHIFT_MIN_ADVANTAGE
-        : STRATEGY_SHIFT_PROFIT_SEEK_ADVANTAGE;
+      const candidateGroupNeed = groupNeedOf(candidate.supply);
+      const seeksGroupNeed = candidateGroupNeed > currentGroupNeed;
+      const leavesGroupNeed = candidateGroupNeed < currentGroupNeed;
+      const requiredAdvantage =
+        seeksGroupNeed || (distressed && !leavesGroupNeed)
+          ? STRATEGY_SHIFT_MIN_ADVANTAGE
+          : STRATEGY_SHIFT_PROFIT_SEEK_ADVANTAGE;
       if (advantage < requiredAdvantage) continue;
       if (best == null || advantage > best.advantage) {
         best = { sector, toStrategyId: candidate.id, advantage };

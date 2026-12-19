@@ -77,7 +77,10 @@ export function archetypeMandateFit(
 
   if (archetype === "innovator" || archetype === "aggressive") {
     if (
-      (objective === "expansion" || objective === "capacity" || objective === "regional") &&
+      (objective === "expansion" ||
+        objective === "capacity" ||
+        objective === "regional" ||
+        objective === "supply") &&
       capexOn
     ) {
       return "aligned";
@@ -333,7 +336,12 @@ export function defaultKpiForObjective(
   },
   id: string
 ): MandateKpiTarget {
-  if (objective === "expansion" || objective === "capacity" || objective === "regional") {
+  if (
+    objective === "expansion" ||
+    objective === "capacity" ||
+    objective === "regional" ||
+    objective === "supply"
+  ) {
     return {
       id,
       kind: "growth",

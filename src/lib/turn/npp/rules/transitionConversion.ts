@@ -39,6 +39,8 @@ export function chooseTransitionConversion(input: {
    * balanced). Omitted means inputs are not considered.
    */
   inputPressureOf?: (lane: OperatingSectorType, countryId: string) => number;
+  /** True when the lane makes a commodity the supplied group went short of. */
+  groupSupplyNeedOf?: (lane: OperatingSectorType) => boolean;
   /** Lanes the operator may run; null means any. */
   allowedLanes: ReadonlySet<string> | null;
   /** Whether this site can enter a particular industry. */
@@ -78,7 +80,14 @@ export function chooseTransitionConversion(input: {
         input.shortageOf(lane, country) / (Number.isFinite(pressure) ? Math.max(1, pressure) : 1)
       );
     };
-    let best: { lane: OperatingSectorType; score: number; net: number } | null = null;
+    let best: {
+      lane: OperatingSectorType;
+      score: number;
+      net: number;
+      groupNeed: boolean;
+      rank: number;
+    } | null = null;
+    const ownRank = netOf(ownLane) * (input.groupSupplyNeedOf?.(ownLane) ? 1.25 : 1);
     for (const lane of OPERATING_SECTOR_TYPES) {
       // Extraction depends on local deposits the rule cannot see; leave it to players.
       if (lane === ownLane || taken.has(lane)) continue;
@@ -87,10 +96,12 @@ export function chooseTransitionConversion(input: {
       if (input.allowedLanes && !input.allowedLanes.has(lane)) continue;
       const score = input.shortageOf(lane, country);
       const net = netOf(lane);
-      if (Number.isFinite(score) && Number.isFinite(net) && (!best || net > best.net))
-        best = { lane, score, net };
+      const groupNeed = input.groupSupplyNeedOf?.(lane) === true;
+      const rank = net * (groupNeed ? 1.25 : 1);
+      if (Number.isFinite(score) && Number.isFinite(net) && (!best || rank > best.rank))
+        best = { lane, score, net, groupNeed, rank };
     }
-    if (best && best.score >= AI_CONVERSION_MIN_SHORTAGE && best.net > netOf(ownLane))
+    if (best && (best.score >= AI_CONVERSION_MIN_SHORTAGE || best.groupNeed) && best.rank > ownRank)
       return { sectorId: sector._id.toString(), lane: best.lane };
   }
   return null;

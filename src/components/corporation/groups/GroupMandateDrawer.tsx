@@ -636,11 +636,12 @@ export function GroupMandateDrawer({
                         onChange={setPrimaryIndustryOnly}
                       />
                     </div>
-                    {!investment && ["capacity", "expansion", "regional"].includes(objective) && (
-                      <p className="rounded border border-warning/40 bg-warning/10 px-3 py-2 text-body-sm text-warning">
-                        {t("directionUI.growthWarning")}
-                      </p>
-                    )}
+                    {!investment &&
+                      ["capacity", "expansion", "regional", "supply"].includes(objective) && (
+                        <p className="rounded border border-warning/40 bg-warning/10 px-3 py-2 text-body-sm text-warning">
+                          {t("directionUI.growthWarning")}
+                        </p>
+                      )}
                   </div>
                 ) : (
                   <p className="rounded border border-card-border bg-background px-3 py-2.5 text-body-sm text-muted">
