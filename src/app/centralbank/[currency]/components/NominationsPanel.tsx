@@ -65,7 +65,8 @@ export function NominationsPanel({
     <CentralBankSection title="Executive nominations" level="aside">
       <p className="text-body-sm text-muted">
         The {executiveLabel} may nominate up to three candidates during the final year of the
-        chair&apos;s term. Each nomination costs one action point. Candidates from this pool have a{" "}
+        chair&apos;s term, or at any time while the seat is vacant or held by a caretaker. Each
+        nomination costs one action point. Candidates from this pool have a{" "}
         <span className="font-semibold text-foreground">70%</span> chance of being selected.
       </p>
 

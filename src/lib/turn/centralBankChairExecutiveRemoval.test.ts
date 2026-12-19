@@ -101,6 +101,7 @@ describe("processCentralBankChairExecutiveRemoval", () => {
     expect(
       (update as { $set: Record<string, unknown> }).$set.vacancyAwaitingAutomaticSelection
     ).toBe(true);
+    expect((update as { $set: Record<string, unknown> }).$set.chairVacatedAtTurn).toBe(100);
     const [seatFilter, seatUpdate] = db._bankUpdateOne.mock.calls[1]!;
     expect(seatFilter).toEqual({ _id: "UK", "fomcBoard.isChair": true });
     expect(

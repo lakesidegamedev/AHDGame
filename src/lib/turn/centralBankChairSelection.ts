@@ -20,6 +20,7 @@ import { COUNTRY_CONFIGS, COUNTRY_ORDER, type CountryId } from "@/lib/constants/
 import { getSeedCurrencyCode } from "@/lib/constants/currencies";
 import { loadCountryTiers } from "@/lib/country/countryTier";
 import {
+  CARETAKER_VACANCY_GRACE_TURNS,
   computeStaggeredSeatExpiry,
   isSeatDueForCaretaker,
 } from "@/lib/centralBank/rules/fomcSeatSchedule";
@@ -73,6 +74,24 @@ export const NOMINATION_WINDOW_TURNS = 48;
  * a nominee who lets the clock run out is eligible again in future cycles.
  */
 export const CHAIR_ACCEPTANCE_WINDOW_TURNS = 24;
+
+/** Turns after a resignation or removal before an autonomous caretaker chair is seated. */
+export const CHAIR_VACANCY_GRACE_TURNS = CARETAKER_VACANCY_GRACE_TURNS;
+
+/**
+ * Whether a chair seat vacated by resignation, dismissal or removal is still
+ * inside its grace window so the executive can nominate a player first. Seats
+ * without a vacancy stamp (term expiry, bootstrap) are not held back.
+ */
+export function isChairVacancyInGrace(
+  bank: Pick<CentralBank, "chairVacatedAtTurn">,
+  currentTurn: number
+): boolean {
+  const vacatedAtTurn = bank.chairVacatedAtTurn;
+  if (typeof vacatedAtTurn !== "number" || !Number.isFinite(vacatedAtTurn)) return false;
+  if (currentTurn < vacatedAtTurn) return false;
+  return currentTurn - vacatedAtTurn < CHAIR_VACANCY_GRACE_TURNS;
+}
 
 /** Lobbying scale: $500K doubles a candidate's selection weight */
 export const LOBBY_SCALE_FACTOR = 500_000;
@@ -259,7 +278,12 @@ async function notifyPendingNominee(
   ]);
 }
 
-export async function persistVacancy(db: Db, bankId: string, gameNow: Date): Promise<void> {
+export async function persistVacancy(
+  db: Db,
+  bankId: string,
+  gameNow: Date,
+  vacatedAtTurn?: number
+): Promise<void> {
   await centralBanksCollection(db).updateOne(
     { _id: bankId },
     {
@@ -277,6 +301,7 @@ export async function persistVacancy(db: Db, bankId: string, gameNow: Date): Pro
         chairTermExpiresAtTurn: null,
         chairSelectionPending: null,
         vacancyAwaitingAutomaticSelection: true,
+        ...(typeof vacatedAtTurn === "number" ? { chairVacatedAtTurn: vacatedAtTurn } : {}),
         updatedAt: gameNow,
       },
       // Institutional scrutiny survives the person; the new chair inherits most
@@ -628,6 +653,7 @@ export async function processCentralBankChairSelection(
           chairAlignment: 1,
           chairSelectionPending: 1,
           chairTermExpiresAtTurn: 1,
+          chairVacatedAtTurn: 1,
           vacancyAwaitingAutomaticSelection: 1,
           fomcBoard: 1,
           nominations: 1,
@@ -737,8 +763,18 @@ export async function processCentralBankChairSelection(
         await persistVacancy(db, bank._id, gameNow);
       } else if (await isNppAutonomyEnabled(db)) {
         // Non-committee banks keep the caretaker technocrat when autonomy is on
-        // and no eligible human exists.
-        await appointNppChair(db, bank, countryId, currentTurn);
+        // and no eligible human exists, after the vacancy grace window lets the
+        // executive nominate first.
+        if (isChairVacancyInGrace(bank, currentTurn)) {
+          result.vacanciesRemaining++;
+          logger.info(
+            "CentralBankChairSelection",
+            `Deferring caretaker for ${countryId} during vacancy grace`,
+            { countryId, chairVacatedAtTurn: bank.chairVacatedAtTurn }
+          );
+        } else {
+          await appointNppChair(db, bank, countryId, currentTurn);
+        }
       } else {
         logger.warn("CentralBankChairSelection", `No candidates for ${countryId}, leaving vacant`);
         result.vacanciesRemaining++;
@@ -892,6 +928,7 @@ export async function acceptCentralBankChairSelection(
         nominations: [],
         lobbyingPool: [],
         vacancyAwaitingAutomaticSelection: false,
+        chairVacatedAtTurn: null,
         updatedAt: gameNow,
       },
       // Institutional scrutiny survives the person; the new chair inherits most

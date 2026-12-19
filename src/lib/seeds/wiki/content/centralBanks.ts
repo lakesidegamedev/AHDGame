@@ -12,7 +12,7 @@ Fully command economies run a passive monobank instead and the automatic rate se
 
 **Accepting.** The chosen player has **24 turns to accept**, and cannot accept while holding an executive office or a cabinet seat. If you decline, or let the clock run out, the draw repeats without you for that cycle. The 192-turn term starts when you accept.
 
-**No nominee.** If no one is eligible, the seat is left vacant or, when NPP autonomy is on, an autonomous caretaker is seated for a 192-turn term. The caretaker serves that whole term: nominations stay open, but the draw that can replace it runs when the term ends, or earlier if the seat is flagged for automatic fill. The caretaker sets the rate by rule, weighing measured slack (the output gap and unemployment), until a player takes over.
+**No nominee.** If no one is eligible, the seat is left vacant or, when NPP autonomy is on, an autonomous caretaker is seated for a 192-turn term. A seat made vacant by resignation, dismissal or removal waits a 6-turn grace window first so the executive can nominate a player. The caretaker serves that whole term: nominations stay open, but the draw that can replace it runs when the term ends, or earlier if the seat is flagged for automatic fill. The caretaker sets the rate by rule, weighing measured slack (the output gap and unemployment), until a player takes over.
 
 **Leaving.** A chair can resign, and the head of government can dismiss a player chair (see below). A chair who takes executive office (head of government, deputy or ceremonial head of state) is removed on the next turn. A chair who moves country resigns the post (see [Relocation](/wiki/relocation)). Each of these opens the draw.
 

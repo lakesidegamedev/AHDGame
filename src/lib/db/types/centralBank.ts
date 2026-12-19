@@ -649,6 +649,11 @@ export interface CentralBank {
    */
   vacancyAwaitingAutomaticSelection?: boolean;
   /**
+   * Turn the seat became vacant through resignation, dismissal or removal.
+   * Holds off the autonomous caretaker so the executive can nominate first.
+   */
+  chairVacatedAtTurn?: number | null;
+  /**
    * When set, this bank is governed by an international organization rather than
    * one country. Chair nominations and economic pools span member countries.
    */
