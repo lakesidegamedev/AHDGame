@@ -24,6 +24,7 @@ import { POST } from "@/app/api/corporations/[id]/sectors/bulk-build/route";
  */
 
 vi.mock("./buildCapacity", () => ({ placeCapacityBuild: vi.fn() }));
+vi.mock("./turnGuard", () => ({ rejectWhileTurnProcessing: vi.fn().mockResolvedValue(null) }));
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 vi.mock("@/lib/api/requireAuth", () => ({ requireBasicAuth: vi.fn() }));
 vi.mock("@/lib/api/corporations/resolveQuery", () => ({
@@ -124,6 +125,31 @@ describe("bulkBuildCapacity", () => {
 
   it("is wired to the route", () => {
     expect(typeof POST).toBe("function");
+  });
+
+  it("quotes while a turn is processing, but refuses an apply", async () => {
+    wire([sector("US-AL")]);
+    fakeBuildPath({ "US-AL": 60 });
+    const { rejectWhileTurnProcessing } = await import("./turnGuard");
+    vi.mocked(rejectWhileTurnProcessing).mockClear();
+
+    const preview = await call({ rule: { kind: "facilities", count: 1 }, mode: "preview" });
+    expect(preview.status).toBe(200);
+    expect(rejectWhileTurnProcessing).not.toHaveBeenCalled();
+
+    vi.mocked(rejectWhileTurnProcessing).mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({ error: "The game is processing this turn. Try again in a minute." }),
+        { status: 409 }
+      )
+    );
+    const apply = await call({
+      rule: { kind: "facilities", count: 1 },
+      mode: "apply",
+      maxTotalLocal: 1_000,
+    });
+    expect(apply.status).toBe(409);
+    expect(rejectWhileTurnProcessing).toHaveBeenCalledTimes(1);
   });
 
   it("previews every sector through the single-sector quote and marks what the cash covers", async () => {
