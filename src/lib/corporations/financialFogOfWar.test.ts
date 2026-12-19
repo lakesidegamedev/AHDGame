@@ -291,6 +291,19 @@ describe("applyFogToFinancials by country", () => {
     const fogged = applyFogToFinancials({ federalTaxByCountry: {} } as unknown as Financials, 1.1);
     expect(fogged.byCountry).toBeUndefined();
   });
+
+  it("scales group supply rebates paid and received by the same fog factor", () => {
+    const fogged = applyFogToFinancials(
+      {
+        federalTaxByCountry: {},
+        groupSupplyRebatePaid: 1000,
+        groupSupplyRebateReceived: 2000,
+      } as unknown as Financials,
+      1.1
+    );
+    expect(fogged.groupSupplyRebatePaid).toBe(1100);
+    expect(fogged.groupSupplyRebateReceived).toBe(2200);
+  });
 });
 
 it("includes dividends received and restores paid dividends only for the quarterly net-income headline", () => {

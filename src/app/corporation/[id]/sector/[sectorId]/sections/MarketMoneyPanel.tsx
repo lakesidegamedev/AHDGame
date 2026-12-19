@@ -170,6 +170,16 @@ export default function MarketMoneyPanel({
       value: pnl.inputsAnchor,
       help: `What the materials and services your ${sites} used cost when they were bought. Goods your own sites sent here cost nothing in this line: they are transfers inside the company.`,
     },
+    ...(pnl.groupSupplyRebateReceivedAnchor
+      ? [
+          {
+            key: "group-supply-rebate",
+            label: supplyText("groupRebateReceived"),
+            value: -pnl.groupSupplyRebateReceivedAnchor,
+            help: supplyText("groupRebateReceivedNote"),
+          },
+        ]
+      : []),
     {
       key: "labour",
       label: "Wages",
@@ -589,15 +599,30 @@ export default function MarketMoneyPanel({
             <span>Revenue</span>
             <span>{perLabel}</span>
           </div>
-          {pnl.revenueEffects && (
+          {(pnl.revenueEffects || !!pnl.groupSupplyRebatePaidAnchor) && (
             <>
               <Row
                 label="Sales to buyers"
-                value={money((pnl.salesRevenueAnchor ?? 0) * factor)}
+                value={money(
+                  ((pnl.revenueEffects
+                    ? (pnl.salesRevenueAnchor ?? 0)
+                    : pnl.revenueAnchor - (pnl.internalSupplyIncomeAnchor ?? 0)) +
+                    (pnl.groupSupplyRebatePaidAnchor ?? 0)) *
+                    factor
+                )}
                 tone="success"
                 help="What buyers paid for what you sold, before the adjustments below."
               />
-              {pnl.revenueEffects.map((effect) => (
+              {!!pnl.groupSupplyRebatePaidAnchor && (
+                <Row
+                  label={supplyText("groupRebatePaid")}
+                  value={`− ${money(pnl.groupSupplyRebatePaidAnchor * factor)}`}
+                  tone="error"
+                  indent
+                  help={supplyText("groupRebatePaidNote")}
+                />
+              )}
+              {(pnl.revenueEffects ?? []).map((effect) => (
                 <Row
                   key={effect.key}
                   label={effect.label}

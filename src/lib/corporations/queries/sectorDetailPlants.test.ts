@@ -259,6 +259,59 @@ describe("buildSectorPlantsSection", () => {
     expect(s.idleCauses.some((c) => c.cause === "demand")).toBe(false);
   });
 
+  it("reconciles funded group supply rebates received so otherBreakdown has zero remainder", () => {
+    const s = buildSectorPlantsSection({
+      ...BASE_ARGS,
+      sector: sectorFixture(),
+      eraUnitScale: 1,
+      money: {
+        ...BASE_ARGS.money,
+        statement: {
+          turn: 749,
+          externalRevenue: 500,
+          externalCost: 115,
+          income: 0,
+          charge: 0,
+          inventoryCredit: 0,
+          supportCredit: 0,
+          revenue: 500,
+          totalCost: 115,
+          profit: 385,
+          ownSiteMemo: 0,
+          netMarginPct: 77,
+        },
+        realizedRevenueAnchor: 500,
+        profitAnchor: 385,
+        inputsAnchor: 150,
+        labourAnchor: 30,
+        growthCostAnchor: 0,
+        fundedComplianceAnchor: 5,
+        groupSupplyRebateReceivedAnchor: 80,
+        fundedParts: {
+          idleUpkeepAnchor: 4,
+          siteRunningAnchor: 6,
+          minorInputPremiumAnchor: 0,
+          inventoryWriteOffAnchor: 0,
+          managementOverheadAnchor: 0,
+          dominanceCostAnchor: 0,
+          growthAnchor: 0,
+        },
+      },
+    });
+    expect(s.pnl.groupSupplyRebateReceivedAnchor).toBe(80);
+    expect(s.pnl.otherBreakdown?.remainderAnchor).toBeCloseTo(0, 8);
+    // Visible lines: inputs (150) - group rebate (80) + labour (30) + upkeep (4) + compliance (5) + siteRunning (6) = 115
+    const sum =
+      s.pnl.inputsAnchor -
+      (s.pnl.groupSupplyRebateReceivedAnchor ?? 0) +
+      s.pnl.labourAnchor +
+      s.pnl.upkeepAnchor +
+      s.pnl.complianceAnchor +
+      (s.pnl.otherBreakdown?.siteRunningAnchor ?? 0) +
+      (s.pnl.otherBreakdown?.remainderAnchor ?? 0);
+    expect(sum).toBeCloseTo(115, 8);
+  });
+
   describe("sales record", () => {
     const settlement = (turn: number, soldUnits: number, revenue = soldUnits * 100) =>
       ({

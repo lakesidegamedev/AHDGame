@@ -176,6 +176,7 @@ export default function MarginsPanel({
   const physicalCosts = pnl
     ? ([
         ["Inputs at market prices", pnl.inputsAnchor],
+        ["Group supply rebate", -(pnl.groupSupplyRebateReceivedAnchor ?? 0)],
         ["Wages", pnl.labourAnchor],
         ["Freight charges", pnl.freightCostAnchor ?? 0],
         ["Internal supply charges", pnl.internalSupplyChargeAnchor ?? 0],

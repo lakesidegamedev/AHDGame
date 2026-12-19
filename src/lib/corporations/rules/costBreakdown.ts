@@ -17,6 +17,8 @@ export interface SiteCostParts {
   /** Extra running cost in a state the company dominates. */
   dominanceCost: number;
   freight: number;
+  /** Signed credit (negative) from intra-group supply rebates reducing net input cost. */
+  groupSupplyRebate?: number;
 }
 
 /** The recorded split of a company's operating costs. The parts sum to the total. */
@@ -38,6 +40,7 @@ export const COST_CATEGORIES: readonly CostCategory[] = [
   "managementOverhead",
   "dominanceCost",
   "freight",
+  "groupSupplyRebate",
   "budgets",
   "other",
   "goodsResold",
@@ -50,6 +53,7 @@ export const COST_CATEGORY_LABELS: Record<CostCategory, string> = {
   managementOverhead: "Management overhead",
   dominanceCost: "Dominance cost",
   freight: "Freight",
+  groupSupplyRebate: "Group supply rebate",
   budgets: "Marketing, logistics, R&D and CEO pay",
   other: "Other costs",
   goodsResold: "Cost of goods resold",
@@ -76,6 +80,8 @@ export function addSiteCostParts(into: SiteCostParts, part: Partial<SiteCostPart
   into.managementOverhead += finite(part.managementOverhead);
   into.dominanceCost += finite(part.dominanceCost);
   into.freight += finite(part.freight);
+  const rebate = finite(part.groupSupplyRebate);
+  if (rebate !== 0) into.groupSupplyRebate = finite(into.groupSupplyRebate) + rebate;
 }
 
 /** Company breakdown from summed site parts, the company-level budgets and the recorded total. */
@@ -84,6 +90,7 @@ export function buildCostBreakdown(
   budgets: number,
   totalCosts: number
 ): CostBreakdown {
+  const rebate = finite(sites.groupSupplyRebate);
   const named =
     sites.wages +
     sites.inputs +
@@ -91,8 +98,14 @@ export function buildCostBreakdown(
     sites.managementOverhead +
     sites.dominanceCost +
     sites.freight +
+    rebate +
     finite(budgets);
-  return { ...sites, budgets: finite(budgets), other: finite(totalCosts) - named };
+  return {
+    ...sites,
+    ...(rebate !== 0 ? { groupSupplyRebate: rebate } : {}),
+    budgets: finite(budgets),
+    other: finite(totalCosts) - named,
+  };
 }
 
 /** The same breakdown with every part passed through `convert` (currency conversion, rounding). */
@@ -107,6 +120,9 @@ export function mapCostBreakdown(
     managementOverhead: convert(breakdown.managementOverhead),
     dominanceCost: convert(breakdown.dominanceCost),
     freight: convert(breakdown.freight),
+    ...(breakdown.groupSupplyRebate != null
+      ? { groupSupplyRebate: convert(breakdown.groupSupplyRebate) }
+      : {}),
     budgets: convert(breakdown.budgets),
     other: convert(breakdown.other),
     ...(breakdown.goodsResold != null ? { goodsResold: convert(breakdown.goodsResold) } : {}),

@@ -232,5 +232,11 @@ export function buildFinancials(inputs: FinancialsInputs) {
       amount: Math.round(e.amount),
     })),
     dominanceCost: Math.round(totals.totalDominanceCost ?? 0),
+    ...((totals.totalGroupSupplyRebatePaid ?? 0) > 0
+      ? { groupSupplyRebatePaid: Math.round(totals.totalGroupSupplyRebatePaid ?? 0) }
+      : {}),
+    ...((totals.totalGroupSupplyRebateReceived ?? 0) > 0
+      ? { groupSupplyRebateReceived: Math.round(totals.totalGroupSupplyRebateReceived ?? 0) }
+      : {}),
   };
 }

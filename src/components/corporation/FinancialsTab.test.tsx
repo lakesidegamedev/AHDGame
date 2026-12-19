@@ -552,3 +552,41 @@ it.each([
   expect(within(table).getByText(`M${expectedRevenue}`)).toBeTruthy();
   expect(within(table).getByText(`(M${expectedRevenue / 2.4})`)).toBeTruthy();
 });
+
+it("shows group supply rebates paid and received as indented reconciliation lines when non-zero", () => {
+  const { rerender } = render(
+    <FinancialsTab
+      corporation={{ countryId: "US", liquidCurrencyCode: "USD" } as CorporationDetail}
+      financials={{
+        ...financials,
+        groupSupplyRebatePaid: 2400,
+        groupSupplyRebateReceived: 4800,
+      }}
+      balanceSheet={null}
+      bondInfo={null}
+      corpId="test"
+      periodView="daily"
+      onPeriodViewChange={vi.fn()}
+      sectors={[]}
+    />
+  );
+  expect(screen.getByText("Group supply rebates paid")).toBeTruthy();
+  expect(screen.getByText("Group supply rebates received")).toBeTruthy();
+  expect(screen.getByText("Already netted from gross revenue")).toBeTruthy();
+  expect(screen.getByText("Already netted from sector maintenance")).toBeTruthy();
+
+  rerender(
+    <FinancialsTab
+      corporation={{ countryId: "US", liquidCurrencyCode: "USD" } as CorporationDetail}
+      financials={financials}
+      balanceSheet={null}
+      bondInfo={null}
+      corpId="test"
+      periodView="daily"
+      onPeriodViewChange={vi.fn()}
+      sectors={[]}
+    />
+  );
+  expect(screen.queryByText("Group supply rebates paid")).toBeNull();
+  expect(screen.queryByText("Group supply rebates received")).toBeNull();
+});
