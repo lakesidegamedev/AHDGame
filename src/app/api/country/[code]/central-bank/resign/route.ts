@@ -14,6 +14,7 @@ import { notifyCbChairResignedDiscord } from "@/lib/centralBankChairEvents";
 import { createSystemNewsPost } from "@/lib/news";
 import { getBankId, vacateFomcChairSeat } from "@/lib/centralBank/helpers";
 import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
+import { getCurrentTurn } from "@/lib/currentTurn";
 import { logger } from "@/lib/observability/logger";
 
 interface RouteContext {
@@ -54,6 +55,7 @@ export async function POST(request: Request, context: RouteContext) {
 
       const chairName = myChar.name ?? bank.chairCharacterName ?? "Chair";
       const gameNow = new Date();
+      const currentTurn = await getCurrentTurn(db);
 
       await vacateCentralBankChairCharacter(db, bank.chairCharacterId);
       // Also stand down from the committee's chair seat, or the resigned player
@@ -70,6 +72,7 @@ export async function POST(request: Request, context: RouteContext) {
             chairAppointedBy: null,
             chairTermExpiresAtTurn: null,
             vacancyAwaitingAutomaticSelection: true,
+            chairVacatedAtTurn: currentTurn,
             updatedAt: gameNow,
           },
         }

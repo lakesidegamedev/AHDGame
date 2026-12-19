@@ -86,6 +86,7 @@ export async function POST(_request: Request, context: RouteContext) {
           chairAppointedBy: null,
           chairTermExpiresAtTurn: null,
           vacancyAwaitingAutomaticSelection: true,
+          chairVacatedAtTurn: currentTurn,
           // The institution keeps ALL of its scrutiny and takes the dismissal
           // penalty on top. No CHAIR_CHANGE_SCRUTINY_RETAINED haircut here: a
           // dismissal must never be a cheaper way to shed a bad record than
