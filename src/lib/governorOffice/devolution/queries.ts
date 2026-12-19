@@ -11,6 +11,7 @@ import type { DevolutionPolicy, GovernorOfficeState } from "@/lib/db/types/gover
 import type { CountryId } from "@/lib/constants/countriesCore";
 import {
   sovereigntyCountryIds,
+  sovereigntyReferendumKey,
   sovereigntyRegion,
   sovereigntyRegionIds,
 } from "@/lib/referendum/rules/sovereigntyRegions";
@@ -130,6 +131,8 @@ async function loadCountrySnapshots(
         projection: {
           _id: 1,
           countryId: 1,
+          // Top-level mechanic state read by the drift calculation.
+          independenceDesire: 1,
           economic: 1,
           education: 1,
           healthcare: 1,
@@ -194,8 +197,9 @@ async function loadCountrySnapshots(
 
     const previous = metric.governance?.independenceDesire?.value ?? DEFAULT_INDEPENDENCE_DESIRE;
     const policy = policyByState.get(stateId) ?? DEFAULT_POLICY;
+    // A bloc member reads the stance stored under the bloc's referendum key.
     const westminsterPolicy = resolveWestminsterPolicy(
-      nationalOffice?.westminsterStances?.[stateId]?.policy
+      nationalOffice?.westminsterStances?.[sovereigntyReferendumKey(stateId)]?.policy
     );
     const regionalApproval = calculateStateApproval(
       metric,
