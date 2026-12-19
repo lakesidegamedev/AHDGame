@@ -7,6 +7,11 @@ import { warGoalLabel } from "@/lib/military/warGoals";
 import type { Db } from "mongodb";
 import { getPartyHex, formatBillPositionLabel } from "@/lib/utils/politics";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
+import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencies";
+import { getNationalBudgetId } from "@/lib/bonds/sovereign";
+import { resolveCountryCurrencyCode } from "@/lib/currency/govBudgetFields";
+import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
+import { stimulusCheckProgramsCollection } from "@/lib/db/repositories/stimulusCheckPrograms";
 import {
   billHasConstitutionalReform,
   billHasDeclareWar,
@@ -562,11 +567,60 @@ export async function resolveBillProvisions(
         }
 
         if (provision.type === "stimulus_checks") {
+          let totalCost = 0;
+          let currencyCode = COUNTRY_CURRENCY_MAP[nationalScope.countryId] ?? "USD";
+          try {
+            const enactedProgram = bill._id
+              ? await stimulusCheckProgramsCollection<{
+                  totalAuthorizedLocal?: number;
+                  currencyCode?: string;
+                }>(db).findOne(
+                  { billId: bill._id },
+                  { projection: { totalAuthorizedLocal: 1, currencyCode: 1 } }
+                )
+              : null;
+            if (
+              enactedProgram &&
+              typeof enactedProgram.totalAuthorizedLocal === "number" &&
+              enactedProgram.totalAuthorizedLocal > 0
+            ) {
+              totalCost = enactedProgram.totalAuthorizedLocal;
+              if (enactedProgram.currencyCode)
+                currencyCode = enactedProgram.currencyCode as typeof currencyCode;
+            } else {
+              const budget = await federalBudgetCollection(db).findOne(
+                { _id: getNationalBudgetId(nationalScope.countryId) },
+                { projection: { countryId: 1, currencyCode: 1, gdp: 1, gdpSmoothed: 1 } }
+              );
+              const gdpBase = budget?.gdpSmoothed || budget?.gdp || 0;
+              if (gdpBase > 0) {
+                totalCost = Math.round(gdpBase * (provision.gdpPercent / 100));
+                const resolvedCcy = resolveCountryCurrencyCode(budget);
+                if (resolvedCcy) currencyCode = resolvedCcy;
+              }
+            }
+          } catch {
+            // Best-effort cost preview; keep provision display working if budget read fails.
+          }
+          const durationTurns = Math.max(1, provision.durationTurns);
+          const perTurnCost = totalCost > 0 ? Math.round(totalCost / durationTurns) : 0;
           provisionsResolved.push({
             legislationTypeName: "Stimulus Checks",
+            current: { name: "No active stimulus checks" },
             proposed: { name: describeStimulusChecksProvision(provision) },
             effectDirection: 0,
             directionLabel: "Center",
+            ...(totalCost > 0
+              ? {
+                  fiscal: {
+                    currencyCode,
+                    temporaryTotalCost: totalCost,
+                    temporaryPerTurnCost: perTurnCost,
+                    temporaryDurationTurns: durationTurns,
+                    temporaryGdpPercent: provision.gdpPercent,
+                  },
+                }
+              : {}),
           });
           continue;
         }

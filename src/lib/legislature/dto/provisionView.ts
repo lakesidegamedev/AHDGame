@@ -23,6 +23,11 @@ export interface BillProvisionView {
     netDelta?: number;
     /** One-time accrued transition claim, separate from annual spending. */
     transitionCost?: number;
+    /** One-time or multi-turn temporary outlay (e.g. stimulus checks), separate from annual spending. */
+    temporaryTotalCost?: number;
+    temporaryPerTurnCost?: number;
+    temporaryDurationTurns?: number;
+    temporaryGdpPercent?: number;
     currentRate?: number;
     proposedRate?: number;
     revenueDelta?: number;

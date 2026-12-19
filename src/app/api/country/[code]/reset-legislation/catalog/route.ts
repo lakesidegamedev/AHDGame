@@ -17,7 +17,10 @@ import { eraYearContextFromGameState } from "@/lib/era/context";
 import { primaryMetrics } from "@/lib/resetMetrics/catalog";
 import { playerMetricDescription } from "@/lib/resetMetrics/presentation";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
+import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { legislationTypesCollection } from "@/lib/db/repositories/legislationTypes";
+import { getNationalBudgetId } from "@/lib/bonds/sovereign";
+import type { CountryId } from "@/lib/constants/countries";
 
 const querySchema = z
   .object({
@@ -77,9 +80,20 @@ export async function GET(request: Request, context: { params: Promise<{ code: s
     });
     const usedMetricIds = new Set(families.flatMap((family) => family.primaryMetricIds));
     const catalogTaxes = resetTaxesFor(country as ResetCountry, scope);
-    const presentTaxTypes = await legislationTypesCollection(db)
-      .find({ _id: { $in: resetTaxBaseTypeIds(catalogTaxes) } }, { projection: { _id: 1 } })
-      .toArray();
+    const [presentTaxTypes, nationalBudget] = await Promise.all([
+      legislationTypesCollection(db)
+        .find({ _id: { $in: resetTaxBaseTypeIds(catalogTaxes) } }, { projection: { _id: 1 } })
+        .toArray(),
+      scope === "national"
+        ? federalBudgetCollection(db).findOne(
+            { _id: getNationalBudgetId(country as CountryId) },
+            { projection: { gdp: 1, gdpSmoothed: 1 } }
+          )
+        : Promise.resolve(null),
+    ]);
+    const nationalGdpLocal = nationalBudget
+      ? nationalBudget.gdpSmoothed || nationalBudget.gdp || undefined
+      : undefined;
     const taxes = resetTaxesForWorld(
       catalogTaxes,
       new Set(presentTaxTypes.map((type) => String(type._id)))
@@ -88,6 +102,7 @@ export async function GET(request: Request, context: { params: Promise<{ code: s
       country,
       scope,
       year,
+      ...(typeof nationalGdpLocal === "number" && nationalGdpLocal > 0 ? { nationalGdpLocal } : {}),
       regionId: parsed.data.regionId ?? null,
       balanceNotice:
         "Game-calibrated provisional estimates are used where reviewed historical values are unavailable.",

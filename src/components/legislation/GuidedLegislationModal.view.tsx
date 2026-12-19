@@ -359,6 +359,8 @@ export function renderGuidedLegislationModalView(
                     canOfferStimulusChecks ? (
                     <GuidedStimulusChecksEditor
                       initial={stimulusChecks?.provision}
+                      gdpLocal={catalog?.nationalGdpLocal}
+                      currencyCode={COUNTRY_CURRENCY_MAP[countryId]}
                       onAdd={addStimulusChecksToDraft}
                     />
                   ) : path === "domain" && domain === TRADE_DOMAIN && canOfferTrade ? (
@@ -1055,7 +1057,21 @@ export function renderGuidedLegislationModalView(
                                             provision.kind === "constitutional_reform"
                                           ? "Applies nationally if enacted."
                                           : provision.kind === "stimulus_checks"
-                                            ? "Paid from Treasury cash first each turn; shortfall covered by sovereign bonds. 12-turn cooldown after completion."
+                                            ? (() => {
+                                                const gdp = catalog?.nationalGdpLocal;
+                                                const ccy = COUNTRY_CURRENCY_MAP[countryId];
+                                                if (typeof gdp === "number" && gdp > 0) {
+                                                  const total = Math.round(
+                                                    gdp * (provision.provision.gdpPercent / 100)
+                                                  );
+                                                  const perTurn = Math.round(
+                                                    total /
+                                                      Math.max(1, provision.provision.durationTurns)
+                                                  );
+                                                  return `Estimated one-time total ${formatLocalAmount(total, ccy)} (${formatLocalAmount(perTurn, ccy)}/turn). Paid from Treasury cash first; bonds cover shortfall. 12-turn cooldown after completion.`;
+                                                }
+                                                return "Paid from Treasury cash first each turn; shortfall covered by sovereign bonds. 12-turn cooldown after completion.";
+                                              })()
                                             : `Current ${provision.currentRate}%`}
                             </p>
                           </div>
