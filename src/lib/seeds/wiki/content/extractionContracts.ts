@@ -64,7 +64,7 @@ The contract becomes active only after its signing payment settles. Its term sta
 
 ## Living with a concession
 
-An active contract guarantees the corporation's allocated fraction of that state's resource capacity. A company with multiple concessions for the same resource in the same region receives their combined share across all its sectors. A contracted company's reserved share is a floor, not a ceiling: demand above that allocation competes for the open-access pool like any other company's. Without a contract, companies share the open-access pool in proportion to their extraction demand. A concession reserves extraction capacity, not buyers or sales.
+An active contract guarantees the corporation's allocated fraction of that state's resource capacity. A company with multiple concessions for the same resource in the same region receives their combined share across all its sectors. A contracted company's reserved share is a floor, not a ceiling: demand above that allocation competes for the open-access pool like any other company's. Paid concessions remain exclusive even if the holder mines less than its share, while unmined capacity from royalty-free finder's rights returns to the open-access pool for active miners. Without a contract, companies share the open-access pool in proportion to their extraction demand. A concession reserves extraction capacity, not buyers or sales.
 
 Its royalty is charged each turn using current commodity prices. New concessions may specify a royalty from 0 to 2% and a term from 24 to 480 turns.
 

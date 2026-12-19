@@ -62,6 +62,7 @@ export function computeExtractionCapacityMultipliers(
       corporationId: contract.corporationId.toString(),
       resource: contract.resource,
       share: contract.share,
+      grantedBy: contract.grantedBy,
     }))
   );
 
@@ -94,23 +95,16 @@ export function computeExtractionCapacityMultipliers(
       }
 
       const contractsForResource = contractsByResource?.get(resource);
-      const contractedShareSum = contractsForResource
-        ? [...contractsForResource.values()].reduce((a, b) => a + b, 0)
-        : 0;
-      const openAccessPool = Math.max(0, totalCapacity * (1 - contractedShareSum));
-
-      const contractedByCorporation = new Map<string, ExtractionSectorInput[]>();
-      const openAccess: ExtractionSectorInput[] = [];
+      const desiredByCorporation = new Map<string, number>();
       for (const sector of stateSectors) {
         const corporationId = sector.corporationId.toString();
-        const hasContract = contractsForResource?.has(corporationId) ?? false;
-        if (!hasContract) {
-          openAccess.push(sector);
-          continue;
+        const output = desiredOutput(sector, resource);
+        if (output > 0) {
+          desiredByCorporation.set(
+            corporationId,
+            (desiredByCorporation.get(corporationId) ?? 0) + output
+          );
         }
-        const corporationSectors = contractedByCorporation.get(corporationId) ?? [];
-        corporationSectors.push(sector);
-        contractedByCorporation.set(corporationId, corporationSectors);
       }
 
       // A contract belongs to the corporation, not to each of its sectors.
@@ -119,19 +113,33 @@ export function computeExtractionCapacityMultipliers(
       //
       // A lease is a reserved floor, not a ceiling: whatever a holder wants
       // beyond its reserved share competes for the open-access pool on the same
-      // terms as everyone else.
+      // terms as everyone else. Paid concessions remain exclusive even when
+      // unmined, whereas royalty-free finder's rights release unmined capacity
+      // back to open access so small or idle discoverers do not strand ore.
       const reservedByCorporation = new Map<string, { allocated: number; desired: number }>();
-      for (const [corporationId, corporationSectors] of contractedByCorporation) {
-        const share = contractsForResource!.get(corporationId)!;
-        const desired = corporationSectors.reduce(
-          (sum, sector) => sum + desiredOutput(sector, resource),
-          0
-        );
-        reservedByCorporation.set(corporationId, {
-          allocated: Math.min(desired, totalCapacity * share),
-          desired,
-        });
+      let totalAllocated = 0;
+      let totalLocked = 0;
+      if (contractsForResource) {
+        for (const [corporationId, bucket] of contractsForResource) {
+          const exclusiveCap = totalCapacity * bucket.exclusiveShare;
+          const totalShareCap = totalCapacity * (bucket.exclusiveShare + bucket.finderShare);
+          const desired = desiredByCorporation.get(corporationId) ?? 0;
+          const allocated = Math.min(desired, totalShareCap);
+          totalAllocated += allocated;
+          totalLocked += Math.max(allocated, exclusiveCap);
+          if (desired > 0) {
+            reservedByCorporation.set(corporationId, { allocated, desired });
+          }
+        }
       }
+      if (totalAllocated > totalCapacity && totalAllocated > 0) {
+        const scale = totalCapacity / totalAllocated;
+        for (const entry of reservedByCorporation.values()) {
+          entry.allocated *= scale;
+        }
+      }
+      const openAccessPool = Math.max(0, totalCapacity - totalLocked);
+
       const residualOf = (sector: ExtractionSectorInput): number => {
         const output = desiredOutput(sector, resource);
         const reserved = reservedByCorporation.get(sector.corporationId.toString());
@@ -144,14 +152,16 @@ export function computeExtractionCapacityMultipliers(
         openAccessPool <= 0 || totalOADemand <= 0 ? 0 : Math.min(1, openAccessPool / totalOADemand);
 
       for (const sector of stateSectors) {
+        const corporationId = sector.corporationId.toString();
         const output = desiredOutput(sector, resource);
-        const reserved = reservedByCorporation.get(sector.corporationId.toString());
+        const reserved = reservedByCorporation.get(corporationId);
+        const hasContract = contractsForResource?.has(corporationId) ?? false;
         if (output <= 0) {
           setMultiplier(
             result,
             sector.sectorId,
             resource,
-            openAccessPool <= 0 && !reserved ? 0 : 1
+            openAccessPool <= 0 && !hasContract ? 0 : 1
           );
           continue;
         }
