@@ -46,6 +46,7 @@ import {
   persistRampOpeningWalletCashSnapshot,
   settleConservedSpendingPowerMoves,
 } from "./demandScaleRampTurn";
+import { settleStimulusChecksForFundedProducerTurn } from "@/lib/stimulusChecks/producerTurnIntegration";
 import type { FundedReceipt } from "@/lib/market/producerMarket/fundedSectorRules";
 import { fundedFreightGaps } from "@/lib/market/producerMarket/fundedFreightDispatchRules";
 
@@ -863,6 +864,19 @@ async function prepareRunFundedProducerTurn(
     demand.reconcileConservedSpendingPower?.(settledConserved);
   }
 
+  // Enacted legislative stimulus checks: paid from Treasury cash first, with
+  // shortfall sovereign bonds, directly into state household wallets.
+  const settledStimulus = await settleStimulusChecksForFundedProducerTurn(db, {
+    turn,
+    householdWallets: demand.householdWallets ?? new Map(),
+    states: demand.states ?? [],
+    plantShareByCountry: demand.effectivePublicPlantShareByCountry ?? new Map(),
+    countryCurrency,
+    rateOf,
+  });
+  const stimulusApplied =
+    settledStimulus.size > 0 && (demand.applyStimulusWalletCredits?.(settledStimulus) ?? false);
+
   const {
     householdSpendingPowerStartTurnToStamp: spendingPowerStart,
     extractionRebalanceStartTurnToStamp: extractionRebalanceStart,
@@ -903,13 +917,22 @@ async function prepareRunFundedProducerTurn(
 
   const settleBankDeposits = async () => {
     if (!bankDepositsOn) return;
+    const plannedBank = stimulusApplied
+      ? await startHouseholdBankQuote(db, {
+          worldEpoch,
+          turn,
+          transfers: () => demand.householdBankTransfers ?? [],
+          centralBankCashLocalById,
+          rateOf,
+        })()
+      : await bankQuote();
     demand.nextHouseholdBankDepositByState = await settleHouseholdBankMoves(db, {
       worldEpoch,
       turn,
       opening: householdSourceDoc?.householdBankDepositByState,
       stateForWallet: (walletId) => scopeById.get(walletId)?.stateId,
       apply,
-      planned: await bankQuote(),
+      planned: plannedBank,
     });
   };
 

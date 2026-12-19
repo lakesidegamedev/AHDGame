@@ -192,6 +192,8 @@ export interface HouseholdConsumptionState {
 export interface HouseholdConsumptionInput {
   /** Country demand impulse from settled fiscal cash and observed bank credit. */
   financialDemandByCountry?: ReadonlyMap<string, number>;
+  /** Country demand boost from enacted legislative stimulus checks (separate from crisis stimulus). */
+  legislativeStimulusDemandByCountry?: ReadonlyMap<string, number>;
   /** Ceiling multiple of prior supply (default PLANTS_HOUSEHOLD_SUPPLY_CAP). */
   supplyCapMultiple?: number;
   states: HouseholdConsumptionState[];
@@ -319,8 +321,16 @@ export function computeHouseholdConsumption(
         : 1;
 
     const financialMultiplier = input.financialDemandByCountry?.get(state.countryId ?? "") ?? 1;
+    const legislativeStimulusMultiplier =
+      input.legislativeStimulusDemandByCountry?.get(state.countryId ?? "") ?? 1;
     const budget =
-      population * eraPerCapita * employmentMod * confidenceMod * incomeMod * financialMultiplier;
+      population *
+      eraPerCapita *
+      employmentMod *
+      confidenceMod *
+      incomeMod *
+      financialMultiplier *
+      legislativeStimulusMultiplier;
     if (!(budget > 0)) continue;
 
     // ── Wealth-tier (Engel) shift + renormalise the basket for this state ─────

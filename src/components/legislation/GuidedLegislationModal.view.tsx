@@ -38,6 +38,7 @@ import {
   constitutionalReformLabel,
   GuidedConstitutionalReformEditor,
 } from "./GuidedConstitutionalReformEditor";
+import { GuidedStimulusChecksEditor, stimulusChecksLabel } from "./GuidedStimulusChecksEditor";
 import { formatEmbargoProvisionLabel } from "@/lib/legislature/embargoProvisionLabel";
 
 export function renderGuidedLegislationModalView(
@@ -54,7 +55,11 @@ export function renderGuidedLegislationModalView(
     CONSTITUTIONAL_REFORM_DOMAIN,
     constitutionalReform,
     canOfferConstitutionalReform,
+    STIMULUS_CHECKS_DOMAIN,
+    stimulusChecks,
+    canOfferStimulusChecks,
     addLawToDraft,
+    addStimulusChecksToDraft,
     addSubsidyToDraft,
     addTaxToDraft,
     addTariffsToDraft,
@@ -327,7 +332,9 @@ export function renderGuidedLegislationModalView(
                       ? UNION_LAW_DOMAIN
                       : domain === CONSTITUTIONAL_REFORM_DOMAIN
                         ? CONSTITUTIONAL_REFORM_DOMAIN
-                        : "Choose a law family"}
+                        : domain === STIMULUS_CHECKS_DOMAIN
+                          ? STIMULUS_CHECKS_DOMAIN
+                          : "Choose a law family"}
                   </h3>
                   {path === "domain" && domain === UNION_LAW_DOMAIN && canOfferUnionLaw ? (
                     <GuidedUnionLawEditor
@@ -346,6 +353,13 @@ export function renderGuidedLegislationModalView(
                         setDraft([{ kind: "constitutional_reform", provision }]);
                         setStep("overview");
                       }}
+                    />
+                  ) : path === "domain" &&
+                    domain === STIMULUS_CHECKS_DOMAIN &&
+                    canOfferStimulusChecks ? (
+                    <GuidedStimulusChecksEditor
+                      initial={stimulusChecks?.provision}
+                      onAdd={addStimulusChecksToDraft}
                     />
                   ) : path === "domain" && domain === TRADE_DOMAIN && canOfferTrade ? (
                     <div className="space-y-4">
@@ -985,7 +999,9 @@ export function renderGuidedLegislationModalView(
                                     ? "union_law"
                                     : provision.kind === "constitutional_reform"
                                       ? "constitutional_reform"
-                                      : provision.tax.existingLegislationTypeId;
+                                      : provision.kind === "stimulus_checks"
+                                        ? "stimulus_checks"
+                                        : provision.tax.existingLegislationTypeId;
                       return (
                         <div
                           key={key}
@@ -1015,7 +1031,9 @@ export function renderGuidedLegislationModalView(
                                           ? unionLawLabel(provision.provision)
                                           : provision.kind === "constitutional_reform"
                                             ? constitutionalReformLabel(provision.provision)
-                                            : `${provision.tax.title}: ${provision.rate}%`}
+                                            : provision.kind === "stimulus_checks"
+                                              ? stimulusChecksLabel(provision.provision)
+                                              : `${provision.tax.title}: ${provision.rate}%`}
                             </p>
                             <p className="mt-1 text-body-sm text-muted">
                               {provision.kind === "tariff"
@@ -1036,7 +1054,9 @@ export function renderGuidedLegislationModalView(
                                         : provision.kind === "union_law" ||
                                             provision.kind === "constitutional_reform"
                                           ? "Applies nationally if enacted."
-                                          : `Current ${provision.currentRate}%`}
+                                          : provision.kind === "stimulus_checks"
+                                            ? "Paid from Treasury cash first each turn; shortfall covered by sovereign bonds. 12-turn cooldown after completion."
+                                            : `Current ${provision.currentRate}%`}
                             </p>
                           </div>
                           <button

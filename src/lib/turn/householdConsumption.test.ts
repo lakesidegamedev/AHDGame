@@ -293,3 +293,31 @@ describe("plantsHouseholdUnitScale", () => {
     expect(ratio).toBeLessThanOrEqual(1.5);
   });
 });
+
+describe("computeHouseholdConsumption — legislative stimulus checks independence", () => {
+  it("multiplies legislative stimulus independently alongside crisis financialDemandByCountry", () => {
+    const states = [mkState({ stateId: "S1", countryId: "US" })];
+    const base = computeHouseholdConsumption({ states, metricsByState: new Map() });
+    const withCrisisOnly = computeHouseholdConsumption({
+      states,
+      metricsByState: new Map(),
+      financialDemandByCountry: new Map([["US", 0.9]]),
+    });
+    const withStimulusOnly = computeHouseholdConsumption({
+      states,
+      metricsByState: new Map(),
+      legislativeStimulusDemandByCountry: new Map([["US", 1.04]]),
+    });
+    const withBoth = computeHouseholdConsumption({
+      states,
+      metricsByState: new Map(),
+      financialDemandByCountry: new Map([["US", 0.9]]),
+      legislativeStimulusDemandByCountry: new Map([["US", 1.04]]),
+    });
+
+    const baseFood = gd(base, "food");
+    expect(gd(withCrisisOnly, "food")).toBeCloseTo(baseFood * 0.9, 6);
+    expect(gd(withStimulusOnly, "food")).toBeCloseTo(baseFood * 1.04, 6);
+    expect(gd(withBoth, "food")).toBeCloseTo(baseFood * 0.9 * 1.04, 6);
+  });
+});

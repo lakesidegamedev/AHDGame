@@ -2,6 +2,7 @@ import { validateBillProvisions } from "./billProposal";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "mongodb";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
+import { createInMemoryDb, type InMemoryDb } from "@/lib/test-utils/inMemoryDb";
 
 let db: MockDb;
 
@@ -990,6 +991,80 @@ describe("constitutional reform provisions", () => {
         "UK"
       );
       expect(result.ok).toBe(false);
+    }
+  });
+});
+
+describe("stimulus checks provisions", () => {
+  let stimDb: InMemoryDb;
+  beforeEach(() => {
+    stimDb = createInMemoryDb();
+    stimDb.seed("federalBudget", [
+      { _id: "federal", countryId: "US", gdp: 20_000_000, gdpSmoothed: 20_000_000 },
+      { _id: "budget_UK", countryId: "UK", gdp: 3_000_000, gdpSmoothed: 3_000_000 },
+    ]);
+    stimDb.seed("stimulusCheckPrograms", []);
+    stimDb.seed("bills", []);
+  });
+
+  it("accepts a valid stimulus_checks provision on an economy bill", async () => {
+    const result = await validateBillProvisions(
+      stimDb as unknown as Db,
+      [{ type: "stimulus_checks", gdpPercent: 1.5, durationTurns: 12 }],
+      "economy",
+      "US"
+    );
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.stimulusChecksProvisions).toEqual([
+        { type: "stimulus_checks", gdpPercent: 1.5, durationTurns: 12 },
+      ]);
+    }
+  });
+
+  it("rejects non-economy categories, >2% GDP, >12 turns, duplicates, and active cooldowns", async () => {
+    for (const [provisions, category] of [
+      [[{ type: "stimulus_checks", gdpPercent: 1, durationTurns: 12 }], "social"],
+      [[{ type: "stimulus_checks", gdpPercent: 2.5, durationTurns: 12 }], "economy"],
+      [[{ type: "stimulus_checks", gdpPercent: 1, durationTurns: 15 }], "economy"],
+      [
+        [
+          { type: "stimulus_checks", gdpPercent: 1, durationTurns: 6 },
+          { type: "stimulus_checks", gdpPercent: 0.5, durationTurns: 6 },
+        ],
+        "economy",
+      ],
+    ] as const) {
+      const result = await validateBillProvisions(
+        stimDb as unknown as Db,
+        provisions as unknown as unknown[],
+        category,
+        "US"
+      );
+      expect(result.ok).toBe(false);
+    }
+
+    // Active program blocks proposing a second stimulus checks bill.
+    stimDb.seed("gameState", [{ _id: "current", currentTurn: 755 }]);
+    stimDb.seed("stimulusCheckPrograms", [
+      {
+        countryId: "US",
+        status: "active",
+        endTurn: 762,
+        cooldownUntilTurn: 774,
+        disbursedTurns: 4,
+        durationTurns: 12,
+      },
+    ]);
+    const blocked = await validateBillProvisions(
+      stimDb as unknown as Db,
+      [{ type: "stimulus_checks", gdpPercent: 1, durationTurns: 12 }],
+      "economy",
+      "US"
+    );
+    expect(blocked.ok).toBe(false);
+    if (!blocked.ok) {
+      expect(blocked.status).toBe(409);
     }
   });
 });
