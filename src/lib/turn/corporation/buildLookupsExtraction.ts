@@ -124,6 +124,7 @@ const ACTIVE_EXTRACTION_CONTRACT_PROJECTION = {
   corporationId: 1,
   resource: 1,
   share: 1,
+  grantedBy: 1,
 } as const;
 
 async function loadRegionalApprovalModifiers(
