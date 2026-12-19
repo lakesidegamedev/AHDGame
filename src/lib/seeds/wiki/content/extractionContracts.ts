@@ -9,7 +9,7 @@ A crowded state squeezes everyone: when total demand beats what the ground can y
 | Contract term | 24 to 480 turns |
 | Missed royalty payments before default | 3 total (counter resets after a paid royalty) |
 | Bid | Signing fee, at or above the published minimum |
-| Finder's rights contract after a successful corporate survey | 96 turns, no royalty |
+| Finder's rights contract after a successful corporate survey | 240 turns (5 game years), no royalty |
 
 ![Lifecycle of an extraction contract from tender and sealed bids through award, signing fee and royalties to the capacity returning to the open pool, with cancellation before an award.](/wiki-images/diagrams/extraction-contracts-lifecycle.svg)
 
@@ -18,7 +18,7 @@ A crowded state squeezes everyone: when total demand beats what the ground can y
 - It pays off when the state's open pool is crowded, or when you want certainty for a long term.
 - It costs the signing fee up front plus the royalty every turn. A contract does not guarantee buyers or sales.
 - Pick a fee you can afford: if you cannot fund it after winning, the government can select another bid.
-- If you do not bid, you still share the open-access pool in proportion to your extraction demand.
+- If you do not bid, you still share the open-access pool in proportion to your extraction demand, up to a cap of 100% of that pool per company.
 
 Say a state can yield 100,000 barrels of oil per turn. The government publishes a tender for a 40% share, 1% royalty, 96-turn term and a minimum signing fee of ₳1,000,000. Corporation A bids ₳1,500,000 and Corporation B bids ₳1,200,000. The bids become public when bidding closes. The official picks A with a public reason and A pays ₳1,500,000.
 
@@ -64,7 +64,7 @@ The contract becomes active only after its signing payment settles. Its term sta
 
 ## Living with a concession
 
-An active contract guarantees the corporation's allocated fraction of that state's resource capacity. A company with multiple concessions for the same resource in the same region receives their combined share across all its sectors. A contracted company's reserved share is a floor, not a ceiling: demand above that allocation competes for the open-access pool like any other company's. Paid concessions remain exclusive even if the holder mines less than its share, while unmined capacity from royalty-free finder's rights returns to the open-access pool for active miners. Without a contract, companies share the open-access pool in proportion to their extraction demand. A concession reserves extraction capacity, not buyers or sales.
+An active contract guarantees the corporation's allocated fraction of that state's resource capacity. A company with multiple concessions for the same resource in the same region receives their combined share across all its sectors. A contracted company's reserved share is a floor, not a ceiling: demand above that allocation competes for the open-access pool like any other company's. Paid concessions remain exclusive even if the holder mines less than its share, while unmined capacity from royalty-free finder's rights returns to the open-access pool for active miners. Without a contract, companies share the open-access pool in proportion to their extraction demand, with each company's combined claim across all its sectors in that state capped at 100% of the open-access pool so overbuilding past the deposit cannot crowd out other miners. A concession reserves extraction capacity, not buyers or sales.
 
 Its royalty is charged each turn using current commodity prices. New concessions may specify a royalty from 0 to 2% and a term from 24 to 480 turns.
 
