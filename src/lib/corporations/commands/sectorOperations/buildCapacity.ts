@@ -273,12 +273,20 @@ export async function buildCapacity(request: Request, { params }: RouteParams) {
     }
     const body = parsed.data;
 
-    // mothball/reactivate/resize write only mothballed and activeCapacityPercent,
-    // which sit outside the turn's frozen physical image: settlement neither
-    // reconciles nor writes them, so they commute with an in-flight turn. Build,
-    // cancel and financing mutate buildQueue, which settlement reconciles
-    // exactly, so those still wait out the turn.
-    if (body.action !== "mothball" && body.action !== "reactivate" && body.action !== "resize") {
+    // A preview only prices the order and writes nothing, so quotes stay
+    // available while a turn settles. mothball/reactivate/resize write only
+    // mothballed and activeCapacityPercent, which sit outside the turn's
+    // frozen physical image: settlement neither reconciles nor writes them, so
+    // they commute with an in-flight turn. Build, cancel and financing mutate
+    // buildQueue, which settlement reconciles exactly, so those still wait out
+    // the turn.
+    const isQuote = body.action === "build" && body.preview === true;
+    if (
+      !isQuote &&
+      body.action !== "mothball" &&
+      body.action !== "reactivate" &&
+      body.action !== "resize"
+    ) {
       const turnBusy = await rejectWhileTurnProcessing();
       if (turnBusy) return turnBusy;
     }
