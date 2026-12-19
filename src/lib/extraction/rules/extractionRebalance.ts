@@ -137,7 +137,7 @@ export const GEOLOGICAL_POTENTIAL_MULTIPLIER: Readonly<Record<ExtractableResourc
   natural_gas: 800,
   coal: 200,
   timber: 120,
-  iron: 35,
+  iron: 100,
   rare_earth: 25,
 };
 

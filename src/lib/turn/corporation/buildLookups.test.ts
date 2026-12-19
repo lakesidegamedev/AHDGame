@@ -13,6 +13,8 @@ import { ObjectId, type Db } from "mongodb";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 import type { Bond, Corporation } from "@/lib/db/types";
 import { buildCorporationLookups, getCachedLookupStates } from "./buildLookups";
+import { startExtractionIndependentReads } from "./buildLookupsExtraction";
+import { PROSPECT_FINDER_RIGHTS_GRANTOR } from "@/lib/constants/prospecting";
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 
@@ -199,6 +201,36 @@ describe("buildCorporationLookups : bond holdings", () => {
       {},
       { projection: expect.objectContaining({ workingAgePopulation: 1 }) }
     );
+  });
+
+  it("projects grantedBy on active extraction contracts for the corporation turn", async () => {
+    db.collection("extractionContracts");
+    const extractionContracts = db.collectionMocks.extractionContracts!;
+    const contract = {
+      _id: new ObjectId(),
+      stateId: "MI",
+      corporationId: holderCorp._id,
+      resource: "iron",
+      share: 0.5,
+      grantedBy: PROSPECT_FINDER_RIGHTS_GRANTOR,
+    };
+    extractionContracts.find.mockReturnValue(makeCursor([contract]));
+    const reads = startExtractionIndependentReads(
+      db as unknown as Db,
+      null,
+      undefined,
+      0,
+      false,
+      Promise.resolve([{ _id: "MI", countryId: "US" }])
+    );
+    const contracts = await reads.activeContracts;
+    expect(extractionContracts.find).toHaveBeenCalledWith(
+      expect.objectContaining({ status: { $nin: ["offered", "declined"] } }),
+      expect.objectContaining({
+        projection: expect.objectContaining({ grantedBy: 1, share: 1 }),
+      })
+    );
+    expect(contracts).toEqual([contract]);
   });
 
   it("builds an era clearing book for activated successor countries", async () => {

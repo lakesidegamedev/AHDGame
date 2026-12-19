@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { computeExtractionCapacityMultipliers, fullOutputMultipliers } from "./extractionCapacity";
 import type { ExtractableResource } from "@/lib/constants/commodities";
+import { PROSPECT_FINDER_RIGHTS_GRANTOR } from "@/lib/constants/prospecting";
 import type { StateResourceCapacity } from "@/lib/db/types/stateResourceCapacity";
 import type { ExtractionContract } from "@/lib/db/types/extractionContract";
 import { ObjectId } from "mongodb";
@@ -22,7 +23,8 @@ function makeContract(
   stateId: string,
   corporationId: ObjectId,
   resource: ExtractableResource,
-  share: number
+  share: number,
+  grantedBy = "state-legislature"
 ): ExtractionContract {
   return {
     _id: new ObjectId(),
@@ -32,7 +34,7 @@ function makeContract(
     resource,
     share,
     grantedTurn: 1,
-    grantedBy: "state-legislature",
+    grantedBy,
     grantedByLevel: "state",
     updatedAt: new Date(),
   };
@@ -195,6 +197,102 @@ describe("computeExtractionCapacityMultipliers", () => {
     );
     expect(result.get("s1")?.oil).toBe(1);
     expect(result.get("s2")?.oil).toBeCloseTo(0.5);
+  });
+
+  it("releases unmined finder's rights back to open access while preserving finder priority", () => {
+    const finderCorp = new ObjectId();
+    const majorCorp = new ObjectId();
+    const sectors = [
+      {
+        sectorId: "s1",
+        stateId: "MI",
+        corporationId: finderCorp,
+        revenueBasedOutput: { iron: 10_000 },
+      },
+      {
+        sectorId: "s2",
+        stateId: "MI",
+        corporationId: majorCorp,
+        revenueBasedOutput: { iron: 100_000 },
+      },
+    ];
+    const capacities = [makeCapacity("MI", { iron: 100_000 })];
+    const result = computeExtractionCapacityMultipliers(
+      sectors,
+      [makeContract("MI", finderCorp, "iron", 0.5, PROSPECT_FINDER_RIGHTS_GRANTOR)],
+      capacities
+    );
+    expect(result.get("s1")?.iron).toBe(1);
+    expect(result.get("s2")?.iron).toBeCloseTo(0.9);
+    // Granted tonnage reconciles to full deposit capacity with zero stranded ore.
+    const granted = 10_000 * result.get("s1")!.iron! + 100_000 * result.get("s2")!.iron!;
+    expect(granted).toBeCloseTo(100_000);
+  });
+
+  it("releases finder's rights fully when the discoverer has no active mine for that resource", () => {
+    const absentFinder = new ObjectId();
+    const activeMiner = new ObjectId();
+    const sectors = [
+      {
+        sectorId: "s1",
+        stateId: "MI",
+        corporationId: activeMiner,
+        revenueBasedOutput: { iron: 100_000 },
+      },
+    ];
+    const capacities = [makeCapacity("MI", { iron: 100_000 })];
+    const result = computeExtractionCapacityMultipliers(
+      sectors,
+      [makeContract("MI", absentFinder, "iron", 0.6, PROSPECT_FINDER_RIGHTS_GRANTOR)],
+      capacities
+    );
+    expect(result.get("s1")?.iron).toBe(1);
+  });
+
+  it("keeps paid concessions exclusive while spilling unmined finder's rights for a mixed holder", () => {
+    const sectors = [
+      { sectorId: "s1", stateId: "MI", corporationId: corp1, revenueBasedOutput: { iron: 10_000 } },
+      {
+        sectorId: "s2",
+        stateId: "MI",
+        corporationId: corp2,
+        revenueBasedOutput: { iron: 100_000 },
+      },
+    ];
+    const capacities = [makeCapacity("MI", { iron: 100_000 })];
+    const contracts = [
+      makeContract("MI", corp1, "iron", 0.2, "state-legislature"),
+      makeContract("MI", corp1, "iron", 0.3, PROSPECT_FINDER_RIGHTS_GRANTOR),
+    ];
+    const underPaid = computeExtractionCapacityMultipliers(sectors, contracts, capacities);
+    // Paid 20k stays locked out of open access; unused 30k finder's rights flows into open access (80k).
+    expect(underPaid.get("s1")?.iron).toBe(1);
+    expect(underPaid.get("s2")?.iron).toBeCloseTo(0.8);
+
+    const midDig = computeExtractionCapacityMultipliers(
+      [
+        {
+          sectorId: "s1",
+          stateId: "MI",
+          corporationId: corp1,
+          revenueBasedOutput: { iron: 35_000 },
+        },
+        {
+          sectorId: "s2",
+          stateId: "MI",
+          corporationId: corp2,
+          revenueBasedOutput: { iron: 100_000 },
+        },
+      ],
+      contracts,
+      capacities
+    );
+    // Holder gets all 35k (20k paid + 15k finder's rights); remaining 15k unmined finder's rights opens to 65k pool.
+    expect(midDig.get("s1")?.iron).toBe(1);
+    expect(midDig.get("s2")?.iron).toBeCloseTo(0.65);
+    expect(35_000 * midDig.get("s1")!.iron! + 100_000 * midDig.get("s2")!.iron!).toBeCloseTo(
+      100_000
+    );
   });
 });
 

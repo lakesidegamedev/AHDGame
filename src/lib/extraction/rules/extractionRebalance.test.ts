@@ -311,4 +311,25 @@ describe("sliding-scale deposits and geology-scaled prospecting", () => {
     expect(range.maxEffectiveGain).toBeGreaterThan(range.minEffectiveGain);
     expect(range.minEffectiveGain).toBeGreaterThan(legacy.effectiveGain);
   });
+
+  it("keeps mature domestic iron basins responsive to prospecting at live econ scale", () => {
+    const mnSeededIron = 675_000 * 7;
+    const mnStoredIron = 162_176_632;
+    const geoPotential = geologicalPotentialForStateResource(mnSeededIron, "iron");
+    expect(geoPotential).toBe(mnSeededIron * 100);
+
+    const range = computeProspectYieldRange({
+      storedCapacity: mnStoredIron,
+      seededCapacity: mnSeededIron,
+      resource: "iron",
+      rdMult: 1.62,
+      eraYield: 1,
+      rebalanceShare: 1,
+      econScale: 0.275,
+      marketHeatMultiplier: 1.105,
+    });
+    expect(range.provenRatio).toBeLessThan(1);
+    expect(range.minEffectiveGain).toBeGreaterThan(10_000_000);
+    expect(range.maxEffectiveGain).toBeGreaterThan(range.minEffectiveGain);
+  });
 });

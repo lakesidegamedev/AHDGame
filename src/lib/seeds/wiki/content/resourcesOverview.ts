@@ -94,7 +94,7 @@ Prospecting is a deliberate, paid alternative to waiting on R&D breakthroughs. A
 prospecting-success-and-gain
 \`\`\`
 
-Finder's rights: when a corporation's survey succeeds, it also receives a royalty-free extraction contract for 96 turns covering what it found, within the contract headroom.
+Finder's rights: when a corporation's survey succeeds, it also receives a royalty-free extraction contract for 96 turns covering what it found, within the contract headroom. Any share of finder's rights the discoverer does not mine returns to the open-access pool so active miners can still extract the deposit.
 
 A survey has a 6-turn base duration multiplied by the era duration scale. In
 the 1953 preset that is 9 turns. Earlier eras also scale success chance and yield: in 1953 success odds are multiplied by 0.6 and the payout by 1.6 (\`src/lib/constants/prospecting.ts\`). The corporation launching a survey pays a
