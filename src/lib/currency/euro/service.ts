@@ -42,10 +42,14 @@ export async function loadActiveEuroMonetaryScope(
 }
 
 /** No financial amounts, principal, receipts or account identities are transferred. */
-export async function syncEuroMonetaryPolicy(db: Db, union: EuroMonetaryUnion): Promise<void> {
+async function syncEuroMonetaryPolicyMembers(
+  db: Db,
+  authorityId: string,
+  memberCountries: readonly CountryId[]
+): Promise<void> {
   const banks = centralBanksCollection(db);
   const authority = await banks.findOne(
-    { _id: union.authorityId },
+    { _id: authorityId },
     {
       projection: {
         primeRate: 1,
@@ -59,7 +63,7 @@ export async function syncEuroMonetaryPolicy(db: Db, union: EuroMonetaryUnion): 
   if (!authority || !Number.isFinite(authority.primeRate))
     throw new Error("Euro monetary authority is unavailable");
   const set: Record<string, unknown> = {
-    monetaryAuthorityId: union.authorityId,
+    monetaryAuthorityId: authorityId,
     primeRate: authority.primeRate,
   };
   const unset: Record<string, ""> = {};
@@ -71,9 +75,9 @@ export async function syncEuroMonetaryPolicy(db: Db, union: EuroMonetaryUnion): 
   if (authority.forwardGuidance) set.forwardGuidance = authority.forwardGuidance;
   else unset.forwardGuidance = "";
   const updates: AnyBulkWriteOperation<CentralBank>[] = [];
-  for (const country of Object.keys(union.members) as CountryId[]) {
-    const bankId = COUNTRY_CLIENT_CONFIGS[country].centralBank.sharedBankId ?? country;
-    if (bankId === union.authorityId) continue;
+  for (const country of memberCountries) {
+    const bankId = COUNTRY_CLIENT_CONFIGS[country]?.centralBank.sharedBankId ?? country;
+    if (bankId === authorityId) continue;
     updates.push({
       updateOne: {
         filter: { _id: bankId },
@@ -86,6 +90,25 @@ export async function syncEuroMonetaryPolicy(db: Db, union: EuroMonetaryUnion): 
     if (result.matchedCount !== updates.length)
       throw new Error("A national euro financial account is unavailable");
   }
+}
+
+export async function syncEuroMonetaryPolicy(db: Db, union: EuroMonetaryUnion): Promise<void> {
+  await syncEuroMonetaryPolicyMembers(
+    db,
+    union.authorityId,
+    Object.keys(union.members) as CountryId[]
+  );
+}
+
+/**
+ * Mirrors the authority's policy onto national bank docs on both settled-union and
+ * legacy `eurozoneEnabled` worlds. When `authorityId` is given, only mirrors that authority.
+ */
+export async function syncActiveEuroMonetaryPolicy(db: Db, authorityId?: string): Promise<void> {
+  const scope = await loadActiveEuroMonetaryScope(db);
+  if (!scope) return;
+  if (authorityId !== undefined && authorityId !== scope.authorityId) return;
+  await syncEuroMonetaryPolicyMembers(db, scope.authorityId, scope.memberCountries);
 }
 
 /** Optimistic locking preserves an accession's first conversion quote under retries. */

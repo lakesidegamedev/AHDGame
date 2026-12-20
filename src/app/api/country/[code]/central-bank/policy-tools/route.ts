@@ -16,7 +16,7 @@ import {
   targetChangeScrutinyPenalty,
   validateInflationTarget,
 } from "@/lib/centralBank/rules/policyTarget";
-import { loadEuroMonetaryUnion, syncEuroMonetaryPolicy } from "@/lib/currency/euro/service";
+import { syncActiveEuroMonetaryPolicy } from "@/lib/currency/euro/service";
 import { PRIME_RATE_CEILING } from "@/lib/db/types/centralBank";
 import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
 
@@ -133,8 +133,7 @@ export async function POST(request: Request, context: { params: Promise<{ code: 
       }
 
       await centralBanksCollection(db).updateOne({ _id: authorityId }, { $set });
-      const union = await loadEuroMonetaryUnion(db);
-      if (union && authorityId === union.authorityId) await syncEuroMonetaryPolicy(db, union);
+      await syncActiveEuroMonetaryPolicy(db, authorityId);
 
       return NextResponse.json({ success: true, updated: $set });
     }

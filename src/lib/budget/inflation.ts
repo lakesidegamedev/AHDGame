@@ -56,7 +56,6 @@ export { classifyInflationRegime, type InflationRegime };
 import { computeCountryTariffPressure } from "@/lib/tariffs/tariffEffects";
 import { TARIFF_INFLATION_BASELINE } from "@/lib/tariffs/rules/tariffInflationExposure";
 import { buildFtaCoverageLookup, loadActiveFtaPairs } from "@/lib/tariffs/ftaOverrides";
-import { getBankId } from "@/lib/centralBank/helpers";
 import { isMoneySupplyEnabledFromConfig } from "@/lib/moneySupply/featureFlag";
 import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
@@ -816,10 +815,7 @@ export async function calculateCountryInflation(
   const nationalDocId = getNationalDocId(countryId);
   const hasMeasuredTariffRate =
     typeof tariffRateOverride === "number" && Number.isFinite(tariffRateOverride);
-  const policyBankId =
-    gameState?.euroMonetaryUnion || gameState?.eurozoneEnabled
-      ? activeEuroPolicyBankId(countryId, gameState)
-      : getBankId(countryId);
+  const policyBankId = activeEuroPolicyBankId(countryId, gameState);
   const [nationalMetrics, centralBank, tariffs, sectors, activeFtaPairs, gapStates] =
     await Promise.all([
       nationalDocId ? macroMetricsCollection(db).findOne({ _id: nationalDocId }) : null,

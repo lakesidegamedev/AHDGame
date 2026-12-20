@@ -146,6 +146,16 @@ it("keeps national governor offices separate from a settled euro policy authorit
   }
 });
 
+it("resolves ECB policy scope when legacy eurozoneEnabled is absent on an older row", async () => {
+  const db = createMockDb();
+  db.collection("gameState").findOne.mockResolvedValue({
+    euroAdoptedCountries: ["DE", "FR", "IE"],
+  });
+  const scope = await getMonetaryPolicyScope(db as unknown as Db, "IE");
+  expect(scope.bankId).toBe("ECB");
+  expect(scope.memberCountries).toContain("IE");
+});
+
 it("resolves ECB policy scope on legacy eurozoneEnabled worlds without euroMonetaryUnion", async () => {
   const db = createMockDb();
   db.collection("gameState").findOne.mockResolvedValue({

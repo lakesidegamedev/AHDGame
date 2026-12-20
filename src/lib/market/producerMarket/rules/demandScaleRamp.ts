@@ -470,16 +470,26 @@ export function stepDemandScaleRamp(
     supplyWallHeat < tripwireHeatThreshold &&
     medianPriceDrift <= 0.03 &&
     prevScale < underutilizedCapacityCeiling;
+  const hasObservedFill =
+    typeof telemetry.marketFillRate === "number" && Number.isFinite(telemetry.marketFillRate);
   const deepStarvedCeiling = Math.min(
     activeCeiling,
     capShare * CAPACITY_DEEP_STARVED_RECOVERY_SHARE
   );
+  const deepStarvedFastCeiling = Math.min(
+    activeCeiling,
+    capShare * CAPACITY_DEEP_STARVED_FAST_SHARE
+  );
+  // Deep-starved recovery requires measured market fill and a complete labor ledger: missing
+  // telemetry defaults to optimistic calm values and must not unlock catch-up past supply walls.
   const allowDeepStarvedRecovery =
     !config.paused &&
     severeOverheat === 0 &&
     priceOrWalletHeat < tripwireHeatThreshold &&
     shortageHeat < tripwireHeatThreshold &&
     laborWallHeat < tripwireHeatThreshold &&
+    laborCoverageComplete &&
+    hasObservedFill &&
     fillRate >= CAPACITY_DEEP_STARVED_MIN_FILL &&
     medianPriceDrift <= 0.03 &&
     prevScale < deepStarvedCeiling;
@@ -488,13 +498,12 @@ export function stepDemandScaleRamp(
     underutilizedCapacityCeiling,
     prevScale * (1 + Math.min(config.maxRisePerTurn, CAPACITY_UNDERUTILIZED_MAX_RISE))
   );
-  const deepStarvedRatio = deepStarvedCeiling > 0 ? prevScale / deepStarvedCeiling : 1;
-  const fastThresholdRatio =
-    CAPACITY_DEEP_STARVED_FAST_SHARE / CAPACITY_DEEP_STARVED_RECOVERY_SHARE;
+  // Thresholds are shares of installed capacity (10% fast band, 25% slow band), each bounded by
+  // the current plateau ceiling so the ramp never overshoots activeCeiling.
   const deepStarvedTaper =
-    deepStarvedRatio <= fastThresholdRatio
+    prevScale <= deepStarvedFastCeiling || deepStarvedCeiling <= deepStarvedFastCeiling
       ? 1
-      : clamp01((1 - deepStarvedRatio) / (1 - fastThresholdRatio));
+      : clamp01((deepStarvedCeiling - prevScale) / (deepStarvedCeiling - deepStarvedFastCeiling));
   const deepStarvedRise = Math.min(
     config.maxRisePerTurn,
     CAPACITY_UNDERUTILIZED_MAX_RISE +

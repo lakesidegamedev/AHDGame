@@ -226,10 +226,12 @@ export function resolveActiveEuroMonetaryScope(
       };
     }
   }
-  if (state.eurozoneEnabled === true) {
-    const memberCountries = euroConsentedCountries(state).filter(
-      (id) => id in COUNTRY_CLIENT_CONFIGS
-    );
+  // Older rows omit eurozoneEnabled; the world flags route treats an absent flag as enabled.
+  if (state.eurozoneEnabled !== false) {
+    const memberCountries = euroConsentedCountries({
+      ...state,
+      eurozoneEnabled: true,
+    }).filter((id) => id in COUNTRY_CLIENT_CONFIGS);
     if (memberCountries.length > 0) {
       return {
         authorityId: "ECB",
@@ -247,10 +249,11 @@ export function activeEuroPolicyBankId(
   countryId: CountryId,
   state?: EuroWorldSnapshot | null
 ): string {
-  if (state?.euroMonetaryUnion) return euroPolicyBankId(countryId, state.euroMonetaryUnion);
+  const fallback = COUNTRY_CLIENT_CONFIGS[countryId]?.centralBank.sharedBankId ?? countryId;
   const scope = resolveActiveEuroMonetaryScope(state);
-  if (scope?.memberCountries.includes(countryId)) return scope.authorityId;
-  return COUNTRY_CLIENT_CONFIGS[countryId]?.centralBank.sharedBankId ?? countryId;
+  if (!scope) return fallback;
+  if (scope.union) return euroPolicyBankId(countryId, scope.union);
+  return scope.memberCountries.includes(countryId) ? scope.authorityId : fallback;
 }
 
 export function euroConsentedCountries(state: EuroWorldSnapshot): CountryId[] {

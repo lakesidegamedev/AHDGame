@@ -1,4 +1,4 @@
-import { loadEuroMonetaryUnion, syncEuroMonetaryPolicy } from "@/lib/currency/euro/service";
+import { syncActiveEuroMonetaryPolicy } from "@/lib/currency/euro/service";
 import type { Db } from "mongodb";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { getCountryIdForCurrency } from "@/lib/constants/currencies";
@@ -86,7 +86,6 @@ export async function setReserveRequirement(
     return { ok: false, error: "Central bank not found for currency" };
   }
 
-  const union = await loadEuroMonetaryUnion(db);
-  if (union && bankId === union.authorityId) await syncEuroMonetaryPolicy(db, union);
+  await syncActiveEuroMonetaryPolicy(db, bankId);
   return { ok: true, ratio };
 }
