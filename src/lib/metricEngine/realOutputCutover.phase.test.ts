@@ -36,6 +36,15 @@ function capturedStateSet(db: MockDb): Record<string, unknown> {
   return op.updateOne.update.$set;
 }
 
+function capturedPotentialGrowth(db: MockDb): number {
+  const calls = db.collectionMocks.macroMetrics!.bulkWrite.mock.calls;
+  const ops = calls.flatMap((c: unknown[]) => c[0] as Array<{ updateOne?: unknown }>);
+  const op = ops.find(
+    (o) => (o as { updateOne?: { filter: { _id: string } } }).updateOne?.filter._id === "s1"
+  ) as { updateOne: { update: { $set: Record<string, number> } } };
+  return op.updateOne.update.$set["economic.potentialGrowth.value"];
+}
+
 describe("runMetricEngine: measured-growth cutover", () => {
   let db: MockDb;
   beforeEach(() => {
@@ -49,7 +58,8 @@ describe("runMetricEngine: measured-growth cutover", () => {
 
   it("a fresh region reports the sector signal and seeds the trend with no gap", async () => {
     const [out] = await captureGoldenOutput(db, runMetricEngine, TURN);
-    expect(out.integratedGdp).toBe(out.gdpGrowth);
+    const potential = capturedPotentialGrowth(db);
+    expect(out.integratedGdp).toBeCloseTo(0.65 * out.gdpGrowth + 0.35 * potential, 3);
     const set = capturedStateSet(db);
     expect(set.realOutputStartTurn).toBe(TURN - 24);
     expect(set.outputTrendGrowth).toBeTypeOf("number");
@@ -77,7 +87,8 @@ describe("runMetricEngine: measured-growth cutover", () => {
       realOutputStartTurn: TURN - 30,
     });
     const [out] = await captureGoldenOutput(db, runMetricEngine, TURN);
-    expect(out.integratedGdp).toBe(out.gdpGrowth);
+    const potential = capturedPotentialGrowth(db);
+    expect(out.integratedGdp).toBeCloseTo(0.65 * out.gdpGrowth + 0.35 * potential, 3);
     expect(capturedStateSet(db).legacyOutputGap).toBeUndefined();
   });
 });

@@ -31,12 +31,13 @@ describe("contract money", () => {
     ).toBeNull();
   });
 
-  it("reference sits under the board price when the board is far above base", () => {
+  it("reference tracks the board price linearly within bounds and caps at 4x base", () => {
     const base = COMMODITY_BASE_PRICES.steel;
-    const reference = contractReferenceUnitPrice("steel", base * 1.6);
-    expect(reference).toBeGreaterThan(base);
-    expect(reference).toBeLessThan(base * 1.6);
-    expect(reference).toBeCloseTo(base * Math.sqrt(1.6));
+    expect(contractReferenceUnitPrice("steel", base * 1.6)).toBeCloseTo(base * 1.6);
+    const capped = contractReferenceUnitPrice("steel", base * 5);
+    expect(capped).toBeGreaterThan(base);
+    expect(capped).toBeLessThan(base * 5);
+    expect(capped).toBeCloseTo(base * 4);
   });
 
   it("reference price equals base at a base-level board price", () => {

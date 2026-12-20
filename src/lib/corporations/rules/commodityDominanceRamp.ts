@@ -10,12 +10,12 @@
  * sole provider in a short market is never taxed for filling it.
  */
 export const COMMODITY_DOMINANCE_FREE_RATIO = 1;
-/** Build-cost multiplier at twice market demand. */
-export const COMMODITY_DOMINANCE_MULT_AT_DOUBLE = 10;
+/** Build-cost multiplier at twice market demand (modest congestion, not a 10x wall). */
+export const COMMODITY_DOMINANCE_MULT_AT_DOUBLE = 1.5;
 /** Ratio at which the {@link COMMODITY_DOMINANCE_MULT_AT_DOUBLE} anchor sits. */
 export const COMMODITY_DOMINANCE_DOUBLE_RATIO = 2;
-/** Beyond the double-demand anchor the toll grows with this power of ratio / 2. */
-export const COMMODITY_DOMINANCE_TAIL_EXPONENT = 2;
+/** Beyond the double-demand anchor the toll grows gently with ratio / 2. */
+export const COMMODITY_DOMINANCE_TAIL_EXPONENT = 1.1;
 /** Sold share of a commodity's world supply above which negative posture is floored. */
 export const DUMPING_GUARD_SOLD_SHARE = 0.5;
 
@@ -44,9 +44,9 @@ export function isDumpingGuarded(soldUnits: number, worldSupply: number): boolea
   return soldUnits / worldSupply > DUMPING_GUARD_SOLD_SHARE;
 }
 
-/** Posture after the dumping guard: a guarded firm cannot undercut the market. */
-export function guardedPricingPosture(posture: number, guarded: boolean): number {
-  return guarded ? Math.max(0, posture) : posture;
+/** Posture pass-through: dominant firms may wage price wars; antitrust handles abuse. */
+export function guardedPricingPosture(posture: number, _guarded: boolean): number {
+  return posture;
 }
 
 /** One commodity's linearised toll inputs, for re-pricing order sizes. */

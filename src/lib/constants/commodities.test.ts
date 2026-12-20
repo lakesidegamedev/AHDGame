@@ -1265,7 +1265,7 @@ describe("plants extraction ledger counts real mined tons", () => {
 
   it("keeps the scale and policy on a plants extraction row with no realized fraction", () => {
     const supply = run({ ...field, productionPolicyLevel: 25 }, true, true);
-    expect(supply).toBeCloseTo(nameplate * 1.8 * 1.15, 6);
+    expect(supply).toBeCloseTo(nameplate * 1.8 * 1.25, 6);
   });
 
   it("leaves non-plants worlds unchanged", () => {
@@ -1274,6 +1274,6 @@ describe("plants extraction ledger counts real mined tons", () => {
       true,
       false
     );
-    expect(supply).toBeCloseTo(nameplate * 1.8 * 1.15, 6);
+    expect(supply).toBeCloseTo(nameplate * 1.8 * 1.25, 6);
   });
 });

@@ -405,14 +405,14 @@ describe("commodityPriceTurn", () => {
       const ops = mockBulkWrite.mock.calls[0][0];
       const energyOp = ops.find((op: any) => op.updateOne.filter.commodity === "energy");
 
-      // Base stabilizer 50,000 + (6,000 revenue * 0.65 supply rate / 60 base price) * 1.15 policy,
+      // Base stabilizer 50,000 + (6,000 revenue * 0.65 supply rate / 60 base price) * 1.25 policy,
       // plus/minus the bounded unowned-commodity drift term (±UNOWNED_DRIFT_AMPLITUDE of the
       // 50,000 stabilizer, i.e. ±3,000: see applyUnownedCommodityDrift in commodities.ts). The
       // drift is deterministic per (commodity, turn) but not worth re-deriving here, so assert a
       // bounded range instead of an exact figure.
-      expect(energyOp.updateOne.update.$set.globalSupply).toBeGreaterThanOrEqual(50074.75 - 3000);
-      expect(energyOp.updateOne.update.$set.globalSupply).toBeLessThanOrEqual(50074.75 + 3000);
-      expect(energyOp.updateOne.update.$set.stateSupply["US-TX"]).toBeCloseTo(74.75, 4);
+      expect(energyOp.updateOne.update.$set.globalSupply).toBeGreaterThanOrEqual(50081.25 - 3000);
+      expect(energyOp.updateOne.update.$set.globalSupply).toBeLessThanOrEqual(50081.25 + 3000);
+      expect(energyOp.updateOne.update.$set.stateSupply["US-TX"]).toBeCloseTo(81.25, 4);
     });
 
     it("tracks states with activity", async () => {

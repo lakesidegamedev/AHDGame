@@ -165,6 +165,7 @@ const sectorProjection = {
   retailConfig: 1,
   retailStockState: 1,
   sellToRetailPool: 1,
+  autoPricingStance: 1,
   createdAt: 1,
   updatedAt: 1,
 } satisfies Record<keyof CorporateSector, 1>;

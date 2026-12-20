@@ -66,7 +66,7 @@ describe("demandSteps", () => {
     expect(demandSteps({ budget: 10, maximumUnitPrice: 0, priceElasticity: 1 })).toEqual([]);
   });
 
-  it("lifts step 0 ceiling via ceilingUnitPrice without shrinking baseUnits or altering lower steps", () => {
+  it("tapers quantity elastically across upward rungs when ceilingUnitPrice exceeds top", () => {
     const base = demandSteps({ budget: 1_000, maximumUnitPrice: 10, priceElasticity: 0.5 });
     const lifted = demandSteps({
       budget: 1_000,
@@ -75,9 +75,16 @@ describe("demandSteps", () => {
       priceElasticity: 0.5,
     });
     expect(lifted[0]!.maximumUnitPrice).toBe(24);
-    expect(lifted[0]!.units).toBeCloseTo(base[0]!.units, 9);
-    expect(lifted[0]!.maximumSpend).toBe(1_000);
-    expect(lifted.slice(1)).toEqual(base.slice(1));
+    expect(lifted[0]!.units).toBeLessThan(base[0]!.units);
+    expect(lifted[0]!.units).toBeGreaterThan(0);
+    // Cumulative units at top price (10) still equal baseUnits (100), and spend never exceeds budget.
+    const unitsAtTop = lifted
+      .filter((s) => s.maximumUnitPrice >= 10)
+      .reduce((n, s) => n + s.units, 0);
+    expect(unitsAtTop).toBeCloseTo(base[0]!.units, 9);
+    for (const s of lifted) {
+      expect(ladderSpendAt(lifted, s.maximumUnitPrice)).toBeLessThanOrEqual(1_000 + 1e-9);
+    }
   });
 });
 

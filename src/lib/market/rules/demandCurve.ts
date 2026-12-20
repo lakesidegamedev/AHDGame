@@ -55,6 +55,9 @@ export function demandElasticity(commodity: string): DemandElasticity {
 /** Price of each ladder step as a share of the top step's ceiling. */
 export const DEMAND_CURVE_STEPS = [1, 0.85, 0.7, 0.55] as const;
 
+/** Upward elastic price rungs above `top` when `ceilingUnitPrice > top`. */
+export const UPWARD_DEMAND_CURVE_STEPS = [2.2, 1.6, 1.25] as const;
+
 /** The income index is clamped so a degenerate reading cannot zero a good. */
 export const INCOME_INDEX_MIN = 0.25;
 export const INCOME_INDEX_MAX = 4;
@@ -92,12 +95,36 @@ export function demandSteps(input: {
   if (budget <= 0 || top <= 0) return [];
   const ceiling = Math.max(top, positive(input.ceilingUnitPrice ?? top));
   const baseUnits = budget / top;
-  const steps: DemandStep[] = [
-    { step: 0, maximumUnitPrice: ceiling, units: baseUnits, maximumSpend: budget },
-  ];
   const elasticity = positive(input.priceElasticity);
-  if (elasticity <= 0) return steps;
-  let previousUnits = baseUnits;
+  if (elasticity <= 0) {
+    return [{ step: 0, maximumUnitPrice: ceiling, units: baseUnits, maximumSpend: budget }];
+  }
+  const steps: DemandStep[] = [];
+  let previousUnits = 0;
+  if (ceiling > top) {
+    const upwardPrices: number[] = [ceiling];
+    for (const mult of UPWARD_DEMAND_CURVE_STEPS) {
+      const p = top * mult;
+      if (p < ceiling && p > top) upwardPrices.push(p);
+    }
+    upwardPrices.push(top);
+    for (const price of upwardPrices) {
+      const ratio = price / top;
+      const cumulative = Math.min(baseUnits * Math.pow(ratio, -elasticity), budget / price);
+      const units = cumulative - previousUnits;
+      if (!(units > 0)) continue;
+      previousUnits = cumulative;
+      steps.push({
+        step: steps.length,
+        maximumUnitPrice: price,
+        units,
+        maximumSpend: steps.length === 0 ? budget : units * price,
+      });
+    }
+  } else {
+    previousUnits = baseUnits;
+    steps.push({ step: 0, maximumUnitPrice: top, units: baseUnits, maximumSpend: budget });
+  }
   for (let k = 1; k < DEMAND_CURVE_STEPS.length; k++) {
     const share = DEMAND_CURVE_STEPS[k]!;
     const price = top * share;
@@ -105,7 +132,7 @@ export function demandSteps(input: {
     const units = cumulative - previousUnits;
     if (!(units > 0)) continue;
     previousUnits = cumulative;
-    steps.push({ step: k, maximumUnitPrice: price, units, maximumSpend: units * price });
+    steps.push({ step: steps.length, maximumUnitPrice: price, units, maximumSpend: units * price });
   }
   return steps;
 }

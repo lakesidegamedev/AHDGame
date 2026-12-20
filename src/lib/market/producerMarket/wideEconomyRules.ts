@@ -21,14 +21,14 @@ import type { ProducerMarketResult } from "./rules";
 import type { WideEconomySale } from "./productionTypes";
 import { sortFundedCountryBookRows } from "./fundedBookRules";
 
-/** The background economy's size: this share of each good's baseline demand. */
-export const WIDE_ECONOMY_DEMAND_SHARE = 0.1;
+/** Tiny emergency liquidity floor so real shortages and gluts are felt directly. */
+export const WIDE_ECONOMY_DEMAND_SHARE = 0.02;
 
 /** The background buyer is this much larger than the background seller. */
 export const WIDE_ECONOMY_SUPPLY_HEADROOM = 1.1;
 
-/** The background seller asks this multiple of the reference price, so plants sell first. */
-export const WIDE_ECONOMY_SELLER_MARKUP = 1.05;
+/** The background seller asks a clear premium over reference, so real plants clear first. */
+export const WIDE_ECONOMY_SELLER_MARKUP = 1.25;
 
 /** Goods the wider economy never trades: military goods are bought by governments only. */
 export const WIDE_ECONOMY_EXCLUDED = new Set(["ordnance"]);

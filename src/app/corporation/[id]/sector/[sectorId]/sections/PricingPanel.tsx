@@ -13,8 +13,15 @@ import { ownSiteLabel } from "@/lib/corporations/ownSiteDeliveries";
 import { useCurrency } from "@/contexts/CurrencyContext";
 import { COMMODITY_LABELS, type CommodityType } from "@/lib/constants/commoditiesCore";
 import { fmtUnits } from "../lib/plants";
+import {
+  AUTO_PRICING_STANCES,
+  AUTO_PRICING_STANCE_SPECS,
+  type AutoPricingStance,
+} from "@/lib/market/costPlusPricing/autoPricingStance";
+import { buildSectorWhyChangedReceipt } from "@/lib/economy/rules/whyChangedReceipt";
+import { WhyChangedCard } from "@/components/economy/WhyChangedCard";
 
-const POSTURE_STEPS = [-0.2, -0.1, -0.05, 0, 0.05, 0.1, 0.2] as const;
+const POSTURE_STEPS = [-0.5, -0.25, -0.1, 0, 0.1, 0.25, 0.5, 1.0] as const;
 
 function postureLabel(p: number): string {
   if (p === 0) return "Market";
@@ -63,6 +70,9 @@ export default function PricingPanel({
   const { formatAmount, formatPrice } = useCurrency();
 
   const [draft, setDraft] = useState<number | null>(pricing.posture);
+  const [autoStance, setAutoStance] = useState<AutoPricingStance>(
+    pricing.autoPricingStance ?? "balanced"
+  );
   const [pricingMode, setPricingMode] = useState<"market" | "costPlus">(
     pricing.pricingMode ?? "market"
   );
@@ -94,7 +104,11 @@ export default function PricingPanel({
   const [stockpileSaving, setStockpileSaving] = useState(false);
   const [stockpileError, setStockpileError] = useState<string | null>(null);
 
-  const save = async (value: number | null, mode: "market" | "costPlus" = pricingMode) => {
+  const save = async (
+    value: number | null,
+    mode: "market" | "costPlus" = pricingMode,
+    stance?: AutoPricingStance
+  ) => {
     setSaving(true);
     setMessage("");
     setIsError(false);
@@ -105,12 +119,14 @@ export default function PricingPanel({
         body: JSON.stringify({
           pricingPosture: value,
           pricingMode: mode,
+          ...(stance !== undefined ? { autoPricingStance: stance } : {}),
         }),
       });
       const data = (await res.json()) as {
         error?: string;
         pricingPosture?: number | null;
         pricingMode?: "market" | "costPlus";
+        autoPricingStance?: AutoPricingStance;
       };
       if (!res.ok) {
         setIsError(true);
@@ -119,9 +135,12 @@ export default function PricingPanel({
       }
       setDraft(data.pricingPosture ?? null);
       setPricingMode(data.pricingMode ?? mode);
+      if (data.autoPricingStance) setAutoStance(data.autoPricingStance);
+      else if (stance) setAutoStance(stance);
+      const activeStance = data.autoPricingStance ?? stance ?? autoStance;
       setMessage(
         data.pricingPosture == null
-          ? "Pricing set to automatic."
+          ? `${AUTO_PRICING_STANCE_SPECS[activeStance].label} enabled.`
           : mode === "costPlus"
             ? costPlusText("saved", { markup: `${Math.round(data.pricingPosture * 100)}%` })
             : `Posted price set to ${postureLabel(data.pricingPosture)} vs market.`
@@ -352,7 +371,7 @@ export default function PricingPanel({
               <p className="text-body-sm text-muted">
                 {pricingMode === "costPlus"
                   ? costPlusText("explanation")
-                  : "Automatic asks a steady market price that moves at most 6% a turn. Cheaper sellers fill first. Undercut to sell out ahead of rivals, or skim for margin and risk holding unsold output."}
+                  : "Pick a 1-click Auto stance so your plant reprices itself while you are offline (up to 15%/turn), or override with a manual markup. Cheaper sellers fill first."}
               </p>
             </InfoTooltip>
           </div>
@@ -437,7 +456,19 @@ export default function PricingPanel({
         </div>
       )}
 
-      {/* Posture / Markup buttons (Auto ALWAYS shown and highlighted when active!) */}
+      {/* 5-Second Receipt: top 3 plain-English drivers for this plant */}
+      <WhyChangedCard
+        receipt={buildSectorWhyChangedReceipt({
+          soldFraction: sold,
+          operatingProfit,
+          pricingPosture: draft,
+          autoPricingStance: autoStance,
+          pricingMode,
+          runFullToStockpile: stockpileEnabled,
+        })}
+      />
+
+      {/* Posture / Markup buttons (1-click Once-a-Day Auto stances + manual overrides) */}
       <div className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-body-sm font-semibold uppercase tracking-wider text-muted">
@@ -453,23 +484,38 @@ export default function PricingPanel({
           )}
         </div>
 
+        {pricingMode === "market" && (
+          <div className="space-y-1.5">
+            <p className="text-body-sm text-muted">
+              Set-and-forget Auto modes (reprices automatically every turn while you are away):
+            </p>
+            <div className="flex flex-wrap gap-1.5">
+              {AUTO_PRICING_STANCES.map((stanceId) => {
+                const spec = AUTO_PRICING_STANCE_SPECS[stanceId];
+                const active = draft === null && autoStance === stanceId;
+                return (
+                  <button
+                    key={stanceId}
+                    type="button"
+                    disabled={saving}
+                    aria-pressed={active}
+                    onClick={() => void save(null, "market", stanceId)}
+                    title={spec.description}
+                    className={`h-8 rounded-md border px-3 text-body-sm font-semibold transition-colors disabled:opacity-50 ${
+                      active
+                        ? "border-primary bg-primary text-primary-foreground"
+                        : "border-card-border bg-background text-foreground hover:bg-card-elevated"
+                    }`}
+                  >
+                    {spec.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
         <div className="flex flex-wrap gap-1.5">
-          {pricingMode === "market" && (
-            <button
-              type="button"
-              disabled={saving}
-              aria-pressed={draft === null}
-              onClick={() => void save(null, "market")}
-              title="Let the sector position itself: narrow in on the clearing price up to 6% per turn."
-              className={`h-8 rounded-md border px-3 text-body-sm font-semibold transition-colors disabled:opacity-50 ${
-                draft === null
-                  ? "border-primary bg-primary text-primary-foreground"
-                  : "border-card-border bg-background text-foreground hover:bg-card-elevated"
-              }`}
-            >
-              Auto
-            </button>
-          )}
           {(pricingMode !== "costPlus" || canUseCostPlus) &&
             (pricingMode === "costPlus" ? POSTURE_STEPS.filter((p) => p > 0) : POSTURE_STEPS).map(
               (p) => {

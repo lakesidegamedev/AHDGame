@@ -78,7 +78,7 @@ describe("costPassThroughMultiplier", () => {
       Object.fromEntries(Object.keys(effective).map((commodity) => [commodity, 10]))
     );
     expect(costPassThroughMultiplier("food", everythingExpensive)).toBe(
-      1 + COST_PASS_THROUGH_BETA * (priceRealizationFactor(10) - 1)
+      Math.min(COST_PASS_THROUGH_CAP, 1 + COST_PASS_THROUGH_BETA * (priceRealizationFactor(10) - 1))
     );
     expect(costPassThroughMultiplier("food", everythingExpensive)).toBeLessThanOrEqual(
       COST_PASS_THROUGH_CAP

@@ -41,6 +41,9 @@ import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { governmentApprovalsCollection } from "@/lib/db/repositories/governmentApprovals";
 import { organizationMembershipsCollection } from "@/lib/db/repositories/organizationMemberships";
 import { conflictsCollection } from "@/lib/db/repositories/conflicts";
+import { tariffsCollection } from "@/lib/db/repositories/tariffs";
+import { tradeFlowSnapshotsCollection } from "@/lib/db/repositories/tradeFlowSnapshots";
+import { TURNS_PER_YEAR } from "@/lib/constants/calendar";
 
 export interface SectorRevenueTax {
   /** Per-state owned-sector revenue (FX-normalized to ₳) + growth rate. */
@@ -385,11 +388,17 @@ const ECONOMIC_BLOC_ORG_IDS = new Set<string>(["EU"]);
  */
 export interface FiscalTradeInputs {
   tariff: number; // %
+  /** Average active bilateral/sector tariff rate (%) from the tariffs collection, if any. */
+  bilateralTariffAvg?: number;
   foreignCorporateTax: number; // %
   forexStrength: number; // rate/baseRate − 1 (>0 = weaker = more export-competitive)
   ftaPartnerCount: number;
   blocMember: boolean;
   inflationRate: number; // % - lagged (last fiscalYear's persisted economicFactors.inflationRate)
+  /** Consumer price level index (1.0 = baseline) from economicFactors.householdPriceIndex. */
+  householdPriceIndex?: number;
+  /** Observed annualized trade volume growth (%) from recent tradeFlowSnapshots. */
+  observedTradeGrowthPct?: number;
   /** Consumer expected annual CPI (%), when consumer expectations mode is active. */
   expectedInflation?: number;
   /** Central bank target inflation (%) for expectations deviation checks. */
@@ -410,37 +419,91 @@ export async function fiscalTradeInputsProvider(
     gameState?: PreloadedMetricInput<Pick<GameState, "currentYear"> | null>;
   }
 ): Promise<Map<string, FiscalTradeInputs>> {
-  const [budgets, exRates, ftaPairs, memberships, gc, gs] = await Promise.all([
-    preloaded?.federalBudgets ??
-      federalBudgetCollection(db)
+  const [budgets, exRates, ftaPairs, memberships, gc, gs, activeTariffs, recentFlows] =
+    await Promise.all([
+      preloaded?.federalBudgets ??
+        federalBudgetCollection(db)
+          .find({})
+          .project<TradeBudgets[number]>({
+            countryId: 1,
+            taxRates: 1,
+            "economicFactors.inflationRate": 1,
+            "economicFactors.expectedInflation": 1,
+            "economicFactors.householdPriceIndex": 1,
+          })
+          .toArray(),
+      preloaded?.exchangeRates ??
+        exchangeRatesCollection(db)
+          .find({})
+          .project<TradeRates[number]>({
+            countryId: 1,
+            rate: 1,
+            baseRate: 1,
+          })
+          .toArray(),
+      loadActiveFtaPairs(db), // enacted org `free_trade_agreement` legislation (SSOT)
+      organizationMembershipsCollection(db)
         .find({})
-        .project<TradeBudgets[number]>({
+        .project<Pick<OrganizationMembership, "_id" | "countryId" | "organizationId">>({
           countryId: 1,
-          taxRates: 1,
-          "economicFactors.inflationRate": 1,
-          "economicFactors.expectedInflation": 1,
+          organizationId: 1,
         })
         .toArray(),
-    preloaded?.exchangeRates ??
-      exchangeRatesCollection(db)
+      preloaded?.gameConfig ?? Promise.resolve(null),
+      preloaded?.gameState ?? Promise.resolve(null),
+      tariffsCollection(db)
+        .find({ rate: { $gt: 0 } })
+        .project<{ countryId: CountryId; rate: number }>({ countryId: 1, rate: 1 })
+        .toArray()
+        .catch(() => [] as Array<{ countryId: CountryId; rate: number }>),
+      tradeFlowSnapshotsCollection(db)
         .find({})
-        .project<TradeRates[number]>({
-          countryId: 1,
-          rate: 1,
-          baseRate: 1,
-        })
-        .toArray(),
-    loadActiveFtaPairs(db), // enacted org `free_trade_agreement` legislation (SSOT)
-    organizationMembershipsCollection(db)
-      .find({})
-      .project<Pick<OrganizationMembership, "_id" | "countryId" | "organizationId">>({
-        countryId: 1,
-        organizationId: 1,
-      })
-      .toArray(),
-    preloaded?.gameConfig ?? Promise.resolve(null),
-    preloaded?.gameState ?? Promise.resolve(null),
-  ]);
+        .project<{
+          turn: number;
+          national?: Record<string, { exports?: number; imports?: number }>;
+        }>({ turn: 1, national: 1 })
+        .sort({ turn: -1 })
+        .limit(2)
+        .toArray()
+        .catch(
+          () =>
+            [] as Array<{
+              turn: number;
+              national?: Record<string, { exports?: number; imports?: number }>;
+            }>
+        ),
+    ]);
+
+  // Average active bilateral/sector tariff rate per importing country.
+  const tariffSums = new Map<string, { sum: number; count: number }>();
+  for (const t of activeTariffs) {
+    if (typeof t.rate !== "number" || !Number.isFinite(t.rate) || t.rate <= 0) continue;
+    const entry = tariffSums.get(String(t.countryId)) ?? { sum: 0, count: 0 };
+    entry.sum += t.rate;
+    entry.count += 1;
+    tariffSums.set(String(t.countryId), entry);
+  }
+
+  // Observed annualized trade-volume growth from the two most recent snapshots.
+  const observedTradeGrowthByCountry = new Map<string, number>();
+  if (recentFlows.length >= 2) {
+    const latest = recentFlows[0];
+    const prior = recentFlows[1];
+    const turnDelta = latest.turn - prior.turn;
+    if (turnDelta > 0 && latest.national && prior.national) {
+      for (const [cid, cur] of Object.entries(latest.national)) {
+        const prev = prior.national[cid];
+        const curVol = (cur?.exports ?? 0) + (cur?.imports ?? 0);
+        const prevVol = (prev?.exports ?? 0) + (prev?.imports ?? 0);
+        if (prevVol > 0 && curVol >= 0) {
+          const rawAnnualPct = ((curVol - prevVol) / prevVol) * (TURNS_PER_YEAR / turnDelta) * 100;
+          if (Number.isFinite(rawAnnualPct)) {
+            observedTradeGrowthByCountry.set(cid, Math.max(-30, Math.min(30, rawAnnualPct)));
+          }
+        }
+      }
+    }
+  }
 
   // FTA partner count per country (each pair key is "A|B").
   const ftaCount = new Map<string, number>();
@@ -471,13 +534,24 @@ export async function fiscalTradeInputsProvider(
     const inflationRate = b.economicFactors?.inflationRate ?? 2;
     const expectedInflation = b.economicFactors?.expectedInflation ?? inflationRate;
     const targetInflation = getInflationTarget(countryId as CountryId, currentYear);
+    const rawHpi = (b.economicFactors as { householdPriceIndex?: number } | undefined)
+      ?.householdPriceIndex;
+    const bilateral = tariffSums.get(countryId);
+    const observedTrade = observedTradeGrowthByCountry.get(countryId);
     byCountry.set(countryId, {
       tariff: b.taxRates?.tariffs ?? 0,
+      ...(bilateral && bilateral.count > 0
+        ? { bilateralTariffAvg: bilateral.sum / bilateral.count }
+        : {}),
       foreignCorporateTax: b.taxRates?.foreignCorporateTax ?? 0,
       forexStrength: forex.get(countryId) ?? 0,
       ftaPartnerCount: ftaCount.get(countryId) ?? 0,
       blocMember: bloc.has(countryId),
       inflationRate,
+      ...(typeof rawHpi === "number" && Number.isFinite(rawHpi) && rawHpi > 0
+        ? { householdPriceIndex: rawHpi }
+        : {}),
+      ...(observedTrade !== undefined ? { observedTradeGrowthPct: observedTrade } : {}),
       ...(expectationsOn
         ? {
             expectedInflation,

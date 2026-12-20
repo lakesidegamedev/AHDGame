@@ -184,9 +184,9 @@ describe("run report", () => {
       LIVE
     )!;
     expect(r.reason).toBe("stepping-up");
-    expect(r.nextShare).toBeCloseTo(0.46);
-    // 0.46 -> 1 at x1.15 a turn takes 6 more turns, plus next turn itself.
-    expect(r.turnsToFull).toBe(7);
+    expect(r.nextShare).toBeCloseTo(0.52);
+    // 0.52 -> 1 at x1.30 a turn takes 3 more turns, plus next turn itself.
+    expect(r.turnsToFull).toBe(4);
   });
 
   it("says kept low after a cut when a sold-out run that paid was cut by cash", () => {
@@ -270,8 +270,8 @@ describe("idle causes aligned with the report", () => {
 
 describe("turns to a full run", () => {
   it("counts multiplicative steps from the floor and additive steps under the plan stage", () => {
-    expect(turnsToFullRun(0.01, false)).toBe(33);
-    expect(turnsToFullRun(0.01, true)).toBe(7);
+    expect(turnsToFullRun(0.01, false)).toBe(18);
+    expect(turnsToFullRun(0.01, true)).toBe(6);
     expect(turnsToFullRun(1, false)).toBe(0);
   });
 });
