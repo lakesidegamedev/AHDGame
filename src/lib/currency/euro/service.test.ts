@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { Db } from "mongodb";
 import { createMockDb } from "@/lib/test-utils/mockDb";
 import type { EuroMonetaryUnion } from "./rules";
-import { reconcileEuroMonetaryUnion } from "./service";
+import { reconcileEuroMonetaryUnion, syncActiveEuroMonetaryPolicy } from "./service";
 import { resolveJurisdiction } from "@/lib/monetaryGovernance/jurisdiction";
 
 function world() {
@@ -156,4 +156,20 @@ it("settles stored monetary consent only after the treaty stage becomes a Union"
   expect(w.db.collectionMocks.centralBanks.bulkWrite).not.toHaveBeenCalled();
   w.state.europeanIntegration.stage = "union";
   expect((await reconcileEuroMonetaryUnion(w.db as unknown as Db, 386))?.members.UK).toBeDefined();
+});
+
+it("mirrors ECB policy onto national bank docs on legacy eurozoneEnabled worlds", async () => {
+  const { db, asDb, state, banks } = world();
+  state.eurozoneEnabled = true;
+  state.euroAdoptedCountries = ["DE", "IE"];
+  await syncActiveEuroMonetaryPolicy(asDb, "ECB");
+  const ie = banks.find((bank) => bank._id === "IE")!;
+  expect(ie.monetaryAuthorityId).toBe("ECB");
+  expect(ie.primeRate).toBe(3);
+  expect(ie.primeRateSmoothed).toBe(3.25);
+  expect(banks.find((bank) => bank._id === "UK")!.monetaryAuthorityId).toBeUndefined();
+  await syncActiveEuroMonetaryPolicy(asDb, "DE");
+  expect(ie.monetaryAuthorityId).toBe("ECB");
+  await syncActiveEuroMonetaryPolicy(asDb, "ECB");
+  expect(db.collection("gameState").findOne).toHaveBeenCalled();
 });

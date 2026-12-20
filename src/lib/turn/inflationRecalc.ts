@@ -38,6 +38,7 @@ import {
   savingsFlowPressureRatio,
 } from "@/lib/budget/savingsFlowPressure";
 import { getCentralBankScope } from "@/lib/centralBank/helpers";
+import { resolveActiveEuroMonetaryScope } from "@/lib/currency/euro/rules";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import {
   COUNTRY_CURRENCY_MAP,
@@ -212,6 +213,8 @@ async function loadInflationInputs(db: Db, turn: number, priceTurn: number) {
             resetWorldId: 1,
             worldEpochId: 1,
             euroMonetaryUnion: 1,
+            eurozoneEnabled: 1,
+            euroAdoptedCountries: 1,
           },
         }
       )
@@ -256,11 +259,11 @@ async function loadInflationInputs(db: Db, turn: number, priceTurn: number) {
     [gameStateDoc, commodityPressureSnapshots, nationalRows, banks, scopes],
     [exchangeRateDocs, moneyRows, savingsFlowAgg, tariffExposureSnapshot],
   ] = await Promise.all([references, pressures]);
-  const union = gameStateDoc?.euroMonetaryUnion;
-  if (union) {
-    const anchor = union.anchorCountryId;
+  const euroScope = resolveActiveEuroMonetaryScope(gameStateDoc);
+  if (euroScope) {
+    const anchor = euroScope.anchorCountryId;
     const merged = new Set<CountryId>(scopes.get(anchor) ?? [anchor]);
-    for (const memberId of Object.keys(union.members) as CountryId[]) {
+    for (const memberId of euroScope.memberCountries) {
       if (COUNTRY_CONFIGS[memberId]) merged.add(memberId);
     }
     scopes.set(anchor, [...merged]);
@@ -512,7 +515,9 @@ async function prepareInflationRecalc(
   // Countries covered by a central bank, collected as we go so the unbanked
   // pass below knows who it still has to recompute.
   const bankedCountries = new Set<string>();
-  const union = gameStateDoc?.euroMonetaryUnion;
+  const euroScope = resolveActiveEuroMonetaryScope(gameStateDoc);
+  const euroMemberSet = new Set<CountryId>(euroScope?.memberCountries ?? []);
+  const union = euroScope?.union;
   const bankById = new Map(banks.map((b) => [String(b._id), b]));
   // Banks are independent (disjoint member sets, per-country budget writes),
   // and so are the members within a bank - fan both levels out instead of the
@@ -533,10 +538,10 @@ async function prepareInflationRecalc(
         return;
       }
       if (
-        union &&
-        bankId !== union.authorityId &&
-        union.members[bankCountryId] &&
-        bankById.has(union.authorityId)
+        euroScope &&
+        bankId !== euroScope.authorityId &&
+        euroMemberSet.has(bankCountryId) &&
+        bankById.has(euroScope.authorityId)
       ) {
         return;
       }
@@ -585,8 +590,8 @@ async function prepareInflationRecalc(
                     : memberBudget.economicFactors?.householdPriceIndex;
                 const sameAsUnionCurrency =
                   !memberBudget.currencyCode ||
-                  !union ||
-                  memberBudget.currencyCode === union.anchorCurrency;
+                  !euroScope ||
+                  memberBudget.currencyCode === euroScope.anchorCurrency;
                 return [
                   {
                     gdpLocal: memberBudget.gdp ?? 0,
@@ -648,12 +653,12 @@ async function prepareInflationRecalc(
           // snapshots because forexTurn runs after inflationRecalc.
           // Members without their own doc (eurozone: only the EUR anchor DE carries
           // one) inherit the currency anchor's rate so they feel the same FX signal.
-          const inEuroUnion = Boolean(union?.members[countryId]);
+          const inEuroUnion = euroMemberSet.has(countryId);
           const currencyCode = inEuroUnion
-            ? union!.anchorCurrency
+            ? euroScope!.anchorCurrency
             : COUNTRY_CURRENCY_MAP[countryId];
           const currencyAnchorId = inEuroUnion
-            ? union!.anchorCountryId
+            ? euroScope!.anchorCountryId
             : currencyCode
               ? getCountryIdForCurrency(currencyCode)
               : countryId;

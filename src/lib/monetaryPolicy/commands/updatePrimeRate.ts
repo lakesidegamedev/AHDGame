@@ -9,7 +9,7 @@ import { withSessionDb } from "@/lib/db/sessionDb";
 import type { CentralBank } from "@/lib/db/types/centralBank";
 import type { CountryId } from "@/lib/constants/countries";
 import { COUNTRY_CONFIGS } from "@/lib/constants/countries";
-import { loadEuroMonetaryUnion, syncEuroMonetaryPolicy } from "@/lib/currency/euro/service";
+import { syncActiveEuroMonetaryPolicy } from "@/lib/currency/euro/service";
 import { getBankId } from "@/lib/centralBank/helpers";
 import { resolveJurisdiction } from "@/lib/monetaryGovernance/jurisdiction";
 import {
@@ -309,8 +309,7 @@ async function updatePrimeRateInner(params: {
       }
 
       if (bank._id === "ECB") {
-        const union = await loadEuroMonetaryUnion(transactionDb);
-        if (union) await syncEuroMonetaryPolicy(transactionDb, union);
+        await syncActiveEuroMonetaryPolicy(transactionDb, "ECB");
       }
     });
   } catch (error) {
