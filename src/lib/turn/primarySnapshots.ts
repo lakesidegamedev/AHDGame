@@ -610,6 +610,7 @@ export async function recordPrimarySnapshots(
             infamy: candidateInfamy,
             stateEconLean: raceStateEconLean,
             stateSocialLean: raceStateSocialLean,
+            support: c.support,
           });
       const adBonus = regionalAdBonuses[c._id.toString()] ?? 0;
       if (adBonus !== 0)

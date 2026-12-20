@@ -683,6 +683,7 @@ export async function resolvePrimariesIfNeeded(
                 infamy: ec.infamy,
                 stateEconLean: raceStateEconLean,
                 stateSocialLean: raceStateSocialLean,
+                support: c.support,
               });
               const campaignCells = campaignCellsByRegion.get(
                 `${election.countryId}:${election.state}${usesCampaignRules(election) ? "" : ":0"}`

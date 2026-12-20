@@ -54,6 +54,10 @@ describe("presidential ruleset seam (rules freeze)", () => {
     expect(v3.incumbentApprovalStateWeight).toBe(0.5);
     expect(v1.generalNomineeReachFloorNI).toBe(0);
     expect(v3.generalNomineeReachFloorNI).toBe(25);
+    expect(v1.endorsementOrgFraction).toBe(0);
+    expect(v3.endorsementOrgFraction).toBe(0.15);
+    expect(v1.endorsementCoalitionCredibility).toBe(0);
+    expect(v3.endorsementCoalitionCredibility).toBe(0.015);
 
     const {
       version: _v1ver,
@@ -65,6 +69,8 @@ describe("presidential ruleset seam (rules freeze)", () => {
       tacticalMovementRate: _v1tactical,
       incumbentApprovalStateWeight: _v1approval,
       generalNomineeReachFloorNI: _v1floor,
+      endorsementOrgFraction: _v1org,
+      endorsementCoalitionCredibility: _v1cred,
       ...v1Rest
     } = v1;
     const {
@@ -77,20 +83,22 @@ describe("presidential ruleset seam (rules freeze)", () => {
       tacticalMovementRate: _v3tactical,
       incumbentApprovalStateWeight: _v3approval,
       generalNomineeReachFloorNI: _v3floor,
+      endorsementOrgFraction: _v3org,
+      endorsementCoalitionCredibility: _v3cred,
       ...v3Rest
     } = v3;
     expect(v3Rest).toEqual(v1Rest);
   });
 
-  it("carries the nomination magnitude + momentum + surrogate knobs at identity values", () => {
+  it("carries calibrated nomination magnitude + surrogate knobs in v3", () => {
     const r = presidentialRulesetFor({ rulesetVersion: 3 });
-    // The structural knobs are intentionally flipped (see the guard above); the
-    // magnitude knobs below are still at ship identity until calibrated at t384.
+    // Win momentum runs through primaryWinMomentumFromTally (rules.ts); keep
+    // expectation-beat momentum at 0 so the two systems do not double-count.
     expect(r.primaryMomentumCapPoints).toBe(0);
     expect(r.primaryMomentumDecay).toBe(0.5);
     expect(r.suspendTransferMaxFraction).toBe(0.25);
-    expect(r.endorsementOrgFraction).toBe(0);
-    expect(r.endorsementCoalitionCredibility).toBe(0);
+    expect(r.endorsementOrgFraction).toBe(0.15);
+    expect(r.endorsementCoalitionCredibility).toBe(0.015);
     expect(r.vpSurrogateActionCap).toBe(2);
     expect(r.vpTravelPresenceWeight).toBe(1);
   });
