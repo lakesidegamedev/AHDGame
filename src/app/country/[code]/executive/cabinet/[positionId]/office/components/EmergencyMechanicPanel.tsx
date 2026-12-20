@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui";
 import type { EmergencyMechanicConfig } from "@/lib/constants/cabinetMechanicsTypes";
 import { getCabinetActionCopy } from "./actionCopy";
-import { MINISTERIAL_ACTION_RESET_HINT } from "@/lib/cabinet/ministerialActionHint";
+import { ministerialActionResetHint } from "@/lib/cabinet/ministerialActionHint";
 import { apiErrorText } from "@/lib/errors/catalog";
 
 interface RegionRow {
@@ -20,6 +20,7 @@ interface EmergencyMechanicPanelProps {
   canAct: boolean;
   positionId: string;
   countryCode: string;
+  cabinetVersion?: "v1" | "v2";
   onUpdate: () => void;
 }
 
@@ -30,6 +31,7 @@ export function EmergencyMechanicPanel({
   canAct,
   positionId,
   countryCode,
+  cabinetVersion,
   onUpdate,
 }: EmergencyMechanicPanelProps) {
   const [selectedRegion, setSelectedRegion] = useState("");
@@ -41,6 +43,7 @@ export function EmergencyMechanicPanel({
 
   const canDeclare = canAct && actionsRemaining >= 1;
   const actionCopy = getCabinetActionCopy(countryCode);
+  const resetHint = ministerialActionResetHint(cabinetVersion);
 
   const eligibleRegions = config.regionMetricThreshold
     ? regionData.filter((region) => {
@@ -175,7 +178,7 @@ export function EmergencyMechanicPanel({
 
       {!canDeclare && canAct && (
         <p className="mt-3 text-body-sm text-muted">
-          No {actionCopy.plural} remaining. {MINISTERIAL_ACTION_RESET_HINT}
+          No {actionCopy.plural} remaining. {resetHint}
         </p>
       )}
     </div>

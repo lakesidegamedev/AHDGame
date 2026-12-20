@@ -33,10 +33,9 @@ import {
 } from "@shared/constants/formulas";
 import { clotureVotesRequired } from "@/lib/turn/billLifecycle/clotureRules";
 import { didPass } from "@/lib/billLifecycleHelpers";
-import { isOfficePoolAccrualTurn } from "@/lib/actions/officePoolAccrual";
 import {
-  MINISTERIAL_ACTION_ACCRUAL_TURNS,
   MINISTERIAL_ACTION_CAP,
+  MINISTERIAL_ACTION_RECHARGE_TURNS,
 } from "@/lib/constants/cabinetMechanicsTypes";
 import { driftCondition, fundingDef } from "@/lib/cabinet/rules/estates";
 import { assessCourtConcentration } from "@/lib/governanceStyle/competition";
@@ -302,24 +301,24 @@ function policyAdaptation(): WikiChartSpec {
 
 function ministerialActionBank(): WikiChartSpec {
   const spent = 2;
-  const turns = range(0, 24, 1);
+  const turns = range(0, MINISTERIAL_ACTION_RECHARGE_TURNS * 2, 1);
   let bank = MINISTERIAL_ACTION_CAP - spent;
   const points: [number, number][] = [];
   for (const t of turns) {
-    if (t > 0 && isOfficePoolAccrualTurn(t, MINISTERIAL_ACTION_ACCRUAL_TURNS)) {
+    if (t > 0 && t % MINISTERIAL_ACTION_RECHARGE_TURNS === 0) {
       bank = Math.min(MINISTERIAL_ACTION_CAP, bank + 1);
     }
     points.push([t, bank]);
   }
   return {
-    title: "Cabinet action bank after spending two orders",
+    title: "Cabinet action charges after spending two orders",
     kind: "step",
     xLabel: "Turns",
-    yLabel: "Ministerial actions banked",
-    unit: "actions",
-    series: [{ name: "Actions banked", points }],
-    markers: [{ y: MINISTERIAL_ACTION_CAP, label: "Bank cap" }],
-    caption: `One action returns every ${MINISTERIAL_ACTION_ACCRUAL_TURNS} turns until the bank is full again.`,
+    yLabel: "Charges held",
+    unit: "charges",
+    series: [{ name: "Charges held", points }],
+    markers: [{ y: MINISTERIAL_ACTION_CAP, label: "Charge cap" }],
+    caption: `One charge returns every ${MINISTERIAL_ACTION_RECHARGE_TURNS} turns until the pool is full again.`,
   };
 }
 

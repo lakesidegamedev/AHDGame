@@ -9,9 +9,9 @@ import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { requireConfirmedSecretary } from "@/lib/api/requireConfirmedSecretary";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { getCabinetMembersCollection } from "@/lib/db/collections/cabinetMembers";
-import { MINISTERIAL_ACTION_RESET_HINT } from "@/lib/cabinet/ministerialActionPool";
+import { ministerialActionResetHint } from "@/lib/cabinet/ministerialActionHint";
 import { getGameState } from "@/lib/gameState";
-import { officeActionPool } from "@/lib/resetCabinet/actionPool";
+import { isCabinetV2, officeActionPool } from "@/lib/resetCabinet/actionPool";
 import { getCabinetEstatesCollection } from "@/lib/db/collections/cabinetEstates";
 import { resolveEstatePortfolio } from "@/lib/cabinet/rules/estates";
 
@@ -63,21 +63,16 @@ export async function POST(_request: Request, { params }: RouteParams) {
 
     // Shared UK pool: both offices of a dual holder spend one balance (issue #2049).
     const gameState = await getGameState(db);
+    const resetHint = ministerialActionResetHint(isCabinetV2(gameState, countryId) ? "v2" : "v1");
     const pool = officeActionPool(db, gameState, countryId, member!);
     const actions = await pool.remaining();
     if (actions < 1) {
-      return errorResponse(
-        400,
-        `No ministerial actions remaining. ${MINISTERIAL_ACTION_RESET_HINT}`
-      );
+      return errorResponse(400, `No ministerial actions remaining. ${resetHint}`);
     }
 
     const spend = await pool.spend();
     if (!spend.ok) {
-      return errorResponse(
-        409,
-        `No ministerial actions remaining. ${MINISTERIAL_ACTION_RESET_HINT}`
-      );
+      return errorResponse(409, `No ministerial actions remaining. ${resetHint}`);
     }
 
     try {
