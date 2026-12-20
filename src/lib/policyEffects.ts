@@ -533,6 +533,19 @@ export async function processStatePolicyEffects(
   );
 }
 
+/**
+ * Economic macro root metrics that live on `macroMetrics` (not `politicalMetrics`)
+ * and have no derived RegistryNode of their own. Playable and board countries
+ * still need enacted legislation (deregulation, R&D, small business, industrial
+ * policy) to move these four roots without co-writing politicalMetrics.
+ */
+const PLAYABLE_MACRO_ROOT_METRICS = new Set<string>([
+  "economic.regulatoryBurden",
+  "economic.smallBusinessFormation",
+  "economic.manufacturingCompetitiveness",
+  "economic.rdIntensity",
+]);
+
 async function applyStatePolicyEffects(
   db: Db,
   knownLegislationTypes: readonly LegislationType[] | undefined,
@@ -540,10 +553,12 @@ async function applyStatePolicyEffects(
 ): Promise<void> {
   const gameStates = gameStateCollection(db);
   const gameStateProjection = { currentYear: 1, currentTurn: 1, startingYear: 1 };
-  const legacyCountries = {
-    countryId: { $nin: [...POLITICAL_METRIC_COUNTRY_IDS, ...NON_PLAYABLE_BOARD_COUNTRY_IDS] },
-  };
-  // Legacy regions can inherit policies from the federal fallback scope.
+  const boardCountryIds = new Set<string>([
+    ...POLITICAL_METRIC_COUNTRY_IDS,
+    ...NON_PLAYABLE_BOARD_COUNTRY_IDS,
+  ]);
+  // Process both legacy regions (all macro metrics) and playable/board regions
+  // (only PLAYABLE_MACRO_ROOT_METRICS) so economic root laws actually bite.
   const [
     gameState,
     start,
@@ -560,16 +575,11 @@ async function applyStatePolicyEffects(
       ),
     resolveAppropriationsStartTurn(db),
     statesCollection(db)
-      .find(legacyCountries, { projection: { _id: 1, countryId: 1 } })
+      .find({}, { projection: { _id: 1, countryId: 1 } })
       .toArray(),
     statePoliciesCollection(db)
       .find(
-        {
-          $or: [
-            legacyCountries,
-            { stateId: { $in: ["federal", "uk_national", "jp_national", "de_national"] } },
-          ],
-        },
+        {},
         {
           projection: {
             stateId: 1,
@@ -598,9 +608,9 @@ async function applyStatePolicyEffects(
           )
           .toArray(),
     // SP5: merged two-store view — economic/population inputs live on macroMetrics.
-    findMergedRegionMetricsMany(db, legacyCountries),
+    findMergedRegionMetricsMany(db, {}),
     stateBaselinesCollection(db)
-      .find(legacyCountries, { projection: { _id: 1, baselines: 1 } })
+      .find({}, { projection: { _id: 1, baselines: 1 } })
       .toArray(),
   ]);
 
@@ -689,6 +699,8 @@ async function applyStatePolicyEffects(
     const baselineDoc = baselinesMap.get(state._id) ?? null;
     const updates: Record<string, number> = {};
 
+    const isBoardCountry = boardCountryIds.has(state.countryId);
+
     // Process each category and metric
     for (const category of metricCategories) {
       const categoryId = category.id as MetricCategoryId;
@@ -696,6 +708,8 @@ async function applyStatePolicyEffects(
       if (!categoryData || typeof categoryData !== "object") continue;
 
       for (const metric of category.metrics) {
+        if (isBoardCountry && !PLAYABLE_MACRO_ROOT_METRICS.has(`${categoryId}.${metric.id}`))
+          continue;
         if (
           currentMetrics.labourEmployment &&
           categoryId === "economic" &&
@@ -744,6 +758,8 @@ async function applyStatePolicyEffects(
       if (!categoryData || typeof categoryData !== "object") continue;
 
       for (const [metricId, rate] of Object.entries(metricRates)) {
+        if (isBoardCountry && !PLAYABLE_MACRO_ROOT_METRICS.has(`${category}.${metricId}`))
+          continue;
         if (
           currentMetrics.labourEmployment &&
           category === "economic" &&

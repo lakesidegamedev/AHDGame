@@ -7,6 +7,7 @@ export type RoutedPool = {
   internal: Map<string, { offer: ProducerOffer; units: number }[]>;
 };
 import { accountPairMayTrade, type BlockedAccountPairs } from "./accountPairRules";
+import { importTariffRate, type ImportTariffTable } from "./tariffRules";
 import { isCountryBookCommodity } from "@/lib/market/rules/commodityMarketScope";
 import { settleProducerOrders } from "@/lib/market/producerMarket/settleProducerOrders";
 import type {
@@ -173,6 +174,13 @@ function prepareSettleProducerMarket(input: {
   trackInternalDeliveries?: boolean;
   /** Skip building tradeReceipt.fills on planning trials whose receipt is discarded. */
   omitReceiptFills?: boolean;
+  /**
+   * Active import tariff fractions by (commodity, exporter, importer).
+   * When present, buyers rank and choose offers by landed price
+   * (`unitPrice * (1 + tariff)`) instead of raw posted price, so a dearer-landed
+   * import never beats a cheaper domestic seller.
+   */
+  importTariffs?: ImportTariffTable;
 }) {
   const blockedNeighbours = new Map<string, Set<string>>();
   for (const [account, blocked] of input.blockedAccountPairs ?? []) {
@@ -706,16 +714,31 @@ function prepareSettleProducerMarket(input: {
           mayTrade(order, offer) &&
           (!eligible || eligible.has(offer.id))
       );
+    const tariffs = input.importTariffs;
+    const hasTariffTable = tariffs != null && Boolean(order.countryId);
+    const landedPriceOf = (offer: ProducerOffer): number => {
+      if (!hasTariffTable || !offer.countryId || offer.countryId === order.countryId) {
+        return offer.unitPrice;
+      }
+      const rate = importTariffRate(tariffs!, order.commodity, offer.countryId, order.countryId);
+      return rate > 0 ? offer.unitPrice * (1 + rate) : offer.unitPrice;
+    };
     if (input.demandCurve && wanted > 0) {
       const eligibleByPrice = new Map<number, ProducerOffer[]>();
-      for (const [price, offers] of levels)
-        if (price <= order.maximumUnitPrice) eligibleByPrice.set(price, eligibleRows(offers));
+      for (const [price, offers] of levels) {
+        if (price <= order.maximumUnitPrice) {
+          const rows = eligibleRows(offers).filter(
+            (offer) => landedPriceOf(offer) <= order.maximumUnitPrice + 1e-12
+          );
+          if (rows.length > 0) eligibleByPrice.set(price, rows);
+        }
+      }
       const rows = [...eligibleByPrice.values()].flat();
       const allocation = allocateDemandCurve({
         offers: rows.map((offer) => ({
           id: offer.id,
           accountId: offer.accountId,
-          unitPrice: offer.unitPrice,
+          unitPrice: landedPriceOf(offer),
           remaining: remaining.get(offer.id),
         })),
         wanted,
@@ -729,21 +752,69 @@ function prepareSettleProducerMarket(input: {
           const members = group.offerIds.map((id) => rowById.get(id)!);
           const total = members.reduce((sum, offer) => sum + remaining.get(offer.id), 0);
           if (!(total > 0) || !(group.units > 0)) continue;
-          // A group that is every seller with stock at its price replays from
-          // the fill's price alone; a brand subset names its sellers.
-          const level = eligibleByPrice.get(group.unitPrice) ?? [];
-          const live = level.filter((offer) => remaining.get(offer.id) > 0).length;
-          const take = Math.min(group.units, total);
-          settleLevel(
-            group.unitPrice,
-            members,
-            total,
-            take,
-            members.length === live ? undefined : group.offerIds
-          );
+          const byPosted = new Map<number, ProducerOffer[]>();
+          for (const member of members) {
+            const list = byPosted.get(member.unitPrice) ?? [];
+            list.push(member);
+            byPosted.set(member.unitPrice, list);
+          }
+          const groupTake = Math.min(group.units, total);
+          for (const [postedPrice, subMembers] of byPosted) {
+            const subTotal = subMembers.reduce((sum, offer) => sum + remaining.get(offer.id), 0);
+            if (!(subTotal > 0)) continue;
+            const subTake = (groupTake * subTotal) / total;
+            const level = eligibleByPrice.get(postedPrice) ?? [];
+            const live = level.filter((offer) => remaining.get(offer.id) > 0).length;
+            settleLevel(
+              postedPrice,
+              subMembers,
+              subTotal,
+              subTake,
+              subMembers.length === live ? undefined : subMembers.map((m) => m.id)
+            );
+          }
         }
         return { wanted, orderBudget };
       }
+    }
+    if (hasTariffTable) {
+      const landedTiers = new Map<number, ProducerOffer[]>();
+      for (const [price, offers] of levels) {
+        if (price > order.maximumUnitPrice) break;
+        for (const offer of eligibleRows(offers)) {
+          const lp = landedPriceOf(offer);
+          if (lp > order.maximumUnitPrice + 1e-12) continue;
+          const bucket = landedTiers.get(lp) ?? [];
+          bucket.push(offer);
+          landedTiers.set(lp, bucket);
+        }
+      }
+      const sortedLanded = [...landedTiers.entries()].sort(([a], [b]) => a - b);
+      for (const [, tierOffers] of sortedLanded) {
+        if (!(wanted > 0)) break;
+        const byPosted = new Map<number, ProducerOffer[]>();
+        for (const offer of tierOffers) {
+          const list = byPosted.get(offer.unitPrice) ?? [];
+          list.push(offer);
+          byPosted.set(offer.unitPrice, list);
+        }
+        const sortedPosted = [...byPosted.entries()].sort(([a], [b]) => a - b);
+        for (const [postedPrice, subRows] of sortedPosted) {
+          if (!(wanted > 0)) break;
+          const total = subRows.reduce((sum, offer) => sum + remaining.get(offer.id), 0);
+          const budget = Math.min(budgets.get(order.accountId)!, orderBudget, groupBudget(order));
+          const take = Math.min(wanted, total, postedPrice > 0 ? budget / postedPrice : wanted);
+          if (!(take > 0)) continue;
+          settleLevel(
+            postedPrice,
+            subRows,
+            total,
+            take,
+            subRows.map((o) => o.id)
+          );
+        }
+      }
+      return { wanted, orderBudget };
     }
     for (const [price, offers] of levels) {
       if (!(wanted > 0) || price > order.maximumUnitPrice) break;

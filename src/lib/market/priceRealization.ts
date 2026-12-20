@@ -1,13 +1,10 @@
 import type { CommodityType } from "@/lib/constants/commodities";
 
-// Realized revenue scales with the lagged market price of the sector's
-// output, so shortages reward producers and gluts punish them. Guards against
-// cobweb oscillation: exponent dampens the response (sqrt of ratio), the
-// clamp bounds realization to [MIN, MAX] of base, and prices are lagged one
-// turn upstream so price/revenue/supply cannot chase each other circularly.
-const PRICE_REALIZATION_EXPONENT = 0.5;
-export const PRICE_REALIZATION_MIN = 0.7;
-export const PRICE_REALIZATION_MAX = 2.0;
+// Realized revenue scales linearly with market prices so shortages reward
+// producers and gluts punish them directly without square-root compression.
+const PRICE_REALIZATION_EXPONENT = 1.0;
+export const PRICE_REALIZATION_MIN = 0.25;
+export const PRICE_REALIZATION_MAX = 4.0;
 
 /**
  * Output-weighted realization factor for one sector.

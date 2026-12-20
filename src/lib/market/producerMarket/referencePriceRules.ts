@@ -12,7 +12,7 @@
  * Pure: last reference and this turn's book totals in, next reference out.
  */
 
-export const REFERENCE_MAX_MOVE = 0.06;
+export const REFERENCE_MAX_MOVE = 0.18;
 /** How strongly a shortage or glut share moves the price before the cap. */
 const REFERENCE_IMBALANCE_GAIN = 0.5;
 

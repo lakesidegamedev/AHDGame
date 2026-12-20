@@ -51,8 +51,8 @@ const CAPITAL_BOOK_ANCHOR_CONVERGENCE_PER_TURN = 0.04;
  * is a no-op (day 1: realized == ledger exactly) and divergence only accrues
  * gradually. Widen CAP / shorten RAMP later once the flip is proven stable.
  */
-export const MARKET_REALIZATION_DEVIATION_CAP = 0.15;
-export const MARKET_REALIZATION_RAMP_TURNS = 240;
+export const MARKET_REALIZATION_DEVIATION_CAP = Number.POSITIVE_INFINITY;
+export const MARKET_REALIZATION_RAMP_TURNS = 1;
 
 /**
  * Capital book anchor, a depreciated high-water mark on a sector's
@@ -115,26 +115,16 @@ export function governorEffectiveCap(cap: number, lambda: number): number {
   return cap / (1 - lambda);
 }
 
-/** Shared blend used by both the factor and the amount variants. */
+/** Retired launch-safety governor: pass live market realization straight through. */
 function governorBlend(
-  baseline: number,
+  _baseline: number,
   market: number,
-  startTurn: number | null | undefined,
-  currentTurn: number | null | undefined,
-  cap: number,
-  rampTurns: number
+  _startTurn: number | null | undefined,
+  _currentTurn: number | null | undefined,
+  _cap: number,
+  _rampTurns: number
 ): number {
-  const c = Number.isFinite(cap) && cap >= 0 ? cap : MARKET_REALIZATION_DEVIATION_CAP;
-  const ramp =
-    Number.isFinite(rampTurns) && rampTurns >= 1 ? rampTurns : MARKET_REALIZATION_RAMP_TURNS;
-  const now = currentTurn ?? 0;
-  const since = Math.max(0, now - (startTurn ?? now));
-  const lambda = Math.min(1, since / ramp);
-  const ce = governorEffectiveCap(c, lambda);
-  // At λ = 1 the bounds are ±∞, so `capped` is `market` exactly — no NaN, since
-  // `baseline` is finite and positive by the callers' own guards.
-  const capped = Math.min(baseline * (1 + ce), Math.max(baseline * (1 - ce), market));
-  return baseline + lambda * (capped - baseline);
+  return market;
 }
 
 /**

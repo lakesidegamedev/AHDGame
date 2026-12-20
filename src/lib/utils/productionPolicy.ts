@@ -7,7 +7,7 @@
  */
 export function trendProductionPolicy(current: number, target: number): number {
   if (current === target) return current;
-  const step = Math.sign(target - current) * Math.min(1, Math.abs(target - current));
+  const step = Math.sign(target - current) * Math.min(5, Math.abs(target - current));
   const next = current + step;
   return Math.max(-25, Math.min(25, Math.round(next)));
 }
@@ -39,9 +39,9 @@ export function getRevenueMultiplier(policyLevel: number): number {
  */
 export function getOutputMultiplier(policyLevel: number): number {
   if (policyLevel >= 0) {
-    return 1 + (policyLevel / 25) * 0.15;
+    return 1 + (policyLevel / 25) * 0.25;
   } else {
-    return 1 - (Math.abs(policyLevel) / 25) * 0.1;
+    return 1 - (Math.abs(policyLevel) / 25) * 0.25;
   }
 }
 
