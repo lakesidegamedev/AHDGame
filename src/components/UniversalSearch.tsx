@@ -22,6 +22,7 @@ import {
   Vote,
 } from "lucide-react";
 import type { SearchResult } from "@/lib/search/types";
+import { UNIVERSAL_SEARCH_DROPDOWN_ATTR } from "./universalSearchDom";
 
 interface UniversalSearchProps {
   // When true, focus the input on transition — used by the navbar to grab focus
@@ -306,6 +307,7 @@ export function UniversalSearch({ open, onNavigate }: UniversalSearchProps = {})
         createPortal(
           <div
             ref={dropdownRef}
+            {...{ [UNIVERSAL_SEARCH_DROPDOWN_ATTR]: "" }}
             className="fixed z-[60] flex flex-col overflow-hidden rounded-xl border border-card-border bg-card text-foreground shadow-modal"
             style={{
               top: dropdownPosition.top,

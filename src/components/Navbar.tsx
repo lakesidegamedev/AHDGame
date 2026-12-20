@@ -5,6 +5,7 @@ import React, { useEffect, useRef, useCallback, useState } from "react";
 import dynamic from "next/dynamic";
 import { useTranslations } from "next-intl";
 import { useClickOutside } from "@/hooks/useClickOutside";
+import { UNIVERSAL_SEARCH_DROPDOWN_SELECTOR } from "./universalSearchDom";
 import { fetchJson } from "@/lib/observability/fetchJson";
 import { useNavbarState, type NotificationPreview } from "./navbar/useNavbarState";
 import {
@@ -235,6 +236,7 @@ export const Navbar = React.memo(function Navbar({
     () => dispatch({ type: "SET_POPOVER", key: "search", open: false }),
     {
       closeOnEscape: true,
+      ignoreSelector: UNIVERSAL_SEARCH_DROPDOWN_SELECTOR,
     }
   );
 
