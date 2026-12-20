@@ -9,13 +9,14 @@ import { OpenEstatePanel } from "./OpenEstatePanel";
 import { ActingLockNote, useActingLock } from "../ActingLock";
 import { InlineError } from "@/components/ui/InlineError";
 import { MINISTERIAL_ACTION_CAP } from "@/lib/constants/cabinetMechanicsTypes";
-import { MINISTERIAL_ACTION_RESET_HINT } from "@/lib/cabinet/ministerialActionHint";
+import { ministerialActionResetHint } from "@/lib/cabinet/ministerialActionHint";
 import { readApiError, toDisplayError, type DisplayError } from "@/lib/errors/client";
 
 export function EstatesRosterTab({
   countryCode,
   positionId,
   portfolioKey,
+  cabinetVersion,
   estates,
   ministerialActions,
   canAct: canActProp,
@@ -28,6 +29,7 @@ export function EstatesRosterTab({
   countryCode: string;
   positionId: string;
   portfolioKey: string;
+  cabinetVersion?: "v1" | "v2";
   estates: EstateView[];
   /**
    * Opening and expanding spend the seat's ministerial actions, which can
@@ -167,7 +169,7 @@ export function EstatesRosterTab({
       {ministerialActions != null && (
         <p className="text-body-sm text-muted" data-testid="estate-ministerial-actions">
           Opening or expanding costs 1 ministerial action: {ministerialActions}/
-          {MINISTERIAL_ACTION_CAP} left. {MINISTERIAL_ACTION_RESET_HINT}
+          {MINISTERIAL_ACTION_CAP} left. {ministerialActionResetHint(cabinetVersion)}
         </p>
       )}
 

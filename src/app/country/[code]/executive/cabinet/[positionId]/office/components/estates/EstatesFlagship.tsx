@@ -19,6 +19,7 @@ export function EstatesFlagship({
   estates,
   estateSummary,
   ministerialActions,
+  cabinetVersion,
   canAct,
   currencySymbol,
   regions,
@@ -31,6 +32,7 @@ export function EstatesFlagship({
   estates: EstateView[];
   estateSummary: EstateSummaryView;
   ministerialActions?: number;
+  cabinetVersion?: "v1" | "v2";
   canAct: boolean;
   currencySymbol: string;
   regions: Array<{ id: string; name: string }>;
@@ -67,6 +69,7 @@ export function EstatesFlagship({
           portfolioKey={portfolioKey}
           estates={estates}
           ministerialActions={ministerialActions}
+          cabinetVersion={cabinetVersion}
           canAct={canAct}
           currencySymbol={currencySymbol}
           isForeign={isForeign}
