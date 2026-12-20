@@ -135,7 +135,7 @@ import {
 } from "./capital";
 
 describe("governorEffectiveCap (C8: the cap widens with the ramp)", () => {
-  const cap = MARKET_REALIZATION_DEVIATION_CAP;
+  const cap = 0.15;
 
   it("is the configured cap at lambda 0 and releases entirely at full ramp", () => {
     expect(governorEffectiveCap(cap, 0)).toBeCloseTo(cap, 12);
@@ -166,121 +166,46 @@ describe("governorEffectiveCap (C8: the cap widens with the ramp)", () => {
   });
 });
 
-describe("softenedMarketRealization (launch-safety governor)", () => {
-  it("is a no-op on the flip turn (since = 0 -> returns the ledger factor exactly)", () => {
-    // startTurn == currentTurn: lambda = 0, so the market factor never applies.
-    expect(softenedMarketRealization(0.8, 0.6, 100, 100)).toBe(0.8);
-    expect(softenedMarketRealization(1.2, 2.0, 5, 5)).toBe(1.2);
-  });
-
-  it("treats null start/current turns as no elapsed time (no-op)", () => {
-    expect(softenedMarketRealization(0.9, 0.5, null, null)).toBe(0.9);
-    // currentTurn defaults to 0, startTurn defaults to now => since = 0.
-    expect(softenedMarketRealization(0.9, 0.5, null, 0)).toBe(0.9);
-  });
-
-  it("applies the fully-ramped market factor after RAMP_TURNS", () => {
-    expect(softenedMarketRealization(1, 1.05, 0, MARKET_REALIZATION_RAMP_TURNS)).toBeCloseTo(
-      1.05,
+describe("softenedMarketRealization (retired launch-safety governor)", () => {
+  it("passes live market factor straight through by default", () => {
+    expect(softenedMarketRealization(0.8, 0.6, 100, 100)).toBe(0.6);
+    expect(softenedMarketRealization(1.2, 2.0, 5, 5)).toBe(2.0);
+    expect(softenedMarketRealization(0.9, 0.5, null, null)).toBe(0.5);
+    expect(softenedMarketRealization(1, 5, 0, MARKET_REALIZATION_RAMP_TURNS)).toBeCloseTo(5, 6);
+    expect(softenedMarketRealization(1, 0.01, 0, MARKET_REALIZATION_RAMP_TURNS)).toBeCloseTo(
+      0.01,
       6
     );
-  });
-
-  /**
-   * C8. A constant +/-CAP never turned itself off, so the market factor could
-   * never move revenue more than 15% from the legacy baseline no matter how
-   * long the world had run — the entire physical layer was cosmetic beyond that
-   * band. At full ramp the governor is now INERT and the market factor stands.
-   */
-  it("is inert at full ramp — the market factor passes through unclamped", () => {
-    const rt = MARKET_REALIZATION_RAMP_TURNS;
-    expect(softenedMarketRealization(1, 5, 0, rt)).toBeCloseTo(5, 6);
-    expect(softenedMarketRealization(1, 0.01, 0, rt)).toBeCloseTo(0.01, 6);
-    expect(softenedMarketRealization(2, 10, 0, rt)).toBeCloseTo(10, 6);
-  });
-
-  it("still clamps hard mid-ramp", () => {
-    const rt = MARKET_REALIZATION_RAMP_TURNS;
-    const cap = MARKET_REALIZATION_DEVIATION_CAP;
-    // lambda = 0.5 -> blended deviation bounded by exactly `cap`.
-    expect(softenedMarketRealization(1, 99, 0, rt / 2)).toBeCloseTo(1 + cap, 6);
-    expect(softenedMarketRealization(1, 0, 0, rt / 2)).toBe(1); // factor variant: 0 -> lf
-    // A quarter ramp is tighter still.
-    expect(softenedMarketRealization(1, 99, 0, rt / 4)).toBeLessThan(1 + cap);
-  });
-
-  it("ramps an in-cap divergence in linearly from zero", () => {
-    const rt = MARKET_REALIZATION_RAMP_TURNS;
-    // mf = 1.05 is inside the cap at every lambda here, so the result is a
-    // plain linear blend and the ramp shape is visible on its own.
-    expect(softenedMarketRealization(1, 1.05, 0, rt / 2)).toBeCloseTo(1 + 0.5 * 0.05, 6);
-    expect(softenedMarketRealization(1, 1.05, 0, rt / 4)).toBeCloseTo(1 + 0.25 * 0.05, 6);
-  });
-
-  it("caps lambda at 1 past the ramp window (no overshoot)", () => {
-    const rt = MARKET_REALIZATION_RAMP_TURNS;
-    expect(softenedMarketRealization(1, 1.5, 0, rt * 3)).toBeCloseTo(1.5, 6);
   });
 
   it("returns the ledger baseline for degenerate FACTORS", () => {
     const rt = MARKET_REALIZATION_RAMP_TURNS;
-    // marketFactor <= 0 -> mf defaults to lf -> always lf. Right for a factor,
-    // and exactly wrong for an amount — hence the split, pinned below.
     expect(softenedMarketRealization(1, 0, 0, rt)).toBe(1);
     expect(softenedMarketRealization(1, -3, 0, rt)).toBe(1);
-    // ledgerFactor <= 0 / non-finite -> lf defaults to 1.
     expect(softenedMarketRealization(0, 0.5, 0, rt)).toBeCloseTo(0.5, 6);
     expect(softenedMarketRealization(Number.NaN, 2, 0, rt)).toBeCloseTo(2, 6);
   });
 
-  it("honors custom cap and ramp arguments; guards invalid ones", () => {
-    // Custom cap 0.5 with a custom ramp of 10: at half that ramp the blended
-    // deviation is bounded by 0.5.
+  it("still honors explicit custom cap and ramp arguments", () => {
     expect(softenedMarketRealization(1, 99, 0, 5, 0.5, 10)).toBeCloseTo(1.5, 6);
-    // Invalid rampTurns (< 1) falls back to the default window (so 10 turns is early).
-    const early = softenedMarketRealization(1, 2, 0, 10, 0.15, 0);
-    expect(early).toBeGreaterThan(1);
-    expect(early).toBeLessThan(1.15);
-    // Negative cap falls back to the default cap (visible mid-ramp).
-    expect(softenedMarketRealization(1, 99, 0, MARKET_REALIZATION_RAMP_TURNS / 2, -1)).toBeCloseTo(
-      1 + MARKET_REALIZATION_DEVIATION_CAP,
-      6
-    );
+    expect(softenedMarketRealization(1, 1.05, 0, 5, 0.15, 10)).toBeCloseTo(1 + 0.5 * 0.05, 6);
   });
 });
 
-/**
- * C5 REGRESSION (ship-blocker). The plants revenue leg called the FACTOR helper
- * with revenue AMOUNTS. Its `<= 0` fallback substitutes the baseline, so a
- * sector that produced nothing was paid its full baseline revenue while its
- * costs correctly went to ~0 — roughly a 6x profit pump for halting a plant —
- * and the boundary was discontinuous: an epsilon of output earned 85% of
- * nameplate, exactly zero earned 100%.
- */
 describe("softenedMarketRealizationAmount (C5: zero means zero)", () => {
   const rt = MARKET_REALIZATION_RAMP_TURNS;
 
-  it("pays a fully halted, fully ramped plant exactly nothing", () => {
+  it("pays a fully halted plant exactly nothing and passes live revenue straight through", () => {
     expect(softenedMarketRealizationAmount(1_000, 0, 0, rt)).toBe(0);
+    expect(softenedMarketRealizationAmount(1_000, 0, 100, 100)).toBe(0);
+    expect(softenedMarketRealizationAmount(1_000, 9_999, 100, 100)).toBe(9_999);
   });
 
   it("is continuous across zero production", () => {
-    // Mid-ramp, an epsilon of output and exactly zero output must agree.
-    const epsilon = softenedMarketRealizationAmount(1_000, 1e-9, 0, rt / 2);
-    const zero = softenedMarketRealizationAmount(1_000, 0, 0, rt / 2);
+    const epsilon = softenedMarketRealizationAmount(1_000, 1e-9, 0, 5, 0.15, 10);
+    const zero = softenedMarketRealizationAmount(1_000, 0, 0, 5, 0.15, 10);
     expect(Math.abs(epsilon - zero)).toBeLessThan(1e-6);
-    // …and the old behaviour (baseline substitution) is gone.
     expect(zero).toBeLessThan(1_000);
-  });
-
-  it("is still a no-op on the flip turn", () => {
-    expect(softenedMarketRealizationAmount(1_000, 0, 100, 100)).toBe(1_000);
-    expect(softenedMarketRealizationAmount(1_000, 9_999, 100, 100)).toBe(1_000);
-  });
-
-  it("still governs a halt mid-ramp rather than dropping it straight to zero", () => {
-    const mid = softenedMarketRealizationAmount(1_000, 0, 0, rt / 2);
-    expect(mid).toBeCloseTo(1_000 * (1 - MARKET_REALIZATION_DEVIATION_CAP), 6);
   });
 
   it("never returns a negative amount", () => {

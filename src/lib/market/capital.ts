@@ -115,16 +115,28 @@ export function governorEffectiveCap(cap: number, lambda: number): number {
   return cap / (1 - lambda);
 }
 
-/** Retired launch-safety governor: pass live market realization straight through. */
+/** Shared blend used by both the factor and the amount variants. */
 function governorBlend(
-  _baseline: number,
+  baseline: number,
   market: number,
-  _startTurn: number | null | undefined,
-  _currentTurn: number | null | undefined,
-  _cap: number,
-  _rampTurns: number
+  startTurn: number | null | undefined,
+  currentTurn: number | null | undefined,
+  cap: number,
+  rampTurns: number
 ): number {
-  return market;
+  const c =
+    cap === Number.POSITIVE_INFINITY || (Number.isFinite(cap) && cap >= 0)
+      ? cap
+      : MARKET_REALIZATION_DEVIATION_CAP;
+  const ramp =
+    Number.isFinite(rampTurns) && rampTurns >= 1 ? rampTurns : MARKET_REALIZATION_RAMP_TURNS;
+  if (c === Number.POSITIVE_INFINITY && ramp <= 1) return market;
+  const now = currentTurn ?? 0;
+  const since = Math.max(0, now - (startTurn ?? now));
+  const lambda = Math.min(1, since / ramp);
+  const ce = governorEffectiveCap(c, lambda);
+  const capped = Math.min(baseline * (1 + ce), Math.max(baseline * (1 - ce), market));
+  return baseline + lambda * (capped - baseline);
 }
 
 /**

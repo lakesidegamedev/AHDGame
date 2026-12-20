@@ -16,7 +16,7 @@ import { COMMODITY_BASE_PRICES, type CommodityType } from "@/lib/constants/commo
 describe("cost-plus offers", () => {
   it("passes through material inflation only on the recipe's input share", () => {
     expect(costPlusPriceFactor(1.5, 0, 0.67, 0.238)).toBeCloseTo(1.243, 10);
-    expect(costPlusPriceFactor(100, 0, 0.67, 0.238)).toBeCloseTo(0.238 + 0.67 * 2, 10);
+    expect(costPlusPriceFactor(100, 0, 0.67, 0.238)).toBeCloseTo(0.238 + 0.67 * 4, 10);
     expect(costPlusPriceFactor(Number.NaN, 0.1, 0.67, 0.238)).toBeCloseTo(0.9988, 10);
     expect(
       inputBasketCostIndex(
@@ -26,7 +26,7 @@ describe("cost-plus offers", () => {
           ["iron", 1],
         ])
       )
-    ).toBeCloseTo(1.375, 10);
+    ).toBeCloseTo((0.6 * 2.25 + 0.2 * 1) / 0.8, 10);
   });
   it("quotes actual operating cost at zero markup and retains paid overhead", () => {
     const basis = recordCostPlusBasis({

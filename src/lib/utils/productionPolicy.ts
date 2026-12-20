@@ -53,9 +53,9 @@ export function getOutputMultiplier(policyLevel: number): number {
  */
 export function getInputMultiplier(policyLevel: number): number {
   if (policyLevel >= 0) {
-    return 1 + (policyLevel / 25) * 0.1;
+    return 1 + (policyLevel / 25) * 0.2;
   } else {
-    return 1 - (Math.abs(policyLevel) / 25) * 0.15;
+    return 1 - (Math.abs(policyLevel) / 25) * 0.3;
   }
 }
 

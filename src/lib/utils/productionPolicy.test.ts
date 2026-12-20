@@ -9,13 +9,13 @@ import {
 } from "./productionPolicy";
 
 describe("trendProductionPolicy", () => {
-  it("trends toward a positive target by 1 per turn", () => {
-    expect(trendProductionPolicy(0, 10)).toBe(1);
+  it("trends toward a positive target by 5 per turn", () => {
+    expect(trendProductionPolicy(0, 10)).toBe(5);
     expect(trendProductionPolicy(9, 10)).toBe(10);
   });
 
-  it("trends toward a negative target by 1 per turn", () => {
-    expect(trendProductionPolicy(0, -10)).toBe(-1);
+  it("trends toward a negative target by 5 per turn", () => {
+    expect(trendProductionPolicy(0, -10)).toBe(-5);
     expect(trendProductionPolicy(-9, -10)).toBe(-10);
   });
 
@@ -77,12 +77,12 @@ describe("getRevenueMultiplier", () => {
 });
 
 describe("getOutputMultiplier", () => {
-  it("returns 1.15 at +25 (15% buff)", () => {
-    expect(getOutputMultiplier(25)).toBeCloseTo(1.15, 4);
+  it("returns 1.25 at +25 (25% buff)", () => {
+    expect(getOutputMultiplier(25)).toBeCloseTo(1.25, 4);
   });
 
-  it("returns 0.90 at -25 (10% penalty)", () => {
-    expect(getOutputMultiplier(-25)).toBeCloseTo(0.9, 4);
+  it("returns 0.75 at -25 (25% penalty)", () => {
+    expect(getOutputMultiplier(-25)).toBeCloseTo(0.75, 4);
   });
 
   it("returns 1.0 at 0 (neutral)", () => {
@@ -90,21 +90,21 @@ describe("getOutputMultiplier", () => {
   });
 
   it("scales linearly for positive values", () => {
-    expect(getOutputMultiplier(12.5)).toBeCloseTo(1.075, 4);
+    expect(getOutputMultiplier(12.5)).toBeCloseTo(1.125, 4);
   });
 
   it("scales linearly for negative values", () => {
-    expect(getOutputMultiplier(-12.5)).toBeCloseTo(0.95, 4);
+    expect(getOutputMultiplier(-12.5)).toBeCloseTo(0.875, 4);
   });
 });
 
 describe("getInputMultiplier", () => {
-  it("returns 1.10 at +25 (10% buff)", () => {
-    expect(getInputMultiplier(25)).toBeCloseTo(1.1, 4);
+  it("returns 1.20 at +25 (20% buff)", () => {
+    expect(getInputMultiplier(25)).toBeCloseTo(1.2, 4);
   });
 
-  it("returns 0.85 at -25 (15% penalty)", () => {
-    expect(getInputMultiplier(-25)).toBeCloseTo(0.85, 4);
+  it("returns 0.70 at -25 (30% penalty)", () => {
+    expect(getInputMultiplier(-25)).toBeCloseTo(0.7, 4);
   });
 
   it("returns 1.0 at 0 (neutral)", () => {
@@ -112,11 +112,11 @@ describe("getInputMultiplier", () => {
   });
 
   it("scales linearly for positive values", () => {
-    expect(getInputMultiplier(12.5)).toBeCloseTo(1.05, 4);
+    expect(getInputMultiplier(12.5)).toBeCloseTo(1.1, 4);
   });
 
   it("scales linearly for negative values", () => {
-    expect(getInputMultiplier(-12.5)).toBeCloseTo(0.925, 4);
+    expect(getInputMultiplier(-12.5)).toBeCloseTo(0.85, 4);
   });
 });
 
@@ -135,7 +135,7 @@ describe("economy-wide contraction S/D feedback (lean-ops asymmetry)", () => {
     const demand1 = demand0 * getInputMultiplier(-25);
     expect(supply0 / demand0).toBeCloseTo(1.25, 5);
     expect(supply1 / demand1).toBeGreaterThan(supply0 / demand0);
-    expect(supply1 / demand1).toBeCloseTo(1.3235, 3);
+    expect(supply1 / demand1).toBeCloseTo((100 * 0.75) / (80 * 0.7), 3);
   });
 });
 
@@ -143,15 +143,15 @@ describe("getPolicyEffectInfo", () => {
   it("returns correct labels at +25", () => {
     const info = getPolicyEffectInfo(25);
     expect(info.revenue.label).toBe("+10%");
-    expect(info.output.label).toBe("+15%");
-    expect(info.input.label).toBe("+10%");
+    expect(info.output.label).toBe("+25%");
+    expect(info.input.label).toBe("+20%");
   });
 
   it("returns correct labels at -25", () => {
     const info = getPolicyEffectInfo(-25);
     expect(info.revenue.label).toBe("-5%");
-    expect(info.output.label).toBe("-10%");
-    expect(info.input.label).toBe("-15%");
+    expect(info.output.label).toBe("-25%");
+    expect(info.input.label).toBe("-30%");
   });
 
   it("returns correct labels at 0", () => {

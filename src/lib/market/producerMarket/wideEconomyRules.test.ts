@@ -137,7 +137,7 @@ describe("wideEconomyBaseline", () => {
       ],
       states,
     });
-    expect(b.units.advertising).toBeCloseTo(16, 9);
+    expect(b.units.advertising).toBeCloseTo(160 * WIDE_ECONOMY_DEMAND_SHARE, 9);
     expect(b.units.ordnance).toBeUndefined();
   });
 
@@ -263,8 +263,8 @@ describe("splitting between countries", () => {
       baseline,
     });
     const units = (c: string) => offers.find((o) => o.countryId === c)!.units;
-    expect(units("US")).toBeCloseTo(50, 9);
-    expect(units("JP")).toBeCloseTo(50, 9);
+    expect(units("US")).toBeCloseTo(500 * WIDE_ECONOMY_DEMAND_SHARE, 9);
+    expect(units("JP")).toBeCloseTo(500 * WIDE_ECONOMY_DEMAND_SHARE, 9);
   });
 
   it("grows each state with its own real GDP, so exchange rates never read as growth", () => {
@@ -278,8 +278,14 @@ describe("splitting between countries", () => {
       ),
       baseline,
     });
-    expect(offers.find((o) => o.countryId === "JP")!.units).toBeCloseTo(55, 9);
-    expect(offers.find((o) => o.countryId === "US")!.units).toBeCloseTo(50, 9);
+    expect(offers.find((o) => o.countryId === "JP")!.units).toBeCloseTo(
+      550 * WIDE_ECONOMY_DEMAND_SHARE,
+      9
+    );
+    expect(offers.find((o) => o.countryId === "US")!.units).toBeCloseTo(
+      500 * WIDE_ECONOMY_DEMAND_SHARE,
+      9
+    );
   });
 
   it("weighs an older baseline from its stored GDP at the given rates", () => {
@@ -297,8 +303,8 @@ describe("short-lane boost", () => {
 
   it("grows a lane short in every recent turn toward its unmet demand, leaving a balanced lane alone", () => {
     const boost = wideEconomyShortageBoost([turn(0.32), turn(0.3), turn(0.35)]);
-    // Smallest recent shortage 30%, less the 10% target: a 20% seller, twice the base.
-    expect(boost.get("advertising|world")).toBeCloseTo(2, 9);
+    // Smallest recent shortage 30%, less the 10% target: a 20% seller over the base share.
+    expect(boost.get("advertising|world")).toBeCloseTo(0.2 / WIDE_ECONOMY_DEMAND_SHARE, 9);
     expect(boost.has("steel|world")).toBe(false);
   });
 
@@ -311,8 +317,8 @@ describe("short-lane boost", () => {
   it("needs every recent turn short, and shrinks back as real supply grows", () => {
     expect(wideEconomyShortageBoost([turn(0.3), turn(0.1), turn(0.3)]).size).toBe(0);
     expect(wideEconomyShortageBoost([turn(0.3), turn(0.3)]).size).toBe(0);
-    // Real supply grew: the smallest shortage is now 18%, so the seller is back near base.
-    expect(wideEconomyShortageBoost([turn(0.18), turn(0.25), turn(0.3)]).size).toBe(0);
+    // Real supply grew: the smallest shortage is now 11%, so the seller is back near base.
+    expect(wideEconomyShortageBoost([turn(0.11), turn(0.25), turn(0.3)]).size).toBe(0);
   });
 
   it("adds the extra units as separate offers on the boosted lane only, never to the buyer", () => {
@@ -593,14 +599,17 @@ describe("the buyer on oversupplied lanes", () => {
     const turn = (u: number) => ({ [lane]: u });
     expect(wideEconomySurplusBoost([turn(0.3), turn(0.3)]).size).toBe(0);
     expect(wideEconomySurplusBoost([turn(0.3), turn(0.1), turn(0.3)]).size).toBe(0);
-    // Smallest of the three, 0.3, less the 10% target: a 20% buyer, twice the base.
-    expect(wideEconomySurplusBoost([turn(0.35), turn(0.3), turn(0.4)]).get(lane)).toBeCloseTo(2, 9);
+    // Smallest of the three, 0.3, less the 10% target: a 20% buyer over the base share.
+    expect(wideEconomySurplusBoost([turn(0.35), turn(0.3), turn(0.4)]).get(lane)).toBeCloseTo(
+      Math.min(WIDE_ECONOMY_MAX_SHARE, 0.2) / WIDE_ECONOMY_DEMAND_SHARE,
+      9
+    );
     expect(wideEconomySurplusBoost([turn(0.9), turn(0.9), turn(0.9)]).get(lane)).toBeCloseTo(
-      2.5,
+      0.25 / WIDE_ECONOMY_DEMAND_SHARE,
       9
     );
     // Just past the threshold: below the base share after the target, so no boost.
-    expect(wideEconomySurplusBoost([turn(0.16), turn(0.16), turn(0.16)]).size).toBe(0);
+    expect(wideEconomySurplusBoost([turn(0.11), turn(0.11), turn(0.11)]).size).toBe(0);
   });
 
   it("scales the boosted lane's units and spend, and leaves other lanes alone", () => {
