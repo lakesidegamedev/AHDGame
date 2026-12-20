@@ -278,6 +278,7 @@ export function applySovereignDebtAdjustment(
     {
       gdp: budget.gdp,
       gdpSmoothed: budget.gdpSmoothed,
+      treasuryBalance: budget.treasuryBalance,
       investorConfidence: budget.investorConfidence,
       imfBailoutActive: budget.imfSovereignBailoutActive,
       sovereignRiskAnchor: budget.sovereignRiskAnchor,

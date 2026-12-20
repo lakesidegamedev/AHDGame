@@ -219,6 +219,7 @@ export async function reconcileSovereignDebt(
       {
         gdp: budget.gdp ?? 0,
         gdpSmoothed: budget.gdpSmoothed,
+        treasuryBalance: budget.treasuryBalance,
         investorConfidence: budget.investorConfidence,
         imfBailoutActive: budget.imfSovereignBailoutActive,
         sovereignRiskAnchor: budget.sovereignRiskAnchor,
