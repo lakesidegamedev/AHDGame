@@ -29,9 +29,14 @@ function eligibleInput(action = ops) {
 }
 
 describe("reset ministerial action rules", () => {
-  it("recharges by game turn up to four, independently of offices held", () => {
-    expect(rechargeActionCharges(1, 0, 23)).toMatchObject({ charges: 1, nextRechargeTurn: 24 });
-    expect(rechargeActionCharges(1, 0, 48)).toMatchObject({ charges: 3, lastRechargeTurn: 48 });
+  it("recharges one charge every six turns up to four, independently of offices held", () => {
+    expect(rechargeActionCharges(1, 0, 5)).toMatchObject({ charges: 1, nextRechargeTurn: 6 });
+    expect(rechargeActionCharges(1, 0, 12)).toMatchObject({
+      charges: 3,
+      lastRechargeTurn: 12,
+      nextRechargeTurn: 18,
+    });
+    expect(rechargeActionCharges(0, 0, 24)).toMatchObject({ charges: 4, nextRechargeTurn: null });
     expect(rechargeActionCharges(1, 0, 240)).toMatchObject({ charges: 4 });
     expect(() => rechargeActionCharges(5, 0, 1)).toThrow();
   });
@@ -99,7 +104,7 @@ describe("reset ministerial action rules", () => {
   it("spends one shared actor charge while another office remains eligible", () => {
     const first = useCabinetAction({
       ...eligibleInput(),
-      actor: { charges: 2, lastRechargeTurn: 0 },
+      actor: { charges: 2, lastRechargeTurn: 6 },
     });
     expect(first).toMatchObject({
       allowed: true,
@@ -124,14 +129,14 @@ describe("reset ministerial action rules", () => {
   it("recharges on a blocked attempt but never spends or creates an action", () => {
     const denied = useCabinetAction({
       ...eligibleInput(),
-      turn: 48,
+      turn: 12,
       actor: { charges: 0, lastRechargeTurn: 0 },
       legalAuthority: false,
     });
     expect(denied).toMatchObject({
       allowed: false,
       reason: "no_authority",
-      actor: { charges: 2, lastRechargeTurn: 48 },
+      actor: { charges: 2, lastRechargeTurn: 12 },
       operatingDebit: 0,
       active: [],
       history: [],
