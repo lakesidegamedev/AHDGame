@@ -244,7 +244,12 @@ describe("GET /api/corporations/[id]/bonds — ticket #1198 exit-equity ceiling"
 
     setupDb({ poolCash: 0 });
     const empty = await quote();
-    expect(empty.primaryMarket).toMatchObject({ hasPool: true, poolCurrency: "USD" });
+    expect(empty.primaryMarket).toMatchObject({
+      hasPool: true,
+      poolCurrency: "USD",
+      poolCashAnchor: 0,
+      singleIssueShare: 0.2,
+    });
     expect(empty.primaryMarket.fundableNowAnchor).toBe(0);
 
     // A slider ceiling inside the debt limit tells a CEO nothing about cash the
@@ -253,6 +258,8 @@ describe("GET /api/corporations/[id]/bonds — ticket #1198 exit-equity ceiling"
     const small = await quote();
     setupDb({ poolCash: 20_000_000 });
     const large = await quote();
+    expect(small.primaryMarket.poolCashAnchor).toBe(10_000_000);
+    expect(large.primaryMarket.poolCashAnchor).toBe(20_000_000);
     expect(small.primaryMarket.fundableNowAnchor).toBeGreaterThan(0);
     expect(large.primaryMarket.fundableNowAnchor).toBe(small.primaryMarket.fundableNowAnchor * 2);
     expect(large.primaryMarket.fundableNowAnchor).toBeLessThanOrEqual(large.maxAllowedIssuance);
@@ -266,7 +273,11 @@ describe("GET /api/corporations/[id]/bonds — ticket #1198 exit-equity ceiling"
       { params: Promise.resolve({ id: CORP_ID.toString() }) }
     );
     const body = await res.json();
-    expect(body.primaryMarket).toMatchObject({ hasPool: false, fundableNowAnchor: null });
+    expect(body.primaryMarket).toMatchObject({
+      hasPool: false,
+      poolCashAnchor: null,
+      fundableNowAnchor: null,
+    });
   });
 });
 

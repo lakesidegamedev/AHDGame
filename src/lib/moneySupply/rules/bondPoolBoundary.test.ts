@@ -101,6 +101,75 @@ describe("bond-pool settlement boundary in observed M2", () => {
     expect(after.bondPoolQeIn).toBe(before.bondPoolQeIn);
   });
 
+  it("keeps M2 invariant across conserved deposit allocation, issuance, return, and residual sweep", () => {
+    const start = base({
+      externalBroadMoney: 20_000,
+      corporateLiquid: 1_000,
+      bondPoolCash: 500,
+      bondPoolOpeningAllocationIn: 500,
+    });
+    const t0 = calculateMoneyAggregates(start);
+    expect(t0.observedBondPoolCash).toBe(500);
+    expect(t0.excludedBondPoolCash).toBe(0);
+
+    // 1. Conserved transfer from external deposits into the bond pool.
+    const t1 = calculateMoneyAggregates({
+      ...start,
+      externalBroadMoney: 19_600,
+      bondPoolCash: 900,
+      bondPoolDepositAllocationIn: 400,
+    });
+    expect(t1.m2).toBe(t0.m2);
+    expect(t1.m1).toBe(t0.m1);
+    expect(t1.observedBondPoolCash).toBe(900);
+    expect(t1.excludedBondPoolCash).toBe(0);
+
+    // 2. Corporate primary bond issuance transfers cash from pool to corporate liquid.
+    const t2 = calculateMoneyAggregates({
+      ...start,
+      externalBroadMoney: 19_600,
+      corporateLiquid: 1_300,
+      bondPoolCash: 600,
+      bondPoolDepositAllocationIn: 400,
+    });
+    expect(t2.m2).toBe(t0.m2);
+    expect(t2.observedBondPoolCash).toBe(600);
+
+    // 3. Symmetric return sweep back to external deposits.
+    const t3 = calculateMoneyAggregates({
+      ...start,
+      externalBroadMoney: 19_900,
+      corporateLiquid: 1_300,
+      bondPoolCash: 300,
+      bondPoolDepositAllocationIn: 400,
+      bondPoolDepositReturnOut: 300,
+    });
+    expect(t3.m2).toBe(t0.m2);
+    expect(t3.observedBondPoolCash).toBe(300);
+
+    // 4. Sovereign-windfall excluded inventory swept above net deposit allocation leaves M2 unchanged.
+    const withWindfall = calculateMoneyAggregates({
+      ...start,
+      externalBroadMoney: 19_900,
+      corporateLiquid: 1_300,
+      bondPoolCash: 1_200,
+      bondPoolDepositAllocationIn: 400,
+      bondPoolDepositReturnOut: 300,
+    });
+    expect(withWindfall.observedBondPoolCash).toBe(600);
+    expect(withWindfall.excludedBondPoolCash).toBe(600);
+    const afterWindfallSweep = calculateMoneyAggregates({
+      ...start,
+      externalBroadMoney: 19_900,
+      corporateLiquid: 1_300,
+      bondPoolCash: 800,
+      bondPoolDepositAllocationIn: 400,
+      bondPoolDepositReturnOut: 300,
+    });
+    expect(afterWindfallSweep.m2).toBe(withWindfall.m2);
+    expect(afterWindfallSweep.excludedBondPoolCash).toBe(200);
+  });
+
   it("still represents genuine household, corporate, government, deposit and external money", () => {
     const setup = { corporateLiquid: 61_300_000 };
     const before = calculateMoneyAggregates(base(setup)).m2;

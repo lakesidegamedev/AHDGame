@@ -68,7 +68,7 @@ import { bondMarketPoolsCollection } from "@/lib/db/repositories/bondMarketPools
 import { runInLanes } from "@/lib/turn/settlementLanes";
 
 /** Share of the pool's cash one corporate issue may take at issuance. */
-const CORPORATE_PRIMARY_COMMIT_SHARE = 0.2;
+export const CORPORATE_PRIMARY_COMMIT_SHARE = 0.2;
 /** Share of the pool's cash one quarterly sovereign auction may take. */
 export const SOVEREIGN_PRIMARY_COMMIT_SHARE = 0.9;
 /** Appetite floor: even a shunned sovereign finds some buyers. */

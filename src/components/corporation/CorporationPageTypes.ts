@@ -1254,8 +1254,12 @@ export interface BondInfo {
   primaryMarket?: {
     hasPool: boolean;
     poolCurrency: string;
+    /** Total cash currently held in the currency's bond market pool, in ₳ (`null` when no pool exists). */
+    poolCashAnchor?: number | null;
     /** `null` when there is no pool for the currency: the whole issue funds at par. */
     fundableNowAnchor: number | null;
+    /** Maximum share of pool liquidity cash a single corporate issue can take at issuance. */
+    singleIssueShare?: number;
     /** Share of the requested face value the pool may place per turn once open. */
     unsoldPlacementSharePerTurn: number;
   };

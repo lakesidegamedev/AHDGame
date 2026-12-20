@@ -263,7 +263,13 @@ export async function snapshotMoneySupply(db: Db, turn: number): Promise<number>
     bondMarketPoolsCollection<{
       _id: string;
       cashLocal?: number;
-      lifetime?: { qeIn?: number; qtOut?: number; openingAllocationIn?: number };
+      lifetime?: {
+        qeIn?: number;
+        qtOut?: number;
+        openingAllocationIn?: number;
+        depositAllocationIn?: number;
+        depositReturnOut?: number;
+      };
     }>(db)
       .find({}, { projection: { cashLocal: 1, lifetime: 1 } })
       .toArray(),
@@ -430,6 +436,18 @@ export async function snapshotMoneySupply(db: Db, turn: number): Promise<number>
       pool._id as CurrencyCode,
       "bondPoolOpeningAllocationIn",
       pool.lifetime?.openingAllocationIn ?? 0
+    );
+    addComponent(
+      byCurrency,
+      pool._id as CurrencyCode,
+      "bondPoolDepositAllocationIn",
+      pool.lifetime?.depositAllocationIn ?? 0
+    );
+    addComponent(
+      byCurrency,
+      pool._id as CurrencyCode,
+      "bondPoolDepositReturnOut",
+      pool.lifetime?.depositReturnOut ?? 0
     );
   }
   for (const pool of equityPools)

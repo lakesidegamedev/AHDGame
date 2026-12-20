@@ -222,6 +222,15 @@ export interface GameConfig extends ProducerGameConfig {
    * Fresh worlds seed true; absent or false refuses every launch.
    */
   cyberOperationsEnabled?: boolean;
+  /**
+   * Conserved bond market pool scaling: targets 10% of currency M2 and
+   * allocates/returns cash between same-currency centralBanks.externalBroadMoney
+   * and bondMarketPools.cashLocal with a 25% M2 net cap and 50% deposit floor.
+   * Fresh worlds seed true; absent or false keeps static 5% opening pools.
+   */
+  bondPoolDepositAllocationEnabled?: boolean;
+  bondPoolDepositAllocationEnabledBy?: string;
+  bondPoolDepositAllocationEnabledAt?: string;
 
   /**
    * Turns an AI company may stay insolvent and cashless before it is wound down
