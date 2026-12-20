@@ -67,29 +67,29 @@ describe("processMinisterialOrders span-scaled modifiers", () => {
   // and the write is a no-op. Asserting `modifierSpanScale` and the derived
   // per-turn cap directly keeps the same arithmetic under test without routing
   // it through a path that no longer exists.
-  it("scales a per-100k modifier by the THRESHOLDS span (crimeRate -0.02 -> -2.375)", () => {
+  it("scales a per-100k modifier by the THRESHOLDS span (crimeRate -0.02 -> -3.325)", () => {
     // crimeRate THRESHOLDS [1500, 11000] -> span 9500 -> scale 95.
     expect(modifierSpanScale("publicSafety.crimeRate")).toBeCloseTo(95, 10);
     const applied = -0.02 * CABINET_EFFECT_STRENGTH * modifierSpanScale("publicSafety.crimeRate");
-    expect(applied).toBeCloseTo(-2.375, 10);
+    expect(applied).toBeCloseTo(-0.02 * CABINET_EFFECT_STRENGTH * 95, 10);
 
     // A 0-100 metric keeps scale 1, so only the strength multiplier applies.
     expect(modifierSpanScale("publicSafety.publicSafetyConfidence")).toBeCloseTo(1, 10);
-    expect(0.02 * CABINET_EFFECT_STRENGTH).toBeCloseTo(0.025, 10);
+    expect(0.02 * CABINET_EFFECT_STRENGTH).toBeCloseTo(0.035, 10);
   });
 
-  it("scales the per-turn cap too (stacked crimeRate clamps to +/-0.08 x 95)", () => {
+  it("scales the per-turn cap too (stacked crimeRate clamps to +/-0.14 x 95)", () => {
     const cap = MAX_PER_METRIC_MODIFIER_PER_TURN * modifierSpanScale("publicSafety.crimeRate");
-    expect(cap).toBeCloseTo(7.6, 10);
+    expect(cap).toBeCloseTo(MAX_PER_METRIC_MODIFIER_PER_TURN * 95, 10);
     expect(
       MAX_PER_METRIC_MODIFIER_PER_TURN * modifierSpanScale("publicSafety.publicSafetyConfidence")
-    ).toBeCloseTo(0.08, 10);
+    ).toBeCloseTo(MAX_PER_METRIC_MODIFIER_PER_TURN, 10);
   });
 
   it("leaves metrics without THRESHOLDS unscaled (scale 1, conservative)", () => {
     // academicPressure has no THRESHOLDS entry - bounds spans (e.g. medianIncome
     // [1k,10M]) must NOT be used as a fallback scale.
     expect(modifierSpanScale("education.academicPressure")).toBeCloseTo(1, 10);
-    expect(0.03 * CABINET_EFFECT_STRENGTH).toBeCloseTo(0.0375, 10);
+    expect(0.03 * CABINET_EFFECT_STRENGTH).toBeCloseTo(0.0525, 10);
   });
 });

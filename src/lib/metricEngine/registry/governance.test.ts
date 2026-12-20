@@ -140,8 +140,12 @@ describe("P5 country indices — direction + anchors", () => {
   it("militaryReadiness builds with defense spending; bundeswehr tracks it (P6a reconcile)", async () => {
     const { militaryReadinessNode, bundeswehrReadinessNode } = await import("./governance");
     const bare = militaryReadinessNode.compute!(ctx({ current: {} }));
-    const funded = militaryReadinessNode.compute!(ctx({ current: {}, spending: { defense: 8 } }));
-    const flooded = militaryReadinessNode.compute!(ctx({ current: {}, spending: { defense: 80 } }));
+    const funded = militaryReadinessNode.compute!(
+      ctx({ current: {}, spending: { defense: 2000 } })
+    );
+    const flooded = militaryReadinessNode.compute!(
+      ctx({ current: {}, spending: { defense: 20000 } })
+    );
     expect(bare).toBeCloseTo(30, 5);
     expect(funded).toBeGreaterThan(bare);
     expect(flooded - funded).toBeLessThan(funded - bare); // diminishing returns

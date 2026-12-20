@@ -69,11 +69,11 @@ describe("processMinisterialOrders tier effect resolution", () => {
     }>;
     const hdOp = ops.find((op) => op.updateOne.filter._id === "HD");
     expect(hdOp).toBeDefined();
-    // Authored tier effects × CABINET_EFFECT_STRENGTH (1.25), all sub-cap (×1 span).
+    // Authored tier effects × CABINET_EFFECT_STRENGTH (1.75), all sub-cap (×1 span).
     const hdInc = hdOp!.updateOne.update.$inc;
-    expect(hdInc["economic.gdpGrowth.value"]).toBeCloseTo(0.025, 10);
-    expect(hdInc["economic.unemploymentRate.value"]).toBeCloseTo(-0.01875, 10);
-    expect(hdInc["economic.costOfLiving.value"]).toBeCloseTo(0.01875, 10);
+    expect(hdInc["economic.gdpGrowth.value"]).toBeCloseTo(0.035, 10);
+    expect(hdInc["economic.unemploymentRate.value"]).toBeCloseTo(-0.02625, 10);
+    expect(hdInc["economic.costOfLiving.value"]).toBeCloseTo(0.02625, 10);
     // The bare key must NOT appear at the document root.
     expect(hdInc["gdpGrowth.value"]).toBeUndefined();
   });
@@ -114,10 +114,10 @@ describe("processMinisterialOrders tier effect resolution", () => {
       updateOne: { filter: { _id: string }; update: { $inc: Record<string, number> } };
     }>;
     const bjInc = smOps.find((op) => op.updateOne.filter._id === "BJ")!.updateOne.update.$inc;
-    // gdp/unemployment × CABINET_EFFECT_STRENGTH (1.25); inflation pressure is NOT
+    // gdp/unemployment × CABINET_EFFECT_STRENGTH (1.75); inflation pressure is NOT
     // strength-scaled (routed to the central bank before the multiplier).
-    expect(bjInc["economic.gdpGrowth.value"]).toBeCloseTo(-0.025, 10);
-    expect(bjInc["economic.unemploymentRate.value"]).toBeCloseTo(0.01875, 10);
+    expect(bjInc["economic.gdpGrowth.value"]).toBeCloseTo(-0.035, 10);
+    expect(bjInc["economic.unemploymentRate.value"]).toBeCloseTo(0.02625, 10);
     expect(bjInc["economic.inflationRate.value"]).toBeUndefined();
     expect(bjInc["inflationPressure.value"]).toBeUndefined();
   });
@@ -168,8 +168,8 @@ describe("processMinisterialOrders tier effect resolution", () => {
       updateOne: { filter: { _id: string }; update: { $inc: Record<string, number> } };
     }>;
     const hdInc = ops.find((op) => op.updateOne.filter._id === "HD")!.updateOne.update.$inc;
-    // 0.01 base × 1.18 (Statecraft) × 1.25 (CABINET_EFFECT_STRENGTH) = 0.01475 (well under the 0.05 cap).
-    expect(hdInc["economic.gdpGrowth.value"]).toBeCloseTo(0.01475, 6);
+    // 0.01 base × 1.18 (Statecraft) × 1.75 (CABINET_EFFECT_STRENGTH) = 0.02065.
+    expect(hdInc["economic.gdpGrowth.value"]).toBeCloseTo(0.02065, 6);
   });
 
   it("expires active orders once currentTurn reaches expiresTurn (bug #0761)", async () => {

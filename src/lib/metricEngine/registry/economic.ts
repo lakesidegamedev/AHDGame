@@ -420,20 +420,21 @@ export const costOfLivingNode: RegistryNode = {
   inputs: ["population.urbanizationRate", { provider: "fiscalTradeInputs" }],
   bounds: [40, 200],
   inertia: 0.7,
+  policyDeltaDecay: 0.96,
   decimals: 2, // 2dp: cabinet effects (≤0.05/turn) are reabsorbed at a coarser grain — bug #0800
   compute: (ctx) => {
     const urbanization = ctx.current["population.urbanizationRate"] ?? 55;
     const trade = ctx.providers["fiscalTradeInputs"] as FiscalTradeInputs | undefined;
     const inflationPressure =
       trade && typeof trade.inflationRate === "number" && Number.isFinite(trade.inflationRate)
-        ? Math.max(-15, Math.min(45, (trade.inflationRate - 2) * 2.0))
+        ? Math.max(-15, Math.min(55, (trade.inflationRate - 2) * 2.5))
         : 0;
     const hpiPressure =
       trade &&
       typeof trade.householdPriceIndex === "number" &&
       Number.isFinite(trade.householdPriceIndex) &&
       trade.householdPriceIndex > 0
-        ? Math.max(-25, Math.min(60, (trade.householdPriceIndex - 1) * 35))
+        ? Math.max(-15, Math.min(35, (trade.householdPriceIndex - 1) * 25))
         : 0;
     return 100 + (urbanization - 55) * 0.3 + inflationPressure + hpiPressure;
   },
@@ -516,6 +517,7 @@ export const wageGrowthNode: RegistryNode = {
   inputs: ["economic.medianIncome", { provider: "fiscalTradeInputs" }],
   bounds: [-10, 600],
   inertia: 0.6,
+  policyDeltaDecay: 0.96,
   decimals: 1,
   compute: (ctx) => {
     const id = "economic.medianIncome";
@@ -531,9 +533,10 @@ export const wageGrowthNode: RegistryNode = {
     if (trade?.consumerExpectationsEnabled === true) {
       const expInfl = trade.expectedInflation ?? laggedInflation;
       const target = trade.targetInflation ?? 2;
-      // Downward nominal wage rigidity: wages resist cuts in deflation while chasing high inflation.
+      // Moderate nominal wage adjustment during deflation so recessions do not
+      // show runaway real wage booms, while still resisting extreme cuts.
       if (laggedInflation < 0) {
-        return realClamped + Math.max(-0.05, laggedInflation * 0.05);
+        return realClamped + Math.max(-3.0, laggedInflation * 0.35);
       }
       const passthrough = expInfl > target + 3 ? 0.65 : 0.35;
       return realClamped + passthrough * laggedInflation;
@@ -576,6 +579,7 @@ export const tradeGrowthNode: RegistryNode = {
   inputs: [{ provider: "fiscalTradeInputs" }, "economic.manufacturingCompetitiveness"],
   bounds: [-30, 30],
   inertia: 0.6,
+  policyDeltaDecay: 0.96,
   decimals: 1,
   compute: (ctx) => {
     const t = ctx.providers["fiscalTradeInputs"] as FiscalTradeInputs | undefined;
@@ -601,7 +605,7 @@ export const tradeGrowthNode: RegistryNode = {
       typeof t?.observedTradeGrowthPct === "number" &&
       Number.isFinite(t.observedTradeGrowthPct)
     ) {
-      return 0.65 * t.observedTradeGrowthPct + 0.35 * structural;
+      return 0.45 * t.observedTradeGrowthPct + 0.55 * structural;
     }
     return structural;
   },
@@ -617,7 +621,8 @@ export const economicFreedomNode: RegistryNode = {
   inputs: ["economic.regulatoryBurden", "economic.smallBusinessFormation"],
   bounds: [0, 100],
   inertia: 0.9,
-  decimals: 1,
+  policyDeltaDecay: 0.96,
+  decimals: 2,
   compute: (ctx) => {
     const burden = ctx.current["economic.regulatoryBurden"] ?? 50; // root
     const smallBusiness = ctx.current["economic.smallBusinessFormation"] ?? 8; // root

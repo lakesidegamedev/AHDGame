@@ -34,6 +34,7 @@ export const corruptionIndexNode: RegistryNode = {
   inputs: ["governance.governmentTransparency", "social.incomeInequality"],
   bounds: [0, 100],
   inertia: 0.92,
+  policyDeltaDecay: 0.96,
   decimals: 2, // 2dp: cabinet effects (≤0.05/turn) are reabsorbed at a coarser grain — bug #0800
   compute: (ctx) => {
     const transparency = ctx.current["governance.governmentTransparency"] ?? 55; // root
@@ -55,6 +56,7 @@ export const publicTrustNode: RegistryNode = {
   ],
   bounds: [0, 100],
   inertia: 0.9,
+  policyDeltaDecay: 0.96,
   // 2dp storage: small approval shifts step below a 1dp half-grain (the P2c
   // rounding-plateau class) and the loop's response would be reabsorbed.
   decimals: 2,
@@ -81,8 +83,10 @@ export const publicTrustNode: RegistryNode = {
 // est. 2024, after both start dates). The persist gate scopes every node to docs
 // that store the metric. First-pass coefficients (balance pass).
 
-/** Per-capita defense spend at which the channel reaches half its max response. */
-const DEF_SPEND_HALF_SAT = 2;
+/** Per-capita defense spend at which the channel reaches half its max response.
+ * Recalibrated from the old toy value (2) to real per-capita dollars ($2,000/capita,
+ * matching NATO/US defense spend scale so budget cuts and increases move readiness). */
+export const DEF_SPEND_HALF_SAT = 2000;
 
 // UK-origin, uniform-seeded broadly.
 export const devolutionSatisfactionNode: RegistryNode = {
@@ -118,7 +122,7 @@ export const unityReferendumSupportNode: RegistryNode = {
   inputs: ["economic.unemploymentRate", "social.socialCohesion"],
   bounds: [0, 100],
   inertia: 0.93,
-  decimals: 1,
+  decimals: 2,
   compute: (ctx) => {
     const unemployment = ctx.current["economic.unemploymentRate"] ?? 5;
     const cohesion = ctx.current["social.socialCohesion"] ?? 52;
@@ -137,7 +141,7 @@ export const rentenStabilitaetNode: RegistryNode = {
   inputs: ["population.dependencyRatio", { spending: "social" }],
   bounds: [0, 100],
   inertia: 0.92,
-  decimals: 1,
+  decimals: 2,
   compute: (ctx) => {
     const dependency = ctx.current["population.dependencyRatio"] ?? 0.6; // ratio, ~0.4-0.9
     const socialResp = fundingResponse(ctx.spending["social"] ?? 0, SOCIAL_SPEND_HALF_SAT, 100);
@@ -158,7 +162,8 @@ export const militaryReadinessNode: RegistryNode = {
   inputs: [{ spending: "defense" }],
   bounds: [0, 100],
   inertia: 0.95,
-  decimals: 1,
+  policyDeltaDecay: 0.96,
+  decimals: 2,
   compute: (ctx) =>
     30 + fundingResponse(ctx.spending["defense"] ?? 0, DEF_SPEND_HALF_SAT, 100) * 0.45,
 };
@@ -172,7 +177,7 @@ export const bundeswehrReadinessNode: RegistryNode = {
   inputs: ["governance.militaryReadiness"],
   bounds: [0, 100],
   inertia: 0.95,
-  decimals: 1,
+  decimals: 2,
   compute: (ctx) => ctx.current["governance.militaryReadiness"] ?? 50,
 };
 
@@ -193,7 +198,8 @@ export const civilLibertiesNode: RegistryNode = {
   ],
   bounds: [0, 100],
   inertia: 0.9,
-  decimals: 1,
+  policyDeltaDecay: 0.96,
+  decimals: 2,
   compute: (ctx) => {
     const press = ctx.current["mediaInformation.pressFreedom"] ?? 69;
     const stateMedia = ctx.current["mediaInformation.stateMediaControl"] ?? 30;
@@ -220,7 +226,8 @@ export const nationalPrideNode: RegistryNode = {
   inputs: ["governance.militaryReadiness", "economic.gdpGrowth"],
   bounds: [0, 100],
   inertia: 0.9,
-  decimals: 1,
+  policyDeltaDecay: 0.96,
+  decimals: 2,
   compute: (ctx) => {
     const readiness = ctx.current["governance.militaryReadiness"] ?? 50;
     const gdpGrowth = ctx.current["economic.gdpGrowth"] ?? 2.5;
@@ -258,7 +265,7 @@ export const directProvisionLoadNode: RegistryNode = {
   inputs: ["population.migrationRate", { spending: "social" }],
   bounds: [0, 100],
   inertia: 0.85,
-  decimals: 1,
+  decimals: 2,
   compute: (ctx) => {
     const migration = ctx.current["population.migrationRate"] ?? 0.3;
     const socialResp = fundingResponse(ctx.spending["social"] ?? 0, SOCIAL_SPEND_HALF_SAT, 100);
