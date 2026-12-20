@@ -18,6 +18,7 @@ import { BOND_UNIT_FACE_VALUE } from "@/lib/db/types/bond";
 import { wholeBondUnits } from "@/lib/bonds/rules/issuanceUnits";
 import { bondPoolCurrency } from "@/lib/bonds/marketPool";
 import {
+  CORPORATE_PRIMARY_COMMIT_SHARE,
   corporateUnderwritingCapacityLocal,
   debitPoolForPrimary,
   planCorporateUnderwriting,
@@ -486,6 +487,14 @@ export async function GET(request: Request, { params }: RouteParams) {
     const primaryMarket = {
       hasPool: primaryPool !== null,
       poolCurrency,
+      // Total pool cash in the corp's capital units, so the UI can distinguish
+      // total pool size from the single-issue upfront slice.
+      poolCashAnchor:
+        primaryPool === null
+          ? null
+          : Math.round(
+              corpCapitalToAnchor(Math.max(0, primaryPool.cashLocal), bondCurrencyCode, corpFxRate)
+            ),
       // Null means no pool for this currency, in which case POST funds the
       // whole issue at par.
       fundableNowAnchor:
@@ -498,6 +507,7 @@ export async function GET(request: Request, { params }: RouteParams) {
                 corpFxRate
               )
             ),
+      singleIssueShare: CORPORATE_PRIMARY_COMMIT_SHARE,
       unsoldPlacementSharePerTurn: UNSOLD_PLACEMENT_SHARE_PER_TURN,
     };
 

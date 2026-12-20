@@ -21,6 +21,8 @@ export type BondMarketPoolFlowKind =
   | "estateOut"
   | "recoveriesIn"
   | "openingAllocationIn"
+  | "depositAllocationIn"
+  | "depositReturnOut"
   | "inflowIn"
   | "sweepOut"
   | "householdPayoutOut";
@@ -55,6 +57,8 @@ export interface BondMarketPool {
   /** Calibrated secondary liquidity, excluding temporary sovereign rollover needs. */
   liquidityTargetLocal?: number;
   lastTurn?: number;
+  /** Last turn a conserved external-deposit allocation or return settled on this pool. */
+  lastDepositAllocationTurn?: number;
   /**
    * Sovereign demand ratio per issuer country whose paper trades in this
    * currency, refreshed each turn from the sovereign-default demand model.

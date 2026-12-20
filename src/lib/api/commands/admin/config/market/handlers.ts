@@ -81,6 +81,8 @@ export const marketSettingsSchema = z.object({
   fomcEnabled: z.boolean().optional(),
   /** Media regulation defaults off; mirrored into gameState for zero-read law gates. */
   mediaRegulationEnabled: z.boolean().optional(),
+  /** Conserved bond market pool scaling from same-currency external deposits. */
+  bondPoolDepositAllocationEnabled: z.boolean().optional(),
   commandEconomySecondEconomyTolerance: z.number().min(0).max(1).optional(),
 });
 
@@ -121,6 +123,7 @@ export async function readMarketSettings() {
         commandEconomyEnabled: 1,
         fomcEnabled: 1,
         mediaRegulationEnabled: 1,
+        bondPoolDepositAllocationEnabled: 1,
         commandEconomySecondEconomyTolerance: 1,
       },
     }
@@ -160,6 +163,7 @@ export async function readMarketSettings() {
     commandEconomyEnabled: config?.commandEconomyEnabled === true,
     fomcEnabled: config?.fomcEnabled !== false,
     mediaRegulationEnabled: config?.mediaRegulationEnabled === true,
+    bondPoolDepositAllocationEnabled: config?.bondPoolDepositAllocationEnabled === true,
     commandEconomySecondEconomyTolerance:
       typeof config?.commandEconomySecondEconomyTolerance === "number"
         ? config.commandEconomySecondEconomyTolerance
@@ -226,6 +230,7 @@ export async function changeMarketSettings(request: Request, operator: string) {
       fomcEnabled,
       commandEconomySecondEconomyTolerance,
       mediaRegulationEnabled,
+      bondPoolDepositAllocationEnabled,
     } = parsed.data as {
       governorCap?: number;
       governorRampTurns?: number;
@@ -262,6 +267,7 @@ export async function changeMarketSettings(request: Request, operator: string) {
       fomcEnabled?: boolean;
       commandEconomySecondEconomyTolerance?: number;
       mediaRegulationEnabled?: boolean;
+      bondPoolDepositAllocationEnabled?: boolean;
     };
 
     const db = await getDb();
@@ -514,6 +520,11 @@ export async function changeMarketSettings(request: Request, operator: string) {
       governorSet.commandEconomySecondEconomyTolerance = commandEconomySecondEconomyTolerance;
     if (typeof mediaRegulationEnabled === "boolean")
       governorSet.mediaRegulationEnabled = mediaRegulationEnabled;
+    if (typeof bondPoolDepositAllocationEnabled === "boolean") {
+      governorSet.bondPoolDepositAllocationEnabled = bondPoolDepositAllocationEnabled;
+      governorSet.bondPoolDepositAllocationEnabledBy = operator;
+      governorSet.bondPoolDepositAllocationEnabledAt = new Date().toISOString();
+    }
 
     const gameState = gameStateCollection(db);
     const snapshot = (enabled: boolean) => ({

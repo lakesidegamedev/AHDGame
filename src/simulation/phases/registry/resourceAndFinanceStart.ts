@@ -522,6 +522,8 @@ export function getResourceAndFinanceStartPhases(
                     context.config?.sovereignRolloverConsolidationEnabled,
                   consumerInflationExpectationsEnabled:
                     context.config?.consumerInflationExpectationsEnabled,
+                  bondPoolDepositAllocationEnabled:
+                    context.config?.bondPoolDepositAllocationEnabled,
                 }),
               { checkpoint: true }
             )

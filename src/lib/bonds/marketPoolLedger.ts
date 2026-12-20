@@ -172,6 +172,73 @@ export async function witnessBondPoolCash(
   }
 }
 
+/**
+ * Witness a conserved transfer between same-currency `centralBanks.externalBroadMoney`
+ * and `bondMarketPools.cashLocal`. Pairs `bond_pool` directly with `external_deposits`
+ * so observed M2 and money-supply net drift remain zero.
+ */
+export async function witnessBondPoolDepositTransfer(
+  db: Db,
+  input: {
+    currency: CurrencyCode;
+    direction: "allocate" | "return";
+    amountLocal: number;
+    bankMoves: readonly { bankId: string; amountLocal: number }[];
+    now: Date;
+    ledgerContext?: BondPoolLedgerContext | null;
+    session?: ClientSession;
+  }
+): Promise<void> {
+  if (!(input.amountLocal > 0) || input.bankMoves.length === 0) return;
+  const context =
+    input.ledgerContext === undefined
+      ? await currentBondPoolLedgerContext(db)
+      : input.ledgerContext;
+  if (!context) return;
+  const rate = context.rates.get(input.currency);
+  const toAnchor = (value: number) => (!rate || rate <= 0 ? value : value / rate);
+  const poolSign = input.direction === "allocate" ? 1 : -1;
+  const bankSign = -poolSign;
+  const poolAnchor = toAnchor(input.amountLocal);
+  let remainingAnchor = poolAnchor;
+  const bankLegs = input.bankMoves.map((move, idx) => {
+    const moveAnchor =
+      idx === input.bankMoves.length - 1 ? remainingAnchor : toAnchor(move.amountLocal);
+    remainingAnchor -= moveAnchor;
+    return {
+      account: accountId("external_deposits", move.bankId, input.currency),
+      amount: bankSign * move.amountLocal,
+      currencyCode: input.currency,
+      anchorAmount: bankSign * moveAnchor,
+      role: "contra" as const,
+    };
+  });
+  const entry: LedgerEntryInput = {
+    turn: context.turn,
+    createdAt: input.now,
+    txType: input.direction === "allocate" ? "bond_pool_inflow" : "bond_pool_sweep",
+    emitSite:
+      input.direction === "allocate"
+        ? "bonds/marketPool:depositAllocationIn"
+        : "bonds/marketPool:depositReturnOut",
+    legs: [
+      {
+        account: accountId("bond_pool", input.currency, input.currency),
+        amount: poolSign * input.amountLocal,
+        currencyCode: input.currency,
+        anchorAmount: poolSign * poolAnchor,
+        role: "primary",
+      },
+      ...bankLegs,
+    ],
+  };
+  if (context.pendingEntries && !input.session && !boundSession(db)) {
+    context.pendingEntries.push(entry);
+  } else {
+    await emitLedgerEntries(db, [entry], input.session ? { session: input.session } : undefined);
+  }
+}
+
 /** Publish one batch even if a later phase operation fails after moving cash. */
 export async function withBondPoolLedgerBatch<T>(
   db: Db,

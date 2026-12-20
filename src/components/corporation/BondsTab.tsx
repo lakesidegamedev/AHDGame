@@ -314,6 +314,14 @@ export default function BondsTab({
           const fundableNow = bondInfo.primaryMarket?.hasPool
             ? bondInfo.primaryMarket.fundableNowAnchor
             : null;
+          const poolCashNow =
+            bondInfo.primaryMarket?.hasPool &&
+            typeof bondInfo.primaryMarket.poolCashAnchor === "number"
+              ? bondInfo.primaryMarket.poolCashAnchor
+              : null;
+          const singleIssueSharePct = Math.round(
+            (bondInfo.primaryMarket?.singleIssueShare ?? 0.2) * 100
+          );
           const placementSharePct = Math.round(
             (bondInfo.primaryMarket?.unsoldPlacementSharePerTurn ?? 0) * 100
           );
@@ -469,9 +477,23 @@ export default function BondsTab({
 
                   {fundableNow !== null && !bondsUnavailable && (
                     <p className="text-body-sm text-muted">
-                      The bond market pool, shared by every issuer, has about{" "}
-                      <span className="font-mono tabular-nums">{inLiquid(fundableNow)}</span> of
-                      cash for new bonds now. That is a market limit, not your borrowing limit.
+                      {poolCashNow !== null ? (
+                        <>
+                          The bond market pool, shared by every issuer, holds about{" "}
+                          <span className="font-mono tabular-nums">{inLiquid(poolCashNow)}</span> in
+                          total cash. At your credit rating, up to{" "}
+                          <span className="font-mono tabular-nums">{inLiquid(fundableNow)}</span>{" "}
+                          can fund this issue up front (single corporate issues are capped at{" "}
+                          {singleIssueSharePct}% of pool liquidity cash). That is a market limit,
+                          not your borrowing limit.
+                        </>
+                      ) : (
+                        <>
+                          The bond market pool, shared by every issuer, can fund up to{" "}
+                          <span className="font-mono tabular-nums">{inLiquid(fundableNow)}</span> of
+                          this issue up front. That is a market limit, not your borrowing limit.
+                        </>
+                      )}
                       {parsedFaceValue > fundableNow && (
                         <>
                           {" "}

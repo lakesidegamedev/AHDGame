@@ -995,4 +995,41 @@ describe("GET/PATCH /api/admin/config/market: materialCapexEnabled", () => {
       { $set: { activeFomcMeeting: null, updatedAt: expect.any(Date) } }
     );
   });
+
+  it("GET defaults bondPoolDepositAllocationEnabled to false and reflects stored true", async () => {
+    db.collectionMocks.gameConfig!.findOne.mockResolvedValue({ _id: "default" });
+    const { GET } = await import("./route");
+    const offBody = (await (await GET()).json()) as {
+      bondPoolDepositAllocationEnabled: boolean;
+    };
+    expect(offBody.bondPoolDepositAllocationEnabled).toBe(false);
+
+    db.collectionMocks.gameConfig!.findOne.mockResolvedValue({
+      _id: "default",
+      bondPoolDepositAllocationEnabled: true,
+    });
+    const onBody = (await (await GET()).json()) as {
+      bondPoolDepositAllocationEnabled: boolean;
+    };
+    expect(onBody.bondPoolDepositAllocationEnabled).toBe(true);
+  });
+
+  it("PATCH persists bondPoolDepositAllocationEnabled with operator audit stamps", async () => {
+    db.collectionMocks.gameConfig!.findOne.mockResolvedValue({ _id: "default" });
+    const { PATCH } = await import("./route");
+    const res = await PATCH(makePatchRequest({ bondPoolDepositAllocationEnabled: true }));
+
+    expect(res.status).toBe(200);
+    expect(db.collectionMocks.gameConfig!.updateOne).toHaveBeenCalledWith(
+      { _id: "default" },
+      {
+        $set: expect.objectContaining({
+          bondPoolDepositAllocationEnabled: true,
+          bondPoolDepositAllocationEnabledBy: "admin",
+          bondPoolDepositAllocationEnabledAt: expect.any(String),
+        }),
+      },
+      { upsert: true }
+    );
+  });
 });
