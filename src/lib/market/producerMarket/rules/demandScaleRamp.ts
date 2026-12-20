@@ -37,6 +37,11 @@ const DEFAULT_DEMAND_SCALE_SEVERE_COOLING_PER_TURN = 0.04;
 /** Gentle recovery glide cap when a starved country sits well below installed capacity under calm prices. */
 const CAPACITY_UNDERUTILIZED_RECOVERY_SHARE = 0.8;
 const CAPACITY_UNDERUTILIZED_MAX_RISE = 0.02;
+/** Deeply starved recovery: lets economies stuck far below capacity with >=85% fill and slack labor recover past extraction ceilings. */
+const CAPACITY_DEEP_STARVED_RECOVERY_SHARE = 0.25;
+const CAPACITY_DEEP_STARVED_FAST_SHARE = 0.1;
+const CAPACITY_DEEP_STARVED_MAX_RISE = 0.05;
+const CAPACITY_DEEP_STARVED_MIN_FILL = 0.85;
 /** Default glide blend toward active plateau ceiling when brakes are green (0 = strictly capacity-tethered). */
 const DEFAULT_DEMAND_SCALE_GLIDE_SHARE = 0;
 /** Slow EMA smoothing factor for rolling price and shortage baselines (half-life ~5.5 turns). */
@@ -453,7 +458,10 @@ export function stepDemandScaleRamp(
     activeCeiling,
     capShare * CAPACITY_UNDERUTILIZED_RECOVERY_SHARE
   );
-  // A binding labor or extraction wall holds the economy at capacity; recovery must not push into it.
+  // A binding labor or extraction wall holds the economy at capacity; ordinary recovery must not
+  // push into it. When an economy sits deeply starved below installed capacity with slack labor,
+  // healthy >=85% market fills, and calm prices, allow bounded catch-up recovery past extraction
+  // deposit ceilings so consumer demand does not freeze near zero indefinitely.
   const allowUnderutilizedRecovery =
     !config.paused &&
     severeOverheat === 0 &&
@@ -462,19 +470,56 @@ export function stepDemandScaleRamp(
     supplyWallHeat < tripwireHeatThreshold &&
     medianPriceDrift <= 0.03 &&
     prevScale < underutilizedCapacityCeiling;
+  const hasObservedFill =
+    typeof telemetry.marketFillRate === "number" && Number.isFinite(telemetry.marketFillRate);
+  const deepStarvedCeiling = Math.min(
+    activeCeiling,
+    capShare * CAPACITY_DEEP_STARVED_RECOVERY_SHARE
+  );
+  const deepStarvedFastCeiling = Math.min(
+    activeCeiling,
+    capShare * CAPACITY_DEEP_STARVED_FAST_SHARE
+  );
+  // Deep-starved recovery requires measured market fill and a complete labor ledger: missing
+  // telemetry defaults to optimistic calm values and must not unlock catch-up past supply walls.
+  const allowDeepStarvedRecovery =
+    !config.paused &&
+    severeOverheat === 0 &&
+    priceOrWalletHeat < tripwireHeatThreshold &&
+    shortageHeat < tripwireHeatThreshold &&
+    laborWallHeat < tripwireHeatThreshold &&
+    laborCoverageComplete &&
+    hasObservedFill &&
+    fillRate >= CAPACITY_DEEP_STARVED_MIN_FILL &&
+    medianPriceDrift <= 0.03 &&
+    prevScale < deepStarvedCeiling;
   const standardMaxUp = prevScale * (1 + config.maxRisePerTurn * clamp01(1 - brakeHeat * 2));
   const recoveryMaxUp = Math.min(
     underutilizedCapacityCeiling,
     prevScale * (1 + Math.min(config.maxRisePerTurn, CAPACITY_UNDERUTILIZED_MAX_RISE))
   );
+  // Thresholds are shares of installed capacity (10% fast band, 25% slow band), each bounded by
+  // the current plateau ceiling so the ramp never overshoots activeCeiling.
+  const deepStarvedTaper =
+    prevScale <= deepStarvedFastCeiling || deepStarvedCeiling <= deepStarvedFastCeiling
+      ? 1
+      : clamp01((deepStarvedCeiling - prevScale) / (deepStarvedCeiling - deepStarvedFastCeiling));
+  const deepStarvedRise = Math.min(
+    config.maxRisePerTurn,
+    CAPACITY_UNDERUTILIZED_MAX_RISE +
+      (CAPACITY_DEEP_STARVED_MAX_RISE - CAPACITY_UNDERUTILIZED_MAX_RISE) * deepStarvedTaper
+  );
+  const deepStarvedMaxUp = Math.min(deepStarvedCeiling, prevScale * (1 + deepStarvedRise));
   const maxUp =
     severeOverheat > 0
       ? Math.min(prevScale, severeCoolingScale)
       : config.paused
         ? prevScale
-        : allowUnderutilizedRecovery
-          ? Math.max(standardMaxUp, recoveryMaxUp)
-          : standardMaxUp;
+        : allowDeepStarvedRecovery
+          ? Math.max(standardMaxUp, deepStarvedMaxUp)
+          : allowUnderutilizedRecovery
+            ? Math.max(standardMaxUp, recoveryMaxUp)
+            : standardMaxUp;
   // Severe overheat may cool faster than the calm capacity-glide step; otherwise the lower bound
   // would clamp the cooling step back to maxDropPerTurn.
   const minDown =

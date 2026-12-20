@@ -1186,6 +1186,113 @@ it("cools gently on price-spike severeOverheat and holds without contracting on 
   );
   expect(starvedShortage.tripwireReason).toBe("shortage_breadth");
   expect(starvedShortage.demandScale).toBeCloseTo(0.00037, 12);
+
+  // When deeply starved (<10% of installed capacity) with slack labor, >=85% fill, and calm prices,
+  // allow bounded catch-up recovery (capped by maxRisePerTurn and +5%/turn) even when extraction
+  // deposits sit below ceiling.
+  const deepStarvedClearing = stepDemandScaleRamp(
+    starvedState,
+    {
+      ...starvedCalmTelemetry,
+      marketFillRate: 0.89,
+      laborTightness: 0.37,
+      extractionCeilingFactor: 0.44,
+    },
+    normalizeDemandScaleRampConfig({ demandScaleRampStage: 2 }),
+    201
+  );
+  expect(deepStarvedClearing.tripwireReason).toBe("physical_supply_wall");
+  expect(deepStarvedClearing.severeOverheat).toBe(0);
+  expect(deepStarvedClearing.demandScale).toBeCloseTo(0.00037 * 1.035, 12);
+
+  const deepStarvedHighCap = stepDemandScaleRamp(
+    starvedState,
+    {
+      ...starvedCalmTelemetry,
+      marketFillRate: 0.89,
+      laborTightness: 0.37,
+      extractionCeilingFactor: 0.44,
+    },
+    normalizeDemandScaleRampConfig({ demandScaleRampStage: 2, demandScaleRampMaxRise: 0.08 }),
+    201
+  );
+  expect(deepStarvedHighCap.demandScale).toBeCloseTo(0.00037 * 1.05, 12);
+
+  // A binding labor wall still blocks deeply starved recovery even at >=85% fill.
+  const deepStarvedLaborWall = stepDemandScaleRamp(
+    starvedState,
+    {
+      ...starvedCalmTelemetry,
+      marketFillRate: 0.92,
+      laborTightness: 0.96,
+      extractionCeilingFactor: 0.44,
+    },
+    normalizeDemandScaleRampConfig({ demandScaleRampStage: 2 }),
+    201
+  );
+  expect(deepStarvedLaborWall.tripwireReason).toBe("physical_supply_wall");
+  expect(deepStarvedLaborWall.demandScale).toBeCloseTo(0.00037, 12);
+
+  // Incomplete labor coverage blocks deeply starved recovery even with healthy fill and slack tightness.
+  const deepStarvedPartialLabor = stepDemandScaleRamp(
+    starvedState,
+    {
+      ...starvedCalmTelemetry,
+      marketFillRate: 0.92,
+      laborTightness: 0.37,
+      laborCoverage: 0.5,
+      extractionCeilingFactor: 0.44,
+    },
+    normalizeDemandScaleRampConfig({ demandScaleRampStage: 2 }),
+    201
+  );
+  expect(deepStarvedPartialLabor.demandScale).toBeCloseTo(0.00037, 12);
+
+  // Missing fill telemetry must not default to a healthy 100% fill and unlock recovery.
+  const deepStarvedUnobservedFill = stepDemandScaleRamp(
+    starvedState,
+    {
+      ...starvedCalmTelemetry,
+      marketFillRate: undefined as unknown as number,
+      laborTightness: 0.37,
+      extractionCeilingFactor: 0.44,
+    },
+    normalizeDemandScaleRampConfig({ demandScaleRampStage: 2 }),
+    201
+  );
+  expect(deepStarvedUnobservedFill.demandScale).toBeCloseTo(0.00037, 12);
+
+  // Taper thresholds measure fractions of installed capacity, not the plateau-capped ceiling:
+  // at plateau 0 (1% GDP) with 29.9% installed capacity, 0.6% GDP sits below the 10% capacity
+  // fast band (2.99% GDP), so recovery keeps the full +5%/turn rather than tapering to +2%.
+  const plateauZeroFastBand = stepDemandScaleRamp(
+    { ...starvedState, demandScale: 0.006, plateauIndex: 0 },
+    {
+      ...starvedCalmTelemetry,
+      marketFillRate: 0.89,
+      laborTightness: 0.37,
+      extractionCeilingFactor: 0.44,
+    },
+    normalizeDemandScaleRampConfig({ demandScaleRampStage: 2, demandScaleRampMaxRise: 0.08 }),
+    201
+  );
+  expect(plateauZeroFastBand.demandScale).toBeCloseTo(0.006 * 1.05, 12);
+
+  // Between 10% and 25% of installed capacity the rise tapers smoothly down toward +2%/turn.
+  const midTaper = stepDemandScaleRamp(
+    { ...starvedState, demandScale: 0.05, plateauIndex: 3 },
+    {
+      ...starvedCalmTelemetry,
+      marketFillRate: 0.89,
+      laborTightness: 0.37,
+      extractionCeilingFactor: 0.44,
+    },
+    normalizeDemandScaleRampConfig({ demandScaleRampStage: 2, demandScaleRampMaxRise: 0.08 }),
+    202
+  );
+  // deepStarvedCeiling = 0.299 * 0.25 = 0.07475, fast ceiling = 0.0299.
+  const midRise = 0.02 + 0.03 * ((0.07475 - 0.05) / (0.07475 - 0.0299));
+  expect(midTaper.demandScale).toBeCloseTo(0.05 * (1 + midRise), 12);
 });
 
 it("weights extractionCeilingFactor by extractionWeight so tiny bound miners stay clear while large bound mines hold expansion", () => {

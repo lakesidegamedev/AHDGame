@@ -145,3 +145,29 @@ it("keeps national governor offices separate from a settled euro policy authorit
     expect((await getMonetaryPolicyScope(db as unknown as Db, countryId)).bankId).toBe("ECB");
   }
 });
+
+it("resolves ECB policy scope when legacy eurozoneEnabled is absent on an older row", async () => {
+  const db = createMockDb();
+  db.collection("gameState").findOne.mockResolvedValue({
+    euroAdoptedCountries: ["DE", "FR", "IE"],
+  });
+  const scope = await getMonetaryPolicyScope(db as unknown as Db, "IE");
+  expect(scope.bankId).toBe("ECB");
+  expect(scope.memberCountries).toContain("IE");
+});
+
+it("resolves ECB policy scope on legacy eurozoneEnabled worlds without euroMonetaryUnion", async () => {
+  const db = createMockDb();
+  db.collection("gameState").findOne.mockResolvedValue({
+    eurozoneEnabled: true,
+    euroAdoptedCountries: ["DE", "FR", "IT", "ES", "GR", "AT", "FI", "IE", "BG"],
+  });
+  for (const countryId of ["GR", "ES", "IT", "IE", "BG"] as const) {
+    const scope = await getMonetaryPolicyScope(db as unknown as Db, countryId);
+    expect(scope.bankId).toBe("ECB");
+    expect(scope.currencyCode).toBe("EUR");
+    expect(scope.memberCountries).toContain("GR");
+    expect(scope.memberCountries).toContain("DE");
+  }
+  expect((await getMonetaryPolicyScope(db as unknown as Db, "UK")).bankId).toBe("UK");
+});
