@@ -2,9 +2,7 @@
   "note": "Unused production files and dependencies reported by Knip. Lower the baseline after removing dead code with npm run knip:lower.",
   "files": [
     "src/app/elections/[id]/night/nightTestData.ts",
-    "src/app/world/components/MapTooltip.tsx",
     "src/components/landing/historicalCrisisShowcase.ts",
-    "src/components/navbar/experimentalNavMenus.ts",
     "src/lib/admin/economyReset/apply.ts",
     "src/lib/admin/economyReset/census.ts",
     "src/lib/admin/economyReset/collections.ts",
@@ -33,7 +31,6 @@
     "src/lib/changelog/entryFiles.ts",
     "src/lib/changelog/releaseNotes.ts",
     "src/lib/changelog/retiredSlugs.ts",
-    "src/lib/config/index.ts",
     "src/lib/contests/rules/roundNumbers.ts",
     "src/lib/corporations/commands/acquisitions/acquisitionSettlementWorld.ts",
     "src/lib/corporations/groups/rules/testFixtures.ts",
