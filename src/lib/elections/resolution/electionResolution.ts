@@ -333,17 +333,29 @@ export async function resolveGeneralElections(
       onlyElectionIds
     );
   }
+  const seatedBgOrdinaryCycles: number[] = [];
   for (const [cycle, plan] of bgPlans) {
     if (!plan) continue;
     try {
       if (await seatBgOrdinaryAssembly(db, cycle, currentTurn, now)) {
-        resolved += 5;
-        resolvedElections.push(...bgOrdinaryRaces.filter((row) => row.cycle === cycle));
-        const receipt = await bgOrdinaryElectionPlansCollection<BgOrdinaryPlanRecord>(db).findOne({
-          _id: `BG:ordinary:${cycle}`,
-        });
+        seatedBgOrdinaryCycles.push(cycle);
+      }
+    } catch (error) {
+      logger.error("Turn", `Bulgarian ordinary cycle ${cycle} remains unseated`, error);
+    }
+  }
+  if (seatedBgOrdinaryCycles.length > 0) {
+    const receipts = await bgOrdinaryElectionPlansCollection<BgOrdinaryPlanRecord>(db)
+      .find({ _id: { $in: seatedBgOrdinaryCycles.map((cycle) => `BG:ordinary:${cycle}`) } })
+      .toArray();
+    const receiptById = new Map(receipts.map((receipt) => [receipt._id, receipt]));
+    for (const cycle of seatedBgOrdinaryCycles) {
+      try {
+        const receipt = receiptById.get(`BG:ordinary:${cycle}`);
         if (!receipt?.settledCandidateSeats)
           throw new Error("Committed Bulgarian seating receipt is missing");
+        resolved += 5;
+        resolvedElections.push(...bgOrdinaryRaces.filter((row) => row.cycle === cycle));
         for (const election of bgOrdinaryRaces.filter((row) => row.cycle === cycle)) {
           const allocation = receipt.settledCandidateSeats[election._id.toHexString()];
           const tally = tallyMap.get(election._id.toHexString());
@@ -361,19 +373,30 @@ export async function resolveGeneralElections(
             });
           }
         }
+      } catch (error) {
+        logger.error("Turn", `Bulgarian ordinary cycle ${cycle} remains unseated`, error);
       }
-    } catch (error) {
-      logger.error("Turn", `Bulgarian ordinary cycle ${cycle} remains unseated`, error);
     }
   }
-  for (const receiptId of new Set(
-    huModernByElectionRaces.map((row) => row.hungarianModernByElection!.receiptId)
-  )) {
+
+  const modernReceiptIds = [
+    ...new Set(huModernByElectionRaces.map((row) => row.hungarianModernByElection!.receiptId)),
+  ];
+  const prefetchedModernJobs =
+    onlyElectionIds && modernReceiptIds.length > 0
+      ? new Map(
+          (
+            await hu2011ConstituencyByElectionsCollection<HuModernByElectionRecord>(db)
+              .find({ _id: { $in: modernReceiptIds } }, { projection: { electionIds: 1 } })
+              .toArray()
+          ).map((job) => [job._id, job])
+        )
+      : null;
+  const completedModernReceiptIds: string[] = [];
+  for (const receiptId of modernReceiptIds) {
     try {
       if (onlyElectionIds) {
-        const job = await hu2011ConstituencyByElectionsCollection<HuModernByElectionRecord>(
-          db
-        ).findOne({ _id: receiptId }, { projection: { electionIds: 1 } });
+        const job = prefetchedModernJobs?.get(receiptId);
         const selected = new Set(onlyElectionIds.map((id) => id.toHexString()));
         if (!job || job.electionIds.some((id) => !selected.has(id))) continue;
       }
@@ -385,28 +408,7 @@ export async function resolveGeneralElections(
             (row) => row.hungarianModernByElection!.receiptId === receiptId
           )
         );
-        const job = await hu2011ConstituencyByElectionsCollection<HuModernByElectionRecord>(
-          db
-        ).findOne({ _id: receiptId }, { projection: { officialIds: 1 } });
-        if (job?.officialIds?.length) {
-          const winners = await electedOfficialsCollection(db)
-            .find(
-              { _id: { $in: job.officialIds } },
-              {
-                projection: { state: 1, characterName: 1, party: 1, isNPP: 1 },
-              }
-            )
-            .toArray();
-          for (const winner of winners)
-            allNewsOutcomes.push({
-              electionType: "nationalAssembly",
-              state: winner.state!,
-              countryId: "HU",
-              winnerName: winner.characterName ?? "Deputy",
-              winnerParty: winner.party!,
-              isPlayer: !winner.isNPP,
-            });
-        }
+        completedModernReceiptIds.push(receiptId);
       }
     } catch (error) {
       logger.error(
@@ -416,14 +418,49 @@ export async function resolveGeneralElections(
       );
     }
   }
-  for (const receiptId of new Set(
-    huByElectionRaces.map((row) => row.hungarianAssemblyRound!.receiptId)
-  )) {
+  if (completedModernReceiptIds.length > 0) {
+    const jobs = await hu2011ConstituencyByElectionsCollection<HuModernByElectionRecord>(db)
+      .find({ _id: { $in: completedModernReceiptIds } }, { projection: { officialIds: 1 } })
+      .toArray();
+    const officialIds = jobs.flatMap((job) => job.officialIds ?? []);
+    if (officialIds.length > 0) {
+      const winners = await electedOfficialsCollection(db)
+        .find(
+          { _id: { $in: officialIds } },
+          { projection: { state: 1, characterName: 1, party: 1, isNPP: 1 } }
+        )
+        .toArray();
+      for (const winner of winners) {
+        allNewsOutcomes.push({
+          electionType: "nationalAssembly",
+          state: winner.state!,
+          countryId: "HU",
+          winnerName: winner.characterName ?? "Deputy",
+          winnerParty: winner.party!,
+          isPlayer: !winner.isNPP,
+        });
+      }
+    }
+  }
+
+  const hu1991ReceiptIds = [
+    ...new Set(huByElectionRaces.map((row) => row.hungarianAssemblyRound!.receiptId)),
+  ];
+  const prefetchedHu1991Jobs =
+    onlyElectionIds && hu1991ReceiptIds.length > 0
+      ? new Map(
+          (
+            await hu1991ConstituencyByElectionsCollection<Hu1991ByElectionRecord>(db)
+              .find({ _id: { $in: hu1991ReceiptIds } }, { projection: { electionIds: 1 } })
+              .toArray()
+          ).map((job) => [job._id, job])
+        )
+      : null;
+  const completedHu1991ReceiptIds: string[] = [];
+  for (const receiptId of hu1991ReceiptIds) {
     try {
       if (onlyElectionIds) {
-        const job = await hu1991ConstituencyByElectionsCollection<Hu1991ByElectionRecord>(
-          db
-        ).findOne({ _id: receiptId });
+        const job = prefetchedHu1991Jobs?.get(receiptId);
         const selected = new Set(onlyElectionIds.map((id) => id.toHexString()));
         if (!job || job.electionIds.some((id) => !selected.has(id))) continue;
       }
@@ -433,56 +470,76 @@ export async function resolveGeneralElections(
         resolvedElections.push(
           ...huByElectionRaces.filter((row) => row.hungarianAssemblyRound!.receiptId === receiptId)
         );
-        const job = await hu1991ConstituencyByElectionsCollection<Hu1991ByElectionRecord>(
-          db
-        ).findOne({ _id: receiptId }, { projection: { officialIds: 1 } });
-        if (job?.officialIds?.length) {
-          const winners = await electedOfficialsCollection(db)
-            .find(
-              { _id: { $in: job.officialIds } },
-              { projection: { state: 1, characterName: 1, party: 1, isNPP: 1 } }
-            )
-            .toArray();
-          for (const winner of winners)
-            allNewsOutcomes.push({
-              electionType: "nationalAssembly",
-              state: winner.state!,
-              countryId: "HU",
-              winnerName: winner.characterName ?? "Assembly Deputy",
-              winnerParty: winner.party!,
-              isPlayer: !winner.isNPP,
-            });
-        }
+        completedHu1991ReceiptIds.push(receiptId);
       }
     } catch (error) {
       logger.error("Turn", `Hungarian by-election ${receiptId} remains unseated`, error);
     }
   }
+  if (completedHu1991ReceiptIds.length > 0) {
+    const jobs = await hu1991ConstituencyByElectionsCollection<Hu1991ByElectionRecord>(db)
+      .find({ _id: { $in: completedHu1991ReceiptIds } }, { projection: { officialIds: 1 } })
+      .toArray();
+    const officialIds = jobs.flatMap((job) => job.officialIds ?? []);
+    if (officialIds.length > 0) {
+      const winners = await electedOfficialsCollection(db)
+        .find(
+          { _id: { $in: officialIds } },
+          { projection: { state: 1, characterName: 1, party: 1, isNPP: 1 } }
+        )
+        .toArray();
+      for (const winner of winners) {
+        allNewsOutcomes.push({
+          electionType: "nationalAssembly",
+          state: winner.state!,
+          countryId: "HU",
+          winnerName: winner.characterName ?? "Assembly Deputy",
+          winnerParty: winner.party!,
+          isPlayer: !winner.isNPP,
+        });
+      }
+    }
+  }
+
+  const seatedHu2011Cycles: Array<{ cycle: number; receiptId: string }> = [];
   for (const cycle of hu2011Cycles) {
     try {
       const receipt = await certifyHu2011Count(db, cycle, currentTurn, now);
       if (!receipt || !(await seatHu2011Assembly(db, cycle, currentTurn, now))) continue;
-      const committed = await hu2011AssemblyCountsCollection<Hu2011AssemblyRecord>(db).findOne({
-        _id: receipt._id,
-      });
-      if (!committed?.settled) throw new Error("Hungarian modern handover receipt is missing");
-      resolved += committed.electionIds.length;
-      resolvedElections.push(...hu2011Races.filter((row) => row.cycle === cycle));
-      for (const nominee of committed.nominees) {
-        if ((committed.settled.candidateSeats[nominee.id] ?? 0) <= 0) continue;
-        allNewsOutcomes.push({
-          electionType: "nationalAssembly",
-          state: nominee.regionId,
-          countryId: "HU",
-          winnerName: nominee.name,
-          winnerParty: nominee.party,
-          isPlayer: !nominee.isNpc,
-        });
-      }
+      seatedHu2011Cycles.push({ cycle, receiptId: receipt._id });
     } catch (error) {
       logger.error("Turn", `Hungarian modern cycle ${cycle} remains unseated`, error);
     }
   }
+  if (seatedHu2011Cycles.length > 0) {
+    const committedDocs = await hu2011AssemblyCountsCollection<Hu2011AssemblyRecord>(db)
+      .find({ _id: { $in: seatedHu2011Cycles.map((entry) => entry.receiptId) } })
+      .toArray();
+    const committedById = new Map(committedDocs.map((doc) => [doc._id, doc]));
+    for (const { cycle, receiptId } of seatedHu2011Cycles) {
+      try {
+        const committed = committedById.get(receiptId);
+        if (!committed?.settled) throw new Error("Hungarian modern handover receipt is missing");
+        resolved += committed.electionIds.length;
+        resolvedElections.push(...hu2011Races.filter((row) => row.cycle === cycle));
+        for (const nominee of committed.nominees) {
+          if ((committed.settled.candidateSeats[nominee.id] ?? 0) <= 0) continue;
+          allNewsOutcomes.push({
+            electionType: "nationalAssembly",
+            state: nominee.regionId,
+            countryId: "HU",
+            winnerName: nominee.name,
+            winnerParty: nominee.party,
+            isPlayer: !nominee.isNpc,
+          });
+        }
+      } catch (error) {
+        logger.error("Turn", `Hungarian modern cycle ${cycle} remains unseated`, error);
+      }
+    }
+  }
+
+  const seatedBgFoundingCycles: Array<{ cycle: number; receiptId: string }> = [];
   for (const cycle of bgFoundingCycles) {
     try {
       const receipt = await certifyBgFoundingFirstCount(db, cycle, currentTurn, now);
@@ -492,9 +549,20 @@ export async function resolveGeneralElections(
         await certifyBgFoundingRunoff(db, cycle, currentTurn, now);
       }
       if (await seatBgFoundingAssembly(db, cycle, currentTurn, now)) {
-        const settled = await bgFoundingAssemblyCountsCollection<BgFoundingAssemblyRecord>(
-          db
-        ).findOne({ _id: receipt._id });
+        seatedBgFoundingCycles.push({ cycle, receiptId: receipt._id });
+      }
+    } catch (error) {
+      logger.error("Turn", `Bulgarian founding cycle ${cycle} remains unseated`, error);
+    }
+  }
+  if (seatedBgFoundingCycles.length > 0) {
+    const settledDocs = await bgFoundingAssemblyCountsCollection<BgFoundingAssemblyRecord>(db)
+      .find({ _id: { $in: seatedBgFoundingCycles.map((entry) => entry.receiptId) } })
+      .toArray();
+    const settledById = new Map(settledDocs.map((doc) => [doc._id, doc]));
+    for (const { cycle, receiptId } of seatedBgFoundingCycles) {
+      try {
+        const settled = settledById.get(receiptId);
         if (!settled?.settled) throw new Error("Bulgarian committed founding receipt is missing");
         resolved += settled.electionIds.length + (settled.runoffElectionIds?.length ?? 0);
         resolvedElections.push(...bgFoundingRaces.filter((row) => row.cycle === cycle));
@@ -510,11 +578,13 @@ export async function resolveGeneralElections(
             isPlayer: !nominee.isNpc,
           });
         }
+      } catch (error) {
+        logger.error("Turn", `Bulgarian founding cycle ${cycle} remains unseated`, error);
       }
-    } catch (error) {
-      logger.error("Turn", `Bulgarian founding cycle ${cycle} remains unseated`, error);
     }
   }
+
+  const seatedHu1991Cycles: Array<{ cycle: number; receiptId: string }> = [];
   for (const cycle of hu1991Cycles) {
     try {
       const receipt = await certifyHu1991FirstCount(db, cycle, currentTurn, now);
@@ -524,9 +594,20 @@ export async function resolveGeneralElections(
         await certifyHu1991Runoff(db, cycle, currentTurn, now);
       }
       if (await seatHu1991Assembly(db, cycle, currentTurn, now)) {
-        const settled = await hu1991AssemblyCountsCollection<Hu1991AssemblyRecord>(db).findOne({
-          _id: receipt._id,
-        });
+        seatedHu1991Cycles.push({ cycle, receiptId: receipt._id });
+      }
+    } catch (error) {
+      logger.error("Turn", `Hungarian mixed cycle ${cycle} remains unseated`, error);
+    }
+  }
+  if (seatedHu1991Cycles.length > 0) {
+    const settledDocs = await hu1991AssemblyCountsCollection<Hu1991AssemblyRecord>(db)
+      .find({ _id: { $in: seatedHu1991Cycles.map((entry) => entry.receiptId) } })
+      .toArray();
+    const settledById = new Map(settledDocs.map((doc) => [doc._id, doc]));
+    for (const { cycle, receiptId } of seatedHu1991Cycles) {
+      try {
+        const settled = settledById.get(receiptId);
         if (!settled?.settled) throw new Error("Hungarian committed handover receipt is missing");
         resolved += settled.electionIds.length + (settled.runoffElectionIds?.length ?? 0);
         resolvedElections.push(...hu1991Races.filter((row) => row.cycle === cycle));
@@ -542,9 +623,9 @@ export async function resolveGeneralElections(
             isPlayer: !nominee.isNpc,
           });
         }
+      } catch (error) {
+        logger.error("Turn", `Hungarian mixed cycle ${cycle} remains unseated`, error);
       }
-    } catch (error) {
-      logger.error("Turn", `Hungarian mixed cycle ${cycle} remains unseated`, error);
     }
   }
   if (gameStateDoc?.preset === "1991-default") {
