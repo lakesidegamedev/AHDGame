@@ -5,12 +5,15 @@ import { publicPageMetadata } from "@/lib/siteMetadata";
 import { parsePublicChangelog } from "../changelogUtils";
 import { LegacyChangelogClient } from "./LegacyChangelogClient";
 
-export const metadata: Metadata = publicPageMetadata({
-  title: "Legacy changelog | A House Divided",
-  description:
-    "Archived player-facing release notes for A House Divided before the v0.4.0 post-style feed.",
-  pathname: "/changelog/legacy",
-});
+export const metadata: Metadata = {
+  ...publicPageMetadata({
+    title: "Legacy changelog | A House Divided",
+    description:
+      "Archived player-facing release notes for A House Divided before the v0.4.0 post-style feed.",
+    pathname: "/changelog/legacy",
+  }),
+  robots: { index: false, follow: true },
+};
 
 export default function LegacyChangelogPage() {
   const raw = fs.readFileSync(LEGACY_PUBLIC_PATH, "utf-8");

@@ -12,9 +12,7 @@ import { getAuthUser } from "@/lib/auth";
 import { getCharacterByUserId } from "@/lib/db/characterLookup";
 import { isOnboardingDismissed } from "@/lib/onboarding/checklist";
 import { OnboardingStepTracker } from "@/components/onboarding/OnboardingStepTracker";
-import { withPublicNewsVisibility } from "@/lib/news/publicModeration";
 import type { NewsPost } from "@/lib/db/types/newsPost";
-import { newsPostsCollection } from "@/lib/db/repositories/newsPosts";
 
 export async function generateMetadata(): Promise<Metadata> {
   const base = publicPageMetadata({
@@ -24,26 +22,9 @@ export async function generateMetadata(): Promise<Metadata> {
     pathname: "/news",
   });
 
-  // After a world reset the wire is empty and the page is a 160-word shell.
-  // Keep it out of the index until players have posted again; a metadata
-  // query failure must not take the page down, so default to indexable.
-  try {
-    const db = await getDb();
-    const visiblePostCount = await newsPostsCollection(db).countDocuments(
-      withPublicNewsVisibility({
-        parentId: { $exists: false },
-        feedType: { $ne: "advertisement" },
-        isSystem: { $ne: true },
-      }),
-      { limit: 1 }
-    );
-    if (visiblePostCount === 0) {
-      return { ...base, robots: { index: false, follow: true } };
-    }
-  } catch (error) {
-    console.error("news: post count for metadata failed", error);
-  }
-  return base;
+  // Player-written in-character political roleplay posts should not be indexed
+  // by search or ad-quality crawlers. Keep follow: true so internal links work.
+  return { ...base, robots: { index: false, follow: true } };
 }
 
 /**

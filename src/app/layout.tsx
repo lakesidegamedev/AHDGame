@@ -40,6 +40,11 @@ import { COUNTRY_ORDER, type CountryId } from "@/lib/constants/countries";
 import { isSingleplayer } from "@/lib/singleplayer";
 import { CookieConsentBanner } from "@/components/CookieConsent";
 import { COOKIE_CONSENT_KEY } from "@/lib/analytics/storageKeys";
+import {
+  GA_MEASUREMENT_ID,
+  buildGoogleAnalyticsBootstrapScript,
+  shouldRenderGoogleAnalytics,
+} from "@/lib/googleAnalytics";
 import { DeferredAnalytics } from "@/components/DeferredAnalytics";
 import { CDN_LOGO_URL } from "@/lib/images/cdnStaticUrls";
 import { SITE_BRAND, SITE_SUBTITLE, buildSiteDescription, getSiteUrl } from "@/lib/siteMetadata";
@@ -327,6 +332,11 @@ export default async function RootLayout({
     typedWordmark,
   };
 
+  const renderGoogleAnalytics =
+    !singleplayer &&
+    !isNativeApp &&
+    shouldRenderGoogleAnalytics(pathname, { storeApp: isStoreApp });
+
   // The pre-paint consent script adds a browser-only attribute to this element.
   return (
     <html
@@ -437,6 +447,22 @@ export default async function RootLayout({
                               below. */}
                           {!singleplayer && (
                             <>
+                              {renderGoogleAnalytics ? (
+                                <>
+                                  <Script
+                                    src={`https://www.googletagmanager.com/gtag/js?id=${GA_MEASUREMENT_ID}`}
+                                    strategy="lazyOnload"
+                                  />
+                                  <Script
+                                    id="google-analytics"
+                                    strategy="lazyOnload"
+                                    dangerouslySetInnerHTML={{
+                                      __html:
+                                        buildGoogleAnalyticsBootstrapScript(GA_MEASUREMENT_ID),
+                                    }}
+                                  />
+                                </>
+                              ) : null}
                               {/* Optional self-hosted umami tag. The host is
                                   configured rather than hardcoded: the old
                                   analytics.lakesidegames.net instance stopped
