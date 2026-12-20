@@ -27,6 +27,13 @@ export interface UseClickOutsideOptions {
    * portaled out of `ref`, so clicks in the panel do not close it.
    */
   alsoInside?: RefObject<HTMLElement | null>;
+  /**
+   * CSS selector for portaled content that cannot be reached through `ref`
+   * (for example a popover rendered by a child component). A pointer target
+   * matching this selector or living inside a matching element is treated as
+   * inside the popover.
+   */
+  ignoreSelector?: string;
 }
 
 export function useClickOutside<T extends HTMLElement>(
@@ -38,6 +45,7 @@ export function useClickOutside<T extends HTMLElement>(
   const eventType = opts.eventType ?? "mousedown";
   const closeOnEscape = opts.closeOnEscape ?? false;
   const alsoInside = opts.alsoInside;
+  const ignoreSelector = opts.ignoreSelector;
 
   useEffect(() => {
     if (!isActive) return;
@@ -46,7 +54,9 @@ export function useClickOutside<T extends HTMLElement>(
       const target = e.target as Node;
       const inRef = ref.current?.contains(target) ?? false;
       const inExtra = alsoInside?.current?.contains(target) ?? false;
-      if (ref.current && !inRef && !inExtra) {
+      const inSelector =
+        !!ignoreSelector && target instanceof Element && target.closest(ignoreSelector) !== null;
+      if (ref.current && !inRef && !inExtra && !inSelector) {
         onClose();
       }
     };
@@ -63,5 +73,5 @@ export function useClickOutside<T extends HTMLElement>(
       document.removeEventListener(eventType, handlePointer);
       if (handleKeyDown) document.removeEventListener("keydown", handleKeyDown);
     };
-  }, [isActive, ref, onClose, eventType, closeOnEscape]);
+  }, [isActive, ref, onClose, eventType, closeOnEscape, alsoInside, ignoreSelector]);
 }
