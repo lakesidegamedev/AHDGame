@@ -970,6 +970,71 @@ describe("recalculateInflationPerTurn", () => {
     expect(anchor.unionRealizedInflation).toBeCloseTo(1.5, 2);
     expect(anchor.unionExpectedInflation).toBeCloseTo(2.5, 2);
   });
+
+  it("routes legacy eurozoneEnabled worlds without euroMonetaryUnion or monetaryAuthorityId through ECB", async () => {
+    const ecb = {
+      ...makeCentralBank("DE", 15.25),
+      _id: "ECB",
+      policyInflationPressure: -1.4,
+      chairInfamy: 5,
+      forwardGuidance: "hawkish",
+    };
+    const ieLegacy = {
+      ...makeCentralBank("IE", 15.25),
+      _id: "IE",
+      policyInflationPressure: 0,
+      chairInfamy: 75,
+    };
+    const deBudget = {
+      ...makeBudget("DE", -6.0),
+      currencyCode: "EUR",
+      gdp: 6_000_000_000_000,
+      economicFactors: {
+        inflationRate: -6.0,
+        expectedInflation: -4.5,
+        householdPriceIndex: 1.0,
+        wageGrowth: 4.0,
+      },
+    };
+    const ieBudget = {
+      ...makeBudget("IE", 24.0),
+      currencyCode: "EUR",
+      gdp: 20_000_000_000_000,
+      economicFactors: {
+        inflationRate: 24.0,
+        expectedInflation: 23.5,
+        householdPriceIndex: 10.0,
+        wageGrowth: 4.0,
+      },
+    };
+
+    setupBanks(db, [ecb, ieLegacy]);
+    db.collection("federalBudget");
+    db.collectionMocks.federalBudget!.find.mockReturnValue({
+      toArray: async () => [deBudget, ieBudget],
+    });
+    db.collection("gameState");
+    db.collectionMocks.gameState!.findOne = vi.fn().mockResolvedValue({
+      _id: "current",
+      preset: "2019-default",
+      currentYear: 2042,
+      eurozoneEnabled: true,
+      euroAdoptedCountries: ["DE", "IE"],
+    });
+
+    const { recalculateInflationPerTurn } = await import("./inflationRecalc");
+    const result = await recalculateInflationPerTurn(db as never, 100);
+
+    expect(result).toBe(2);
+    expect(mockCalculateCountryInflation).toHaveBeenCalledTimes(2);
+    const ieCall = mockCalculateCountryInflation.mock.calls.find((c) => c[1] === "IE")!;
+    expect(ieCall).toBeDefined();
+    expect(ieCall[6]).toBeCloseTo(-1.4, 6);
+    const anchor = ieCall[12] as { unionRealizedInflation: number; unionExpectedInflation: number };
+    expect(anchor).toBeDefined();
+    expect(anchor.unionRealizedInflation).toBeCloseTo(1.5, 2);
+    expect(anchor.unionExpectedInflation).toBeCloseTo(2.5, 2);
+  });
 });
 
 // Formula/transport fixture; atomic monetary tests exercise the real settlement.

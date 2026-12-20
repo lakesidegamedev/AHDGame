@@ -12,7 +12,12 @@ import type { CentralBank } from "@/lib/db/types/centralBank";
 import type { ExchangeRate } from "@/lib/db/types/exchangeRate";
 import type { OrganizationMembership } from "@/lib/db/types/internationalOrganization";
 import { resolveGameYear } from "@/lib/era/era";
-import { planEuroSettlement, type EuroMonetaryUnion } from "./rules";
+import {
+  planEuroSettlement,
+  resolveActiveEuroMonetaryScope,
+  type ActiveEuroMonetaryScope,
+  type EuroMonetaryUnion,
+} from "./rules";
 import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { exchangeRatesCollection } from "@/lib/db/repositories/exchangeRates";
@@ -24,6 +29,16 @@ export async function loadEuroMonetaryUnion(db: Db): Promise<EuroMonetaryUnion |
     { projection: { euroMonetaryUnion: 1 } }
   );
   return state?.euroMonetaryUnion;
+}
+
+export async function loadActiveEuroMonetaryScope(
+  db: Db
+): Promise<ActiveEuroMonetaryScope | undefined> {
+  const state = await gameStateCollection(db).findOne(
+    { _id: "current" },
+    { projection: { euroMonetaryUnion: 1, eurozoneEnabled: 1, euroAdoptedCountries: 1 } }
+  );
+  return resolveActiveEuroMonetaryScope(state);
 }
 
 /** No financial amounts, principal, receipts or account identities are transferred. */

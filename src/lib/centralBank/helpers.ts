@@ -1,6 +1,6 @@
 import { getOpeningPolicyRate } from "./rules/openingPolicyRate";
-import { loadEuroMonetaryUnion } from "@/lib/currency/euro/service";
-import { euroPolicyBankId } from "@/lib/currency/euro/rules";
+import { loadActiveEuroMonetaryScope } from "@/lib/currency/euro/service";
+import { activeEuroPolicyBankId } from "@/lib/currency/euro/rules";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import type { Db } from "mongodb";
 import { COUNTRY_ORDER, type CountryId } from "@/lib/constants/countriesCore";
@@ -194,13 +194,24 @@ export async function getMonetaryPolicyScope(
   db: Db,
   countryId: CountryId
 ): ReturnType<typeof getCentralBankScope> {
-  const union = await loadEuroMonetaryUnion(db);
-  if (union && euroPolicyBankId(countryId, union) === union.authorityId) {
+  const euroScope = await loadActiveEuroMonetaryScope(db);
+  if (
+    euroScope &&
+    activeEuroPolicyBankId(countryId, {
+      euroMonetaryUnion: euroScope.union,
+      eurozoneEnabled: !euroScope.union,
+      euroAdoptedCountries: euroScope.memberCountries,
+    }) === euroScope.authorityId
+  ) {
     return {
-      bankId: union.authorityId,
-      memberCountries: (Object.keys(COUNTRY_CLIENT_CONFIGS) as CountryId[]).filter(
-        (country) => euroPolicyBankId(country, union) === union.authorityId
-      ),
+      bankId: euroScope.authorityId,
+      memberCountries: euroScope.union
+        ? (Object.keys(COUNTRY_CLIENT_CONFIGS) as CountryId[]).filter(
+            (country) =>
+              activeEuroPolicyBankId(country, { euroMonetaryUnion: euroScope.union }) ===
+              euroScope.authorityId
+          )
+        : euroScope.memberCountries,
       intorgId: "EU",
       currencyCode: "EUR",
     };

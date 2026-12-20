@@ -1186,6 +1186,52 @@ it("cools gently on price-spike severeOverheat and holds without contracting on 
   );
   expect(starvedShortage.tripwireReason).toBe("shortage_breadth");
   expect(starvedShortage.demandScale).toBeCloseTo(0.00037, 12);
+
+  // When deeply starved (<10% of installed capacity) with slack labor, >=85% fill, and calm prices,
+  // allow bounded catch-up recovery (capped by maxRisePerTurn and +5%/turn) even when extraction
+  // deposits sit below ceiling.
+  const deepStarvedClearing = stepDemandScaleRamp(
+    starvedState,
+    {
+      ...starvedCalmTelemetry,
+      marketFillRate: 0.89,
+      laborTightness: 0.37,
+      extractionCeilingFactor: 0.44,
+    },
+    normalizeDemandScaleRampConfig({ demandScaleRampStage: 2 }),
+    201
+  );
+  expect(deepStarvedClearing.tripwireReason).toBe("physical_supply_wall");
+  expect(deepStarvedClearing.severeOverheat).toBe(0);
+  expect(deepStarvedClearing.demandScale).toBeCloseTo(0.00037 * 1.035, 12);
+
+  const deepStarvedHighCap = stepDemandScaleRamp(
+    starvedState,
+    {
+      ...starvedCalmTelemetry,
+      marketFillRate: 0.89,
+      laborTightness: 0.37,
+      extractionCeilingFactor: 0.44,
+    },
+    normalizeDemandScaleRampConfig({ demandScaleRampStage: 2, demandScaleRampMaxRise: 0.08 }),
+    201
+  );
+  expect(deepStarvedHighCap.demandScale).toBeCloseTo(0.00037 * 1.05, 12);
+
+  // A binding labor wall still blocks deeply starved recovery even at >=85% fill.
+  const deepStarvedLaborWall = stepDemandScaleRamp(
+    starvedState,
+    {
+      ...starvedCalmTelemetry,
+      marketFillRate: 0.92,
+      laborTightness: 0.96,
+      extractionCeilingFactor: 0.44,
+    },
+    normalizeDemandScaleRampConfig({ demandScaleRampStage: 2 }),
+    201
+  );
+  expect(deepStarvedLaborWall.tripwireReason).toBe("physical_supply_wall");
+  expect(deepStarvedLaborWall.demandScale).toBeCloseTo(0.00037, 12);
 });
 
 it("weights extractionCeilingFactor by extractionWeight so tiny bound miners stay clear while large bound mines hold expansion", () => {

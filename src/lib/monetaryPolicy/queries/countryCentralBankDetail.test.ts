@@ -660,4 +660,87 @@ describe("loadCountryCentralBankDetail monetary union outlook", () => {
       aligned.body.consumerExpectationsOutlook.projectedExpectedInflation
     );
   });
+
+  it("also computes the euro-wide inflation anchor on legacy eurozoneEnabled worlds", async () => {
+    world.currentTurn = 120;
+    world.currentYear = 2027;
+    world.preset = "2027";
+    const makeLegacyDb = (partnerInflation: number): Db => {
+      const budgets: Record<string, Record<string, unknown>> = {
+        DE: {
+          _id: "DE",
+          countryId: "DE",
+          gdp: 3_000_000_000_000,
+          currencyCode: "EUR",
+          economicFactors: {
+            inflationRate: 1.5,
+            expectedInflation: 1.5,
+            householdPriceIndex: 1,
+            wageGrowth: 2.5,
+          },
+        },
+        FR: {
+          _id: "FR",
+          countryId: "FR",
+          gdp: 3_000_000_000_000,
+          currencyCode: "EUR",
+          economicFactors: {
+            inflationRate: partnerInflation,
+            expectedInflation: partnerInflation,
+            householdPriceIndex: 1,
+            wageGrowth: 2.5,
+          },
+        },
+      };
+      return {
+        collection: (name: string) => ({
+          findOne: async (filter: Record<string, unknown>) => {
+            if (name === "gameState" && filter._id === "current") {
+              return {
+                _id: "current",
+                eurozoneEnabled: true,
+                euroAdoptedCountries: ["DE", "FR"],
+              };
+            }
+            if (name === "gameConfig" && filter._id === "default") {
+              return {
+                _id: "default",
+                lineOfCreditEnabled: true,
+                inflationRegimeV2Enabled: true,
+                consumerInflationExpectationsEnabled: true,
+              };
+            }
+            if (name === "federalBudget") {
+              return budgets[String(filter._id)] ?? null;
+            }
+            return null;
+          },
+          findOneAndUpdate: async (
+            _filter: unknown,
+            update: { $setOnInsert: Record<string, unknown> }
+          ) => update.$setOnInsert,
+          find: () => ({
+            project: () => ({ toArray: async () => [] }),
+            toArray: async () => (name === "federalBudget" ? Object.values(budgets) : []),
+          }),
+          aggregate: () => ({ toArray: async () => [] }),
+        }),
+      } as unknown as Db;
+    };
+    const divergent = await loadCountryCentralBankDetail({
+      db: makeLegacyDb(12),
+      countryId: "DE",
+      viewer: null,
+    });
+    const aligned = await loadCountryCentralBankDetail({
+      db: makeLegacyDb(1.5),
+      countryId: "DE",
+      viewer: null,
+    });
+    if (!divergent.ok) throw new Error(divergent.error);
+    if (!aligned.ok) throw new Error(aligned.error);
+    expect(divergent.body.consumerExpectationsOutlook.projectedExpectedInflation).toBeGreaterThan(
+      aligned.body.consumerExpectationsOutlook.projectedExpectedInflation
+    );
+  });
 });
