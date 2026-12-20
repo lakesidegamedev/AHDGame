@@ -76,6 +76,7 @@
     "simulate:industrial-relations": "npx tsx scripts/simulate-industrial-relations.ts",
     "perf:aged-benchmark": "tsx scripts/perf/aged-benchmark.ts",
     "perf:index-drift": "tsx scripts/perf/index-drift.ts",
+    "procstats": "tsx scripts/perf/procstats.ts",
     "sim:setup": "bash scripts/sim/local-setup.sh",
     "sim:worker": "bash scripts/sim/start-worker.sh",
     "sim:mcp": "npx tsx scripts/sim/localWorldsimMcp.ts",

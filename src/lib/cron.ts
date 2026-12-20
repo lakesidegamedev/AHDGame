@@ -89,6 +89,7 @@ async function runTurnWithHeapDiagnostics(
     beforeBytes: before.heapUsed,
     afterBytes: after.heapUsed,
     durationMs,
+    rssBytes: after.rss,
   });
   logger.info("Heap", "Turn heap usage", {
     turn: result.turn,
