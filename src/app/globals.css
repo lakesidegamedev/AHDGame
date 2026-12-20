@@ -1850,3 +1850,23 @@ html[data-store-app="true"][data-store-os="ios"] .corporation-dialog {
     backdrop-filter: blur(4px);
   }
 }
+
+/* KitKat-style Low-RAM mode: drop non-essential animations, marquees, and blur overlays. */
+html[data-low-ram="true"] .ahd-bell-pulse,
+html[data-low-ram="true"] .ahd-navbar-enter,
+html[data-low-ram="true"] .ahd-wire-marquee-track,
+html[data-low-ram="true"] .ahd-crt-panel,
+html[data-low-ram="true"] .ahd-crt-digits,
+html[data-low-ram="true"] .ahd-crt-flicker,
+html[data-low-ram="true"] .ahd-star-twinkle,
+html[data-low-ram="true"] .ahd-scan-drift,
+html[data-low-ram="true"] .ask-deck-card,
+html[data-low-ram="true"] .ask-deck-running::after,
+html[data-low-ram="true"] .ask-shimmer {
+  animation: none !important;
+  transition: none !important;
+}
+
+html[data-low-ram="true"] .corporation-dialog {
+  backdrop-filter: none;
+}

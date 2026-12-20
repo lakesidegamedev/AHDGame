@@ -267,4 +267,18 @@ describe("ExperimentalPageReveal", () => {
     rerender(<Page enabled content={<p>Your profile and holdings, updated</p>} />);
     expect(host()?.hasAttribute(REVEAL_WAITING_ATTR)).toBe(false);
   });
+
+  it("skips the reveal overlay in Low-RAM mode", async () => {
+    pathname = "/profile";
+    document.documentElement.dataset.lowRam = "true";
+    try {
+      render(<Page enabled content={<div className="animate-pulse" aria-hidden />} />);
+      expect(host()?.hasAttribute(REVEAL_WAITING_ATTR)).toBe(false);
+      expect(host()?.inert).toBe(false);
+      await finishLoadingEffect();
+      expect(calls).toEqual([]);
+    } finally {
+      delete document.documentElement.dataset.lowRam;
+    }
+  });
 });
