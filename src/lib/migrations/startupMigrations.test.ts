@@ -90,6 +90,7 @@ describe("runRequiredStartupMigrations", () => {
       "2026-12-16-founding-limit-wiki",
       "2026-12-17-house-apportionment-law",
       "2026-12-18-tax-rate-ceiling-100",
+      "2026-12-20-cabinet-recharge-wiki",
     ]);
     expect(REQUIRED_STARTUP_MIGRATIONS.every((migration) => migration.idempotent)).toBe(true);
     expect(runMigrationsMock).toHaveBeenNthCalledWith(1, db, {
