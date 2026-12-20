@@ -7,7 +7,10 @@ import {
 } from "@/lib/utils/approvalContributionRules";
 import { WAR_EXHAUSTION_FLOOR } from "@/lib/military/rules/warExhaustionCurve";
 import { PENSION_DEFICIT_RATIO } from "@/lib/pensions/rules";
-import { MINISTERIAL_ACTION_CAP } from "@/lib/constants/cabinetMechanicsTypes";
+import {
+  MINISTERIAL_ACTION_CAP,
+  MINISTERIAL_ACTION_RECHARGE_TURNS,
+} from "@/lib/constants/cabinetMechanicsTypes";
 import { fundingDef } from "@/lib/cabinet/rules/estates";
 import { clotureVotesRequired } from "@/lib/turn/billLifecycle/clotureRules";
 import { POLICY_TAU } from "@shared/constants/formulas";
@@ -54,10 +57,15 @@ describe("legislature charts", () => {
     expect(build("policy-effect-over-time").markers?.[0].x).toBe(POLICY_TAU);
   });
 
-  it("action bank starts below the cap and refills to it", () => {
+  it("action bank recharges one charge every 24 turns up to the cap", () => {
     const spec = build("ministerial-action-bank");
     const pts = spec.series[0].points;
-    expect(pts[0][1]).toBeLessThan(MINISTERIAL_ACTION_CAP);
+    const at = (turn: number) => pts.find(([x]) => x === turn)?.[1];
+    expect(at(0)).toBe(MINISTERIAL_ACTION_CAP - 2);
+    expect(at(MINISTERIAL_ACTION_RECHARGE_TURNS - 1)).toBe(MINISTERIAL_ACTION_CAP - 2);
+    expect(at(MINISTERIAL_ACTION_RECHARGE_TURNS)).toBe(MINISTERIAL_ACTION_CAP - 1);
+    expect(at(MINISTERIAL_ACTION_RECHARGE_TURNS * 2 - 1)).toBe(MINISTERIAL_ACTION_CAP - 1);
+    expect(at(MINISTERIAL_ACTION_RECHARGE_TURNS * 2)).toBe(MINISTERIAL_ACTION_CAP);
     expect(pts[pts.length - 1][1]).toBe(MINISTERIAL_ACTION_CAP);
   });
 

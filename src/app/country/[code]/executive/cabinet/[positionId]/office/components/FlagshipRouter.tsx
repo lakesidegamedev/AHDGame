@@ -46,6 +46,7 @@ type EstateData = {
   estateSummary: EstateSummaryView;
   /** Per-seat ministerial actions the estate routes actually spend. */
   ministerialActions?: number;
+  cabinetVersion?: "v1" | "v2";
 } | null;
 type EnergyData = { plants: PlantView[]; energySummary: EnergySummaryView } | null;
 type InfraData = { projects: ProjectView[]; infraSummary: InfraSummaryView } | null;
@@ -147,6 +148,7 @@ export function FlagshipRouter({
       estates={estates.estates}
       estateSummary={estates.estateSummary}
       ministerialActions={estates.ministerialActions}
+      cabinetVersion={estates.cabinetVersion}
       canAct={canAct}
       currencySymbol={currencySymbol}
       regions={regions}

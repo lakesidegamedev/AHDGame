@@ -46,7 +46,8 @@ function renderFlagship(
   estates: EstateView[],
   canAct = true,
   onUpdate = vi.fn(),
-  ministerialActions?: number
+  ministerialActions?: number,
+  cabinetVersion?: "v1" | "v2"
 ) {
   return render(
     <EstatesFlagship
@@ -56,6 +57,7 @@ function renderFlagship(
       estates={estates}
       estateSummary={summary}
       ministerialActions={ministerialActions}
+      cabinetVersion={cabinetVersion}
       canAct={canAct}
       currencySymbol="$"
       regions={regions}
@@ -104,6 +106,14 @@ describe("EstatesFlagship", () => {
     const line = screen.getByTestId("estate-ministerial-actions");
     expect(line.textContent).toContain("0/4 left.");
     expect(line.textContent).toContain("Refills to 4 actions at midnight Eastern Time.");
+  });
+
+  it("shows the 24-turn recharge copy for a cabinet v2 country", () => {
+    renderFlagship([estate({})], true, vi.fn(), 0, "v2");
+    const line = screen.getByTestId("estate-ministerial-actions");
+    expect(line.textContent).toContain("0/4 left.");
+    expect(line.textContent).toContain("Recharges 1 action every 24 turns, up to 4.");
+    expect(line.textContent).not.toContain("midnight Eastern Time");
   });
 
   it("omits the ministerial action line when the balance is unknown", () => {

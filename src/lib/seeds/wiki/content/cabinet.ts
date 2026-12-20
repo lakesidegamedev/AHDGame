@@ -73,14 +73,14 @@ Once seated you can issue ministerial orders (1 action each) that change metrics
 | Item | Value |
 | --- | --- |
 | Senate vote window | 24 hours |
-| Cabinet actions (ministerial actions) | Refills to 4 at midnight Eastern Time |
+| Cabinet actions (ministerial actions) | Recharges 1 action every 24 turns, up to 4 (some cabinets refill to 4 at midnight Eastern Time) |
 | Buy one extra action | 10 action points, once per turn, never above the cap |
 | Ministerial order | Costs 1 action; lasts 24 turns by default |
 | Acting secretary | 24 turns, once per seat per presidency |
 | National influence tier | Confirmed member 1.5; acting secretary 0.75 (highest tier only, no stacking) |
 | Approval cost | Acting secretary -0.5 each; empty cabinet up to -7.5 |
 
-Say you are confirmed as Secretary of Energy with the full bank of 4 actions. On turn 0 you issue two ministerial orders: the bank drops to 2. Six turns later you have 3, twelve turns later you are back at 4. If you buy an extra action on turn 3 for 10 AP, the bank goes to 3 for that moment, and you can do that once per turn. Each order then runs for 24 turns, so two orders issued on turn 0 stay in force until turn 24 even after the bank refills.
+Say you are confirmed as Secretary of Energy with the full bank of 4 actions. On turn 0 you issue two ministerial orders: the bank drops to 2. Charges return one at a time every 24 turns, so you get one back on turn 24 and the second on turn 48. If you buy an extra action on turn 3 for 10 AP, the bank goes to 3 for that moment, and you can do that once per turn. Each order then runs for 24 turns, so two orders issued on turn 0 stay in force until turn 24 even as the bank recharges.
 
 \`\`\`wiki-chart
 ministerial-action-bank

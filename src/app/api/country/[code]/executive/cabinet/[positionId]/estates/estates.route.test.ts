@@ -19,6 +19,7 @@ vi.mock("@/lib/turn/withTurnValueSettlement", async (original) => ({
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Db } from "mongodb";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
+import { RESET_V2_SEED_REVISION } from "@/lib/resetVersions/rules";
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 vi.mock("@/lib/api/requireAuth", () => ({ requireAuth: vi.fn() }));
@@ -347,6 +348,74 @@ describe("estates routes", () => {
         eduEstateParams()
       );
       expect(res.status).toBe(403);
+    });
+  });
+
+  describe("cabinet v2 refill copy", () => {
+    beforeEach(() => {
+      vi.mocked(getGameState).mockResolvedValue({
+        currentTurn: 42,
+        resetWorldId: "world",
+        metricsSystemVersion: "v2",
+        cabinetSystemVersion: "v2",
+        resetVersionSeeds: Object.fromEntries(
+          ["metrics", "cabinet"].map((system) => [
+            system,
+            {
+              worldId: "world",
+              revision: RESET_V2_SEED_REVISION[system as "metrics" | "cabinet"],
+              sourceTurn: 1,
+              completedAt: "verified",
+              verificationHash: "hash",
+            },
+          ])
+        ),
+      } as never);
+      db.collection("resetCabinetActionStates");
+      db.collectionMocks.resetCabinetActionStates.findOne.mockResolvedValue({
+        sourceTurn: 1,
+        actorStates: { char_1: { charges: 0, lastRechargeTurn: 42 } },
+      });
+    });
+
+    it("tells a v2 country the pool recharges one charge every 24 turns on open", async () => {
+      const { POST } = await import(OPEN);
+      const res = await POST(
+        jsonReq({ archetypeId: "public_school", siteId: "US-CA", name: "Lincoln High" }),
+        eduParams()
+      );
+      expect(res.status).toBe(400);
+      expect(await res.json()).toMatchObject({
+        error: "No ministerial actions remaining. Recharges 1 action every 24 turns, up to 4.",
+      });
+    });
+
+    it("uses the recharge copy on expand", async () => {
+      db.collectionMocks.cabinetEstates.findOne.mockResolvedValue({ _id: VALID_OID, tier: 1 });
+      const { POST } = await import(EXPAND);
+      const res = await POST(jsonReq({}), eduEstateParams());
+      expect(res.status).toBe(400);
+      expect(await res.json()).toMatchObject({
+        error: "No ministerial actions remaining. Recharges 1 action every 24 turns, up to 4.",
+      });
+    });
+
+    it("keeps the midnight refill copy for a v1 country", async () => {
+      vi.mocked(getGameState).mockResolvedValue({ currentTurn: 42 } as never);
+      db.collectionMocks.cabinetMembers.findOne.mockResolvedValue({
+        _id: "member_1",
+        characterId: "char_1",
+        ministerialActions: 0,
+      });
+      const { POST } = await import(OPEN);
+      const res = await POST(
+        jsonReq({ archetypeId: "public_school", siteId: "US-CA", name: "Lincoln High" }),
+        eduParams()
+      );
+      expect(res.status).toBe(400);
+      expect(await res.json()).toMatchObject({
+        error: "No ministerial actions remaining. Refills to 4 actions at midnight Eastern Time.",
+      });
     });
   });
 });

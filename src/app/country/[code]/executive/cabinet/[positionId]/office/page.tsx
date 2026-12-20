@@ -537,6 +537,7 @@ export default function CabinetOfficePage() {
                       canAct={canAct}
                       countryCode={countryCode}
                       positionId={positionId}
+                      cabinetVersion={data.cabinetVersion}
                       onUpdate={refetch}
                     />
                   )}
@@ -690,6 +691,7 @@ export default function CabinetOfficePage() {
                             data.cabinetVersion === "v2" && data.resetCabinetActions
                               ? data.resetCabinetActions.charges
                               : data.member?.ministerialActions,
+                          cabinetVersion: data.cabinetVersion,
                         }
                       : null
                   }
