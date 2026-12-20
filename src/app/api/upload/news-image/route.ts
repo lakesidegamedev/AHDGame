@@ -1,10 +1,10 @@
 /**
  * POST /api/upload/news-image
  *
- * Multipart field "file" — JPEG/PNG/WebP, max 8 MB. Optimized to a wide hero (newsHero preset).
- * Stores on Vercel Blob as news-images/{characterId}-{timestamp}.webp or local uploads in dev.
+ * Multipart field "file": JPEG/PNG/WebP, max 8 MB. Optimized to a wide hero (newsHero preset).
+ * Stores on Cloudflare R2 as news-images/{characterId}-{timestamp}.webp or local uploads in dev.
  *
- * Returns { url } — absolute Blob URL or same-origin path /api/uploads/news-images/...
+ * Returns { url }: absolute R2 URL or same-origin path /api/uploads/news-images/...
  * Auth: requireBasicAuth + character
  * Errors: 400, 401, 403, 429
  */

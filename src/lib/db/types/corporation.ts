@@ -723,11 +723,11 @@ export interface Corporation {
   ceoSalary?: number;
   /** Brand color for charts and UI (hex, e.g. "#3b82f6") */
   brandColor?: string;
-  /** URL to corporation logo (Vercel Blob or local) */
+  /** URL to corporation logo (Cloudflare R2 or local) */
   logoUrl?: string;
   /** Audit: the controlling parent's CEO last set this AI-run subsidiary's logo. */
   logoSetByParent?: { byCorporationId: ObjectId; byUserId: ObjectId; at: Date };
-  /** Wide banner image for the corporation page hero (CEO-set; Vercel Blob or /api/uploads/... ) */
+  /** Wide banner image for the corporation page hero (CEO-set; Cloudflare R2 or /api/uploads/...) */
   headerImageUrl?: string;
   /** Sequential ID for stable URLs (e.g., /corporation/1) */
   sequentialId?: number;

@@ -6,15 +6,15 @@ import { CDN_BASE } from "@/lib/images/cdnUrls";
  *
  * - `/api/images/*` routes redirect to Wikimedia; the optimizer does not reliably
  *   follow redirects to arbitrary hosts.
- * - `/api/logos/*` routes redirect to either a custom upload (Vercel Blob) or a
+ * - `/api/logos/*` routes redirect to either a custom upload (R2) or a
  *   default Wikimedia URL; same redirect-handling limitation applies.
  * - `/api/flags/*` routes proxy image content server-side; bypassing lets the
  *   browser hit the route directly and receive cached binary responses.
  * - `/api/uploads/*` routes serve local disk files; already pre-optimized via
  *   `optimizeImage`, so the optimization proxy adds no benefit and can fail
  *   when the server makes internal requests to itself in dev.
- * - Vercel Blob URLs (`*.public.blob.vercel-storage.com`) are public CDN URLs
- *   for pre-optimized images; the proxy layer adds latency without benefit.
+ * - Cloudflare R2 URLs (`*.r2.dev`, `cdn.ahousedividedgame.com`) are public CDN
+ *   URLs for pre-optimized images; the proxy layer adds latency without benefit.
  * - Direct Wikimedia/Wikipedia URLs often fail or throttle server-side fetches
  *   (hotlink/bot policies) while normal browser requests succeed.
  * - `flagcdn.com` serves tiny pre-sized country flags from a CDN; optimizer
@@ -39,7 +39,6 @@ export function bypassNextImageOptimization(src: string): boolean {
     if (path.startsWith("/heroes/")) return true;
 
     const hostname = url.hostname;
-    if (hostname.endsWith(".public.blob.vercel-storage.com")) return true;
     if (hostname.endsWith(".r2.dev")) return true;
 
     // CDN_BASE may point to the singleplayer build's local /cdn mirror.

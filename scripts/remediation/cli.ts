@@ -99,8 +99,8 @@ function fail(message: string): never {
  * deployed to the target env — otherwise the heal repairs rows the running
  * build will corrupt again on the next turn.
  *
- * The deployed SHA has to be supplied (the railway MCP knows it; this process
- * does not). No SHA and a pinned defect means the gate fails closed.
+ * The deployed SHA has to be supplied (this process cannot inspect the remote
+ * host directly). No SHA and a pinned defect means the gate fails closed.
  */
 function computeCodeGate(defect: Defect): CodeGateResult | undefined {
   const required = defect.codeFix?.requiredCommit;
@@ -116,7 +116,7 @@ function computeCodeGate(defect: Defect): CodeGateResult | undefined {
       requiredCommit: required,
       detail:
         `no --deployed-sha supplied, so it is unknown whether ${required} is live in ${ENV}. ` +
-        "Get it from the railway MCP (railway_deployments) and pass it.",
+        "Pass the live deployed commit SHA via --deployed-sha.",
       override,
     };
   }
@@ -154,7 +154,7 @@ function dbNameFor(uri: string): string {
   return process.env.MONGODB_DB || extractMongoDbNameFromUri(uri) || "a-house-divided";
 }
 
-/** directConnection is required by the single-node rs0 behind Railway's proxy. */
+/** directConnection is required by a single-node rs0 behind a TCP proxy. */
 function withDirectConnection(uri: string): string {
   return uri.includes("directConnection=")
     ? uri

@@ -7,46 +7,33 @@ import { computeAuthCookieName } from "./authCookieName";
 // request. Env-prefixed names live side-by-side in the browser.
 
 describe("computeAuthCookieName", () => {
-  it("uses RAILWAY_SERVICE_NAME (slugified) when set", () => {
-    expect(computeAuthCookieName({ RAILWAY_SERVICE_NAME: "Sandbox Staging" })).toBe(
+  it("uses AHD_SERVICE_NAME (slugified) when set", () => {
+    expect(computeAuthCookieName({ AHD_SERVICE_NAME: "Sandbox Staging" })).toBe(
       "auth-token-sandbox-staging"
     );
-    expect(computeAuthCookieName({ RAILWAY_SERVICE_NAME: "Main Site" })).toBe(
-      "auth-token-main-site"
-    );
+    expect(computeAuthCookieName({ AHD_SERVICE_NAME: "Main Site" })).toBe("auth-token-main-site");
   });
 
-  it("falls back to RAILWAY_ENVIRONMENT_NAME when service name is absent", () => {
-    expect(computeAuthCookieName({ RAILWAY_ENVIRONMENT_NAME: "production" })).toBe(
-      "auth-token-production"
-    );
-  });
-
-  it("returns auth-token-local when no Railway env vars are present", () => {
+  it("returns auth-token-local when no deployment env vars are present", () => {
     expect(computeAuthCookieName({})).toBe("auth-token-local");
   });
 
   it("strips non-alphanumeric punctuation and collapses runs", () => {
-    expect(computeAuthCookieName({ RAILWAY_SERVICE_NAME: "weird/!@name__here" })).toBe(
+    expect(computeAuthCookieName({ AHD_SERVICE_NAME: "weird/!@name__here" })).toBe(
       "auth-token-weird-name-here"
     );
   });
 
   it("trims leading and trailing dashes after slugification", () => {
-    expect(computeAuthCookieName({ RAILWAY_SERVICE_NAME: "---env---" })).toBe("auth-token-env");
+    expect(computeAuthCookieName({ AHD_SERVICE_NAME: "---env---" })).toBe("auth-token-env");
   });
 
-  it("preserves the production cookie across legacy, explicit and provider-free configurations", () => {
+  it("preserves the production cookie across explicit and default configurations", () => {
     const production = {
       NODE_ENV: "production",
       NEXT_PUBLIC_BASE_URL: "https://www.ahousedividedgame.com",
     };
     const fixtures = [
-      {
-        ...production,
-        RAILWAY_SERVICE_NAME: "ahd-production",
-        RAILWAY_ENVIRONMENT_NAME: "production",
-      },
       { ...production, AHD_SERVICE_NAME: "ahd-production" },
       { ...production, AHD_AUTH_COOKIE_TAG: "AHD Production", AHD_SERVICE_NAME: "web" },
       { NODE_ENV: "production", AHD_DEPLOYMENT_ENVIRONMENT: "production" },
@@ -63,7 +50,7 @@ describe("computeAuthCookieName", () => {
       computeAuthCookieName({
         NODE_ENV: "production",
         NEXT_PUBLIC_BASE_URL: "https://www.ahousedividedgame.com",
-        RAILWAY_SERVICE_NAME: "ahd-production",
+        AHD_SERVICE_NAME: "ahd-production",
         AHD_AUTH_COOKIE_TAG: "sandbox-staging",
       })
     ).toBe("auth-token-sandbox-staging");
@@ -71,7 +58,7 @@ describe("computeAuthCookieName", () => {
       computeAuthCookieName({
         NODE_ENV: "production",
         NEXT_PUBLIC_BASE_URL: "https://sandbox.ahousedividedgame.com",
-        RAILWAY_SERVICE_NAME: "Sandbox Staging",
+        AHD_SERVICE_NAME: "Sandbox Staging",
       })
     ).toBe("auth-token-sandbox-staging");
     expect(

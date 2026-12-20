@@ -9,8 +9,8 @@ const IP_SHAPE = /^[0-9a-fA-F:.]+$/;
 
 // Header Cloudflare attaches to every request it proxies to origin (Transform
 // Rule, see PR deployment steps). Its presence proves the request traversed
-// the Cloudflare edge instead of hitting the Railway origin directly, because
-// the value is only known to Cloudflare config and the server environment.
+// the Cloudflare edge instead of hitting the origin directly, because the
+// value is only known to Cloudflare config and the server environment.
 const CF_ORIGIN_SECRET_HEADER = "x-cf-origin-secret";
 
 function firstValidIp(headerValue: string | null): string | null {
@@ -50,13 +50,10 @@ function cfConnectingIpTrusted(originSecretHeader: string | null): boolean {
  * `cf-connecting-ip` is set by Cloudflare from the actual TCP connection to
  * its edge, making it the most accurate signal for security decisions (alt
  * detection, rate limiting), but ONLY for requests that went through
- * Cloudflare. The Railway origin is directly reachable via *.railway.app,
- * which bypasses the edge, and Railway neither sets nor strips
- * `cf-connecting-ip`, so on direct hits it is attacker-chosen. When
- * CF_ORIGIN_SECRET is configured, the header is trusted only alongside a
- * matching secret header only Cloudflare can inject; direct-origin requests
- * fall through to `x-forwarded-for`, whose first hop Railway normalizes to the
- * real socket IP.
+ * Cloudflare. When CF_ORIGIN_SECRET is configured, the header is trusted only
+ * alongside a matching secret header only Cloudflare can inject; direct-origin
+ * requests fall through to `x-forwarded-for`, whose first hop the reverse proxy
+ * normalizes to the real socket IP.
  *
  * With CF_ORIGIN_SECRET unset (local dev, tests) the legacy unconditional
  * precedence is kept so nothing breaks; that path is insecure wherever the

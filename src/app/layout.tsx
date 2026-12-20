@@ -423,18 +423,8 @@ export default async function RootLayout({
                           {!isNativeApp && !singleplayer && <CookieConsentBanner />}
                           {/* A singleplayer build runs on the player's machine with no
                               account and nothing to measure, so none of the telemetry
-                              or ad tags below have a job there.
-                              `@vercel/analytics` and `@vercel/speed-insights` used to
-                              sit here too. Production is Railway, so the
-                              `/_vercel/insights/script.js` and
-                              `/_vercel/speed-insights/script.js` they inject at runtime
-                              404 — and the Next 404 page they get back is ~34KB brotli,
-                              `private, no-store`, `cf-cache-status: BYPASS`. That cost
-                              every full document load two origin round-trips, two SSR
-                              404 renders and ~68KB for telemetry that never recorded
-                              anything. Removed 2026-09-06; see layout.telemetry.test.ts.
-                              Page views are covered by the self-hosted umami tag
-                              below. */}
+                              or ad tags below have a job there. Page views are covered
+                              by the self-hosted umami tag below. */}
                           {!singleplayer && (
                             <>
                               {/* Optional self-hosted umami tag. The host is

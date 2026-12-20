@@ -57,9 +57,7 @@ async function getCookieDomain(): Promise<string | undefined> {
 
   return (
     resolveCookieDomainFromBaseUrl(runtimeConfig.publicBaseUrl()?.trim()) ??
-    (deploymentEnvironment(serverEnv()) || runtimeConfig.vercelEnv() === "production"
-      ? CANONICAL_COOKIE_DOMAIN
-      : undefined)
+    (deploymentEnvironment(serverEnv()) ? CANONICAL_COOKIE_DOMAIN : undefined)
   );
 }
 

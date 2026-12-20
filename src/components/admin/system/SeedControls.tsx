@@ -70,9 +70,7 @@ export function SeedControls() {
       </p>
 
       <div className="mb-4">
-        <label className="mb-1 block text-body-sm text-muted">
-          SEED_SECRET (from Vercel env vars)
-        </label>
+        <label className="mb-1 block text-body-sm text-muted">SEED_SECRET</label>
         <input
           type="password"
           value={seedSecret}

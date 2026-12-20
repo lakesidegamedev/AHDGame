@@ -8,8 +8,6 @@ vi.mock("next/headers", () => ({
 describe("getSessionCookieOptions — Lakeside SSO cookie Domain", () => {
   beforeEach(() => {
     vi.stubEnv("AHD_DEPLOYMENT_ENVIRONMENT", undefined);
-    vi.stubEnv("RAILWAY_ENVIRONMENT_NAME", undefined);
-    vi.stubEnv("VERCEL_ENV", undefined);
     vi.stubEnv("NEXT_PUBLIC_BASE_URL", undefined);
     vi.stubEnv("SINGLEPLAYER", undefined);
   });
@@ -24,35 +22,32 @@ describe("getSessionCookieOptions — Lakeside SSO cookie Domain", () => {
     return opts.domain;
   }
 
-  it("uses Host apex even when X-Forwarded-Host is a Railway hostname", async () => {
+  it("uses Host apex even when X-Forwarded-Host is an internal origin hostname", async () => {
     expect(
       await cookieDomain((name) => {
         if (name === "host") return "ahousedividedgame.com";
-        if (name === "x-forwarded-host") return "a-house-divided-production.up.railway.app";
+        if (name === "x-forwarded-host") return "origin.internal.example";
         return null;
       })
     ).toBe(".ahousedividedgame.com");
   });
 
-  it("scans X-Forwarded-Host list when Railway host is listed first", async () => {
+  it("scans X-Forwarded-Host list when an internal origin host is listed first", async () => {
     expect(
       await cookieDomain((name) => {
-        if (name === "host") return "a-house-divided-production.up.railway.app";
+        if (name === "host") return "origin.internal.example";
         if (name === "x-forwarded-host") {
-          return "a-house-divided-production.up.railway.app, ahousedividedgame.com";
+          return "origin.internal.example, ahousedividedgame.com";
         }
         return null;
       })
     ).toBe(".ahousedividedgame.com");
   });
 
-  it.each(["AHD_DEPLOYMENT_ENVIRONMENT", "RAILWAY_ENVIRONMENT_NAME", "VERCEL_ENV"])(
-    "preserves the parent domain for deployments identified by %s",
-    async (key) => {
-      vi.stubEnv(key, "production");
-      expect(await cookieDomain(() => "origin.example.test")).toBe(".ahousedividedgame.com");
-    }
-  );
+  it("preserves the parent domain for deployments identified by AHD_DEPLOYMENT_ENVIRONMENT", async () => {
+    vi.stubEnv("AHD_DEPLOYMENT_ENVIRONMENT", "production");
+    expect(await cookieDomain(() => "origin.example.test")).toBe(".ahousedividedgame.com");
+  });
 
   it("sets the production cookie attributes from the canonical base URL without provider variables", async () => {
     vi.stubEnv("NODE_ENV", "production");

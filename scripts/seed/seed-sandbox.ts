@@ -1,5 +1,5 @@
 /**
- * Sandbox seeding script — targets the Vercel staging MongoDB directly.
+ * Sandbox seeding script: targets the staging MongoDB directly.
  *
  * Run:
  *   MONGODB_URI="mongodb+srv://..." npx tsx scripts/seed-sandbox.ts
