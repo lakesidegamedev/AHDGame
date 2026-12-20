@@ -7,7 +7,7 @@ import {
   BankStageBatchGuardMiss,
   insertBankStageAliases,
   requireFreshBankStageKeys,
-} from "@/lib/banking/npcBulkLoanService";
+} from "@/lib/banking/bankStageAlias";
 import {
   cashDeltaIsRepresented,
   representedCashDelta,
@@ -36,10 +36,7 @@ import type { Bond, BondMaturityTurns } from "@/lib/db/types/bond";
 import type { FederalBudget } from "@/lib/db/types/budget";
 import type { Corporation } from "@/lib/db/types/corporation";
 import { BOND_UNIT_FACE_VALUE } from "@/lib/db/types/bond";
-import {
-  calculateSovereignCouponRate,
-  sovereignCreditSpreadPp,
-} from "@/lib/bonds/rules/sovereignCreditSpread";
+import { sovereignCreditSpreadPp } from "@/lib/bonds/rules/sovereignCreditSpread";
 import {
   consolidateSovereignTranches,
   planSovereignTranches,
@@ -66,9 +63,6 @@ import {
   primarySettlementExists,
   primaryDocumentId,
 } from "./sovereignPrimarySettlement";
-import { sovereignDebtTerms } from "@/lib/bonds/sovereignPrincipal";
-import { loadDemocraticHealth } from "@/lib/governanceStyle/loadDemocraticHealth";
-import { democraticHealthSovereignSpread } from "@/lib/governanceStyle/rules/democraticConsequences";
 import { publicFloatNovationShare } from "./rules/publicFloatNovation";
 import { debtManagerMaturityMix, presetUsesLongSovereignTenors } from "./rules/sovereignTenors";
 export {
@@ -82,7 +76,6 @@ export {
   type SovereignPrincipalResync,
 } from "./sovereignMaturity";
 import { fundSovereignSeries, handleSovereignShortfall } from "./sovereignFunding";
-import { democraticSpreadSnapshot } from "./sovereignPricingSnapshot";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { resetNationalTreasuriesCollection } from "@/lib/db/repositories/resetNationalTreasuries";
 import type { ResetNationalTreasurySnapshot } from "@/lib/resetFinance/rules/treasurySnapshot";
@@ -91,30 +84,42 @@ import { bondsCollection } from "@/lib/db/repositories/bonds";
 import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { bondMarketPoolsCollection } from "@/lib/db/repositories/bondMarketPools";
-import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 import { runInLanes } from "@/lib/turn/settlementLanes";
-export { refreshSovereignDebtTerms, refreshSovereignDebtTermsBatch } from "./sovereignFunding";
+import { getNationalBudgetId } from "@/lib/budget/budgetId";
+import {
+  SOVEREIGN_BOND_TERM_PREMIUMS,
+  isSovereignBond,
+  isCorporateBond,
+  getBondCountryId,
+  getSovereignIssuerName,
+  getBondIssuerDisplayName,
+  loadSovereignSpreadGameState,
+  loadDemocraticSovereignSpread,
+  getSovereignCouponRate,
+  applySovereignDebtAdjustment,
+  refreshSovereignDebtTerms,
+  refreshSovereignDebtTermsBatch,
+} from "./sovereignDebtHelpers";
+export {
+  getNationalBudgetId,
+  SOVEREIGN_BOND_TERM_PREMIUMS,
+  isSovereignBond,
+  isCorporateBond,
+  getBondCountryId,
+  getSovereignIssuerName,
+  getBondIssuerDisplayName,
+  loadDemocraticSovereignSpread,
+  getSovereignCouponRate,
+  applySovereignDebtAdjustment,
+  refreshSovereignDebtTerms,
+  refreshSovereignDebtTermsBatch,
+};
 
 export { SOVEREIGN_ISSUANCE_INTERVAL_TURNS };
 /** Policy-rate history (turns) the debt manager compares the current rate against: four years. */
 export const DEBT_MANAGER_RATE_HISTORY_TURNS = 192;
 export const SOVEREIGN_BOND_MATURITY_TURNS: BondMaturityTurns = 48;
-
-/**
- * Term premium (pp over prime rate) added to sovereign bond coupon for longer-dated paper.
- * Mirrors real-world yield-curve steepening: 1yr T-bills at par prime, 2yr notes +0.25pp,
- * 5yr bonds +0.75pp, 10yr +1.25pp and 30yr +1.75pp (the long tenors issue only in worlds
- * that opt in, see ./rules/sovereignTenors). Used by issuance and the admin auto-reconcile
- * endpoint.
- */
-export const SOVEREIGN_BOND_TERM_PREMIUMS: Partial<Record<BondMaturityTurns, number>> = {
-  48: 0,
-  96: 0.25,
-  240: 0.75,
-  480: 1.25,
-  1440: 1.75,
-};
 
 /**
  * Default stagger distribution for the admin auto-reconcile.
@@ -128,71 +133,6 @@ export const SOVEREIGN_RECONCILE_DISTRIBUTION: Partial<Record<BondMaturityTurns,
   96: 0.35,
   240: 0.4,
 };
-
-function loadSovereignSpreadGameState(db: Db) {
-  return gameStateCollection(db).findOne(
-    { _id: "current" },
-    { projection: { preset: 1, presidentialTenureByCountry: 1 } }
-  );
-}
-
-export async function loadDemocraticSovereignSpread(
-  db: Db,
-  countryId: CountryId,
-  sharedState?: Awaited<ReturnType<typeof loadSovereignSpreadGameState>>
-): Promise<number> {
-  return democraticSpreadSnapshot(db, countryId, async () => {
-    const gameState =
-      sharedState === undefined ? await loadSovereignSpreadGameState(db) : sharedState;
-    const health = await loadDemocraticHealth(db, countryId, gameState);
-    return health == null ? 0 : democraticHealthSovereignSpread(health);
-  });
-}
-
-/**
- * Effective sovereign coupon rate = primeRate + term premium, issuer credit risk,
- * and any central-bank credibility or democratic spread.
- * Rounds to 2 dp so stored rates stay human-readable.
- *
- * Both optional spread inputs default to 0 for legacy callers that lack current
- * issuer-risk or scrutiny inputs.
- */
-export function getSovereignCouponRate(
-  primeRate: number,
-  maturityTurns: BondMaturityTurns,
-  credibilitySpreadPp = 0,
-  issuerRiskSpreadPp = 0
-): number {
-  const termPremium = SOVEREIGN_BOND_TERM_PREMIUMS[maturityTurns] ?? 0;
-  return calculateSovereignCouponRate({
-    primeRate,
-    termPremiumPp: termPremium,
-    credibilitySpreadPp,
-    issuerRiskSpreadPp,
-  });
-}
-
-export function isSovereignBond(bond: Pick<Bond, "issuerType">): boolean {
-  return bond.issuerType === "sovereign";
-}
-
-export function isCorporateBond(bond: Pick<Bond, "issuerType">): boolean {
-  return !isSovereignBond(bond);
-}
-
-export function getBondCountryId(bond: Pick<Bond, "issuerType" | "countryId">): CountryId {
-  if (isSovereignBond(bond) && bond.countryId) {
-    return bond.countryId;
-  }
-
-  return COUNTRY_CONFIGS.US.id;
-}
-
-export function getNationalBudgetId(countryId: CountryId): string {
-  // The US federal budget uses the legacy "federal" document ID.
-  // Every other country's national budget document uses its country code as _id.
-  return countryId === COUNTRY_CONFIGS.US.id ? "federal" : countryId;
-}
 
 /**
  * Resolve the sovereign-bond issuer corporation for a country: the primary
@@ -235,22 +175,6 @@ export function calculateQuarterlyIssuanceAmount(annualDeficit: number): number 
   return Math.floor(quarterlyAmount / BOND_UNIT_FACE_VALUE) * BOND_UNIT_FACE_VALUE;
 }
 
-export function getSovereignIssuerName(countryId: CountryId): string {
-  return COUNTRY_CONFIGS[countryId].name;
-}
-
-export function getBondIssuerDisplayName(
-  bond: Pick<Bond, "issuerType" | "issuerName" | "countryId">,
-  fallbackName?: string
-): string {
-  if (isSovereignBond(bond)) {
-    if (bond.issuerName) return bond.issuerName;
-    if (bond.countryId) return getSovereignIssuerName(bond.countryId);
-  }
-
-  return fallbackName ?? bond.issuerName ?? "Unknown Issuer";
-}
-
 export interface SovereignBondIssueResult {
   countryId: CountryId;
   requestedAmount: number;
@@ -261,49 +185,6 @@ export interface SovereignBondIssueResult {
   newPrincipal: number;
   newDebtInterest: number;
   newSurplus: number;
-}
-
-export function applySovereignDebtAdjustment(
-  budget: FederalBudget,
-  principalDelta: number,
-  annualInterestDelta: number,
-  turn?: number
-): Pick<FederalBudget, "debt" | "spending" | "surplus" | "debtToGdpRatio" | "creditRating"> {
-  const newPrincipal = Math.max(0, budget.debt.principal + principalDelta);
-  const newDebtInterest = Math.max(0, budget.spending.debtInterest + annualInterestDelta);
-  const newSpendingTotal = Math.max(0, budget.spending.total + annualInterestDelta);
-  const newSurplus = budget.revenue.total - newSpendingTotal;
-  const { debtToGdpRatio, creditRating, interestRate } = sovereignDebtTerms(
-    newPrincipal,
-    {
-      gdp: budget.gdp,
-      gdpSmoothed: budget.gdpSmoothed,
-      treasuryBalance: budget.treasuryBalance,
-      investorConfidence: budget.investorConfidence,
-      imfBailoutActive: budget.imfSovereignBailoutActive,
-      sovereignRiskAnchor: budget.sovereignRiskAnchor,
-      sovereignCrisisState: budget.sovereignCrisisState,
-      crisisChoice: budget.crisisChoice,
-      lastDefaultTurn: budget.lastDefaultTurn,
-    },
-    turn
-  );
-
-  return {
-    debt: {
-      ...budget.debt,
-      principal: newPrincipal,
-      interestRate,
-    },
-    spending: {
-      ...budget.spending,
-      debtInterest: newDebtInterest,
-      total: newSpendingTotal,
-    },
-    surplus: newSurplus,
-    debtToGdpRatio,
-    creditRating,
-  };
 }
 
 function buildSovereignBondDoc(params: {

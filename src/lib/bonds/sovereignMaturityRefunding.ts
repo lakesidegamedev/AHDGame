@@ -5,7 +5,7 @@ import {
   BankStageBatchGuardMiss,
   insertBankStageAliases,
   requireFreshBankStageKeys,
-} from "@/lib/banking/npcBulkLoanService";
+} from "@/lib/banking/bankStageAlias";
 import {
   cashDeltaIsRepresented,
   representedCashDelta,
@@ -17,11 +17,11 @@ import type { ResetNationalTreasurySnapshot } from "@/lib/resetFinance/rules/tre
 import type { ResetTreasuryCashTarget } from "@/lib/resetFinance/treasuryTarget";
 import { bondMarketPoolsCollection } from "@/lib/db/repositories/bondMarketPools";
 import { ledgerEntriesCollection } from "@/lib/db/repositories/ledgerEntries";
-import { getNationalBudgetId } from "./sovereign";
+import { getNationalBudgetId } from "@/lib/budget/budgetId";
 import {
   buildSovereignMaturityQuoteFreeze,
   marketSovereignRolloverCoupon,
-} from "./sovereignMaturity";
+} from "./sovereignMaturityQuote";
 import {
   noPublicFloatMaturityDisposition,
   type SovereignMaturityPlan,
