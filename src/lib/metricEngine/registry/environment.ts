@@ -142,7 +142,7 @@ export const energyTransitionProgressNode: RegistryNode = {
   inputs: ["environment.renewableEnergy", { spending: "environment" }],
   bounds: [0, 100],
   inertia: 0.9,
-  decimals: 1,
+  decimals: 2,
   compute: (ctx) => (ctx.current["environment.renewableEnergy"] ?? 25) + 10 + envResp(ctx) * 0.08,
 };
 
@@ -159,7 +159,7 @@ export const floodRiskNode: RegistryNode = {
   inputs: ["environment.climateResilience"],
   bounds: [1, 30],
   inertia: 0.9,
-  decimals: 1,
+  decimals: 2,
   compute: (ctx) => 18 - (ctx.current["environment.climateResilience"] ?? 60) * 0.12,
 };
 
@@ -174,7 +174,7 @@ export const agriEmissionsShareNode: RegistryNode = {
   inputs: [{ provider: "sectorRevenueTax" }],
   bounds: [0, 100],
   inertia: 0.9,
-  decimals: 1,
+  decimals: 2,
   compute: (ctx) => {
     const rows = sectorRows(ctx);
     let total = 0;

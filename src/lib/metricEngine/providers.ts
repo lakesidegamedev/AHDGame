@@ -463,7 +463,7 @@ export async function fiscalTradeInputsProvider(
           national?: Record<string, { exports?: number; imports?: number }>;
         }>({ turn: 1, national: 1 })
         .sort({ turn: -1 })
-        .limit(2)
+        .limit(12)
         .toArray()
         .catch(
           () =>
@@ -484,21 +484,38 @@ export async function fiscalTradeInputsProvider(
     tariffSums.set(String(t.countryId), entry);
   }
 
-  // Observed annualized trade-volume growth from the two most recent snapshots.
+  // Observed annualized trade-volume growth smoothed across recent snapshots
+  // (up to 12 turns / 1 quarter) so a 1-turn blip is not multiplied 48x into the ceiling.
   const observedTradeGrowthByCountry = new Map<string, number>();
   if (recentFlows.length >= 2) {
-    const latest = recentFlows[0];
-    const prior = recentFlows[1];
-    const turnDelta = latest.turn - prior.turn;
-    if (turnDelta > 0 && latest.national && prior.national) {
-      for (const [cid, cur] of Object.entries(latest.national)) {
-        const prev = prior.national[cid];
-        const curVol = (cur?.exports ?? 0) + (cur?.imports ?? 0);
-        const prevVol = (prev?.exports ?? 0) + (prev?.imports ?? 0);
+    const windowSize = recentFlows.length >= 6 ? 3 : 1;
+    const recentSlice = recentFlows.slice(0, windowSize);
+    const priorSlice = recentFlows.slice(recentFlows.length - windowSize);
+    const recentAvgTurn = recentSlice.reduce((s, r) => s + r.turn, 0) / recentSlice.length;
+    const priorAvgTurn = priorSlice.reduce((s, r) => s + r.turn, 0) / priorSlice.length;
+    const turnDelta = recentAvgTurn - priorAvgTurn;
+    const latestNational = recentFlows[0]?.national;
+    if (turnDelta > 0 && latestNational) {
+      for (const cid of Object.keys(latestNational)) {
+        const curVols = recentSlice
+          .map((r) => {
+            const c = r.national?.[cid];
+            return c ? (c.exports ?? 0) + (c.imports ?? 0) : null;
+          })
+          .filter((v): v is number => v !== null);
+        const prevVols = priorSlice
+          .map((r) => {
+            const c = r.national?.[cid];
+            return c ? (c.exports ?? 0) + (c.imports ?? 0) : null;
+          })
+          .filter((v): v is number => v !== null);
+        if (curVols.length === 0 || prevVols.length === 0) continue;
+        const curVol = curVols.reduce((a, b) => a + b, 0) / curVols.length;
+        const prevVol = prevVols.reduce((a, b) => a + b, 0) / prevVols.length;
         if (prevVol > 0 && curVol >= 0) {
           const rawAnnualPct = ((curVol - prevVol) / prevVol) * (TURNS_PER_YEAR / turnDelta) * 100;
           if (Number.isFinite(rawAnnualPct)) {
-            observedTradeGrowthByCountry.set(cid, Math.max(-30, Math.min(30, rawAnnualPct)));
+            observedTradeGrowthByCountry.set(cid, Math.max(-15, Math.min(15, rawAnnualPct)));
           }
         }
       }

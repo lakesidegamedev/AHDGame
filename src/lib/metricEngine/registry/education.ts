@@ -67,7 +67,7 @@ export const literacyRateNode: RegistryNode = {
   inputs: ["education.highSchoolGradRate", { spending: "education" }],
   bounds: [10, 99],
   inertia: 0.92,
-  decimals: 1,
+  decimals: 2,
   compute: (ctx) => {
     const gradRate = ctx.current["education.highSchoolGradRate"] ?? 88;
     return 82 + (gradRate - 88) * 0.25 + spendResp(ctx) * 0.08;

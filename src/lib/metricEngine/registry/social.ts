@@ -57,7 +57,7 @@ export const childPovertyNode: RegistryNode = {
   inputs: ["economic.povertyRate", { spending: "social" }],
   bounds: [5, 95],
   inertia: 0.85,
-  decimals: 1,
+  decimals: 2,
   compute: (ctx) => {
     const poverty = ctx.current["economic.povertyRate"] ?? 13;
     const socialResponse = fundingResponse(ctx.spending["social"] ?? 0, SOCIAL_SPEND_HALF_SAT, 100);
@@ -98,7 +98,8 @@ export const housingAffordabilityNode: RegistryNode = {
   inputs: ["economic.costOfLiving", "social.housingSupplyGrowth"],
   bounds: [0, 100],
   inertia: 0.9,
-  decimals: 1,
+  policyDeltaDecay: 0.96,
+  decimals: 2,
   compute: (ctx) => {
     const costOfLiving = ctx.current["economic.costOfLiving"] ?? 100;
     const supply = ctx.current["social.housingSupplyGrowth"] ?? 1; // %, root
@@ -116,6 +117,7 @@ export const homelessnessRateNode: RegistryNode = {
   inputs: ["social.housingAffordability", "economic.povertyRate", "healthcare.mentalHealthAccess"],
   bounds: [0, 200],
   inertia: 0.9,
+  policyDeltaDecay: 0.96,
   decimals: 2, // 2dp: cabinet effects (≤0.05/turn) are reabsorbed at a coarser grain — bug #0800
   compute: (ctx) => {
     const pressure = ctx.current["social.housingAffordability"] ?? 30;
@@ -172,6 +174,7 @@ export const socialCohesionNode: RegistryNode = {
   ],
   bounds: [0, 100],
   inertia: 0.9,
+  policyDeltaDecay: 0.96,
   // 2dp storage (P3d): the social-channel→gini path steps ~0.05/turn — at
   // 1dp's half-grain, where policy-delta preservation reabsorbs every step
   // (the P2c rounding-plateau class) and the hand-back edge dies.
@@ -192,6 +195,7 @@ export const civicParticipationNode: RegistryNode = {
   inputs: ["education.highSchoolGradRate", "social.socialCohesion", "governance.publicTrust"],
   bounds: [0, 100],
   inertia: 0.88,
+  policyDeltaDecay: 0.96,
   decimals: 2, // 2dp: cabinet effects (≤0.05/turn) are reabsorbed at a coarser grain — bug #0800
   compute: (ctx) => {
     const grad = ctx.current["education.highSchoolGradRate"] ?? 88;
@@ -226,7 +230,7 @@ export const vacantPropertyRateNode: RegistryNode = {
   inputs: ["social.housingAffordability", "social.housingSupplyGrowth"],
   bounds: [0, 100],
   inertia: 0.9,
-  decimals: 1,
+  decimals: 2,
   compute: (ctx) => {
     const pressure = ctx.current["social.housingAffordability"] ?? 30;
     const supply = ctx.current["social.housingSupplyGrowth"] ?? 1;
@@ -244,7 +248,7 @@ export const rentalPressureIndexNode: RegistryNode = {
   inputs: ["social.housingAffordability", "social.housingSupplyGrowth"],
   bounds: [0, 100],
   inertia: 0.88,
-  decimals: 1,
+  decimals: 2,
   compute: (ctx) => {
     const pressure = ctx.current["social.housingAffordability"] ?? 30;
     const supply = ctx.current["social.housingSupplyGrowth"] ?? 1;
