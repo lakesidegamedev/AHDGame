@@ -98,10 +98,10 @@ describe("officeActionPool on Cabinet v2", () => {
 
   it("recharges before spending", async () => {
     const doc = v2State({ [actorId]: { charges: 0, lastRechargeTurn: 10 } });
-    const pool = officeActionPool(fakeDb(doc), v2Game(34), "US", member);
+    const pool = officeActionPool(fakeDb(doc), v2Game(16), "US", member);
     expect(await pool.remaining()).toBe(1);
     expect(await pool.spend()).toEqual({ ok: true, remaining: 0 });
-    expect((doc.actorStates as Row)[actorId]).toEqual({ charges: 0, lastRechargeTurn: 34 });
+    expect((doc.actorStates as Row)[actorId]).toEqual({ charges: 0, lastRechargeTurn: 16 });
   });
 
   it("refund restores the charge, capped at four", async () => {
