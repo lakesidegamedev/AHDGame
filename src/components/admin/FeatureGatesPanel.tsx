@@ -235,6 +235,7 @@ export function FeatureGatesPanel() {
     COMMAND_ECONOMY_DEFAULT_TOLERANCE
   );
   const [retailV2Enabled, setRetailV2Enabled] = useState(false);
+  const [bondPoolDepositAllocationEnabled, setBondPoolDepositAllocationEnabled] = useState(false);
   const [loading, setLoading] = useState(true);
   const [savingKey, setSavingKey] = useState<string | null>(null);
   const [error, setError] = useState("");
@@ -254,6 +255,7 @@ export function FeatureGatesPanel() {
           fomcEnabled?: boolean;
           commandEconomySecondEconomyTolerance?: number;
           retailV2Enabled?: boolean;
+          bondPoolDepositAllocationEnabled?: boolean;
         };
         setCommandEconomyEnabled(data.commandEconomyEnabled === true);
         setFomcEnabled(data.fomcEnabled !== false);
@@ -263,6 +265,7 @@ export function FeatureGatesPanel() {
             : COMMAND_ECONOMY_DEFAULT_TOLERANCE
         );
         setRetailV2Enabled(data.retailV2Enabled === true);
+        setBondPoolDepositAllocationEnabled(data.bondPoolDepositAllocationEnabled === true);
       }
     } catch {
       // silent
@@ -343,6 +346,9 @@ export function FeatureGatesPanel() {
       }
       if (typeof body.fomcEnabled === "boolean") {
         setFomcEnabled(body.fomcEnabled);
+      }
+      if (typeof body.bondPoolDepositAllocationEnabled === "boolean") {
+        setBondPoolDepositAllocationEnabled(body.bondPoolDepositAllocationEnabled);
       }
     } catch {
       setError("Network error");
@@ -798,6 +804,53 @@ export function FeatureGatesPanel() {
           <p className="text-body-sm text-muted">
             When off, the Federal Chair sets the prime rate directly under the same cooldown, delta
             limits and per-term budget. Board seats and nominations remain for chair confirmation.
+          </p>
+        </div>
+
+        {/* Bond pool deposit allocation */}
+        <div className="rounded-lg border border-card-border bg-background/40 p-4">
+          <div className="mb-1 flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-body font-semibold">Bond pool deposit allocation</span>
+              <span
+                className="shrink-0 rounded-full px-2 py-0.5 text-body-sm font-semibold uppercase tracking-wider"
+                style={{
+                  background: bondPoolDepositAllocationEnabled
+                    ? "rgba(34,197,94,0.15)"
+                    : "rgba(148,163,184,0.15)",
+                  color: bondPoolDepositAllocationEnabled ? "var(--success)" : "var(--muted)",
+                }}
+              >
+                {bondPoolDepositAllocationEnabled ? "On" : "Off"}
+              </span>
+              <DefaultBadge />
+            </div>
+            <button
+              type="button"
+              disabled={savingKey === "bondPoolDepositAllocationEnabled"}
+              onClick={() =>
+                void patchMarketFlags(
+                  { bondPoolDepositAllocationEnabled: !bondPoolDepositAllocationEnabled },
+                  "bondPoolDepositAllocationEnabled"
+                )
+              }
+              className={`shrink-0 rounded-md border px-3 py-1.5 text-body-sm font-medium transition-colors disabled:opacity-50 ${
+                bondPoolDepositAllocationEnabled
+                  ? "border-destructive/40 bg-destructive/5 text-destructive hover:bg-destructive/10"
+                  : "border-primary/40 bg-primary/10 text-primary hover:bg-primary/20"
+              }`}
+            >
+              {savingKey === "bondPoolDepositAllocationEnabled"
+                ? "…"
+                : bondPoolDepositAllocationEnabled
+                  ? "Disable"
+                  : "Enable"}
+            </button>
+          </div>
+          <p className="text-body-sm text-muted">
+            Scales each currency bond market pool toward 10% of M2 via conserved two-way transfers
+            from same-currency external deposits (zero money creation, capped at 25% of M2 with a
+            50% depositor reserve floor). Enabled on fresh worlds; opt-in on existing worlds.
           </p>
         </div>
       </div>

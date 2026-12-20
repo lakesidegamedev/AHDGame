@@ -87,6 +87,10 @@ export interface MoneySupplyComponents {
   bondPoolQeOut?: number;
   /** Opening liquidity transferred from deposits already counted in M2. */
   bondPoolOpeningAllocationIn?: number;
+  /** Lifetime conserved allocations transferred from same-currency external deposits. */
+  bondPoolDepositAllocationIn?: number;
+  /** Lifetime conserved excess sweeps returned back to same-currency external deposits. */
+  bondPoolDepositReturnOut?: number;
   /** Cash held by the finite public-equity market pool. Institutional M2, not M1. */
   equityPoolCash?: number;
 }
@@ -127,7 +131,13 @@ export function calculateMoneyAggregates(input: MoneySupplyComponents): MoneyAgg
     money(normalized.bondPoolQeIn ?? 0) - money(normalized.bondPoolQeOut ?? 0)
   );
   const openingAllocation = money(normalized.bondPoolOpeningAllocationIn ?? 0);
-  const observedBondPoolCash = Math.min(poolCash, qeFunded + openingAllocation);
+  const netDepositAllocation = Math.max(
+    0,
+    openingAllocation +
+      money(normalized.bondPoolDepositAllocationIn ?? 0) -
+      money(normalized.bondPoolDepositReturnOut ?? 0)
+  );
+  const observedBondPoolCash = Math.min(poolCash, qeFunded + netDepositAllocation);
   const excludedBondPoolCash = poolCash - observedBondPoolCash;
   return {
     ...normalized,

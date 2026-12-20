@@ -3,11 +3,12 @@
  *
  * 1. Re-size each pool's target to a share of its currency's latest broad
  *    money, so the pool scales with the economy it sits in.
- * 2. Sweep cash back out to depositors when the pool has hoarded far past the
- *    target. There is no inflow toward the target: a pool holds only what it
- *    took in, the same finite book as the equity pools. A sovereign issue the
- *    pool cannot afford stays unsold and places later, or an autonomous central
- *    bank monetizes part of it on its own counted balance sheet.
+ * 2. Sweep cash back out when the pool has hoarded far past the target. When
+ *    `bondPoolDepositAllocationEnabled` is off, there is no inflow toward the
+ *    target: a pool holds only what it took in, and sweeps go to `sweepOut`.
+ *    When enabled, pools scale with M2 via conserved two-way transfers paired
+ *    with same-currency `centralBanks.externalBroadMoney`, keeping broad money
+ *    and shadow-ledger drift at zero.
  * 3. Refresh the pool's appetite for each sovereign issuer in its currency
  *    from the sovereign-default demand model, so quotes on a distressed
  *    sovereign are thinner than on a strong one.
@@ -16,10 +17,20 @@
  */
 
 import { calibratedPoolTarget, poolLiquidityAllocation } from "@/lib/moneySupply/rules/poolTarget";
+import { homeCurrency } from "@/lib/moneySupply/rules/assemble";
 import type { FundedTreasuries } from "./rules/sovereignCash";
-import type { Db } from "mongodb";
+import {
+  netBondPoolDepositAllocation,
+  planBondPoolDepositAllocation,
+  planBondPoolDepositReturn,
+  resolveBondPoolLiquidityTarget,
+  type DepositBankBalance,
+  type DepositBankMove,
+} from "./rules/depositAllocation";
+import type { AnyBulkWriteOperation, Db } from "mongodb";
 import { decodeBondSnapshots } from "@/lib/db/sectorSnapshot";
 import type { BondMarketPool } from "@/lib/db/types/bondMarketPool";
+import type { CentralBank } from "@/lib/db/types/centralBank";
 import { COUNTRY_CURRENCY_MAP, type CurrencyCode } from "@/lib/constants/currencies";
 import type { CountryId } from "@/lib/constants/countries";
 import { BOND_POOL_M2_SHARE, debitBondPoolGated } from "@/lib/bonds/marketPool";
@@ -28,12 +39,18 @@ import { computeMarketDemand } from "@/lib/sovereignDefault/marketDemand";
 import {
   loadBondPoolLedgerContext,
   withBondPoolLedgerBatch,
+  witnessBondPoolDepositTransfer,
   type BondPoolLedgerContext,
 } from "./marketPoolLedger";
 import { SOVEREIGN_ISSUANCE_INTERVAL_TURNS } from "@/lib/bonds/sovereign";
 import { bondsCollection } from "@/lib/db/repositories/bonds";
 import { moneySupplySnapshotsCollection } from "@/lib/db/repositories/moneySupplySnapshots";
 import { bondMarketPoolsCollection } from "@/lib/db/repositories/bondMarketPools";
+import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
+import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
+import { gameStateCollection } from "@/lib/db/repositories/gameState";
+import { boundSession, withSessionDb } from "@/lib/db/sessionDb";
+import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
 
 /** Cash above this multiple of target triggers a sweep... */
 export const BOND_POOL_SWEEP_TRIGGER_MULTIPLE = 2;
@@ -43,7 +60,143 @@ export const BOND_POOL_SWEEP_TO_MULTIPLE = 1.5;
 export interface BondMarketPoolTurnResult {
   poolsProcessed: number;
   sweptLocalByCurrency: Record<string, number>;
+  allocatedFromDepositsByCurrency?: Record<string, number>;
+  returnedToDepositsByCurrency?: Record<string, number>;
   appetitesRefreshed: number;
+}
+
+export interface BondMarketPoolTurnOptions {
+  depositAllocationEnabled?: boolean;
+  preset?: string;
+}
+
+class DepositAllocationGuardMiss extends Error {}
+
+interface StagedDepositTransfer {
+  currency: CurrencyCode;
+  direction: "allocate" | "return";
+  amountLocal: number;
+  bankMoves: DepositBankMove[];
+}
+
+async function applyDepositTransfers(
+  db: Db,
+  transfers: readonly StagedDepositTransfer[],
+  turn: number,
+  now: Date
+): Promise<boolean> {
+  if (transfers.length === 0) return true;
+  const allocations = transfers.filter((t) => t.direction === "allocate");
+  const returns = transfers.filter((t) => t.direction === "return");
+  const buildBankOps = (
+    rows: readonly StagedDepositTransfer[]
+  ): AnyBulkWriteOperation<CentralBank>[] =>
+    rows.flatMap((transfer) =>
+      transfer.bankMoves.map((move) =>
+        transfer.direction === "allocate"
+          ? {
+              updateOne: {
+                filter: { _id: move.bankId, externalBroadMoney: { $gte: move.amountLocal } },
+                update: {
+                  $inc: { externalBroadMoney: -move.amountLocal },
+                  $set: { updatedAt: now },
+                },
+              },
+            }
+          : {
+              updateOne: {
+                filter: { _id: move.bankId },
+                update: {
+                  $inc: { externalBroadMoney: move.amountLocal },
+                  $set: { updatedAt: now },
+                },
+              },
+            }
+      )
+    );
+  const buildPoolOps = (
+    rows: readonly StagedDepositTransfer[]
+  ): AnyBulkWriteOperation<BondMarketPool>[] =>
+    rows.map((transfer) =>
+      transfer.direction === "allocate"
+        ? {
+            updateOne: {
+              filter: { _id: transfer.currency, lastDepositAllocationTurn: { $ne: turn } },
+              update: {
+                $inc: {
+                  cashLocal: transfer.amountLocal,
+                  "lifetime.depositAllocationIn": transfer.amountLocal,
+                },
+                $set: { lastDepositAllocationTurn: turn, updatedAt: now },
+              },
+            },
+          }
+        : {
+            updateOne: {
+              filter: {
+                _id: transfer.currency,
+                cashLocal: { $gte: transfer.amountLocal },
+                lastDepositAllocationTurn: { $ne: turn },
+              },
+              update: {
+                $inc: {
+                  cashLocal: -transfer.amountLocal,
+                  "lifetime.depositReturnOut": transfer.amountLocal,
+                },
+                $set: { lastDepositAllocationTurn: turn, updatedAt: now },
+              },
+            },
+          }
+    );
+
+  if (!boundSession(db) && typeof db.client?.startSession === "function") {
+    const bankOps = buildBankOps(transfers);
+    const poolOps = buildPoolOps(transfers);
+    try {
+      await withSessionDb(db, async (tx) => {
+        const bankRes = await centralBanksCollection<CentralBank>(tx).bulkWrite(bankOps, {
+          ordered: false,
+        });
+        const poolRes = await bondMarketPoolsCollection<BondMarketPool>(tx).bulkWrite(poolOps, {
+          ordered: false,
+        });
+        if (bankRes.matchedCount !== bankOps.length || poolRes.matchedCount !== poolOps.length) {
+          throw new DepositAllocationGuardMiss();
+        }
+      });
+      return true;
+    } catch (error) {
+      if (error instanceof DepositAllocationGuardMiss) return false;
+      throw error;
+    }
+  }
+
+  let applied = true;
+  if (allocations.length > 0) {
+    const bankOps = buildBankOps(allocations);
+    const poolOps = buildPoolOps(allocations);
+    const bankRes = await centralBanksCollection<CentralBank>(db).bulkWrite(bankOps, {
+      ordered: false,
+    });
+    if (bankRes.matchedCount === bankOps.length) {
+      await bondMarketPoolsCollection<BondMarketPool>(db).bulkWrite(poolOps, { ordered: false });
+    } else {
+      applied = false;
+    }
+  }
+  if (returns.length > 0) {
+    const poolOps = buildPoolOps(returns);
+    const bankOps = buildBankOps(returns);
+    const poolRes = await bondMarketPoolsCollection<BondMarketPool>(db).bulkWrite(poolOps, {
+      ordered: false,
+    });
+    if (poolRes.matchedCount === poolOps.length) {
+      await centralBanksCollection<CentralBank>(db).bulkWrite(bankOps, { ordered: false });
+    } else {
+      applied = false;
+    }
+  }
+  return applied;
 }
 
 /** Per-turn cash move for a bond market pool: sweep only, never an inflow. */
@@ -155,7 +308,8 @@ export async function processBondMarketPoolTurn(
   turn: number,
   now: Date,
   ledgerContext?: BondPoolLedgerContext | null,
-  accounting?: FundedTreasuries
+  accounting?: FundedTreasuries,
+  options?: BondMarketPoolTurnOptions
 ): Promise<BondMarketPoolTurnResult> {
   const pools = await bondMarketPoolsCollection<BondMarketPool>(db).find({}).toArray();
   const result: BondMarketPoolTurnResult = {
@@ -184,7 +338,13 @@ export async function processBondMarketPoolTurn(
     )
     .toArray()
     .then(decodeBondSnapshots);
-  const [context, latestByCurrency, activeBonds, snapshotByCountry] = await Promise.all([
+  const configPromise =
+    options?.depositAllocationEnabled === undefined
+      ? gameConfigCollection<{ _id: string; bondPoolDepositAllocationEnabled?: boolean }>(
+          db
+        ).findOne({ _id: "default" }, { projection: { bondPoolDepositAllocationEnabled: 1 } })
+      : Promise.resolve(null);
+  const [context, latestByCurrency, activeBonds, snapshotByCountry, configDoc] = await Promise.all([
     ledgerContext === undefined ? loadBondPoolLedgerContext(db, turn) : ledgerContext,
     latestMoneySupplyByCurrency(
       db,
@@ -200,7 +360,36 @@ export async function processBondMarketPoolTurn(
       activeBondsPromise,
       accounting
     ),
+    configPromise,
   ]);
+  const depositAllocationEnabled =
+    options?.depositAllocationEnabled ?? configDoc?.bondPoolDepositAllocationEnabled === true;
+
+  const banksByCurrency = new Map<CurrencyCode, DepositBankBalance[]>();
+  if (depositAllocationEnabled) {
+    const [bankRows, stateDoc] = await Promise.all([
+      centralBanksCollection<{ _id: string; countryId: CountryId; externalBroadMoney?: number }>(db)
+        .find({}, { projection: { _id: 1, countryId: 1, externalBroadMoney: 1 } })
+        .toArray(),
+      options?.preset === undefined
+        ? gameStateCollection<{ _id: string; preset?: string }>(db).findOne(
+            { _id: "current" },
+            { projection: { preset: 1 } }
+          )
+        : Promise.resolve(null),
+    ]);
+    const preset = options?.preset ?? stateDoc?.preset ?? DEFAULT_SEED_PRESET;
+    for (const bank of bankRows) {
+      if (!bank.countryId) continue;
+      const currency = homeCurrency(bank.countryId, preset);
+      const list = banksByCurrency.get(currency) ?? [];
+      list.push({
+        id: String(bank._id),
+        balanceLocal: Math.max(0, bank.externalBroadMoney ?? 0),
+      });
+      banksByCurrency.set(currency, list);
+    }
+  }
   const rolloverByCurrency = new Map<string, number>();
   const rolloverEnd = turn + SOVEREIGN_ISSUANCE_INTERVAL_TURNS;
   for (const { currencyCode, maturityTurn, totalIssued } of activeBonds) {
@@ -215,8 +404,9 @@ export async function processBondMarketPoolTurn(
   }
 
   return withBondPoolLedgerBatch(db, context, async (batch) => {
-    const metadataOps: import("mongodb").AnyBulkWriteOperation<BondMarketPool>[] = [];
-    const sweeps: Array<Promise<{ currency: CurrencyCode; ok: boolean; amount: number }>> = [];
+    const metadataOps: AnyBulkWriteOperation<BondMarketPool>[] = [];
+    const pendingSweeps: Array<{ currency: CurrencyCode; amount: number }> = [];
+    const stagedDeposits: StagedDepositTransfer[] = [];
     for (const [index, pool] of pools.entries()) {
       const currency = pool._id;
       const latest = latestByCurrency.get(currency);
@@ -235,16 +425,58 @@ export async function processBondMarketPoolTurn(
         latestVersion: latest?.accountingVersion,
         share: BOND_POOL_M2_SHARE,
       });
-      const liquidityTarget = calibration.liquidityTargetLocal;
+      const effectiveM2 = m2 ?? pool.m2Local;
+      const liquidityTarget = resolveBondPoolLiquidityTarget({
+        calibratedTargetLocal: calibration.liquidityTargetLocal,
+        latestM2Local: effectiveM2,
+        depositAllocationEnabled,
+      });
       const targetCashLocal = Math.round(Math.max(liquidityTarget, rolloverLocal) * 100) / 100;
 
       const moves = planPoolCashMoves({ cashLocal: pool.cashLocal, targetCashLocal });
+      const currencyBanks = banksByCurrency.get(currency) ?? [];
       if (moves.sweep > 0) {
-        sweeps.push(
-          debitBondPoolGated(db, currency, moves.sweep, "sweepOut", now, {
-            ledgerContext: batch,
-          }).then((debit) => ({ currency, ok: debit.ok, amount: moves.sweep }))
-        );
+        let residualSweep = moves.sweep;
+        if (depositAllocationEnabled && pool.lastDepositAllocationTurn !== turn) {
+          const ret = planBondPoolDepositReturn({
+            sweepLocal: moves.sweep,
+            netDepositAllocationLocal: netBondPoolDepositAllocation(pool.lifetime),
+            targets: currencyBanks,
+          });
+          if (ret.depositReturnLocal > 0) {
+            stagedDeposits.push({
+              currency,
+              direction: "return",
+              amountLocal: ret.depositReturnLocal,
+              bankMoves: ret.bankMoves,
+            });
+            residualSweep = ret.residualSweepLocal;
+          }
+        }
+        if (residualSweep > 0) {
+          pendingSweeps.push({ currency, amount: residualSweep });
+        }
+      } else if (
+        depositAllocationEnabled &&
+        pool.lastDepositAllocationTurn !== turn &&
+        effectiveM2 &&
+        effectiveM2 > 0
+      ) {
+        const allocation = planBondPoolDepositAllocation({
+          cashLocal: pool.cashLocal,
+          liquidityTargetLocal: liquidityTarget,
+          m2Local: effectiveM2,
+          netDepositAllocationLocal: netBondPoolDepositAllocation(pool.lifetime),
+          sources: currencyBanks,
+        });
+        if (allocation.totalLocal > 0) {
+          stagedDeposits.push({
+            currency,
+            direction: "allocate",
+            amountLocal: allocation.totalLocal,
+            bankMoves: allocation.bankMoves,
+          });
+        }
       }
 
       const appetiteByCountry: Partial<Record<CountryId, number>> = {};
@@ -280,7 +512,32 @@ export async function processBondMarketPoolTurn(
       });
       result.poolsProcessed++;
     }
-    const settledSweeps = await Promise.allSettled(sweeps);
+    if (stagedDeposits.length > 0 && (await applyDepositTransfers(db, stagedDeposits, turn, now))) {
+      for (const transfer of stagedDeposits) {
+        if (transfer.direction === "allocate") {
+          result.allocatedFromDepositsByCurrency ??= {};
+          result.allocatedFromDepositsByCurrency[transfer.currency] = transfer.amountLocal;
+        } else {
+          result.returnedToDepositsByCurrency ??= {};
+          result.returnedToDepositsByCurrency[transfer.currency] = transfer.amountLocal;
+        }
+        await witnessBondPoolDepositTransfer(db, {
+          currency: transfer.currency,
+          direction: transfer.direction,
+          amountLocal: transfer.amountLocal,
+          bankMoves: transfer.bankMoves,
+          now,
+          ledgerContext: batch,
+        });
+      }
+    }
+    const settledSweeps = await Promise.allSettled(
+      pendingSweeps.map(({ currency, amount }) =>
+        debitBondPoolGated(db, currency, amount, "sweepOut", now, {
+          ledgerContext: batch,
+        }).then((debit) => ({ currency, ok: debit.ok, amount }))
+      )
+    );
     for (const outcome of settledSweeps) {
       if (outcome.status === "rejected") throw outcome.reason;
       if (outcome.value.ok)

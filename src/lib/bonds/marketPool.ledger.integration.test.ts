@@ -338,3 +338,135 @@ it("flushes landed cash witnesses when a later phase operation fails", async () 
       .stockVsFlow.findings
   ).toEqual([]);
 });
+
+it.each(cases)(
+  "conserves ledger and deposits across bond-pool allocation and retry in $currency",
+  async ({ currency, rate }) => {
+    const countryId = currency === "USD" ? "US" : "UK";
+    const { memory, db } = fixture(currency, rate, 100);
+    await db
+      .collection<{ _id: string; bondPoolDepositAllocationEnabled?: boolean }>("gameConfig")
+      .updateOne({ _id: "default" }, { $set: { bondPoolDepositAllocationEnabled: true } });
+    memory.seed("centralBanks", [{ _id: countryId, countryId, externalBroadMoney: 8_000 }]);
+
+    const opening = await collectBalances(db);
+    // M2 = 10,000 -> 10% target = 1,000, cash = 100 -> shortfall = 900 -> 2% = 18 (< 0.5% of 8,000 = 40).
+    const first = await processBondMarketPoolTurn(db, TURN, NOW);
+    expect(first.allocatedFromDepositsByCurrency?.[currency]).toBe(18);
+
+    // Retry on the same turn is idempotent via lastDepositAllocationTurn guard.
+    const retry = await processBondMarketPoolTurn(db, TURN, NOW);
+    expect(retry.allocatedFromDepositsByCurrency).toBeUndefined();
+
+    const pool = await db
+      .collection<{
+        _id: string;
+        cashLocal: number;
+        liquidityTargetLocal: number;
+        lastDepositAllocationTurn?: number;
+        lifetime?: { depositAllocationIn?: number };
+      }>("bondMarketPools")
+      .findOne({ _id: currency });
+    const bank = await db
+      .collection<{ _id: string; externalBroadMoney: number }>("centralBanks")
+      .findOne({ _id: countryId });
+
+    expect(pool?.cashLocal).toBe(118);
+    expect(pool?.liquidityTargetLocal).toBe(1_000);
+    expect(pool?.lastDepositAllocationTurn).toBe(TURN);
+    expect(pool?.lifetime?.depositAllocationIn).toBe(18);
+    expect(bank?.externalBroadMoney).toBe(7_982);
+
+    const closing = await collectBalances(db);
+    const entries = await db
+      .collection<LedgerEntry>("ledgerEntries")
+      .find({ turn: TURN })
+      .toArray();
+    expect(entries).toHaveLength(1);
+    expect(entries[0].legs).toEqual([
+      expect.objectContaining({
+        account: `bond_pool:${currency}:${currency}`,
+        amount: 18,
+      }),
+      expect.objectContaining({
+        account: `external_deposits:${countryId}:${currency}`,
+        amount: -18,
+      }),
+    ]);
+    const report = reconcileLedger({
+      turn: TURN,
+      entries,
+      openingBalances: opening,
+      closingBalances: closing,
+    });
+    expect(report.trialBalance.unbalancedCount).toBe(0);
+    expect(report.unattributed).toEqual([]);
+    expect(report.stockVsFlow.findings).toEqual([]);
+    expect(report.moneySupply.findings.every((f) => f.netDrift === 0)).toBe(true);
+  }
+);
+
+it("returns excess sweep symmetrically to external deposits before sweeping residual inventory", async () => {
+  const { memory, db } = fixture("USD", 1, 2_500);
+  await db
+    .collection<{ _id: string; bondPoolDepositAllocationEnabled?: boolean }>("gameConfig")
+    .updateOne({ _id: "default" }, { $set: { bondPoolDepositAllocationEnabled: true } });
+  await db
+    .collection<{
+      _id: string;
+      targetCashLocal?: number;
+      liquidityTargetLocal?: number;
+      m2Local?: number;
+      lifetime?: Record<string, number>;
+    }>("bondMarketPools")
+    .updateOne(
+      { _id: "USD" },
+      {
+        $set: {
+          targetCashLocal: 1_000,
+          liquidityTargetLocal: 1_000,
+          m2Local: 10_000,
+          lifetime: { openingAllocationIn: 300, depositAllocationIn: 400 },
+        },
+      }
+    );
+  memory.seed("centralBanks", [{ _id: "US", countryId: "US", externalBroadMoney: 7_000 }]);
+
+  const opening = await collectBalances(db);
+  // Target = 1,000, cash = 2,500 (> 2x target) -> sweep 1,000 down to 1,500.
+  // Net deposit allocation = 700 -> 700 returns to US externalBroadMoney, 300 goes to sweepOut.
+  const result = await processBondMarketPoolTurn(db, TURN, NOW);
+  expect(result.returnedToDepositsByCurrency?.USD).toBe(700);
+  expect(result.sweptLocalByCurrency.USD).toBe(300);
+
+  const pool = await db
+    .collection<{
+      _id: string;
+      cashLocal: number;
+      lifetime?: { depositReturnOut?: number; sweepOut?: number };
+    }>("bondMarketPools")
+    .findOne({ _id: "USD" });
+  const bank = await db
+    .collection<{ _id: string; externalBroadMoney: number }>("centralBanks")
+    .findOne({ _id: "US" });
+  expect(pool?.cashLocal).toBe(1_500);
+  expect(pool?.lifetime?.depositReturnOut).toBe(700);
+  expect(pool?.lifetime?.sweepOut).toBe(300);
+  expect(bank?.externalBroadMoney).toBe(7_700);
+
+  const closing = await collectBalances(db);
+  const entries = await db.collection<LedgerEntry>("ledgerEntries").find({ turn: TURN }).toArray();
+  expect(entries).toHaveLength(2);
+  const report = reconcileLedger({
+    turn: TURN,
+    entries,
+    openingBalances: opening,
+    closingBalances: closing,
+  });
+  expect(report.trialBalance.unbalancedCount).toBe(0);
+  expect(report.unattributed).toEqual([]);
+  expect(report.stockVsFlow.findings).toEqual([]);
+  expect(report.moneySupply.findings[0].byReason).toEqual([
+    { reason: "bond_pool_excluded_liquidity", mint: 0, sink: 300 },
+  ]);
+});
