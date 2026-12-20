@@ -66,7 +66,7 @@ import type { InflationBreakdown } from "@/lib/budget/inflation";
 import { reconstructExpectedInflationHistory } from "@/lib/budget/rules/inflationExpectations";
 import { simulateBaselineInflationOutlook } from "@/lib/budget/rules/inflationOutlook";
 import { computeMonetaryUnionInflationAnchor } from "@/lib/budget/rules/inflationRegimeV2";
-import { loadEuroMonetaryUnion } from "@/lib/currency/euro/service";
+import { loadActiveEuroMonetaryScope } from "@/lib/currency/euro/service";
 import { moneyGrowthCoefficient, resolveMonetaryRegime } from "@/lib/monetary/brettonWoods";
 import { nationalOutputGap } from "@/lib/metricEngine/outputTrend";
 import { calculateFxInflationPressure } from "@/lib/turn/rules/fxInflationPressure";
@@ -295,7 +295,7 @@ export async function loadCountryCentralBankDetail(params: {
     { chairData, chairMode, chairNppId },
     forexEnabled,
     budgetDoc,
-    [euroUnion, unionMemberBudgets],
+    [euroScope, unionMemberBudgets],
   ] = await Promise.all([
     isBankGovernmentControlledLive(policyBank, bankHomeCountryId),
     buildCentralBankChairData(db, bank),
@@ -305,7 +305,7 @@ export async function loadCountryCentralBankDetail(params: {
     }),
     unionMemberIds.length > 0
       ? Promise.all([
-          loadEuroMonetaryUnion(db),
+          loadActiveEuroMonetaryScope(db),
           federalBudgetCollection(db)
             .find(
               { _id: { $in: unionMemberIds.map((memberId) => getNationalBudgetId(memberId)) } },
@@ -319,7 +319,7 @@ export async function loadCountryCentralBankDetail(params: {
     unionMemberBudgets.map((memberBudget) => [String(memberBudget._id), memberBudget])
   );
   const unionInflationAnchor =
-    euroUnion && unionMemberIds.length > 1
+    euroScope && unionMemberIds.length > 1
       ? computeMonetaryUnionInflationAnchor(
           unionMemberIds.flatMap((memberId) => {
             const memberBudget = unionBudgetsById.get(getNationalBudgetId(memberId));
@@ -327,14 +327,14 @@ export async function loadCountryCentralBankDetail(params: {
             const inflationRate = memberBudget.economicFactors?.inflationRate;
             if (typeof inflationRate !== "number" || !Number.isFinite(inflationRate)) return [];
             const sameAsUnionCurrency =
-              !memberBudget.currencyCode || memberBudget.currencyCode === euroUnion.anchorCurrency;
+              !memberBudget.currencyCode || memberBudget.currencyCode === euroScope.anchorCurrency;
             return [
               {
                 gdpLocal: memberBudget.gdp ?? 0,
                 householdPriceIndex: memberBudget.economicFactors?.householdPriceIndex,
                 ledgerUnitsPerAnchorUnit: sameAsUnionCurrency
                   ? 1
-                  : euroUnion.members[memberId]?.ledgerUnitsPerAnchorUnit,
+                  : euroScope.union?.members[memberId]?.ledgerUnitsPerAnchorUnit,
                 inflationRate,
                 expectedInflation: memberBudget.economicFactors?.expectedInflation,
               },

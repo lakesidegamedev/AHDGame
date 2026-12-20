@@ -1,10 +1,12 @@
 import { aggregateEuroPolicyIndicators, euroCurrencyRate, euroSettlementRates } from "./rules";
 import { describe, expect, it } from "vitest";
 import {
+  activeEuroPolicyBankId,
   euroAdoptionRefusal,
   euroPolicyBankId,
   linkedEuroRates,
   planEuroSettlement,
+  resolveActiveEuroMonetaryScope,
 } from "./rules";
 
 const initial = {
@@ -218,5 +220,45 @@ describe("euro settlement quote snapshots", () => {
     const rates = euroSettlementRates(undefined, { USD: 1, GBP: Number.NaN, JPY: -5 });
     expect([...rates]).toEqual([["USD", 1]]);
     expect(rates.has("EUR")).toBe(false);
+  });
+});
+
+describe("active euro monetary scope", () => {
+  it("treats an absent eurozoneEnabled flag on legacy rows as enabled", () => {
+    const scope = resolveActiveEuroMonetaryScope({
+      euroAdoptedCountries: ["DE", "FR", "IE"],
+    });
+    expect(scope?.authorityId).toBe("ECB");
+    expect(scope?.memberCountries).toEqual(expect.arrayContaining(["DE", "FR", "IE"]));
+    expect(activeEuroPolicyBankId("FR", { euroAdoptedCountries: ["DE", "FR", "IE"] })).toBe("ECB");
+  });
+
+  it("respects an explicit eurozoneEnabled false", () => {
+    expect(
+      resolveActiveEuroMonetaryScope({ eurozoneEnabled: false, euroAdoptedCountries: ["DE"] })
+    ).toBeUndefined();
+    expect(
+      activeEuroPolicyBankId("IE", { eurozoneEnabled: false, euroAdoptedCountries: ["IE"] })
+    ).toBe("IE");
+  });
+
+  it("falls through an empty euroMonetaryUnion to the legacy eurozone flags", () => {
+    const state = {
+      eurozoneEnabled: true,
+      euroAdoptedCountries: ["DE", "IE"] as const,
+      euroMonetaryUnion: {
+        authorityId: "ECB" as const,
+        anchorCountryId: "DE" as const,
+        anchorCurrency: "EUR" as const,
+        anchorUnitsPerEuro: 1,
+        establishedTurn: 400,
+        revision: 0,
+        members: {},
+      },
+    };
+    expect(resolveActiveEuroMonetaryScope(state)?.memberCountries).toEqual(
+      expect.arrayContaining(["DE", "IE"])
+    );
+    expect(activeEuroPolicyBankId("IE", state)).toBe("ECB");
   });
 });

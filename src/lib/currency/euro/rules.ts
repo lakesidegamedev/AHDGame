@@ -194,6 +194,68 @@ export interface EuroWorldSnapshot {
   euroMonetaryUnion?: EuroMonetaryUnion;
 }
 
+export interface ActiveEuroMonetaryScope {
+  authorityId: "ECB";
+  anchorCountryId: "DE";
+  anchorCurrency: "EUR";
+  memberCountries: CountryId[];
+  union?: EuroMonetaryUnion;
+}
+
+/**
+ * Resolves active Eurozone monetary authority membership from either a settled
+ * `euroMonetaryUnion` or a live world running on legacy `eurozoneEnabled` +
+ * `euroAdoptedCountries` flags.
+ */
+export function resolveActiveEuroMonetaryScope(
+  state?: EuroWorldSnapshot | null
+): ActiveEuroMonetaryScope | undefined {
+  if (!state) return undefined;
+  if (state.euroMonetaryUnion) {
+    const union = state.euroMonetaryUnion;
+    const memberCountries = (Object.keys(union.members) as CountryId[]).filter(
+      (id) => Boolean(union.members[id]) && id in COUNTRY_CLIENT_CONFIGS
+    );
+    if (memberCountries.length > 0) {
+      return {
+        authorityId: union.authorityId,
+        anchorCountryId: union.anchorCountryId,
+        anchorCurrency: union.anchorCurrency,
+        memberCountries,
+        union,
+      };
+    }
+  }
+  // Older rows omit eurozoneEnabled; the world flags route treats an absent flag as enabled.
+  if (state.eurozoneEnabled !== false) {
+    const memberCountries = euroConsentedCountries({
+      ...state,
+      eurozoneEnabled: true,
+    }).filter((id) => id in COUNTRY_CLIENT_CONFIGS);
+    if (memberCountries.length > 0) {
+      return {
+        authorityId: "ECB",
+        anchorCountryId: "DE",
+        anchorCurrency: "EUR",
+        memberCountries,
+      };
+    }
+  }
+  return undefined;
+}
+
+/** Resolve the policy central bank id across both settled and legacy Eurozone worlds. */
+export function activeEuroPolicyBankId(
+  countryId: CountryId,
+  state?: EuroWorldSnapshot | null
+): string {
+  const fallback = COUNTRY_CLIENT_CONFIGS[countryId]?.centralBank.sharedBankId ?? countryId;
+  const scope = resolveActiveEuroMonetaryScope(state);
+  if (!scope) return fallback;
+  if (scope.union) return euroPolicyBankId(countryId, scope.union);
+  return scope.memberCountries.includes(countryId) ? scope.authorityId : fallback;
+}
+
 export function euroConsentedCountries(state: EuroWorldSnapshot): CountryId[] {
   return [
     ...new Set([
