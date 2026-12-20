@@ -4,7 +4,7 @@ title: Header search results open on the first click
 summary: Clicking a suggestion in the header search dropdown now opens that page instead of the dropdown closing and dropping the click.
 tags: [search, navigation]
 badges: [patch]
-areas: [web]
+areas: [frontend]
 ---
 
 ## Developer notes
