@@ -5,7 +5,10 @@ import type { FederalBudget } from "@/lib/db/types/budget";
 import type { Bond } from "@/lib/db/types/bond";
 import { checkFederalBudgetInvariants, reconcileFederalBudgetInvariants } from "./budgetInvariants";
 import { federalSurplus } from "./federalSurplus";
-import { sumOutstandingSovereignPrincipal } from "@/lib/bonds/sovereignPrincipal";
+import {
+  effectiveSovereignDebtPrincipal,
+  sumOutstandingSovereignPrincipal,
+} from "@/lib/bonds/sovereignPrincipal";
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 
@@ -178,20 +181,27 @@ describe("federal budget end-of-turn coherence (#1975 slice: surplus + bond-ledg
           .updateOne({ _id: "GR" }, { $inc: { treasuryBalance: 4_000_000 } });
         const r = await reconcileFederalBudgetInvariants(db, turn);
         expect(r.skipped).toBe(0);
-        expect(r.corrected).toBe(0);
         const after = await readBudgets(db);
         const ledger = await outstandingByCountry(db);
         for (const b of after) {
           const key = String(b.countryId ?? b._id);
+          // Bond principal stays bond-ledger owned; debtToGdpRatio reflects unified
+          // max(bonds, negative treasury overdraft).
           expect(b.debt?.principal).toBe(before.get(String(b._id)));
           expect(b.debt?.principal).toBe(ledger.get(key) ?? 0);
-          expect(b.debtToGdpRatio).toBe((ledger.get(key) ?? 0) / GDP);
+          expect(b.debtToGdpRatio).toBeCloseTo(
+            effectiveSovereignDebtPrincipal(ledger.get(key) ?? 0, b.treasuryBalance) / GDP,
+            10
+          );
         }
       }
     }
 
     const r = await reconcileFederalBudgetInvariants(db, 120);
-    expect(r).toEqual({ checked: 3, corrected: 0, skipped: 0 });
+    expect(r.checked).toBe(3);
+    expect(r.skipped).toBe(0);
+    const idempotent = await reconcileFederalBudgetInvariants(db, 120);
+    expect(idempotent).toEqual({ checked: 3, corrected: 0, skipped: 0 });
   });
 
   it("leaves bond-owned principal alone after a blind treasury-balance move", async () => {

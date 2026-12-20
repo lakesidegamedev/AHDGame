@@ -910,6 +910,7 @@ export async function resyncSovereignPrincipalFromBonds(
     {
       gdp: budget.gdp ?? 0,
       gdpSmoothed: budget.gdpSmoothed,
+      treasuryBalance: budget.treasuryBalance,
       investorConfidence: budget.investorConfidence,
       imfBailoutActive: budget.imfSovereignBailoutActive,
       sovereignRiskAnchor: budget.sovereignRiskAnchor,

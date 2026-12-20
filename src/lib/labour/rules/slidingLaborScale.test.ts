@@ -186,4 +186,117 @@ describe("slidingLaborScale rules", () => {
     expect(wFull).toBeGreaterThan(w25Pct);
     expect(wFull).toBeCloseTo(usLaborForce, -4);
   });
+
+  it("bounds econScale lead in capital-intensive hub states so gross revenue does not create mass unemployment", () => {
+    // High gross-revenue hub (econScale = 1.0) where corporations actually employ 15% of workers.
+    const hotHubStep = slidingReferenceCorporateShare({
+      prevReferenceShare: 0.15,
+      observedCorporateShare: 0.15,
+      econScale: 1.0,
+      structuralRate: 4.5,
+      unemploymentRate: 1.5,
+      outputGap: 4,
+      priorTightness: 1.1,
+      rebalanceShare: 1,
+    });
+    const coldHubStep = slidingReferenceCorporateShare({
+      prevReferenceShare: 0.65,
+      observedCorporateShare: 0.15,
+      econScale: 1.0,
+      structuralRate: 4.5,
+      unemploymentRate: 52.5,
+      outputGap: 0,
+      priorTightness: 0.25,
+      rebalanceShare: 1,
+    });
+
+    // Hot markets still get a small bounded hiring lead, never pulling toward 100% of workforce.
+    expect(hotHubStep).toBeGreaterThan(0.15);
+    expect(hotHubStep).toBeLessThan(0.17);
+    // Cold over-released hub glides down toward actual corporate share rather than staying pinned high.
+    expect(coldHubStep).toBeLessThan(0.6);
+
+    // Steady hub starting at structural unemployment stays healthy over 36 turns.
+    let steady = advanceEmployment({
+      turn: 1,
+      turnsPerYear: 48,
+      laborForce: 1_800_000,
+      unemployment: 4.5,
+      corporateDemand: 270_000,
+      matchingFriction: 4.5,
+      workforceSkill: 50,
+    });
+    for (let t = 2; t <= 37; t++) {
+      steady = advanceEmployment({
+        turn: t,
+        turnsPerYear: 48,
+        laborForce: 1_800_000,
+        unemployment: steady.unemployment,
+        corporateDemand: 270_000,
+        matchingFriction: 4.5,
+        workforceSkill: 50,
+        slidingLaborScale: { econScale: 1.0, rebalanceShare: 1, priorTightness: 0.7 },
+        previous: steady.state,
+      });
+    }
+    expect(steady.unemployment).toBeGreaterThan(3.0);
+    expect(steady.unemployment).toBeLessThan(6.0);
+
+    // Distressed hub (52% unemployment, ref share 0.65) recovers symmetrically.
+    let distressed = advanceEmployment({
+      turn: 1,
+      turnsPerYear: 48,
+      laborForce: 1_800_000,
+      unemployment: 52.5,
+      corporateDemand: 270_000,
+      matchingFriction: 4.5,
+      workforceSkill: 50,
+      previous: {
+        version: 1,
+        lastTurn: 0,
+        laborForce: 1_800_000,
+        corporateEmployed: 270_000,
+        backgroundEmployed: 585_000,
+        backgroundDemand: 549_000,
+        referenceCorporateShare: 0.65,
+        corporateDemand: 270_000,
+        corporateDemandKnown: true,
+        structuralRate: 4.5,
+        vacancies: 0,
+        vacancyToUnemployment: 0,
+        hires: 0,
+        separations: 0,
+      },
+      slidingLaborScale: { econScale: 1.0, rebalanceShare: 1, priorTightness: 0.25 },
+    });
+    for (let t = 2; t <= 24; t++) {
+      distressed = advanceEmployment({
+        turn: t,
+        turnsPerYear: 48,
+        laborForce: 1_800_000,
+        unemployment: distressed.unemployment,
+        corporateDemand: 270_000,
+        matchingFriction: 4.5,
+        workforceSkill: 50,
+        slidingLaborScale: { econScale: 1.0, rebalanceShare: 1, priorTightness: 0.3 },
+        previous: distressed.state,
+      });
+    }
+    expect(distressed.unemployment).toBeLessThan(12.0);
+    expect(distressed.state.corporateEmployed).toBeGreaterThan(260_000);
+    for (let t = 25; t <= 36; t++) {
+      distressed = advanceEmployment({
+        turn: t,
+        turnsPerYear: 48,
+        laborForce: 1_800_000,
+        unemployment: distressed.unemployment,
+        corporateDemand: 270_000,
+        matchingFriction: 4.5,
+        workforceSkill: 50,
+        slidingLaborScale: { econScale: 1.0, rebalanceShare: 1, priorTightness: 0.6 },
+        previous: distressed.state,
+      });
+    }
+    expect(distressed.unemployment).toBeLessThan(6.0);
+  });
 });
