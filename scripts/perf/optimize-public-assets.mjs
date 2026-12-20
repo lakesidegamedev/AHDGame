@@ -61,6 +61,16 @@ function parseCoordPairs(segment) {
  * Removes sub-pixel micro-islands from projected SVG paths while keeping the
  * largest island and thinning redundant sub-pixel vertices on dense polygons.
  */
+function ringTwiceArea(pairs) {
+  let twiceArea = 0;
+  for (let i = 0; i < pairs.length; i++) {
+    const [x, y] = pairs[i];
+    const [nextX, nextY] = pairs[(i + 1) % pairs.length];
+    twiceArea += x * nextY - nextX * y;
+  }
+  return twiceArea;
+}
+
 function optimizeSvgPath(pathData, minSpan, minStep, decimals) {
   if (!pathData || typeof pathData !== "string") return pathData;
   const segments = pathData.split("M");
@@ -113,7 +123,7 @@ function optimizeSvgPath(pathData, minSpan, minStep, decimals) {
       }
     }
 
-    if (thinned.length < 3) continue;
+    if (thinned.length < 3 || Math.abs(ringTwiceArea(thinned)) <= 0.0001) continue;
     let rebuilt = `M${thinned[0][0]},${thinned[0][1]}`;
     for (let i = 1; i < thinned.length; i++) {
       rebuilt += `L${thinned[i][0]},${thinned[i][1]}`;
@@ -161,12 +171,31 @@ function roundCoordinates(coords, decimals) {
   return coords.map((child) => roundCoordinates(child, decimals));
 }
 
+function loadCaOverviewLengths() {
+  const caPath = path.join(PUBLIC_ROOT, "geo", "campaign-manager", "ca.json");
+  if (!fs.existsSync(caPath)) return new Map();
+  const geo = JSON.parse(fs.readFileSync(caPath, "utf8"));
+  const lengths = new Map();
+  for (const [id, region] of Object.entries(geo.regions ?? {})) {
+    if (typeof region?.d === "string") lengths.set(`${id}.json`, region.d.length);
+  }
+  return lengths;
+}
+
+const CA_OVERVIEW_D_LENGTHS = loadCaOverviewLengths();
+
 function optimizeGeoJson(filePath) {
   const raw = fs.readFileSync(filePath, "utf8");
   const json = JSON.parse(raw);
 
   if (filePath.includes(`${path.sep}campaign-manager${path.sep}ca${path.sep}`)) {
-    if (typeof json.d === "string") json.d = optimizeSvgPath(json.d, 0.35, 0.55, 1);
+    if (typeof json.d === "string") {
+      const optimizedClip = optimizeSvgPath(json.d, 0.35, 0.55, 1);
+      const minLength = CA_OVERVIEW_D_LENGTHS.get(path.basename(filePath)) ?? 0;
+      if (optimizedClip.length > minLength) {
+        json.d = optimizedClip;
+      }
+    }
     if (json.unitsByLayer) {
       for (const list of Object.values(json.unitsByLayer)) {
         for (const unit of list) {
@@ -174,11 +203,7 @@ function optimizeGeoJson(filePath) {
         }
       }
     }
-  } else if (
-    filePath.endsWith(`${path.sep}uk.json`) ||
-    filePath.endsWith(`${path.sep}ca.json`) ||
-    filePath.endsWith(`${path.sep}jp.json`)
-  ) {
+  } else if (filePath.endsWith(`${path.sep}uk.json`) || filePath.endsWith(`${path.sep}jp.json`)) {
     if (json.regions) {
       for (const region of Object.values(json.regions)) {
         if (typeof region.d === "string") region.d = optimizeSvgPath(region.d, 0.3, 0.55, 1);
