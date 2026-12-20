@@ -1,12 +1,4 @@
-/**
- * Set-and-forget automatic pricing stances for once-a-day players.
- *
- * Instead of micromanaging a raw posture slider every 2-hour turn, a CEO picks
- * one of three plain-English auto stances (`balanced`, `undercut`, `margin`).
- * The funded producer market's automatic seller engine (shortage ask steps,
- * bracket narrowing, and cost-floor protection) handles turn-by-turn repricing
- * automatically around that stance.
- */
+/** Set-and-forget automatic pricing stances for once-a-day players. */
 
 export const AUTO_PRICING_STANCES = ["balanced", "undercut", "margin"] as const;
 export type AutoPricingStance = (typeof AUTO_PRICING_STANCES)[number];
@@ -52,7 +44,9 @@ export function isAutoPricingStance(value: unknown): value is AutoPricingStance 
   return value === "balanced" || value === "undercut" || value === "margin";
 }
 
-export function resolveAutoPricingTargetMarkup(stance: AutoPricingStance | null | undefined): number {
+export function resolveAutoPricingTargetMarkup(
+  stance: AutoPricingStance | null | undefined
+): number {
   if (!stance || !isAutoPricingStance(stance)) return 0;
   return AUTO_PRICING_STANCE_SPECS[stance].targetMarkup;
 }

@@ -5,6 +5,7 @@
 
 import type { AutoPricingStance } from "@/lib/market/costPlusPricing/autoPricingStance";
 import { AUTO_PRICING_STANCE_SPECS } from "@/lib/market/costPlusPricing/autoPricingStance";
+import { assessMonopolyEconomics } from "@/lib/corporations/rules/monopolyEconomics";
 
 export type ReceiptTone = "positive" | "negative" | "neutral";
 
@@ -45,6 +46,9 @@ export interface SectorReceiptInput {
   leverageRatio?: number | null;
   /** Optional monopoly status label from assessMonopolyEconomics. */
   monopolySummary?: string | null;
+  /** Optional commodity + market share to auto-assess monopoly economics. */
+  primaryCommodity?: string | null;
+  marketShare?: number | null;
 }
 
 export function classifyCreditRisk(leverageRatio: number | null | undefined): CreditRiskLevel {
@@ -146,10 +150,22 @@ export function buildSectorWhyChangedReceipt(input: SectorReceiptInput): WhyChan
       weight: 65,
     });
   }
-  if (input.monopolySummary) {
+  const resolvedMonopolySummary =
+    input.monopolySummary ??
+    (input.primaryCommodity &&
+    typeof input.marketShare === "number" &&
+    Number.isFinite(input.marketShare) &&
+    input.marketShare >= 0.35
+      ? assessMonopolyEconomics({
+          commodity: input.primaryCommodity,
+          marketShare: input.marketShare,
+          priceMarkup: input.pricingPosture ?? 0,
+        }).summary
+      : null);
+  if (resolvedMonopolySummary) {
     drivers.push({
       label: "Market power effect",
-      detail: input.monopolySummary,
+      detail: resolvedMonopolySummary,
       tone: "neutral",
       weight: 75,
     });
@@ -201,7 +217,8 @@ export function buildNationalEconomyWhyChangedReceipt(
   drivers.push({
     label: "Corporate output",
     detail: `Businesses grew at ${input.sectorGrowthPct >= 0 ? "+" : ""}${input.sectorGrowthPct.toFixed(1)}%/yr (65% of headline GDP).`,
-    tone: input.sectorGrowthPct >= 1 ? "positive" : input.sectorGrowthPct < 0 ? "negative" : "neutral",
+    tone:
+      input.sectorGrowthPct >= 1 ? "positive" : input.sectorGrowthPct < 0 ? "negative" : "neutral",
     weight: Math.abs(input.sectorGrowthPct) * 10 + 60,
   });
 
@@ -209,7 +226,12 @@ export function buildNationalEconomyWhyChangedReceipt(
     drivers.push({
       label: "Infrastructure, rates & R&D",
       detail: `Long-run capacity growth is ${input.potentialGrowthPct >= 0 ? "+" : ""}${input.potentialGrowthPct.toFixed(1)}%/yr (35% of headline GDP).`,
-      tone: input.potentialGrowthPct >= 1.5 ? "positive" : input.potentialGrowthPct < 0.5 ? "negative" : "neutral",
+      tone:
+        input.potentialGrowthPct >= 1.5
+          ? "positive"
+          : input.potentialGrowthPct < 0.5
+            ? "negative"
+            : "neutral",
       weight: Math.abs(input.potentialGrowthPct) * 8 + 45,
     });
   }
@@ -226,7 +248,8 @@ export function buildNationalEconomyWhyChangedReceipt(
   if (typeof input.avgTariffPct === "number" && input.avgTariffPct >= 10) {
     drivers.push({
       label: `Tariffs (${input.avgTariffPct.toFixed(0)}% avg)`,
-      detail: "Higher import taxes protect domestic plants but raise consumer prices and slow trade.",
+      detail:
+        "Higher import taxes protect domestic plants but raise consumer prices and slow trade.",
       tone: "neutral",
       weight: 70,
     });
@@ -236,7 +259,8 @@ export function buildNationalEconomyWhyChangedReceipt(
     drivers.push({
       label: "Real trade flows",
       detail: `Imports & exports trending at ${input.tradeGrowthPct >= 0 ? "+" : ""}${input.tradeGrowthPct.toFixed(1)}%/yr.`,
-      tone: input.tradeGrowthPct > 1 ? "positive" : input.tradeGrowthPct < -1 ? "negative" : "neutral",
+      tone:
+        input.tradeGrowthPct > 1 ? "positive" : input.tradeGrowthPct < -1 ? "negative" : "neutral",
       weight: Math.abs(input.tradeGrowthPct) * 6 + 40,
     });
   }

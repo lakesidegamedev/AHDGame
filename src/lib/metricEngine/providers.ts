@@ -43,7 +43,7 @@ import { organizationMembershipsCollection } from "@/lib/db/repositories/organiz
 import { conflictsCollection } from "@/lib/db/repositories/conflicts";
 import { tariffsCollection } from "@/lib/db/repositories/tariffs";
 import { tradeFlowSnapshotsCollection } from "@/lib/db/repositories/tradeFlowSnapshots";
-import { TURNS_PER_YEAR } from "@/lib/constants/time";
+import { TURNS_PER_YEAR } from "@/lib/constants/calendar";
 
 export interface SectorRevenueTax {
   /** Per-state owned-sector revenue (FX-normalized to ₳) + growth rate. */
@@ -458,9 +458,10 @@ export async function fiscalTradeInputsProvider(
         .catch(() => [] as Array<{ countryId: CountryId; rate: number }>),
       tradeFlowSnapshotsCollection(db)
         .find({})
-        .project<{ turn: number; national?: Record<string, { exports?: number; imports?: number }> }>(
-          { turn: 1, national: 1 }
-        )
+        .project<{
+          turn: number;
+          national?: Record<string, { exports?: number; imports?: number }>;
+        }>({ turn: 1, national: 1 })
         .sort({ turn: -1 })
         .limit(2)
         .toArray()

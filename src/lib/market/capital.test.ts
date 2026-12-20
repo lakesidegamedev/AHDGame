@@ -130,7 +130,6 @@ import {
   softenedMarketRealization,
   softenedMarketRealizationAmount,
   governorEffectiveCap,
-  MARKET_REALIZATION_DEVIATION_CAP,
   MARKET_REALIZATION_RAMP_TURNS,
 } from "./capital";
 

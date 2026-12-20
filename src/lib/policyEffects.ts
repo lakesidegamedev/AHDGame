@@ -758,8 +758,7 @@ async function applyStatePolicyEffects(
       if (!categoryData || typeof categoryData !== "object") continue;
 
       for (const [metricId, rate] of Object.entries(metricRates)) {
-        if (isBoardCountry && !PLAYABLE_MACRO_ROOT_METRICS.has(`${category}.${metricId}`))
-          continue;
+        if (isBoardCountry && !PLAYABLE_MACRO_ROOT_METRICS.has(`${category}.${metricId}`)) continue;
         if (
           currentMetrics.labourEmployment &&
           category === "economic" &&

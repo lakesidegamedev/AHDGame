@@ -1,18 +1,4 @@
-/**
- * Real-world monopoly economics (pure rules, no DB):
- *
- * 1. Natural monopolies (energy grids, telecom networks, freight/rail):
- *    High fixed infrastructure costs mean a single scaled provider achieves
- *    genuinely lower average unit costs (economies of scale, up to -18%).
- *
- * 2. Uncontested non-natural monopolies (>60% share):
- *    - Creeping X-inefficiency: operating overhead bloats (+2% to +12%) when
- *      uncontested, offset by active R&D investment.
- *    - Schumpeterian dynamic efficiency: supernormal profits plowed into R&D
- *      unlock up to a 1.5x innovation breakthrough multiplier.
- *    - Antitrust / political pressure: high share + above-market pricing builds
- *      visible political heat (0-100) for antitrust breakups or tariff cuts.
- */
+/** Pure monopoly economics: natural-monopoly scale savings, X-inefficiency, R&D, and antitrust heat. */
 
 export const NATURAL_MONOPOLY_COMMODITIES = new Set<string>([
   "energy",
@@ -35,11 +21,7 @@ export interface MonopolyAssessmentInput {
   contested?: boolean;
 }
 
-export type MonopolyTier =
-  | "competitive"
-  | "leader"
-  | "natural_monopoly"
-  | "uncontested_monopoly";
+export type MonopolyTier = "competitive" | "leader" | "natural_monopoly" | "uncontested_monopoly";
 
 export interface MonopolyAssessment {
   tier: MonopolyTier;
@@ -67,9 +49,11 @@ export function assessMonopolyEconomics(input: MonopolyAssessmentInput): Monopol
 
   if (isNatural && share >= MARKET_LEADER_SHARE_THRESHOLD) {
     // Economies of scale: fixed grid/rail costs drop as one provider scales up (up to -18%).
-    const scaleFactor = (share - MARKET_LEADER_SHARE_THRESHOLD) / (1 - MARKET_LEADER_SHARE_THRESHOLD);
+    const scaleFactor =
+      (share - MARKET_LEADER_SHARE_THRESHOLD) / (1 - MARKET_LEADER_SHARE_THRESHOLD);
     const operatingCostMultiplier = Number((1 - 0.18 * scaleFactor).toFixed(4));
-    const gougingHeat = markup > 0.05 ? Math.min(100, Math.round((markup - 0.05) * 220 * share)) : 0;
+    const gougingHeat =
+      markup > 0.05 ? Math.min(100, Math.round((markup - 0.05) * 220 * share)) : 0;
     return {
       tier: "natural_monopoly",
       label: "Natural Monopoly (Scale Savings)",
