@@ -9,13 +9,13 @@
  */
 
 /** Calm-market per-turn drift share on funded global, reachable and state price legs. */
-export const FUNDED_CALM_DRIFT_RATE = 0.1;
+export const FUNDED_CALM_DRIFT_RATE = 0.16;
 /** Shock per-turn drift share when target sits >= 30% away from previous price. */
-export const FUNDED_SHOCK_DRIFT_RATE = 0.22;
+export const FUNDED_SHOCK_DRIFT_RATE = 0.38;
 /** Calm-market per-turn drift share on funded national prices (replaces flat 0.50 step). */
-export const FUNDED_NATIONAL_CALM_DRIFT_RATE = 0.2;
+export const FUNDED_NATIONAL_CALM_DRIFT_RATE = 0.3;
 /** Shock per-turn drift share on funded national prices. */
-export const FUNDED_NATIONAL_SHOCK_DRIFT_RATE = 0.44;
+export const FUNDED_NATIONAL_SHOCK_DRIFT_RATE = 0.6;
 const FUNDED_DRIFT_GAP_LOW = 0.05;
 const FUNDED_DRIFT_GAP_HIGH = 0.3;
 

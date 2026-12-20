@@ -213,6 +213,13 @@ export const sectorGrowthNode: RegistryNode = {
  * legacy gap (`economic.outputGapPrev`). Weight 1 (the default, and every fresh
  * world) is exactly the sector signal.
  */
+/**
+ * Share of supply-side `potentialGrowth` (Solow capital stock from primeRate,
+ * public CapEx, corporate CapEx, TFP, democratic health, and war destruction)
+ * blended into headline `gdpGrowth` alongside realized `sectorGrowth`.
+ */
+export const GDP_POTENTIAL_SUPPLY_WEIGHT = 0.35;
+
 export const gdpGrowthNode: RegistryNode = {
   id: "economic.gdpGrowth",
   categoryId: "economic",
@@ -225,12 +232,21 @@ export const gdpGrowthNode: RegistryNode = {
   decimals: 3,
   compute: (ctx) => {
     const sector = ctx.current["economic.sectorGrowth"] ?? 0;
+    const potential = ctx.current["economic.potentialGrowth"];
     const weight = ctx.current["economic.realOutputBlendWeight"] ?? 1;
-    if (weight >= 1) return sector;
-    const potential = ctx.current["economic.potentialGrowth"] ?? NEUTRAL_GDP_GROWTH;
+    const measured =
+      typeof potential === "number" && Number.isFinite(potential)
+        ? (1 - GDP_POTENTIAL_SUPPLY_WEIGHT) * sector + GDP_POTENTIAL_SUPPLY_WEIGHT * potential
+        : sector;
+    if (weight >= 1) return measured;
     const prevGap = ctx.current["economic.outputGapPrev"] ?? 0;
-    const legacy = advanceOutputGap(prevGap, sector, potential, TURNS_PER_YEAR).gdpGrowth;
-    return blendToMeasured(legacy, sector, weight);
+    const legacy = advanceOutputGap(
+      prevGap,
+      sector,
+      potential ?? NEUTRAL_GDP_GROWTH,
+      TURNS_PER_YEAR
+    ).gdpGrowth;
+    return blendToMeasured(legacy, measured, weight);
   },
 };
 
@@ -393,22 +409,33 @@ export const medianIncomeNode: RegistryNode = {
 };
 
 /**
- * costOfLiving — 100-centered index, drifting slowly toward a structural level
- * set by urbanization (denser regions cost more). Housing-supply pressure joins
- * in P3d when the housing cluster animates.
+ * costOfLiving — 100-centered index driven by urbanization, live inflation
+ * pressure, and the household consumer basket price index (HPI).
  */
 export const costOfLivingNode: RegistryNode = {
   id: "economic.costOfLiving",
   categoryId: "economic",
   metricId: "costOfLiving",
   kind: "derived",
-  inputs: ["population.urbanizationRate"], // seedCurrent root
+  inputs: ["population.urbanizationRate", { provider: "fiscalTradeInputs" }],
   bounds: [40, 200],
-  inertia: 0.95,
+  inertia: 0.7,
   decimals: 2, // 2dp: cabinet effects (≤0.05/turn) are reabsorbed at a coarser grain — bug #0800
   compute: (ctx) => {
     const urbanization = ctx.current["population.urbanizationRate"] ?? 55;
-    return 100 + (urbanization - 55) * 0.3;
+    const trade = ctx.providers["fiscalTradeInputs"] as FiscalTradeInputs | undefined;
+    const inflationPressure =
+      trade && typeof trade.inflationRate === "number" && Number.isFinite(trade.inflationRate)
+        ? Math.max(-15, Math.min(45, (trade.inflationRate - 2) * 2.0))
+        : 0;
+    const hpiPressure =
+      trade &&
+      typeof trade.householdPriceIndex === "number" &&
+      Number.isFinite(trade.householdPriceIndex) &&
+      trade.householdPriceIndex > 0
+        ? Math.max(-25, Math.min(60, (trade.householdPriceIndex - 1) * 35))
+        : 0;
+    return 100 + (urbanization - 55) * 0.3 + inflationPressure + hpiPressure;
   },
 };
 
@@ -552,21 +579,31 @@ export const tradeGrowthNode: RegistryNode = {
   decimals: 1,
   compute: (ctx) => {
     const t = ctx.providers["fiscalTradeInputs"] as FiscalTradeInputs | undefined;
-    const tariff = t?.tariff ?? 0;
+    const baseTariff = t?.tariff ?? 0;
+    const tariff =
+      typeof t?.bilateralTariffAvg === "number" && Number.isFinite(t.bilateralTariffAvg)
+        ? Math.max(baseTariff, t.bilateralTariffAvg)
+        : baseTariff;
     const foreignTax = t?.foreignCorporateTax ?? 0;
     const ftaPartners = t?.ftaPartnerCount ?? 0;
     const blocMember = t?.blocMember ?? false;
     const forex = t?.forexStrength ?? 0;
     const mfg = ctx.current["economic.manufacturingCompetitiveness"] ?? MANUFACTURING_REF;
-    return (
+    const structural =
       WORLD_TRADE_BASELINE -
       TARIFF_WEDGE_K * tariff -
       FOREIGN_TAX_WEDGE_K * foreignTax +
       FTA_OPENNESS_K * ftaPartners +
       (blocMember ? BLOC_MEMBER_BONUS : 0) +
       FOREX_COMPETITIVENESS_K * forex +
-      MANUFACTURING_DRIFT_K * (mfg - MANUFACTURING_REF)
-    );
+      MANUFACTURING_DRIFT_K * (mfg - MANUFACTURING_REF);
+    if (
+      typeof t?.observedTradeGrowthPct === "number" &&
+      Number.isFinite(t.observedTradeGrowthPct)
+    ) {
+      return 0.65 * t.observedTradeGrowthPct + 0.35 * structural;
+    }
+    return structural;
   },
 };
 

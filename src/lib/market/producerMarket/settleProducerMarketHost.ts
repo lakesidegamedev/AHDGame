@@ -6,14 +6,15 @@ import {
 } from "./rustBridge";
 
 export function settleProducerMarketOnHost(input: Parameters<typeof settleProducerMarket>[0]) {
+  const hasTariffs = input.importTariffs != null && Object.keys(input.importTariffs).length > 0;
   const mode = rustProducerMarketMode();
-  if (mode === "on") {
+  if (mode === "on" && !hasTariffs) {
     const rustResult = runRustSettleProducerMarket(input);
     if (rustResult) return rustResult;
   }
 
   const tsResult = settleProducerMarket(input);
-  if (mode === "shadow") {
+  if (mode === "shadow" && !hasTariffs) {
     const rustResult = runRustSettleProducerMarket(input);
     if (rustResult) diffProducerMarketResults(tsResult, rustResult);
   }

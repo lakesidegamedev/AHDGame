@@ -29,7 +29,7 @@ describe("funded shock-responsive drift rules", () => {
   it("takes target directly when previous price is missing or non-positive", () => {
     expect(driftFundedPrice(undefined, 145)).toBe(145);
     expect(driftFundedPrice(0, 145)).toBe(145);
-    expect(driftFundedPrice(100, 104)).toBeCloseTo(100.4, 2);
-    expect(driftFundedPrice(100, 150)).toBeCloseTo(111, 2);
+    expect(driftFundedPrice(100, 104)).toBeCloseTo(100 + 4 * FUNDED_CALM_DRIFT_RATE, 2);
+    expect(driftFundedPrice(100, 150)).toBeCloseTo(100 + 50 * FUNDED_SHOCK_DRIFT_RATE, 2);
   });
 });

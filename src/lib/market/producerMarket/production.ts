@@ -621,7 +621,9 @@ export function advanceProducerEconomy(
     preparedSeedInputs.length === seedInputOrders.length
       ? undefined
       : indexById(preparedSeedInputs);
-  const usePrepared = canPrepareRustSettleProducerMarket(input);
+  const hasActiveTariffs =
+    input.importTariffs != null && Object.keys(input.importTariffs).length > 0;
+  const usePrepared = !hasActiveTariffs && canPrepareRustSettleProducerMarket(input);
   if (usePrepared) prepareBuyerOrders(consumerOrders);
   setupClock.lap("setupGateWideSortMs");
   const hasExcludedBuyers = excludedBuyers.size > 0;
@@ -668,6 +670,7 @@ export function advanceProducerEconomy(
       ...(Object.keys(inputCredit).length > 0 ? { credit: { ...inputCredit } } : {}),
       ...(input.ownSitesFirst ? { ownSitesFirst: true } : {}),
       ...(input.demandCurve ? { demandCurve: input.demandCurve } : {}),
+      ...(hasActiveTariffs ? { importTariffs: input.importTariffs } : {}),
       ...(input.marketFirstAccounts?.length
         ? { marketFirstAccounts: input.marketFirstAccounts }
         : {}),

@@ -52,7 +52,7 @@ export async function setSectorPricing(request: Request, { params }: RouteParams
       return errorResponse(parsed.status, parsed.error);
     }
 
-    const { pricingPosture, pricingMode } = parsed.data;
+    const { pricingPosture, pricingMode, autoPricingStance } = parsed.data;
     const db = await getDb();
 
     const resolved = await resolveCorporation(db, id);
@@ -120,6 +120,7 @@ export async function setSectorPricing(request: Request, { params }: RouteParams
             $set: {
               pricingPosture: clamped,
               ...(pricingMode !== undefined ? { pricingMode } : {}),
+              ...(autoPricingStance !== undefined ? { autoPricingStance } : {}),
               updatedAt: new Date(),
             },
           }
@@ -129,6 +130,7 @@ export async function setSectorPricing(request: Request, { params }: RouteParams
           success: true,
           pricingPosture: clamped,
           ...(pricingMode !== undefined ? { pricingMode } : {}),
+          ...(autoPricingStance !== undefined ? { autoPricingStance } : {}),
         });
       }
     );

@@ -4,6 +4,7 @@ import type { CorporateSector } from "@/lib/db/types";
 import { plantSizeForSector } from "@/lib/constants/facilityQuantum";
 import { activeCapacityFraction } from "@/lib/corporations/investment/rules";
 import { clampPricingPosture } from "@/lib/market/costPlusPricing/rules";
+import { resolveAutoPricingTargetMarkup } from "@/lib/market/costPlusPricing/autoPricingStance";
 import { isStorable } from "@/lib/market/inventory";
 import {
   advanceProducerCapacity,
@@ -35,6 +36,7 @@ type SectorFacts = Pick<
   | "plantUnitRemainder"
   | "plantWearUnits"
   | "pricingPosture"
+  | "autoPricingStance"
   | "pricingMode"
 > &
   Partial<Pick<CorporateSector, "stateId">>;
@@ -57,7 +59,7 @@ function defaultQuotePolicy(sector: SectorFacts, produced = true): ProducerQuote
     targetMarkup:
       sector.pricingMode !== "costPlus" && typeof posture === "number"
         ? clampPricingPosture(posture)
-        : 0,
+        : resolveAutoPricingTargetMarkup(sector.autoPricingStance),
   };
 }
 

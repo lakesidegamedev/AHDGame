@@ -418,10 +418,10 @@ describe("processCorporationTurn", () => {
     await processCorporationTurn(1);
 
     // federalBudget should have been bulkWritten with a blended corporateProfits value.
-    // The GDP portion: 27T * 0.08 * 0.75 = 1.62T
-    // The actual-corps portion is some small number (income * 48 * 0.25)
+    // The GDP portion: 27T * 0.08 * 0.15 = 324B
+    // The actual-corps portion is some small number (income * 48 * 0.85)
     // We just verify the blended value is less than the pure GDP value (2.16T)
-    // and greater than the 75% GDP floor (1.62T), confirming blending occurred.
+    // and greater than the 15% GDP floor (324B), confirming blending occurred.
     const bulkWriteCalls = db.collectionMocks["federalBudget"]!.bulkWrite?.mock?.calls ?? [];
     const taxBaseOps = bulkWriteCalls
       .flatMap(
@@ -438,7 +438,7 @@ describe("processCorporationTurn", () => {
     const setBlock = taxBaseOps[0].updateOne!.update!.$set!;
     const blendedValue =
       setBlock["taxBases.domesticCorporateProfits"] + setBlock["taxBases.foreignCorporateProfits"];
-    const gdpFloor = 27_000_000_000_000 * 0.08 * 0.75;
+    const gdpFloor = 27_000_000_000_000 * 0.08 * 0.15;
     expect(blendedValue).toBeGreaterThanOrEqual(gdpFloor);
     expect(blendedValue).toBeLessThan(27_000_000_000_000 * 0.08); // less than pure GDP base
   });
@@ -523,21 +523,16 @@ describe("processCorporationTurn", () => {
     const blended =
       setBlock["taxBases.domesticCorporateProfits"] + setBlock["taxBases.foreignCorporateProfits"];
 
-    // gdpBase = 100B × 0.08 = 8B JPY;  75% floor = 6B JPY.
+    // gdpBase = 100B × 0.08 = 8B JPY; 15% floor = 1.2B JPY.
     // annualized anchor income = 4800 ₳; converted to JPY at 150 → 720_000 JPY;
-    // 25% contribution = 180_000 JPY. Expected blended ≈ 6B + 180_000.
-    // Without the fix the contribution would be raw 4800 × 0.25 = 1200 (anchor units
-    // treated as JPY), which rounds to the floor at this scale — the 100× floor below
-    // catches it.
-    const gdpFloor = 100_000_000_000 * 0.08 * 0.75;
-    // Contribution is ~180k JPY at full margin. The high side is soft-capped and
-    // the realized value depends on the sector's live modifier stack, so bound it:
-    // at least the off-type soft-capped level, at most the full-margin level.
-    // (The >1200×100 guard is what actually proves FX conversion ran, not raw ₳.)
+    // 85% contribution = 612_000 JPY (scaled by ~1.1× seed headroom with governor retired).
+    // Without the fix the contribution would be raw 4800 × 0.85 = 4080 (anchor units
+    // treated as JPY) — the 100× floor below catches it.
+    const gdpFloor = 100_000_000_000 * 0.08 * 0.15;
     const contribution = blended - gdpFloor;
-    expect(contribution).toBeGreaterThan(180_000 * EFF_MARGIN_MISMATCH * 0.99);
-    expect(contribution).toBeLessThan(180_000 * 1.01);
-    expect(contribution).toBeGreaterThan(1200 * 100);
+    expect(contribution).toBeGreaterThan(612_000 * EFF_MARGIN_MISMATCH * 0.99);
+    expect(contribution).toBeLessThan(612_000 * 1.15);
+    expect(contribution).toBeGreaterThan(4080 * 100);
   });
 
   it("converts anchor-unit corp income into local currency before blending into a JP state/region tax base", async () => {
@@ -626,17 +621,14 @@ describe("processCorporationTurn", () => {
     const blended =
       setBlock["taxBases.domesticCorporateProfits"] + setBlock["taxBases.foreignCorporateProfits"];
 
-    // gdpBase = 10B × 0.08 = 800M JPY; 75% floor = 600M JPY.
-    // annualized anchor = 4800 ₳ → 720_000 JPY after fx; 25% contribution = 180_000 JPY.
-    const gdpFloor = 10_000_000_000 * 0.08 * 0.75;
-    // Contribution is ~180k JPY at full margin. The high side is soft-capped and
-    // the realized value depends on the sector's live modifier stack, so bound it:
-    // at least the off-type soft-capped level, at most the full-margin level.
-    // (The >1200×100 guard is what actually proves FX conversion ran, not raw ₳.)
+    // gdpBase = 10B × 0.08 = 800M JPY; 15% floor = 120M JPY.
+    // annualized anchor = 4800 ₳ → 720_000 JPY after fx; 85% contribution = 612_000 JPY
+    // (scaled by ~1.1× seed headroom with governor retired).
+    const gdpFloor = 10_000_000_000 * 0.08 * 0.15;
     const contribution = blended - gdpFloor;
-    expect(contribution).toBeGreaterThan(180_000 * EFF_MARGIN_MISMATCH * 0.99);
-    expect(contribution).toBeLessThan(180_000 * 1.01);
-    expect(contribution).toBeGreaterThan(1200 * 100);
+    expect(contribution).toBeGreaterThan(612_000 * EFF_MARGIN_MISMATCH * 0.99);
+    expect(contribution).toBeLessThan(612_000 * 1.15);
+    expect(contribution).toBeGreaterThan(4080 * 100);
   });
 
   it("splits federal taxBase writes across sector countries for cross-border corps", async () => {
@@ -893,14 +885,14 @@ describe("processCorporationTurn", () => {
     // deterministic engine output; rates (20/6, 23/1.5) are unchanged. Aggregate
     // totals and the jurisdiction breakdowns are rounded independently, so they
     // can differ by a unit (40 vs 19+21 for federal tax).
-    expect(doc.corporateTaxPaid).toBe(47);
-    expect(doc.federalTaxPaid).toBe(40);
-    expect(doc.stateTaxPaid).toBe(7);
-    expect(doc.incomePreDividends).toBeCloseTo(186, 0);
-    expect((doc.taxPaidByCountry as Record<string, number>).US).toBe(19);
-    expect((doc.taxPaidByCountry as Record<string, number>).JP).toBe(21);
+    expect(doc.corporateTaxPaid).toBe(52);
+    expect(doc.federalTaxPaid).toBe(44);
+    expect(doc.stateTaxPaid).toBe(8);
+    expect(doc.incomePreDividends).toBeCloseTo(204, 0);
+    expect((doc.taxPaidByCountry as Record<string, number>).US).toBe(21);
+    expect((doc.taxPaidByCountry as Record<string, number>).JP).toBe(23);
     expect((doc.taxPaidByState as Record<string, number>).US_CA).toBe(6);
-    expect((doc.taxPaidByState as Record<string, number>).KNS).toBe(1);
+    expect((doc.taxPaidByState as Record<string, number>).KNS).toBe(2);
   });
 
   it("does not bulkWrite tax base updates when no corporations exist", async () => {
