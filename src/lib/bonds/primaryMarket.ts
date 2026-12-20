@@ -43,11 +43,11 @@ import {
   loadFxRatesByCurrency,
   fxRateForCorpFromMap,
 } from "@/lib/currency/corporationCapital";
+import { getNationalBudgetId } from "@/lib/budget/budgetId";
 import {
-  getNationalBudgetId,
   refreshSovereignDebtTerms,
   refreshSovereignDebtTermsBatch,
-} from "@/lib/bonds/sovereign";
+} from "@/lib/bonds/sovereignDebtHelpers";
 import { poolLiquidityAllocation } from "@/lib/moneySupply/rules/poolTarget";
 import {
   buildSovereignPrimaryTransition,

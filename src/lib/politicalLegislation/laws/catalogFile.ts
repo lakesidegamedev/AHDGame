@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import type { LawCountryId, PoliticalLaw } from "@/lib/politicalLegislation/types";
 
 function isLawRecord(value: unknown, countryId: LawCountryId): value is PoliticalLaw {
@@ -23,4 +25,14 @@ export function lawsFromJson(raw: unknown, countryId: LawCountryId): PoliticalLa
     throw new Error(`${countryId} law catalog JSON is malformed`);
   }
   return raw;
+}
+
+/** Load and validate a country law catalog JSON file at runtime instead of static bundling. */
+export function readLawsJsonFile(
+  segments: readonly string[],
+  countryId: LawCountryId
+): PoliticalLaw[] {
+  const filePath = path.join(process.cwd(), ...segments);
+  const raw = JSON.parse(readFileSync(filePath, "utf8")) as unknown;
+  return lawsFromJson(raw, countryId);
 }

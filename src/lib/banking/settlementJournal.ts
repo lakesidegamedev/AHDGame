@@ -1,5 +1,4 @@
 import { boundSession } from "@/lib/db/sessionDb";
-import { resumeTreasuryReserveTransfer } from "@/lib/budget/treasuryReserveTransfer";
 /**
  * The Settlement Journal: apply a banking transition exactly once.
  *
@@ -41,7 +40,6 @@ import { checkBalancedTransfer } from "@/lib/banking/rules/invariants";
 import { countBankingEvent } from "@/lib/banking/telemetry";
 
 import { reviveObjectIds } from "./settlementEncoding";
-import { resumeLegacyDepositInterest } from "./legacyDepositInterest";
 import { resumeAtomicDocumentSettlement } from "./atomicDocumentSettlement";
 import {
   applyProtectedProjection,
@@ -920,8 +918,14 @@ export async function resumeSettlement(
     const { resumeLocSettlement } = await import("@/lib/lineOfCredit/settlement");
     return resumeLocSettlement(db, key);
   }
-  if (record?.treasuryReserveTransfer) return resumeTreasuryReserveTransfer(db, key);
-  if (record?.legacyInterestBatch) return resumeLegacyDepositInterest(db, key);
+  if (record?.treasuryReserveTransfer) {
+    const { resumeTreasuryReserveTransfer } = await import("@/lib/budget/treasuryReserveTransfer");
+    return resumeTreasuryReserveTransfer(db, key);
+  }
+  if (record?.legacyInterestBatch) {
+    const { resumeLegacyDepositInterest } = await import("./legacyDepositInterest");
+    return resumeLegacyDepositInterest(db, key);
+  }
   if (record?.atomicDocument) return resumeAtomicDocumentSettlement(db, key);
   const moved = await resumeMoneyMove(db, key);
   if (moved.status !== "applied") {
@@ -974,7 +978,10 @@ export async function recoverProjections(
     const { resumeLocSettlement } = await import("@/lib/lineOfCredit/settlement");
     return resumeLocSettlement(db, key);
   }
-  if (record?.legacyInterestBatch) return resumeLegacyDepositInterest(db, key);
+  if (record?.legacyInterestBatch) {
+    const { resumeLegacyDepositInterest } = await import("./legacyDepositInterest");
+    return resumeLegacyDepositInterest(db, key);
+  }
   if (record?.atomicDocument) return resumeAtomicDocumentSettlement(db, key);
   const result: SettlementResult = {
     status: "applied",

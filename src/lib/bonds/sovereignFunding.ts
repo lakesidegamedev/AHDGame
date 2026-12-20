@@ -24,8 +24,12 @@ import {
 import { BOND_UNIT_FACE_VALUE } from "@/lib/db/types/bond";
 import type { TransitionProjection } from "@/lib/banking/rules/boundary";
 import { treasuryAdvanceMoneyDelta } from "@/lib/moneySupply/rules/assemble";
-import { getSovereignIssuerName, applySovereignDebtAdjustment } from "./sovereign";
-import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
+import {
+  getSovereignIssuerName,
+  refreshSovereignDebtTerms,
+  refreshSovereignDebtTermsBatch,
+} from "./sovereignDebtHelpers";
+export { refreshSovereignDebtTerms, refreshSovereignDebtTermsBatch };
 import { bondsCollection } from "@/lib/db/repositories/bonds";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 
@@ -242,61 +246,4 @@ export async function fundSovereignSeries(
       requestedTotal: requested,
     });
   return funded;
-}
-
-/** Refresh derived debt terms after a funded principal/coupon projection. */
-const DEBT_TERMS_PROJECTION = {
-  debt: 1,
-  "spending.debtInterest": 1,
-  "spending.total": 1,
-  "revenue.total": 1,
-  gdp: 1,
-  gdpSmoothed: 1,
-  sovereignRiskAnchor: 1,
-  imfSovereignBailoutActive: 1,
-  investorConfidence: 1,
-  sovereignCrisisState: 1,
-  crisisChoice: 1,
-  lastDefaultTurn: 1,
-} as const;
-
-function debtTermsUpdate(budget: FederalBudget, turn: number) {
-  const terms = applySovereignDebtAdjustment(budget, 0, 0, turn);
-  return {
-    $set: {
-      "debt.interestRate": terms.debt.interestRate,
-      debtToGdpRatio: terms.debtToGdpRatio,
-      creditRating: terms.creditRating,
-    },
-  };
-}
-
-export async function refreshSovereignDebtTerms(
-  db: Db,
-  budgetId: FederalBudget["_id"],
-  turn: number
-): Promise<void> {
-  const budgets = federalBudgetCollection(db);
-  const refreshed = await budgets.findOne({ _id: budgetId }, { projection: DEBT_TERMS_PROJECTION });
-  if (refreshed) await budgets.updateOne({ _id: budgetId }, debtTermsUpdate(refreshed, turn));
-}
-
-export async function refreshSovereignDebtTermsBatch(
-  db: Db,
-  ids: FederalBudget["_id"][],
-  turn: number
-) {
-  if (ids.length === 0) return;
-  if (ids.length === 1) return refreshSovereignDebtTerms(db, ids[0]!, turn);
-  const budgets = federalBudgetCollection(db);
-  const rows = await budgets
-    .find({ _id: { $in: ids } }, { projection: DEBT_TERMS_PROJECTION })
-    .toArray();
-  if (rows.length)
-    await budgets.bulkWrite(
-      rows.map((row) => ({
-        updateOne: { filter: { _id: row._id }, update: debtTermsUpdate(row, turn) },
-      })),
-      { ordered: false }
-    );
 }
