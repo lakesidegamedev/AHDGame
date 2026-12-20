@@ -14,6 +14,7 @@ import {
 } from "./debateScoring";
 import { resolveDebateSession } from "./resolveDebateSession";
 import { charactersCollection } from "@/lib/db/repositories/characters";
+import { applyDebateSupportOutcome } from "@/lib/elections/campaigns/supportEvents";
 
 /** Neutral stat block for participants without an allocated sheet (unmigrated / NPP). */
 function neutralStats(): CharacterStats {
@@ -246,6 +247,12 @@ export async function resolveDebateSessionDoc(
 
   await applyFavorability(db, session.challenger, resolved.deltas.challenger, now);
   await applyFavorability(db, session.opponent, resolved.deltas.opponent, now);
+
+  if (resolved.outcome.result === "challenger") {
+    await applyDebateSupportOutcome(db, session.electionId, session.challenger, session.opponent);
+  } else if (resolved.outcome.result === "opponent") {
+    await applyDebateSupportOutcome(db, session.electionId, session.opponent, session.challenger);
+  }
 
   // Train Debate by debating — winner learns more than the loser.
   await applyDebatePractice(

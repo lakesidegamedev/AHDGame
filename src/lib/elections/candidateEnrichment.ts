@@ -90,6 +90,8 @@ export interface EnrichedCandidate {
    * downstream.
    */
   support?: number;
+  lastRallyTurn?: number;
+  pendingSupportDrip?: number;
 }
 
 export interface EnrichmentDependencies {
@@ -305,6 +307,7 @@ export function enrichElectionCandidates(deps: EnrichmentDependencies): Enriched
       infamy: candidateInfamy,
       stateEconLean: raceStateEconLean,
       stateSocialLean: raceStateSocialLean,
+      support: c.support,
     };
     const primaryScoreBreakdown =
       includePrimaryScoreBreakdown && !isPresident
@@ -385,6 +388,23 @@ export function enrichElectionCandidates(deps: EnrichmentDependencies): Enriched
       campaignStrength: campaignInfo?.campaignStrength ?? null,
       travelState: c.travelState ?? null,
       support: typeof c.support === "number" ? c.support : undefined,
+      ...(!c.isNPP && c.characterId != null && c.characterId.toString() === myCharId
+        ? {
+            lastRallyTurn: typeof c.lastRallyTurn === "number" ? c.lastRallyTurn : undefined,
+            pendingSupportDrip: Array.isArray(c.supportAccrual)
+              ? Math.round(
+                  c.supportAccrual.reduce(
+                    (sum, entry) =>
+                      sum +
+                      (Number.isFinite(entry.amountPerTurn) && Number.isFinite(entry.turnsRemaining)
+                        ? entry.amountPerTurn * Math.max(0, entry.turnsRemaining)
+                        : 0),
+                    0
+                  ) * 10
+                ) / 10
+              : undefined,
+          }
+        : {}),
       ...(c.campaignSuspended
         ? {
             campaignSuspended: true,

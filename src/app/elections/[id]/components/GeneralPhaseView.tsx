@@ -9,6 +9,7 @@ import { buildGeneralElectionViewModel } from "@/lib/elections/generalViewModel"
 import { usesNationalUsPresidentialVote } from "@/lib/countries/us/elections/presidentialAmendment";
 import { countryHasPresidentialRunningMate } from "@/lib/elections/runningMateEligibility";
 import { CampaignSeasonBanner } from "./CampaignSeasonBanner";
+import { RaceActionBar } from "./RaceActionBar";
 import { persuasionDriverProps } from "@/components/elections/general/persuasionDriverProps";
 import { NationalMoodGauge } from "@/components/elections/general/NationalMoodGauge";
 import { DemocraticHealthGauge } from "@/components/elections/general/DemocraticHealthGauge";
@@ -225,6 +226,14 @@ export function GeneralPhaseView({
 
   return (
     <div className="space-y-4">
+      {!detailOnly && (
+        <RaceActionBar
+          election={election}
+          electionId={electionId}
+          phase="general"
+          onSuccess={onSuccess}
+        />
+      )}
       {tabbedDetail && isPresidentialGeneral ? (
         <RaceDetailTabs panes={detailPanes} title="Race detail" />
       ) : null}

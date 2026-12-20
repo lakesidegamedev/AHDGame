@@ -75,6 +75,8 @@ export interface CandidateDetail {
    * falls back to neutral (0pts) in that case.
    */
   support?: number;
+  lastRallyTurn?: number;
+  pendingSupportDrip?: number;
   constituencyId?: string;
   japanShugiinListOrder?: number;
 }
