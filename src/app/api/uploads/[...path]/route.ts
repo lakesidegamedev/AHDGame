@@ -1,7 +1,7 @@
 import { errorResponse } from "@/lib/api/errors";
 import { NextResponse } from "next/server";
 
-// GET /api/uploads/[...path] — Serves locally stored upload files in development (production uses Vercel Blob URLs directly).
+// GET /api/uploads/[...path]: Serves locally stored upload files in development (production uses Cloudflare R2 URLs directly).
 // Auth: public
 // Errors: 400, 404
 export async function GET(_request: Request, { params }: { params: Promise<{ path: string[] }> }) {

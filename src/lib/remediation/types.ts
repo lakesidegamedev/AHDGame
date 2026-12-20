@@ -324,7 +324,7 @@ export interface CompensationSpec {
 
 /**
  * Verdict on "is the code fix live in this env yet". Computed OUTSIDE this
- * module (it needs git and the Railway deploy state) and passed in, because
+ * module (it needs git and the deployed commit state) and passed in, because
  * nothing in the Next runtime can shell out to git.
  */
 export interface CodeGateResult {

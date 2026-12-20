@@ -70,7 +70,7 @@ function uri(): string {
     ?.trim()
     .replace(/^["']|["']$/g, "");
   if (!raw) throw new Error(`${key} not found in .env.local`);
-  // Railway's Mongo needs a direct connection; replica-set discovery hangs.
+  // Single-node replica sets behind a proxy need directConnection=true.
   return LIVE ? raw + (raw.includes("?") ? "&" : "?") + "directConnection=true" : raw;
 }
 

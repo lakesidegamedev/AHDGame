@@ -3,8 +3,7 @@ export async function seedCountyMapData(log: (msg: string) => void) {
   const path = await import("path");
 
   // Map data is pre-built and committed to the repo (src/data/counties/, src/data/congressional-districts/).
-  // Check if it already exists before attempting to regenerate — regeneration requires
-  // npx tsx which is unavailable in serverless environments (Vercel).
+  // Check if it already exists before attempting to regenerate (regeneration requires npx tsx).
   const countiesDir = path.join(process.cwd(), "src", "data", "counties");
   const districtsDir = path.join(process.cwd(), "src", "data", "congressional-districts");
 

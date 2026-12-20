@@ -72,7 +72,7 @@ export async function initializeGameState(): Promise<GameState> {
 
 // True only while THIS process holds the turn-processing lock. Used by the
 // graceful-shutdown handler (src/lib/turn/shutdownHandler.ts) to release the
-// lock when Railway sends SIGTERM mid-turn on a redeploy — otherwise the lock
+// lock when systemd sends SIGTERM mid-turn on a redeploy; otherwise the lock
 // strands with a frozen heartbeat and no turn runs until the 20-min stale
 // takeover on a later cron tick (2026-07 stuck-turn incident). Scoping the
 // release to the acquiring process makes it safe across concurrent containers:

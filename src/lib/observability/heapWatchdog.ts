@@ -13,10 +13,10 @@ import * as Sentry from "@sentry/nextjs";
  * `v8.getHeapStatistics().heap_size_limit`. Once usage crosses `thresholdPct`
  * (default 75%) or `rss` crosses `rssThresholdPct` of `rssCapBytes` (default
  * 70% of 5GB), it fires a Sentry message with diagnostics and exits cleanly
- * with code 1 so Railway restarts the container with telemetry intact.
+ * with code 1 so the service manager restarts the process with telemetry intact.
  *
  * Diagnostics:
- * - Periodic sample log every interval (heap growth timeline in Railway logs)
+ * - Periodic sample log every interval (heap growth timeline in service logs)
  * - Per-turn heap-delta ring buffer (recorded around processTurn)
  * - Per-V8-space stats (which space grows: old_space vs large_object_space)
  *
@@ -59,9 +59,9 @@ export interface HeapWatchdogDeps {
   intervalMs?: number;
   thresholdPct?: number;
   /**
-   * Container memory cap in bytes. Compared against process.memoryUsage().rss
+   * Service memory cap in bytes. Compared against process.memoryUsage().rss
    * to catch the SIGKILL pattern where heap stays under thresholdPct but RSS
-   * spikes past the container limit (Railway sandbox: 5GB).
+   * spikes past the service limit (default: 5GB).
    */
   rssCapBytes?: number;
   rssThresholdPct?: number;
@@ -88,12 +88,10 @@ export interface HeapWatchdogDeps {
 }
 
 const DEFAULT_INTERVAL_MS = 10_000;
-// Tight thresholds (heap 0.75, RSS 0.7): clean restart
-// before Railway SIGKILL is still cheaper than a SIGKILL email + cgroup OOM.
+// Tight thresholds (heap 0.75, RSS 0.7): clean restart before an OOM SIGKILL
+// is cheaper than an ungraceful cgroup kill.
 const DEFAULT_THRESHOLD_PCT = 0.75;
-// Matches the Railway container cap.
-// Override per service via env (HEAP_WATCHDOG_RSS_CAP_BYTES) if other
-// deployments use a different cap.
+// Default service memory cap; override per service via HEAP_WATCHDOG_RSS_CAP_BYTES.
 const DEFAULT_RSS_CAP_BYTES = 5_000_000_000;
 const DEFAULT_RSS_THRESHOLD_PCT = 0.7;
 const DEFAULT_SAMPLE_LOG_EVERY_N_TICKS = 6; // 10s interval × 6 = sample log per minute.

@@ -23,16 +23,9 @@ describe("bypassNextImageOptimization", () => {
   it("still bypasses absolute CDN/host sources", () => {
     expect(bypassNextImageOptimization("https://cdn.ahousedividedgame.com/x.png")).toBe(true);
     expect(bypassNextImageOptimization("https://upload.wikimedia.org/x.png")).toBe(true);
-    expect(bypassNextImageOptimization("https://abc.public.blob.vercel-storage.com/x.png")).toBe(
-      true
-    );
   });
 
   it.each([
-    "https://evil.example/path/.public.blob.vercel-storage.com/x.png",
-    "https://evil.example/?url=https://abc.public.blob.vercel-storage.com/x.png",
-    "https://abc.public.blob.vercel-storage.com.evil.example/x.png",
-    "https://abc.public.blob.vercel-storage.com@evil.example/x.png",
     "https://evil.example/path/.r2.dev/x.png",
     "https://bucket.r2.dev.evil.example/x.png",
     "https://cdn.ahousedividedgame.com.evil.example/x.png",

@@ -47,7 +47,7 @@ export interface NewsPost {
   authorParty?: string;
   title?: string;
   content: string;
-  /** Optional hero image (Vercel Blob or local dev upload URL). Player posts only. */
+  /** Optional hero image (Cloudflare R2 or local dev upload URL). Player posts only. */
   imageUrl?: string;
   /** Player posts only — `advertisement` uses AP/CF; `article` is free with a longer cooldown. */
   feedType?: NewsFeedType;

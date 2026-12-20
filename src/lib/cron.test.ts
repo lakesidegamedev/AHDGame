@@ -1029,32 +1029,31 @@ describe("cron jobs", () => {
       expect(typeof wrappedFn).toBe("function");
     });
 
-    it("monitor slug differentiates Railway services within the shared 'production' env", async () => {
-      // Railway projects in this account have only one ENVIRONMENT_NAME
-      // ('production') containing multiple services (Sandbox Staging, Main Site).
-      // Using ENVIRONMENT_NAME alone would collapse both deployments onto a
-      // single monitor — the slug derivation must prefer SERVICE_NAME and
-      // produce a Sentry-safe slug (lowercase, hyphenated, no whitespace).
+    it("monitor slug differentiates services within the shared 'production' env", async () => {
+      // Multiple services can share AHD_DEPLOYMENT_ENVIRONMENT=production
+      // (Sandbox Staging, Main Site). Using environment alone would collapse
+      // both deployments onto a single monitor; slug derivation prefers
+      // AHD_SERVICE_NAME and produces a Sentry-safe slug.
       const { deriveTurnCronMonitorSlug } = await import("./cron");
 
       expect(
         deriveTurnCronMonitorSlug({
-          RAILWAY_SERVICE_NAME: "Sandbox Staging",
-          RAILWAY_ENVIRONMENT_NAME: "production",
+          AHD_SERVICE_NAME: "Sandbox Staging",
+          AHD_DEPLOYMENT_ENVIRONMENT: "production",
         } as unknown as NodeJS.ProcessEnv)
       ).toBe("turn-cron-sandbox-staging");
 
       expect(
         deriveTurnCronMonitorSlug({
-          RAILWAY_SERVICE_NAME: "Main Site",
-          RAILWAY_ENVIRONMENT_NAME: "production",
+          AHD_SERVICE_NAME: "Main Site",
+          AHD_DEPLOYMENT_ENVIRONMENT: "production",
         } as unknown as NodeJS.ProcessEnv)
       ).toBe("turn-cron-main-site");
 
       // Falls back to env name when service name is absent.
       expect(
         deriveTurnCronMonitorSlug({
-          RAILWAY_ENVIRONMENT_NAME: "production",
+          AHD_DEPLOYMENT_ENVIRONMENT: "production",
         } as unknown as NodeJS.ProcessEnv)
       ).toBe("turn-cron-production");
 

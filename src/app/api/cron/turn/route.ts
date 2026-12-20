@@ -16,10 +16,10 @@ import { serverEnv } from "@/lib/config/read";
 // phase-level guards still get the first chance to fail fast and release the lock.
 export const maxDuration = 800;
 
-// Each Vercel cron entry tags itself via `?source=primary|backup`. The :00 primary
+// Each cron invocation tags itself via `?source=primary|backup`. The :00 primary
 // always proceeds (processTurn's isProcessing lock prevents double-fires); the :30
 // backup only fires when the primary missed its slot for the current UTC clock hour.
-// This keeps the schedule self-correcting — a one-off recovery on :30 cannot pin
+// This keeps the schedule self-correcting: a one-off recovery on :30 cannot pin
 // future runs there, because the next :00 primary is unconditional.
 type CronSource = "primary" | "backup";
 
@@ -33,8 +33,8 @@ function parseSource(req: Request): CronSource {
 // Errors: 401
 /**
  * GET /api/cron/turn
- * Called by Vercel Cron every hour. Processes one game turn.
- * Protected by CRON_SECRET which Vercel injects automatically.
+ * Called by the scheduler every hour. Processes one game turn.
+ * Protected by CRON_SECRET.
  */
 export async function GET(req: Request) {
   try {

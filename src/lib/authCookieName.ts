@@ -34,9 +34,7 @@ export function computeAuthCookieName(
   env: Record<string, string | undefined> = serverEnv()
 ): string {
   const tag =
-    env.AHD_AUTH_COOKIE_TAG?.trim() ||
-    env.AHD_SERVICE_NAME?.trim() ||
-    (env.RAILWAY_SERVICE_NAME ?? env.RAILWAY_ENVIRONMENT_NAME ?? defaultCookieTag(env));
+    env.AHD_AUTH_COOKIE_TAG?.trim() || env.AHD_SERVICE_NAME?.trim() || defaultCookieTag(env);
   return `auth-token-${deploymentTagSlug(tag)}`;
 }
 

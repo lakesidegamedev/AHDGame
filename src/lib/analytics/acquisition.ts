@@ -28,7 +28,14 @@ export interface Acquisition {
   firstSeenAt: number;
 }
 
-const OWN_HOSTS = /(^|\.)ahousedividedgame\.com$|(^|\.)railway\.app$|^localhost$|^127\.0\.0\.1$/;
+function isOwnHost(host: string): boolean {
+  return (
+    host === "ahousedividedgame.com" ||
+    host.endsWith(".ahousedividedgame.com") ||
+    host === "localhost" ||
+    host === "127.0.0.1"
+  );
+}
 const UTM_VALUE = /^[a-z0-9][a-z0-9._-]{0,39}$/;
 
 /** Lowercase, trim to a safe token, or undefined. */
@@ -75,7 +82,7 @@ export function acquisitionFromRequest(input: {
   if (input.referer) {
     try {
       const host = new URL(input.referer).hostname;
-      if (!OWN_HOSTS.test(host)) referrerDomain = coarseDomain(host);
+      if (!isOwnHost(host)) referrerDomain = coarseDomain(host);
     } catch {
       // Malformed Referer: treat as absent.
     }

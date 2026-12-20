@@ -87,7 +87,7 @@ function getClientPromise(): Promise<MongoClient> {
   }
 
   // Reuse a single client across invocations in all environments to avoid
-  // exhausting connection pool limits on Vercel serverless functions.
+  // exhausting connection pool limits.
   if (!global._mongoClientPromise) {
     // If connect() rejects once, we must not cache that rejection forever — the same
     // worker would then throw on every subsequent getDb() until cold restart (refresh
@@ -96,7 +96,7 @@ function getClientPromise(): Promise<MongoClient> {
       // Turn workers fan out disjoint country/currency lanes concurrently; keep
       // web/serverless isolates at 15 while giving the turn worker headroom.
       maxPoolSize: isTurnWorkerProcess(serverEnv()) ? 40 : 15,
-      minPoolSize: 5, // Keep warm connections alive for Railway proxy (prevents ECONNRESET)
+      minPoolSize: 5, // Keep warm connections alive to prevent ECONNRESET on idle sockets
       maxIdleTimeMS: 0, // Never idle-timeout pooled connections; proxy handles its own lifecycle
       serverSelectionTimeoutMS: 10_000, // Fail fast in serverless rather than blocking for 30 s
       // Prevent individual operations from hanging indefinitely; the turn worker raises it.

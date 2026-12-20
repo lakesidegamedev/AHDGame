@@ -46,7 +46,7 @@ function StaticCard({ card, index }: { card: FlavorCard; index: number }) {
   return (
     <div className={CARD_CLASSES}>
       <div className="relative h-[180px] overflow-hidden">
-        {/* unoptimized: static Cloudflare CDN art — routing through the Railway image optimizer would add egress */}
+        {/* unoptimized: static Cloudflare CDN art; avoid routing through Next image optimizer */}
         {FLAVOR_CARD_PORTRAITS.has(card.imageSlug) && (
           <Image
             src={cdnStatic("flavor-cards", card.imageSlug)}

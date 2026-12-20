@@ -6,9 +6,9 @@ import { logger } from "../observability/logger";
 /*
  * Graceful shutdown handler.
  *
- * Railway sends SIGTERM (then SIGKILL after a grace period) on redeploy. Without
- * a handler, a mid-turn redeploy strands `isProcessing = true` until the stale
- * takeover fires.
+ * The service manager sends SIGTERM (then SIGKILL after a grace period) on
+ * redeploy. Without a handler, a mid-turn redeploy strands `isProcessing = true`
+ * until the stale takeover fires.
  *
  * On signal: stop cron, release this process's turn lock so the next container
  * picks up immediately, flush Sentry, exit. All time-bounded so we never

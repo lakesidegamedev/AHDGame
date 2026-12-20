@@ -217,7 +217,7 @@ describe("recordIdentitySignals", () => {
     // `assertSingleplayerAllowed` throw. A login must not 500 over that.
     const { db, rows } = fakeDb();
     vi.stubEnv("SINGLEPLAYER", "1");
-    vi.stubEnv("RAILWAY_ENVIRONMENT_NAME", "production");
+    vi.stubEnv("AHD_DEPLOYMENT_ENVIRONMENT", "production");
     try {
       expect(() =>
         recordIdentitySignals(db, {
