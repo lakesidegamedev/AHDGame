@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { MAX_REGION_ID_LENGTH } from "@/lib/constants/states";
 import { WAGE_LEVEL_MIN, WAGE_LEVEL_MAX } from "@/lib/labour/laborCost";
+import { PRICING_POSTURE_MIN, PRICING_POSTURE_MAX } from "@/lib/market/costPlusPricing/rules";
+import { AUTO_PRICING_STANCES } from "@/lib/market/costPlusPricing/autoPricingStance";
 import {
   OPERATING_SECTOR_TYPES,
   MAX_GROWTH_RATE,
@@ -259,8 +261,9 @@ export const setSectorStockpileSchema = z
 // Posted-price market clearing (marketSystemMode >= "clearing"): posture is
 // the CEO's price relative to market, -20%..+20%; null reverts to auto.
 export const setSectorPricingSchema = z.object({
-  pricingPosture: z.number().min(-0.2).max(0.2).nullable(),
+  pricingPosture: z.number().min(PRICING_POSTURE_MIN).max(PRICING_POSTURE_MAX).nullable(),
   pricingMode: z.enum(["market", "costPlus"]).optional(),
+  autoPricingStance: z.enum(AUTO_PRICING_STANCES).optional(),
 });
 
 export const setSectorSupplyPrioritySchema = z.object({

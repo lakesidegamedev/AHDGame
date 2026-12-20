@@ -494,6 +494,8 @@ export interface CorporateSector {
    * anchors the fade-in ramp.
    */
   pricingPosture?: number | null;
+  /** Set-and-forget automatic pricing stance when `pricingPosture` is null/absent. */
+  autoPricingStance?: import("../../market/costPlusPricing/autoPricingStance").AutoPricingStance;
   /** Last turn's actual reserved physical deliveries. Cleared with the sector on reset. */
   internalSupplyReceipt?: {
     turn: number;
