@@ -338,6 +338,6 @@ export async function handlePostRaceRally(
         : `Rally succeeded: +${immediateBump} Campaign Support now (+${dripTotal} over ${RALLY_SPREAD_TURNS} turns).`,
     });
   } catch (error) {
-    return handleRouteError(error, "Hold race rally");
+    return handleRouteError(error, { route: "POST /api/elections/[id]/campaigns" });
   }
 }
