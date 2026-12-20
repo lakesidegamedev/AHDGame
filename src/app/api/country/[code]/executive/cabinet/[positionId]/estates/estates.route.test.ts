@@ -378,7 +378,7 @@ describe("estates routes", () => {
       });
     });
 
-    it("tells a v2 country the pool recharges one charge every 24 turns on open", async () => {
+    it("tells a v2 country the pool recharges one charge every 6 turns on open", async () => {
       const { POST } = await import(OPEN);
       const res = await POST(
         jsonReq({ archetypeId: "public_school", siteId: "US-CA", name: "Lincoln High" }),
@@ -386,7 +386,7 @@ describe("estates routes", () => {
       );
       expect(res.status).toBe(400);
       expect(await res.json()).toMatchObject({
-        error: "No ministerial actions remaining. Recharges 1 action every 24 turns, up to 4.",
+        error: "No ministerial actions remaining. Recharges 1 action every 6 turns, up to 4.",
       });
     });
 
@@ -396,7 +396,7 @@ describe("estates routes", () => {
       const res = await POST(jsonReq({}), eduEstateParams());
       expect(res.status).toBe(400);
       expect(await res.json()).toMatchObject({
-        error: "No ministerial actions remaining. Recharges 1 action every 24 turns, up to 4.",
+        error: "No ministerial actions remaining. Recharges 1 action every 6 turns, up to 4.",
       });
     });
 

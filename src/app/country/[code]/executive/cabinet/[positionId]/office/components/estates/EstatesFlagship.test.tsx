@@ -108,11 +108,11 @@ describe("EstatesFlagship", () => {
     expect(line.textContent).toContain("Refills to 4 actions at midnight Eastern Time.");
   });
 
-  it("shows the 24-turn recharge copy for a cabinet v2 country", () => {
+  it("shows the six-turn recharge copy for a cabinet v2 country", () => {
     renderFlagship([estate({})], true, vi.fn(), 0, "v2");
     const line = screen.getByTestId("estate-ministerial-actions");
     expect(line.textContent).toContain("0/4 left.");
-    expect(line.textContent).toContain("Recharges 1 action every 24 turns, up to 4.");
+    expect(line.textContent).toContain("Recharges 1 action every 6 turns, up to 4.");
     expect(line.textContent).not.toContain("midnight Eastern Time");
   });
 

@@ -166,9 +166,6 @@ export interface MinisterialOrderConfig {
 /** Maximum ministerial actions a position can hold. */
 export const MINISTERIAL_ACTION_CAP = 4;
 
-/** Turns between +1 charge recharges for cabinet v2 action pools. */
-export const MINISTERIAL_ACTION_RECHARGE_TURNS = 24;
-
 /** Turns between +1 ministerial action accruals (6 turns = 6 hours, 4 per day). */
 export const MINISTERIAL_ACTION_ACCRUAL_TURNS = 6;
 
