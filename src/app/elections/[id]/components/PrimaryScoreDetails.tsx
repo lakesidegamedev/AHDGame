@@ -8,6 +8,7 @@ const signed = new Intl.NumberFormat("en-US", {
 
 export function PrimaryScoreDetails({ breakdown }: { breakdown: RegionalPrimaryScoreBreakdown }) {
   const adjustments = [
+    ["Campaign momentum", breakdown.momentumAdjustment ?? 0],
     ["Infamy", breakdown.infamyAdjustment],
     ["Non-player half strength", breakdown.nppAdjustment],
     ["Campaign ads", breakdown.campaignAdjustment ?? 0],

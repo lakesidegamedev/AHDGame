@@ -2,7 +2,11 @@ import { ObjectId, type Db, type Document } from "mongodb";
 import type { ElectionCandidate } from "@/lib/db/types/election";
 import type { PlayerEndorsement } from "@/lib/db/types/nppInfluence";
 import { boundSession } from "@/lib/db/sessionDb";
-import { SUPPORT_ENDORSEMENT_BUMP } from "@/lib/elections/engine/electionFormulaFactors";
+import {
+  SUPPORT_DEBATE_LOSS_PENALTY,
+  SUPPORT_DEBATE_WIN_BUMP,
+  SUPPORT_ENDORSEMENT_BUMP,
+} from "@/lib/elections/engine/electionFormulaFactors";
 import { electionCandidatesCollection } from "@/lib/db/repositories/electionCandidates";
 import { playerEndorsementsCollection } from "@/lib/db/repositories/playerEndorsements";
 
@@ -23,6 +27,41 @@ export async function applyEndorsementSupportBump(
     [{ $set: { support: clampedSupportDelta(delta) } }]
   );
   return result.modifiedCount;
+}
+
+export interface DebateSupportParticipant {
+  kind: "character" | "npp";
+  characterId?: ObjectId;
+  nppId?: ObjectId;
+}
+
+/**
+ * Apply Support mood swing to active candidate rows in an election when a
+ * debate resolves decisively (winner +4, loser -2, clamped to [0, 100]).
+ * Draws are a no-op.
+ */
+export async function applyDebateSupportOutcome(
+  db: Db,
+  electionId: ObjectId,
+  winner: DebateSupportParticipant,
+  loser: DebateSupportParticipant
+): Promise<void> {
+  const candidates = electionCandidatesCollection(db);
+  const applyTo = async (participant: DebateSupportParticipant, delta: number) => {
+    const filter: Record<string, unknown> = { electionId, status: "active" };
+    if (participant.kind === "character" && participant.characterId) {
+      filter.characterId = participant.characterId;
+    } else if (participant.kind === "npp" && participant.nppId) {
+      filter.nppId = participant.nppId;
+    } else {
+      return;
+    }
+    await candidates.updateMany(filter, [{ $set: { support: clampedSupportDelta(delta) } }]);
+  };
+  await Promise.all([
+    applyTo(winner, SUPPORT_DEBATE_WIN_BUMP),
+    applyTo(loser, -SUPPORT_DEBATE_LOSS_PENALTY),
+  ]);
 }
 
 interface EndorsementWithSupport extends PlayerEndorsement {

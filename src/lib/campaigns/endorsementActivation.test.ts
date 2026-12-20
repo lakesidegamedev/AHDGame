@@ -61,5 +61,9 @@ describe("endorsementActivation", () => {
     it("grows with the endorsement count when credibility is positive", () => {
       expect(endorsementCredibilityMultiplier(3, 0.02)).toBeCloseTo(1.06, 6);
     });
+
+    it("caps the coalition credibility bonus at +15%", () => {
+      expect(endorsementCredibilityMultiplier(50, 0.02)).toBeCloseTo(1.15, 6);
+    });
   });
 });

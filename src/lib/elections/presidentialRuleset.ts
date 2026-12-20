@@ -149,6 +149,10 @@ const V3: PresidentialRuleset = {
   primaryCalendar: "stretched",
   conventionEnabled: true,
   suspendTransferMode: "affinity",
+  // Active player endorsers lend 15% of their state org and add +1.5%
+  // coalition credibility per endorsement (capped at +15%).
+  endorsementOrgFraction: 0.15,
+  endorsementCoalitionCredibility: 0.015,
   // A major party's nominee carries the party's recognition: without a floor a
   // low-influence nominee was multiplied down in every state at once.
   generalNomineeReachFloorNI: 25,

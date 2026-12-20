@@ -364,6 +364,8 @@ export interface ElectionCandidate {
    * Turn number of the most recently fired one-shot rally action. Throttles the rally button (one one-shot per turn per candidate). Tour ticks do not update this field; they run automatically while the tour is active.
    */
   lastRallyTurn?: number;
+  /** Consecutive rallies held in close succession (resets after resting 4+ turns). */
+  rallyStreak?: number;
 
   /**
    * Phase B — when set, the rally tour is active for this candidate

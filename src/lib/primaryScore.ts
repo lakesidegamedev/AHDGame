@@ -67,6 +67,12 @@ export function primarySharePctSoftmax(
  * BOTH state leans must be numbers to enter split-alignment; otherwise the
  * 40-pt party-only path is used.
  */
+/**
+ * Maximum primary score swing (+/- points) from candidate Support momentum
+ * (rallies, debate wins, endorsements, scandals). Neutral (0) at Support = 50.
+ */
+export const PRIMARY_MOMENTUM_MAX_POINTS = 10;
+
 function calculateRegionalPrimaryPoints(
   candidateEcon: number,
   candidateSocial: number,
@@ -76,7 +82,8 @@ function calculateRegionalPrimaryPoints(
   politicalInfluence: number,
   infamy?: number | null,
   stateEconLean?: number | null,
-  stateSocialLean?: number | null
+  stateSocialLean?: number | null,
+  support?: number | null
 ) {
   const clampedFavorability = clampPercentStat(favorability);
   const clampedPoliticalInfluence = clampPercentStat(politicalInfluence);
@@ -103,13 +110,18 @@ function calculateRegionalPrimaryPoints(
 
   const favScore = (clampedFavorability / 100) * 35;
   const infScore = normalizeNPI(clampedPoliticalInfluence) * 25;
-  const raw = alignment + favScore + infScore;
+  const momentumAdjustment =
+    typeof support === "number" && Number.isFinite(support)
+      ? ((clampPercentStat(support) - 50) / 50) * PRIMARY_MOMENTUM_MAX_POINTS
+      : 0;
+  const raw = Math.max(0, alignment + favScore + infScore + momentumAdjustment);
   const penalized = raw * infamyPenaltyMultiplier(infamy);
   const score = Math.round(penalized * 10) / 10;
   return {
     alignment,
     favorability: favScore,
     influence: infScore,
+    momentumAdjustment,
     infamyAdjustment: penalized - raw,
     score,
   };
@@ -306,12 +318,14 @@ export interface PrimaryCandidateScoreInput {
   infamy?: number | null;
   stateEconLean?: number | null;
   stateSocialLean?: number | null;
+  support?: number | null;
 }
 
 export interface RegionalPrimaryScoreBreakdown {
   alignment: number;
   favorability: number;
   influence: number;
+  momentumAdjustment?: number;
   infamyAdjustment: number;
   nppAdjustment: number;
   campaignAdjustment?: number;
@@ -330,7 +344,8 @@ export function describeRegionalPrimaryScore(
     input.politicalInfluence,
     input.infamy,
     input.stateEconLean,
-    input.stateSocialLean
+    input.stateSocialLean,
+    input.support
   );
   const score =
     input.isNPP && input.hasPlayerInParty

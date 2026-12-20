@@ -46,7 +46,14 @@ export function applyEndorsementOrgBoosts(
 }
 
 /**
- * Coalition-credibility vote multiplier for a candidate: `1 + count * credibility`.
+ * Ceiling on coalition-credibility vote multiplier bonus so mass endorsements
+ * cannot distort a race unboundedly (+15% max).
+ */
+export const ENDORSEMENT_CREDIBILITY_MAX_BONUS = 0.15;
+
+/**
+ * Coalition-credibility vote multiplier for a candidate:
+ * `1 + min(ENDORSEMENT_CREDIBILITY_MAX_BONUS, count * credibility)`.
  * Returns exactly `1` when `credibility <= 0` or the candidate holds no
  * endorsements, so at identity the multiply is a no-op.
  */
@@ -55,5 +62,5 @@ export function endorsementCredibilityMultiplier(
   credibility: number
 ): number {
   if (credibility <= 0 || endorsementCount <= 0) return 1;
-  return 1 + endorsementCount * credibility;
+  return 1 + Math.min(ENDORSEMENT_CREDIBILITY_MAX_BONUS, endorsementCount * credibility);
 }

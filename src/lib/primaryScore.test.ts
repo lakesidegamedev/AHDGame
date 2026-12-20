@@ -391,3 +391,30 @@ it("breaks out the exact primary score, including the non-player adjustment", ()
   });
   expect(breakdown.score).toBe(scorePrimaryCandidate(input));
 });
+
+it("describeRegionalPrimaryScore includes campaign momentum from Support mood", () => {
+  const baseInput = {
+    isPresidential: false,
+    isNPP: false,
+    hasPlayerInParty: true,
+    candidateEcon: 0,
+    candidateSocial: 0,
+    partyEcon: 0,
+    partySocial: 0,
+    favorability: 50,
+    politicalInfluence: 25,
+    stateEconLean: 0,
+    stateSocialLean: 0,
+  };
+  const neutral = describeRegionalPrimaryScore({ ...baseInput, support: 50 });
+  const omitted = describeRegionalPrimaryScore(baseInput);
+  const surged = describeRegionalPrimaryScore({ ...baseInput, support: 100 });
+  const slumped = describeRegionalPrimaryScore({ ...baseInput, support: 0 });
+
+  expect(neutral.momentumAdjustment).toBe(0);
+  expect(neutral.score).toBe(omitted.score);
+  expect(surged.momentumAdjustment).toBe(10);
+  expect(surged.score).toBeCloseTo(neutral.score + 10, 1);
+  expect(slumped.momentumAdjustment).toBe(-10);
+  expect(slumped.score).toBeCloseTo(neutral.score - 10, 1);
+});

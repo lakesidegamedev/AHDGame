@@ -63,10 +63,12 @@ export const SUPPORT_SCANDAL_PENALTY = 10 as const;
 export const SUPPORT_ENDORSEMENT_BUMP = 3 as const;
 
 /**
- * Support bump for a debate win. Debate resolution currently applies
- * favorability deltas only; this constant is not consumed on that path.
+ * Support bump for a debate win (loser takes half as penalty). Applied on
+ * debate resolution in `debateSessionLifecycle.ts` so debates move election
+ * momentum alongside character favorability.
  */
 export const SUPPORT_DEBATE_WIN_BUMP = 4 as const;
+export const SUPPORT_DEBATE_LOSS_PENALTY = 2 as const;
 
 /**
  * Phase 5a general-election vote formula factors (Org share, Reg resistance,
