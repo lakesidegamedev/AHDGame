@@ -1,10 +1,15 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useEffect, useState, useCallback } from "react";
 import { GameHealthSummaryCards } from "./GameHealthSummaryCards";
 import { GameHealthPopulationEconomy } from "./GameHealthPopulationEconomy";
-import { GameHealthTrendChart } from "./GameHealthTrendChart";
 import { GameHealthWarningsLog } from "./GameHealthWarningsLog";
+
+const GameHealthTrendChart = dynamic(
+  () => import("./GameHealthTrendChart").then((m) => ({ default: m.GameHealthTrendChart })),
+  { ssr: false }
+);
 import { formatCount, formatScore } from "@/lib/ui/numbers";
 import type { StorageHealth } from "@/lib/observability/storageHealth";
 import type { ProcStatsSnapshot } from "@/lib/observability/procStats";

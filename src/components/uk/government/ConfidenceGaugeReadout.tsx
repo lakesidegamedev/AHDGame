@@ -1,16 +1,13 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { memo } from "react";
 import { useTranslations } from "next-intl";
-import {
-  CartesianGrid,
-  Line,
-  LineChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
+
+const ConfidenceGaugeChart = dynamic(
+  () => import("./ConfidenceGaugeChart").then((m) => ({ default: m.ConfidenceGaugeChart })),
+  { ssr: false }
+);
 
 export interface ConfidenceGaugeHistoryEntry {
   turn: number | null;
@@ -87,53 +84,14 @@ export const ConfidenceGaugeReadout = memo(function ConfidenceGaugeReadout({
         {chartData.length < 2 ? (
           <p className="text-body text-muted">{t("history.notEnoughData")}</p>
         ) : (
-          <ResponsiveContainer width="100%" height={220}>
-            <LineChart data={chartData} margin={{ top: 8, right: 8, bottom: 0, left: -18 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" />
-              <XAxis
-                dataKey="index"
-                tick={{ fontSize: 12 }}
-                stroke="var(--color-muted)"
-                tickFormatter={(index: number) => chartData[index]?.turnLabel ?? ""}
-                minTickGap={24}
-              />
-              <YAxis
-                domain={[0, 100]}
-                ticks={[0, 25, 50, 75, 100]}
-                tick={{ fontSize: 12 }}
-                stroke="var(--color-muted)"
-              />
-              <Tooltip
-                labelFormatter={(_label, entries) => {
-                  const point = entries[0]?.payload as (typeof chartData)[number] | undefined;
-                  return point?.turn === null || point?.turn === undefined
-                    ? t("history.unknownTurn")
-                    : t("history.turn", { turn: point.turn });
-                }}
-                formatter={(entryValue, _name, item) => {
-                  const point = item.payload as (typeof chartData)[number];
-                  return [
-                    `${Math.round(Number(entryValue))} / 100`,
-                    `${t("history.value")} · ${t(`reasons.${point.reason}`)}`,
-                  ];
-                }}
-                contentStyle={{
-                  backgroundColor: "var(--color-card)",
-                  border: "1px solid var(--color-border)",
-                  fontSize: 12,
-                }}
-              />
-              <Line
-                type="monotone"
-                dataKey="value"
-                name={t("history.value")}
-                stroke={band.color}
-                strokeWidth={2}
-                dot={{ r: 2 }}
-                activeDot={{ r: 5 }}
-              />
-            </LineChart>
-          </ResponsiveContainer>
+          <ConfidenceGaugeChart
+            chartData={chartData}
+            strokeColor={band.color}
+            valueLabel={t("history.value")}
+            unknownTurnLabel={t("history.unknownTurn")}
+            formatTurnLabel={(turn) => t("history.turn", { turn })}
+            formatReasonLabel={(reason) => t(`reasons.${reason}`)}
+          />
         )}
         {/* The 500-change limit only matters once there is a history to limit;
             under the empty state it repeated the same point. */}

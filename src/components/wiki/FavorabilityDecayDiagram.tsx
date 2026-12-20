@@ -1,5 +1,3 @@
-"use client";
-
 import {
   calculateFavorabilityAboveThresholdPenalty,
   FAVORABILITY_NATURAL_DECAY_THRESHOLD,

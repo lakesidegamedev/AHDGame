@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type CountryId } from "@/lib/constants/countriesCore";
@@ -11,11 +12,12 @@ import {
   formatCommodityPrice,
   getCommodityDisplayCurrency,
 } from "@/lib/commodity-map/commodityPriceDisplay";
-import CommodityRegionMap from "./CommodityRegionMap";
 import CommodityMapModeToggle, { type MapMode } from "./CommodityMapModeToggle";
 import CommodityMapLegend from "./CommodityMapLegend";
 import { formatUnits } from "../lib/helpers";
 import { postImportBalance } from "@/lib/trade/postImportGap";
+
+const CommodityRegionMap = dynamic(() => import("./CommodityRegionMap"), { ssr: false });
 
 interface CommodityCountryDrilldownViewProps {
   countryId: CountryId;
