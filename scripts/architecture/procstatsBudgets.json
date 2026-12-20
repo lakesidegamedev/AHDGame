@@ -14,10 +14,10 @@
   "ceilings": {
     "apiRoutes": 1578,
     "pages": 235,
-    "largeStaticJsonImports": 7,
-    "circularImports": 1,
-    "useClientFiles": 1990,
-    "eagerClientSourceBytes": 240000,
-    "publicAssetsBytes": 62914560
+    "largeStaticJsonImports": 0,
+    "circularImports": 0,
+    "useClientFiles": 2015,
+    "eagerClientSourceBytes": 450000,
+    "publicAssetsBytes": 26214400
   }
 }

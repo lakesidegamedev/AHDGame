@@ -1,8 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import {
   isNewYearHolidayWindow,
   isWinterHolidaySeason,
   newYearCelebrationYear,
+  setSeasonalEffectsEnabled,
+  SEASONAL_EFFECTS_STORAGE_KEY,
 } from "./holidaySeason";
 
 describe("isWinterHolidaySeason", () => {
@@ -35,5 +37,21 @@ describe("New Year holiday window", () => {
     expect(newYearCelebrationYear(new Date(2026, 11, 31))).toBe(2027);
     expect(newYearCelebrationYear(new Date(2027, 0, 1))).toBe(2027);
     expect(newYearCelebrationYear(new Date(2027, 0, 2))).toBe(2027);
+  });
+});
+
+describe("seasonal effects storage helper", () => {
+  afterEach(() => {
+    if (typeof window !== "undefined") {
+      window.localStorage.removeItem(SEASONAL_EFFECTS_STORAGE_KEY);
+    }
+  });
+
+  it("persists on/off toggle in localStorage safely", () => {
+    if (typeof window === "undefined") return;
+    setSeasonalEffectsEnabled(false);
+    expect(window.localStorage.getItem(SEASONAL_EFFECTS_STORAGE_KEY)).toBe("off");
+    setSeasonalEffectsEnabled(true);
+    expect(window.localStorage.getItem(SEASONAL_EFFECTS_STORAGE_KEY)).toBe("on");
   });
 });
