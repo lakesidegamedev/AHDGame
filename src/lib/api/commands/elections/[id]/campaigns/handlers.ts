@@ -26,6 +26,7 @@ import { electionCandidatesCollection } from "@/lib/db/repositories/electionCand
 import { campaignsCollection } from "@/lib/db/repositories/campaigns";
 import { campaignFieldOfficesCollection } from "@/lib/db/repositories/campaignFieldOffices";
 import { logger } from "@/lib/observability/logger";
+import { handleGetRallyQuote, handlePostRaceRally } from "./rallyHandler";
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -37,6 +38,12 @@ interface RouteParams {
 export async function GET(request: Request, { params }: RouteParams) {
   try {
     const { id: electionId } = await params;
+
+    const url = new URL(request.url);
+    if (url.searchParams.get("rallyQuote") === "1") {
+      const db = await getDb();
+      return handleGetRallyQuote(db, electionId);
+    }
 
     // Auth is optional - public can view with fog of war
     let user: AuthUserWithCharacter | null = null;
@@ -412,4 +419,13 @@ function formatPartyLabel(party: string): string {
     .filter(Boolean)
     .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
     .join(" ");
+}
+
+// POST /api/elections/[id]/campaigns — Direct race campaign actions (e.g. { action: "rally" }).
+// Auth: requireAuthWithCharacter (active non-suspended candidate in this race)
+// Errors: 400, 401, 403, 404, 409, 429
+export async function POST(request: Request, { params }: RouteParams) {
+  const { id: electionId } = await params;
+  const db = await getDb();
+  return handlePostRaceRally(request, db, electionId);
 }

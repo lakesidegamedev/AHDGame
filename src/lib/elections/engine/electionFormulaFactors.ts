@@ -42,16 +42,6 @@ export const RALLY_SPREAD_TURNS = 4 as const;
 export const SUPPORT_RALLY_ACTION_COST = 20 as const;
 
 /**
- * Costs and favorability lift for a direct race rally (Senate, House,
- * Governor, State Senate, Parliament, or any active race without a separate
- * presidential campaign action pool). Uses personal character actions and
- * anchor-denominated campaign funds, throttled to one rally per turn.
- */
-export const RACE_RALLY_ACTION_COST = 5 as const;
-export const RACE_RALLY_FUNDS_COST = 500 as const;
-export const RACE_RALLY_FAV_BUMP = 1 as const;
-
-/**
  * Action cost of a per-turn rally-tour tick. ~50% of one-shot at the
  * presidential baseline — a tour is cheaper per tick but consumes every
  * turn it's active.
