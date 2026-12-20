@@ -334,7 +334,7 @@ export async function findDevelopmentQualification({
   const promotion =
     eventName === "pull_request" &&
     event?.pull_request?.head?.ref === "development" &&
-    event.pull_request.base?.ref === "staging";
+    (event.pull_request.base?.ref === "staging" || event.pull_request.base?.ref === "main");
   const fallback = (reason) => ({ reuse: false, promotion, reason });
   if (!promotion) return fallback("not a development promotion");
   try {
@@ -351,7 +351,7 @@ export async function findDevelopmentQualification({
     const pr = await api(`pulls/${Number(event.number)}`);
     if (
       pr?.head?.ref !== "development" ||
-      pr.base?.ref !== "staging" ||
+      (pr.base?.ref !== "staging" && pr.base?.ref !== "main") ||
       !sameRepo(pr.head) ||
       !sameRepo(pr.base) ||
       pr.state !== "open" ||

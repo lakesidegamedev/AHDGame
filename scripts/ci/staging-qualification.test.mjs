@@ -572,6 +572,15 @@ test("the staging finder ignores development promotions", async () => {
   assert.equal((await findStagingQualification(f.input)).promotion, false);
 });
 
+test("a direct development -> main promotion reuses development's own full push qualification", async () => {
+  const f = developmentFixture();
+  f.input.event.pull_request.base.ref = "main";
+  f.state.promotion.base.ref = "main";
+  const result = await findDevelopmentQualification(f.input);
+  assert.equal(result.reuse, true);
+  assert.equal(result.promotion, true);
+});
+
 const developmentInvalid = {
   "merge tree differs from development": (f) => {
     f.state.commits[f.merge].commit.tree.sha = sha("0");
@@ -583,7 +592,7 @@ const developmentInvalid = {
     f.state.promotion.head.repo = { id: 10, full_name: "other/game" };
   },
   "wrong base": (f) => {
-    f.state.promotion.base.ref = "main";
+    f.state.promotion.base.ref = "feature-target";
   },
   "failed push run": (f) => {
     f.state.run.conclusion = "failure";
