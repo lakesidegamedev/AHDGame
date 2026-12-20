@@ -5,6 +5,7 @@ import { migration as taxRateCeiling100 } from "./entries/2026-12-18-tax-rate-ce
 import { migration as primeMinisterSuccessionLaws } from "./entries/2026-12-17-prime-minister-succession-laws";
 import { migration as foundingLimitWiki } from "./entries/2026-12-16-founding-limit-wiki";
 import { migration as cabinetRechargeWiki } from "./entries/2026-12-20-cabinet-recharge-wiki";
+import { migration as cabinetRechargeSixTurnsWiki } from "./entries/2026-12-20-cabinet-recharge-six-turns-wiki";
 import { migration as turnHistoryIndexes } from "./entries/2026-12-16-turn-history-indexes";
 import { migration as turnQueueIndexes } from "./entries/2026-12-16-turn-queue-indexes";
 import { migration as turnReportIndexes } from "./entries/2026-12-16-turn-report-indexes";
@@ -171,6 +172,7 @@ export const REQUIRED_STARTUP_MIGRATIONS: readonly Migration[] = [
   houseApportionmentLaw,
   taxRateCeiling100,
   cabinetRechargeWiki,
+  cabinetRechargeSixTurnsWiki,
 ];
 
 /** Index metadata can disappear on reset even when migration markers survive. */

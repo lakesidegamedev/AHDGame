@@ -28,10 +28,10 @@ it("rewrites the stale Cabinet refill copy and keeps the rest of the page", asyn
   expect((await migration.execute(db, { dryRun: false })).documentsUpdated).toBe(0);
 });
 
-it("seeds the same 24-turn recharge copy for new worlds", () => {
+it("seeds the six-turn recharge copy for new worlds", () => {
   expect(cabinetContent).toContain(
-    "| Cabinet actions (ministerial actions) | Recharges 1 action every 24 turns, up to 4"
+    "| Cabinet actions (ministerial actions) | Recharges 1 action every 6 turns, up to 4"
   );
-  expect(cabinetContent).toContain("Charges return one at a time every 24 turns");
+  expect(cabinetContent).toContain("Charges return one at a time every 6 turns");
   expect(cabinetContent).not.toContain("Refills to 4 at midnight Eastern Time");
 });

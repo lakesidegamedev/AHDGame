@@ -9,7 +9,7 @@
  */
 import {
   MINISTERIAL_ACTION_CAP,
-  MINISTERIAL_ACTION_RECHARGE_TURNS,
+  MINISTERIAL_ACTION_ACCRUAL_TURNS,
 } from "@/lib/constants/cabinetMechanicsTypes";
 
 export type CabinetActionVersion = "v1" | "v2";
@@ -17,8 +17,8 @@ export type CabinetActionVersion = "v1" | "v2";
 /** Legacy daily reset: the pool refills in full at midnight Eastern Time. */
 export const MINISTERIAL_ACTION_RESET_HINT = `Refills to ${MINISTERIAL_ACTION_CAP} actions at midnight Eastern Time.`;
 
-/** Cabinet v2: rechargeActionCharges returns one charge every 24 turns. */
-export const MINISTERIAL_ACTION_RECHARGE_HINT = `Recharges 1 action every ${MINISTERIAL_ACTION_RECHARGE_TURNS} turns, up to ${MINISTERIAL_ACTION_CAP}.`;
+/** Cabinet v2: rechargeActionCharges returns one charge every 6 turns. */
+export const MINISTERIAL_ACTION_RECHARGE_HINT = `Recharges 1 action every ${MINISTERIAL_ACTION_ACCRUAL_TURNS} turns, up to ${MINISTERIAL_ACTION_CAP}.`;
 
 /** Pick the hint that matches the country's cabinet system version. */
 export function ministerialActionResetHint(
