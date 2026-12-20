@@ -1,6 +1,10 @@
 import type { Db } from "mongodb";
 import { federalSurplus, type SurplusInputs } from "./federalSurplus";
-import { sovereignBondOutstanding, sovereignDebtTerms } from "@/lib/bonds/sovereignPrincipal";
+import {
+  effectiveSovereignDebtPrincipal,
+  sovereignBondOutstanding,
+  sovereignDebtTerms,
+} from "@/lib/bonds/sovereignPrincipal";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { bondsCollection } from "@/lib/db/repositories/bonds";
 import { resolveRatioGdp } from "./rules/gdpDenominator";
@@ -270,12 +274,16 @@ export async function reconcileFederalBudgetInvariants(
       const correctedPrincipal = set["debt.principal"];
       const ratioGdp = resolveRatioGdp(budget);
       const storedRatio = budget.debtToGdpRatio;
-      // Bond transitions can update principal correctly without refreshing its derived terms.
+      const effectivePrincipal = effectiveSovereignDebtPrincipal(
+        typeof storedPrincipal === "number" ? storedPrincipal : 0,
+        budget.treasuryBalance
+      );
+      // Bond transitions or treasury overdrafts can move unified debt without refreshing derived terms.
       const staleRatio =
         typeof storedPrincipal === "number" &&
         typeof storedRatio === "number" &&
         ratioGdp > 0 &&
-        Math.abs(storedRatio - Math.max(0, storedPrincipal) / ratioGdp) > RATIO_TOLERANCE &&
+        Math.abs(storedRatio - effectivePrincipal / ratioGdp) > RATIO_TOLERANCE &&
         !breaches.some((breach) => breach.field === "debtPrincipal");
 
       if (typeof correctedPrincipal === "number" || staleRatio) {
@@ -284,6 +292,7 @@ export async function reconcileFederalBudgetInvariants(
           {
             gdp: budget.gdp ?? 0,
             gdpSmoothed: budget.gdpSmoothed,
+            treasuryBalance: budget.treasuryBalance,
             investorConfidence: budget.investorConfidence,
             imfBailoutActive: budget.imfSovereignBailoutActive,
             sovereignRiskAnchor: budget.sovereignRiskAnchor,

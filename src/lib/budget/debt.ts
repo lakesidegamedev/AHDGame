@@ -21,6 +21,7 @@ import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { federalSurplus } from "@/lib/budget/federalSurplus";
 import type { DebtTrajectory } from "@/lib/budget/rules/sovereignDebtSustainability";
 import { capSovereignRecoveryRating, explainSovereignRate } from "@/lib/budget/rules/sovereignRate";
+import { effectiveSovereignDebtPrincipal } from "@/lib/bonds/sovereignPrincipal";
 
 export {
   DEBT_THRESHOLDS,
@@ -68,7 +69,11 @@ export async function processAnnualDebt(
           imfBailoutActive: federalBudget.imfSovereignBailoutActive,
         });
 
-  const debtToGdpRatio = newPrincipal / nationalGDP;
+  const effectivePrincipal = effectiveSovereignDebtPrincipal(
+    newPrincipal,
+    federalBudget.treasuryBalance
+  );
+  const debtToGdpRatio = nationalGDP > 0 ? effectivePrincipal / nationalGDP : 0;
   // `spending.total` includes debt service, so adding the interest bill back
   // gives the PRIMARY balance the debt-dynamics identity wants; feeding it the
   // total balance would count interest twice and understate the premium. The
@@ -87,7 +92,7 @@ export async function processAnnualDebt(
   const creditRating = capSovereignRecoveryRating(rate.ladderRating, federalBudget, turn);
   const interestRate = rate.effectiveRate;
   const ceilingExceeded =
-    newPrincipal >
+    effectivePrincipal >
     effectiveBorrowingLimit({
       countryId: federalBudget.countryId,
       gdp: federalBudget.gdpSmoothed ?? nationalGDP,

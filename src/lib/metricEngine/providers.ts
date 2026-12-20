@@ -15,7 +15,10 @@ import {
   resolveSectorHostCurrencyCode,
 } from "@/lib/currency/corporationCapital";
 import { readCorpEconomicAnchor } from "@/lib/currency/corpEconomyFields";
-import { sovereignBondOutstanding } from "@/lib/bonds/sovereignPrincipal";
+import {
+  effectiveSovereignDebtPrincipal,
+  sovereignBondOutstanding,
+} from "@/lib/bonds/sovereignPrincipal";
 import { resolveRatioGdp } from "@/lib/budget/rules/gdpDenominator";
 import { sumRealizedRevenue } from "@/lib/turn/gdpGrowth";
 import { getInflationTarget } from "@/lib/budget/inflation";
@@ -293,6 +296,7 @@ export async function fiscalRatiosProvider(db: Db): Promise<Map<string, FiscalRa
         countryId: 1,
         gdp: 1,
         gdpSmoothed: 1,
+        treasuryBalance: 1,
         revenue: 1,
         spending: 1,
       })
@@ -341,7 +345,8 @@ export async function fiscalRatiosProvider(db: Db): Promise<Map<string, FiscalRa
     const spending = b.spending?.total ?? 0;
 
     const outstanding = outstandingByCountry.get(countryId) ?? 0;
-    const debtToGdpRatio = gdpForRatio > 0 ? outstanding / gdpForRatio : 0;
+    const totalDebt = effectiveSovereignDebtPrincipal(outstanding, b.treasuryBalance);
+    const debtToGdpRatio = gdpForRatio > 0 ? totalDebt / gdpForRatio : 0;
 
     const budgetBalance = gdpForRatio > 0 ? ((revenue - spending) / gdpForRatio) * 100 : 0;
     const structuralDeficitPctGdp =
