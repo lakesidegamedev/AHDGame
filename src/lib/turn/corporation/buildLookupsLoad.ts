@@ -485,6 +485,7 @@ const SECTOR_TURN_BASE_PROJECTION = {
   pnlLossTurns: 1,
   priceRealization: 1,
   pricingPosture: 1,
+  autoPricingStance: 1,
   producedUnits: 1,
   producerCapacity: 1,
   producerInventory: 1,

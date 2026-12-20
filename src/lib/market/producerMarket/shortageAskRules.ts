@@ -15,11 +15,11 @@
  */
 
 /** Default largest raise in one turn. */
-export const SHORTAGE_ASK_DEFAULT_MAX_STEP = 0.05;
+export const SHORTAGE_ASK_DEFAULT_MAX_STEP = 0.12;
 /** Step per unit of excess pressure (requested / delivered - 1), before the cap. */
-export const SHORTAGE_ASK_GAIN = 0.25;
+export const SHORTAGE_ASK_GAIN = 0.4;
 /** Default ceiling as a multiple of the reference price. */
-export const SHORTAGE_ASK_DEFAULT_MAX_MULTIPLIER = 3;
+export const SHORTAGE_ASK_DEFAULT_MAX_MULTIPLIER = 4;
 /** Requested / delivered at or below this reads as cleared: no step. */
 const CLEARED_PRESSURE = 1.02;
 

@@ -31,14 +31,14 @@ describe("computePriceRealization", () => {
     expect(computePriceRealization({ iron: 0.72 }, ratios([["iron", 1]]))).toBeCloseTo(1, 10);
   });
 
-  it("rewards a shortage: iron at 1.68× base → ~+30% revenue", () => {
-    expect(computePriceRealization({ iron: 1 }, ratios([["iron", 1.68]]))).toBeCloseTo(1.2961, 3);
+  it("rewards a shortage linearly: iron at 1.68× base → +68% revenue", () => {
+    expect(computePriceRealization({ iron: 1 }, ratios([["iron", 1.68]]))).toBeCloseTo(1.68, 3);
   });
 
-  it("bleeds a glut: 0.67× base → ~−18% revenue", () => {
+  it("bleeds a glut linearly: 0.67× base → −33% revenue", () => {
     expect(
       computePriceRealization({ advertising: 1 }, ratios([["advertising", 0.67]]))
-    ).toBeCloseTo(0.8185, 3);
+    ).toBeCloseTo(0.67, 3);
   });
 
   it("clamps extreme shortage spikes at the max", () => {
@@ -54,7 +54,7 @@ describe("computePriceRealization", () => {
   });
 
   it("weights by supply rates across the output mix", () => {
-    // rates 3 and 1 with ratios 1.44 (factor 1.2) and 1.0 → (3×1.2 + 1×1)/4 = 1.15
+    // rates 3 and 1 with ratios 1.44 and 1.0 → (3×1.44 + 1×1)/4 = 1.33
     expect(
       computePriceRealization(
         { iron: 3, coal: 1 },
@@ -63,7 +63,7 @@ describe("computePriceRealization", () => {
           ["coal", 1],
         ])
       )
-    ).toBeCloseTo(1.15, 10);
+    ).toBeCloseTo(1.33, 10);
   });
 
   it("treats a commodity missing from the price map as priced at base", () => {

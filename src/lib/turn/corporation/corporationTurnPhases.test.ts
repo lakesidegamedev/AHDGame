@@ -77,17 +77,17 @@ describe("updateCorporateTaxBases", () => {
     const ops = db.collectionMocks.federalBudget!.bulkWrite.mock.calls[0][0];
     const set = ops[0].updateOne.update.$set;
 
-    // Expected floor: gdp × authored share × 0.75 (25% actual term is 0 here).
-    const expectedDomestic = 40_000_000_000 * 0.135 * 0.75;
-    const expectedForeign = 40_000_000_000 * 0.045 * 0.75;
+    // Expected floor: gdp × authored share × 0.15 (85% actual term is 0 here).
+    const expectedDomestic = 40_000_000_000 * 0.135 * 0.15;
+    const expectedForeign = 40_000_000_000 * 0.045 * 0.15;
     expect(set["taxBases.domesticCorporateProfits"]).toBeCloseTo(expectedDomestic, 0);
     expect(set["taxBases.foreignCorporateProfits"]).toBeCloseTo(expectedForeign, 0);
 
     // The old universal-constant floor (6%/2% of GDP) must NOT be what's written -
     // this is the exact bug: it silently discarded ~9 points of GDP for a country
     // seeded well above the generic default.
-    const oldBuggyDomestic = 40_000_000_000 * GDP_DOMESTIC_CORPORATE_FACTOR * 0.75;
-    const oldBuggyForeign = 40_000_000_000 * GDP_FOREIGN_CORPORATE_FACTOR * 0.75;
+    const oldBuggyDomestic = 40_000_000_000 * GDP_DOMESTIC_CORPORATE_FACTOR * 0.15;
+    const oldBuggyForeign = 40_000_000_000 * GDP_FOREIGN_CORPORATE_FACTOR * 0.15;
     expect(set["taxBases.domesticCorporateProfits"]).not.toBeCloseTo(oldBuggyDomestic, 0);
     expect(set["taxBases.foreignCorporateProfits"]).not.toBeCloseTo(oldBuggyForeign, 0);
   });
@@ -108,8 +108,8 @@ describe("updateCorporateTaxBases", () => {
     const ops = db.collectionMocks.federalBudget!.bulkWrite.mock.calls[0][0];
     const set = ops[0].updateOne.update.$set;
 
-    const expectedDomestic = 40_000_000_000 * GDP_DOMESTIC_CORPORATE_FACTOR * 0.75;
-    const expectedForeign = 40_000_000_000 * GDP_FOREIGN_CORPORATE_FACTOR * 0.75;
+    const expectedDomestic = 40_000_000_000 * GDP_DOMESTIC_CORPORATE_FACTOR * 0.15;
+    const expectedForeign = 40_000_000_000 * GDP_FOREIGN_CORPORATE_FACTOR * 0.15;
     expect(set["taxBases.domesticCorporateProfits"]).toBeCloseTo(expectedDomestic, 0);
     expect(set["taxBases.foreignCorporateProfits"]).toBeCloseTo(expectedForeign, 0);
   });
@@ -142,14 +142,14 @@ describe("updateCorporateTaxBases", () => {
       const domesticShare = set["taxBases.domesticCorporateProfits"] / gdp;
       const foreignShare = set["taxBases.foreignCorporateProfits"] / gdp;
 
-      // 0.75x the authored share (25% weight is zero actual income), every turn -
-      // no drift toward the generic 4.5%/1.5% floor across repeated calls.
-      expect(domesticShare).toBeCloseTo(0.135 * 0.75, 4);
-      expect(foreignShare).toBeCloseTo(0.045 * 0.75, 4);
+      // 0.15x the authored share (85% weight is zero actual income), every turn -
+      // no drift toward the generic floor across repeated calls.
+      expect(domesticShare).toBeCloseTo(0.135 * 0.15, 4);
+      expect(foreignShare).toBeCloseTo(0.045 * 0.15, 4);
     }
   });
 
-  it("still applies the real 25% actual-income weight on top of the country's own floor", async () => {
+  it("applies the 85% actual-income weight on top of the country's 15% SME floor", async () => {
     db = createMockDb();
     const budget = makeBudget({
       taxBaseGdpShareBaseline: {
@@ -170,8 +170,8 @@ describe("updateCorporateTaxBases", () => {
     const ops = db.collectionMocks.federalBudget!.bulkWrite.mock.calls[0][0];
     const set = ops[0].updateOne.update.$set;
 
-    const expectedDomestic = 40_000_000_000 * 0.135 * 0.75 + 1_000_000_000 * 0.25;
-    const expectedForeign = 40_000_000_000 * 0.045 * 0.75 + 200_000_000 * 0.25;
+    const expectedDomestic = 40_000_000_000 * 0.135 * 0.15 + 1_000_000_000 * 0.85;
+    const expectedForeign = 40_000_000_000 * 0.045 * 0.15 + 200_000_000 * 0.85;
     expect(set["taxBases.domesticCorporateProfits"]).toBeCloseTo(expectedDomestic, 0);
     expect(set["taxBases.foreignCorporateProfits"]).toBeCloseTo(expectedForeign, 0);
   });

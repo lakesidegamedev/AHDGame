@@ -26,13 +26,17 @@ describe("posture anchor", () => {
       anchor = nextPostureAnchor(anchor, clearing)!;
     }
     expect(anchor).toBeCloseTo(586 * (1 - POSTURE_ANCHOR_MAX_MOVE) ** 5, 6);
-    expect(anchor).toBeGreaterThan(586 * 0.8 ** 5 * 2);
+    expect(anchor).toBeGreaterThan(586 * 0.8 ** 5);
   });
 
   it("updates every lane that traded or already had an anchor", () => {
     expect(
       nextPostureAnchors({ "a|world": 100, "b|world": 50 }, { "a|world": 80, "c|world": 7 })
-    ).toEqual({ "a|world": 94, "b|world": 50, "c|world": 7 });
+    ).toEqual({
+      "a|world": 100 * (1 - POSTURE_ANCHOR_MAX_MOVE),
+      "b|world": 50,
+      "c|world": 7,
+    });
   });
 
   it("seeds from the median of recent clearing so one crushed turn is not locked in", () => {

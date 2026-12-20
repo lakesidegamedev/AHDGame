@@ -688,13 +688,19 @@ describe("plants — idle-capacity upkeep", () => {
 
   it("is exactly zero on the flip turn — the flip identity survives", () => {
     // The flip seeds capacity at 1.1× implied units, so ~9% is idle. The charge
-    // is ramped from the plants anchor, so λ = 0 on the flip turn.
-    const flip = run("plants", makeSector(), 1000);
-    expect(flip.result.plantsUpkeepCost).toBe(0);
-    const capital = run("capital", makeSector(), 1000);
-    expect(flip.result.costs).toBeCloseTo(capital.result.costs, 8);
+    // is ramped from the plants anchor, so λ = 0 on the flip turn when a
+    // launch-safety governor is configured.
+    const withGovernor = (mode: "capital" | "plants") => {
+      const env = makeEnv(mode, 1000);
+      env.market = buildMarketContext(mode, { cap: 0.15, rampTurns: 240 });
+      return processSector(env, makeCorp(), makeSector(), 1, undefined, 1);
+    };
+    const flip = withGovernor("plants");
+    expect(flip.plantsUpkeepCost).toBe(0);
+    const capital = withGovernor("capital");
+    expect(flip.costs).toBeCloseTo(capital.costs, 8);
     const profit = (r: { hourlyRevenue: number; costs: number }) => r.hourlyRevenue - r.costs;
-    expect(profit(flip.result)).toBeCloseTo(profit(capital.result), 8);
+    expect(profit(flip)).toBeCloseTo(profit(capital), 8);
   });
 
   it("fades the charge in over the governor ramp", () => {

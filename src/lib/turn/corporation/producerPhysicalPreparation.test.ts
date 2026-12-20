@@ -740,7 +740,7 @@ describe("physical producer preparation", () => {
       turn,
     };
     const bad = prepareProducerPhysicalSector(input).prepared.plan.outputMultiplier;
-    expect(good / bad).toBeCloseTo((0.5 * 1.15) / (0.5 * 0.9), 10);
+    expect(good / bad).toBeCloseTo((0.5 * 1.3) / (0.5 * 0.8), 10);
   });
 
   it("plans from the line it makes, not leftover stock of a line it no longer makes", () => {
@@ -775,7 +775,7 @@ describe("physical producer preparation", () => {
     const retooled = prepareProducerPhysicalSector(input).prepared.plan;
     expect(retooled.outputs.find((o) => o.commodity === "steel")?.unitsPerOutput).toBe(0);
     expect(retooled.outputMultiplier).toBeCloseTo(clean.outputMultiplier, 12);
-    expect(retooled.plannedRunShare).toBeCloseTo(0.01 * 1.15, 12);
+    expect(retooled.plannedRunShare).toBeCloseTo(0.01 * 1.3, 12);
   });
 
   it("prices the sales advance at last turn's realized price and sell-through", () => {
@@ -861,10 +861,10 @@ describe("physical producer preparation", () => {
     expect(prepareProducerPhysicalSector(input).prepared.plan).toEqual(off);
     env.runPlanStage = 1;
     const on = prepareProducerPhysicalSector(input).prepared.plan;
-    // The loss brake steps down a tenth from the plan, not from the cut output.
-    expect(on.plannedRunShare).toBeCloseTo(0.36, 12);
+    // The loss brake steps down a fifth from the plan, not from the cut output.
+    expect(on.plannedRunShare).toBeCloseTo(0.32, 12);
     expect(on.priorGlutTurns).toBe(0);
-    expect(off.plannedRunShare).toBeCloseTo(0.18, 12);
+    expect(off.plannedRunShare).toBeCloseTo(0.16, 12);
   });
 
   it("does not hold a money-losing plant with unsold output at a full run for its own sites (ticket 1884)", () => {
@@ -989,7 +989,7 @@ describe("physical producer preparation", () => {
     expect(summed).toBe(0.01);
     env.jointRunStage = 1;
     expect(prepareProducerPhysicalSector(input).prepared.plan.plannedRunShare).toBeCloseTo(
-      0.1 * 1.15,
+      0.1 * 1.3,
       12
     );
   });
@@ -1036,7 +1036,7 @@ describe("physical producer preparation", () => {
     expect(prepareProducerPhysicalSector(input).prepared.plan.plannedRunShare).toBe(0.01);
     env.jointRunStage = 2;
     expect(prepareProducerPhysicalSector(input).prepared.plan.plannedRunShare).toBeCloseTo(
-      0.01 * 1.15,
+      0.01 * 1.3,
       12
     );
   });

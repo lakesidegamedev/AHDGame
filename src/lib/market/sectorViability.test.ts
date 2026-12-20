@@ -11,10 +11,10 @@ const strategy = (demand: SectorStrategy["demand"]): SectorStrategy => ({
 });
 
 describe("sector viability", () => {
-  it("uses the same damped price realization on inputs and outputs", () => {
+  it("uses the same linear price realization on inputs and outputs", () => {
     const result = evaluateRecipeScenario(strategy({ steel: 0.4 }), 1.25, 0.75);
-    expect(result.revenueShare).toBeCloseTo(Math.sqrt(0.75));
-    expect(result.inputCostShare).toBeCloseTo(0.4 * Math.sqrt(1.25));
+    expect(result.revenueShare).toBeCloseTo(0.75);
+    expect(result.inputCostShare).toBeCloseTo(0.4 * 1.25);
   });
 
   it("separates impossible recipes from bounded stress failures", () => {

@@ -3722,7 +3722,7 @@ describe("price realization", () => {
     lookups.priceRatioByCommodity = new Map([["electronics", 1.69]]);
 
     const baseline = processSectors(baseLookups([corp], [sector]), 1, new Date());
-    // Sector sells only electronics, priced at 1.69× base → realization √1.69 = 1.3.
+    // Sector sells only electronics, priced at 1.69× base → linear realization 1.69.
     vi.mocked(getEffectiveStrategyRates).mockReturnValueOnce({
       growthRate: 1,
       profitMargin: 0,
@@ -3734,11 +3734,11 @@ describe("price realization", () => {
       realizationEnabled: true,
     });
 
-    expect(realized.totalRevenueGenerated).toBeCloseTo(baseline.totalRevenueGenerated * 1.3, 6);
+    expect(realized.totalRevenueGenerated).toBeCloseTo(baseline.totalRevenueGenerated * 1.69, 6);
     const op = realized.sectorOps[0] as {
       updateOne: { update: { $set: Record<string, unknown> } };
     };
-    expect(op.updateOne.update.$set.priceRealization).toBeCloseTo(1.3, 3);
+    expect(op.updateOne.update.$set.priceRealization).toBeCloseTo(1.69, 3);
   });
 
   it("leaves revenue unchanged when enabled but outputs are priced at base", () => {
@@ -3794,13 +3794,13 @@ describe("throughput coupling", () => {
       throughputEnabled: true,
     });
 
-    // rampProgress = 120/240 = 0.5 → raw factor = 1 − 0.5×(1−0.6) = 0.8, then the
-    // launch-safety governor floors the throughput haircut at 1 − 0.15 = 0.85.
-    expect(throttled.totalRevenueGenerated).toBeCloseTo(baseline.totalRevenueGenerated * 0.85, 6);
+    // rampProgress = 120/240 = 0.5 → factor = 1 − 0.5×(1−0.6) = 0.8 (default
+    // launch-safety governor is retired, so live factor passes straight through).
+    expect(throttled.totalRevenueGenerated).toBeCloseTo(baseline.totalRevenueGenerated * 0.8, 6);
     const op = throttled.sectorOps[0] as {
       updateOne: { update: { $set: Record<string, unknown> } };
     };
-    expect(op.updateOne.update.$set.throughputFactor).toBeCloseTo(0.85, 3);
+    expect(op.updateOne.update.$set.throughputFactor).toBeCloseTo(0.8, 3);
     expect(op.updateOne.update.$set.throughputBindingInput).toBe("steel");
   });
 
@@ -3882,11 +3882,9 @@ describe("market clearing", () => {
       ]),
     });
 
-    // Launch-safety governor: divergence from the ledger baseline ramps in from
-    // 0 over 240 turns. This upside sector has no clearingStartTurn anchor (only
-    // sub-1 factors stamp it), so λ = 0 → the flip is a no-op on realized revenue
-    // (== baseline) even though the raw 1.1 factor is still persisted to telemetry.
-    expect(cleared.totalRevenueGenerated).toBeCloseTo(baseline.totalRevenueGenerated, 6);
+    // Default launch-safety governor is retired, so the live clearing factor
+    // (1.1) passes straight through to realized revenue and telemetry.
+    expect(cleared.totalRevenueGenerated).toBeCloseTo(baseline.totalRevenueGenerated * 1.1, 6);
     const op = cleared.sectorOps[0] as { updateOne: { update: { $set: Record<string, unknown> } } };
     expect(op.updateOne.update.$set.clearingFactor).toBeCloseTo(1.1, 3);
     expect(op.updateOne.update.$set.soldFraction).toBe(1);
@@ -3914,16 +3912,10 @@ describe("market clearing", () => {
       ]),
     });
 
-    // Launch-safety governor (clearing leg). C8: the cap WIDENS with the ramp,
-    // capEffective(0.15, λ) = 0.15 / (1 − λ), which is 0.30 at λ = 120/240 = 0.5.
-    // The effective market factor (0.72 after the posture leg) now sits INSIDE
-    // that ±30% band, so it survives the clamp untouched and only the ramp
-    // applies: 1 + 0.5 × (0.72 − 1) = 0.86.
-    //
-    // Under the old constant ±15% cap the same factor was clamped to 0.85
-    // before ramping, giving 0.925, the clamp was doing the work the market
-    // signal was supposed to do, and it never released.
-    expect(cleared.totalRevenueGenerated).toBeCloseTo(baseline.totalRevenueGenerated * 0.86, 6);
+    // Sub-1 clearing factor ramps from clearingStartTurn: at 50% progress
+    // (120/240 turns), 1 − 0.5 × (1 − 0.44) = 0.72. Default launch-safety
+    // governor is retired, so 0.72 passes straight through.
+    expect(cleared.totalRevenueGenerated).toBeCloseTo(baseline.totalRevenueGenerated * 0.72, 6);
   });
 });
 

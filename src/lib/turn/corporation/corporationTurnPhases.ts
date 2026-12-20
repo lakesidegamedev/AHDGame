@@ -449,8 +449,8 @@ export async function updateCorporateTaxBases(args: {
         (b.gdp ?? 0) * (forSharePct != null ? forSharePct : GDP_FOREIGN_CORPORATE_FACTOR);
       const domActual = (domesticIncomeByCountry.get(b.countryId) ?? 0) * fxRate;
       const forActual = (foreignIncomeByCountry.get(b.countryId) ?? 0) * fxRate;
-      const domBlended = domGdp * 0.75 + domActual * 0.25;
-      const forBlended = forGdp * 0.75 + forActual * 0.25;
+      const domBlended = domGdp * 0.15 + domActual * 0.85;
+      const forBlended = forGdp * 0.15 + forActual * 0.85;
       const countryUniversal = universalTaxByCountry?.get(b.countryId);
       return {
         updateOne: {
@@ -504,8 +504,8 @@ export async function updateCorporateTaxBases(args: {
         const forGdp = (sb.stateGdp ?? 0) * GDP_FOREIGN_CORPORATE_FACTOR;
         const domActual = (domesticIncomeByOperatingState.get(sb._id) ?? 0) * fxRate;
         const forActual = (foreignIncomeByOperatingState.get(sb._id) ?? 0) * fxRate;
-        const domBlended = domGdp * 0.75 + domActual * 0.25;
-        const forBlended = forGdp * 0.75 + forActual * 0.25;
+        const domBlended = domGdp * 0.15 + domActual * 0.85;
+        const forBlended = forGdp * 0.15 + forActual * 0.85;
         return {
           updateOne: {
             filter: { _id: sb._id },

@@ -24,16 +24,19 @@ describe("commodity dominance ramp", () => {
   it("hits the named anchors", () => {
     expect(commodityDominanceMultiplier(0.75)).toBe(1);
     expect(commodityDominanceMultiplier(1)).toBe(1);
-    expect(commodityDominanceMultiplier(1.5)).toBeCloseTo(5.5, 10);
+    expect(commodityDominanceMultiplier(1.5)).toBeCloseTo(
+      1 + (COMMODITY_DOMINANCE_MULT_AT_DOUBLE - 1) * 0.5,
+      10
+    );
     expect(commodityDominanceMultiplier(2)).toBe(COMMODITY_DOMINANCE_MULT_AT_DOUBLE);
   });
 
-  it("keeps growing, convexly, beyond double demand", () => {
+  it("keeps growing gently beyond double demand", () => {
     const at3 = commodityDominanceMultiplier(3);
     const at4 = commodityDominanceMultiplier(4);
     const at5 = commodityDominanceMultiplier(5);
     expect(at3).toBeGreaterThan(COMMODITY_DOMINANCE_MULT_AT_DOUBLE);
-    expect(at5).toBeGreaterThanOrEqual(10);
+    expect(at5).toBeGreaterThan(at4);
     expect(at4 - at3).toBeLessThan(at5 - at4);
   });
 
@@ -45,7 +48,10 @@ describe("commodity dominance ramp", () => {
       prev = m;
     }
     expect(commodityDominanceMultiplier(1.0000001)).toBeCloseTo(1, 4);
-    expect(commodityDominanceMultiplier(2.0000001)).toBeCloseTo(10, 4);
+    expect(commodityDominanceMultiplier(2.0000001)).toBeCloseTo(
+      COMMODITY_DOMINANCE_MULT_AT_DOUBLE,
+      4
+    );
   });
 
   it("treats junk input as no toll", () => {
@@ -70,11 +76,11 @@ const baseInputs = {
 };
 
 describe("computeBuildCost with the commodity toll", () => {
-  it("quotes a firm at 5x world demand at least 10x a small firm", () => {
+  it("quotes a firm at 5x world demand with modest congestion above a small firm", () => {
     const small = computeBuildCost({ ...baseInputs, commodityDominanceRatio: 0.1 });
     const huge = computeBuildCost({ ...baseInputs, commodityDominanceRatio: 5 });
-    expect(huge.totalAnchor / small.totalAnchor).toBeGreaterThanOrEqual(10);
-    expect(huge.dominanceMultiplier).toBeGreaterThanOrEqual(10);
+    expect(huge.totalAnchor / small.totalAnchor).toBeGreaterThan(2);
+    expect(huge.dominanceMultiplier).toBeGreaterThan(2);
     expect(huge.commodityDominanceMultiplier).toBe(huge.dominanceMultiplier);
   });
 
@@ -97,9 +103,9 @@ describe("computeBuildCost with the commodity toll", () => {
       marketSharePercent: 100,
       competitorCount: 0,
       techDominanceShield: 0.9,
-      commodityDominanceRatio: 1.5,
+      commodityDominanceRatio: 5,
     });
-    expect(both.dominanceMultiplier).toBeCloseTo(5.5, 10);
+    expect(both.dominanceMultiplier).toBeCloseTo(commodityDominanceMultiplier(5), 6);
   });
 
   it("prices an order by the ratio after it lands", () => {
@@ -115,7 +121,7 @@ describe("computeBuildCost with the commodity toll", () => {
     expect(dominanceMultiplierForOrder({ localMultiplier: 1, models, units: 50 })).toBe(1);
     expect(dominanceMultiplierForOrder({ localMultiplier: 1, models, units: 600 })).toBe(1);
     expect(dominanceMultiplierForOrder({ localMultiplier: 1, models, units: 1100 })).toBeCloseTo(
-      5.5,
+      commodityDominanceMultiplier(1.5),
       10
     );
     expect(dominanceMultiplierForOrder({ localMultiplier: 6, models, units: 1100 })).toBe(6);
@@ -173,8 +179,8 @@ describe("dumping guard", () => {
     expect(isDumpingGuarded(10, 0)).toBe(false);
   });
 
-  it("floors negative posture at zero and leaves everything else alone", () => {
-    expect(guardedPricingPosture(-0.2, true)).toBe(0);
+  it("passes negative posture through so dominant firms may wage price wars", () => {
+    expect(guardedPricingPosture(-0.2, true)).toBe(-0.2);
     expect(guardedPricingPosture(0.15, true)).toBe(0.15);
     expect(guardedPricingPosture(-0.2, false)).toBe(-0.2);
   });

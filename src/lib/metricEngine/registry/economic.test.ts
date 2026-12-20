@@ -289,7 +289,7 @@ describe("gdpGrowthNode (measured real output growth)", () => {
       },
     });
 
-  it("is exactly the sector signal, with no pull toward potential", () => {
+  it("blends realized sector growth with supply-side potential growth", () => {
     const out = evalNode(
       gdpGrowthNode,
       ctx({
@@ -301,12 +301,10 @@ describe("gdpGrowthNode (measured real output growth)", () => {
       }),
       "s1"
     );
-    expect(out.value).toBe(6);
+    expect(out.value).toBeCloseTo(6 * 0.65 + -3 * 0.35, 3);
   });
 
-  it("holds a sustained growth rate instead of reverting it", () => {
-    // The legacy integration would sink 9% sector growth toward a 0% potential
-    // as the gap filled; the measured headline stays at 9 every turn.
+  it("holds a sustained growth rate without output-gap reversion", () => {
     for (let gap = 0; gap <= 6; gap += 2) {
       const out = evalNode(
         gdpGrowthNode,
@@ -319,7 +317,7 @@ describe("gdpGrowthNode (measured real output growth)", () => {
         }),
         "s1"
       );
-      expect(out.value).toBe(9);
+      expect(out.value).toBeCloseTo(9 * 0.65, 3);
     }
   });
 

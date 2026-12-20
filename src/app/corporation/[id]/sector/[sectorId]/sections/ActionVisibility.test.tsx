@@ -143,7 +143,7 @@ describe("sector action visibility", () => {
         pricing={{ ...pricing, posture: null }}
       />
     );
-    const autoBtn = screen.getByRole("button", { name: "Auto" });
+    const autoBtn = screen.getByRole("button", { name: "Auto: Smart Market" });
     expect(autoBtn).toBeTruthy();
     expect(autoBtn.getAttribute("aria-pressed")).toBe("true");
   });

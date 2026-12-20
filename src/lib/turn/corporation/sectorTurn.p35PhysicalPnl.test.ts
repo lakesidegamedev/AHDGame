@@ -112,7 +112,7 @@ function makeEnv(
     now: new Date("2026-08-01T00:00:00Z"),
     techTreesEnabled: false,
     labour: { wagesEnabled: false },
-    market: buildMarketContext(mode),
+    market: buildMarketContext(mode, { cap: 0.15, rampTurns: 240 }),
     wageIndexByState: new Map(),
     automationIndexByState: new Map(),
     labourDemandByState: new Map(),
@@ -488,8 +488,8 @@ describe("P3.5 — input prices actually reach the P&L", () => {
     expect(shocked.result.hourlyRevenue).toBeCloseTo(base.result.hourlyRevenue, 8);
 
     // The bill prices through the same realization function revenue does
-    // (buy-sell symmetry), so a 20% price rise raises the ONE shocked
-    // commodity's bill by (1.2^0.5 - 1), not by the raw 20%. The bill is
+    // (buy-sell symmetry, linear within bounds), so a 20% price rise raises
+    // the ONE shocked commodity's bill by (1.2 - 1) = 20%. The bill is
     // (nameplate × rate / turnsPerDay) × utilization — units cancel the base
     // price, so the delta is computable in closed form.
     const nameplate = (base.update.revenue as number) / 1; // ₳, daily
@@ -497,9 +497,7 @@ describe("P3.5 — input prices actually reach the P&L", () => {
     const produced = base.update.producedUnits as number;
     const utilization = Math.min(1, produced / capacity);
     const expectedDelta =
-      ((nameplate * (DEMAND[INPUT_COMMODITY] ?? 0)) / TURNS_PER_DAY) *
-      utilization *
-      (Math.sqrt(1.2) - 1);
+      ((nameplate * (DEMAND[INPUT_COMMODITY] ?? 0)) / TURNS_PER_DAY) * utilization * (1.2 - 1);
 
     expect(shocked.result.costs - base.result.costs).toBeCloseTo(expectedDelta, 4);
     expect(profitOf(base) - profitOf(shocked)).toBeCloseTo(expectedDelta, 4);

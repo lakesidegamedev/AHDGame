@@ -13,6 +13,7 @@ import {
 } from "./economyTelemetry";
 import { US_STATES } from "@/lib/constants";
 import { OPERATING_SECTOR_TYPES } from "@/lib/constants/corporations";
+import { PRICE_REALIZATION_MIN } from "@/lib/market/priceRealization";
 
 type Doc = Record<string, unknown>;
 
@@ -319,7 +320,7 @@ describe("#968 market telemetry", () => {
     const db = fakeDb({
       gameState: [{ currentTurn: 100 }],
       corporateSectors: [
-        { soldFraction: 0.5, priceRealization: 0.7 },
+        { soldFraction: 0.5, priceRealization: PRICE_REALIZATION_MIN },
         { soldFraction: 1, priceRealization: 1.1 },
       ],
       commodityPrices: [{ commodity: "steel", globalSupply: 150, globalDemand: 100 }],

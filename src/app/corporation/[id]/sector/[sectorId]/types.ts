@@ -289,8 +289,10 @@ export interface PricingData {
   costPlusEnabled?: boolean;
   costPlusReady?: boolean;
   pricingMode?: "market" | "costPlus";
-  /** CEO-posted posture (−0.2…0.2) or null = automatic. */
+  /** CEO-posted posture (−0.5…+1.0) or null = automatic. */
   posture: number | null;
+  /** Set-and-forget automatic pricing stance when posture is null. */
+  autoPricingStance?: import("@/lib/market/costPlusPricing/autoPricingStance").AutoPricingStance;
   /**
    * Posture the legacy market pass used last turn (auto sectors included).
    * Null for a plant with a funded sale record, which sells at its asking price.

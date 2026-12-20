@@ -77,20 +77,20 @@ describe("computeInputsCost — buy-sell realization symmetry", () => {
     expect(shocked.total).toBeCloseTo(computeInputsCost(baseArgs()).total * PRICE_REALIZATION_MAX);
   });
 
-  it("floors a deep-glut input at the same 0.7 the revenue side floors at", () => {
+  it("floors a deep-glut input at the same 0.25 the revenue side floors at", () => {
     const glutted = computeInputsCost({
       ...baseArgs(),
       priceRatios: new Map<CommodityType, number>([["coal", 0.2]]),
     });
-    expect(glutted.lines[0].unitPrice).toBeCloseTo(100 * 0.7);
+    expect(glutted.lines[0].unitPrice).toBeCloseTo(100 * 0.25);
   });
 
-  it("dampens an in-band ratio by the square root", () => {
+  it("passes an in-band ratio through linearly", () => {
     const shocked = computeInputsCost({
       ...baseArgs(),
       priceRatios: new Map<CommodityType, number>([["coal", 1.44]]),
     });
-    expect(shocked.lines[0].unitPrice).toBeCloseTo(100 * 1.2);
+    expect(shocked.lines[0].unitPrice).toBeCloseTo(100 * 1.44);
   });
 });
 

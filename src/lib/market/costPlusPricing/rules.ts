@@ -26,8 +26,8 @@ export function inputBasketCostIndex(
   return weight > 0 ? priced / weight : 1;
 }
 
-export const PRICING_POSTURE_MIN = -0.2;
-export const PRICING_POSTURE_MAX = 0.2;
+export const PRICING_POSTURE_MIN = -0.5;
+export const PRICING_POSTURE_MAX = 1.0;
 
 export function clampPricingPosture(value: number): number {
   if (!Number.isFinite(value)) return 0;
