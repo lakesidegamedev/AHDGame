@@ -486,7 +486,7 @@ export default function PricingPanel({
 
         {pricingMode === "market" && (
           <div className="space-y-1.5">
-            <p className="text-xs text-muted">
+            <p className="text-body-sm text-muted">
               Set-and-forget Auto modes (reprices automatically every turn while you are away):
             </p>
             <div className="flex flex-wrap gap-1.5">

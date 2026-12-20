@@ -443,7 +443,7 @@ describe("MarketHub", () => {
     render(<MarketHub />);
     await waitFor(() => expect(screen.getByText("Market +10%")).toBeTruthy(), { timeout: 5000 });
     expect(screen.getByText("Offering")).toBeTruthy();
-    expect(screen.getByText("~A22")).toBeTruthy();
+    expect(screen.getByText("~A28")).toBeTruthy();
   });
 
   it("falls back to the overview for an unknown tab", () => {

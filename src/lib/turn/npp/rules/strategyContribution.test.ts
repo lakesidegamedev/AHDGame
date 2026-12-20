@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { COMMODITY_BASE_PRICES } from "@/lib/constants/commodities";
 import { computeInputsCost } from "@/lib/corporations/physicalPnl";
-import { PRICE_REALIZATION_MAX, priceRealizationFactor } from "@/lib/market/priceRealization";
+import {
+  PRICE_REALIZATION_MAX,
+  PRICE_REALIZATION_MIN,
+  priceRealizationFactor,
+} from "@/lib/market/priceRealization";
 import {
   decideExtractionStrategySwitch,
   scoreStrategyExpectedRevenue,
@@ -123,7 +127,9 @@ describe("NPP recipe contribution forecasts", () => {
       turnsPerDay: 1,
     });
     expect(forecast.inputCost).toBeCloseTo(bill.total);
-    expect(forecast.inputCost).toBeCloseTo(0.25 * PRICE_REALIZATION_MAX + 0.15 * 0.7);
+    expect(forecast.inputCost).toBeCloseTo(
+      0.25 * PRICE_REALIZATION_MAX + 0.15 * PRICE_REALIZATION_MIN
+    );
   });
 
   it.each(["realization", "ledger", "clearing", "capital"] as const)(

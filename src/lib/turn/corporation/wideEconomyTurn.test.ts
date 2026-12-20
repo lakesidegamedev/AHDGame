@@ -138,18 +138,18 @@ describe("wider-economy demand", () => {
     expect(r.wideEconomyBaselineCreated).toBeNull();
   });
 
-  it("builds the baseline on its first turn: a seller at 10% of demand, a buyer 1.1x that", async () => {
+  it("builds the baseline on its first turn: a seller at 2% of demand, a buyer 1.1x that", async () => {
     const r = await buildWith(1, { wideEconomyBaselineTurns: turns });
-    expect(r.wideEconomyBaselineCreated?.units).toEqual({ steel: expect.closeTo(8, 9) });
+    expect(r.wideEconomyBaselineCreated?.units).toEqual({ steel: expect.closeTo(1.6, 9) });
     const steel = r.wideEconomyOrders.filter((o) => o.commodity === "steel");
     expect(steel).toHaveLength(1);
-    expect(steel[0].units).toBeCloseTo(8.8, 9);
+    expect(steel[0].units).toBeCloseTo(1.76, 9);
     expect(steel[0].accountId).toBe("wide:US");
     expect(steel[0].demandStep).toBe(1);
     const offers = r.wideEconomyOffers.filter((o) => o.commodity === "steel");
     expect(offers).toHaveLength(1);
     expect(offers[0]).toMatchObject({ accountId: "wide:US", countryId: "US", book: "world" });
-    expect(offers[0].units).toBeCloseTo(8, 9);
+    expect(offers[0].units).toBeCloseTo(1.6, 9);
   });
 
   it("shares the filtered world offer list across wider-economy buyers on the same route", async () => {
@@ -192,9 +192,12 @@ describe("wider-economy demand", () => {
       wideEconomyBaselineTurns: turns,
       wideEconomyShortageHistory: [short, short, short],
     });
-    expect(r.wideEconomyOffers.find((o) => o.commodity === "steel")!.units).toBeCloseTo(8, 9);
-    expect(r.wideEconomyBoostOffers.find((o) => o.commodity === "steel")!.units).toBeCloseTo(8, 9);
-    expect(r.wideEconomyOrders.find((o) => o.commodity === "steel")!.units).toBeCloseTo(8.8, 9);
+    expect(r.wideEconomyOffers.find((o) => o.commodity === "steel")!.units).toBeCloseTo(1.6, 9);
+    expect(r.wideEconomyBoostOffers.find((o) => o.commodity === "steel")!.units).toBeCloseTo(
+      14.4,
+      9
+    );
+    expect(r.wideEconomyOrders.find((o) => o.commodity === "steel")!.units).toBeCloseTo(1.76, 9);
     const brief = await buildWith(1, {
       wideEconomyBaselineTurns: turns,
       wideEconomyShortageHistory: [short, short],

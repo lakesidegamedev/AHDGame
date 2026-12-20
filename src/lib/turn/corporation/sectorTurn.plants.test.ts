@@ -137,7 +137,7 @@ function makeEnv(mode: "capital" | "plants", currentTurn: number): SectorTurnEnv
     now: new Date("2026-08-01T00:00:00Z"),
     techTreesEnabled: false,
     labour: { wagesEnabled: false },
-    market: buildMarketContext(mode),
+    market: buildMarketContext(mode, { cap: 0.15, rampTurns: 240 }),
     wageIndexByState: new Map(),
     automationIndexByState: new Map(),
     labourDemandByState: new Map(),

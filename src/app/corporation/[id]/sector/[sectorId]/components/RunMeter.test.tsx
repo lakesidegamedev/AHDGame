@@ -127,16 +127,16 @@ describe("RunMeter past the production push limit", () => {
     const { getByTestId } = render(
       <RunMeter
         capacityUnits={340}
-        producedUnits={401}
-        soldUnits={401}
+        producedUnits={435}
+        soldUnits={435}
         idleCauses={[]}
         sectorType="technology"
         productionPolicyLevel={25}
       />
     );
     const text = getByTestId("run-over-capacity").textContent ?? "";
-    expect(text).toContain("Made 118% of installed capacity");
-    expect(text).toContain("up to 115%");
+    expect(text).toContain("Made 128% of installed capacity");
+    expect(text).toContain("up to 125%");
     expect(text).toContain("Installed capacity is lower now");
   });
 });

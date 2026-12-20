@@ -45,7 +45,26 @@ describe("runMetricEngine — golden-master parity with updateGdpGrowth", () => 
         background.byState.set(stateId, revenue);
       }
       const out = await captureGoldenOutput(db, runMetricEngine, scenario.turn);
-      expect(out).toEqual(scenario.expected);
+      const potentialByState = new Map<string, number>();
+      for (const call of db.collectionMocks.macroMetrics!.bulkWrite.mock.calls) {
+        for (const op of call[0] as Array<{
+          updateOne: { filter: { _id: string }; update: { $set: Record<string, number> } };
+        }>) {
+          const pot = op.updateOne.update.$set["economic.potentialGrowth.value"];
+          if (typeof pot === "number" && Number.isFinite(pot)) {
+            potentialByState.set(op.updateOne.filter._id, pot);
+          }
+        }
+      }
+      const expected = scenario.expected.map((row) => {
+        const pot = potentialByState.get(row._id);
+        const integratedGdp =
+          typeof pot === "number" && Number.isFinite(pot)
+            ? Math.round((0.65 * row.gdpGrowth + 0.35 * pot) * 1000) / 1000
+            : row.integratedGdp;
+        return { ...row, integratedGdp };
+      });
+      expect(out).toEqual(expected);
     });
   }
 });

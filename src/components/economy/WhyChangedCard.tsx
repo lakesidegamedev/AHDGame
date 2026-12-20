@@ -34,14 +34,14 @@ export function WhyChangedCard({ receipt }: { receipt: WhyChangedReceipt }) {
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="space-y-0.5">
-          <p className="text-xs font-semibold uppercase tracking-wider text-muted">
+          <p className="text-body-sm font-semibold uppercase tracking-wider text-muted">
             {receipt.title}
           </p>
           <p className="text-body-sm font-medium text-foreground">{receipt.headline}</p>
         </div>
         {receipt.badge && (
           <span
-            className={`rounded-md border px-2 py-0.5 text-xs font-semibold ${toneBadgeClass(
+            className={`rounded-md border px-2 py-0.5 text-body-sm font-semibold ${toneBadgeClass(
               receipt.badge.tone
             )}`}
           >
@@ -53,7 +53,10 @@ export function WhyChangedCard({ receipt }: { receipt: WhyChangedReceipt }) {
       <ul className="mt-2.5 space-y-1.5">
         {receipt.drivers.map((driver) => (
           <li key={driver.label} className="flex items-start gap-2 text-body-sm">
-            <span className={`mt-0.5 shrink-0 text-xs ${toneDotClass(driver.tone)}`} aria-hidden>
+            <span
+              className={`mt-0.5 shrink-0 text-body-sm ${toneDotClass(driver.tone)}`}
+              aria-hidden
+            >
               {toneSymbol(driver.tone)}
             </span>
             <span className="text-foreground">

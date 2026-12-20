@@ -14,9 +14,10 @@ const bals = (entries: Array<[CommodityType, { supply: number; demand: number }]
   new Map(entries);
 
 describe("clampPricingPosture", () => {
-  it("clamps to [-0.2, 0.2] and zeroes garbage", () => {
-    expect(clampPricingPosture(0.5)).toBe(0.2);
-    expect(clampPricingPosture(-0.9)).toBe(-0.2);
+  it("clamps to [-0.5, 1.0] and zeroes garbage", () => {
+    expect(clampPricingPosture(1.5)).toBe(1.0);
+    expect(clampPricingPosture(0.5)).toBe(0.5);
+    expect(clampPricingPosture(-0.9)).toBe(-0.5);
     expect(clampPricingPosture(NaN)).toBe(0);
   });
 });
@@ -143,8 +144,8 @@ describe("computeClearingFactors", () => {
     });
     const r = results.get("s")!;
     expect(r.soldFraction).toBe(1);
-    // 1 × 1.2 × √1.44 = 1.44
-    expect(r.factor).toBeCloseTo(1.44, 10);
+    // 1 × 1.2 × 1.44 = 1.728
+    expect(r.factor).toBeCloseTo(1.728, 10);
   });
 
   it("reports per-output clear rates behind the blended headline", () => {
@@ -1227,9 +1228,9 @@ describe("dumping guard", () => {
       plantsEnabled,
     });
 
-  it("floors a negative posture at zero for a firm above half of world supply", () => {
+  it("passes a negative posture through for a firm above half of world supply (dumping guard retired)", () => {
     const result = run(true, -0.2);
-    expect(result.get("dominant")?.effectivePosture).toBe(0);
+    expect(result.get("dominant")?.effectivePosture).toBe(-0.2);
   });
 
   it("leaves a firm at or below half of world supply undercutting freely", () => {
@@ -1241,12 +1242,14 @@ describe("dumping guard", () => {
     expect(run(true, 0.1).get("dominant")?.effectivePosture).toBeCloseTo(0.1, 10);
   });
 
-  it("floors an automated (NPP) posture in a glut the same way", () => {
+  it("passes an automated (NPP) negative posture through in a glut (dumping guard retired)", () => {
     const glut = { supply: 100, demand: 40 };
     const guarded = run(true, null, glut);
     const unguarded = run(false, null, glut);
     expect(unguarded.get("dominant")?.effectivePosture).toBeLessThan(0);
-    expect(guarded.get("dominant")?.effectivePosture).toBe(0);
+    expect(guarded.get("dominant")?.effectivePosture).toBe(
+      unguarded.get("dominant")?.effectivePosture
+    );
   });
 
   it("only applies on measured plants offers", () => {
@@ -1278,15 +1281,15 @@ describe("dumping guard", () => {
       expect(split().get("a")?.effectivePosture).toBe(-0.2);
     });
 
-    it("floors every member once the group is above half of world supply", () => {
+    it("passes negative posture through for every member even when the group is above half of world supply", () => {
       const result = split(
         new Map([
           ["a", "root"],
           ["b", "root"],
         ])
       );
-      expect(result.get("a")?.effectivePosture).toBe(0);
-      expect(result.get("b")?.effectivePosture).toBe(0);
+      expect(result.get("a")?.effectivePosture).toBe(-0.2);
+      expect(result.get("b")?.effectivePosture).toBe(-0.2);
     });
   });
 });

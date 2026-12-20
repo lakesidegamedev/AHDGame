@@ -3,9 +3,9 @@
   "sectorOps": 420,
   "corpOps": 60,
   "totalRevenueGenerated": 6460696.071294792,
-  "totalIncomeGenerated": 1653757.103751121,
+  "totalIncomeGenerated": 1638849.435758871,
   "sectorsProcessed": 420,
-  "sha256": "5ccc869fb3506554a500f3be843d145db1a882c6e83b8918794ff5fb39f39b16",
+  "sha256": "1208461a71af4e77b728256a0c01450cb558739ff139730d90c9526f233f32a3",
   "shadow": {
     "plants": 420,
     "skipped": 0,
@@ -16,7 +16,7 @@
     "accounts": 70,
     "carriedPlants": 420,
     "payables": 0,
-    "sha256": "44561b44caa4d95fb2e5bb49fa7cebe9c9b74899fdb2f7fe2e308f71e341659d"
+    "sha256": "a95019d67bffb6bdb57e5e80ea4c4531ad260d5e02252b1def5a46f67fbf9b09"
   },
   "clearing": {
     "sectorsWithClearing": 382,
@@ -28,7 +28,7 @@
     "contractTargets": 0,
     "brandLoyaltyUpdates": 58,
     "invariantBreaches": 0,
-    "sha256": "6d730d03f01386ec9b9794759a90f104d0ab465faa0bbca8a15480bfd1521dc8"
+    "sha256": "7cfb28ec5a533be0f348dd5ffc04ea9f9dcf01a5109658870ab0d9ae2da11f48"
   },
   "lookups": {
     "corporations": 60,
@@ -48,6 +48,6 @@
     "accounts": 70,
     "carriedPlants": 420,
     "payables": 0,
-    "sha256": "7aafb9851711fdbe82bbf2741c9a051e09c56a27190abe1488cabcf43bb6baa3"
+    "sha256": "049d5c7b1e1433141eaa28ec6c8895aa339d64c614d61e3d706dfef6ec2da130"
   }
 }
