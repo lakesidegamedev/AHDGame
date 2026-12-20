@@ -1,6 +1,6 @@
 "use client";
 import { createContext, useCallback, useContext, type ReactNode } from "react";
-import { COUNTRY_ORDER, type CountryId } from "@/lib/constants/countriesCore";
+import { COUNTRY_ORDER, type CountryId } from "@/lib/constants/countriesCoreTables";
 import { getCountryDisplayName } from "@/lib/country/countryDisplayNames";
 
 /**

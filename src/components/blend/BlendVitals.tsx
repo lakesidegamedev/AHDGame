@@ -1,5 +1,3 @@
-"use client";
-
 import { BLEND, FONT } from "./tokens";
 
 export interface BlendVitalCell {
