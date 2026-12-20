@@ -184,6 +184,7 @@ type BondTurnConfig = Pick<
   | "fiscalScaleStage"
   | "sovereignRolloverConsolidationEnabled"
   | "consumerInflationExpectationsEnabled"
+  | "bondPoolDepositAllocationEnabled"
 > & {
   captureSovereignCashProceeds?: boolean;
 };
@@ -301,10 +302,20 @@ async function processBondTurnInScope(
     : null;
   const authoritativeRates = poolLedgerContext?.rates ?? treasuryCashRates;
   const beforeRecoveryWrite = waitForBondWork([
-    processBondMarketPoolTurn(db, turn, now, poolLedgerContext, {
-      treasuryCashLedgerEnabled: config?.treasuryCashLedgerEnabled,
-      resetTreasuryTargets,
-    }),
+    processBondMarketPoolTurn(
+      db,
+      turn,
+      now,
+      poolLedgerContext,
+      {
+        treasuryCashLedgerEnabled: config?.treasuryCashLedgerEnabled,
+        resetTreasuryTargets,
+      },
+      {
+        depositAllocationEnabled: config?.bondPoolDepositAllocationEnabled === true,
+        preset: gameState?.preset,
+      }
+    ),
     processSovereignImfFacilityPayments(db, turn),
   ]).then(() => {
     steps.mark("marketPools+imfPayments");

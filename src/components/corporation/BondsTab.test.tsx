@@ -119,4 +119,32 @@ describe("BondsTab issuance", () => {
     fireEvent.change(slider, { target: { value: "200000" } });
     expect(screen.queryByText("Minimum bond issuance is ₳100,000")).toBeNull();
   });
+
+  it("shows both total pool cash and the single-issue upfront cap", () => {
+    render(
+      <BondsTab
+        bondInfo={{
+          ...bondInfo,
+          primaryMarket: {
+            hasPool: true,
+            poolCurrency: "USD",
+            poolCashAnchor: 122_000_000,
+            fundableNowAnchor: 24_400_000,
+            singleIssueShare: 0.2,
+            unsoldPlacementSharePerTurn: 0.02,
+          },
+        }}
+        bondLoading={false}
+        corpId="c"
+        corporation={corporation}
+        onRefresh={vi.fn()}
+        financials={null as unknown as Financials}
+      />
+    );
+    const notice = screen.getByText(/holds about/i);
+    expect(notice.textContent).toContain("A122000000");
+    expect(notice.textContent).toContain("A24400000");
+    expect(notice.textContent).toContain("20% of pool liquidity cash");
+    expect(notice.textContent).not.toMatch(/[—–]/);
+  });
 });

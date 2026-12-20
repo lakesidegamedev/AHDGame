@@ -140,6 +140,7 @@ export const FRESH_WORLD_GAME_CONFIG_FLAGS = {
   crisisV2StagesEnabled: true,
   campaignLiveGdpBasisEnabled: true,
   cyberOperationsEnabled: true,
+  bondPoolDepositAllocationEnabled: true,
   // The defence requirements board: the ministry posts production from arsenal shortfalls.
   // Absent reads as on, so a world seeded before this key existed still gets a board; an
   // operator silences it with an explicit 0.
