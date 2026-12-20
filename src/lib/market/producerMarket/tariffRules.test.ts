@@ -1,9 +1,12 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildTradeAffinity } from "@/lib/trade/tradeAffinity";
 import type { CommodityType } from "@/lib/constants/commodities";
 import type { Tariff } from "@/lib/db/types/tariff";
 import type { TradeEmbargo } from "@/lib/db/types/tradeEmbargo";
 import { advanceProducerEconomy, type ProductionPlan } from "./production";
+import * as preparedMarket from "./rustPreparedMarket";
+import * as rustBridge from "./rustBridge";
+import { settleProducerMarketOnHost } from "./settleProducerMarketHost";
 import {
   producerTrades,
   type MarketAccount,
@@ -433,5 +436,77 @@ describe("embargoes and blockades close funded routes", () => {
       blockadeClosure: new Map([["FR", 0.5]]),
     });
     expect(routesFor(partial).o).toBeUndefined();
+  });
+});
+
+describe("tariff worlds stay on the Rust market kernel", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  const marketInput = () => ({
+    turn: 11,
+    accounts: [
+      { id: "us-mill", cash: 1000 },
+      { id: "fr-iron-co", cash: 0 },
+      { id: "us-iron-co", cash: 0 },
+    ],
+    offers: [
+      {
+        id: "fr-iron",
+        accountId: "fr-iron-co",
+        commodity: "iron" as const,
+        book: "world",
+        units: 10,
+        unitPrice: 9,
+        countryId: "FR",
+      },
+      {
+        id: "us-iron",
+        accountId: "us-iron-co",
+        commodity: "iron" as const,
+        book: "world",
+        units: 10,
+        unitPrice: 10,
+        countryId: "US",
+      },
+    ],
+    orders: [
+      {
+        id: "us-order",
+        accountId: "us-mill",
+        commodity: "iron" as const,
+        book: "world",
+        units: 4,
+        maximumUnitPrice: 15,
+        countryId: "US",
+      },
+    ],
+    importTariffs: table({ "iron>FR>US": 0.5 }),
+  });
+
+  it("runs the Rust clearing when import tariffs are active", () => {
+    vi.stubEnv("AHD_RUST_PRODUCER_MARKET", "on");
+    const rust = vi.spyOn(rustBridge, "runRustSettleProducerMarket");
+    try {
+      const host = settleProducerMarketOnHost(marketInput());
+      expect(rust).toHaveBeenCalledTimes(1);
+      expect([...producerTrades(host.tradeReceipt)].map((t) => t.sellerAccountId)).toEqual([
+        "fr-iron-co",
+      ]);
+    } finally {
+      rust.mockRestore();
+    }
+  });
+
+  it("keeps the prepared market for a tariffed producer turn", () => {
+    vi.stubEnv("AHD_RUST_PRODUCER_MARKET", "on");
+    const full = vi.spyOn(preparedMarket.PreparedRustMarket.prototype, "settleFullPass");
+    try {
+      settle(table({ "iron>FR>US": 0.5 }));
+      expect(full).toHaveBeenCalled();
+    } finally {
+      full.mockRestore();
+    }
   });
 });
