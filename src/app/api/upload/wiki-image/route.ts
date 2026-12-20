@@ -1,12 +1,12 @@
 /**
  * POST /api/upload/wiki-image
  *
- * Multipart field "file" — PNG/JPEG/WebP/GIF, max 8 MB. Resized to fit 1600×1600
+ * Multipart field "file": PNG/JPEG/WebP/GIF, max 8 MB. Resized to fit 1600x1600
  * and converted to WebP (GIFs preserved as-is for animation).
- * Stores on Vercel Blob as wiki-images/{userId}-{timestamp}.{ext} or in local
+ * Stores on Cloudflare R2 as wiki-images/{userId}-{timestamp}.{ext} or in local
  * uploads/wiki-images/ during development.
  *
- * Returns { url } — absolute Blob URL or same-origin /api/uploads/wiki-images/...
+ * Returns { url }: absolute R2 URL or same-origin /api/uploads/wiki-images/...
  * Auth: requireAuthWithCharacter (authenticated user with character can upload for their own wiki pages)
  * Errors: 400, 401, 429
  */

@@ -143,7 +143,7 @@ export async function redirectToFirstAvailableImage(
   return null;
 }
 
-// The container origin when Next runs behind the Railway/Cloudflare proxy. A
+// The local origin when Next runs behind the Caddy/Cloudflare reverse proxy. A
 // redirect built from `request.url` there points the browser at a host it
 // cannot reach (`https://localhost:3000/ahd-logo.png`), so the fallback logo
 // 404s in production on every party or coalition without a custom image.

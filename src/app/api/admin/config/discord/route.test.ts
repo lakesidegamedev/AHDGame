@@ -145,15 +145,15 @@ describe("PATCH /api/admin/config/discord", () => {
  * them into another deployment. Saving them records which deployment owns them,
  * which is what `discordWebhooks` checks before every send.
  */
-describe("PATCH /api/admin/config/discord — webhook ownership stamp (#1208)", () => {
-  const originalService = process.env.RAILWAY_SERVICE_NAME;
+describe("PATCH /api/admin/config/discord - webhook ownership stamp (#1208)", () => {
+  const originalService = process.env.AHD_SERVICE_NAME;
 
   afterEach(() => {
-    process.env.RAILWAY_SERVICE_NAME = originalService;
+    process.env.AHD_SERVICE_NAME = originalService;
   });
 
   it("stamps the running deployment when a webhook url is saved", async () => {
-    process.env.RAILWAY_SERVICE_NAME = "Main Site";
+    process.env.AHD_SERVICE_NAME = "Main Site";
     const { PATCH } = await import("./route");
     const res = await PATCH(patchReq({ general: { news: "https://discord.test/news" } }));
 
@@ -165,7 +165,7 @@ describe("PATCH /api/admin/config/discord — webhook ownership stamp (#1208)", 
   });
 
   it("stamps when a country webhook is saved too", async () => {
-    process.env.RAILWAY_SERVICE_NAME = "Main Site";
+    process.env.AHD_SERVICE_NAME = "Main Site";
     const { PATCH } = await import("./route");
     const res = await PATCH(patchReq({ countryWebhooks: { US: "https://discord.test/us2" } }));
 
@@ -182,7 +182,7 @@ describe("PATCH /api/admin/config/discord — webhook ownership stamp (#1208)", 
    * resumes posting to the live channels it inherited.
    */
   it("refuses to take ownership from another deployment", async () => {
-    process.env.RAILWAY_SERVICE_NAME = "Sandbox Staging";
+    process.env.AHD_SERVICE_NAME = "Sandbox Staging";
     findOne.mockResolvedValue({ _id: "default", discordWebhookOwnerService: "main-site" });
     const { PATCH } = await import("./route");
     const res = await PATCH(patchReq({ general: { news: "https://discord.test/news" } }));
@@ -195,7 +195,7 @@ describe("PATCH /api/admin/config/discord — webhook ownership stamp (#1208)", 
   });
 
   it("transfers ownership only when the caller asks for it explicitly", async () => {
-    process.env.RAILWAY_SERVICE_NAME = "Sandbox Staging";
+    process.env.AHD_SERVICE_NAME = "Sandbox Staging";
     findOne.mockResolvedValue({ _id: "default", discordWebhookOwnerService: "main-site" });
     const { PATCH } = await import("./route");
     const res = await PATCH(
@@ -209,7 +209,7 @@ describe("PATCH /api/admin/config/discord — webhook ownership stamp (#1208)", 
   });
 
   it("lets the owning deployment save without claiming anything", async () => {
-    process.env.RAILWAY_SERVICE_NAME = "Main Site";
+    process.env.AHD_SERVICE_NAME = "Main Site";
     findOne.mockResolvedValue({ _id: "default", discordWebhookOwnerService: "main-site" });
     const { PATCH } = await import("./route");
     const res = await PATCH(patchReq({ general: { news: "https://discord.test/news" } }));
@@ -219,7 +219,7 @@ describe("PATCH /api/admin/config/discord — webhook ownership stamp (#1208)", 
   });
 
   it("does not stamp when every url in the request is being cleared", async () => {
-    process.env.RAILWAY_SERVICE_NAME = "Main Site";
+    process.env.AHD_SERVICE_NAME = "Main Site";
     const { PATCH } = await import("./route");
     const res = await PATCH(patchReq({ general: { news: "" } }));
 

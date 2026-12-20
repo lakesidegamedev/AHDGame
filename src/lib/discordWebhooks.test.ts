@@ -130,26 +130,26 @@ describe("webhook deployment guard (#1208)", () => {
     json: async () => ({ id: "1" }),
     text: async () => "",
   }));
-  const originalService = process.env.RAILWAY_SERVICE_NAME;
-  const originalEnvName = process.env.RAILWAY_ENVIRONMENT_NAME;
+  const originalService = process.env.AHD_SERVICE_NAME;
+  const originalEnvName = process.env.AHD_DEPLOYMENT_ENVIRONMENT;
 
   beforeEach(() => {
     vi.clearAllMocks();
     vi.stubGlobal("fetch", fetchMock);
     mockInsertOne.mockResolvedValue({});
-    delete process.env.RAILWAY_SERVICE_NAME;
-    delete process.env.RAILWAY_ENVIRONMENT_NAME;
+    delete process.env.AHD_SERVICE_NAME;
+    delete process.env.AHD_DEPLOYMENT_ENVIRONMENT;
   });
 
   afterEach(() => {
-    process.env.RAILWAY_SERVICE_NAME = originalService;
-    process.env.RAILWAY_ENVIRONMENT_NAME = originalEnvName;
+    process.env.AHD_SERVICE_NAME = originalService;
+    process.env.AHD_DEPLOYMENT_ENVIRONMENT = originalEnvName;
   });
 
   const embed = { title: "T", description: "D", color: 1 };
 
   it("posts when the running service owns the configured webhooks", async () => {
-    process.env.RAILWAY_SERVICE_NAME = "Main Site";
+    process.env.AHD_SERVICE_NAME = "Main Site";
     mockGameConfig = {
       discordNewsWebhookUrl: "http://hook/news",
       discordWebhookOwnerService: "main-site",
@@ -159,7 +159,7 @@ describe("webhook deployment guard (#1208)", () => {
   });
 
   it("suppresses the send when another deployment owns the webhooks", async () => {
-    process.env.RAILWAY_SERVICE_NAME = "Sandbox Staging";
+    process.env.AHD_SERVICE_NAME = "Sandbox Staging";
     mockGameConfig = {
       discordNewsWebhookUrl: "http://hook/news",
       discordWebhookOwnerService: "main-site",
@@ -168,7 +168,7 @@ describe("webhook deployment guard (#1208)", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("suppresses a restored database run outside Railway entirely (local dev cron)", async () => {
+  it("suppresses a restored database run without a service identity (local dev cron)", async () => {
     mockGameConfig = {
       discordNewsWebhookUrl: "http://hook/news",
       discordWebhookOwnerService: "main-site",
@@ -178,7 +178,7 @@ describe("webhook deployment guard (#1208)", () => {
   });
 
   it("posts when no owner is stamped, so an existing world is never silenced", async () => {
-    process.env.RAILWAY_SERVICE_NAME = "Anything At All";
+    process.env.AHD_SERVICE_NAME = "Anything At All";
     mockGameConfig = { discordNewsWebhookUrl: "http://hook/news" };
     await sendNewsEvent(embed);
     expect(fetchMock).toHaveBeenCalledTimes(1);

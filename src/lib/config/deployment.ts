@@ -1,11 +1,11 @@
 type DeploymentEnv = Record<string, string | undefined>;
 
 export function deploymentEnvironment(env: DeploymentEnv): string | undefined {
-  return env.AHD_DEPLOYMENT_ENVIRONMENT || env.RAILWAY_ENVIRONMENT_NAME;
+  return env.AHD_DEPLOYMENT_ENVIRONMENT;
 }
 
 export function configuredBuildCommit(env: DeploymentEnv): string | undefined {
-  return env.BUILD_GIT_COMMIT_SHA || env.RAILWAY_GIT_COMMIT_SHA;
+  return env.BUILD_GIT_COMMIT_SHA;
 }
 
 /** Legacy and current deployment names use the same ASCII slug format. */

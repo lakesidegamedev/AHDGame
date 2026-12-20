@@ -6,13 +6,13 @@ import {
 } from "./deploymentIdentity";
 
 describe("deploymentServiceSlug", () => {
-  it("slugifies the Railway service name", () => {
+  it("slugifies AHD_SERVICE_NAME", () => {
     expect(
-      deploymentServiceSlug({ RAILWAY_SERVICE_NAME: "Main Site" } as unknown as NodeJS.ProcessEnv)
+      deploymentServiceSlug({ AHD_SERVICE_NAME: "Main Site" } as unknown as NodeJS.ProcessEnv)
     ).toBe("main-site");
     expect(
       deploymentServiceSlug({
-        RAILWAY_SERVICE_NAME: "Sandbox Staging",
+        AHD_SERVICE_NAME: "Sandbox Staging",
       } as unknown as NodeJS.ProcessEnv)
     ).toBe("sandbox-staging");
   });
@@ -20,8 +20,8 @@ describe("deploymentServiceSlug", () => {
   it("prefers the service name over the environment name", () => {
     expect(
       deploymentServiceSlug({
-        RAILWAY_SERVICE_NAME: "Main Site",
-        RAILWAY_ENVIRONMENT_NAME: "production",
+        AHD_SERVICE_NAME: "Main Site",
+        AHD_DEPLOYMENT_ENVIRONMENT: "production",
       } as unknown as NodeJS.ProcessEnv)
     ).toBe("main-site");
   });
@@ -29,71 +29,71 @@ describe("deploymentServiceSlug", () => {
   it("falls back to the environment name, then to local", () => {
     expect(
       deploymentServiceSlug({
-        RAILWAY_ENVIRONMENT_NAME: "production",
+        AHD_DEPLOYMENT_ENVIRONMENT: "production",
       } as unknown as NodeJS.ProcessEnv)
     ).toBe("production");
     expect(deploymentServiceSlug({} as unknown as NodeJS.ProcessEnv)).toBe("local");
   });
 
   it("never returns an empty slug for a punctuation-only name", () => {
-    expect(
-      deploymentServiceSlug({ RAILWAY_SERVICE_NAME: "---" } as unknown as NodeJS.ProcessEnv)
-    ).toBe("local");
+    expect(deploymentServiceSlug({ AHD_SERVICE_NAME: "---" } as unknown as NodeJS.ProcessEnv)).toBe(
+      "local"
+    );
   });
 });
 
 describe("ownsConfiguredWebhooks (#1208)", () => {
-  const originalService = process.env.RAILWAY_SERVICE_NAME;
+  const originalService = process.env.AHD_SERVICE_NAME;
 
   beforeEach(() => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
-    delete process.env.RAILWAY_SERVICE_NAME;
+    delete process.env.AHD_SERVICE_NAME;
   });
 
   afterEach(() => {
     vi.restoreAllMocks();
-    process.env.RAILWAY_SERVICE_NAME = originalService;
+    process.env.AHD_SERVICE_NAME = originalService;
   });
 
   it("allows an unstamped config, so an existing live world is never silenced", () => {
-    process.env.RAILWAY_SERVICE_NAME = "Anything";
+    process.env.AHD_SERVICE_NAME = "Anything";
     expect(ownsConfiguredWebhooks(undefined)).toBe(true);
     expect(ownsConfiguredWebhooks("")).toBe(true);
   });
 
   it("allows the deployment that owns the config", () => {
-    process.env.RAILWAY_SERVICE_NAME = "Main Site";
+    process.env.AHD_SERVICE_NAME = "Main Site";
     expect(ownsConfiguredWebhooks("main-site")).toBe(true);
   });
 
   it("blocks another deployment running the same restored database", () => {
-    process.env.RAILWAY_SERVICE_NAME = "Sandbox Staging";
+    process.env.AHD_SERVICE_NAME = "Sandbox Staging";
     expect(ownsConfiguredWebhooks("main-site")).toBe(false);
   });
 
   it("lets each world's turn worker post for its own web service", () => {
-    process.env.RAILWAY_SERVICE_NAME = "AHD Turn Worker";
+    process.env.AHD_SERVICE_NAME = "AHD Turn Worker";
     expect(ownsConfiguredWebhooks("ahd-production")).toBe(true);
-    process.env.RAILWAY_SERVICE_NAME = "AHD Staging Turn Worker";
+    process.env.AHD_SERVICE_NAME = "AHD Staging Turn Worker";
     expect(ownsConfiguredWebhooks("ahd-staging")).toBe(true);
   });
 
   it("blocks a turn worker from posting for another world", () => {
-    process.env.RAILWAY_SERVICE_NAME = "AHD Staging Turn Worker";
+    process.env.AHD_SERVICE_NAME = "AHD Staging Turn Worker";
     expect(ownsConfiguredWebhooks("ahd-production")).toBe(false);
-    process.env.RAILWAY_SERVICE_NAME = "AHD Turn Worker";
+    process.env.AHD_SERVICE_NAME = "AHD Turn Worker";
     expect(ownsConfiguredWebhooks("ahd-staging")).toBe(false);
   });
 
-  it("blocks a run outside Railway entirely", () => {
+  it("blocks a run with no service identity", () => {
     expect(ownsConfiguredWebhooks("main-site")).toBe(false);
   });
 
   // A distinct pair, because the "log once" set is module state that outlives a
-  // single test — reusing a pair another case already reported would make this
+  // single test: reusing a pair another case already reported would make this
   // pass or fail on declaration order rather than on the behavior.
   it("says which deployment owns the config when it blocks, once per mismatch", () => {
-    process.env.RAILWAY_SERVICE_NAME = "Replay Worker";
+    process.env.AHD_SERVICE_NAME = "Replay Worker";
     expect(ownsConfiguredWebhooks("some-other-world")).toBe(false);
     expect(console.warn).toHaveBeenCalledWith(
       expect.stringContaining('owned by "some-other-world", running as "replay-worker"')
@@ -109,13 +109,11 @@ describe("isSoloCharterTestingEnabled", () => {
   const env = (e: Record<string, string>) => e as unknown as NodeJS.ProcessEnv;
 
   it("is off when the variable is unset or has any other value", () => {
-    expect(isSoloCharterTestingEnabled(env({ RAILWAY_SERVICE_NAME: "Sandbox Staging" }))).toBe(
-      false
-    );
+    expect(isSoloCharterTestingEnabled(env({ AHD_SERVICE_NAME: "Sandbox Staging" }))).toBe(false);
     for (const v of ["0", "yes", "TRUE", ""]) {
       expect(
         isSoloCharterTestingEnabled(
-          env({ AHD_SANDBOX_SOLO_CHARTER: v, RAILWAY_SERVICE_NAME: "Sandbox Staging" })
+          env({ AHD_SANDBOX_SOLO_CHARTER: v, AHD_SERVICE_NAME: "Sandbox Staging" })
         )
       ).toBe(false);
     }
@@ -125,7 +123,7 @@ describe("isSoloCharterTestingEnabled", () => {
     for (const v of ["1", "true"]) {
       expect(
         isSoloCharterTestingEnabled(
-          env({ AHD_SANDBOX_SOLO_CHARTER: v, RAILWAY_SERVICE_NAME: "Sandbox Staging" })
+          env({ AHD_SANDBOX_SOLO_CHARTER: v, AHD_SERVICE_NAME: "Sandbox Staging" })
         )
       ).toBe(true);
     }
@@ -135,7 +133,7 @@ describe("isSoloCharterTestingEnabled", () => {
   it("is on for the staging service under its current name", () => {
     expect(
       isSoloCharterTestingEnabled(
-        env({ AHD_SANDBOX_SOLO_CHARTER: "1", RAILWAY_SERVICE_NAME: "AHD Staging" })
+        env({ AHD_SANDBOX_SOLO_CHARTER: "1", AHD_SERVICE_NAME: "AHD Staging" })
       )
     ).toBe(true);
   });
@@ -143,9 +141,7 @@ describe("isSoloCharterTestingEnabled", () => {
   it("is forced off on the production service under any name", () => {
     for (const name of ["Main Site", "AHD Production", "Renamed Live Game"]) {
       expect(
-        isSoloCharterTestingEnabled(
-          env({ AHD_SANDBOX_SOLO_CHARTER: "1", RAILWAY_SERVICE_NAME: name })
-        )
+        isSoloCharterTestingEnabled(env({ AHD_SANDBOX_SOLO_CHARTER: "1", AHD_SERVICE_NAME: name }))
       ).toBe(false);
     }
   });

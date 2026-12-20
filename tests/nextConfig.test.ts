@@ -27,7 +27,6 @@ describe("next.config Sentry build setup", () => {
   const configureProductionBuild = (authToken: string | undefined): void => {
     vi.stubEnv("AHD_DEPLOYMENT_ENVIRONMENT", "production");
     vi.stubEnv("BUILD_GIT_COMMIT_SHA", "0123456789abcdef0123456789abcdef01234567");
-    vi.stubEnv("RAILWAY_GIT_COMMIT_SHA", undefined);
 
     if (authToken === undefined) {
       vi.stubEnv("SENTRY_AUTH_TOKEN", "restore-after-delete");
@@ -67,31 +66,16 @@ describe("next.config Sentry build setup", () => {
     );
   });
 
-  it("prefers the configured build SHA when a legacy value is also present", async () => {
+  it("uses BUILD_GIT_COMMIT_SHA for SENTRY_RELEASE", async () => {
     vi.resetModules();
     configureProductionBuild(undefined);
-    vi.stubEnv("RAILWAY_GIT_COMMIT_SHA", "abcdef0");
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
 
     await import("../next.config");
     expect(process.env.SENTRY_RELEASE).toBe("0123456789abcdef0123456789abcdef01234567");
     expect(warn.mock.calls.flat().join(" ")).not.toContain("deprecated");
   });
-
-  it("uses and warns about the legacy SHA when no build SHA is configured", async () => {
-    vi.resetModules();
-    configureProductionBuild(undefined);
-    vi.stubEnv("BUILD_GIT_COMMIT_SHA", undefined);
-    vi.stubEnv("RAILWAY_GIT_COMMIT_SHA", "abcdef0");
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
-
-    await import("../next.config");
-    expect(process.env.SENTRY_RELEASE).toBe("abcdef0");
-    expect(warn).toHaveBeenCalledWith(
-      "[build] RAILWAY_GIT_COMMIT_SHA is deprecated. Use BUILD_GIT_COMMIT_SHA."
-    );
-  });
-  it("falls back to the local Git revision when neither build SHA is configured", async () => {
+  it("falls back to the local Git revision when no build SHA is configured", async () => {
     vi.resetModules();
     configureProductionBuild(undefined);
     vi.stubEnv("BUILD_GIT_COMMIT_SHA", undefined);

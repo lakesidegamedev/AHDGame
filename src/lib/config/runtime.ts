@@ -10,7 +10,6 @@ export const runtimeConfig = {
   publicBaseUrl,
   publicBaseUrlOrDefault: () => publicBaseUrl() || DEFAULT_PUBLIC_BASE_URL,
   nodeEnv: () => process.env.NODE_ENV,
-  vercelEnv: () => process.env.VERCEL_ENV,
   singleplayer: () => process.env.SINGLEPLAYER === "1",
   singleplayerManagedMongo: () => process.env.SINGLEPLAYER_MANAGED_MONGO === "1",
   allowedOrigins: () => process.env.ALLOWED_ORIGINS,

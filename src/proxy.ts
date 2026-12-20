@@ -50,17 +50,6 @@ import { logger } from "@/lib/observability/logger";
 const WIKI_PASSTHROUGH_PATHS = new Set(["/robots.txt", "/sitemap.xml", "/manifest.webmanifest"]);
 
 /**
- * Keep the raw Railway host (and any other non-canonical *.up.railway.app host)
- * out of the search index — it serves a full duplicate of the site.
- */
-function withRailwayNoindex(response: NextResponse, host: string): NextResponse {
-  if (host.endsWith(".up.railway.app")) {
-    response.headers.set("X-Robots-Tag", "noindex, nofollow");
-  }
-  return response;
-}
-
-/**
  * Resolve the presented session against the current account record.
  *
  * Shared validation lives in `@/lib/auth`: strict JWT and DB account checks
@@ -266,9 +255,7 @@ export async function proxy(request: NextRequest) {
   }
 
   // Canonical host is the apex domain. www duplicates every page (splits SEO
-  // signals), so 301 it. The raw Railway host
-  // is NOT redirected — deploy healthchecks hit /api/health on it — it gets an
-  // X-Robots-Tag: noindex header on its passthrough response instead.
+  // signals), so 301 it.
   //
   // NEVER redirect /api/* : a 301 downgrades POST/PATCH to a bodyless GET, so
   // any API client that targets www (e.g. the Discord ticket/suggestion intake
@@ -367,7 +354,7 @@ export async function proxy(request: NextRequest) {
     if (pathname.startsWith("/wiki") || WIKI_PASSTHROUGH_PATHS.has(pathname)) {
       // Dynamic /wiki/* hrefs intentionally retain the prefix so they resolve
       // on both ahousedividedgame.com/wiki/* and this subdomain.
-      return withAcquisitionCookie(request, withRailwayNoindex(passthrough(request), host), host);
+      return withAcquisitionCookie(request, passthrough(request), host);
     }
     const url = request.nextUrl.clone();
     url.pathname = `/wiki${pathname === "/" ? "" : pathname}`;
@@ -449,10 +436,10 @@ export async function proxy(request: NextRequest) {
     requestHeaders.set("x-pathname", pathname);
     requestHeaders.set("x-search", request.nextUrl.search);
     const rewritten = NextResponse.rewrite(url, { request: { headers: requestHeaders } });
-    return withAcquisitionCookie(request, withRailwayNoindex(rewritten, host), host);
+    return withAcquisitionCookie(request, rewritten, host);
   }
 
-  const response = withRailwayNoindex(passthrough(request), host);
+  const response = passthrough(request);
   return singleplayer ? response : withAcquisitionCookie(request, response, host);
 }
 

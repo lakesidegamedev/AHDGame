@@ -8,7 +8,7 @@ export function clientAvatarUrl(value: unknown): string | null {
       host === "ahousedividedgame.com" ||
       host.endsWith(".ahousedividedgame.com") ||
       host === "cdn.discordapp.com" ||
-      host.endsWith(".public.blob.vercel-storage.com");
+      host.endsWith(".r2.dev");
     return url.protocol === "https:" && !url.username && !url.password && trusted ? url.href : null;
   } catch {
     return null;
