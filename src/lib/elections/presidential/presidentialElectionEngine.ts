@@ -586,11 +586,16 @@ export async function accumulatePresidentVoteTurn(
         (endorsementCountByCandidateId.get(endorsedCandidateId) ?? 0) + 1
       );
       // Org lending only when the endorser is themselves a candidate row in this
-      // race (only candidate rows carry per-state org). Note the suspend-endorse
-      // path also lends org via its own block above; the t384 calibration owns
-      // reconciling any overlap when these fractions leave 0.
+      // race (only candidate rows carry per-state org). Skip pairs already
+      // transferred via suspend-endorse above so a suspended endorser never
+      // lends org twice to the same candidate.
       const endorserCandidateId = characterIdToCandidateId.get(e.characterId.toString());
-      if (endorserCandidateId) orgLinks.push({ endorserCandidateId, endorsedCandidateId });
+      if (
+        endorserCandidateId &&
+        suspendToEndorse.get(endorserCandidateId) !== endorsedCandidateId
+      ) {
+        orgLinks.push({ endorserCandidateId, endorsedCandidateId });
+      }
     }
     applyEndorsementOrgBoosts(
       regionalBonuses.stateOrgByStateAndCandidate,

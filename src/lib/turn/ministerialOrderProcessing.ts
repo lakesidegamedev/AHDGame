@@ -101,7 +101,7 @@ import { FREE_REPAIR_CEILING } from "@/lib/navair/repair";
  * Exported so the plateau regression test measures the SAME applied per-turn
  * step the turn phase uses, rather than a drifting copy.
  */
-export const MAX_PER_METRIC_MODIFIER_PER_TURN = 0.08;
+export const MAX_PER_METRIC_MODIFIER_PER_TURN = 0.14;
 
 /**
  * Uniform strength multiplier applied to every cabinet metric effect before the
@@ -109,7 +109,7 @@ export const MAX_PER_METRIC_MODIFIER_PER_TURN = 0.08;
  * Does NOT touch inflation-pressure effects (routed to the central bank before
  * this point) or non-metric values (cost/duration/thresholds).
  */
-export const CABINET_EFFECT_STRENGTH = 1.25;
+export const CABINET_EFFECT_STRENGTH = 1.75;
 
 /**
  * Cabinet modifiers (orders, tier settings, regional targets, advocacy) are

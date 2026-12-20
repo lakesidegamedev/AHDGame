@@ -66,7 +66,8 @@ export const newsTrustNode: RegistryNode = {
   inputs: ["mediaInformation.pressFreedom", "mediaInformation.mediaPolarization"],
   bounds: [0, 100],
   inertia: 0.88,
-  decimals: 1,
+  policyDeltaDecay: 0.96,
+  decimals: 2,
   compute: (ctx) => {
     const pressFreedom = ctx.current["mediaInformation.pressFreedom"] ?? 69; // root
     const polarization = ctx.current["mediaInformation.mediaPolarization"] ?? 45;
@@ -87,7 +88,8 @@ export const disinformationRiskNode: RegistryNode = {
   ],
   bounds: [0, 100],
   inertia: 0.88,
-  decimals: 1,
+  policyDeltaDecay: 0.96,
+  decimals: 2,
   compute: (ctx) => {
     const pressFreedom = ctx.current["mediaInformation.pressFreedom"] ?? 69;
     const newsTrust = ctx.current["mediaInformation.newsTrust"] ?? 50;
@@ -106,7 +108,7 @@ export const bbcTrustNode: RegistryNode = {
   inputs: ["mediaInformation.newsTrust"],
   bounds: [20, 90],
   inertia: 0.88,
-  decimals: 1,
+  decimals: 2,
   compute: (ctx) => ctx.current["mediaInformation.newsTrust"] ?? 50,
 };
 

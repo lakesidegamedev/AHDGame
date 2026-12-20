@@ -62,6 +62,7 @@ export const crimeRateNode: RegistryNode = {
   ],
   bounds: [0, 15000],
   inertia: 0.92,
+  policyDeltaDecay: 0.96,
   decimals: 2, // 2dp: cabinet effects (≤0.05/turn) are reabsorbed at a coarser grain — bug #0800
   compute: (ctx) => {
     const povLag = ctx.prev["economic.povertyRate"] ?? 13;
@@ -92,6 +93,7 @@ export const violentCrimeRateNode: RegistryNode = {
   inputs: ["publicSafety.crimeRate"],
   bounds: [0, 3000],
   inertia: 0.9,
+  policyDeltaDecay: 0.96,
   decimals: 2, // 2dp: cabinet effects (≤0.05/turn) are reabsorbed at a coarser grain — bug #0800
   // Violent share of overall crime: crime 1500 → ~52, 11000 → ~679
   // (THRESHOLDS [80, 700]).
@@ -141,6 +143,7 @@ export const publicSafetyConfidenceNode: RegistryNode = {
   inputs: ["publicSafety.crimeRate", "publicSafety.policePerCapita"],
   bounds: [0, 100],
   inertia: 0.85,
+  policyDeltaDecay: 0.96,
   decimals: 2, // 2dp: cabinet effects (≤0.05/turn) are reabsorbed at a coarser grain — bug #0800
   compute: (ctx) => {
     const crime = ctx.current["publicSafety.crimeRate"] ?? 4500;
