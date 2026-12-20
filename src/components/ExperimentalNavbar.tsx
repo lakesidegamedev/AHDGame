@@ -23,6 +23,7 @@ import { useActiveReferendumCampaign } from "@/hooks/useActiveReferendumCampaign
 import { useActivePresidentElection } from "@/hooks/useActivePresidentElection";
 
 import { UniversalSearch } from "./UniversalSearch";
+import { UNIVERSAL_SEARCH_DROPDOWN_SELECTOR } from "./universalSearchDom";
 
 import { type CountryId } from "@/lib/constants/countriesCore";
 
@@ -344,6 +345,8 @@ function useExperimentalNavbarContext({
       const target = e.target as Node;
       if (barRef.current?.contains(target)) return;
       if (dropdownPanelRef.current?.contains(target)) return;
+      if (target instanceof Element && target.closest(UNIVERSAL_SEARCH_DROPDOWN_SELECTOR) !== null)
+        return;
       closeAll();
       setSearchOpen(false);
     };
