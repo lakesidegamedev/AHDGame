@@ -291,7 +291,10 @@ export async function fiscalRatiosProvider(db: Db): Promise<Map<string, FiscalRa
     federalBudgetCollection(db)
       .find({})
       .project<
-        Pick<FederalBudget, "_id" | "countryId" | "gdp" | "gdpSmoothed" | "revenue" | "spending">
+        Pick<
+          FederalBudget,
+          "_id" | "countryId" | "gdp" | "gdpSmoothed" | "treasuryBalance" | "revenue" | "spending"
+        >
       >({
         countryId: 1,
         gdp: 1,
