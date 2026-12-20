@@ -247,14 +247,14 @@ export function advanceEmployment(input: EmploymentInput): EmploymentResult {
         (Math.max(1, finite(input.turnsPerYear, 48)) * EMPLOYMENT_RECOVERY_HALF_LIFE_YEARS)
     );
   const corporateLoss = Math.max(0, corporate - demand);
-  const backgroundReleaseRate =
+  const backgroundAdjustRate =
     input.slidingLaborScale && input.slidingLaborScale.rebalanceShare > 0
       ? Math.max(
           rate,
           SLIDING_BACKGROUND_RELEASE_RATE * clamp(input.slidingLaborScale.rebalanceShare, 0, 1)
         )
       : rate;
-  const backgroundLoss = Math.max(0, background - backgroundTarget) * backgroundReleaseRate;
+  const backgroundLoss = Math.max(0, background - backgroundTarget) * backgroundAdjustRate;
   corporate -= corporateLoss;
   background -= backgroundLoss;
   // Bad old snapshots and a shrinking labor force cannot employ more people
@@ -281,7 +281,7 @@ export function advanceEmployment(input: EmploymentInput): EmploymentResult {
   const corporateFill = 1 - Math.pow(0.5, (0.5 + skill / 100) / CORPORATE_VACANCY_HALF_LIFE_TURNS);
   const corporateHires = Math.min(corporateVacancies * corporateFill, matchable);
   const backgroundHires = Math.min(
-    backgroundVacancies * rate,
+    backgroundVacancies * backgroundAdjustRate,
     Math.max(0, matchable - corporateHires)
   );
   const hires = corporateHires + backgroundHires;

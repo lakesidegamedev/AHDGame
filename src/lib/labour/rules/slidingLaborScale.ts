@@ -17,8 +17,11 @@ export const SLIDING_LABOR_HEAT_MAX_ADJUSTMENT = 0.15;
 /** Per-turn structural glide alpha for `referenceCorporateShare` at full ramp. */
 export const SLIDING_LABOR_GLIDE_ALPHA = 0.14;
 
-/** Minimum per-turn background-to-corporate transition rate when sliding labor scale is active. */
+/** Minimum per-turn background transition rate when sliding labor scale is active. */
 export const SLIDING_BACKGROUND_RELEASE_RATE = 0.12;
+
+/** Max workforce share `econScale` may lead observed hiring when labor is tight. */
+const SLIDING_MAX_HOT_ECON_LEAD = 0.03;
 
 function clamp(value: number, lo: number, hi: number): number {
   return Math.max(lo, Math.min(hi, value));
@@ -101,14 +104,18 @@ export function slidingReferenceCorporateShare(input: SlidingReferenceShareInput
   const econScale = clamp01(input.econScale);
   const observed = clamp(finiteOr(input.observedCorporateShare, 0), 0, 0.99);
 
-  const heatMult = laborMarketHeatMultiplier({
+  const heatInput = {
     unemploymentRate: input.unemploymentRate,
     structuralRate: structural,
     outputGap: input.outputGap,
     priorTightness: input.priorTightness,
-  });
+  };
+  const heat = laborMarketHeatScore(heatInput);
+  const heatMult = laborMarketHeatMultiplier(heatInput);
 
-  const baseAnchor = Math.max(econScale, observed);
+  const econLead =
+    heat > 0 ? Math.min(Math.max(0, econScale - observed), SLIDING_MAX_HOT_ECON_LEAD * heat) : 0;
+  const baseAnchor = observed + econLead;
   const targetShare = clamp(baseAnchor * heatMult, 0, maxShare);
   const alpha = SLIDING_LABOR_GLIDE_ALPHA * s;
   return clamp(prev + alpha * (targetShare - prev), 0, maxShare);
