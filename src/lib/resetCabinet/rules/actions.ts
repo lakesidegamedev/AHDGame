@@ -1,5 +1,9 @@
 /** Portable reset Cabinet action lifecycle; no clock, database, or global action cap. */
 import type { ResetCabinetAction } from "../catalog";
+import {
+  MINISTERIAL_ACTION_ACCRUAL_TURNS,
+  MINISTERIAL_ACTION_CAP,
+} from "@/lib/constants/cabinetMechanicsTypes";
 
 export interface ActiveCabinetAction {
   actionId: string;
@@ -61,7 +65,7 @@ export function rechargeActionCharges(
   if (
     !Number.isInteger(charges) ||
     charges < 0 ||
-    charges > 4 ||
+    charges > MINISTERIAL_ACTION_CAP ||
     !Number.isInteger(lastRechargeTurn) ||
     lastRechargeTurn < 0 ||
     !Number.isInteger(turn) ||
@@ -69,13 +73,16 @@ export function rechargeActionCharges(
   ) {
     throw new Error("invalid action charge state");
   }
-  const intervals = Math.floor((turn - lastRechargeTurn) / 24);
-  const nextCharges = Math.min(4, charges + intervals);
-  const refreshedTurn = lastRechargeTurn + intervals * 24;
+  const intervals = Math.floor((turn - lastRechargeTurn) / MINISTERIAL_ACTION_ACCRUAL_TURNS);
+  const nextCharges = Math.min(MINISTERIAL_ACTION_CAP, charges + intervals);
+  const refreshedTurn = lastRechargeTurn + intervals * MINISTERIAL_ACTION_ACCRUAL_TURNS;
   return {
     charges: nextCharges,
     lastRechargeTurn: refreshedTurn,
-    nextRechargeTurn: nextCharges === 4 ? null : refreshedTurn + 24,
+    nextRechargeTurn:
+      nextCharges === MINISTERIAL_ACTION_CAP
+        ? null
+        : refreshedTurn + MINISTERIAL_ACTION_ACCRUAL_TURNS,
   };
 }
 
