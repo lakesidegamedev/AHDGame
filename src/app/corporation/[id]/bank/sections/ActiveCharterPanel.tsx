@@ -565,20 +565,29 @@ export function ActiveCharterPanel({
                 tooltip={t("tooltips.deposits")}
                 action={{ label: t("actions.adjustRates"), onClick: () => setTab("deposits") }}
               />
-              <StatCell
-                label="Deposit ceiling"
-                value={formatBankMoney(
-                  data.depositCeiling ?? charter.depositCeiling,
-                  charter.currency
-                )}
-                sub={
-                  charter.depositCeilingBinds
-                    ? `network share ${((charter.branchCapacityShare ?? data.defaultBranchCapacityShare) * 100).toFixed(0)}% · binds: ${charter.depositCeilingBinds === "equity" ? "12x equity" : "deposit network"}`
-                    : `network share ${((charter.branchCapacityShare ?? data.defaultBranchCapacityShare) * 100).toFixed(0)}%`
-                }
-                tooltip={t("tooltips.depositCeiling")}
-                action={{ label: t("actions.raiseCeiling"), onClick: () => setTab("deposits") }}
-              />
+              {depositTaking ? (
+                <StatCell
+                  label="Deposit ceiling"
+                  value={formatBankMoney(
+                    data.depositCeiling ?? charter.depositCeiling,
+                    charter.currency
+                  )}
+                  sub={
+                    charter.depositCeilingBinds
+                      ? `network share ${((charter.branchCapacityShare ?? data.defaultBranchCapacityShare) * 100).toFixed(0)}% · binds: ${charter.depositCeilingBinds === "equity" ? "12x equity" : "deposit network"}`
+                      : `network share ${((charter.branchCapacityShare ?? data.defaultBranchCapacityShare) * 100).toFixed(0)}%`
+                  }
+                  tooltip={t("tooltips.depositCeiling")}
+                  action={{ label: t("actions.raiseCeiling"), onClick: () => setTab("deposits") }}
+                />
+              ) : (
+                <StatCell
+                  label="Lending headroom"
+                  value={formatBankMoney(charter.cashReserves, charter.currency)}
+                  sub="lends from its own cash, not deposits"
+                  action={{ label: t("actions.manageLoans"), onClick: () => setTab("lending") }}
+                />
+              )}
               <StatCell
                 label="Loans out"
                 value={formatBankMoney(charter.totalLoans, charter.currency)}

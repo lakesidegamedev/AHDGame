@@ -44,6 +44,7 @@ import { buildRiskReadout } from "@/lib/banking/rules/riskReadout";
 import { bankBalanceSheet, explainBankCaps } from "@/lib/banking/balanceSheet";
 import { buildBankOutlook } from "@/lib/banking/outlook";
 import { isDepositTakingCharter } from "@/lib/banking/charterKinds";
+import { charterMay } from "@/lib/banking/rules/capabilities";
 import { getCurrentTurn } from "@/lib/currentTurn";
 import { loanCharterEpochFilter } from "@/lib/banking/loanEpoch";
 import { getBankDepositorBook } from "@/lib/banking/depositorBook";
@@ -677,7 +678,9 @@ async function handleGET(_request: Request, { params }: RouteParams) {
               confidence: charter.confidence ?? null,
               warningBand: charter.warningBand ?? null,
               panicTurns: charter.panicTurns ?? 0,
-              branchCapacityShare: getBranchCapacityShare(charter),
+              branchCapacityShare: charterMay(charter, "branchNetwork")
+                ? getBranchCapacityShare(charter)
+                : 0,
               requireApproval: charter.requireApproval === true,
               depositCeiling: depositCeiling ?? 0,
               interbankDebt: charter.interbankDebt ?? 0,
@@ -699,7 +702,9 @@ async function handleGET(_request: Request, { params }: RouteParams) {
       // number came from, so the only way to learn a cap was to hit it. These
       // come from the same computation that enforces them, so the explanation
       // cannot drift from the rule.
-      caps: sheet ? explainBankCaps(sheet) : null,
+      caps: sheet
+        ? explainBankCaps(sheet, { depositTaking: isDepositTakingCharter(charter) })
+        : null,
       rates,
       loans: visibleLoans.map((loan) => ({
         id: loan._id.toString(),
