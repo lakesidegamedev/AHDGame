@@ -7,7 +7,6 @@ import { PartyLogo } from "@/components/PartyLogo";
 import { Card } from "@/components/ui";
 import { PartySection } from "./ElectionDetailComponents";
 import { YourStandingCard } from "./YourStandingCard";
-import { RaceActionBar } from "./RaceActionBar";
 import type { ElectionDetail, PartyGroup } from "./ElectionDetailTypes";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 
@@ -122,12 +121,6 @@ export function PrimaryPhaseView({
 
   return (
     <div className="space-y-4">
-      <RaceActionBar
-        election={election}
-        electionId={electionId}
-        phase="primary"
-        onSuccess={onRemoveSuccess}
-      />
       <YourStandingCard activeParties={activeParties} advancingCount={advancingCount} />
 
       {/* Party picker. Stacking every party as a full-width card made a

@@ -149,15 +149,31 @@ export async function handleGetRallyQuote(db: Db, electionId: string) {
   const alreadyRalliedThisTurn =
     typeof ctx.candidate.lastRallyTurn === "number" &&
     ctx.candidate.lastRallyTurn >= ctx.gameTime.currentTurn;
+  const support = typeof ctx.candidate.support === "number" ? ctx.candidate.support : 50;
+  const pendingSupportDrip = Array.isArray(ctx.candidate.supportAccrual)
+    ? Math.round(
+        ctx.candidate.supportAccrual.reduce(
+          (sum, entry) =>
+            sum +
+            (Number.isFinite(entry.amountPerTurn) && Number.isFinite(entry.turnsRemaining)
+              ? entry.amountPerTurn * Math.max(0, entry.turnsRemaining)
+              : 0),
+          0
+        ) * 10
+      ) / 10
+    : 0;
 
   return NextResponse.json({
     rallyQuote: {
       actionCost: ctx.cost.actionCost,
       fundsCostLocal: ctx.cost.fundsCostLocal,
+      currencyCode: getHomeCurrency(ctx.freshChar),
       backfireChancePct: ctx.risk.backfireChancePct,
       fatigueStreak: ctx.risk.effectiveStreak,
       alreadyRalliedThisTurn,
       regionLabel: ctx.regionLabel,
+      support,
+      pendingSupportDrip,
     },
   });
 }

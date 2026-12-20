@@ -416,6 +416,8 @@ export default function CampaignManagerClient(props: CampaignManagerClientProps)
             myRace={myRace}
             myRaceTitle={myRace ? raceTitle(myRace, t, props.countryId, props.regionNames) : null}
             onOpenRace={openMyRace}
+            rallyVersion={detailVersion}
+            onActed={refreshAfterAction}
           />
         )}
       </div>
@@ -521,6 +523,8 @@ export default function CampaignManagerClient(props: CampaignManagerClientProps)
                 openMyRace();
                 setMobileTab("races");
               }}
+              rallyVersion={detailVersion}
+              onActed={refreshAfterAction}
             />
           ) : null}
           <div
@@ -566,6 +570,8 @@ export default function CampaignManagerClient(props: CampaignManagerClientProps)
                 selectedCandidateId={candidateId}
                 onSelectCandidate={pickCandidate}
                 compact={!isDesktop}
+                rallyVersion={detailVersion}
+                onActed={refreshAfterAction}
                 nav={<SeatNav prev={cycleNav.prev} next={cycleNav.next} onOpen={openCycle} />}
                 entry={
                   <>
