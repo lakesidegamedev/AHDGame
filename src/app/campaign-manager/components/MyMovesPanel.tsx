@@ -11,6 +11,7 @@ import { getHomeCurrency } from "@/lib/currency/characterFunds";
 import { myRaceSummary, partyLines } from "@/lib/campaignManager/rules/standing";
 import type { CmRace } from "@/lib/campaignManager/rules/raceIndex";
 import { EYEBROW } from "../ui";
+import { CampaignRallyStrip } from "./CampaignRallyStrip";
 import { LoadingBlock } from "./LoadingBlock";
 
 const CATEGORY_ORDER = ["influence", "money", "research"] as const;
@@ -25,11 +26,15 @@ export function MyMovesPanel({
   myRace,
   myRaceTitle,
   onOpenRace,
+  rallyVersion,
+  onActed,
 }: {
   controller: ActionsController;
   myRace: CmRace | undefined;
   myRaceTitle: string | null;
   onOpenRace: () => void;
+  rallyVersion?: number;
+  onActed?: () => void;
 }) {
   const t = useTranslations("elections.campaignManager.myMoves");
   const character = controller.character;
@@ -178,6 +183,15 @@ export function MyMovesPanel({
             <span style={{ fontSize: 12, color: BLEND.muted }}>
               {t("seats", { seats: summary.partySeats, total: summary.totalSeats })}
             </span>
+          ) : null}
+          {myRace && (myRace.stage === "primary" || myRace.stage === "general") ? (
+            <CampaignRallyStrip
+              compact
+              electionId={myRace.electionId}
+              stage={myRace.stage}
+              version={rallyVersion}
+              onActed={onActed}
+            />
           ) : null}
         </section>
       ) : (
