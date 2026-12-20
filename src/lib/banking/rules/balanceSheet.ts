@@ -415,8 +415,11 @@ export interface BankCapExplainer {
   lever: string;
 }
 
-export function explainBankCaps(sheet: BankBalanceSheet): BankCapExplainer[] {
-  return [
+export function explainBankCaps(
+  sheet: BankBalanceSheet,
+  options: { depositTaking?: boolean } = {}
+): BankCapExplainer[] {
+  const rows: BankCapExplainer[] = [
     {
       key: "bookEquity",
       label: "Book equity",
@@ -485,4 +488,9 @@ export function explainBankCaps(sheet: BankBalanceSheet): BankCapExplainer[] {
       lever: "Hold more cash, or lend less, or shed deposits to lower the requirement.",
     },
   ];
+  // A charter with no branch network holds no deposits, so the deposit ceiling
+  // is not one of its limits and must not be explained as one.
+  return options.depositTaking === false
+    ? rows.filter((row) => row.key !== "depositCeiling")
+    : rows;
 }
