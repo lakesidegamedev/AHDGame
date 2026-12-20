@@ -11,7 +11,7 @@ import { logger } from "@/lib/observability/logger";
 // Errors: 401
 /**
  * GET /api/cron/fog-update
- * Called by Vercel Cron every hour. Updates fog of war snapshots.
+ * Called by the scheduler every hour. Updates fog of war snapshots.
  * Protected by CRON_SECRET.
  */
 export async function GET(req: Request) {

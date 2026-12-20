@@ -39,10 +39,6 @@ describe("singleplayer safety", () => {
   it.each([
     ["AHD_DEPLOYMENT_ENVIRONMENT", { AHD_DEPLOYMENT_ENVIRONMENT: "production" }],
     ["AHD_SERVICE_NAME", { AHD_SERVICE_NAME: "ahd-production" }],
-    ["RAILWAY_ENVIRONMENT_NAME", { RAILWAY_ENVIRONMENT_NAME: "production" }],
-    ["RAILWAY_SERVICE_NAME", { RAILWAY_SERVICE_NAME: "main-site" }],
-    ["RAILWAY_PROJECT_ID", { RAILWAY_PROJECT_ID: "abc" }],
-    ["VERCEL_ENV", { VERCEL_ENV: "production" }],
     ["KUBERNETES_SERVICE_HOST", { KUBERNETES_SERVICE_HOST: "10.0.0.1" }],
   ])("throws rather than enabling when %s is present", (_name, overrides) => {
     const env = { ...LOCAL, ...overrides };
@@ -59,7 +55,7 @@ describe("singleplayer safety", () => {
   it("throws when the database is not on this machine", () => {
     for (const uri of [
       "mongodb+srv://user:pw@cluster0.mongodb.net/ahd",
-      "mongodb://user:pw@db.railway.internal:27017/ahd",
+      "mongodb://user:pw@db.internal.example:27017/ahd",
       "mongodb://10.0.0.5:27017/ahd",
       "mongodb://127.0.0.1:27017,remote:27017/ahd",
     ]) {
@@ -72,7 +68,7 @@ describe("singleplayer safety", () => {
   it("does nothing when singleplayer was never requested, even on a server", () => {
     expect(() =>
       assertSingleplayerAllowed({
-        RAILWAY_ENVIRONMENT_NAME: "production",
+        AHD_DEPLOYMENT_ENVIRONMENT: "production",
         MONGODB_URI: "mongodb+srv://user:pw@cluster0.mongodb.net/ahd",
       })
     ).not.toThrow();
@@ -100,7 +96,7 @@ describe("host classification", () => {
     expect(isLocalMongoUri("mongodb://localhost:27017/ahd")).toBe(true);
     expect(isLocalMongoUri("mongodb://user:pw@127.0.0.1:27017/ahd")).toBe(true);
     expect(isLocalMongoUri("mongodb+srv://user:pw@cluster0.mongodb.net/ahd")).toBe(false);
-    expect(isLocalMongoUri("mongodb://mongo.railway.internal:27017/ahd")).toBe(false);
+    expect(isLocalMongoUri("mongodb://mongo.internal.example:27017/ahd")).toBe(false);
     // Every host must be local, not just the first.
     expect(isLocalMongoUri("mongodb://127.0.0.1:27017,10.0.0.5:27017/ahd")).toBe(false);
   });

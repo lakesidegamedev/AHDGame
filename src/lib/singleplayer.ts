@@ -51,10 +51,6 @@ function deploymentSignals(env: SingleplayerEnv = serverEnv()): string[] {
   const signals: string[] = [];
   if (env.AHD_DEPLOYMENT_ENVIRONMENT) signals.push("AHD_DEPLOYMENT_ENVIRONMENT");
   if (env.AHD_SERVICE_NAME) signals.push("AHD_SERVICE_NAME");
-  if (env.RAILWAY_ENVIRONMENT_NAME) signals.push("RAILWAY_ENVIRONMENT_NAME");
-  if (env.RAILWAY_SERVICE_NAME) signals.push("RAILWAY_SERVICE_NAME");
-  if (env.RAILWAY_PROJECT_ID) signals.push("RAILWAY_PROJECT_ID");
-  if (env.VERCEL_ENV) signals.push("VERCEL_ENV");
   if (env.KUBERNETES_SERVICE_HOST) signals.push("KUBERNETES_SERVICE_HOST");
 
   const baseUrl = env.NEXT_PUBLIC_BASE_URL?.trim();

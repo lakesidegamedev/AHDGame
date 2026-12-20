@@ -39,7 +39,7 @@ const envSchema = z.preprocess(
     // origin (via a Transform Rule adding the x-cf-origin-secret header).
     // When set, cf-connecting-ip is only trusted on requests carrying the
     // matching header, closing forged-IP spoofing on direct hits to the
-    // Railway origin. Unset keeps legacy behavior (local dev, tests).
+    // origin. Unset keeps legacy behavior (local dev, tests).
     CF_ORIGIN_SECRET: z.string().min(1).optional(),
   })
 );
@@ -64,7 +64,7 @@ function validateEnv(): Env {
 }
 
 // Validate lazily on first runtime use so `next build` can compile route modules
-// before Railway/Vercel inject request-time secrets, while requests still fail
+// before the host injects request-time secrets, while requests still fail
 // closed the first time auth/DB code actually needs these values.
 export function getValidatedEnv(): Env {
   if (process.env.NODE_ENV === "test") {

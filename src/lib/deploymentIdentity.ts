@@ -4,8 +4,7 @@ import { serverEnv } from "@/lib/config/read";
 /** Deployment identity lives outside the database so a restore cannot change it. */
 export function deploymentServiceSlug(env: NodeJS.ProcessEnv = serverEnv()): string {
   return deploymentTagSlug(
-    env.AHD_SERVICE_NAME?.trim() ||
-      (env.RAILWAY_SERVICE_NAME ?? env.RAILWAY_ENVIRONMENT_NAME ?? "local")
+    env.AHD_SERVICE_NAME?.trim() || env.AHD_DEPLOYMENT_ENVIRONMENT?.trim() || "local"
   );
 }
 
@@ -32,9 +31,9 @@ const reportedSuppressions = new Set<string>();
  * simply has not re-saved its webhooks yet.
  */
 /**
- * Each world's turn worker is a separate Railway service sharing its web
- * service's database. Webhooks are saved from the web admin page, so the stamp
- * names the web service; the worker posts turn-time events on its behalf. Exact
+ * Each world's turn worker is a separate service sharing its web service's
+ * database. Webhooks are saved from the web admin page, so the stamp names
+ * the web service; the worker posts turn-time events on its behalf. Exact
  * names only: a restored database under any other service stays silent.
  */
 const TURN_WORKER_WEB_SERVICE: Readonly<Record<string, string>> = {

@@ -9,8 +9,8 @@ import * as Sentry from "@sentry/nextjs";
  * leaving any breadcrumb in Sentry; the only signal is the cron going quiet.
  *
  * This installer attaches handlers that capture the error to Sentry, wait
- * for Sentry's flush to complete, then exit non-zero so Railway sees a
- * crash and restarts the container. Even if flush rejects, we still exit —
+ * for Sentry's flush to complete, then exit non-zero so the service manager
+ * sees a crash and restarts the process. Even if flush rejects, we still exit:
  * a hung crash handler is worse than a missed Sentry event.
  */
 

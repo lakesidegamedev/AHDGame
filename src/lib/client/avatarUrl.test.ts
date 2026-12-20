@@ -6,7 +6,7 @@ describe("launcher avatar URLs", () => {
     "https://ahousedividedgame.com/avatar.png",
     "https://cdn.ahousedividedgame.com/avatar.png",
     "https://cdn.discordapp.com/avatars/123/hash.png",
-    "https://images.public.blob.vercel-storage.com/avatar.png",
+    "https://bucket.r2.dev/avatar.png",
   ])("accepts the briefing host %s", (url) => expect(clientAvatarUrl(url)).toBe(url));
   it.each([
     "http://cdn.discordapp.com/avatar.png",

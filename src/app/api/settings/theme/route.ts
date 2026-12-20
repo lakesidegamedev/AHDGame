@@ -33,8 +33,8 @@ export async function PATCH(request: Request) {
       { $set: { theme, updatedAt: new Date() } }
     );
 
-    // Notify SSE listeners. In-process only — Vercel multi-instance deployments
-    // may not deliver this to all connected clients. Clients should poll as fallback.
+    // Notify SSE listeners. In-process only: multi-instance deployments may not
+    // deliver this to all connected clients. Clients should poll as fallback.
     emit({
       type: "theme_changed",
       payload: { theme, userId: auth.user.userId },

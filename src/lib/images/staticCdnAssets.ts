@@ -1,6 +1,6 @@
 /**
  * Heavy static assets served from Cloudflare R2 (`cdn.ahousedividedgame.com`)
- * instead of `public/`, keeping bandwidth off the Railway container (free
+ * instead of `public/`, keeping bandwidth off the origin host (free
  * egress, edge-cached) and avoiding per-request `/_next/image` re-encode.
  *
  * These URLs are matched by `bypassNextImageOptimization`, so any

@@ -109,7 +109,7 @@ export function buildSiteDescription(world: MarketedWorld): string {
  */
 export const DEFAULT_SITE_DESCRIPTION = buildSiteDescription(fallbackMarketedWorld());
 
-// Served from the CDN (R2) so crawler unfurl fetches don't hit Railway egress.
+// Served from the CDN (R2) so crawler unfurl fetches don't hit origin egress.
 const OG_IMAGE_PATH = CDN_LOGO_URL;
 
 const ogImageBlock = {

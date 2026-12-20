@@ -1,7 +1,7 @@
 import { servicesConfig } from "@/lib/config/services";
 
 /**
- * Accept only URLs we issued for news hero images (Blob or local dev uploads).
+ * Accept only URLs we issued for news hero images (R2 or local dev uploads).
  * Prevents arbitrary remote URLs in stored posts.
  */
 export function isTrustedNewsImageUrl(url: string): boolean {
@@ -13,10 +13,7 @@ export function isTrustedNewsImageUrl(url: string): boolean {
 
   try {
     const u = new URL(url);
-    if (u.protocol === "https:" && u.hostname.endsWith(".public.blob.vercel-storage.com")) {
-      return true;
-    }
-    // Cloudflare R2 — custom domain or *.r2.dev
+    // Cloudflare R2: custom domain or *.r2.dev
     if (u.protocol === "https:") {
       const r2PublicUrl = servicesConfig.r2PublicBaseUrl();
       if (r2PublicUrl && url.startsWith(r2PublicUrl + "/")) {

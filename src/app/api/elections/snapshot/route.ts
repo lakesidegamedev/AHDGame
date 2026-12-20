@@ -2,8 +2,7 @@
  * POST /api/elections/snapshot
  *
  * Records an hourly primary-standings snapshot for every election that is
- * currently in its primary phase.  Call this from a cron job (e.g. Vercel
- * Cron or an external scheduler) once per hour.
+ * currently in its primary phase. Call this from the scheduler once per hour.
  *
  * Also callable manually from the admin panel for testing.
  */

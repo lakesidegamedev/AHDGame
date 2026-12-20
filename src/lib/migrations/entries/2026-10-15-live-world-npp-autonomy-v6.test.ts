@@ -64,10 +64,8 @@ describe("2026-10-15-live-world-npp-autonomy-v6", () => {
   it("does nothing on a singleplayer process", async () => {
     vi.stubEnv("SINGLEPLAYER", "1");
     for (const key of [
-      "RAILWAY_ENVIRONMENT_NAME",
-      "RAILWAY_SERVICE_NAME",
-      "RAILWAY_PROJECT_ID",
-      "VERCEL_ENV",
+      "AHD_DEPLOYMENT_ENVIRONMENT",
+      "AHD_SERVICE_NAME",
       "KUBERNETES_SERVICE_HOST",
       "NEXT_PUBLIC_BASE_URL",
       "MONGODB_URI",

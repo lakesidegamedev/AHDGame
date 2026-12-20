@@ -13,8 +13,8 @@ import { runtimeConfig } from "@/lib/config/runtime";
  *   - No Origin/Referer header → allow. Browsers omit Origin on same-origin
  *     GETs, and same-site navigations may carry neither; the cookie's sameSite
  *     attribute is the backstop there. We do not block header-less requests.
- *   - Origin host equals the request Host → allow (same-origin, covers every
- *     deployment — prod, Railway preview, localhost — with no hardcoding).
+ *   - Origin host equals the request Host -> allow (same-origin, covers every
+ *     deployment, staging, and localhost with no hardcoding).
  *   - Origin host in the explicit allowlist (NEXT_PUBLIC_BASE_URL + the
  *     comma-separated ALLOWED_ORIGINS env) → allow.
  *   - Otherwise → 403.
