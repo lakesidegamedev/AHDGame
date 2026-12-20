@@ -1550,7 +1550,7 @@
     "extractionContracts": {
       "heading": "Extraction contracts",
       "intro": "Bid on government tenders to reserve a share of a region’s resource capacity. The government selects a winner after sealed bidding closes; a winning bid activates after its signing fee settles.",
-      "allocationHint": "Without a contract, companies share the open-access pool in proportion to their extraction demand. A contract reserves capacity for the company across all its operations in that region. It caps extraction of that resource at the contracted allocation; it does not add open-access capacity or guarantee sales.",
+      "allocationHint": "Without a contract, companies share the open-access pool in proportion to their extraction demand, with each company's combined claim capped at 100% of the open-access pool. A contract reserves a priority floor for the company across all its operations in that region before any remaining demand competes in open access.",
       "royaltyHint": "The company pays the government a signing fee and a royalty each turn. Royalties use reserved daily capacity and current resource prices, even if actual output or sales are lower. Three consecutive missed payments default the contract.",
       "loadFailed": "Contracts could not be loaded.",
       "retry": "Retry",
@@ -1630,7 +1630,9 @@
       "stoppedByInputHelp": "Your {sites} could not buy enough {input}, so part of the run stopped. Check {input} in the Inputs list below.",
       "heldByCash": "Kept low after a cash cut",
       "heldByInputHelp": "You sold everything you made, but there was not enough {input} to run your {sites} at their plan. They are held below it, not ramping up. Output returns to the plan once {input} arrives.",
-      "heldByCashHelp": "You sold everything you made, but your company could not pay for the whole run, so your {sites} are held below their plan, not ramping up. Add cash or cut costs to run the full plan."
+      "heldByCashHelp": "You sold everything you made, but your company could not pay for the whole run, so your {sites} are held below their plan, not ramping up. Add cash or cut costs to run the full plan.",
+      "depositsRanShortByResource": "Deposits ran short: {resource}",
+      "depositsRanShortHelp": "This region does not hold enough {resource} to feed all your capacity. Build in a region with more left in the ground."
     },
     "commodityMarket": {
       "priceBasisWorld": "World average price",

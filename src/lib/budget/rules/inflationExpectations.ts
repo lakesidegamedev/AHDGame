@@ -46,6 +46,8 @@ export interface ExpectationsStepInput {
   targetInflation: number;
   chairInfamy: number;
   forwardGuidance?: ForwardGuidanceStance | null;
+  /** Real-GDP-weighted union expected CPI (%) for members of a shared currency union. */
+  unionExpectedInflation?: number;
 }
 
 export interface ExpectationsStepResult {
@@ -143,7 +145,12 @@ export function stepInflationExpectations(input: ExpectationsStepInput): Expecta
 
   const offTargetDist = Math.abs(realized - target);
   const learningRate = offTargetDist > 2.5 ? 0.085 : 0.05;
-  const targetSignal = (1 - credWeight) * realized + credWeight * anchorTarget;
+  const domesticSignal = (1 - credWeight) * realized + credWeight * anchorTarget;
+  const targetSignal =
+    typeof input.unionExpectedInflation === "number" &&
+    Number.isFinite(input.unionExpectedInflation)
+      ? 0.8 * domesticSignal + 0.2 * input.unionExpectedInflation
+      : domesticSignal;
   const rawNext = (1 - learningRate) * prevExpected + learningRate * targetSignal;
   const expectedInflation =
     Math.round(Math.max(MIN_EXPECTED_INFLATION, Math.min(MAX_EXPECTED_INFLATION, rawNext)) * 100) /

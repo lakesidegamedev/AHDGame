@@ -42,7 +42,6 @@ import {
   HOSTILE_TAKEOVER_PREMIUM_RATE,
 } from "@/lib/corporations/corporateOwnership";
 import { withCorpLock } from "@/lib/corporations/corpMoneyLock";
-import { unprotectedConstructionPropertyFilter } from "@/lib/corporations/securedConstructionProperty";
 import {
   buildPersonalBalanceInc,
   getHomeCurrency,
@@ -94,6 +93,7 @@ import {
   securedSiteMergeRefusal,
   settleConstructionBorrowerTransfers,
 } from "@/lib/banking/constructionBorrowerTransfer";
+import { carriedConstructionClaim } from "@/lib/banking/rules/constructionBorrowerTransfer";
 import { getCurrentTurn } from "@/lib/turn/currentTurn";
 import { settleDivestitureIfSatisfied } from "@/lib/corporations/mergerReview/divestiture";
 import {
@@ -511,12 +511,14 @@ export async function runHostileTakeover(request: Request, { params }: RoutePara
         // The target is absorbed and deleted, so a secured construction loan
         // moves with its site and the parent becomes the borrower, the same way
         // the target's bonds are re-keyed below. Checked and locked before the
-        // debit; a financed site cannot fold into a parent site of the same market.
+        // debit; a financed site folds into the parent's site of the same
+        // market with its claim and loan unless that site also carries one.
         const mergeRefusal = await securedSiteMergeRefusal(
           db,
           targetSectors,
           parent._id,
-          (s) => `${s.stateId}:${s.sectorType}`
+          (s) => `${s.stateId}:${s.sectorType}`,
+          { allowFinancedDonorFold: true }
         );
         if (mergeRefusal) return errorResponse(409, mergeRefusal);
         // Its ordinary bank loans become the parent's debt as well.
@@ -858,11 +860,17 @@ export async function runHostileTakeover(request: Request, { params }: RoutePara
           // re-derives from revenue every turn (see sectorTurn's capital block).
           const plantsEnabled = marketAtLeast(await getMarketSystemModeForDb(db), "plants");
           const sectorMergeOps: AnyBulkWriteOperation<CorporateSector>[] = [];
-          const sectorDeleteIds: ObjectId[] = [];
+          const sectorDeleteOps: AnyBulkWriteOperation<CorporateSector>[] = [];
           const sectorReassignOps: AnyBulkWriteOperation<CorporateSector>[] = [];
 
           for (const ts of targetSectors) {
             const existing = parentSectorMap.get(parentSectorKey(ts));
+            const mergedInto = constructionTransfers.mergedIntoFor(ts._id);
+            if (mergedInto && (!existing || !existing._id.equals(mergedInto))) {
+              throw new Error(
+                "The destination site for this construction loan changed during the takeover"
+              );
+            }
             if (existing) {
               // Merge: combine revenue and workers; weight-average profit margin,
               // production policy level, and sustained-negative-production counter by revenue
@@ -899,6 +907,10 @@ export async function runHostileTakeover(request: Request, { params }: RoutePara
               // exactly the assets it just bought. ₳ fields are summed, never
               // FX-rescaled (see sectorTransferCapex).
               const mergedPlant = plantsEnabled ? mergeSectorPlantFields(existing, ts) : {};
+              const foldClaim =
+                mergedInto && ts.constructionFinancing
+                  ? carriedConstructionClaim(ts.constructionFinancing, parent._id.toHexString())
+                  : undefined;
               sectorMergeOps.push({
                 updateOne: {
                   filter: {
@@ -917,12 +929,17 @@ export async function runHostileTakeover(request: Request, { params }: RoutePara
                       productionPolicyLevel: weightedProductionPolicyLevel,
                       negativeProductionSustainedTurns: weightedNegativeProductionTurns,
                       ...mergedPlant,
+                      ...(foldClaim ? { constructionFinancing: foldClaim } : {}),
                       updatedAt: now,
                     },
                   },
                 },
               });
-              sectorDeleteIds.push(ts._id);
+              sectorDeleteOps.push({
+                deleteOne: {
+                  filter: { _id: ts._id, ...constructionTransfers.filterFor(ts) },
+                },
+              });
             } else {
               // Reassign: convert revenue into parent's LOCAL currency at transfer time.
               sectorReassignOps.push({
@@ -954,12 +971,9 @@ export async function runHostileTakeover(request: Request, { params }: RoutePara
               throw new Error("A takeover destination became secured during the sector merge");
             }
           }
-          if (sectorDeleteIds.length > 0) {
-            const removed = await corporateSectorsCollection(db).deleteMany({
-              _id: { $in: sectorDeleteIds },
-              ...unprotectedConstructionPropertyFilter(),
-            });
-            if (removed.deletedCount !== sectorDeleteIds.length) {
+          if (sectorDeleteOps.length > 0) {
+            const removed = await corporateSectorsCollection(db).bulkWrite(sectorDeleteOps);
+            if (removed.deletedCount !== sectorDeleteOps.length) {
               throw new Error("A takeover source sector became secured before deletion");
             }
           }

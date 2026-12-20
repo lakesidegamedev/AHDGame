@@ -158,7 +158,8 @@ describe("extraction deposit rationing on real output (#4503)", () => {
     const iron = nameplate * 0.6;
     const { units } = booked(rows, iron, true);
     expect(units.get("a")! + units.get("b")!).toBeCloseTo(iron);
-    expect(units.get("a")! / units.get("b")!).toBeCloseTo(3);
+    // a's 0.9 nameplate dig is capped at the 0.6 deposit ceiling vs b's 0.3 dig (2:1).
+    expect(units.get("a")! / units.get("b")!).toBeCloseTo(2);
   });
 
   it("books real mined tons on plants worlds, without the extraction output scale", () => {

@@ -208,6 +208,42 @@ describe("buildSectorPlantsSection", () => {
     );
   });
 
+  it("names the binding resource when a capped extraction deposit holds capacity back", () => {
+    const result = buildSectorPlantsSection({
+      ...BASE_ARGS,
+      eraUnitScale: 1,
+      sectorType: "extraction",
+      sector: sectorFixture({
+        sectorType: "extraction",
+        operatingCapacityUnits: 1000,
+        producedUnits: 184,
+        soldUnits: 184,
+        labourStaffingFactor: 0.919,
+        capacityUtilization: 0.184,
+        capacityBindingResource: "iron",
+        producerSettlement: {
+          turn: 100,
+          activeUnits: 1000,
+          offeredUnits: 184,
+          soldUnits: 184,
+          producedUnits: 184,
+          plannedRunShare: 1,
+          billedRunShare: 1,
+          runCutBy: [],
+          products: [],
+        } as unknown as CorporateSector["producerSettlement"],
+      }),
+    });
+    const deposits = result.idleCauses.find((cause) => cause.cause === "deposits");
+    expect(deposits?.heldInput).toBe("Iron Ore");
+    expect(deposits?.units).toBeGreaterThan(0);
+    expect(result.idleCauses.some((cause) => cause.cause === "other")).toBe(false);
+    expect(result.idleCauses.reduce((sum, cause) => sum + cause.units, 0)).toBeCloseTo(
+      result.idleUnits!,
+      6
+    );
+  });
+
   it("splits capacity into produced, sold, unsold and idle without losing units", () => {
     const s = buildSectorPlantsSection({
       eraUnitScale: 1,

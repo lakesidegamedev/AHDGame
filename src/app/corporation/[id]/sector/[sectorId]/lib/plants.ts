@@ -140,7 +140,7 @@ export function idleCauseMeta(
     deposits: {
       label: "Deposits ran short",
       tone: "warning",
-      help: "This region does not hold enough of the resources your plants extract to feed all your capacity. Build in a region with more left in the ground.",
+      help: "This region does not hold enough of the resource your plants extract to feed all your capacity. Build in a region with more left in the ground.",
     },
     mothballed: {
       label: "Mothballed",
@@ -150,7 +150,7 @@ export function idleCauseMeta(
     other: {
       label: "Other limits",
       tone: "muted",
-      help: "Capacity that did not run for a reason the engine did not name this turn, for example a rounding gap.",
+      help: "Capacity that did not run for a reason the game did not record this turn.",
     },
   };
 }

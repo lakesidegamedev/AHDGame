@@ -18,7 +18,12 @@ import { bankLoansCollection } from "@/lib/db/repositories/bankLoans";
 
 type TransferSector = Pick<
   CorporateSector,
-  "_id" | "corporationId" | "constructionFinancing" | "constructionPropertyTransition"
+  | "_id"
+  | "corporationId"
+  | "stateId"
+  | "sectorType"
+  | "constructionFinancing"
+  | "constructionPropertyTransition"
 >;
 
 export interface ConstructionBorrowerTransfer {
@@ -31,6 +36,12 @@ export interface ConstructionBorrowerTransfer {
   /** Balance the new owner takes on, in the loan's currency, read under the lock. */
   outstandingLocal: number;
   currency: string;
+  /**
+   * Existing site of the new owner in the same market that this moving site
+   * folds into. The claim moves onto that survivor row and the loan's
+   * collateral points at it once the merge settles.
+   */
+  mergedInto?: ObjectId;
 }
 
 export interface ConstructionBorrowerTransferPlan {
@@ -41,12 +52,14 @@ export interface ConstructionBorrowerTransferPlan {
    * claim" match for every other site. Neither covers the ownership marker,
    * which the caller already guards in its own way.
    */
-  claimFilterFor(sector: TransferSector): Record<string, unknown>;
+  claimFilterFor(sector: Pick<CorporateSector, "_id">): Record<string, unknown>;
   /** The same predicate plus "no other ownership change is running". */
-  filterFor(sector: TransferSector): Record<string, unknown>;
+  filterFor(sector: Pick<CorporateSector, "_id">): Record<string, unknown>;
   /** Fields to `$set` in that same write so the claim names the new owner. */
   setFor(sectorId: ObjectId): Record<string, unknown>;
   hasTransfer(sectorId: ObjectId): boolean;
+  /** Survivor site the moving site folds into, when one exists. */
+  mergedIntoFor(sectorId: ObjectId): ObjectId | undefined;
 }
 
 type PrepareResult =
@@ -54,7 +67,7 @@ type PrepareResult =
 
 function planFor(transfers: ConstructionBorrowerTransfer[]): ConstructionBorrowerTransferPlan {
   const bySector = new Map(transfers.map((t) => [t.sectorId.toHexString(), t]));
-  const claimFilterFor = (sector: TransferSector) => {
+  const claimFilterFor = (sector: Pick<CorporateSector, "_id">) => {
     const transfer = bySector.get(sector._id.toHexString());
     return transfer
       ? transferableConstructionClaimFilter({
@@ -77,6 +90,7 @@ function planFor(transfers: ConstructionBorrowerTransfer[]): ConstructionBorrowe
       return transfer ? { "constructionFinancing.borrowerId": transfer.toId.toHexString() } : {};
     },
     hasTransfer: (sectorId) => bySector.has(sectorId.toHexString()),
+    mergedIntoFor: (sectorId) => bySector.get(sectorId.toHexString())?.mergedInto,
   };
 }
 
@@ -125,6 +139,30 @@ export async function prepareConstructionBorrowerTransfers(
   );
   if (claimed.length === 0) return { ok: true, plan: planFor([]) };
 
+  const survivorRows = await corporateSectorsCollection(db)
+    .find(
+      {
+        corporationId: toId,
+        $or: claimed.map((sector) => ({
+          stateId: sector.stateId,
+          sectorType: sector.sectorType,
+        })),
+      },
+      {
+        projection: {
+          _id: 1,
+          stateId: 1,
+          sectorType: 1,
+          constructionFinancing: 1,
+          constructionPropertyTransition: 1,
+        },
+      }
+    )
+    .toArray();
+  const survivorByMarket = new Map(
+    survivorRows.map((survivor) => [`${survivor.stateId}|${survivor.sectorType}`, survivor])
+  );
+
   const loanIds = claimed.flatMap((sector) => {
     const loanId = sector.constructionFinancing?.loanId;
     return loanId && ObjectId.isValid(loanId) ? [new ObjectId(loanId)] : [];
@@ -154,6 +192,19 @@ export async function prepareConstructionBorrowerTransfers(
   };
   for (const sector of claimed) {
     const claim = sector.constructionFinancing!;
+    const survivor = survivorByMarket.get(`${sector.stateId}|${sector.sectorType}`);
+    let mergedInto: ObjectId | undefined;
+    if (survivor && !survivor._id.equals(sector._id)) {
+      if (survivor.constructionPropertyTransition)
+        return refuse(
+          "The new owner's site in that market is in the middle of another ownership change. Try again shortly."
+        );
+      if (hasProtectedConstructionClaim(survivor))
+        return refuse(
+          "Both the moving site and the new owner's site in that market carry construction loans. Repay one loan or sell one site first."
+        );
+      mergedInto = survivor._id;
+    }
     const check = (loan: BankLoan | null) =>
       constructionBorrowerTransferRefusal({
         claim,
@@ -181,6 +232,7 @@ export async function prepareConstructionBorrowerTransfers(
       key,
       outstandingLocal: owned.outstanding,
       currency: owned.currency,
+      ...(mergedInto ? { mergedInto } : {}),
     });
     const lockedRefusal = check(owned);
     if (lockedRefusal) return refuse(lockedRefusal);
@@ -200,9 +252,11 @@ export async function settleConstructionBorrowerTransfers(
 ): Promise<{ moved: number }> {
   const { transfers } = plan;
   if (transfers.length === 0) return { moved: 0 };
+  const targetSectorIdOf = (transfer: ConstructionBorrowerTransfer) =>
+    transfer.mergedInto ?? transfer.sectorId;
   const sectors = await corporateSectorsCollection(db)
     .find(
-      { _id: { $in: transfers.map((transfer) => transfer.sectorId) } },
+      { _id: { $in: transfers.map(targetSectorIdOf) } },
       { projection: { corporationId: 1, constructionFinancing: 1 } }
     )
     .toArray();
@@ -210,7 +264,7 @@ export async function settleConstructionBorrowerTransfers(
   const ops: AnyBulkWriteOperation<BankLoan>[] = [];
   let moved = 0;
   for (const transfer of transfers) {
-    const sector = sectorById.get(transfer.sectorId.toHexString());
+    const sector = sectorById.get(targetSectorIdOf(transfer).toHexString());
     const claim = sector?.constructionFinancing;
     if (
       sector?.corporationId.equals(transfer.toId) &&
@@ -226,7 +280,14 @@ export async function settleConstructionBorrowerTransfers(
             "constructionCollateral.claimId": transfer.claimId,
             "constructionCollateral.sectorId": transfer.sectorId,
           },
-          update: { $set: { borrowerId: transfer.toId } },
+          update: {
+            $set: {
+              borrowerId: transfer.toId,
+              ...(transfer.mergedInto
+                ? { "constructionCollateral.sectorId": transfer.mergedInto }
+                : {}),
+            },
+          },
         },
       });
     }
@@ -242,10 +303,12 @@ export async function settleConstructionBorrowerTransfers(
 }
 
 /**
- * A financed site carries one claim bound to its own sector row, so it cannot
- * be folded into another row of the same market. A financed survivor can take
- * an unfinanced donor in, because its own claim and borrower do not change,
- * but only while that claim is stable. Checked before any money moves.
+ * A financed site carries one claim bound to its own sector row, so a plain
+ * ownership change cannot fold it into another row of the same market. Merger
+ * callers that can carry the claim onto the survivor row pass
+ * `allowFinancedDonorFold`; two financed rows still cannot become one, and a
+ * financed survivor can only take a donor in while its own claim is stable.
+ * Checked before any money moves.
  */
 export async function securedSiteMergeRefusal(
   db: Db,
@@ -261,7 +324,15 @@ export async function securedSiteMergeRefusal(
   toId: ObjectId,
   /** How the caller pairs a moving site with the survivor it merges into. */
   mergeKey: (sector: Pick<CorporateSector, "stateId" | "sectorType">) => string = (sector) =>
-    [sector.stateId, sector.sectorType].join("|")
+    [sector.stateId, sector.sectorType].join("|"),
+  options: {
+    /**
+     * Merger callers that fold a financed moving site into the new owner's
+     * existing site and carry the claim and loan onto that survivor row.
+     * Other ownership changes keep refusing a financed donor that would fold.
+     */
+    allowFinancedDonorFold?: boolean;
+  } = {}
 ): Promise<string | null> {
   const moving = sectors.filter((sector) => !sector.corporationId.equals(toId));
   if (moving.length === 0) return null;
@@ -289,8 +360,12 @@ export async function securedSiteMergeRefusal(
   for (const donor of moving) {
     const survivor = survivorByLane.get(lane(donor));
     if (!survivor || survivor._id.equals(donor._id)) continue;
-    if (hasProtectedConstructionClaim(donor))
-      return "A site in this transfer carries a construction loan, and the new owner already runs that market there. The two sites cannot be merged until the loan is repaid or the site is sold.";
+    if (hasProtectedConstructionClaim(donor)) {
+      if (!options.allowFinancedDonorFold)
+        return "A site in this transfer carries a construction loan, and the new owner already runs that market there. The two sites cannot be merged until the loan is repaid or the site is sold.";
+      if (hasProtectedConstructionClaim(survivor))
+        return "Both the moving site and the new owner's site in that market carry construction loans. Repay one loan or sell one site first.";
+    }
     if (survivor.constructionPropertyTransition)
       return "The new owner's site in that market is in the middle of another ownership change. Try again shortly.";
     if (hasProtectedConstructionClaim(survivor)) {

@@ -40,8 +40,11 @@ function desiredOutput(sector: ExtractionSectorInput, resource: ExtractableResou
 /**
  * Compute capacity multipliers (0.0–1.0) per sector per resource.
  *
- * Contract-holders are capped to their allocated share of state capacity.
- * Non-contracted (open-access) sectors share the remaining pool proportionally.
+ * Contract-holders reserve their allocated share of state capacity as a floor
+ * and compete for the remaining open-access pool with any residual demand.
+ * Each corporation's combined open-access claim across its sectors in a state
+ * is capped at the size of the open-access pool so overbuilding past the
+ * deposit cannot buy extra share over other miners.
  * States with no capacity document are uncapped (multiplier = 1).
  */
 export function computeExtractionCapacityMultipliers(
@@ -154,9 +157,30 @@ export function computeExtractionCapacityMultipliers(
         if (!(reserved.desired > 0)) return 0;
         return output * (1 - reserved.allocated / reserved.desired);
       };
-      const totalOADemand = stateSectors.reduce((sum, s) => sum + residualOf(s), 0);
+      // Cap each corporation's combined open-access claim weight at the open
+      // pool itself: no company can extract more than the remaining deposit, so
+      // overbuilding past it must not dilute disciplined miners or reward raw
+      // plant-spam across one or multiple sectors.
+      const corpOADemand = new Map<string, number>();
+      for (const sector of stateSectors) {
+        const res = residualOf(sector);
+        if (res > 0) {
+          const corporationId = sector.corporationId.toString();
+          corpOADemand.set(corporationId, (corpOADemand.get(corporationId) ?? 0) + res);
+        }
+      }
+      const effectiveClaimOf = (sector: ExtractionSectorInput): number => {
+        const res = residualOf(sector);
+        if (!(res > 0) || openAccessPool <= 0) return 0;
+        const corpRes = corpOADemand.get(sector.corporationId.toString()) ?? 0;
+        if (!(corpRes > openAccessPool)) return res;
+        return res * (openAccessPool / corpRes);
+      };
+      const totalEffectiveOAClaims = stateSectors.reduce((sum, s) => sum + effectiveClaimOf(s), 0);
       const poolFill =
-        openAccessPool <= 0 || totalOADemand <= 0 ? 0 : Math.min(1, openAccessPool / totalOADemand);
+        openAccessPool <= 0 || totalEffectiveOAClaims <= 0
+          ? 0
+          : Math.min(1, openAccessPool / totalEffectiveOAClaims);
 
       for (const sector of stateSectors) {
         const corporationId = sector.corporationId.toString();
@@ -174,7 +198,7 @@ export function computeExtractionCapacityMultipliers(
         }
         const reservedUnits =
           reserved && reserved.desired > 0 ? output * (reserved.allocated / reserved.desired) : 0;
-        const poolUnits = residualOf(sector) * poolFill;
+        const poolUnits = effectiveClaimOf(sector) * poolFill;
         setMultiplier(
           result,
           sector.sectorId,

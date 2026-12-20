@@ -73,6 +73,8 @@ const CORPORATIONS = [
   ...collectLeafKeys(corporationsEn.corporations.marketGroups, "corporations.marketGroups"),
   "corporations.runHold.stoppedByInput",
   "corporations.runHold.stoppedByInputHelp",
+  "corporations.runHold.depositsRanShortByResource",
+  "corporations.runHold.depositsRanShortHelp",
   "corporations.prospecting.loading",
   "corporations.prospecting.empty",
   "corporations.prospecting.emptyInState",
