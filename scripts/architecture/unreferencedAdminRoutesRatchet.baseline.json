@@ -61,7 +61,6 @@
     "/api/admin/investment-funds/diagnostics",
     "/api/admin/ip-backfill",
     "/api/admin/ledger/reconciliation",
-    "/api/admin/logs/fix-character-names",
     "/api/admin/macro-countries/diagnostics",
     "/api/admin/moderators/assign",
     "/api/admin/moderators/audit-log",
