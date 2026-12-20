@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { BLEND, FONT } from "@/components/blend/tokens";
+import type { CurrencyCode } from "@/lib/constants/currencyCodes";
 import { formatCurrencyFaceAmount } from "@/lib/currency/formatCurrencyFaceAmount";
 import { supportMoodMultiplier } from "@/lib/elections/engine/electionFormulaFactors";
 import { PRIMARY_MOMENTUM_MAX_POINTS } from "@/lib/primaryScore";
@@ -10,7 +11,7 @@ import { EYEBROW } from "../ui";
 interface RallyQuote {
   actionCost: number;
   fundsCostLocal: number;
-  currencyCode?: string;
+  currencyCode?: CurrencyCode;
   backfireChancePct: number;
   fatigueStreak: number;
   alreadyRalliedThisTurn: boolean;
@@ -207,7 +208,7 @@ export function CampaignRallyStrip({
             ) : null}
           </div>
           {metaLine ? (
-            <span style={{ fontFamily: FONT.mono, fontSize: 11, color: BLEND.muted }}>
+            <span style={{ fontFamily: FONT.mono, fontSize: 12, color: BLEND.muted }}>
               {metaLine}
             </span>
           ) : null}
