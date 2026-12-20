@@ -370,21 +370,18 @@ describe("sectorRevenueTaxProvider", () => {
     const out = await fiscalRatiosProvider(db as unknown as Db);
 
     const us = out.get("US")!;
-    expect(us.debtToGdp).toBe(80); // (1000 + 600) / 2000, not 5000 / 2000
+    // Unified sovereign debt: max(active bonds 1600, negative treasury overdraft 5000) / 2000 = 250%.
+    expect(us.debtToGdp).toBe(250);
     expect(us.budgetBalance).toBeCloseTo(-3, 6); // (400-460)/2000
     expect(us.schuldenbremseHeadroom).toBe(-1); // 0.35 - 3% deficit = -2.65 → clamp -1
 
     const de = out.get("DE")!;
-    expect(de.debtToGdp).toBe(0); // empty ledger → no stock
+    expect(de.debtToGdp).toBe(0); // empty ledger and positive treasury → 0 debt
     expect(de.budgetBalance).toBeCloseTo(-0.3, 6); // (300-303)/1000
     expect(de.schuldenbremseHeadroom).toBeCloseTo(0.05, 6); // 0.35 - 0.3
   });
 
-  it("fiscalRatiosProvider reports zero debt for an empty ledger despite a negative cash balance", async () => {
-    // A repudiated (or never indebted) country: no bond rows, but the budget
-    // still carries a stored principal and a cash hole. The readout is 0, the
-    // value the end-of-turn reconcile converges the stored stock to, not the
-    // drift. There is deliberately no fallback to stored debt.principal.
+  it("fiscalRatiosProvider counts a negative treasury overdraft as sovereign debt even when the bond ledger is empty", async () => {
     setupCollection("federalBudget", [
       {
         _id: "federal",
@@ -399,7 +396,7 @@ describe("sectorRevenueTaxProvider", () => {
     ]);
     setupCollection("bonds", []);
     const out = await fiscalRatiosProvider(db as unknown as Db);
-    expect(out.get("US")!.debtToGdp).toBe(0);
+    expect(out.get("US")!.debtToGdp).toBe(50);
   });
 
   it("fiscalRatiosProvider projects the bond fields the outstanding helper re-checks", async () => {

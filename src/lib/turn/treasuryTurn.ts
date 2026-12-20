@@ -767,6 +767,7 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
     const terms = sovereignDebtTerms(bondPrincipal, {
       gdp: b.gdp ?? 0,
       gdpSmoothed: b.gdpSmoothed,
+      treasuryBalance: b.treasuryBalance,
       investorConfidence: b.investorConfidence,
       imfBailoutActive: b.imfSovereignBailoutActive,
       sovereignRiskAnchor: b.sovereignRiskAnchor,
