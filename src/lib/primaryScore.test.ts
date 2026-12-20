@@ -392,7 +392,7 @@ it("breaks out the exact primary score, including the non-player adjustment", ()
   expect(breakdown.score).toBe(scorePrimaryCandidate(input));
 });
 
-test("describeRegionalPrimaryScore includes campaign momentum from Support mood", () => {
+it("describeRegionalPrimaryScore includes campaign momentum from Support mood", () => {
   const baseInput = {
     isPresidential: false,
     isNPP: false,
