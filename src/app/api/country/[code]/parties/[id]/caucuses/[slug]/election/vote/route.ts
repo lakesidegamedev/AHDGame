@@ -5,24 +5,9 @@ import { getDb } from "@/lib/mongodb";
 import { requireAuthWithCharacter } from "@/lib/api/requireAuth";
 import { parseJsonBody } from "@/lib/api/validate";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
-import { isInNewCharacterCooldown } from "@/lib/auth/newCharacterCooldown";
-import { getLeadershipEligibility } from "@/lib/parties/leadershipTenure";
-import { getCurrentTurn } from "@/lib/turn/currentTurn";
-import { findPartyBySequentialId } from "@/lib/db/partyLookup";
-import { findCaucusBySlug } from "@/lib/db/caucusLookup";
-import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
-import type { CaucusMembership } from "@/lib/db/types/caucus";
-import type {
-  CaucusChairCandidate,
-  CaucusChairElection,
-  CaucusChairVote,
-} from "@/lib/db/types/caucusChairElection";
-import { usersCollection } from "@/lib/db/repositories/users";
-import type { Document } from "mongodb";
 import { caucusChairVotesCollection } from "@/lib/db/repositories/caucusChairVotes";
-import { caucusMembershipsCollection } from "@/lib/db/repositories/caucusMemberships";
-import { caucusChairElectionsCollection } from "@/lib/db/repositories/caucusChairElections";
 import { caucusChairCandidatesCollection } from "@/lib/db/repositories/caucusChairCandidates";
+import { resolveEligibleCaucusChairContext } from "@/lib/parties/caucusChairEligibility";
 
 const bodySchema = z
   .object({
@@ -46,10 +31,6 @@ export async function POST(
 ) {
   try {
     const { code, id, slug } = await params;
-    const countryId = code.toUpperCase() as CountryId;
-    if (!COUNTRY_CONFIGS[countryId]) {
-      return errorResponse(400, "Invalid country code");
-    }
 
     const auth = await requireAuthWithCharacter();
     if (!auth.ok) return auth.response;
@@ -60,75 +41,19 @@ export async function POST(
     }
 
     const db = await getDb();
-    const party = await findPartyBySequentialId(db, id, countryId);
-    if (!party) {
-      return errorResponse(404, "Party not found");
-    }
-    const partyId = String(party.sequentialId);
-    const resolved = await findCaucusBySlug(db, countryId, partyId, slug);
-    if (!resolved) {
-      return errorResponse(404, "Caucus not found");
-    }
-    const { caucus } = resolved;
-
-    const membership = await caucusMembershipsCollection(db).findOne({
-      caucusId: caucus._id,
-      memberType: "character",
-      memberId: auth.user.character._id,
-      status: "active",
+    const ctx = await resolveEligibleCaucusChairContext(db, {
+      code,
+      id,
+      slug,
+      character: auth.user.character,
+      membershipError: "Only active caucus members may vote in this election.",
+      cooldownError:
+        "New characters can't vote in caucus chair elections for 24 hours. Try again later.",
+      includeUnblockAt: true,
+      tenureActionLabel: "vote in leadership elections",
     });
-    if (!membership) {
-      return errorResponse(403, "Only active caucus members may vote in this election.");
-    }
-
-    const election = await caucusChairElectionsCollection(db).findOne({
-      caucusId: caucus._id,
-      status: "voting",
-    });
-    if (!election) {
-      return errorResponse(404, "No active caucus chair election found.");
-    }
-
-    // 24h new-character cooldown, waived for founding elections exactly as the
-    // national and state party-leadership routes waive it. This check used to
-    // run BEFORE the election was loaded, so it could not see `founding` at
-    // all: a founding caucus race blocked new players that the other two
-    // routes let vote (#593).
-    if (!election.founding) {
-      const userDoc = await usersCollection<Document>(db).findOne(
-        { _id: auth.user.character.userId },
-        { projection: { createdAt: 1 } }
-      );
-      const cooldown = isInNewCharacterCooldown({
-        userCreatedAt: userDoc?.createdAt ?? new Date(0),
-        characterCreatedAt: auth.user.character.createdAt,
-        partyJoinedAt: auth.user.character.partyJoinedAt,
-        includePartyJoinedAt: false,
-      });
-      if (cooldown.blocked) {
-        return errorResponse(
-          403,
-          "New characters can't vote in caucus chair elections for 24 hours. Try again later.",
-          { extra: { unblockAt: cooldown.unblockAt.toISOString() } }
-        );
-      }
-    }
-
-    // Minimum party tenure before voting in caucus chair elections
-    // (leadershipTenure.ts). Orthogonal to the cooldown above; likewise waived
-    // for founding elections.
-    const currentTurn = await getCurrentTurn(db);
-    if (!election.founding) {
-      // Canonical `partyId`, not the raw `id` path segment ("07" vs "7").
-      const tenure = getLeadershipEligibility(auth.user.character, currentTurn, partyId);
-      if (!tenure.eligible) {
-        return errorResponse(
-          403,
-          `You must be a member of this party for ${tenure.turnsRemaining} more turn${tenure.turnsRemaining === 1 ? "" : "s"} before you can vote in leadership elections.`,
-          { extra: { turnsRemaining: tenure.turnsRemaining } }
-        );
-      }
-    }
+    if (!ctx.ok) return ctx.response;
+    const { caucus, election } = ctx;
 
     const now = new Date();
     if (parsed.data.withdraw) {

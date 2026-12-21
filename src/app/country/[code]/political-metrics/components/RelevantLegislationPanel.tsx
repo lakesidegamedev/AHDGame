@@ -1,5 +1,3 @@
-"use client";
-
 /**
  * Relevant Legislation panel (political-legislation spec §8): the metric's
  * primary law at its enacted level with its annual net and a propose link;

@@ -1,5 +1,3 @@
-"use client";
-
 import { WikiGlossaryTerm } from "@/components/wiki/WikiGlossaryTerm";
 import { WIKI_GLOSSARY, type WikiGlossaryKey } from "@/lib/seeds/wiki/glossary";
 

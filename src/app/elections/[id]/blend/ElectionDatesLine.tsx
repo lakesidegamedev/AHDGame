@@ -1,5 +1,3 @@
-"use client";
-
 import { BLEND, FONT } from "@/components/blend/tokens";
 import type { ElectionDetail } from "../components/ElectionDetailTypes";
 

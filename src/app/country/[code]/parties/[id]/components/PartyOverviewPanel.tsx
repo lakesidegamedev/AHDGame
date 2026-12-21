@@ -1,5 +1,3 @@
-"use client";
-
 import { PlainPositionLabel } from "@/components/party/PlainPositionLabel";
 import {
   PARTY_LABEL_CLASS,

@@ -1,5 +1,3 @@
-"use client";
-
 // IdentityPanel — who this account claims to be and every net-identity
 // anchor it has ever presented: emails, OAuth links, IPs (with the ip-api
 // VPN/proxy/hosting verdicts), fingerprints, and the device/IP sighting

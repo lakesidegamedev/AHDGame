@@ -1,4 +1,5 @@
-import type { ClientSession, Db } from "mongodb";
+import type { AnyBulkWriteOperation, ClientSession, Db } from "mongodb";
+import type { ObjectId } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
 import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
 import { isStateOwned } from "@/lib/nationalization/nationalCorporation";
@@ -90,6 +91,11 @@ export async function materializeFederationPublicCorporations(input: {
   }
   let archived = 0;
   let rebased = 0;
+  const archivedDocs: FederationArchivedPublicCorporation[] = [];
+  const deleteCorpIds: ObjectId[] = [];
+  const rebaseDocs: FederationPublicCorporationRebase[] = [];
+  const rebaseOps: AnyBulkWriteOperation<Corporation>[] = [];
+
   for (const corporation of publicCorporations) {
     const corporationId = corporation._id.toString();
     const active = activeByCorporation.get(corporationId) ?? [];
@@ -113,24 +119,14 @@ export async function materializeFederationPublicCorporations(input: {
       if (transferred.length === 0 && shell?.disposition !== "aggregate-background")
         throw new Error("Federation public corporation has no approved successor assets");
       if (shell) custodians.push(shell.custodianEntityId);
-      await federationArchivedPublicCorporationsCollection<FederationArchivedPublicCorporation>(
-        db
-      ).insertOne(
-        {
-          _id: `${applicationId}:${corporationId}`,
-          applicationId,
-          corporationId,
-          custodians: [...new Set(custodians)].sort(),
-          value: corporation,
-        },
-        { session }
-      );
-      const removed = await corporationsCollection(db).deleteOne(
-        { _id: corporation._id },
-        { session }
-      );
-      if (removed.deletedCount !== 1)
-        throw new Error("Federation public corporation changed during archive");
+      archivedDocs.push({
+        _id: `${applicationId}:${corporationId}`,
+        applicationId,
+        corporationId,
+        custodians: [...new Set(custodians)].sort(),
+        value: corporation,
+      });
+      deleteCorpIds.push(corporation._id);
       archived++;
       continue;
     }
@@ -149,26 +145,40 @@ export async function materializeFederationPublicCorporations(input: {
     if (retained.length === 0)
       throw new Error("Retained federation enterprise needs an approved playable headquarters");
     const headquartersState = retained[0];
+    rebaseDocs.push({
+      _id: `${applicationId}:${corporationId}`,
+      applicationId,
+      corporationId,
+      formerHeadquartersState: corporation.headquartersState,
+      headquartersState,
+    });
+    rebaseOps.push({
+      updateOne: {
+        filter: { _id: corporation._id, headquartersState: corporation.headquartersState },
+        update: { $set: { headquartersState } },
+      },
+    });
+    rebased++;
+  }
+
+  if (archivedDocs.length > 0) {
+    await federationArchivedPublicCorporationsCollection<FederationArchivedPublicCorporation>(
+      db
+    ).insertMany(archivedDocs, { session });
+    const removed = await corporationsCollection(db).deleteMany(
+      { _id: { $in: deleteCorpIds } },
+      { session }
+    );
+    if (removed.deletedCount !== deleteCorpIds.length)
+      throw new Error("Federation public corporation changed during archive");
+  }
+  if (rebaseDocs.length > 0) {
     await federationPublicCorporationRebasesCollection<FederationPublicCorporationRebase>(
       db
-    ).insertOne(
-      {
-        _id: `${applicationId}:${corporationId}`,
-        applicationId,
-        corporationId,
-        formerHeadquartersState: corporation.headquartersState,
-        headquartersState,
-      },
-      { session }
-    );
-    const updated = await corporationsCollection(db).updateOne(
-      { _id: corporation._id, headquartersState: corporation.headquartersState },
-      { $set: { headquartersState } },
-      { session }
-    );
-    if (updated.matchedCount !== 1)
+    ).insertMany(rebaseDocs, { session });
+    const updated = await corporationsCollection(db).bulkWrite(rebaseOps, { session });
+    if (updated.matchedCount !== rebaseOps.length)
       throw new Error("Federation public corporation changed during headquarters rebase");
-    rebased++;
   }
   return { archived, rebased };
 }

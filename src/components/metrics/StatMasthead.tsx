@@ -1,5 +1,3 @@
-"use client";
-
 import type { CSSProperties, ReactNode } from "react";
 import type { StatsIdentity } from "@/lib/constants/nationalStatsIdentity";
 

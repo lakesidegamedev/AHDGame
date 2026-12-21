@@ -1,5 +1,3 @@
-"use client";
-
 import { getCurrencyPrefix } from "@/lib/utils/budgetCalculations";
 
 interface BudgetSummaryCardProps {

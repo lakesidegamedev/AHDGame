@@ -1,5 +1,3 @@
-"use client";
-
 interface ComparisonBarProps {
   /** This region's value. */
   value: number;

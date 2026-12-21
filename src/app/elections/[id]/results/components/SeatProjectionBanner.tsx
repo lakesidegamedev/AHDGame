@@ -1,5 +1,3 @@
-"use client";
-
 import type { NationalResults } from "@/lib/elections/liveResults/types";
 
 interface SeatProjectionBannerProps {

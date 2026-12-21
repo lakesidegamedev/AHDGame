@@ -1,5 +1,3 @@
-"use client";
-
 // SignalBreakdown (plan §4.8): the "why is this flagged?" panel. Renders each
 // signal's MARGINAL contribution (P − P_without_i, computed server-side in
 // `cluster/[id]`) as a waterfall — a stacked bar that accumulates to the

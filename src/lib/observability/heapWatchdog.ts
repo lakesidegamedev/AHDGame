@@ -52,6 +52,7 @@ export interface TurnHeapDelta {
   afterBytes: number;
   deltaBytes: number;
   durationMs: number;
+  rssBytes?: number;
   at: number;
 }
 
@@ -111,6 +112,7 @@ export function recordTurnHeapDelta(args: {
   beforeBytes: number;
   afterBytes: number;
   durationMs: number;
+  rssBytes?: number;
 }): void {
   turnDeltas.unshift({
     turn: args.turn,
@@ -118,6 +120,7 @@ export function recordTurnHeapDelta(args: {
     afterBytes: args.afterBytes,
     deltaBytes: args.afterBytes - args.beforeBytes,
     durationMs: args.durationMs,
+    ...(typeof args.rssBytes === "number" ? { rssBytes: args.rssBytes } : {}),
     at: Date.now(),
   });
   while (turnDeltas.length > TURN_DELTA_HISTORY_SIZE) {

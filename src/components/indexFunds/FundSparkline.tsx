@@ -1,5 +1,3 @@
-"use client";
-
 import type { FundNavPoint } from "./types";
 
 /** Mini NAV trend chart (same visual language as forex sparklines). */

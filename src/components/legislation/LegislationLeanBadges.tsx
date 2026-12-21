@@ -1,5 +1,3 @@
-"use client";
-
 import { PositionBadges } from "@/components/PositionBadges";
 import type { CountryId } from "@/lib/constants/countriesCore";
 import { v2VotePosition } from "@/lib/resetLegislation/rules/politicalPositions";

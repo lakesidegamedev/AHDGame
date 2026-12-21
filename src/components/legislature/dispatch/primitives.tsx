@@ -1,5 +1,3 @@
-"use client";
-
 import type { ReactNode } from "react";
 import { renderInlineEmphasis } from "@/lib/utils/inlineEmphasis";
 import { dispatchStatusMeta, toneColor, posName } from "./status";

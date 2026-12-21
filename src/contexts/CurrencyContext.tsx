@@ -16,7 +16,7 @@ import {
   getEraAwareCurrencySymbol,
   type CurrencyCode,
 } from "@/lib/constants/currencyCodes";
-import { getSeedCurrencyCode } from "@/lib/currency/rules/currencyRates";
+import { getSeedCurrencyCode } from "@/lib/currency/rules/seedCurrencyCode";
 import { useWorldFlags } from "@/hooks/useWorldFlags";
 import type { CountryId } from "@/lib/constants/countriesCore";
 import { useAuthMe } from "@/contexts/AuthDataContext";

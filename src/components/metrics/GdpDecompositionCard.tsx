@@ -1,5 +1,3 @@
-"use client";
-
 import { decomposeGdpGrowth } from "@/lib/metricEngine/gdpDecomposition";
 import { formatGDP } from "@/lib/utils/formatters";
 import { getCurrencyPrefix } from "@/lib/utils/budgetCalculations";

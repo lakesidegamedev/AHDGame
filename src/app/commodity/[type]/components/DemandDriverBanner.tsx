@@ -1,5 +1,3 @@
-"use client";
-
 import { formatUnits } from "../lib/helpers";
 import type { DemandDriver } from "../types";
 

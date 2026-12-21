@@ -1,5 +1,3 @@
-"use client";
-
 /**
  * Visual timeline showing Senate staggered classes.
  */

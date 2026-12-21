@@ -1,5 +1,3 @@
-"use client";
-
 import {
   NATIONAL_PASSIVE_PS_PER_TURN,
   STATE_PASSIVE_PS_PER_TURN,

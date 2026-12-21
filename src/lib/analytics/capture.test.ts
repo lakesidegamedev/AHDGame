@@ -54,6 +54,10 @@ function stubWindow() {
       setItem: (key: string, value: string) => storage.set(key, value),
       removeItem: (key: string) => storage.delete(key),
     },
+    requestIdleCallback: (callback: IdleRequestCallback) => {
+      queueMicrotask(() => callback({ didTimeout: false, timeRemaining: () => 50 }));
+      return 0;
+    },
   });
 }
 

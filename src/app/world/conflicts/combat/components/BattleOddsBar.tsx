@@ -1,5 +1,3 @@
-"use client";
-
 import { MIL_COLOR, MIL_FONT } from "../../military/theme";
 
 const mono = MIL_FONT.mono;

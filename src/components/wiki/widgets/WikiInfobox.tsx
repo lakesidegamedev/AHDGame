@@ -1,5 +1,3 @@
-"use client";
-
 import { parseInfobox } from "@/lib/wiki/rules/embedTags";
 
 const HEADINGS = {

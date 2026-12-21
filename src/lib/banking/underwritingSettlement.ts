@@ -156,16 +156,29 @@ export async function resumeFoundingUnderwritingPlans(
           })
           .toArray();
   const bankById = new Map(banks.map((bank) => [bank._id.toHexString(), bank]));
+  const underwritingKeys = issuers
+    .map((issuer) => issuer.foundingIpoUnderwritingPending)
+    .filter((pending): pending is NonNullable<typeof pending> => Boolean(pending))
+    .map((pending) =>
+      primaryUnderwritingSettlementKey("equity", pending.offer.instrumentId, pending.turn)
+    );
+  const existingJournalKeys = new Set(
+    underwritingKeys.length > 0
+      ? (
+          await bankMoneyMovesCollection<{ _id: string }>(db)
+            .find({ _id: { $in: underwritingKeys } }, { projection: { _id: 1 } })
+            .toArray()
+        ).map((row) => row._id)
+      : []
+  );
+  const abortFilters: Array<{ issuerId: ObjectId; instrumentId: ObjectId }> = [];
+
   for (const issuer of issuers) {
     const pending = issuer.foundingIpoUnderwritingPending;
     if (!pending) continue;
     const { offer, instrumentProjection } = pending;
     const key = primaryUnderwritingSettlementKey("equity", offer.instrumentId, pending.turn);
-    const existingJournal = await bankMoneyMovesCollection<{ _id: string }>(db).findOne(
-      { _id: key },
-      { projection: { _id: 1 } }
-    );
-    if (existingJournal) {
+    if (existingJournalKeys.has(key)) {
       const resumed = await resumeSettlement(db, key);
       if (resumed.status === "applied" || resumed.status === "replayed") result.completed++;
       else result.pending++;
@@ -174,13 +187,7 @@ export async function resumeFoundingUnderwritingPlans(
 
     const bank = bankById.get(offer.bankCorporationId.toHexString());
     if (!bank) {
-      await corporations.updateOne(
-        {
-          _id: issuer._id,
-          "foundingIpoUnderwritingPending.offer.instrumentId": offer.instrumentId,
-        },
-        { $unset: { foundingIpoUnderwritingPending: "" }, $set: { updatedAt: now } }
-      );
+      abortFilters.push({ issuerId: issuer._id, instrumentId: offer.instrumentId });
       result.aborted++;
       continue;
     }
@@ -206,17 +213,24 @@ export async function resumeFoundingUnderwritingPlans(
     } else if (settled.status === "rejected" && settled.appliedLegs.length === 0) {
       // No cash moved, so the original IPO can be abandoned without deleting
       // or altering the already funded private issuer shell.
-      await corporations.updateOne(
-        {
-          _id: issuer._id,
-          "foundingIpoUnderwritingPending.offer.instrumentId": offer.instrumentId,
-        },
-        { $unset: { foundingIpoUnderwritingPending: "" }, $set: { updatedAt: now } }
-      );
+      abortFilters.push({ issuerId: issuer._id, instrumentId: offer.instrumentId });
       result.aborted++;
     } else {
       result.pending++;
     }
+  }
+  if (abortFilters.length > 0) {
+    await corporations.bulkWrite(
+      abortFilters.map(({ issuerId, instrumentId }) => ({
+        updateOne: {
+          filter: {
+            _id: issuerId,
+            "foundingIpoUnderwritingPending.offer.instrumentId": instrumentId,
+          },
+          update: { $unset: { foundingIpoUnderwritingPending: "" }, $set: { updatedAt: now } },
+        },
+      }))
+    );
   }
   return result;
 }

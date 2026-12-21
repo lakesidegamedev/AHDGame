@@ -1,5 +1,3 @@
-"use client";
-
 import { explainSovereignRate, type SovereignRateInputs } from "@/lib/budget/rules/sovereignRate";
 
 interface SovereignRatePanelProps {

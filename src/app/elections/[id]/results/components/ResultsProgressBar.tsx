@@ -1,5 +1,3 @@
-"use client";
-
 interface ResultsProgressBarProps {
   unitsReporting: number;
   totalUnits: number;

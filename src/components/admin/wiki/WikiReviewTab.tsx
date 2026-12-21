@@ -1,12 +1,16 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import dynamic from "next/dynamic";
 import { WikiReviewActions } from "./WikiReviewActions";
 import { LocalTime } from "@/components/time/LocalTime";
 import { WikiReportsPanel } from "./WikiReportsPanel";
 import { WikiReviewLogPanel } from "./WikiReviewLogPanel";
-import { MarkdownContent } from "@/components/wiki/MarkdownContent";
 import { diffLines, diffStats } from "@/lib/wiki/rules/lineDiff";
+
+const MarkdownContent = dynamic(() =>
+  import("@/components/wiki/MarkdownContent").then((m) => m.MarkdownContent)
+);
 
 interface PendingPage {
   _id: string;

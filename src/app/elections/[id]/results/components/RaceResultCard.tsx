@@ -1,5 +1,3 @@
-"use client";
-
 import type { ResultsCandidate, ResultsUnit } from "@/lib/elections/liveResults/types";
 import { formatMargin } from "./resultsFormat";
 

@@ -11,7 +11,6 @@
  * `generateFingerprintData()` additionally returns a small, stable, normalized
  * component subset used for component-level fuzzy matching in detection.
  */
-import { getThumbmark } from "@thumbmarkjs/thumbmarkjs";
 import { isStoreAppUserAgent } from "@/lib/displayMode";
 
 /** Length of the legacy truncated fingerprint stored before the full-hash migration. */
@@ -156,6 +155,7 @@ export async function generateFingerprintData(): Promise<{
   if (isStoreAppUserAgent(navigator.userAgent ?? "")) {
     return { hash: "", components: {} };
   }
+  const { getThumbmark } = await import("@thumbmarkjs/thumbmarkjs");
   const data = await getThumbmark({ exclude: EXCLUDED_COMPONENTS });
   const components = extractComponents(data.components);
 

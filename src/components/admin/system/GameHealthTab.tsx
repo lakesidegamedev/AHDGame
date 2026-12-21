@@ -1,16 +1,23 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useEffect, useState, useCallback } from "react";
 import { GameHealthSummaryCards } from "./GameHealthSummaryCards";
 import { GameHealthPopulationEconomy } from "./GameHealthPopulationEconomy";
-import { GameHealthTrendChart } from "./GameHealthTrendChart";
 import { GameHealthWarningsLog } from "./GameHealthWarningsLog";
+
+const GameHealthTrendChart = dynamic(
+  () => import("./GameHealthTrendChart").then((m) => ({ default: m.GameHealthTrendChart })),
+  { ssr: false }
+);
 import { formatCount, formatScore } from "@/lib/ui/numbers";
 import type { StorageHealth } from "@/lib/observability/storageHealth";
+import type { ProcStatsSnapshot } from "@/lib/observability/procStats";
 import type { GameHealthSnapshot } from "@/lib/db/types/gameHealthSnapshot";
 
 export function GameHealthTab() {
   const [storage, setStorage] = useState<StorageHealth | null>(null);
+  const [procStats, setProcStats] = useState<ProcStatsSnapshot | null>(null);
   const [latest, setLatest] = useState<GameHealthSnapshot | null>(null);
   const [snapshots, setSnapshots] = useState<GameHealthSnapshot[]>([]);
   const [cadence, setCadence] = useState(1);
@@ -20,10 +27,11 @@ export function GameHealthTab() {
   useEffect(() => {
     async function load() {
       try {
-        const [latestRes, snapshotsRes, settingsRes] = await Promise.all([
+        const [latestRes, snapshotsRes, settingsRes, procStatsRes] = await Promise.all([
           fetch("/api/admin/health/snapshots/latest?storage=1"),
           fetch("/api/admin/health/snapshots?limit=48"),
           fetch("/api/admin/health/settings"),
+          fetch("/api/admin/health/procstats"),
         ]);
 
         if (latestRes.ok) {
@@ -38,6 +46,10 @@ export function GameHealthTab() {
         if (settingsRes.ok) {
           const data = await settingsRes.json();
           setCadence(data.integrityCheckCadenceTurns);
+        }
+        if (procStatsRes.ok) {
+          const data = await procStatsRes.json();
+          setProcStats(data);
         }
       } finally {
         setLoading(false);
@@ -71,6 +83,33 @@ export function GameHealthTab() {
       <GameHealthSummaryCards snapshot={latest} />
       <GameHealthPopulationEconomy snapshot={latest} />
       <GameHealthTrendChart snapshots={snapshots} />
+
+      {procStats && (
+        <section className="space-y-2 rounded-lg border border-border bg-card p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="font-medium">Process memory (ProcStats)</h3>
+            <span className="text-body-sm text-muted">
+              Status: {procStats.budget.status} (target RSS {procStats.floor.targetRssMb} MiB)
+            </span>
+          </div>
+          <div className="grid grid-cols-2 gap-3 text-body-sm sm:grid-cols-4">
+            <div>
+              <span className="text-muted">RSS:</span> {procStats.memory.rssMb} MiB
+            </div>
+            <div>
+              <span className="text-muted">Heap used:</span> {procStats.memory.heapUsedMb} /{" "}
+              {procStats.memory.heapSizeLimitMb} MiB ({procStats.memory.heapUsedPct}%)
+            </div>
+            <div>
+              <span className="text-muted">External:</span> {procStats.memory.externalMb} MiB
+            </div>
+            <div>
+              <span className="text-muted">Uptime:</span>{" "}
+              {Math.round(procStats.runtime.uptimeSec / 60)}m
+            </div>
+          </div>
+        </section>
+      )}
 
       <div className="flex items-center gap-3 rounded-lg border border-border bg-card p-4 shadow-sm">
         <span className="text-body font-medium text-foreground">
