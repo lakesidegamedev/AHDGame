@@ -92,6 +92,7 @@ describe("complyWithAntitrustOrder", () => {
       ownZeroRevenueSite,
       sector(rival._id, 100 - groupRevenue),
     ]);
+    db.seed("gameState", [{ _id: "current", currentTurn: 714 }]);
     return {
       db,
       order,
@@ -104,18 +105,105 @@ describe("complyWithAntitrustOrder", () => {
   }
 
   it.each(["list_for_sale", "abandon", "spin_off_local_gov"] as const)(
-    "refuses %s without discharging the order when only a subsidiary has market share",
+    "acts on a controlled subsidiary's sites for %s to discharge the order",
     async (mode) => {
       const { db, order, childSite, ownZeroRevenueSite, parent, run } = setup(96);
-      // On the historical market there is no directly held site at all.
+      let expectedCleared = true;
+      // The order sits on the parent, but only its subsidiary holds the sites.
       await db.collection("corporateSectors").deleteOne({ _id: ownZeroRevenueSite._id });
-      expect(await run(mode)).toMatchObject({ ok: false, status: 409 });
-      expect(
-        db.collection("corporations").docs.find((d) => String(d._id) === String(parent._id))
-      ).toMatchObject({ pendingDivestiture: order });
-      expect(db.collection("corporateSectors").docs).toContainEqual(childSite);
+      if (mode === "spin_off_local_gov") {
+        const nationalCorp = makeCorporation({
+          countryId: "JP",
+          countryOwnerId: "JP",
+          isPrimaryNationalCorporation: true,
+        });
+        vi.mocked(pickOrCreateNppCeoForNewCorp).mockResolvedValueOnce(new ObjectId());
+        await db.collection("corporations").insertOne({ ...nationalCorp });
+      }
+      const result = await run(mode);
+      expectedCleared = mode !== "list_for_sale";
+      expect(result).toMatchObject({
+        ok: true,
+        mode,
+        affectedCount: 1,
+        cleared: expectedCleared,
+      });
+      const parentDoc = db
+        .collection("corporations")
+        .docs.find((d) => String(d._id) === String(parent._id));
+      if (expectedCleared) expect(parentDoc).not.toHaveProperty("pendingDivestiture");
+      else expect(parentDoc).toMatchObject({ pendingDivestiture: order });
+      const sectors = db.collection("corporateSectors").docs;
+      if (mode === "abandon") {
+        expect(sectors.find((s) => String(s._id) === String(childSite._id))).toBeUndefined();
+      } else if (mode === "list_for_sale") {
+        expect(sectors.find((s) => String(s._id) === String(childSite._id))).toMatchObject({
+          corporationId: childSite.corporationId,
+          forSale: expect.objectContaining({ priceAnchor: expect.any(Number) }),
+        });
+      } else {
+        if (!result.ok || !result.spunOffCorporationId) throw new Error("Missing spin-off ID");
+        expect(sectors.find((s) => String(s._id) === String(childSite._id))).toMatchObject({
+          corporationId: new ObjectId(result.spunOffCorporationId),
+        });
+      }
     }
   );
+
+  it("picks the smallest eligible site across the whole controlled group", async () => {
+    const userId = new ObjectId();
+    const order = {
+      reviewId: new ObjectId(),
+      sectorType: "energy" as const,
+      countryId: "JP",
+      thresholdPercent: 50,
+      dueTurn: 726,
+    };
+    const parent = makeCorporation({ userId, pendingDivestiture: order });
+    const child = makeCorporation({
+      totalShares: 100,
+      shareholders: [{ corporationId: parent._id, shares: 100 }],
+    });
+    const rival = makeCorporation();
+    const sector = (corporationId: ObjectId, revenue: number) => ({
+      _id: new ObjectId(),
+      corporationId,
+      countryId: "JP",
+      stateId: "TOH",
+      sectorType: "energy",
+      revenue,
+    });
+    const parentSite = sector(parent._id, 30);
+    const childSmallSite = sector(child._id, 10);
+    const childLargeSite = sector(child._id, 10);
+    const db = createInMemoryDb();
+    db.seed("corporations", [{ ...parent }, { ...child }, { ...rival }]);
+    db.seed("corporateSectors", [
+      parentSite,
+      childSmallSite,
+      childLargeSite,
+      sector(rival._id, 50),
+    ]);
+    db.seed("gameState", [{ _id: "current", currentTurn: 714 }]);
+
+    const result = await complyWithAntitrustOrder(
+      db as unknown as Db,
+      parent,
+      userId,
+      null,
+      "abandon",
+      714,
+      new Date()
+    );
+    expect(result).toMatchObject({ ok: true, affectedCount: 1, cleared: true });
+    const sectors = db.collection("corporateSectors").docs;
+    expect(sectors.find((s) => String(s._id) === String(parentSite._id))).toBeDefined();
+    expect(sectors.find((s) => String(s._id) === String(childSmallSite._id))).toBeUndefined();
+    expect(sectors.find((s) => String(s._id) === String(childLargeSite._id))).toBeDefined();
+    expect(
+      db.collection("corporations").docs.find((d) => String(d._id) === String(parent._id))
+    ).not.toHaveProperty("pendingDivestiture");
+  });
 
   it("gives the host country's National Corporation the 20% spin-off stake, not the CEO", async () => {
     const { db, parent, childSite, ownZeroRevenueSite, run } = setup(0);
@@ -154,12 +242,6 @@ describe("complyWithAntitrustOrder", () => {
     expect(await db.collection("corporations").findOne({ _id: parent._id })).not.toHaveProperty(
       "pendingDivestiture"
     );
-  });
-
-  it("keeps a zero-revenue site when closing it cannot help satisfy the order", async () => {
-    const { db, ownZeroRevenueSite, run } = setup(96);
-    expect(await run("abandon")).toMatchObject({ ok: false, status: 409 });
-    expect(db.collection("corporateSectors").docs).toContainEqual(ownZeroRevenueSite);
   });
 
   it("still clears an order when the group's measured share is already below the threshold", async () => {

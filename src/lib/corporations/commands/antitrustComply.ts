@@ -23,7 +23,7 @@ import {
   type OperatingSectorType,
 } from "@/lib/constants/corporations";
 import { isCeoActor } from "@/lib/corporations/ceoActor";
-import { controlGroups, type ControlRow } from "@/lib/mechanicalLaws/enforcementRules";
+import { controlledGroupIds } from "@/lib/corporations/mergerReview/divestiture";
 import { ensurePrimaryNationalCorporation } from "@/lib/nationalization/nationalCorporation";
 import { getNextSequentialId } from "@/lib/db/sequentialId";
 import { getGameState } from "@/lib/gameState";
@@ -161,10 +161,8 @@ export async function complyWithAntitrustOrder(
     };
   }
 
-  const [allCorps, marketSectors] = await Promise.all([
-    corporationsCollection(db)
-      .find({}, { projection: { _id: 1, countryId: 1, shareholders: 1, totalShares: 1 } })
-      .toArray(),
+  const [controlledGroup, marketSectors] = await Promise.all([
+    controlledGroupIds(db, corporation._id),
     corporateSectorsCollection(db)
       .find(
         {
@@ -187,40 +185,21 @@ export async function complyWithAntitrustOrder(
       .toArray(),
   ]);
 
-  const rows: ControlRow[] = allCorps.map((c) => {
-    const total = c.totalShares ?? 0;
-    let parentId: string | undefined;
-    if (total > 0 && Array.isArray(c.shareholders)) {
-      for (const sh of c.shareholders) {
-        if (sh.corporationId && sh.shares / total > 0.5) {
-          parentId = sh.corporationId.toString();
-          break;
-        }
-      }
-    }
-    return { id: c._id.toString(), countryId: c.countryId, ...(parentId ? { parentId } : {}) };
-  });
-  const { rootByCorpId } = controlGroups(rows);
-  const myRootId = rootByCorpId.get(corporation._id.toString()) ?? corporation._id.toString();
-
   let industryTotalRevenue = 0;
   let groupRevenue = 0;
-  const ownSectors: Array<ExcessSectorRow & { oid: ObjectId; stateId: string }> = [];
+  const groupSectors: Array<ExcessSectorRow & { oid: ObjectId; stateId: string }> = [];
 
   for (const s of marketSectors) {
     const rev = sectorRevenueOf(s);
     industryTotalRevenue += rev;
     const ownerId = s.corporationId.toString();
-    const ownerRoot = rootByCorpId.get(ownerId) ?? ownerId;
-    if (ownerRoot === myRootId) {
+    if (controlledGroup.has(ownerId)) {
       groupRevenue += rev;
-    }
-    if (ownerId === corporation._id.toString()) {
       const book =
         typeof s.capacityBookAnchor === "number" && s.capacityBookAnchor > 0
           ? s.capacityBookAnchor
           : Math.max(1000, rev * 10);
-      ownSectors.push({
+      groupSectors.push({
         id: s._id.toString(),
         oid: s._id,
         stateId: s.stateId,
@@ -231,7 +210,7 @@ export async function complyWithAntitrustOrder(
   }
 
   const { selected, meetsThresholdAfter } = selectExcessSectorsForOrder({
-    corpSectors: ownSectors,
+    corpSectors: groupSectors,
     groupRevenue,
     industryTotalRevenue,
     thresholdPercent: order.thresholdPercent,
@@ -244,7 +223,7 @@ export async function complyWithAntitrustOrder(
         ok: false,
         status: 409,
         error:
-          "The group is still over the limit, but none of this company's directly owned sites would reduce its share. The order remains in effect.",
+          "The group is still over the limit, but none of its sites in this industry would reduce its share. The order remains in effect.",
       };
     }
     await corporationsCollection(db).updateOne(
@@ -263,7 +242,7 @@ export async function complyWithAntitrustOrder(
       const priceAnchor = Math.max(1, Math.round(row.bookValueAnchor * 0.85));
       return {
         updateOne: {
-          filter: { _id: oid, corporationId: corporation._id },
+          filter: { _id: oid },
           update: {
             $set: {
               forSale: {
@@ -285,7 +264,6 @@ export async function complyWithAntitrustOrder(
   if (mode === "abandon") {
     await corporateSectorsCollection(db).deleteMany({
       _id: { $in: selectedIds },
-      corporationId: corporation._id,
     });
     if (meetsThresholdAfter) {
       await corporationsCollection(db).updateOne(
@@ -316,7 +294,7 @@ export async function complyWithAntitrustOrder(
   const sectorLabel = order.sectorType.split("_").join(" ");
   const spunOffName = `${corporation.name} ${hostCountry} ${sectorLabel}`.slice(0, 60);
   const hqState =
-    ownSectors.find((s) => s.id === selected[0]?.id)?.stateId ?? corporation.headquartersState;
+    groupSectors.find((s) => s.id === selected[0]?.id)?.stateId ?? corporation.headquartersState;
   const nppCeoId = await pickOrCreateNppCeoForNewCorp(
     db,
     hostCountry,
@@ -376,7 +354,7 @@ export async function complyWithAntitrustOrder(
   await openCeoTenure(db, newCorpId, { holderId: nppCeoId, ceoType: "npp", turn });
 
   await corporateSectorsCollection(db).updateMany(
-    { _id: { $in: selectedIds }, corporationId: corporation._id },
+    { _id: { $in: selectedIds } },
     {
       $set: { corporationId: newCorpId, updatedAt: now },
       $unset: { forSale: "" },
