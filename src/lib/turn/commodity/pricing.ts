@@ -31,11 +31,17 @@ import {
 } from "@/lib/market/scarcityDrift";
 import { laneKeyOf } from "@/lib/market/producerMarket/laneKey";
 import { resolveTradedGlobalLanePrice } from "./rules/compositeLanePrice";
+import {
+  resolveFundedCountryWorldAnchor,
+  shouldUseTradedWorldPrice,
+  tradeInclusiveCountryBook,
+} from "./rules/fundedCountryPricing";
 import { COMMODITY_FIX_STAGE, commodityFixStageActive } from "@/lib/market/commodityFixStages";
 import { dampedMemoryMultiplier } from "@/lib/market/marketRecoveryStages";
 import { administeredNationalPrice, dualTrackPrice } from "@/lib/economy/administeredPricing";
 import { isPlannedEconomy, plannedShare } from "@/lib/economy/rules/commandEconomy";
 import { buildReachableBooks } from "@/lib/trade/reachableBook";
+import type { CountryId } from "@/lib/constants/countries";
 import { relativeLaggedPriceRatio } from "@/lib/market/commodityNominalIndex";
 import { latentShortageFields, latentShortagePersistence } from "@/lib/turn/latentShortage";
 import type { FreightSettlement } from "@/lib/logistics/settlement";
@@ -252,10 +258,11 @@ export function priceCommodity(
       if (!book || (book.supply <= 0 && book.demand <= 0)) continue;
       const prevCountry = existing?.scarcityMultByCountry?.[countryId] ?? existing?.scarcityMult;
       if (fundedPricing) {
+        const tradeBal = tradeInclusiveCountryBook(book);
         scarcityMultByCountry[countryId] = updateScarcityMultiplierFunded(
           prevCountry,
-          book.supply,
-          book.demand,
+          tradeBal.supply,
+          tradeBal.demand,
           fundedPricePace
         );
       } else if (momentumMode) {
@@ -328,6 +335,13 @@ export function priceCommodity(
     fundedPricing && laneClearingPrices
       ? resolveTradedGlobalLanePrice({ commodity, laneClearingPrices, byCountry })
       : undefined;
+  const directWorldPrice = tradedLanePrice("world");
+  const useTradedWorld = shouldUseTradedWorldPrice({
+    tradedWorldPrice,
+    globalSupply: globalBal.supply,
+    globalDemand: globalBal.demand,
+    fallbackGlobalPrice: globalResult.appliedPrice,
+  });
   const scarcityCeiling =
     typeof fundedPricePace?.maxMultiplier === "number" && fundedPricePace.maxMultiplier >= 1
       ? fundedPricePace.maxMultiplier
@@ -335,15 +349,27 @@ export function priceCommodity(
 
   const globalMktPrice = globalPegged
     ? globalResult.appliedPrice
-    : tradedWorldPrice != null
+    : useTradedWorld && tradedWorldPrice != null
       ? paced(driftFundedPrice(existing?.globalPrice, tradedWorldPrice), existing?.globalPrice)
       : paced(globalResult.appliedPrice, existing?.globalPrice);
-  if (!globalPegged && tradedWorldPrice != null && nominalBasePrice > 0 && costMult > 0) {
+  if (
+    !globalPegged &&
+    useTradedWorld &&
+    tradedWorldPrice != null &&
+    nominalBasePrice > 0 &&
+    costMult > 0
+  ) {
     // Keep persisted scarcity multiplier aligned with actual traded clearing
     // instead of letting legacy scarcity drift freeze balanced goods at the cap.
     const implied = globalMktPrice / (nominalBasePrice * costMult);
     scarcityMult = Math.max(FUNDED_SCARCITY_MIN, Math.min(scarcityCeiling, implied));
   }
+  const worldCountryAnchorPrice =
+    directWorldPrice != null
+      ? useTradedWorld
+        ? directWorldPrice
+        : globalResult.appliedPrice
+      : undefined;
   const effBasePrice = globalResult.effectiveBasePrice;
   // When funded pacing/ceiling clamps the global price, reconcile attribution so
   // appliedPrice equals the published globalPrice while appliedPrice - adjustmentLag
@@ -371,15 +397,30 @@ export function priceCommodity(
     // NATIONAL_COMMODITY_STABILIZER floors both sides so countries with minimal
     // sector activity don't produce degenerate ratios (same role as STATE_COMMODITY_SUPPLY_DEMAND).
     const tradedCountryPrice = tradedLanePrice(`country:${countryId}`);
+    const countryBook = reachableBooks.get(countryId as CountryId)?.get(commodity);
+    const pricingBalance =
+      fundedPricing && countryBook ? tradeInclusiveCountryBook(countryBook) : bal;
+    const localMarketNationalPrice = computeMarketPrice(
+      effBaseFor(countryId),
+      pricingBalance.supply + NATIONAL_COMMODITY_STABILIZER,
+      pricingBalance.demand + NATIONAL_COMMODITY_STABILIZER,
+      priceKnee
+    );
+    const worldAnchor =
+      tradedCountryPrice == null && worldCountryAnchorPrice != null
+        ? resolveFundedCountryWorldAnchor({
+            worldAnchorPrice: worldCountryAnchorPrice,
+            localMarketPrice: localMarketNationalPrice,
+            book: countryBook,
+            globalSupply: globalBal.supply,
+          })
+        : null;
     const marketNationalPrice =
       tradedCountryPrice != null
         ? tradedCountryPrice
-        : computeMarketPrice(
-            effBaseFor(countryId),
-            bal.supply + NATIONAL_COMMODITY_STABILIZER,
-            bal.demand + NATIONAL_COMMODITY_STABILIZER,
-            priceKnee
-          );
+        : worldAnchor != null
+          ? worldAnchor.targetPrice
+          : localMarketNationalPrice;
     // Planned economies: the national price is ADMINISTERED (held at the era
     // base + turnover-tax wedge, no S/D response). Dual-track economies blend
     // administered and market by the dial's plannedShare. Fully country-scoped
@@ -416,6 +457,20 @@ export function priceCommodity(
         FUNDED_SCARCITY_MIN,
         Math.min(scarcityCeiling, implied)
       );
+    } else if (
+      scarcityDriftEnabled &&
+      worldAnchor != null &&
+      worldAnchor.worldAccess > 0 &&
+      nominalBasePrice > 0 &&
+      costMult > 0
+    ) {
+      const implied = Math.max(
+        FUNDED_SCARCITY_MIN,
+        Math.min(scarcityCeiling, nationalPrices[countryId] / (nominalBasePrice * costMult))
+      );
+      const localMult = scarcityMultByCountry[countryId] ?? implied;
+      scarcityMultByCountry[countryId] =
+        worldAnchor.worldAccess * implied + (1 - worldAnchor.worldAccess) * localMult;
     }
     nationalSupply[countryId] = Math.round(bal.supply * 100) / 100;
     nationalDemand[countryId] = Math.round(bal.demand * 100) / 100;
@@ -453,12 +508,22 @@ export function priceCommodity(
       // apply the same shock-responsive drift so ordinary S/D noise does not
       // whipsaw plant reference prices while genuine gluts/shortages still
       // close rapidly.
-      const reachTarget = computeMarketPrice(
+      const reachBalance = fundedPricing ? tradeInclusiveCountryBook(book) : book;
+      const localReachTarget = computeMarketPrice(
         effBaseFor(countryId),
-        book.supply + NATIONAL_COMMODITY_STABILIZER,
-        book.demand + NATIONAL_COMMODITY_STABILIZER,
+        reachBalance.supply + NATIONAL_COMMODITY_STABILIZER,
+        reachBalance.demand + NATIONAL_COMMODITY_STABILIZER,
         priceKnee
       );
+      const reachTarget =
+        fundedPricing && worldCountryAnchorPrice != null
+          ? resolveFundedCountryWorldAnchor({
+              worldAnchorPrice: worldCountryAnchorPrice,
+              localMarketPrice: localReachTarget,
+              book,
+              globalSupply: globalBal.supply,
+            }).targetPrice
+          : localReachTarget;
       const previousReachable = existing?.reachablePrices?.[countryId];
       reachablePrices[countryId] =
         pegged ??
