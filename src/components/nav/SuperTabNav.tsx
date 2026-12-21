@@ -254,14 +254,14 @@ export function SuperTabNav({
         >
           {visibleSubTabs.length > 1 && (
             <div
-              className={`-mx-3.5 border-b border-card-border bg-card-elevated/40 px-3.5 lg:-mx-6 lg:px-6 ${
+              className={`-mx-3.5 border-b border-card-border bg-card lg:-mx-6 ${
                 sticky
                   ? "sticky top-[calc(var(--site-navbar-h,0px)+var(--corp-tabs-h,3.25rem))] z-20 lg:static"
                   : ""
               }`}
               data-sticky-subtabs={sticky ? "" : undefined}
             >
-              <nav className="flex flex-wrap items-center gap-1 py-1.5">
+              <nav className="flex flex-wrap items-center gap-1 bg-card-elevated/40 px-3.5 py-1.5 lg:px-6">
                 {visibleSubTabs.map((sub) => {
                   const isActive = activeSub === sub.id;
                   const button = (

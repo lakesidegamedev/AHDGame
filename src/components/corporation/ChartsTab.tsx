@@ -67,7 +67,7 @@ const CHART_METRICS: { key: ChartMetric; label: string; description: string }[] 
     key: "marketShare",
     label: "Market share",
     description:
-      "Your share of global commodity output over time, by physical units produced per commodity, with stockpile history.",
+      "Your share of commodity output over time, by physical units produced per commodity, globally or by country, with stockpile history.",
   },
 ];
 

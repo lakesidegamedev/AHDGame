@@ -20,6 +20,13 @@ interface Target {
   maxCount: number;
 }
 
+interface CandidateProfile {
+  favorability: number;
+  influence: number;
+  isPresidential?: boolean;
+  campaignStrength?: number;
+}
+
 interface Quote {
   fundingCampaigns?: {
     id: string;
@@ -28,6 +35,7 @@ interface Quote {
     actions: number;
     funds: number;
   }[];
+  candidateProfile?: CandidateProfile;
   enabled: boolean;
   message?: string;
   stateId: string;
@@ -276,6 +284,25 @@ export function TargetedAdsPanel({
                   after: (target.afterBonus * 100).toFixed(2),
                 })}
               </p>
+              <p className="text-body-sm text-muted">{t("multiplierNote")}</p>
+              {quote.candidateProfile &&
+                (quote.candidateProfile.favorability < 40 ||
+                  quote.candidateProfile.influence < 25 ||
+                  (quote.candidateProfile.isPresidential &&
+                    (quote.candidateProfile.campaignStrength ?? 0) <= 0)) && (
+                  <p className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-body-sm text-amber-700 dark:text-amber-300">
+                    {quote.candidateProfile.isPresidential &&
+                    (quote.candidateProfile.campaignStrength ?? 0) <= 0
+                      ? t("lowBaseWarningPresidential", {
+                          favor: Math.round(quote.candidateProfile.favorability),
+                          influence: Math.round(quote.candidateProfile.influence),
+                        })
+                      : t("lowBaseWarning", {
+                          favor: Math.round(quote.candidateProfile.favorability),
+                          influence: Math.round(quote.candidateProfile.influence),
+                        })}
+                  </p>
+                )}
               {!target.available && <p>{t("atCap")}</p>}
             </div>
           )}

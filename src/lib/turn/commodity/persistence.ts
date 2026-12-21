@@ -71,25 +71,48 @@ export function serializeCorporationCommodityOutput(
   return output;
 }
 
+export function serializeCorporationCommodityOutputByCountry(
+  supplyByCountry: ReadonlyMap<string, ReadonlyMap<CommodityType, number>> | undefined
+): Record<string, Record<string, number>> {
+  const output: Record<string, Record<string, number>> = {};
+  if (!supplyByCountry) return output;
+  for (const [countryId, supply] of supplyByCountry) {
+    const serialized = serializeCorporationCommodityOutput(supply);
+    if (Object.keys(serialized).length > 0) output[countryId] = serialized;
+  }
+  return output;
+}
+
 export function buildCorporationCommodityOutputOps(
   corporationIds: readonly ObjectId[],
   supplyByCorporation: ReadonlyMap<string, ReadonlyMap<CommodityType, number>>,
   turn: number,
-  basis: CommodityOutputBasis = "plants-ledger-v1"
+  basis: CommodityOutputBasis = "plants-ledger-v1",
+  supplyByCorporationCountry?: ReadonlyMap<
+    string,
+    ReadonlyMap<string, ReadonlyMap<CommodityType, number>>
+  >
 ) {
-  return corporationIds.map((corporationId) => ({
-    updateOne: {
-      filter: { corporationId, turn },
-      update: {
-        $set: {
-          commodityOutput: serializeCorporationCommodityOutput(
-            supplyByCorporation.get(corporationId.toString())
-          ),
-          commodityOutputBasis: basis,
+  return corporationIds.map((corporationId) => {
+    const idStr = corporationId.toString();
+    const byCountry = supplyByCorporationCountry
+      ? serializeCorporationCommodityOutputByCountry(supplyByCorporationCountry.get(idStr))
+      : undefined;
+    return {
+      updateOne: {
+        filter: { corporationId, turn },
+        update: {
+          $set: {
+            commodityOutput: serializeCorporationCommodityOutput(supplyByCorporation.get(idStr)),
+            commodityOutputBasis: basis,
+            ...(byCountry && Object.keys(byCountry).length > 0
+              ? { commodityOutputByCountry: byCountry }
+              : {}),
+          },
         },
       },
-    },
-  }));
+    };
+  });
 }
 
 const indexedFlowDbs = new WeakSet<Db>();
@@ -257,7 +280,7 @@ export async function persistTurnOutputs(
     deferAfterTurn("commodityPrices.corporationOutput", async () => {
       // Funded turns chart the settled market's offers in per-turn units.
       const settled = await settledCompanyOutput(db, turn, worldEpoch);
-      const output = settled ?? supplyByCorporation;
+      const output = settled?.global ?? supplyByCorporation;
       const producingIds = corporationIds.filter((id) =>
         [...(output.get(id.toString())?.values() ?? [])].some((units) => units > 0)
       );
@@ -267,7 +290,8 @@ export async function persistTurnOutputs(
           producingIds,
           output,
           turn,
-          settled ? "market-receipts-per-turn-v1" : "plants-ledger-v1"
+          settled ? "market-receipts-per-turn-v1" : "plants-ledger-v1",
+          settled?.byCountry
         ),
         { ordered: false }
       );
@@ -301,7 +325,10 @@ async function settledCompanyOutput(
   db: Db,
   turn: number,
   preloadedEpoch?: string | null
-): Promise<Map<string, Map<CommodityType, number>> | null> {
+): Promise<{
+  global: Map<string, Map<CommodityType, number>>;
+  byCountry: Map<string, Map<string, Map<CommodityType, number>>>;
+} | null> {
   const epoch =
     preloadedEpoch !== undefined
       ? preloadedEpoch
@@ -315,20 +342,37 @@ async function settledCompanyOutput(
   const docs = await producerMarketCompanyBooksCollection<ProducerMarketCompanyBooksDoc>(db)
     .find(
       { worldEpoch: epoch, turn },
-      { projection: { _id: 0, commodity: 1, "rows.accountId": 1, "rows.offered": 1 } }
+      {
+        projection: {
+          _id: 0,
+          commodity: 1,
+          "rows.countryId": 1,
+          "rows.accountId": 1,
+          "rows.offered": 1,
+        },
+      }
     )
     .toArray();
   if (docs.length === 0) return null;
-  const out = new Map<string, Map<CommodityType, number>>();
-  for (const doc of docs)
+  const global = new Map<string, Map<CommodityType, number>>();
+  const byCountry = new Map<string, Map<string, Map<CommodityType, number>>>();
+  for (const doc of docs) {
+    const commodity = doc.commodity as CommodityType;
     for (const row of doc.rows) {
       if (!(row.offered > 0)) continue;
-      const byCommodity = out.get(row.accountId) ?? new Map<CommodityType, number>();
-      byCommodity.set(
-        doc.commodity as CommodityType,
-        (byCommodity.get(doc.commodity as CommodityType) ?? 0) + row.offered
-      );
-      out.set(row.accountId, byCommodity);
+      const corpCommodities = global.get(row.accountId) ?? new Map<CommodityType, number>();
+      corpCommodities.set(commodity, (corpCommodities.get(commodity) ?? 0) + row.offered);
+      global.set(row.accountId, corpCommodities);
+      if (row.countryId) {
+        const corpCountries =
+          byCountry.get(row.accountId) ?? new Map<string, Map<CommodityType, number>>();
+        const countryCommodities =
+          corpCountries.get(row.countryId) ?? new Map<CommodityType, number>();
+        countryCommodities.set(commodity, (countryCommodities.get(commodity) ?? 0) + row.offered);
+        corpCountries.set(row.countryId, countryCommodities);
+        byCountry.set(row.accountId, corpCountries);
+      }
     }
-  return out;
+  }
+  return { global, byCountry };
 }
