@@ -359,9 +359,10 @@ describe("loadFrontierRaceViews", () => {
       },
     ]);
     const views = await loadFrontierRaceViews(db);
-    expect(views.map((v) => v.id)).toEqual(["fusion", "orbital", "biotech"]);
+    expect(views.map((v) => v.id)).toEqual(["fusion", "orbital", "biotech", "frontier_ai"]);
     expect(views[0].leaderboard[0]).toMatchObject({ name: "United States", points: 3000, rank: 1 });
     expect(views[0].status).toBe("open");
     expect(views[2].status).toBe("pending");
+    expect(views[3].opensYear).toBe(2027);
   });
 });

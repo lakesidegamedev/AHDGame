@@ -1,6 +1,6 @@
 /** Rules for the 2040s frontier programme races: pure data in, data out, no I/O. */
 
-export type FrontierRaceId = "fusion" | "orbital" | "biotech";
+export type FrontierRaceId = "fusion" | "orbital" | "biotech" | "frontier_ai";
 export type FrontierEntrantKind = "country" | "corporation";
 
 export interface FrontierRaceDef {
@@ -35,6 +35,13 @@ export const FRONTIER_RACES: readonly FrontierRaceDef[] = [
     method: "Programmable biotech method",
     opensYear: 2046,
     threshold: 8000,
+  },
+  {
+    id: "frontier_ai",
+    label: "Frontier AI & compute programme",
+    method: "Frontier compute method",
+    opensYear: 2027,
+    threshold: 4000,
   },
 ];
 

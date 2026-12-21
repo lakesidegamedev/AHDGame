@@ -186,4 +186,20 @@ describe("living campaign model", () => {
     expect(next.consequences.infrastructureDamage).toBe(19.9);
     expect(next.consequences.settlementMomentum).toBe(79.8);
   });
+
+  it("omits military casualties and arms proliferation on climate and civilian campaigns", () => {
+    const ops = {
+      ...emptyCampaignState(),
+      stage: "operations" as const,
+    };
+    const climate = advanceCampaignTurn(ops, "climate");
+    expect(climate.consequences.armsProliferation).toBe(0);
+    expect(climate.consequences.casualties).toBe(0);
+    expect(climate.consequences.refugees).toBeGreaterThan(0);
+
+    const civilian = advanceCampaignTurn(ops, "civilian");
+    expect(civilian.consequences.armsProliferation).toBe(0);
+    expect(civilian.consequences.casualties).toBe(0);
+    expect(civilian.consequences.civilianStrain).toBeGreaterThan(0);
+  });
 });

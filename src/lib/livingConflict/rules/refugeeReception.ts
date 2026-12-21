@@ -27,6 +27,15 @@ export const YUGOSLAV_REFUGEE_RECEPTION: RefugeeReceptionSpec = {
   serviceDurationTurns: 24,
 };
 
+/** Climate displacement corridor: dynamic vulnerable origin resolved at decision time. */
+export const CLIMATE_REFUGEE_RECEPTION: RefugeeReceptionSpec = {
+  originCountryId: "auto",
+  conflictKey: "climate_migration_surge",
+  hostPopulationShare: 0.0025,
+  annualServiceGdpPerCapitaShare: 0.18,
+  serviceDurationTurns: 24,
+};
+
 export interface RefugeeAdmissionLaw {
   legislationTypeId: string;
   policyOptionIndex?: number;

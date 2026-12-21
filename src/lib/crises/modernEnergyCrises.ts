@@ -124,17 +124,17 @@ export function modernCrisis(spec: ModernCrisisSpec): CrisisTemplate {
           options: [
             {
               optionId: "contribute_10m",
-              label: "Contribute $10M",
-              description: "Commit $10M to the recovery fund.",
-              collectiveContribution: 10_000_000,
+              label: "Contribute $1B",
+              description: "Commit $1B to the recovery fund.",
+              collectiveContribution: 1_000_000_000,
               nextNodeId: "terminal",
               effects: [],
             },
             {
               optionId: "contribute_5m",
-              label: "Contribute $5M",
-              description: "Commit $5M to the recovery fund.",
-              collectiveContribution: 5_000_000,
+              label: "Contribute $500M",
+              description: "Commit $500M to the recovery fund.",
+              collectiveContribution: 500_000_000,
               nextNodeId: "terminal",
               effects: [],
             },
@@ -226,7 +226,7 @@ export const SOLAR_STORM = modernCrisis({
     title: "Space weather resilience fund",
     description:
       "Governments may pool money for hardened transformers and satellite replacement. Full funding speeds recovery.",
-    target: 25_000_000,
+    target: 2_500_000_000,
   },
   outcome: {
     message:
@@ -303,7 +303,7 @@ export const TECH_LENDER_RUN = modernCrisis({
     title: "Deposit stabilization fund",
     description:
       "Governments may pool money to backstop sound lenders. Full funding speeds recovery.",
-    target: 25_000_000,
+    target: 2_500_000_000,
   },
   outcome: {
     message:
@@ -383,7 +383,7 @@ export const AI_MODEL_FAILURE = modernCrisis({
     title: "Algorithmic redress fund",
     description:
       "Governments may pool money for independent audit capacity and redress. Full funding speeds recovery.",
-    target: 12_000_000,
+    target: 1_200_000_000,
   },
   outcome: {
     message:

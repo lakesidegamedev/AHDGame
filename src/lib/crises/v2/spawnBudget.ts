@@ -9,10 +9,10 @@ import { DEFAULT_DIRECTOR_BUDGET, type DirectorBudget } from "./director";
 export const SPAWN_BUDGET: DirectorBudget = {
   ...DEFAULT_DIRECTOR_BUDGET,
   scopeWeight: { local: 1, state: 2, national: 5, global: 10 },
-  maxConcurrent: { local: 60, state: 24, national: 12, global: 2 },
+  maxConcurrent: { local: 12, state: 6, national: 12, global: 4 },
   maxTotalLoad: 120,
   maxCountryLoad: 10,
-  minGapTurns: { local: 0, state: 0, national: 0, global: 24 },
+  minGapTurns: { local: 0, state: 0, national: 0, global: 12 },
   maxOpensPerTurn: 4,
 };
 

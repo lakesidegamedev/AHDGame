@@ -1,4 +1,5 @@
 import { CLIMATE_MIGRATION_KEY } from "../../rules/waveFamilyTables";
+import { CLIMATE_REFUGEE_RECEPTION } from "../../rules/refugeeReception";
 import { buildWaveFamilyDef } from "../waveFamilyFactory";
 
 /** Drought and floods push people across borders faster than towns can absorb them. */
@@ -42,18 +43,21 @@ export const CLIMATE_MIGRATION_DEF = buildWaveFamilyDef({
       label: "Set an orderly border policy",
       description: "Agree quotas, processing hubs and return arrangements with neighbours.",
       costPctGdp: 0.002,
+      refugeeReception: CLIMATE_REFUGEE_RECEPTION,
     },
     soften: {
       id: "reception_funding",
       label: "Fund reception and housing",
       description: "Pay councils for reception centres, temporary homes and school places.",
       costPctGdp: 0.004,
+      refugeeReception: CLIMATE_REFUGEE_RECEPTION,
     },
     adapt: {
       id: "integration_funding",
       label: "Fund integration and work permits",
       description: "Speed up work permits, language classes and credential recognition.",
       costPctGdp: 0.003,
+      refugeeReception: CLIMATE_REFUGEE_RECEPTION,
     },
   },
   doNothing: {

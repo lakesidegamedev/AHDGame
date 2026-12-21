@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   compareCrisisRows,
   crisisDisplayScore,
+  crisisImportanceTier,
   crisisPlaceLabel,
   crisisSection,
   crisisSeverityScore,
@@ -124,5 +125,44 @@ describe("crisisDisplayScore", () => {
 
   it("shows other v2 crises as stored", () => {
     expect(crisisDisplayScore({ ...base, source: "emergent", v2Severity: 100 })).toBe(100);
+  });
+
+  it("scores living-conflict response crises by campaign severity instead of zero", () => {
+    expect(
+      crisisDisplayScore({
+        source: "scripted",
+        v2Severity: 50,
+        effectScore: 0,
+        legacyBand: "low",
+        isCampaignResponse: true,
+        campaignSeverity: 65,
+      })
+    ).toBe(65);
+    expect(
+      crisisDisplayScore({
+        source: "scripted",
+        v2Severity: null,
+        effectScore: 0,
+        legacyBand: "low",
+        isCampaignResponse: true,
+      })
+    ).toBe(45);
+  });
+});
+
+describe("crisisImportanceTier and tiered sorting", () => {
+  it("ranks global > national > regional > opportunity within active sections", () => {
+    expect(crisisImportanceTier({ scope: "global", kind: "political" })).toBe("global");
+    expect(crisisImportanceTier({ scope: "country", kind: "political" })).toBe("national");
+    expect(crisisImportanceTier({ scope: "region", kind: "economic" })).toBe("regional");
+    expect(crisisImportanceTier({ scope: "country", kind: "opportunity" })).toBe("opportunity");
+
+    const rows: SortableCrisisRow[] = [
+      { id: "opp", section: "ongoing", score: 80, startTurn: 10, tier: "opportunity" },
+      { id: "reg", section: "ongoing", score: 97, startTurn: 10, tier: "regional" },
+      { id: "nat", section: "ongoing", score: 60, startTurn: 10, tier: "national" },
+      { id: "glob", section: "ongoing", score: 45, startTurn: 10, tier: "global" },
+    ];
+    expect(rows.sort(compareCrisisRows).map((r) => r.id)).toEqual(["glob", "nat", "reg", "opp"]);
   });
 });

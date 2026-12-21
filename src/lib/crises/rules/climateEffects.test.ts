@@ -9,6 +9,7 @@ import {
   climateExposureFromTags,
   energyDemandMultiplier,
   insuranceMarginPenalty,
+  internalClimatePushScore,
   uninsuredLossMultiplier,
 } from "./climateEffects";
 
@@ -81,5 +82,13 @@ describe("broader climate effects", () => {
 
   it("emits nothing below the opening pressure", () => {
     expect(climateEffectEntries(0.2, climateExposureFromTags(["arid", "coastal"]))).toEqual([]);
+  });
+
+  it("adds internal out-migration push pressure above the opening climate threshold", () => {
+    const coastHot = climateExposureFromTags(["coastal", "hot", "flood"]);
+    expect(internalClimatePushScore(0.2, coastHot)).toBe(0);
+    expect(internalClimatePushScore(0.65, coastHot, 40)).toBeGreaterThan(
+      internalClimatePushScore(0.65, temperate, 80)
+    );
   });
 });
