@@ -149,12 +149,12 @@ function AchievementTile({
         <div className="w-full space-y-0.5 text-body-sm leading-tight text-muted">
           <p>{rarity.label}</p>
           {(achievement.earnedAs ?? achievement.earnedBy) && (
-            <p className="truncate text-[11px] font-medium text-foreground/80">
+            <p className="truncate font-medium text-foreground/80">
               {achievement.earnedAs ?? achievement.earnedBy}
             </p>
           )}
           {achievement.earnedAt && (
-            <p className="text-[11px] text-muted">
+            <p className="text-muted">
               <LocalTime
                 value={achievement.earnedAt}
                 options={{ month: "short", day: "numeric", year: "numeric" }}

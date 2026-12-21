@@ -3,27 +3,27 @@
  * Every glyph in a sprite grid must be '.' (transparent) or a key here.
  */
 export const SPRITE_PALETTE: Readonly<Record<string, string>> = {
-  "#": "#18181b", // pixel outline / deep ink
-  w: "#f8fafc", // crisp highlight white
-  s: "#cbd5e1", // silver / stone
-  m: "#64748b", // steel grey
-  d: "#334155", // dark slate
-  y: "#fde047", // bright gold highlight
-  g: "#eab308", // gold body
-  o: "#b45309", // bronze / wood / amber
-  n: "#78350f", // dark oak / leather
-  r: "#ef4444", // crimson red
-  k: "#991b1b", // deep burgundy
-  b: "#3b82f6", // royal blue
-  c: "#38bdf8", // bright cyan
-  i: "#1e3a8a", // navy indigo
-  e: "#22c55e", // emerald green
-  f: "#15803d", // forest / cash green
-  p: "#a855f7", // royal purple
-  v: "#6b21a8", // deep violet
-  t: "#f97316", // bright orange / flame
-  q: "#fef3c7", // warm parchment / cream
-  l: "#f472b6", // rose / magenta
+  "#": "#18181b",
+  w: "#f8fafc",
+  s: "#cbd5e1",
+  m: "#64748b",
+  d: "#334155",
+  y: "#fde047",
+  g: "#eab308",
+  o: "#b45309",
+  n: "#78350f",
+  r: "#ef4444",
+  k: "#991b1b",
+  b: "#3b82f6",
+  c: "#38bdf8",
+  i: "#1e3a8a",
+  e: "#22c55e",
+  f: "#15803d",
+  p: "#a855f7",
+  v: "#6b21a8",
+  t: "#f97316",
+  q: "#fef3c7",
+  l: "#f472b6",
 };
 
 export interface PixelRectRun {
