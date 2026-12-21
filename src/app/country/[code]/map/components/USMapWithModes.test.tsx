@@ -232,7 +232,10 @@ describe("US national atlas", () => {
     });
 
     await waitFor(() =>
-      expect(request).toHaveBeenCalledWith("/api/map/momentum?countryId=US", expect.anything())
+      expect(request).toHaveBeenCalledWith(
+        "/api/map/overview?countryId=US&mode=momentum",
+        expect.anything()
+      )
     );
     expect(await screen.findByTestId("momentum-layer-controls")).toBeTruthy();
     expect(screen.getByTestId("momentum-legend")).toBeTruthy();

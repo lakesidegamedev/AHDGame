@@ -290,7 +290,7 @@ describe("UnifiedMapWithModes", () => {
     };
     const request = vi.fn(
       async (url: string) =>
-        new Response(JSON.stringify(url.includes("/api/map/momentum") ? payload : {}), {
+        new Response(JSON.stringify(url.includes("mode=momentum") ? payload : {}), {
           status: 200,
         })
     );
@@ -320,9 +320,7 @@ describe("UnifiedMapWithModes", () => {
       />
     );
 
-    expect(request.mock.calls.some(([url]) => String(url).includes("/api/map/momentum"))).toBe(
-      false
-    );
+    expect(request.mock.calls.some(([url]) => String(url).includes("mode=momentum"))).toBe(false);
     fireEvent.click(screen.getByRole("button", { name: "Momentum" }));
     await waitFor(() => expect(capturedBarCount).toBe(1));
     expect(screen.getByTestId("momentum-layer-controls")).toBeTruthy();

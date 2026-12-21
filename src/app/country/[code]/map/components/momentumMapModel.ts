@@ -248,7 +248,12 @@ export function deriveMomentumMapView(
   };
 }
 
-/** Build flat background fills for map polygons in momentum mode so bars stay vivid. */
+function shortRegionCode(regionId: string): string {
+  const sep = regionId.indexOf("_");
+  return sep >= 0 && sep < regionId.length - 1 ? regionId.slice(sep + 1) : regionId;
+}
+
+/** Build flat background fills and compact SVG codes for map polygons in momentum mode. */
 export function toMomentumPolygonData(
   cells: Record<string, MomentumRegionCell>,
   activeRegions: Record<string, RegionMomentumBars>
@@ -258,7 +263,7 @@ export function toMomentumPolygonData(
     const hasBars = !!activeRegions[regionId]?.bars.length;
     out[regionId] = {
       color: hasBars ? MOMENTUM_ACTIVE_REGION_FILL : MOMENTUM_EMPTY_REGION_FILL,
-      label: cell.label,
+      label: shortRegionCode(regionId),
       tooltip: cell.tooltip,
     };
   }

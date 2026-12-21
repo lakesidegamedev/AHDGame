@@ -55,10 +55,13 @@ export function useMomentumMapData(
     if (mode !== "momentum") return;
     const controller = new AbortController();
 
-    fetchJson<MomentumMapResponse>(`/api/map/momentum?countryId=${encodeURIComponent(countryId)}`, {
-      feature: "country-map-momentum",
-      signal: controller.signal,
-    })
+    fetchJson<MomentumMapResponse>(
+      `/api/map/overview?countryId=${encodeURIComponent(countryId)}&mode=momentum`,
+      {
+        feature: "country-map-momentum",
+        signal: controller.signal,
+      }
+    )
       .then((response) => {
         if (!controller.signal.aborted) {
           setFetchState({ requestKey, countryId, status: "ready", response });
