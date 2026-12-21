@@ -559,9 +559,13 @@ export async function snapshotEconomicVitalSigns(
     federalBudgetCollection<{
       _id: string;
       creditRating?: string;
+      priceIndex?: number;
       economicFactors?: { inflationRate?: number };
     }>(db)
-      .find({}, { projection: { creditRating: 1, "economicFactors.inflationRate": 1 } })
+      .find(
+        {},
+        { projection: { creditRating: 1, priceIndex: 1, "economicFactors.inflationRate": 1 } }
+      )
       .toArray(),
     gameConfigCollection(db).findOne(
       { _id: "default" },
@@ -647,6 +651,12 @@ export async function snapshotEconomicVitalSigns(
     demandLiquidity?.indexFundBondLiquidityEnabled === true
   );
   const health = nationalInflationByCountry(demandRatings);
+  const priceIndices = demandRatings
+    .map((b) => b.priceIndex)
+    .filter((v): v is number => typeof v === "number" && Number.isFinite(v) && v > 0)
+    .sort((a, b) => a - b);
+  const worldPriceIndex =
+    priceIndices.length > 0 ? priceIndices[Math.floor(priceIndices.length / 2)] : null;
   const { ledgerTurnover, ledgerEntryCount } = ledgerWindow;
   const snapshot = computeEconomicVitalSigns({
     turn,
@@ -658,6 +668,7 @@ export async function snapshotEconomicVitalSigns(
     sourcing,
     sectors,
     globalExchange,
+    worldPriceIndex,
     firmIncome: firmIncome.map((row) => ({
       corporationId: row.corporationId.toString(),
       income: row.income,
