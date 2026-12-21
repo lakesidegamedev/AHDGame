@@ -44,6 +44,8 @@ export interface CmCandidate {
   isNPP: boolean;
   /** Who has endorsed the candidate, as the elections API lists them. */
   endorsements: RaceIndexCandidate["endorsements"];
+  /** Signed Campaign Support momentum (`support - 50`, -50..+50), when present. */
+  momentum?: number;
 }
 
 export interface CmRace {
@@ -130,6 +132,7 @@ function toCandidate(c: RaceIndexCandidate, share: number): CmCandidate {
     isYou: c.isYou,
     isNPP: c.isNPP,
     endorsements: c.endorsements ?? [],
+    ...(typeof c.momentum === "number" ? { momentum: c.momentum } : {}),
   };
 }
 

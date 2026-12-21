@@ -31,6 +31,9 @@ import { MapFallback } from "./MapFallback";
 import { useResourceMapData } from "./useResourceMapData";
 import { useFreightDemandData } from "./useFreightDemandData";
 import { registrationCell, useVoterRegistrationData } from "./useVoterRegistrationData";
+import { useMomentumMapData } from "./useMomentumMapData";
+import { momentumRankingValues, toMomentumPolygonData } from "./momentumMapModel";
+import { MomentumLayerControls, MomentumLegend } from "./MomentumLayerControls";
 import {
   formatFreightTeu,
   freightHaulExceedsCapacity,
@@ -65,6 +68,7 @@ type USMapMode =
   | "representation"
   | "partyOrg"
   | "voterRegistration"
+  | "momentum"
   | "senate"
   | "house"
   | "governor"
@@ -220,6 +224,15 @@ export function USMapWithModes({
   const resourceData = useResourceMapData(mode, config.id, resourceType);
   const freightData = useFreightDemandData(mode, config.id);
   const registration = useVoterRegistrationData(mode, config.id);
+  const usMomentumRegions = useMemo(
+    () =>
+      (mapData?.regions ?? STATE_IDS.map((id) => ({ id, name: id }))).map((r) => ({
+        id: r.id,
+        name: r.name,
+      })),
+    [mapData?.regions]
+  );
+  const momentum = useMomentumMapData(mode, config.id, usMomentumRegions);
   const freightOverCapacity = Object.entries(freightData.states)
     .filter(([, entry]) => freightHaulExceedsCapacity(entry))
     .sort(([, a], [, b]) => b.total - (b.capacity ?? 0) - (a.total - (a.capacity ?? 0)));
@@ -331,6 +344,14 @@ export function USMapWithModes({
 
     if (mode === "voterRegistration") {
       for (const stateId of rosterIds) stateData[stateId] = registrationCell(stateId, registration);
+    } else if (mode === "momentum") {
+      for (const stateId of rosterIds) {
+        stateData[stateId] = momentum.derived.regionCells[stateId] ?? {
+          color: "#1e293b",
+          label: stateId,
+          tooltip: [stateId, "No active races"],
+        };
+      }
     } else if (mode === "sectorBonuses") {
       for (const stateId of allStateIds) {
         stateData[stateId] = sectorSpecializationMapEntry(stateId, stateId, mapData);
@@ -466,7 +487,17 @@ export function USMapWithModes({
     }
 
     return { stateData, senateSplitData, senateSplitMode };
-  }, [mapData, mode, leanAxis, resourceData, resourceToggle, freightData, registration, t]);
+  }, [
+    mapData,
+    mode,
+    leanAxis,
+    resourceData,
+    resourceToggle,
+    freightData,
+    registration,
+    momentum.derived.regionCells,
+    t,
+  ]);
 
   // Live political roster — earlier eras with fewer states (48 under 1953)
   // render correctly. Falls back to the modern 50 while the overview loads.
@@ -577,6 +608,7 @@ export function USMapWithModes({
                           "presidential",
                           "partyOrg",
                           "voterRegistration",
+                          "momentum",
                         ],
                       },
                       {
@@ -698,6 +730,7 @@ export function USMapWithModes({
                 </div>
               </div>
             )}
+            {mode === "momentum" && <MomentumLayerControls momentum={momentum} />}
             <div className={`${styles.workspace} ${view === "focus" ? styles.focus : ""}`}>
               <div className="min-w-0">
                 <Card padding="none" className="min-w-0">
@@ -765,7 +798,16 @@ export function USMapWithModes({
                         <RegionalGeoMap
                           sourceUrl={USA_GEO_URL}
                           regionCodes={liveUSCodes}
-                          regionData={stateData}
+                          regionData={
+                            mode === "momentum"
+                              ? toMomentumPolygonData(
+                                  momentum.derived.regionCells,
+                                  momentum.derived.barData
+                                )
+                              : stateData
+                          }
+                          barData={mode === "momentum" ? momentum.derived.barData : undefined}
+                          barScaleMax={mode === "momentum" ? momentum.derived.scaleMax : undefined}
                           labelOverrides={
                             mode === "electoralAllocation"
                               ? {
@@ -893,6 +935,11 @@ export function USMapWithModes({
                       />
                     </div>
                   )}
+                  {mode === "momentum" && (
+                    <div className="border-t border-card-border px-4 py-3">
+                      <MomentumLegend momentum={momentum} />
+                    </div>
+                  )}
                   {mode === "logistics" && (
                     <div className="space-y-3 px-5 pb-4">
                       {freightOverCapacity.length > 0 && (
@@ -979,36 +1026,40 @@ export function USMapWithModes({
                                 row.share === null ? [] : [[id, row.share]]
                               )
                             )
-                          : mode === "electoralAllocation"
-                            ? mapData.electoralVotesByState
-                            : mode === "resources"
-                              ? Object.fromEntries(
-                                  Object.entries(resourceData).map(([id, entry]) => [
-                                    id,
-                                    resourceToggle === "capacity"
-                                      ? entry.capacity
-                                      : entry[resourceToggle] * 100,
-                                  ])
-                                )
-                              : mode === "logistics"
+                          : mode === "momentum"
+                            ? momentumRankingValues(momentum.derived.regionCells)
+                            : mode === "electoralAllocation"
+                              ? mapData.electoralVotesByState
+                              : mode === "resources"
                                 ? Object.fromEntries(
-                                    Object.entries(freightData.states).map(([id, entry]) => [
+                                    Object.entries(resourceData).map(([id, entry]) => [
                                       id,
-                                      entry.capacity ?? entry.total,
+                                      resourceToggle === "capacity"
+                                        ? entry.capacity
+                                        : entry[resourceToggle] * 100,
                                     ])
                                   )
-                                : undefined
+                                : mode === "logistics"
+                                  ? Object.fromEntries(
+                                      Object.entries(freightData.states).map(([id, entry]) => [
+                                        id,
+                                        entry.capacity ?? entry.total,
+                                      ])
+                                    )
+                                  : undefined
                       }
                       valueUnit={
                         mode === "voterRegistration"
                           ? "%"
-                          : mode === "electoralAllocation"
-                            ? t("electoralVotes")
-                            : mode === "resources"
-                              ? resourceToggle === "capacity"
-                                ? t("unitsPerTurn")
-                                : "%"
-                              : t("freightUnits")
+                          : mode === "momentum"
+                            ? "pts"
+                            : mode === "electoralAllocation"
+                              ? t("electoralVotes")
+                              : mode === "resources"
+                                ? resourceToggle === "capacity"
+                                  ? t("unitsPerTurn")
+                                  : "%"
+                                : t("freightUnits")
                       }
                     />
                   )}

@@ -691,7 +691,13 @@ export async function resolveElections(
       return _enrichElection(
         election,
         deps,
-        { view, userId, isAdmin, activeCharacterId: options.activeCharacterId },
+        {
+          view,
+          userId,
+          isAdmin,
+          activeCharacterId: options.activeCharacterId,
+          includeMomentum: options.includeMomentum,
+        },
         gameTime,
         gameState,
         db

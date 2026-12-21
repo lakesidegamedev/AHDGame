@@ -39,6 +39,7 @@ import {
 import { interpolateLeanHex } from "@/lib/utils/politics";
 import { MapFallback } from "./MapFallback";
 import type { FreightDemandResponse } from "@/lib/logistics/types";
+import type { RegionMomentumBars } from "@/lib/maps/momentumBars";
 import { freightHaulLoadLabel, freightHaulLoadTooltip } from "./freightHaulLoadCopy";
 
 import type { ParliamentaryMapCountryId } from "@/lib/world/mapVariant";
@@ -120,6 +121,8 @@ export interface MapViewProps {
   highlightedRegions?: string[];
   highlightColor?: string;
   hideCrowdedLabels?: boolean;
+  barData?: Record<string, RegionMomentumBars>;
+  barScaleMax?: number;
 }
 
 export interface CountryMapConfig {
@@ -242,6 +245,11 @@ const UK_MODES: MapModeConfig[] = [
     label: "Voter registration",
     description: "Leading recorded party registration by region",
   },
+  {
+    id: "momentum",
+    label: "Momentum",
+    description: "Candidate Campaign Support momentum bars above and below 50",
+  },
   { id: "commons", label: "Commons", description: "MPs by party per region" },
   { id: "approval", label: "Approval", description: "Government approval heatmap" },
   {
@@ -321,6 +329,11 @@ const DE_MODES: MapModeConfig[] = [
     id: "voterRegistration",
     label: "Voter registration",
     description: "Leading recorded party registration by region",
+  },
+  {
+    id: "momentum",
+    label: "Momentum",
+    description: "Candidate Campaign Support momentum bars above and below 50",
   },
   { id: "bundestag", label: "Bundestag", description: "Bundestag seats by party per Land" },
   { id: "approval", label: "Approval", description: "Government approval heatmap" },
@@ -403,6 +416,11 @@ const JP_MODES: MapModeConfig[] = [
     id: "voterRegistration",
     label: "Voter registration",
     description: "Leading recorded party registration by region",
+  },
+  {
+    id: "momentum",
+    label: "Momentum",
+    description: "Candidate Campaign Support momentum bars above and below 50",
   },
   { id: "shugiin", label: "Shugiin", description: "House of Representatives seats by party" },
   { id: "sangiin", label: "Sangiin", description: "House of Councillors seats by party" },
@@ -520,6 +538,11 @@ const CN_MODES: MapModeConfig[] = [
     label: "Voter registration",
     description: "Leading recorded party registration by region",
   },
+  {
+    id: "momentum",
+    label: "Momentum",
+    description: "Candidate Campaign Support momentum bars above and below 50",
+  },
   { id: "npc", label: "NPC", description: "National People's Congress seats by party per region" },
   { id: "approval", label: "Approval", description: "Government approval heatmap" },
   { id: "lean", label: "Lean", description: "Combined, economic, or social lean per region" },
@@ -587,6 +610,11 @@ const BR_MODES: MapModeConfig[] = [
     id: "voterRegistration",
     label: "Voter registration",
     description: "Leading recorded party registration by region",
+  },
+  {
+    id: "momentum",
+    label: "Momentum",
+    description: "Candidate Campaign Support momentum bars above and below 50",
   },
   { id: "chamber", label: "Chamber", description: "Câmara dos Deputados seats by party" },
   { id: "approval", label: "Approval", description: "Government approval heatmap" },
@@ -671,6 +699,11 @@ const NG_MODES: MapModeConfig[] = [
     id: "voterRegistration",
     label: "Voter registration",
     description: "Leading recorded party registration by region",
+  },
+  {
+    id: "momentum",
+    label: "Momentum",
+    description: "Candidate Campaign Support momentum bars above and below 50",
   },
   { id: "house", label: "House of reps", description: "House of Representatives seats by party" },
   { id: "senate", label: "Senate", description: "Senate seats by party" },
@@ -764,6 +797,11 @@ const CA_MODES: MapModeConfig[] = [
     id: "voterRegistration",
     label: "Voter registration",
     description: "Leading recorded party registration by region",
+  },
+  {
+    id: "momentum",
+    label: "Momentum",
+    description: "Candidate Campaign Support momentum bars above and below 50",
   },
   { id: "house", label: "Commons", description: "House of Commons seats by party" },
   { id: "governor", label: "Premier", description: "Premier by party" },

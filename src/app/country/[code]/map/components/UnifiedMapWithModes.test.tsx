@@ -253,4 +253,80 @@ describe("UnifiedMapWithModes", () => {
       unmount();
     }
   });
+
+  it("fetches momentum data and passes barData + barScaleMax to renderPaths when Momentum is clicked", async () => {
+    const payload = {
+      countryId: "DE",
+      types: [{ type: "bundestag", label: "Bundestag", isNational: false }],
+      parties: [{ id: "1", name: "SPD", abbr: "SPD", color: "#E3000F" }],
+      races: [
+        {
+          key: "r-be",
+          electionId: "r-be",
+          electionType: "bundestag",
+          raceLabel: "Berlin Bundestag",
+          regionId: "DE_BE",
+          regionLabel: "Berlin",
+          stage: "general",
+          isPrimary: false,
+          isNational: false,
+          primaryPartyId: null,
+          primaryPartyName: null,
+          classNum: null,
+          cycle: 2,
+          bars: [
+            {
+              id: "c1",
+              name: "Max",
+              partyId: "1",
+              partyAbbr: "SPD",
+              color: "#E3000F",
+              support: 68,
+              momentum: 18,
+            },
+          ],
+        },
+      ],
+    };
+    const request = vi.fn(
+      async (url: string) =>
+        new Response(JSON.stringify(url.includes("/api/map/momentum") ? payload : {}), {
+          status: 200,
+        })
+    );
+    vi.stubGlobal("fetch", request);
+    let capturedBarCount = 0;
+    const config = {
+      ...COUNTRY_MAP_CONFIGS.DE,
+      regions: [{ id: "DE_BE", name: "Berlin", secondaryLabel: "1 seat" }],
+      renderPaths: ({
+        regionData,
+        onRegionClick,
+        mapProps,
+      }: Parameters<typeof COUNTRY_MAP_CONFIGS.DE.renderPaths>[0]) => {
+        capturedBarCount = mapProps?.barData?.DE_BE?.bars.length ?? 0;
+        return (
+          <button onClick={() => onRegionClick("DE_BE")}>{regionData.DE_BE?.label ?? "Map"}</button>
+        );
+      },
+    } satisfies CountryMapConfig;
+
+    render(
+      <UnifiedMapWithModes
+        mapData={null}
+        config={COUNTRY_CONFIGS.DE}
+        countryConfig={config}
+        onRegionClick={vi.fn()}
+      />
+    );
+
+    expect(request.mock.calls.some(([url]) => String(url).includes("/api/map/momentum"))).toBe(
+      false
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Momentum" }));
+    await waitFor(() => expect(capturedBarCount).toBe(1));
+    expect(screen.getByTestId("momentum-layer-controls")).toBeTruthy();
+    expect(screen.getByTestId("momentum-legend")).toBeTruthy();
+    vi.unstubAllGlobals();
+  });
 });

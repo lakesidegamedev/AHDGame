@@ -312,3 +312,58 @@ describe("dropDegenerateRings", () => {
     expect(dropDegenerateRings(f)).toBe(f);
   });
 });
+
+describe("RegionalGeoMap momentum bars", () => {
+  it("renders vertical up and down bars for regions with barData", async () => {
+    render(
+      <NextIntlClientProvider locale="en" messages={messages} timeZone="UTC">
+        <RegionalGeoMap
+          sourceUrl="/unused.geojson"
+          features={[nirFeature]}
+          regionCodes={["NIR"]}
+          regionData={{ NIR: { label: "Northern Ireland", color: "#293548" } }}
+          barScaleMax={25}
+          barData={{
+            NIR: {
+              regionId: "NIR",
+              regionLabel: "Northern Ireland",
+              raceId: "r1",
+              raceLabel: "Northern Ireland Commons",
+              electionType: "commons",
+              stage: "general",
+              isPrimary: false,
+              isNational: false,
+              bars: [
+                {
+                  id: "c1",
+                  name: "Alice",
+                  partyId: "p1",
+                  partyAbbr: "LAB",
+                  color: "#E4003B",
+                  support: 70,
+                  momentum: 20,
+                },
+                {
+                  id: "c2",
+                  name: "Bob",
+                  partyId: "p2",
+                  partyAbbr: "CON",
+                  color: "#0087DC",
+                  support: 40,
+                  momentum: -10,
+                },
+              ],
+            },
+          }}
+        />
+      </NextIntlClientProvider>
+    );
+
+    const glyphs = await screen.findAllByTestId("momentum-bar-glyph");
+    expect(glyphs).toHaveLength(1);
+    const rects = glyphs[0].querySelectorAll("rect");
+    expect(rects).toHaveLength(2);
+    expect(rects[0].getAttribute("data-direction")).toBe("up");
+    expect(rects[1].getAttribute("data-direction")).toBe("down");
+  });
+});

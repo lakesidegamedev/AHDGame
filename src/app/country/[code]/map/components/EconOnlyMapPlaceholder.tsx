@@ -59,6 +59,9 @@ import { DEVOLVED_REGION_CONTAINS } from "@/lib/maps/devolvedRegionContains";
 import { useEnabledCountries } from "@/contexts/RegisteredCountriesContext";
 import { CDN_GEO } from "@/lib/images/cdnUrls";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
+import { useMomentumMapData } from "./useMomentumMapData";
+import { toMomentumPolygonData } from "./momentumMapModel";
+import { MomentumLayerControls, MomentumLegend } from "./MomentumLayerControls";
 
 const RegionalGeoMap = dynamic(
   () => import("@/components/maps/RegionalGeoMap").then((m) => ({ default: m.RegionalGeoMap })),
@@ -286,7 +289,7 @@ export function EconOnlyMapPlaceholder({
   mapData: MapOverviewResponse | null;
   onRegionClick: (id: string) => void;
 }) {
-  const [mode, setMode] = useState<"regions" | "sectorBonuses">("regions");
+  const [mode, setMode] = useState<"regions" | "sectorBonuses" | "momentum">("regions");
   const seedRegions = useMemo(() => ECON_ONLY_REGIONS[countryId] ?? [], [countryId]);
   const isBritishIsles = BRITISH_ISLES_ECON[countryId] === true;
   const devolvedGeoUrl = DEVOLVED_GEO_URL[countryId];
@@ -318,6 +321,11 @@ export function EconOnlyMapPlaceholder({
   // German Länder) renders them via the merged shard features. Owned regions
   // with no geometry anywhere stay list-only.
   const ownedCodes = useMemo(() => displayRegions.map((r) => r._id), [displayRegions]);
+  const momentumRegions = useMemo(
+    () => displayRegions.map((r) => ({ id: r._id, name: r.name })),
+    [displayRegions]
+  );
+  const momentum = useMomentumMapData(mode, countryId, momentumRegions);
   const geoUrl = isBritishIsles
     ? BRITISH_ISLES_GEO_URL
     : countryHasFeature("bgUi", countryId)
@@ -328,6 +336,9 @@ export function EconOnlyMapPlaceholder({
   const hasGeoMap = geoUrl != null || hasMultiArea;
 
   const regionData = useMemo(() => {
+    if (mode === "momentum") {
+      return toMomentumPolygonData(momentum.derived.regionCells, momentum.derived.barData);
+    }
     const result: Record<string, { color: string; label: string; tooltip: string[] }> = {};
     for (const region of displayRegions) {
       if (mode === "sectorBonuses") {
@@ -342,7 +353,7 @@ export function EconOnlyMapPlaceholder({
       result[region._id] = { color, label: region.name, tooltip };
     }
     return result;
-  }, [displayRegions, mode, mapData]);
+  }, [displayRegions, mode, mapData, momentum.derived.regionCells, momentum.derived.barData]);
 
   return (
     <div className="min-h-screen bg-background">
@@ -363,10 +374,11 @@ export function EconOnlyMapPlaceholder({
           {[
             { id: "regions", label: "Regions" },
             { id: "sectorBonuses", label: "Sector bonus" },
+            { id: "momentum", label: "Momentum" },
           ].map((m) => (
             <button
               key={m.id}
-              onClick={() => setMode(m.id as "regions" | "sectorBonuses")}
+              onClick={() => setMode(m.id as "regions" | "sectorBonuses" | "momentum")}
               className={`rounded-lg border px-3 py-1.5 text-body-sm font-medium transition-colors ${
                 mode === m.id
                   ? "bg-primary text-primary-foreground border-transparent"
@@ -378,12 +390,16 @@ export function EconOnlyMapPlaceholder({
           ))}
         </div>
 
+        {mode === "momentum" && <MomentumLayerControls momentum={momentum} compact />}
+
         <div className="grid gap-4 sm:gap-6 lg:grid-cols-3">
           {hasGeoMap && (
             <div className="flex flex-col items-center gap-4 rounded-xl border border-card-border bg-card p-4 sm:p-6">
               <SectionLabel className="mb-4">Interactive map</SectionLabel>
               <p className="-mt-2 mb-1 text-body-sm text-muted">
-                Click a region to open it. Hover for population &amp; seat detail.
+                {mode === "momentum"
+                  ? "Bars extend up (>50) or down (<50) from each region baseline. Hover for candidate breakdown."
+                  : "Click a region to open it. Hover for population & seat detail."}
               </p>
               <div className="mx-auto min-h-[260px] w-full max-w-[min(100%,360px)]">
                 <RegionalGeoMap
@@ -395,8 +411,11 @@ export function EconOnlyMapPlaceholder({
                   onRegionClick={onRegionClick}
                   labelOverrides={DEVOLVED_LABEL_OVERRIDES[countryId]}
                   labelOffsets={DEVOLVED_LABEL_OFFSETS[countryId]}
+                  barData={mode === "momentum" ? momentum.derived.barData : undefined}
+                  barScaleMax={mode === "momentum" ? momentum.derived.scaleMax : undefined}
                 />
               </div>
+              {mode === "momentum" && <MomentumLegend momentum={momentum} />}
             </div>
           )}
 
@@ -424,9 +443,11 @@ export function EconOnlyMapPlaceholder({
                         {region.name}
                       </div>
                       <div className="text-body-sm text-muted">
-                        {region.population > 0
-                          ? `${region.population.toLocaleString("en-US")} population`
-                          : "Recently joined"}
+                        {mode === "momentum"
+                          ? (momentum.derived.regionCells[region._id]?.label ?? "No active races")
+                          : region.population > 0
+                            ? `${region.population.toLocaleString("en-US")} population`
+                            : "Recently joined"}
                       </div>
                       {containsByRegion?.[region._id]?.length ? (
                         <div className="truncate text-body-sm text-muted/70">
