@@ -1,6 +1,6 @@
 "use client";
 
-import { formatPercent } from "@/lib/ui/numbers";
+import { formatPercent, formatScore } from "@/lib/ui/numbers";
 import { useState } from "react";
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
@@ -220,7 +220,7 @@ export default function MarginsPanel({
           >
             {pnl && netMargin == null
               ? "n/a"
-              : `${pnl ? netMargin?.toFixed(1) : margins.effective}%`}
+              : `${pnl && netMargin != null ? formatPercent(netMargin, 1) : formatPercent(margins.effective, 1)}`}
           </span>
           <ChevronRight
             className={`h-4 w-4 shrink-0 text-muted transition-transform duration-150 ${
@@ -248,12 +248,12 @@ export default function MarginsPanel({
                     <span>
                       {pnl.freightIncomeAnchor ? "Sales and freight revenue" : "Sales revenue"}
                     </span>
-                    <span>{pctOfRevenue(marginRevenue - internalIncome).toFixed(1)}%</span>
+                    <span>{formatPercent(pctOfRevenue(marginRevenue - internalIncome), 1)}</span>
                   </div>
                   {internalIncome > 0 && (
                     <div className="flex justify-between">
                       <span>Own-site transfer income (management)</span>
-                      <span>{pctOfRevenue(internalIncome).toFixed(1)}%</span>
+                      <span>{formatPercent(pctOfRevenue(internalIncome), 1)}</span>
                     </div>
                   )}
 
@@ -266,7 +266,7 @@ export default function MarginsPanel({
                           className={`tabular-nums ${value < 0 ? "text-success" : "text-error"}`}
                         >
                           {value < 0 ? "+" : "-"}
-                          {Math.abs(pctOfRevenue(value)).toFixed(1)}%
+                          {formatPercent(Math.abs(pctOfRevenue(value)), 1)}
                         </span>
                       </div>
                     ))}
@@ -277,7 +277,7 @@ export default function MarginsPanel({
                         className={`tabular-nums ${policyCost < 0 ? "text-success" : "text-error"}`}
                       >
                         {policyCost < 0 ? "+" : "-"}
-                        {Math.abs(pctOfRevenue(policyCost)).toFixed(1)}%
+                        {formatPercent(Math.abs(pctOfRevenue(policyCost)), 1)}
                       </span>
                     </div>
                   )}
@@ -296,7 +296,7 @@ export default function MarginsPanel({
                               }`}
                             >
                               {row.anchor >= 0 ? "+" : "-"}
-                              {Math.abs(pctOfRevenue(row.anchor)).toFixed(1)}%
+                              {formatPercent(Math.abs(pctOfRevenue(row.anchor)), 1)}
                             </span>
                           </div>
                         ))}
@@ -305,7 +305,7 @@ export default function MarginsPanel({
                   )}
                   <div className="flex justify-between border-t border-card-border pt-2 font-semibold">
                     <span>Pre-tax margin, this sector</span>
-                    <span>{netMargin == null ? "n/a" : `${netMargin.toFixed(1)}%`}</span>
+                    <span>{netMargin == null ? "n/a" : formatPercent(netMargin, 1)}</span>
                   </div>
                 </div>
               ) : (
@@ -373,12 +373,12 @@ export default function MarginsPanel({
                             />
                           </div>
                           <span
-                            className={`w-14 shrink-0 text-right text-body-sm font-semibold tabular-nums ${
+                            className={`w-16 shrink-0 text-right text-body-sm font-semibold tabular-nums ${
                               d.value > 0 ? "text-success" : "text-error"
                             }`}
                           >
                             {d.value > 0 ? "+" : ""}
-                            {d.value.toFixed(1)}pp
+                            {formatScore(d.value, 1)} pts
                           </span>
                         </div>
                       );
@@ -505,7 +505,7 @@ export default function MarginsPanel({
                             }`}
                           >
                             {margins.stateMetricsModifier >= 0 ? "+" : ""}
-                            {margins.stateMetricsModifier.toFixed(1)}pp
+                            {formatScore(margins.stateMetricsModifier, 1)} pts
                           </span>
                         )}
                       </span>
@@ -532,7 +532,7 @@ export default function MarginsPanel({
                                 }`}
                               >
                                 {effect.modifier >= 0 ? "+" : ""}
-                                {effect.modifier.toFixed(2)}pp
+                                {formatScore(effect.modifier, 2)} pts
                               </span>
                             </div>
                             <div className="text-body-sm leading-snug text-muted">
@@ -787,7 +787,7 @@ export default function MarginsPanel({
                     fillAdjustedMarginPct >= 0 ? "text-success" : "text-error"
                   }`}
                 >
-                  {fillAdjustedMarginPct.toFixed(1)}%
+                  {formatPercent(fillAdjustedMarginPct, 1)}
                 </span>
               </div>
               <div

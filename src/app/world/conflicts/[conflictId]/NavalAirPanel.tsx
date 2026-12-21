@@ -11,38 +11,47 @@ import type { NavalAirPanel as NavalAirPanelData } from "./conflictRecordView";
  * Enemy strength appears only as a band. Force composition is fogged in this game by
  * design, and the air band is the one read the record gives.
  */
+import type { NavalAirPanel as NavalAirPanelData } from "./conflictRecordView";
+import { formatCount, formatPercent } from "@/lib/ui/numbers";
+import { toneText } from "@/lib/ui/tone";
+import { Card } from "@/components/ui";
+
 export function NavalAirPanel({ data }: { data: NavalAirPanelData }) {
   return (
-    <section aria-labelledby="navair-heading" className="rounded border border-neutral-800 p-4">
-      <h3 id="navair-heading" className="text-body-lg text-neutral-400">
+    <Card aria-labelledby="navair-heading">
+      <h3 id="navair-heading" className="text-body-lg font-semibold text-foreground">
         Air and sea
       </h3>
 
-      <p className="mt-2 text-body text-neutral-200">{data.airBand}</p>
+      <p className="mt-2 text-body text-foreground">{data.airBand}</p>
 
-      <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-2 text-body">
-        <Figure label="Air superiority" value={`${Math.round(data.airSuperiority)}%`} />
-        <Figure label="Sea control" value={`${Math.round(data.seaControl)}%`} />
+      <dl className="mt-4 grid grid-cols-2 gap-3 text-body sm:grid-cols-4">
+        <Figure label="Air superiority" value={formatPercent(Math.round(data.airSuperiority), 0)} />
+        <Figure label="Sea control" value={formatPercent(Math.round(data.seaControl), 0)} />
         <Figure
           label="Close air support"
-          value={data.casWeight > 0 ? `+${Math.round(data.casWeight)}` : "None flown"}
+          value={data.casWeight > 0 ? `+${formatCount(Math.round(data.casWeight))}` : "None flown"}
         />
         <Figure
           label="Enemy supply cut"
-          value={data.interdiction > 0 ? `${Math.round(data.interdiction * 100)}%` : "None"}
+          value={
+            data.interdiction > 0 ? formatPercent(Math.round(data.interdiction * 100), 0) : "None"
+          }
         />
       </dl>
 
       {data.recentActions.length > 0 && (
-        <div className="mt-4">
-          <h4 className="text-body-sm uppercase tracking-wide text-neutral-500">Surface actions</h4>
-          <ul className="mt-1 space-y-1 text-body-sm text-neutral-300">
+        <div className="mt-4 border-t border-card-border pt-3">
+          <h4 className="text-body-sm font-semibold uppercase tracking-wide text-muted">
+            Surface actions
+          </h4>
+          <ul className="mt-2 space-y-1.5 text-body-sm text-foreground">
             {data.recentActions.map((a) => (
               <li key={`${a.turn}-${a.regionName}`}>
-                <span className="text-neutral-500 tabular-nums">T{a.turn}</span> {a.regionName}:{" "}
-                {a.winner} held the water
+                <span className="font-medium text-muted tabular-nums">T{a.turn}</span>{" "}
+                {a.regionName}: {a.winner} held the water
                 {a.sunk.length > 0 && (
-                  <span className="text-red-400"> Lost: {a.sunk.join(", ")}.</span>
+                  <span className={toneText("loss")}> Lost: {a.sunk.join(", ")}.</span>
                 )}
               </li>
             ))}
@@ -50,20 +59,20 @@ export function NavalAirPanel({ data }: { data: NavalAirPanelData }) {
         </div>
       )}
 
-      <p className="mt-3 text-body-sm text-neutral-400">
+      <p className="mt-3 text-body-sm text-muted">
         {data.marinesSustained
           ? "Your marines here are supplied across the water and fight at full strength."
           : "Too little sea control to supply your marines here. They fight as light infantry."}
       </p>
-    </section>
+    </Card>
   );
 }
 
 function Figure({ label, value }: { label: string; value: string }) {
   return (
-    <div>
-      <dt className="text-neutral-400">{label}</dt>
-      <dd className="text-neutral-100 tabular-nums">{value}</dd>
+    <div className="rounded-lg border border-card-border bg-background/50 p-3">
+      <dt className="text-body-sm text-muted">{label}</dt>
+      <dd className="mt-0.5 text-body font-semibold tabular-nums text-foreground">{value}</dd>
     </div>
   );
 }

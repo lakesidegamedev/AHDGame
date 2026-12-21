@@ -21,7 +21,8 @@ import {
   regionWeightedConditionMargins,
 } from "@/lib/country/rules/approvalBreakdown";
 import { NetEffectTotals } from "@/components/approval/NetEffectTotals";
-import { approvalText } from "@/lib/ui/tone";
+import { approvalText, toneForDelta, toneText } from "@/lib/ui/tone";
+import { formatPercent, formatScore } from "@/lib/ui/numbers";
 
 interface StateApprovalEntry {
   stateId: string;
@@ -55,13 +56,13 @@ export function historyTitle(h: {
   stateAverage?: number;
   note?: string;
 }) {
-  const base = `Turn ${h.turn}: ${h.approval.toFixed(1)}%`;
+  const base = `Turn ${h.turn}: ${formatPercent(h.approval, 1)}`;
   const detail =
     h.stateAverage == null
       ? ""
-      : ` (average ${h.stateAverage.toFixed(1)}%, national adjustments ${
+      : ` (average ${formatPercent(h.stateAverage, 1)}, national adjustments ${
           Math.round((h.approval - h.stateAverage) * 10) / 10 > 0 ? "+" : ""
-        }${(Math.round((h.approval - h.stateAverage) * 10) / 10).toFixed(1)})`;
+        }${formatScore(Math.round((h.approval - h.stateAverage) * 10) / 10, 1)})`;
   return h.note ? `${base}${detail}. ${h.note}` : `${base}${detail}`;
 }
 
@@ -216,8 +217,8 @@ export default function ApprovalClient({ initialMetrics, initialApproval }: Appr
 
         <h1 className="text-heading font-bold mb-1">{countryName} Approval &amp; active effects</h1>
         <p className="text-body text-muted mb-8">
-          National approval and the named conditions that adjust it — plus their knock-on effects on
-          in-state sector profit margins.
+          National approval and the active conditions that adjust it, plus their effects on regional
+          sector profit margins.
         </p>
 
         {loading && (
@@ -247,7 +248,7 @@ export default function ApprovalClient({ initialMetrics, initialApproval }: Appr
                 <p
                   className={`text-display font-bold tabular-nums ${approvalColor(governmentApproval)}`}
                 >
-                  {governmentApproval.toFixed(1)}%
+                  {formatPercent(governmentApproval, 1)}
                 </p>
                 <p className="text-body-sm text-muted mt-2">
                   {hasBreakdown
@@ -263,7 +264,7 @@ export default function ApprovalClient({ initialMetrics, initialApproval }: Appr
                           : `${regionLabel} average (population weighted)`}
                       </dt>
                       <dd className="tabular-nums font-medium">
-                        {(listed?.listedAverage ?? stateAverage).toFixed(1)}%
+                        {formatPercent(listed?.listedAverage ?? stateAverage, 1)}
                       </dd>
                     </div>
                     {listed && Math.abs(listed.gap) >= 0.1 && (
@@ -273,13 +274,10 @@ export default function ApprovalClient({ initialMetrics, initialApproval }: Appr
                           {regionLabel.toLowerCase()}
                         </dt>
                         <dd
-                          className={
-                            "tabular-nums font-medium " +
-                            (listed.gap > 0 ? "text-emerald-500" : "text-rose-500")
-                          }
+                          className={`tabular-nums font-medium ${toneText(toneForDelta(listed.gap))}`}
                         >
                           {listed.gap > 0 ? "+" : ""}
-                          {listed.gap.toFixed(1)}
+                          {formatScore(listed.gap, 1)}
                         </dd>
                       </div>
                     )}
@@ -287,10 +285,7 @@ export default function ApprovalClient({ initialMetrics, initialApproval }: Appr
                       <div key={m.id} className="flex justify-between gap-4">
                         <dt className="text-muted">{m.label}</dt>
                         <dd
-                          className={
-                            "tabular-nums font-medium " +
-                            (m.effect > 0 ? "text-emerald-500" : "text-rose-500")
-                          }
+                          className={`tabular-nums font-medium ${toneText(toneForDelta(m.effect))}`}
                         >
                           {m.effect > 0 ? "+" : ""}
                           {displayEffect(m.effect)}
@@ -300,7 +295,7 @@ export default function ApprovalClient({ initialMetrics, initialApproval }: Appr
                     <div className="flex justify-between gap-4 border-t border-card-border/40 pt-1">
                       <dt className="font-medium">National approval</dt>
                       <dd className="tabular-nums font-semibold">
-                        {governmentApproval.toFixed(1)}%
+                        {formatPercent(governmentApproval, 1)}
                       </dd>
                     </div>
                   </dl>
@@ -333,12 +328,14 @@ export default function ApprovalClient({ initialMetrics, initialApproval }: Appr
               <ModifierList modifiers={chipModifiers} emptyText="No active effects." />
               {chipMarginSum != null && (
                 <p className="mt-3 text-body-sm text-muted">
-                  Margin shown on each condition is its average across the{" "}
-                  {regionLabel.toLowerCase()}. They add up to {chipMarginSum > 0 ? "+" : ""}
-                  {chipMarginSum}pp
+                  Margin impacts are averaged across {regionLabel.toLowerCase()}, summing to{" "}
+                  {chipMarginSum > 0 ? "+" : ""}
+                  {formatScore(chipMarginSum, 1)} margin pts
                   {capGap !== 0
-                    ? `; the 3pp limit on stacked conditions in each ${regionLabel.toLowerCase()} and rounding bring the net margin to ${netMargin > 0 ? "+" : ""}${netMargin}pp.`
-                    : ", the net margin."}
+                    ? ` (capped per ${regionLabel.toLowerCase()} to a net effect of ${
+                        netMargin > 0 ? "+" : ""
+                      }${formatScore(netMargin, 1)} margin pts).`
+                    : "."}
                 </p>
               )}
               {hasBreakdown && nationalAdjustments.length > 0 && (
@@ -355,10 +352,16 @@ export default function ApprovalClient({ initialMetrics, initialApproval }: Appr
             {/* Turn history */}
             {history.length > 0 && (
               <div className="rounded-xl border border-card-border bg-card p-6 shadow-panel">
-                <h2 className="text-body font-semibold text-muted mb-4">
-                  History (last {history.length} turns)
-                </h2>
-                <div className="flex items-end gap-1 h-16">
+                <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
+                  <h2 className="text-body font-semibold text-muted">
+                    History (last {history.length} turns)
+                  </h2>
+                  <span className="text-body-sm tabular-nums text-muted">
+                    Range: {formatPercent(Math.min(...history.map((h) => h.approval)), 1)} to{" "}
+                    {formatPercent(Math.max(...history.map((h) => h.approval)), 1)}
+                  </span>
+                </div>
+                <div className="flex items-end gap-1 rounded-lg border border-card-border bg-background/50 p-2 h-20">
                   {history.map((h, i) => {
                     const pct = Math.max(0, Math.min(100, h.approval));
                     const color = pct >= 50 ? "bg-success" : pct >= 40 ? "bg-warning" : "bg-error";
@@ -366,7 +369,7 @@ export default function ApprovalClient({ initialMetrics, initialApproval }: Appr
                       <div
                         key={i}
                         title={historyTitle(h)}
-                        className={`flex-1 rounded-sm ${color} opacity-80 hover:opacity-100 transition-opacity ${
+                        className={`flex-1 rounded-t-sm ${color} opacity-85 hover:opacity-100 transition-opacity ${
                           h.note ? "ring-2 ring-primary ring-offset-1 ring-offset-card" : ""
                         }`}
                         style={{ height: `${pct}%` }}
@@ -374,9 +377,14 @@ export default function ApprovalClient({ initialMetrics, initialApproval }: Appr
                     );
                   })}
                 </div>
-                <div className="flex justify-between mt-1 text-body-sm text-muted">
-                  <span>Turn {history[0]?.turn}</span>
-                  <span>Turn {history[history.length - 1]?.turn}</span>
+                <div className="flex justify-between mt-1.5 text-body-sm text-muted">
+                  <span>
+                    Turn {history[0]?.turn} ({formatPercent(history[0]?.approval ?? 0, 1)})
+                  </span>
+                  <span>
+                    Turn {history[history.length - 1]?.turn} (
+                    {formatPercent(history[history.length - 1]?.approval ?? 0, 1)})
+                  </span>
                 </div>
                 {history.some((h) => h.note) && (
                   <ul className="mt-3 space-y-1 text-body-sm text-muted">
@@ -412,12 +420,12 @@ export default function ApprovalClient({ initialMetrics, initialApproval }: Appr
                         </span>
                         <span className="text-body flex-1">{s.stateName}</span>
                         <span className="text-body-sm text-muted tabular-nums">
-                          base {s.baseApproval.toFixed(0)}%
+                          base {formatPercent(s.baseApproval, 0)}
                         </span>
                         <span
                           className={`text-body font-semibold tabular-nums ${approvalColor(s.approval)}`}
                         >
-                          {s.approval.toFixed(1)}%
+                          {formatPercent(s.approval, 1)}
                         </span>
                         {s.modifiers.length > 0 && (
                           <span className="text-body-sm text-muted">

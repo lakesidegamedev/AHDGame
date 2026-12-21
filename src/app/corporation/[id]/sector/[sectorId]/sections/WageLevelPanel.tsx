@@ -15,6 +15,7 @@ import {
 } from "@/lib/constants/moneyTimescale";
 import { TURNS_PER_DAY } from "@/lib/constants/turnTime";
 import PeriodToggle from "../components/PeriodToggle";
+import { formatCount, formatPercent, formatScore } from "@/lib/ui/numbers";
 import type { Financials, Margins, SectorData } from "../types";
 
 const WAGE_PRESETS = [
@@ -147,7 +148,7 @@ export default function WageLevelPanel({
         <div className="flex flex-wrap items-center gap-2">
           <h2 className="text-heading font-bold text-foreground">Workforce &amp; wage policy</h2>
           <span className="rounded-full border border-primary/35 bg-primary/10 px-2.5 py-0.5 text-body-sm font-semibold tabular-nums text-primary">
-            {activeLevel.toFixed(2)}× baseline ({pctVsBaseline(activeLevel)})
+            {formatScore(activeLevel, 2)}× baseline ({pctVsBaseline(activeLevel)})
           </span>
           <InfoTooltip
             width={280}
@@ -186,7 +187,7 @@ export default function WageLevelPanel({
             </span>
           </div>
           <p className="text-body font-bold tabular-nums text-foreground">
-            {workers.toLocaleString("en-US")} workers
+            {formatCount(workers)} workers
           </p>
           <div className="h-1.5 w-full overflow-hidden rounded-full bg-track">
             <div
@@ -203,7 +204,9 @@ export default function WageLevelPanel({
           <div className="flex items-center justify-between text-body-sm">
             <span className="text-muted">Current wage bill</span>
             {wageRevShare != null && (
-              <span className="tabular-nums text-muted">{wageRevShare.toFixed(1)}% of rev</span>
+              <span className="tabular-nums text-muted">
+                {formatPercent(wageRevShare, 1)} of rev
+              </span>
             )}
           </div>
           <p className="text-body font-bold tabular-nums text-foreground">
@@ -212,7 +215,7 @@ export default function WageLevelPanel({
           <p className="text-body-sm tabular-nums text-muted">
             {perWorkerBill != null && formatCost
               ? `${formatCost(perWorkerBill)} / worker ${perLabel}`
-              : `${activeLevel.toFixed(2)}× industry baseline`}
+              : `${formatScore(activeLevel, 2)}× industry baseline`}
           </p>
         </div>
 
@@ -220,12 +223,12 @@ export default function WageLevelPanel({
           <span className="block text-body-sm text-muted">Pay vs median industry</span>
           <p className="text-body font-bold tabular-nums text-foreground">
             {baselineVsMedian != null
-              ? `Your pay: ${(activeLevel * baselineVsMedian).toFixed(2)}× the median industry`
-              : `${activeLevel.toFixed(2)}× baseline`}
+              ? `Your pay: ${formatScore(activeLevel * baselineVsMedian, 2)}× the median industry`
+              : `${formatScore(activeLevel, 2)}× baseline`}
           </p>
           {baselineVsMedian != null && (
             <p className="text-body-sm tabular-nums text-muted">
-              Industry baseline: {baselineVsMedian.toFixed(2)}× the median industry
+              Industry baseline: {formatScore(baselineVsMedian, 2)}× the median industry
             </p>
           )}
           <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
@@ -245,14 +248,14 @@ export default function WageLevelPanel({
 
       {/* Union wage-demand notice banner when active */}
       {sector.unionWageDemand != null && (
-        <div className="rounded-lg border border-dashed border-info/35 bg-info/10 p-3 text-body-sm">
+        <div className="rounded-lg border border-info/35 bg-info/10 p-3 text-body-sm">
           <span className="font-medium text-info">
             {sector.unionId ? (
               <Link href={`/unions/${sector.unionId}`} className="hover:underline">
-                A union is demanding a {sector.unionWageDemand.toFixed(2)}× wage level
+                A union is demanding a {formatScore(sector.unionWageDemand, 2)}× wage level
               </Link>
             ) : (
-              <>A union is demanding a {sector.unionWageDemand.toFixed(2)}× wage level</>
+              <>A union is demanding a {formatScore(sector.unionWageDemand, 2)}× wage level</>
             )}
           </span>{" "}
           <span className="text-muted">
@@ -294,7 +297,7 @@ export default function WageLevelPanel({
             <span className="text-body-sm text-muted">
               {Math.abs(draft - activeLevel) < 0.005
                 ? "Drag slider to preview cash & labour impact"
-                : `Unsaved change: ${activeLevel.toFixed(2)}× → ${draft.toFixed(2)}×`}
+                : `Unsaved change: ${formatScore(activeLevel, 2)}× → ${formatScore(draft, 2)}×`}
             </span>
           </div>
 
@@ -388,14 +391,17 @@ export default function WageLevelPanel({
                       : "text-success"
                 }`}
               >
-                {preview.projectedUnionTarget.toFixed(1)}%
+                {formatPercent(preview.projectedUnionTarget, 1)}
               </p>
               <p className="text-body-sm tabular-nums text-muted">
                 {preview.tracksRepresentingUnion
                   ? "Tracks union approval"
                   : Math.abs(driftDelta) < 0.5
-                    ? `Steady near ${unionCurrent.toFixed(1)}%`
-                    : `${driftDelta < 0 ? "Drifts down" : "Drifts up"} from ${unionCurrent.toFixed(1)}%`}
+                    ? `Steady near ${formatPercent(unionCurrent, 1)}`
+                    : `${driftDelta < 0 ? "Drifts down" : "Drifts up"} from ${formatPercent(
+                        unionCurrent,
+                        1
+                      )}`}
               </p>
             </div>
 
@@ -424,9 +430,10 @@ export default function WageLevelPanel({
             preview.projectedBillPerTurn != null &&
             formatCost && (
               <p className="text-body-sm text-muted" role="status">
-                Wage bill at {draft.toFixed(2)}×: about {formatCost(preview.projectedBillPerTurn)}{" "}
-                per turn, now {formatCost(preview.currentBillPerTurn)}. An estimate: output and
-                other costs held constant.
+                Wage bill at {formatScore(draft, 2)}×: about{" "}
+                {formatCost(preview.projectedBillPerTurn)} per turn, now{" "}
+                {formatCost(preview.currentBillPerTurn)}. An estimate: output and other costs held
+                constant.
               </p>
             )}
           {wageMessage && (
@@ -439,12 +446,11 @@ export default function WageLevelPanel({
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-card-border bg-background/40 px-3.5 py-2.5 text-body-sm">
           <div>
             <span className="font-semibold text-foreground">
-              Employer pays {activeLevel.toFixed(2)}× baseline
+              Employer pays {formatScore(activeLevel, 2)}× baseline
             </span>
             {labourCostPerTurn != null && formatCost && (
               <span className="ml-2 text-muted">
-                ({fmtPeriodCost(labourCostPerTurn)} across {workers.toLocaleString("en-US")}{" "}
-                workers)
+                ({fmtPeriodCost(labourCostPerTurn)} across {formatCount(workers)} workers)
               </span>
             )}
           </div>
@@ -458,7 +464,7 @@ export default function WageLevelPanel({
             >
               {activeLevel >= sector.unionWageDemand
                 ? "Meets union demand"
-                : `Below ${sector.unionWageDemand.toFixed(2)}× demand`}
+                : `Below ${formatScore(sector.unionWageDemand, 2)}× demand`}
             </span>
           )}
         </div>

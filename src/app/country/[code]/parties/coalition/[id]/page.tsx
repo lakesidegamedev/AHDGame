@@ -8,7 +8,8 @@ import { DiscordInviteButton } from "@/components/DiscordInviteButton";
 import { GameMonthTime } from "@/components/time/GameMonthTime";
 import { PartyLogo } from "@/components/PartyLogo";
 import { PartyRegimeBadge } from "@/components/parties/PartyRegimeBadge";
-import { Skeleton, TabRowSkeleton } from "@/components/ui";
+import { Button, Skeleton, TabRowSkeleton } from "@/components/ui";
+import { useConfirmDialog } from "@/hooks/useConfirmDialog";
 import { useToast } from "@/contexts/ToastContext";
 import { useGameClock } from "@/contexts/useGameClock";
 import { CoalitionPrioritiesPanel } from "@/app/country/[code]/parties/components/CoalitionPrioritiesPanel";
@@ -145,6 +146,7 @@ function CoalitionDetailContent({ params }: { params: Promise<{ code: string; id
   const { code, id } = use(params);
   const requestedCountry = parseCountryParam(code?.toLowerCase() ?? null);
   const { showToast } = useToast();
+  const { confirm: confirmDialog, dialog: confirmDialogNode } = useConfirmDialog();
   const clock = useGameClock();
 
   const [user, setUser] = useState<UserData | null>(null);
@@ -271,7 +273,7 @@ function CoalitionDetailContent({ params }: { params: Promise<{ code: string; id
     { id: "parties", label: `Parties (${coalition?.partyCount ?? 0})` },
     { id: "priorities", label: "Priorities" },
     ...(isCoalitionChair ? [{ id: "chair-office" as TabId, label: "Chair's office" }] : []),
-    ...(isAdmin ? [{ id: "admin" as TabId, label: "Admin", className: "text-red-400" }] : []),
+    ...(isAdmin ? [{ id: "admin" as TabId, label: "Admin", className: "text-error" }] : []),
   ];
 
   // API mutation helper
@@ -315,8 +317,14 @@ function CoalitionDetailContent({ params }: { params: Promise<{ code: string; id
       partySequentialId: charPartySeqId,
     });
 
-  const handleLeaveCoalition = () => {
-    if (!confirm(`Leave ${coalition?.name}? This cannot be undone.`)) return;
+  const handleLeaveCoalition = async () => {
+    const confirmed = await confirmDialog({
+      title: `Leave ${coalition?.name ?? "coalition"}`,
+      message: `Leave ${coalition?.name}? This cannot be undone.`,
+      confirmLabel: "Leave coalition",
+      destructive: true,
+    });
+    if (!confirmed) return;
     apiPost(`${coalitionApiUrl(effectiveCountry, id)}/leave`, {});
   };
 
@@ -335,22 +343,39 @@ function CoalitionDetailContent({ params }: { params: Promise<{ code: string; id
       partySequentialId: Number(partySequentialId),
     });
 
-  const handleKickMember = (partySequentialId: number, partyName: string) => {
-    if (!confirm(`Kick ${partyName} from the coalition?`)) return;
+  const handleKickMember = async (partySequentialId: number, partyName: string) => {
+    const confirmed = await confirmDialog({
+      title: "Remove member party",
+      message: `Kick ${partyName} from the coalition?`,
+      confirmLabel: "Kick party",
+      destructive: true,
+    });
+    if (!confirmed) return;
     apiPost(`${coalitionApiUrl(effectiveCountry, id)}/kick`, { partySequentialId });
   };
 
-  const handleTransferChair = () => {
+  const handleTransferChair = async () => {
     if (!transferTarget) return;
-    if (!confirm("Transfer coalition chair to this party's chair?")) return;
+    const confirmed = await confirmDialog({
+      title: "Transfer coalition chair",
+      message: "Transfer coalition chair to this party's chair?",
+      confirmLabel: "Transfer chair",
+    });
+    if (!confirmed) return;
     apiPost(`${coalitionApiUrl(effectiveCountry, id)}/transfer`, {
       partySequentialId: transferTarget,
     });
     setTransferTarget("");
   };
 
-  const handleInitiateDisband = () => {
-    if (!confirm("Initiate a disband vote? All member party chairs will be able to vote.")) return;
+  const handleInitiateDisband = async () => {
+    const confirmed = await confirmDialog({
+      title: "Initiate disband vote",
+      message: "Initiate a disband vote? All member party chairs will be able to vote.",
+      confirmLabel: "Start vote",
+      destructive: true,
+    });
+    if (!confirmed) return;
     apiPost(`${coalitionApiUrl(effectiveCountry, id)}/disband/start`, {});
   };
 
@@ -398,8 +423,14 @@ function CoalitionDetailContent({ params }: { params: Promise<{ code: string; id
     setAdminAddTarget("");
   };
 
-  const handleAdminRemove = (partySequentialId: number, partyName: string) => {
-    if (!confirm(`Remove ${partyName} from the coalition?`)) return;
+  const handleAdminRemove = async (partySequentialId: number, partyName: string) => {
+    const confirmed = await confirmDialog({
+      title: "Remove party from coalition",
+      message: `Remove ${partyName} from the coalition?`,
+      confirmLabel: "Remove party",
+      destructive: true,
+    });
+    if (!confirmed) return;
     apiPost(`${coalitionApiUrl(effectiveCountry, id)}/admin/remove`, {
       partySequentialId,
     });
@@ -512,18 +543,12 @@ function CoalitionDetailContent({ params }: { params: Promise<{ code: string; id
               />
               {hasInvite && isNationalChair && (
                 <div className="flex gap-2">
-                  <button
-                    onClick={handleAcceptInvite}
-                    className="rounded-lg bg-success px-3 py-2 text-body font-medium text-white hover:bg-success/90 transition-colors"
-                  >
+                  <Button variant="primary" size="md" onClick={handleAcceptInvite}>
                     Accept invite
-                  </button>
-                  <button
-                    onClick={handleDeclineInvite}
-                    className="rounded-lg border border-card-border px-3 py-2 text-body font-medium text-muted hover:text-foreground transition-colors"
-                  >
+                  </Button>
+                  <Button variant="secondary" size="md" onClick={handleDeclineInvite}>
                     Decline
-                  </button>
+                  </Button>
                 </div>
               )}
             </div>
@@ -600,18 +625,12 @@ function CoalitionDetailContent({ params }: { params: Promise<{ code: string; id
               {`As the ${getPartyRoleLabel(code, "chair", userPartyInCountry?.leadershipTitles)}, you can accept or decline this invitation on behalf of your party.`}
             </p>
             <div className="flex gap-3">
-              <button
-                onClick={handleAcceptInvite}
-                className="rounded-lg bg-success px-4 py-2 text-body font-medium text-white hover:bg-success/90 transition-colors"
-              >
+              <Button variant="primary" size="md" onClick={handleAcceptInvite}>
                 Accept invite
-              </button>
-              <button
-                onClick={handleDeclineInvite}
-                className="rounded-lg border border-card-border px-4 py-2 text-body font-medium text-muted hover:text-foreground transition-colors"
-              >
+              </Button>
+              <Button variant="secondary" size="md" onClick={handleDeclineInvite}>
                 Decline
-              </button>
+              </Button>
             </div>
           </div>
         )}
@@ -626,7 +645,7 @@ function CoalitionDetailContent({ params }: { params: Promise<{ code: string; id
                 className={`border-b-2 px-1 py-3 text-body font-medium transition-colors whitespace-nowrap ${
                   activeTab === tab.id
                     ? tab.id === "admin"
-                      ? "border-red-500 text-red-400"
+                      ? "border-error text-error"
                       : "border-primary text-primary"
                     : (tab.className ??
                       "border-transparent text-muted hover:border-muted hover:text-foreground")
@@ -638,26 +657,22 @@ function CoalitionDetailContent({ params }: { params: Promise<{ code: string; id
           </nav>
         </div>
 
-        {/* ── Overview Tab ── */}
+        {/* Overview Tab */}
         {activeTab === "overview" && (
           <div className="space-y-6">
             {/* Disband vote panel */}
             {disbandVote && isMemberPartyChair && (
-              <div className="rounded-xl border border-red-500/40 bg-red-500/10 p-6">
-                <h2 className="text-heading font-semibold text-red-400 mb-1">
-                  Active disband vote
-                </h2>
+              <div className="rounded-xl border border-error/40 bg-error/10 p-6">
+                <h2 className="text-heading font-semibold text-error mb-1">Active disband vote</h2>
                 <p className="text-body text-muted mb-4">
                   {disbandTurnsRemaining > 0
                     ? `Expires in approximately ${disbandTurnsRemaining} turn${disbandTurnsRemaining === 1 ? "" : "s"}`
                     : "Vote is expiring soon"}
                 </p>
-                <div className="flex gap-8 mb-4">
+                <div className="flex gap-8 mb-4 tabular-nums">
                   <div>
                     <div className="text-body-sm text-muted mb-1">Yes</div>
-                    <div className="text-heading font-bold text-red-400">
-                      {disbandVote.yesCount}
-                    </div>
+                    <div className="text-heading font-bold text-error">{disbandVote.yesCount}</div>
                   </div>
                   <div>
                     <div className="text-body-sm text-muted mb-1">No</div>
@@ -670,34 +685,40 @@ function CoalitionDetailContent({ params }: { params: Promise<{ code: string; id
                     </div>
                   </div>
                 </div>
-                <div className="flex gap-3">
-                  <button
+                <div className="flex flex-wrap gap-3">
+                  <Button
                     onClick={() => handleDisbandVote("yes")}
-                    className={`rounded-lg px-4 py-2 text-body font-medium transition-colors ${
+                    variant={userPartyDisbandVote?.vote === "yes" ? "destructive" : "secondary"}
+                    size="md"
+                    className={
                       userPartyDisbandVote?.vote === "yes"
-                        ? "bg-red-500 text-white"
-                        : "border border-red-500/50 text-red-400 hover:bg-red-500/20"
-                    }`}
+                        ? undefined
+                        : "border-error/50 text-error hover:bg-error/10"
+                    }
                   >
                     Vote yes (disband)
-                  </button>
-                  <button
+                  </Button>
+                  <Button
                     onClick={() => handleDisbandVote("no")}
-                    className={`rounded-lg px-4 py-2 text-body font-medium transition-colors ${
+                    variant={userPartyDisbandVote?.vote === "no" ? "primary" : "secondary"}
+                    size="md"
+                    className={
                       userPartyDisbandVote?.vote === "no"
-                        ? "bg-success text-white"
-                        : "border border-success/50 text-success hover:bg-success/20"
-                    }`}
+                        ? undefined
+                        : "border-success/50 text-success hover:bg-success/10"
+                    }
                   >
                     Vote no (keep)
-                  </button>
+                  </Button>
                 </div>
                 {userPartyDisbandVote && (
-                  <p className="text-body-sm text-muted mt-2">
+                  <p className="text-body-sm text-muted mt-3">
                     Your current vote:{" "}
                     <span
                       className={
-                        userPartyDisbandVote.vote === "yes" ? "text-red-400" : "text-success"
+                        userPartyDisbandVote.vote === "yes"
+                          ? "font-medium text-error"
+                          : "font-medium text-success"
                       }
                     >
                       {userPartyDisbandVote.vote === "yes" ? "Yes (disband)" : "No (keep)"}
@@ -943,18 +964,20 @@ function CoalitionDetailContent({ params }: { params: Promise<{ code: string; id
                         </div>
                       </div>
                       <div className="flex gap-2">
-                        <button
+                        <Button
                           onClick={() => handleAcceptJoinRequest(req.partyId)}
-                          className="rounded-lg bg-success px-3 py-1.5 text-body-sm font-medium text-white hover:bg-success/90 transition-colors"
+                          variant="primary"
+                          size="sm"
                         >
                           Accept
-                        </button>
-                        <button
+                        </Button>
+                        <Button
                           onClick={() => handleDeclineJoinRequest(req.partyId)}
-                          className="rounded-lg border border-card-border px-3 py-1.5 text-body-sm font-medium text-muted hover:text-foreground transition-colors"
+                          variant="secondary"
+                          size="sm"
                         >
                           Decline
-                        </button>
+                        </Button>
                       </div>
                     </div>
                   ))}
@@ -988,7 +1011,7 @@ function CoalitionDetailContent({ params }: { params: Promise<{ code: string; id
                         </div>
                         <button
                           onClick={() => handleKickMember(member.partyId, member.name)}
-                          className="rounded-lg border border-red-500/50 px-3 py-1.5 text-body-sm font-medium text-red-400 hover:bg-red-500/10 transition-colors"
+                          className="rounded-lg border border-error/50 px-3 py-1.5 text-body-sm font-medium text-error hover:bg-error/10 transition-colors"
                         >
                           Kick
                         </button>
@@ -1030,8 +1053,8 @@ function CoalitionDetailContent({ params }: { params: Promise<{ code: string; id
             </div>
 
             {/* Disband */}
-            <div className="rounded-xl border border-red-500/20 bg-card p-6">
-              <h2 className="text-heading font-semibold text-red-400 mb-2">Disband coalition</h2>
+            <div className="rounded-xl border border-error/30 bg-card p-6">
+              <h2 className="text-heading font-semibold text-error mb-2">Disband coalition</h2>
               <p className="text-body text-muted mb-4">
                 Initiates a vote among all member party chairs. A majority of &apos;yes&apos; votes
                 disbands the coalition.
@@ -1039,7 +1062,7 @@ function CoalitionDetailContent({ params }: { params: Promise<{ code: string; id
               <button
                 onClick={handleInitiateDisband}
                 disabled={!!disbandVote}
-                className="rounded-lg border border-red-500/50 bg-red-500/10 px-4 py-2 text-body font-medium text-red-400 hover:bg-red-500/20 disabled:opacity-50 transition-colors"
+                className="rounded-lg border border-error/50 bg-error/10 px-4 py-2 text-body font-medium text-error hover:bg-error/20 disabled:opacity-50 transition-colors"
               >
                 {disbandVote ? "Disband vote already active" : "Initiate disband vote"}
               </button>
@@ -1047,12 +1070,12 @@ function CoalitionDetailContent({ params }: { params: Promise<{ code: string; id
           </div>
         )}
 
-        {/* ── Admin Tab ── */}
+        {/* Admin Tab */}
         {activeTab === "admin" && isAdmin && (
           <div className="space-y-6">
             {/* Add Party */}
-            <div className="rounded-xl border border-red-500/30 bg-card p-6">
-              <h2 className="text-heading font-semibold text-red-400 mb-4">Add party</h2>
+            <div className="rounded-xl border border-error/30 bg-card p-6">
+              <h2 className="text-heading font-semibold text-error mb-4">Add party</h2>
               <div className="flex gap-3">
                 <select
                   value={adminAddTarget}
@@ -1066,19 +1089,15 @@ function CoalitionDetailContent({ params }: { params: Promise<{ code: string; id
                     </option>
                   ))}
                 </select>
-                <button
-                  onClick={handleAdminAdd}
-                  disabled={!adminAddTarget}
-                  className="rounded-lg bg-red-500 px-4 py-2 text-body font-medium text-white hover:bg-red-600 disabled:opacity-50 transition-colors"
-                >
+                <Button onClick={handleAdminAdd} disabled={!adminAddTarget} variant="destructive">
                   Add
-                </button>
+                </Button>
               </div>
             </div>
 
             {/* Remove Party */}
-            <div className="rounded-xl border border-red-500/30 bg-card p-6">
-              <h2 className="text-heading font-semibold text-red-400 mb-4">Remove party</h2>
+            <div className="rounded-xl border border-error/30 bg-card p-6">
+              <h2 className="text-heading font-semibold text-error mb-4">Remove party</h2>
               {coalition.members.length === 0 ? (
                 <p className="text-body text-muted italic">No members to remove.</p>
               ) : (
@@ -1100,7 +1119,7 @@ function CoalitionDetailContent({ params }: { params: Promise<{ code: string; id
                       </div>
                       <button
                         onClick={() => handleAdminRemove(member.partyId, member.name)}
-                        className="rounded-lg border border-red-500/50 px-3 py-1.5 text-body-sm font-medium text-red-400 hover:bg-red-500/10 transition-colors"
+                        className="rounded-lg border border-error/50 px-3 py-1.5 text-body-sm font-medium text-error hover:bg-error/10 transition-colors"
                       >
                         Remove
                       </button>
@@ -1111,8 +1130,8 @@ function CoalitionDetailContent({ params }: { params: Promise<{ code: string; id
             </div>
 
             {/* Appoint Chair */}
-            <div className="rounded-xl border border-red-500/30 bg-card p-6">
-              <h2 className="text-heading font-semibold text-red-400 mb-4">Appoint chair</h2>
+            <div className="rounded-xl border border-error/30 bg-card p-6">
+              <h2 className="text-heading font-semibold text-error mb-4">Appoint chair</h2>
               <p className="text-body text-muted mb-4">
                 Override and appoint any member party as the Coalition Chair.
               </p>
@@ -1128,22 +1147,23 @@ function CoalitionDetailContent({ params }: { params: Promise<{ code: string; id
                   {coalition.members.map((member, index) => (
                     <option key={getCoalitionMemberKey(member, index)} value={member.partyId}>
                       {member.name} ({member.abbreviation})
-                      {member.isCoalitionChair ? " — current chair" : ""}
+                      {member.isCoalitionChair ? " (current chair)" : ""}
                     </option>
                   ))}
                 </select>
-                <button
+                <Button
                   onClick={handleAdminChair}
                   disabled={!adminChairTarget}
-                  className="rounded-lg bg-red-500 px-4 py-2 text-body font-medium text-white hover:bg-red-600 disabled:opacity-50 transition-colors"
+                  variant="destructive"
                 >
                   Appoint
-                </button>
+                </Button>
               </div>
             </div>
           </div>
         )}
       </main>
+      {confirmDialogNode}
     </div>
   );
 }

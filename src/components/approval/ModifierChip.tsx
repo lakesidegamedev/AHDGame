@@ -5,11 +5,12 @@ import { displayEffect } from "@/lib/country/rules/approvalBreakdown";
 import { useState } from "react";
 import { buildModifierExplanation, chipMargin, toneFor } from "./modifierTitle";
 import { ApprovalEffectIcon } from "@/components/approval/ApprovalEffectIcon";
+import { toneText } from "@/lib/ui/tone";
 
 const TONE_CLASSES: Record<ReturnType<typeof toneFor>, string> = {
-  positive: "border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
-  neutral: "border-slate-500/30 bg-slate-500/10 text-slate-600 dark:text-slate-300",
-  negative: "border-rose-500/30 bg-rose-500/10 text-rose-600 dark:text-rose-400",
+  positive: "border-success/35 bg-success/10 text-success",
+  neutral: "border-card-border bg-card-elevated text-foreground",
+  negative: "border-error/35 bg-error/10 text-error",
 };
 
 function ModifierChip({ modifier }: { modifier: ActiveModifier }) {
@@ -42,17 +43,12 @@ function ModifierChip({ modifier }: { modifier: ActiveModifier }) {
         </span>
         {margin != null && (
           <span
-            className={
-              "tabular-nums text-body-sm font-medium opacity-90 " +
-              (margin === 0
-                ? "text-slate-500"
-                : marginPositive
-                  ? "text-emerald-600 dark:text-emerald-300"
-                  : "text-rose-600 dark:text-rose-300")
-            }
+            className={`tabular-nums text-body-sm font-medium opacity-90 ${
+              margin === 0 ? "text-muted" : toneText(marginPositive ? "gain" : "loss")
+            }`}
           >
             · {marginPositive ? "+" : ""}
-            {margin}pp
+            {margin} margin
           </span>
         )}
       </button>
