@@ -8,7 +8,7 @@ import Link from "next/link";
 import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencyCodes";
 import type { CountryId } from "@/lib/constants/countriesCore";
 import type { MetricLegislationInfo } from "@/lib/politicalMetrics/queries/countryPoliticalMetrics";
-import { formatLocalAmount } from "@/lib/utils/formatters";
+import { formatLocalAmount } from "@/lib/utils/formattersCore";
 import { legislatureUrl } from "@/lib/urls";
 
 export function RelevantLegislationPanel({

@@ -1,5 +1,5 @@
 import type { CommodityType } from "@/lib/constants/commodities";
-import { EXTRACTABLE_RESOURCES, type ExtractableResource } from "@/lib/constants/commodities";
+import { EXTRACTABLE_RESOURCES, type ExtractableResource } from "@/lib/constants/commoditiesCore";
 import type { SectorStrategy } from "@/lib/constants/sectorStrategies";
 import { STRATEGY_TRANSITION_TURNS } from "@/lib/constants/sectorStrategies";
 

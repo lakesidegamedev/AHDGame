@@ -9,7 +9,7 @@
 import type { Db } from "mongodb";
 import { reachWeightedSlant, type Newsroom, type StateSlant } from "./slant";
 import { normalizeEditorialPosition, type EditorialPosition } from "./rules";
-import { TURNS_PER_DAY } from "@/lib/constants/corporations";
+import { TURNS_PER_DAY } from "@/lib/constants/corporationsClient";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
 import type { Document } from "mongodb";

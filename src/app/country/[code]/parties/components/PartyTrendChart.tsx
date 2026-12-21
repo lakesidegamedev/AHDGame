@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { rawTurnToLarpDate } from "@/lib/utils/formatters";
+import { rawTurnToLarpDate } from "@/lib/utils/formattersCore";
 import { useGameTurnStatus } from "@/hooks/useGameEvents";
 import type { CalendarClock } from "@/lib/utils/gameDate";
 import type { PartyTrendPoint } from "../partiesTypes";

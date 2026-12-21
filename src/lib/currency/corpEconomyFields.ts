@@ -18,8 +18,11 @@
  * cash (`anchorToCorpCapital`) or a non-cash corp-economic field (this module).
  */
 
-import type { CurrencyCode } from "@/lib/constants/currencies";
-import { anchorToCorpCapital, corpCapitalToAnchor } from "./corporationCapital";
+import type { CurrencyCode } from "@/lib/constants/currencyCodes";
+import {
+  anchorToCorpCapital,
+  corpCapitalToAnchor,
+} from "@/lib/currency/rules/corpCapitalConversion";
 
 /**
  * Convert a stored corp-economic field's local-currency value into ₳ for

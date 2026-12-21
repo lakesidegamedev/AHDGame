@@ -12,7 +12,7 @@ import { Skeleton, TabRowSkeleton } from "@/components/ui";
 import { useToast } from "@/contexts/ToastContext";
 import { useGameClock } from "@/contexts/useGameClock";
 import { CoalitionPrioritiesPanel } from "@/app/country/[code]/parties/components/CoalitionPrioritiesPanel";
-import { parseCountryParam } from "@/lib/db/partyLookup";
+import { parseCountryParam } from "@/lib/country/parseCountryParam";
 import { getPartyRoleLabel } from "@/lib/parties/partyRoleLabels";
 import type { PartyLeadershipTitles } from "@/lib/db/types/party";
 import { coalitionApiUrl, partiesApiUrl } from "@/lib/urls";

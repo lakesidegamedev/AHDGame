@@ -9,7 +9,7 @@ import {
   euroLedgerSpendForTarget,
   type EuroMonetaryUnion,
 } from "./euro/rules";
-import { FOREX_ACTIVE_CURRENCIES, type CurrencyCode } from "@/lib/constants/currencies";
+import { FOREX_ACTIVE_CURRENCIES, type CurrencyCode } from "@/lib/constants/currencyCodes";
 
 type RateMap = Partial<Record<CurrencyCode, number>>;
 type BalanceMap = Partial<Record<CurrencyCode, number>>;

@@ -7,7 +7,7 @@
  * venture write replays from the receipt and never charges twice. The money is
  * a sink, like other product development spend.
  */
-import { ObjectId, type Db } from "mongodb";
+import { ObjectId, type AnyBulkWriteOperation, type Db } from "mongodb";
 import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import {
@@ -181,6 +181,8 @@ export async function processProductVentures(
     : [];
   const freshById = new Map(fresh.map((row) => [row._id.toString(), row]));
 
+  const receiptUnsetOps: AnyBulkWriteOperation<Corporation>[] = [];
+
   for (const venture of developing) {
     const corp = corpById.get(venture.corporationId);
     const row = freshById.get(venture.corporationId);
@@ -283,9 +285,12 @@ export async function processProductVentures(
     }
     result.developed += 1;
     if (step.completed) {
-      await corporationsCollection(args.db).updateOne({ _id: row._id }, {
-        $unset: { [receiptKey]: "" },
-      } as never);
+      receiptUnsetOps.push({
+        updateOne: {
+          filter: { _id: row._id },
+          update: { $unset: { [receiptKey]: "" } } as never,
+        },
+      });
     }
 
     const humanOwner = corp.ceoType !== "npp" && corp.userId;
@@ -322,6 +327,11 @@ export async function processProductVentures(
     }
   }
 
+  if (receiptUnsetOps.length > 0) {
+    await corporationsCollection(args.db).bulkWrite(receiptUnsetOps);
+  }
+
+  const boostOps: AnyBulkWriteOperation<ProductVenture>[] = [];
   for (const venture of live.filter((v) => v.stage === "released")) {
     const corp = corpById.get(venture.corporationId);
     if (!corp) continue;
@@ -362,11 +372,16 @@ export async function processProductVentures(
     }
     const next = advanceBoost(venture, { turn: args.turn, upliftAnchor: uplift });
     if (!next) continue;
-    const write = await collection.replaceOne(
-      { _id: venture._id, rev: venture.rev ?? 0, stage: "released" },
-      ventureDocument({ ...next, rev: (venture.rev ?? 0) + 1 }) as ProductVenture
-    );
-    if (write.matchedCount === 1) result.boosted += 1;
+    boostOps.push({
+      replaceOne: {
+        filter: { _id: venture._id, rev: venture.rev ?? 0, stage: "released" },
+        replacement: ventureDocument({ ...next, rev: (venture.rev ?? 0) + 1 }) as ProductVenture,
+      },
+    });
+  }
+  if (boostOps.length > 0) {
+    const write = await collection.bulkWrite(boostOps);
+    result.boosted += write.matchedCount;
   }
 
   await notify(notifications);

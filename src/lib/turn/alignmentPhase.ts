@@ -251,11 +251,12 @@ async function processEnabledAlignmentTurn(
   // Active sanctions, grouped by who is being squeezed. Loaded once: the loop
   // below runs per nation and would otherwise re-query for each.
   const sanctionsByTarget = new Map<string, Set<string>>();
-  for (const row of await (
+  const sanctionsRows = await (
     await getOrganizationLegislationCollection(db)
   )
     .find({ type: "sanctions", status: "active" })
-    .toArray()) {
+    .toArray();
+  for (const row of sanctionsRows) {
     const target = row.sanctionsTargetCountryId;
     if (!target) continue;
     const set = sanctionsByTarget.get(target) ?? new Set<string>();

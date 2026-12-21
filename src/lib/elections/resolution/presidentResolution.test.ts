@@ -9,7 +9,7 @@ vi.mock("@/lib/db/sessionDb", () => ({
  * Unit tests for resolvePresidentElection — handles presidential election resolution.
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
+import { bulkOps, createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 import type { Db } from "mongodb";
 import { ObjectId } from "mongodb";
 
@@ -849,7 +849,11 @@ describe("resolvePresidentElection", () => {
       );
 
       expect(result).toBe(true);
-      const losses = db.collectionMocks.characters!.updateOne.mock.calls.filter(
+      const charUpdates = [
+        ...bulkOps(db.collectionMocks.characters!.bulkWrite),
+        ...db.collectionMocks.characters!.updateOne.mock.calls,
+      ];
+      const losses = charUpdates.filter(
         ([, update]) => update.$push?.careerHistory?.type === "lost_election"
       );
       expect(losses).toHaveLength(1);

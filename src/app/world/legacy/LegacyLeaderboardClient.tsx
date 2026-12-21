@@ -12,7 +12,7 @@ import { Avatar } from "@/components/Avatar";
 import { CountryFlag } from "@/components/CountryFlag";
 import { Badge } from "@/components/ui/Badge";
 import { Modal } from "@/components/ui/Modal";
-import { formatCompactNumber } from "@/lib/utils/formatters";
+import { formatCompactNumber } from "@/lib/utils/formattersCore";
 import type {
   LegacyLeaderboardData,
   LegacyLeaderboardEntry,

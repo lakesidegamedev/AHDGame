@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import type { CreditRating } from "@/lib/db/types/budget";
-import { formatFundsCompact } from "@/lib/utils/formatters";
+import { formatFundsCompact } from "@/lib/utils/formattersCore";
 import { Delta, Sparkline } from "./primitives";
 
 /**

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { getMessageStyle } from "@/lib/utils/formatters";
+import { getMessageStyle } from "@/lib/utils/formattersCore";
 import { partyApiUrl } from "@/lib/urls";
 import { GameMonthTime } from "@/components/time/GameMonthTime";
 import type { PartyData } from "../../../../../../lib/parties/dto/partyView";

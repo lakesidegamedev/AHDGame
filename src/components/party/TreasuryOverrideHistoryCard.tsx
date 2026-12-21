@@ -2,7 +2,7 @@
 
 import type { TreasuryOverrideHistoryEntry } from "@/lib/treasury/partyTreasuryInsights";
 import type { CurrencyCode } from "@/lib/constants/currencies";
-import { formatCurrency } from "@/lib/utils/formatters";
+import { formatCurrency } from "@/lib/utils/formattersCore";
 import { GameMonthTime } from "@/components/time/GameMonthTime";
 
 interface TreasuryOverrideHistoryCardProps {

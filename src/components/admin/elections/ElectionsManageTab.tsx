@@ -4,7 +4,7 @@ import { useReducer, useEffect, useCallback, useMemo, useState } from "react";
 import { type CountryId } from "@/lib/constants/countriesCore";
 import { COUNTRY_CLIENT_CONFIGS } from "@/lib/constants/countryClientConfig";
 import { useRegisteredCountries } from "@/contexts/RegisteredCountriesContext";
-import { getMessageStyle } from "@/lib/utils/formatters";
+import { getMessageStyle } from "@/lib/utils/formattersCore";
 import {
   initialElectionsManageState,
   electionsManageReducer,

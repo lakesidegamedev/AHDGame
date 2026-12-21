@@ -27,8 +27,8 @@ import {
   FOREX_ACTIVE_CURRENCIES,
   COUNTRY_CURRENCY_MAP,
   type CurrencyCode,
-} from "@/lib/constants/currencies";
-import { formatCompactNumber } from "@/lib/utils/formatters";
+} from "@/lib/constants/currencyCodes";
+import { formatCompactNumber } from "@/lib/utils/formattersCore";
 import { formatPercent } from "@/lib/ui/numbers";
 import { currentMoneyGrowth } from "@/lib/moneySupply/rules/growthSignal";
 import { CentralBankLoadingState } from "./components/CentralBankLoadingState";

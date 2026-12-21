@@ -26,7 +26,7 @@ import {
   formatCommodityPrice,
   getCommodityDisplayCurrency,
 } from "@/lib/commodity-map/commodityPriceDisplay";
-import { formatCurrencyPrecise } from "@/lib/utils/formatters";
+import { formatCurrencyPrecise } from "@/lib/utils/formattersCore";
 import { buildCommodityMarketScope } from "./lib/marketScope";
 
 const FreightNetworkPanel = dynamic(() => import("./components/FreightNetworkPanel"), {

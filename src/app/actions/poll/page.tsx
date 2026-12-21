@@ -5,7 +5,7 @@ import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import type { Character } from "@/lib/db/types/character";
 import { notifyCharacterStatsUpdated } from "@/lib/characterStatsSync";
-import { getHomeCurrency, getTotalPersonalLiquidWealth } from "@/lib/currency/characterFunds";
+import { getHomeCurrency, getTotalPersonalLiquidWealth } from "@/lib/currency/rules/characterFunds";
 import { formatCurrencyFaceAmount } from "@/lib/currency/formatCurrencyFaceAmount";
 import { useToast } from "@/contexts/ToastContext";
 import { PageLoader } from "@/components/ui/PageLoader";

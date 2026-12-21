@@ -3,7 +3,7 @@
  * in the state where they are produced; see commodityMarketScope. Remote
  * services and physical goods can reach other countries.
  */
-import { COMMODITY_TYPES, type CommodityType } from "@/lib/constants/commodities";
+import { COMMODITY_TYPES, type CommodityType } from "@/lib/constants/commoditiesCore";
 
 export type CommodityMarketScope = "reachable" | "state";
 

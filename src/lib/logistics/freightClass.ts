@@ -23,7 +23,7 @@
  * determine TEU use and shipping cost, not reserved capacity slices.
  */
 
-import { COMMODITY_TYPES, type CommodityType } from "@/lib/constants/commodities";
+import { COMMODITY_TYPES, type CommodityType } from "@/lib/constants/commoditiesCore";
 
 export type FreightClass = "bulk" | "special" | "grid";
 

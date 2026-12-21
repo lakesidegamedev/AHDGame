@@ -5,7 +5,7 @@ import { Input } from "@/components/ui";
 import { COUNTRY_CURRENCY_MAP, CURRENCY_SYMBOLS } from "@/lib/constants/currencyCodes";
 import { parseMoneyAmountInput } from "@/lib/utils/parseMoneyAmountInput";
 import { partyApiUrl } from "@/lib/urls";
-import { getMessageStyle } from "@/lib/utils/formatters";
+import { getMessageStyle } from "@/lib/utils/formattersCore";
 import type { PartyData } from "../../../../../../lib/parties/dto/partyView";
 import type { CountryId } from "@/lib/constants/countriesCore";
 import {

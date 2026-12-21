@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { AdminAppointmentPanel } from "./StatePartyLeadershipPanel";
-import { getMessageStyle } from "@/lib/utils/formatters";
+import { getMessageStyle } from "@/lib/utils/formattersCore";
 import { regionUrl } from "@/lib/urls";
 import type { StatePartyData } from "./types";
 import { apiErrorText } from "@/lib/errors/catalog";

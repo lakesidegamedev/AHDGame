@@ -2,9 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { partyApiUrl } from "@/lib/urls";
-import { getMessageStyle } from "@/lib/utils/formatters";
+import { getMessageStyle } from "@/lib/utils/formattersCore";
 import { adjacentStates } from "@/lib/constants/stateAdjacency";
-import { isClusterConnected } from "@/lib/parties/priorityRegion";
+import { isClusterConnected } from "@/lib/parties/rules/priorityRegionCluster";
 import type { CountryId } from "@/lib/constants/countriesCore";
 import type { PartyData } from "../../../../../../lib/parties/dto/partyView";
 import { apiErrorText } from "@/lib/errors/catalog";

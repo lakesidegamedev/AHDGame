@@ -2,7 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import { useGameClock } from "@/contexts/useGameClock";
-import { getTimerUrgencyStyle } from "@/lib/utils/formatters";
+import { getTimerUrgencyStyle } from "@/lib/utils/formattersCore";
 import { LocalTime } from "@/components/time/LocalTime";
 import type { ElectionPhaseStatusSummary } from "@/lib/elections/electionPhaseStatus";
 

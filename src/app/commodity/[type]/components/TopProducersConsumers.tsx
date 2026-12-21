@@ -10,7 +10,7 @@ import { formatUnits } from "../lib/helpers";
 import { PER_TURN } from "@/lib/commodities/perTurnUnits";
 import { buildRankedConsumers, buildRankedProducers } from "../lib/marketRows";
 import type { FundedCountryMarket } from "@/lib/market/producerMarket/fundedCountryViewRules";
-import { formatCurrencyFull } from "@/lib/utils/formatters";
+import { formatCurrencyFull } from "@/lib/utils/formattersCore";
 import type { MarketingBudget, CorpVolume, SyntheticDemandSource } from "../types";
 import { EXTRACTABLE_RESOURCES } from "@/lib/constants/commoditiesCore";
 

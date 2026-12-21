@@ -22,7 +22,7 @@ import type {
   CountryMacroSnapshot,
   ReserveLeaderDisplay,
 } from "./types";
-import { FOREX_ACTIVE_CURRENCIES, type CurrencyCode } from "@/lib/constants/currencies";
+import { FOREX_ACTIVE_CURRENCIES, type CurrencyCode } from "@/lib/constants/currencyCodes";
 import { formatCurrencyFaceAmount } from "@/lib/currency/formatCurrencyFaceAmount";
 import { computeStrengthVsReferencePercent } from "@/lib/forex/rateSemantics";
 import {

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { formatTimeRemainingSimple, realTimestampToLarpDate } from "@/lib/utils/formatters";
+import { formatTimeRemainingSimple, realTimestampToLarpDate } from "@/lib/utils/formattersCore";
 import {
   DEFAULT_CYCLE_ANCHOR_CONTEXT,
   type CycleAnchorContext,

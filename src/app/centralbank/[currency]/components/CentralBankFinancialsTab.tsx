@@ -9,9 +9,9 @@ import {
   CURRENCY_SYMBOLS,
   FOREX_ACTIVE_CURRENCIES,
   type CurrencyCode,
-} from "@/lib/constants/currencies";
+} from "@/lib/constants/currencyCodes";
 import type { CountryId } from "@/lib/constants/countriesCore";
-import { formatCompactNumber } from "@/lib/utils/formatters";
+import { formatCompactNumber } from "@/lib/utils/formattersCore";
 import { formatPercent } from "@/lib/ui/numbers";
 import { RESERVE_POOL_TRANSFER_MAX_FRACTION } from "@/lib/centralBank/reservePoolTransfer";
 import type { BalanceSheet, BankFinancials } from "./centralBankTypes";

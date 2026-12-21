@@ -2,7 +2,7 @@
 
 import type { FyHistoryPoint } from "@/lib/publicFinance/queries/federalBudgetDetail";
 import type { CreditRating } from "@/lib/db/types/budget";
-import { formatFundsCompact1dp } from "@/lib/utils/formatters";
+import { formatFundsCompact1dp } from "@/lib/utils/formattersCore";
 import { Delta, StatTile, type TreasuryTone } from "./primitives";
 
 function pctSign(n: number): string {

@@ -10,7 +10,7 @@ import { UnionEmblem } from "@/components/unions/UnionEmblem";
 import { UnionEnforcementDesk } from "@/components/unions/UnionEnforcementDesk";
 import { FoundUnionModal } from "@/components/unions/FoundUnionModal";
 import { Avatar } from "@/components/Avatar";
-import { formatLocalAmountFull } from "@/lib/utils/formatters";
+import { formatLocalAmountFull } from "@/lib/utils/formattersCore";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { buildCharacterHref, buildNppHref } from "@/lib/utils/profileUrls";
 

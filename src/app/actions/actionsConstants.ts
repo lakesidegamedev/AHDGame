@@ -1,5 +1,5 @@
 import { formatFundsCompact } from "@/lib/utils/formattersCore";
-import { getHomeCurrency } from "@/lib/currency/characterFunds";
+import { getHomeCurrency } from "@/lib/currency/rules/characterFunds";
 import { getPollActionCost, getPollBaseFundCost } from "@/lib/actions";
 import {
   CONVERT_CASH_ACTION_COST,

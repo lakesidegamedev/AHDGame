@@ -4,7 +4,7 @@ import { Fragment } from "react";
 import type { SovereignProjection } from "@/lib/publicFinance/queries/federalBudgetDetail";
 import type { SovereignCrisisState } from "@/lib/db/types/budget";
 import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
-import { formatFundsCompact } from "@/lib/utils/formatters";
+import { formatFundsCompact } from "@/lib/utils/formattersCore";
 
 /**
  * Sovereign-health panel (ported from the design prototype `bdebt.jsx`): the

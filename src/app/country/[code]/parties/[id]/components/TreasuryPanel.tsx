@@ -2,7 +2,7 @@
 
 import { useReducer, useCallback, useEffect, useMemo, useState } from "react";
 import { Input, Slider } from "@/components/ui";
-import { getMessageStyle } from "@/lib/utils/formatters";
+import { getMessageStyle } from "@/lib/utils/formattersCore";
 import { useToast } from "@/contexts/ToastContext";
 import { COUNTRY_CURRENCY_MAP, CURRENCY_SYMBOLS } from "@/lib/constants/currencyCodes";
 import { partyApiUrl } from "@/lib/urls";

@@ -1,4 +1,4 @@
-import { TURNS_PER_DAY } from "@/lib/constants/corporations";
+import { TURNS_PER_DAY } from "@/lib/constants/corporationsClient";
 import {
   forecastSectorInvestment,
   type InvestmentForecastInput,

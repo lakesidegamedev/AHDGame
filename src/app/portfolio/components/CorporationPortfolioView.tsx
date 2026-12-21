@@ -7,7 +7,7 @@ import { useState, useEffect, useCallback, useMemo, type ReactNode } from "react
 import Link from "next/link";
 import { useSearchParams, useRouter, usePathname } from "next/navigation";
 import { useCurrency } from "@/contexts/CurrencyContext";
-import { formatSignedPercent } from "@/lib/utils/formatters";
+import { formatSignedPercent } from "@/lib/utils/formattersCore";
 import { Skeleton } from "@/components/ui";
 import { CorporationLogo } from "@/components/corporation/CorporationLogo";
 import { PortfolioChart } from "@/components/charts/PortfolioChart";

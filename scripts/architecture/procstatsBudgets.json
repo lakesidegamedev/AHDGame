@@ -16,8 +16,8 @@
     "pages": 235,
     "largeStaticJsonImports": 0,
     "circularImports": 0,
-    "useClientFiles": 1855,
-    "eagerClientSourceBytes": 245000,
-    "publicAssetsBytes": 24117248
+    "useClientFiles": 1850,
+    "eagerClientSourceBytes": 232000,
+    "publicAssetsBytes": 23592960
   }
 }

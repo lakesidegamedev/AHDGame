@@ -19,7 +19,7 @@ import { RegimeOffersInbox } from "@/components/parties/RegimeOffersInbox";
 import { AgendaBannerWithEdit } from "@/components/party-hub/AgendaBannerWithEdit";
 import { type CountryId } from "@/lib/constants/countriesCore";
 import { COUNTRY_CLIENT_CONFIGS } from "@/lib/constants/countryClientConfig";
-import { parseCountryParam } from "@/lib/db/partyLookup";
+import { parseCountryParam } from "@/lib/country/parseCountryParam";
 import { partyApiUrl, partyUrl } from "@/lib/urls";
 import { PlainPositionLabel } from "@/components/party/PlainPositionLabel";
 import { PartySwitchElectionWarning } from "@/components/party/PartySwitchElectionWarning";

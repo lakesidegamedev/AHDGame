@@ -10,7 +10,7 @@ import {
   PS_INVESTMENT_MAX_TIERS,
   psInvestmentRate,
 } from "@/lib/politicalStrength/strengthConstants";
-import { getMessageStyle } from "@/lib/utils/formatters";
+import { getMessageStyle } from "@/lib/utils/formattersCore";
 import { contrastTextColor } from "@/lib/utils/colorContrast";
 import {
   getStateTreasuryPresetValues,

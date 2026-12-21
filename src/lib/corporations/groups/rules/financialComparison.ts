@@ -1,5 +1,5 @@
-import { GROWTH_RATE_TURNS_PER_YEAR, TURNS_PER_DAY } from "@/lib/constants/corporations";
-import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencies";
+import { GROWTH_RATE_TURNS_PER_YEAR, TURNS_PER_DAY } from "@/lib/constants/corporationsClient";
+import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencyCodes";
 import { combineGroupLatest, type groupHistoryInAnchor } from "./financialHistory";
 export type ComparisonPoint = NonNullable<ReturnType<typeof groupHistoryInAnchor>>;
 export type ComparisonMetric = "revenue" | "income" | "cash";
