@@ -109,7 +109,7 @@ describe("bank console loan book", () => {
     const corporation = {
       _id: new ObjectId(),
       name: "Rechartered bank",
-      liquidCapital: 0,
+      liquidCapital: 50_000_000,
       liquidCurrencyCode: "USD",
       countryId: "US",
       bankCharter: {

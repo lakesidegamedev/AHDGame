@@ -96,7 +96,7 @@ export async function POST(request: Request, { params }: RouteParams) {
 // Auth: requireAuth (CEO)
 // Errors: 400, 401, 403, 404, 429
 //
-// Separate verb from POST because this is not chartering: no capital is posted,
+// Separate verb from POST because this is not chartering: only a target top-up is posted,
 // the charter keeps its history, and the corporation keeps its bank. It is the
 // CEO changing what kind of bank they run, which had no route at all before —
 // the only way out of a retail charter was to get the central-bank chair to
