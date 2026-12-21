@@ -75,13 +75,26 @@ export function commodityOutputPoint(
   turn: number,
   outputUnits: number,
   flow: { supplyUnits?: number | null; stockUnits?: number | null } | undefined,
-  basis: CommodityOutputBasis | null = null
+  basis: CommodityOutputBasis | null = null,
+  options?: {
+    corporateSupplyUnits?: number | null;
+    outputEstimated?: boolean;
+  }
 ) {
   const globalSupplyUnits = flow?.supplyUnits != null ? bookPerTurn(flow.supplyUnits) : null;
   // Only output measured per turn on the market compares with world supply
   // per turn; an estimate on its own scale has no honest share.
   const comparable = basis === "market-receipts-per-turn-v1";
-  return {
+  const basePoint: {
+    turn: number;
+    outputUnits: number;
+    globalSupplyUnits: number | null;
+    sharePercent: number | null;
+    corporateSupplyUnits?: number | null;
+    corporateSharePercent?: number | null;
+    stockUnits: number | null;
+    outputEstimated?: boolean;
+  } = {
     turn,
     outputUnits,
     globalSupplyUnits,
@@ -91,4 +104,27 @@ export function commodityOutputPoint(
         : null,
     stockUnits: flow?.stockUnits != null ? bookPerTurn(flow.stockUnits) : null,
   };
+  if (options && options.corporateSupplyUnits !== undefined) {
+    const rawCorp =
+      options.corporateSupplyUnits != null ? bookPerTurn(options.corporateSupplyUnits) : null;
+    // Clamp tiny 24-turn conversion rounding drift when the corp is 100% of corporate supply.
+    const corporateSupplyUnits =
+      rawCorp != null &&
+      comparable &&
+      !options.outputEstimated &&
+      outputUnits > 0 &&
+      rawCorp >= outputUnits - 0.05 &&
+      rawCorp < outputUnits
+        ? outputUnits
+        : rawCorp;
+    basePoint.corporateSupplyUnits = corporateSupplyUnits;
+    basePoint.corporateSharePercent =
+      comparable && corporateSupplyUnits != null
+        ? computeCommodityOutputSharePercent(outputUnits, corporateSupplyUnits)
+        : null;
+  }
+  if (options?.outputEstimated) {
+    basePoint.outputEstimated = true;
+  }
+  return basePoint;
 }
