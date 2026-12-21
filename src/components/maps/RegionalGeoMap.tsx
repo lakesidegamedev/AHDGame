@@ -10,6 +10,12 @@ import {
 } from "react-simple-maps";
 import { useTranslations } from "next-intl";
 import { fetchJson } from "@/lib/observability/fetchJson";
+import { MomentumBarGlyph } from "@/components/maps/MomentumBarGlyph";
+import {
+  computeMapMomentumScale,
+  estimateMomentumClusterWidth,
+  type RegionMomentumBars,
+} from "@/lib/maps/momentumBars";
 
 export interface RegionCell {
   color: string;
@@ -103,6 +109,10 @@ interface RegionalGeoMapProps {
    * Labels reappear as the map is zoomed in.
    */
   hideCrowdedLabels?: boolean;
+  /** President Infinity-style vertical momentum bars anchored at each region centroid. */
+  barData?: Record<string, RegionMomentumBars>;
+  /** Shared vertical momentum scale ceiling (15..50). Derived from `barData` if omitted. */
+  barScaleMax?: number;
 }
 
 /** Whether a label of `textLength` characters fits inside a region `boxWidth` wide. */
@@ -393,9 +403,19 @@ function RegionalGeoMapContent({
   onZoomChange,
   resetKey = 0,
   hideCrowdedLabels = false,
+  barData,
+  barScaleMax,
 }: RegionalGeoMapProps) {
   const [localZoom, setLocalZoom] = useState(1);
   const zoom = controlledZoom ?? localZoom;
+  const resolvedBarScaleMax = useMemo(
+    () => barScaleMax ?? (barData ? computeMapMomentumScale(Object.values(barData)) : 20),
+    [barScaleMax, barData]
+  );
+  const barGeoScale = useMemo(() => {
+    const frameScale = Math.min(width, height) / 480;
+    return frameScale / Math.pow(Math.max(1, zoom), 0.65);
+  }, [width, height, zoom]);
   const [panCenter, setPanCenter] = useState<[number, number] | null>(null);
   const [previousResetKey, setPreviousResetKey] = useState(resetKey);
   if (previousResetKey !== resetKey) {
@@ -637,6 +657,9 @@ function RegionalGeoMapContent({
               const [dx, dy] = callouts?.[code] ?? labelOffsets?.[code] ?? [0, 0];
               const text = regionLabelText(code, labelOverrides, data?.label);
               const offset = !!callouts?.[code];
+              const barCount = barData?.[code]?.bars.length ?? 0;
+              const clusterWidth =
+                barCount > 0 ? estimateMomentumClusterWidth(barCount) * barGeoScale : 0;
               // A callout label sits outside its region by design; only labels
               // inside their region are checked for fit.
               if (hideCrowdedLabels && path && !isHov && !offset) {
@@ -661,9 +684,10 @@ function RegionalGeoMapContent({
                 >
                   <text
                     // A callout label starts just past its leader line instead of
-                    // being centred on the line's end.
-                    x={offset ? 2 : 0}
-                    textAnchor={offset ? "start" : "middle"}
+                    // being centred on the line's end; when bars share the centroid,
+                    // shift an interior label left so it stays clear of the cluster.
+                    x={offset ? 2 : clusterWidth > 0 ? -(clusterWidth / 2 + 2.5) : 0}
+                    textAnchor={offset ? "start" : clusterWidth > 0 ? "end" : "middle"}
                     dominantBaseline="middle"
                     fontSize={code === "LON" || code === "DC" ? 4 : 6}
                     fontWeight={700}
@@ -672,6 +696,39 @@ function RegionalGeoMapContent({
                   >
                     {text}
                   </text>
+                </Annotation>
+              );
+            })}
+
+          {/* Pass 3: vertical momentum bars anchored at each active race's region. */}
+          {barData &&
+            geographies.map((geo) => {
+              const code = geo.properties?.regionCode;
+              if (!code) return null;
+              const regionBars = barData[code];
+              if (!regionBars || regionBars.bars.length === 0) return null;
+              const offset = !!callouts?.[code];
+              const [baseDx, baseDy] = callouts?.[code] ?? labelOffsets?.[code] ?? [0, 0];
+              const text = regionLabelText(code, labelOverrides, regionData[code]?.label);
+              const clusterWidth =
+                estimateMomentumClusterWidth(regionBars.bars.length) * barGeoScale;
+              const barDx = offset
+                ? baseDx +
+                  (baseDx >= 0 ? text.length * 4 + 6 + clusterWidth / 2 : -6 - clusterWidth / 2)
+                : baseDx;
+              return (
+                <Annotation
+                  key={`bars-${geo.rsmKey}`}
+                  subject={featureCentroid(geo)}
+                  dx={barDx}
+                  dy={baseDy}
+                  connectorProps={{ stroke: "none" }}
+                >
+                  <MomentumBarGlyph
+                    bars={regionBars.bars}
+                    scaleMax={resolvedBarScaleMax}
+                    scale={barGeoScale}
+                  />
                 </Annotation>
               );
             })}

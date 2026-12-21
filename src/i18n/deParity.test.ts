@@ -141,6 +141,10 @@ const ELECTIONS = [
   "elections.campaignManager.finder.hideUnopposed",
   "elections.campaignManager.race.primaryShareNote",
   "elections.campaignManager.chart.loading",
+  "elections.campaignManager.map.modeLabel",
+  "elections.campaignManager.map.modeStandings",
+  "elections.campaignManager.map.modeMomentum",
+  "elections.campaignManager.map.legendMomentum",
   "elections.campaignManager.map.legendScale",
   "elections.campaignManager.map.legendScalePrimary",
 ];

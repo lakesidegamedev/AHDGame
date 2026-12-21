@@ -96,7 +96,9 @@ describe("switchCharterType", () => {
         countryId: "US",
         liquidCapital: 50_000_000,
         bankCharter: {
-          ...makeCharter(),
+          // Posted capital already covers the investment requirement, so the
+          // switch returns the deposit book without a capital top-up.
+          ...makeCharter({ postedCapital: 2_000_000 }),
           cashReserves: 6_000_000,
           branchCapacityShare: 0.6,
           depositCeiling: 25_000_000,
@@ -284,5 +286,136 @@ describe("switchCharterType", () => {
     const history = memory.collection("bankCharterHistory").docs;
     expect(history).toHaveLength(1);
     expect((history[0].charter as BankCharter).type).toBe("retail");
+  });
+  function memoryFixture(corp: Corporation, overrides: Partial<Corporation> = {}) {
+    const memory = createInMemoryDb();
+    memory.seed("corporations", [{ ...corp, ...overrides }]);
+    memory.seed("centralBanks", [{ _id: "US", externalBroadMoney: 100_000_000 }]);
+    memory.seed("depositInsuranceFunds", [{ _id: "USD", balance: 0 }]);
+    memory.seed("gameState", [
+      { _id: "current", preset: "2019-default", currentTurn: CURRENT_TURN },
+    ]);
+    memory.seed("gameConfig", [{ _id: "default", privateBankingEnabled: true }]);
+    return memory;
+  }
+
+  it("tops up an emptied charter to the investment requirement instead of switching it across unfunded", async () => {
+    const corp = makeCorp(
+      makeCharter({
+        type: "retail",
+        postedCapital: 0,
+        cashReserves: 0,
+        totalDeposits: 0,
+        npcDeposits: 0,
+      })
+    );
+    const memory = memoryFixture(corp, { liquidCapital: 50_000_000 });
+    const { switchCharterType, getCharterCapitalRequirement } = await importCharter();
+    const required = await getCharterCapitalRequirement(
+      memory as unknown as Db,
+      "USD",
+      "investment"
+    );
+    expect(required).toBeGreaterThan(0);
+
+    const result = await switchCharterType(memory as unknown as Db, corp._id, "investment");
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.capitalTopUp).toBe(required);
+    const stored = memory.collection("corporations").docs[0] as {
+      liquidCapital: number;
+      bankCharter: { postedCapital: number; cashReserves: number; type: string };
+    };
+    expect(stored.bankCharter.type).toBe("investment");
+    expect(stored.bankCharter.postedCapital).toBe(required);
+    expect(stored.bankCharter.cashReserves).toBe(required);
+    expect(stored.liquidCapital).toBe(50_000_000 - required);
+  });
+
+  it("posts the difference when moving from an investment charter to a deposit-taking one", async () => {
+    const corp = makeCorp(
+      makeCharter({
+        type: "investment",
+        postedCapital: 1_000_000,
+        cashReserves: 1_000_000,
+        totalDeposits: 0,
+        npcDeposits: 0,
+      })
+    );
+    const memory = memoryFixture(corp, { liquidCapital: 50_000_000 });
+    const { switchCharterType, getCharterCapitalRequirement } = await importCharter();
+    const required = await getCharterCapitalRequirement(
+      memory as unknown as Db,
+      "USD",
+      "universal"
+    );
+    const topUp = Math.max(0, required - 1_000_000);
+
+    const result = await switchCharterType(memory as unknown as Db, corp._id, "universal");
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.capitalTopUp).toBe(topUp);
+    const stored = memory.collection("corporations").docs[0] as {
+      liquidCapital: number;
+      bankCharter: { postedCapital: number; cashReserves: number };
+    };
+    expect(stored.bankCharter.postedCapital).toBe(required);
+    expect(stored.bankCharter.cashReserves).toBe(1_000_000 + topUp);
+    expect(stored.liquidCapital).toBe(50_000_000 - topUp);
+  });
+
+  it("keeps posted capital when the charter already meets the target requirement", async () => {
+    const corp = makeCorp(
+      makeCharter({
+        postedCapital: 5_000_000,
+        cashReserves: 5_000_000,
+        totalDeposits: 0,
+        npcDeposits: 0,
+      })
+    );
+    const memory = memoryFixture(corp, { liquidCapital: 50_000_000 });
+
+    const { switchCharterType } = await importCharter();
+    const result = await switchCharterType(memory as unknown as Db, corp._id, "investment");
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.capitalTopUp).toBe(0);
+    const stored = memory.collection("corporations").docs[0] as {
+      liquidCapital: number;
+      bankCharter: { postedCapital: number; cashReserves: number };
+    };
+    expect(stored.bankCharter.postedCapital).toBe(5_000_000);
+    expect(stored.bankCharter.cashReserves).toBe(5_000_000);
+    expect(stored.liquidCapital).toBe(50_000_000);
+  });
+
+  it("refuses a switch whose target capital the corporation cannot fund", async () => {
+    const corp = makeCorp(makeCharter({ postedCapital: 0, cashReserves: 0 }));
+    corp.liquidCapital = 0;
+    db.collectionMocks.corporations!.findOne.mockResolvedValue(corp);
+
+    const { switchCharterType } = await importCharter();
+    const result = await switchCharterType(db as unknown as Db, corp._id, "investment");
+
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.blockers).toContain("insufficient_capital");
+    expect(db.collectionMocks.corporations!.findOneAndUpdate).not.toHaveBeenCalled();
+  });
+
+  it("reports the target requirement and top-up in the preview", async () => {
+    const corp = makeCorp(makeCharter({ type: "retail", postedCapital: 0 }));
+    db.collectionMocks.corporations!.findOne.mockResolvedValue(corp);
+
+    const { previewCharterSwitch, getCharterCapitalRequirement } = await importCharter();
+    const required = await getCharterCapitalRequirement(db as unknown as Db, "USD", "investment");
+    const preview = await previewCharterSwitch(db as unknown as Db, corp, "investment", 42);
+
+    expect(preview.allowed).toBe(true);
+    expect(preview.requiredCapital).toBe(required);
+    expect(preview.capitalTopUp).toBe(required);
   });
 });

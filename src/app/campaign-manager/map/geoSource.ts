@@ -13,6 +13,8 @@ export interface CampaignGeoRegion {
   n: string;
   d: string;
   bb: Box;
+  /** Optional interior centroid `[x, y]` in map units for label/bar placement. */
+  c?: [number, number];
   /** Regions whose boxes touch this one: drawn a little stronger around it. */
   nb: string[];
   shard?: string;
@@ -65,7 +67,13 @@ async function loadUs(): Promise<CampaignGeo> {
   const states = await loadUsStateGeo();
   const regions: Record<string, CampaignGeoRegion> = {};
   for (const s of states) {
-    regions[s.id] = { n: s.id, d: s.d, bb: [s.x0, s.y0, s.x0 + s.width, s.y0 + s.height], nb: [] };
+    regions[s.id] = {
+      n: s.id,
+      d: s.d,
+      bb: [s.x0, s.y0, s.x0 + s.width, s.y0 + s.height],
+      c: s.centroid,
+      nb: [],
+    };
   }
   for (const [id, r] of Object.entries(regions)) {
     r.nb = Object.keys(regions).filter(

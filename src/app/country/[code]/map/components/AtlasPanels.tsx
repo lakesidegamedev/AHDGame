@@ -60,7 +60,7 @@ export function AtlasTooltip({
           {cell?.label === id ? t(mode as "house") : (cell?.label ?? t("noData"))}
         </p>
       )}
-      {mode === "voterRegistration" &&
+      {(mode === "voterRegistration" || mode === "momentum") &&
         cell?.tooltip?.map((line, i) => (
           <p key={i} className="text-body-sm text-muted">
             {line}
