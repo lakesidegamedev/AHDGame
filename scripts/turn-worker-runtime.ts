@@ -7,6 +7,7 @@ import { requestTurnShutdownDrain, waitForActiveTurnDrain } from "@/lib/turn/tur
 import { resumeAbandonedTurnOnStartup } from "@/lib/turn/turnStartupResume";
 
 const TURN_DRAIN_TIMEOUT_MS = 20_000;
+const SOFT_HEAP_DRAIN_TIMEOUT_MS = 120_000;
 const SHUTDOWN_TIMEOUT_MS = 2500;
 /** The prod worker container stops after 30s; leave room for lock release and drain. */
 const TOTAL_SHUTDOWN_BUDGET_MS = 26_000;
@@ -33,46 +34,47 @@ export async function main(): Promise<void> {
   await import("../sentry.server.config");
   const { installCrashCapture } = await import("@/lib/observability/crashCapture");
   installCrashCapture();
-  if (process.env.NODE_ENV === "production") {
-    const { startHeapWatchdog } = await import("@/lib/observability/heapWatchdog");
-    startHeapWatchdog({
-      rssCapBytes: Number(process.env.HEAP_WATCHDOG_RSS_CAP_BYTES) || 5_000_000_000,
-    });
-  }
-
-  const { initializeCronJobs, stopCronJobs } = await import("@/lib/cron");
-  const { processTurn, releaseLocalProcessingLock } = await import("@/lib/turnSystem");
   let stopping = false;
+  let forceExitStarted = false;
   let stopPolling: ReturnType<typeof startTurnRequestPolling> | undefined;
+  const workerHandles: {
+    stopCron?: () => void;
+    releaseLock?: (reason: string) => Promise<boolean>;
+  } = {};
 
-  const shutdown = async (signal: NodeJS.Signals) => {
-    if (stopping) return;
+  const drainWorker = async (
+    signal: string,
+    drainTimeoutMs: number,
+    deferredBudgetMs: number
+  ): Promise<boolean> => {
     stopping = true;
     const shutdownStartedAt = Date.now();
     stopPolling?.();
     requestTurnShutdownDrain(signal);
     console.log(
-      `[turn-worker] ${signal} received, stopping cron and waiting up to ${TURN_DRAIN_TIMEOUT_MS}ms for active turn phase boundary`
+      `[turn-worker] ${signal} received, stopping cron and waiting up to ${drainTimeoutMs}ms for active turn phase boundary`
     );
     try {
-      stopCronJobs();
+      workerHandles.stopCron?.();
     } catch (err) {
       console.error("[turn-worker] stopCronJobs failed:", err);
     }
-    const drained = await waitForActiveTurnDrain(TURN_DRAIN_TIMEOUT_MS);
+    const drained = await waitForActiveTurnDrain(drainTimeoutMs);
     if (drained) {
       console.log("[turn-worker] active turn drained cleanly at phase boundary");
     } else {
       console.warn(
         "[turn-worker] active turn did not reach a phase boundary in time; falling back to lock abandon"
       );
-      try {
-        await Promise.race([
-          releaseLocalProcessingLock(signal),
-          new Promise((resolve) => setTimeout(resolve, SHUTDOWN_TIMEOUT_MS)),
-        ]);
-      } catch (err) {
-        console.error("[turn-worker] lock release failed:", err);
+      if (workerHandles.releaseLock) {
+        try {
+          await Promise.race([
+            workerHandles.releaseLock(signal),
+            new Promise((resolve) => setTimeout(resolve, SHUTDOWN_TIMEOUT_MS)),
+          ]);
+        } catch (err) {
+          console.error("[turn-worker] lock release failed:", err);
+        }
       }
     }
     const { drainDeferredTurnWorkWithin, pendingDeferredTurnWork } =
@@ -80,11 +82,41 @@ export async function main(): Promise<void> {
     if (pendingDeferredTurnWork() > 0) {
       const remainingMs = Math.max(
         MIN_DEFERRED_WORK_SHUTDOWN_MS,
-        TOTAL_SHUTDOWN_BUDGET_MS - (Date.now() - shutdownStartedAt)
+        deferredBudgetMs - (Date.now() - shutdownStartedAt)
       );
       const finished = await drainDeferredTurnWorkWithin(remainingMs);
       console.log(`[turn-worker] deferred turn work ${finished ? "finished" : "abandoned"}`);
     }
+    return drained;
+  };
+
+  if (process.env.NODE_ENV === "production") {
+    const { startHeapWatchdog } = await import("@/lib/observability/heapWatchdog");
+    const envCapBytes = Number(process.env.HEAP_WATCHDOG_RSS_CAP_BYTES);
+    startHeapWatchdog({
+      ...(Number.isFinite(envCapBytes) && envCapBytes > 0 ? { rssCapBytes: envCapBytes } : {}),
+      softThresholdPct: 0.78,
+      softRssThresholdPct: 0.78,
+      thresholdPct: 0.88,
+      rssThresholdPct: 0.9,
+      drainTurn: async () =>
+        drainWorker(
+          "SIGHEAP",
+          SOFT_HEAP_DRAIN_TIMEOUT_MS,
+          SOFT_HEAP_DRAIN_TIMEOUT_MS + SHUTDOWN_TIMEOUT_MS
+        ),
+    });
+  }
+
+  const { initializeCronJobs, stopCronJobs } = await import("@/lib/cron");
+  const { processTurn, releaseLocalProcessingLock } = await import("@/lib/turnSystem");
+  workerHandles.stopCron = stopCronJobs;
+  workerHandles.releaseLock = releaseLocalProcessingLock;
+
+  const shutdown = async (signal: NodeJS.Signals) => {
+    if (forceExitStarted) return;
+    forceExitStarted = true;
+    await drainWorker(signal, TURN_DRAIN_TIMEOUT_MS, TOTAL_SHUTDOWN_BUDGET_MS);
     process.exit(0);
   };
 

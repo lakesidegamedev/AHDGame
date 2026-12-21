@@ -187,4 +187,37 @@ describe("GET /api/game/turn/status", () => {
       canResetProcessingLock: false,
     });
   });
+
+  it("reports held turns as held for repair without exposing reset-lock", async () => {
+    const heldAt = new Date("2026-05-02T07:50:00.000Z");
+    findOne.mockResolvedValue({
+      currentTurn: 506,
+      currentYear: 2030,
+      isActive: true,
+      isProcessing: true,
+      lastTurnProcessed: new Date("2026-05-02T00:00:00.000Z"),
+      processingPhase: "corporationTurn",
+      processingTargetTurn: 507,
+      processingStartedAt: new Date("2026-05-02T08:00:00.000Z"),
+      processingHeartbeatAt: new Date("2026-05-02T07:40:00.000Z"),
+      processingHoldReason: "held for repair",
+      processingHeldAt: heldAt,
+      corporationActionsPaused: false,
+      playerTransfersPaused: false,
+      forexEnabled: true,
+      fastMode: false,
+    } as never);
+
+    const { GET } = await import("./route");
+    const response = await GET(new Request("http://localhost/api/game/turn/status"));
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body).toMatchObject({
+      isProcessing: true,
+      isHeldForRepair: true,
+      processingHeldAt: heldAt.toISOString(),
+      canResetProcessingLock: false,
+    });
+  });
 });

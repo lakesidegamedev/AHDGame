@@ -51,6 +51,8 @@ export interface TurnStatus {
   /** True once the processing lock has exceeded its stale window. */
   canResetProcessingLock?: boolean;
   processingLockStaleAt?: string | null;
+  isHeldForRepair?: boolean;
+  processingHeldAt?: string | null;
   processingTargetTurn?: number | null;
   processingPhase?: string | null;
   processingPhaseLabel?: string | null;

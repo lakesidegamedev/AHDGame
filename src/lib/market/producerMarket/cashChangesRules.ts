@@ -5,6 +5,29 @@ export interface ProducerCashChange {
   change: number;
 }
 
+export interface ProducerCashOverdraw {
+  accountId: string;
+  openingLocal: number;
+  debitLocal: number;
+  currency: string;
+}
+
+/** One or more participants would be debited past what they could spend. */
+export class ProducerCashOverdrawError extends Error {
+  constructor(readonly overdrawn: readonly ProducerCashOverdraw[]) {
+    super(
+      `Producer cash overdraws its opening balance: ${overdrawn
+        .slice(0, 5)
+        .map(
+          (o) =>
+            `${o.accountId} debit ${o.debitLocal} ${o.currency} against opening ${o.openingLocal}`
+        )
+        .join("; ")}${overdrawn.length > 5 ? ` (+${overdrawn.length - 5} more)` : ""}`
+    );
+    this.name = "ProducerCashOverdrawError";
+  }
+}
+
 /** Cash movements retain their precision independently of unspent balances. */
 export class ProducerCashChanges {
   private readonly totals = new Map<string, { sum: number; correction: number }>();
@@ -85,12 +108,20 @@ export function closingProducerCash(
     Math.abs(net) > Math.max(1e-7, gross * 1e-12)
   )
     throw new Error("Producer cash does not conserve value");
-  return (reported ?? opening).map((account) => {
+  const overdrawn: ProducerCashOverdraw[] = [];
+  const nextAccounts = (reported ?? opening).map((account) => {
     const change = byId.get(account.id);
     if (change == null) throw new Error("Missing producer cash change witness");
-    const cash = openingCash.get(account.id)! + change;
-    if (!Number.isFinite(cash) || cash < -1e-7)
-      throw new Error("Producer cash changes overdraw the opening balance");
+    const openingBalance = openingCash.get(account.id)!;
+    const cash = openingBalance + change;
+    if (!Number.isFinite(cash) || cash < -1e-7) {
+      overdrawn.push({
+        accountId: account.id,
+        openingLocal: openingBalance,
+        debitLocal: Math.max(0, -change),
+        currency: "anchor",
+      });
+    }
     const previous = prior?.get(account.id);
     // Keep byte-stable snapshots when they agree at the absolute settlement precision.
     return {
@@ -98,6 +129,8 @@ export function closingProducerCash(
       cash: Math.max(0, previous != null && Math.abs(previous - cash) <= 1e-7 ? previous : cash),
     };
   });
+  if (overdrawn.length > 0) throw new ProducerCashOverdrawError(overdrawn);
+  return nextAccounts;
 }
 
 /**
