@@ -17,6 +17,7 @@ import {
   RD_CAPACITY_BOOST_MAX_PCT,
 } from "@/lib/constants/corporations";
 import { SECTOR_STRATEGIES } from "@/lib/constants/sectorStrategies";
+import { assessMonopolyEconomics } from "@/lib/corporations/rules/monopolyEconomics";
 import { createNotifications } from "@/lib/notifications";
 import { plantChangePipeline } from "@/lib/corporations/plantLedger";
 import {
@@ -135,11 +136,39 @@ export function processRdInnovations(
     const rdScore = corp.rdScore ?? 0;
     if (rdScore <= 0) continue;
 
-    const probability = Math.min(1, rdScore / RD_INNOVATION_SCORE_THRESHOLD);
-    if (rng() > probability) continue;
-
     const sectors = lookups.sectorsByCorp.get(corp._id.toString()) ?? [];
     if (sectors.length === 0) continue;
+
+    // Schumpeterian dynamic efficiency: dominant firms investing in R&D earn
+    // higher breakthrough rates via assessMonopolyEconomics.
+    const rdIntensity = Math.min(1, rdScore / RD_INNOVATION_SCORE_THRESHOLD);
+    let monopolyRdMultiplier = 1;
+    for (const candidate of sectors) {
+      const sharePct = lookups.marketShareBySectorId?.get(candidate._id.toString());
+      if (typeof sharePct !== "number" || !Number.isFinite(sharePct) || !(sharePct > 0)) continue;
+      const strategies = SECTOR_STRATEGIES[candidate.sectorType as keyof typeof SECTOR_STRATEGIES];
+      const strategy = candidate.strategyId
+        ? strategies?.find((s) => s.id === candidate.strategyId)
+        : strategies?.find((s) => s.id === "standard");
+      const primaryCommodity = strategy
+        ? Object.entries(strategy.supply).find(
+            ([, rate]) => typeof rate === "number" && rate > 0
+          )?.[0]
+        : undefined;
+      if (!primaryCommodity) continue;
+      const mult = assessMonopolyEconomics({
+        commodity: primaryCommodity,
+        marketShare: sharePct / 100,
+        rdIntensity,
+      }).rdBreakthroughMultiplier;
+      if (mult > monopolyRdMultiplier) monopolyRdMultiplier = mult;
+    }
+
+    const probability = Math.min(
+      1,
+      (rdScore / RD_INNOVATION_SCORE_THRESHOLD) * monopolyRdMultiplier
+    );
+    if (rng() > probability) continue;
 
     const isExtraction = corp.type === "extraction";
 
