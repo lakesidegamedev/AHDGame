@@ -58,6 +58,8 @@ export type Inputs = {
   globalExchange: StockExchangeSnapshot | null;
   /** Realized same-turn corporation results used for firm profitability. */
   firmIncome?: Array<{ corporationId: string; income: number }>;
+  /** World median cumulative priceIndex across national budgets (1.0 at seed). */
+  worldPriceIndex?: number | null;
   trades: ShareTradeHistory[];
   shareOrders: ShareOrder[];
   bonds: Bond[];
@@ -486,6 +488,17 @@ export function computeEconomicVitalSigns(input: Inputs): EconomicVitalSigns {
         median(priceMultiples),
         priceMultiples.length,
         "global_price_to_seed_base"
+      ),
+      medianRealPriceMultiple: metric(
+        median(
+          typeof input.worldPriceIndex === "number" &&
+            Number.isFinite(input.worldPriceIndex) &&
+            input.worldPriceIndex > 0
+            ? priceMultiples.map((m) => m / input.worldPriceIndex!)
+            : priceMultiples
+        ),
+        priceMultiples.length,
+        "global_price_to_indexed_base"
       ),
       priceScarcityCorrelation: metric(
         correlation(priceMultiples, scarcity),
