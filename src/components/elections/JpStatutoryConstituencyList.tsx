@@ -1,5 +1,3 @@
-"use client";
-
 import { JP_SHUGIIN_1994_CONSTITUENCIES } from "@/lib/countries/jp/data/jpShugiinConstituencies1994";
 
 /**

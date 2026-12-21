@@ -1,5 +1,3 @@
-"use client";
-
 /**
  * Shared plants-tier presentation.
  *

@@ -1,5 +1,3 @@
-"use client";
-
 import type { ExchangeRateDisplay } from "@/app/country/[code]/forex/types";
 
 interface Props {

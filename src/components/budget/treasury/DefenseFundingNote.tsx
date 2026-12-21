@@ -1,5 +1,3 @@
-"use client";
-
 import type { DefenseFundingPosition } from "@/lib/publicFinance/queries/defenseFunding";
 import type { OrganizationContributionPosition } from "@/lib/publicFinance/queries/organizationContributions";
 import { formatFundsCompact1dp } from "@/lib/utils/formatters";

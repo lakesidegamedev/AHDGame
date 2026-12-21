@@ -1,5 +1,3 @@
-"use client";
-
 import Link from "next/link";
 import type { TreasuryStateFundingMetric } from "@/lib/treasury/partyTreasuryInsights";
 import type { CurrencyCode } from "@/lib/constants/currencies";

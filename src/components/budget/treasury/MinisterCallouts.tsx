@@ -1,5 +1,3 @@
-"use client";
-
 import { formatFundsCompact } from "@/lib/utils/formatters";
 import {
   deriveMinisterFlags,

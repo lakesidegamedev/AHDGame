@@ -1,5 +1,3 @@
-"use client";
-
 import Link from "next/link";
 import type { OverviewViewModel } from "@/lib/states/overview/types";
 import { formatGDP } from "@/lib/utils/formatters";

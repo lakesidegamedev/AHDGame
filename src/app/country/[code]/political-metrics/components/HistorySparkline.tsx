@@ -1,5 +1,3 @@
-"use client";
-
 /**
  * SP2 §5, the metric-detail Historical series chart: a dependency-free inline
  * SVG line over the national trend snapshots. Deliberately minimal: the value

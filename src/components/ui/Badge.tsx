@@ -1,5 +1,3 @@
-"use client";
-
 // ─── Badge ────────────────────────────────────────────────────────────────────
 // Inline chip for status, role, party, chamber, and count indicators.
 // Never hard-code hex — all colors come from semantic CSS custom properties or

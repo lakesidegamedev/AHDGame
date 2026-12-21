@@ -1,5 +1,3 @@
-"use client";
-
 interface SectionLabelProps {
   children: React.ReactNode;
   as?: "h2" | "h3" | "h4" | "p" | "span";

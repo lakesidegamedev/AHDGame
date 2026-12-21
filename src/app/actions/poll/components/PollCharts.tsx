@@ -1,5 +1,3 @@
-"use client";
-
 import { PositionLabel } from "@/components/PositionLabel";
 
 /** Display a player/opponent economic position using canonical labels */

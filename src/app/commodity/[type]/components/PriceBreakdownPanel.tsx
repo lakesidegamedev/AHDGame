@@ -1,5 +1,3 @@
-"use client";
-
 import { premiumTrendSentence } from "@/lib/market/priceBreakdownRules";
 import type { ScarcityBreakdown } from "@/lib/market/priceBreakdownRules";
 import { formatUnits } from "../lib/helpers";

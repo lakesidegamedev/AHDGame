@@ -1,5 +1,3 @@
-"use client";
-
 import type { ReceiptTone, WhyChangedReceipt } from "@/lib/economy/rules/whyChangedReceipt";
 
 function toneBadgeClass(tone: ReceiptTone): string {

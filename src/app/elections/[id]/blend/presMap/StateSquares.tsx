@@ -1,5 +1,3 @@
-"use client";
-
 import Link from "next/link";
 import { FONT } from "@/components/blend/tokens";
 import { electionRegionUrl } from "@/lib/urls";

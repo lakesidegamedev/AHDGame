@@ -1,5 +1,3 @@
-"use client";
-
 // A prominent, at-a-glance confidence % gauge (plan §4.8: "each card showing
 // a prominent confidence %"). Radial arc so the number reads instantly in the
 // ranked list and dominates the cluster detail header. Color-coded by
