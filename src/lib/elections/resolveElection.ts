@@ -412,6 +412,16 @@ export async function resolveElections(
 
   if (isFull) {
     const hasPresident = elections.some((e) => e.electionType === "president");
+    const stateIds = [...new Set(elections.map((e) => e.state).filter(Boolean))];
+    const stateOrgFilter = hasPresident
+      ? {
+          countryId: {
+            $in: [...new Set(elections.map((e) => e.countryId ?? "US"))],
+          },
+        }
+      : stateIds.length > 0
+        ? { stateId: { $in: stateIds } }
+        : null;
     const [
       nppEndorsementsRaw,
       playerEndorsementsRaw,
@@ -447,31 +457,19 @@ export async function resolveElections(
           { projection: { _id: 1, candidateId: 1, funds: 1, electionId: 1 } }
         )
         .toArray(),
-      hasPresident
+      stateOrgFilter
         ? statePartyOrgCollection(db)
-            .find(
-              {
-                countryId: {
-                  $in: [
-                    ...new Set(
-                      elections
-                        .filter((e) => e.electionType === "president")
-                        .map((e) => e.countryId ?? "US")
-                    ),
-                  ],
-                },
+            .find(stateOrgFilter, {
+              projection: {
+                stateId: 1,
+                partyId: 1,
+                countryId: 1,
+                organization: 1,
+                registration: 1,
+                primarySurge: 1,
+                primaryAllocation: 1,
               },
-              {
-                projection: {
-                  stateId: 1,
-                  partyId: 1,
-                  countryId: 1,
-                  organization: 1,
-                  primarySurge: 1,
-                  primaryAllocation: 1,
-                },
-              }
-            )
+            })
             .toArray()
         : Promise.resolve([] as StatePartyOrg[]),
     ]);

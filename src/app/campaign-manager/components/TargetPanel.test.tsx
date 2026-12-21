@@ -194,6 +194,88 @@ describe("TargetPanel", () => {
     );
     expect(await screen.findByText("Could not load influence data.")).toBeTruthy();
   });
+
+  it("exposes reduce_influence and request_endorsement for NPPs and sends candidacyId", async () => {
+    getBody = {
+      balance: { current: 20, funds: 90_000 },
+      homeCurrency: "USD",
+      currencySymbol: "$",
+      relationship: { score: 45 },
+      isRetired: false,
+      actions: [
+        {
+          type: "boost_favorability",
+          actionCost: 5,
+          fundCost: 7_500,
+          effectBlurb: "+1% favorability",
+          availabilityNote: null,
+          enabled: true,
+        },
+        {
+          type: "reduce_influence",
+          actionCost: 6,
+          fundCost: 15_000,
+          effectBlurb: "-1% political influence",
+          availabilityNote: null,
+          enabled: true,
+        },
+        {
+          type: "request_endorsement",
+          actionCost: 4,
+          fundCost: 5_000,
+          effectBlurb: "Ask for endorsement",
+          availabilityNote: "Choose an active campaign",
+          enabled: true,
+        },
+      ],
+      pickerOptions: {
+        candidacies: [
+          {
+            id: "cand-other",
+            electionId: "e999",
+            label: "Marcus Hale",
+            electionLabel: "OH house",
+            endorsementLikelihood: "likely_decline",
+            canRequest: false,
+          },
+          {
+            id: "b",
+            electionId: "e1",
+            label: "Marcus Hale",
+            electionLabel: "OH senate",
+            endorsementLikelihood: "likely_accept",
+            canRequest: true,
+          },
+        ],
+      },
+    };
+    const onActed = vi.fn();
+    renderWithElectionsMessages(
+      <TargetPanel race={race} candidate={npp} onActed={onActed} onShowMyMoves={() => {}} />
+    );
+
+    const cut = await screen.findByRole("button", {
+      name: (name) => name.includes("Cut influence"),
+    });
+    expect(screen.getByText("-1% political influence")).toBeTruthy();
+    expect(screen.getByText("OH senate · Likely to accept endorsement")).toBeTruthy();
+
+    fireEvent.click(cut);
+    await waitFor(() => expect(onActed).toHaveBeenCalledTimes(1));
+    const postCut = vi.mocked(fetch).mock.calls.find(([, i]) => i?.method === "POST")!;
+    expect(JSON.parse(String(postCut[1]!.body))).toEqual({ action: "reduce_influence" });
+
+    const endorseBtn = await screen.findByRole("button", {
+      name: (name) => name.includes("Request endorsement"),
+    });
+    fireEvent.click(endorseBtn);
+    await waitFor(() => expect(onActed).toHaveBeenCalledTimes(2));
+    const posts = vi.mocked(fetch).mock.calls.filter(([, i]) => i?.method === "POST");
+    expect(JSON.parse(String(posts[1][1]!.body))).toEqual({
+      action: "request_endorsement",
+      candidacyId: "b",
+    });
+  });
 });
 
 describe("TargetPanel on a finished race", () => {

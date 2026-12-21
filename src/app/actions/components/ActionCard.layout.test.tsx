@@ -167,4 +167,14 @@ describe("ActionCard layout", () => {
       true
     );
   });
+
+  it("explains when treasury or turnout moves do not directly change vote share", () => {
+    renderCard("fundraise");
+    expect(screen.getByText((t) => t.includes("Fills your treasury only"))).toBeTruthy();
+
+    renderCard("canvass");
+    expect(
+      screen.getByText((t) => t.includes("Raises voter turnout, not persuasion"))
+    ).toBeTruthy();
+  });
 });

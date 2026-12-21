@@ -221,12 +221,15 @@
       "fundingUnavailable": "This campaign cannot cover this purchase. Choose another payer or reduce the action count.",
       "closedFunding": "Campaign unavailable",
       "title": "Targeted ads",
-      "description": "Raise a bonus with matching voter groups. Alignment and cohesion determine how strongly each group responds.",
+      "description": "Multiply your support with matching voter groups. Alignment and cohesion decide how strongly each group responds, while favorability, reach, and campaign support determine how many real votes the multiplier moves.",
       "region": "Region",
       "target": "Audience",
       "chooseTarget": "Choose an audience",
       "reach": "{count} eligible voters; cohesion {cohesion}%",
-      "bonus": "Average competitive bonus: {before}% to {after}% after these actions.",
+      "bonus": "Group vote multiplier: +{before}% to +{after}% after these actions.",
+      "multiplierNote": "Targeted ads multiply your existing voter pull (favorability, reach, and presidential campaign support). When those stats are low, real vote gains stay small.",
+      "lowBaseWarning": "Low base stats right now (favorability {favor}%, reach {influence}%). Because targeted ads multiply existing pull, raising favorability or influence first will bring larger real vote gains.",
+      "lowBaseWarningPresidential": "Low base stats right now (favorability {favor}%, reach {influence}%, Campaign Support 0). Building favorability, reach, or Campaign Support first will give these ads much more bite.",
       "cost": "Personal cost: {funds} from your campaign funds and {actions} personal actions.",
       "unitCost": "Price: {funds} from your campaign funds and {actions} personal action for each purchase. Pick a target to see the total.",
       "decay": "Target strength slowly returns toward zero, halving over 24 turns. Combined voter bonuses cannot exceed 25%. There is no fixed duration.",
@@ -247,7 +250,7 @@
       "actionTagline": "Vote bonus with groups you choose",
       "actionFlavor": "Targets voter groups in your home state, and presidential candidates can target other states. The bonus is larger with groups that share your positions and halves every 24 turns.",
       "actionCost": "{price} per action",
-      "actionEffect": "Immediate group bonus, capped at 25%",
+      "actionEffect": "Up to +25% multiplier on existing support",
       "actionImageAlt": "Street advertising and campaign hoardings",
       "quantity": "Number of actions",
       "actions": "{count, plural, one {# action} other {# actions}}",
@@ -612,6 +615,11 @@
         "boost": "Boost",
         "attack": "Attack",
         "barnstorm": "Barnstorm",
+        "cutInfluence": "Cut influence",
+        "requestEndorsement": "Request endorsement",
+        "endorseRace": "Race for endorsement",
+        "endorsementAccept": "{race} · Likely to accept endorsement",
+        "endorsementDecline": "{race} · Likely to decline right now",
         "cost": "{actions} AP · {amount}",
         "barnstormNote": "{gain} influence",
         "working": "Working",
@@ -725,7 +733,8 @@
       },
       "detail": {
         "title": "Race detail",
-        "turnout": "Turnout {pct}% of {basis, select, eligible {eligible voters} other {residents}} ({ballots} ballots)"
+        "turnout": "Turnout {pct}% of {basis, select, eligible {eligible voters} other {residents}} ({ballots} ballots)",
+        "howGeneralMoves": "How votes move here: party registration sets the baseline and locks in part of each party's vote. Within the movable slice, candidate pull depends mostly on policy fit with voters, reach (influence), favorability, recent spending, and party organization."
       }
     }
   }

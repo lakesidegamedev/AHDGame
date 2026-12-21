@@ -43,6 +43,13 @@ export async function quoteStandingAds(db: Db, character: Character, stateId: st
       count
     )),
     regions: regions.map((region) => ({ id: region._id, name: region.name })),
+    candidateProfile: {
+      favorability: character.favorability ?? 50,
+      influence:
+        stateId === character.homeState
+          ? (character.politicalInfluence ?? 0)
+          : (character.nationalInfluence ?? character.politicalInfluence ?? 0),
+    },
   };
 }
 

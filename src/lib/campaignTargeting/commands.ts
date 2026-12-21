@@ -76,7 +76,18 @@ export async function quoteTargetedAds(
   if (!candidate.isNPP) {
     const owner = await charactersCollection(db).findOne({ _id: candidate.characterId });
     if (!owner) throw notFound("Candidate not found");
-    return quoteStandingAds(db, owner, stateId, count);
+    const standing = await quoteStandingAds(db, owner, stateId, count);
+    const isPresidential = ["president", "uachtaran", "special_president"].includes(
+      election.electionType
+    );
+    return {
+      ...standing,
+      candidateProfile: {
+        ...standing.candidateProfile,
+        isPresidential,
+        ...(isPresidential ? { campaignStrength: context.campaign.campaignStrength ?? 0 } : {}),
+      },
+    };
   }
 
   if (!usesCampaignRules(election))
@@ -101,19 +112,34 @@ export async function quoteTargetedAds(
     candidate.isNPP && candidate.nppId
       ? await nppsCollection(db).findOne(
           { _id: candidate.nppId },
-          { projection: { "policies.economic": 1, "policies.social": 1, homeState: 1 } }
+          {
+            projection: {
+              "policies.economic": 1,
+              "policies.social": 1,
+              homeState: 1,
+              favorability: 1,
+              politicalInfluence: 1,
+            },
+          }
         )
       : await charactersCollection(db).findOne(
           { _id: candidate.characterId },
-          { projection: { policies: 1, homeState: 1 } }
+          {
+            projection: {
+              policies: 1,
+              homeState: 1,
+              favorability: 1,
+              politicalInfluence: 1,
+            },
+          }
         );
   if (!owner) throw notFound("Candidate not found");
-  if (
-    !["president", "uachtaran", "special_president"].includes(election.electionType) &&
-    stateId !== owner.homeState
-  )
+  const isPresidential = ["president", "uachtaran", "special_president"].includes(
+    election.electionType
+  );
+  if (!isPresidential && stateId !== owner.homeState)
     throw forbidden("Target the candidate’s home state. Other states require a presidential race.");
-  return quoteAdAudience(
+  const quote = await quoteAdAudience(
     db,
     election.countryId,
     stateId,
@@ -123,6 +149,20 @@ export async function quoteTargetedAds(
     time.currentTurn,
     count
   );
+  return {
+    ...quote,
+    candidateProfile: {
+      favorability: owner.favorability ?? 50,
+      influence:
+        stateId === owner.homeState
+          ? (owner.politicalInfluence ?? 0)
+          : "nationalInfluence" in owner && typeof owner.nationalInfluence === "number"
+            ? owner.nationalInfluence
+            : (owner.politicalInfluence ?? 0),
+      isPresidential,
+      ...(isPresidential ? { campaignStrength: context.campaign.campaignStrength ?? 0 } : {}),
+    },
+  };
 }
 
 async function purchaseTargetedAdsInTransaction(
