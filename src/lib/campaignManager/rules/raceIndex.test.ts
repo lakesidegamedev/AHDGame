@@ -602,3 +602,27 @@ describe("seat estimates keyed by candidate", () => {
     expect(row.seatsEstimate).toEqual({ "1": 3, "2": 3 });
   });
 });
+
+describe("candidate momentum propagation", () => {
+  it("preserves candidate momentum through raceIndexResponse and buildRaceIndex", () => {
+    const raw = election({
+      id: "mom-race",
+      electionType: "senate",
+      cands: [
+        { id: "a", name: "Alice", party: "1", share: 55 },
+        { id: "b", name: "Bob", party: "2", share: 45 },
+      ],
+    });
+    raw.candidates[0].momentum = 18.5;
+    raw.candidates[1].momentum = -9.2;
+
+    const compact = raceIndexResponse(raw);
+    expect(compact.candidates.map((c) => c.momentum)).toEqual([18.5, -9.2]);
+
+    const [cmRace] = buildRaceIndex([compact], ctx);
+    expect(cmRace.candidates.map((c) => [c.name, c.momentum])).toEqual([
+      ["Alice", 18.5],
+      ["Bob", -9.2],
+    ]);
+  });
+});

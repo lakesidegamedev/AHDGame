@@ -232,6 +232,7 @@
       "governor": "Gouverneur",
       "partyOrg": "Parteiorganisation",
       "voterRegistration": "Wählerregistrierung",
+      "momentum": "Momentum",
       "lean": "Politische Ausrichtung",
       "presidential": "Präsidentschaftswahl",
       "resources": "Rohstoffe",
@@ -286,6 +287,7 @@
         "governor": "Partei des amtierenden Gouverneurs in jedem Bundesstaat",
         "partyOrg": "Stärkste Parteiorganisation in jedem Bundesstaat",
         "voterRegistration": "Partei mit den meisten registrierten Wählern in jedem Bundesstaat",
+        "momentum": "Kandidaten-Momentum bei der Kampagnenunterstützung über und unter 50",
         "approval": "Zustimmung zur Regierung in den Bundesstaaten",
         "lean": "Politische Ausrichtung insgesamt sowie in Wirtschafts- und Gesellschaftsfragen",
         "presidential": "Wahlleutestimmen nach führendem Kandidaten",
@@ -371,6 +373,10 @@
         "regionLoading": "Lokale Grenzen werden geladen",
         "regionLoadError": "Die lokalen Grenzen konnten nicht geladen werden.",
         "retry": "Erneut versuchen",
+        "modeLabel": "Kartenanzeigemodus",
+        "modeStandings": "Wahlstand",
+        "modeMomentum": "Momentum",
+        "legendMomentum": "Balken zeigen das Kampagnen-Momentum gegenüber Basiswert 50 (Hoch: >50, Runter: <50).",
         "legendScale": "Hell bis dunkel: offen, leicht, wahrscheinlich, sicher. Parteien im gewählten Rennen.",
         "legendScalePrimary": "Eine Vorwahl findet innerhalb einer Partei statt, daher wird nur ihre Farbe gezeigt. Hell bis dunkel: offen, leicht, wahrscheinlich, sicher für den führenden Kandidaten."
       }

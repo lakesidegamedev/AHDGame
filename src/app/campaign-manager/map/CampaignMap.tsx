@@ -30,6 +30,16 @@ import {
 import { countySourceFor, unitRowsFrom, visibleRegions, type UnitRow } from "./mapModel";
 import { useRegionUnits, type RegionUnitRequest } from "./useRegionUnits";
 import { useRegionShapes } from "./useRegionShapes";
+import { MomentumBarGlyph } from "@/components/maps/MomentumBarGlyph";
+import {
+  computeMapMomentumScale,
+  estimateMomentumClusterWidth,
+  formatSignedMomentum,
+  formatSupportScore,
+  orderMomentumBars,
+  type MomentumBarCandidate,
+  type RegionMomentumBars,
+} from "@/lib/maps/momentumBars";
 
 export interface CampaignMapProps {
   countryId: string;
@@ -72,6 +82,8 @@ function CampaignMapView(props: CampaignMapProps) {
   const [glide, setGlide] = useState(true);
   const [frameWidth, setFrameWidth] = useState(0);
   const [partyOverlay, setPartyOverlay] = useState(false);
+  const [mapMode, setMapMode] = useState<"standings" | "momentum">("standings");
+  const [hoverRegion, setHoverRegion] = useState<string | null>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const mapId = useId().replaceAll(":", "");
   const { filter, races, selectedRace } = props;
@@ -215,6 +227,60 @@ function CampaignMapView(props: CampaignMapProps) {
     return out;
   }, [unitData, ground]);
 
+  const { momentumByRegion, momentumScaleMax } = useMemo(() => {
+    const map = new Map<string, RegionMomentumBars>();
+    if (!geo) return { momentumByRegion: map, momentumScaleMax: 15 };
+    for (const [regionId, list] of byRegion) {
+      if (!geo.regions[regionId] || list.length === 0) continue;
+      let matching = list;
+      if (
+        selectedRace &&
+        selectedRace.regionId === regionId &&
+        list.some((r) => r.key === selectedRace.key)
+      ) {
+        matching = [selectedRace];
+      } else if (selectedRace?.primaryPartyId) {
+        const partyMatches = list.filter((r) => r.primaryPartyId === selectedRace.primaryPartyId);
+        if (partyMatches.length > 0) matching = partyMatches;
+      }
+      const isPrimary = matching.every((r) => r.stage === "primary");
+      const rawBars: MomentumBarCandidate[] = matching.flatMap((r) =>
+        r.candidates.map((c) => {
+          const momentum = typeof c.momentum === "number" ? c.momentum : 0;
+          return {
+            id: c.id,
+            name: c.name,
+            partyId: c.partyId,
+            partyAbbr: c.partyAbbr,
+            color: c.color,
+            support: 50 + momentum,
+            momentum,
+            sharePct: c.share,
+            isYou: c.isYou,
+          };
+        })
+      );
+      const bars = orderMomentumBars(rawBars, { isPrimary });
+      if (bars.length === 0) continue;
+      const head = matching[0];
+      map.set(regionId, {
+        regionId,
+        regionLabel: filter.regionNames[regionId] ?? geo.regions[regionId].n ?? regionId,
+        raceId: head.electionId,
+        raceLabel: typeLabel(head.electionType, props.countryId),
+        electionType: head.electionType,
+        stage: head.stage,
+        isPrimary,
+        isNational: false,
+        bars,
+      });
+    }
+    return {
+      momentumByRegion: map,
+      momentumScaleMax: computeMapMomentumScale(map.values()),
+    };
+  }, [geo, byRegion, selectedRace, filter.regionNames, props.countryId]);
+
   if (geo === undefined) {
     return <LoadingBlock label={t("map.loading")} minHeight={320} />;
   }
@@ -277,6 +343,12 @@ function CampaignMapView(props: CampaignMapProps) {
       : undefined;
   const legendLines = (selectedRace ? partyLines(selectedRace) : []).slice(0, 6);
   const view = pz.view;
+
+  const momentumBarScale = geo.w / 620 / Math.pow(Math.max(1, view.k), 0.72);
+  const regionAnchor = (id: string): [number, number] => {
+    const r = geo.regions[id];
+    return r.c ?? [(r.bb[0] + r.bb[2]) / 2, (r.bb[1] + r.bb[3]) / 2];
+  };
   const atFit =
     Math.abs(view.k - fitted.k) < 1e-6 &&
     Math.abs(view.x - fitted.x) < 1e-6 &&
@@ -350,27 +422,75 @@ function CampaignMapView(props: CampaignMapProps) {
             ) : null}
           </>
         ) : null}
-        {partyRegions.size > 0 ? (
-          <button
-            type="button"
-            aria-pressed={partyOverlay}
-            onClick={() => setPartyOverlay((v) => !v)}
+        <div
+          style={{
+            marginLeft: "auto",
+            display: "flex",
+            alignItems: "center",
+            gap: 6,
+            flexWrap: "wrap",
+          }}
+        >
+          <div
+            role="group"
+            aria-label={t("map.modeLabel")}
             style={{
-              marginLeft: "auto",
-              minHeight: 32,
-              padding: "0 10px",
+              display: "inline-flex",
               borderRadius: 6,
               border: `1px solid ${BLEND.hairlineStrong}`,
-              background: partyOverlay ? BLEND.accent : "transparent",
-              color: partyOverlay ? "#fff" : BLEND.ink,
-              cursor: "pointer",
-              fontFamily: FONT.sans,
-              fontSize: 13,
+              overflow: "hidden",
             }}
           >
-            {t("map.myParty")}
-          </button>
-        ) : null}
+            {(["standings", "momentum"] as const).map((m, idx) => {
+              const active = mapMode === m;
+              return (
+                <button
+                  key={m}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => {
+                    setMapMode(m);
+                    if (m === "momentum") setUnitPick(null);
+                  }}
+                  style={{
+                    minHeight: 32,
+                    padding: "0 10px",
+                    border: 0,
+                    borderLeft: idx > 0 ? `1px solid ${BLEND.hairlineStrong}` : 0,
+                    background: active ? BLEND.accent : "transparent",
+                    color: active ? "#fff" : BLEND.ink,
+                    cursor: "pointer",
+                    fontFamily: FONT.sans,
+                    fontSize: 13,
+                    fontWeight: active ? 600 : 500,
+                  }}
+                >
+                  {t(m === "standings" ? "map.modeStandings" : "map.modeMomentum")}
+                </button>
+              );
+            })}
+          </div>
+          {partyRegions.size > 0 ? (
+            <button
+              type="button"
+              aria-pressed={partyOverlay}
+              onClick={() => setPartyOverlay((v) => !v)}
+              style={{
+                minHeight: 32,
+                padding: "0 10px",
+                borderRadius: 6,
+                border: `1px solid ${BLEND.hairlineStrong}`,
+                background: partyOverlay ? BLEND.accent : "transparent",
+                color: partyOverlay ? "#fff" : BLEND.ink,
+                cursor: "pointer",
+                fontFamily: FONT.sans,
+                fontSize: 13,
+              }}
+            >
+              {t("map.myParty")}
+            </button>
+          ) : null}
+        </div>
       </nav>
       {shardPath && !detail.data ? (
         <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13 }}>
@@ -454,20 +574,36 @@ function CampaignMapView(props: CampaignMapProps) {
               const isSel = id === sel;
               const isNb = !!sel && geo.regions[sel]?.nb.includes(id);
               const count = byRegion.get(id)?.length ?? 0;
-              const fill = !sel
-                ? regionShade(id)
-                : isSel
-                  ? BLEND.field
-                  : isNb
+              const momRegion = momentumByRegion.get(id);
+              const fill =
+                mapMode === "momentum"
+                  ? !sel
+                    ? momRegion
+                      ? "#293548"
+                      : "#1e293b"
+                    : isSel
+                      ? BLEND.field
+                      : BLEND.track
+                  : !sel
                     ? regionShade(id)
-                    : BLEND.track;
+                    : isSel
+                      ? BLEND.field
+                      : isNb
+                        ? regionShade(id)
+                        : BLEND.track;
               const contested = partyOverlay && partyRegions.has(id);
               const dimmed = partyOverlay && !contested;
               const opacity = (!sel || isSel ? 1 : isNb ? 0.28 : 0.18) * (dimmed ? 0.35 : 1);
+              const momentumSummary =
+                mapMode === "momentum" && momRegion
+                  ? ` - ${momRegion.bars
+                      .map((b) => `${b.name} ${formatSignedMomentum(b.momentum)}`)
+                      .join(", ")}`
+                  : "";
               const title =
                 sel && !isSel
-                  ? t("map.moveHere", { name: regionLabel(id) })
-                  : t("map.regionTitle", { name: regionLabel(id), count });
+                  ? `${t("map.moveHere", { name: regionLabel(id) })}${momentumSummary}`
+                  : `${t("map.regionTitle", { name: regionLabel(id), count })}${momentumSummary}`;
               return (
                 <path
                   key={id}
@@ -482,6 +618,10 @@ function CampaignMapView(props: CampaignMapProps) {
                   strokeWidth={contested ? 2 : 0.8}
                   vectorEffect="non-scaling-stroke"
                   style={{ cursor: isSel ? "default" : "pointer" }}
+                  onMouseEnter={() => setHoverRegion(id)}
+                  onMouseLeave={() => setHoverRegion((cur) => (cur === id ? null : cur))}
+                  onFocus={() => setHoverRegion(id)}
+                  onBlur={() => setHoverRegion((cur) => (cur === id ? null : cur))}
                   onClick={() => {
                     if (!isSel) {
                       setUnitPick(null);
@@ -499,7 +639,7 @@ function CampaignMapView(props: CampaignMapProps) {
                 </path>
               );
             })}
-            {sel ? (
+            {mapMode === "standings" && sel ? (
               <g transform={`translate(0 ${geo.unitOffsetY})`}>
                 {unitRegions.map((region) => {
                   const own = region === sel;
@@ -558,11 +698,41 @@ function CampaignMapView(props: CampaignMapProps) {
                 />
               </g>
             ) : null}
+            {mapMode === "momentum"
+              ? [...momentumByRegion.entries()].map(([id, barRegion]) => {
+                  const [cx, cy] = regionAnchor(id);
+                  const dimmed = !!sel && id !== sel;
+                  return (
+                    <g
+                      key={`mom-${id}`}
+                      opacity={dimmed ? 0.35 : 1}
+                      style={{ pointerEvents: "none" }}
+                    >
+                      <MomentumBarGlyph
+                        bars={barRegion.bars}
+                        scaleMax={momentumScaleMax}
+                        x={cx}
+                        y={cy}
+                        scale={momentumBarScale}
+                      />
+                    </g>
+                  );
+                })
+              : null}
           </g>
         </svg>
         {labelled.map((id) => {
           const [x0, y0, x1, y1] = geo.regions[id].bb;
-          const pos = toScreen((x0 + x1) / 2, (y0 + y1) / 2);
+          const momRegion = mapMode === "momentum" ? momentumByRegion.get(id) : undefined;
+          let pos = toScreen((x0 + x1) / 2, (y0 + y1) / 2);
+          let labelTransform = "translate(-50%, -50%)";
+          if (momRegion) {
+            const [cx, cy] = regionAnchor(id);
+            const halfW =
+              (estimateMomentumClusterWidth(momRegion.bars.length) * momentumBarScale) / 2;
+            pos = toScreen(cx - halfW - 3 / Math.max(1, view.k), cy);
+            labelTransform = "translate(-100%, -50%)";
+          }
           return (
             <span
               key={id}
@@ -570,7 +740,7 @@ function CampaignMapView(props: CampaignMapProps) {
               style={{
                 position: "absolute",
                 ...pos,
-                transform: "translate(-50%, -50%)",
+                transform: labelTransform,
                 pointerEvents: "none",
                 whiteSpace: "nowrap",
                 fontFamily: FONT.sans,
@@ -594,7 +764,10 @@ function CampaignMapView(props: CampaignMapProps) {
           }}
           onReset={fitView}
         />
-        {picked ? (
+        {mapMode === "momentum" && hoverRegion && momentumByRegion.has(hoverRegion) ? (
+          <MomentumHoverCard region={momentumByRegion.get(hoverRegion)!} />
+        ) : null}
+        {mapMode === "standings" && picked ? (
           <CountyCard
             name={picked.name}
             row={picked.row}
@@ -611,7 +784,11 @@ function CampaignMapView(props: CampaignMapProps) {
       </div>
 
       <div style={{ display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
-        <MapLegend lines={legendLines} ground={ground} primary={!!selectedRace?.primaryPartyId} />
+        {mapMode === "momentum" ? (
+          <MomentumMapLegend lines={legendLines} scaleMax={momentumScaleMax} />
+        ) : (
+          <MapLegend lines={legendLines} ground={ground} primary={!!selectedRace?.primaryPartyId} />
+        )}
         <span style={{ display: "flex", flexWrap: "wrap", gap: "0 6px", fontSize: 12 }}>
           <span style={{ color: BLEND.muted }}>
             {sel && noCount
@@ -704,6 +881,111 @@ function MapFrameBox({ children }: { children: React.ReactNode }) {
     >
       {children}
     </div>
+  );
+}
+
+function MomentumHoverCard({ region }: { region: RegionMomentumBars }) {
+  return (
+    <div
+      data-testid="momentum-hover-card"
+      style={{
+        position: "absolute",
+        right: 12,
+        top: 12,
+        width: 240,
+        maxWidth: "calc(100% - 24px)",
+        padding: 10,
+        borderRadius: 10,
+        background: BLEND.rail,
+        border: `1px solid ${BLEND.hairlineStrong}`,
+        boxShadow: "0 10px 24px rgba(0,0,0,0.45)",
+        pointerEvents: "none",
+        display: "flex",
+        flexDirection: "column",
+        gap: 6,
+      }}
+    >
+      <div style={{ display: "flex", justifyContent: "space-between", gap: 6 }}>
+        <strong style={{ fontSize: 13 }}>{region.regionLabel}</strong>
+        <span style={{ fontSize: 11, color: BLEND.muted }}>{region.raceLabel}</span>
+      </div>
+      <ul
+        style={{
+          listStyle: "none",
+          margin: 0,
+          padding: 0,
+          display: "flex",
+          flexDirection: "column",
+          gap: 3,
+        }}
+      >
+        {region.bars.map((bar) => (
+          <li
+            key={bar.id}
+            style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: 12 }}
+          >
+            <span style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
+              <span
+                aria-hidden="true"
+                style={{
+                  width: 8,
+                  height: 8,
+                  borderRadius: 2,
+                  background: bar.color,
+                  flexShrink: 0,
+                }}
+              />
+              <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                {bar.name}
+              </span>
+            </span>
+            <span style={{ fontFamily: FONT.mono, color: BLEND.ink, whiteSpace: "nowrap" }}>
+              {formatSignedMomentum(bar.momentum)} ({formatSupportScore(bar.support)})
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function MomentumMapLegend({
+  lines,
+  scaleMax,
+}: {
+  lines: Array<{ partyId: string; partyName: string; partyAbbr: string; partyColor: string }>;
+  scaleMax: number;
+}) {
+  const t = useTranslations("elections.campaignManager.map");
+  return (
+    <ul
+      data-testid="campaign-momentum-legend"
+      style={{
+        listStyle: "none",
+        margin: 0,
+        padding: 0,
+        display: "flex",
+        flexWrap: "wrap",
+        alignItems: "center",
+        gap: "6px 14px",
+        fontSize: 12,
+      }}
+    >
+      <li style={{ color: BLEND.ink, fontFamily: FONT.mono }}>↑ +Momentum (&gt;50)</li>
+      <li style={{ color: BLEND.muted, fontFamily: FONT.mono }}>― 50</li>
+      <li style={{ color: BLEND.ink, fontFamily: FONT.mono }}>↓ -Momentum (&lt;50)</li>
+      <li style={{ color: BLEND.muted, fontFamily: FONT.mono }}>±{scaleMax}</li>
+      {lines.map((l) => (
+        <li key={l.partyId} style={{ display: "flex", alignItems: "center", gap: 6 }}>
+          <span
+            aria-hidden="true"
+            style={{ width: 10, height: 10, borderRadius: 2, background: l.partyColor }}
+          />
+          {l.partyAbbr}
+        </li>
+      ))}
+      <li style={{ fontSize: 11, color: BLEND.muted }}>{t("legendMomentum")}</li>
+    </ul>
   );
 }
 

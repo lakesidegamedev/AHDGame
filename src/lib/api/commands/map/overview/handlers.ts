@@ -15,6 +15,7 @@ import { computeGovernorMap } from "@/lib/map/governorService";
 import { computeApprovalMap } from "@/lib/map/approvalService";
 import { computeLeanMap } from "@/lib/map/leanService";
 import { computePresidentialMap } from "@/lib/map/presidentialService";
+import { computeMomentumMap } from "@/lib/map/momentumService";
 import { OPERATING_SECTOR_TYPE_LABELS } from "@/lib/constants/corporations";
 import { buildRegionRoster, filterPoliticalUsRoster } from "@/lib/map/rosterService";
 import { loadUsPoliticalStateIds } from "@/lib/countries/us/politicalHome";
@@ -62,6 +63,11 @@ export async function GET(request: Request) {
       return errorResponse(400, "Invalid country code");
     }
     const countryId = rawCountryId as CountryId;
+    if (searchParams.get("mode") === "momentum") {
+      return NextResponse.json(await computeMomentumMap(db, countryId), {
+        headers: { "Cache-Control": "no-store, no-transform" },
+      });
+    }
 
     // Live region roster (drives the nation map's list / names / seat counts) —
     // read straight from the country's owned states so it follows ownership and

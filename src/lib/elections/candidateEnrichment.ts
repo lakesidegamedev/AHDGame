@@ -90,6 +90,8 @@ export interface EnrichedCandidate {
    * downstream.
    */
   support?: number;
+  /** Signed Campaign Support momentum (`support - 50`, -50..+50), when requested by map views. */
+  momentum?: number;
   lastRallyTurn?: number;
   pendingSupportDrip?: number;
 }
