@@ -1,5 +1,5 @@
 import type { TreasurySettlementReceipt } from "@/lib/resetFinance/rules/treasurySnapshot";
-import { formatFundsCompact1dp } from "@/lib/utils/formatters";
+import { formatFundsCompact1dp } from "@/lib/utils/formattersCore";
 
 export function TreasurySettlement({
   receipt,

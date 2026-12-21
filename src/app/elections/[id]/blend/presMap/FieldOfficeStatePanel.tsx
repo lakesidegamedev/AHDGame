@@ -3,7 +3,7 @@
 import type { CSSProperties } from "react";
 import { BLEND, BLEND_LABEL, FONT } from "@/components/blend/tokens";
 import { CollapsibleSection } from "@/components/campaign/CollapsibleSection";
-import { formatCurrency } from "@/lib/utils/formatters";
+import { formatCurrency } from "@/lib/utils/formattersCore";
 import type {
   FieldOfficeSubdivisionDto,
   FieldOfficeView,

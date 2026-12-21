@@ -1,4 +1,4 @@
-import { EXTRACTABLE_RESOURCES, type ExtractableResource } from "@/lib/constants/commodities";
+import { EXTRACTABLE_RESOURCES, type ExtractableResource } from "@/lib/constants/commoditiesCore";
 import type { SectorStrategy } from "@/lib/constants/sectorStrategies";
 
 export type StateExtractionResources =

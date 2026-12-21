@@ -1,6 +1,6 @@
 "use client";
 
-import { formatFundsCompact } from "@/lib/utils/formatters";
+import { formatFundsCompact } from "@/lib/utils/formattersCore";
 import { Meter } from "./primitives";
 
 /**

@@ -1,7 +1,7 @@
 "use client";
 
 import type { Crisis } from "@/lib/db/types/crisis";
-import { rawTurnToLarpDate } from "@/lib/utils/formatters";
+import { rawTurnToLarpDate } from "@/lib/utils/formattersCore";
 import type { CalendarClock } from "@/lib/utils/gameDate";
 
 interface CrisesTableProps {

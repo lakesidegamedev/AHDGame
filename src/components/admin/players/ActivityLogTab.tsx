@@ -2,7 +2,7 @@
 
 import { InlineError } from "@/components/ui/InlineError";
 import { useState, useEffect, useCallback } from "react";
-import { CURRENCY_SYMBOLS, type CurrencyCode } from "@/lib/constants/currencies";
+import { CURRENCY_SYMBOLS, type CurrencyCode } from "@/lib/constants/currencyCodes";
 import { LocalTime } from "@/components/time/LocalTime";
 
 interface ActivityLogEvent {

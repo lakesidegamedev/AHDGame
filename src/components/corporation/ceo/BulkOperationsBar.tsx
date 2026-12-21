@@ -5,7 +5,7 @@ import {
   MAX_GROWTH_RATE,
   MIN_GROWTH_RATE,
   type OperatingSectorType,
-} from "@/lib/constants/corporations";
+} from "@/lib/constants/corporationsClient";
 import { scaleMoney } from "@/lib/constants/moneyTimescale";
 import { InlineStatus, SmallButton } from "../dense/DenseKit";
 import { BulkWageControl } from "./BulkWageControl";

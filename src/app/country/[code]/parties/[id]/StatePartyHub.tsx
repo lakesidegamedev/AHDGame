@@ -4,7 +4,7 @@ import { useState, useEffect, useMemo, useRef, type ReactNode } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { getMessageStyle } from "@/lib/utils/formatters";
+import { getMessageStyle } from "@/lib/utils/formattersCore";
 import { CardSkeleton, Skeleton } from "@/components/ui";
 import { PartyLogo } from "@/components/PartyLogo";
 import { Avatar } from "@/components/Avatar";

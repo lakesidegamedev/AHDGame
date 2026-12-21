@@ -2,8 +2,8 @@ import { useState } from "react";
 import Link from "next/link";
 import { ChevronDown, ExternalLink } from "lucide-react";
 import { EmptyState } from "@/components/ui";
-import { OPERATING_SECTOR_TYPE_LABELS } from "@/lib/constants/corporations";
-import { formatCompactNumber } from "@/lib/utils/formatters";
+import { OPERATING_SECTOR_TYPE_LABELS } from "@/lib/constants/corporationsClient";
+import { formatCompactNumber } from "@/lib/utils/formattersCore";
 import type {
   NationalCorporationViewModel,
   NatViewSector,

@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import type { CountryId } from "@/lib/constants/countriesCore";
 import { getNationalIdentity } from "@/lib/constants/nationalIdentity";
-import { formatFundsCompact } from "@/lib/utils/formatters";
+import { formatFundsCompact } from "@/lib/utils/formattersCore";
 import { Meter, StackBar, type StackSegment } from "./primitives";
 import { REV_COLORS, SPEND_COLORS } from "./fiscalColors";
 

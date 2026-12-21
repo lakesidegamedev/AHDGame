@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { getMessageStyle } from "@/lib/utils/formatters";
+import { getMessageStyle } from "@/lib/utils/formattersCore";
 import { getPositionLabels } from "./helpers";
 import type { PartyData, Position } from "../../../../../../lib/parties/dto/partyView";
 import { apiErrorText } from "@/lib/errors/catalog";

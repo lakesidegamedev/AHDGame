@@ -1,4 +1,4 @@
-import { CURRENCY_SYMBOLS, type CurrencyCode } from "@/lib/constants/currencies";
+import { CURRENCY_SYMBOLS, type CurrencyCode } from "@/lib/constants/currencyCodes";
 
 /** Compact face-value money for banking tables (no FX conversion). */
 export function formatBankMoney(amount: number, currency: CurrencyCode): string {

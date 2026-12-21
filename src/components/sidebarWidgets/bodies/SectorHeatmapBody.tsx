@@ -3,11 +3,8 @@
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { useCurrency } from "@/contexts/CurrencyContext";
-import { treemapLayout } from "@/lib/sidebarWidgets/treemap";
-import {
-  OTHER_SECTOR,
-  type SectorHeatmapWidgetData,
-} from "@/lib/sidebarWidgets/data/sectorHeatmap";
+import { OTHER_SECTOR, treemapLayout } from "@/lib/sidebarWidgets/treemap";
+import type { SectorHeatmapWidgetData } from "@/lib/sidebarWidgets/data/sectorHeatmap";
 import { heatColor } from "../MiniCharts";
 import { Empty } from "./shared";
 

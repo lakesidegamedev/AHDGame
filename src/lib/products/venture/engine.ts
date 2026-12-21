@@ -3,7 +3,7 @@
  * processor feeds in settled cash and the engine returns the next state.
  */
 import { clampWithUpperPriority as clamp } from "@/lib/numeric/rules";
-import { TURNS_PER_DAY } from "@/lib/constants/corporations";
+import { TURNS_PER_DAY } from "@/lib/constants/corporationsClient";
 import type {
   ProductVenture,
   VentureDomain,

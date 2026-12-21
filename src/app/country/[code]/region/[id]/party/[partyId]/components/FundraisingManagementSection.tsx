@@ -9,7 +9,7 @@ import {
 } from "@/lib/utils/demographicAlignment";
 import { buildPartyTurnoutTargetCatalog } from "@/lib/demographics/partyTurnoutTarget";
 import { useTurnoutTargetSections } from "@/hooks/useTurnoutTargetSections";
-import { getMessageStyle } from "@/lib/utils/formatters";
+import { getMessageStyle } from "@/lib/utils/formattersCore";
 import type { StatePartyData } from "./types";
 import { fmt } from "./helpers";
 import type { CountryId } from "@/lib/constants/countriesCore";

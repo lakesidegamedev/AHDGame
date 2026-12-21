@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useCurrency } from "@/contexts/CurrencyContext";
 import { requestCharacterStatsRefetch } from "@/lib/characterStatsSync";
-import { formatSharePriceOrder } from "@/lib/utils/formatters";
+import { formatSharePriceOrder } from "@/lib/utils/formattersCore";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import type { MyShareOrder } from "../CorporationPageTypes";
 import type { OrderSide } from "./sharePurchaseModalTypes";

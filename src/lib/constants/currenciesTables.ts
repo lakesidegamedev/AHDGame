@@ -283,40 +283,7 @@ export const FOREX_MAX_TRADE_FEE = 0.3;
 export const DIRECT_TRADE_EXPIRY_TURNS = 24;
 
 // ── Initial exchange rates (local currency per 1 internal unit) ──────────────
-export const INITIAL_RATES: Partial<Record<CountryId, number>> = {
-  US: 1.0,
-  UK: 0.75,
-  JP: 106.0,
-  DE: 0.92, // EUR starts near USD parity (ECB policy rate similar to Fed baseline)
-  IE: 0.92, // IEP code carries a normalized euro-scale accounting unit in modern presets.
-  BR: 5.0, // BRL — ~5 BRL per USD
-  CN: 7.2, // CNY — ~7.2 CNY per USD
-  NG: 1550, // NGN — approximate naira per USD reference point
-  // 1979-only-modeled countries: only enabled in the 1979 preset. These entries
-  // exist so the forex invariants hold across eras (like NG while coming-soon);
-  // values mirror their 1979 administered/market rate since they aren't enabled
-  // in 2019/1991.
-  RU: 2.22, // SUR per USD (administered)
-  DD: 2.22, // DDM administered placeholder (DD enabled only in 1953/1979)
-  FR: 4.2, // FRF per USD
-  IT: 833, // ITL per USD
-  ES: 67, // ESP per USD
-  SE: 4.29, // SEK per USD
-  TR: 34.5, // TRL per USD
-  GR: 37.0, // GRD per USD (1979-continuity game unit)
-  AT: 13.4, // ATS per USD (hard-schilling policy)
-  FI: 3.9, // FIM per USD (1979-continuity game unit)
-  SCO: 0.75, // GBP — shares UK's sterling rate (not forex-active)
-  WAL: 0.75, // GBP — shares UK's sterling rate (not forex-active)
-  // CAD at the 2019 Bank of Canada annual average. Canada trades only where a
-  // preset's roster includes it; this row values CAD everywhere else.
-  CA: 1.3269,
-  QC: 1.3269, // CAD: shares Canada's rate (not forex-active)
-  AB: 1.3269, // CAD: shares Canada's rate (not forex-active)
-  RTX: 1.0, // USD: shares the US rate (not forex-active)
-  NEN: 1.0, // USD: shares the US rate (not forex-active)
-  RCA: 1.0, // USD: shares the US rate (not forex-active)
-};
+export { INITIAL_RATES } from "@/lib/currency/rules/initialRates";
 
 /**
  * 1991-era starting exchange rates (local currency per 1 internal unit / per 1 USD).

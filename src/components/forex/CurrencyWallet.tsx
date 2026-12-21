@@ -11,7 +11,7 @@ import {
 import Link from "next/link";
 import { useCurrency } from "@/contexts/CurrencyContext";
 import { SavingsWalletBlock } from "@/components/forex/SavingsWalletBlock";
-import { formatFundsCompact } from "@/lib/utils/formatters";
+import { formatFundsCompact } from "@/lib/utils/formattersCore";
 import {
   formatCurrencyFaceAmount,
   formatSavingsAccrual,

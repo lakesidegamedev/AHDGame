@@ -1,7 +1,7 @@
 // Corp treasury chip — reused in standard (cash only) and corp/full layouts of
 // the StatusBar. Extracted from src/components/StatusBar.tsx.
 
-import { type CurrencyCode } from "@/lib/constants/currencies";
+import { type CurrencyCode } from "@/lib/constants/currencyCodes";
 import type { CorpStats } from "@/contexts/CharacterStatsContext";
 import { InfoTooltip } from "@/components/InfoTooltip";
 import { BreakdownRow } from "./BreakdownRow";

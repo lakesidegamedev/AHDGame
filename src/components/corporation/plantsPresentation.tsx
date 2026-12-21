@@ -17,7 +17,7 @@ import {
   type PlacementTone,
 } from "@/lib/corporations/rules/runningSoldReading";
 import { formatCount } from "@/lib/ui/numbers";
-import { OWN_TRUCK_HAUL_TITLE, ownTruckHaulLabel } from "@/lib/corporations/ownTruckHaul";
+import { OWN_TRUCK_HAUL_TITLE, ownTruckHaulLabel } from "@/lib/corporations/rules/ownTruckHaul";
 import { type FillRateBand } from "@/lib/corporations/financialFogOfWar";
 import { fillBandSentence, formatFillPercent } from "./fillBand";
 

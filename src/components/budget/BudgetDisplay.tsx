@@ -9,7 +9,7 @@ import type { FederalBudget, CreditRating } from "@/lib/db/types/budget";
 import { useCurrency } from "@/contexts/CurrencyContext";
 import { IncomeTaxRates } from "./IncomeTaxRates";
 import type { CurrencyCode } from "@/lib/constants/currencies";
-import { formatFundsCompact1dp } from "@/lib/utils/formatters";
+import { formatFundsCompact1dp } from "@/lib/utils/formattersCore";
 import { Skeleton } from "@/components/ui";
 import { federalSurplus } from "@/lib/budget/federalSurplus";
 import { resolveRatioGdp } from "@/lib/budget/rules/gdpDenominator";

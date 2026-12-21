@@ -8,7 +8,7 @@ import {
   type OperatingSectorType,
 } from "@/lib/constants/corporationsClient";
 import { natMoney } from "@/components/national/natMoney";
-import { formatCompactNumber } from "@/lib/utils/formatters";
+import { formatCompactNumber } from "@/lib/utils/formattersCore";
 import { apiErrorText } from "@/lib/errors/catalog";
 
 interface RosterCorp {

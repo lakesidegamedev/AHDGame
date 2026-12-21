@@ -3,7 +3,7 @@ import { displayCanadianRegionCode } from "@/lib/countries/ca/regionCodes";
 
 import { useEffect, useCallback } from "react";
 import { useOfficialsState } from "./officials/useOfficialsState";
-import { getMessageStyle } from "@/lib/utils/formatters";
+import { getMessageStyle } from "@/lib/utils/formattersCore";
 import { US_STATES } from "@/lib/countries/us/usStateCodes";
 import { OfficialsFilters } from "./officials/OfficialsFilters";
 import { OfficialsList } from "./officials/OfficialsList";

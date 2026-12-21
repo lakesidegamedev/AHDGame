@@ -10,7 +10,7 @@ import {
   MARKET_MAKER_SPREAD,
   LIMIT_ORDER_SPREAD,
 } from "@/lib/constants/currencies";
-import { calculateSpreadFee } from "@/lib/currency/spreadFees";
+import { calculateSpreadFee } from "@/lib/currency/rules/spreadFees";
 import { playerTradeFeeRate, recentVolumeAnchorOf } from "@/lib/currency/tradeFees";
 import {
   marketMakerDestinationCredit,

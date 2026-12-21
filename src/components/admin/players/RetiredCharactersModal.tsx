@@ -1,7 +1,7 @@
 "use client";
 
 import { getPartyTextColor, getPartyLabel } from "@/lib/utils/politics";
-import { formatDate } from "@/lib/utils/formatters";
+import { formatDate } from "@/lib/utils/formattersCore";
 import type { RetiredCharacterEntry } from "./types";
 
 interface RetiredCharactersModalProps {

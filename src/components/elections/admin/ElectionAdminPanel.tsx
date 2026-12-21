@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { getMessageStyle } from "@/lib/utils/formatters";
+import { getMessageStyle } from "@/lib/utils/formattersCore";
 import { apiErrorText } from "@/lib/errors/catalog";
 
 interface ElectionAdminPanelProps {

@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import type { State } from "@/lib/db/types/state";
-import { formatPopulation } from "@/lib/utils/formatters";
+import { formatPopulation } from "@/lib/utils/formattersCore";
 import { getDisplayLean, getLeanLabel, getSocialLeanLabel } from "@/lib/utils/demographics";
 import {
   mainPartiesFor,
