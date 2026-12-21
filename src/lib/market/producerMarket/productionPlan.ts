@@ -42,6 +42,8 @@ export interface ProductionPlan {
   ownSiteMarketValue?: boolean;
   /** The sector's opt-in to sell to outside buyers before the company's own plants. */
   sellOutsideFirst?: boolean;
+  /** The sector's opt-in to run full to build warehouse stock, bypassing automatic overstock caps. */
+  runFullToStockpile?: boolean;
   accountId: string;
   /** State the plant site is in; freight buys its own state's offers first. */
   stateId?: string;

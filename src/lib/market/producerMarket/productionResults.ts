@@ -22,6 +22,7 @@ import { minorInputShortfallCost } from "./makeDoRules";
 import { RESILIENT_MINOR_SHORTFALL_PREMIUM } from "./profitabilityRules";
 import { deferredBillFraction } from "./salesAdvanceRules";
 import { cappedStockUnitCost, writeDownUnits, stockCover } from "./stockCoverRules";
+import { boundedClosingStock } from "./rules/coProductStockCap";
 import { nextProbeFailures, probePaidForItself } from "./restartProbeRules";
 import { decisionProfit } from "./internalTransferPricingRules";
 import { payablesNotShrinkingSince } from "./producerCreditRules";
@@ -933,6 +934,11 @@ export function buildProducerOperatingResults({
         }
       }
     }
+    let activeOutputCount = 0;
+    for (let oi = 0; oi < p.outputs.length; oi++) {
+      if (p.outputs[oi].unitsPerOutput > 0) activeOutputCount++;
+    }
+    const isMultiProduct = activeOutputCount >= 2;
     const outputStock: ProducerOperatingResult["outputStock"] = [];
     for (let oi = 0; oi < p.outputs.length; oi++) {
       const output = p.outputs[oi];
@@ -1003,7 +1009,17 @@ export function buildProducerOperatingResults({
               })
             )
           : 0;
-      const kept = carried - writtenDown;
+      const afterCoverWriteDown = carried - writtenDown;
+      const kept = boundedClosingStock({
+        carriedUnits: afterCoverWriteDown,
+        openingUnits,
+        producedUnits: made,
+        deliveredUnits: sold.deliveredUnits,
+        recentSoldUnits: recentSoldOut,
+        coverTurns: input.stockCoverTurns ?? 0,
+        isMultiProduct,
+        runFullToStockpile: p.runFullToStockpile,
+      });
       // Only this turn's output that is still in stock at close counts as stock
       // at cost. Unsold output of a good that cannot be stored, and units
       // written down or lost in carry, left the books: they are a loss, not stock.
