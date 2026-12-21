@@ -18,11 +18,11 @@ The waterfall runs in this order. The last column says what you can do about eac
 
 | Factor | What it means | What moves it |
 | --- | --- | --- |
-| State lean and standing | The structural pull of everything else on your appeal: party organization, registration, regime, the approval that favorability drives, your state organization and home state, coattails, infamy, targeted ad bonuses and the independent-candidate penalty | Party organization, favorability, state organization |
-| Policy fit | Alignment of your positions with the electorate. Pure platform fit | Changing your positions (yours count three quarters, your party's one quarter) |
+| State lean and standing | The structural pull of everything else on your appeal: party organization, UK registration baseline, regime, favorability-driven approval, support mood, state organization and home state, coattails, infamy, targeted ad bonuses, governing accountability, union pro-labour appeal and the independent-candidate penalty | Party organization, favorability, support mood, state organization |
+| Policy fit | Alignment of your positions (blending stated profile and actual roll-call bill votes) with the electorate | Changing your positions and floor votes (three quarters candidate, one quarter party) |
 | Name recognition | The reach your national political influence buys. In the general, influence feeds recognition only | National influence. Long tenure in office wears it down |
-| Turnout | How each state's approval rating scales the size of its turnout up or down | State approval |
-| Persuasion swing | Net votes moved between parties in each state by the persuasion flow | Support, policy alignment, campaign funds and incumbency |
+| Turnout | Office strength scaling over the unit's registered voter pool (government approval no longer alters total turnout) | Office strength and registered voters |
+| Persuasion swing | Net votes moved between parties in each state by incumbency switching, limited by registration entrenchment | Incumbency status and approval |
 | Spoiler effect | Votes a third-party candidate takes from the major-party candidate closest to them in position | Third-party candidates near you in position |
 | National mood | The economy as a referendum, moving votes to or from the sitting President's party | The economy and the bills passed before election day |
 | Campaign | Ground game: canvassing and get-out-the-vote upgrades, field offices, the running mate's home state, governor endorsements and campaign strength | [Ground game](/wiki/canvassing), field offices, governor endorsements, campaign contributions |
@@ -59,7 +59,7 @@ A negative Spoiler effect means a nearby third-party candidate is drawing votes 
 - **Check where your support comes from.** On your own candidate the card adds the census groups that make up your appeal. This is hidden from other candidates.
 - **Turn it into a plan** with the [Campaign Manager](/wiki/campaign-manager) briefing, which uses the same data to list the voter groups you are losing worst.
 
-Why you can lose a state you led: the ledger is rebuilt from all the factors every turn, and in the closing turns tactical voting, approval-driven turnout and a rival's ground game can overturn a lead built on policy fit alone.
+Why you can lose a state you led: the ledger is rebuilt from all the factors every turn, and in the closing turns tactical voting, union/base turnout shifts and a rival's ground game can overturn a lead built on policy fit alone.
 
 Live for US presidential general elections. Last checked 2026-10-30, version 1.18.0. Exact rules: [Elections (design)](https://docs.lakesidegames.net/design/elections.html)
 `;

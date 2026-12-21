@@ -18,9 +18,6 @@ import type { DistributeVotesOptions } from "./types";
 import {
   persuasionDrivers,
   getPersuasionDriverBreakdown,
-  SUPPORT_DELTA_BUDGET,
-  POLICY_DISTANCE_BUDGET,
-  MONEY_BUDGET,
   INCUMBENCY_BUDGET,
 } from "./persuasionDrivers";
 import type { EnrichedCandidate } from "./types";
@@ -185,28 +182,7 @@ describe("combined effective-peel curve", () => {
 });
 
 describe("persuasionDrivers", () => {
-  it("uses roster order for a missing Support and zero Support tie", () => {
-    const [dem, rep] = fixtureCandidates();
-    const missing = { ...dem, support: undefined, charEP: 0, charSP: 0 };
-    const zero = { ...dem, candidateId: "dem-zero", support: 0 };
-
-    const [firstSupport, firstPolicy] = getPersuasionDriverBreakdown("dem", "rep", [
-      missing,
-      zero,
-      rep,
-    ]);
-    const [secondSupport, secondPolicy] = getPersuasionDriverBreakdown("dem", "rep", [
-      zero,
-      missing,
-      rep,
-    ]);
-    expect(firstSupport.contributionPct).toBe(0);
-    expect(firstPolicy.contributionPct).toBeGreaterThan(0);
-    expect(secondSupport.contributionPct).toBe(-15);
-    expect(secondPolicy.contributionPct).toBe(0);
-  });
-
-  it("scores a nonrepresentative candidate once for mood and once for selection", () => {
+  it("reads support once per candidate for vote mood and never switches votes via support or money", () => {
     const [dem, rep] = fixtureCandidates();
     let supportReads = 0;
     const alternate = {
@@ -226,23 +202,19 @@ describe("persuasionDrivers", () => {
       electorateFromFixture(fixtureDemographics(), fixtureCategories()),
       new Map()
     );
-    expect(supportReads).toBe(2);
+    expect(supportReads).toBe(1);
+
+    const enriched = fixtureCandidates();
+    enriched[0].support = 90;
+    enriched[1].support = 30;
+    expect(persuasionDrivers("dem", "rep", enriched)).toBe(0);
+    expect(persuasionDrivers("dem", "rep", enriched, {})).toBe(0);
   });
 
   it("returns 0 when both parties have identical representatives", () => {
     const enriched = fixtureCandidates();
-    // Symmetric fixture: same Support, mirror-image positions. Policy
-    // distance from origin is identical, so both components net out.
     const driver = persuasionDrivers("dem", "rep", enriched);
     expect(Math.abs(driver)).toBeLessThan(1e-6);
-  });
-
-  it("returns positive when P_j has higher Support than P_i", () => {
-    const enriched = fixtureCandidates();
-    enriched[0].support = 90;
-    enriched[1].support = 30;
-    const driver = persuasionDrivers("dem", "rep", enriched);
-    expect(driver).toBeGreaterThan(0);
   });
 
   it("returns 0 when either party has no representative candidate", () => {
@@ -253,39 +225,12 @@ describe("persuasionDrivers", () => {
 
   it("is clamped to [-1, +1]", () => {
     const enriched = fixtureCandidates();
-    enriched[0].support = 100;
-    enriched[1].support = 0;
-    enriched[0].charEP = 0;
-    enriched[0].charSP = 0;
-    enriched[1].charEP = 4;
-    enriched[1].charSP = 4;
-    const driver = persuasionDrivers("dem", "rep", enriched);
+    const driver = persuasionDrivers("dem", "rep", enriched, {
+      incumbentPartyId: "dem",
+      incumbentApproval: 80,
+    });
     expect(driver).toBeLessThanOrEqual(1);
     expect(driver).toBeGreaterThanOrEqual(-1);
-  });
-
-  it("money: positive driver when P_j has materially more funds", () => {
-    const enriched = fixtureCandidates();
-    const withMoney = persuasionDrivers("dem", "rep", enriched, {
-      fundsByParty: new Map([
-        ["dem", 10_000_000],
-        ["rep", 1_000_000],
-      ]),
-    });
-    const baseline = persuasionDrivers("dem", "rep", enriched);
-    expect(withMoney).toBeGreaterThan(baseline);
-  });
-
-  it("money: zero contribution when both parties have zero funds recorded", () => {
-    const enriched = fixtureCandidates();
-    const baseline = persuasionDrivers("dem", "rep", enriched);
-    const zeroFunds = persuasionDrivers("dem", "rep", enriched, {
-      fundsByParty: new Map([
-        ["dem", 0],
-        ["rep", 0],
-      ]),
-    });
-    expect(zeroFunds).toBeCloseTo(baseline);
   });
 
   it("incumbency: positive when P_j has higher prior seat-share than P_i", () => {
@@ -343,46 +288,26 @@ describe("persuasionDrivers", () => {
   });
 
   describe("getPersuasionDriverBreakdown", () => {
-    it("returns one row per documented component, even when each value is zero", () => {
+    it("returns the active Incumbency persuasion driver component", () => {
       const enriched = fixtureCandidates();
       const rows = getPersuasionDriverBreakdown("dem", "rep", enriched);
-      // Four components: Candidate Support, Policy alignment, Money,
-      // Incumbency. Each present so the UI can render an explicit zero
-      // rather than omitting. (Presidential coattails are a nominal-share
-      // multiplier now, not a persuasion driver.)
-      expect(rows.map((r) => r.label)).toEqual([
-        "Candidate Support",
-        "Policy alignment",
-        "Money",
-        "Incumbency",
-      ]);
+      expect(rows.map((r) => r.label)).toEqual(["Incumbency"]);
     });
 
-    it("scales each component to percentage-point units", () => {
+    it("scales Incumbency component to percentage-point units", () => {
       const enriched = fixtureCandidates();
-      enriched[0].support = 100; // Dem max Support
-      enriched[1].support = 0; // Rep min Support
-      const rows = getPersuasionDriverBreakdown("dem", "rep", enriched);
-      const support = rows.find((r) => r.label === "Candidate Support");
-      // T1 tuning re-pass: Max Support delta (100-0)/100 = 1.0 ×
-      // SUPPORT_DELTA_BUDGET (0.30) × scale (100) = 30 pp.
-      expect(support?.contributionPct).toBeCloseTo(30);
+      const rows = getPersuasionDriverBreakdown("dem", "rep", enriched, {
+        incumbentPartyId: "dem",
+        incumbentApproval: 60,
+      });
+      const inc = rows.find((r) => r.label === "Incumbency");
+      expect(inc?.contributionPct).toBeCloseTo(10);
     });
   });
 
-  it("aggregate stays clamped when every component is maxed in the same direction", () => {
+  it("aggregate stays clamped under incumbent approval shifts", () => {
     const enriched = fixtureCandidates();
-    enriched[0].support = 100;
-    enriched[1].support = 0;
-    enriched[0].charEP = 0;
-    enriched[0].charSP = 0;
-    enriched[1].charEP = 4;
-    enriched[1].charSP = 4;
     const driver = persuasionDrivers("dem", "rep", enriched, {
-      fundsByParty: new Map([
-        ["dem", 100_000_000],
-        ["rep", 100],
-      ]),
       incumbentSeatShareByParty: new Map([
         ["dem", 1.0],
         ["rep", 0.0],
@@ -392,17 +317,9 @@ describe("persuasionDrivers", () => {
     expect(driver).toBeGreaterThanOrEqual(-1);
   });
 
-  it("T3 — per-driver budgets sum to ≤ 1.0 (aggregate clamp invariant)", () => {
-    // The aggregate `[-1, +1]` clamp in persuasionDrivers() is the safety
-    // rail. With budgets summing to 1.0 the rail activates only when
-    // every driver saturates in the same direction — the natural design
-    // target. If the budgets ever sum > 1.0 the rail becomes a
-    // hard cap that clips otherwise-valid driver combinations, and the
-    // tuning intent is broken. Guard the invariant here.
-    const sum = SUPPORT_DELTA_BUDGET + POLICY_DISTANCE_BUDGET + MONEY_BUDGET + INCUMBENCY_BUDGET;
-    expect(sum).toBeLessThanOrEqual(1.0);
-    // Also assert non-degeneracy — sum shouldn't be near 0.
-    expect(sum).toBeGreaterThan(0.5);
+  it("per-driver incumbency budget stays strictly inside [0, 1]", () => {
+    expect(INCUMBENCY_BUDGET).toBeGreaterThan(0);
+    expect(INCUMBENCY_BUDGET).toBeLessThanOrEqual(1.0);
   });
 });
 
@@ -1178,12 +1095,10 @@ describe("distributeVotesBySwingFlow — vote conservation under multi-opponent 
     // nothing. Money + incumbency drivers are positive from p1 toward all 7
     // opponents, so p1's independently-computed pairwise peels historically
     // summed past its transferable pool.
-    const funds = new Map(enriched.map((ec) => [ec.party, ec.party === "p1" ? 0 : 10_000_000]));
     const seats = new Map(enriched.map((ec) => [ec.party, ec.party === "p1" ? 0 : 1 / 7]));
 
     const baseline = runCrowded(crowdedField(8));
     const crowded = runCrowded(enriched, {
-      fundsByParty: funds,
       incumbentSeatShareByParty: seats,
     });
 
@@ -1194,12 +1109,10 @@ describe("distributeVotesBySwingFlow — vote conservation under multi-opponent 
 
   it("caps a party's total outflow at peelableFraction × pool even with 7 positive-driver opponents", () => {
     const enriched = crowdedField(8);
-    const funds = new Map(enriched.map((ec) => [ec.party, ec.party === "p1" ? 0 : 10_000_000]));
     const seats = new Map(enriched.map((ec) => [ec.party, ec.party === "p1" ? 0 : 1 / 7]));
 
     const baseline = runCrowded(crowdedField(8));
     const crowded = runCrowded(enriched, {
-      fundsByParty: funds,
       incumbentSeatShareByParty: seats,
     });
 
@@ -1217,17 +1130,14 @@ describe("distributeVotesBySwingFlow — vote conservation under multi-opponent 
 
   it("still conserves votes and preserves single-opponent behavior in a 2-party race", () => {
     const enriched = crowdedField(2);
-    const funds = new Map<string, number>([
-      ["p1", 0],
-      ["p2", 10_000_000],
-    ]);
 
     const baseline = runCrowded(crowdedField(2));
-    const twoParty = runCrowded(enriched, { fundsByParty: funds });
+    const twoParty = runCrowded(enriched, {
+      incumbentPartyId: "p2",
+      incumbentApproval: 80,
+    });
 
     expect(totalVotes(twoParty)).toBeCloseTo(totalVotes(baseline), 3);
-    // Single opponent: driver ≤ 1 keeps the peel under the cap, so the
-    // rescale is a no-op and the peel lands in full on the rich party.
     expect(twoParty.votesPerCandidate.c2).toBeGreaterThan(twoParty.votesPerCandidate.c1);
     const peelable = TRANSFERABLE_SHARE_NO_REG * (1 - PERSUASION_RESISTANCE_NO_REG);
     expect(twoParty.votesPerCandidate.c1).toBeGreaterThanOrEqual(

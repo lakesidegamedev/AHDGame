@@ -4,10 +4,6 @@ export { initElectionVoteTally } from "@/lib/elections/engine/tallyInitializatio
  * Election vote tally accumulation and initialization.
  */
 
-import {
-  LEGISLATIVE_APPROVAL_VOTE_SLOPE,
-  approvalVoteMultiplier,
-} from "@/lib/elections/engine/approvalVoteMultiplier";
 import { isHu1991AssemblyCampaign } from "@/lib/countries/hu/rules/assemblyCampaign1991";
 
 import { type RaceCampaignEffectsMemo } from "@/lib/campaigns/raceCampaignEffects";
@@ -21,7 +17,6 @@ import type { Election, ElectionCandidate } from "@/lib/db/types/election";
 import type { State } from "@/lib/db/types/state";
 import type { ElectionVoteTally } from "@/lib/db/types/voteTally";
 import { ObjectId, type AnyBulkWriteOperation } from "mongodb";
-import { getStateApprovalForElection } from "@/lib/utils/getStateApprovalForElection";
 import type { StateDemographicTurnout } from "@/lib/db/types/stateDemographicTurnout";
 import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
 import type { StateRegistrationPool } from "@/lib/db/types/stateRegistrationPool";
@@ -39,7 +34,6 @@ import { distributeVotesByGroupLevelAllocation } from "./voteDistribution";
 import { distributeVotesBySwingFlow } from "./voteDistributionSwingFlow";
 import { getIncumbentSeatShareByParty } from "./incumbentSeatShare";
 import { resolveSingleSeatLegislativeIncumbent } from "./singleSeatIncumbency";
-import { getFundsByPartyForElection } from "./fundsByParty";
 import { TALLY_WITH_SNAPSHOT_TURNS_ONLY } from "./tallyProjections";
 import { planTurnSlice, sameTurnSliceParts } from "@/lib/elections/rules/turnSlice";
 
@@ -65,10 +59,12 @@ import {
   scalePoolToRegistered,
   capTurnSliceToElectorate,
   capTurnSliceToRemainingElectorate,
+  scaleTurnSliceToCeiling,
 } from "./resolvedTurnout";
 import { isPrimaryEnded } from "@/lib/elections/phases";
 import type { GameTimeContext } from "@/lib/time/gameTime";
 import { STARTING_YEAR } from "@/lib/constants/turnTime";
+import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
 import type { RegionDemographics } from "@/lib/db/types/regionDemographics";
 import { RESET_V2_READY } from "@/lib/resetVersions/availability";
 import { resetSystemVersionsForCountry } from "@/lib/resetVersions/rules";
@@ -76,6 +72,32 @@ import { resolveVotingAgeEligible } from "@/lib/constants/votingAge";
 import { loadElectionRegionDemographicsV2 } from "./demographicsV2Preload";
 import { isMidtermOppositionBoostEligible } from "./midtermOppositionBoost";
 import { resolveGoverningPartyIds } from "@/lib/government/governingPartyIds";
+import {
+  isParliamentaryLowerChamberRace,
+  loadParliamentaryReferendumSharePts,
+  loadRegionalExecutiveReferendumSharePts,
+} from "./parliamentaryReferendum";
+import {
+  loadCountryAccountability,
+  type GoverningAccountabilityResult,
+} from "./governingAccountability";
+import {
+  isUnfairMapBacklashEligibleType,
+  loadStateUnfairMapInfo,
+  type StateUnfairMapInfo,
+} from "./unfairMapBacklash";
+import {
+  loadUnionSignalsByCountry,
+  unionWorkingClassTurnoutBoostByBucket,
+  type StateUnionSignal,
+} from "./unionMobilization";
+import {
+  applyVotingRecordPositions,
+  loadNationalBillVoteRecords,
+  loadStateBillVoteRecords,
+  type BillVoteRecordEntry,
+} from "./votingRecordPosition";
+import type { ReferendumResult } from "./economicReferendum";
 
 import { loadActiveCrisisBlameShifts } from "@/lib/events/substrate/countryModifiers";
 import { loadActiveLeaderLegacyShifts } from "@/lib/government/leaderLegacy";
@@ -112,6 +134,13 @@ export interface VoteTurnMemo extends RaceCampaignEffectsMemo {
   partiesByCountry: Map<string, Promise<EnrichmentParty[]>>;
   partyGroupFavorabilityByCountryTurn: Map<string, Promise<Map<string, number>>>;
   crisisBlameByCountry: Map<string, Promise<CrisisBlameShift[]>>;
+  governingPartyIdsByCountry?: Map<string, Promise<Set<string>>>;
+  accountabilityByCountryTurn?: Map<string, Promise<GoverningAccountabilityResult>>;
+  unionSignalsByCountry?: Map<string, Promise<Map<string, StateUnionSignal>>>;
+  nationalBillsByCountry?: Map<string, Promise<Map<string, BillVoteRecordEntry[]>>>;
+  stateBillsByState?: Map<string, Promise<Map<string, BillVoteRecordEntry[]>>>;
+  unfairMapByState?: Map<string, Promise<StateUnfairMapInfo | null>>;
+  parliamentaryReferendumByCountryTurn?: Map<string, Promise<ReferendumResult | null>>;
   candidatePreload?: CandidateEnrichmentPreload;
   executiveEndorsedCandidateIdsByElection?: Map<string, Set<string>>;
 }
@@ -123,6 +152,13 @@ export function createVoteTurnMemo(): VoteTurnMemo {
     partiesByCountry: new Map(),
     partyGroupFavorabilityByCountryTurn: new Map(),
     crisisBlameByCountry: new Map(),
+    governingPartyIdsByCountry: new Map(),
+    accountabilityByCountryTurn: new Map(),
+    unionSignalsByCountry: new Map(),
+    nationalBillsByCountry: new Map(),
+    stateBillsByState: new Map(),
+    unfairMapByState: new Map(),
+    parliamentaryReferendumByCountryTurn: new Map(),
   };
 }
 
@@ -288,11 +324,10 @@ async function prepareAccumulateVoteTurn(
   if (!state || !demographics) return { kind: "early" as const, value: undefined };
 
   const partyOrgByParty = new Map(statePartyOrgs.map((po) => [po.partyId, po.organization]));
-  // Phase 5a: Reg as persuasion-resistance multiplier in general-election
-  // distribution. Rows whose `registration` field is undefined (pre-seed)
-  // simply aren't added to the map → `regResistanceMultiplier(undefined)`
-  // returns the neutral 1.0× downstream. Rows seeded with a real value
-  // contribute the entrenchment tilt per `electionFormulaFactors.ts`.
+  // Registration feeds `effectivePeelableFraction` in general-election swing
+  // flow (5% entrenched floor to 20% unentrenched ceiling), without an extra
+  // nominal vote-weight boost on top. Rows without `registration` default to
+  // 0% entrenched (20% peelable) downstream.
   const regByParty = new Map<string, number>();
   for (const po of statePartyOrgs) {
     if (typeof po.registration === "number") regByParty.set(po.partyId, po.registration);
@@ -332,50 +367,76 @@ async function prepareAccumulateVoteTurn(
   const campaignContact = demographicsV2Active ? campaignContactByBucket(turnoutDoc) : {};
   turnoutDoc = turnoutForElection(turnoutDoc, election) ?? null;
 
-  // Party strength: state government approval times office strength. Scales the vote pool.
-  // Approval is centered at 50% (no boost) and swings +/-10% at the 0%/100% extremes
-  // via (1 + (approvalDecimal - 0.5) * 0.2), so it cannot dominate the pool.
+  // Determine general phase up front (depends only on election + turnNumber + now)
+  // so Step A can fetch general-only ROTDM inputs in the same parallel batch.
+  const phaseGameTime: GameTimeContext = {
+    currentTurn: turnNumber,
+    lastTurnProcessed: now,
+    isActive: true,
+    pausedAt: null,
+    effectiveNow: now,
+    startingYear: STARTING_YEAR,
+  };
+  const isGeneralElection = isPrimaryEnded(election, turnNumber, phaseGameTime);
+
+  // Office strength scales the turn's vote pool; government approval does not
+  // depress or inflate total state turnout.
   const electionCountryId = (election.countryId ?? "US") as CountryId;
 
-  // These three reads are mutually independent: state approval keys off the
-  // region, candidate enrichment off `candidates`, party-group favorability off
-  // the country + turn. One parallel round-trip instead of three serial ones —
-  // this path runs for every active election on every turn.
-  //
-  // enriched: candidates enriched for group-level competitive allocation.
-  // State/Senate/House races put politicalInfluence in reach only, not appeal.
-  //
-  // partyGroupFavorabilityByKey: Address-sourced per-group appeal boosts for the
-  // leader's party. Country-scoped, keyed `${partyId}:${groupId}` for O(1)
-  // lookup in the vote-distribution inner loop.
-  const preloadedApproval =
-    options?.approvalMap?.get(`${election.countryId ?? "US"}:${election.state.toUpperCase()}`) ??
-    options?.approvalMap?.get(election.state.toUpperCase());
-  const [approvalPct, enriched, partyGroupFavorabilityByKey] = await Promise.all([
-    preloadedApproval ?? getStateApprovalForElection(election.state, electionCountryId),
-    fetchEnrichedCandidates(candidates, {
-      ideologyReactionTurn: turnNumber,
-      countryId: electionCountryId,
-      partiesCache: memo?.partiesByCountry,
-      preload: memo?.candidatePreload,
-      countryConfig: options?.preload?.enrichmentCountryConfigByElection?.get(
-        electionId.toString()
+  // Candidate enrichment, party-group favorability, and (in general phase)
+  // memoized union signals and legislative voting records run in one batch.
+  const [rawEnriched, partyGroupFavorabilityByKey, unionSignalsByState, nationalBills, stateBills] =
+    await Promise.all([
+      fetchEnrichedCandidates(candidates, {
+        ideologyReactionTurn: turnNumber,
+        countryId: electionCountryId,
+        partiesCache: memo?.partiesByCountry,
+        preload: memo?.candidatePreload,
+        countryConfig: options?.preload?.enrichmentCountryConfigByElection?.get(
+          electionId.toString()
+        ),
+        db: options?.preload?.db,
+      }),
+      memoized(
+        memo?.partyGroupFavorabilityByCountryTurn,
+        `${electionCountryId}:${turnNumber}`,
+        () => loadPartyGroupFavorability(db, electionCountryId, turnNumber)
       ),
-      db: options?.preload?.db,
-    }),
-    memoized(memo?.partyGroupFavorabilityByCountryTurn, `${electionCountryId}:${turnNumber}`, () =>
-      loadPartyGroupFavorability(db, electionCountryId, turnNumber)
-    ),
-  ]);
-  const approvalDecimal = approvalPct / 100;
-  // Normalize snap_* → regular for office-strength lookup (snap_commons uses the
-  // same party-strength weight as commons — same constituency, same office).
+      isGeneralElection
+        ? memoized(memo?.unionSignalsByCountry, electionCountryId, () =>
+            loadUnionSignalsByCountry(db, electionCountryId)
+          )
+        : Promise.resolve(undefined),
+      isGeneralElection
+        ? memoized(memo?.nationalBillsByCountry, electionCountryId, () =>
+            loadNationalBillVoteRecords(db, electionCountryId)
+          )
+        : Promise.resolve(undefined),
+      isGeneralElection && stateId !== electionCountryId
+        ? memoized(memo?.stateBillsByState, `${electionCountryId}:${stateId}`, () =>
+            loadStateBillVoteRecords(db, electionCountryId, stateId)
+          )
+        : Promise.resolve(undefined),
+    ]);
+  const enriched = isGeneralElection
+    ? applyVotingRecordPositions({
+        enriched: rawEnriched,
+        candidates,
+        nationalRecords: nationalBills,
+        stateRecords: stateBills,
+      })
+    : rawEnriched;
+  const stateUnionSignal = unionSignalsByState?.get(stateId.toUpperCase()) ?? null;
+  const extraTurnoutBoostByBucket = isGeneralElection
+    ? unionWorkingClassTurnoutBoostByBucket(stateUnionSignal)
+    : undefined;
+  // Normalize snap_* -> regular for office-strength lookup (snap_commons uses the
+  // same party-strength weight as commons -- same constituency, same office).
   const officeStrength = getPartyStrengthWeight(
     electionCountryId,
     officeKeyForElectionType(election.electionType as string, electionCountryId)
   );
-  const strengthMultiplier =
-    approvalVoteMultiplier(approvalDecimal, LEGISLATIVE_APPROVAL_VOTE_SLOPE) * officeStrength;
+  const strengthMultiplier = officeStrength;
 
   // ── Granular-cell electorate substrate ─────────────────────────────────────
   // The electorate is Layer-1 cells. Same engines, same appeal formula.
@@ -412,6 +473,7 @@ async function prepareAccumulateVoteTurn(
       enriched,
       partyGroupFavorabilityByKey,
       demographicDefaults,
+      extraTurnoutBoostByBucket,
       year: eraYear.year,
       startingYear: eraYear.startingYear,
       ...(demographicsV2Active && regionDemographics
@@ -529,6 +591,21 @@ async function prepareAccumulateVoteTurn(
       Math.floor(scalePoolToRegistered(electorate, registrationPool?.unregistered)),
       Object.values(tally.totalVotes).reduce((sum, votes) => sum + votes, 0)
     );
+  const cappedWindowBasis = effTotalPool > electorate && electorate > 0 ? electorate : effTotalPool;
+  const projectedWindowPool =
+    (participationSummary
+      ? cappedWindowBasis
+      : scalePoolToRegistered(cappedWindowBasis, registrationPool?.unregistered)) *
+    strengthMultiplier;
+  const registeredCeiling =
+    isHuBound || isBgFounding
+      ? huRegisteredVoters!
+      : scalePoolToRegistered(electorate, registrationPool?.unregistered);
+  effEffectiveTurnPool = scaleTurnSliceToCeiling({
+    slice: effEffectiveTurnPool,
+    projectedWindowPool,
+    ceiling: registeredCeiling,
+  });
   const isBoundDuma =
     countryHasFeature("ruElections", election.countryId) &&
     election.electionType === "dumaDeputy" &&
@@ -558,28 +635,8 @@ async function prepareAccumulateVoteTurn(
       ? huRegisteredVoters!
       : scalePoolToRegistered(electorate, registrationPool?.unregistered)
   );
-  // Determine if we are in the general election phase (after primary end).
-  // Turn-first (drift-immune, freezes on pause); falls back to the Date for
-  // elections not yet backfilled. `now` is the game-time of this turn, so it
-  // doubles as effectiveNow for the fallback path.
-  const phaseGameTime: GameTimeContext = {
-    currentTurn: turnNumber,
-    lastTurnProcessed: now,
-    isActive: true,
-    pausedAt: null,
-    effectiveNow: now,
-    // Inert here — isPrimaryEnded only reads effectiveNow for the Date fallback.
-    startingYear: STARTING_YEAR,
-  };
-  const isGeneralElection = isPrimaryEnded(election, turnNumber, phaseGameTime);
-  // NPP weight penalty only applies in the general phase (not primaries, which use score-based handicap).
+  // General phase uses swing-flow; primaries keep the legacy group allocator.
   const hasPlayerInRace = isGeneralElection && enriched.some((c) => !c.isNPP);
-  // General elections use the §7.3.2 swing-flow engine. Primaries keep the
-  // legacy allocator; §7.3.2 is general-only and primaryResolution.ts has its
-  // own formula.
-  // Per-candidate margin vs the legacy engine is pinned at +/-10pt by
-  // voteDistributionSwingFlowDiff.test.ts. Race-family coverage is in
-  // voteDistributionSwingFlowFamilies.test.ts.
   const distributeFn = isGeneralElection
     ? distributeVotesBySwingFlow
     : distributeVotesByGroupLevelAllocation;
@@ -588,15 +645,39 @@ async function prepareAccumulateVoteTurn(
     election.electionType as string,
     electionCountryId
   );
-  // Coattail gating uses the parties actually fielding candidates in THIS
-  // race (matches the display path in enrichElection.ts), not the state's
-  // StatePartyOrg rows: a party can hold an org row without a candidate in
-  // the race (engine applied a coattail the display never showed) or field
-  // a candidate without an org row (coattail wrongly suppressed).
   const partyIdsInRace = new Set(enriched.map((ec) => ec.party));
   const regionalExecOfficeType = getRegionalExecutiveOfficeKey(electionCountryId);
   const wantsMidtermOppositionBoost =
-    isGeneralElection && isMidtermOppositionBoostEligible(election);
+    isGeneralElection &&
+    isMidtermOppositionBoostEligible(election, {
+      startingYear: eraYear.startingYear ?? STARTING_YEAR,
+      preset: preset ?? DEFAULT_SEED_PRESET,
+    });
+  const runtimeGovType = options?.preload?.enrichmentCountryConfigByElection?.get(
+    electionId.toString()
+  )?.governmentType;
+  const wantsParliamentaryReferendum =
+    isGeneralElection &&
+    isParliamentaryLowerChamberRace({
+      countryId: electionCountryId,
+      electionType: election.electionType as string,
+      governmentType: runtimeGovType,
+      preset,
+    });
+  const normalizedOfficeKey = officeKeyForElectionType(
+    election.electionType as string,
+    electionCountryId
+  );
+  const wantsNationalAccountability =
+    isGeneralElection &&
+    (wantsParliamentaryReferendum ||
+      wantsMidtermOppositionBoost ||
+      normalizedOfficeKey === "house" ||
+      normalizedOfficeKey === "senate");
+  const wantsUnfairMapBacklash =
+    isGeneralElection &&
+    isUnfairMapBacklashEligibleType(election.electionType as string) &&
+    (state.houseDistricts ?? 0) > 1;
 
   // Every gate below is pure (derived from `election`, `candidates` and
   // `enriched`, all already resolved), so the five driver lookups they guard
@@ -631,82 +712,86 @@ async function prepareAccumulateVoteTurn(
 
   const [
     priorSeatShareByParty,
-    fundsByParty,
     president,
     govExecutive,
     legInc,
     governingPartyIds,
     crisisBlameShifts,
+    countryAccountability,
+    unfairMapInfo,
+    parliamentaryReferendum,
+    stateReferendum,
   ] = await Promise.all([
-    // A1 — share-weighted incumbency. Prior-cycle vote-share for this seat so
-    // the swing-flow engine's incumbency driver can scale lift / drag by how
-    // much each party was defending. Empty Map when no prior cycle exists
-    // (driver returns 0, matching open-seat semantics). General elections
-    // only — primaries don't route through the swing-flow engine. Races with
-    // an officeholder incumbency path (US Senate, and single-winner executives
-    // such as governor / president) are excluded by `usesSeatShareIncumbency`
-    // inside the resolver: they use the flat-shield / approval-curve paths
-    // below, never the raw-vote-share fallback, which would price a meaningless
-    // margin for a single winner — and on a VACANT seat would hand out an
-    // incumbency bonus with no incumbent behind it.
     isGeneralElection
       ? (options?.preload?.incumbentSeatShareByElection?.get(electionId.toString()) ??
         getIncumbentSeatShareByParty(election, db))
       : undefined,
-    // Money driver. Aggregate per-party recent spend across all campaigns
-    // in the race (carried stock plus this turn's accumulator). Reads
-    // spend persistence, not treasury balance; the `campaignSpendReset`
-    // phase folds the accumulator into the decaying stock after this
-    // accumulator runs.
-    isGeneralElection
-      ? options?.preload?.fundsByPartyByElection
-        ? (options.preload.fundsByPartyByElection.get(electionId.toString()) ??
-          new Map<string, number>())
-        : getFundsByPartyForElection(electionId, db)
-      : undefined,
-    // Presidential coattail: the sitting President's party gets an
-    // approval-driven nominal-share nudge in every down-ballot general
-    // nationwide (US only). Excludes the presidential race itself. A vacant
-    // presidency or a party not present in this race no-ops to neutral.
     isGeneralElection && !isOwnHeadOfGovernmentRace
       ? memoized(memo?.presidentByCountry, electionCountryId, () =>
           resolvePresidentApproval(db, electionCountryId)
         )
       : undefined,
-    // Governor coattail (§7.3.2 govModifier) — the sitting regional
-    // executive's party gets a small nominal-share bonus in its own state's
-    // down-ballot generals, and the own-race path feeds the same approval
-    // into the incumbency driver.
     wantsGovCoattail || wantsOwnExecIncumbency
       ? memoized(memo?.govExecutiveByState, `${electionCountryId}:${stateId}`, () =>
           resolveGovExecutiveApproval(db, electionCountryId, stateId)
         )
       : undefined,
-    // Single-seat legislative own-race (US Senate): flat incumbency shield
-    // keyed to the sitting senator, decaying with tenure to a +1 floor. Null
-    // (skipped) for open seats / incumbent not running / non-senate races.
     isGeneralElection
       ? options?.preload?.legislativeIncumbentByElection
         ? options.preload.legislativeIncumbentByElection.get(electionId.toString())
         : resolveSingleSeatLegislativeIncumbent(election, runningIdentities, db)
       : undefined,
-    wantsMidtermOppositionBoost
+    wantsMidtermOppositionBoost || wantsParliamentaryReferendum || wantsNationalAccountability
       ? (options?.preload?.governingPartyIdsByCountry?.get(electionCountryId) ??
-        resolveGoverningPartyIds(db, electionCountryId))
+        memoized(memo?.governingPartyIdsByCountry, electionCountryId, () =>
+          resolveGoverningPartyIds(db, electionCountryId)
+        ))
       : undefined,
-    // Credit and blame for how office holders handled recent crises.
     isGeneralElection
       ? memoized(memo?.crisisBlameByCountry, electionCountryId, async () => [
           ...(await loadActiveCrisisBlameShifts(db, electionCountryId, turnNumber)),
-          // A departed leader's legacy rides the same bounded party shift.
           ...(await loadActiveLeaderLegacyShifts(db, electionCountryId, turnNumber)),
         ])
+      : undefined,
+    isGeneralElection
+      ? memoized(memo?.accountabilityByCountryTurn, `${electionCountryId}:${turnNumber}`, () =>
+          loadCountryAccountability(db, electionCountryId, turnNumber)
+        )
+      : undefined,
+    wantsUnfairMapBacklash
+      ? memoized(memo?.unfairMapByState, `${electionCountryId}:${stateId.toUpperCase()}`, () =>
+          loadStateUnfairMapInfo(db, electionCountryId, stateId.toUpperCase())
+        )
+      : undefined,
+    wantsParliamentaryReferendum
+      ? memoized(
+          memo?.parliamentaryReferendumByCountryTurn,
+          `${electionCountryId}:${turnNumber}`,
+          () =>
+            loadParliamentaryReferendumSharePts(
+              db,
+              electionCountryId,
+              turnNumber,
+              preset,
+              eraYear.year
+            )
+        )
+      : undefined,
+    wantsOwnExecIncumbency && stateId !== electionCountryId
+      ? loadRegionalExecutiveReferendumSharePts(
+          db,
+          electionCountryId,
+          stateId.toUpperCase(),
+          preset,
+          eraYear.year
+        )
       : undefined,
   ]);
   return {
     kind: "context" as const,
     context: {
       candidates,
+      countryAccountability,
       crisisBlameShifts,
       db,
       distributeFn,
@@ -737,6 +822,7 @@ async function prepareAccumulateVoteTurn(
       memo,
       now,
       options,
+      parliamentaryReferendum,
       participationSummary,
       partyIdsInRace,
       partyOrgByParty,
@@ -748,15 +834,19 @@ async function prepareAccumulateVoteTurn(
       state,
       stateId,
       statePartyOrgs,
+      stateReferendum,
+      stateUnionSignal,
       tally,
       turnNumber,
+      unfairMapInfo,
       wantsGovCoattail,
       wantsMidtermOppositionBoost,
+      wantsNationalAccountability,
       wantsOwnExecIncumbency,
+      wantsParliamentaryReferendum,
       hasPlayerInRace,
       regByParty,
       regBaselineByParty,
-      fundsByParty,
     },
   };
 }

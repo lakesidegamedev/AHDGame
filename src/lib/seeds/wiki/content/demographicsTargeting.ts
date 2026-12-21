@@ -29,7 +29,7 @@ For each cell each turn, the core of each candidate's weight is appeal x reach x
 | Party organization | 0 to 1.0 | Your party's share of the state's organization, to the power 0.2 |
 | Infamy | 0.95 to 1.0 | 1 - 0.05 x infamy / 100 (1.0 for NPPs) |
 
-The party strength modifier then scales the whole turn pool: for state races (1 + (state approval / 100 - 0.5) x 0.2) times office strength, and for presidential state results the approval swing is x0.5 instead of x0.2.
+The party strength modifier scales the turn pool by office strength (for example House 0.9, Senate 0.8, Governor and President 1.0), without altering total turnout based on government approval. Targeted support ads add up to a 40% share-weight lift plus up to +6 percentage points of base turnout on aligned cells, decaying with a 6-turn half-life.
 
 ![A cell's pool is split between candidates by a weight built from reach, appeal, approval, party organization and infamy.](/wiki-images/diagrams/demographics-targeting-vote-pipeline.svg)
 
@@ -71,7 +71,7 @@ A state's lean is the share-weighted average of all its cells. Labels use the sh
 | --- | --- |
 | Full Demographic Poll | 6 actions, ₳75,000 base |
 | Quick Poll | 2 actions, ₳25,000 base |
-| Targeted ads | 1 action, ₳100 each, up to 25 points of bonus |
+| Targeted ads | 1 action, ₳100 each, up to 40 points of weight bonus and +6 base turnout (6-turn half-life) |
 | Canvass | 1 action, ₳100, up to +20 turnout |
 | Position scale | -5 to +5 on each axis |
 | Approval exponent | 0.8 |

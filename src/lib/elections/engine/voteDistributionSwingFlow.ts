@@ -49,13 +49,13 @@ import {
   orgVoteWeight,
   personalOrgFloor,
   regBaselineMultiplier,
-  regResistanceMultiplier,
   supportMoodMultiplier,
   effectivePeelableFraction,
   applyVoteReachFloor,
 } from "./electionFormulaFactors";
 import { personalStatTenureRetentionForCandidate } from "@/lib/elections/rules/tenureRetention";
 import { buildPersuasionDriver } from "./persuasionDrivers";
+import { unionLabourCandidateMultiplier } from "@/lib/elections/rules/unionMobilization";
 import type { EnrichedCandidate, DistributeVotesOptions, AppealWeightTrace } from "./types";
 import { democraticHealthMultiplierForCandidate } from "./democraticHealth";
 import {
@@ -189,12 +189,17 @@ function appealWeight(
   // modest nominal-share bump; governing and coalition parties stay neutral.
   const midtermOppositionMod = options?.midtermOppositionModifierByParty?.get(ec.party) ?? 1;
   const crisisBlameMod = options?.crisisBlameModifierByParty?.get(ec.party) ?? 1;
+  const accountabilityPartyMod =
+    options?.governingAccountabilityModifierByParty?.get(ec.party) ?? 1;
+  const accountabilityCandMod =
+    options?.governingAccountabilityModifierByCandidate?.get(ec.candidateId) ?? 1;
+  const unfairMapMod = options?.unfairMapBacklashModifierByParty?.get(ec.party) ?? 1;
+  const unionLabourMod = unionLabourCandidateMultiplier(options?.stateUnionSignal, posEP);
 
-  // Reg as a baseline nominal-share tilt (1.0–1.3×) — entrenched registration
-  // helps a party hold its vote even without active persuasion pressure, on top
-  // of the swing-layer's persuasion-resistance. Neutral 1.0× when Reg is absent.
-  const regResist = regResistanceMultiplier(options?.regByParty?.get(ec.party));
-
+  // Registration already governs how hard a party's voters are to peel away
+  // in Step 2 (5% to 20%); avoid double-counting it as a second 1.0..1.3x
+  // nominal weight bonus here.
+  //
   // Current-Reg party baseline: concave share^0.5 scalar so a low-registration
   // party lands in single digits instead of the twenties. Undefined disables
   // the lane; a missing party in an enabled region receives the zero-share
@@ -258,7 +263,10 @@ function appealWeight(
       democraticHealthMult *
       midtermOppositionMod *
       crisisBlameMod *
-      regResist *
+      accountabilityPartyMod *
+      accountabilityCandMod *
+      unfairMapMod *
+      unionLabourMod *
       regBaseline *
       stateOrgMult *
       homeStateMult *
@@ -282,7 +290,10 @@ function appealWeight(
       democraticHealthMult *
       midtermOppositionMod *
       crisisBlameMod *
-      regResist *
+      accountabilityPartyMod *
+      accountabilityCandMod *
+      unfairMapMod *
+      unionLabourMod *
       regBaseline *
       stateOrgMult *
       homeStateMult *

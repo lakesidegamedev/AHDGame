@@ -231,7 +231,7 @@ describe("targeted ad route and command integration", () => {
   it("blocks capped targets from any manager without charging", async () => {
     db.collection("characters").findOne.mockResolvedValue({
       ...character,
-      targetedAds: [{ ...purchase, lastPurchaseTurn: 10, bonus: 0.25 }],
+      targetedAds: [{ ...purchase, lastPurchaseTurn: 10, bonus: 0.4 }],
     });
     expect((await POST(request(purchase), params)).status).toBe(400);
     expect(db.collection("characters").updateOne).not.toHaveBeenCalled();

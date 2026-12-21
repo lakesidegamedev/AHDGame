@@ -23,8 +23,8 @@ When the general resolves, winners take office and the next cycle spawns.
 | General pool, ramp band | 20% over the 8 turns before the final band |
 | General pool, final band | 30% over the last 4 turns |
 | Races of 4 turns or fewer | pool spread evenly |
-| State race approval modifier (ballots cast per turn) | 0.9x at 0% approval, 1.0x at 50%, 1.1x at 100% |
-| Presidential approval modifier (ballots cast per turn) | 0.75x at 0%, 1.0x at 50%, 1.25x at 100% |
+| State race turnout scaling | Set by office strength; government approval does not scale total turnout |
+| Presidential turnout scaling | Set by office strength; government approval does not scale total turnout |
 | Office strength | Governor 1.0, President 1.0, House 0.9, State Senate 0.85, Senate 0.8 |
 | NPP weight in a general with a player | 0.8x |
 | NPP score in a primary with a player in it | 0.5x |
@@ -72,7 +72,7 @@ Each turn, a pool of votes is split between groups of voters (see [Demographics]
 - **Approval:** your favorability (plus half of the group's approval of you), raised to the 0.8 power. At 0% you get no votes.
 - **Party organization:** your party's share of the state's organization, raised to the 0.2 power. A 3 to 1 organization lead is only worth about 1.25 to 1 in votes. A candidate with no organization still gets a small floor from personal pull.
 - **Infamy:** up to 5% off for any candidate with high infamy.
-- **Voter mood and loyalty:** registration makes a party's own voters 1.0x to 1.3x harder to persuade away, and short-term support moves your swing between 0.6x and 1.4x.
+- **Voter mood and loyalty:** short-term support scales your own candidate vote mood between 0.6x and 1.4x. Registration sets how much of a party's core vote is sheltered from persuasion switching (from 20% peelable at Reg 0 down to 5% at Reg 100), without adding a separate bonus to nominal weight. Incumbent legislators and executives are also evaluated partially on their actual roll-call voting record, and national conditions (cost of living, sovereign default/IMF bailouts, war weariness, cabinet/impeachment scandals, union mobilization, unfair House maps, and US midterms) push directly against governing parties.
 
 \`\`\`wiki-chart
 general-election-vote-pool
@@ -92,13 +92,14 @@ Most states use first past the post. A third-party candidate draws 4% of their g
 
 ### National Mood
 
-Presidential races also score the economy as a referendum on the party in the White House. It shows as the National Mood card on the race page.
+Presidential, gubernatorial (state metrics) and parliamentary lower-chamber (coalition) races also score the economy as a referendum on the incumbent party or coalition. For the presidency it shows as the National Mood card on the race page.
 
 | Input | Counts when | Points per unit | Cap |
 | --- | --- | --- | --- |
 | Unemployment | Away from 6% (above costs, below pays) | 0.6 per point | 4 |
 | Poverty | Away from 20% (above costs, below pays) | 0.15 per point | 3 |
 | Inflation | Outside a 3-point band centred on the era's inflation target (1% to 4% with no target), either way, penalty only | 0.4 per point | 3 |
+| Cost of living | Above 105 on the 100-centered affordability index (penalty only) | 0.12 per point | 3 |
 | Real median income trend | Moves either way | 0.3 per point | 1.5 |
 
 Unemployment, poverty and income are signed; inflation can only cost. A good economy pays the incumbent party a bonus of up to 4 points in total, a bad one charges a penalty, and the total is clamped to 8 points either way. Bills enacted in the last 24 turns that push a suffering input the right way cut the penalty by up to 40%, with diminishing credit for each extra bill. A party seeking a 3rd straight term wears a bad economy at 1.25x, and a 4th or later at 1.5x. Because the inputs are live national metrics, you can change the card by changing policy before the election. See [National Metrics](/wiki/national-metrics).
@@ -146,7 +147,7 @@ Common questions:
 
 ## What feeds the vote, and what it feeds
 
-The size and positions of voter groups, from [Demographics](/wiki/demographics), set how each turn's pool splits. [Government Approval](/wiki/government-approval) scales how many ballots each state casts per turn, for every candidate alike, so it changes turnout rather than shares, and [National Metrics](/wiki/national-metrics) (unemployment, poverty, inflation and income) set National Mood. Your own side of it comes from [Political Operations](/wiki/political-operations), where Campaign Presence raises vote weight in presidential races, from the actions and strength you build in the [Campaign Manager](/wiki/campaign-manager), and from the money in [Fundraising and Ads](/wiki/fundraising-ads) that pays for them. [Stats & Actions](/wiki/stats-actions) explains where PI, NPI and Favorability, which feed vote reach, appeal and primary scores, come from.
+The size and positions of voter groups, from [Demographics](/wiki/demographics), set how each turn's pool splits (alongside union density and active labour disputes lifting working-class turnout). Vote totals follow office strength and the registered electorate ceiling without total turnout being suppressed or inflated by government approval, and [National Metrics](/wiki/national-metrics) (unemployment, poverty, inflation, cost of living and income) set National Mood and executive/coalition economic referendums. Your own side of it comes from [Political Operations](/wiki/political-operations), where Campaign Presence raises vote weight in presidential races, from the actions and strength you build in the [Campaign Manager](/wiki/campaign-manager), and from the money in [Fundraising and Ads](/wiki/fundraising-ads) that pays for them. [Stats & Actions](/wiki/stats-actions) explains where PI, NPI and Favorability, which feed vote reach, appeal and primary scores, come from.
 
 The calendar around the vote matters too. [Core Systems](/wiki/core-systems) is where turns count the ballots and term lengths set the cycle, and [the game loop](/wiki/the-game-loop) shows when the primary and general windows and the vote-weight curve make timing decisive. A move through [Relocation](/wiki/relocation) withdraws open candidacies and vacates state and region seats (every seat on a move to another country), which spawn new races. A [snap election](/wiki/snap-elections) resets the next regular election date and runs on the same rules. A passing independence vote in [Referendums](/wiki/referendums) stands up new elections, and [US House Redistricting](/wiki/us-house-redistricting) draws the district maps that decide which House seats are close.
 

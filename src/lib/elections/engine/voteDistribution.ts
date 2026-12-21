@@ -31,7 +31,6 @@ import {
 import {
   orgVoteWeight,
   regBaselineMultiplier,
-  regResistanceMultiplier,
   supportMoodMultiplier,
   applyVoteReachFloor,
 } from "./electionFormulaFactors";
@@ -42,6 +41,7 @@ import {
   applyFptpSpoilerTransfers,
   shouldApplyFptpSpoiler,
 } from "@/lib/elections/rules/spoilerTransfers";
+import { unionLabourCandidateMultiplier } from "@/lib/elections/rules/unionMobilization";
 
 // ─── Group-level competitive allocation (Phase 1 realism) ───────────────────
 //
@@ -145,12 +145,8 @@ export function distributeVotesByGroupLevelAllocation(
       // Primaries are intra-party: every candidate shares the same Org, so a
       // uniform `1×` leaves the within-party split unchanged.
       const org = options?.isGeneralElection ? orgVoteWeight(partyOrgByParty, ec.party) : 1;
-      // Phase 5a — Reg as persuasion-resistance, Support as candidate mood.
-      // Both gracefully return 1.0× when undefined; consumed only in general
-      // elections per the §7.3.2 formula contract.
-      const regResistance = options?.isGeneralElection
-        ? regResistanceMultiplier(options?.regByParty?.get(ec.party))
-        : 1.0;
+      // Support enters as candidate vote mood; Registration resistance stays
+      // inside swing-flow switching rather than duplicating a nominal boost.
       // Current-Reg party baseline: concave share^0.5 scalar so low-Reg
       // parties stay small after normalization. Undefined disables the lane;
       // a missing party in an enabled region receives the zero-share floor.
@@ -250,13 +246,24 @@ export function distributeVotesByGroupLevelAllocation(
       const ideologyReactionMult = options?.isGeneralElection
         ? ideologyReactionVoteWeight(ec.ideologyReaction, demoEP, demoSP)
         : 1;
+      const accountabilityPartyMod = options?.isGeneralElection
+        ? (options?.governingAccountabilityModifierByParty?.get(ec.party) ?? 1)
+        : 1;
+      const accountabilityCandMod = options?.isGeneralElection
+        ? (options?.governingAccountabilityModifierByCandidate?.get(ec.candidateId) ?? 1)
+        : 1;
+      const unfairMapMod = options?.isGeneralElection
+        ? (options?.unfairMapBacklashModifierByParty?.get(ec.party) ?? 1)
+        : 1;
+      const unionLabourMod = options?.isGeneralElection
+        ? unionLabourCandidateMultiplier(options?.stateUnionSignal, posEP)
+        : 1;
       const w = Math.max(
         0,
         appeal *
           reach *
           approval *
           org *
-          regResistance *
           regBaseline *
           supportMood *
           nppPenalty *
@@ -270,6 +277,10 @@ export function distributeVotesByGroupLevelAllocation(
           partyInfluenceMult *
           manifestoMult *
           ideologyReactionMult *
+          accountabilityPartyMod *
+          accountabilityCandMod *
+          unfairMapMod *
+          unionLabourMod *
           (1 + (ec.targetedAdBonuses?.[unit.id] ?? 0))
       );
       weights[ec.candidateId] = w;

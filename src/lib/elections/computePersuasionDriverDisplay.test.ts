@@ -77,70 +77,26 @@ describe("computePersuasionDriverDisplay", () => {
     expect(out).toEqual([]);
   });
 
-  it("returns labeled rows when leader and runner-up are different parties", () => {
+  it("returns labeled Incumbency row when leader and runner-up are different parties", () => {
     const cands = [
       candidate({ party: "dem", sharePct: 55, economicPosition: 0, socialPosition: 0 }),
       candidate({ party: "rep", sharePct: 45, economicPosition: 2, socialPosition: 2 }),
     ];
     const out = computePersuasionDriverDisplay(cands);
-    // 4 engine components: Candidate Support, Policy alignment, Money,
-    // Incumbency. (Presidential / Gubernatorial coattails are nominal-share
-    // tilt rows appended only when their inputs are supplied.)
-    expect(out.map((d) => d.label)).toEqual([
-      "Candidate Support",
-      "Policy alignment",
-      "Money",
-      "Incumbency",
-    ]);
+    expect(out.map((d) => d.label)).toEqual(["Incumbency"]);
   });
 
-  it("Policy alignment row is non-zero when leader is more centrist than runner-up", () => {
-    const cands = [
-      candidate({ party: "dem", sharePct: 55, economicPosition: 0, socialPosition: 0 }),
-      candidate({ party: "rep", sharePct: 45, economicPosition: 3, socialPosition: 3 }),
-    ];
-    const out = computePersuasionDriverDisplay(cands);
-    const policy = out.find((d) => d.label === "Policy alignment");
-    // dem at (0,0) is closer to center than rep at (3,3); positive driver in favor of leader.
-    expect(policy?.contributionPct).toBeGreaterThan(0);
-  });
-
-  it("Candidate Support / Money / Incumbency rows are 0 when no extra data passed", () => {
-    // Public DTO doesn't expose Support / funds; rows render as deliberate
-    // zeros so the card still labels the driver framework.
-    const cands = [
-      candidate({ party: "dem", sharePct: 55 }),
-      candidate({ party: "rep", sharePct: 45 }),
-    ];
-    const out = computePersuasionDriverDisplay(cands);
-    expect(out.find((d) => d.label === "Candidate Support")?.contributionPct).toBe(0);
-    expect(out.find((d) => d.label === "Money")?.contributionPct).toBe(0);
-    expect(out.find((d) => d.label === "Incumbency")?.contributionPct).toBe(0);
-    // Presidential Popularity row is absent unless its input is supplied.
-    expect(out.find((d) => d.label === "Presidential Popularity")).toBeUndefined();
-  });
-
-  it("Candidate Support row is non-zero when candidate.support deltas are present", () => {
-    // Privileged viewer scenario: server enriches candidates with raw Support.
+  it("Incumbency row is 0 when no extra data passed and ignores Support", () => {
     const cands = [
       candidate({ party: "dem", sharePct: 55, support: 80 }),
       candidate({ party: "rep", sharePct: 45, support: 30 }),
     ];
     const out = computePersuasionDriverDisplay(cands);
-    const support = out.find((d) => d.label === "Candidate Support");
-    expect(support?.contributionPct).toBeGreaterThan(0); // delta (80-30)/100 × budget × scale
-  });
-
-  it("Money row populates when fundsByParty passed", () => {
-    const cands = [
-      candidate({ party: "dem", sharePct: 55 }),
-      candidate({ party: "rep", sharePct: 45 }),
-    ];
-    const out = computePersuasionDriverDisplay(cands, {
-      fundsByParty: { dem: 10_000_000, rep: 500_000 },
-    });
-    const money = out.find((d) => d.label === "Money");
-    expect(money?.contributionPct).toBeGreaterThan(0); // dem outspends rep
+    expect(out.find((d) => d.label === "Incumbency")?.contributionPct).toBe(0);
+    expect(out.find((d) => d.label === "Candidate Support")).toBeUndefined();
+    expect(out.find((d) => d.label === "Money")).toBeUndefined();
+    expect(out.find((d) => d.label === "Policy alignment")).toBeUndefined();
+    expect(out.find((d) => d.label === "Presidential Popularity")).toBeUndefined();
   });
 
   it("Incumbency row populates when incumbentSeatShareByParty passed", () => {
@@ -152,59 +108,9 @@ describe("computePersuasionDriverDisplay", () => {
       incumbentSeatShareByParty: { dem: 1.0, rep: 0.0 },
     });
     const incumbency = out.find((d) => d.label === "Incumbency");
-    // T1: (1.0 - 0.0) × INCUMBENCY_BUDGET(0.10) × scale(100) = 10 pts raw,
-    // × no-Reg effective peelable fraction (0.20) = 2 pts displayed.
+    // T1: (1.0 - 0.0) * INCUMBENCY_BUDGET(0.10) * scale(100) = 10 pts raw,
+    // * no-Reg effective peelable fraction (0.20) = 2 pts displayed.
     expect(incumbency?.contributionPct).toBeCloseTo(2);
-  });
-
-  it("All 4 plumbable drivers populate when all inputs are supplied", () => {
-    const cands = [
-      candidate({
-        party: "dem",
-        sharePct: 55,
-        support: 80,
-        economicPosition: 0,
-        socialPosition: 0,
-      }),
-      candidate({
-        party: "rep",
-        sharePct: 45,
-        support: 30,
-        economicPosition: 2,
-        socialPosition: 2,
-      }),
-    ];
-    const out = computePersuasionDriverDisplay(cands, {
-      fundsByParty: { dem: 10_000_000, rep: 500_000 },
-      incumbentSeatShareByParty: { dem: 1.0, rep: 0.0 },
-    });
-    expect(out.find((d) => d.label === "Candidate Support")?.contributionPct).toBeGreaterThan(0);
-    expect(out.find((d) => d.label === "Policy alignment")?.contributionPct).toBeGreaterThan(0);
-    expect(out.find((d) => d.label === "Money")?.contributionPct).toBeGreaterThan(0);
-    expect(out.find((d) => d.label === "Incumbency")?.contributionPct).toBeGreaterThan(0);
-    // Presidential Popularity row is absent — its input is not supplied here.
-    expect(out.find((d) => d.label === "Presidential Popularity")).toBeUndefined();
-  });
-
-  it("Policy alignment shifts when medianVoter is supplied (M5)", () => {
-    // Both candidates equidistant from (0,0) in absolute terms, but the
-    // state's actual median sits at (2, 2). Rep at (3, 3) is closer to
-    // that median than Dem at (0, 0), so the policy-alignment driver
-    // should flip negative (Rep is more centrist relative to the state).
-    const cands = [
-      candidate({ party: "dem", sharePct: 55, economicPosition: 0, socialPosition: 0 }),
-      candidate({ party: "rep", sharePct: 45, economicPosition: 3, socialPosition: 3 }),
-    ];
-    const withoutMedian = computePersuasionDriverDisplay(cands);
-    const withMedian = computePersuasionDriverDisplay(cands, {
-      medianVoter: { ep: 2, sp: 2 },
-    });
-    const before = withoutMedian.find((d) => d.label === "Policy alignment")!.contributionPct;
-    const after = withMedian.find((d) => d.label === "Policy alignment")!.contributionPct;
-    // Without a median, leader Dem at (0,0) is more centrist → positive.
-    expect(before).toBeGreaterThan(0);
-    // With median at (2,2), Rep is closer → driver flips negative.
-    expect(after).toBeLessThan(0);
   });
 
   it("uses popular-vote leader's party color for every row", () => {
@@ -266,25 +172,21 @@ describe("computePairwiseDriverDisplay", () => {
     ];
     // Focus is the trailing dem here (explicit pick, not the leader).
     const out = computePairwiseDriverDisplay(cands, "d1", "r1");
-    expect(out.map((d) => d.label)).toEqual([
-      "Candidate Support",
-      "Policy alignment",
-      "Money",
-      "Incumbency",
-    ]);
+    expect(out.map((d) => d.label)).toEqual(["Incumbency"]);
     for (const d of out) expect(d.color).toBe("#1976d2");
   });
 
-  it("swapping focus/opponent flips the sign of a non-zero driver", () => {
+  it("swapping focus/opponent flips the sign of a non-zero Incumbency driver", () => {
     const cands = [
-      candidate({ party: "dem", id: "d1", sharePct: 55, support: 80 }),
-      candidate({ party: "rep", id: "r1", sharePct: 45, support: 30 }),
+      candidate({ party: "dem", id: "d1", sharePct: 55 }),
+      candidate({ party: "rep", id: "r1", sharePct: 45 }),
     ];
-    const demFocus = computePairwiseDriverDisplay(cands, "d1", "r1").find(
-      (d) => d.label === "Candidate Support"
+    const inputs = { incumbentPartyId: "dem", incumbentApproval: 70 };
+    const demFocus = computePairwiseDriverDisplay(cands, "d1", "r1", inputs).find(
+      (d) => d.label === "Incumbency"
     )!.contributionPct;
-    const repFocus = computePairwiseDriverDisplay(cands, "r1", "d1").find(
-      (d) => d.label === "Candidate Support"
+    const repFocus = computePairwiseDriverDisplay(cands, "r1", "d1", inputs).find(
+      (d) => d.label === "Incumbency"
     )!.contributionPct;
     expect(demFocus).toBeGreaterThan(0);
     expect(repFocus).toBeCloseTo(-demFocus);

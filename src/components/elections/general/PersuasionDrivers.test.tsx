@@ -131,8 +131,7 @@ describe("PersuasionDrivers", () => {
         inputs={{}}
       />
     );
-    expect(screen.getByText("Policy alignment")).toBeTruthy();
-    expect(screen.getByText("Candidate Support")).toBeTruthy();
+    expect(screen.getByText("Incumbency")).toBeTruthy();
     expect(screen.queryByText(/No persuasion drivers computed/i)).toBeNull();
   });
 
@@ -146,7 +145,7 @@ describe("PersuasionDrivers", () => {
     // Focus switched; opponent r1 is still cross-party so the pair is valid
     // and the driver rows re-render for the new focus.
     expect(focus.value).toBe("g1");
-    expect(screen.getByText("Policy alignment")).toBeTruthy();
+    expect(screen.getByText("Incumbency")).toBeTruthy();
   });
 
   it("renders a % unit for a driver row whose source value is a percentage tilt", () => {
@@ -182,19 +181,17 @@ describe("PersuasionDrivers", () => {
     expect(screen.getByText(/\+?4\.5%/)).toBeTruthy();
   });
 
-  it("explains the Money row's recent-spend semantics on hover (ticket #1261)", () => {
+  it("does not render a Money persuasion row (campaign cash works through actions and ads)", () => {
     render(
       <PersuasionDrivers
         stateId="OH"
         stateName="Ohio"
         candidates={THREE_WAY}
-        inputs={{ fundsByParty: { dem: 10_000_000, rep: 500_000 } }}
+        inputs={{ incumbentPartyId: "dem", incumbentApproval: 65 }}
       />
     );
-    const label = screen.getByText("Money");
-    expect(label.getAttribute("title")).toMatch(
-      /recent campaign spending.*fades.*treasuries do not count/
-    );
+    expect(screen.queryByText("Money")).toBeNull();
+    expect(screen.getByText("Incumbency")).toBeTruthy();
   });
 
   it("states the persuadable-slice ceiling for the selected pair (ticket #1131)", () => {
