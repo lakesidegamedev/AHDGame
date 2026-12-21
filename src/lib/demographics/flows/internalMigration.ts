@@ -8,6 +8,8 @@ export interface RegionPullMetrics {
   costOfLiving: number; // 100-centered index
   labourTightness?: number; // desired workers / civilian labour force
   labourWageIndex?: number; // 1 = baseline wage
+  /** Climate hazard attractiveness drag (>= 0) driving internal relocation from exposed regions. */
+  climatePenalty?: number;
 }
 
 // Low weights (design §4.2: "low-weighted + clamped"). Attractiveness is a small
@@ -41,12 +43,19 @@ export function regionAttractiveness(m: RegionPullMetrics, countryAvgMedianIncom
     typeof m.labourWageIndex === "number" && Number.isFinite(m.labourWageIndex)
       ? Math.max(0.5, Math.min(1.5, m.labourWageIndex))
       : 1;
+  const climate =
+    typeof m.climatePenalty === "number" &&
+    Number.isFinite(m.climatePenalty) &&
+    m.climatePenalty > 0
+      ? m.climatePenalty
+      : 0;
   const raw =
     W_GDP * m.gdpGrowth -
     W_UNEMP * m.unemployment +
     W_INCOME * incomeRelPct -
     W_COL * (m.costOfLiving - 100) +
-    W_LABOUR_SHORTAGE * shortage * wage;
+    W_LABOUR_SHORTAGE * shortage * wage -
+    climate;
   return Math.max(-ATTRACT_CLAMP, Math.min(ATTRACT_CLAMP, raw));
 }
 

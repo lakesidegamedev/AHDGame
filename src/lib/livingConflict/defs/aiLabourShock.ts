@@ -66,6 +66,7 @@ const outcomes: GlobalResponseOutcome[] = [
       { axis: "retraining", min: 4 },
       { axis: "support", min: 4 },
     ],
+    intensityDelta: -16,
     trackDeltas: { reform: 35, adjustment: 15, displacement: -12, backlash: -12 },
     effectsByRole: {
       belligerent: [
@@ -81,6 +82,7 @@ const outcomes: GlobalResponseOutcome[] = [
     description: "Funded retraining moves displaced workers into new jobs over time.",
     priority: 60,
     conditions: [{ axis: "retraining", min: 4 }],
+    intensityDelta: -10,
     trackDeltas: { reform: 22, adjustment: 12, displacement: -8, backlash: -4 },
     effectsByRole: {
       belligerent: [
@@ -95,6 +97,7 @@ const outcomes: GlobalResponseOutcome[] = [
     description: "Pay top-ups cushion displaced workers and take the edge off the backlash.",
     priority: 55,
     conditions: [{ axis: "support", min: 4 }],
+    intensityDelta: -8,
     trackDeltas: { reform: 15, backlash: -14, displacement: -3 },
     effectsByRole: {
       belligerent: [
@@ -110,6 +113,7 @@ const outcomes: GlobalResponseOutcome[] = [
     description: "A levy on labour-replacing automation slows adoption and funds transition aid.",
     priority: 50,
     conditions: [{ axis: "tax", min: 4 }],
+    intensityDelta: -6,
     trackDeltas: { reform: 12, adjustment: 6, displacement: -6, backlash: -6 },
     effectsByRole: {
       belligerent: [
@@ -125,6 +129,7 @@ const outcomes: GlobalResponseOutcome[] = [
     description: "Without new policy, displaced workers fall out of work and anger builds.",
     priority: 0,
     conditions: [],
+    intensityDelta: 12,
     trackDeltas: { displacement: 8, backlash: 10, adjustment: 4 },
     effectsByRole: {
       belligerent: [

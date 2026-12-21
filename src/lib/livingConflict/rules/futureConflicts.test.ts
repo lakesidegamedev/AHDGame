@@ -167,6 +167,7 @@ describe("AI labour shock conditions", () => {
 describe("strait and cyber conditions", () => {
   it("opens the strait crisis only above the tension threshold", () => {
     expect(straitAnnualProbability(30)).toBe(0);
+    expect(straitAnnualProbability(42)).toBeGreaterThan(0);
     expect(straitAnnualProbability(50)).toBeGreaterThan(0);
     expect(straitAnnualProbability(100)).toBe(0.75);
   });

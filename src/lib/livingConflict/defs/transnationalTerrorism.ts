@@ -418,6 +418,9 @@ export const TRANSNATIONAL_TERRORISM_DEF: LivingConflictDef = {
   name: "Transnational Terrorism and the War on Terror",
   fromYear: 1998,
   untilYear: 2027,
+  presetOpeningWindows: [
+    { preset: "2027-default", disposition: "inherited", fromYear: 2027, untilYear: 2045 },
+  ],
   autoOpen: true,
   hostCountry: "US",
   participants: {

@@ -334,6 +334,7 @@ describe("wave family definitions", () => {
       }
     );
     expect(opened.state).toMatchObject({ hasOpened: true, phaseLevel: 1 });
+    expect(opened.state.intensity).toBeGreaterThanOrEqual(40);
   });
 
   it.each(WAVE_DEFS)("$key offers three levers plus doing nothing, in plain text", (def) => {

@@ -23,8 +23,29 @@ import {
   settleExpiredConflict,
   tickConflict,
 } from "./engine";
-import { advanceCampaignTurn, normalizeCampaignState } from "./campaign";
+import { advanceCampaignTurn, normalizeCampaignState, type CampaignDriftDomain } from "./campaign";
 import { livingConflictsCollection } from "@/lib/db/repositories/livingConflicts";
+
+const CIVILIAN_CAMPAIGN_KEYS = new Set([
+  "infrastructure_cyberattack",
+  "election_integrity_crisis",
+  "global_financial_crisis",
+]);
+const WAVE_PEAK_PHASES = new Set(["peak", "backlash", "outage"]);
+const WAVE_ACTIVE_PHASES = new Set([
+  "onset",
+  "displacement",
+  "intrusion",
+  "recovery",
+  "restoration",
+]);
+const WAVE_RESTING_PHASES = new Set(["rested", "reformed", "absorbed", "entrenched", "restored"]);
+
+function campaignDriftDomain(def: LivingConflictDef): CampaignDriftDomain {
+  if (def.key === "climate_migration_surge") return "climate";
+  if (def.type === "disaster" || CIVILIAN_CAMPAIGN_KEYS.has(def.key)) return "civilian";
+  return "military";
+}
 
 /**
  * The DB-facing turn driver for living conflicts. Loads a conflict's state, opens
@@ -205,7 +226,7 @@ export async function driveConflictTurn(
       campaign:
         def.key === PANDEMIC_KEY
           ? { ...campaign, stageTurns: campaign.stageTurns + 1 }
-          : advanceCampaignTurn(campaign),
+          : advanceCampaignTurn(campaign, campaignDriftDomain(def)),
     };
   }
 
@@ -244,6 +265,18 @@ export async function driveConflictTurn(
       state,
       typeof year === "number" ? year : undefined
     ).state;
+  }
+
+  if (def.minimumOpeningPressure !== undefined && state.hasOpened) {
+    const phaseKey = phaseFor(def, state.phaseLevel)?.key;
+    if (state.status === "settled" || (phaseKey && WAVE_RESTING_PHASES.has(phaseKey))) {
+      state = { ...state, intensity: 0 };
+    } else if (phaseKey && WAVE_PEAK_PHASES.has(phaseKey)) {
+      state = { ...state, intensity: Math.max(state.intensity, 65) };
+    } else if (phaseKey && WAVE_ACTIVE_PHASES.has(phaseKey)) {
+      const floor = phaseKey === "recovery" || phaseKey === "restoration" ? 25 : 40;
+      state = { ...state, intensity: Math.max(state.intensity, floor) };
+    }
   }
 
   state = await advanceArabRegionalTurn(db, state, turn);

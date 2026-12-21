@@ -110,6 +110,7 @@ export function energyDemandMultiplier(
 export const INSURANCE_MARGIN_POINTS_AT_ANCHOR: Readonly<Record<string, number>> = {
   agriculture: 1.5,
   real_estate: 2,
+  logistics: 1.5,
 };
 const INSURANCE_ANCHOR = 0.6;
 
@@ -137,6 +138,22 @@ export function uninsuredLossMultiplier(
   exposure: Pick<ClimateExposure, "property">
 ): number {
   return 1 + 0.5 * clamp(exposure.property, 0, 1) * pressureRamp(pressure, INSURANCE_ANCHOR, 2);
+}
+
+/** Internal climate migration push penalty (attractiveness points >= 0). */
+export function internalClimatePushScore(
+  pressure: number,
+  exposure: ClimateExposure,
+  resilience = 50
+): number {
+  const ramp = pressureRamp(pressure, 0.65, 2);
+  if (ramp <= 0) return 0;
+  const vuln = clamp(1.25 - clamp(resilience, 0, 100) / 140, 0.4, 1.25);
+  const weight =
+    0.45 * clamp(exposure.property, 0, 1) +
+    0.35 * clamp(exposure.heat, 0, 1) +
+    0.3 * clamp(exposure.dry, 0, 1);
+  return Math.min(6, weight * ramp * 4.5 * vuln);
 }
 
 /**

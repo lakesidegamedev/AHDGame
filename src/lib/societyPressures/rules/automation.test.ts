@@ -14,10 +14,11 @@ import { aiLabourAnnualProbability } from "@/lib/livingConflict/rules/futureConf
 const TPY = 48;
 
 describe("automationLabourFactor", () => {
-  it("cuts crew per unit for the four automation methods when enabled", () => {
+  it("cuts crew per unit for the automation methods when enabled", () => {
     for (const id of [
       "humanoid_robotics",
       "agentic_services",
+      "ai_platforms",
       "autonomous_factory",
       "autonomous_freight",
     ]) {

@@ -109,6 +109,7 @@ export function reemploymentSupport(policy: AutomationPolicy): number {
 export const AUTOMATION_METHODS: ReadonlySet<string> = new Set([
   "humanoid_robotics",
   "agentic_services",
+  "ai_platforms",
   "autonomous_factory",
   "autonomous_freight",
 ]);

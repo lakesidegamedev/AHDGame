@@ -59,6 +59,12 @@ describe("regionAttractiveness", () => {
     );
     expect(Math.abs(extreme)).toBeLessThanOrEqual(10 + 1e-9);
   });
+
+  it("reduces attractiveness when climatePenalty reflects hazard pressure", () => {
+    const baseline = regionAttractiveness(neutral, 50000);
+    const stressed = regionAttractiveness({ ...neutral, climatePenalty: 3.5 }, 50000);
+    expect(stressed).toBeCloseTo(baseline - 3.5, 6);
+  });
 });
 
 describe("computeInternalNetTargets", () => {

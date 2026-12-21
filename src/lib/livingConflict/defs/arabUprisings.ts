@@ -392,6 +392,9 @@ export const ARAB_UPRISINGS_DEF: LivingConflictDef = {
   name: "Arab Uprisings and Regional Displacement",
   fromYear: 2010,
   untilYear: 2027,
+  presetOpeningWindows: [
+    { preset: "2027-default", disposition: "inherited", fromYear: 2027, untilYear: 2045 },
+  ],
   autoOpen: true,
   participants: {
     belligerents: ["TN", "EG", "LY", "SY", "YE"],

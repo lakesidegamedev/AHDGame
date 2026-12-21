@@ -24,6 +24,7 @@ import { getEraContext } from "@/lib/era/context";
 import { logger } from "@/lib/observability/logger";
 import { routeEffectIntents } from "@/lib/turn/crisisV2/intents";
 import { logWireEvent } from "@/lib/wireEvent";
+import { NPP_RACE_CADENCE_TURNS, advanceNppFrontierRaces } from "./nppRaces";
 import {
   FRONTIER_RACES,
   LICENCE_APPROVAL,
@@ -237,7 +238,16 @@ export interface FrontierRacePhaseResult {
 
 /** Turn phase: names winners of open races, then issues licences whose sunset has run. */
 export async function processFrontierRaces(db: Db, turn: number): Promise<FrontierRacePhaseResult> {
-  return withSessionDb(db, (db) => processFrontierRacesInTransaction(db, turn));
+  const result = await withSessionDb(db, (txDb) => processFrontierRacesInTransaction(txDb, turn));
+  if (turn % NPP_RACE_CADENCE_TURNS === 0) {
+    await advanceNppFrontierRaces(db, turn, {
+      fund: (args) => fundFrontierRace(db, args),
+      quoteCost: (countryId, points) => quoteCountryCost(db, countryId, points),
+    }).catch((error) => {
+      logger.warn(COMPONENT, "npp frontier race participation skipped", { error: String(error) });
+    });
+  }
+  return result;
 }
 async function processFrontierRacesInTransaction(
   db: Db,

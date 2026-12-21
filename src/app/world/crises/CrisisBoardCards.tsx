@@ -101,7 +101,12 @@ export function BoardCard({
             You can respond
           </span>
         )}
-        {!resolved && !crisis.bulletin && (
+        {!resolved && !crisis.bulletin && crisis.kind === "opportunity" && (
+          <span className="shrink-0 rounded-full border border-card-border bg-card-elevated px-2.5 py-0.5 text-body-sm font-medium text-success">
+            Opportunity
+          </span>
+        )}
+        {!resolved && !crisis.bulletin && crisis.kind !== "opportunity" && (
           <SeverityTag band={crisis.severity} score={crisis.severityScore} />
         )}
         <ChevronDown
@@ -161,6 +166,72 @@ export function BoardCard({
               {crisis.viewerCanAct ? "Respond" : "Full details"}
             </Link>
           </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function RegionalGroupCard({
+  rows,
+  selectedId,
+  regionNames,
+  onPulled,
+}: {
+  rows: BoardCrisis[];
+  selectedId: string | null;
+  regionNames: Record<string, string>;
+  onPulled?: () => void;
+}) {
+  const hasSelected = rows.some((r) => r.id === selectedId);
+  const [toggled, setToggled] = useState<boolean | null>(null);
+  const open = toggled ?? hasSelected;
+  const lead = rows[0]!;
+  const countryCodes = [...new Set(rows.flatMap((r) => r.countryIds))];
+  const countryPreview =
+    countryCodes.length <= 4
+      ? countryCodes.join(", ")
+      : `${countryCodes.slice(0, 4).join(", ")} +${countryCodes.length - 4}`;
+  const actionableCount = rows.filter((r) => r.viewerCanAct).length;
+
+  return (
+    <div className="overflow-hidden rounded-lg border border-card-border bg-card text-body">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setToggled(!open)}
+        className="flex w-full items-center gap-3 p-2.5 text-left hover:bg-card-elevated/60"
+      >
+        <span className="min-w-0 flex-1">
+          <span className="block truncate font-semibold leading-snug text-foreground">
+            {lead.name} ({rows.length} regions)
+          </span>
+          <span className="block truncate text-body-sm text-muted">
+            {countryPreview} · Click to inspect individual regions
+          </span>
+        </span>
+        {actionableCount > 0 && (
+          <span className="hidden shrink-0 text-body-sm font-medium text-success sm:inline">
+            {actionableCount} actionable
+          </span>
+        )}
+        <SeverityTag band={lead.severity} score={lead.severityScore} />
+        <ChevronDown
+          className={`h-4 w-4 shrink-0 text-muted transition-transform ${open ? "rotate-180" : ""}`}
+          aria-hidden
+        />
+      </button>
+      {open && (
+        <div className="grid gap-2 border-t border-card-border bg-background/40 p-2">
+          {rows.map((c) => (
+            <BoardCard
+              key={c.id}
+              crisis={c}
+              selected={c.id === selectedId}
+              regionNames={regionNames}
+              onPulled={onPulled}
+            />
+          ))}
         </div>
       )}
     </div>
