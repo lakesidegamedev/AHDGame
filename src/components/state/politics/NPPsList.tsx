@@ -7,6 +7,8 @@ import { Avatar } from "@/components/Avatar";
 import { PartyChip } from "@/app/congress/components/CongressShared";
 import type { CountryId } from "@/lib/constants/countriesCore";
 import { officeLabelFor } from "@/lib/utils/officeLabel";
+import { buildNppHref } from "@/lib/utils/profileUrls";
+import { formatPercent } from "@/lib/ui/numbers";
 import type { NPPDisplaySimple, PartyOrgDisplay } from "../StatePageTabsTypes";
 
 export function NPPsList({
@@ -23,10 +25,10 @@ export function NPPsList({
   if (npps.length === 0) return null;
 
   return (
-    <section className="min-w-0 rounded-xl border border-purple-500/30 bg-purple-500/5 p-5 sm:p-6">
+    <section className="min-w-0 rounded-xl border border-card-border bg-card p-5 sm:p-6">
       <h2 className="mb-3 text-heading font-semibold text-foreground">Non-player politicians</h2>
       <div className={`overflow-x-auto overflow-y-auto ${!nppsExpanded ? "max-h-60" : ""}`}>
-        <div className="flex items-center border-b border-purple-500/20 py-2 text-body-sm text-muted">
+        <div className="flex items-center border-b border-card-border py-2 text-body-sm text-muted">
           <div className="flex-1">Name</div>
           <div className="w-24 text-center">Party</div>
           <div className="w-16 text-right">Influence</div>
@@ -34,7 +36,7 @@ export function NPPsList({
         {npps.map((npp) => (
           <div
             key={npp._id}
-            className="flex items-center gap-3 border-b border-purple-500/20 py-3 last:border-b-0"
+            className="flex items-center gap-3 border-b border-card-border py-3 last:border-b-0"
           >
             <Avatar
               url={npp.avatarUrl}
@@ -44,16 +46,17 @@ export function NPPsList({
               tintColor={npp.tintColor}
             />
             <div className="flex-1 min-w-0">
-              <Link
-                href={
-                  npp.sequentialId
-                    ? `/politicians/npp/${npp.sequentialId}`
-                    : `/politicians/npp/${npp._id}`
-                }
-                className="font-medium text-foreground underline-offset-4 hover:underline"
-              >
-                {npp.name}
-              </Link>
+              <div className="flex items-center gap-1.5">
+                <Link
+                  href={buildNppHref(npp)}
+                  className="truncate font-medium text-foreground underline-offset-4 hover:underline"
+                >
+                  {npp.name}
+                </Link>
+                <span className="shrink-0 rounded-full border border-card-border bg-card-elevated px-1.5 py-px text-body-sm font-semibold tracking-wider text-muted">
+                  NPP
+                </span>
+              </div>
               <div className="text-body-sm text-muted">
                 {officeLabelFor(state.countryId as CountryId, npp.currentOffice)}
               </div>
@@ -65,7 +68,6 @@ export function NPPsList({
                     <PartyChip partyName="Independent" partyColor="#888888" partyId="independent" />
                   );
                 }
-                // Use party info from NPP data first, fall back to partyOrg lookup
                 const partyOrgData = partyOrg.find((p) => p.partyId === npp.party);
                 const partyName = npp.partyName ?? partyOrgData?.partyName ?? npp.party;
                 const partyColor = npp.partyColor ?? partyOrgData?.partyColor ?? "#888888";
@@ -82,7 +84,7 @@ export function NPPsList({
             </div>
             <div className="w-16 text-right">
               <span className="text-body font-medium tabular-nums text-foreground">
-                {npp.politicalInfluence.toFixed(2)}%
+                {formatPercent(npp.politicalInfluence, 2)}
               </span>
             </div>
           </div>

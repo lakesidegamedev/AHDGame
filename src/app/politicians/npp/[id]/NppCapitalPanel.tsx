@@ -1,8 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { apiErrorText } from "@/lib/errors/catalog";
+import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { apiErrorText } from "@/lib/errors/catalog";
+import { formatCount, formatMoney } from "@/lib/ui/numbers";
+import { toneBg, toneBorder, toneText, type Tone } from "@/lib/ui/tone";
 
 type ActionType =
   | "request_endorsement"
@@ -47,45 +49,42 @@ interface PanelState {
   };
 }
 
-function relationshipBadge(score: number) {
-  if (score > 60)
-    return { label: "Ally", className: "border-emerald-500/40 bg-emerald-500/15 text-emerald-300" };
-  if (score > 20) {
-    return {
-      label: "Friendly",
-      className: "border-emerald-500/30 bg-emerald-500/10 text-emerald-200",
-    };
-  }
-  if (score > -20)
-    return { label: "Cordial", className: "border-zinc-700 bg-zinc-800 text-zinc-300" };
-  if (score > -50)
-    return { label: "Cool", className: "border-amber-500/30 bg-amber-500/10 text-amber-200" };
-  return { label: "Hostile", className: "border-red-500/40 bg-red-500/15 text-red-300" };
+function relationshipBadge(score: number): { label: string; tone: Tone } {
+  if (score > 60) return { label: "Ally", tone: "gain" };
+  if (score > 20) return { label: "Friendly", tone: "gain" };
+  if (score > -20) return { label: "Cordial", tone: "neutral" };
+  if (score > -50) return { label: "Cool", tone: "warning" };
+  return { label: "Hostile", tone: "loss" };
 }
 
-function endorsementLikelihoodChip(likelihood: CandidacyOption["endorsementLikelihood"]) {
+function endorsementLikelihoodChip(likelihood: CandidacyOption["endorsementLikelihood"]): {
+  label: string;
+  tone: Tone;
+} {
   if (likelihood === "likely_accept") {
-    return {
-      label: "Likely to accept",
-      className: "border-emerald-500/40 bg-emerald-500/10 text-emerald-200",
-    };
+    return { label: "Likely to accept", tone: "gain" };
   }
-  return {
-    label: "Likely to decline",
-    className: "border-amber-500/40 bg-amber-500/10 text-amber-200",
-  };
+  return { label: "Likely to decline", tone: "warning" };
 }
 
-export function NppCapitalPanel({ nppId, nppName }: { nppId: string; nppName: string }) {
+export function NppCapitalPanel({
+  nppId,
+  nppName,
+  embedded = false,
+}: {
+  nppId: string;
+  nppName: string;
+  embedded?: boolean;
+}) {
   const router = useRouter();
   const [state, setState] = useState<PanelState | null>(null);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState<string | null>(null);
-  const [message, setMessage] = useState<{ tone: "ok" | "err"; text: string } | null>(null);
+  const [message, setMessage] = useState<{ tone: Tone; text: string } | null>(null);
   const [pickerOpen, setPickerOpen] = useState<ActionType | null>(null);
   const [selectedCandidacyId, setSelectedCandidacyId] = useState<string>("");
 
-  async function refresh() {
+  const refresh = useCallback(async () => {
     setLoading(true);
     try {
       const res = await fetch(`/api/npps/${nppId}/direct-action`, { cache: "no-store" });
@@ -96,11 +95,24 @@ export function NppCapitalPanel({ nppId, nppName }: { nppId: string; nppName: st
     } finally {
       setLoading(false);
     }
-  }
+  }, [nppId]);
 
   useEffect(() => {
-    void refresh();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    let cancelled = false;
+    fetch(`/api/npps/${nppId}/direct-action`, { cache: "no-store" })
+      .then((res) => (res.ok ? (res.json() as Promise<PanelState>) : null))
+      .then((data) => {
+        if (!cancelled && data) setState(data);
+      })
+      .catch((_err: unknown) => {
+        // Loading ends in finally; user sees empty fallback if fetch fails.
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [nppId]);
 
   function openPicker(action: ActionEntry) {
@@ -109,8 +121,8 @@ export function NppCapitalPanel({ nppId, nppName }: { nppId: string; nppName: st
     if (action.type === "request_endorsement") {
       if (state.pickerOptions.candidacies.length === 0) {
         setMessage({
-          tone: "err",
-          text: "You have no active candidacies for the NPP to endorse.",
+          tone: "loss",
+          text: "You have no active candidacies eligible for this politician's endorsement.",
         });
         return;
       }
@@ -148,15 +160,21 @@ export function NppCapitalPanel({ nppId, nppName }: { nppId: string; nppName: st
         | { error: string };
       if (!res.ok || "error" in data) {
         setMessage({
-          tone: "err",
+          tone: "loss",
           text: apiErrorText(data, "Action rejected."),
         });
       } else {
+        const relDelta =
+          data.relationship.delta >= 0
+            ? `+${formatCount(data.relationship.delta)}`
+            : formatCount(data.relationship.delta);
+        const spentText =
+          data.funds.spent > 0
+            ? `, ${formatMoney(data.funds.spent, { symbol: data.currencySymbol })}`
+            : "";
         setMessage({
-          tone: "ok",
-          text: `${data.effect} (${data.actions.spent} actions, ${data.currencySymbol}${data.funds.spent.toLocaleString("en-US")} spent | relationship ${
-            data.relationship.delta >= 0 ? "+" : ""
-          }${data.relationship.delta})`,
+          tone: "gain",
+          text: `${data.effect} (${formatCount(data.actions.spent)} actions${spentText} · relationship ${relDelta})`,
         });
         setPickerOpen(null);
         router.refresh();
@@ -172,10 +190,14 @@ export function NppCapitalPanel({ nppId, nppName }: { nppId: string; nppName: st
     void commit("request_endorsement", { candidacyId: selectedCandidacyId });
   }
 
+  const wrapperClass = embedded
+    ? "space-y-4"
+    : "space-y-4 rounded-xl border border-card-border bg-card p-5";
+
   if (loading || !state) {
     return (
-      <div className="rounded-2xl border border-zinc-800 bg-zinc-900 p-6 text-body text-zinc-400">
-        Loading direct interaction...
+      <div className={wrapperClass}>
+        <p className="text-body-sm text-muted">Loading interaction options…</p>
       </div>
     );
   }
@@ -189,91 +211,90 @@ export function NppCapitalPanel({ nppId, nppName }: { nppId: string; nppName: st
     ? endorsementLikelihoodChip(selectedCandidacy.endorsementLikelihood)
     : null;
 
+  const relScoreFormatted =
+    state.relationship.score > 0
+      ? `+${formatCount(state.relationship.score)}`
+      : formatCount(state.relationship.score);
+
   return (
-    <div className="space-y-4 rounded-2xl border border-zinc-800 bg-zinc-900 p-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 className="text-body font-semibold text-zinc-500">Direct interaction | {nppName}</h2>
-          <div className="mt-2 flex items-center gap-3">
-            <div>
-              <span className="text-body-sm text-zinc-500">Relationship</span>
-              <div className="flex items-center gap-2">
-                <span className="text-heading font-bold tabular-nums">
-                  {state.relationship.score > 0 ? "+" : ""}
-                  {state.relationship.score}
-                </span>
-                <span
-                  className={`rounded-full border px-2 py-0.5 text-body-sm font-semibold uppercase tracking-wider ${badge.className}`}
-                >
-                  {badge.label}
-                </span>
-              </div>
-            </div>
-            <div className="ml-4 border-l border-zinc-800 pl-4">
-              <span className="text-body-sm text-zinc-500">Actions</span>
-              <div className="text-heading font-bold tabular-nums">{state.balance.current}</div>
-            </div>
-            <div className="ml-4 border-l border-zinc-800 pl-4">
-              <span className="text-body-sm text-zinc-500">Campaign funds</span>
-              <div className="text-heading font-bold tabular-nums">
-                {state.currencySymbol}
-                {state.balance.funds.toLocaleString("en-US")}
-              </div>
-            </div>
-          </div>
+    <div className={wrapperClass}>
+      {!embedded && (
+        <h2 className="text-body-lg font-semibold text-foreground">Interact with {nppName}</h2>
+      )}
+
+      {/* Relationship and player resource summary */}
+      <div className="space-y-1.5 border-y border-card-border/60 py-2.5 text-body-sm">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-muted">Relationship</span>
+          <span className="flex items-center gap-2">
+            <span className="font-semibold tabular-nums text-foreground">{relScoreFormatted}</span>
+            <span
+              className={`rounded-full border px-2 py-0.5 text-body-sm font-medium ${toneBorder(badge.tone)} ${toneBg(badge.tone)} ${toneText(badge.tone)}`}
+            >
+              {badge.label}
+            </span>
+          </span>
         </div>
-        <span className="rounded-full border border-cyan-500/30 bg-cyan-500/10 px-3 py-1 text-body-sm font-semibold uppercase tracking-widest text-cyan-200">
-          No RNG - deterministic
-        </span>
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-muted">Your resources</span>
+          <span className="tabular-nums text-foreground">
+            {formatCount(state.balance.current)} actions ·{" "}
+            {formatMoney(state.balance.funds, { symbol: state.currencySymbol })}
+          </span>
+        </div>
       </div>
 
-      <div className="grid gap-2 sm:grid-cols-2">
+      <div className="space-y-2">
         {state.actions.map((action) => {
           const disabled = !action.enabled || submitting === action.type || state.isRetired;
           const reasons: string[] = [];
           if (!action.meetsActions) {
-            reasons.push(`Need ${action.actionCost} actions (have ${state.balance.current})`);
+            reasons.push(
+              `Requires ${formatCount(action.actionCost)} actions (you have ${formatCount(state.balance.current)})`
+            );
           }
           if (!action.meetsFunds) {
             reasons.push(
-              `Need ${state.currencySymbol}${action.fundCost.toLocaleString("en-US")} funds (have ${state.currencySymbol}${state.balance.funds.toLocaleString("en-US")})`
+              `Requires ${formatMoney(action.fundCost, { symbol: state.currencySymbol })}`
             );
           }
-          if (!action.meetsRelationship) {
+          if (!action.meetsRelationship && action.minRelationship != null) {
             reasons.push(
-              `Need rel >= ${action.minRelationship} (have ${state.relationship.score})`
+              `Requires relationship of at least ${formatCount(action.minRelationship)} (currently ${formatCount(state.relationship.score)})`
             );
           }
-          if (state.isRetired) reasons.push("NPP retired");
+          if (state.isRetired) reasons.push("Politician is retired");
+
+          const costParts = [
+            `${formatCount(action.actionCost)} ${action.actionCost === 1 ? "action" : "actions"}`,
+            ...(action.fundCost > 0
+              ? [formatMoney(action.fundCost, { symbol: state.currencySymbol })]
+              : []),
+          ];
+
           return (
             <button
               key={action.type}
               type="button"
               disabled={disabled}
               onClick={() => openPicker(action)}
-              className={`rounded-lg border bg-zinc-950/60 p-3 text-left transition-colors hover:border-cyan-500/50 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:border-zinc-800 ${
-                pickerOpen === action.type ? "border-cyan-500/60" : "border-zinc-800"
+              className={`w-full rounded-lg border bg-background/60 p-3 text-left transition-colors hover:bg-card-elevated disabled:cursor-not-allowed disabled:opacity-50 ${
+                pickerOpen === action.type ? "border-primary" : "border-card-border"
               }`}
             >
-              <div className="mb-1 flex items-center justify-between gap-2">
-                <span className="text-body font-semibold">{action.label}</span>
-                <span className="rounded border border-cyan-500/30 bg-cyan-500/10 px-2 py-0.5 text-body-sm font-semibold uppercase tracking-wider text-cyan-200">
-                  {action.actionCost} Actions
+              <div className="flex items-baseline justify-between gap-2">
+                <span className="text-body-sm font-semibold text-foreground">{action.label}</span>
+                <span className="shrink-0 text-body-sm font-medium tabular-nums text-muted">
+                  {costParts.join(" + ")}
                 </span>
               </div>
-              <p className="mb-2 text-body-sm leading-snug text-zinc-400">{action.description}</p>
-              {action.fundCost > 0 && (
-                <p className="mb-2 text-body-sm text-emerald-300/90">
-                  {state.currencySymbol}
-                  {action.fundCost.toLocaleString("en-US")} campaign funds
-                </p>
-              )}
-              <p className="text-body-sm text-emerald-300/90">{action.effectBlurb}</p>
+              <p className="mt-1 text-body-sm leading-snug text-muted">{action.description}</p>
+              <p className="mt-1 text-body-sm text-foreground/90">{action.effectBlurb}</p>
               {action.availabilityNote && (
-                <p className="mt-1 text-body-sm text-cyan-200/80">{action.availabilityNote}</p>
+                <p className="mt-1 text-body-sm text-muted">{action.availabilityNote}</p>
               )}
               {reasons.length > 0 && (
-                <p className="mt-1 text-body-sm text-amber-300/90">{reasons.join(" | ")}</p>
+                <p className={`mt-1 text-body-sm ${toneText("warning")}`}>{reasons.join(" · ")}</p>
               )}
             </button>
           );
@@ -281,15 +302,15 @@ export function NppCapitalPanel({ nppId, nppName }: { nppId: string; nppName: st
       </div>
 
       {pickerOpen === "request_endorsement" && (
-        <div className="space-y-3 rounded-lg border border-cyan-500/40 bg-cyan-500/5 p-4">
-          <div className="flex items-center justify-between">
-            <h3 className="text-body-lg font-semibold text-cyan-200">
-              Choose a candidacy for {nppName} to endorse
-            </h3>
+        <div className="space-y-3 rounded-lg border border-primary/40 bg-primary/5 p-3.5">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-body-sm font-semibold text-foreground">
+              Choose a campaign to endorse
+            </p>
             <button
               type="button"
               onClick={closePicker}
-              className="text-body text-zinc-400 hover:text-zinc-200"
+              className="text-body-sm text-muted hover:text-foreground"
             >
               Cancel
             </button>
@@ -297,7 +318,7 @@ export function NppCapitalPanel({ nppId, nppName }: { nppId: string; nppName: st
           <select
             value={selectedCandidacyId}
             onChange={(e) => setSelectedCandidacyId(e.target.value)}
-            className="w-full rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 text-body"
+            className="w-full rounded-md border border-card-border bg-background px-3 py-2 text-body-sm text-foreground"
           >
             {state.pickerOptions.candidacies.map((c) => (
               <option key={c.id} value={c.id}>
@@ -306,16 +327,13 @@ export function NppCapitalPanel({ nppId, nppName }: { nppId: string; nppName: st
             ))}
           </select>
           {selectedCandidacy && selectedCandidacyChip && (
-            <div className="flex items-center gap-2 text-body-sm text-zinc-300">
+            <div className="flex flex-wrap items-center gap-2 text-body-sm text-muted">
               <span
-                className={`rounded-full border px-2 py-0.5 font-semibold uppercase tracking-wider ${selectedCandidacyChip.className}`}
+                className={`rounded-full border px-2 py-0.5 font-semibold ${toneBorder(selectedCandidacyChip.tone)} ${toneBg(selectedCandidacyChip.tone)} ${toneText(selectedCandidacyChip.tone)}`}
               >
                 {selectedCandidacyChip.label}
               </span>
-              <span>
-                This applies only to this active campaign. You will need to ask again in future
-                races.
-              </span>
+              <span>Applies only to this active race.</span>
             </div>
           )}
           <button
@@ -326,31 +344,20 @@ export function NppCapitalPanel({ nppId, nppName }: { nppId: string; nppName: st
               !selectedCandidacy?.canRequest
             }
             onClick={confirmEndorsement}
-            className="rounded-md border border-cyan-500/60 bg-cyan-500/15 px-4 py-2 text-body font-semibold text-cyan-100 transition-colors hover:bg-cyan-500/25 disabled:cursor-not-allowed disabled:opacity-50"
+            className="w-full rounded-md bg-primary px-3 py-2 text-body-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {submitting === "request_endorsement"
-              ? "Requesting..."
-              : "Confirm - request endorsement"}
+            {submitting === "request_endorsement" ? "Requesting…" : "Request endorsement"}
           </button>
         </div>
       )}
 
       {message && (
         <div
-          className={`rounded-md border px-3 py-2 text-body ${
-            message.tone === "ok"
-              ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-200"
-              : "border-red-500/40 bg-red-500/10 text-red-200"
-          }`}
+          className={`rounded-md border px-3 py-2 text-body-sm ${toneBorder(message.tone)} ${toneBg(message.tone)} ${toneText(message.tone)}`}
         >
           {message.text}
         </div>
       )}
-
-      <p className="text-body-sm text-zinc-500">
-        These interactions spend your normal action pool and, for boost/reduce stat work, your
-        campaign funds.
-      </p>
     </div>
   );
 }

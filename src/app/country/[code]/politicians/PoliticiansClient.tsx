@@ -11,6 +11,7 @@ import { ladderWidthPct } from "@/lib/politicians/ladder";
 import { Avatar } from "@/components/Avatar";
 import { Skeleton } from "@/components/ui";
 import { formatPartyCountryMoney } from "@/lib/utils/formattersCore";
+import { formatPercent, formatScore } from "@/lib/ui/numbers";
 import { PartyChip } from "@/app/congress/components/CongressShared";
 import { politiciansApiUrl } from "@/lib/urls";
 import type { PoliticianData } from "@/lib/politicians/types";
@@ -539,9 +540,13 @@ export default function PoliticiansClient({ initialPoliticians, initialStats }: 
                             <span className="truncate text-body font-bold text-foreground">
                               {politician.name}
                             </span>
-                            {!politician.isNPP && (
+                            {!politician.isNPP ? (
                               <span className="shrink-0 rounded-full border border-gold/40 bg-gold/10 px-1.5 py-px text-body-sm font-bold tracking-wider text-gold">
                                 PLAYER
+                              </span>
+                            ) : (
+                              <span className="shrink-0 rounded-full border border-card-border bg-card-elevated px-1.5 py-px text-body-sm font-semibold tracking-wider text-muted">
+                                NPP
                               </span>
                             )}
                             {politician.isAdmin && (
@@ -559,7 +564,7 @@ export default function PoliticiansClient({ initialPoliticians, initialStats }: 
                             {politician.homeStateName}
                             <span className="sm:hidden">
                               {" · NPI "}
-                              {politician.nationalInfluence.toFixed(1)}
+                              {formatScore(politician.nationalInfluence, 1)}
                             </span>
                             <span className="lg:hidden">
                               {" · "}
@@ -597,7 +602,7 @@ export default function PoliticiansClient({ initialPoliticians, initialStats }: 
                             NPI
                           </abbr>
                           <span className="font-semibold text-foreground">
-                            {politician.nationalInfluence.toFixed(1)}
+                            {formatScore(politician.nationalInfluence, 1)}
                           </span>
                         </span>
                         <span className="block h-1 rounded-full bg-track">
@@ -620,7 +625,7 @@ export default function PoliticiansClient({ initialPoliticians, initialStats }: 
                           ? politician.funds !== null
                             ? formatPartyCountryMoney(politician.funds, politician.countryId)
                             : "N/A"
-                          : `${politician.favorability.toFixed(0)}%`}
+                          : formatPercent(politician.favorability, 0)}
                       </span>
                     </Link>
                   );
