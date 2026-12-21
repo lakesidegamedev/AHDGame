@@ -220,7 +220,7 @@ export const CLIENT_CATALOG_RULES: readonly ClientCatalogRule[] = [
   // Lists and read-only rosters: their copy is server-rendered.
   { prefix: "/congress", namespaces: ["appropriations", "legislation", "nav", "tutorial"] },
   { prefix: "/unions", namespaces: ["nav", "tutorial"] },
-  { prefix: "/politicians", namespaces: ["nav", "tutorial"] },
+  { prefix: "/politicians", namespaces: ["profile", "nav", "tutorial"] },
   { prefix: "/news", namespaces: ["nav", "tutorial"] },
   { prefix: "/guides", namespaces: ["nav", "tutorial"] },
   { prefix: "/wiki", namespaces: ["nav", "tutorial"] },

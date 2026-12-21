@@ -78,7 +78,7 @@ export function resolveStartingCountryId(character: {
 }
 
 export function buildDemographicsRows(
-  demographics?: CharacterDemographics | null,
+  demographics?: Partial<CharacterDemographics> | null,
   startingCountryId?: string | null,
   currentCountryId?: string | null
 ) {

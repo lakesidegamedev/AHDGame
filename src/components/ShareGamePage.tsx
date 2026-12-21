@@ -11,7 +11,12 @@ export function shareAddress(origin: string, href: string) {
   const page = href.split("#")[0].split("?")[0];
   const base = page.slice(0, page.lastIndexOf("/"));
   const id = page.slice(base.length + 1);
-  if (!["/character", "/congress/bills", "/corporation", "/elections"].includes(base)) return;
+  if (
+    !["/character", "/congress/bills", "/corporation", "/elections", "/politicians/npp"].includes(
+      base
+    )
+  )
+    return;
   if (!id || id === "." || id === ".." || id.includes("%") || id.includes("\\")) return;
   const url = new URL(base + "/" + encodeURIComponent(id), origin);
   if (url.hostname === "www.ahousedividedgame.com") url.hostname = "ahousedividedgame.com";

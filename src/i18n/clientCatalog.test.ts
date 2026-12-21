@@ -228,6 +228,7 @@ describe("signedOutTemplateNamespaces", () => {
     expect(signedOutTemplateNamespaces("/country/us/parties/1")).toEqual(["elections", "parties"]);
     expect(signedOutTemplateNamespaces("/country/us/legislature")).toContain("legislation");
     expect(signedOutTemplateNamespaces("/country/us/region/IL")).toContain("profile");
+    expect(signedOutTemplateNamespaces("/politicians/npp/1")).toContain("profile");
   });
 
   it("keeps the full catalog for routes outside the public rules", () => {
