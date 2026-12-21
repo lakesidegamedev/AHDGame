@@ -15,6 +15,7 @@ interface AchievementItem {
   icon: string;
   rarity: number;
   isHighlighted: boolean;
+  earnedBy?: string | null;
 }
 
 interface SettingsAchievementsSectionProps {
@@ -126,8 +127,11 @@ export function SettingsAchievementsSection({ characterId }: SettingsAchievement
                   className="h-4 w-4 rounded border-card-border text-primary focus:ring-primary"
                 />
               )}
-              <AchievementIcon name={a.icon} className="h-5 w-5 text-muted" />
-              <span className="text-body font-medium">{a.name}</span>
+              <AchievementIcon name={a.icon} slug={a.slug} className="h-6 w-6 shrink-0" />
+              <div className="min-w-0">
+                <span className="block text-body font-medium">{a.name}</span>
+                {a.earnedBy && <span className="block text-body-sm text-muted">{a.earnedBy}</span>}
+              </div>
             </label>
           ))}
         </div>

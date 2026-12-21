@@ -1,7 +1,7 @@
 import { cabinetNominationsCollection } from "@/lib/db/repositories/cabinetNominations";
 import { nppsCollection } from "@/lib/db/repositories/npps";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
-import { withSessionDb } from "@/lib/db/sessionDb";
+import { withSessionDb, afterCommit } from "@/lib/db/sessionDb";
 import { cabinetMembersCollection } from "@/lib/db/repositories/cabinetMembers";
 import { ObjectId } from "mongodb";
 import type { Db } from "@/lib/mongodb";
@@ -343,6 +343,18 @@ async function fileArticlesInTransaction(
     updatedAt: now,
   };
   await impeachmentsCollection(db).insertOne(doc);
+
+  await afterCommit(db, async () => {
+    try {
+      const { awardAchievement, resolveUserIdFromCharacter } = await import("@/lib/achievements");
+      const filerUserId = await resolveUserIdFromCharacter(filer._id);
+      if (filerUserId) {
+        await awardAchievement(filerUserId, "impeachment_filer", filer._id);
+      }
+    } catch {
+      // Best-effort achievement hook.
+    }
+  });
 
   return { impeachmentId: doc._id.toString() };
 }

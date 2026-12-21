@@ -1,4 +1,5 @@
 import { ObjectId, type Db } from "mongodb";
+import { afterCommit } from "@/lib/db/sessionDb";
 import type { Corporation } from "@/lib/db/types/corporation";
 import { computeIpoIssuance } from "../../ipoIssuance";
 import { IPO_COOLDOWN_TURNS } from "@/lib/constants/corporations";
@@ -453,6 +454,19 @@ export async function goPublic(input: GoPublicInput): Promise<GoPublicResult> {
     placement.placedShares,
     placement.requestedShares
   );
+  if (corporation.ceoId) {
+    await afterCommit(db, async () => {
+      try {
+        const { awardAchievement, resolveUserIdFromCharacter } = await import("@/lib/achievements");
+        const ceoUserId = await resolveUserIdFromCharacter(corporation.ceoId);
+        if (ceoUserId) {
+          await awardAchievement(ceoUserId, "ipo_bell", corporation.ceoId);
+        }
+      } catch {
+        // Best-effort achievement hook.
+      }
+    });
+  }
   return {
     ok: true,
     newShares: ipo.newShares,

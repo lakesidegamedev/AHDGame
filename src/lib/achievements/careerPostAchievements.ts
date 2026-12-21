@@ -9,9 +9,9 @@ export const INTERNATIONAL_LEADER_ACHIEVEMENT = {
   slug: INTERNATIONAL_LEADER_SLUG,
   name: "Chair of the Assembly",
   description: "Led an international organization",
-  icon: "Landmark",
+  icon: "pixel_international_leader",
   category: "election" as const,
   triggerType: "career_post",
   isHidden: false,
-  order: 73,
+  order: 61,
 };

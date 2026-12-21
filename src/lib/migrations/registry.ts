@@ -2,6 +2,7 @@ import { migration as politicalGroupIndexes } from "./entries/2026-12-17-politic
 import { migration as loanQuoteIndexes } from "./entries/2026-12-17-loan-quote-indexes";
 import { migration as houseApportionmentLaw } from "./entries/2026-12-17-house-apportionment-law";
 import { migration as taxRateCeiling100 } from "./entries/2026-12-18-tax-rate-ceiling-100";
+import { migration as achievements8bitRework } from "./entries/2026-12-21-achievements-8bit-rework";
 import { migration as primeMinisterSuccessionLaws } from "./entries/2026-12-17-prime-minister-succession-laws";
 import { migration as foundingLimitWiki } from "./entries/2026-12-16-founding-limit-wiki";
 import { migration as cabinetRechargeWiki } from "./entries/2026-12-20-cabinet-recharge-wiki";
@@ -481,6 +482,7 @@ export const MIGRATIONS: Migration[] = [
   politicalGroupIndexes,
   loanQuoteIndexes,
   taxRateCeiling100,
+  achievements8bitRework,
 ];
 
 // D13 rollback drill - registered but deliberately OUTSIDE the normal chain.

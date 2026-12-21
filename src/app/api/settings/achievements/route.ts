@@ -41,10 +41,9 @@ export async function PATCH(request: Request) {
 
     const db = await getDb();
 
+    const userId = new ObjectId(user.userId);
     const character = await charactersCollection(db).findOne(
-      {
-        userId: new ObjectId(user.userId),
-      },
+      { _id: auth.user.character._id, userId },
       { projection: { _id: 1 } }
     );
     if (!character) {
@@ -56,7 +55,7 @@ export async function PATCH(request: Request) {
     }
 
     const earnedIds = await characterAchievementsCollection<Document>(db)
-      .find({ characterId: character._id })
+      .find({ userId })
       .project({ achievementId: 1 })
       .toArray();
     const earnedSet = new Set(earnedIds.map((e) => e.achievementId.toString()));
@@ -64,7 +63,7 @@ export async function PATCH(request: Request) {
     const validIds: ObjectId[] = [];
     for (const idStr of highlightedAchievementIds) {
       if (!earnedSet.has(idStr)) {
-        return errorResponse(400, `Achievement ${idStr} is not earned by this character`);
+        return errorResponse(400, `Achievement ${idStr} is not earned on this account`);
       }
       validIds.push(new ObjectId(idStr));
     }

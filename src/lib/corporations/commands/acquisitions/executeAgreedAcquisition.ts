@@ -41,6 +41,7 @@ import {
   settleConstructionBorrowerTransfers,
 } from "@/lib/banking/constructionBorrowerTransfer";
 import { recordAudit } from "@/lib/audit/recordAudit";
+import { afterCommit } from "@/lib/db/sessionDb";
 import {
   acquisitionsBarredByDivestiture,
   assertMergerClearance,
@@ -1114,6 +1115,23 @@ async function finishCommitTail(
     ...(subsidiary ? { outcome: "subsidiary" as const } : {}),
   };
   await markAcquisitionApplied(db, settlement, result);
+  await afterCommit(db, async () => {
+    try {
+      const acquirerCorp = await corporationsCollection(db).findOne(
+        { _id: settlement.acquirerCorporationId },
+        { projection: { ceoId: 1 } }
+      );
+      if (acquirerCorp?.ceoId) {
+        const { awardAchievement, resolveUserIdFromCharacter } = await import("@/lib/achievements");
+        const ceoUserId = await resolveUserIdFromCharacter(acquirerCorp.ceoId);
+        if (ceoUserId) {
+          await awardAchievement(ceoUserId, "dealmaker", acquirerCorp.ceoId);
+        }
+      }
+    } catch {
+      // Best-effort achievement hook.
+    }
+  });
   if (subsidiary) {
     await releaseAcquisitionTarget(db, settlement.targetCorporationId, settlement._id);
     recordAudit({

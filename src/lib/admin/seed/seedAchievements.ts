@@ -37,7 +37,10 @@ export async function seedAchievements(db: Db, reset: boolean, log: (msg: string
           });
         });
       await characterAchievementsCollection<Document>(db)
-        .createIndex({ characterId: 1, achievementId: 1 }, { unique: true })
+        .createIndex(
+          { characterId: 1, achievementId: 1 },
+          { unique: true, partialFilterExpression: { characterId: { $type: "objectId" } } }
+        )
         .catch((error) => {
           logWarning("Index creation failed (may already exist)", {
             component: "AdminSeed",
@@ -81,6 +84,7 @@ export async function seedAchievements(db: Db, reset: boolean, log: (msg: string
         try {
           await characterAchievementsCollection<Document>(db).insertOne({
             _id: new ObjectId(),
+            userId: char.userId,
             characterId: char._id,
             achievementId: a._id,
             earnedAt: new Date(),
