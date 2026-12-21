@@ -342,6 +342,7 @@ export type ProducerPhysicalEnv = Pick<
         | "exchangeRatesByCurrency"
         | "econWorkerScaleByCountry"
         | "conglomerateScopeByCorpId"
+        | "marketShareBySectorId"
         | "smallMarketRunningCostDiscountByState"
       >
     >;
