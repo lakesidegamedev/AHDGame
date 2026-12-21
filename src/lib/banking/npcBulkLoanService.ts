@@ -22,7 +22,14 @@ import { oid, type TransitionLeg, type TransitionProjection } from "@/lib/bankin
 import { emitTx, type TxInput } from "@/lib/financialTxLog/emit";
 import type { TxThresholds } from "@/lib/db/types/financialTxLog";
 
-import { getCashReserves } from "@/lib/banking/bankCash";
+import { getCashReserves } from "@/lib/banking/balanceSheet";
+import {
+  BankStageBatchGuardMiss,
+  insertBankStageAliases,
+  requireFreshBankStageKeys,
+  type BankStageAlias,
+} from "@/lib/banking/bankStageAlias";
+export { BankStageBatchGuardMiss, insertBankStageAliases, requireFreshBankStageKeys };
 
 import { loanCharterEpochFilter } from "@/lib/banking/loanEpoch";
 import { turnMoveKey } from "@/lib/banking/moneyMove";
@@ -902,8 +909,6 @@ export type DepositFlowRequest = {
   fallback: () => Promise<void>;
 };
 
-export class BankStageBatchGuardMiss extends Error {}
-
 type BatchItem<Input, Output> = {
   input: Input;
   resolve: (value: Output) => void;
@@ -1137,35 +1142,6 @@ async function settleDepositFlowBatch(db: Db, turn: number, requests: DepositFlo
   return true;
 }
 
-export async function requireFreshBankStageKeys(db: Db, keys: string[]) {
-  const existing = await bankMoneyMovesCollection<{ _id: string }>(db).findOne(
-    { _id: { $in: keys } },
-    { projection: { _id: 1 } }
-  );
-  if (existing) throw new BankStageBatchGuardMiss();
-}
-
-type BankStageAlias = {
-  _id: string;
-  kind: string;
-  status: "applied";
-  batchKey: string;
-  turn: number;
-  currency: string;
-  event: BankingTransition["event"];
-  legs: (BankingTransition["legs"][number] & { applied: true })[];
-  projections: {
-    collection: string;
-    note: string;
-    projection: BankingTransition["projections"][number];
-    applied: true;
-    appliedAt: Date;
-  }[];
-  createdAt: Date;
-  completedAt: Date;
-  projectionsCompletedAt: Date;
-};
-
 export async function settleBankStageBatch(
   tx: Db,
   wave: BankingTransition | { key: string; write: () => Promise<void> },
@@ -1182,38 +1158,6 @@ export async function settleBankStageBatch(
       throw new BankStageBatchGuardMiss();
   }
   await insertBankStageAliases(tx, wave.key, members);
-}
-
-export async function insertBankStageAliases(
-  tx: Db,
-  batchKey: string,
-  members: BankingTransition[]
-) {
-  if (!members.length) return;
-  // Per-bank keys keep their original quote and can only appear with the committed wave.
-  const createdAt = new Date();
-  await bankMoneyMovesCollection<BankStageAlias>(tx).insertMany(
-    members.map((member) => ({
-      _id: member.key,
-      kind: member.kind,
-      status: "applied",
-      batchKey,
-      turn: member.turn,
-      currency: member.currency,
-      event: member.event,
-      legs: reviveObjectIds(member.legs).map((leg) => ({ ...leg, applied: true })),
-      projections: member.projections.map((projection) => ({
-        collection: projection.collection,
-        note: projection.note,
-        projection,
-        applied: true,
-        appliedAt: createdAt,
-      })),
-      createdAt,
-      completedAt: createdAt,
-      projectionsCompletedAt: createdAt,
-    }))
-  );
 }
 
 export async function loadBatchedDepositFlows(db: Db, turn: number) {

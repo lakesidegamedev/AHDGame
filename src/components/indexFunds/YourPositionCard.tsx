@@ -1,5 +1,3 @@
-"use client";
-
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { legacyAdjustedDisplayUnits } from "@/lib/indexFunds/unitAccounting";
 

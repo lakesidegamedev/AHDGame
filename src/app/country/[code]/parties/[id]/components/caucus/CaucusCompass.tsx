@@ -1,5 +1,3 @@
-"use client";
-
 import { POLICY_INTEGER_AXIS_RANGE } from "@/lib/utils/politics";
 import type { CaucusListEntry } from "./caucusTypes";
 

@@ -1,5 +1,3 @@
-"use client";
-
 /** Small imperial-character mark. Shared by the navbar trigger and the profile switcher. */
 export function ImperialMark({ className = "h-4 w-4" }: { className?: string }) {
   return (

@@ -1,5 +1,3 @@
-"use client";
-
 import {
   maturityLadderHighlights,
   type MaturityLadderYear,

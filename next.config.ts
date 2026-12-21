@@ -102,6 +102,13 @@ const nextConfig: NextConfig = {
   ...(process.env.SINGLEPLAYER === "1"
     ? {
         output: "standalone" as const,
+        outputFileTracingIncludes: {
+          "/**": [
+            "src/lib/countries/*/data/*LawCatalog.json",
+            "src/lib/countries/us/data/countyPopulationHistory.json",
+            "src/lib/resetLegislation/openingLawReferences.json",
+          ],
+        },
         experimental: {
           // Next preloads every page and route module right after "Ready"
           // (1,300+ API routes, 200+ pages) with synchronous requires, and no

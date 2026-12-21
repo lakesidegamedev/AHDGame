@@ -2,14 +2,16 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useRef } from "react";
+import dynamic from "next/dynamic";
 import { useWikiEditorState } from "@/hooks/useWikiEditorState";
 import { createWikiPageSchema } from "@/lib/api/schemas/wiki";
 import { PLAYER_SUBMITTABLE_CATEGORY_IDS, getCategoryById } from "@/lib/wiki/categories";
 import { useToast } from "@/contexts/ToastContext";
 import { WikiEditorToolbar } from "./WikiEditorToolbar";
 import { TemplateSelector } from "./TemplateSelector";
-import { MarkdownContent } from "./MarkdownContent";
 import { WikiWriterProvider } from "./WikiViewerContext";
+
+const MarkdownContent = dynamic(() => import("./MarkdownContent").then((m) => m.MarkdownContent));
 import {
   draftDiffersFrom,
   draftKey as makeDraftKey,

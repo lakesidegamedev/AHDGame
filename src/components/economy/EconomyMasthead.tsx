@@ -1,5 +1,3 @@
-"use client";
-
 import type { CSSProperties, ReactNode } from "react";
 import Link from "next/link";
 import type { EconomyIdentity } from "@/lib/constants/economyIdentity";

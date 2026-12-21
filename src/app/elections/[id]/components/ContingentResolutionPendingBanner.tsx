@@ -1,5 +1,3 @@
-"use client";
-
 interface ContingentResolutionPendingBannerProps {
   phase?: "ballot" | "seating";
 }

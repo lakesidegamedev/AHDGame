@@ -1,5 +1,3 @@
-"use client";
-
 /**
  * Full-page centered loading spinner.
  * Used during initial data fetches on client-rendered pages.

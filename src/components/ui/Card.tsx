@@ -1,5 +1,3 @@
-"use client";
-
 // ─── Card ─────────────────────────────────────────────────────────────────────
 // The standard frame for a bounded object the player acts on as a unit. Before
 // this existed every page hand-rolled

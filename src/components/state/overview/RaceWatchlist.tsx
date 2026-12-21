@@ -1,5 +1,3 @@
-"use client";
-
 import Link from "next/link";
 import type { OverviewViewModel, HotRaceSummary, RaceContender } from "@/lib/states/overview/types";
 import { raceLabel } from "./raceLabel";

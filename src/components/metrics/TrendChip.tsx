@@ -1,5 +1,3 @@
-"use client";
-
 /**
  * The stored trend is the last turn's change in the metric's own unit, not a
  * percentage. Divide by the prior value so a figure in the millions and a rate

@@ -1,5 +1,3 @@
-"use client";
-
 import Image from "next/image";
 import type { CharacterRecap } from "@/lib/recap/types";
 import { CDN_LOGO_URL } from "@/lib/images/staticCdnAssets";

@@ -1,5 +1,3 @@
-"use client";
-
 import { BLEND } from "@/components/blend/tokens";
 
 /** A spinner and a line of text, so a panel that is still loading never reads as empty. */

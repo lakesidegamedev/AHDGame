@@ -1,5 +1,3 @@
-"use client";
-
 import { consolidateSiteStatements } from "@/lib/corporations/rules/siteStatement";
 import { sectorDisplayProfit } from "./sectorSortUtils";
 

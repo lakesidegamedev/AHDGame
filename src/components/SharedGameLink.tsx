@@ -1,10 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
 import { gameHref } from "@/lib/navigation/sharedGameLink";
 import { useTranslations } from "next-intl";
-import { Modal } from "@/components/ui/Modal";
+
+const Modal = dynamic(() => import("@/components/ui/Modal").then((m) => m.Modal));
 
 const key = "ahd.sharedGamePage";
 const lifetime = 5 * 60 * 1000;

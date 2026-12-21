@@ -6,8 +6,6 @@ import {
 } from "@/lib/constants/turnTime";
 import { missingPresetEntry } from "@/lib/seeds/contract/seedContractError";
 import { dataPresetFor } from "@/lib/seeds/presetSelector";
-import { isEuroAdopted } from "@/lib/currency/rules/euroAdoption";
-import { isRubleAdopted } from "@/lib/currency/rules/rubleTransition";
 import {
   CURRENCY_ANCHOR_COUNTRY,
   COUNTRY_CURRENCY_MAP,
@@ -175,23 +173,7 @@ export function getSeedHardPeg(countryId: CountryId, preset: string): number | u
  * only). Every other country and every other preset pass through unchanged,
  * so 1991 behavior is byte-identical.
  */
-export function getSeedCurrencyCode(countryId: CountryId, preset: string): CurrencyCode {
-  if (isEuroAdopted(countryId, preset)) return "EUR";
-  if (isRubleAdopted(countryId, preset)) return "RUB";
-  if (
-    (preset === "2019-default" || preset === "2027-default") &&
-    countryHasFeature("plLib", countryId)
-  )
-    return "PLN";
-  if (
-    (preset === "2019-default" || preset === "2027-default") &&
-    countryHasFeature("roLib", countryId)
-  )
-    return "RON";
-  if (preset === "2027-default" && countryHasFeature("trLib", countryId)) return "TRY";
-  if (preset === "2019-default" && countryHasFeature("bgLib", countryId)) return "BGN";
-  return COUNTRY_CURRENCY_MAP[countryId];
-}
+export { getSeedCurrencyCode } from "@/lib/currency/rules/seedCurrencyCode";
 
 /**
  * Authored era rate for a currency (local units per ₳), independent of

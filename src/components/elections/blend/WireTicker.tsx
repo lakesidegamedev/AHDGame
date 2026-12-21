@@ -1,5 +1,3 @@
-"use client";
-
 /**
  * The wire ticker under the Blend race cards — a scrolling summary of the
  * region's headline race.

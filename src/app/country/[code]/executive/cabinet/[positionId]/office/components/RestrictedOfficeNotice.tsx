@@ -1,5 +1,3 @@
-"use client";
-
 /**
  * What stands in for a cabinet office's body when the viewer may not read it.
  *

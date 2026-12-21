@@ -1,5 +1,3 @@
-"use client";
-
 import { TURNS_PER_YEAR } from "@/lib/constants/calendar";
 
 interface TickChipProps {

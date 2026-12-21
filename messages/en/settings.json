@@ -324,7 +324,23 @@
       "fullNote": "Corporation stats only appear if your character is a CEO. Election vote and seat chips only appear while you're an active candidate.",
       "minimalNote": "Just the essentials: in-game date, turn timer, and online player count.",
       "seasonalEffects": "Seasonal effects",
-      "seasonalEffectsHint": "Show holiday navbar lights, logo flips, and landing page snowfall during seasonal windows. Always pauses when reduced motion is enabled."
+      "seasonalEffectsHint": "Show holiday navbar lights, logo flips, and landing page snowfall during seasonal windows. Always pauses when reduced motion is enabled.",
+      "lowRamMode": "Low-RAM mode",
+      "lowRamModeHint": "Trim animations, seasonal flair, and background turn polling for phones and low-memory devices.",
+      "lowRamOptions": {
+        "auto": {
+          "label": "Automatic",
+          "desc": "Enable automatically on <= 2 GiB RAM, Data Saver, or low-memory mobile clients."
+        },
+        "on": {
+          "label": "On",
+          "desc": "Always pause decorative effects, reveal overlays, and frequent polling."
+        },
+        "off": {
+          "label": "Off",
+          "desc": "Always run full animations and standard polling."
+        }
+      }
     },
     "security": {
       "introChange": "Update your account password. Use a strong, unique password.",

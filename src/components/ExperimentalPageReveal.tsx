@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import { useLayoutEffect, useRef } from "react";
 import { usePathname } from "next/navigation";
+import { isLowRamDevice } from "@/lib/browserPreferences";
 import { isChromeHiddenPath, isLightweightLayoutPath } from "@/lib/constants/layoutPaths";
 
 /**
@@ -149,7 +150,7 @@ export function ExperimentalPageReveal({
     if (!hydrated) initialServerPath.current = pathname;
     else if (initialServerPath.current !== pathname) initialServerPath.current = null;
     hydrated = true;
-    if (!enabled || skip) return;
+    if (!enabled || skip || isLowRamDevice()) return;
     const host = hostRef.current;
     if (!host) return;
 

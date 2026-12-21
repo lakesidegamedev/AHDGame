@@ -1,4 +1,3 @@
-"use client";
 import { AnchorUnitNote } from "@/components/currency/AnchorUnit";
 
 /**

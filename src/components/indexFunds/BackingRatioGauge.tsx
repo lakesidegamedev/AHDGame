@@ -1,5 +1,3 @@
-"use client";
-
 import { INDEX_FUND_BACKING_WARN_RATIO, autoPauseDisabled } from "@/lib/indexFunds/unitAccounting";
 
 /**

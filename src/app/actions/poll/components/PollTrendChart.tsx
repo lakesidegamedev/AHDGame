@@ -1,5 +1,3 @@
-"use client";
-
 import type { RecentPollEntry } from "./RecentPolls";
 import { formatScore } from "@/lib/ui/numbers";
 import { toneForDelta, toneText } from "@/lib/ui/tone";

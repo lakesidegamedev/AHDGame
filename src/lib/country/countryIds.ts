@@ -1,4 +1,4 @@
-import { COUNTRY_ORDER, type CountryId } from "@/lib/constants/countriesCore";
+import { COUNTRY_ORDER, type CountryId } from "@/lib/constants/countriesCoreTables";
 
 /**
  * Countries that exist in the registry but are not in COUNTRY_ORDER until a

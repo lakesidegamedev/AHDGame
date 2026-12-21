@@ -1,5 +1,3 @@
-"use client";
-
 import type { MetricConfig, MetricFormat } from "@/lib/constants/cabinetMechanicsTypes";
 import { Tile } from "./dossier/Tile";
 

@@ -1,5 +1,3 @@
-"use client";
-
 import type { ResultsCandidate } from "@/lib/elections/liveResults/types";
 import { formatVotes } from "./resultsFormat";
 import { NppAbbr } from "@/components/elections/NppAbbr";

@@ -1,5 +1,3 @@
-"use client";
-
 import type { MapTooltipAccessTone } from "../worldMetricHighlight";
 
 interface WorldMapTooltipProps {

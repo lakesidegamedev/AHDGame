@@ -1,5 +1,3 @@
-"use client";
-
 import { DEFAULT_OPS_VOTE_MULTIPLIERS } from "@/lib/constants/countriesCore";
 import { blocListQuota } from "@/lib/constants/blocList";
 

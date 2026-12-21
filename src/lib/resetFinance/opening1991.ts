@@ -12,7 +12,8 @@ import { ukRegions1991 } from "@/lib/countries/uk/data/ukRegions1991";
 import { jpRegions1991 } from "@/lib/countries/jp/data/jpRegions1991";
 import { ieRegions1991 } from "@/lib/countries/ie/data/ieRegions1991";
 import { COUNTRY_CONFIGS } from "@/lib/constants/countries";
-import sourceReferences from "@/lib/resetLegislation/openingLawReferences.json";
+import type { OpeningLawReference } from "@/lib/resetLegislation/openingLaw";
+import { readOpeningLawReferencesJson } from "@/lib/resetLegislation/openingLawReferencesFile";
 import { buildIeOpeningLawReferences1991 } from "@/lib/countries/ie/resetLegislation/openingIeReferences1991";
 import { bridgeOpeningLedger, type OpeningFiscalCorrection } from "./rules/openingLedger";
 import {
@@ -51,9 +52,16 @@ const REGIONS_1991 = {
   JP: jpRegions1991,
   IE: ieRegions1991,
 } as const;
-const reviewedSourceReferences = [...sourceReferences, ...buildIeOpeningLawReferences1991()];
+
+function getReviewedSourceReferences() {
+  return [
+    ...readOpeningLawReferencesJson<OpeningLawReference>(),
+    ...buildIeOpeningLawReferences1991(),
+  ];
+}
 
 export function openingFiscalBooks1991() {
+  const reviewedSourceReferences = getReviewedSourceReferences();
   const seeded = new Map(
     getInitialNationalBudgetsForPreset("1991-default").map((budget) => [budget.countryId, budget])
   );

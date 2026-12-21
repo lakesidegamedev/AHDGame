@@ -33,6 +33,9 @@ const TOP_DIRS = new Set([".next", "public", "node_modules"]);
 /** Nested runtime files Next still reads with fs from process.cwd(). */
 const NESTED_KEEP = [
   { prefix: "src/data/", suffix: ".json" },
+  { prefix: "src/lib/countries/", suffix: "LawCatalog.json" },
+  { prefix: "src/lib/countries/us/data/countyPopulationHistory", suffix: ".json" },
+  { prefix: "src/lib/resetLegislation/openingLawReferences", suffix: ".json" },
   { prefix: "content/changelog/public/", suffix: ".md" },
   { prefix: "content/changelog/legacy/", suffix: ".md" },
 ];

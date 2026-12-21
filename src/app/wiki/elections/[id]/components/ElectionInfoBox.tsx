@@ -1,5 +1,3 @@
-"use client";
-
 import React from "react";
 import { formatDate, typeLabel } from "../wikiElectionHelpers";
 import type { ElectionDetail } from "../wikiElectionTypes";

@@ -1,5 +1,3 @@
-"use client";
-
 /**
  * Per-provision "Current law → Proposed" comparison for NEW-GENERATION catalog
  * laws (US/UK/RU/DD), per the Legislation Update design: each side carries the

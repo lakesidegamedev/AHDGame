@@ -1,5 +1,3 @@
-"use client";
-
 import { CURRENCY_SYMBOLS } from "@/lib/constants/currencyCodes";
 
 export interface EstimateLineProps {

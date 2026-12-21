@@ -50,6 +50,91 @@ export async function materializeFederationCustody(input: {
     new Set(assignments.map((assignment) => assignment.assetId)).size !== assignments.length
   )
     throw new Error("Federation custody needs a complete approved inventory");
+  const forceIds: ObjectId[] = [];
+  const shellIds: ObjectId[] = [];
+  const enterpriseArchiveIds: string[] = [];
+  const retainedSectorIds: ObjectId[] = [];
+  for (const assignment of assignments) {
+    if (assignment.assetId.startsWith("force:")) {
+      if (assignment.kind !== "conventional-force" && assignment.kind !== "strategic-force")
+        throw new Error("Federation custody force has an invalid kind");
+      forceIds.push(objectIdFromAsset(assignment.assetId, "force:"));
+    } else if (assignment.assetId.startsWith("enterprise-shell:")) {
+      if (assignment.kind !== "public-enterprise")
+        throw new Error("Federation custody enterprise shell has an invalid kind");
+      shellIds.push(objectIdFromAsset(assignment.assetId, "enterprise-shell:"));
+    } else if (assignment.assetId.startsWith("enterprise:")) {
+      if (assignment.kind !== "public-enterprise")
+        throw new Error("Federation custody enterprise has an invalid kind");
+      const sectorId = objectIdFromAsset(assignment.assetId, "enterprise:");
+      if (assignment.disposition === "aggregate-background") {
+        enterpriseArchiveIds.push(`${applicationId}:corporateSectors:${sectorId.toString()}`);
+      } else {
+        retainedSectorIds.push(sectorId);
+      }
+    } else {
+      throw new Error("Federation custody has an unknown asset type");
+    }
+  }
+
+  const units = militaryUnitsCollection(db);
+  const corporations = corporationsCollection(db);
+  const sectors = corporateSectorsCollection(db);
+  const archivedCorpColl =
+    federationArchivedPublicCorporationsCollection<FederationArchivedPublicCorporation>(db);
+  const archivedRowColl = federationArchivedRegionRowsCollection<FederationArchivedRegionRow>(db);
+
+  const unitRows = forceIds.length
+    ? await units
+        .find({ _id: { $in: forceIds }, countryId: sourceCountryId }, { session })
+        .toArray()
+    : [];
+  const corpRows = shellIds.length
+    ? await corporations.find({ _id: { $in: shellIds } }, { session }).toArray()
+    : [];
+  const archivedCorpRows = shellIds.length
+    ? await archivedCorpColl
+        .find(
+          {
+            _id: { $in: shellIds.map((id) => `${applicationId}:${id.toString()}`) },
+            applicationId,
+          },
+          { session }
+        )
+        .toArray()
+    : [];
+  const shellSectorRows = shellIds.length
+    ? await sectors
+        .find({ corporationId: { $in: shellIds } }, { projection: { corporationId: 1 }, session })
+        .toArray()
+    : [];
+  const archivedEnterpriseRows = enterpriseArchiveIds.length
+    ? await archivedRowColl
+        .find(
+          { _id: { $in: enterpriseArchiveIds }, applicationId, collection: "corporateSectors" },
+          { session }
+        )
+        .toArray()
+    : [];
+  const retainedSectorRows = retainedSectorIds.length
+    ? await sectors
+        .find({ _id: { $in: retainedSectorIds }, countryId: sourceCountryId }, { session })
+        .toArray()
+    : [];
+
+  const unitById = new Map(unitRows.map((row) => [row._id.toHexString(), row]));
+  const corpById = new Map(corpRows.map((row) => [row._id.toHexString(), row]));
+  const archivedCorpById = new Map(archivedCorpRows.map((row) => [row._id, row]));
+  const sectorCountByCorpId = new Map<string, number>();
+  for (const row of shellSectorRows) {
+    const key = row.corporationId.toHexString();
+    sectorCountByCorpId.set(key, (sectorCountByCorpId.get(key) ?? 0) + 1);
+  }
+  const archivedEnterpriseById = new Map(archivedEnterpriseRows.map((row) => [row._id, row]));
+  const retainedSectorById = new Map(retainedSectorRows.map((row) => [row._id.toHexString(), row]));
+
+  const deleteUnitIds: ObjectId[] = [];
+  const deleteCorpIds: ObjectId[] = [];
   const records: FederationCustodyRecord[] = [];
   for (const assignment of assignments) {
     if (
@@ -61,11 +146,8 @@ export async function materializeFederationCustody(input: {
       throw new Error("Federation custody disposition disagrees with its custodian");
     let sourceDocument: MilitaryUnit | Corporation | undefined;
     if (assignment.assetId.startsWith("force:")) {
-      if (assignment.kind !== "conventional-force" && assignment.kind !== "strategic-force")
-        throw new Error("Federation custody force has an invalid kind");
       const unitId = objectIdFromAsset(assignment.assetId, "force:");
-      const units = militaryUnitsCollection(db);
-      const unit = await units.findOne({ _id: unitId, countryId: sourceCountryId }, { session });
+      const unit = unitById.get(unitId.toHexString());
       if (!unit) throw new Error("Federation custody force is missing");
       const transfer = unit.station ? transferByState.get(unit.station) : undefined;
       if (
@@ -88,25 +170,12 @@ export async function materializeFederationCustody(input: {
         )
           throw new Error("Conventional federation force must follow its station");
         sourceDocument = unit;
-        const removed = await units.deleteOne(
-          { _id: unitId, countryId: sourceCountryId },
-          { session }
-        );
-        if (removed.deletedCount !== 1) throw new Error("Federation custody force changed");
+        deleteUnitIds.push(unitId);
       }
     } else if (assignment.assetId.startsWith("enterprise-shell:")) {
-      if (assignment.kind !== "public-enterprise")
-        throw new Error("Federation custody enterprise shell has an invalid kind");
       const corporationId = objectIdFromAsset(assignment.assetId, "enterprise-shell:");
-      const corporations = corporationsCollection(db);
-      const corporation = await corporations.findOne({ _id: corporationId }, { session });
-      const archived =
-        await federationArchivedPublicCorporationsCollection<FederationArchivedPublicCorporation>(
-          db
-        ).findOne(
-          { _id: `${applicationId}:${corporationId.toString()}`, applicationId },
-          { session }
-        );
+      const corporation = corpById.get(corporationId.toHexString());
+      const archived = archivedCorpById.get(`${applicationId}:${corporationId.toString()}`);
       if (archived && corporation)
         throw new Error("Federation public shell exists in both detailed and archived custody");
       const shell = corporation ?? archived?.value;
@@ -114,8 +183,7 @@ export async function materializeFederationCustody(input: {
         !shell ||
         !isStateOwned(shell) ||
         (shell.countryOwnerId ?? shell.countryId) !== sourceCountryId ||
-        (await corporateSectorsCollection(db).countDocuments({ corporationId }, { session })) !==
-          0 ||
+        (sectorCountByCorpId.get(corporationId.toHexString()) ?? 0) !== 0 ||
         (archived &&
           (assignment.disposition !== "aggregate-background" ||
             !archived.custodians.includes(assignment.custodianEntityId)))
@@ -123,38 +191,21 @@ export async function materializeFederationCustody(input: {
         throw new Error("Federation custody enterprise shell changed");
       if (assignment.disposition === "aggregate-background") {
         sourceDocument = shell;
-        if (corporation) {
-          const removed = await corporations.deleteOne({ _id: corporationId }, { session });
-          if (removed.deletedCount !== 1) throw new Error("Federation custody enterprise changed");
-        }
+        if (corporation) deleteCorpIds.push(corporationId);
       }
     } else if (assignment.assetId.startsWith("enterprise:")) {
-      if (assignment.kind !== "public-enterprise")
-        throw new Error("Federation custody enterprise has an invalid kind");
       const sectorId = objectIdFromAsset(assignment.assetId, "enterprise:");
       if (assignment.disposition === "aggregate-background") {
-        const archived = await federationArchivedRegionRowsCollection<FederationArchivedRegionRow>(
-          db
-        ).findOne(
-          {
-            _id: `${applicationId}:corporateSectors:${sectorId.toString()}`,
-            applicationId,
-            collection: "corporateSectors",
-            successorEntityId: assignment.custodianEntityId,
-          },
-          { session }
+        const archived = archivedEnterpriseById.get(
+          `${applicationId}:corporateSectors:${sectorId.toString()}`
         );
-        if (!archived) throw new Error("Federation custody enterprise facility was not archived");
+        if (!archived || archived.successorEntityId !== assignment.custodianEntityId)
+          throw new Error("Federation custody enterprise facility was not archived");
       } else {
-        const sector = await corporateSectorsCollection(db).findOne(
-          { _id: sectorId, countryId: sourceCountryId },
-          { session }
-        );
+        const sector = retainedSectorById.get(sectorId.toHexString());
         if (!sector || transferByState.get(sector.stateId)?.leavesDetailedSource !== false)
           throw new Error("Retained federation enterprise has no playable facility");
       }
-    } else {
-      throw new Error("Federation custody has an unknown asset type");
     }
     records.push({
       _id: `${applicationId}:${assignment.assetId}`,
@@ -162,6 +213,19 @@ export async function materializeFederationCustody(input: {
       assignment,
       ...(sourceDocument ? { sourceDocument } : {}),
     });
+  }
+  if (deleteUnitIds.length) {
+    const removed = await units.deleteMany(
+      { _id: { $in: deleteUnitIds }, countryId: sourceCountryId },
+      { session }
+    );
+    if (removed.deletedCount !== deleteUnitIds.length)
+      throw new Error("Federation custody force changed");
+  }
+  if (deleteCorpIds.length) {
+    const removed = await corporations.deleteMany({ _id: { $in: deleteCorpIds } }, { session });
+    if (removed.deletedCount !== deleteCorpIds.length)
+      throw new Error("Federation custody enterprise changed");
   }
   if (records.length)
     await federationCustodyRecordsCollection<FederationCustodyRecord>(db).insertMany(records, {

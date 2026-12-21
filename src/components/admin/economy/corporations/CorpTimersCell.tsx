@@ -1,5 +1,3 @@
-"use client";
-
 import type { CorpRow } from "../useCorporationsAdminState";
 
 /** Renders active timer badges or "No Timers Active" for a corporation row. */
