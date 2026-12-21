@@ -31,6 +31,7 @@ import type { CurrencyCode } from "@/lib/constants/currencies";
 import type { BankingTransition, TransitionLeg } from "@/lib/banking/rules/boundary";
 import { oid } from "@/lib/banking/rules/boundary";
 import { netTolerance } from "@/lib/banking/rules/invariants";
+import { cashDeltaIsRepresented } from "@/lib/banking/rules/representedCashDelta";
 import { resumeSettlement, settleTransition } from "@/lib/banking/settlementJournal";
 import { productAdvertisingCashWitness } from "./productAdvertisingLedger";
 import { loadExchangeRatesMap } from "@/lib/lineOfCredit/netWorth";
@@ -488,19 +489,20 @@ interface ClearingJournalRecord {
   projections?: Array<{ projection?: { inserts?: Array<{ _id?: unknown }> } }>;
 }
 
+function objectIdHex(raw: unknown): string | null {
+  if (raw instanceof ObjectId) return raw.toHexString();
+  if (raw && typeof raw === "object" && "$oid" in raw) {
+    const oidValue = (raw as { $oid?: unknown }).$oid;
+    return typeof oidValue === "string" ? oidValue : null;
+  }
+  return typeof raw === "string" ? raw : null;
+}
+
 function paidSellerIds(record: ClearingJournalRecord | null): ObjectId[] {
   const ids = new Map<string, ObjectId>();
   for (const leg of record?.legs ?? []) {
     if (leg.kind !== "credit" || !leg.applied || leg.collection !== "corporations") continue;
-    const raw = leg.filter?._id;
-    const hex =
-      raw instanceof ObjectId
-        ? raw.toHexString()
-        : raw && typeof raw === "object" && "$oid" in raw
-          ? String((raw as { $oid: unknown }).$oid)
-          : typeof raw === "string"
-            ? raw
-            : null;
+    const hex = objectIdHex(leg.filter?._id);
     if (hex && ObjectId.isValid(hex)) ids.set(hex, new ObjectId(hex));
   }
   return [...ids.values()];
@@ -522,32 +524,185 @@ function denominationMatches(
   );
 }
 
-async function sellerEligibility(
+interface SellerAccountSnapshot {
+  _id: ObjectId;
+  liquidCapital?: unknown;
+  liquidCurrencyCode?: unknown;
+  countryId?: unknown;
+}
+
+const MAX_PAYABLES_PER_CLEARING_BATCH = 500;
+const MAX_CREDIT_GROUPS_PER_CLEARING_BATCH = 3_500;
+
+function creditGroupKey(allocation: ProductAdvertisingPayableAllocation): string {
+  return [
+    allocation.corporationId,
+    allocation.currencyCode,
+    allocation.localPerAnchor,
+    denominationKey(allocation.denomination),
+  ].join("|");
+}
+
+/**
+ * Bound each clearing transition well below MongoDB's 16 MB BSON document limit.
+ * Batching by distinct credit groups preserves single-batch netting on normal
+ * turns while splitting multi-turn backlogs whose FX rates differ across turns.
+ */
+export function partitionClearingPayables(
+  payables: readonly ProductAdvertisingOwedPayable[],
+  maxPayables = MAX_PAYABLES_PER_CLEARING_BATCH,
+  maxCreditGroups = MAX_CREDIT_GROUPS_PER_CLEARING_BATCH
+): ProductAdvertisingOwedPayable[][] {
+  const sorted = [...payables].sort((a, b) => (a._id < b._id ? -1 : a._id > b._id ? 1 : 0));
+  const batches: ProductAdvertisingOwedPayable[][] = [];
+  let current: ProductAdvertisingOwedPayable[] = [];
+  let groupKeys = new Set<string>();
+
+  for (const payable of sorted) {
+    const keys = payable.sellerAllocations.map(creditGroupKey);
+    let added = 0;
+    for (const key of keys) {
+      if (!groupKeys.has(key)) added++;
+    }
+    if (
+      current.length > 0 &&
+      (current.length >= maxPayables || groupKeys.size + added > maxCreditGroups)
+    ) {
+      batches.push(current);
+      current = [];
+      groupKeys = new Set(keys);
+    } else {
+      for (const key of keys) groupKeys.add(key);
+    }
+    current.push(payable);
+  }
+  if (current.length > 0) batches.push(current);
+  return batches;
+}
+
+function sellerBalanceValue(row: SellerAccountSnapshot): number {
+  if (row.liquidCapital == null) return 0;
+  return typeof row.liquidCapital === "number" ? row.liquidCapital : NaN;
+}
+
+function allocationPrecisionKey(
+  corporationId: string,
+  currencyCode: string,
+  localPerAnchor: number
+): string {
+  return `${corporationId}|${currencyCode}|${localPerAnchor}`;
+}
+
+async function loadClearingStateForBatch(
   db: Db,
   payables: readonly ProductAdvertisingOwedPayable[]
-): Promise<(allocation: ProductAdvertisingPayableAllocation) => boolean> {
-  const ids = [
+): Promise<{
+  poolBalances: Map<string, number>;
+  sellersById: Map<string, SellerAccountSnapshot>;
+}> {
+  const poolIds = [...new Set(payables.map((payable) => payable.poolId))];
+  const sellerIds = [
     ...new Set(
       payables.flatMap((payable) =>
         payable.sellerAllocations.map((allocation) => allocation.corporationId)
       )
     ),
   ].filter((id) => ObjectId.isValid(id));
-  const rows = await corporationsCollection<{
-    _id: ObjectId;
-    liquidCurrencyCode?: unknown;
-    countryId?: unknown;
-  }>(db)
-    .find(
-      { _id: { $in: ids.map((id) => new ObjectId(id)) } },
-      { projection: { _id: 1, liquidCurrencyCode: 1, countryId: 1 } }
-    )
-    .toArray();
-  const byId = new Map(rows.map((row) => [row._id.toHexString(), row]));
-  return (allocation) => {
-    const row = byId.get(allocation.corporationId);
-    return row !== undefined && denominationMatches(row, allocation.denomination);
+
+  const [pools, sellers] = await Promise.all([
+    productAdvertisingClearingCollection<ProductAdvertisingClearingPool>(db)
+      .find({ _id: { $in: poolIds } }, { projection: { _id: 1, [CLEARING_POOL_BALANCE_PATH]: 1 } })
+      .toArray(),
+    sellerIds.length === 0
+      ? Promise.resolve([])
+      : corporationsCollection<SellerAccountSnapshot>(db)
+          .find(
+            { _id: { $in: sellerIds.map((id) => new ObjectId(id)) } },
+            { projection: { _id: 1, liquidCapital: 1, liquidCurrencyCode: 1, countryId: 1 } }
+          )
+          .toArray(),
+  ]);
+
+  return {
+    poolBalances: new Map(pools.map((pool) => [pool._id, pool.cashLocal])),
+    sellersById: new Map(sellers.map((row) => [row._id.toHexString(), row])),
   };
+}
+
+/**
+ * Exclude any credit group (or pool debit) whose net delta cannot be represented
+ * in float64 on top of the recipient's current balance. Excluded allocations stay
+ * in the clearing pool via residual payables rather than rejecting the whole batch.
+ */
+function buildRepresentableClearingTransition(
+  family: ProductAdvertisingFamily,
+  turn: number,
+  payables: readonly ProductAdvertisingOwedPayable[],
+  poolBalances: ReadonlyMap<string, number>,
+  sellersById: ReadonlyMap<string, SellerAccountSnapshot>,
+  witnessRates: Readonly<Partial<Record<CurrencyCode, number>>>
+): BankingTransition | null {
+  const unrepresentableCredits = new Set<string>();
+  const unrepresentablePools = new Set<string>();
+
+  const canPay = (allocation: ProductAdvertisingPayableAllocation): boolean => {
+    const row = sellersById.get(allocation.corporationId);
+    if (!row || !denominationMatches(row, allocation.denomination)) return false;
+    return !unrepresentableCredits.has(
+      allocationPrecisionKey(
+        allocation.corporationId,
+        allocation.currencyCode,
+        allocation.localPerAnchor
+      )
+    );
+  };
+
+  for (;;) {
+    const eligiblePayables =
+      unrepresentablePools.size === 0
+        ? payables
+        : payables.filter((payable) => !unrepresentablePools.has(payable.poolId));
+    if (eligiblePayables.length === 0) return null;
+
+    const transition = productAdvertisingClearingTransition(
+      family,
+      turn,
+      eligiblePayables,
+      poolBalances,
+      canPay,
+      witnessRates
+    );
+    if (!transition) return null;
+
+    let excluded = false;
+    for (const leg of transition.legs) {
+      if (leg.amount <= 0) continue;
+      if (leg.kind === "credit" && leg.collection === "corporations") {
+        const hex = objectIdHex(leg.filter?._id);
+        const row = hex ? sellersById.get(hex) : undefined;
+        if (!hex || !row || !leg.valuation) continue;
+        if (!cashDeltaIsRepresented(sellerBalanceValue(row), leg.amount)) {
+          unrepresentableCredits.add(
+            allocationPrecisionKey(hex, leg.valuation.currencyCode, leg.valuation.localPerAnchor)
+          );
+          excluded = true;
+        }
+      } else if (
+        leg.kind === "debit" &&
+        leg.collection === PRODUCT_ADVERTISING_CLEARING_COLLECTION
+      ) {
+        const poolId = typeof leg.filter?._id === "string" ? leg.filter._id : null;
+        if (!poolId) continue;
+        const poolBalance = poolBalances.get(poolId);
+        if (poolBalance === undefined || !Number.isFinite(poolBalance)) continue;
+        if (!cashDeltaIsRepresented(poolBalance, -leg.amount)) {
+          unrepresentablePools.add(poolId);
+          excluded = true;
+        }
+      }
+    }
+    if (!excluded) return transition;
+  }
 }
 
 /**
@@ -558,8 +713,8 @@ async function sellerEligibility(
  *   resumed from its own journal record. Its payables stay out of any new
  *   clearing until that record finishes, so no seller is paid twice.
  * - A payable whose clearance receipt exists was paid; it is removed.
- * - Every other payable goes into one new clearing transition, with sellers
- *   that currently fail their denomination witness deferred to a residual.
+ * - Remaining payables run in bounded chunks under Mongo's BSON limit, with
+ *   denomination-moved or sub-ULP micro-credit sellers deferred to residuals.
  *
  * Returns the sellers whose cash moved, for the caller's snapshot refresh.
  */
@@ -608,39 +763,40 @@ export async function clearProductAdvertisingPayables(
   const due = owed.filter((payable) => !cleared.has(payable._id) && !inFlight.has(payable._id));
   if (due.length === 0) return [...touched.values()];
 
-  const poolIds = [...new Set(due.map((payable) => payable.poolId))];
-  const pools = await productAdvertisingClearingCollection<ProductAdvertisingClearingPool>(db)
-    .find({ _id: { $in: poolIds } }, { projection: { _id: 1, [CLEARING_POOL_BALANCE_PATH]: 1 } })
-    .toArray();
   const payableTables = await resolveProductAdvertisingPayables(db, due);
-  const canPay = await sellerEligibility(db, payableTables);
-  const transition = productAdvertisingClearingTransition(
-    family,
-    turn,
-    payableTables,
-    new Map(pools.map((pool) => [pool._id, pool.cashLocal])),
-    canPay,
-    exchangeRatesByCurrency
-      ? Object.fromEntries(exchangeRatesByCurrency)
-      : await loadExchangeRatesMap(db)
-  );
-  if (!transition) return [...touched.values()];
-  const result = await settleTransition(db, transition);
-  const record =
-    result.status === "applied" && result.appliedLegs.length === transition.legs.length
-      ? ({
-          _id: transition.key,
-          status: "applied",
-          legs: transition.legs.map((leg, index) => ({
-            ...leg,
-            applied: result.appliedLegs.includes(index),
-          })),
-        } as ClearingJournalRecord)
-      : await recordOf(transition.key);
-  touch(paidSellerIds(record));
-  if (result.status === "applied" || record?.status === "applied") {
-    const clearedIds = (transition.projections.at(-1)?.inserts ?? []).map((row) => row._id);
-    await removePaidPayables(db, clearedIds as string[]);
+  const witnessRates = exchangeRatesByCurrency
+    ? Object.fromEntries(exchangeRatesByCurrency)
+    : await loadExchangeRatesMap(db);
+  const batches = partitionClearingPayables(payableTables);
+
+  for (const batch of batches) {
+    const { poolBalances, sellersById } = await loadClearingStateForBatch(db, batch);
+    const transition = buildRepresentableClearingTransition(
+      family,
+      turn,
+      batch,
+      poolBalances,
+      sellersById,
+      witnessRates
+    );
+    if (!transition) continue;
+    const result = await settleTransition(db, transition);
+    const record =
+      result.status === "applied" && result.appliedLegs.length === transition.legs.length
+        ? ({
+            _id: transition.key,
+            status: "applied",
+            legs: transition.legs.map((leg, index) => ({
+              ...leg,
+              applied: result.appliedLegs.includes(index),
+            })),
+          } as ClearingJournalRecord)
+        : await recordOf(transition.key);
+    touch(paidSellerIds(record));
+    if (result.status === "applied" || record?.status === "applied") {
+      const clearedIds = (transition.projections.at(-1)?.inserts ?? []).map((row) => row._id);
+      await removePaidPayables(db, clearedIds as string[]);
+    }
   }
   return [...touched.values()];
 }

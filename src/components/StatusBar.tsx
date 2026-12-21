@@ -111,6 +111,7 @@ export function StatusBar({
   const [onlineStatus, setOnlineStatus] = useState<OnlineStatus | null>(null);
   const gameState = useGameTurnStatus(!isExcludedPath);
   const isProcessing = gameState?.isProcessing ?? false;
+  const isHeldForRepair = isProcessing && (gameState?.isHeldForRepair ?? false);
   const isRefreshing = !isProcessing && (gameState?.isRefreshing ?? false);
   const { layout, layoutSynced } = useStatusBarLayout();
   // Stats are per character; a visitor with no session cookie would only collect
@@ -453,7 +454,17 @@ export function StatusBar({
                 })}
               </span>
               <div className="flex min-w-0 shrink-0 items-center gap-1.5 sm:gap-2">
-                {isProcessing ? (
+                {isHeldForRepair ? (
+                  <TurnStatusLink enabled={turnStatusLink}>
+                    <span
+                      className="inline-flex items-center gap-1 rounded-md bg-yellow-500/15 px-1.5 py-0.5 text-body-sm font-bold text-yellow-400 sm:gap-1.5 sm:px-2 sm:py-1 sm:text-body-sm"
+                      title="Turn paused while an engineer reviews and releases the hold"
+                    >
+                      <span className="hidden sm:inline">Turn held for repair</span>
+                      <span className="sm:hidden">Turn held</span>
+                    </span>
+                  </TurnStatusLink>
+                ) : isProcessing ? (
                   <TurnStatusLink enabled={turnStatusLink}>
                     <span className="inline-flex items-center gap-1 rounded-md bg-secondary/10 px-1.5 py-0.5 text-body-sm font-bold text-secondary sm:gap-1.5 sm:px-2 sm:py-1 sm:text-body-sm">
                       <svg

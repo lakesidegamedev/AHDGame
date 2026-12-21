@@ -11,6 +11,8 @@ import {
   PRODUCT_ADVERTISING_ALLOCATIONS_COLLECTION,
   PRODUCT_ADVERTISING_CLEARING_COLLECTION,
   PRODUCT_ADVERTISING_PAYABLES_COLLECTION,
+  clearProductAdvertisingPayables,
+  partitionClearingPayables,
   productAdvertisingClearingTransition,
   resolveProductAdvertisingPayables,
   type ProductAdvertisingPayable,
@@ -706,5 +708,147 @@ describe("product advertising clearing pool", () => {
       (await db.collection("corporations").findOne({ _id: buyer._id }))
         ?.mediaProductAdvertisingObligationsV1
     ).toEqual([]);
+  });
+
+  it("defers a seller whose micro-credit is below ULP without blocking other sellers", async () => {
+    const buyer = corp("USD", 1);
+    const billionaire = corp("USD", 1);
+    const normal = corp("EUR", 0.9);
+    // Custom tiny order: billionaire gets 1e-7 USD (sub-ULP at 2e10), normal gets ~0.9 EUR.
+    const smallOrder: ProductAdvertisingObligation = {
+      projectId: "micro-ulp",
+      turn: 130,
+      amountAnchor: 1 + 1e-7,
+      buyerAmountLocal: 1 + 1e-7,
+      buyerCurrencyCode: "USD",
+      buyerLocalPerAnchor: 1,
+      buyerDenomination: witness(buyer),
+      sellerAllocations: [
+        {
+          corporationId: billionaire._id.toHexString(),
+          amountLocal: 1e-7,
+          currencyCode: "USD",
+          localPerAnchor: 1,
+          denomination: witness(billionaire),
+        },
+        {
+          corporationId: normal._id.toHexString(),
+          amountLocal: 0.9,
+          currencyCode: "EUR",
+          localPerAnchor: 0.9,
+          denomination: witness(normal),
+        },
+      ],
+    };
+    const db = createInMemoryDb();
+    seedWorld(db, [{ buyer, obligations: [smallOrder] }], [billionaire, normal]);
+    const initialBillionaireCash = 20_000_000_000;
+    await db
+      .collection("corporations")
+      .updateOne({ _id: billionaire._id }, { $set: { liquidCapital: initialBillionaireCash } });
+
+    const store = db as unknown as Db;
+    await settleProductAdvertisingObligations(store, [buyer._id], 130);
+
+    // Normal seller was paid, billionaire share stayed in the pool as a residual, zero rejections.
+    expect(await cash(db, normal._id)).toBeCloseTo(0.9, 9);
+    expect(await cash(db, billionaire._id)).toBe(initialBillionaireCash);
+    expect(await poolTotal(db)).toBeCloseTo(1e-7, 12);
+    const clearingsAfterFirst = await journalRecords(db, CLEARING);
+    expect(clearingsAfterFirst.every((record) => record.status === "applied")).toBe(true);
+
+    // Next turn: only the unrepresentable residual remains, so no rejected transition is created.
+    await settleProductAdvertisingObligations(store, [], 131);
+    const clearingsAfterSecond = await journalRecords(db, CLEARING);
+    expect(clearingsAfterSecond).toHaveLength(1);
+    expect(await db.collection(PRODUCT_ADVERTISING_PAYABLES_COLLECTION).countDocuments({})).toBe(1);
+
+    // Once billionaire spends down so the credit is representable, the residual clears cleanly.
+    await db
+      .collection("corporations")
+      .updateOne({ _id: billionaire._id }, { $set: { liquidCapital: 100 } });
+    await clearProductAdvertisingPayables(store, "media", 132);
+    expect(await cash(db, billionaire._id)).toBeCloseTo(100 + 1e-7, 12);
+    expect(await poolTotal(db)).toBeLessThan(1e-12);
+    expect(await db.collection(PRODUCT_ADVERTISING_PAYABLES_COLLECTION).countDocuments({})).toBe(0);
+  });
+
+  it("partitions large backlogs and clears all payables across bounded batches", async () => {
+    const buyers = [corp("USD", 1), corp("USD", 1)];
+    const sellers = [corp("USD", 1), corp("EUR", 0.9), corp("GBP", 0.8)];
+    const db = createInMemoryDb();
+    const orders: ProductAdvertisingObligation[] = [];
+    // Vary seller rates by order like multi-turn floating FX so distinct credit
+    // groups grow across the backlog instead of merging into 3 groups.
+    for (let i = 0; i < 65; i++) {
+      const b = buyers[i % buyers.length];
+      const step = 1 + i * 0.001;
+      orders.push(
+        order(
+          b,
+          sellers,
+          10 + (i % 5),
+          140 + i,
+          `backlog-${i}`,
+          b.rate,
+          sellers.map((s) => s.rate * step)
+        )
+      );
+    }
+    seedWorld(
+      db,
+      buyers.map((b) => ({ buyer: b, obligations: [] })),
+      sellers
+    );
+    const store = db as unknown as Db;
+
+    // Stage 1 leaves 65 unpaid payables with 195 distinct (seller, rate) groups.
+    for (let i = 0; i < orders.length; i++) {
+      const o = orders[i];
+      const buyerId = buyers[i % buyers.length]._id;
+      await db.collection("corporations").updateOne(
+        { _id: buyerId },
+        {
+          $set: { mediaProductAdvertisingObligationsV1: [o] },
+          $unset: { mediaProductAdvertisingReceiptV1: "" },
+        }
+      );
+      await settleProductAdvertisingObligations(store, [buyerId], o.turn, "media", {
+        skipClearing: true,
+      });
+    }
+    expect(await db.collection(PRODUCT_ADVERTISING_PAYABLES_COLLECTION).countDocuments({})).toBe(
+      65
+    );
+
+    const rawOwed = (await db
+      .collection(PRODUCT_ADVERTISING_PAYABLES_COLLECTION)
+      .find({})
+      .toArray()) as unknown as ProductAdvertisingPayable[];
+    const owed = await resolveProductAdvertisingPayables(store, rawOwed);
+    // Custom caps verify both maxPayables and maxCreditGroups splitting.
+    expect(partitionClearingPayables(owed, 50, 3500).map((b) => b.length)).toEqual([50, 15]);
+    expect(partitionClearingPayables(owed, 500, 9).every((b) => b.length <= 3)).toBe(true);
+
+    // Stage 2 clears a multi-hundred-payable backlog across bounded batches.
+    const largeDue = Array.from({ length: 1_200 }, (_, i) => ({
+      ...owed[0],
+      _id: `synthetic-${String(i).padStart(4, "0")}`,
+      sellerAllocations: owed[0].sellerAllocations.map((s, idx) => ({
+        ...s,
+        localPerAnchor: 1 + (i * 3 + idx) * 0.0001,
+      })),
+    }));
+    expect(partitionClearingPayables(largeDue).map((b) => b.length)).toEqual([500, 500, 200]);
+
+    // And the real DB backlog clears to zero cleanly across all sellers.
+    await clearProductAdvertisingPayables(store, "media", 220);
+    const clearings = await journalRecords(db, CLEARING);
+    expect(clearings.every((record) => record.status === "applied")).toBe(true);
+    for (const [sellerId, total] of expectedSellerTotals(orders)) {
+      expect(await cash(db, new ObjectId(sellerId))).toBeCloseTo(total, 8);
+    }
+    expect(await poolTotal(db)).toBeLessThan(1e-8);
+    expect(await db.collection(PRODUCT_ADVERTISING_PAYABLES_COLLECTION).countDocuments({})).toBe(0);
   });
 });

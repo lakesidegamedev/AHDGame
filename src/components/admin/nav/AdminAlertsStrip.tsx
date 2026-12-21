@@ -55,7 +55,15 @@ export function AdminAlertsStrip({ onNavigate }: AdminAlertsStripProps) {
       target: { tab: "dashboard" },
     });
   }
-  if (status?.canResetProcessingLock) {
+  if (status?.isHeldForRepair) {
+    const target = status.processingTargetTurn;
+    alerts.push({
+      key: "turn-held",
+      severity: "error",
+      text: `Turn held for repair${target ? ` on turn ${target.toLocaleString("en-US")}` : ""} - release hold after inspection`,
+      target: { tab: "dashboard" },
+    });
+  } else if (status?.canResetProcessingLock) {
     const target = status.processingTargetTurn;
     alerts.push({
       key: "stale-lock",

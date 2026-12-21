@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { workerConfig } from "@/lib/config/worker";
 import { logger } from "@/lib/observability/logger";
 import * as v8 from "v8";
 import * as Sentry from "@sentry/nextjs";
@@ -60,12 +62,27 @@ export interface HeapWatchdogDeps {
   intervalMs?: number;
   thresholdPct?: number;
   /**
+   * Optional soft heap threshold that triggers a phase-boundary drain instead
+   * of an immediate mid-phase abort.
+   */
+  softThresholdPct?: number;
+  /**
    * Service memory cap in bytes. Compared against process.memoryUsage().rss
    * to catch the SIGKILL pattern where heap stays under thresholdPct but RSS
-   * spikes past the service limit (default: 5GB).
+   * spikes past the service limit (defaults to env, then cgroup limit, then 5GB).
    */
   rssCapBytes?: number;
   rssThresholdPct?: number;
+  /**
+   * Optional soft RSS threshold that triggers a phase-boundary drain instead
+   * of an immediate mid-phase abort.
+   */
+  softRssThresholdPct?: number;
+  /**
+   * Drain handler invoked on soft trip so active turns stop at a phase boundary
+   * before exiting for a fresh worker process.
+   */
+  drainTurn?: (snapshot: HeapSnapshot, reason: "heap" | "rss") => Promise<boolean>;
   /**
    * Log a `[heapWatchdog] sample` line only every Nth interval tick. At 10s
    * interval with N=6 we still log every minute but check every 10s — fast
@@ -80,6 +97,8 @@ export interface HeapWatchdogDeps {
    * in instrumentation.ts, does not drag turnSystem's import graph in at boot).
    */
   releaseTurnLock?: (reason: string) => Promise<boolean>;
+  env?: NodeJS.ProcessEnv;
+  readTextFile?: (path: string) => string;
   process?: NodeJS.Process;
   getMemoryUsage?: () => NodeJS.MemoryUsage;
   getHeapStatistics?: () => { heap_size_limit: number };
@@ -89,12 +108,17 @@ export interface HeapWatchdogDeps {
 }
 
 const DEFAULT_INTERVAL_MS = 10_000;
-// Tight thresholds (heap 0.75, RSS 0.7): clean restart before an OOM SIGKILL
-// is cheaper than an ungraceful cgroup kill.
+// Emergency hard ceilings: exit immediately only when close enough to OOM/SIGKILL
+// that waiting for a phase boundary risks an ungraceful process death.
 const DEFAULT_THRESHOLD_PCT = 0.75;
-// Default service memory cap; override per service via HEAP_WATCHDOG_RSS_CAP_BYTES.
+// Fallback service memory cap when neither HEAP_WATCHDOG_RSS_CAP_BYTES nor cgroup limit is available.
 const DEFAULT_RSS_CAP_BYTES = 5_000_000_000;
 const DEFAULT_RSS_THRESHOLD_PCT = 0.7;
+const CGROUP_MAX_BYTES_SANITY_LIMIT = 1_000_000_000_000;
+const CGROUP_MEMORY_LIMIT_PATHS = [
+  "/sys/fs/cgroup/memory.max",
+  "/sys/fs/cgroup/memory/memory.limit_in_bytes",
+];
 const DEFAULT_SAMPLE_LOG_EVERY_N_TICKS = 6; // 10s interval × 6 = sample log per minute.
 const SENTRY_FLUSH_MS = 2_000;
 // The trip is already an emergency exit; a lock release that cannot complete
@@ -207,12 +231,64 @@ export function parseHeapSnapshotJson(snap: unknown, maxLines = SNAPSHOT_TOP_CON
   }
 }
 
+export function parsePositiveByteLimit(raw: string | undefined | null): number | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (trimmed.length === 0 || trimmed === "max") return null;
+  const parsed = Number(trimmed);
+  if (!Number.isFinite(parsed) || parsed <= 0 || parsed >= CGROUP_MAX_BYTES_SANITY_LIMIT) {
+    return null;
+  }
+  return Math.floor(parsed);
+}
+
+let cachedCgroupLimitBytes: number | null | undefined;
+
+export function __resetCgroupLimitCacheForTest(): void {
+  cachedCgroupLimitBytes = undefined;
+}
+
+/**
+ * Resolve the container's RSS limit in bytes. Explicit env overrides cgroup,
+ * which in turn overrides the static 5 GB fallback so bumping mem_limit in
+ * Compose cannot leave an undersized default tripping prematurely.
+ */
+export function resolveContainerRssCapBytes(
+  deps: Pick<HeapWatchdogDeps, "rssCapBytes" | "env" | "readTextFile"> = {}
+): number {
+  if (deps.rssCapBytes !== undefined && Number.isFinite(deps.rssCapBytes) && deps.rssCapBytes > 0) {
+    return deps.rssCapBytes;
+  }
+  const rawEnvCap = deps.env
+    ? deps.env.HEAP_WATCHDOG_RSS_CAP_BYTES
+    : workerConfig.heapWatchdogRssCapBytes();
+  const envCap = parsePositiveByteLimit(rawEnvCap);
+  if (envCap !== null) return envCap;
+
+  const useCache = !deps.readTextFile;
+  if (useCache && cachedCgroupLimitBytes !== undefined) {
+    return cachedCgroupLimitBytes ?? DEFAULT_RSS_CAP_BYTES;
+  }
+  const reader = deps.readTextFile ?? ((path: string) => readFileSync(path, "utf8"));
+  let detected: number | null = null;
+  for (const path of CGROUP_MEMORY_LIMIT_PATHS) {
+    try {
+      detected = parsePositiveByteLimit(reader(path));
+      if (detected !== null) break;
+    } catch {
+      // File absent or unreadable outside Linux cgroups; try next path or fallback.
+    }
+  }
+  if (useCache) cachedCgroupLimitBytes = detected;
+  return detected ?? DEFAULT_RSS_CAP_BYTES;
+}
+
 function snapshotHeap(deps: HeapWatchdogDeps): HeapSnapshot {
   const mem = (deps.getMemoryUsage ?? process.memoryUsage.bind(process))();
   const stats = (deps.getHeapStatistics ?? v8.getHeapStatistics)();
   const uptimeSec = (deps.getUptimeSec ?? process.uptime.bind(process))();
   const heapSizeLimit = stats.heap_size_limit;
-  const rssCapBytes = deps.rssCapBytes ?? DEFAULT_RSS_CAP_BYTES;
+  const rssCapBytes = resolveContainerRssCapBytes(deps);
   return {
     heapUsed: mem.heapUsed,
     heapSizeLimit,
@@ -329,13 +405,55 @@ let sampleTickCounter = 0;
 
 const watchdogKey = Symbol.for("ahd.heapWatchdog");
 const watchdogGlobals = globalThis as typeof globalThis & {
-  [watchdogKey]?: { timer?: NodeJS.Timeout; criticalInProgress: boolean };
+  [watchdogKey]?: {
+    timer?: NodeJS.Timeout;
+    criticalInProgress: boolean;
+    softDrainInProgress?: boolean;
+  };
 };
-const watchdogState = (watchdogGlobals[watchdogKey] ??= { criticalInProgress: false });
+const watchdogState = (watchdogGlobals[watchdogKey] ??= {
+  criticalInProgress: false,
+  softDrainInProgress: false,
+});
 
 /** Test-only — reset throttle state between tests. */
 export function __resetSampleTickCounterForTest(): void {
   sampleTickCounter = 0;
+}
+
+async function runSoftDrain(
+  snapshot: HeapSnapshot,
+  reason: "heap" | "rss",
+  deps: HeapWatchdogDeps
+): Promise<void> {
+  const proc = deps.process ?? process;
+  logger.warn("heapWatchdog", `SOFT TRIP (${reason}), draining turn at phase boundary`, {
+    heapUsedMB: Math.round(snapshot.heapUsed / 1_000_000),
+    heapLimitMB: Math.round(snapshot.heapSizeLimit / 1_000_000),
+    heapPct: Math.round(snapshot.heapUsedPct * 1000) / 1000,
+    rssMB: Math.round(snapshot.rss / 1_000_000),
+    rssPct: Math.round(snapshot.rssPct * 1000) / 1000,
+    uptimeSec: Math.round(snapshot.uptimeSec),
+  });
+
+  let drained = false;
+  try {
+    drained = Boolean(await deps.drainTurn?.(snapshot, reason));
+  } catch (error) {
+    logger.warn("heapWatchdog", "Soft drain handler failed", { error });
+  }
+
+  try {
+    Sentry.captureMessage("Heap watchdog soft trip completed, restarting worker", {
+      level: "warning",
+      tags: { source: "heapWatchdog", reason, phase: "soft_drain" },
+      extra: { ...snapshot, drained },
+    });
+    await Sentry.flush(SENTRY_FLUSH_MS);
+  } catch {
+    // Exit even when telemetry is unavailable.
+  }
+  proc.exit(1);
 }
 
 export async function checkHeapAndMaybeTrip(deps: HeapWatchdogDeps = {}): Promise<void> {
@@ -345,24 +463,44 @@ export async function checkHeapAndMaybeTrip(deps: HeapWatchdogDeps = {}): Promis
   const rssThresholdPct = deps.rssThresholdPct ?? DEFAULT_RSS_THRESHOLD_PCT;
   const heapTripped = snapshot.heapUsedPct >= heapThresholdPct;
   const rssTripped = snapshot.rssPct >= rssThresholdPct;
-  if (!heapTripped && !rssTripped) {
-    const sampleEveryN = deps.sampleLogEveryNTicks ?? DEFAULT_SAMPLE_LOG_EVERY_N_TICKS;
-    if (sampleTickCounter % sampleEveryN === 0) {
-      const spaces = captureHeapSpaceStats({ getHeapSpaceStatistics: deps.getHeapSpaceStatistics });
-      logHeapSample(snapshot, spaces);
+
+  if (heapTripped || rssTripped) {
+    // Emergency hard ceiling always preempts an active soft drain.
+    sampleTickCounter = 0;
+    const onCritical = deps.onCritical ?? ((s) => defaultOnCritical(s, deps));
+    watchdogState.criticalInProgress = true;
+    try {
+      await onCritical(snapshot);
+    } finally {
+      watchdogState.criticalInProgress = false;
     }
-    sampleTickCounter++;
     return;
   }
-  // Reset so the next post-restart container's logs start fresh at tick 0.
-  sampleTickCounter = 0;
-  const onCritical = deps.onCritical ?? ((s) => defaultOnCritical(s, deps));
-  watchdogState.criticalInProgress = true;
-  try {
-    await onCritical(snapshot);
-  } finally {
-    watchdogState.criticalInProgress = false;
+
+  if (deps.drainTurn && !watchdogState.softDrainInProgress) {
+    const softHeapTripped =
+      deps.softThresholdPct !== undefined && snapshot.heapUsedPct >= deps.softThresholdPct;
+    const softRssTripped =
+      deps.softRssThresholdPct !== undefined && snapshot.rssPct >= deps.softRssThresholdPct;
+    if (softHeapTripped || softRssTripped) {
+      sampleTickCounter = 0;
+      const reason: "heap" | "rss" = snapshot.heapUsedPct >= snapshot.rssPct ? "heap" : "rss";
+      watchdogState.softDrainInProgress = true;
+      try {
+        await runSoftDrain(snapshot, reason, deps);
+      } finally {
+        watchdogState.softDrainInProgress = false;
+      }
+      return;
+    }
   }
+
+  const sampleEveryN = deps.sampleLogEveryNTicks ?? DEFAULT_SAMPLE_LOG_EVERY_N_TICKS;
+  if (sampleTickCounter % sampleEveryN === 0) {
+    const spaces = captureHeapSpaceStats({ getHeapSpaceStatistics: deps.getHeapSpaceStatistics });
+    logHeapSample(snapshot, spaces);
+  }
+  sampleTickCounter++;
 }
 
 export function startHeapWatchdog(deps: HeapWatchdogDeps = {}): NodeJS.Timeout {
