@@ -175,7 +175,7 @@ const BANK_PANIC_STRESS = 30;
 /** Extra sovereign borrowing premium, in basis points, that marks a debt crisis. */
 const DEBT_CRISIS_PREMIUM_BPS = 100;
 /** Regional unemployment, in percent, that marks a jobs shock. */
-const REGIONAL_JOBS_SHOCK_PCT = 12;
+const REGIONAL_JOBS_SHOCK_PCT = 18;
 /** Energy price premium over normal, in points, that marks a shortage. */
 const ENERGY_SHORTAGE_GAP = 30;
 /** Approval shortfall against normal, in points, that marks unrest. */
@@ -225,7 +225,7 @@ export const DETECTOR_SOURCES: readonly DetectorSource[] = [
       scope: "state",
       comparator: "atLeast",
       threshold: REGIONAL_JOBS_SHOCK_PCT,
-      sustainedTurns: 4,
+      sustainedTurns: 8,
       priority: 2,
     },
     read: readRegionalUnemployment,

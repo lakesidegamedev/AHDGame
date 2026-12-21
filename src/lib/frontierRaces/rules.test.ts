@@ -22,6 +22,9 @@ describe("frontier race rules", () => {
     expect(raceStatus(fusion, fusion.opensYear - 1, null)).toBe("pending");
     expect(raceStatus(fusion, fusion.opensYear, null)).toBe("open");
     expect(raceStatus(fusion, fusion.opensYear, { key: "x" })).toBe("won");
+    const ai = FRONTIER_RACES.find((r) => r.id === "frontier_ai");
+    expect(ai?.opensYear).toBe(2027);
+    expect(raceStatus(ai!, 2027, null)).toBe("open");
   });
 
   it("round trips entrant keys and rejects junk", () => {

@@ -49,6 +49,8 @@ import { statesCollection } from "@/lib/db/repositories/states";
 import { countryGameStatesCollection } from "@/lib/db/repositories/countryGameStates";
 import { crisesCollection } from "@/lib/db/repositories/crises";
 import { stateMetricsCollection } from "@/lib/db/repositories/stateMetrics";
+import { politicalMetricsCollection } from "@/lib/db/repositories/politicalMetrics";
+import { applyCapacityDestructionSpec } from "@/lib/livingConflict/capacityDestruction";
 import { boundedParallelMap } from "@/lib/indexFunds/boundedParallelMap";
 
 type DisasterFiscalLoss = Pick<Crisis, "_id" | "countryIds" | "autoDisasterFiscalCost"> &
@@ -58,6 +60,11 @@ type ExistingDisaster = DisasterFiscalLoss & Pick<Crisis, "templateKey" | "start
 interface ResilienceRow {
   _id: string;
   environment?: { climateResilience?: { value?: number } };
+}
+
+interface PoliticalResilienceRow {
+  _id: string;
+  values?: Record<string, number>;
 }
 
 /** Accrue the whole loss once; only actually funded payments leave spendable cash. */
@@ -553,12 +560,29 @@ export async function processAutoDisasterSpawn(
   const seed = currentTurn + staggerHash(countryId);
   const resilienceByRegion = new Map<string, number>();
   if (pressure > 0) {
-    const resilienceRows = await stateMetricsCollection<ResilienceRow>(db)
-      .find(
-        { _id: { $in: regions.map((region) => region._id) } },
-        { projection: { _id: 1, "environment.climateResilience.value": 1 } }
-      )
-      .toArray();
+    const regionIds = regions.map((region) => region._id);
+    const [resilienceRows, politicalRows] = await Promise.all([
+      stateMetricsCollection<ResilienceRow>(db)
+        .find(
+          { _id: { $in: regionIds } },
+          { projection: { _id: 1, "environment.climateResilience.value": 1 } }
+        )
+        .toArray(),
+      politicalMetricsCollection<PoliticalResilienceRow>(db)
+        .find({ _id: { $in: regionIds } }, { projection: { _id: 1, values: 1 } })
+        .toArray(),
+    ]);
+    for (const row of politicalRows) {
+      const stewardship = row.values?.["environment.stewardship"];
+      const conservation = row.values?.["environment.conservation"];
+      const parts = [stewardship, conservation].filter(
+        (v): v is number => typeof v === "number" && Number.isFinite(v)
+      );
+      if (parts.length > 0) {
+        const avg = parts.reduce((sum, v) => sum + v, 0) / parts.length;
+        resilienceByRegion.set(row._id, Math.max(0, Math.min(100, avg)));
+      }
+    }
     for (const row of resilienceRows) {
       const value = row.environment?.climateResilience?.value;
       if (typeof value === "number" && Number.isFinite(value))
@@ -657,6 +681,33 @@ export async function processAutoDisasterSpawn(
   };
 
   await crisesCollection(db).insertOne(crisis);
+  if (
+    pressure >= 0.35 &&
+    WEATHER_DISASTER_KEYS.has(key) &&
+    gs &&
+    Number.isSafeInteger(gs.currentTurn) &&
+    gs.currentTurn >= 1
+  ) {
+    const resilience = resilienceByRegion.get(region._id) ?? 50;
+    const exposure = climateExposureFromTags(getClimateExposureTags(countryId, region._id));
+    const severityFactor = Math.max(exposure.property, exposure.heat, exposure.dry, 0.35);
+    const capitalShare = Math.max(
+      0.004,
+      Math.min(0.05, 0.025 * ((pressure - 0.25) / 0.75) * severityFactor * (1 - resilience / 160))
+    );
+    await applyCapacityDestructionSpec(db, {
+      conflictKey: `climate_disaster:${key}`,
+      resolutionId: crisis._id.toString(),
+      outcomeId: `climate_disaster:${key}:${region._id}`,
+      outcomeLabel: crisis.name,
+      spec: {
+        maxOutstandingShare: 0.25,
+        repairTurns: 24,
+        repairCostMultiplier: 1,
+        regions: [{ regionId: region._id, capitalShare }],
+      },
+    }).catch(() => {});
+  }
   await chargeDisasterFiscalLoss(
     db,
     crisis,

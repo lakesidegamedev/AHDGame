@@ -14,16 +14,16 @@ export const regionalUnemploymentDefinition: CrisisDefinition = {
   thresholds: { onset: 25, peak: 55, easing: 40, resolve: 12, surge: 85 },
   maxRelapses: 0,
   severity: {
-    initial: 20,
+    initial: 18,
     drivers: [
-      { id: "unemployment", input: "unemploymentGap", coefficient: 0.3 },
-      { id: "growth", input: "growthGap", coefficient: 0.15 },
+      { id: "unemployment", input: "unemploymentGap", coefficient: 0.25 },
+      { id: "growth", input: "growthGap", coefficient: 0.12 },
       { id: "safety-net", input: "safetyNetGap", coefficient: -0.12 },
     ],
     mitigationCap: 6,
     actingThreshold: 1,
-    inaction: { graceTurns: 3, perTurn: 0.5, growthPerTurn: 0.2, maxPerTurn: 1.8 },
-    stageDecay: { aftermath: 1.2 },
+    inaction: { graceTurns: 4, perTurn: 0.35, growthPerTurn: 0.1, maxPerTurn: 1.0 },
+    stageDecay: { aftermath: 1.5 },
   },
   levers: [
     {

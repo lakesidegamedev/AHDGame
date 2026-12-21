@@ -356,4 +356,44 @@ describe("processAutoDisasterSpawn", () => {
     expect((inserted.regionIds as string[])[0]).not.toBe("NATION_ROW");
     expect(["S1", "S2"]).toContain((inserted.regionIds as string[])[0]);
   });
+
+  it("uses politicalMetrics environment scores for disaster resilience when stateMetrics is empty", async () => {
+    setupHappyPath(0);
+    db.collectionMocks.states!.find.mockReturnValue({
+      toArray: vi.fn().mockResolvedValue([REGIONS[0]]),
+    });
+    const flood: CrisisTemplate = {
+      name: "Flood",
+      description: "Flood",
+      scope: "region",
+      naturalDisaster: true,
+      durationTurns: 4,
+      countryIds: [],
+      regionIds: [],
+      effects: [],
+      wireMessageOnStart: "Flood",
+      wireMessageOnEnd: null,
+    };
+    vi.spyOn(selectDisasterTemplateModule, "disasterTemplatesForCountry").mockReturnValue([
+      { key: "flood", template: flood },
+    ]);
+    db.collection("politicalMetrics").find.mockReturnValue({
+      toArray: vi
+        .fn()
+        .mockResolvedValue([
+          { _id: "S1", values: { "environment.stewardship": 20, "environment.conservation": 20 } },
+        ]),
+    });
+    db.collection("federalBudget").findOne.mockResolvedValue({ gdp: 1_000_000_000 });
+
+    await processAutoDisasterSpawn(db as unknown as Db, "BR", 144, {
+      enabled: true,
+      climatePressure: 0.5,
+    });
+    const inserted = db.collectionMocks.crises!.insertOne.mock.calls[0]![0] as {
+      autoDisasterFiscalCost: number;
+    };
+    expect(inserted.autoDisasterFiscalCost).toBeGreaterThan(200_000);
+    vi.restoreAllMocks();
+  });
 });

@@ -140,6 +140,38 @@ describe("crisisKind", () => {
   it("classifies by origin and effects", () => {
     expect(crisisKind(crisis({ opportunity: true }))).toBe("opportunity");
     expect(crisisKind(crisis({ livingConflictEventId: "e" }))).toBe("war");
+    expect(
+      crisisKind(
+        crisis({
+          livingConflictEventId: "ai_labour_shock:onset:1",
+          globalResponse: { conflictKey: "ai_labour_shock" } as never,
+        })
+      )
+    ).toBe("economic");
+    expect(
+      crisisKind(
+        crisis({
+          livingConflictEventId: "climate_migration_surge:onset:1",
+          globalResponse: { conflictKey: "climate_migration_surge" } as never,
+        })
+      )
+    ).toBe("disaster");
+    expect(
+      crisisKind(
+        crisis({
+          livingConflictEventId: "election_integrity_crisis:onset:1",
+          globalResponse: { conflictKey: "election_integrity_crisis" } as never,
+        })
+      )
+    ).toBe("political");
+    expect(
+      crisisKind(
+        crisis({
+          livingConflictEventId: "infrastructure_cyberattack:intrusion:1",
+          globalResponse: { conflictKey: "infrastructure_cyberattack" } as never,
+        })
+      )
+    ).toBe("political");
     expect(crisisKind(crisis({ autoSource: "disaster" }))).toBe("disaster");
     expect(crisisKind(crisis({ effects: [sectorEffect("steel") as never] }))).toBe("economic");
     expect(crisisKind(crisis())).toBe("political");

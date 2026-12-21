@@ -32,12 +32,15 @@ import {
 import type { CrisisSeverity } from "@/lib/crises/severity";
 import {
   compareCrisisRows,
+  crisisImportanceTier,
   crisisSection,
   crisisScoreFor,
   severityBandFromScore,
+  type CrisisImportanceTier,
   type CrisisSection,
 } from "@/lib/crises/rules/crisisRow";
 import { globalResponseRoleFor } from "@/lib/livingConflict/globalResponse";
+import { livingConflictsCollection } from "@/lib/db/repositories/livingConflicts";
 import { listCrises } from "@/lib/crises/queries/crisisQueries";
 import { loadCrisisV2Summaries, type CrisisV2Summary } from "@/lib/crises/queries/crisisV2View";
 import { getAvailableLevers } from "@/lib/crises/levers/queries";
@@ -71,6 +74,8 @@ export interface BoardCrisis {
   severity: CrisisSeverity;
   /** 0..100 score the band comes from; orders rows within a section. */
   severityScore: number;
+  /** Structural scope/kind tier so local shocks do not outrank global or national crises. */
+  tier: CrisisImportanceTier;
   section: CrisisSection;
   templateKey: string | null;
   kind: CrisisKind;
@@ -244,14 +249,65 @@ export async function loadCrisisBoard(db: Db, viewer: BoardViewer | null): Promi
       (c.status === "active" || (c.endTurn ?? c.startTurn) >= currentTurn - HISTORY_TURNS)
   );
   const active = visible.filter((c) => c.status === "active");
-  const [interactions, context, v2Summaries] = await Promise.all([
+  const conflictKeys = [
+    ...new Set(
+      active
+        .map((c) => c.globalResponse?.conflictKey ?? c.livingConflictEventId?.split(":", 1)[0])
+        .filter((k): k is string => !!k)
+    ),
+  ];
+  const [interactions, context, v2Summaries, livingConflicts] = await Promise.all([
     getCrisisInteractionsByCrisisId(
       db,
       active.filter((c) => c.interactionDefinition).map((c) => c._id)
     ),
     viewer ? loadExposureContext(db, viewer) : Promise.resolve(null),
     loadCrisisV2Summaries(db, active, viewer?.characterId ?? null),
+    conflictKeys.length > 0
+      ? livingConflictsCollection(db)
+          .find(
+            { defKey: { $in: conflictKeys } },
+            { projection: { _id: 0, defKey: 1, intensity: 1, phaseLevel: 1 } }
+          )
+          .toArray()
+          .catch(() => [])
+      : Promise.resolve([]),
   ]);
+  const conflictByKey = new Map(
+    livingConflicts.map((lc) => [
+      lc.defKey,
+      { intensity: lc.intensity ?? 0, phaseLevel: lc.phaseLevel ?? 0 },
+    ])
+  );
+
+  const PEAK_CONFLICT_PHASES = new Set([
+    "peak",
+    "outage",
+    "cascade",
+    "escalation",
+    "war",
+    "crisis",
+    "default",
+    "displacement",
+  ]);
+  const PEAK_CAMPAIGN_STAGES = new Set(["mobilization", "operations"]);
+  const campaignSeverityFor = (crisis: Crisis): number | undefined => {
+    if (!crisis.globalResponse && !crisis.livingConflictEventId) return undefined;
+    const key =
+      crisis.globalResponse?.conflictKey ?? crisis.livingConflictEventId?.split(":", 1)[0];
+    const lc = key ? conflictByKey.get(key) : undefined;
+    const stage = crisis.globalResponse?.campaign?.stage;
+    const eventKey = crisis.globalResponse?.eventKey ?? "";
+    const floor =
+      crisis.status === "resolved"
+        ? 0
+        : (stage && PEAK_CAMPAIGN_STAGES.has(stage)) ||
+            PEAK_CONFLICT_PHASES.has(eventKey) ||
+            (lc && lc.phaseLevel >= 2)
+          ? 65
+          : 45;
+    return Math.max(lc?.intensity ?? 0, floor);
+  };
 
   const rows: BoardCrisis[] = visible.map((crisis) => {
     const interaction = interactions.get(crisis._id.toString()) ?? null;
@@ -265,7 +321,14 @@ export async function loadCrisisBoard(db: Db, viewer: BoardViewer | null): Promi
       crisis.status === "active" &&
       (viewerCanActOnCrisis(crisis, interaction, viewer) || (v2?.levers.length ?? 0) > 0);
     const exposure = context ? exposureReasons(crisis, context, viewerCanAct) : [];
-    const severityScore = v2?.severity ?? crisisScoreFor(crisis, undefined);
+    const kind = crisisKind(crisis);
+    const tier = crisisImportanceTier({ scope: crisis.scope, kind });
+    const campaignSeverity = campaignSeverityFor(crisis);
+    const baseScore = v2?.severity ?? crisisScoreFor(crisis, undefined, campaignSeverity);
+    const severityScore =
+      campaignSeverity != null
+        ? Math.max(baseScore, crisisScoreFor(crisis, v2?.severity, campaignSeverity))
+        : baseScore;
     return {
       id: crisis._id.toString(),
       name: crisis.name,
@@ -280,9 +343,10 @@ export async function loadCrisisBoard(db: Db, viewer: BoardViewer | null): Promi
       turnsLeft: crisisTurnsLeft(crisis, currentTurn),
       severity: severityBandFromScore(severityScore),
       severityScore,
+      tier,
       section: crisisSection({ status: crisis.status, stage: v2?.stage ?? crisis.v2?.stage }),
       templateKey: crisis.templateKey ?? null,
-      kind: crisisKind(crisis),
+      kind,
       group: boardGroup({ crisis, currentTurn, decisionOpen, viewerCanAct }),
       whoCanAct: decisionOpen && node ? describeRoleRequirement(node) : null,
       decisionDeadline: interaction?.decisionDeadline?.toISOString() ?? null,
@@ -301,8 +365,14 @@ export async function loadCrisisBoard(db: Db, viewer: BoardViewer | null): Promi
 
   rows.sort((a, b) =>
     compareCrisisRows(
-      { id: a.id, section: a.section, score: a.severityScore, startTurn: a.startTurn },
-      { id: b.id, section: b.section, score: b.severityScore, startTurn: b.startTurn }
+      {
+        id: a.id,
+        section: a.section,
+        score: a.severityScore,
+        startTurn: a.startTurn,
+        tier: a.tier,
+      },
+      { id: b.id, section: b.section, score: b.severityScore, startTurn: b.startTurn, tier: b.tier }
     )
   );
   return {

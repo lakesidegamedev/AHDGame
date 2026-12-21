@@ -58,6 +58,55 @@ describe("global climate feedback turn", () => {
     expect(await processClimateFeedbackTurn(db as unknown as Db, 96)).toBe(0.1);
     expect(db.collectionMocks.climateFeedbackState!.updateOne).not.toHaveBeenCalled();
   });
+
+  it("reads politicalMetrics stewardship and energy sector clean share when stateMetrics is empty", async () => {
+    const db = createMockDb();
+    let stored: ClimateFeedbackState | null = null;
+    db.collection("climateFeedbackState").findOne.mockImplementation(async () => stored);
+    db.collection("climateFeedbackState").updateOne.mockImplementation(
+      async (_filter: unknown, update: { $set: Omit<ClimateFeedbackState, "_id"> }) => {
+        stored = { _id: "world", ...update.$set };
+      }
+    );
+    db.collection("states").find.mockReturnValue({
+      project: vi.fn().mockReturnThis(),
+      toArray: vi.fn().mockResolvedValue([
+        { _id: "A", countryId: "US", population: 50 },
+        { _id: "B", countryId: "DE", population: 50 },
+      ]),
+    });
+    db.collection("politicalMetrics").find.mockReturnValue({
+      toArray: vi.fn().mockResolvedValue([
+        { _id: "A", values: { "environment.stewardship": 25 } },
+        { _id: "B", values: { "environment.stewardship": 75 } },
+      ]),
+    });
+    db.collection("corporateSectors").find.mockReturnValue({
+      toArray: vi.fn().mockResolvedValue([
+        {
+          sectorType: "energy",
+          strategyId: "coal",
+          stateId: "A",
+          countryId: "US",
+          capitalStock: 100,
+        },
+        {
+          sectorType: "energy",
+          strategyId: "wind",
+          stateId: "B",
+          countryId: "DE",
+          capitalStock: 100,
+        },
+      ]),
+    });
+
+    const pressure = await processClimateFeedbackTurn(db as unknown as Db, 48, {
+      startingYear: 2027,
+    });
+    expect(pressure).toBeGreaterThan(0.2);
+    expect(db.collectionMocks.climateFeedbackState!.updateOne).toHaveBeenCalledTimes(1);
+    expect((stored as ClimateFeedbackState | null)?.globalTonsPerCapita).toBeGreaterThan(8);
+  });
 });
 
 describe("seeded climate pressure", () => {

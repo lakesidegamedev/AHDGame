@@ -74,6 +74,11 @@ export const migrationPushModule: EffectModule = {
   evaluate(ctx, params) {
     const fraction = numberParam(params, "maxFraction", 0.002) * crisisPressure(ctx);
     if (fraction < EPSILON / 10) return [];
+    const fromCountryId =
+      typeof params?.fromCountryId === "string" && params.fromCountryId.trim().length > 0
+        ? params.fromCountryId.trim()
+        : undefined;
+    if (fromCountryId) return [{ kind: "migration", fraction, fromCountryId }];
     if (ctx.regionIds.length === 0) return [{ kind: "migration", fraction }];
     return ctx.regionIds.map((fromRegionId) => ({ kind: "migration", fraction, fromRegionId }));
   },

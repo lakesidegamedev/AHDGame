@@ -9,6 +9,7 @@ import type { CrisisEffect, GlobalResponseOutcome } from "@/lib/db/types/crisis"
 import { choiceNode, responseOpt } from "../authoring";
 import { cfx } from "../effects";
 import { defaultRoleResolver } from "../roles";
+import type { RefugeeReceptionSpec } from "../rules/refugeeReception";
 import { waveFamilyTable, type WaveDynamics } from "../rules/waveFamilyTables";
 import type {
   ConflictEvent,
@@ -45,6 +46,8 @@ export interface WaveLeverText {
   description: string;
   /** Treasury cost as a share of GDP. */
   costPctGdp: number;
+  /** Optional humanitarian reception corridor opened by this decision. */
+  refugeeReception?: RefugeeReceptionSpec;
 }
 
 export interface WavePhaseText {
@@ -114,7 +117,8 @@ function trees(content: WaveFamilyContent, nodeKey: string): RoleDecisionTrees {
           contain.description,
           { contain: SCORE },
           [],
-          contain.costPctGdp
+          contain.costPctGdp,
+          contain.refugeeReception ? { refugeeReception: contain.refugeeReception } : undefined
         ),
         responseOpt(
           soften.id,
@@ -122,7 +126,8 @@ function trees(content: WaveFamilyContent, nodeKey: string): RoleDecisionTrees {
           soften.description,
           { soften: SCORE },
           [],
-          soften.costPctGdp
+          soften.costPctGdp,
+          soften.refugeeReception ? { refugeeReception: soften.refugeeReception } : undefined
         ),
         responseOpt(
           adapt.id,
@@ -130,7 +135,8 @@ function trees(content: WaveFamilyContent, nodeKey: string): RoleDecisionTrees {
           adapt.description,
           { adapt: SCORE },
           [],
-          adapt.costPctGdp
+          adapt.costPctGdp,
+          adapt.refugeeReception ? { refugeeReception: adapt.refugeeReception } : undefined
         ),
         responseOpt(
           content.doNothing.id,
@@ -157,6 +163,7 @@ function outcomes(content: WaveFamilyContent, phase: "onset" | "peak"): GlobalRe
       description: text.contained.description,
       priority: 60,
       conditions: [{ axis: "contain", min: SCORE }],
+      intensityDelta: peak ? -16 : -10,
       trackDeltas: peak
         ? { mitigation: dynamics.containedStep, recovery: 20, escalation: -10 }
         : { mitigation: dynamics.containedStep, pressure: -15 },
@@ -169,6 +176,7 @@ function outcomes(content: WaveFamilyContent, phase: "onset" | "peak"): GlobalRe
       description: text.softened.description,
       priority: 55,
       conditions: [{ axis: "soften", min: SCORE }],
+      intensityDelta: peak ? -8 : -4,
       trackDeltas: peak
         ? { mitigation: dynamics.softenedStep, escalation: -8 }
         : { mitigation: dynamics.softenedStep, pressure: -6 },
@@ -181,6 +189,7 @@ function outcomes(content: WaveFamilyContent, phase: "onset" | "peak"): GlobalRe
       description: text.adapted.description,
       priority: 50,
       conditions: [{ axis: "adapt", min: SCORE }],
+      intensityDelta: -6,
       trackDeltas: { recovery: dynamics.adaptedStep, mitigation: dynamics.adaptedStep },
       effectsByRole: { belligerent: damage(scale.adapted) },
       wireMessage: text.adapted.wire,
@@ -191,18 +200,20 @@ function outcomes(content: WaveFamilyContent, phase: "onset" | "peak"): GlobalRe
       description: text.unchecked.description,
       priority: 0,
       conditions: [],
+      intensityDelta: peak ? 14 : 10,
       trackDeltas: { [worse]: dynamics.uncheckedStep },
       effectsByRole: {
         belligerent:
           peak || content.effectsFromOnset
             ? damage(scale.unchecked)
             : [
+                ...effectsAt(content, 0.35),
                 cfx(
                   "flat",
                   "approval",
                   "government",
                   "overall",
-                  content.approvalSwing * 0.3,
+                  content.approvalSwing * 0.5,
                   content.name
                 ),
               ],
@@ -222,6 +233,7 @@ function aftermathOutcomes(content: WaveFamilyContent): GlobalResponseOutcome[] 
       description: aftermath.description,
       priority: 50,
       conditions: [{ axis: "contain", min: SCORE }],
+      intensityDelta: -15,
       trackDeltas: { mitigation: dynamics.adaptedStep * 2, recovery: dynamics.adaptedStep },
       wireMessage: aftermath.wire,
     },
@@ -231,6 +243,7 @@ function aftermathOutcomes(content: WaveFamilyContent): GlobalResponseOutcome[] 
       description: "Governments move on without new measures.",
       priority: 0,
       conditions: [],
+      intensityDelta: -12,
       wireMessage: `${content.name} fades from the agenda.`,
     },
   ];
