@@ -1650,14 +1650,14 @@ describe("receipt-backed production", () => {
     // The ask follows the cost.
     expect(run(9).askingUnitPrice).toBeCloseTo(9.9);
     expect(run(9, -0.1).askingUnitPrice).toBeCloseTo(8.1);
-    // Markup capped at 4x the reference price when unit cost is under the ceiling.
-    const capped = run(38);
-    expect(capped.askingUnitPrice).toBeCloseTo(40);
-    expect(capped.costPlus).toEqual({ markup: 0.1, unitCost: 38, capped: true });
+    // Markup capped at 3x the reference price when unit cost is under the ceiling.
+    const capped = run(28);
+    expect(capped.askingUnitPrice).toBeCloseTo(30);
+    expect(capped.costPlus).toEqual({ markup: 0.1, unitCost: 28, capped: true });
     // Never forces a cost-plus quote below actual unit cost when the ceiling is lower.
-    const aboveCeilingCost = run(45);
-    expect(aboveCeilingCost.askingUnitPrice).toBeCloseTo(49.5);
-    expect(aboveCeilingCost.costPlus).toEqual({ markup: 0.1, unitCost: 45 });
+    const aboveCeilingCost = run(35);
+    expect(aboveCeilingCost.askingUnitPrice).toBeCloseTo(38.5);
+    expect(aboveCeilingCost.costPlus).toEqual({ markup: 0.1, unitCost: 35 });
     // No cost history: the market price, and the receipt says so.
     const fallback = run(undefined);
     expect(fallback.askingUnitPrice).toBeCloseTo(10);
@@ -1808,14 +1808,14 @@ describe("receipt-backed production", () => {
         },
       ],
     });
-    expect(result.producers[0].products[0].askingUnitPrice).toBeCloseTo(11.2);
+    expect(result.producers[0].products[0].askingUnitPrice).toBeCloseTo(10.6);
   });
 
   it.each([
     { previousOffer: 20, previousDelivery: 1, ask: 10 },
-    { previousOffer: 20, previousDelivery: 20, ask: 11.2 },
+    { previousOffer: 20, previousDelivery: 20, ask: 10.6 },
     { previousOffer: 0, previousDelivery: 1, ask: 10 },
-    { previousOffer: undefined, previousDelivery: 1, ask: 11.2 },
+    { previousOffer: undefined, previousDelivery: 1, ask: 10.6 },
     { previousOffer: 20, previousDelivery: 20, ask: 11.75, frozen: true },
   ])(
     "quotes advertising at $ask with $previousDelivery sold out of $previousOffer",

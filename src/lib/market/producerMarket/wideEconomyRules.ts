@@ -21,8 +21,8 @@ import type { ProducerMarketResult } from "./rules";
 import type { WideEconomySale } from "./productionTypes";
 import { sortFundedCountryBookRows } from "./fundedBookRules";
 
-/** Tiny emergency liquidity floor so real shortages and gluts are felt directly. */
-export const WIDE_ECONOMY_DEMAND_SHARE = 0.02;
+/** Liquidity floor so thin markets do not cliff-zero while shortages and gluts remain felt. */
+export const WIDE_ECONOMY_DEMAND_SHARE = 0.06;
 
 /** The background buyer is this much larger than the background seller. */
 export const WIDE_ECONOMY_SUPPLY_HEADROOM = 1.1;
