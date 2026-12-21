@@ -18,6 +18,7 @@ import {
   type FundedLedgerRow,
 } from "@/lib/market/producerMarket/fundedLedgerRules";
 import {
+  reconcileFundedCountryLedger,
   selectFundedReachableBooks,
   type FundedCountryBookRow,
 } from "@/lib/market/producerMarket/fundedBookRules";
@@ -553,15 +554,21 @@ export async function settleCommodityPrices(
     for (const [stateId, m] of funded.byState)
       context.byState.set(stateId, new Map([...m].map(([c, b]) => [c as CommodityType, b])));
     byCountry.clear();
-    // Public, military and investment buyers order from national wallets with
-    // no state. Their rows name a country only when the producer turn ran with
-    // producerNationalPublicDemandStage on; otherwise this adds nothing.
-    for (const [countryId, m] of withStatelessCountryDemand(
+    const stateCountryLedger = withStatelessCountryDemand(
       aggregateByCountry(context.byState, context.stateToCountry),
       funded.statelessByCountry
-    ))
-      byCountry.set(countryId, m);
+    );
     fundedBookRows = outcomes.books;
+    // When measured funded country books are published, reconcile byCountry to
+    // that single canonical book so national pricing and flows include public,
+    // military and investment buyers and attribute corporate orders accurately.
+    const resolvedByCountry =
+      (marketFlagsConfig?.producerFundedBookStage ?? 0) >= 1 &&
+      fundedBookRows &&
+      fundedBookRows.length > 0
+        ? reconcileFundedCountryLedger(stateCountryLedger, fundedBookRows, COMMODITY_TYPES)
+        : stateCountryLedger;
+    for (const [countryId, m] of resolvedByCountry) byCountry.set(countryId, m);
     fundedLaneClearingPrices = outcomes.laneClearingPrices;
   }
   // The funded market already knows which country's buyers ordered and which

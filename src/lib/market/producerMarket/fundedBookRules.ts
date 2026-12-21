@@ -94,7 +94,8 @@ export function sortFundedCountryBookRows(
 export function fundedReachableBooks(
   rows: readonly FundedCountryBookRow[],
   countries: readonly CountryId[],
-  commodities: readonly CommodityType[]
+  commodities: readonly CommodityType[],
+  modelled?: ReachableBooks
 ): ReachableBooks {
   const books: ReachableBooks = new Map();
   for (const country of countries) books.set(country, new Map());
@@ -107,18 +108,54 @@ export function fundedReachableBooks(
     const imports = positiveFinite(row.imports);
     const exports = positiveFinite(row.exports);
     if (supply === 0 && demand === 0 && imports === 0 && exports === 0) continue;
+    const blockedSupply = positiveFinite(
+      modelled?.get(row.countryId as CountryId)?.get(row.commodity as CommodityType)?.blockedSupply
+    );
     books.get(row.countryId as CountryId)!.set(row.commodity as CommodityType, {
       supply,
       demand: reachableDemandUnits(demand, imports, exports),
       domesticDemand: demand,
       imports,
       exports,
-      blockedSupply: 0,
+      blockedSupply,
       untradedSupply: 0,
       unmetForeignDemand: 0,
     });
   }
   return books;
+}
+
+/**
+ * Rebuild national supply/demand balances from measured funded country books
+ * using the same first-choice demand definition as the market view and
+ * reachable books. Includes stateless national buyers (public, military and
+ * investment wallets) and places corporate orders in each plant's real country.
+ */
+export function reconcileFundedCountryLedger<C extends string>(
+  baseByCountry: ReadonlyMap<string, ReadonlyMap<C, { supply: number; demand: number }>>,
+  rows: readonly FundedCountryBookRow[],
+  commodities: readonly C[]
+): Map<string, Map<C, { supply: number; demand: number }>> {
+  const zeroBook = () =>
+    new Map<C, { supply: number; demand: number }>(
+      commodities.map((c) => [c, { supply: 0, demand: 0 }])
+    );
+  const wanted = new Set<string>(commodities);
+  const out = new Map<string, Map<C, { supply: number; demand: number }>>();
+  for (const countryId of baseByCountry.keys()) {
+    out.set(countryId, zeroBook());
+  }
+  for (const row of rows) {
+    if (!wanted.has(row.commodity)) continue;
+    const countryBook = out.get(row.countryId) ?? zeroBook();
+    const cur = countryBook.get(row.commodity as C) ?? { supply: 0, demand: 0 };
+    countryBook.set(row.commodity as C, {
+      supply: cur.supply + positiveFinite(row.supply),
+      demand: cur.demand + fundedBookFirstChoiceDemand(row),
+    });
+    out.set(row.countryId, countryBook);
+  }
+  return out;
 }
 
 /**
@@ -134,5 +171,5 @@ export function selectFundedReachableBooks(input: {
   modelled: ReachableBooks;
 }): ReachableBooks {
   if ((input.stage ?? 0) < 1 || !input.rows || input.rows.length === 0) return input.modelled;
-  return fundedReachableBooks(input.rows, input.countries, input.commodities);
+  return fundedReachableBooks(input.rows, input.countries, input.commodities, input.modelled);
 }

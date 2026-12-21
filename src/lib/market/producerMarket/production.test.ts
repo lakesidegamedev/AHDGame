@@ -3357,4 +3357,80 @@ describe("overproduction maintenance", () => {
       overproductionMaintenance: { wear: 11, cost: 0 },
     });
   });
+
+  it("caps co-product overstock on multi-product plants and reconciles lost units unless runFullToStockpile is enabled", () => {
+    const runJoint = (runFullToStockpile?: boolean) =>
+      advanceProducerEconomy({
+        turn: 1,
+        accounts: [
+          { id: "corp", cash: 100_000 },
+          { id: "buyer", cash: 100_000 },
+          { id: "households", cash: 0 },
+          { id: "services", cash: 0 },
+        ],
+        stockCoverTurns: 1,
+        producers: [
+          plant({
+            id: "tx-extract",
+            accountId: "corp",
+            capacityUnits: 100,
+            labourCost: 10,
+            otherOperatingCost: 5,
+            inputs: [],
+            recentSoldByOutput: { "oil|world": 30, "natural_gas|world": 200 },
+            outputs: [
+              {
+                commodity: "oil",
+                book: "world",
+                unitsPerOutput: 1,
+                policy: { kind: "manual", unitPrice: 10 },
+                referenceUnitPrice: 10,
+                storable: true,
+              },
+              {
+                commodity: "natural_gas",
+                book: "world",
+                unitsPerOutput: 2,
+                policy: { kind: "manual", unitPrice: 10 },
+                referenceUnitPrice: 10,
+                storable: true,
+              },
+            ],
+            outputStock: [{ commodity: "oil", book: "world", units: 0, quoteUnitCost: 2 }],
+            ...(runFullToStockpile ? { runFullToStockpile: true } : {}),
+          }),
+        ],
+        externalOrders: [
+          {
+            id: "o-gas",
+            accountId: "buyer",
+            commodity: "natural_gas",
+            book: "world",
+            units: 200,
+            maximumUnitPrice: 15,
+          },
+          {
+            id: "o-oil",
+            accountId: "buyer",
+            commodity: "oil",
+            book: "world",
+            units: 30,
+            maximumUnitPrice: 15,
+          },
+        ],
+      });
+
+    const capped = runJoint(false).producers[0];
+    const oilLine = capped.products.find((line) => line.commodity === "oil")!;
+    const oilStock = capped.outputStock.find((stock) => stock.commodity === "oil")!.units;
+    expect(oilStock).toBeCloseTo(25, 4);
+    expect(oilLine.deliveredUnits + oilStock + (oilLine.lostUnits ?? 0)).toBeCloseTo(
+      oilLine.producedUnits,
+      6
+    );
+
+    const stockpiled = runJoint(true).producers[0];
+    const stockpiledOil = stockpiled.outputStock.find((stock) => stock.commodity === "oil")!.units;
+    expect(stockpiledOil).toBeGreaterThan(60);
+  });
 });

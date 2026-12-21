@@ -4,11 +4,16 @@ import type { CommodityType } from "@/lib/constants/commodities";
 import {
   fundedBookFirstChoiceDemand,
   fundedReachableBooks,
+  reconcileFundedCountryLedger,
   selectFundedReachableBooks,
   sortFundedCountryBookRows,
   type FundedCountryBookRow,
 } from "./fundedBookRules";
-import { fundedCountryMarket, fundedReachableBookEntries } from "./fundedCountryViewRules";
+import {
+  fundedCountryMarket,
+  fundedReachableBookEntries,
+  worldFundedMarket,
+} from "./fundedCountryViewRules";
 
 const countries = ["US", "UK"] as CountryId[];
 const commodities = ["natural_gas", "food"] as CommodityType[];
@@ -143,5 +148,97 @@ describe("funded reachable books", () => {
       "food:US",
       "natural_gas:US",
     ]);
+  });
+
+  it("reconciles country ledger balances to funded books including public buyers and accurate country attribution", () => {
+    const baseByCountry = new Map([
+      [
+        "US",
+        new Map([
+          ["pharmaceuticals", { supply: 301_641_150, demand: 181_082_790 }],
+          ["steel", { supply: 1_456_158_296, demand: 585_240_630 }],
+        ]),
+      ],
+      [
+        "FR",
+        new Map([
+          ["pharmaceuticals", { supply: 0, demand: 209_584 }],
+          ["steel", { supply: 5_744, demand: 22_853_471 }],
+        ]),
+      ],
+    ]);
+    const bookRows: FundedCountryBookRow[] = [
+      row({
+        countryId: "US",
+        commodity: "pharmaceuticals",
+        supply: 301_641_150,
+        demand: 400_000_000,
+        requested: 394_887_592,
+        spilloverRequested: 0,
+      }),
+      row({
+        countryId: "FR",
+        commodity: "pharmaceuticals",
+        supply: 0,
+        demand: 209_584,
+        requested: 209_584,
+      }),
+      row({
+        countryId: "US",
+        commodity: "steel",
+        supply: 1_456_158_296,
+        demand: 670_000_000,
+        requested: 670_000_000,
+      }),
+      row({
+        countryId: "FR",
+        commodity: "steel",
+        supply: 5_744,
+        demand: 334_667,
+        requested: 334_667,
+      }),
+    ];
+
+    const reconciled = reconcileFundedCountryLedger(baseByCountry, bookRows, [
+      "pharmaceuticals",
+      "steel",
+    ]);
+
+    expect(reconciled.get("US")?.get("pharmaceuticals")).toEqual({
+      supply: 301_641_150,
+      demand: 394_887_592,
+    });
+    expect(reconciled.get("FR")?.get("steel")).toEqual({
+      supply: 5_744,
+      demand: 334_667,
+    });
+
+    const pharmaMarkets = {
+      US: fundedCountryMarket(bookRows[0]),
+      FR: fundedCountryMarket(bookRows[1]),
+    };
+    const worldPharma = worldFundedMarket(pharmaMarkets);
+    const ledgerPharmaDemandSum =
+      (reconciled.get("US")?.get("pharmaceuticals")?.demand ?? 0) +
+      (reconciled.get("FR")?.get("pharmaceuticals")?.demand ?? 0);
+    expect(ledgerPharmaDemandSum).toBe(worldPharma.demand);
+  });
+
+  it("carries embargoed blockedSupply from modelled books onto selected funded reachable books", () => {
+    const modelled = fundedReachableBooks(
+      [row({ countryId: "UK", commodity: "food", supply: 10, demand: 90 })],
+      countries,
+      commodities
+    );
+    modelled.get("UK")!.get("food")!.blockedSupply = 500;
+
+    const selected = selectFundedReachableBooks({
+      stage: 1,
+      rows: [row({ countryId: "UK", commodity: "food", supply: 10, demand: 90 })],
+      countries,
+      commodities,
+      modelled,
+    });
+    expect(selected.get("UK")!.get("food")!.blockedSupply).toBe(500);
   });
 });
