@@ -1,5 +1,3 @@
-"use client";
-
 import {
   ALIGNMENT_META,
   alignmentBand,

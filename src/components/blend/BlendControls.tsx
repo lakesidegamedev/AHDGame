@@ -1,5 +1,3 @@
-"use client";
-
 import { BLEND_LABEL } from "@/components/blend/tokens";
 import type { ReactNode } from "react";
 import { BLEND, FONT } from "./tokens";

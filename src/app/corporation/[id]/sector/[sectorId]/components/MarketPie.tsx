@@ -1,5 +1,3 @@
-"use client";
-
 /**
  * Who holds this market, at a glance.
  *

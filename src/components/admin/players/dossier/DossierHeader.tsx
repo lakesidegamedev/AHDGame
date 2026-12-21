@@ -1,5 +1,3 @@
-"use client";
-
 // DossierHeader — the cockpit's hero strip: who this account is, whether it
 // is banned, and the one risk figure (strongest alt link/ring confidence) as
 // the focal ConfidenceMeter, backed by the same accent radial the cluster

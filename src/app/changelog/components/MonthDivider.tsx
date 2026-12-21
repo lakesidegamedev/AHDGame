@@ -1,5 +1,3 @@
-"use client";
-
 import { formatMonthLabel } from "@/lib/changelog/postUtils";
 
 export function MonthDivider({ month }: { month: string }) {

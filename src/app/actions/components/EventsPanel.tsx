@@ -1,5 +1,3 @@
-"use client";
-
 import type { ReactNode } from "react";
 import Image from "next/image";
 import { Activity, Clock, MessagesSquare, Newspaper, Siren, type LucideIcon } from "lucide-react";

@@ -1,5 +1,3 @@
-"use client";
-
 export function FundraisingTooltip({ text }: { text: string }) {
   return (
     <span className="group/tip relative inline-flex ml-1.5 align-middle">

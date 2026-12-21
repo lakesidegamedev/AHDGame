@@ -1,5 +1,3 @@
-"use client";
-
 interface LoadingSpinnerProps {
   /** Label shown below the spinner */
   label?: string;

@@ -3,13 +3,35 @@ import { displayCanadianRegionCode } from "@/lib/countries/ca/regionCodes";
 
 import { useCallback, useMemo, useState } from "react";
 import { useAbortableEffectFetch } from "@/hooks/useAbortableEffectFetch";
+import dynamic from "next/dynamic";
 import Link from "next/link";
-import { USAMapPaths, type StateMapData } from "@/components/USAMapPaths";
-import { UKMapPaths } from "@/components/UKMapPaths";
-import { GermanyMapPaths } from "@/components/GermanyMapPaths";
-import { JapanMapPaths } from "@/components/JapanMapPaths";
-import { RegionMapPaths } from "@/components/RegionMapPaths";
+import type { StateMapData } from "@/components/USAMapPaths";
 import { CDN_GEO } from "@/lib/images/cdnUrls";
+
+const MapFallback = () => (
+  <div className="h-[440px] w-full animate-pulse rounded-lg border border-card-border bg-card-elevated/40" />
+);
+
+const USAMapPaths = dynamic(
+  () => import("@/components/USAMapPaths").then((m) => ({ default: m.USAMapPaths })),
+  { loading: MapFallback }
+);
+const UKMapPaths = dynamic(
+  () => import("@/components/UKMapPaths").then((m) => ({ default: m.UKMapPaths })),
+  { loading: MapFallback }
+);
+const GermanyMapPaths = dynamic(
+  () => import("@/components/GermanyMapPaths").then((m) => ({ default: m.GermanyMapPaths })),
+  { loading: MapFallback }
+);
+const JapanMapPaths = dynamic(
+  () => import("@/components/JapanMapPaths").then((m) => ({ default: m.JapanMapPaths })),
+  { loading: MapFallback }
+);
+const RegionMapPaths = dynamic(
+  () => import("@/components/RegionMapPaths").then((m) => ({ default: m.RegionMapPaths })),
+  { loading: MapFallback }
+);
 import { Button } from "@/components/ui";
 import { positionBucketHex } from "@/lib/utils/politics";
 import {

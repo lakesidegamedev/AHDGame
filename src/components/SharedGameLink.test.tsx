@@ -45,22 +45,22 @@ function start() {
   expect(location.hash).toBe("");
   return view;
 }
-it("remembers a single page across setup only after a deliberate choice", () => {
+it("remembers a single page across setup only after a deliberate choice", async () => {
   const view = start();
-  fireEvent.click(screen.getByText("Sign in and continue"));
+  fireEvent.click(await screen.findByText("Sign in and continue"));
   path = "/create-character";
   view.rerender(page(true));
   path = "/profile";
   view.rerender(page(true));
-  expect(screen.getByText("Open page")).toBeTruthy();
+  expect(await screen.findByText("Open page")).toBeTruthy();
   expect(takeSharedPage(Date.now())).toBeUndefined();
 });
-it("discards cancelled and expired choices", () => {
+it("discards cancelled and expired choices", async () => {
   const view = start();
-  fireEvent.click(screen.getByText("Cancel"));
+  fireEvent.click(await screen.findByText("Cancel"));
   expect(takeSharedPage(Date.now())).toBeUndefined();
   view.unmount();
   start();
-  fireEvent.click(screen.getByText("Sign in and continue"));
+  fireEvent.click(await screen.findByText("Sign in and continue"));
   expect(takeSharedPage(Date.now() + 301000)).toBeUndefined();
 });

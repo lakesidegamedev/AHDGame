@@ -1,5 +1,3 @@
-"use client";
-
 import { scoreTone } from "./tones";
 
 export interface RegionValue {

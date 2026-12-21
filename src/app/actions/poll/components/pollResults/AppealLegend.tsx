@@ -1,5 +1,3 @@
-"use client";
-
 import { toneSolid } from "@/lib/ui/tone";
 
 const BANDS = [

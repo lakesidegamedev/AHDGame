@@ -1,5 +1,3 @@
-"use client";
-
 import React from "react";
 import type { ElectionDetail } from "./ElectionDetailTypes";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";

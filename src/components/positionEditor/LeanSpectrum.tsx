@@ -1,4 +1,3 @@
-"use client";
 import { positionBucketHex } from "@/lib/utils/politics";
 
 interface Props {

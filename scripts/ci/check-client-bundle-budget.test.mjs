@@ -50,8 +50,9 @@ test("enforces individual and total limits independently", (t) => {
     findBudgetViolations(inspectClientChunks(root)).join("\n"),
     /entry\.js.*per-chunk limit/
   );
-  for (let i = 0; i < 12; i++) chunk(root, `shared-${i}.js`, MAX_CHUNK_BYTES);
-  chunk(root, "entry.js", MAX_TOTAL_BYTES - 12 * MAX_CHUNK_BYTES);
+  const fullChunks = Math.floor(MAX_TOTAL_BYTES / MAX_CHUNK_BYTES) - 1;
+  for (let i = 0; i < fullChunks; i++) chunk(root, `shared-${i}.js`, MAX_CHUNK_BYTES);
+  chunk(root, "entry.js", MAX_TOTAL_BYTES - fullChunks * MAX_CHUNK_BYTES);
   assert.deepEqual(findBudgetViolations(inspectClientChunks(root)), []);
   chunk(root, "extra.js", 1);
   const violations = findBudgetViolations(inspectClientChunks(root));

@@ -1,5 +1,3 @@
-"use client";
-
 import { formatMoney } from "@/lib/ui/numbers";
 import { formatCurrencyCompactChip, formatFundsCompact1dp } from "@/lib/utils/formattersCore";
 

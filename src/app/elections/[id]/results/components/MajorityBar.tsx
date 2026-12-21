@@ -1,5 +1,3 @@
-"use client";
-
 export interface MajorityBarSegment {
   id: string;
   label: string;

@@ -1,5 +1,3 @@
-"use client";
-
 /**
  * Market-identity primitives for the player-corporation surface, translated to
  * project semantic tokens so all themes keep working:

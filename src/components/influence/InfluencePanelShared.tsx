@@ -1,5 +1,3 @@
-"use client";
-
 import type { InfluenceResult } from "./useInfluencePanelState";
 import { formatLocalFunds } from "@/lib/actions";
 import type { CurrencyCode } from "@/lib/constants/currencies";

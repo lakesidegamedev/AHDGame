@@ -1,5 +1,3 @@
-"use client";
-
 /**
  * A8: what the union's pension scheme is worth and what it owes.
  *

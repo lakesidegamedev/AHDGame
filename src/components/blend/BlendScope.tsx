@@ -1,5 +1,3 @@
-"use client";
-
 import type { ReactNode } from "react";
 import { BLEND, BLEND_CONTAINER, FONT } from "./tokens";
 import styles from "./blendScope.module.css";
