@@ -17,13 +17,16 @@ interface Progress {
 
 interface AchievementItem {
   id: string;
+  slug?: string;
   name: string;
   description: string;
   icon: string;
   category: string;
   earnedAt: string | null;
-  /** Earlier character's name when the award was earned under another name. */
+  /** Earlier character's name when earned under a different name. */
   earnedAs?: string | null;
+  /** Character on the account that earned the achievement. */
+  earnedBy?: string | null;
   rarity: number;
   earned: boolean;
   isHidden: boolean;
@@ -36,10 +39,33 @@ interface RecentHolder {
   earnedAt: string;
 }
 
-function EarnedAsNote({ name, className }: { name?: string | null; className: string }) {
+function EarnedAttributionNote({
+  item,
+  className,
+}: {
+  item: Pick<AchievementItem, "earned" | "earnedAs" | "earnedBy" | "earnedAt">;
+  className: string;
+}) {
   const t = useTranslations("profile.achievements");
-  if (!name) return null;
-  return <p className={className}>{t("earnedAs", { name })}</p>;
+  if (!item.earned) return null;
+
+  const who = item.earnedAs
+    ? t("earnedAs", { name: item.earnedAs })
+    : item.earnedBy
+      ? t("earnedBy", { name: item.earnedBy })
+      : t("accountAward");
+
+  return (
+    <p className={className}>
+      {who}
+      {item.earnedAt && (
+        <span className="font-normal text-muted">
+          {" · "}
+          <LocalTime value={item.earnedAt} options={{ dateStyle: "medium" }} />
+        </span>
+      )}
+    </p>
+  );
 }
 
 const CATEGORIES = ["special", "election", "legislation", "action", "social", "milestone"];
@@ -137,7 +163,7 @@ export function AchievementsShowcaseClient({
               {characterName}&apos;s achievements
             </h1>
             <p className="mt-2 text-muted">
-              {earned.length} of {items.length} earned, {completion}% complete
+              {earned.length} of {items.length} earned across your account, {completion}% complete
             </p>
           </div>
           <div className="grid grid-cols-5 gap-2">
@@ -173,7 +199,11 @@ export function AchievementsShowcaseClient({
                   className="rounded-lg border border-card-border bg-card p-4 text-left card-hover"
                 >
                   <div className="flex items-center gap-3">
-                    <AchievementIcon name={item.icon} className="h-8 w-8 text-muted" />
+                    <AchievementIcon
+                      name={item.icon}
+                      slug={item.slug}
+                      className="h-9 w-9 shrink-0"
+                    />
                     <div className="min-w-0 flex-1">
                       <div className="flex justify-between gap-3">
                         <span className="font-semibold text-foreground">{item.name}</span>
@@ -218,32 +248,34 @@ export function AchievementsShowcaseClient({
                       hidden ? "cursor-default opacity-50" : "card-hover"
                     }`}
                   >
-                    <div className={`flex gap-4 ${item.earned ? "" : "grayscale opacity-60"}`}>
-                      <div className="relative flex h-16 w-16 shrink-0 items-center justify-center rounded-xl bg-card-elevated">
+                    <div className={`flex gap-4 ${item.earned ? "" : "opacity-60 grayscale"}`}>
+                      <div className="relative flex h-16 w-16 shrink-0 items-center justify-center rounded-xl border border-card-border/60 bg-card-elevated">
                         {hidden ? (
-                          <span className="font-bold text-muted">???</span>
+                          <AchievementIcon name="pixel_hidden_mystery" className="h-11 w-11" />
                         ) : (
-                          <AchievementIcon name={item.icon} className="h-9 w-9 text-foreground" />
+                          <AchievementIcon
+                            name={item.icon}
+                            slug={item.slug}
+                            className="h-11 w-11"
+                          />
                         )}
                         {!item.earned && !hidden && (
                           <Lock className="absolute bottom-1 right-1 h-4 w-4 text-muted" />
                         )}
                       </div>
-                      <div>
+                      <div className="min-w-0 flex-1">
                         <h3 className="font-semibold text-foreground">
                           {hidden ? "???" : item.name}
                         </h3>
                         <p className="mt-1 text-body-sm text-muted">
                           {hidden ? "Hidden achievement" : item.description}
                         </p>
-                        {item.earned && (
-                          <EarnedAsNote
-                            name={item.earnedAs}
-                            className="mt-1 text-body-sm font-medium text-foreground"
-                          />
-                        )}
+                        <EarnedAttributionNote
+                          item={item}
+                          className="mt-1.5 text-body-sm font-medium text-foreground"
+                        />
                         <p
-                          className="mt-3 text-body-sm font-semibold"
+                          className="mt-2 text-body-sm font-semibold"
                           style={{ color: rarity.borderColor }}
                         >
                           {item.rarity.toFixed(1)}% of player accounts have this, {rarity.label}
@@ -265,13 +297,26 @@ export function AchievementsShowcaseClient({
       >
         {selected && (
           <div>
-            <p className="text-body text-muted">{selected.description}</p>
-            {selected.earned && (
-              <EarnedAsNote
-                name={selected.earnedAs}
-                className="mt-2 text-body font-medium text-foreground"
-              />
-            )}
+            <div className="flex items-start gap-4">
+              <div
+                className={`flex h-16 w-16 shrink-0 items-center justify-center rounded-xl border border-card-border bg-card-elevated ${
+                  selected.earned ? "" : "opacity-60 grayscale"
+                }`}
+              >
+                <AchievementIcon name={selected.icon} slug={selected.slug} className="h-12 w-12" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="text-body text-muted">{selected.description}</p>
+                <p className="mt-1 text-body-sm text-muted">
+                  {selected.rarity.toFixed(1)}% of player accounts ·{" "}
+                  {getRarityStyle(selected.rarity).label}
+                </p>
+                <EarnedAttributionNote
+                  item={selected}
+                  className="mt-2 text-body font-medium text-foreground"
+                />
+              </div>
+            </div>
             <h3 className="mt-5 font-semibold text-foreground">Recently unlocked by</h3>
             {holdersLoading ? (
               <p className="mt-2 text-body-sm text-muted">Loading...</p>

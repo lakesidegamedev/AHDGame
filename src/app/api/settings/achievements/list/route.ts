@@ -3,7 +3,11 @@ import { withNoStore } from "@/lib/api/withNoStore";
 import { ObjectId } from "mongodb";
 import { requireBasicAuth } from "@/lib/api/requireAuth";
 import { handleRouteError } from "@/lib/api/errors";
-import { getAccountAchievements, getAchievementRarityMap } from "@/lib/achievements";
+import {
+  dedupeAccountAchievements,
+  getAccountAchievements,
+  getAchievementRarityMap,
+} from "@/lib/achievements";
 
 // GET /api/settings/achievements/list — Returns account-level achievements (no character required)
 // Auth: requireBasicAuth
@@ -20,16 +24,19 @@ async function handleGET() {
       getAchievementRarityMap(),
     ]);
 
-    const items = earned.map(({ achievement, earnedAt }) => ({
-      id: achievement._id.toString(),
-      slug: achievement.slug,
-      name: achievement.name,
-      description: achievement.description,
-      icon: achievement.icon,
-      category: achievement.category,
-      earnedAt: earnedAt.toISOString(),
-      rarity: rarityMap.get(achievement._id.toString()) ?? 0,
-    }));
+    const items = dedupeAccountAchievements(earned).map(
+      ({ achievement, earnedAt, characterName }) => ({
+        id: achievement._id.toString(),
+        slug: achievement.slug,
+        name: achievement.name,
+        description: achievement.description,
+        icon: achievement.icon,
+        category: achievement.category,
+        earnedAt: earnedAt.toISOString(),
+        earnedBy: characterName ?? null,
+        rarity: rarityMap.get(achievement._id.toString()) ?? 0,
+      })
+    );
 
     return NextResponse.json({
       achievements: items,

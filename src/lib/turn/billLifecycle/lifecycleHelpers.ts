@@ -366,9 +366,14 @@ export async function awardLawmakerAchievementForSponsor(
 
   try {
     const { awardAchievement, resolveUserIdFromCharacter } = await import("@/lib/achievements");
+    const { checkBillEnactedAchievements } = await import("@/lib/achievements/triggers");
     const sponsorUserId = await resolveUserIdFromCharacter(bill.sponsorId);
     if (sponsorUserId) {
-      await awardAchievement(sponsorUserId, "lawmaker", bill.sponsorId);
+      if (typeof checkBillEnactedAchievements === "function") {
+        await checkBillEnactedAchievements(sponsorUserId, bill.sponsorId);
+      } else {
+        await awardAchievement(sponsorUserId, "lawmaker", bill.sponsorId);
+      }
     }
   } catch (e) {
     console.error("Achievement check failed:", e);

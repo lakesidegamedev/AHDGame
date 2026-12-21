@@ -109,6 +109,16 @@ export async function POST(request: Request, { params }: RouteParams) {
       },
       { upsert: true }
     );
+    try {
+      const { awardAchievement, resolveUserIdFromCharacter } = await import("@/lib/achievements");
+      const genOid = new ObjectId(characterId);
+      const genUserId = await resolveUserIdFromCharacter(genOid);
+      if (genUserId) {
+        await awardAchievement(genUserId, "war_commander", genOid);
+      }
+    } catch {
+      // Best-effort achievement hook.
+    }
     return NextResponse.json({ ok: true, restored: Boolean(existing?.general) });
   } catch (error) {
     return handleRouteError(error);

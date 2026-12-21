@@ -3,10 +3,11 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
+import { Lock } from "lucide-react";
 import { getRarityStyle } from "@/lib/utils/achievementRarity";
 import { fetchJson } from "@/lib/observability/fetchJson";
 import { AchievementIcon } from "@/lib/utils/achievementIcons";
-import { Lock } from "lucide-react";
+import { Modal } from "@/components/ui";
 import { LocalTime } from "@/components/time/LocalTime";
 import { SectionHeader } from "@/app/profile/components/ProfileMeters";
 import { PROFILE_LINK_CLASS } from "@/app/profile/components/profileStyles";
@@ -19,8 +20,10 @@ interface AchievementItem {
   icon: string;
   category: string;
   earnedAt: string | null;
-  /** Earlier character's name when the award was earned under another name. */
+  /** Earlier character's name when earned under a different name. */
   earnedAs?: string | null;
+  /** Name of whichever character on the account earned the achievement. */
+  earnedBy?: string | null;
   rarity: number;
   isHighlighted: boolean;
   earned: boolean;
@@ -45,18 +48,54 @@ const CATEGORY_LABELS: Record<string, string> = {
 
 const CATEGORY_ORDER = ["special", "election", "legislation", "action", "social", "milestone"];
 
-/** Labeled badge tile, used in both the showcase and the expanded view. */
-function AchievementTile({ achievement }: { achievement: AchievementItem }) {
+function EarnedAttribution({
+  achievement,
+  className,
+}: {
+  achievement: Pick<AchievementItem, "earned" | "earnedAs" | "earnedBy" | "earnedAt">;
+  className: string;
+}) {
   const t = useTranslations("profile.achievements");
+  if (!achievement.earned) return null;
+
+  if (achievement.earnedAs) {
+    return <p className={className}>{t("earnedAs", { name: achievement.earnedAs })}</p>;
+  }
+  if (achievement.earnedBy) {
+    return <p className={className}>{t("earnedBy", { name: achievement.earnedBy })}</p>;
+  }
+  if (achievement.earnedAt && achievement.earnedBy === null) {
+    return <p className={className}>{t("accountAward")}</p>;
+  }
+  return null;
+}
+
+/** Labeled 8-bit badge tile, used in both the showcase and the expanded view. */
+function AchievementTile({
+  achievement,
+  onSelect,
+}: {
+  achievement: AchievementItem;
+  onSelect: (achievement: AchievementItem) => void;
+}) {
   const rarity = getRarityStyle(achievement.rarity);
   const locked = !achievement.earned;
   const hidden = locked && achievement.isHidden;
 
   return (
-    <div className="group relative flex w-20 flex-col items-center gap-1.5">
+    <button
+      type="button"
+      onClick={() => {
+        if (!hidden) onSelect(achievement);
+      }}
+      disabled={hidden}
+      className={`group relative flex w-24 flex-col items-center gap-1.5 text-center ${
+        hidden ? "cursor-default" : "cursor-pointer"
+      }`}
+    >
       {/* Tooltip */}
       {!hidden && (
-        <div className="pointer-events-none absolute bottom-full left-1/2 z-30 mb-2 hidden w-48 max-w-[calc(100vw-2rem)] -translate-x-1/2 group-hover:block">
+        <div className="pointer-events-none absolute bottom-full left-1/2 z-30 mb-2 hidden w-52 max-w-[calc(100vw-2rem)] -translate-x-1/2 group-hover:block">
           <div className="rounded-md border border-card-border bg-card-elevated px-3 py-2.5 text-center shadow-lg">
             <p className="mb-0.5 text-body-sm font-semibold text-foreground">{achievement.name}</p>
             <p className="text-body-sm leading-relaxed text-muted">{achievement.description}</p>
@@ -66,11 +105,10 @@ function AchievementTile({ achievement }: { achievement: AchievementItem }) {
                 {achievement.rarity > 0 && <span> · {achievement.rarity.toFixed(1)}%</span>}
               </p>
             )}
-            {!locked && achievement.earnedAs && (
-              <p className="mt-1 text-body-sm font-medium text-foreground">
-                {t("earnedAs", { name: achievement.earnedAs })}
-              </p>
-            )}
+            <EarnedAttribution
+              achievement={achievement}
+              className="mt-1 text-body-sm font-medium text-foreground"
+            />
             {achievement.earnedAt && (
               <p className="mt-0.5 text-body-sm text-muted">
                 <LocalTime
@@ -83,18 +121,17 @@ function AchievementTile({ achievement }: { achievement: AchievementItem }) {
         </div>
       )}
 
-      {/* Badge icon */}
+      {/* 8-bit badge frame */}
       <div
-        className={`relative flex h-14 w-14 items-center justify-center rounded-md border border-card-border ${
-          locked ? "text-muted opacity-50" : "bg-card-elevated text-foreground"
+        className={`relative flex h-14 w-14 items-center justify-center rounded-md border border-card-border transition-transform group-hover:scale-105 ${
+          locked ? "bg-card text-muted opacity-50 grayscale" : "bg-card-elevated text-foreground"
         }`}
       >
         {hidden ? (
-          <Lock className="h-5 w-5" />
+          <AchievementIcon name="pixel_hidden_mystery" className="h-9 w-9 opacity-75" />
         ) : (
-          <AchievementIcon name={achievement.icon} className="h-7 w-7" />
+          <AchievementIcon name={achievement.icon} slug={achievement.slug} className="h-9 w-9" />
         )}
-        {/* Lock overlay for non-hidden locked achievements */}
         {locked && !hidden && <Lock className="absolute bottom-1 right-1 h-3 w-3" />}
       </div>
 
@@ -107,9 +144,26 @@ function AchievementTile({ achievement }: { achievement: AchievementItem }) {
         {hidden ? "???" : achievement.name}
       </p>
 
-      {/* Rarity label, only for earned */}
-      {!locked && <p className="text-body-sm text-muted">{rarity.label}</p>}
-    </div>
+      {/* Rarity + earning character & date when unlocked */}
+      {!locked && (
+        <div className="w-full space-y-0.5 text-body-sm leading-tight text-muted">
+          <p>{rarity.label}</p>
+          {(achievement.earnedAs ?? achievement.earnedBy) && (
+            <p className="truncate text-[11px] font-medium text-foreground/80">
+              {achievement.earnedAs ?? achievement.earnedBy}
+            </p>
+          )}
+          {achievement.earnedAt && (
+            <p className="text-[11px] text-muted">
+              <LocalTime
+                value={achievement.earnedAt}
+                options={{ month: "short", day: "numeric", year: "numeric" }}
+              />
+            </p>
+          )}
+        </div>
+      )}
+    </button>
   );
 }
 
@@ -126,6 +180,7 @@ export function ProfileAchievements({
   const [accountTotalEarned, setAccountTotalEarned] = useState(0);
   const [expanded, setExpanded] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [selected, setSelected] = useState<AchievementItem | null>(null);
 
   useEffect(() => {
     fetchJson<{
@@ -159,8 +214,7 @@ export function ProfileAchievements({
 
   const earnedAchievements = allAchievements.filter((a) => a.earned);
 
-  // Showcase: highlighted first, then most recently earned. Locked badges only
-  // appear in the expanded view, so the tiles and the counter agree.
+  // Showcase: highlighted first, then earned achievements up to 8 visible tiles.
   const showcaseItems: AchievementItem[] = (() => {
     if (highlighted.length > 0) {
       const rest = earnedAchievements
@@ -186,7 +240,7 @@ export function ProfileAchievements({
     <section>
       <SectionHeader
         action={
-          isOwnProfile && totalEarned > 0 ? (
+          isOwnProfile && earnedShown > 0 ? (
             <Link href="/settings#achievements" className={`text-body-sm ${PROFILE_LINK_CLASS}`}>
               {t("editHighlights")}
             </Link>
@@ -201,7 +255,7 @@ export function ProfileAchievements({
           {Array.from({ length: 8 }).map((_, i) => (
             <div
               key={i}
-              className="h-20 w-20 flex-none animate-pulse rounded-md bg-card-elevated"
+              className="h-24 w-24 flex-none animate-pulse rounded-md bg-card-elevated"
             />
           ))}
         </div>
@@ -216,7 +270,7 @@ export function ProfileAchievements({
             ) : (
               <div className="flex flex-wrap gap-4">
                 {showcaseItems.map((a) => (
-                  <AchievementTile key={a.id} achievement={a} />
+                  <AchievementTile key={a.id} achievement={a} onSelect={setSelected} />
                 ))}
               </div>
             )
@@ -233,7 +287,7 @@ export function ProfileAchievements({
                   </div>
                   <div className="flex flex-wrap gap-4 pt-2">
                     {group.items.map((a) => (
-                      <AchievementTile key={a.id} achievement={a} />
+                      <AchievementTile key={a.id} achievement={a} onSelect={setSelected} />
                     ))}
                   </div>
                 </div>
@@ -274,6 +328,54 @@ export function ProfileAchievements({
           </div>
         </>
       )}
+
+      <Modal
+        open={selected !== null}
+        title={selected?.name ?? t("title")}
+        onClose={() => setSelected(null)}
+      >
+        {selected && (
+          <div className="space-y-4">
+            <div className="flex items-start gap-4">
+              <div
+                className={`flex h-16 w-16 shrink-0 items-center justify-center rounded-md border border-card-border bg-card-elevated ${
+                  selected.earned ? "" : "opacity-60 grayscale"
+                }`}
+              >
+                <AchievementIcon name={selected.icon} slug={selected.slug} className="h-12 w-12" />
+              </div>
+              <div className="min-w-0 flex-1 space-y-1">
+                <p className="text-body text-muted">{selected.description}</p>
+                <p className="text-body-sm text-muted">
+                  {getRarityStyle(selected.rarity).label}
+                  {selected.rarity > 0 ? ` · ${selected.rarity.toFixed(1)}%` : ""}
+                </p>
+              </div>
+            </div>
+
+            {selected.earned && (
+              <div className="rounded-md border border-card-border bg-card px-3 py-2 text-body-sm">
+                <EarnedAttribution achievement={selected} className="font-medium text-foreground" />
+                {selected.earnedAt && (
+                  <p className="text-muted">
+                    <LocalTime value={selected.earnedAt} options={{ dateStyle: "medium" }} />
+                  </p>
+                )}
+              </div>
+            )}
+
+            <div className="pt-1">
+              <Link
+                href={`${characterHref}/achievements`}
+                className={`text-body-sm ${PROFILE_LINK_CLASS}`}
+                onClick={() => setSelected(null)}
+              >
+                {t("viewAll")}
+              </Link>
+            </div>
+          </div>
+        )}
+      </Modal>
     </section>
   );
 }

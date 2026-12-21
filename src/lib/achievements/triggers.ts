@@ -10,10 +10,12 @@ import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import type { ActionType } from "@/lib/db/types/gameState";
 import { awardAchievement, awardAchievements } from "./index";
+import { isHeadOfGovernmentOfficeType } from "@/lib/character/headOfGovernmentKeys";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { electionCandidatesCollection } from "@/lib/db/repositories/electionCandidates";
 import type { Document } from "mongodb";
 import { billsCollection } from "@/lib/db/repositories/bills";
+import { stateBillsCollection } from "@/lib/db/repositories/stateBills";
 import { countActionHistory, readActionHistory } from "@/lib/db/repositories/actionHistory";
 import { newsPostsCollection } from "@/lib/db/repositories/newsPosts";
 import { userSubscriptionsCollection } from "@/lib/db/repositories/userSubscriptions";
@@ -36,37 +38,37 @@ export async function checkActionAchievements(
 
     const countForType = actionCounts.find((a) => a._id === actionType)?.count ?? 0;
 
-    const checks: Array<{ slug: string; required: number }> = [];
+    const checks: string[] = [];
     if (actionType === "fundraise") {
-      if (countForType >= 1) checks.push({ slug: "first_fundraise", required: 1 });
-      if (countForType >= 10) checks.push({ slug: "fundraiser", required: 10 });
-      if (countForType >= 50) checks.push({ slug: "big_fundraiser", required: 50 });
+      if (countForType >= 1) checks.push("first_fundraise");
+      if (countForType >= 10) checks.push("fundraiser");
+      if (countForType >= 50) checks.push("big_fundraiser");
     } else if (actionType === "campaign") {
-      if (countForType >= 10) checks.push({ slug: "campaigner", required: 10 });
+      if (countForType >= 10) checks.push("campaigner");
+      if (countForType >= 50) checks.push("campaign_veteran");
     } else if (actionType === "buildDonorBase") {
-      if (countForType >= 5) checks.push({ slug: "grassroots", required: 5 });
+      if (countForType >= 5) checks.push("grassroots");
     } else if (actionType === "advertise") {
-      if (countForType >= 3) checks.push({ slug: "advertiser", required: 3 });
+      if (countForType >= 3) checks.push("advertiser");
+      if (countForType >= 15) checks.push("ad_blitz");
     } else if (actionType === "rest") {
-      if (countForType >= 1) checks.push({ slug: "rested", required: 1 });
+      if (countForType >= 1) checks.push("rested");
     } else if (actionType === "poll" || actionType === "pollLarge") {
       const pollCount = await countActionHistory(db, {
         characterId,
         actionType: { $in: ["poll", "pollLarge"] },
       });
-      if (pollCount >= 5) checks.push({ slug: "pollster", required: 5 });
+      if (pollCount >= 5) checks.push("pollster");
+      if (pollCount >= 25) checks.push("poll_addict");
     }
-    if (totalActionCount >= 100) checks.push({ slug: "century_club", required: 100 });
+    if (totalActionCount >= 100) checks.push("century_club");
+    if (totalActionCount >= 500) checks.push("action_legend");
     if (currentTurn !== undefined && currentTurn <= 1) {
-      checks.push({ slug: "turn_one", required: 1 });
+      checks.push("turn_one");
     }
-    if (new Date().getHours() === 0) checks.push({ slug: "night_shift", required: 1 });
+    if (new Date().getUTCHours() === 0) checks.push("night_shift");
 
-    await awardAchievements(
-      userId,
-      checks.map((c) => c.slug),
-      characterId
-    );
+    await awardAchievements(userId, checks, characterId);
   } catch (error) {
     logger.error("achievements", "checkActionAchievements error:", error);
   }
@@ -88,12 +90,21 @@ export async function checkPassiveProfileAchievements(
     statsAllocated: boolean;
     onboardingComplete: boolean;
     hallOfFameTop10: boolean;
+    officeType?: string | null;
+    hasChamberLeadership?: boolean;
+    campaignFundsAnchor?: number;
+    playedIterationsCount?: number;
   }
 ): Promise<void> {
   try {
     const slugs: string[] = [];
-    if (facts.iteration?.type === "Iteration" && facts.iteration.number === 1) {
-      slugs.push("iteration4_founder");
+    if (facts.iteration?.type === "Iteration") {
+      if (facts.iteration.number === 1) slugs.push("iteration4_founder");
+      else if (facts.iteration.number === 2) slugs.push("iteration2_veteran");
+      else if (facts.iteration.number === 3) slugs.push("iteration3_pioneer");
+    }
+    if ((facts.playedIterationsCount ?? 0) >= 2) {
+      slugs.push("multi_iteration_veteran");
     }
     if (facts.hasCeoCorp) slugs.push("corner_office");
     if (facts.hasCabinetSeat) slugs.push("cabinet_seat");
@@ -108,6 +119,15 @@ export async function checkPassiveProfileAchievements(
     if (facts.hallOfFameTop10) slugs.push("hall_of_famer");
     if (facts.hasElectedOffice && facts.hasCabinetSeat && facts.isPartyChair) {
       slugs.push("iron_triangle");
+    }
+    if (facts.hasChamberLeadership) slugs.push("chamber_leader");
+    if (isHeadOfGovernmentOfficeType(facts.officeType)) {
+      slugs.push("head_of_government");
+    }
+    if (typeof facts.campaignFundsAnchor === "number") {
+      if (facts.campaignFundsAnchor >= 1_000_000) slugs.push("millionaire");
+      if (facts.campaignFundsAnchor >= 10_000_000) slugs.push("decamillionaire");
+      if (facts.campaignFundsAnchor >= 100_000_000) slugs.push("centimillionaire");
     }
     await awardAchievements(userId, slugs, characterId);
   } catch (error) {
@@ -144,19 +164,18 @@ export async function checkElectionEntryAchievements(
   }
 }
 
-/** Elections this character has won, from their career log. */
-export async function countElectionWins(characterId: ObjectId): Promise<number> {
+async function countCareerEventsByType(characterId: ObjectId, eventType: string): Promise<number> {
   const db = await getDb();
   const [row] = await charactersCollection(db)
-    .aggregate<{ wins: number }>([
+    .aggregate<{ count?: number; wins?: number }>([
       { $match: { _id: characterId } },
       {
         $project: {
-          wins: {
+          count: {
             $size: {
               $filter: {
                 input: { $ifNull: ["$careerHistory", []] },
-                cond: { $eq: ["$$this.type", "elected"] },
+                cond: { $eq: ["$$this.type", eventType] },
               },
             },
           },
@@ -164,13 +183,19 @@ export async function countElectionWins(characterId: ObjectId): Promise<number> 
       },
     ])
     .toArray();
-  return row?.wins ?? 0;
+  return row?.count ?? row?.wins ?? 0;
+}
+
+/** Elections this character has won, from their career log. */
+export async function countElectionWins(characterId: ObjectId): Promise<number> {
+  return countCareerEventsByType(characterId, "elected");
 }
 
 export async function checkElectionWinAchievements(
   userId: ObjectId,
   characterId: ObjectId,
-  electionType: string
+  electionType: string,
+  details?: { marginPct?: number; voteSharePct?: number }
 ): Promise<void> {
   try {
     const slugs: string[] = [];
@@ -188,10 +213,32 @@ export async function checkElectionWinAchievements(
     // re-elected single-seat winner holds one row and an ex-holder none.
     const wins = await countElectionWins(characterId);
     if (wins >= 3) slugs.push("three_terms");
+    if (wins >= 10) slugs.push("ten_elections");
+
+    if (details?.marginPct !== undefined && details.marginPct > 0 && details.marginPct < 1) {
+      slugs.push("razors_edge");
+    }
+    if (details?.voteSharePct !== undefined && details.voteSharePct >= 65) {
+      slugs.push("landslide_victory");
+    }
 
     await awardAchievements(userId, slugs, characterId);
   } catch (error) {
     logger.error("achievements", "checkElectionWinAchievements error:", error);
+  }
+}
+
+export async function checkElectionLossAchievements(
+  userId: ObjectId,
+  characterId: ObjectId
+): Promise<void> {
+  try {
+    const losses = await countCareerEventsByType(characterId, "lost_election");
+    if (losses >= 3) {
+      await awardAchievement(userId, "perennial_candidate", characterId);
+    }
+  } catch (error) {
+    logger.error("achievements", "checkElectionLossAchievements error:", error);
   }
 }
 
@@ -203,7 +250,8 @@ export async function checkOfficeHeldAchievements(
   try {
     const slugs: string[] = [];
     if (officeType === "president") slugs.push("president");
-    if (officeType === "vicePresident") slugs.push("vice_president");
+    else if (officeType === "vicePresident") slugs.push("vice_president");
+    else if (isHeadOfGovernmentOfficeType(officeType)) slugs.push("head_of_government");
     await awardAchievements(userId, slugs, characterId);
   } catch (error) {
     logger.error("achievements", "checkOfficeHeldAchievements error:", error);
@@ -226,6 +274,7 @@ export async function checkInfluenceAchievements(
 
     const slugs: string[] = [];
     if (influenceCount >= 5) slugs.push("influencer");
+    if (influenceCount >= 25) slugs.push("power_broker");
     if (barnstormCount >= 1) slugs.push("barnstormer");
     await awardAchievements(userId, slugs, characterId);
   } catch (error) {
@@ -257,7 +306,11 @@ export async function checkFundsAchievements(
   funds: number
 ): Promise<void> {
   try {
-    if (funds >= 1_000_000) await awardAchievement(userId, "millionaire", characterId);
+    const slugs: string[] = [];
+    if (funds >= 1_000_000) slugs.push("millionaire");
+    if (funds >= 10_000_000) slugs.push("decamillionaire");
+    if (funds >= 100_000_000) slugs.push("centimillionaire");
+    if (slugs.length > 0) await awardAchievements(userId, slugs, characterId);
   } catch (error) {
     logger.error("achievements", "checkFundsAchievements error:", error);
   }
@@ -270,9 +323,39 @@ export async function checkBillSponsoredAchievements(
   try {
     const db = await getDb();
     const count = await billsCollection<Document>(db).countDocuments({ sponsorId: characterId });
-    if (count >= 1) await awardAchievement(userId, "first_bill", characterId);
+    const slugs: string[] = [];
+    if (count >= 1) slugs.push("first_bill");
+    if (count >= 10) slugs.push("prolific_lawmaker");
+    await awardAchievements(userId, slugs, characterId);
   } catch (error) {
     logger.error("achievements", "checkBillSponsoredAchievements error:", error);
+  }
+}
+
+export async function checkBillEnactedAchievements(
+  userId: ObjectId,
+  characterId: ObjectId
+): Promise<void> {
+  try {
+    const db = await getDb();
+    const [nationalCount, stateCount] = await Promise.all([
+      billsCollection<Document>(db).countDocuments({
+        sponsorId: characterId,
+        status: "signed",
+        enactedAt: { $exists: true },
+        adminProposed: { $ne: true },
+      }),
+      stateBillsCollection<Document>(db).countDocuments({
+        sponsorId: characterId,
+        enactedAt: { $exists: true },
+        adminProposed: { $ne: true },
+      }),
+    ]);
+    const slugs = ["lawmaker"];
+    if (nationalCount + stateCount >= 5) slugs.push("veteran_legislator");
+    await awardAchievements(userId, slugs, characterId);
+  } catch (error) {
+    logger.error("achievements", "checkBillEnactedAchievements error:", error);
   }
 }
 
@@ -286,7 +369,10 @@ export async function checkNewsPostAchievements(
       authorId: characterId,
       parentId: null,
     });
-    if (count >= 1) await awardAchievement(userId, "first_post", characterId);
+    const slugs: string[] = [];
+    if (count >= 1) slugs.push("first_post");
+    if (count >= 10) slugs.push("wire_regular");
+    await awardAchievements(userId, slugs, characterId);
   } catch (error) {
     logger.error("achievements", "checkNewsPostAchievements error:", error);
   }
@@ -302,7 +388,10 @@ export async function checkNewsReplyAchievements(
       authorId: characterId,
       parentId: { $ne: null },
     });
-    if (count >= 5) await awardAchievement(userId, "commenter", characterId);
+    const slugs: string[] = [];
+    if (count >= 5) slugs.push("commenter");
+    if (count >= 25) slugs.push("pundit_pro");
+    await awardAchievements(userId, slugs, characterId);
   } catch (error) {
     logger.error("achievements", "checkNewsReplyAchievements error:", error);
   }

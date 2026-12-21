@@ -385,7 +385,7 @@ export function AchievementsTab({ context = "admin" }: AchievementsTabProps) {
                   className="border-b border-card-border/50 hover:bg-background/50 transition-colors"
                 >
                   <td className="px-4 py-3">
-                    <AchievementIcon name={a.icon} className="h-5 w-5 text-muted" />
+                    <AchievementIcon name={a.icon} slug={a.slug} className="h-6 w-6" />
                   </td>
                   <td className="px-4 py-3 font-medium">{a.name}</td>
                   <td className="px-4 py-3 font-mono text-body-sm text-muted">{a.slug}</td>

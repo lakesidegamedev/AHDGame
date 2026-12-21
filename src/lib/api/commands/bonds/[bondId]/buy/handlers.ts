@@ -599,6 +599,13 @@ export async function POST(request: Request, { params }: RouteParams) {
             throw err;
           }
 
+          try {
+            const { awardAchievement } = await import("@/lib/achievements");
+            await awardAchievement(new ObjectId(auth.user.userId), "bond_investor", character._id);
+          } catch {
+            // Best-effort achievement hook.
+          }
+
           return NextResponse.json({
             success: true,
             unitsBought: units,

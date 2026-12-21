@@ -4,6 +4,8 @@ import type { Character } from "@/lib/db/types/character";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import type { Document } from "mongodb";
 import { readActionHistory } from "@/lib/db/repositories/actionHistory";
+import { billsCollection } from "@/lib/db/repositories/bills";
+import { charactersCollection } from "@/lib/db/repositories/characters";
 import { newsPostsCollection } from "@/lib/db/repositories/newsPosts";
 import { userSubscriptionsCollection } from "@/lib/db/repositories/userSubscriptions";
 
@@ -125,6 +127,62 @@ export async function getAchievementProgressMap(
           })
         );
         return { current, target: Number(config.count ?? 5) };
+      }
+      case "news_post": {
+        const target = Number(config.count);
+        if (!Number.isFinite(target)) return null;
+        const current = await once("newsPosts", () =>
+          newsPostsCollection<Document>(db).countDocuments({
+            authorId: character._id,
+            parentId: null,
+          })
+        );
+        return { current, target };
+      }
+      case "bill_sponsored": {
+        const target = Number(config.count);
+        if (!Number.isFinite(target)) return null;
+        const current = await once("billsSponsored", () =>
+          billsCollection<Document>(db).countDocuments({ sponsorId: character._id })
+        );
+        return { current, target };
+      }
+      case "bill_passed": {
+        const target = Number(config.count);
+        if (!Number.isFinite(target)) return null;
+        const current = await once("billsPassed", () =>
+          billsCollection<Document>(db).countDocuments({
+            sponsorId: character._id,
+            status: "signed",
+            enactedAt: { $exists: true },
+          })
+        );
+        return { current, target };
+      }
+      case "election_lost": {
+        const target = Number(config.count);
+        if (!Number.isFinite(target)) return null;
+        const current = await once("electionsLost", async () => {
+          const [row] = await charactersCollection(db)
+            .aggregate<{ losses: number }>([
+              { $match: { _id: character._id } },
+              {
+                $project: {
+                  losses: {
+                    $size: {
+                      $filter: {
+                        input: { $ifNull: ["$careerHistory", []] },
+                        cond: { $eq: ["$$this.type", "lost_election"] },
+                      },
+                    },
+                  },
+                },
+              },
+            ])
+            .toArray();
+          return row?.losses ?? 0;
+        });
+        return { current, target };
       }
       default:
         return null;

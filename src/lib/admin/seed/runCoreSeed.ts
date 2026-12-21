@@ -163,7 +163,10 @@ export async function backfillAdminAchievementGrants(db: Db): Promise<number> {
   let indexEnsured = false;
   const flush = async () => {
     if (!indexEnsured) {
-      await grants.createIndex({ characterId: 1, achievementId: 1 }, { unique: true });
+      await grants.createIndex(
+        { characterId: 1, achievementId: 1 },
+        { unique: true, partialFilterExpression: { characterId: { $type: "objectId" } } }
+      );
       indexEnsured = true;
     }
     try {
@@ -248,7 +251,11 @@ async function seedCore(
     const achievementDocs = getAchievementDocsForSeed();
     await achievements.createIndex({ slug: 1 }, { unique: true });
     const grants = characterAchievementsCollection(db);
-    await grants.createIndex({ characterId: 1, achievementId: 1 }, { unique: true });
+    await grants.createIndex(
+      { characterId: 1, achievementId: 1 },
+      { unique: true, partialFilterExpression: { characterId: { $type: "objectId" } } }
+    );
+    await grants.createIndex({ userId: 1, achievementId: 1 });
     await grants.createIndex({ achievementId: 1 });
     await achievements.insertMany(achievementDocs);
     log(`Seeded ${achievementDocs.length} achievements`);

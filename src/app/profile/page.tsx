@@ -41,6 +41,7 @@ import type { State } from "@/lib/db/types/state";
 import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
 import type { User } from "@/lib/db/types/user";
 import { getAuthUser } from "@/lib/auth";
+import { isHallOfFameCachedTop10 } from "@/lib/achievements/hallOfFame";
 import { getOfficeLabel } from "@/lib/utils/officeTitle";
 import { gameDateAnchorFromState } from "@/lib/utils/gameDate";
 import {
@@ -696,6 +697,13 @@ export default async function ProfilePage({
   const totalActionsPerTurn = baseActionsPerTurn + positionActionBonus + chairActionBonus;
   const actionHoarding = character.actions > ACTION_HOARDING_THRESHOLD;
 
+  const profileCampaignRate = campaignLocalRate(character.countryId ?? "US", campaignRates, preset);
+  const profileCampaignLocal = character.currencyBalances?.campaign ?? character.funds ?? 0;
+  const profileCampaignAnchor =
+    forexEnabled && profileCampaignRate > 0
+      ? profileCampaignLocal / profileCampaignRate
+      : profileCampaignLocal;
+
   void checkPassiveProfileAchievements(character.userId, character._id, {
     iteration,
     hasCeoCorp: ceoCorporation != null,
@@ -708,8 +716,10 @@ export default async function ProfilePage({
     characterCreatedAt: new Date(character.createdAt),
     statsAllocated: character.statsAllocated === true,
     onboardingComplete: character.onboarding?.rewardGrantedAt !== undefined,
-    // The legacy leaderboard is a full historical aggregation, so do not add it to profile loads.
-    hallOfFameTop10: false,
+    hallOfFameTop10: isHallOfFameCachedTop10(character.userId.toString()),
+    officeType: character.currentOffice?.type ?? null,
+    hasChamberLeadership: congressLeadershipRows.length > 0,
+    campaignFundsAnchor: profileCampaignAnchor,
   }).catch(() => {});
 
   // Party influence per-turn stats
