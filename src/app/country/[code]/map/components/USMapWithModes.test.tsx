@@ -169,4 +169,79 @@ describe("US national atlas", () => {
       charts: false,
     });
   });
+  it("loads candidate momentum when Momentum layer is selected and displays race controls and tooltip details", async () => {
+    const request = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          countryId: "US",
+          types: [
+            { type: "senate", label: "Senate", isNational: false },
+            { type: "governor", label: "Governor", isNational: false },
+          ],
+          parties: [
+            { id: "1", name: "Democratic Party", abbr: "DEM", color: "#3B82F6" },
+            { id: "2", name: "Republican Party", abbr: "REP", color: "#EF4444" },
+          ],
+          races: [
+            {
+              key: "r-ca",
+              electionId: "r-ca",
+              electionType: "senate",
+              raceLabel: "California Senate",
+              regionId: "CA",
+              regionLabel: "California",
+              stage: "general",
+              isPrimary: false,
+              isNational: false,
+              primaryPartyId: null,
+              primaryPartyName: null,
+              classNum: 1,
+              cycle: 5,
+              bars: [
+                {
+                  id: "c1",
+                  name: "Alice",
+                  partyId: "1",
+                  partyAbbr: "DEM",
+                  color: "#3B82F6",
+                  support: 70,
+                  momentum: 20,
+                },
+                {
+                  id: "c2",
+                  name: "Bob",
+                  partyId: "2",
+                  partyAbbr: "REP",
+                  color: "#EF4444",
+                  support: 40,
+                  momentum: -10,
+                },
+              ],
+            },
+          ],
+        }),
+        { status: 200 }
+      )
+    );
+    vi.stubGlobal("fetch", request);
+    mount();
+    expect(request).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByRole("combobox", { name: "Layer" }), {
+      target: { value: "momentum" },
+    });
+
+    await waitFor(() =>
+      expect(request).toHaveBeenCalledWith(
+        "/api/map/overview?countryId=US&mode=momentum",
+        expect.anything()
+      )
+    );
+    expect(await screen.findByTestId("momentum-layer-controls")).toBeTruthy();
+    expect(screen.getByTestId("momentum-legend")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Select California on map" }));
+    expect(screen.getByText("Alice (DEM): +20.0 (Support 70)")).toBeTruthy();
+    expect(screen.getByText("Bob (REP): -10.0 (Support 40)")).toBeTruthy();
+    vi.unstubAllGlobals();
+  });
 });

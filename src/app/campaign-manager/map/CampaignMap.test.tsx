@@ -593,3 +593,57 @@ it("shows the historical unsupported reason instead of only a generic geography 
   );
   expect(await screen.findByText("No riding placement was recorded.")).toBeTruthy();
 });
+
+it("toggles into Momentum mode and renders up/down vertical bars and legend from candidate momentum", async () => {
+  const momRaces = buildRaceIndex(
+    [
+      election({
+        id: "lon",
+        electionType: "commons",
+        state: "LON",
+        countryId: "UK",
+        cands: [
+          { id: "a", name: "Labour", party: "1", share: 60, isYou: true },
+          { id: "b", name: "Conservative", party: "2", share: 40 },
+        ],
+      }),
+    ],
+    ctx
+  ).map((r) => ({
+    ...r,
+    candidates: [
+      { ...r.candidates[0], momentum: 18 },
+      { ...r.candidates[1], momentum: -12 },
+    ],
+  }));
+
+  renderWithElectionsMessages(
+    <CampaignMap
+      countryId="UK"
+      countryName="United Kingdom"
+      regionNoun="Region"
+      races={momRaces}
+      filter={{
+        type: "commons",
+        stage: "general",
+        regionId: "ALL",
+        query: "",
+        regionNames: { LON: "London" },
+      }}
+      selectedRace={momRaces[0]}
+      onSelectRegion={() => {}}
+    />
+  );
+
+  const momentumBtn = await screen.findByRole("button", { name: "Momentum" });
+  expect(momentumBtn.getAttribute("aria-pressed")).toBe("false");
+  fireEvent.click(momentumBtn);
+
+  expect(momentumBtn.getAttribute("aria-pressed")).toBe("true");
+  const glyph = await screen.findByTestId("momentum-bar-glyph");
+  const rects = glyph.querySelectorAll("rect");
+  expect(rects).toHaveLength(2);
+  expect(rects[0].getAttribute("data-direction")).toBe("up");
+  expect(rects[1].getAttribute("data-direction")).toBe("down");
+  expect(screen.getByTestId("campaign-momentum-legend")).toBeTruthy();
+});
