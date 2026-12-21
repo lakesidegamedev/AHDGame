@@ -257,3 +257,25 @@ it("removes the previous total until a new quote matches the selected region", a
     "White voters · California"
   );
 });
+
+it("warns when low favorability or reach limits real targeted ad vote gain", async () => {
+  fetchMock.mockResolvedValue(
+    response({
+      ...quote,
+      candidateProfile: {
+        favorability: 18,
+        influence: 6,
+      },
+    })
+  );
+  mount();
+  fireEvent.change(await screen.findByLabelText("Audience"), { target: { value: "race:white" } });
+  expect(
+    screen.getByText((text) =>
+      text.includes("Low base stats right now (favorability 18%, reach 6%)")
+    )
+  ).toBeDefined();
+  expect(
+    screen.getByText((text) => text.includes("Targeted ads multiply your existing voter pull"))
+  ).toBeDefined();
+});

@@ -36,7 +36,7 @@ describe("RaceDetail", () => {
     expect(container.textContent).toBe("");
   });
 
-  it("shows turnout and factor ledger when present", () => {
+  it("shows turnout and factor ledger by default when present and allows collapsing", () => {
     renderWithElectionsMessages(
       <RaceDetail
         election={full({
@@ -51,10 +51,12 @@ describe("RaceDetail", () => {
         })}
       />
     );
-    fireEvent.click(screen.getByRole("button", { name: "Race detail" }));
     expect(screen.getByText("Turnout 25.0% of eligible voters (1,000 ballots)")).toBeTruthy();
     expect(screen.getByText("participation ledger")).toBeTruthy();
     expect(screen.getByText("factor ledger")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Race detail" }));
+    expect(screen.queryByText("participation ledger")).toBeNull();
   });
 });
 
@@ -63,7 +65,7 @@ vi.mock("@/components/elections/general/PersuasionDrivers", () => ({
 }));
 
 describe("RaceDetail persuasion drivers", () => {
-  it("explains a regional general's swing with the persuasion drivers", () => {
+  it("explains a regional general's swing and key levers by default", () => {
     renderWithElectionsMessages(
       <RaceDetail
         election={full({
@@ -75,7 +77,7 @@ describe("RaceDetail persuasion drivers", () => {
         regionName="Ohio"
       />
     );
-    fireEvent.click(screen.getByRole("button", { name: "Race detail" }));
+    expect(screen.getByText((text) => text.includes("How votes move here"))).toBeTruthy();
     expect(screen.getByText("drivers for Ohio")).toBeTruthy();
   });
 });
