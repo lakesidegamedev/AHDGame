@@ -204,7 +204,7 @@ describe("turn resilience rehearsal gate", () => {
       { protectedOperatingReserves: [{ corporationAccountId: "buyer", maxDraw: 10 }] } as never,
       async () => {
         pass += 1;
-        if (pass === 1) throw new ProtectedOperatingCashError(["buyer"], 50, 10);
+        if (pass === 1) throw new ProtectedOperatingCashError(["buyer"]);
         return closingProducerCash(
           [
             { id: "buyer", cash: 10 },
