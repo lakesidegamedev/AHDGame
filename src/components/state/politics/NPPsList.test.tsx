@@ -37,5 +37,7 @@ describe("NPPsList", () => {
 
     expect(screen.getByText("Senator")).toBeTruthy();
     expect(screen.getByText("Private Citizen")).toBeTruthy();
+    expect(screen.getAllByText("NPP")).toHaveLength(2);
+    expect(screen.getAllByText("10.00%")).toHaveLength(2);
   });
 });

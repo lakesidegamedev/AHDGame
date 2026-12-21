@@ -108,6 +108,8 @@ interface PoliticalCompassProps {
   dotColor?: string;
   /** Secondary reference markers (e.g. party or state position). */
   markers?: CompassMarker[];
+  /** Legend label for the primary dot. Defaults to "You". */
+  subjectLabel?: string;
 }
 
 export function PoliticalCompass({
@@ -116,6 +118,7 @@ export function PoliticalCompass({
   embedded = false,
   dotColor,
   markers,
+  subjectLabel = "You",
 }: PoliticalCompassProps) {
   const range = POLICY_INTEGER_AXIS_RANGE;
 
@@ -250,7 +253,7 @@ export function PoliticalCompass({
               className="inline-flex h-4 w-4 items-center justify-center rounded-full text-body-sm font-bold text-white ring-1 ring-black/20"
               style={{ backgroundColor: dotColor ?? "var(--color-primary)" }}
             />
-            You
+            {subjectLabel}
           </span>
           {partyMarker && (
             <span className="flex items-center gap-1.5 text-body-sm text-muted">

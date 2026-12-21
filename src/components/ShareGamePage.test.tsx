@@ -17,6 +17,7 @@ it("shares only the named object in its world, retaining the election cycle", ()
     shareAddress("https://www.ahousedividedgame.com", "/congress/bills/7?inbox=private#vote")
   ).toBe(live + "/congress/bills/7");
   expect(shareAddress(sandbox, "/character/23?tab=account")).toBe(sandbox + "/character/23");
+  expect(shareAddress(live, "/politicians/npp/12?tab=deals")).toBe(live + "/politicians/npp/12");
   expect(shareAddress(live, "/corporation/8?tab=portfolio")).toBe(live + "/corporation/8");
   expect(shareAddress(live, "/elections/US-senate-PA-1?cycle=2&focus=secret#seat")).toBe(
     live + "/elections/US-senate-PA-1?cycle=2"

@@ -16,9 +16,10 @@ interface PolicyDemographicsCardProps {
   social: number;
   dotColor?: string;
   markers?: CompassMarker[];
-  demographics?: CharacterDemographics | null;
+  demographics?: Partial<CharacterDemographics> | null;
   startingCountryId?: string | null;
   currentCountryId?: string | null;
+  subjectLabel?: string;
 }
 
 function FactRow({ label, children }: { label: string; children: React.ReactNode }) {
@@ -40,6 +41,7 @@ export function PolicyDemographicsCard({
   demographics,
   startingCountryId,
   currentCountryId,
+  subjectLabel,
 }: PolicyDemographicsCardProps) {
   const t = useTranslations("profile.positions");
   const [view, setView] = useState<PolicyView>("compass");
@@ -104,6 +106,7 @@ export function PolicyDemographicsCard({
           embedded
           dotColor={dotColor}
           markers={markers}
+          subjectLabel={subjectLabel}
         />
       )}
 
