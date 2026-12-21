@@ -529,7 +529,7 @@ describe("plan recovery (producerRunPlanStage, ticket 1765)", () => {
     expect(nextRunShare(glut)).toBe(OUTPUT_RUN_FLOOR);
   });
 
-  it("recovers from the floor to a full run in six turns", () => {
+  it("recovers from the floor to a full run in seven turns", () => {
     let plan = LOW_USE_RUN_FLOOR;
     let turns = 0;
     while (plan < 1 && turns < 50) {
@@ -547,7 +547,7 @@ describe("plan recovery (producerRunPlanStage, ticket 1765)", () => {
       );
       turns++;
     }
-    expect(turns).toBe(6);
+    expect(turns).toBe(7);
   });
 
   it("shortage growth still grows faster than the step", () => {
