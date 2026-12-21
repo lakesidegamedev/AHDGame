@@ -892,7 +892,14 @@ export async function fetchDepsForElection(
       : Promise.resolve([] as PrimarySnapshot[]),
     isFull && isPresident
       ? statePartyOrgCollection(db).find({}).toArray()
-      : Promise.resolve([] as StatePartyOrg[]),
+      : isFull && election.state
+        ? statePartyOrgCollection(db)
+            .find({
+              stateId: election.state,
+              ...(countryId === COUNTRY_CONFIGS.US.id ? {} : { countryId }),
+            })
+            .toArray()
+        : Promise.resolve([] as StatePartyOrg[]),
     isFull
       ? campaignsCollection(db)
           .find(

@@ -201,7 +201,10 @@
       "campaignUnitCost": "Pro Kauf: {funds} aus der Wahlkampfkasse und {actions} Wahlkampfaktionen.",
       "fundingUnavailable": "Dieser Wahlkampf kann den Kauf nicht finanzieren. Wähle eine andere Zahlungsquelle oder weniger Aktionen.",
       "closedFunding": "Wahlkampf nicht verfügbar",
-      "unitCost": "Preis: {funds} deiner Wahlkampfmittel und {actions} persönliche Aktion pro Kauf. Wähle ein Ziel, um die Summe zu sehen."
+      "unitCost": "Preis: {funds} deiner Wahlkampfmittel und {actions} persönliche Aktion pro Kauf. Wähle ein Ziel, um die Summe zu sehen.",
+      "multiplierNote": "Gezielte Werbung multipliziert deine vorhandene Zugkraft bei Wählern (Beliebtheit, Reichweite und präsidiale Wahlkampfunterstützung). Sind diese Werte niedrig, bleibt der reale Stimmengewinn klein.",
+      "lowBaseWarning": "Niedrige Basiswerte (Beliebtheit {favor}%, Reichweite {influence}%). Da gezielte Werbung nur bestehende Zugkraft verstärkt, bringen höhere Beliebtheit oder Reichweite zuerst deutlich größere reale Gewinne.",
+      "lowBaseWarningPresidential": "Niedrige Basiswerte (Beliebtheit {favor}%, Reichweite {influence}%, Campaign Support 0). Mehr Beliebtheit, Reichweite oder Campaign Support verleiht dieser Werbung deutlich mehr Wirkung."
     },
     "atlas": {
       "atlas": "Karte",
@@ -368,6 +371,16 @@
       },
       "chart": {
         "loading": "Umfrageverlauf wird geladen."
+      },
+      "target": {
+        "cutInfluence": "Einfluss senken",
+        "requestEndorsement": "Unterstützung erbitten",
+        "endorseRace": "Wahl für Unterstützung",
+        "endorsementAccept": "{race} · Nimmt Unterstützung wahrscheinlich an",
+        "endorsementDecline": "{race} · Lehnt Unterstützung derzeit wahrscheinlich ab"
+      },
+      "detail": {
+        "howGeneralMoves": "Wie sich Stimmen hier bewegen: Die Parteiregistrierung bildet die Basis und bindet einen Teil der Stimmen jeder Partei. Innerhalb des beweglichen Anteils hängt die Zugkraft vor allem von der politischen Übereinstimmung mit den Wählern, der Reichweite (Einfluss), der Beliebtheit, den jüngsten Ausgaben und der Parteiorganisation ab."
       },
       "map": {
         "regionLoading": "Lokale Grenzen werden geladen",

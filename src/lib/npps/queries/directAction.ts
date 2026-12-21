@@ -103,6 +103,7 @@ export async function getNppDirectActionView(
 
   let candidacies: Array<{
     id: string;
+    electionId: string;
     label: string;
     electionLabel: string;
     endorsementLikelihood: RequestedEndorsementLikelihood;
@@ -151,6 +152,7 @@ export async function getNppDirectActionView(
         .filter((entry): entry is NonNullable<typeof entry> => entry !== null)
         .map(({ candidacy, election, evaluation }) => ({
           id: candidacy._id.toString(),
+          electionId: candidacy.electionId.toString(),
           label: candidacy.characterName,
           electionLabel: `${election.state} ${election.electionType}${
             election.electionType === "senate" && election.senateClass

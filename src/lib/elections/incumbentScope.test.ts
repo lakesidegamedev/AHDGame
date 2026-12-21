@@ -3,6 +3,7 @@ import type { Db } from "mongodb";
 import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
 import { makeElection, makeCharacter, makeNPP } from "@/lib/test-utils/factories";
 import { fetchDepsForElection } from "./enrichElection";
+import { statePartyOrgCollection } from "@/lib/db/repositories/statePartyOrg";
 
 vi.mock("@/lib/mongodb", () => ({
   getDb: vi.fn(() => {
@@ -71,5 +72,39 @@ describe("incumbent identity scope", () => {
         )
       ).incumbent?.name
     ).toBe("Class 3");
+  });
+
+  it("loads statePartyOrgs in full view for regional non-presidential races", async () => {
+    const db = createInMemoryDb() as unknown as Db;
+    await statePartyOrgCollection(db).insertMany([
+      {
+        _id: "OH_1",
+        stateId: "OH",
+        partyId: "1",
+        countryId: "US",
+        organization: 50,
+        registration: 41,
+      } as never,
+      {
+        _id: "PA_1",
+        stateId: "PA",
+        partyId: "1",
+        countryId: "US",
+        organization: 60,
+        registration: 45,
+      } as never,
+    ]);
+    const houseRace = makeElection({ countryId: "US", electionType: "house", state: "OH" });
+
+    const summaryDeps = await fetchDepsForElection(db, houseRace, "summary");
+    expect(summaryDeps.statePartyOrgs).toEqual([]);
+
+    const fullDeps = await fetchDepsForElection(db, houseRace, "full");
+    expect(fullDeps.statePartyOrgs).toHaveLength(1);
+    expect(fullDeps.statePartyOrgs[0]).toMatchObject({
+      stateId: "OH",
+      partyId: "1",
+      registration: 41,
+    });
   });
 });
