@@ -1179,6 +1179,7 @@ export function prepareProducerPhysicalSector(input: {
     runFullToStockpile: sector.runFullToStockpile,
     hasStorableOutput,
   });
+  if (sector.runFullToStockpile === true) plan.runFullToStockpile = true;
   if ((env.demandPlanStage ?? 0) >= 1 || runPlan) plan.plannedRunShare = runShare;
   if (runPlan) plan.priorGlutTurns = glutTurnsThrough(lastReceipt);
   const runningFraction = plan.activeFraction * runShare;
