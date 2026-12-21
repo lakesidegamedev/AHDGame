@@ -68,7 +68,7 @@ const HEAT_DOME = modernCrisis({
     title: "Heat resilience fund",
     description:
       "Governments may pool money for shade, cool roofs and hospital surge capacity. Full funding speeds recovery.",
-    target: 15_000_000,
+    target: 1_500_000_000,
   },
   outcome: {
     message:
@@ -135,7 +135,7 @@ const WET_BULB_HEAT = modernCrisis({
     title: "Adaptation fund",
     description:
       "Governments may pool money for passive cooling, grid reinforcement and heat early warning. Full funding speeds recovery.",
-    target: 25_000_000,
+    target: 2_500_000_000,
   },
   outcome: {
     message:
@@ -202,7 +202,7 @@ const MEGAFIRE_SEASON = modernCrisis({
     title: "Fire recovery fund",
     description:
       "Governments may pool money to rebuild burned towns and underwrite fire-zone insurance. Full funding speeds recovery.",
-    target: 20_000_000,
+    target: 2_000_000_000,
   },
   outcome: {
     message:
@@ -270,7 +270,7 @@ const MEGADROUGHT = modernCrisis({
     title: "Drought relief fund",
     description:
       "Governments may pool money for emergency water supply and farm credit. Full funding speeds recovery.",
-    target: 30_000_000,
+    target: 3_000_000_000,
   },
   outcome: {
     message:
@@ -336,7 +336,7 @@ const WATER_RATIONING = modernCrisis({
     title: "Water security fund",
     description:
       "Governments may pool money for leak repair, recycling and storage. Full funding speeds recovery.",
-    target: 18_000_000,
+    target: 1_800_000_000,
   },
   outcome: {
     message:
@@ -401,7 +401,7 @@ const GRID_EMERGENCY = modernCrisis({
     title: "Grid storage fund",
     description:
       "Governments may pool money for batteries, interconnectors and demand response. Full funding speeds recovery.",
-    target: 22_000_000,
+    target: 2_200_000_000,
   },
   outcome: {
     message:
@@ -466,7 +466,7 @@ const ORBITAL_DEBRIS = modernCrisis({
     title: "Orbital recovery fund",
     description:
       "Governments may pool money for replacement satellites and debris removal. Full funding speeds recovery.",
-    target: 25_000_000,
+    target: 2_500_000_000,
   },
   outcome: {
     message:
@@ -535,7 +535,7 @@ const HOUSING_RATE_RESET = modernCrisis({
     title: "Housing stabilization fund",
     description:
       "Governments may pool money to backstop mortgage lenders and finish stalled building. Full funding speeds recovery.",
-    target: 25_000_000,
+    target: 2_500_000_000,
   },
   outcome: {
     message:
@@ -609,7 +609,7 @@ const PENSION_CLIFF = modernCrisis({
     title: "Pension transition fund",
     description:
       "Governments may pool money to cushion the transition for the oldest workers. Full funding speeds the settlement.",
-    target: 30_000_000,
+    target: 3_000_000_000,
   },
   outcome: {
     message:
@@ -682,7 +682,7 @@ const INSURANCE_RETREAT = modernCrisis({
     title: "Resilience and retreat fund",
     description:
       "Governments may pool money for sea walls, buyouts and reinsurance. Full funding speeds recovery.",
-    target: 30_000_000,
+    target: 3_000_000_000,
   },
   outcome: {
     message:
@@ -751,7 +751,7 @@ const CHIP_FAB_FIRE = modernCrisis({
     title: "Domestic fab resilience fund",
     description:
       "Governments may pool money for backup fabrication capacity and chip stockpiles. Full funding speeds recovery.",
-    target: 20_000_000,
+    target: 2_000_000_000,
   },
   outcome: {
     message:
@@ -818,7 +818,7 @@ const PORT_STRIKE = modernCrisis({
     title: "Dockworker transition fund",
     description:
       "Governments may pool money for retraining and wage insurance for displaced dockworkers. Full funding speeds recovery.",
-    target: 12_000_000,
+    target: 1_200_000_000,
   },
   outcome: {
     message:
@@ -883,7 +883,7 @@ const DEPOT_LOCKOUT = modernCrisis({
     title: "Worker transition fund",
     description:
       "Governments may pool money for retraining and regional jobs. Full funding speeds recovery.",
-    target: 20_000_000,
+    target: 2_000_000_000,
   },
   outcome: {
     message:

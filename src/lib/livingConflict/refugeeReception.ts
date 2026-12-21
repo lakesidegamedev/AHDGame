@@ -83,6 +83,47 @@ export async function loadRefugeeAdmissionAuthorization(
   );
 }
 
+const AUTO_CLIMATE_ORIGIN_PRIORITY = [
+  "EG",
+  "NG",
+  "BD",
+  "VN",
+  "ID",
+  "PH",
+  "IN",
+  "BR",
+  "MX",
+  "CN",
+  "RU",
+  "US",
+] as const;
+
+async function resolveOriginCountryId(
+  db: Db,
+  specOrigin: string,
+  hostCountryId: string,
+  crisis: Crisis
+): Promise<string | null> {
+  if (specOrigin !== "auto") return specOrigin;
+  const fromCrisis = (crisis.countryIds ?? []).find((id) => id && id !== hostCountryId);
+  if (fromCrisis) return fromCrisis;
+  const rows = await statesCollection(db)
+    .find(
+      {
+        countryId: { $ne: hostCountryId as never },
+        regionType: { $nin: ["nation", "constituency"] },
+      },
+      { projection: { countryId: 1 } }
+    )
+    .toArray();
+  const present = new Set(rows.map((r) => String(r.countryId)));
+  for (const preferred of AUTO_CLIMATE_ORIGIN_PRIORITY) {
+    if (preferred !== hostCountryId && present.has(preferred)) return preferred;
+  }
+  const first = [...present].find((id) => id && id !== hostCountryId);
+  return first ?? null;
+}
+
 export async function prepareRefugeeReceptionOrder(
   db: Db,
   crisis: Crisis,
@@ -93,9 +134,10 @@ export async function prepareRefugeeReceptionOrder(
 ): Promise<RefugeeReceptionOrder | undefined> {
   const spec = option.refugeeReception;
   if (!spec) return undefined;
+  const originCountryId = await resolveOriginCountryId(db, spec.originCountryId, countryId, crisis);
+  if (!originCountryId) return undefined;
   if (
-    spec.originCountryId === countryId ||
-    !spec.originCountryId ||
+    originCountryId === countryId ||
     !Number.isFinite(spec.hostPopulationShare) ||
     spec.hostPopulationShare <= 0 ||
     spec.hostPopulationShare > 0.02 ||
@@ -159,8 +201,8 @@ export async function prepareRefugeeReceptionOrder(
   authorization.displacementActive =
     conflict?.hasOpened === true &&
     conflict.status !== "closed" &&
-    Number.isFinite(conflict.tracks?.displacement) &&
-    (conflict.tracks?.displacement ?? 0) > 0;
+    ((Number.isFinite(conflict.tracks?.displacement) && (conflict.tracks?.displacement ?? 0) > 0) ||
+      (spec.originCountryId === "auto" && conflict.status === "active"));
   return {
     _id: `${worldEpochId}:${interaction._id.toString()}:${countryId}:${nodeId}:${option.optionId}:refugees`,
     worldEpochId,
@@ -168,7 +210,7 @@ export async function prepareRefugeeReceptionOrder(
     crisisId: crisis._id.toString(),
     nodeId,
     optionId: option.optionId,
-    originCountryId: spec.originCountryId,
+    originCountryId,
     destinationCountryId: countryId,
     effectiveTurn,
     // This decision opens an initial corridor for one response window.

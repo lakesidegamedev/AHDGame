@@ -49,9 +49,47 @@ export interface BoardCrisisFacts {
 const WINDING_DOWN_TURNS = 2;
 const NEW_CRISIS_TURNS = 2;
 
+const DISASTER_CONFLICT_KEYS = new Set([
+  "pandemic",
+  "second_pandemic",
+  "antimicrobial_resistance",
+  "climate_migration_surge",
+  "grid_cascade",
+]);
+
+const ECONOMIC_CONFLICT_KEYS = new Set([
+  "ai_labour_shock",
+  "global_financial_crisis",
+  "sovereign_debt_wave",
+  "critical_minerals_squeeze",
+  "arctic_opening",
+  "fusion_breakthrough",
+]);
+
+const POLITICAL_CONFLICT_KEYS = new Set([
+  "election_integrity_crisis",
+  "infrastructure_cyberattack",
+]);
+
+function conflictKeyOf(crisis: BoardCrisisFacts["crisis"]): string | null {
+  const direct = crisis.globalResponse?.conflictKey;
+  if (direct) return direct;
+  if (crisis.livingConflictEventId) {
+    const colon = crisis.livingConflictEventId.indexOf(":");
+    return colon > 0 ? crisis.livingConflictEventId.slice(0, colon) : crisis.livingConflictEventId;
+  }
+  return null;
+}
+
 export function crisisKind(crisis: BoardCrisisFacts["crisis"]): CrisisKind {
   if (crisis.opportunity) return "opportunity";
-  if (crisis.globalResponse || crisis.livingConflictEventId) return "war";
+  if (crisis.globalResponse || crisis.livingConflictEventId) {
+    const conflictKey = conflictKeyOf(crisis);
+    if (conflictKey && DISASTER_CONFLICT_KEYS.has(conflictKey)) return "disaster";
+    if (conflictKey && ECONOMIC_CONFLICT_KEYS.has(conflictKey)) return "economic";
+    if (conflictKey && POLITICAL_CONFLICT_KEYS.has(conflictKey)) return "political";
+    return "war";
+  }
   if (crisis.autoSource === "disaster" || crisis.effects.some((e) => e.targetType === "gdpLoss")) {
     return "disaster";
   }

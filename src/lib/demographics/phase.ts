@@ -100,6 +100,12 @@ import { macroMetricsCollection } from "@/lib/db/repositories/macroMetrics";
 import { organizationMembershipsCollection } from "@/lib/db/repositories/organizationMemberships";
 import { resetMetricSnapshotsCollection } from "@/lib/db/repositories/resetMetricSnapshots";
 import { regionDemographicsCollection } from "@/lib/db/repositories/regionDemographics";
+import { climateFeedbackStateCollection } from "@/lib/db/repositories/climateFeedbackState";
+import {
+  climateExposureFromTags,
+  internalClimatePushScore,
+} from "@/lib/crises/rules/climateEffects";
+import { getClimateExposureTags } from "@/lib/crises/regionHazards";
 
 /** Per-region net internal-migration change capped per turn (circuit-breaker). */
 const MAX_INTERNAL_CHANGE_FRACTION = 0.05;
@@ -386,6 +392,17 @@ export async function runDemographicFlows(
       healthBoardsQuery,
     };
   });
+  const climatePressurePromise = Promise.resolve()
+    .then(() =>
+      climateFeedbackStateCollection<{ _id: string; pressure?: number }>(db).findOne?.({
+        _id: "world",
+      })
+    )
+    .then((row) =>
+      typeof row?.pressure === "number" && Number.isFinite(row.pressure) ? row.pressure : 0
+    )
+    .catch(() => 0);
+
   const [
     demos,
     states,
@@ -399,6 +416,7 @@ export async function runDemographicFlows(
     crisisOrders,
     countySnapshots,
     v2Setup,
+    climatePressure,
   ] = await Promise.all([
     demosPromise,
     statesCollection(db)
@@ -427,6 +445,7 @@ export async function runDemographicFlows(
       ? loadCountyPopulationInputs(db)
       : [],
     v2SetupPromise,
+    climatePressurePromise,
   ]);
   const receptionOrders = [...conflictReceptions, ...crisisOrders.reception];
   const civilianLossOrders = [...conflictLosses, ...crisisOrders.civilianLoss];
@@ -926,6 +945,15 @@ export async function runDemographicFlows(
             costOfLiving: val(w.m?.economic?.costOfLiving, 100),
             labourTightness: val(w.m?.economic?.labourTightness, 0),
             labourWageIndex: val(w.m?.economic?.labourWageIndex, 1),
+            climatePenalty:
+              climatePressure > 0.25
+                ? internalClimatePushScore(
+                    climatePressure,
+                    climateExposureFromTags(
+                      getClimateExposureTags(w.countryId as State["countryId"], w.id)
+                    )
+                  )
+                : 0,
           },
           avgIncome
         ),

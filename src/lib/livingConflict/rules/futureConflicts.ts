@@ -177,12 +177,12 @@ export function aiLabourAnnualProbability(signal: LabourSignal): number {
 // Pacific strait crisis.
 
 export const PACIFIC_STRAIT_KEY = "pacific_strait_crisis";
-export const STRAIT_TENSION_THRESHOLD = 45;
+export const STRAIT_TENSION_THRESHOLD = 35;
 
 /** Annual chance the strait crisis opens at a given world tension (0..100). */
 export function straitAnnualProbability(tension: number): number {
   if (!Number.isFinite(tension) || tension < STRAIT_TENSION_THRESHOLD) return 0;
-  return clamp(0.15 + ((tension - STRAIT_TENSION_THRESHOLD) / 55) * 0.6, 0, 0.75);
+  return clamp(0.15 + ((tension - STRAIT_TENSION_THRESHOLD) / 65) * 0.6, 0, 0.75);
 }
 
 // Infrastructure cyberattack.

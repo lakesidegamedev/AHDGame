@@ -50,31 +50,73 @@ export function crisisDisplayScore(input: {
   v2Severity: number | null | undefined;
   effectScore: number;
   legacyBand: CrisisSeverity;
+  /** True for living-conflict response crises whose effects fire on resolution rather than opening. */
+  isCampaignResponse?: boolean;
+  /** Live 0..100 campaign severity/intensity for campaign-backed crises. */
+  campaignSeverity?: number | null | undefined;
 }): number {
-  if (input.v2Severity == null) return LEGACY_SCORE[input.legacyBand];
+  const campaignFloor =
+    input.isCampaignResponse &&
+    typeof input.campaignSeverity === "number" &&
+    Number.isFinite(input.campaignSeverity)
+      ? input.campaignSeverity
+      : null;
+  if (input.v2Severity == null) {
+    const base = LEGACY_SCORE[input.legacyBand];
+    if (campaignFloor != null) return Math.max(campaignFloor, base);
+    if (input.isCampaignResponse && input.effectScore === 0) return Math.max(45, base);
+    return base;
+  }
   if (input.source !== "scripted") return input.v2Severity;
-  return input.effectScore * Math.min(1, input.v2Severity / SCRIPTED_REFERENCE_SEVERITY);
+  if (input.effectScore === 0 && input.isCampaignResponse) {
+    return campaignFloor != null ? Math.max(campaignFloor, input.v2Severity) : input.v2Severity;
+  }
+  const scaled = input.effectScore * Math.min(1, input.v2Severity / SCRIPTED_REFERENCE_SEVERITY);
+  return campaignFloor != null ? Math.max(campaignFloor, scaled) : scaled;
 }
 
 /** `crisisDisplayScore` for a crisis document and its live v2 severity. */
 export function crisisScoreFor(
-  crisis: Pick<Crisis, "effects" | "v2">,
-  v2Severity: number | null | undefined
+  crisis: Pick<Crisis, "effects" | "v2" | "globalResponse" | "livingConflictEventId">,
+  v2Severity: number | null | undefined,
+  campaignSeverity?: number | null | undefined
 ): number {
   return crisisDisplayScore({
     source: crisis.v2?.source,
     v2Severity,
     effectScore: effectSeverityScore(crisis.effects),
     legacyBand: crisisSeverity(crisis),
+    isCampaignResponse: !!(crisis.globalResponse || crisis.livingConflictEventId),
+    campaignSeverity,
   });
 }
+
+export type CrisisImportanceTier = "global" | "national" | "regional" | "opportunity";
+
+/** Group active items by real geopolitical/economic reach so local alerts do not drown global flashpoints. */
+export function crisisImportanceTier(input: {
+  scope: "global" | "country" | "region";
+  kind: string;
+}): CrisisImportanceTier {
+  if (input.kind === "opportunity") return "opportunity";
+  if (input.scope === "global") return "global";
+  if (input.scope === "country") return "national";
+  return "regional";
+}
+
+const TIER_ORDER: readonly CrisisImportanceTier[] = [
+  "global",
+  "national",
+  "regional",
+  "opportunity",
+];
 
 export type CrisisSection = "ongoing" | "warning" | "aftermath";
 
 export const SECTION_ORDER: readonly CrisisSection[] = ["ongoing", "warning", "aftermath"];
 
 export const SECTION_META: Record<CrisisSection, { title: string; hint: string }> = {
-  ongoing: { title: "Ongoing", hint: "Happening now, worst first." },
+  ongoing: { title: "Ongoing", hint: "Happening now, highest impact first." },
   warning: { title: "Early warning", hint: "Signs of trouble that have not hit yet." },
   aftermath: { title: "Resolved", hint: "Crises that have ended." },
 };
@@ -94,12 +136,17 @@ export interface SortableCrisisRow {
   section: CrisisSection;
   score: number;
   startTurn: number;
+  tier?: CrisisImportanceTier;
 }
 
-/** Section order, then highest severity, then newest, then id so the order is total. */
+/** Section order, then tier (when present), then highest severity, then newest, then id so the order is total. */
 export function compareCrisisRows(a: SortableCrisisRow, b: SortableCrisisRow): number {
   const bySection = SECTION_ORDER.indexOf(a.section) - SECTION_ORDER.indexOf(b.section);
   if (bySection !== 0) return bySection;
+  if (a.tier && b.tier && a.section !== "aftermath") {
+    const byTier = TIER_ORDER.indexOf(a.tier) - TIER_ORDER.indexOf(b.tier);
+    if (byTier !== 0) return byTier;
+  }
   if (b.score !== a.score) return b.score - a.score;
   if (b.startTurn !== a.startTurn) return b.startTurn - a.startTurn;
   return a.id.localeCompare(b.id);
