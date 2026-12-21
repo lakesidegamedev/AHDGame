@@ -4,7 +4,7 @@ import { InlineError } from "@/components/ui/InlineError";
 import { useState } from "react";
 import Link from "next/link";
 import { Badge, Button, Slider } from "@/components/ui";
-import { formatCompactNumber } from "@/lib/utils/formatters";
+import { formatCompactNumber } from "@/lib/utils/formattersCore";
 import {
   soeCapacityAdvice,
   type CommandEconomyDashboard,

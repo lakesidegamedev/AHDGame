@@ -10,7 +10,7 @@ import {
   MIN_GROWTH_RATE,
   type CorporationType,
   type OperatingSectorType,
-} from "@/lib/constants/corporations";
+} from "@/lib/constants/corporationsClient";
 import { scaleMoney } from "@/lib/constants/moneyTimescale";
 import { bypassNextImageOptimization } from "@/lib/images/bypassImageOptimization";
 import { WAGE_LEVEL_MAX, WAGE_LEVEL_MIN } from "@/lib/labour/laborCost";

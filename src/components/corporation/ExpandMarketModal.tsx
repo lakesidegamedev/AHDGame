@@ -15,7 +15,7 @@ import { useCurrency } from "@/contexts/CurrencyContext";
 import { useToast } from "@/contexts/ToastContext";
 import { useLocalCurrency } from "@/hooks/useLocalCurrency";
 import type { OperatingSectorType } from "@/lib/constants/corporationsClient";
-import { COUNTRY_CURRENCY_MAP, type CurrencyCode } from "@/lib/constants/currencies";
+import { COUNTRY_CURRENCY_MAP, type CurrencyCode } from "@/lib/constants/currencyCodes";
 import { type CountryId } from "@/lib/constants/countriesCore";
 
 import { plantsOfRoom } from "./plantsPresentation";

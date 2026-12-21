@@ -1,6 +1,6 @@
 "use client";
 
-import { formatRealTimeCountdown } from "@/lib/utils/formatters";
+import { formatRealTimeCountdown } from "@/lib/utils/formattersCore";
 import { useGameTurnStatus } from "@/hooks/useGameEvents";
 import { useCountdownTimer } from "@/hooks/useCountdownTimer";
 import { MIL_COLOR, MIL_FONT } from "../military/theme";

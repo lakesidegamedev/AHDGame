@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { OverviewViewModel } from "@/lib/states/overview/types";
-import { formatGDP } from "@/lib/utils/formatters";
+import { formatGDP } from "@/lib/utils/formattersCore";
 import { getCurrencyPrefix } from "@/lib/utils/budgetCalculations";
 import {
   OPERATING_SECTOR_TYPE_LABELS,

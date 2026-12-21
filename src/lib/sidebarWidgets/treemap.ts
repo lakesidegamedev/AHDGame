@@ -3,6 +3,8 @@
  * its longer side, and recurse. Keeps tiles close to square without a full
  * squarified treemap. Coordinates are fractions of the box (0 to 1).
  */
+export const OTHER_SECTOR = "other";
+
 export interface TreemapRect {
   x: number;
   y: number;

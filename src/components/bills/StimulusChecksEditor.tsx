@@ -1,7 +1,7 @@
 "use client";
 
 import type { CurrencyCode } from "@/lib/constants/currencyCodes";
-import { formatLocalAmount } from "@/lib/utils/formatters";
+import { formatLocalAmount } from "@/lib/utils/formattersCore";
 import {
   STIMULUS_CHECKS_APPROVAL_MAX_POINTS,
   STIMULUS_CHECKS_APPROVAL_PER_GDP_PCT,

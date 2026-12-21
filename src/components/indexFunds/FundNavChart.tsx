@@ -2,7 +2,7 @@
 
 import { useMemo, useRef, useState } from "react";
 import { useCurrency } from "@/contexts/CurrencyContext";
-import { formatFundsCompact } from "@/lib/utils/formatters";
+import { formatFundsCompact } from "@/lib/utils/formattersCore";
 
 type Point = { turn: number; quotedNav: number };
 

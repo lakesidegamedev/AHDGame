@@ -1,7 +1,7 @@
 "use client";
 
 import { getPartyTextColor, getPartyLabel } from "@/lib/utils/politics";
-import { formatDate } from "@/lib/utils/formatters";
+import { formatDate } from "@/lib/utils/formattersCore";
 import { Pagination } from "@/components/admin/Pagination";
 import { ACTION_BTN, getLatestNoteText, type DuplicateGroup, type UserData } from "./types";
 import { LocalTime } from "@/components/time/LocalTime";

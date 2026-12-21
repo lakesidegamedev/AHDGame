@@ -9,7 +9,7 @@ import {
   type ShareHoldingTerms,
 } from "@/lib/corporations/rules/holdingTerms";
 import { useCurrency } from "@/contexts/CurrencyContext";
-import { formatSignedPercent } from "@/lib/utils/formatters";
+import { formatSignedPercent } from "@/lib/utils/formattersCore";
 import { CorporationLogo } from "@/components/corporation/CorporationLogo";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 

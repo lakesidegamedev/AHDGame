@@ -37,7 +37,7 @@ import {
   campaignStrengthBatchQuote,
   maxAffordableCampaignStrengthClicks,
 } from "@/lib/campaigns/campaignStrength";
-import { campaignLocalRate, getCampaignCurrency } from "@/lib/campaigns/campaignCurrency";
+import { campaignLocalRate, getCampaignCurrency } from "@/lib/campaigns/rules/currency";
 import { formatCurrencyFaceAmount } from "@/lib/currency/formatCurrencyFaceAmount";
 import type { CountryId } from "@/lib/constants/countriesCore";
 import type { CurrencyCode } from "@/lib/constants/currencies";

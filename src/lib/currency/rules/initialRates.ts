@@ -1,0 +1,31 @@
+import type { CountryId } from "@/lib/constants/countriesCore";
+
+/** Starting exchange rates by country (local currency per 1 internal unit). */
+export const INITIAL_RATES: Partial<Record<CountryId, number>> = {
+  US: 1.0,
+  UK: 0.75,
+  JP: 106.0,
+  DE: 0.92,
+  IE: 0.92,
+  BR: 5.0,
+  CN: 7.2,
+  NG: 1550,
+  RU: 2.22,
+  DD: 2.22,
+  FR: 4.2,
+  IT: 833,
+  ES: 67,
+  SE: 4.29,
+  TR: 34.5,
+  GR: 37.0,
+  AT: 13.4,
+  FI: 3.9,
+  SCO: 0.75,
+  WAL: 0.75,
+  CA: 1.3269,
+  QC: 1.3269,
+  AB: 1.3269,
+  RTX: 1.0,
+  NEN: 1.0,
+  RCA: 1.0,
+};

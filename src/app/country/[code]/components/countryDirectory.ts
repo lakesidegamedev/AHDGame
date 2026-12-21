@@ -38,7 +38,7 @@ import {
   stockmarketUrl,
   unionsUrl,
 } from "@/lib/urls";
-import { formatGDP } from "@/lib/utils/formatters";
+import { formatGDP } from "@/lib/utils/formattersCore";
 import { getCurrencyPrefix } from "@/lib/utils/budgetCalculations";
 import type { DirectoryGroup, DirectoryRow } from "./ExploreDirectory";
 

@@ -2,7 +2,7 @@ import { PositionBadges } from "@/components/PositionBadges";
 import { PolicyEffectIndicators } from "@/components/legislation/PolicyEffectIndicators";
 import { CurrentToProposed } from "@/components/legislature/dispatch/primitives";
 import type { CurrencyCode } from "@/lib/constants/currencies";
-import { formatLocalAmount } from "@/lib/utils/formatters";
+import { formatLocalAmount } from "@/lib/utils/formattersCore";
 import { NationalizationProvisionDetailCard } from "@/app/congress/bills/[id]/components/NationalizationProvisionDetailCard";
 import type { BillProvisionView } from "@/lib/legislature/dto/provisionView";
 

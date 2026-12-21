@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { getPartyTextColor, getPartyLabel } from "@/lib/utils/politics";
-import { formatDate } from "@/lib/utils/formatters";
+import { formatDate } from "@/lib/utils/formattersCore";
 import { ResponsiveTable, type ResponsiveTableColumn } from "@/components/ui";
 import { Pagination } from "@/components/admin/Pagination";
 import { APPLE_EXEMPT_LABEL } from "@/lib/admin/appleLink";

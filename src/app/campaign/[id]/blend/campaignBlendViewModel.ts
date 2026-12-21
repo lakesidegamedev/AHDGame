@@ -21,7 +21,7 @@ import {
 } from "@/lib/campaigns/campaignStrength";
 import { describeOpsCurrentEffect } from "@/lib/campaigns/opsCurrentEffect";
 import { OPS_MAX_BRANCH_LEVEL, type UpgradeCategory } from "@/lib/campaigns/upgradeCosts";
-import { CURRENCY_SYMBOLS, type CurrencyCode } from "@/lib/constants/currencies";
+import { CURRENCY_SYMBOLS, type CurrencyCode } from "@/lib/constants/currencyCodes";
 import { formatFundsCompact, resolveElectionYear } from "@/lib/utils/formatters";
 import { BLEND, OPS_LEVER_COLOR, blendSegments } from "@/components/blend/tokens";
 import type { BlendVitalCell } from "@/components/blend/BlendVitals";

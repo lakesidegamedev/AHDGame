@@ -10,7 +10,7 @@ import { getPartyLabel } from "@/lib/utils/politics";
 import { ladderWidthPct } from "@/lib/politicians/ladder";
 import { Avatar } from "@/components/Avatar";
 import { Skeleton } from "@/components/ui";
-import { formatPartyCountryMoney } from "@/lib/utils/formatters";
+import { formatPartyCountryMoney } from "@/lib/utils/formattersCore";
 import { PartyChip } from "@/app/congress/components/CongressShared";
 import { politiciansApiUrl } from "@/lib/urls";
 import type { PoliticianData } from "@/lib/politicians/types";

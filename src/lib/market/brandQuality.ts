@@ -1,5 +1,5 @@
 import { clamp01 } from "@/lib/numeric/rules";
-import { EXTRACTABLE_RESOURCES, type CommodityType } from "@/lib/constants/commodities";
+import { EXTRACTABLE_RESOURCES, type CommodityType } from "@/lib/constants/commoditiesCore";
 
 /**
  * Output quality from four production pillars: /reports/brand-loyalty-plan.

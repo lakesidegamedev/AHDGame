@@ -1,5 +1,5 @@
 import { decomposeGdpGrowth } from "@/lib/metricEngine/gdpDecomposition";
-import { formatGDP } from "@/lib/utils/formatters";
+import { formatGDP } from "@/lib/utils/formattersCore";
 import { getCurrencyPrefix } from "@/lib/utils/budgetCalculations";
 
 interface Props {

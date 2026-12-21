@@ -1,8 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { COUNTRY_CURRENCY_MAP, type CurrencyCode } from "@/lib/constants/currencies";
-import { formatLocalAmountFull } from "@/lib/utils/formatters";
+import { COUNTRY_CURRENCY_MAP, type CurrencyCode } from "@/lib/constants/currencyCodes";
+import { formatLocalAmountFull } from "@/lib/utils/formattersCore";
 import { apiErrorText } from "@/lib/errors/catalog";
 
 interface UnionFundTreasuryPanelProps {

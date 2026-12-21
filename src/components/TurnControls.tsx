@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { formatDate, getMessageStyle, rawTurnToLarpDate } from "@/lib/utils/formatters";
+import { formatDate, getMessageStyle, rawTurnToLarpDate } from "@/lib/utils/formattersCore";
 import { Skeleton } from "@/components/ui";
 import { apiErrorText } from "@/lib/errors/catalog";
 

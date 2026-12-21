@@ -8,7 +8,7 @@
 
 import { Slider } from "@/components/ui";
 import type { CurrencyCode } from "@/lib/constants/currencies";
-import { formatLocalAmount } from "@/lib/utils/formatters";
+import { formatLocalAmount } from "@/lib/utils/formattersCore";
 
 export interface TaxSliderEstimatePayload {
   minRate: number;

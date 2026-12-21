@@ -3,7 +3,7 @@
 import { InlineError } from "@/components/ui/InlineError";
 import { useState } from "react";
 import { Badge, Button, Tooltip } from "@/components/ui";
-import { formatCompactNumber } from "@/lib/utils/formatters";
+import { formatCompactNumber } from "@/lib/utils/formattersCore";
 import { CE_TERMS } from "./glossary";
 import type { CommandEconomyDashboard } from "@/lib/economy/commandEconomyDashboard";
 import { apiErrorText } from "@/lib/errors/catalog";

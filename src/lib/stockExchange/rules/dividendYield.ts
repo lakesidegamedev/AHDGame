@@ -9,7 +9,7 @@
  * null so a caller can hide the figure instead of printing a wrong 0%.
  */
 
-import { TURNS_PER_DAY } from "@/lib/constants/corporations";
+import { TURNS_PER_DAY } from "@/lib/constants/corporationsClient";
 
 /** Yield from a per-turn payout pool. Returns a fraction (0.05 = 5%), or null. */
 export function yieldFromPayoutPool(input: {

@@ -40,7 +40,7 @@ import {
   AUTOPILOT_BUDGET_SHARES,
   type AutopilotBudgetBand,
 } from "@/lib/corporations/rules/autopilotBudgetRule";
-import { CURRENCY_SYMBOLS, type CurrencyCode } from "@/lib/constants/currencies";
+import { CURRENCY_SYMBOLS, type CurrencyCode } from "@/lib/constants/currencyCodes";
 import { computeIncomeStatementWaterfall } from "@/lib/corporations/rules/incomeStatementWaterfall";
 import { fetchJson } from "@/lib/observability/fetchJson";
 import type { CorporationDetail, Financials } from "../CorporationPageTypes";

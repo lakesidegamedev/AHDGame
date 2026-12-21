@@ -8,7 +8,7 @@
 import {
   OPERATING_SECTOR_TYPE_LABELS,
   type OperatingSectorType,
-} from "@/lib/constants/corporations";
+} from "@/lib/constants/corporationsClient";
 import { COMMAND_CEILING, NPP_DEFAULT_REFORMISM } from "@/lib/constants/commandEconomyTables";
 import { computePolicyStance } from "@/lib/economy/rules/commandEconomy";
 import { blackMarketPressure } from "@/lib/economy/commandEconomyState";

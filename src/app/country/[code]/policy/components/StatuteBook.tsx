@@ -6,7 +6,7 @@ import type { PolicyRecordResponse } from "@/lib/policy/types";
 import { isLawRecord, type NationalAxes } from "@/lib/policy/nationalAxes";
 import { PositionBadges } from "@/components/PositionBadges";
 import { InfoTooltip } from "@/components/InfoTooltip";
-import { formatPartyCountryMoney } from "@/lib/utils/formatters";
+import { formatPartyCountryMoney } from "@/lib/utils/formattersCore";
 import {
   positionBucketHex,
   getEconomicPositionName,

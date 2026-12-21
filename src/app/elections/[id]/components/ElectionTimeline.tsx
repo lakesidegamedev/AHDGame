@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { getTimerUrgencyStyle } from "@/lib/utils/formatters";
+import { getTimerUrgencyStyle } from "@/lib/utils/formattersCore";
 import { useGameClock } from "@/contexts/useGameClock";
 import type { ElectionDetail } from "./ElectionDetailTypes";
 

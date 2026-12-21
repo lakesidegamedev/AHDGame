@@ -11,7 +11,7 @@ import { EmptyState, Skeleton, Tooltip } from "@/components/ui";
 import { UnionEmblem } from "@/components/unions/UnionEmblem";
 import { FoundUnionModal } from "@/components/unions/FoundUnionModal";
 import { Avatar } from "@/components/Avatar";
-import { formatLocalAmountFull } from "@/lib/utils/formatters";
+import { formatLocalAmountFull } from "@/lib/utils/formattersCore";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { buildCharacterHref, buildNppHref } from "@/lib/utils/profileUrls";
 import { type CountryId } from "@/lib/constants/countriesCore";

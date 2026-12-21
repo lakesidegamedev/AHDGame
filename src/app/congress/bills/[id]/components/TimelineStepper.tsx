@@ -3,7 +3,7 @@ import { getCountryClientConfig } from "@/lib/constants/countryClientConfig";
 import { useActivePreset } from "@/contexts/RegisteredCountriesContext";
 import { LocalTime } from "@/components/time/LocalTime";
 import { GameMonthTime } from "@/components/time/GameMonthTime";
-import { inferCountryIdFromStateId } from "@/lib/congress/resolveBillCountryId";
+import { inferCountryIdFromStateId } from "@/lib/congress/rules/inferCountryId";
 import {
   TIMELINE_STEPS,
   JP_TIMELINE_STEPS,

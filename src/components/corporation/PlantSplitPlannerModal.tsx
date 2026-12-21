@@ -3,7 +3,7 @@
 import { AlertTriangle, ArrowRight, ShieldAlert } from "lucide-react";
 import { Modal } from "@/components/ui";
 import { useCurrency } from "@/contexts/CurrencyContext";
-import { formatMarketingStrength } from "@/lib/utils/formatters";
+import { formatMarketingStrength } from "@/lib/utils/formattersCore";
 import type { PlantSectorSplitQuote } from "@/lib/corporations/plantSectorSplit";
 
 interface PlantSplitPlannerModalProps {
