@@ -116,7 +116,7 @@ describe("profitabilityRules", () => {
       lossCutBelowSales: true,
       resilientProfitability: true,
     });
-    expect(legacyPlan).toBeCloseTo(0.8, 6);
+    expect(legacyPlan).toBeCloseTo(0.9, 6);
     expect(resilientPlan).toBeGreaterThan(legacyPlan);
   });
 });

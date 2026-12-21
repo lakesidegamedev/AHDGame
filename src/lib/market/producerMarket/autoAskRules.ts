@@ -32,14 +32,14 @@ export const AUTO_ASK_SELLOUT_RATIO = 1;
 export const AUTO_ASK_REVERT_RATIO = 0.9;
 
 /** Fractional raise applied to a sell-out step when the caller names none. */
-export const AUTO_ASK_DEFAULT_STEP = 0.1;
+export const AUTO_ASK_DEFAULT_STEP = 0.05;
 
 /**
  * Largest fractional raise one turn may apply. A sell-out two turns running
  * compounds, so an uncapped step would let a thin book walk the ask to the
  * policy ceiling in a few turns; the cap keeps the approach gradual.
  */
-export const AUTO_ASK_MAX_STEP = 0.35;
+export const AUTO_ASK_MAX_STEP = 0.2;
 
 /** Tolerance for "sold everything" against fractional unit arithmetic. */
 const SELLOUT_EPSILON = 1e-9;

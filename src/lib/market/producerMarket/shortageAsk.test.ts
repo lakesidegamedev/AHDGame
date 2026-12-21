@@ -10,11 +10,11 @@ describe("shortage ask rules", () => {
     expect(shortageAskStep({ pressure, soldOut: true })).toBe(SHORTAGE_ASK_DEFAULT_MAX_STEP);
     expect(
       shortageAsk({ clearingUnitPrice: 46, referenceUnitPrice: 217, pressure, soldOut: true })
-    ).toBeCloseTo(46 * 1.12);
+    ).toBeCloseTo(46 * 1.06);
   });
 
   it("scales the step with the unfilled share below the cap", () => {
-    expect(shortageAskStep({ pressure: 1.1, soldOut: true })).toBeCloseTo(0.04);
+    expect(shortageAskStep({ pressure: 1.1, soldOut: true })).toBeCloseTo(0.025);
     expect(shortageAskStep({ pressure: 1.6, soldOut: true, maxStep: 0.1 })).toBeCloseTo(0.1);
   });
 
@@ -29,11 +29,11 @@ describe("shortage ask rules", () => {
 
   it("never passes the ceiling and never lowers a price already above it", () => {
     expect(
-      shortageAsk({ clearingUnitPrice: 800, referenceUnitPrice: 217, pressure: 2, soldOut: true })
-    ).toBeCloseTo(868);
+      shortageAsk({ clearingUnitPrice: 640, referenceUnitPrice: 217, pressure: 2, soldOut: true })
+    ).toBeCloseTo(651);
     expect(
-      shortageAsk({ clearingUnitPrice: 900, referenceUnitPrice: 217, pressure: 2, soldOut: true })
-    ).toBe(900);
+      shortageAsk({ clearingUnitPrice: 700, referenceUnitPrice: 217, pressure: 2, soldOut: true })
+    ).toBe(700);
     expect(
       shortageAsk({
         clearingUnitPrice: 320,
@@ -57,7 +57,7 @@ describe("shortage ask rules", () => {
     ).toBe(3101);
   });
 
-  it("from 0.21x reference reaches the 0.6x market floor in about 10 turns at the default step", () => {
+  it("from 0.21x reference reaches the 0.6x market floor in about 18 turns at the default step", () => {
     let price = 46;
     let turns = 0;
     while (price < 0.6 * 217 && turns < 100) {
@@ -69,7 +69,7 @@ describe("shortage ask rules", () => {
       });
       turns++;
     }
-    expect(turns).toBe(10);
+    expect(turns).toBe(18);
   });
 });
 
@@ -140,9 +140,9 @@ describe("shortage ask in the settlement", () => {
 
   it("raises a sold-out automatic ask in a short lane, and the buyer pays it", () => {
     const run = settle({ shortageAsk: { pressureByLane: { "iron|world": 1.5 } } });
-    expect(ask(run)).toBeCloseTo(51.52);
+    expect(ask(run)).toBeCloseTo(48.76);
     const iron = run.prices.find((p) => p.commodity === "iron")!;
-    expect(iron.value / iron.units).toBeCloseTo(51.52);
+    expect(iron.value / iron.units).toBeCloseTo(48.76);
   });
 
   it("leaves the ask at the clearing when the lane cleared or the mine had stock left", () => {
@@ -159,7 +159,7 @@ describe("shortage ask in the settlement", () => {
       { shortageAsk: { pressureByLane: { "iron|world": 1.5 } } },
       { recentAskByOutput: { "iron|world": 50 } }
     );
-    expect(ask(run)).toBeCloseTo(56);
+    expect(ask(run)).toBeCloseTo(53);
   });
 
   it("never raises a manual price", () => {

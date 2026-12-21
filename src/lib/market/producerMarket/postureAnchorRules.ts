@@ -5,7 +5,7 @@
  * A lane that did not trade keeps its anchor.
  */
 
-export const POSTURE_ANCHOR_MAX_MOVE = 0.15;
+export const POSTURE_ANCHOR_MAX_MOVE = 0.08;
 /** Recent turns whose clearing seeds the first anchors. */
 export const POSTURE_ANCHOR_SEED_TURNS = 5;
 

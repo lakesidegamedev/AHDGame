@@ -21,8 +21,8 @@ export const OUTPUT_RUN_FLOOR = 0.1;
  * almost nothing runs, staffs and bills a sliver of its capacity, not a tenth.
  */
 export const LOW_USE_RUN_FLOOR = 0.01;
-export const OUTPUT_GROW_STEP = 0.3;
-export const OUTPUT_CUT_STEP = 0.2;
+export const OUTPUT_GROW_STEP = 0.18;
+export const OUTPUT_CUT_STEP = 0.1;
 const OUTPUT_PROBE = 0.1;
 const SOLD_OUT = 0.99;
 /** Sell-through below which the last run is treated as a glut: drop to the probe run. */
