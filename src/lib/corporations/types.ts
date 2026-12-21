@@ -7,6 +7,7 @@
  * route modules").
  */
 import type { CommodityType } from "@/lib/constants/commodities";
+import type { CountryId } from "@/lib/constants/countriesCore";
 import type { CommodityOutputBasisChange } from "@/lib/corporations/corpCommoditySnapshot";
 
 export type CommodityHistoryBasisChange = CommodityOutputBasisChange;
@@ -17,7 +18,10 @@ export interface CommodityHistoryPoint {
   outputUnits: number;
   globalSupplyUnits: number | null;
   sharePercent: number | null;
+  corporateSupplyUnits?: number | null;
+  corporateSharePercent?: number | null;
   stockUnits: number | null;
+  outputEstimated?: boolean;
 }
 
 /** Per-commodity series returned by GET /api/corporations/[id]/commodity-history. */
@@ -27,4 +31,18 @@ export interface CommodityHistorySeries {
   icon: string;
   unit: string;
   points: CommodityHistoryPoint[];
+}
+
+export interface CommodityHistoryCountryScope {
+  countryId: CountryId;
+  isHome: boolean;
+}
+
+export interface CommodityHistoryResponse {
+  isPrivate?: boolean;
+  homeCountryId?: CountryId;
+  scope?: "global" | CountryId;
+  availableCountries?: CommodityHistoryCountryScope[];
+  series: CommodityHistorySeries[];
+  basisChange?: CommodityHistoryBasisChange | null;
 }

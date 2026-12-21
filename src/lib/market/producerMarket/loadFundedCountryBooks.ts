@@ -19,16 +19,21 @@ import {
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { producerMarketOutcomesCollection } from "@/lib/db/repositories/producerMarketOutcomes";
 
+async function resolveWorldEpochId(db: Db, worldEpochId?: string | null): Promise<string | null> {
+  if (worldEpochId) return worldEpochId;
+  return (
+    (await gameStateCollection(db).findOne({ _id: "current" }, { projection: { worldEpochId: 1 } }))
+      ?.worldEpochId ?? null
+  );
+}
+
 export async function loadFundedCountryBooks(
   db: Db,
   turn: number | null | undefined,
   worldEpochId?: string | null
 ): Promise<FundedBooksForTurn | null> {
   if (typeof turn !== "number" || !Number.isFinite(turn)) return null;
-  const epoch =
-    worldEpochId ??
-    (await gameStateCollection(db).findOne({ _id: "current" }, { projection: { worldEpochId: 1 } }))
-      ?.worldEpochId;
+  const epoch = await resolveWorldEpochId(db, worldEpochId);
   if (!epoch) return null;
   const doc = await producerMarketOutcomesCollection<{
     _id: string;
@@ -88,10 +93,7 @@ export async function loadWorldBookTotals(
 ): Promise<Map<string, WorldBookTotals>> {
   const out = new Map<string, WorldBookTotals>();
   if (input.commodities.length === 0 || !(input.toTurn >= input.fromTurn)) return out;
-  const epoch =
-    input.worldEpochId ??
-    (await gameStateCollection(db).findOne({ _id: "current" }, { projection: { worldEpochId: 1 } }))
-      ?.worldEpochId;
+  const epoch = await resolveWorldEpochId(db, input.worldEpochId);
   if (!epoch) return out;
   const ids: string[] = [];
   for (let t = input.fromTurn; t <= input.toTurn; t++) ids.push(`${epoch}:${t}`);
@@ -139,5 +141,86 @@ export async function loadWorldBookTotals(
     .toArray();
   for (const r of rows)
     out.set(`${r._id.commodity}:${r._id.turn}`, { supply: r.supply, demand: r.demand });
+  return out;
+}
+
+/** Supply totals for one scope (global or a single country), on the books' daily basis. */
+export interface ScopedBookSupplyTotals {
+  supply: number;
+  corporateSupply: number | null;
+}
+
+/**
+ * Total and corporate supply per good and turn from funded country books,
+ * optionally scoped to a single country. Keyed `${commodity}:${turn}`.
+ */
+export async function loadScopedBookSupplyTotals(
+  db: Db,
+  input: {
+    commodities: readonly string[];
+    turns: readonly number[];
+    countryId?: string | null;
+    worldEpochId?: string | null;
+  }
+): Promise<Map<string, ScopedBookSupplyTotals>> {
+  const out = new Map<string, ScopedBookSupplyTotals>();
+  if (input.commodities.length === 0 || input.turns.length === 0) return out;
+  const epoch = await resolveWorldEpochId(db, input.worldEpochId);
+  if (!epoch) return out;
+
+  const uniqueTurns = [...new Set(input.turns)];
+  const ids = uniqueTurns.map((t) => `${epoch}:${t}`);
+  const commodityList = [...input.commodities];
+  const bookCond = input.countryId
+    ? {
+        $and: [
+          { $in: ["$$b.commodity", commodityList] },
+          { $eq: ["$$b.countryId", input.countryId] },
+        ],
+      }
+    : { $in: ["$$b.commodity", commodityList] };
+
+  const rows = await producerMarketOutcomesCollection(db)
+    .aggregate<{
+      _id: { turn: number; commodity: string };
+      supply: number;
+      corporateSupply: number;
+      attributedCount: number;
+    }>([
+      { $match: { _id: { $in: ids } } },
+      {
+        $project: {
+          turn: 1,
+          books: {
+            $filter: {
+              input: { $ifNull: ["$books", []] },
+              as: "b",
+              cond: bookCond,
+            },
+          },
+        },
+      },
+      { $unwind: "$books" },
+      {
+        $group: {
+          _id: { turn: "$turn", commodity: "$books.commodity" },
+          supply: { $sum: { $max: [0, { $ifNull: ["$books.supply", 0] }] } },
+          corporateSupply: { $sum: { $max: [0, { $ifNull: ["$books.supplyBy.company", 0] }] } },
+          attributedCount: {
+            $sum: {
+              $cond: [{ $eq: [{ $type: "$books.supplyBy" }, "object"] }, 1, 0],
+            },
+          },
+        },
+      },
+    ])
+    .toArray();
+
+  for (const r of rows) {
+    out.set(`${r._id.commodity}:${r._id.turn}`, {
+      supply: r.supply,
+      corporateSupply: r.attributedCount > 0 ? r.corporateSupply : null,
+    });
+  }
   return out;
 }

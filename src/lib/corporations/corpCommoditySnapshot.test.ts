@@ -78,4 +78,23 @@ describe("commodityOutputPoint", () => {
       stockUnits: null,
     });
   });
+
+  it("computes corporate-only share and guards rounding drift", () => {
+    const point = commodityOutputPoint(
+      5,
+      2200,
+      { supplyUnits: 20_000 * 24, stockUnits: 0 },
+      "market-receipts-per-turn-v1",
+      { corporateSupplyUnits: 2199.99 * 24 }
+    );
+    expect(point).toEqual({
+      turn: 5,
+      outputUnits: 2200,
+      globalSupplyUnits: 20_000,
+      sharePercent: 11,
+      corporateSupplyUnits: 2200,
+      corporateSharePercent: 100,
+      stockUnits: 0,
+    });
+  });
 });

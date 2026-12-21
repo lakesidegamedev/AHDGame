@@ -4,7 +4,7 @@ import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
 import { TURNS_PER_DAY } from "@/lib/constants/corporationsClient";
 import type { FundedCountryBookRow } from "./fundedBookRules";
 import { fundedCountryMarketsByCommodity, worldFundedMarket } from "./fundedCountryViewRules";
-import { loadWorldBookTotals } from "./loadFundedCountryBooks";
+import { loadScopedBookSupplyTotals, loadWorldBookTotals } from "./loadFundedCountryBooks";
 
 describe("loadWorldBookTotals", () => {
   it("sums deduplicated first-choice demand and reconciles with worldFundedMarket", async () => {
@@ -104,5 +104,78 @@ describe("loadWorldBookTotals", () => {
       demand: 150 * TURNS_PER_DAY,
     });
     expect(totals.has("steel:766")).toBe(false);
+  });
+});
+
+describe("loadScopedBookSupplyTotals", () => {
+  it("loads global and country-scoped total and corporate supply", async () => {
+    const memory = createInMemoryDb();
+    const db = memory as unknown as Db;
+
+    const books: FundedCountryBookRow[] = [
+      {
+        countryId: "US",
+        commodity: "iron",
+        supply: 1000 * TURNS_PER_DAY,
+        demand: 800 * TURNS_PER_DAY,
+        imports: 0,
+        exports: 0,
+        supplyBy: { company: 200 * TURNS_PER_DAY, wideEconomy: 800 * TURNS_PER_DAY },
+      },
+      {
+        countryId: "DE",
+        commodity: "iron",
+        supply: 500 * TURNS_PER_DAY,
+        demand: 400 * TURNS_PER_DAY,
+        imports: 0,
+        exports: 0,
+        supplyBy: { company: 100 * TURNS_PER_DAY, wideEconomy: 400 * TURNS_PER_DAY },
+      },
+    ];
+    const unattributedBooks: FundedCountryBookRow[] = [
+      {
+        countryId: "US",
+        commodity: "iron",
+        supply: 900 * TURNS_PER_DAY,
+        demand: 700 * TURNS_PER_DAY,
+        imports: 0,
+        exports: 0,
+      },
+    ];
+
+    memory.seed("producerMarketOutcomes", [
+      { _id: "epoch1:100", turn: 100, books: unattributedBooks },
+      { _id: "epoch1:101", turn: 101, books },
+    ]);
+
+    const globalTotals = await loadScopedBookSupplyTotals(db, {
+      commodities: ["iron"],
+      turns: [100, 101],
+      countryId: null,
+      worldEpochId: "epoch1",
+    });
+    expect(globalTotals.get("iron:100")).toEqual({
+      supply: 900 * TURNS_PER_DAY,
+      corporateSupply: null,
+    });
+    expect(globalTotals.get("iron:101")).toEqual({
+      supply: 1500 * TURNS_PER_DAY,
+      corporateSupply: 300 * TURNS_PER_DAY,
+    });
+
+    const usTotals = await loadScopedBookSupplyTotals(db, {
+      commodities: ["iron"],
+      turns: [100, 101],
+      countryId: "US",
+      worldEpochId: "epoch1",
+    });
+    expect(usTotals.get("iron:100")).toEqual({
+      supply: 900 * TURNS_PER_DAY,
+      corporateSupply: null,
+    });
+    expect(usTotals.get("iron:101")).toEqual({
+      supply: 1000 * TURNS_PER_DAY,
+      corporateSupply: 200 * TURNS_PER_DAY,
+    });
   });
 });
