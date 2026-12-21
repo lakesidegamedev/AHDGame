@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { workerConfig } from "@/lib/config/worker";
 import { logger } from "@/lib/observability/logger";
 import * as v8 from "v8";
 import * as Sentry from "@sentry/nextjs";
@@ -258,7 +259,10 @@ export function resolveContainerRssCapBytes(
   if (deps.rssCapBytes !== undefined && Number.isFinite(deps.rssCapBytes) && deps.rssCapBytes > 0) {
     return deps.rssCapBytes;
   }
-  const envCap = parsePositiveByteLimit((deps.env ?? process.env).HEAP_WATCHDOG_RSS_CAP_BYTES);
+  const rawEnvCap = deps.env
+    ? deps.env.HEAP_WATCHDOG_RSS_CAP_BYTES
+    : workerConfig.heapWatchdogRssCapBytes();
+  const envCap = parsePositiveByteLimit(rawEnvCap);
   if (envCap !== null) return envCap;
 
   const useCache = !deps.readTextFile;
