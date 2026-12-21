@@ -145,6 +145,7 @@ export async function PATCH(request: Request, { params }: RouteParams) {
       depositorsFlipped: result.depositorsFlipped,
       npcDepositsReturned: result.npcDepositsReturned,
       cooldownUntilTurn: result.cooldownUntilTurn,
+      capitalTopUp: result.capitalTopUp,
     });
   } catch (error) {
     return handleRouteError(error);
