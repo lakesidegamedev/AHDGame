@@ -1,6 +1,6 @@
-import { ObjectId } from "mongodb";
+import { ObjectId, type AnyBulkWriteOperation } from "mongodb";
 import type { Db } from "@/lib/mongodb";
-import type { CareerEvent, OfficeType } from "@/lib/db/types/character";
+import type { CareerEvent, Character, OfficeType } from "@/lib/db/types/character";
 import type { Election, ElectionCandidate } from "@/lib/db/types/election";
 import type { NPP } from "@/lib/db/types/npp";
 import type { PoliticalParty } from "@/lib/db/types/party";
@@ -147,31 +147,57 @@ export async function sendPresidentResolutionMessaging(
   const lostPresidentOffice: OfficeType = { type: "president" };
   const lostPresidentLabel = getOfficeLabel(lostPresidentOffice, election.countryId);
   const loserNotifInputs: NotificationInput[] = [];
+  const losingEntries: Array<{
+    candidateId: string;
+    candidateEv: number;
+    candidate: ElectionCandidate & { characterId: ObjectId };
+  }> = [];
+  const loserCareerOps: AnyBulkWriteOperation<Character>[] = [];
 
   for (const [candidateId, candidateEv] of ranked.filter(([id]) => id !== winnerId)) {
     const candidate = candidateMap.get(candidateId);
     if (candidate && !candidate.isNPP && candidate.characterId) {
-      await charactersCollection(db).updateOne(
-        { _id: candidate.characterId },
-        {
-          $push: {
-            careerHistory: {
-              type: "lost_election",
-              office: lostPresidentOffice,
-              officeLabel: lostPresidentLabel,
-              party: candidate.party,
-              partyCountryId: election.countryId,
-              electionId: election._id.toString(),
-              date: now,
-            } satisfies CareerEvent,
+      const charId = candidate.characterId;
+      losingEntries.push({
+        candidateId,
+        candidateEv,
+        candidate: { ...candidate, characterId: charId },
+      });
+      loserCareerOps.push({
+        updateOne: {
+          filter: { _id: charId },
+          update: {
+            $push: {
+              careerHistory: {
+                type: "lost_election",
+                office: lostPresidentOffice,
+                officeLabel: lostPresidentLabel,
+                party: candidate.party,
+                partyCountryId: election.countryId,
+                electionId: election._id.toString(),
+                date: now,
+              } satisfies CareerEvent,
+            },
           },
-        }
-      );
-      const char = await charactersCollection(db).findOne(
-        { _id: candidate.characterId },
-        { projection: { userId: 1 } }
-      );
-      if (char) {
+        },
+      });
+    }
+  }
+
+  if (losingEntries.length > 0) {
+    await charactersCollection(db).bulkWrite(loserCareerOps);
+
+    const loserCharIds = Array.from(
+      new Set(losingEntries.map(({ candidate }) => candidate.characterId.toString()))
+    ).map((id) => new ObjectId(id));
+    const loserChars = await charactersCollection(db)
+      .find({ _id: { $in: loserCharIds } }, { projection: { userId: 1 } })
+      .toArray();
+    const userIdByCharId = new Map(loserChars.map((c) => [c._id.toString(), c.userId]));
+
+    for (const { candidateId, candidateEv, candidate } of losingEntries) {
+      const charUserId = userIdByCharId.get(candidate.characterId.toString());
+      if (charUserId) {
         const isContingentRace =
           resolutionMode === "contingent" || resolutionMode === "contingent_deadlock";
         const lostHouseBallot =
@@ -184,7 +210,7 @@ export async function sendPresidentResolutionMessaging(
             : `No candidate reached ${evNeeded} electoral votes. You finished with ${candidateEv} EV but lost the House state-delegation ballot.`
           : "You did not win the presidential election. Better luck next cycle!";
         loserNotifInputs.push({
-          userId: char.userId,
+          userId: charUserId,
           type: "general_loss",
           title: lostHouseBallot
             ? "Election Lost — House Delegation Ballot"
@@ -335,13 +361,20 @@ async function sendPresidentialElectionWebhook(
     : `${evNeeded} electoral votes needed to win`;
 
   const vpNameById = new Map<string, string>();
-  for (const candidate of candidateMap.values()) {
-    if (candidate.runningMateId) {
-      const rmChar = await charactersCollection(db).findOne(
-        { _id: candidate.runningMateId },
-        { projection: { name: 1 } }
-      );
-      if (rmChar) vpNameById.set(candidate.runningMateId.toString(), rmChar.name);
+  const runningMateIds = Array.from(
+    new Set(
+      Array.from(candidateMap.values())
+        .map((c) => c.runningMateId)
+        .filter((id): id is ObjectId => Boolean(id))
+        .map((id) => id.toString())
+    )
+  ).map((id) => new ObjectId(id));
+  if (runningMateIds.length > 0) {
+    const rmChars = await charactersCollection(db)
+      .find({ _id: { $in: runningMateIds } }, { projection: { _id: 1, name: 1 } })
+      .toArray();
+    for (const rmChar of rmChars) {
+      vpNameById.set(rmChar._id.toString(), rmChar.name);
     }
   }
   const contingentVpIds = contingentResult

@@ -1,6 +1,9 @@
 import { natMoney } from "@/components/national/natMoney";
 import type { NationalizationProvisionDetail } from "@/lib/congress/billEnrichment";
-import { OPERATING_SECTOR_TYPE_LABELS, type CorporationType } from "@/lib/constants/corporations";
+import {
+  OPERATING_SECTOR_TYPE_LABELS,
+  type CorporationType,
+} from "@/lib/constants/corporationsClient";
 
 /**
  * Renders the affected-corporation / payout breakdown for a nationalize bill

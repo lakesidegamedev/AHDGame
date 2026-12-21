@@ -9,7 +9,7 @@
  * Pure: plain data in, plain data out. Amounts are in whatever unit the caller
  * passes (anchor in the build command); the message takes local amounts.
  */
-import { CURRENCY_SYMBOLS, type CurrencyCode } from "@/lib/constants/currencies";
+import { CURRENCY_SYMBOLS, type CurrencyCode } from "@/lib/constants/currencyCodes";
 import { salesFundedRunShare } from "@/lib/market/producerMarket/salesAdvanceRules";
 
 /** Turns of running bills a cash build must leave behind. */

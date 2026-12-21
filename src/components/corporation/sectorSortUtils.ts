@@ -1,4 +1,7 @@
-import { OPERATING_SECTOR_TYPE_LABELS, type CorporationType } from "@/lib/constants/corporations";
+import {
+  OPERATING_SECTOR_TYPE_LABELS,
+  type CorporationType,
+} from "@/lib/constants/corporationsClient";
 import type { SectorDetail } from "./CorporationPageTypes";
 import { sectorPlantCount } from "@/lib/constants/facilityQuantum";
 

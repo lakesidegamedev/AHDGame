@@ -1,4 +1,4 @@
-import { COUNTRY_CURRENCY_MAP, CURRENCY_SYMBOLS } from "@/lib/constants/currencies";
+import { COUNTRY_CURRENCY_MAP, CURRENCY_SYMBOLS } from "@/lib/constants/currencyCodes";
 import type { CountryId } from "@/lib/constants/countries";
 import type { CharacterRecap, RecapRankedStat } from "./types";
 

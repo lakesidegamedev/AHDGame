@@ -4,7 +4,7 @@ import { InlineError } from "@/components/ui/InlineError";
 import { useCallback, useEffect, useState } from "react";
 import { Skeleton } from "@/components/ui";
 import { GameMonthTime } from "@/components/time/GameMonthTime";
-import { CURRENCY_SYMBOLS, type CurrencyCode } from "@/lib/constants/currencies";
+import { CURRENCY_SYMBOLS, type CurrencyCode } from "@/lib/constants/currencyCodes";
 // Imported from the specific types file, not the `db/types` barrel: that module's
 // own imports are all `import type`, so pulling its runtime tuple into a client
 // component bundles no server code.

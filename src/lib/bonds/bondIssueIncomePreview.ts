@@ -7,7 +7,7 @@
  * retained daily income so "Income after" matches cash, not the nameplate.
  */
 
-import { GROWTH_RATE_TURNS_PER_YEAR, TURNS_PER_DAY } from "@/lib/constants/corporations";
+import { GROWTH_RATE_TURNS_PER_YEAR, TURNS_PER_DAY } from "@/lib/constants/corporationsClient";
 
 const GAME_DAYS_PER_YEAR = GROWTH_RATE_TURNS_PER_YEAR / TURNS_PER_DAY;
 

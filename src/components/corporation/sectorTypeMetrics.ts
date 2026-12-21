@@ -13,7 +13,7 @@ import {
   EXTRACTABLE_RESOURCES,
   type CommodityType,
   type ExtractableResource,
-} from "@/lib/constants/commodities";
+} from "@/lib/constants/commoditiesCore";
 import { SECTOR_STRATEGIES, getStrategy } from "@/lib/constants/sectorStrategies";
 import { facilityPlural } from "@/lib/constants/facilityVocabulary";
 import { formatFillPercent, formatUnits } from "./plantsPresentation";

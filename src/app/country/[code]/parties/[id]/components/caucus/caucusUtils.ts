@@ -45,7 +45,7 @@ export function caucusHealthTone(statusLabel: CaucusHealthItem["statusLabel"]): 
   }
 }
 
-import { formatRealTimeCountdown } from "@/lib/utils/formatters";
+import { formatRealTimeCountdown } from "@/lib/utils/formattersCore";
 
 export function formatHoursMinutes(deadlineIso: string | null): string | null {
   if (!deadlineIso) return null;

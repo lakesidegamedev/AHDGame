@@ -40,7 +40,7 @@ import { PlantSplitPlannerModal } from "@/components/corporation/PlantSplitPlann
 
 import { getCountryFlagUrlForEra } from "@/lib/constants/flags";
 
-import { formatMarketingStrength, formatGDP } from "@/lib/utils/formatters";
+import { formatMarketingStrength, formatGDP } from "@/lib/utils/formattersCore";
 import { getCurrencyPrefix } from "@/lib/utils/budgetCalculations";
 import { SectorBoard } from "@/components/state/economy/SectorBoard";
 

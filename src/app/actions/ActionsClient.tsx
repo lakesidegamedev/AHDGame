@@ -4,7 +4,7 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useState, useCallback, useMemo, useSyncExternalStore } from "react";
 import { calculatePoliticalInfluenceDecay } from "@shared/constants/formulas";
-import { getHomeCurrency } from "@/lib/currency/characterFunds";
+import { getHomeCurrency } from "@/lib/currency/rules/characterFunds";
 import { useCurrency } from "@/contexts/CurrencyContext";
 import { campaignAnchorToLocal } from "@/lib/campaigns/rules/currency";
 import { fetchJson } from "@/lib/observability/fetchJson";

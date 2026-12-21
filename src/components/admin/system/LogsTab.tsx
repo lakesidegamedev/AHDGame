@@ -2,7 +2,7 @@
 
 import { apiErrorText } from "@/lib/errors/catalog";
 import React, { useState, useEffect } from "react";
-import { formatDate } from "@/lib/utils/formatters";
+import { formatDate } from "@/lib/utils/formattersCore";
 import { SubTabBar } from "@/components/admin/tabs/SubTabBar";
 import { LocalTime } from "@/components/time/LocalTime";
 

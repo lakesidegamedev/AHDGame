@@ -1,4 +1,5 @@
-import { COUNTRY_CONFIGS, type CountryId } from "./constants/countries";
+import { type CountryId } from "./constants/countriesCore";
+import { COUNTRY_CLIENT_CONFIGS } from "./constants/countryClientConfig";
 
 export type WorldMapStatus = "active" | "beta" | "planned";
 
@@ -73,7 +74,7 @@ export const WORLD_COUNTRY_ISO_TO_ID: Record<string, CountryId> = {
 
 export const WORLD_MAPPED_COUNTRIES: Record<string, WorldMappedCountry> = Object.fromEntries(
   Object.entries(WORLD_COUNTRY_ISO_TO_ID).map(([isoId, countryId]) => {
-    const config = COUNTRY_CONFIGS[countryId];
+    const config = COUNTRY_CLIENT_CONFIGS[countryId];
     return [
       isoId,
       {

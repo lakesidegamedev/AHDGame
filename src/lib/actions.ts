@@ -1,10 +1,10 @@
 import type { Character } from "@/lib/db/types/character";
 import type { ActionType } from "@/lib/db/types/gameState";
 import type { State } from "@/lib/db/types/state";
-import { getHomeCurrency, getTotalPersonalLiquidWealth } from "@/lib/currency/characterFunds";
+import { getHomeCurrency, getTotalPersonalLiquidWealth } from "@/lib/currency/rules/characterFunds";
 import { formatCountDelta, formatPercentDelta } from "@/lib/ui/numbers";
 import { CURRENCY_SYMBOLS, type CurrencyCode } from "@/lib/constants/currencyCodes";
-import { campaignAnchorToLocal } from "@/lib/campaigns/campaignCurrency";
+import { campaignAnchorToLocal } from "@/lib/campaigns/rules/currency";
 import type { StatKey } from "@/lib/stats/statsConstants";
 import {
   FUNDRAISE_ACTION_COST,

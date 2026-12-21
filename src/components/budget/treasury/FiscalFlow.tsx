@@ -2,7 +2,7 @@
 
 import { useState, type KeyboardEvent } from "react";
 import { currencySymbolSep } from "@/lib/currency/symbolSep";
-import { formatFundsCompact } from "@/lib/utils/formatters";
+import { formatFundsCompact } from "@/lib/utils/formattersCore";
 import { REV_COLORS, SPEND_COLORS } from "./fiscalColors";
 
 /**

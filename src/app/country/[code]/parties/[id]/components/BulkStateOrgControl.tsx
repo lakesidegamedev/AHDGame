@@ -2,12 +2,12 @@
 
 import { useMemo, useState } from "react";
 import { partyApiUrl } from "@/lib/urls";
-import { getMessageStyle } from "@/lib/utils/formatters";
+import { getMessageStyle } from "@/lib/utils/formattersCore";
 import {
   MAX_TAX_RATE,
   MAX_GOTV_PERCENT,
   MAX_ORG_BUILDING_PERCENT,
-} from "@/lib/api/schemas/settings";
+} from "@/lib/parties/rules/stateOrgLimits";
 import { apiErrorText } from "@/lib/errors/catalog";
 
 /**

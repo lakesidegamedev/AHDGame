@@ -9,7 +9,7 @@ import { useRouter } from "next/navigation";
 import { VetoMessageModal } from "./legislation/VetoMessageModal";
 import { QueueBillModal, type EligibleNpp } from "./legislation/QueueBillModal";
 import type { LegTypeOpt } from "./OrdersTab";
-import { formatRealTimeCountdown } from "@/lib/utils/formatters";
+import { formatRealTimeCountdown } from "@/lib/utils/formattersCore";
 
 export interface AwaitingAssentBill {
   _id: string;

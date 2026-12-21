@@ -1,9 +1,9 @@
 import {
   STATE_PRIMARY_SECTOR_MARGIN_BONUS,
   STATE_SECONDARY_SECTOR_MARGIN_BONUS,
-} from "@/lib/constants/corporationsTables";
+  type OperatingSectorType,
+} from "@/lib/constants/corporationsClient";
 import type { MapOverviewResponse } from "@/lib/map/overviewTypes";
-import type { OperatingSectorType } from "@/lib/constants/corporations";
 
 export type LeanAxis = "economic" | "social" | "display";
 

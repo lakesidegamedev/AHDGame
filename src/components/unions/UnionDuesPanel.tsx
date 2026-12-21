@@ -6,7 +6,7 @@ import {
   COUNTRY_CURRENCY_MAP,
   CURRENCY_SYMBOLS,
   type CurrencyCode,
-} from "@/lib/constants/currencies";
+} from "@/lib/constants/currencyCodes";
 import {
   approvalTarget,
   duesIncomePerTurn,

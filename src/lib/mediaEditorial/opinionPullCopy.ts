@@ -1,4 +1,4 @@
-import { MEDIA_PULL_TURNS_PER_DAY } from "./opinionPull";
+import { TURNS_PER_DAY } from "@/lib/constants/corporationsClient";
 
 interface StoredPull {
   economic: number;
@@ -20,8 +20,8 @@ function signed(value: number, digits: number): string {
 export function describeMediaPull(pull: StoredPull | null | undefined): string | null {
   if (!pull || !(pull.strength > 0)) return null;
   if (typeof pull.slantEconomic !== "number" || typeof pull.slantSocial !== "number") return null;
-  const econDay = pull.economic * MEDIA_PULL_TURNS_PER_DAY;
-  const socDay = pull.social * MEDIA_PULL_TURNS_PER_DAY;
+  const econDay = pull.economic * TURNS_PER_DAY;
+  const socDay = pull.social * TURNS_PER_DAY;
   const lean = `Econ ${signed(pull.slantEconomic, 1)}, Soc ${signed(pull.slantSocial, 1)}`;
   if (econDay === 0 && socDay === 0) {
     return `Local newsrooms lean ${lean}. Opinion here already sits at that position.`;

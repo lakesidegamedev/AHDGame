@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useState } from "react";
 import { Badge, Button, Tooltip } from "@/components/ui";
-import { formatCompactNumber } from "@/lib/utils/formatters";
+import { formatCompactNumber } from "@/lib/utils/formattersCore";
 import { CE_TERMS } from "./glossary";
 import type { CommandEconomyDashboard as Dashboard } from "@/lib/economy/commandEconomyDashboard";
 import { GosbankChairPanel } from "./GosbankChairPanel";

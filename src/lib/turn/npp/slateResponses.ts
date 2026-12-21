@@ -435,6 +435,7 @@ export async function trimOverCapSlates(ctx: NPPContext): Promise<SlateTrimSumma
     else livePartiesByElection.set(electionKey, new Set([row.partyId]));
   }
 
+  const tombstoneIds: ObjectId[] = [];
   for (const election of elections) {
     const electionKey = election._id.toString();
     const active = (candidatesByElection.get(electionKey) ?? []).filter(
@@ -462,21 +463,7 @@ export async function trimOverCapSlates(ctx: NPPContext): Promise<SlateTrimSumma
         }
         const tombstones = liveRows.filter((row) => row.candidateId.toString() === holderId);
         if (tombstones.length > 0) {
-          await slateCandidatesCollection(db).bulkWrite(
-            tombstones.map((row) => ({
-              updateOne: {
-                filter: { _id: row._id },
-                update: {
-                  $set: {
-                    status: "withdrawn",
-                    refusalReason: "slate_full",
-                    respondedAt: now,
-                    updatedAt: now,
-                  },
-                },
-              },
-            }))
-          );
+          for (const row of tombstones) tombstoneIds.push(row._id);
           summary.tombstoned += tombstones.length;
         }
         overCap -= 1;
@@ -490,6 +477,24 @@ export async function trimOverCapSlates(ctx: NPPContext): Promise<SlateTrimSumma
         );
       }
     }
+  }
+
+  if (tombstoneIds.length > 0) {
+    await slateCandidatesCollection(db).bulkWrite(
+      tombstoneIds.map((rowId) => ({
+        updateOne: {
+          filter: { _id: rowId },
+          update: {
+            $set: {
+              status: "withdrawn",
+              refusalReason: "slate_full",
+              respondedAt: now,
+              updatedAt: now,
+            },
+          },
+        },
+      }))
+    );
   }
 
   return summary;
@@ -608,6 +613,7 @@ export async function fileAcceptedSlateRows(ctx: NPPContext): Promise<SlateFilin
   let skipped = 0;
   let displaced = 0;
   const processedCandidateIds = new Set<string>();
+  const filedRowIds: ObjectId[] = [];
   const skippedRows: { rowId: ObjectId; reason: SlateRefusalReason }[] = [];
   const queueSkipped = (row: SlateCandidate, reason: SlateRefusalReason) => {
     skippedRows.push({ rowId: row._id, reason });
@@ -716,10 +722,7 @@ export async function fileAcceptedSlateRows(ctx: NPPContext): Promise<SlateFilin
         candidacies[0] ??
         null;
       if (activeCandidacy && activeCandidacy.electionId.toString() === election._id.toString()) {
-        await slateCandidatesCollection(db).updateOne(
-          { _id: row._id },
-          { $set: { status: "filed", filedAt: now, updatedAt: now } }
-        );
+        filedRowIds.push(row._id);
         filed += 1;
         continue;
       }
@@ -825,10 +828,7 @@ export async function fileAcceptedSlateRows(ctx: NPPContext): Promise<SlateFilin
         }
       }
 
-      await slateCandidatesCollection(db).updateOne(
-        { _id: row._id },
-        { $set: { status: "filed", filedAt: now, updatedAt: now } }
-      );
+      filedRowIds.push(row._id);
       filed += 1;
     } catch (error) {
       // Never let one bad row abort the whole filing pass — leave it accepted
@@ -841,22 +841,30 @@ export async function fileAcceptedSlateRows(ctx: NPPContext): Promise<SlateFilin
     }
   }
 
-  if (skippedRows.length > 0) {
-    await slateCandidatesCollection(db).bulkWrite(
-      skippedRows.map(({ rowId, reason }) => ({
+  if (filedRowIds.length > 0 || skippedRows.length > 0) {
+    await slateCandidatesCollection(db).bulkWrite([
+      ...filedRowIds.map((rowId) => ({
+        updateOne: {
+          filter: { _id: rowId },
+          update: {
+            $set: { status: "filed" as const, filedAt: now, updatedAt: now },
+          },
+        },
+      })),
+      ...skippedRows.map(({ rowId, reason }) => ({
         updateOne: {
           filter: { _id: rowId },
           update: {
             $set: {
-              status: "withdrawn",
+              status: "withdrawn" as const,
               refusalReason: reason,
               respondedAt: now,
               updatedAt: now,
             },
           },
         },
-      }))
-    );
+      })),
+    ]);
   }
 
   return { rowsConsidered: accepted.length, filed, skipped, displaced };

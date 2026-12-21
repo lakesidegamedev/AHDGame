@@ -1,5 +1,5 @@
 import type { GameIteration } from "@/lib/db/types/gameState";
-import { rawTurnToLarpDate } from "@/lib/utils/formatters";
+import { rawTurnToLarpDate } from "@/lib/utils/formattersCore";
 import type { CalendarClock } from "@/lib/utils/gameDate";
 
 const TYPE_RANK: Record<GameIteration["type"], number> = {

@@ -19,7 +19,7 @@ import {
   quoteBuildDonorBaseAction,
   type ActionStateEconomics,
 } from "@/lib/actions";
-import { getHomeCurrency, getTotalPersonalLiquidWealth } from "@/lib/currency/characterFunds";
+import { getHomeCurrency, getTotalPersonalLiquidWealth } from "@/lib/currency/rules/characterFunds";
 import { notifyCharacterStatsUpdated } from "@/lib/characterStatsSync";
 import { formatCurrencyFaceAmount } from "@/lib/currency/formatCurrencyFaceAmount";
 import { campaignAnchorToLocal } from "@/lib/campaigns/rules/currency";

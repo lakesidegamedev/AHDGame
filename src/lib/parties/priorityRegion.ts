@@ -16,7 +16,6 @@
 
 import type { Db } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
-import { adjacentStates } from "@/lib/constants/stateAdjacency";
 import {
   PRIORITY_REGION_GOVERNOR_ANCHOR_BONUS,
   PRIORITY_REGION_LOCKOUT_TURNS,
@@ -24,6 +23,9 @@ import {
 } from "@/lib/politicalStrength/strengthConstants";
 import type { PoliticalParty } from "@/lib/db/types/party";
 import { getRegionalExecutive } from "@/lib/states/regionalExecutive";
+import { isClusterConnected } from "@/lib/parties/rules/priorityRegionCluster";
+
+export { isClusterConnected };
 
 // ─── Validation ──────────────────────────────────────────────────────────────
 
@@ -60,35 +62,7 @@ export function maxClusterSize(hasGovernorAnchor: boolean): number {
   );
 }
 
-/**
- * True when the cluster forms one connected component under the country's
- * adjacency graph: every state reachable from every other via cluster-internal
- * neighbors.
- *
- * Pure; no DB access. BFS over the subgraph induced by the cluster.
- *
- * Edge cases: single state is trivially connected; empty cluster is vacuously
- * connected (callers should reject empties via size); duplicates de-duped
- * before traversal.
- */
-export function isClusterConnected(country: CountryId, stateIds: readonly string[]): boolean {
-  const unique = Array.from(new Set(stateIds));
-  if (unique.length <= 1) return true;
-  const set = new Set(unique);
-  const visited = new Set<string>();
-  const queue: string[] = [unique[0]!];
-  visited.add(unique[0]!);
-  while (queue.length > 0) {
-    const cur = queue.shift()!;
-    for (const neighbor of adjacentStates(country, cur)) {
-      if (set.has(neighbor) && !visited.has(neighbor)) {
-        visited.add(neighbor);
-        queue.push(neighbor);
-      }
-    }
-  }
-  return visited.size === unique.length;
-}
+// isClusterConnected re-exported from @/lib/parties/rules/priorityRegionCluster
 
 /**
  * Validates a proposed cluster against:

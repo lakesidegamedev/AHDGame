@@ -8,6 +8,13 @@ import {
 import { MAX_WATCHLIST, WATCH_ID_PATTERNS } from "@/lib/sidebarWidgets/watchlist";
 import { MAX_NAV_PINS } from "@/lib/navigation/navCustomization";
 import { z } from "zod";
+import {
+  MAX_GOTV_PERCENT,
+  MAX_ORG_BUILDING_PERCENT,
+  MAX_TAX_RATE,
+} from "@/lib/parties/rules/stateOrgLimits";
+
+export { MAX_GOTV_PERCENT, MAX_ORG_BUILDING_PERCENT, MAX_TAX_RATE };
 import { containsBlockedName } from "@/lib/moderation";
 
 function moderatedNameSchema(
@@ -256,7 +263,7 @@ export const displayCurrencyPreferenceSchema = z.object({
   ]),
 });
 
-export const MAX_TAX_RATE = 33;
+// state tax bound in @/lib/parties/rules/stateOrgLimits
 
 export const taxRateSchema = z.object({
   taxRate: z.coerce
@@ -274,7 +281,7 @@ export const partyDonateSchema = z.object({
   amount: z.coerce.number().int().min(1000, "Donation amount must be at least 1,000"),
 });
 
-export const MAX_GOTV_PERCENT = 25;
+// GOTV/suppression bound in @/lib/parties/rules/stateOrgLimits
 
 // Valid GOTV/suppression target categories: the census bucket dimensions.
 const demographicCategories = [
@@ -319,7 +326,7 @@ export const registrationBudgetSchema = z.object({
     .max(MAX_GOTV_PERCENT, `Registration budget cannot exceed ${MAX_GOTV_PERCENT}%`),
 });
 
-export const MAX_ORG_BUILDING_PERCENT = 75;
+// org-building bound in @/lib/parties/rules/stateOrgLimits
 
 export const orgBuildingBudgetSchema = z.object({
   orgBuildingPercent: z.coerce

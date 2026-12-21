@@ -107,3 +107,9 @@ export const MIN_GROWTH_RATE = -2;
 
 /** Growth cost multiplier: growthCost = revenue x growthRate x this */
 export const GROWTH_COST_MULTIPLIER = 3.0;
+
+/** Profit margin bonus (%) for a state/region's primary sector specialization */
+export const STATE_PRIMARY_SECTOR_MARGIN_BONUS = 5;
+
+/** Profit margin bonus (%) for a state/region's secondary sector specialization */
+export const STATE_SECONDARY_SECTOR_MARGIN_BONUS = 2.5;

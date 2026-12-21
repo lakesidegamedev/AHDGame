@@ -37,6 +37,13 @@ export {
   estimateCorpWalletSpend,
   estimateCorpMaxSpendableTargetAmount,
 } from "@/lib/currency/corpWalletSpend";
+import {
+  anchorToCorpCapital,
+  corpCapitalToAnchor,
+  requireCurrencyRate,
+} from "@/lib/currency/rules/corpCapitalConversion";
+
+export { anchorToCorpCapital, corpCapitalToAnchor, requireCurrencyRate };
 
 const FX_RATE_CACHE_TTL_MS = 15_000;
 const LIVE_RATE_PROJECTION = { _id: 1, currencyCode: 1, rate: 1 } as const;
@@ -58,12 +65,7 @@ export interface CorpCapitalCurrencyInfo {
   liquidCurrencyCode?: CurrencyCode | string | null;
 }
 
-/** Named currencies require a finite, positive quote before money can move. */
-export function requireCurrencyRate(code: string, rate: number | undefined): number {
-  if (typeof rate !== "number" || !Number.isFinite(rate) || rate <= 0)
-    throw new Error(`Exchange rate unavailable for ${code}`);
-  return rate;
-}
+// requireCurrencyRate re-exported from @/lib/currency/rules/corpCapitalConversion
 
 /**
  * Home currency used for `liquidCapital` ↔ ₳ conversion.
@@ -180,45 +182,7 @@ export function corpLiquidCapitalToAnchor(
   return corpCapitalToAnchor(amountLocal, resolveCorpLiquidCurrencyCode(corp), fxRate);
 }
 
-/**
- * Convert an amount expressed in ₳ (anchor / internal units) into the corp's
- * `liquidCapital` denomination. Pre-forex corps (no `liquidCurrencyCode`) keep
- * the ₳ value unchanged.
- *
- * @param amountAnchor Amount in ₳.
- * @param liquidCurrencyCode The corp's `liquidCurrencyCode` field (undefined
- *   = pre-forex).
- * @param fxRate Current FX rate for the corp's home currency (local per 1 ₳).
- *   Must be finite and positive; missing quotes refuse conversion.
- */
-export function anchorToCorpCapital(
-  amountAnchor: number,
-  liquidCurrencyCode: CurrencyCode | string | null | undefined,
-  fxRate: number
-): number {
-  // Pre-forex corps (no liquidCurrencyCode) hold their balance directly in ₳.
-  // All named currencies — including USD — float against ₳ and must use the live rate.
-  if (!liquidCurrencyCode) return amountAnchor;
-  requireCurrencyRate(liquidCurrencyCode, fxRate);
-  return amountAnchor * fxRate;
-}
-
-/**
- * Inverse of {@link anchorToCorpCapital}: convert a home-currency amount back
- * into ₳. Useful when summing `liquidCapital` into balance-sheet / credit
- * computations that live in ₳.
- */
-export function corpCapitalToAnchor(
-  amountLocal: number,
-  liquidCurrencyCode: CurrencyCode | string | null | undefined,
-  fxRate: number
-): number {
-  // Pre-forex corps (no liquidCurrencyCode) hold their balance directly in ₳.
-  // All named currencies — including USD — float against ₳ and must use the live rate.
-  if (!liquidCurrencyCode) return amountLocal;
-  requireCurrencyRate(liquidCurrencyCode, fxRate);
-  return amountLocal / fxRate;
-}
+// anchorToCorpCapital and corpCapitalToAnchor re-exported from @/lib/currency/rules/corpCapitalConversion
 
 /**
  * Look up the current FX rate for a corp's home currency.

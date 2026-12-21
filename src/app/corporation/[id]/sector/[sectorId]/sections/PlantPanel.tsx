@@ -30,7 +30,7 @@ import StateLabourPool, { poolOversubscribed } from "../components/StateLabourPo
 import type { StateLabourPoolView } from "@/lib/labour/rules/stateLabourPool";
 import DetailsDisclosure from "../components/DetailsDisclosure";
 import { formatPercent } from "@/lib/ui/numbers";
-import { COMMODITY_LABELS, type CommodityType } from "@/lib/constants/commodities";
+import { COMMODITY_LABELS, type CommodityType } from "@/lib/constants/commoditiesCore";
 import { fmtUnits, fmtPct, buildOrderMoney, withAnchorAmount } from "../lib/plants";
 import { plantSizeForSector, sectorPlantCount } from "@/lib/constants/facilityQuantum";
 

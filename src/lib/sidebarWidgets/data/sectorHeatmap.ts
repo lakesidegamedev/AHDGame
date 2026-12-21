@@ -1,7 +1,7 @@
 import type { Db } from "mongodb";
-import type { StockExchangeSnapshot } from "@/lib/db/types/stockExchangeSnapshot";
 import { EXCHANGE_API_KEYS } from "@/lib/constants/exchangeRegistryTables";
 import { stockExchangeSnapshotsCollection } from "@/lib/db/repositories/stockExchangeSnapshots";
+import { OTHER_SECTOR } from "@/lib/sidebarWidgets/treemap";
 
 export interface SectorTile {
   type: string;
@@ -22,7 +22,7 @@ export interface SectorHeatmapWidgetData {
 
 /** Biggest sectors get their own tile; the rest fold into one. */
 export const HEATMAP_TILES = 9;
-export const OTHER_SECTOR = "other";
+export { OTHER_SECTOR };
 
 interface ListingSlice {
   type?: string;

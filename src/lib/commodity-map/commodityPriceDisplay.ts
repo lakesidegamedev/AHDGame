@@ -1,7 +1,7 @@
 import { type CountryId } from "@/lib/constants/countriesCore";
 import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencyCodes";
 import type { CurrencyCode } from "@/lib/constants/currencies";
-import { convertFromInternal, formatCurrencyPrecise } from "@/lib/utils/formatters";
+import { convertFromInternal, formatCurrencyPrecise } from "@/lib/utils/formattersCore";
 
 export function getCommodityDisplayCurrency(countryId: CountryId): CurrencyCode {
   return COUNTRY_CURRENCY_MAP[countryId] ?? "USD";

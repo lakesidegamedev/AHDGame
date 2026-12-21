@@ -3,7 +3,7 @@
 import { campaignPageHref } from "@/lib/campaignManager/links";
 import Link from "next/link";
 import { Avatar } from "@/components/Avatar";
-import { formatFundsCompact, formatCompactNumber } from "@/lib/utils/formatters";
+import { formatFundsCompact, formatCompactNumber } from "@/lib/utils/formattersCore";
 import { formatVotes } from "./ElectionDetailHelpers";
 import type { CandidateDetail } from "./ElectionDetailTypes";
 import { CsInfoIcon } from "./CsInfoIcon";

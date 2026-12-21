@@ -193,10 +193,6 @@ export const MARKETING_DIMINISHING_THRESHOLD = 100;
 export const HOME_STATE_MARGIN_BONUS = 5;
 /** Profit margin bonus (%) for sectors in corporation's home nation (same country, different state) */
 export const HOME_NATION_MARGIN_BONUS = 2.5;
-/** Profit margin bonus (%) for a state/region's primary sector specialization */
-export const STATE_PRIMARY_SECTOR_MARGIN_BONUS = 5;
-/** Profit margin bonus (%) for a state/region's secondary sector specialization */
-export const STATE_SECONDARY_SECTOR_MARGIN_BONUS = 2.5;
 
 /** Default profit margin for new sectors (%) */
 export const DEFAULT_PROFIT_MARGIN = 35;

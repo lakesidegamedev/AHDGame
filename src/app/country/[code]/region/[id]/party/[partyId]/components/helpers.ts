@@ -2,7 +2,7 @@
 
 import type { Position } from "./types";
 
-export { formatPartyCountryMoney as fmt } from "@/lib/utils/formatters";
+export { formatPartyCountryMoney as fmt } from "@/lib/utils/formattersCore";
 
 // ─── Organization ─────────────────────────────────────────────────────────────
 

@@ -5,7 +5,7 @@
 // pure formatting/derivation helpers here (framework-free) makes them unit
 // testable without mounting React.
 
-import { CURRENCY_SYMBOLS, type CurrencyCode } from "@/lib/constants/currencies";
+import { CURRENCY_SYMBOLS, type CurrencyCode } from "@/lib/constants/currencyCodes";
 import { formatCurrencyCodeAmount } from "@/lib/currency/formatCurrencyCodeAmount";
 import { formatMoney, formatMoneyDelta } from "@/lib/ui/numbers";
 
