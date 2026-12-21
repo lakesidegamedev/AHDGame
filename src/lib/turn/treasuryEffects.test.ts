@@ -32,7 +32,11 @@ function makeDb(opDocs: any[], budgetDocs: any[]) {
     return {
       find: (q: any = {}) => ({
         toArray: async () =>
-          arr.filter((d) => (q.activeOp && q.activeOp.$ne === null ? d.activeOp != null : true)),
+          arr.filter((d) => {
+            if (q.activeOp && q.activeOp.$ne === null && d.activeOp == null) return false;
+            if (q._id?.$in && !q._id.$in.includes(d._id)) return false;
+            return true;
+          }),
       }),
       findOne: async (q: any) => arr.find((d) => d._id === q._id) ?? null,
       updateOne: async (q: any, u: any) => {
@@ -41,6 +45,19 @@ function makeDb(opDocs: any[], budgetDocs: any[]) {
         if (u.$set) for (const [k, v] of Object.entries(u.$set)) setPath(d, k, v);
         if (u.$push) for (const [k, v] of Object.entries(u.$push)) (d[k] ??= []).push(v);
         return { modifiedCount: 1 };
+      },
+      bulkWrite: async (ops: Array<{ updateOne?: { filter: any; update: any } }>) => {
+        let modifiedCount = 0;
+        for (const op of ops) {
+          if (!op.updateOne) continue;
+          const d = arr.find((x) => x._id === op.updateOne!.filter._id);
+          if (!d) continue;
+          const u = op.updateOne.update;
+          if (u.$set) for (const [k, v] of Object.entries(u.$set)) setPath(d, k, v);
+          if (u.$push) for (const [k, v] of Object.entries(u.$push)) (d[k] ??= []).push(v);
+          modifiedCount += 1;
+        }
+        return { modifiedCount };
       },
     };
   }
