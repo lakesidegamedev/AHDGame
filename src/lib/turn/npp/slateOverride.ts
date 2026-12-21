@@ -4,7 +4,7 @@
  * slate-compliant NPPs (loyalty >= 40 && stubbornness <= 70); others keep
  * autonomous behavior. Gated on a chair-managed slate existing, so worlds
  * without player chairs behave as before. */
-import type { ObjectId } from "mongodb";
+import type { AnyBulkWriteOperation, ObjectId } from "mongodb";
 import type { NPP, Election, ElectionCandidate } from "@/lib/db/types";
 import type { RecruitmentSlate, SlateCandidate } from "@/lib/db/types";
 import type { NPPContext } from "./context";
@@ -156,7 +156,7 @@ export async function reconcileSlateMoves(
     .find({ nppId: { $in: compliantNppIds }, status: "active" })
     .toArray();
 
-  let withdrawn = 0;
+  const toWithdraw: { cand: ElectionCandidate; npp: NPP }[] = [];
   for (const cand of activeCandidacies) {
     const npp = cand.nppId ? nppById.get(cand.nppId.toString()) : undefined;
     if (!npp) continue;
@@ -167,29 +167,49 @@ export async function reconcileSlateMoves(
     // Only touch races the chair is actively managing for this NPP's party —
     // never a race the chair never engaged with (preserves NPP autonomy there).
     if (!maps.chairManagedByPartyElection.has(partyElectionKey(npp.party, electionId))) continue;
+    toWithdraw.push({ cand, npp });
+  }
 
-    await electionCandidatesCollection(db).updateOne(
-      { _id: cand._id },
-      { $set: { status: "withdrawn", withdrawnAt: now } }
-    );
+  if (toWithdraw.length === 0) return 0;
+
+  await electionCandidatesCollection(db).bulkWrite(
+    toWithdraw.map(({ cand }) => ({
+      updateOne: {
+        filter: { _id: cand._id },
+        update: { $set: { status: "withdrawn" as const, withdrawnAt: now } },
+      },
+    }))
+  );
+
+  for (const { cand } of toWithdraw) {
     await removeWithdrawnCandidateFromTally(db, cand.electionId, cand._id.toString());
-    await campaignsCollection<Document>(db).updateOne(
-      { electionId: cand.electionId, candidateId: cand.characterId, status: { $ne: "archived" } },
-      {
+  }
+
+  const campaignOps: AnyBulkWriteOperation<Document>[] = toWithdraw.map(({ cand }) => ({
+    updateOne: {
+      filter: {
+        electionId: cand.electionId,
+        candidateId: cand.characterId,
+        status: { $ne: "archived" },
+      },
+      update: {
         $set: {
           status: "archived",
           archivedAt: now,
           archivedReason: "withdrawn",
           updatedAt: now,
         },
-      }
-    );
+      },
+    },
+  }));
+  await campaignsCollection<Document>(db).bulkWrite(campaignOps);
+
+  for (const { cand, npp } of toWithdraw) {
     ctx.nppCandidacies.delete(npp._id.toString());
-    withdrawn++;
     console.log(
       `[Turn] Slate move: withdrew ${npp.name} from ${cand.electionId.toString()} (chair moved to a slated race)`
     );
   }
 
-  return withdrawn;
+  return toWithdraw.length;
 }

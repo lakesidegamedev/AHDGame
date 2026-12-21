@@ -668,9 +668,17 @@ export async function resolveExpiredLeadershipElections(db: Db): Promise<void> {
     majority_whip: "majority_whip_house",
     minority_whip: "minority_whip_house",
   };
-  for (const role of Object.keys(houseRoleToLeader) as HouseLeadershipElectionRole[]) {
-    const el = await houseLeadershipElectionsCollection(db).findOne({ _id: role });
-    if (el?.status === "voting" && isLeadershipElectionClosed(el, currentTurn, now)) {
+  const houseRoles = Object.keys(houseRoleToLeader) as HouseLeadershipElectionRole[];
+  const openHouseByRole = new Map(
+    (
+      await houseLeadershipElectionsCollection(db)
+        .find({ _id: { $in: houseRoles }, status: "voting" })
+        .toArray()
+    ).map((el) => [el._id, el])
+  );
+  for (const role of houseRoles) {
+    const el = openHouseByRole.get(role);
+    if (el && isLeadershipElectionClosed(el, currentTurn, now)) {
       await resolveLeadershipElection(db, role, houseRoleToLeader[role], "house", true);
       logger.info("Turn", "Auto-resolved house leadership election", { role });
     }
@@ -684,9 +692,17 @@ export async function resolveExpiredLeadershipElections(db: Db): Promise<void> {
     majority_whip: "majority_whip_senate",
     minority_whip: "minority_whip_senate",
   };
-  for (const role of Object.keys(senateRoleToLeader) as SenateLeadershipElectionRole[]) {
-    const el = await senateLeadershipElectionsCollection(db).findOne({ _id: role });
-    if (el?.status === "voting" && isLeadershipElectionClosed(el, currentTurn, now)) {
+  const senateRoles = Object.keys(senateRoleToLeader) as SenateLeadershipElectionRole[];
+  const openSenateByRole = new Map(
+    (
+      await senateLeadershipElectionsCollection(db)
+        .find({ _id: { $in: senateRoles }, status: "voting" })
+        .toArray()
+    ).map((el) => [el._id, el])
+  );
+  for (const role of senateRoles) {
+    const el = openSenateByRole.get(role);
+    if (el && isLeadershipElectionClosed(el, currentTurn, now)) {
       await resolveLeadershipElection(db, role, senateRoleToLeader[role], "senate", true);
       logger.info("Turn", "Auto-resolved senate leadership election", { role });
     }

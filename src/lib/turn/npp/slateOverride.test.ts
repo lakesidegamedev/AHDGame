@@ -1,12 +1,19 @@
-import { describe, it, expect } from "vitest";
-import { ObjectId } from "mongodb";
-import type { NPP, Election } from "@/lib/db/types";
+import { describe, it, expect, vi } from "vitest";
+import { ObjectId, type Db } from "mongodb";
+import { createMockDb, bulkOps } from "@/lib/test-utils/mockDb";
+import type { NPP, Election, ElectionCandidate } from "@/lib/db/types";
+import type { NPPContext } from "./context";
 import {
   slateSuppressesIncumbentDefense,
   slateSuppressesAutoPick,
   slateProtectsCandidacy,
+  reconcileSlateMoves,
   type SlateOverrideMaps,
 } from "./slateOverride";
+
+vi.mock("@/lib/elections/engine/tallyCleaner", () => ({
+  removeWithdrawnCandidateFromTally: vi.fn().mockResolvedValue(undefined),
+}));
 
 const PARTY = "12";
 const ELECTION_ID = new ObjectId();
@@ -136,5 +143,65 @@ describe("slateProtectsCandidacy (engine 6.4 consolidation)", () => {
     };
     expect(slateProtectsCandidacy(nppId, PARTY, electionId, maps)).toBe(false);
     expect(slateProtectsCandidacy(nppId, "99", electionId, chairManagedNoSlate())).toBe(false);
+  });
+});
+
+describe("reconcileSlateMoves", () => {
+  it("batches withdrawals and campaign archives for displaced compliant NPPs", async () => {
+    const db = createMockDb();
+    const now = new Date("2026-06-01T00:00:00Z");
+    const nppA = makeNPP({ _id: new ObjectId(), name: "Alpha" });
+    const nppB = makeNPP({ _id: new ObjectId(), name: "Beta" });
+    const slatedElection = new ObjectId();
+    const oldRaceA = new ObjectId();
+    const oldRaceB = new ObjectId();
+    const candA = {
+      _id: new ObjectId(),
+      electionId: oldRaceA,
+      characterId: nppA._id,
+      nppId: nppA._id,
+      status: "active",
+    } as unknown as ElectionCandidate;
+    const candB = {
+      _id: new ObjectId(),
+      electionId: oldRaceB,
+      characterId: nppB._id,
+      nppId: nppB._id,
+      status: "active",
+    } as unknown as ElectionCandidate;
+
+    db.collection("electionCandidates").find.mockReturnValue({
+      toArray: vi.fn().mockResolvedValue([candA, candB]),
+    } as never);
+
+    const nppById = new Map([
+      [nppA._id.toString(), nppA],
+      [nppB._id.toString(), nppB],
+    ]);
+    const maps: SlateOverrideMaps = {
+      chairManagedByPartyElection: new Set([
+        `${PARTY}:${oldRaceA.toString()}`,
+        `${PARTY}:${oldRaceB.toString()}`,
+      ]),
+      slatedElectionIdsByNpp: new Map([
+        [nppA._id.toString(), new Set([slatedElection.toString()])],
+        [nppB._id.toString(), new Set([slatedElection.toString()])],
+      ]),
+    };
+    const ctx = {
+      db: db as unknown as Db,
+      now,
+      nppCandidacies: new Set([nppA._id.toString(), nppB._id.toString()]),
+    } as unknown as NPPContext;
+
+    const withdrawn = await reconcileSlateMoves(ctx, maps, nppById);
+    expect(withdrawn).toBe(2);
+    expect(ctx.nppCandidacies.size).toBe(0);
+    expect(db.collection("electionCandidates").updateOne).not.toHaveBeenCalled();
+    expect(db.collection("electionCandidates").bulkWrite).toHaveBeenCalledTimes(1);
+    expect(bulkOps(db.collection("electionCandidates").bulkWrite)).toHaveLength(2);
+    expect(db.collection("campaigns").updateOne).not.toHaveBeenCalled();
+    expect(db.collection("campaigns").bulkWrite).toHaveBeenCalledTimes(1);
+    expect(bulkOps(db.collection("campaigns").bulkWrite)).toHaveLength(2);
   });
 });

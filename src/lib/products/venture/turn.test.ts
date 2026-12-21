@@ -49,55 +49,88 @@ function setup(cash = 1_000_000, ventures: ProductVenture[] = []) {
             store.set(f._id, { _id: f._id, ...doc } as ProductVenture);
             return { matchedCount: 1 };
           },
+          bulkWrite: async (
+            ops: Array<{
+              replaceOne?: {
+                filter: { _id: string; rev: number; stage: string };
+                replacement: Record<string, unknown>;
+              };
+            }>
+          ) => {
+            let matchedCount = 0;
+            for (const op of ops) {
+              if (!op.replaceOne) continue;
+              const { filter: f, replacement: doc } = op.replaceOne;
+              const cur = store.get(f._id);
+              if (!cur || cur.stage !== f.stage || (cur.rev ?? 0) !== f.rev) continue;
+              store.set(f._id, { _id: f._id, ...doc } as ProductVenture);
+              matchedCount += 1;
+            }
+            return { matchedCount };
+          },
         };
       }
+      const corpUpdateOne = async (
+        filter: Record<string, unknown>,
+        update: Record<string, any>
+      ) => {
+        if (Array.isArray(update)) {
+          const amountKey = Object.keys(filter).find((k) => k.endsWith(".localAmount"))!;
+          const id = amountKey.split(".")[1];
+          const receipt = (
+            corpRow.productVentureDebitsV1 as Record<string, { turn: number; localAmount?: number }>
+          )[id];
+          if (
+            !receipt ||
+            !(receipt.localAmount! > 0) ||
+            (filter[`productVentureDebitsV1.${id}.turn`] !== undefined &&
+              receipt.turn !== filter[`productVentureDebitsV1.${id}.turn`])
+          )
+            return { matchedCount: 0 };
+          corpRow.liquidCapital = Number(corpRow.liquidCapital) + receipt.localAmount!;
+          delete (corpRow.productVentureDebitsV1 as Record<string, unknown>)[id];
+          return { matchedCount: 1 };
+        }
+        corpUpdates.push(update);
+        const receipts = (corpRow.productVentureDebitsV1 ?? {}) as Record<string, any>;
+        const key = Object.keys(filter).find((k) => k.endsWith(".turn"));
+        const id = key?.split(".")[1];
+        const want = key ? (filter[key] as unknown) : undefined;
+        if (key && typeof want === "object" && want !== null) {
+          if (receipts[id!]?.turn === (want as { $ne: number }).$ne) return { matchedCount: 0 };
+        } else if (key && receipts[id!]?.turn !== want) return { matchedCount: 0 };
+        for (const [k, v] of Object.entries(update.$inc ?? {})) {
+          if ((corpRow[k] as number) + (v as number) < 0) return { matchedCount: 0 };
+          corpRow[k] = (corpRow[k] as number) + (v as number);
+        }
+        for (const [k, v] of Object.entries(update.$set ?? {})) {
+          const [, vid] = k.split(".");
+          corpRow.productVentureDebitsV1 = { ...receipts, [vid!]: v };
+        }
+        for (const k of Object.keys(update.$unset ?? {})) {
+          const [, vid] = k.split(".");
+          const next = { ...((corpRow.productVentureDebitsV1 ?? {}) as Record<string, unknown>) };
+          delete next[vid!];
+          corpRow.productVentureDebitsV1 = next;
+        }
+        return { matchedCount: 1 };
+      };
       return {
         find: () => ({ toArray: async () => [{ ...corpRow }] }),
         findOne: async () => ({ ...corpRow }),
-        updateOne: async (filter: Record<string, unknown>, update: Record<string, any>) => {
-          if (Array.isArray(update)) {
-            const amountKey = Object.keys(filter).find((k) => k.endsWith(".localAmount"))!;
-            const id = amountKey.split(".")[1];
-            const receipt = (
-              corpRow.productVentureDebitsV1 as Record<
-                string,
-                { turn: number; localAmount?: number }
-              >
-            )[id];
-            if (
-              !receipt ||
-              !(receipt.localAmount! > 0) ||
-              (filter[`productVentureDebitsV1.${id}.turn`] !== undefined &&
-                receipt.turn !== filter[`productVentureDebitsV1.${id}.turn`])
-            )
-              return { matchedCount: 0 };
-            corpRow.liquidCapital = Number(corpRow.liquidCapital) + receipt.localAmount!;
-            delete (corpRow.productVentureDebitsV1 as Record<string, unknown>)[id];
-            return { matchedCount: 1 };
+        updateOne: corpUpdateOne,
+        bulkWrite: async (
+          ops: Array<{
+            updateOne?: { filter: Record<string, unknown>; update: Record<string, any> };
+          }>
+        ) => {
+          let matchedCount = 0;
+          for (const op of ops) {
+            if (!op.updateOne) continue;
+            const res = await corpUpdateOne(op.updateOne.filter, op.updateOne.update);
+            matchedCount += res.matchedCount ?? 0;
           }
-          corpUpdates.push(update);
-          const receipts = (corpRow.productVentureDebitsV1 ?? {}) as Record<string, any>;
-          const key = Object.keys(filter).find((k) => k.endsWith(".turn"));
-          const id = key?.split(".")[1];
-          const want = key ? (filter[key] as unknown) : undefined;
-          if (key && typeof want === "object" && want !== null) {
-            if (receipts[id!]?.turn === (want as { $ne: number }).$ne) return { matchedCount: 0 };
-          } else if (key && receipts[id!]?.turn !== want) return { matchedCount: 0 };
-          for (const [k, v] of Object.entries(update.$inc ?? {})) {
-            if ((corpRow[k] as number) + (v as number) < 0) return { matchedCount: 0 };
-            corpRow[k] = (corpRow[k] as number) + (v as number);
-          }
-          for (const [k, v] of Object.entries(update.$set ?? {})) {
-            const [, vid] = k.split(".");
-            corpRow.productVentureDebitsV1 = { ...receipts, [vid!]: v };
-          }
-          for (const k of Object.keys(update.$unset ?? {})) {
-            const [, vid] = k.split(".");
-            const next = { ...((corpRow.productVentureDebitsV1 ?? {}) as Record<string, unknown>) };
-            delete next[vid!];
-            corpRow.productVentureDebitsV1 = next;
-          }
-          return { matchedCount: 1 };
+          return { matchedCount };
         },
       };
     },

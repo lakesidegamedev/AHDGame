@@ -472,16 +472,36 @@ async function openCrisisDispute(
     .toArray();
   const busyEmployers = new Set(busy.map((c) => c.employerCorporationId.toString()));
 
+  if (unions.length === 0) return null;
+
+  // Largest local first: batch across unions to avoid per-union round-trips.
+  const sectorFilter =
+    unions.length === 1
+      ? { countryId: unions[0]!.countryId, sectorType: unions[0]!.sectorType }
+      : { $or: unions.map((u) => ({ countryId: u.countryId, sectorType: u.sectorType })) };
+  const allLocals = await corporateSectorsCollection(db)
+    .find(sectorFilter, {
+      projection: { countryId: 1, sectorType: 1, corporationId: 1, workers: 1, wageLevel: 1 },
+    })
+    .sort({ workers: -1 })
+    .toArray();
+  const localsByUnionKey = new Map<string, typeof allLocals>();
+  if (unions.length > 1) {
+    for (const local of allLocals) {
+      const key = `${local.countryId}:${local.sectorType}`;
+      const list = localsByUnionKey.get(key) ?? [];
+      list.push(local);
+      localsByUnionKey.set(key, list);
+    }
+  }
+
   for (const union of unions) {
     // Largest local first: a national strike should be brokered with the
     // industry's biggest employer, not whichever row sorts first.
-    const locals = await corporateSectorsCollection(db)
-      .find(
-        { countryId: union.countryId, sectorType: union.sectorType },
-        { projection: { corporationId: 1, workers: 1, wageLevel: 1 } }
-      )
-      .sort({ workers: -1 })
-      .toArray();
+    const locals =
+      unions.length === 1
+        ? allLocals
+        : (localsByUnionKey.get(`${union.countryId}:${union.sectorType}`) ?? []);
 
     for (const local of locals) {
       const employerId = local.corporationId;
