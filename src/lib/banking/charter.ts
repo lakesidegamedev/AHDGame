@@ -610,7 +610,9 @@ export type CharterSwitchBlocker =
   /** The charter's lifecycle stage does not admit a switch (impaired, or not active). */
   | "lifecycle_stage"
   | "underwriting_settlement"
-  | "sponsored_funds";
+  | "sponsored_funds"
+  /** The corporation cannot fund the target charter's minimum posted capital. */
+  | "insufficient_capital";
 
 export type CharterSwitchPreview = {
   allowed: boolean;
@@ -623,6 +625,10 @@ export type CharterSwitchPreview = {
   depositsReleased: number;
   /** Whether the target charter can hold deposits at all. */
   targetTakesDeposits: boolean;
+  /** Minimum posted capital the target charter type requires. */
+  requiredCapital: number;
+  /** Treasury capital the switch moves into the charter to reach that minimum. */
+  capitalTopUp: number;
 };
 
 export type SwitchCharterResult =
@@ -632,6 +638,8 @@ export type SwitchCharterResult =
       depositorsFlipped: number;
       npcDepositsReturned: number;
       cooldownUntilTurn: number;
+      /** Treasury capital posted to bring the target up to its requirement. */
+      capitalTopUp: number;
     }
   | { ok: false; blockers: CharterSwitchBlocker[]; reasons: string[] };
 
@@ -647,6 +655,8 @@ const SWITCH_BLOCKER_MESSAGE: Record<CharterSwitchBlocker, string> = {
     "Repay the CB margin line first. Only investment and universal charters may carry margin debt.",
   lifecycle_stage: "An impaired bank may not change charter type. Restore its capital first.",
   underwriting_settlement: "Finish the funded underwriting placement before changing this charter.",
+  insufficient_capital:
+    "Post enough capital to cover the target charter's minimum. The corporation cannot fund the difference from its treasury.",
 };
 
 function takesDeposits(type: BankCharterType): boolean {
@@ -668,7 +678,8 @@ export async function previewCharterSwitch(
   db: Db,
   corporation: Corporation,
   targetType: BankCharterType,
-  currentTurn: number
+  currentTurn: number,
+  options?: { capitalRequirements?: CharterCapitalRequirements }
 ): Promise<CharterSwitchPreview> {
   const blockers: CharterSwitchBlocker[] = [];
   const charter = corporation.bankCharter;
@@ -680,6 +691,8 @@ export async function previewCharterSwitch(
       reasons: [SWITCH_BLOCKER_MESSAGE.no_active_charter],
       depositsReleased: 0,
       targetTakesDeposits: takesDeposits(targetType),
+      requiredCapital: 0,
+      capitalTopUp: 0,
     };
   }
 
@@ -721,6 +734,22 @@ export async function previewCharterSwitch(
     blockers.push("cb_margin_outstanding");
   }
 
+  // A switch carries the charter's posted capital into the target type, and
+  // the target type's own floor still applies. Moving from an investment
+  // charter (a third of the bar) to retail or universal needs the difference
+  // posted, and a charter drawn down to nothing (for example by an upstream)
+  // must be refilled rather than moved across empty and left to fail the next
+  // solvency pass with zero capital and zero reserves.
+  const requirements =
+    options?.capitalRequirements ??
+    (await loadCharterCapitalRequirements(db, charter.currency as CurrencyCode));
+  const requiredCapital = requirements[targetType];
+  const postedCapital = Math.max(0, charter.postedCapital ?? 0);
+  const capitalTopUp = Math.max(0, requiredCapital - postedCapital);
+  if (capitalTopUp > 0 && (corporation.liquidCapital ?? 0) < capitalTopUp) {
+    blockers.push("insufficient_capital");
+  }
+
   return {
     allowed: blockers.length === 0,
     blockers,
@@ -729,6 +758,8 @@ export async function previewCharterSwitch(
     // Moving to a charter that cannot hold deposits returns the whole book.
     depositsReleased: takesDeposits(targetType) ? 0 : Math.max(0, charter.totalDeposits ?? 0),
     targetTakesDeposits: takesDeposits(targetType),
+    requiredCapital,
+    capitalTopUp,
   };
 }
 
@@ -769,6 +800,7 @@ export async function switchCharterType(
             depositorsFlipped: result.depositorsFlipped,
             npcDepositsReturned: result.npcDepositsReturned,
             cooldownUntilTurn: result.cooldownUntilTurn,
+            capitalTopUp: result.capitalTopUp,
           },
         }
       : {
@@ -807,6 +839,12 @@ async function switchCharterTypeInner(
   const currency = charter.currency as CurrencyCode;
   const now = new Date();
   const cooldownUntilTurn = currentTurn + CHARTER_SWITCH_COOLDOWN_TURNS;
+  // `previewCharterSwitch` measured the target's minimum against the posted
+  // capital already in the charter. Post the difference from the corporation's
+  // treasury in the same guarded write so the target never starts below its
+  // requirement.
+  const capitalTopUp = preview.capitalTopUp;
+  const targetPostedCapital = Math.max(0, charter.postedCapital ?? 0) + capitalTopUp;
 
   let depositorsFlipped = 0;
   let npcDepositsReturned = 0;
@@ -857,6 +895,7 @@ async function switchCharterTypeInner(
       bankConstructionFunding: { $exists: false },
       bankPrimaryFunding: { $exists: false },
       bankUnderwritingFunding: { $exists: false },
+      ...(capitalTopUp > 0 ? { liquidCapital: { $gte: capitalTopUp } } : {}),
     },
     {
       $set: {
@@ -865,8 +904,17 @@ async function switchCharterTypeInner(
         "bankCharter.lendingOffset": offsets.lendingOffset,
         "bankCharter.charterSwitchTurn": currentTurn,
         "bankCharter.charterSwitchCooldownUntilTurn": cooldownUntilTurn,
+        ...(capitalTopUp > 0 ? { "bankCharter.postedCapital": targetPostedCapital } : {}),
         updatedAt: now,
       },
+      ...(capitalTopUp > 0
+        ? {
+            $inc: {
+              liquidCapital: -capitalTopUp,
+              "bankCharter.cashReserves": capitalTopUp,
+            },
+          }
+        : {}),
       ...(charterTypeMay(targetType, "branchNetwork")
         ? {}
         : {
@@ -882,8 +930,12 @@ async function switchCharterTypeInner(
   if (!updated?.bankCharter) {
     return {
       ok: false,
-      blockers: ["no_active_charter"],
-      reasons: ["The charter changed while the switch was in flight. Try again."],
+      blockers: [capitalTopUp > 0 ? "insufficient_capital" : "no_active_charter"],
+      reasons: [
+        capitalTopUp > 0
+          ? "The corporation's treasury could not fund the target charter's posted capital, or the charter changed while the switch was in flight. Try again."
+          : "The charter changed while the switch was in flight. Try again.",
+      ],
     };
   }
 
@@ -895,6 +947,7 @@ async function switchCharterTypeInner(
     depositorsFlipped,
     npcDepositsReturned,
     cooldownUntilTurn,
+    capitalTopUp,
   };
 }
 

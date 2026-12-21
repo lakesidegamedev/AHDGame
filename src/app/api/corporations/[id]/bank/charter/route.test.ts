@@ -5,6 +5,7 @@ import { getDb } from "@/lib/mongodb";
 import { requireAuth } from "@/lib/api/requireAuth";
 import { PATCH } from "./route";
 import { coreGameConfigUpdate } from "@/lib/admin/seed/coreGameConfigUpdate";
+import { loadCharterCapitalRequirements } from "@/lib/banking/charter";
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 vi.mock("@/lib/api/requireAuth", () => ({ requireAuth: vi.fn() }));
@@ -38,7 +39,7 @@ beforeEach(async () => {
       userId: ownerId,
       name: "Bank",
       countryId: "US",
-      liquidCapital: 500,
+      liquidCapital: 1_000_000,
       liquidCurrencyCode: "USD",
       bankCharter: {
         type: "retail",
@@ -74,18 +75,21 @@ beforeEach(async () => {
 });
 
 describe("1991 CEO charter conversion", () => {
-  it("converts retail to investment, returns deposits, preserves the loan epoch and posted capital", async () => {
+  it("converts retail to investment, returns deposits, preserves the loan epoch and tops up posted capital", async () => {
+    const requirements = await loadCharterCapitalRequirements(memory as unknown as Db, "USD");
+    const topUp = Math.max(0, requirements.investment - 1_000_000);
     const response = await PATCH(request("investment"), params);
     expect(response.status).toBe(200);
     const result = await response.json();
+    expect(result.capitalTopUp).toBe(topUp);
     expect(result.charter).toMatchObject({
       type: "investment",
       charteredTurn: 1,
-      postedCapital: 1_000_000,
-      cashReserves: 900_000,
+      postedCapital: 1_000_000 + topUp,
+      cashReserves: 900_000 + topUp,
       totalDeposits: 0,
     });
-    expect(memory.collection("corporations").docs[0].liquidCapital).toBe(500);
+    expect(memory.collection("corporations").docs[0].liquidCapital).toBe(1_000_000 - topUp);
     expect(memory.collection("bankLoans").docs[0]).toMatchObject({
       charteredTurn: 1,
       outstanding: 20_000,
