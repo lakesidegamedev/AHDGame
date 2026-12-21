@@ -315,7 +315,6 @@
   "src/components/MetricCard.tsx",
   "src/components/NationalPartyInfluencePanel.tsx",
   "src/components/OfficialsManager.tsx",
-  "src/components/PolicyDisplay.tsx",
   "src/components/PolicyShiftControl.tsx",
   "src/components/PositionBadges.tsx",
   "src/components/PresidentialElectoralMap.tsx",

@@ -15,7 +15,7 @@ import { regionStateBillUrl } from "@/lib/urls";
 import { describeDonorsPull } from "@/lib/npp/crossPressureDisplay";
 import type { Tone } from "@/lib/ui/tone";
 import { SectionHeader } from "@/app/profile/components/ProfileMeters";
-import { formatTurnTiming, type TurnDateContext } from "./nppProfileUtils";
+import { formatStatusLabel, formatTurnTiming, type TurnDateContext } from "./nppProfileUtils";
 import { NppVoteRecordList, type NppVoteRecordItem } from "./NppVoteRecordList";
 
 const FEDERAL_OPEN_STATUSES = new Set([
@@ -138,7 +138,7 @@ async function loadRecentPredictions(
           stBill!._id.toString()
         );
     const statusLabel = fedBill
-      ? (FEDERAL_STATUS_LABELS[fedBill.status] ?? fedBill.status)
+      ? (FEDERAL_STATUS_LABELS[fedBill.status] ?? formatStatusLabel(fedBill.status))
       : getStateBillStatusDisplayLabel(
           stBill!.status,
           (stBill!.countryId ?? fallbackCountryId) as CountryId,

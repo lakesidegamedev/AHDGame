@@ -6,7 +6,12 @@ import {
   roundForce,
   sumRoundedForces,
 } from "@/lib/npp/crossPressureDisplay";
-import { buildNppSummary, describePersonalityLevel, formatTurnTiming } from "./nppProfileUtils";
+import {
+  buildNppSummary,
+  describePersonalityLevel,
+  formatStatusLabel,
+  formatTurnTiming,
+} from "./nppProfileUtils";
 
 describe("crossPressureDisplay", () => {
   it("rounds raw floating point forces cleanly and eliminates -0", () => {
@@ -114,5 +119,10 @@ describe("nppProfileUtils", () => {
     expect(summary).toContain("Jane Doe is a Democratic Party politician from California");
     expect(summary).toContain("currently serving as Senator (CA)");
     expect(summary).not.toContain("AI-controlled figure");
+  });
+
+  it("formats snake_case status strings cleanly for display", () => {
+    expect(formatStatusLabel("campaigning")).toBe("Campaigning");
+    expect(formatStatusLabel("veto_override")).toBe("Veto Override");
   });
 });

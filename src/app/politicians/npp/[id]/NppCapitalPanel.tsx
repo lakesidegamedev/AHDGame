@@ -304,9 +304,9 @@ export function NppCapitalPanel({
       {pickerOpen === "request_endorsement" && (
         <div className="space-y-3 rounded-lg border border-primary/40 bg-primary/5 p-3.5">
           <div className="flex items-center justify-between gap-2">
-            <h3 className="text-body-sm font-semibold text-foreground">
+            <p className="text-body-sm font-semibold text-foreground">
               Choose a campaign to endorse
-            </h3>
+            </p>
             <button
               type="button"
               onClick={closePicker}

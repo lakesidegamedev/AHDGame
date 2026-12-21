@@ -229,3 +229,10 @@ export function buildNppSummary(args: {
 
   return sentences.join(" ");
 }
+
+/** Formats raw snake_case status strings (e.g. "campaigning", "passed") for UI badges. */
+export function formatStatusLabel(status: string): string {
+  const words = status.split("_").filter(Boolean);
+  if (words.length === 0) return status;
+  return words.map((word) => word.charAt(0).toUpperCase() + word.slice(1)).join(" ");
+}

@@ -61,7 +61,12 @@ import { NppExecutiveSection, type ExecutiveTrackRow } from "./NppExecutiveSecti
 import { NppForecastCard } from "./NppForecastCard";
 import { NppInteractCard } from "./NppInteractCard";
 import { getNPPData } from "./nppProfileData";
-import { buildNppSummary, describePersonalityLevel, formatTurnTiming } from "./nppProfileUtils";
+import {
+  buildNppSummary,
+  describePersonalityLevel,
+  formatStatusLabel,
+  formatTurnTiming,
+} from "./nppProfileUtils";
 
 interface PageProps {
   params: Promise<{ id: string }>;
@@ -680,7 +685,7 @@ export default async function NppProfilePage({ params }: PageProps) {
                         tenureTiming,
                         ceoSalaryDisplay:
                           ledCorporation.ceoSalary != null
-                            ? `${formatCount(ledCorporation.ceoSalary)}/day`
+                            ? `${formatMoney(ledCorporation.ceoSalary, { symbol: nppCurrencySymbol })}/day`
                             : "Unset",
                         alignment: activeAlignment,
                         alignmentBand: activeAlignEffects.band,
@@ -820,7 +825,7 @@ export default async function NppProfilePage({ params }: PageProps) {
                         {race.label}
                       </Link>
                       <p className="mt-0.5 text-body-sm text-muted">
-                        {race.regionLabel} · Cycle {formatCount(race.cycle)} · {race.status}
+                        {race.regionLabel} · Cycle {race.cycle} · {formatStatusLabel(race.status)}
                       </p>
                     </li>
                   ))}

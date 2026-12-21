@@ -122,8 +122,10 @@ export function PoliticalCompass({
 }: PoliticalCompassProps) {
   const range = POLICY_INTEGER_AXIS_RANGE;
 
-  const xPercent = ((economic + range) / (range * 2)) * 100;
-  const yPercent = ((range - social) / (range * 2)) * 100;
+  const rawX = ((economic + range) / (range * 2)) * 100;
+  const rawY = ((range - social) / (range * 2)) * 100;
+  const xPercent = Math.max(0, Math.min(100, rawX));
+  const yPercent = Math.max(0, Math.min(100, rawY));
 
   const groups = markers ? groupCompassMarkers(markers, range, xPercent, yPercent) : [];
 
@@ -225,8 +227,8 @@ export function PoliticalCompass({
           <div
             className="group absolute z-10 h-5 w-5 -translate-x-1/2 -translate-y-1/2 transition-all duration-500 ease-out will-change-transform"
             style={{
-              left: `${Math.max(0, Math.min(100, xPercent))}%`,
-              top: `${Math.max(0, Math.min(100, yPercent))}%`,
+              left: `${xPercent}%`,
+              top: `${yPercent}%`,
             }}
           >
             <div
