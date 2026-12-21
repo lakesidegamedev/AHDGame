@@ -339,6 +339,7 @@ export async function queryCharacterAchievements(
   characterName: string;
   achievements: Array<{
     id: string;
+    slug: string | null;
     name: string | null;
     description: string | null;
     icon: string | null;
@@ -346,6 +347,7 @@ export async function queryCharacterAchievements(
     isHidden: boolean;
     isHighlighted: boolean;
     earnedAt: string | null;
+    earnedBy: string | null;
     earnedAs: string | null;
   }>;
 } | null> {
@@ -354,13 +356,32 @@ export async function queryCharacterAchievements(
 
   const highlightedIds = new Set<string>((char.highlightedAchievementIds ?? []).map(String));
 
-  const earned = await characterAchievementsCollection(db)
-    .find({ characterId: char._id })
-    .toArray();
+  const query = char.userId ? { userId: char.userId } : { characterId: char._id };
+  const rawEarned = await characterAchievementsCollection(db).find(query).toArray();
 
-  if (earned.length === 0) {
+  if (rawEarned.length === 0) {
     return { characterId: char._id.toString(), characterName: char.name, achievements: [] };
   }
+
+  const byAchievement = new Map<string, (typeof rawEarned)[number]>();
+  for (const row of rawEarned) {
+    const key = row.achievementId.toString();
+    const existing = byAchievement.get(key);
+    if (!existing) {
+      byAchievement.set(key, row);
+      continue;
+    }
+    if (row.characterId?.equals(char._id) && !existing.characterId?.equals(char._id)) {
+      byAchievement.set(key, row);
+    } else if (
+      !existing.characterId?.equals(char._id) &&
+      !existing.characterName &&
+      row.characterName
+    ) {
+      byAchievement.set(key, row);
+    }
+  }
+  const earned = Array.from(byAchievement.values());
 
   const achievementIds = earned.map((e) => e.achievementId);
   const defs = await achievementsCollection(db)
@@ -373,6 +394,7 @@ export async function queryCharacterAchievements(
     const def = defMap.get(e.achievementId.toString());
     return {
       id: e.achievementId.toString(),
+      slug: def?.slug ?? null,
       name: def?.name ?? null,
       description: def?.description ?? null,
       icon: def?.icon ?? null,
@@ -380,6 +402,7 @@ export async function queryCharacterAchievements(
       isHidden: def?.isHidden ?? false,
       isHighlighted: highlightedIds.has(e.achievementId.toString()),
       earnedAt: e.earnedAt?.toISOString() ?? null,
+      earnedBy: e.characterName ?? null,
       earnedAs: earnedAsName(e.characterName, char.name),
     };
   });

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   closingProducerCash,
   ProducerCashChanges,
+  ProducerCashOverdrawError,
   producerCashChangeMap,
   producerCashSnapshotTolerance,
 } from "./cashChangesRules";
@@ -77,7 +78,7 @@ describe("producer cash movement accounting", () => {
           { accountId: "b", change: 1 },
         ]
       )
-    ).toThrow("overdraw");
+    ).toThrow(ProducerCashOverdrawError);
   });
 });
 

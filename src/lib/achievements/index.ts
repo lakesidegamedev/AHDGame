@@ -23,6 +23,7 @@ import { characterAchievementsCollection } from "@/lib/db/repositories/character
 import { isAdditionalCharacter } from "@/lib/character/additionalCharacter";
 import { loadCharacterNames } from "./characterNames";
 import { normalizeEarnedAsName } from "./earnedAs";
+import { isRequiredForCompletionist } from "./completionist";
 
 /** Extra details stored on a new award row. */
 export interface AwardOptions {
@@ -81,18 +82,13 @@ async function maybeAwardCompletionist(
     const db = await getDb();
     const definitions = await getAllAchievements();
     const requiredIds = definitions
-      .filter((definition) => definition.slug !== "completionist")
+      .filter((definition) => isRequiredForCompletionist(definition))
       .map((definition) => definition._id);
     if (requiredIds.length === 0) return;
     const rows = await characterAchievementsCollection(db)
       .find({ userId, achievementId: { $in: requiredIds } })
       .toArray();
-    const held = new Set<string>();
-    for (const row of rows) {
-      if (characterId === undefined || (await rowsCoverCharacter(db, userId, characterId, [row]))) {
-        held.add(row.achievementId.toString());
-      }
-    }
+    const held = new Set<string>(rows.map((row) => row.achievementId.toString()));
     if (held.size === requiredIds.length) {
       await awardAchievement(userId, "completionist", characterId);
     }
@@ -337,6 +333,13 @@ export async function revokeAchievement(
   }
 }
 
+export interface AccountAchievementRecord {
+  achievement: Achievement;
+  earnedAt: Date;
+  characterId?: ObjectId;
+  characterName?: string;
+}
+
 /**
  * Get all achievements earned by an account, with achievement details.
  * @param userId - the account owner
@@ -344,19 +347,49 @@ export async function revokeAchievement(
 export async function getAccountAchievements(
   userId: ObjectId,
   scope?: { characterId: ObjectId; includeUntagged: boolean }
-): Promise<
-  Array<{
-    achievement: Achievement;
-    earnedAt: Date;
-    characterName?: string;
-  }>
-> {
+): Promise<AccountAchievementRecord[]> {
   try {
     return await loadAccountAchievements(userId, scope);
   } catch (error) {
     logger.error("achievements", "getAccountAchievements error:", error);
     return [];
   }
+}
+
+/**
+ * Collapse multi-character duplicate rows into one entry per achievement for
+ * account-wide display, preferring a match on the viewed character and otherwise
+ * the earliest named earn (falling back to the earliest row).
+ */
+export function dedupeAccountAchievements(
+  entries: ReadonlyArray<AccountAchievementRecord>,
+  preferredCharacterId?: ObjectId
+): AccountAchievementRecord[] {
+  const byAchievementId = new Map<string, AccountAchievementRecord[]>();
+  for (const entry of entries) {
+    const key = entry.achievement._id.toString();
+    const group = byAchievementId.get(key);
+    if (group) group.push(entry);
+    else byAchievementId.set(key, [entry]);
+  }
+
+  const pickBest = (group: AccountAchievementRecord[]): AccountAchievementRecord => {
+    if (preferredCharacterId) {
+      const ownMatch = group.find((entry) => entry.characterId?.equals(preferredCharacterId));
+      if (ownMatch) return ownMatch;
+    }
+    const sorted = group.slice().sort((a, b) => {
+      const aNamed = a.characterName ? 1 : 0;
+      const bNamed = b.characterName ? 1 : 0;
+      if (aNamed !== bNamed) return bNamed - aNamed;
+      return new Date(a.earnedAt).getTime() - new Date(b.earnedAt).getTime();
+    });
+    return sorted[0]!;
+  };
+
+  return Array.from(byAchievementId.values())
+    .map(pickBest)
+    .sort((a, b) => a.achievement.order - b.achievement.order);
 }
 
 /**
@@ -375,7 +408,7 @@ export function filterAchievementRowsForCharacter<T extends { characterId?: Obje
 export async function loadAccountAchievements(
   userId: ObjectId,
   scope?: { characterId: ObjectId; includeUntagged: boolean }
-) {
+): Promise<AccountAchievementRecord[]> {
   const db = await getDb();
   const allRows = await characterAchievementsCollection(db).find({ userId }).toArray();
   const cas = scope ? filterAchievementRowsForCharacter(allRows, scope) : allRows;
@@ -383,23 +416,35 @@ export async function loadAccountAchievements(
   const achievementIds = cas.map((ca) => ca.achievementId);
   if (achievementIds.length === 0) return [];
 
-  const achievements = await achievementsCollection(db)
-    .find({ _id: { $in: achievementIds } })
-    .toArray();
+  const missingNameIds = cas
+    .filter((ca) => ca.characterId && !normalizeEarnedAsName(ca.characterName))
+    .map((ca) => ca.characterId!);
+
+  const [achievements, resolvedNames] = await Promise.all([
+    achievementsCollection(db)
+      .find({ _id: { $in: achievementIds } })
+      .toArray(),
+    missingNameIds.length > 0
+      ? loadCharacterNames(db, missingNameIds)
+      : Promise.resolve(new Map<string, string>()),
+  ]);
 
   const aMap = new Map(achievements.map((a) => [a._id.toString(), a]));
-  return cas
-    .map((ca) => {
-      const a = aMap.get(ca.achievementId.toString());
-      if (!a) return null;
-      const characterName = normalizeEarnedAsName(ca.characterName) ?? undefined;
-      return { achievement: a, earnedAt: ca.earnedAt, characterName };
-    })
-    .filter(
-      (x): x is { achievement: Achievement; earnedAt: Date; characterName: string | undefined } =>
-        x !== null
-    )
-    .sort((x, y) => x.achievement.order - y.achievement.order);
+  const records: AccountAchievementRecord[] = [];
+  for (const ca of cas) {
+    const a = aMap.get(ca.achievementId.toString());
+    if (!a) continue;
+    const storedName = normalizeEarnedAsName(ca.characterName);
+    const lookedUpName = ca.characterId ? resolvedNames.get(ca.characterId.toString()) : undefined;
+    const characterName = storedName ?? lookedUpName ?? undefined;
+    records.push({
+      achievement: a,
+      earnedAt: ca.earnedAt,
+      ...(ca.characterId ? { characterId: ca.characterId } : {}),
+      ...(characterName ? { characterName } : {}),
+    });
+  }
+  return records.sort((x, y) => x.achievement.order - y.achievement.order);
 }
 
 /**

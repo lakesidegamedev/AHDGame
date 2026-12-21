@@ -197,8 +197,10 @@ export async function resolveParliamentaryAppointmentVoteInTransaction(
       : null;
     if (nomineeChar?.userId) {
       const config = offices.config;
-      await afterCommit(db, () =>
-        createNotifications([
+      const isCoalition =
+        vote.formationType === "coalition" || (vote.coalitionPartyIds?.length ?? 0) > 1;
+      await afterCommit(db, async () => {
+        await createNotifications([
           {
             userId: nomineeChar.userId,
             title: `Appointed ${config.executiveTitle}`,
@@ -206,8 +208,16 @@ export async function resolveParliamentaryAppointmentVoteInTransaction(
             type: "system",
             metadata: { recipientCharacterId: vote.nomineeCharacterId!.toString() },
           },
-        ])
-      );
+        ]);
+        try {
+          const { awardAchievements } = await import("@/lib/achievements");
+          const slugs = ["head_of_government"];
+          if (isCoalition) slugs.push("coalition_builder");
+          await awardAchievements(nomineeChar.userId, slugs, vote.nomineeCharacterId!);
+        } catch {
+          // Best-effort achievement hook.
+        }
+      });
     }
 
     const config = offices.config;

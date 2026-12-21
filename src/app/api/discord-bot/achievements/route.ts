@@ -3,12 +3,10 @@ import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { requireBotToken } from "@/lib/api/requireBotToken";
 import { checkRateLimit, rateLimitResponse, BOT_READ_LIMITS } from "@/lib/api/rateLimit";
 import { lookupBotCharacter } from "@/lib/discord/botCharacterLookup";
-import type { Achievement, CharacterAchievement } from "@/lib/db/types/achievement";
-import { achievementsCollection } from "@/lib/db/repositories/achievements";
-import { characterAchievementsCollection } from "@/lib/db/repositories/characterAchievements";
+import { dedupeAccountAchievements, getAccountAchievements } from "@/lib/achievements";
 import { earnedAsName } from "@/lib/achievements/earnedAs";
 
-// GET /api/discord-bot/achievements — Returns a character's earned achievements, looked up by characterId, discordId, or name.
+// GET /api/discord-bot/achievements - Returns all earned achievements for the looked-up player account, including earning character and date.
 // Auth: requireAdminOrApiKey
 // Errors: 400, 401
 export async function GET(request: Request) {
@@ -26,56 +24,41 @@ export async function GET(request: Request) {
 
     const lookup = await lookupBotCharacter(request);
     if (!lookup.ok) return lookup.response;
-    const { db, character } = lookup;
+    const { character } = lookup;
 
     if (!character) {
       return NextResponse.json({ found: false, achievements: [] });
     }
 
-    const earned = await characterAchievementsCollection(db)
-      .find({ characterId: character._id })
-      .sort({ earnedAt: -1 })
-      .toArray();
-
-    if (earned.length === 0) {
-      return NextResponse.json({
-        found: true,
-        characterId: character._id.toString(),
-        characterName: character.name,
-        achievements: [],
-      });
-    }
-
-    const achievementIds = earned.map((e) => e.achievementId);
-    const definitions = await achievementsCollection(db)
-      .find({ _id: { $in: achievementIds } })
-      .toArray();
-
-    const defMap = new Map(definitions.map((d) => [d._id.toString(), d]));
+    const accountEarned = await getAccountAchievements(character.userId);
+    const deduped = dedupeAccountAchievements(accountEarned, character._id);
 
     const highlightedIds = new Set(
       (character.highlightedAchievementIds ?? []).map((id) => id.toString())
     );
 
-    const achievements = earned.map((e) => {
-      const def = defMap.get(e.achievementId.toString());
-      return {
-        id: e.achievementId.toString(),
-        name: def?.name ?? "Unknown",
-        description: def?.description ?? "",
-        icon: def?.icon ?? "",
-        category: def?.category ?? "special",
-        isHidden: def?.isHidden ?? false,
-        isHighlighted: highlightedIds.has(e.achievementId.toString()),
-        earnedAt: e.earnedAt instanceof Date ? e.earnedAt.toISOString() : e.earnedAt,
-        earnedAs: earnedAsName(e.characterName, character.name),
-      };
-    });
+    const achievements = deduped
+      .slice()
+      .sort((a, b) => new Date(b.earnedAt).getTime() - new Date(a.earnedAt).getTime())
+      .map(({ achievement, earnedAt, characterName }) => ({
+        id: achievement._id.toString(),
+        slug: achievement.slug,
+        name: achievement.name,
+        description: achievement.description,
+        icon: achievement.icon,
+        category: achievement.category,
+        isHidden: achievement.isHidden,
+        isHighlighted: highlightedIds.has(achievement._id.toString()),
+        earnedAt: earnedAt instanceof Date ? earnedAt.toISOString() : String(earnedAt),
+        earnedBy: characterName ?? null,
+        earnedAs: earnedAsName(characterName, character.name),
+      }));
 
     return NextResponse.json({
       found: true,
       characterId: character._id.toString(),
       characterName: character.name,
+      totalEarned: achievements.length,
       achievements,
     });
   } catch (error) {

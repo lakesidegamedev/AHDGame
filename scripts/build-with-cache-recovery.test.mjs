@@ -333,3 +333,136 @@ test("old build logs are pruned to keep only the newest 15 while ignoring unrela
   assert.equal(files.includes("build-old-00.log"), false);
   assert.equal(files.includes("build-old-19.log"), true);
 });
+
+test("bundles scripts/turn-worker-runtime.ts before pruning dev dependencies", async (t) => {
+  const fs = await import("node:fs");
+  const os = await import("node:os");
+  const { dirname } = await import("node:path");
+  const dir = fs.mkdtempSync(join(os.tmpdir(), "worker-bundle-ok-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+  fs.mkdirSync(join(dir, "scripts"), { recursive: true });
+  fs.mkdirSync(join(dir, "node_modules/esbuild"), { recursive: true });
+  fs.writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "fixture", private: true }));
+  fs.writeFileSync(
+    join(dir, "scripts/turn-worker-runtime.ts"),
+    "export async function main() {}\n"
+  );
+  fs.writeFileSync(
+    join(dir, "node_modules/esbuild/package.json"),
+    JSON.stringify({ name: "esbuild", type: "module", main: "index.js" })
+  );
+  fs.writeFileSync(
+    join(dir, "node_modules/esbuild/index.js"),
+    [
+      'import fs from "node:fs";',
+      'import path from "node:path";',
+      "export async function build(options) {",
+      "  fs.mkdirSync(path.dirname(options.outfile), { recursive: true });",
+      '  fs.writeFileSync(path.join(path.dirname(options.outfile), "esbuild-opts.json"), JSON.stringify(options));',
+      '  fs.writeFileSync(options.outfile, "module.exports = { main: async () => {} };\\n");',
+      "  return { errors: [], warnings: [] };",
+      "}",
+    ].join("\n")
+  );
+  fs.writeFileSync(
+    join(dir, "fake-next.cjs"),
+    [
+      'const fs = require("node:fs");',
+      'fs.mkdirSync(".next", { recursive: true });',
+      'fs.writeFileSync(".next/chunk.js.map", "{}");',
+    ].join("\n")
+  );
+  fs.writeFileSync(
+    join(dir, "fake-prune.cjs"),
+    [
+      'const fs = require("node:fs");',
+      'if (!fs.existsSync(".next/turn-worker.cjs")) process.exit(42);',
+      'fs.writeFileSync(".next/pruned.ok", "yes");',
+    ].join("\n")
+  );
+
+  let logs = "";
+  const sink = {
+    write(chunk) {
+      logs += chunk;
+      return true;
+    },
+  };
+  const result = await runBuild({
+    cwd: dir,
+    command: process.execPath,
+    args: [join(dir, "fake-next.cjs")],
+    packageImage: true,
+    pruneCommand: process.execPath,
+    pruneArgs: [join(dir, "fake-prune.cjs")],
+    stdout: sink,
+    stderr: sink,
+  });
+
+  assert.equal(result.code, 0, logs);
+  assert.equal(fs.existsSync(join(dir, ".next/turn-worker.cjs")), true);
+  assert.equal(fs.existsSync(join(dir, ".next/chunk.js.map")), false);
+  assert.equal(fs.existsSync(join(dir, ".next/pruned.ok")), true);
+  const opts = JSON.parse(fs.readFileSync(join(dir, ".next/esbuild-opts.json"), "utf8"));
+  assert.equal(opts.bundle, true);
+  assert.equal(opts.platform, "node");
+  assert.equal(opts.format, "cjs");
+  assert.equal(opts.packages, "external");
+  assert.equal(dirname(opts.outfile), join(dir, ".next"));
+});
+
+test("fails build when turn worker bundling throws and skips pruning", async (t) => {
+  const fs = await import("node:fs");
+  const os = await import("node:os");
+  const dir = fs.mkdtempSync(join(os.tmpdir(), "worker-bundle-fail-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+  fs.mkdirSync(join(dir, "scripts"), { recursive: true });
+  fs.mkdirSync(join(dir, "node_modules/esbuild"), { recursive: true });
+  fs.writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "fixture", private: true }));
+  fs.writeFileSync(
+    join(dir, "scripts/turn-worker-runtime.ts"),
+    "export async function main() {}\n"
+  );
+  fs.writeFileSync(
+    join(dir, "node_modules/esbuild/package.json"),
+    JSON.stringify({ name: "esbuild", type: "module", main: "index.js" })
+  );
+  fs.writeFileSync(
+    join(dir, "node_modules/esbuild/index.js"),
+    'export async function build() { throw new Error("simulated bundle failure"); }\n'
+  );
+  fs.writeFileSync(
+    join(dir, "fake-next.cjs"),
+    'require("node:fs").mkdirSync(".next", { recursive: true });\n'
+  );
+  fs.writeFileSync(
+    join(dir, "fake-prune.cjs"),
+    'require("node:fs").writeFileSync(".next/pruned.ok", "yes");\n'
+  );
+
+  let logs = "";
+  const sink = {
+    write(chunk) {
+      logs += chunk;
+      return true;
+    },
+  };
+  const result = await runBuild({
+    cwd: dir,
+    command: process.execPath,
+    args: [join(dir, "fake-next.cjs")],
+    packageImage: true,
+    pruneCommand: process.execPath,
+    pruneArgs: [join(dir, "fake-prune.cjs")],
+    stdout: sink,
+    stderr: sink,
+  });
+
+  assert.equal(result.code, 1, logs);
+  assert.equal(fs.existsSync(join(dir, ".next/pruned.ok")), false);
+  const logText = fs.readFileSync(result.logPath, "utf8");
+  assert.ok(logText.includes("simulated bundle failure"));
+  assert.ok(logText.includes('"stage":"bundle-turn-worker","event":"failed"'));
+});

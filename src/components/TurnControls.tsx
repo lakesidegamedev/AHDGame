@@ -15,6 +15,7 @@ interface GameState {
   preIterationTurns?: number;
   isActive: boolean;
   isProcessing: boolean;
+  isHeldForRepair?: boolean;
   lastTurnProcessed: string;
   nextScheduledTurn: string | null;
   pausedAt: string | null;
@@ -417,9 +418,9 @@ export function TurnControls() {
             />
             <StatusBadge
               active={gameState.isProcessing}
-              label="Processing…"
-              color="bg-yellow-500"
-              pulse
+              label={gameState.isHeldForRepair ? "Held for repair" : "Processing…"}
+              color={gameState.isHeldForRepair ? "bg-amber-500" : "bg-yellow-500"}
+              pulse={!gameState.isHeldForRepair}
             />
             <div className="ml-auto flex flex-col items-end text-body-sm text-muted">
               {gameState.isProcessing && gameState.processingPhase && (
@@ -437,12 +438,14 @@ export function TurnControls() {
               {gameState.isActive && gameState.nextScheduledTurn && (
                 <span>Next cron: {formatDate(gameState.nextScheduledTurn)}</span>
               )}
-              {gameState.isProcessing && !gameState.canResetProcessingLock && (
-                <span>
-                  Reset lock available in about{" "}
-                  {formatLockCountdown(gameState.processingLockRetryAfterSeconds)}
-                </span>
-              )}
+              {gameState.isProcessing &&
+                !gameState.isHeldForRepair &&
+                !gameState.canResetProcessingLock && (
+                  <span>
+                    Reset lock available in about{" "}
+                    {formatLockCountdown(gameState.processingLockRetryAfterSeconds)}
+                  </span>
+                )}
             </div>
           </>
         ) : (

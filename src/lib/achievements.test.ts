@@ -147,4 +147,58 @@ describe("achievements", () => {
       expect(deleteOne).toHaveBeenCalledTimes(1);
     });
   });
+
+  describe("dedupeAccountAchievements", () => {
+    it("prefers the viewed character match, else earliest named earn", async () => {
+      const { dedupeAccountAchievements } = await import("./achievements");
+      const ach1 = { _id: new ObjectId(), slug: "house_member", order: 2 } as never;
+      const ach2 = { _id: new ObjectId(), slug: "beta2_veteran", order: 1 } as never;
+      const c1 = new ObjectId();
+      const c2 = new ObjectId();
+
+      const rows = [
+        {
+          achievement: ach1,
+          earnedAt: new Date("2026-07-01"),
+          characterId: c1,
+          characterName: "Jordan Hayes",
+        },
+        {
+          achievement: ach1,
+          earnedAt: new Date("2026-12-01"),
+          characterId: c2,
+          characterName: "Alex Carter",
+        },
+        {
+          achievement: ach2,
+          earnedAt: new Date("2026-06-01"),
+          characterId: c1,
+          characterName: "Jordan Hayes",
+        },
+      ];
+
+      const result = dedupeAccountAchievements(rows, c2);
+      expect(result).toHaveLength(2);
+      expect(result[0]!.characterName).toBe("Jordan Hayes");
+      expect(result[1]!.characterName).toBe("Alex Carter");
+    });
+  });
+
+  describe("isRequiredForCompletionist", () => {
+    it("excludes completionist, manual_only, and historical era badges", async () => {
+      const { isRequiredForCompletionist } = await import("./achievements/completionist");
+      expect(isRequiredForCompletionist({ slug: "completionist", triggerType: "system" })).toBe(
+        false
+      );
+      expect(isRequiredForCompletionist({ slug: "alpha_tester", triggerType: "manual_only" })).toBe(
+        false
+      );
+      expect(
+        isRequiredForCompletionist({ slug: "iteration3_pioneer", triggerType: "passive_profile" })
+      ).toBe(false);
+      expect(isRequiredForCompletionist({ slug: "lawmaker", triggerType: "bill_passed" })).toBe(
+        true
+      );
+    });
+  });
 });

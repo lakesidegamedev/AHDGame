@@ -3,13 +3,13 @@ import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import { getGameStatePreset } from "@/lib/db/collections/gameState";
 import {
+  dedupeAccountAchievements,
   getAccountAchievements,
   getAchievementRarityMap,
   getAllAchievements,
 } from "@/lib/achievements";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { getAchievementProgressMap } from "@/lib/achievements/progress";
-import { isAdditionalCharacter } from "@/lib/character/additionalCharacter";
 import { isForexEnabled } from "@/lib/currency/featureFlag";
 import { campaignLocalRate, loadCampaignCurrencyRates } from "@/lib/campaigns/campaignCurrency";
 import { charactersCollection } from "@/lib/db/repositories/characters";
@@ -21,9 +21,9 @@ interface RouteParams {
 
 /**
  * GET /api/characters/[id]/achievements
- * Returns character's earned achievements with rarity percentages.
+ * Returns account-wide earned achievements (showing which character earned each
+ * and when) along with progress and rarity across the full catalog.
  */
-// GET /api/characters/[id]/achievements — Returns a character's earned achievements with rarity percentages
 // Auth: public
 // Errors: 400, 404
 export async function GET(_request: Request, { params }: RouteParams) {
@@ -55,17 +55,13 @@ export async function GET(_request: Request, { params }: RouteParams) {
       return errorResponse(404, "Character not found");
     }
 
-    const additional = await isAdditionalCharacter(db, character);
-
-    const [earned, accountEarned, rarityMap, allAchievements] = await Promise.all([
-      getAccountAchievements(character.userId, {
-        characterId: character._id,
-        includeUntagged: !additional,
-      }),
+    const [accountEarned, rarityMap, allAchievements] = await Promise.all([
       getAccountAchievements(character.userId),
       getAchievementRarityMap(),
       getAllAchievements(),
     ]);
+
+    const earned = dedupeAccountAchievements(accountEarned, character._id);
 
     const highlights = character.highlightedAchievementIds ?? [];
     const highlightSet = new Set(highlights.map((h) => h.toString()));
@@ -78,6 +74,7 @@ export async function GET(_request: Request, { params }: RouteParams) {
       icon: achievement.icon,
       category: achievement.category,
       earnedAt: earnedAt.toISOString(),
+      earnedBy: characterName ?? null,
       earnedAs: earnedAsName(characterName, character.name),
       rarity: rarityMap.get(achievement._id.toString()) ?? 0,
       isHighlighted: highlightSet.has(achievement._id.toString()),
@@ -98,18 +95,16 @@ export async function GET(_request: Request, { params }: RouteParams) {
       ? campaignLocalRate(character.countryId ?? "US", campaignRates, preset)
       : 1;
 
-    const earnedIds = new Set(earned.map(({ achievement }) => achievement._id.toString()));
+    const earnedMap = new Map(earned.map((entry) => [entry.achievement._id.toString(), entry]));
     const progressMap = await getAchievementProgressMap(
       db,
       character,
-      allAchievements.filter((a) => !earnedIds.has(a._id.toString())),
+      allAchievements.filter((a) => !earnedMap.has(a._id.toString())),
       { campaignRate }
     );
 
     const allItems = allAchievements.map((a) => {
-      const earnedEntry = earned.find(
-        ({ achievement }) => achievement._id.toString() === a._id.toString()
-      );
+      const earnedEntry = earnedMap.get(a._id.toString());
       return {
         id: a._id.toString(),
         slug: a.slug,
@@ -121,6 +116,7 @@ export async function GET(_request: Request, { params }: RouteParams) {
         order: a.order,
         earned: !!earnedEntry,
         earnedAt: earnedEntry ? earnedEntry.earnedAt.toISOString() : null,
+        earnedBy: earnedEntry ? (earnedEntry.characterName ?? null) : null,
         earnedAs: earnedEntry ? earnedAsName(earnedEntry.characterName, character.name) : null,
         rarity: rarityMap.get(a._id.toString()) ?? 0,
         isHighlighted: highlightSet.has(a._id.toString()),
@@ -133,9 +129,7 @@ export async function GET(_request: Request, { params }: RouteParams) {
       highlighted: sortedHighlights,
       allAchievements: allItems,
       totalEarned: items.length,
-      accountTotalEarned: new Set(
-        accountEarned.map(({ achievement }) => achievement._id.toString())
-      ).size,
+      accountTotalEarned: items.length,
       totalAchievements: allAchievements.length,
     });
   } catch (error) {
