@@ -820,6 +820,7 @@ export function buildProducerInputOrders({
                 output.commodity === "advertising" && input.shortageAsk.advertisingFromClearing
                   ? undefined
                   : p.recentAskByOutput?.[lane],
+              ...(output.policy.targetMarkup === 0 ? { holdOwnAskOnSellout: true } : {}),
               ...(input.shortageAsk.maxStep != null ? { maxStep: input.shortageAsk.maxStep } : {}),
               ...(input.shortageAsk.maxMultiplier != null
                 ? { maxMultiplier: input.shortageAsk.maxMultiplier }
