@@ -57,6 +57,43 @@ describe("shortage ask rules", () => {
     ).toBe(3101);
   });
 
+  it("holds a sold-out pure-auto seller's own ask on cleared and lightly tight lanes", () => {
+    const base = { clearingUnitPrice: 3734, referenceUnitPrice: 5200, ownAskUnitPrice: 4035 };
+    // Cleared (1.0) through the CLEARED_PRESSURE band (1.018, 1.02): hold own ask.
+    expect(shortageAsk({ ...base, pressure: 1, soldOut: true, holdOwnAskOnSellout: true })).toBe(
+      4035
+    );
+    expect(
+      shortageAsk({ ...base, pressure: 1.018, soldOut: true, holdOwnAskOnSellout: true })
+    ).toBe(4035);
+    expect(shortageAsk({ ...base, pressure: 1.02, soldOut: true, holdOwnAskOnSellout: true })).toBe(
+      4035
+    );
+    // Just above CLEARED_PRESSURE steps smoothly upward from own ask with no cliff.
+    expect(
+      shortageAsk({ ...base, pressure: 1.03, soldOut: true, holdOwnAskOnSellout: true })
+    ).toBeCloseTo(4035 * (1 + 0.25 * 0.03));
+    // Unsold sellers, cheaper own asks, or missing/sub-1 pressure still drop to clearing.
+    expect(
+      shortageAsk({ ...base, pressure: 1.018, soldOut: false, holdOwnAskOnSellout: true })
+    ).toBe(3734);
+    expect(
+      shortageAsk({
+        ...base,
+        ownAskUnitPrice: 3500,
+        pressure: 1.018,
+        soldOut: true,
+        holdOwnAskOnSellout: true,
+      })
+    ).toBe(3734);
+    expect(
+      shortageAsk({ ...base, pressure: undefined, soldOut: true, holdOwnAskOnSellout: true })
+    ).toBe(3734);
+    expect(shortageAsk({ ...base, pressure: 0.9, soldOut: true, holdOwnAskOnSellout: true })).toBe(
+      3734
+    );
+  });
+
   it("from 0.21x reference reaches the 0.6x market floor in about 18 turns at the default step", () => {
     let price = 46;
     let turns = 0;
@@ -179,5 +216,184 @@ describe("shortage ask in the settlement", () => {
       }
     );
     expect(ask(manual)).toBe(40);
+  });
+
+  it("stops sold-out pure-auto sellers from spiraling down toward a cheaper competitor", () => {
+    const lane = "real_estate_services|country:US";
+    const cheapSeller = (units: number): ProductionPlan => ({
+      id: "cheap",
+      accountId: "corp-cheap",
+      capacityUnits: units,
+      activeFraction: 1,
+      outputMultiplier: 1,
+      labourCost: 0,
+      otherOperatingCost: 0,
+      labourRecipientAccountId: "households",
+      operatingRecipientAccountId: "services",
+      inputs: [],
+      outputs: [
+        {
+          commodity: "real_estate_services",
+          unitsPerOutput: 1,
+          book: "country:US",
+          policy: { kind: "manual", unitPrice: 3200 },
+          referenceUnitPrice: 5200,
+          storable: false,
+        },
+      ],
+      inputStock: [],
+      outputStock: [],
+    });
+    const autoSeller = (
+      recentAsk: number,
+      recentSold: number,
+      recentOffered: number
+    ): ProductionPlan => ({
+      id: "auto",
+      accountId: "corp-auto",
+      capacityUnits: 60,
+      activeFraction: 1,
+      outputMultiplier: 1,
+      labourCost: 0,
+      otherOperatingCost: 0,
+      labourRecipientAccountId: "households",
+      operatingRecipientAccountId: "services",
+      inputs: [],
+      outputs: [
+        {
+          commodity: "real_estate_services",
+          unitsPerOutput: 1,
+          book: "country:US",
+          policy: { kind: "automatic", targetMarkup: 0 },
+          referenceUnitPrice: 5200,
+          storable: false,
+        },
+      ],
+      inputStock: [],
+      outputStock: [],
+      recentSoldUnits: recentSold,
+      recentSoldByOutput: { [lane]: recentSold },
+      recentAskByOutput: { [lane]: recentAsk },
+      recentOfferedByOutput: { [lane]: recentOffered },
+    });
+    const simAccounts: MarketAccount[] = [
+      { id: "corp-cheap", cash: 0 },
+      { id: "corp-auto", cash: 0 },
+      { id: "households", cash: 0 },
+      { id: "services", cash: 0 },
+      { id: "buyers", cash: 10_000_000 },
+    ];
+
+    let clearing = 3680; // volume-weighted average of 40 @ 3200 and 60 @ 4000
+    let lastAsk = 4000;
+    let lastSold = 60;
+    let lastOffered = 60;
+    // Across tight (1.018) and exactly cleared (1.0) turns, the sold-out Auto seller holds 4000.
+    for (const [turn, pressure, demandUnits] of [
+      [2, 1.018, 101.8],
+      [3, 1.018, 101.8],
+      [4, 1.0, 100],
+      [5, 1.0, 100],
+    ] as const) {
+      const run = advanceProducerEconomy({
+        turn,
+        accounts: simAccounts,
+        producers: [cheapSeller(40), autoSeller(lastAsk, lastSold, lastOffered)],
+        externalOrders: [
+          {
+            id: "us-buyers",
+            accountId: "buyers",
+            commodity: "real_estate_services",
+            book: "country:US",
+            units: demandUnits,
+            maximumUnitPrice: 4500,
+          },
+        ],
+        clearingPriceByLane: { [lane]: clearing },
+        shortageAsk: { pressureByLane: { [lane]: pressure } },
+        stockCoverTurns: 1,
+      });
+      const autoProd = run.producers.find((p) => p.id === "auto")!.products[0];
+      expect(autoProd.askingUnitPrice).toBeCloseTo(4000);
+      expect(autoProd.soldUnits).toBeCloseTo(60);
+      lastAsk = autoProd.askingUnitPrice;
+      lastSold = autoProd.soldUnits;
+      lastOffered = autoProd.offeredUnits;
+      const lanePrice = run.prices.find((p) => p.commodity === "real_estate_services")!;
+      clearing = lanePrice.value / lanePrice.units;
+    }
+
+    // When demand genuinely drops into a glut, the seller fails to sell out and releases the hold.
+    const glutTurn = advanceProducerEconomy({
+      turn: 6,
+      accounts: simAccounts,
+      producers: [cheapSeller(40), autoSeller(lastAsk, lastSold, lastOffered)],
+      externalOrders: [
+        {
+          id: "us-buyers",
+          accountId: "buyers",
+          commodity: "real_estate_services",
+          book: "country:US",
+          units: 70,
+          maximumUnitPrice: 4500,
+        },
+      ],
+      clearingPriceByLane: { [lane]: clearing },
+      shortageAsk: { pressureByLane: { [lane]: 1.0 } },
+      stockCoverTurns: 1,
+    });
+    const glutProd = glutTurn.producers.find((p) => p.id === "auto")!.products[0];
+    expect(glutProd.soldUnits).toBeLessThan(60);
+    const glutLanePrice = glutTurn.prices.find((p) => p.commodity === "real_estate_services")!;
+    const glutClearing = glutLanePrice.value / glutLanePrice.units;
+
+    const afterGlut = advanceProducerEconomy({
+      turn: 7,
+      accounts: simAccounts,
+      producers: [
+        cheapSeller(40),
+        autoSeller(glutProd.askingUnitPrice, glutProd.soldUnits, glutProd.offeredUnits),
+      ],
+      externalOrders: [
+        {
+          id: "us-buyers",
+          accountId: "buyers",
+          commodity: "real_estate_services",
+          book: "country:US",
+          units: 70,
+          maximumUnitPrice: 4500,
+        },
+      ],
+      clearingPriceByLane: { [lane]: glutClearing },
+      shortageAsk: { pressureByLane: { [lane]: 1.0 } },
+      stockCoverTurns: 1,
+    });
+    const releasedAsk = afterGlut.producers.find((p) => p.id === "auto")!.products[0]
+      .askingUnitPrice;
+    expect(releasedAsk).toBeLessThan(4000);
+    expect(releasedAsk).toBeCloseTo(glutClearing);
+  });
+
+  it("does not compound a non-zero posture markup on a cleared lane", () => {
+    const run = settle(
+      {
+        clearingPriceByLane: { "iron|world": 100 },
+        shortageAsk: { pressureByLane: { "iron|world": 1 } },
+      },
+      {
+        recentAskByOutput: { "iron|world": 110 },
+        outputs: [
+          {
+            commodity: "iron",
+            unitsPerOutput: 1,
+            book: "world",
+            policy: { kind: "automatic", targetMarkup: 0.1 },
+            referenceUnitPrice: 217,
+            storable: true,
+          },
+        ],
+      }
+    );
+    expect(ask(run)).toBeCloseTo(110);
   });
 });

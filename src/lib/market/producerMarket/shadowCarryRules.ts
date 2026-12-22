@@ -284,6 +284,15 @@ export function shadowCountryBooks(plan: ProductionPlan, countryId: string): Pro
           costPlusUnitCostByOutput: remapShadowLaneRecord(plan.costPlusUnitCostByOutput, countryId),
         }
       : {}),
+    ...(plan.recentSoldByOutput
+      ? { recentSoldByOutput: remapShadowLaneRecord(plan.recentSoldByOutput, countryId) }
+      : {}),
+    ...(plan.recentAskByOutput
+      ? { recentAskByOutput: remapShadowLaneRecord(plan.recentAskByOutput, countryId) }
+      : {}),
+    ...(plan.recentOfferedByOutput
+      ? { recentOfferedByOutput: remapShadowLaneRecord(plan.recentOfferedByOutput, countryId) }
+      : {}),
     ...(plan.askBracketByOutput
       ? { askBracketByOutput: remapShadowLaneRecord(plan.askBracketByOutput, countryId) }
       : {}),
