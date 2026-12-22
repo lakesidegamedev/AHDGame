@@ -43,6 +43,7 @@ import { resetNationalTreasuriesCollection } from "@/lib/db/repositories/resetNa
 import type { ResetNationalTreasurySnapshot } from "@/lib/resetFinance/rules/treasurySnapshot";
 import { loadResetTreasuryCashTargets } from "@/lib/resetFinance/treasuryTarget";
 import { bondsCollection } from "@/lib/db/repositories/bonds";
+import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
 import { treasuryPaymentWitness } from "@/lib/budget/treasuryPaymentWitness";
 import { sovereignPoolMaturityWitness } from "./sovereignPoolMaturityLedger";
@@ -92,7 +93,17 @@ export async function settleSovereignBondMaturity(
     restructureHaircutPercent: bond.restructureHaircutPercent ?? null,
   });
   const annualCouponCost = (bond.couponRate / 100) * bond.totalIssued;
-  const budgetUpdate = applySovereignDebtAdjustment(budget, -maturedFace, -annualCouponCost, turn);
+  const config = await gameConfigCollection(db).findOne(
+    { _id: "default" },
+    { projection: { treasuryCashLedgerEnabled: 1 } }
+  );
+  const budgetUpdate = applySovereignDebtAdjustment(
+    budget,
+    -maturedFace,
+    -annualCouponCost,
+    turn,
+    config?.treasuryCashLedgerEnabled === true
+  );
 
   const landed = await federalBudgetCollection(db).updateOne(
     { _id: budgetId },
@@ -781,12 +792,17 @@ export async function resyncSovereignPrincipalFromBonds(
   if (!budget || !budget.debt) return null;
   const outstanding = Math.round(sumOutstandingSovereignPrincipal(bonds));
   const stored = budget.debt.principal ?? 0;
+  const config = await gameConfigCollection(db).findOne(
+    { _id: "default" },
+    { projection: { treasuryCashLedgerEnabled: 1 } }
+  );
   const terms = sovereignDebtTerms(
     outstanding,
     {
       gdp: budget.gdp ?? 0,
       gdpSmoothed: budget.gdpSmoothed,
       treasuryBalance: budget.treasuryBalance,
+      treasuryCashLedgerEnabled: config?.treasuryCashLedgerEnabled === true,
       investorConfidence: budget.investorConfidence,
       imfBailoutActive: budget.imfSovereignBailoutActive,
       sovereignRiskAnchor: budget.sovereignRiskAnchor,

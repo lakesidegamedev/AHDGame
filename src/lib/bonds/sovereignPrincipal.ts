@@ -22,17 +22,18 @@ export interface SovereignDebtTerms {
 
 /**
  * Unified sovereign debt principal: `max(active sovereign bonds, unfunded
- * negative treasury overdraft)`.
- * Taking the max prevents double-counting bond-financed deficits (where
- * treasuryBalance is negative for the same deficit that bonds already cover),
- * while ensuring a country whose bonds were wiped by default cannot hide a
- * negative treasury overdraft behind a 0% debt-to-GDP ratio.
+ * negative treasury overdraft)`. Taking the max avoids double-counting
+ * bond-financed deficits, while an unfunded overdraft still counts. On funded
+ * treasury-cash worlds real cash lives in resetNationalTreasuries, so the
+ * legacy signed treasuryBalance is not an overdraft and only bonds count.
  */
 export function effectiveSovereignDebtPrincipal(
   bondPrincipal: number,
-  treasuryBalance?: number | null
+  treasuryBalance?: number | null,
+  options?: { treasuryCashLedgerEnabled?: boolean }
 ): number {
   const bonds = Number.isFinite(bondPrincipal) ? Math.max(0, bondPrincipal) : 0;
+  if (options?.treasuryCashLedgerEnabled === true) return bonds;
   const overdraft =
     typeof treasuryBalance === "number" && Number.isFinite(treasuryBalance) && treasuryBalance < 0
       ? -treasuryBalance
@@ -47,13 +48,16 @@ export function sovereignDebtTerms(
     gdp: number;
     gdpSmoothed?: number;
     treasuryBalance?: number | null;
+    treasuryCashLedgerEnabled?: boolean;
     investorConfidence?: number;
     imfBailoutActive?: boolean;
     sovereignRiskAnchor?: SovereignRiskAnchor;
   },
   turn?: number
 ): SovereignDebtTerms {
-  const stock = effectiveSovereignDebtPrincipal(principal, input.treasuryBalance);
+  const stock = effectiveSovereignDebtPrincipal(principal, input.treasuryBalance, {
+    treasuryCashLedgerEnabled: input.treasuryCashLedgerEnabled,
+  });
   const ratioGdp = input.gdpSmoothed && input.gdpSmoothed > 0 ? input.gdpSmoothed : input.gdp;
   const debtToGdpRatio = ratioGdp > 0 ? stock / ratioGdp : 0;
   return {
