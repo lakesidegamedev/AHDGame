@@ -40,10 +40,15 @@ import { prospectingSurveysCollection } from "@/lib/db/repositories/prospectingS
 export const NPP_PROSPECT_SHORTAGE_RATIO = 1.15;
 /** Never spend a survey that would drop the corp through this share of cash. */
 export const NPP_PROSPECT_CASH_SHARE = 0.25;
+/** Max concurrent active surveys per (state, resource) before NPP miners skip it. */
+const NPP_PROSPECT_MAX_ACTIVE_PER_DEPOSIT = 3;
+/** Minimum global demand/supply ratio for NPP prospecting (skips clear surpluses). */
+const NPP_PROSPECT_MIN_DEMAND_SUPPLY_RATIO = 0.92;
 
 export type NppProspectPick = {
   corpId: string;
   stateId: string;
+  countryId?: string | null;
   resource: ExtractableResource;
 };
 
@@ -67,10 +72,19 @@ export function pickNppProspect(args: {
     resource: ExtractableResource,
     countryId?: string | null
   ) => boolean;
+  /** Optional global demand/supply ratio per resource; clear surpluses (< 0.92) are skipped. */
+  demandSupplyRatioOf?: (resource: ExtractableResource) => number | null;
+  /** Optional concurrent active survey count for this (state, resource). */
+  activeSurveyCountOf?: (
+    stateId: string,
+    resource: ExtractableResource,
+    countryId?: string | null
+  ) => number;
 }): NppProspectPick | null {
   if (!(args.cashLocal > 0)) return null;
   type Candidate = {
     stateId: string;
+    countryId?: string | null;
     resource: ExtractableResource;
     score: number;
     costLocal: number;
@@ -86,6 +100,21 @@ export function pickNppProspect(args: {
     const list = resources.length > 0 ? resources : [...EXTRACTABLE_RESOURCES];
     for (const resource of list) {
       if (!args.hasDeposit(s.stateId, resource, s.countryId)) continue;
+      if (
+        args.activeSurveyCountOf &&
+        args.activeSurveyCountOf(s.stateId, resource, s.countryId) >=
+          NPP_PROSPECT_MAX_ACTIVE_PER_DEPOSIT
+      ) {
+        continue;
+      }
+      const dsRatio = args.demandSupplyRatioOf?.(resource) ?? null;
+      if (
+        dsRatio != null &&
+        Number.isFinite(dsRatio) &&
+        dsRatio < NPP_PROSPECT_MIN_DEMAND_SUPPLY_RATIO
+      ) {
+        continue;
+      }
       const ratio = args.priceRatioOf(resource);
       if (ratio == null || ratio < NPP_PROSPECT_SHORTAGE_RATIO) continue;
       const costAnchor = prospectCostAnchor(args.priorSuccessCountOf(s.stateId, resource));
@@ -98,14 +127,19 @@ export function pickNppProspect(args: {
           : 0;
       if (costLocal > args.cashLocal * NPP_PROSPECT_CASH_SHARE) continue;
       if (args.cashLocal - costLocal < floorLocal || args.cashLocal - costLocal <= 0) continue;
-      const score = ratio;
+      const score = dsRatio != null && Number.isFinite(dsRatio) ? dsRatio * ratio : ratio;
       if (!best || score > best.score) {
-        best = { stateId: s.stateId, resource, score, costLocal };
+        best = { stateId: s.stateId, countryId: s.countryId, resource, score, costLocal };
       }
     }
   }
   if (!best) return null;
-  return { corpId: args.corpId, stateId: best.stateId, resource: best.resource };
+  return {
+    corpId: args.corpId,
+    stateId: best.stateId,
+    ...(best.countryId !== undefined ? { countryId: best.countryId } : {}),
+    resource: best.resource,
+  };
 }
 
 export async function processNppProspecting(
@@ -174,18 +208,32 @@ export async function processNppProspecting(
     commodityPricesCollection(db)
       .find(
         {},
-        { projection: { commodity: 1, turn: 1, basePrice: 1, globalPrice: 1, nationalPrices: 1 } }
+        {
+          projection: {
+            commodity: 1,
+            turn: 1,
+            basePrice: 1,
+            globalPrice: 1,
+            nationalPrices: 1,
+            globalSupply: 1,
+            globalDemand: 1,
+          },
+        }
       )
       .toArray(),
     exchangeRatesCollection(db)
       .find({}, { projection: { currencyCode: 1, rate: 1 } })
       .toArray(),
     prospectingSurveysCollection<{
+      countryId?: string;
       stateId: string;
       resource: ExtractableResource;
       status: string;
     }>(db)
-      .find({ status: "succeeded" }, { projection: { stateId: 1, resource: 1 } })
+      .find(
+        { status: { $in: ["succeeded", "active"] } },
+        { projection: { countryId: 1, stateId: 1, resource: 1, status: 1 } }
+      )
       .toArray(),
   ]);
   const sectorsByCorp = new Map<string, CorporateSector[]>();
@@ -212,9 +260,15 @@ export async function processNppProspecting(
   }
 
   const successCounts = new Map<string, number>();
+  const activeCounts = new Map<string, number>();
   for (const s of surveys) {
-    const key = `${s.stateId}:${s.resource}`;
-    successCounts.set(key, (successCounts.get(key) ?? 0) + 1);
+    if (s.status === "succeeded") {
+      const key = `${s.stateId}:${s.resource}`;
+      successCounts.set(key, (successCounts.get(key) ?? 0) + 1);
+    } else if (s.status === "active") {
+      const activeKey = `${s.countryId ?? ""}:${s.stateId}:${s.resource}`;
+      activeCounts.set(activeKey, (activeCounts.get(activeKey) ?? 0) + 1);
+    }
   }
 
   const stateIds = [...new Set(sectors.map((s) => s.stateId))];
@@ -268,8 +322,28 @@ export async function processNppProspecting(
       priorSuccessCountOf: (stateId, resource) => successCounts.get(`${stateId}:${resource}`) ?? 0,
       hasDeposit: (stateId, resource, countryId) =>
         countryId != null && depositKeys.has(`${countryId}:${stateId}:${resource}`),
+      demandSupplyRatioOf: (resource) => {
+        const doc = priceByCommodity.get(resource);
+        if (
+          typeof doc?.globalSupply === "number" &&
+          Number.isFinite(doc.globalSupply) &&
+          doc.globalSupply > 0 &&
+          typeof doc?.globalDemand === "number" &&
+          Number.isFinite(doc.globalDemand) &&
+          doc.globalDemand >= 0
+        ) {
+          return doc.globalDemand / doc.globalSupply;
+        }
+        return null;
+      },
+      activeSurveyCountOf: (stateId, resource, countryId) =>
+        activeCounts.get(`${countryId ?? ""}:${stateId}:${resource}`) ?? 0,
     });
     if (!pick) return;
+    const activeKey = `${pick.countryId ?? ""}:${pick.stateId}:${pick.resource}`;
+    const currentActive = activeCounts.get(activeKey) ?? 0;
+    if (currentActive >= NPP_PROSPECT_MAX_ACTIVE_PER_DEPOSIT) return;
+    activeCounts.set(activeKey, currentActive + 1);
     const result = await launchCorpProspect(
       db,
       corp,
@@ -277,7 +351,11 @@ export async function processNppProspecting(
       turn,
       now
     );
-    if (result.ok) launched += 1;
+    if (result.ok) {
+      launched += 1;
+    } else {
+      activeCounts.set(activeKey, Math.max(0, (activeCounts.get(activeKey) ?? 1) - 1));
+    }
   });
   return launched;
 }
