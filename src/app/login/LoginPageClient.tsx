@@ -25,6 +25,7 @@ import {
 } from "@/lib/auth/centralLogin/hopRules";
 import { Input, Label, Button } from "@/components/ui";
 import { apiErrorText } from "@/lib/errors/catalog";
+import { readJsonObject } from "@/lib/api/readJsonObject";
 
 /** Message keys under auth.login.errors, per OAuth failure reason. */
 const DISCORD_ERROR_KEYS: Record<string, string> = {
@@ -179,21 +180,28 @@ export default function LoginPageClient({
 
     try {
       const captured = await getFingerprintForSubmission();
-      const res = await fetch("/api/auth/login", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          ...formData,
-          fingerprint: captured.hash,
-          fingerprintComponents: captured.hash ? captured.components : undefined,
-          deviceKey: deviceKey || undefined,
-          returnTo: readReturnTo() || undefined,
-        }),
-      });
+      let res: Response;
+      try {
+        res = await fetch("/api/auth/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            ...formData,
+            fingerprint: captured.hash,
+            fingerprintComponents: captured.hash ? captured.components : undefined,
+            deviceKey: deviceKey || undefined,
+            returnTo: readReturnTo() || undefined,
+          }),
+        });
+      } catch {
+        throw new Error(t("errors.unavailable"));
+      }
 
-      const data = await res.json();
+      const reply = await readJsonObject(res);
+      if (!reply.data) throw new Error(t("errors.unavailable"));
+      const data = reply.data;
 
-      if (!res.ok) {
+      if (!reply.ok) {
         if (data.error === "banned") {
           const reason = encodeURIComponent(data.reason || t("errors.bannedFallbackReason"));
           router.push(`/banned?reason=${reason}`);
