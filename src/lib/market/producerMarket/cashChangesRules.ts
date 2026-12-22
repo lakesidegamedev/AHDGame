@@ -64,6 +64,12 @@ export class ProducerCashChanges {
     this.add(to, amount);
   }
 
+  /** Net accumulated cash change (in anchor units) recorded so far for `accountId`. */
+  changeFor(accountId: string): number {
+    const total = this.totals.get(accountId);
+    return total ? total.sum + total.correction : 0;
+  }
+
   rows(): ProducerCashChange[] {
     return [...this.totals]
       .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
