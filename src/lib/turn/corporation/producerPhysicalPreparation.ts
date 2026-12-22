@@ -983,12 +983,15 @@ export function prepareProducerPhysicalSector(input: {
   const products = current?.products;
   const singleOutput = plan.outputs.length === 1 ? plan.outputs[0] : undefined;
   const singleProduct = products?.length === 1 ? products[0] : undefined;
+  const outputBookOf = (book: string, commodity: string) =>
+    input.countryBook ? shadowBook(book, commodity, countryId) : book;
   const useSingleSales =
     stockCover &&
     singleOutput &&
     singleProduct &&
     singleOutput.commodity === singleProduct.commodity &&
-    singleProduct.book === singleOutput.book;
+    outputBookOf(singleProduct.book, singleProduct.commodity) ===
+      outputBookOf(singleOutput.book, singleOutput.commodity);
   if (useSingleSales)
     plan.recentSoldUnits = singleProduct.deliveredUnits ?? singleProduct.soldUnits ?? 0;
   const recentSoldByOutput: Record<string, number> | undefined =
@@ -1005,17 +1008,14 @@ export function prepareProducerPhysicalSector(input: {
   for (const product of products ?? EMPTY_OUTPUT_STOCK) {
     const soldUnits = product.deliveredUnits ?? product.soldUnits ?? 0;
     const hasAsk = typeof product.askingUnitPrice === "number" && product.askingUnitPrice > 0;
-    const key = `${product.commodity}|${product.book}`;
+    const key = `${product.commodity}|${outputBookOf(product.book, product.commodity)}`;
     if (recentOfferedByOutput) recentOfferedByOutput[key] = product.offeredUnits ?? 0;
     if (recentSoldByOutput || (hasAsk && (recentAskByOutput || askBracketByOutput))) {
       if (recentSoldByOutput) recentSoldByOutput[key] = soldUnits;
       if (hasAsk) {
         if (recentAskByOutput) recentAskByOutput[key] = product.askingUnitPrice!;
         if (askBracketByOutput) {
-          const book = input.countryBook
-            ? shadowBook(product.book, product.commodity, countryId)
-            : product.book;
-          askBracketByOutput[book === product.book ? key : `${product.commodity}|${book}`] = {
+          askBracketByOutput[key] = {
             ask: product.askingUnitPrice!,
             soldUnits,
             offeredUnits: product.offeredUnits ?? 0,
