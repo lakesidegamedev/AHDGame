@@ -93,11 +93,13 @@ export default function PrivacyPolicyPage() {
               <div>
                 <p className="font-semibold text-foreground mb-1">Product and traffic analytics</p>
                 <p>
-                  If you accept optional analytics, Google Analytics (GA4) measures aggregate site
-                  traffic and PostHog records visits to broad game areas and selected milestones
-                  such as account and character creation. We use an account ID without your name or
-                  email in PostHog to understand onboarding and feature use. Both are disabled in
-                  singleplayer and store apps.
+                  Google Analytics (GA4) measures aggregate site traffic using Consent Mode v2: in
+                  the EEA, UK, and Switzerland it defaults to denied until you accept optional
+                  analytics; in other regions analytics storage defaults to enabled unless you
+                  reject optional analytics via the cookie banner or Privacy &amp; cookie settings.
+                  If you accept optional analytics, PostHog also records visits to broad game areas
+                  and selected milestones such as account and character creation using an account ID
+                  without your name or email. Both are disabled in singleplayer and store apps.
                 </p>
                 <p className="mt-2">
                   If you have not accepted optional analytics, PostHog counts anonymous page views
@@ -251,7 +253,7 @@ export default function PrivacyPolicyPage() {
                     },
                     {
                       name: "Google Analytics (GA4)",
-                      purpose: "Optional traffic analytics (Consent Mode v2)",
+                      purpose: "Aggregate traffic analytics (Consent Mode v2)",
                       url: "https://policies.google.com/privacy",
                       label: "policies.google.com/privacy",
                     },

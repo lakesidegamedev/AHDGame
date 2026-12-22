@@ -41,11 +41,8 @@ import { COUNTRY_ORDER, type CountryId } from "@/lib/constants/countries";
 import { isSingleplayer } from "@/lib/singleplayer";
 import { CookieConsentBanner } from "@/components/CookieConsent";
 import { COOKIE_CONSENT_KEY } from "@/lib/analytics/storageKeys";
-import {
-  GA_MEASUREMENT_ID,
-  buildGoogleAnalyticsBootstrapScript,
-  shouldRenderGoogleAnalytics,
-} from "@/lib/googleAnalytics";
+import { GA_MEASUREMENT_ID, shouldRenderGoogleAnalytics } from "@/lib/googleAnalytics";
+import { buildGoogleAnalyticsBootstrapScript } from "@/lib/googleAnalyticsBootstrap";
 import { DeferredAnalytics } from "@/components/DeferredAnalytics";
 import { CDN_LOGO_URL } from "@/lib/images/cdnStaticUrls";
 import { SITE_BRAND, SITE_SUBTITLE, buildSiteDescription, getSiteUrl } from "@/lib/siteMetadata";
@@ -426,8 +423,11 @@ export default async function RootLayout({
                             }
                             tabIndex={-1}
                           >
-                            {!singleplayer && !isNativeApp && !isWikiSubdomain && (
-                              <DeferredAnalytics />
+                            {!singleplayer && !isNativeApp && (
+                              <DeferredAnalytics
+                                enablePostHog={!isWikiSubdomain}
+                                enableGoogleAnalytics={!isStoreApp}
+                              />
                             )}
                             {children}
                           </main>
