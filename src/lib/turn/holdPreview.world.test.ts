@@ -74,4 +74,26 @@ describe("preview scoped to the current world", () => {
     expect(step.verdict).toBe("unknown");
     expect(step.probes.every((p) => p.status === "unknown")).toBe(true);
   });
+
+  it("detects current-world corporationTurn writes while ignoring prior worlds and concurrent loans", async () => {
+    const db = world();
+    db.seed("bankMoneyMoves", [
+      { turn: 3, kind: "corporate_tax_priority", createdAt: OLD },
+      { turn: 3, kind: "named_loan_request", createdAt: NEW },
+      { turn: 3, kind: "corporate_tax_priority", createdAt: NEW },
+    ]);
+    db.seed("corporationTurnJournal", [{ turn: 3, kind: "header", createdAt: NEW }]);
+    const preview = await previewHeldTurn(db as unknown as Db, {
+      processingTargetTurn: 3,
+      processingHeldPhases: ["corporationTurn"],
+      processingStartedAt: STEP_START,
+      processingPhaseStatuses: { corporationTurn: { startedAt: STEP_START } },
+    });
+    const step = preview!.steps[0];
+    expect(step.verdict).toBe("some");
+    const movesProbe = step.probes.find((p) => p.label === "corporation turn settlement moves");
+    const journalProbe = step.probes.find((p) => p.label === "corporation turn journal headers");
+    expect(movesProbe).toMatchObject({ status: "found", count: 1 });
+    expect(journalProbe).toMatchObject({ status: "found", count: 1 });
+  });
 });
