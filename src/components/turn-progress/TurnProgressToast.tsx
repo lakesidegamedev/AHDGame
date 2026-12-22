@@ -187,9 +187,7 @@ export function TurnProgressToast() {
             <div className="flex items-center gap-1.5">
               <p className="text-body-sm font-medium text-muted">{heading}</p>
               {estimatedSeconds != null && !isAlert ? (
-                <span className="text-body-sm text-muted opacity-70">
-                  ~{estimatedSeconds}s
-                </span>
+                <span className="text-body-sm text-muted opacity-70">~{estimatedSeconds}s</span>
               ) : null}
             </div>
             <p className="mt-0.5 truncate text-body text-foreground">{body}</p>

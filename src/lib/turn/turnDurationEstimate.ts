@@ -9,10 +9,7 @@ export const TURN_ESTIMATE_MIN_MS = 1_000;
 export const TURN_ESTIMATE_MAX_MS = 20 * 60_000;
 const TURN_ESTIMATE_CACHE_MS = 30_000;
 
-type EstimateGameState = Pick<
-  GameState,
-  "currentTurn" | "iteration" | "singleplayerTurnMetrics"
->;
+type EstimateGameState = Pick<GameState, "currentTurn" | "iteration" | "singleplayerTurnMetrics">;
 
 let cached: { key: string; value: number | null; expiresAt: number } | null = null;
 
@@ -40,8 +37,7 @@ export function estimateTurnDurationMs(
   if (samples.length === 0) return null;
   samples.sort((a, b) => a - b);
   const mid = Math.floor(samples.length / 2);
-  const median =
-    samples.length % 2 === 0 ? (samples[mid - 1]! + samples[mid]!) / 2 : samples[mid]!;
+  const median = samples.length % 2 === 0 ? (samples[mid - 1]! + samples[mid]!) / 2 : samples[mid]!;
   return clamp(median);
 }
 

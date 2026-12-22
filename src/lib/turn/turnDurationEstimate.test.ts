@@ -3,13 +3,15 @@ import { estimateTurnDurationMs } from "./turnDurationEstimate";
 
 describe("estimateTurnDurationMs", () => {
   it("uses the median of successful samples", () => {
-    expect(estimateTurnDurationMs([
-      { success: true, durationMs: 20_000 },
-      { success: true, durationMs: 22_000 },
-      { success: true, durationMs: 24_000 },
-      { success: true, durationMs: 240_000 },
-      { success: false, durationMs: 5_000 },
-    ])).toBe(23_000);
+    expect(
+      estimateTurnDurationMs([
+        { success: true, durationMs: 20_000 },
+        { success: true, durationMs: 22_000 },
+        { success: true, durationMs: 24_000 },
+        { success: true, durationMs: 240_000 },
+        { success: false, durationMs: 5_000 },
+      ])
+    ).toBe(23_000);
   });
 
   it("returns null without usable samples", () => {
