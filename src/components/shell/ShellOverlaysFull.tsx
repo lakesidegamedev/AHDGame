@@ -6,7 +6,6 @@ import {
   DeferredSeasonRecapGate,
   DeferredSingleplayerGuide,
   DeferredStatAllocationGate,
-  DeferredTurnProgressToast,
   DeferredTutorialCoachMount,
   DeferredWealthTierRepickGate,
   DeferredSurveyPromptGate,
@@ -65,7 +64,6 @@ export function Bottom({
       {!isWikiSubdomain && !nativeStatusDock && (
         <StatusBar showOnlineStatus={!isClientShell} turnStatusLink={!singleplayer} />
       )}
-      {!isWikiSubdomain && <DeferredTurnProgressToast />}
       {!isWikiSubdomain && singleplayer && <DeferredSingleplayerGuide />}
       {!isWikiSubdomain && <DeferredTutorialCoachMount />}
       {!isWikiSubdomain && <LiveRefreshBanner />}

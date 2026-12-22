@@ -57,6 +57,7 @@ export interface TurnStatus {
   processingPhase?: string | null;
   processingPhaseLabel?: string | null;
   processingProgress?: number | null;
+  processingStartedAt?: string | null;
   estimatedTurnDurationMs?: number | null;
   gameDate?: {
     week: number;
