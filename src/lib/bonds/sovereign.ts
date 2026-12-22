@@ -935,7 +935,13 @@ function buildScheduledCurrencyWavePlan(
       },
       accounting
     );
-    const terms = applySovereignDebtAdjustment(budget, face, annualCoupon, turn);
+    const terms = applySovereignDebtAdjustment(
+      budget,
+      face,
+      annualCoupon,
+      turn,
+      accounting.treasuryCashLedgerEnabled === true
+    );
     const auction = {
       lastPrimaryFillRatio: requested ? Math.round((placedTotal / requested) * 10000) / 10000 : 1,
       lastPrimaryAuctionTurn: turn,

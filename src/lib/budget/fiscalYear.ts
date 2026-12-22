@@ -294,7 +294,7 @@ async function processFiscalYearWork(
     await Promise.all([
       gameConfigCollection(db).findOne(
         { _id: "default" },
-        { projection: { interstateMoneyWiringEnabled: 1 } }
+        { projection: { interstateMoneyWiringEnabled: 1, treasuryCashLedgerEnabled: 1 } }
       ),
       loadFxRatesByCurrency(db),
       loadTurnTariffInflationExposure(db, currentTurn),
@@ -304,6 +304,7 @@ async function processFiscalYearWork(
       loadSupplySources(db, "national", { includeV2Programs: true }),
     ]);
   const moneyWiringEnabled = moneyWiringConfig?.interstateMoneyWiringEnabled === true;
+  const treasuryCashLedgerEnabled = moneyWiringConfig?.treasuryCashLedgerEnabled === true;
   const sourcedImportsByCountry = moneyWiringEnabled
     ? await loadLatestSourcedImportAggregates(db, currentTurn)
     : new Map<string, { tariffPaid: number; importValue: number }>();
@@ -545,7 +546,8 @@ async function processFiscalYearWork(
           federalBudget,
           newGdpSmoothed,
           couponBooks.get(countryId) ?? null,
-          currentTurn
+          currentTurn,
+          treasuryCashLedgerEnabled
         );
         let federalSpending = backgroundOpening
           ? backgroundOpening.spending
