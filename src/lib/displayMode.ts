@@ -33,6 +33,29 @@ export function hasNativeStatusDockUserAgent(userAgent: string): boolean {
   return isStoreAppUserAgent(userAgent) && userAgent.includes("AHDClientNativeStatus/");
 }
 
+/** Minimum iOS phone build that draws its own native glass top bar. */
+const NATIVE_TOP_BAR_SINCE = { major: 2, minor: 13, patch: 0 } as const;
+
+/**
+ * An iOS AHDClient phone build (2.13.0 and later) that draws its own native
+ * top bar over the webview. The site hides its own top navbar for these so
+ * the phone shows one top bar, not two. Older iOS phone builds keep the site
+ * top bar, and Android keeps the site top bar too.
+ */
+export function hasNativeTopBarUserAgent(userAgent: string): boolean {
+  if (!hasNativeStatusDockUserAgent(userAgent) || !isIosStoreAppUserAgent(userAgent)) {
+    return false;
+  }
+  const match = userAgent.match(/AHDClient-Mobile\/(\d+)\.(\d+)\.(\d+)/);
+  if (!match) return false;
+  const major = Number(match[1]);
+  const minor = Number(match[2]);
+  const patch = Number(match[3]);
+  if (major !== NATIVE_TOP_BAR_SINCE.major) return major > NATIVE_TOP_BAR_SINCE.major;
+  if (minor !== NATIVE_TOP_BAR_SINCE.minor) return minor > NATIVE_TOP_BAR_SINCE.minor;
+  return patch >= NATIVE_TOP_BAR_SINCE.patch;
+}
+
 /**
  * The AHDClient phone app on anything but Android (iPhone or iPad). iPad runs the iPhone build
  * with window controls over the top-left corner and no top safe-area inset,
