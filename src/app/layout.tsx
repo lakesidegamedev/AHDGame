@@ -440,16 +440,16 @@ export default async function RootLayout({
                               {renderGoogleAnalytics ? (
                                 <>
                                   <Script
-                                    src={`https://www.googletagmanager.com/gtag/js?id=${GA_MEASUREMENT_ID}`}
-                                    strategy="lazyOnload"
-                                  />
-                                  <Script
                                     id="google-analytics"
                                     strategy="lazyOnload"
                                     dangerouslySetInnerHTML={{
                                       __html:
                                         buildGoogleAnalyticsBootstrapScript(GA_MEASUREMENT_ID),
                                     }}
+                                  />
+                                  <Script
+                                    src={`https://www.googletagmanager.com/gtag/js?id=${GA_MEASUREMENT_ID}`}
+                                    strategy="lazyOnload"
                                   />
                                 </>
                               ) : null}

@@ -14,6 +14,7 @@ describe("landing islands", () => {
     expect(bundle).toContain(JSON.stringify(COOKIE_CONSENT_KEY));
     expect(bundle).toContain('"accepted"');
     expect(bundle).toContain('"rejected"');
+    expect(bundle).toContain("dataLayer.push(arguments)");
     const app = readFileSync("src/components/CookieConsent.tsx", "utf8");
     expect(app).toContain("COOKIE_CONSENT_KEY");
     expect(app).toContain('setConsent("accepted")');

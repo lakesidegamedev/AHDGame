@@ -7,31 +7,22 @@ import { COOKIE_CONSENT_KEY } from "../lib/analytics/storageKeys";
 import { sendAnonymousPageview } from "../lib/analytics/anonymousPageviewBeacon";
 import { sendIntakeBeacon, sendIntakeBeaconOnce } from "../lib/analytics/intakeBeacon";
 import { classifyLandingCta } from "../lib/analytics/landingCta";
-import { GA_MEASUREMENT_ID, updateGoogleAnalyticsConsent } from "../lib/googleAnalytics";
+import {
+  GA_MEASUREMENT_ID,
+  buildGoogleAnalyticsBootstrapScript,
+  updateGoogleAnalyticsConsent,
+} from "../lib/googleAnalytics";
 
 type Consent = "accepted" | "rejected";
 
 let gaBooted = false;
 
-function bootGoogleAnalytics(choice: Consent | null) {
+function bootGoogleAnalytics() {
   if (gaBooted) return;
   gaBooted = true;
-  const w = window as Window & { dataLayer?: unknown[]; gtag?: (...args: unknown[]) => void };
-  w.dataLayer = w.dataLayer || [];
-  function gtag(...args: unknown[]) {
-    w.dataLayer!.push(args);
-  }
-  w.gtag = w.gtag || gtag;
-  const state = choice === "accepted" ? "granted" : "denied";
-  w.gtag("consent", "default", {
-    ad_storage: state,
-    analytics_storage: state,
-    ad_user_data: state,
-    ad_personalization: state,
-    wait_for_update: 500,
-  });
-  w.gtag("js", new Date());
-  w.gtag("config", GA_MEASUREMENT_ID);
+  const bootstrap = document.createElement("script");
+  bootstrap.textContent = buildGoogleAnalyticsBootstrapScript(GA_MEASUREMENT_ID);
+  document.head.appendChild(bootstrap);
   const tag = document.createElement("script");
   tag.async = true;
   tag.src = `https://www.googletagmanager.com/gtag/js?id=${GA_MEASUREMENT_ID}`;
@@ -54,7 +45,7 @@ function choose(choice: Consent) {
     // Storage unavailable; the banner still closes for this visit.
   }
   document.documentElement.dataset.cookieConsent = choice;
-  bootGoogleAnalytics(choice);
+  bootGoogleAnalytics();
   updateGoogleAnalyticsConsent(choice);
 }
 
@@ -95,7 +86,7 @@ function afterIdle(run: () => void, timeout: number) {
 
 afterIdle(() => {
   sendIntakeBeaconOnce("landing_viewed", "landing_viewed", { surface: "landing" });
-  bootGoogleAnalytics(stored());
+  bootGoogleAnalytics();
   // Full tracking needs the app; a visitor who accepted gets it on the next page.
   if (config.posthogKey && stored() !== "accepted") sendAnonymousPageview(config.posthogKey);
 }, 3000);

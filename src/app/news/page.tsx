@@ -12,7 +12,6 @@ import { getAuthUser } from "@/lib/auth";
 import { getCharacterByUserId } from "@/lib/db/characterLookup";
 import { isOnboardingDismissed } from "@/lib/onboarding/checklist";
 import { OnboardingStepTracker } from "@/components/onboarding/OnboardingStepTracker";
-import type { NewsPost } from "@/lib/db/types/newsPost";
 
 export async function generateMetadata(): Promise<Metadata> {
   const base = publicPageMetadata({
