@@ -7,11 +7,8 @@ import { COOKIE_CONSENT_KEY } from "../lib/analytics/storageKeys";
 import { sendAnonymousPageview } from "../lib/analytics/anonymousPageviewBeacon";
 import { sendIntakeBeacon, sendIntakeBeaconOnce } from "../lib/analytics/intakeBeacon";
 import { classifyLandingCta } from "../lib/analytics/landingCta";
-import {
-  GA_MEASUREMENT_ID,
-  buildGoogleAnalyticsBootstrapScript,
-  updateGoogleAnalyticsConsent,
-} from "../lib/googleAnalytics";
+import { GA_MEASUREMENT_ID, updateGoogleAnalyticsConsent } from "../lib/googleAnalytics";
+import { buildGoogleAnalyticsBootstrapScript } from "../lib/googleAnalyticsBootstrap";
 
 type Consent = "accepted" | "rejected";
 
@@ -89,4 +86,4 @@ afterIdle(() => {
   bootGoogleAnalytics();
   // Full tracking needs the app; a visitor who accepted gets it on the next page.
   if (config.posthogKey && stored() !== "accepted") sendAnonymousPageview(config.posthogKey);
-}, 3000);
+}, 1500);

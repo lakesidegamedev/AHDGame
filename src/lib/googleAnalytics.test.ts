@@ -2,10 +2,11 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   GA_MEASUREMENT_ID,
-  buildGoogleAnalyticsBootstrapScript,
+  sendGoogleAnalyticsPageView,
   shouldRenderGoogleAnalytics,
   updateGoogleAnalyticsConsent,
 } from "./googleAnalytics";
+import { buildGoogleAnalyticsBootstrapScript } from "./googleAnalyticsBootstrap";
 
 describe("googleAnalytics", () => {
   it("excludes store apps and the privacy page from GA4", () => {
@@ -14,11 +15,14 @@ describe("googleAnalytics", () => {
     expect(shouldRenderGoogleAnalytics("/guides/bonds", { storeApp: true })).toBe(false);
   });
 
-  it("builds a Consent Mode v2 bootstrap script for the measurement ID", () => {
+  it("builds a region-scoped Consent Mode v2 bootstrap script for the measurement ID", () => {
     const script = buildGoogleAnalyticsBootstrapScript(GA_MEASUREMENT_ID);
     expect(script).toContain("ahd-cookie-consent");
     expect(script).toContain('"analytics_storage":"denied"');
     expect(script).toContain('"analytics_storage":"granted"');
+    expect(script).toContain('"region":["AT"');
+    expect(script).toContain('"GB"');
+    expect(script).toContain('"CH"');
     expect(script).toContain(`gtag('config', ${JSON.stringify(GA_MEASUREMENT_ID)})`);
   });
 
@@ -41,6 +45,26 @@ describe("googleAnalytics", () => {
       ad_user_data: "denied",
       ad_personalization: "denied",
     });
+
+    delete window.gtag;
+  });
+
+  it("sends SPA page_view events except on excluded paths or store apps", () => {
+    const gtag = vi.fn();
+    window.gtag = gtag;
+    document.title = "Bonds guide | A House Divided";
+
+    sendGoogleAnalyticsPageView("/guides/bonds");
+    expect(gtag).toHaveBeenCalledWith("event", "page_view", {
+      page_path: "/guides/bonds",
+      page_location: window.location.href,
+      page_title: "Bonds guide | A House Divided",
+    });
+
+    gtag.mockClear();
+    sendGoogleAnalyticsPageView("/privacy");
+    sendGoogleAnalyticsPageView("/guides/bonds", { storeApp: true });
+    expect(gtag).not.toHaveBeenCalled();
 
     delete window.gtag;
   });
