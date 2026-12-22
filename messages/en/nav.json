@@ -460,6 +460,7 @@
     "dock": {
       "label": "Phone navigation",
       "company": "Company",
+      "profile": "Profile",
       "market": "Market",
       "more": "More",
       "everything": "Everything",

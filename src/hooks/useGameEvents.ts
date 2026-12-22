@@ -57,6 +57,18 @@ export interface TurnStatus {
   processingPhase?: string | null;
   processingPhaseLabel?: string | null;
   processingProgress?: number | null;
+  estimatedTurnDurationMs?: number | null;
+  gameDate?: {
+    week: number;
+    month: string;
+    year: number;
+    label?: string;
+  } | null;
+  season?: {
+    active: boolean;
+    id: string | null;
+    label: string | null;
+  } | null;
 }
 
 type EventHandler = (event: GameEvent) => void;
@@ -191,6 +203,9 @@ async function pollTurnStatus(force = false) {
         prevTurn = status.currentTurn;
         statusSnapshot = status;
         notifyStatusListeners();
+        if (typeof window !== "undefined") {
+          window.dispatchEvent(new CustomEvent("ahd:turn-status", { detail: status }));
+        }
 
         for (const eventType of events) {
           emitGameEvent({

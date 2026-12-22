@@ -87,9 +87,12 @@ describe("phone navigation dock", () => {
   it("puts the company one tap away and Campaign one sheet away", () => {
     renderNav();
     const links = within(dock()).getAllByRole<HTMLAnchorElement>("link");
-    expect(links.map((a) => a.getAttribute("href"))).toEqual(["/api/corporations/mine"]);
-    // The Campaign tab holds exactly Actions and the Campaign Manager.
-    expect(sheetHrefs(en.nav.campaignMenu.label)).toEqual(["/actions", "/campaign-manager"]);
+    expect(links.map((a) => a.getAttribute("href"))).toEqual([
+      "/api/corporations/mine",
+      "/profile",
+    ]);
+    // The Actions tab holds Actions and the Campaign Manager below it.
+    expect(sheetHrefs(en.nav.campaignMenu.actions)).toEqual(["/actions", "/campaign-manager"]);
     expect(
       within(dock()).getByRole("button", { name: "United States" }).getAttribute("aria-expanded")
     ).toBe("false");
@@ -98,8 +101,8 @@ describe("phone navigation dock", () => {
   it("swaps the company tab for the market without a company, and drops Campaign in imperial mode", () => {
     renderNav({ myCorporationId: null, isImperialMode: true });
     const links = within(dock()).getAllByRole<HTMLAnchorElement>("link");
-    expect(links.map((a) => a.getAttribute("href"))).toEqual(["/market"]);
-    expect(within(dock()).queryByRole("button", { name: en.nav.campaignMenu.label })).toBeNull();
+    expect(links.map((a) => a.getAttribute("href"))).toEqual(["/market", "/profile"]);
+    expect(within(dock()).queryByRole("button", { name: en.nav.campaignMenu.actions })).toBeNull();
   });
 
   it("keeps every state and nation destination in the section sheets", () => {
