@@ -60,7 +60,12 @@ export async function commitSiteCashMutation(
       const idle = await gameStateCollection<{ _id: string }>(tx).updateOne(
         {
           _id: "current",
-          isProcessing: { $ne: true },
+          // A real turn owns the economy snapshot and blocks site mutations; a
+          // subhour tick (market/NPP) holds the same lock token but does not
+          // snapshot sector cash, and the routes deliberately let player actions
+          // through during it. Blocking here surfaced as a misleading "funds or
+          // currency changed" conflict for every sector action in the tick window.
+          $or: [{ isProcessing: { $ne: true } }, { processingKind: "subhour" }],
           updatedAt: state?.updatedAt ?? { $exists: false },
         },
         {
