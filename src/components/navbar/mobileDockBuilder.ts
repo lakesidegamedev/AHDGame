@@ -205,12 +205,20 @@ export function buildMobileDock({
   if (!isImperialMode)
     tabs.push({
       id: "actions",
-      label: t("campaignMenu.label"),
+      label: t("campaignMenu.actions"),
       icon: { kind: "pixel", name: "bolt" },
       sheet: "campaign",
       active: !!pathname && isCampaignNavActive(pathname),
       activePrefixes: ["/actions", "/campaign-manager"],
     });
+  tabs.push({
+    id: "profile",
+    label: t("dock.profile"),
+    icon: { kind: "pixel", name: "people" },
+    href: "/profile",
+    active: !!pathname && (pathActive(pathname, "/profile") || pathActive(pathname, "/portfolio")),
+    activePrefixes: ["/profile", "/portfolio"],
+  });
   tabs.push({
     id: "more",
     label: t("dock.more"),
@@ -230,7 +238,7 @@ export function buildMobileDock({
   ]);
   if (!isImperialMode)
     sheets.campaign = {
-      title: t("campaignMenu.label"),
+      title: t("campaignMenu.actions"),
       switchLabel,
       sections: [{ id: "campaign", menu: buildCampaignNavMenu(t), shortcutsLabel }],
     };

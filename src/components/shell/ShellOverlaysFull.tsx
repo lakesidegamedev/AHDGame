@@ -65,7 +65,7 @@ export function Bottom({
       {!isWikiSubdomain && !nativeStatusDock && (
         <StatusBar showOnlineStatus={!isClientShell} turnStatusLink={!singleplayer} />
       )}
-      {!isWikiSubdomain && singleplayer && <DeferredTurnProgressToast />}
+      {!isWikiSubdomain && <DeferredTurnProgressToast />}
       {!isWikiSubdomain && singleplayer && <DeferredSingleplayerGuide />}
       {!isWikiSubdomain && <DeferredTutorialCoachMount />}
       {!isWikiSubdomain && <LiveRefreshBanner />}

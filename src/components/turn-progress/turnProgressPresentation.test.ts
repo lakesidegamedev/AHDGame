@@ -52,14 +52,11 @@ describe("turn progress placement", () => {
     expect(TURN_PROGRESS_CARD_CLASS).toContain("motion-reduce:shadow-none");
   });
 
-  it("mounts the popup only on server-gated singleplayer", () => {
+  it("mounts the popup on every game page", () => {
     const layout = readFileSync(
       join(dirname(fileURLToPath(import.meta.url)), "../shell/ShellOverlaysFull.tsx"),
       "utf8"
     );
-    expect(layout).toMatch(
-      /\{!isWikiSubdomain && singleplayer && <(Deferred)?TurnProgressToast \/>\}/
-    );
-    expect(layout).not.toMatch(/\{!isWikiSubdomain && <(Deferred)?TurnProgressToast \/>\}/);
+    expect(layout).toMatch(/\{!isWikiSubdomain && <(Deferred)?TurnProgressToast \/>\}/);
   });
 });

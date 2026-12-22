@@ -172,6 +172,7 @@ describe("the dock API matches the web dock", () => {
       "state",
       "nation",
       "actions",
+      "profile",
       "more",
     ]);
   });

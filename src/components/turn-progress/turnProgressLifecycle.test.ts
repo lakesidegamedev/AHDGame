@@ -52,9 +52,9 @@ describe("processingSessionKey", () => {
 });
 
 describe("reduceTurnProgress", () => {
-  it("hides on multiplayer even while a turn is processing", () => {
+  it("shows a processing turn on multiplayer too", () => {
     const snap = fold([{ type: "status", status: sp({ singleplayer: false }), nowMs: T0 }]);
-    expect(snap.view.kind).toBe("hidden");
+    expect(snap.view.kind).toBe("processing");
   });
 
   it("shows measured processing for a singleplayer turn", () => {

@@ -88,6 +88,7 @@ describe("GET /api/mobile-dock", () => {
       "state",
       "nation",
       "actions",
+      "profile",
       "more",
     ]);
     expect(body.tabs[0]).toMatchObject({
@@ -102,11 +103,17 @@ describe("GET /api/mobile-dock", () => {
       sheet: "nation",
     });
     expect(body.tabs[3]).toMatchObject({
-      label: "Campaign",
+      label: "Actions",
       sheet: "campaign",
       activePrefixes: ["/actions", "/campaign-manager"],
     });
-    expect(body.tabs[4]).toMatchObject({ id: "more", sheet: "more" });
+    expect(body.tabs[4]).toMatchObject({
+      id: "profile",
+      label: "Profile",
+      href: "/profile",
+      activePrefixes: ["/profile", "/portfolio"],
+    });
+    expect(body.tabs[5]).toMatchObject({ id: "more", sheet: "more" });
     expect(Object.keys(body.sheets).sort()).toEqual(["campaign", "more", "nation", "state"]);
     const campaignLinks = body.sheets.campaign.sections.flatMap(
       (section: { links: { href: string; icon: { name: string } }[] }) =>
@@ -152,7 +159,7 @@ describe("GET /api/mobile-dock", () => {
       })
     );
     expect(body.tabs[0].label).toBe("Company (1)");
-    expect(body.tabs[3].label).toBe("Campaign (2)");
+    expect(body.tabs[3].label).toBe("Actions (2)");
     const rows = body.sheets.campaign.sections.flatMap((s: { links: unknown[] }) => s.links);
     expect(rows).toContainEqual(
       expect.objectContaining({ href: "/actions", label: expect.stringMatching(/\(2\)$/) })
@@ -202,6 +209,7 @@ describe("GET /api/mobile-dock", () => {
       "market",
       "state",
       "nation",
+      "profile",
       "more",
     ]);
   });
