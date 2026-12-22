@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useReducer } from "react";
+import { useCallback, useEffect, useReducer, useState } from "react";
 import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { refreshGameTurnStatus, useGameEvents, useGameTurnStatus } from "@/hooks/useGameEvents";
@@ -13,6 +13,8 @@ import {
 import { TURN_PROGRESS_CARD_CLASS, TURN_PROGRESS_SLOT_CLASS } from "./turnProgressPresentation";
 
 const EXCLUDED_PATHS = ["/", "/login", "/register", "/banned"];
+const RING_RADIUS = 18;
+const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
 
 function errorMessageFromEvent(event: Event): string | null {
   if (!("detail" in event)) return null;
@@ -26,6 +28,7 @@ export function TurnProgressToast() {
   const status = useGameTurnStatus(enabled) as TurnProgressStatus | null;
   const t = useTranslations("nav.singleplayer.progress");
   const [snap, dispatch] = useReducer(reduceTurnProgress, INITIAL_TURN_PROGRESS);
+  const [nowMs, setNowMs] = useState(() => Date.now());
 
   useGameEvents(
     useCallback(() => {
@@ -68,8 +71,10 @@ export function TurnProgressToast() {
   useEffect(() => {
     if (snap.view.kind === "hidden") return;
     const id = window.setInterval(() => {
-      dispatch({ type: "tick", nowMs: Date.now() });
-    }, 5_000);
+      const now = Date.now();
+      setNowMs(now);
+      dispatch({ type: "tick", nowMs: now });
+    }, 1_000);
     return () => window.clearInterval(id);
   }, [snap.view.kind]);
 
@@ -110,6 +115,25 @@ export function TurnProgressToast() {
         : view.kind === "error"
           ? view.errorMessage || t("errorTitle")
           : activity;
+  const duration = view.estimatedDurationMs;
+  const remainingMs =
+    duration != null && view.startedAtMs != null
+      ? Math.max(0, duration - (nowMs - view.startedAtMs))
+      : duration;
+  const remainingRatio =
+    duration != null && remainingMs != null
+      ? Math.max(0.06, Math.min(1, remainingMs / duration))
+      : Math.max(0, Math.min(1, (view.progress ?? 0) / 100));
+  const ringDash = RING_CIRCUMFERENCE * remainingRatio;
+  const ringLabel =
+    duration != null && remainingMs != null
+      ? remainingMs <= 0
+        ? "…"
+        : `${Math.max(1, Math.ceil(remainingMs / 1000))}s`
+      : view.progress != null
+        ? `${view.progress}%`
+        : "…";
+  const estimatedSeconds = duration != null ? Math.max(1, Math.round(duration / 1000)) : null;
 
   return (
     <div className={TURN_PROGRESS_SLOT_CLASS} data-turn-progress-slot="">
@@ -119,9 +143,55 @@ export function TurnProgressToast() {
         aria-live={isAlert ? "assertive" : "polite"}
         aria-atomic="true"
       >
-        <div className="flex items-start gap-2 p-3">
+        <div className="flex items-center gap-3 p-3">
+          <div
+            className="relative grid h-11 w-11 shrink-0 place-items-center"
+            role="progressbar"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={view.progress ?? undefined}
+            aria-label={title}
+          >
+            <svg
+              className="absolute inset-0 h-11 w-11 -rotate-90"
+              viewBox="0 0 44 44"
+              aria-hidden="true"
+            >
+              <circle
+                cx="22"
+                cy="22"
+                r={RING_RADIUS}
+                fill="none"
+                stroke="currentColor"
+                strokeOpacity="0.14"
+                strokeWidth="4"
+                className="text-foreground"
+              />
+              <circle
+                cx="22"
+                cy="22"
+                r={RING_RADIUS}
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="4"
+                strokeLinecap="round"
+                strokeDasharray={`${ringDash} ${RING_CIRCUMFERENCE - ringDash}`}
+                className="text-primary transition-[stroke-dasharray] duration-500 ease-out motion-reduce:transition-none"
+              />
+            </svg>
+            <span className="text-[10px] font-semibold tabular-nums text-foreground">
+              {ringLabel}
+            </span>
+          </div>
           <div className="min-w-0 flex-1">
-            <p className="text-body-sm font-medium text-muted">{heading}</p>
+            <div className="flex items-center gap-1.5">
+              <p className="text-body-sm font-medium text-muted">{heading}</p>
+              {estimatedSeconds != null && !isAlert ? (
+                <span className="text-body-sm text-muted opacity-70">
+                  ~{estimatedSeconds}s
+                </span>
+              ) : null}
+            </div>
             <p className="mt-0.5 truncate text-body text-foreground">{body}</p>
           </div>
           <button
@@ -133,25 +203,6 @@ export function TurnProgressToast() {
             ×
           </button>
         </div>
-        {view.kind === "processing" || view.progress != null ? (
-          <div
-            className="h-1 bg-foreground/10"
-            role="progressbar"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={view.progress ?? undefined}
-            aria-label={title}
-          >
-            {view.progress != null ? (
-              <div
-                className="h-full bg-primary transition-[width] duration-500 ease-out motion-reduce:transition-none"
-                style={{ width: `${view.progress}%` }}
-              />
-            ) : (
-              <div className="h-full w-1/4 bg-primary/30 motion-reduce:w-0" />
-            )}
-          </div>
-        ) : null}
         {isAlert ? (
           <div className="flex justify-end px-3 pb-3">
             <button

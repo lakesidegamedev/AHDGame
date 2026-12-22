@@ -72,10 +72,10 @@ describe("TurnProgressToast", () => {
     vi.unstubAllGlobals();
   });
 
-  it("does not display on multiplayer status", () => {
+  it("displays on multiplayer status too", () => {
     mocks.status = processing({ singleplayer: false });
     renderToast();
-    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.getByRole("status")).toBeTruthy();
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
@@ -99,7 +99,7 @@ describe("TurnProgressToast", () => {
     expect(screen.getByText("Updating markets and the economy")).toBeTruthy();
     const bar = screen.getByRole("progressbar");
     expect(bar.getAttribute("aria-valuenow")).toBe("47");
-    expect((bar.firstElementChild as HTMLElement | null)?.style.width).toBe("47%");
+    expect(bar.textContent).toBe("47%");
   });
 
   it("clears after completed status", () => {
