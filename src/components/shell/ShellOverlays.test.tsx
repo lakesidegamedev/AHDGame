@@ -53,6 +53,7 @@ const base: ShellFlags = {
   isClientShell: false,
   isStoreApp: false,
   nativeStatusDock: false,
+  nativeTopBar: false,
   initialPageCountry: null,
   typedWordmark: false,
 };
@@ -117,6 +118,23 @@ describe("shell overlays", () => {
     expect(names).toContain("TurnProgressToast");
     expect(names).toContain("SingleplayerGuide");
     expect(names).not.toContain("AskDrawer");
+  });
+
+  it("hides the site navbar when a new iOS app build provides its native top bar", () => {
+    const names = rendered({
+      ...base,
+      isStoreApp: true,
+      nativeStatusDock: true,
+      nativeTopBar: true,
+    });
+    expect(names).not.toContain("NavbarWrapper");
+    expect(names).toContain("TurnProgressToast");
+  });
+
+  it("keeps the site navbar for older iOS builds and Android", () => {
+    expect(
+      rendered({ ...base, isStoreApp: true, nativeStatusDock: true, nativeTopBar: false })
+    ).toContain("NavbarWrapper");
   });
 
   it("the wiki subdomain renders no chrome", () => {
