@@ -297,7 +297,8 @@ describe("physical producer preparation", () => {
     };
     const baseline = prepareProducerPhysicalSector(input).prepared.plan;
     const mapped = prepareProducerPhysicalSector({ ...input, countryBook: true }).prepared.plan;
-    expect(mapped.recentAskByOutput).toEqual({ "freight|state:CA": 8 });
+    expect(mapped.recentAskByOutput).toEqual({ "freight|country:US": 8 });
+    expect(mapped.recentOfferedByOutput).toEqual({ "freight|country:US": 5 });
     expect(mapped.askBracketByOutput).toEqual({
       "freight|country:US": { ask: 8, soldUnits: 3, offeredUnits: 5 },
     });

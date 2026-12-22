@@ -42,6 +42,12 @@ export interface ShortageAskInput {
    * cheap seller's volume in the average cannot hold every raise to a sliver.
    */
   ownAskUnitPrice?: number;
+  /**
+   * Hold `ownAskUnitPrice` when sold out into a cleared or lightly tight lane
+   * (`1 <= pressure <= CLEARED_PRESSURE`). Keeps pure automatic sellers from
+   * chasing a cheaper competitor's drag in the lane average.
+   */
+  holdOwnAskOnSellout?: boolean;
 }
 
 /** The step this seller may take: 0 unless it sold out into a lane that went short. */
@@ -62,14 +68,28 @@ export function shortageAskStep(
 export function shortageAsk(input: ShortageAskInput): number {
   const cleared = input.clearingUnitPrice;
   if (!(Number.isFinite(cleared) && cleared > 0)) return cleared;
+  const own = input.ownAskUnitPrice;
+  const hasHigherOwn = typeof own === "number" && Number.isFinite(own) && own > cleared;
   const step = shortageAskStep(input);
-  if (!(step > 0)) return cleared;
+  if (!(step > 0)) {
+    const p = input.pressure;
+    if (
+      input.holdOwnAskOnSellout &&
+      input.soldOut &&
+      hasHigherOwn &&
+      typeof p === "number" &&
+      Number.isFinite(p) &&
+      p >= 1
+    ) {
+      return own;
+    }
+    return cleared;
+  }
   // On turn 701 one company sold 36% of world ordnance at 0.88x the clearing while
   // every other seller sold out at 1.1x, so the average and every anchor rose about
   // 2% a turn with buyers 89% unfilled. A seller that sold out at its own ask
   // steps from that ask.
-  const own = input.ownAskUnitPrice;
-  const clearing = typeof own === "number" && Number.isFinite(own) && own > cleared ? own : cleared;
+  const clearing = hasHigherOwn ? own : cleared;
   const multiplier =
     typeof input.maxMultiplier === "number" && input.maxMultiplier >= 1
       ? input.maxMultiplier
