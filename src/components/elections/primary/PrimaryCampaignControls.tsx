@@ -2,10 +2,13 @@
 import { displayCanadianRegionCode } from "@/lib/countries/ca/regionCodes";
 
 import { useState } from "react";
+import { MapPin } from "lucide-react";
 import { trackAction } from "@/lib/observability/actionBreadcrumb";
 import { useRouter } from "next/navigation";
 import { StatePickerModal } from "./StatePickerModal";
 import { apiErrorText } from "@/lib/errors/catalog";
+import { useConfirmDialog } from "@/hooks/useConfirmDialog";
+import { formatCount } from "@/lib/ui/numbers";
 
 interface StateOption {
   id: string;
@@ -57,6 +60,7 @@ export function PrimaryCampaignControls({
   focusState,
 }: PrimaryCampaignControlsProps) {
   const router = useRouter();
+  const { confirm: showConfirm, dialog: confirmDialogNode } = useConfirmDialog();
   const [pickerOpen, setPickerOpen] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState("");
@@ -88,12 +92,12 @@ export function PrimaryCampaignControls({
   };
 
   const triggerSurge = async () => {
-    if (
-      !confirm(
-        `Surge your home state (${displayCanadianRegionCode(homeState)})? Cost: $${surgeCostFunds.toLocaleString("en-US")} in your campaign funds + ${surgeCostActions} personal actions. Adds +${surgeBoost}% to your own vote there for the rest of this primary. One-time per cycle.`
-      )
-    )
-      return;
+    const confirmed = await showConfirm({
+      title: "Surge home state",
+      message: `Surge your home state (${displayCanadianRegionCode(homeState)})? Cost: $${formatCount(surgeCostFunds)} in your campaign funds + ${surgeCostActions} personal actions. Adds +${surgeBoost}% to your own vote there for the rest of this primary. One-time per cycle.`,
+      confirmLabel: "Surge",
+    });
+    if (!confirmed) return;
     setBusy("surge");
     setMessage("");
     try {
@@ -121,7 +125,8 @@ export function PrimaryCampaignControls({
   const canSurge = !surgeUsed && playerFunds >= surgeCostFunds && playerActions >= surgeCostActions;
 
   return (
-    <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 sm:p-5 space-y-3">
+    <div className="rounded-xl border border-warning/30 bg-warning/5 p-4 sm:p-5 space-y-3">
+      {confirmDialogNode}
       <div className="flex items-start justify-between gap-3 flex-wrap">
         <div>
           <h3 className="text-body-lg font-semibold text-foreground">Your primary campaign</h3>
@@ -138,8 +143,9 @@ export function PrimaryCampaignControls({
           <div className="text-body-sm font-medium text-muted">Campaigning in</div>
           {currentCampaignState ? (
             <div className="flex items-center gap-2 mt-1">
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/40 bg-amber-500/15 px-2.5 py-1 text-body font-semibold text-amber-400">
-                📍 {currentCampaignState}
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-warning/40 bg-warning/15 px-2.5 py-1 text-body font-semibold text-warning">
+                <MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                {currentCampaignState}
               </span>
               <div
                 className="flex items-center gap-0.5"
@@ -148,7 +154,7 @@ export function PrimaryCampaignControls({
                 {tickBar.map((filled, i) => (
                   <span
                     key={i}
-                    className={`h-2 w-3 rounded-sm ${filled ? "bg-amber-400" : "bg-card-border"}`}
+                    className={`h-2 w-3 rounded-sm ${filled ? "bg-warning" : "bg-card-border"}`}
                   />
                 ))}
               </div>
@@ -166,7 +172,7 @@ export function PrimaryCampaignControls({
             disabled={busy !== null || playerActions < focusCost}
             onClick={() => void selectState(focusState.id)}
             title={playerActions < focusCost ? `Needs ${focusCost} personal actions` : undefined}
-            className="rounded-lg border border-amber-500/40 bg-amber-500/15 px-3 py-1.5 text-body-sm font-medium text-amber-300 hover:bg-amber-500/25 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+            className="rounded-lg border border-warning/40 bg-warning/15 px-3 py-1.5 text-body-sm font-medium text-warning hover:bg-warning/25 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
           >
             Camp in {focusState.name} ({focusCost} personal {focusCost === 1 ? "action" : "actions"}
             )
@@ -175,7 +181,7 @@ export function PrimaryCampaignControls({
         <button
           type="button"
           onClick={() => setPickerOpen(true)}
-          className="rounded-lg border border-amber-500/40 bg-amber-500/15 px-3 py-1.5 text-body-sm font-medium text-amber-300 hover:bg-amber-500/25 transition-colors"
+          className="rounded-lg border border-warning/40 bg-warning/15 px-3 py-1.5 text-body-sm font-medium text-warning hover:bg-warning/25 transition-colors"
         >
           {focusState && !campedHere
             ? "Another state"
@@ -197,8 +203,8 @@ export function PrimaryCampaignControls({
                 <>
                   Add +{surgeBoost}% to your vote in{" "}
                   <span className="font-semibold">{displayCanadianRegionCode(homeState)}</span> for
-                  ${surgeCostFunds.toLocaleString("en-US")} in your campaign funds +{" "}
-                  {surgeCostActions} personal actions
+                  ${formatCount(surgeCostFunds)} in your campaign funds + {surgeCostActions}{" "}
+                  personal actions
                 </>
               )}
             </div>
@@ -207,7 +213,7 @@ export function PrimaryCampaignControls({
             type="button"
             disabled={!canSurge || busy !== null}
             onClick={triggerSurge}
-            className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-1.5 text-body-sm font-medium text-emerald-400 hover:bg-emerald-500/20 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+            className="rounded-lg border border-success/40 bg-success/10 px-3 py-1.5 text-body-sm font-medium text-success hover:bg-success/20 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
             title={
               surgeUsed
                 ? "Already used this primary cycle"

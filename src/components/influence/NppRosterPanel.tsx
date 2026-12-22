@@ -20,6 +20,7 @@ import {
 } from "./nppRoster";
 import { sortByRegionLabel } from "@/lib/regionOptions";
 import { pillClass } from "@/components/ui/selectedState";
+import { formatScore } from "@/lib/ui/numbers";
 
 export interface NppRosterPanelProps {
   scope: "state" | "national";
@@ -44,12 +45,12 @@ export interface NppRosterPanelProps {
   onExpel?: (nppId: string) => Promise<boolean>;
 }
 
-const STAT_DEFS: { key: keyof RosterNpp["stats"]; abbr: string; invert?: boolean }[] = [
-  { key: "favorability", abbr: "FAV" },
-  { key: "politicalInfluence", abbr: "INF" },
-  { key: "loyalty", abbr: "LOY" },
-  { key: "ambition", abbr: "AMB" },
-  { key: "stubbornness", abbr: "STB", invert: true },
+const STAT_DEFS: { key: keyof RosterNpp["stats"]; label: string; invert?: boolean }[] = [
+  { key: "favorability", label: "Favorability" },
+  { key: "politicalInfluence", label: "Influence" },
+  { key: "loyalty", label: "Loyalty" },
+  { key: "ambition", label: "Ambition" },
+  { key: "stubbornness", label: "Stubbornness", invert: true },
 ];
 
 const FILTERS: { key: RosterFilter; label: string }[] = [
@@ -79,9 +80,9 @@ function statTone(v: number): string {
   return "text-error";
 }
 function barColor(v: number): string {
-  if (v >= 66) return "rgb(34,197,94)";
-  if (v >= 33) return "rgb(245,158,11)";
-  return "rgb(239,68,68)";
+  if (v >= 66) return "var(--success)";
+  if (v >= 33) return "var(--warning)";
+  return "var(--error)";
 }
 
 function StatBar({ value, invert }: { value: number; invert?: boolean }) {
@@ -89,9 +90,9 @@ function StatBar({ value, invert }: { value: number; invert?: boolean }) {
   return (
     <div className="flex flex-col gap-0.5">
       <span className={`text-body-sm font-semibold tabular-nums ${statTone(eff)}`}>
-        {value.toFixed(2)}
+        {formatScore(value, 0)}
       </span>
-      <span className="block h-1 w-full overflow-hidden rounded-full bg-card-border/40">
+      <span className="block h-1 w-full overflow-hidden rounded-full bg-track">
         <span
           className="block h-full rounded-full"
           style={{ width: `${value}%`, backgroundColor: barColor(eff) }}
@@ -338,18 +339,18 @@ export function NppRosterPanel({
       )}
 
       {/* Roster table */}
-      <div className="overflow-x-auto rounded-xl border border-card-border">
+      <div className="overflow-x-auto rounded-xl border border-card-border bg-background/40">
         <table className="w-full text-body">
-          <thead>
-            <tr className="border-b border-card-border text-left text-body font-semibold text-foreground">
-              <th className="w-8 px-2 py-2"></th>
-              <th className="px-2 py-2">NPP</th>
+          <thead className="bg-card-elevated/60">
+            <tr className="border-b border-card-border text-left text-body-sm font-semibold text-muted">
+              <th className="w-8 px-2 py-2.5"></th>
+              <th className="px-2 py-2.5">NPP</th>
               {STAT_DEFS.map((s) => (
-                <th key={s.key} className="px-2 py-2 text-center">
-                  {s.abbr}
+                <th key={s.key} className="px-2 py-2.5 text-center">
+                  {s.label}
                 </th>
               ))}
-              <th className="w-10 px-2 py-2"></th>
+              <th className="w-10 px-2 py-2.5"></th>
             </tr>
           </thead>
           <tbody className="divide-y divide-card-border">
@@ -494,10 +495,10 @@ function NppDrawer({
           Needs attention: {flags.join(" · ")}
         </div>
       )}
-      <div className="mb-3 grid grid-cols-5 gap-2">
+      <div className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-5">
         {STAT_DEFS.map((s) => (
           <div key={s.key}>
-            <div className="text-body-sm font-medium text-muted">{s.abbr}</div>
+            <div className="text-body-sm font-medium text-muted">{s.label}</div>
             <StatBar value={npp.stats[s.key]} invert={s.invert} />
           </div>
         ))}

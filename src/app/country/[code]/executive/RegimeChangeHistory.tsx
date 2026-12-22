@@ -1,6 +1,8 @@
 "use client";
 
 import { useTranslations } from "next-intl";
+import { formatScore } from "@/lib/ui/numbers";
+import { toneText } from "@/lib/ui/tone";
 
 interface Entry {
   turn: number;
@@ -29,14 +31,14 @@ export function RegimeChangeHistory({ entries }: { entries: readonly Entry[] }) 
               <p className="font-medium">
                 {t("turn", { turn: entry.turn })}:{" "}
                 <span
-                  className={
-                    entry.delta < 0 ? "text-error" : entry.delta > 0 ? "text-success" : "text-muted"
-                  }
+                  className={toneText(
+                    entry.delta < 0 ? "loss" : entry.delta > 0 ? "gain" : "neutral"
+                  )}
                 >
                   {entry.delta > 0 ? "+" : ""}
-                  {entry.delta.toFixed(2)}
+                  {formatScore(entry.delta, 2)}
                 </span>{" "}
-                ({entry.previous.toFixed(2)} → {entry.next.toFixed(2)})
+                ({formatScore(entry.previous, 2)} → {formatScore(entry.next, 2)})
               </p>
               <p className="mt-1 break-words text-muted">{entry.reason.trim() || t("unknown")}</p>
             </li>

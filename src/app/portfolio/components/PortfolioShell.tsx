@@ -3,6 +3,7 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { toneForDelta, toneText, type Tone } from "@/lib/ui/tone";
 import { PILL_SELECTED, pillClass } from "@/components/ui/selectedState";
+import { formatPercent } from "@/lib/ui/numbers";
 
 export interface PortfolioRailItem<K extends string> {
   key: K;
@@ -146,7 +147,7 @@ function RailButton<K extends string>({
                 }`}
               >
                 {item.delta >= 0 ? "+" : ""}
-                {item.delta.toFixed(1)}%
+                {formatPercent(item.delta, 1)}
               </span>
             )}
           </div>
@@ -218,7 +219,7 @@ function MobileRail<K extends string>({
                     }`}
                   >
                     {item.delta >= 0 ? "+" : ""}
-                    {item.delta.toFixed(1)}%
+                    {formatPercent(item.delta, 1)}
                   </span>
                 )}
               </span>
@@ -403,7 +404,7 @@ export function OwnerToggle({ options, active, onChange }: OwnerToggleProps) {
             {opt.subtitle && (
               <span
                 className={`text-body-sm truncate max-w-[160px] sm:max-w-none ${
-                  isActive ? "text-white/80" : "text-muted"
+                  isActive ? "text-primary-foreground/80" : "text-muted"
                 }`}
               >
                 {opt.subtitle}
@@ -431,9 +432,9 @@ export function ChartPill({
 }) {
   const toneClass = {
     primary: "bg-primary text-primary-foreground",
-    success: "bg-success text-white",
-    warning: "bg-warning text-white",
-    info: "bg-info text-white",
+    success: "border border-success/40 bg-success/15 text-success",
+    warning: "border border-warning/40 bg-warning/15 text-warning",
+    info: "border border-info/40 bg-info/15 text-info",
   }[activeTone];
   return (
     <button

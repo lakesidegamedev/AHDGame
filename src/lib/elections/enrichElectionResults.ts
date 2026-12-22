@@ -28,7 +28,6 @@ import { getOrCreateVoteTally } from "@/lib/elections/voteTallyService";
 import { usesNationalUsPresidentialVote } from "@/lib/countries/us/elections/presidentialAmendment";
 
 import { computeElectoralVotes } from "@/lib/elections/electoralVoteService";
-import { getFundsByPartyForElection } from "@/lib/elections/engine/fundsByParty";
 import { getIncumbentSeatShareByParty } from "@/lib/elections/engine/incumbentSeatShare";
 import { capIncumbentSeatShares } from "@/lib/parties/rules/partyRenewal";
 import {
@@ -40,6 +39,7 @@ import { usesEvWeightedNationalMedian } from "@/lib/elections/engine/medianVoter
 import {
   buildMidtermOppositionModifierByParty,
   isMidtermOppositionBoostEligible,
+  midtermMultiplierForElection,
   midtermOppositionModifierToPct,
 } from "@/lib/elections/engine/midtermOppositionBoost";
 import { resolveGoverningPartyIds } from "@/lib/government/governingPartyIds";
@@ -437,7 +437,6 @@ export async function enrichElectionResults(
   // active general elections). The card consumer (`computePersuasionDriverDisplay`)
   // treats missing maps as "neutral / no data" so primaries / summary views
   // omit cleanly.
-  let fundsByPartyMap: Record<string, number> | undefined;
   let incumbentSeatShareByPartyMap: Record<string, number> | undefined;
   let persuasionRegByPartyMap: Record<string, number> | undefined;
   let medianVoter: { ep: number; sp: number } | undefined;
@@ -464,8 +463,7 @@ export async function enrichElectionResults(
         ? [context.election.state]
         : [];
 
-    const [fundsMap, seatShareMap, allDemographics, allDefaults] = await Promise.all([
-      getFundsByPartyForElection(context.electionOid, context.db),
+    const [seatShareMap, allDemographics, allDefaults] = await Promise.all([
       getIncumbentSeatShareByParty(context.election, context.db),
       demographicsQueryStateIds.length > 0
         ? stateDemographicsCollection(context.db)
@@ -484,9 +482,6 @@ export async function enrichElectionResults(
             .toArray()
         : Promise.resolve([] as StateDemographics[]),
     ]);
-    if (fundsMap.size > 0) {
-      fundsByPartyMap = Object.fromEntries(fundsMap);
-    }
     // `getIncumbentSeatShareByParty` already returns an empty map for every
     // single-winner race (US Senate + executives), so the card can never show
     // a prior vote split as an "Incumbency" row on a vacant seat.
@@ -537,14 +532,27 @@ export async function enrichElectionResults(
     const cid = context.countryId as CountryId;
     const partyIdsInRace = new Set(context.enrichedWithYou.map((c) => c.party));
     const isPresidentialRace = isHeadOfGovernmentRace(context.election.electionType, cid);
+    const cycleCtx = cycleAnchorContextFromGameState(context.gameState ?? undefined);
+    const presidentForMidterm = !isPresidentialRace
+      ? await resolvePresidentApproval(context.db, cid)
+      : null;
     if (!isPresidentialRace) {
-      const president = await resolvePresidentApproval(context.db, cid);
-      const presMod = buildPresidentialModifierByParty(president, partyIdsInRace);
+      const presMod = buildPresidentialModifierByParty(presidentForMidterm, partyIdsInRace);
       if (presMod.size > 0) presidentialCoattailPctByParty = presidentialModifierToPct(presMod);
     }
-    if (isMidtermOppositionBoostEligible(context.election)) {
-      const governingPartyIds = await resolveGoverningPartyIds(context.db, cid);
-      const midtermMod = buildMidtermOppositionModifierByParty(governingPartyIds, partyIdsInRace);
+    if (isMidtermOppositionBoostEligible(context.election, cycleCtx)) {
+      const resolvedGoverning = await resolveGoverningPartyIds(context.db, cid);
+      const effectiveGoverning =
+        resolvedGoverning.size > 0
+          ? resolvedGoverning
+          : presidentForMidterm?.partyId
+            ? new Set([presidentForMidterm.partyId])
+            : new Set<string>();
+      const midtermMod = buildMidtermOppositionModifierByParty(
+        effectiveGoverning,
+        partyIdsInRace,
+        midtermMultiplierForElection(context.election)
+      );
       if (midtermMod.size > 0) {
         midtermOppositionBoostPctByParty = midtermOppositionModifierToPct(midtermMod);
       }
@@ -804,8 +812,7 @@ export async function enrichElectionResults(
           }
         : null,
 
-    // Phase B follow-up — driver inputs (general phase only).
-    ...(fundsByPartyMap ? { fundsByParty: fundsByPartyMap } : {}),
+    // Phase B follow-up -- driver inputs (general phase only).
     ...(incumbentSeatShareByPartyMap
       ? { incumbentSeatShareByParty: incumbentSeatShareByPartyMap }
       : {}),

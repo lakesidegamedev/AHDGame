@@ -47,11 +47,14 @@ export async function generateMetadata({ params }: PageParams): Promise<Metadata
       pathname: `/changelog/${slug}`,
     });
   }
-  return publicPageMetadata({
-    title: `${post.title} (v${post.version}) | A House Divided`,
-    description: post.summary || `Release notes for A House Divided v${post.version}.`,
-    pathname: `/changelog/${post.slug}`,
-  });
+  return {
+    ...publicPageMetadata({
+      title: `${post.title} (v${post.version}) | A House Divided`,
+      description: post.summary || `Release notes for A House Divided v${post.version}.`,
+      pathname: `/changelog/${post.slug}`,
+    }),
+    robots: { index: false, follow: true },
+  };
 }
 
 export default async function ChangelogPostPage({ params }: PageParams) {

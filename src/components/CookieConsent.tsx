@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Button } from "@/components/ui/Button";
 
 import { COOKIE_CONSENT_KEY } from "@/lib/analytics/storageKeys";
+import { updateGoogleAnalyticsConsent } from "@/lib/googleAnalytics";
 
 const STORAGE_KEY = COOKIE_CONSENT_KEY;
 export const CONSENT_EVENT = "ahd:cookie-consent-changed";
@@ -69,6 +70,7 @@ function setConsent(choice: CookieConsentValue) {
   // Hide (or re-show) the banner before React re-renders: the first paint of a
   // returning player must never be gated on the post-hydration snapshot.
   document.documentElement.dataset.cookieConsent = choice;
+  updateGoogleAnalyticsConsent(choice);
   window.dispatchEvent(new CustomEvent(CONSENT_EVENT, { detail: choice }));
 }
 
@@ -106,9 +108,9 @@ export function CookieConsentBanner() {
             <p className="mb-0.5 font-semibold text-foreground sm:mb-1">We use cookies</p>
             <p>
               We use essential cookies to keep you signed in and the game running. With your
-              permission, PostHog records how you use the game and we may record a sample of
-              sessions to find confusing flows and technical problems. You can reject optional
-              analytics or change your choice at any time. See our{" "}
+              permission, Google Analytics and PostHog record how you use the game and we may record
+              a sample of sessions to find confusing flows and technical problems. You can reject
+              optional analytics or change your choice at any time. See our{" "}
               <Link href="/privacy" className="text-muted underline hover:text-foreground">
                 Privacy policy
               </Link>

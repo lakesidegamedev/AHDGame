@@ -133,6 +133,75 @@ export default function RunningForOfficeIndexPage() {
             </Link>
           ))}
         </div>
+
+        <section className="mt-10 space-y-6 rounded-xl border border-card-border bg-card p-6 sm:p-8">
+          <h2 className="text-heading font-bold tracking-tight">
+            Core campaign mechanics across every country
+          </h2>
+          <div className="space-y-4 text-body text-muted leading-relaxed">
+            <p>
+              Even though electoral rules vary sharply between presidential and parliamentary
+              systems, every campaign in A House Divided rests on four shared pillars: local
+              favorability, campaign funding, Political Influence, and timing. Understanding how
+              these four resources interact before you file for office prevents the most common
+              early mistake, which is burning through cash and energy weeks before voters lock in
+              their preferences.
+            </p>
+            <div>
+              <h3 className="mb-1 font-semibold text-foreground">
+                1. Start with a winnable first race
+              </h3>
+              <p>
+                New politicians begin with limited name recognition and modest personal funds.
+                Jumping straight into a statewide or national race against an entrenched incumbent
+                rarely pays off. State legislature seats, regional council districts, and open
+                constituencies let you learn the campaign cycle, build a voting record, and
+                accumulate Political Influence without draining your bank account. Holding a lower
+                office also gives you real legislative votes to campaign on when you move up.
+              </p>
+            </div>
+            <div>
+              <h3 className="mb-1 font-semibold text-foreground">
+                2. Match your message to district demographics
+              </h3>
+              <p>
+                Every region and constituency has its own demographic mix and policy priorities.
+                Voters react to how closely your stated policy positions align with local concerns
+                such as taxes, healthcare, trade, defense, and public services. Before spending
+                money on ads or rallies, inspect the electorate breakdown for your race and check
+                whether your party label helps or hurts you there. Running a generic national
+                platform in a specialized district hands an easy opening to a rival who tailors
+                their outreach to local voters.
+              </p>
+            </div>
+            <div>
+              <h3 className="mb-1 font-semibold text-foreground">
+                3. Pace fundraising and spending for the final stretch
+              </h3>
+              <p>
+                Because the game clock runs continuously at one real hour per game week, campaign
+                momentum decays if you peak too early. Spend the opening phase of a race
+                fundraising, securing endorsements from party colleagues or aligned organizations,
+                and building baseline name recognition. Save your heaviest ad buys, rallies, and
+                ground-game pushes for the final turns before election day so your polling lead
+                holds when ballots are counted.
+              </p>
+            </div>
+            <div>
+              <h3 className="mb-1 font-semibold text-foreground">
+                4. Coordinate with your party and coalition
+              </h3>
+              <p>
+                Solo campaigns can win small local districts, but higher offices depend on party
+                infrastructure. Party treasuries can transfer campaign funds, senior politicians can
+                boost your credibility with endorsements, and coordinated slates prevent friendly
+                candidates from splitting the same voter base. In parliamentary countries, party
+                standing also decides list placement and whether you are invited into a governing
+                cabinet after the election.
+              </p>
+            </div>
+          </div>
+        </section>
       </div>
     </div>
   );

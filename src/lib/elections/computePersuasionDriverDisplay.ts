@@ -5,16 +5,12 @@
  * `getPersuasionDriverBreakdown`.
  *
  * Driver coverage:
- * - Policy alignment: always; candidate EP/SP positions are public.
- * - Candidate Support: only when the DTO exposes per-candidate Support
- *   (privileged viewers per server-side fog-of-war in `enrichElection`);
- *   otherwise neutral -> 0 row.
- * - Money: only when `fundsByParty` is supplied.
- * - Incumbency: only when `incumbentSeatShareByParty` is supplied.
- * - Presidential / Gubernatorial Coattails: nominal-share tilt rows, not
- *   persuasion drivers; appended only when their inputs are supplied.
+ * - Incumbency: when `incumbentSeatShareByParty`, `incumbentPartyId`, or
+ *   `legislativeIncumbentPartyId` is supplied.
+ * - Presidential / Gubernatorial Coattails & Midterm Wave: nominal-share tilt
+ *   rows appended when their inputs are supplied.
  *
- * Missing inputs degrade to neutral rows so the card always shows the full
+ * Missing inputs degrade to neutral rows so the card always shows the active
  * driver framework.
  */
 
@@ -50,8 +46,6 @@ interface PublicCandidate {
 }
 
 export interface DriverDisplayInputs {
-  /** Per-party spend-this-turn from `enrichElection`. Optional. */
-  fundsByParty?: Record<string, number>;
   /** Per-party prior-cycle seat-share (0..1) from `enrichElection`. Optional. */
   incumbentSeatShareByParty?: Record<string, number>;
   /**
@@ -166,17 +160,11 @@ export function computePairwiseDriverDisplay(
   // shapes. Missing inputs leave the corresponding driver to its
   // neutral (0) branch inside `getPersuasionDriverBreakdown`.
   const options: DistributeVotesOptions = {};
-  if (inputs.fundsByParty && Object.keys(inputs.fundsByParty).length > 0) {
-    options.fundsByParty = new Map(Object.entries(inputs.fundsByParty));
-  }
   if (
     inputs.incumbentSeatShareByParty &&
     Object.keys(inputs.incumbentSeatShareByParty).length > 0
   ) {
     options.incumbentSeatShareByParty = new Map(Object.entries(inputs.incumbentSeatShareByParty));
-  }
-  if (inputs.medianVoter) {
-    options.medianVoter = inputs.medianVoter;
   }
   if (inputs.incumbentPartyId != null) {
     options.incumbentPartyId = inputs.incumbentPartyId;

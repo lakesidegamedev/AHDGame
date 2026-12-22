@@ -7,11 +7,6 @@ import {
   MAX_CONTRIBUTION,
   metricApprovalContribution,
 } from "@/lib/utils/approvalContributionRules";
-import {
-  LEGISLATIVE_APPROVAL_VOTE_SLOPE,
-  PRESIDENTIAL_APPROVAL_VOTE_SLOPE,
-  approvalVoteMultiplier,
-} from "@/lib/elections/engine/approvalVoteMultiplier";
 import { WAR_EXHAUSTION_FLOOR, warExhaustion } from "@/lib/military/rules/warExhaustionCurve";
 import {
   PENSION_ACCRUAL_RATE,
@@ -68,35 +63,6 @@ function approvalMetricContribution(): WikiChartSpec {
     ],
     caption:
       "A metric stops counting extra once it is about 13 percent better or worse than average.",
-  };
-}
-
-function approvalVotePool(): WikiChartSpec {
-  const xs = range(0, 100, 5);
-  return {
-    title: "How approval changes the size of the vote pool",
-    kind: "line",
-    xLabel: "Government approval (percent)",
-    yLabel: "Vote pool multiplier",
-    unit: "x",
-    series: [
-      {
-        name: "Presidential elections",
-        points: xs.map((a) => [
-          a,
-          r4(approvalVoteMultiplier(a / 100, PRESIDENTIAL_APPROVAL_VOTE_SLOPE)),
-        ]),
-      },
-      {
-        name: "Legislative elections",
-        points: xs.map((a) => [
-          a,
-          r4(approvalVoteMultiplier(a / 100, LEGISLATIVE_APPROVAL_VOTE_SLOPE)),
-        ]),
-      },
-    ],
-    markers: [{ x: 50, label: "50 percent approval: no change" }],
-    caption: "Presidential pools swing much harder with approval than legislative ones.",
   };
 }
 
@@ -375,7 +341,6 @@ function courtConcentration(): WikiChartSpec {
 
 export const LEGISLATURE_CHARTS: Record<string, WikiChartBuilder> = {
   "approval-metric-contribution": approvalMetricContribution,
-  "approval-vote-pool-multiplier": approvalVotePool,
   "cabinet-approval-drag": cabinetApprovalDrag,
   "war-exhaustion-curve": warExhaustionCurve,
   "pension-funding-by-rate": pensionFundingByRate,

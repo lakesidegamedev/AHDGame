@@ -135,18 +135,14 @@ As opposition, track the named conditions. Rising unemployment that trips High U
 
 If approval is under 40, expect recovery to take time. State ratings move at most 2 points a turn, so a 10 point gap needs at least 5 turns even if every metric turns around at once. National modifiers such as the cabinet penalty are the fast fixes. If approval dropped this turn, check the modifier lines first: a war line, an empty seat or a new Recession condition shows up there.
 
-## What approval does to the vote
+## How approval affects elections
 
-Each state's approval scales the vote pool in every election there:
+Government approval shapes elections directly through incumbent accountability rather than depressing or inflating total voter turnout:
 
-- **Presidential elections:** the vote pool is multiplied by 1 + (approval - 0.5) x 0.5, up to 25% either way. At 70% approval that is 1.10. At 30% it is 0.90.
-- **Legislative and other elections:** the multiplier is 1 + (approval - 0.5) x 0.2, up to 10% either way. At 70% approval that is 1.04. At 30% it is 0.96.
+- **Presidential and gubernatorial coattails** lift or drag down-ballot candidates of the executive's party, and executive own-races reward popular incumbents while penalizing unpopular ones.
+- **Sovereign defaults, IMF bailouts, war weariness, and cabinet/impeachment scandals** apply direct ballot backlash to the national governing party, while unfair congressional district maps provoke opposition backlash rather than lowering state turnout.
 
-\`\`\`wiki-chart
-approval-vote-pool-multiplier
-\`\`\`
-
-This applies in [General Elections](/wiki/general-elections) races, and [Election Mechanics](/wiki/election-mechanics) scales the pool by approval and office strength. Regional approval also pushes independence and reunification desire toward the First Minister's stance. Low Westminster approval raises separation desire and high Westminster approval lowers it, independently of Westminster's stance ([Independence and Reunification Referendums](/wiki/referendums)).
+Total election turnout follows office strength and the registered-voter ceiling without government approval shrinking the ballot pool. Regional approval also pushes independence and reunification desire toward the First Minister's stance. Low Westminster approval raises separation desire and high Westminster approval lowers it, independently of Westminster's stance ([Independence and Reunification Referendums](/wiki/referendums)).
 
 Sustained low approval (4 turns in a row under 30, at least a year after the last election) can trigger a snap election, but it does not remove the head of government. In the UK, approval below 50 does make NPP ministers more likely to resign and erodes the government's confidence gauge. Snap elections in parliamentary countries (UK, Japan, Germany) come from the Prime Minister (or Chancellor in Germany) choosing to dissolve the lower chamber, no Prime Minister being appointed within 96 turns of the government entering pending status, or, in the UK when the rule is on, the confidence gauge bottoming out. See [Snap Elections](/wiki/snap-elections).
 

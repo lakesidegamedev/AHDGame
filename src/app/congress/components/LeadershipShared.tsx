@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Avatar } from "@/components/Avatar";
 import { VoteTallyTable } from "@/app/congress/bills/[id]/components/VoteTallyTable";
 import type { VoteByParty } from "@/lib/congress/governmentVoteBreakdown";
+import { useConfirmDialog } from "@/hooks/useConfirmDialog";
 import { formatPartyState } from "./CongressShared";
 
 export type CandidacyLike = {
@@ -46,9 +47,11 @@ export function ElectionDropdown({
   viewOnlyLabel?: string | null;
   rejectionOption?: { id: string; votes: number };
 }) {
+  const { confirm: showConfirm, dialog: confirmDialogNode } = useConfirmDialog();
   if (candidacies.length === 0 && !rejectionOption) return null;
   return (
     <div className="rounded-lg border border-card-border bg-card overflow-hidden">
+      {confirmDialogNode}
       <details className="group" open>
         <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-2.5 text-body font-medium hover:bg-background/50">
           <span>
@@ -68,7 +71,7 @@ export function ElectionDropdown({
                 <button
                   onClick={() => onVote(rejectionOption.id)}
                   disabled={myVoteId === rejectionOption.id}
-                  className="rounded px-2 py-1 text-body-sm font-medium bg-green-500/20 text-green-400 disabled:opacity-50"
+                  className="rounded px-2 py-1 text-body-sm font-medium bg-success/20 text-success disabled:opacity-50"
                 >
                   {myVoteId === rejectionOption.id ? "✓ Voted" : "Vote"}
                 </button>
@@ -109,12 +112,16 @@ export function ElectionDropdown({
                   </span>
                   {c.isMyCandidate && (
                     <button
-                      onClick={() => {
-                        if (confirm("Withdraw candidacy? This will cost 3 NPI.")) {
-                          onWithdraw();
-                        }
+                      onClick={async () => {
+                        const confirmed = await showConfirm({
+                          title: "Withdraw candidacy",
+                          message: "Withdraw candidacy? This will cost 3 NPI.",
+                          confirmLabel: "Withdraw",
+                          destructive: true,
+                        });
+                        if (confirmed) onWithdraw();
                       }}
-                      className="shrink-0 rounded border border-red-500/30 bg-red-500/10 px-2 py-1 text-body-sm text-red-400 hover:bg-red-500/20"
+                      className="shrink-0 rounded border border-error/30 bg-error/10 px-2 py-1 text-body-sm text-error hover:bg-error/20"
                     >
                       Withdraw
                     </button>
@@ -123,7 +130,11 @@ export function ElectionDropdown({
                     <button
                       onClick={() => onVote(c.id)}
                       disabled={isMyVote}
-                      className={`shrink-0 rounded px-2 py-1 text-body-sm font-medium ${isMyVote ? "bg-primary/20 text-primary" : "bg-green-500/20 text-green-400 hover:bg-green-500/30"}`}
+                      className={`shrink-0 rounded px-2 py-1 text-body-sm font-medium ${
+                        isMyVote
+                          ? "bg-primary/20 text-primary"
+                          : "bg-success/20 text-success hover:bg-success/30"
+                      }`}
                     >
                       {isMyVote ? "✓ Voted" : "Vote"}
                     </button>

@@ -11,6 +11,7 @@ import {
   getCommodityDisplayCurrency,
   convertCommodityPrice,
 } from "@/lib/commodity-map/commodityPriceDisplay";
+import { formatCompactAmount, formatPercent, formatScore } from "@/lib/ui/numbers";
 import type { CommoditiesData, CommodityFlow, ExtractionCapacityRow } from "../types";
 
 interface CommoditiesPanelProps {
@@ -24,18 +25,17 @@ interface CommoditiesPanelProps {
 }
 
 /** Compact unit formatter shared by the row header and the capacity strip. */
-function fmtUnits(value: number): string {
-  const v = Math.abs(value);
-  if (v >= 1000) return `${(value / 1000).toFixed(1)}K`;
-  if (v >= 10) return Math.round(value).toString();
-  return value.toFixed(1);
+function fmtUnits(value: number | null | undefined): string {
+  const safe = value ?? 0;
+  const v = Math.abs(safe);
+  if (v >= 1000) return formatCompactAmount(safe);
+  if (v >= 10) return Math.round(safe).toString();
+  return formatScore(safe, 1);
 }
 
 function formatPrice(value: number | null): string {
   if (value == null) return "Unavailable";
-  return new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 }).format(
-    Math.round(value * 100) / 100
-  );
+  return formatScore(value, 2);
 }
 
 function getPriceToneClass(
@@ -95,17 +95,17 @@ function CommodityItem({
   );
 
   return (
-    <div>
-      <div className="flex items-center gap-2 text-body">
+    <div className="min-w-0 rounded-lg border border-card-border bg-card-elevated/40 p-3">
+      <div className="flex min-w-0 items-center gap-2 text-body">
         <Link
           href={`/commodity/${flow.commodity}`}
-          className={`inline-flex items-center justify-center w-6 h-6 rounded text-body-sm font-bold border ${flow.colors} hover:opacity-80 transition-opacity shrink-0`}
+          className={`inline-flex h-6 w-6 shrink-0 items-center justify-center overflow-hidden rounded border text-body-sm font-bold ${flow.colors} transition-opacity hover:opacity-80`}
         >
           {flow.icon}
         </Link>
         <Link
           href={`/commodity/${flow.commodity}`}
-          className="text-foreground flex-1 truncate hover:text-primary transition-colors"
+          className="min-w-0 flex-1 truncate font-medium text-foreground transition-colors hover:text-primary"
         >
           {flow.label}
           {isDemand && flow.shortageRatio != null && flow.shortageRatio > 1 && (
@@ -113,31 +113,29 @@ function CommodityItem({
           )}
         </Link>
         <span
-          className={`font-medium tabular-nums text-body-sm shrink-0 ${isDemand ? "text-error" : "text-success"}`}
+          className={`shrink-0 whitespace-nowrap font-medium tabular-nums text-body-sm ${isDemand ? "text-error" : "text-success"}`}
         >
-          {flow.units >= 1000
-            ? `${(flow.units / 1000).toFixed(1)}K`
-            : flow.units >= 10
-              ? Math.round(flow.units).toString()
-              : flow.units.toFixed(1)}{" "}
-          {flow.unit}
+          {fmtUnits(flow.units)} {flow.unit}
         </span>
       </div>
-      <div className="ml-8 mt-0.5 space-y-1">
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-body-sm">
-          <span className="text-muted tabular-nums">{flow.weight}% weight</span>
+      <div className="mt-1.5 space-y-1 pl-8">
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-body-sm">
+          <span className="text-muted tabular-nums">{formatPercent(flow.weight)} weight</span>
           <span
             className={`tabular-nums ${getPriceToneClass(displayGlobal, displayBase, isDemand)}`}
+            title="Global price"
           >
             G {formatPrice(displayGlobal)}
           </span>
           <span
             className={`tabular-nums ${getPriceToneClass(displayNational, displayBase, isDemand)}`}
+            title="National price"
           >
             N {formatPrice(displayNational)}
           </span>
           <span
             className={`tabular-nums ${getPriceToneClass(displayRegional, displayBase, isDemand)}`}
+            title="Regional price"
           >
             R {formatPrice(displayRegional)}
           </span>
@@ -152,13 +150,13 @@ function CommodityItem({
                   }`}
                 >
                   {flow.priceImpact > 0 ? "+" : ""}
-                  {flow.priceImpact}% margin
+                  {formatPercent(flow.priceImpact, 1)} margin
                 </span>
               }
             >
               {isDemand
-                ? "How this input's current market price moves your sector's profit margin vs. baseline. Positive means it's cheaper than normal right now (helps your margin); negative means it's pricier (squeezes it). It's a percentage-point contribution to margin, not the sector's total margin."
-                : "How this output's current market price moves your sector's profit margin vs. baseline. Positive means it's selling above its normal price (helps your margin); negative means it's selling below (squeezes it). It's a percentage-point contribution to margin, not the sector's total margin."}
+                ? "How this input's current market price moves your sector's profit margin vs. baseline. Positive means it's cheaper than normal right now (helps your margin); negative means it's pricier (squeezes it)."
+                : "How this output's current market price moves your sector's profit margin vs. baseline. Positive means it's selling above its normal price (helps your margin); negative means it's selling below (squeezes it)."}
             </InfoTooltip>
           </div>
         )}
@@ -212,10 +210,10 @@ function CommodityItem({
               className={`text-body-sm font-medium tabular-nums ${
                 flow.realizationFactor > 1 ? "text-success" : "text-error"
               }`}
-              title={`Market price is ${flow.realizationPriceOverBase.toFixed(2)}× the normal price as of last turn, so what you earn here is multiplied by ${flow.realizationFactor}. Shortages pay more, gluts pay less.`}
+              title={`Market price is ${formatScore(flow.realizationPriceOverBase, 2)}× the normal price as of last turn, so what you earn here is multiplied by ${flow.realizationFactor}. Shortages pay more, gluts pay less.`}
             >
-              Realizes ×{flow.realizationFactor.toFixed(2)} @{" "}
-              {flow.realizationPriceOverBase.toFixed(2)}× base
+              Realizes ×{formatScore(flow.realizationFactor, 2)} @{" "}
+              {formatScore(flow.realizationPriceOverBase, 2)}× base
             </div>
           )}
         {/* "How much am I pulling vs how much is left?" — the two halves of that
@@ -322,10 +320,10 @@ export default function CommoditiesPanel({
         currency.
       </p>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         {commodities.supplies.length > 0 && (
-          <div>
-            <div className="text-body-sm font-medium text-muted mb-2">
+          <div className="min-w-0">
+            <div className="mb-2 text-body-sm font-medium text-muted">
               Supplies (output revenue)
             </div>
             <div className="space-y-2.5">
@@ -344,8 +342,8 @@ export default function CommoditiesPanel({
           </div>
         )}
         {commodities.demands.length > 0 && (
-          <div>
-            <div className="text-body-sm font-medium text-muted mb-2">Demands (input costs)</div>
+          <div className="min-w-0">
+            <div className="mb-2 text-body-sm font-medium text-muted">Demands (input costs)</div>
             <div className="space-y-2.5">
               {commodities.demands.map((d) => (
                 <CommodityItem
@@ -394,7 +392,7 @@ export default function CommoditiesPanel({
                   {" "}
                   Last turn&apos;s applied throttle:{" "}
                   <span className="font-medium text-foreground tabular-nums">
-                    ×{commodities.throughput.applied.toFixed(2)}
+                    ×{formatScore(commodities.throughput.applied, 2)}
                   </span>
                   .
                 </>
@@ -410,7 +408,7 @@ export default function CommoditiesPanel({
                   : "text-error"
             }`}
           >
-            ×{commodities.throughput.projected.toFixed(2)}
+            ×{formatScore(commodities.throughput.projected, 2)}
           </span>
         </div>
       )}
@@ -435,7 +433,7 @@ export default function CommoditiesPanel({
                   {" "}
                   Last turn this sector realized{" "}
                   <span className="font-medium text-foreground tabular-nums">
-                    ×{commodities.priceRealization.applied.toFixed(2)}
+                    ×{formatScore(commodities.priceRealization.applied, 2)}
                   </span>
                   .
                 </>
@@ -451,7 +449,7 @@ export default function CommoditiesPanel({
                   : "text-error"
             }`}
           >
-            ×{commodities.priceRealization.projected.toFixed(2)}
+            ×{formatScore(commodities.priceRealization.projected, 2)}
           </span>
         </div>
       )}

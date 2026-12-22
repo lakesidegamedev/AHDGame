@@ -41,10 +41,15 @@ export interface CorporationLogoProps {
   fill?: boolean;
 }
 
-function logoFrameClass(size: string, className: string, fill?: boolean): string {
-  return `inline-flex shrink-0 items-center justify-center overflow-hidden rounded-lg border border-card-border bg-white ${
-    fill ? "relative h-full w-full" : size
-  } ${className}`;
+function logoFrameClass(
+  size: string,
+  className: string,
+  fill?: boolean,
+  fallback?: boolean
+): string {
+  return `inline-flex shrink-0 items-center justify-center overflow-hidden rounded-lg border border-card-border ${
+    fallback ? "bg-card-elevated" : "bg-white"
+  } ${fill ? "relative h-full w-full" : size} ${className}`;
 }
 
 function FactoryFallback({
@@ -58,7 +63,7 @@ function FactoryFallback({
 }) {
   const iconClass = ICON_CLASS[size] ?? "h-4 w-4";
   return (
-    <span className={`${logoFrameClass(size, className, fill)} text-muted`} aria-hidden>
+    <span className={`${logoFrameClass(size, className, fill, true)} text-muted`} aria-hidden>
       <Factory className={iconClass} strokeWidth={1.75} />
     </span>
   );

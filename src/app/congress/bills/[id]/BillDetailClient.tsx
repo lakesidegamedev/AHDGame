@@ -367,10 +367,10 @@ function BillDetailContent({ initialBill }: { initialBill: BillDetail | null }) 
                 this in the primary vote position so the completed passage
                 tallies never masquerade as the live override vote. */}
             {!isUnicameral && bill.status === "veto_override" && (
-              <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-5 space-y-4">
+              <div className="rounded-xl border border-warning/30 bg-warning/5 p-5 space-y-4">
                 <div className="flex items-center justify-between flex-wrap gap-2">
                   <div>
-                    <h3 className="text-body-lg font-semibold text-amber-300">
+                    <h3 className="text-body-lg font-semibold text-warning">
                       Congressional veto override
                     </h3>
                     <p className="text-body-sm text-muted mt-1">
@@ -710,10 +710,10 @@ function BillDetailContent({ initialBill }: { initialBill: BillDetail | null }) 
 
             {/* Presidential action — US only */}
             {!isUnicameral && bill.status === "enrolled" && (
-              <div className="rounded-xl border border-purple-500/30 bg-purple-500/5 p-5 space-y-4">
+              <div className="rounded-xl border border-primary/30 bg-primary/5 p-5 space-y-4">
                 <div className="flex items-center justify-between flex-wrap gap-2">
                   <div>
-                    <h3 className="text-body-lg font-semibold text-purple-300">
+                    <h3 className="text-body-lg font-semibold text-primary">
                       Awaiting presidential action
                     </h3>
                     <p className="text-body-sm text-muted mt-1">
@@ -733,13 +733,13 @@ function BillDetailContent({ initialBill }: { initialBill: BillDetail | null }) 
                   <div className="flex gap-2">
                     <button
                       onClick={() => handleAction("presidential_action", { decision: "sign" })}
-                      className="flex-1 rounded-lg border border-emerald-500/30 bg-emerald-500/10 py-2 text-body font-medium text-emerald-400 hover:bg-emerald-500/20 transition-colors"
+                      className="flex-1 rounded-lg border border-success/30 bg-success/10 py-2 text-body font-medium text-success hover:bg-success/20 transition-colors"
                     >
                       ✓ Sign into law
                     </button>
                     <button
                       onClick={() => setVetoModalOpen(true)}
-                      className="flex-1 rounded-lg border border-red-500/30 bg-red-500/10 py-2 text-body font-medium text-red-400 hover:bg-red-500/20 transition-colors"
+                      className="flex-1 rounded-lg border border-error/30 bg-error/10 py-2 text-body font-medium text-error hover:bg-error/20 transition-colors"
                     >
                       ✗ Veto…
                     </button>
@@ -813,9 +813,8 @@ function BillDetailContent({ initialBill }: { initialBill: BillDetail | null }) 
             )}
           </div>
 
-          {/* Sidebar: follows the page on wide screens, so the timeline, how it
-              becomes law and the whip count stay in view beside a long vote list. */}
-          <div className="min-w-0 space-y-4 lg:sticky lg:top-20 lg:max-h-[calc(100svh-6rem)] lg:self-start lg:overflow-y-auto">
+          {/* Sidebar: timeline, bill guide, pledges, and whip count without inner clipping */}
+          <div className="min-w-0 space-y-4 lg:sticky lg:top-20 lg:self-start">
             {/* Progress timeline */}
             <TimelineStepper bill={bill} />
 

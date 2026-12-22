@@ -21,7 +21,8 @@ import {
   regionWeightedConditionMargins,
 } from "@/lib/country/rules/approvalBreakdown";
 import { NetEffectTotals } from "@/components/approval/NetEffectTotals";
-import { approvalText } from "@/lib/ui/tone";
+import { approvalText, toneForDelta, toneText } from "@/lib/ui/tone";
+import { formatPercent, formatScore } from "@/lib/ui/numbers";
 
 interface StateApprovalEntry {
   stateId: string;
@@ -55,13 +56,13 @@ export function historyTitle(h: {
   stateAverage?: number;
   note?: string;
 }) {
-  const base = `Turn ${h.turn}: ${h.approval.toFixed(1)}%`;
+  const base = `Turn ${h.turn}: ${formatPercent(h.approval, 1)}`;
   const detail =
     h.stateAverage == null
       ? ""
-      : ` (average ${h.stateAverage.toFixed(1)}%, national adjustments ${
+      : ` (average ${formatPercent(h.stateAverage, 1)}, national adjustments ${
           Math.round((h.approval - h.stateAverage) * 10) / 10 > 0 ? "+" : ""
-        }${(Math.round((h.approval - h.stateAverage) * 10) / 10).toFixed(1)})`;
+        }${formatScore(Math.round((h.approval - h.stateAverage) * 10) / 10, 1)})`;
   return h.note ? `${base}${detail}. ${h.note}` : `${base}${detail}`;
 }
 
@@ -216,8 +217,8 @@ export default function ApprovalClient({ initialMetrics, initialApproval }: Appr
 
         <h1 className="text-heading font-bold mb-1">{countryName} Approval &amp; active effects</h1>
         <p className="text-body text-muted mb-8">
-          National approval and the named conditions that adjust it — plus their knock-on effects on
-          in-state sector profit margins.
+          National approval and the active conditions that adjust it, plus their effects on regional
+          sector profit margins.
         </p>
 
         {loading && (
@@ -243,68 +244,108 @@ export default function ApprovalClient({ initialMetrics, initialApproval }: Appr
             {/* Government Approval */}
             {governmentApproval != null && (
               <div className="rounded-xl border border-card-border bg-card p-6 shadow-panel">
-                <p className="text-body-sm font-medium text-muted mb-1">Government approval</p>
-                <p
-                  className={`text-display font-bold tabular-nums ${approvalColor(governmentApproval)}`}
+                <div
+                  className={
+                    hasBreakdown
+                      ? "grid grid-cols-1 gap-6 md:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)] md:items-center"
+                      : ""
+                  }
                 >
-                  {governmentApproval.toFixed(1)}%
-                </p>
-                <p className="text-body-sm text-muted mt-2">
-                  {hasBreakdown
-                    ? `Approval across the whole population, not a sample: a population-weighted average of ${regionLabel.toLowerCase()} approval, plus the national adjustments below, as of the latest turn.`
-                    : `Approval across the whole population, not a sample: a population-weighted average of ${regionLabel.toLowerCase()} approval, as of the latest turn.`}
-                </p>
-                {hasBreakdown && (
-                  <dl className="mt-4 space-y-1 border-t border-card-border/40 pt-3 text-body">
-                    <div className="flex justify-between gap-4">
-                      <dt className="text-muted">
-                        {listed
-                          ? `Average of the ${regionLabel.toLowerCase()} ratings listed below (population weighted)`
-                          : `${regionLabel} average (population weighted)`}
-                      </dt>
-                      <dd className="tabular-nums font-medium">
-                        {(listed?.listedAverage ?? stateAverage).toFixed(1)}%
-                      </dd>
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-body-sm font-medium text-muted">Government approval</p>
+                      <span
+                        className={`rounded-full border px-2.5 py-0.5 text-body-sm font-medium ${
+                          governmentApproval >= 55
+                            ? "border-success/35 bg-success/10 text-success"
+                            : governmentApproval >= 45
+                              ? "border-warning/35 bg-warning/10 text-warning"
+                              : "border-error/35 bg-error/10 text-error"
+                        }`}
+                      >
+                        {governmentApproval >= 55
+                          ? "Strong support"
+                          : governmentApproval >= 50
+                            ? "Majority approval"
+                            : governmentApproval >= 40
+                              ? "Contested"
+                              : "Low standing"}
+                      </span>
                     </div>
-                    {listed && Math.abs(listed.gap) >= 0.1 && (
+                    <p
+                      className={`mt-2 text-display font-bold tabular-nums ${approvalColor(governmentApproval)}`}
+                    >
+                      {formatPercent(governmentApproval, 1)}
+                    </p>
+                    <div className="relative mt-3 h-2.5 w-full overflow-hidden rounded-full bg-track">
+                      <div
+                        className={`h-full rounded-full transition-all ${
+                          governmentApproval >= 50
+                            ? "bg-success"
+                            : governmentApproval >= 40
+                              ? "bg-warning"
+                              : "bg-error"
+                        }`}
+                        style={{ width: `${Math.max(0, Math.min(100, governmentApproval))}%` }}
+                      />
+                      <div
+                        className="absolute inset-y-0 w-0.5 bg-foreground/50"
+                        style={{ left: "50%" }}
+                        aria-hidden="true"
+                      />
+                    </div>
+                    <p className="text-body-sm text-muted mt-3">
+                      {hasBreakdown
+                        ? `Population-weighted ${regionLabel.toLowerCase()} average plus national adjustments as of the latest turn.`
+                        : `Population-weighted ${regionLabel.toLowerCase()} approval as of the latest turn.`}
+                    </p>
+                  </div>
+
+                  {hasBreakdown && (
+                    <dl className="space-y-2 rounded-xl border border-card-border bg-background/50 p-4 text-body">
                       <div className="flex justify-between gap-4">
                         <dt className="text-muted">
-                          Gradual movement, and effects that only judge a single{" "}
-                          {regionLabel.toLowerCase()}
+                          {listed
+                            ? `Weighted ${regionLabel.toLowerCase()} average`
+                            : `${regionLabel} average (weighted)`}
                         </dt>
-                        <dd
-                          className={
-                            "tabular-nums font-medium " +
-                            (listed.gap > 0 ? "text-emerald-500" : "text-rose-500")
-                          }
-                        >
-                          {listed.gap > 0 ? "+" : ""}
-                          {listed.gap.toFixed(1)}
+                        <dd className="tabular-nums font-semibold">
+                          {formatPercent(listed?.listedAverage ?? stateAverage, 1)}
                         </dd>
                       </div>
-                    )}
-                    {nationalAdjustments.map((m) => (
-                      <div key={m.id} className="flex justify-between gap-4">
-                        <dt className="text-muted">{m.label}</dt>
+                      {listed && Math.abs(listed.gap) >= 0.1 && (
+                        <div className="flex justify-between gap-4">
+                          <dt className="text-muted">Single-{regionLabel.toLowerCase()} drift</dt>
+                          <dd
+                            className={`tabular-nums font-medium ${toneText(toneForDelta(listed.gap))}`}
+                          >
+                            {listed.gap > 0 ? "+" : ""}
+                            {formatScore(listed.gap, 1)}
+                          </dd>
+                        </div>
+                      )}
+                      {nationalAdjustments.map((m) => (
+                        <div key={m.id} className="flex justify-between gap-4">
+                          <dt className="text-muted">{m.label}</dt>
+                          <dd
+                            className={`tabular-nums font-medium ${toneText(toneForDelta(m.effect))}`}
+                          >
+                            {m.effect > 0 ? "+" : ""}
+                            {displayEffect(m.effect)}
+                          </dd>
+                        </div>
+                      ))}
+                      <div className="flex justify-between gap-4 border-t border-card-border/60 pt-2">
+                        <dt className="font-semibold text-foreground">National approval</dt>
                         <dd
-                          className={
-                            "tabular-nums font-medium " +
-                            (m.effect > 0 ? "text-emerald-500" : "text-rose-500")
-                          }
+                          className={`tabular-nums font-bold ${approvalColor(governmentApproval)}`}
                         >
-                          {m.effect > 0 ? "+" : ""}
-                          {displayEffect(m.effect)}
+                          {formatPercent(governmentApproval, 1)}
                         </dd>
                       </div>
-                    ))}
-                    <div className="flex justify-between gap-4 border-t border-card-border/40 pt-1">
-                      <dt className="font-medium">National approval</dt>
-                      <dd className="tabular-nums font-semibold">
-                        {governmentApproval.toFixed(1)}%
-                      </dd>
-                    </div>
-                  </dl>
-                )}
+                    </dl>
+                  )}
+                </div>
               </div>
             )}
 
@@ -333,12 +374,14 @@ export default function ApprovalClient({ initialMetrics, initialApproval }: Appr
               <ModifierList modifiers={chipModifiers} emptyText="No active effects." />
               {chipMarginSum != null && (
                 <p className="mt-3 text-body-sm text-muted">
-                  Margin shown on each condition is its average across the{" "}
-                  {regionLabel.toLowerCase()}. They add up to {chipMarginSum > 0 ? "+" : ""}
-                  {chipMarginSum}pp
+                  Margin impacts are averaged across {regionLabel.toLowerCase()}, summing to{" "}
+                  {chipMarginSum > 0 ? "+" : ""}
+                  {formatScore(chipMarginSum, 1)} margin pts
                   {capGap !== 0
-                    ? `; the 3pp limit on stacked conditions in each ${regionLabel.toLowerCase()} and rounding bring the net margin to ${netMargin > 0 ? "+" : ""}${netMargin}pp.`
-                    : ", the net margin."}
+                    ? ` (capped per ${regionLabel.toLowerCase()} to a net effect of ${
+                        netMargin > 0 ? "+" : ""
+                      }${formatScore(netMargin, 1)} margin pts).`
+                    : "."}
                 </p>
               )}
               {hasBreakdown && nationalAdjustments.length > 0 && (
@@ -353,45 +396,78 @@ export default function ApprovalClient({ initialMetrics, initialApproval }: Appr
             </div>
 
             {/* Turn history */}
-            {history.length > 0 && (
-              <div className="rounded-xl border border-card-border bg-card p-6 shadow-panel">
-                <h2 className="text-body font-semibold text-muted mb-4">
-                  History (last {history.length} turns)
-                </h2>
-                <div className="flex items-end gap-1 h-16">
-                  {history.map((h, i) => {
-                    const pct = Math.max(0, Math.min(100, h.approval));
-                    const color = pct >= 50 ? "bg-success" : pct >= 40 ? "bg-warning" : "bg-error";
-                    return (
-                      <div
-                        key={i}
-                        title={historyTitle(h)}
-                        className={`flex-1 rounded-sm ${color} opacity-80 hover:opacity-100 transition-opacity ${
-                          h.note ? "ring-2 ring-primary ring-offset-1 ring-offset-card" : ""
+            {history.length > 0 &&
+              (() => {
+                const minApp = Math.min(...history.map((h) => h.approval));
+                const maxApp = Math.max(...history.map((h) => h.approval));
+                const scaleMin = Math.max(0, Math.floor(minApp - 2));
+                const scaleMax = Math.min(100, Math.ceil(maxApp + 2));
+                const span = Math.max(1, scaleMax - scaleMin);
+                const firstVal = history[0]?.approval ?? 0;
+                const lastVal = history[history.length - 1]?.approval ?? 0;
+                const trend = lastVal - firstVal;
+                return (
+                  <div className="rounded-xl border border-card-border bg-card p-6 shadow-panel">
+                    <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
+                      <div>
+                        <h2 className="text-body font-semibold text-foreground">
+                          History (last {history.length} turns)
+                        </h2>
+                        <p className="text-body-sm text-muted tabular-nums">
+                          Range: {formatPercent(minApp, 1)} to {formatPercent(maxApp, 1)}
+                        </p>
+                      </div>
+                      <span
+                        className={`rounded-full border px-2.5 py-0.5 text-body-sm font-semibold tabular-nums ${
+                          trend >= 0
+                            ? "border-success/35 bg-success/10 text-success"
+                            : "border-error/35 bg-error/10 text-error"
                         }`}
-                        style={{ height: `${pct}%` }}
-                      />
-                    );
-                  })}
-                </div>
-                <div className="flex justify-between mt-1 text-body-sm text-muted">
-                  <span>Turn {history[0]?.turn}</span>
-                  <span>Turn {history[history.length - 1]?.turn}</span>
-                </div>
-                {history.some((h) => h.note) && (
-                  <ul className="mt-3 space-y-1 text-body-sm text-muted">
-                    {history
-                      .filter((h) => h.note)
-                      .map((h) => (
-                        <li key={`note-${h.turn}`}>
-                          <span className="font-semibold text-foreground">Turn {h.turn}:</span>{" "}
-                          {h.note}
-                        </li>
-                      ))}
-                  </ul>
-                )}
-              </div>
-            )}
+                      >
+                        {trend >= 0 ? "+" : ""}
+                        {formatScore(trend, 1)} over {history.length}t
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-10 items-end gap-1.5 rounded-xl border border-card-border bg-background/50 p-3 pt-4">
+                      {history.map((h, i) => {
+                        const pct = Math.max(0, Math.min(100, h.approval));
+                        const relHeight = Math.max(18, Math.round(((pct - scaleMin) / span) * 100));
+                        const color =
+                          pct >= 50 ? "bg-success" : pct >= 40 ? "bg-warning" : "bg-error";
+                        return (
+                          <div key={i} className="flex flex-col items-center gap-1.5">
+                            <span className="text-body-sm tabular-nums text-muted">
+                              {formatScore(pct, 1)}
+                            </span>
+                            <div className="flex h-20 w-full items-end">
+                              <div
+                                title={historyTitle(h)}
+                                className={`w-full rounded-t-md ${color} opacity-85 hover:opacity-100 transition-opacity ${
+                                  h.note ? "ring-2 ring-primary ring-offset-1 ring-offset-card" : ""
+                                }`}
+                                style={{ height: `${relHeight}%` }}
+                              />
+                            </div>
+                            <span className="text-body-sm tabular-nums text-muted">T{h.turn}</span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                    {history.some((h) => h.note) && (
+                      <ul className="mt-3 space-y-1 text-body-sm text-muted">
+                        {history
+                          .filter((h) => h.note)
+                          .map((h) => (
+                            <li key={`note-${h.turn}`}>
+                              <span className="font-semibold text-foreground">Turn {h.turn}:</span>{" "}
+                              {h.note}
+                            </li>
+                          ))}
+                      </ul>
+                    )}
+                  </div>
+                );
+              })()}
 
             {/* State/region rankings */}
             {sortedStates.length > 0 && (
@@ -412,12 +488,12 @@ export default function ApprovalClient({ initialMetrics, initialApproval }: Appr
                         </span>
                         <span className="text-body flex-1">{s.stateName}</span>
                         <span className="text-body-sm text-muted tabular-nums">
-                          base {s.baseApproval.toFixed(0)}%
+                          base {formatPercent(s.baseApproval, 0)}
                         </span>
                         <span
                           className={`text-body font-semibold tabular-nums ${approvalColor(s.approval)}`}
                         >
-                          {s.approval.toFixed(1)}%
+                          {formatPercent(s.approval, 1)}
                         </span>
                         {s.modifiers.length > 0 && (
                           <span className="text-body-sm text-muted">

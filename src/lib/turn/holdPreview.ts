@@ -1,6 +1,8 @@
 import { createHash } from "node:crypto";
 import type { Db, Document } from "mongodb";
 import { actionAuditLogCollection } from "@/lib/db/repositories/actionAuditLog";
+import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
+import { corporationTurnJournalCollection } from "@/lib/db/repositories/corporationTurnJournal";
 import { financialTxLogCollection } from "@/lib/db/repositories/financialTxLog";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
@@ -15,7 +17,12 @@ import {
   type WriteProbeResult,
 } from "@/lib/turn/rules/holdPreview";
 
-type ProbeCollection = "financialTxLog" | "treasuryTransactions" | "savingsLedger";
+type ProbeCollection =
+  | "financialTxLog"
+  | "treasuryTransactions"
+  | "savingsLedger"
+  | "bankMoneyMoves"
+  | "corporationTurnJournal";
 
 interface SpecificProbe {
   label: string;
@@ -33,6 +40,52 @@ const FUND_GENERATION_ROWS: SpecificProbe = {
   sums: ["amount"],
   timeField: "createdAt",
 };
+
+const CORPORATION_TURN_MONEY_MOVE_KINDS = [
+  "turn-value-settlement",
+  "corporate_tax_priority",
+  "corporate_tax_withholding",
+  "corporate_tax_arrears",
+  "corporate_tax_arrears_payment",
+  "corporate_operating_net_receipt",
+  "corporate_operating_gross_receipt",
+  "corporate_operating_net_batch",
+  "corporate_operating_loss",
+  "corporate_operating_loss_batch",
+  "corporate_operating_arrears_payment",
+  "conversion_spread_distribution",
+  "media.product.advertising",
+  "media.product.advertising.clearing",
+  "manufacturing.product.advertising",
+  "manufacturing.product.advertising.clearing",
+  "producer-economy",
+  "producer_state_advance",
+  "producer_state_advance_return",
+  "producer_state_public_funding",
+  "producer_state_public_return",
+  "producer_public_funding",
+  "producer_public_return",
+  "producer_background_funding",
+  "producer_background_return",
+  "producer_investment_funding",
+  "producer_investment_return",
+  "producer_household_new_income",
+  "producer_household_spending_power_transfer",
+  "producer_household_transfer",
+  "producer_household_bank_deposit",
+  "producer_household_bank_withdrawal",
+  "producer_tariff_treasury",
+  "producer_bond_float_household_payout",
+  "producer_equity_float_household_payout",
+] as const;
+
+const CORPORATION_TURN_LEDGER_TYPES = [
+  "corp_revenue",
+  "corp_operating_loss",
+  "corp_tax_paid",
+  "corp_salary",
+  "corp_dividend",
+] as const;
 
 /**
  * Probes for steps whose written rows can be found by turn. Only steps whose
@@ -84,6 +137,35 @@ const SPECIFIC_PROBES: Readonly<Record<string, SpecificProbe[]>> = {
       timeField: "createdAt",
     },
   ],
+  corporationTurn: [
+    {
+      label: "corporation turn settlement moves",
+      collection: "bankMoneyMoves",
+      filter: (turn) => ({
+        turn,
+        kind: { $in: [...CORPORATION_TURN_MONEY_MOVE_KINDS] },
+      }),
+      sums: [],
+      timeField: "createdAt",
+    },
+    {
+      label: "corporation turn journal headers",
+      collection: "corporationTurnJournal",
+      filter: (turn) => ({ turn, kind: "header" }),
+      sums: [],
+      timeField: "createdAt",
+    },
+    {
+      label: "corporation ledger rows (revenue, loss, tax, salary, dividend)",
+      collection: "financialTxLog",
+      filter: (turn) => ({
+        turn,
+        type: { $in: [...CORPORATION_TURN_LEDGER_TYPES] },
+      }),
+      sums: ["amount", "anchorAmount"],
+      timeField: "createdAt",
+    },
+  ],
 };
 
 function collectionFor(db: Db, name: ProbeCollection) {
@@ -94,6 +176,10 @@ function collectionFor(db: Db, name: ProbeCollection) {
       return treasuryTransactionsCollection<Document>(db);
     case "savingsLedger":
       return savingsLedgerCollection<Document>(db);
+    case "bankMoneyMoves":
+      return bankMoneyMovesCollection<Document>(db);
+    case "corporationTurnJournal":
+      return corporationTurnJournalCollection<Document>(db);
   }
 }
 

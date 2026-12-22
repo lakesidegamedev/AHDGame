@@ -70,7 +70,7 @@ function LeaderRow({
             <button
               type="button"
               onClick={onClear}
-              className="rounded border border-red-500/30 bg-red-500/10 px-2 py-1 text-body-sm text-red-400"
+              className="rounded border border-error/30 bg-error/10 px-2 py-1 text-body-sm text-error hover:bg-error/20"
             >
               Clear
             </button>

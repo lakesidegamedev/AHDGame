@@ -47,7 +47,12 @@ import { logger } from "@/lib/observability/logger";
 // Well-known root files that must never be rewritten under /wiki on the
 // subdomain — /robots.txt would otherwise hit the wiki [slug] route and serve
 // an HTML "Not Found" page instead of the metadata route.
-const WIKI_PASSTHROUGH_PATHS = new Set(["/robots.txt", "/sitemap.xml", "/manifest.webmanifest"]);
+const WIKI_PASSTHROUGH_PATHS = new Set([
+  "/robots.txt",
+  "/sitemap.xml",
+  "/ads.txt",
+  "/manifest.webmanifest",
+]);
 
 /**
  * Resolve the presented session against the current account record.

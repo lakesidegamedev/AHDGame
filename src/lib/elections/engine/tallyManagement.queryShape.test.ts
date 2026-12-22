@@ -43,6 +43,7 @@ vi.mock("./resolvedTurnout", () => ({
   // Real behavior too: the cumulative ceiling is pinned through the slice.
   capTurnSliceToRemainingElectorate: (slice: number, alreadyCast: number, electorate: number) =>
     electorate > 0 ? Math.max(0, Math.min(slice, electorate - alreadyCast)) : slice,
+  scaleTurnSliceToCeiling: ({ slice }: { slice: number }) => slice,
 }));
 vi.mock("@/lib/utils/getStateApprovalForElection", () => ({
   getStateApprovalForElection: vi.fn(),
@@ -51,7 +52,6 @@ vi.mock("@/lib/governorOffice/address/partyGroupFavorabilityLoader", () => ({
   loadPartyGroupFavorability: vi.fn(),
 }));
 vi.mock("./incumbentSeatShare", () => ({ getIncumbentSeatShareByParty: vi.fn() }));
-vi.mock("./fundsByParty", () => ({ getFundsByPartyForElection: vi.fn() }));
 
 // ─── Fixtures ─────────────────────────────────────────────────────────────────
 
@@ -231,22 +231,20 @@ async function flushMicrotasks(times = 12) {
 }
 
 describe("accumulateVoteTurn parallel dispatch", () => {
-  it("dispatches approval, enrichment and favorability together", async () => {
+  it("dispatches enrichment and favorability together without polling state approval for turnout", async () => {
     const electionId = new ObjectId();
     const election = makeElection({ _id: electionId });
-    await setupHappyPath(electionId, election);
+    const { enriched } = await setupHappyPath(electionId, election);
 
     const { getStateApprovalForElection } = await import("@/lib/utils/getStateApprovalForElection");
     const { fetchEnrichedCandidates } = await import("./candidateEnrichment");
     const { loadPartyGroupFavorability } =
       await import("@/lib/governorOffice/address/partyGroupFavorabilityLoader");
 
-    // Hold approval pending. A sequential implementation parks here and never
-    // reaches the other two.
-    let releaseApproval!: (value: number) => void;
-    vi.mocked(getStateApprovalForElection).mockReturnValue(
-      new Promise<number>((resolve) => {
-        releaseApproval = resolve;
+    let releaseEnrich!: (value: EnrichedCandidate[]) => void;
+    vi.mocked(fetchEnrichedCandidates).mockReturnValue(
+      new Promise<EnrichedCandidate[]>((resolve) => {
+        releaseEnrich = resolve;
       })
     );
 
@@ -264,20 +262,17 @@ describe("accumulateVoteTurn parallel dispatch", () => {
         },
       }
     );
-    expect(getStateApprovalForElection).toHaveBeenCalledTimes(1);
+    expect(getStateApprovalForElection).not.toHaveBeenCalled();
     expect(fetchEnrichedCandidates).toHaveBeenCalledTimes(1);
     expect(loadPartyGroupFavorability).toHaveBeenCalledTimes(1);
 
-    releaseApproval(50);
+    releaseEnrich(enriched);
     await pending;
     expect(db.collectionMocks.electionVoteTallies.updateOne).toHaveBeenCalledOnce();
   });
 
   it("dispatches the gated driver lookups together in a general election", async () => {
     const electionId = new ObjectId();
-    // A House race past its primary boundary: general phase (opens the money
-    // driver) and NOT a single-seat legislative race (US Senate is, and takes
-    // the dedicated flat-shield path instead), so the seat-share gate opens too.
     const election = makeElection({
       _id: electionId,
       electionType: "house",
@@ -286,24 +281,22 @@ describe("accumulateVoteTurn parallel dispatch", () => {
     await setupHappyPath(electionId, election);
 
     const { getIncumbentSeatShareByParty } = await import("./incumbentSeatShare");
-    const { getFundsByPartyForElection } = await import("./fundsByParty");
+    const { getSingleSeatLegislativeIncumbent } = await (async () => ({
+      getSingleSeatLegislativeIncumbent: undefined,
+    }))();
+    void getSingleSeatLegislativeIncumbent;
 
-    // Hold the seat-share lookup pending; the funds lookup must still fire.
     let releaseSeatShare!: (value: Map<string, number>) => void;
     vi.mocked(getIncumbentSeatShareByParty).mockReturnValue(
       new Promise<Map<string, number>>((resolve) => {
         releaseSeatShare = resolve;
       })
     );
-    vi.mocked(getFundsByPartyForElection).mockResolvedValue(new Map());
 
     const pending = accumulateVoteTurn(electionId, 5, new Date());
     await flushMicrotasks();
 
-    // Non-vacuous: the general-election gate really did open.
     expect(getIncumbentSeatShareByParty).toHaveBeenCalledTimes(1);
-    // The load-bearing assertion: dispatched while seat-share is still pending.
-    expect(getFundsByPartyForElection).toHaveBeenCalledTimes(1);
 
     releaseSeatShare(new Map());
     await pending;

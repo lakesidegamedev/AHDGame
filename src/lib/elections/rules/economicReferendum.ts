@@ -73,3 +73,30 @@ export function calculateInflationPenalty(
         : Math.max(-INFLATION_CAP, Math.min(INFLATION_CAP, -INFLATION_SLOPE * excessPct)),
   };
 }
+
+/** 100-centered cost-of-living index threshold above which households punish incumbents. */
+export const COST_OF_LIVING_ANCHOR = 105;
+export const COST_OF_LIVING_SLOPE = 0.12;
+export const COST_OF_LIVING_CAP = 3;
+
+export interface CostOfLivingPenalty {
+  excessPct: number;
+  contributionPts: number;
+}
+
+/** Penalize affordability spikes above COST_OF_LIVING_ANCHOR; leaves low-cost neutral. */
+export function calculateCostOfLivingPenalty(
+  costOfLiving: number | undefined
+): CostOfLivingPenalty {
+  if (typeof costOfLiving !== "number" || !Number.isFinite(costOfLiving)) {
+    return { excessPct: 0, contributionPts: 0 };
+  }
+  if (costOfLiving <= COST_OF_LIVING_ANCHOR) {
+    return { excessPct: 0, contributionPts: 0 };
+  }
+  const excessPct = costOfLiving - COST_OF_LIVING_ANCHOR;
+  return {
+    excessPct,
+    contributionPts: -Math.min(COST_OF_LIVING_CAP, COST_OF_LIVING_SLOPE * excessPct),
+  };
+}

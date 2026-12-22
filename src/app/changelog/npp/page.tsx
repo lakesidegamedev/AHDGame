@@ -7,12 +7,15 @@ import { publicPageMetadata } from "@/lib/siteMetadata";
 import { HeroStatsStrip } from "@/components/ui";
 import { ChangelogMarkdown } from "../components/ChangelogMarkdown";
 
-export const metadata: Metadata = publicPageMetadata({
-  title: "NPP engine changelog | A House Divided",
-  description:
-    "Version history and roadmap for the non-player politician engine in A House Divided: elections, governing, legislation and companies.",
-  pathname: "/changelog/npp",
-});
+export const metadata: Metadata = {
+  ...publicPageMetadata({
+    title: "NPP engine changelog | A House Divided",
+    description:
+      "Version history and roadmap for the non-player politician engine in A House Divided: elections, governing, legislation and companies.",
+    pathname: "/changelog/npp",
+  }),
+  robots: { index: false, follow: true },
+};
 
 /** The file's own H1 duplicates the page header, so it is dropped. */
 function bodyWithoutTitle(raw: string): string {
