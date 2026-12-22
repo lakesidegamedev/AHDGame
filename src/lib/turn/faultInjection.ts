@@ -73,14 +73,17 @@ export function maybeInjectTurnFault(phase: string, substep: string | null): voi
   throw armed.spec.stop ? new TurnMustStopError(phase, error) : error;
 }
 
-/** Message plus the first stack frames, bounded for storage on a turn log. */
-export function describeTurnError(err: unknown, stackLines = 6): string {
+/** Message plus the first stack frames (and chained causes), bounded for storage on a turn log. */
+export function describeTurnError(err: unknown, stackLines = 6, depth = 0): string {
   if (!(err instanceof Error)) return String(err);
   const frames = (err.stack ?? "")
     .split("\n")
     .filter((l) => l.trimStart().startsWith("at "))
     .slice(0, stackLines)
     .map((l) => l.trim());
-  const text = frames.length ? `${err.message}\n${frames.join("\n")}` : err.message;
+  let text = frames.length ? `${err.message}\n${frames.join("\n")}` : err.message;
+  if (depth < 3 && err.cause instanceof Error) {
+    text = `${text}\nCaused by: ${describeTurnError(err.cause, stackLines, depth + 1)}`;
+  }
   return text.length > 2000 ? `${text.slice(0, 2000)}...` : text;
 }
