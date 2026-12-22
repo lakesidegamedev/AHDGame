@@ -6,7 +6,9 @@ export interface HistoryGuard {
   kind: GuardKind;
 }
 
-const GUARD_SELECTION_MS = 30_000;
+// 1M+ corporationHistory rows: the per-corp latest-row window needs more than
+// 30s on the production host, and the daily job has no caller waiting on it.
+const GUARD_SELECTION_MS = 180_000;
 const GUARD_RECHECK_MS = 10_000;
 
 function validHistoryRow(groupField: string, timeKey: string): Document {
