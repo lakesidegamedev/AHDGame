@@ -43,7 +43,8 @@ export async function processAnnualDebt(
    * Omitted: legacy whole-stock pricing.
    */
   couponBook?: SovereignCouponBook | null,
-  turn?: number
+  turn?: number,
+  treasuryCashLedgerEnabled = false
 ): Promise<{
   newPrincipal: number;
   interestPayment: number;
@@ -71,7 +72,8 @@ export async function processAnnualDebt(
 
   const effectivePrincipal = effectiveSovereignDebtPrincipal(
     newPrincipal,
-    federalBudget.treasuryBalance
+    federalBudget.treasuryBalance,
+    { treasuryCashLedgerEnabled }
   );
   const debtToGdpRatio = nationalGDP > 0 ? effectivePrincipal / nationalGDP : 0;
   // `spending.total` includes debt service, so adding the interest bill back

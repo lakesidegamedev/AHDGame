@@ -287,7 +287,7 @@ const clampRange = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(
  * ledger means zero outstanding debt, even when stored budget fields show drift.
  */
 export async function fiscalRatiosProvider(db: Db): Promise<Map<string, FiscalRatios>> {
-  const [budgets, bonds] = await Promise.all([
+  const [budgets, bonds, config] = await Promise.all([
     federalBudgetCollection(db)
       .find({})
       .project<
@@ -328,7 +328,12 @@ export async function fiscalRatiosProvider(db: Db): Promise<Map<string, FiscalRa
         restructureHaircutPercent: 1,
       })
       .toArray(),
+    gameConfigCollection(db).findOne(
+      { _id: "default" },
+      { projection: { treasuryCashLedgerEnabled: 1 } }
+    ),
   ]);
+  const treasuryCashLedgerEnabled = config?.treasuryCashLedgerEnabled === true;
 
   const outstandingByCountry = new Map<string, number>();
   for (const bond of bonds) {
@@ -348,7 +353,9 @@ export async function fiscalRatiosProvider(db: Db): Promise<Map<string, FiscalRa
     const spending = b.spending?.total ?? 0;
 
     const outstanding = outstandingByCountry.get(countryId) ?? 0;
-    const totalDebt = effectiveSovereignDebtPrincipal(outstanding, b.treasuryBalance);
+    const totalDebt = effectiveSovereignDebtPrincipal(outstanding, b.treasuryBalance, {
+      treasuryCashLedgerEnabled,
+    });
     const debtToGdpRatio = gdpForRatio > 0 ? totalDebt / gdpForRatio : 0;
 
     const budgetBalance = gdpForRatio > 0 ? ((revenue - spending) / gdpForRatio) * 100 : 0;
