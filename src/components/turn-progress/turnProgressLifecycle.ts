@@ -11,6 +11,7 @@ export type TurnProgressStatus = TurnStatus & {
   singleplayer?: boolean;
   processingHeartbeatAt?: string | Date | null;
   processingStartedAt?: string | Date | null;
+  estimatedTurnDurationMs?: number | null;
 };
 
 export type TurnProgressKind = "hidden" | "processing" | "stale" | "offline" | "error";
@@ -24,6 +25,8 @@ export interface TurnProgressView {
   activityId: TurnActivityId;
   activityLabel: string | null;
   errorMessage: string | null;
+  estimatedDurationMs: number | null;
+  startedAtMs: number | null;
 }
 
 export interface TurnProgressMemory {
@@ -66,6 +69,8 @@ const HIDDEN_VIEW: TurnProgressView = {
   activityId: "preparing",
   activityLabel: null,
   errorMessage: null,
+  estimatedDurationMs: null,
+  startedAtMs: null,
 };
 
 const INITIAL_TURN_PROGRESS_MEMORY: TurnProgressMemory = {
@@ -125,8 +130,9 @@ function turnAlreadyAdvanced(status: TurnProgressStatus, memory: TurnProgressMem
   return memory.anchorTurn != null && status.currentTurn > memory.anchorTurn;
 }
 
-function isMultiplayer(status: TurnProgressStatus | null): boolean {
-  return status?.singleplayer === false;
+function estimatedDuration(status: TurnProgressStatus | null): number | null {
+  const value = status?.estimatedTurnDurationMs;
+  return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : null;
 }
 
 function isNewerThanFence(status: TurnProgressStatus, fencedTurn: number | null): boolean {
@@ -163,6 +169,8 @@ function viewForKind(
     activityId: activity.id,
     activityLabel: activity.label,
     errorMessage: kind === "error" ? memory.errorMessage : null,
+    estimatedDurationMs: estimatedDuration(status),
+    startedAtMs: toEpochMs(status.processingStartedAt),
   };
 }
 
@@ -201,10 +209,6 @@ function applyStatus(
   status: TurnProgressStatus | null,
   nowMs: number
 ): TurnProgressSnapshot {
-  if (isMultiplayer(status)) {
-    return hiddenSnapshot({ ...INITIAL_TURN_PROGRESS_MEMORY, lastStatus: status }, status);
-  }
-
   if (status == null) {
     if (
       prev.key &&
@@ -214,7 +218,7 @@ function applyStatus(
       !prev.completeFence
     ) {
       const last = prev.lastStatus;
-      if (last && last.singleplayer !== false) {
+      if (last) {
         return {
           view: viewForKind("offline", last, { ...prev, offline: true }),
           memory: { ...prev, offline: true },
@@ -330,7 +334,7 @@ export function reduceTurnProgress(
         ...prev.memory,
         errorMessage: event.message?.trim() ? event.message : "",
       };
-      if (!memory.lastStatus?.isProcessing || memory.lastStatus.singleplayer === false) {
+      if (!memory.lastStatus?.isProcessing) {
         return hiddenSnapshot(memory, memory.lastStatus);
       }
       if (memory.completeFence || memory.dismissedKey === memory.key) {
@@ -356,7 +360,6 @@ export function reduceTurnProgress(
       const memory = { ...prev.memory, offline: true };
       if (
         !memory.lastStatus?.isProcessing ||
-        memory.lastStatus.singleplayer === false ||
         memory.completeFence ||
         memory.dismissedKey === memory.key
       ) {

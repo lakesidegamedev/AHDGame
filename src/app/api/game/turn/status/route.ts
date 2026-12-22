@@ -7,6 +7,10 @@ import { computeTurnProcessingProgress, formatTurnPhaseLabel } from "@/lib/turn/
 import { economyPauseStatus } from "@/lib/turn/economyPause";
 import { gameIterationId } from "@/lib/analytics/gameEventEnvelope";
 import { nextScheduledTurnAfter, resolveTurnCronMinute } from "@/lib/cron/turnCronMinute";
+import { getEstimatedTurnDurationMs } from "@/lib/turn/turnDurationEstimate";
+import { serverSeason } from "@/lib/seasons";
+import { calendarTurn } from "@/lib/utils/gameDate";
+import { turnToLarpParts } from "@/lib/utils/formattersCore";
 
 // GET /api/game/turn/status — Returns the current game turn, year, active status, and next scheduled turn time.
 // Auth: public
@@ -42,6 +46,14 @@ export async function GET(_request: Request) {
     // out of the public payload. Progress above is derived from it.
 
     const singleplayer = isSingleplayer();
+    const estimatedTurnDurationMs = await getEstimatedTurnDurationMs(gameState).catch(() => null);
+    const gameDateParts = turnToLarpParts(
+      calendarTurn(gameState.currentTurn, {
+        preIterationActive: gameState.preIteration?.active === true,
+        preIterationTurns: gameState.preIterationTurns ?? 0,
+      }),
+      gameState.startingYear
+    );
     const payload = {
       singleplayer,
       currentTurn: gameState.currentTurn,
@@ -87,6 +99,14 @@ export async function GET(_request: Request) {
       forexEnabled: gameState.forexEnabled ?? false,
       playerRandomEventsEnabled: gameState.playerRandomEventsEnabled ?? false,
       fastMode: gameState.fastMode ?? false,
+      estimatedTurnDurationMs,
+      gameDate: {
+        week: gameDateParts.weekOfMonth,
+        month: gameDateParts.month,
+        year: gameDateParts.year,
+        label: `Week ${gameDateParts.weekOfMonth} · ${gameDateParts.month} ${gameDateParts.year}`,
+      },
+      season: serverSeason(),
     };
     // Always no-store. The CDN overrides a public max-age with its own browser
     // TTL (four hours on this zone), so a short "15 second" cache silently
