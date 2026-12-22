@@ -17,21 +17,22 @@ export const STATUS_LABELS: Record<string, string> = {
 };
 
 export const STATUS_COLORS: Record<string, string> = {
-  proposed: "bg-blue-500/20 text-blue-400 border-blue-500/30",
-  active: "bg-yellow-500/20 text-yellow-400 border-yellow-500/30",
-  passed_origin: "bg-cyan-500/20 text-cyan-400 border-cyan-500/30",
-  active_other: "bg-yellow-500/20 text-yellow-400 border-yellow-500/30",
-  active_both: "bg-yellow-500/20 text-yellow-400 border-yellow-500/30",
-  enrolled: "bg-purple-500/20 text-purple-400 border-purple-500/30",
-  cabinet_review: "bg-amber-500/20 text-amber-400 border-amber-500/30",
-  override_shugiin: "bg-amber-500/20 text-amber-400 border-amber-500/30",
-  signed: "bg-emerald-500/20 text-emerald-400 border-emerald-500/30",
+  proposed: "bg-info/15 text-info border-info/30",
+  active: "bg-warning/15 text-warning border-warning/30",
+  passed_origin: "bg-info/15 text-info border-info/30",
+  active_other: "bg-warning/15 text-warning border-warning/30",
+  active_both: "bg-warning/15 text-warning border-warning/30",
+  enrolled: "bg-primary/15 text-primary border-primary/30",
+  cabinet_review: "bg-warning/15 text-warning border-warning/30",
+  override_shugiin: "bg-warning/15 text-warning border-warning/30",
+  signed: "bg-success/15 text-success border-success/30",
   vetoed: "bg-transparent text-foreground border-card-border",
   failed: "bg-error/20 text-error border-error/30",
   withdrawn: "bg-card-elevated text-muted border-card-border",
 };
 
-export function chamberLabel(c: string): string {
+export function chamberLabel(c?: string | null): string {
+  if (!c) return "Chamber";
   if (c === "house") return "House";
   if (c === "senate") return "Senate";
   if (c === "commons") return "Commons";

@@ -38,6 +38,8 @@ import { buildRaceBuckets } from "./influence/raceBuckets";
 import { getRelocationBlockReason } from "./influence/relocationBlockReason";
 import { NppRosterPanel } from "./influence/NppRosterPanel";
 import { sortByRegionLabel } from "@/lib/regionOptions";
+import { formatScore } from "@/lib/ui/numbers";
+import { toneText } from "@/lib/ui/tone";
 
 /** Stat-management actions the at-a-glance roster handles (the rest stay in Advanced). */
 const ROSTER_ACTION_TYPES: ActionOption["type"][] = [
@@ -58,7 +60,7 @@ function getStateDisplayName(stateId: string, stateNames?: Record<string, string
 }
 
 function formatNationalNppStat(value: number) {
-  return value.toFixed(1);
+  return formatScore(value, 1);
 }
 
 interface InfluenceData {
@@ -502,32 +504,24 @@ export function NationalPartyInfluencePanel({
   const queueTotalCost = getTotalCost();
 
   return (
-    <div
-      className="rounded-xl border p-6"
-      style={{
-        borderColor: `${partyColor}50`,
-        backgroundColor: `${partyColor}10`,
-      }}
-    >
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-heading font-semibold">National party NPP influence</h2>
-        <div className="flex items-center gap-4 text-body">
-          <span>
-            <span className="text-muted">Action points: </span>
-            <span className="font-medium">
+    <div className="rounded-xl border border-card-border bg-card p-6 shadow-card">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-heading font-semibold text-foreground">National party NPP influence</h2>
+        {(data.nppActionPointCap ?? 0) > 0 && (
+          <div className="flex items-center gap-2 text-body-sm tabular-nums text-muted">
+            <span>Action points:</span>
+            <span className="font-semibold text-foreground">
               {data.nppActionPoints ?? 0} / {data.nppActionPointCap ?? 0}
             </span>
-            <span className="ml-1 text-body-sm text-muted">
-              (+{data.nppActionPointRegen ?? 0}/turn)
-            </span>
-          </span>
-        </div>
+            <span>(+{data.nppActionPointRegen ?? 0}/turn)</span>
+          </div>
+        )}
       </div>
 
-      <div className="mb-4 rounded-lg bg-blue-500/10 p-3 text-body text-blue-400">
-        National party leadership can influence same-party NPPs in any {regionLabelLower} and
-        coordinate relocations when the party needs to shift talent around the map.
-      </div>
+      <p className="mb-4 text-body-sm text-muted">
+        Influence same-party NPPs in any {regionLabelLower} and coordinate relocations when the
+        party needs to shift talent around the map.
+      </p>
 
       {result && <InfluenceResultMessage result={result} />}
       {error && <InfluenceErrorMessage message={error} />}
@@ -647,7 +641,7 @@ export function NationalPartyInfluencePanel({
                           </Link>
                           <span
                             className={
-                              selectedNPPData.party === partyId ? "text-green-400" : "text-muted"
+                              selectedNPPData.party === partyId ? toneText("gain") : "text-muted"
                             }
                           >
                             {selectedNPPData.party === partyId
@@ -720,13 +714,13 @@ export function NationalPartyInfluencePanel({
                               <div className="mt-2 flex items-center gap-3 text-body-sm">
                                 <span>{action.actionCost} AP</span>
                                 {action.baseFundCost > 0 && (
-                                  <span className="text-green-400">
+                                  <span className={toneText("gain")}>
                                     {formatLocalFunds(action.baseFundCost, currencyCode)}
                                   </span>
                                 )}
                               </div>
                               {!action.available && action.unavailableReason && (
-                                <div className="mt-2 text-body-sm text-red-400">
+                                <div className={`mt-2 text-body-sm ${toneText("loss")}`}>
                                   {action.unavailableReason}
                                 </div>
                               )}
@@ -841,7 +835,7 @@ export function NationalPartyInfluencePanel({
                               {relocationBlockReason && (
                                 <p
                                   role="status"
-                                  className="mt-2 rounded-lg bg-yellow-500/20 p-2 text-body-sm text-yellow-400"
+                                  className="mt-2 rounded-lg border border-warning/40 bg-warning/10 p-2 text-body-sm text-warning"
                                 >
                                   {relocationBlockReason}
                                 </p>
@@ -870,8 +864,7 @@ export function NationalPartyInfluencePanel({
                                 (selectedAction === "relocate_state" &&
                                   (!selectedTargetState || relocationBlockReason !== null))
                               }
-                              className="flex-1 rounded-lg py-2 text-body font-medium text-white transition-colors hover:opacity-90 disabled:opacity-50"
-                              style={{ backgroundColor: partyColor }}
+                              className="flex-1 rounded-lg bg-primary py-2 text-body font-medium text-primary-foreground transition-colors hover:bg-primary-dark disabled:opacity-50"
                             >
                               {executing ? "Attempting..." : "Execute now"}
                             </button>

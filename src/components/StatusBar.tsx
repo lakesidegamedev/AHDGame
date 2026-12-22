@@ -38,6 +38,8 @@ import { Sparkline } from "./statusbar/Sparkline";
 import { BreakdownRow } from "./statusbar/BreakdownRow";
 import { CorpCashStatusChip } from "./statusbar/CorpCashStatusChip";
 import { StatusChip } from "./statusbar/StatusChip";
+import { formatCompactAmount, formatCount, formatPercent, formatScore } from "@/lib/ui/numbers";
+import { toneText, toneForDelta } from "@/lib/ui/tone";
 import { OnlineStatusDot } from "./statusbar/OnlineStatusDot";
 import { TurnStatusLink } from "./statusbar/TurnStatusLink";
 import { MarketTickNote } from "./statusbar/MarketTickNote";
@@ -490,7 +492,7 @@ export function StatusBar({
                     className="inline-flex min-w-0 shrink-0 items-center gap-1.5 sm:gap-2"
                   >
                     <svg
-                      className={`h-3.5 w-3.5 shrink-0 ${gameState.isActive ? "text-primary" : "text-yellow-500"}`}
+                      className={`h-3.5 w-3.5 shrink-0 ${gameState.isActive ? "text-primary" : "text-warning"}`}
                       fill="none"
                       viewBox="0 0 24 24"
                       stroke="currentColor"
@@ -514,7 +516,7 @@ export function StatusBar({
                         <span className="shrink-0 text-muted">Player paced</span>
                       )
                     ) : (
-                      <span className="shrink-0 text-yellow-500">Paused</span>
+                      <span className="shrink-0 text-warning">Paused</span>
                     )}
                   </TurnStatusLink>
                 )}
@@ -539,7 +541,7 @@ export function StatusBar({
               political world keeps turning, prices and corporations hold. Only
               rendered while the window is open. */}
           {gameState?.economyPause?.paused && gameState.economyPause.resumesAtTurn !== null && (
-            <span className="shrink-0 text-body-sm text-yellow-500">
+            <span className="shrink-0 text-body-sm text-warning">
               Economy paused, resumes turn {gameState.economyPause.resumesAtTurn}
             </span>
           )}
@@ -626,7 +628,7 @@ export function StatusBar({
                 <BreakdownRow
                   label={`Hoard penalty (>${hoardThreshold})`}
                   value={`−${ACTION_HOARDING_PENALTY}/turn`}
-                  valueClass="text-red-400"
+                  valueClass="text-error"
                 />
               )}
               <BreakdownRow
@@ -645,7 +647,7 @@ export function StatusBar({
 
           {/* Campaign Funds chip */}
           <StatusChip
-            colorClasses="bg-green-500/10 text-green-500 hover:bg-green-500/20"
+            colorClasses="bg-success/10 text-success hover:bg-success/20"
             width={250}
             icon={
               <svg
@@ -671,7 +673,7 @@ export function StatusBar({
           >
             <div className="flex items-center justify-between mb-2">
               <p className="font-semibold text-foreground">Campaign funds</p>
-              <span className="text-green-500 font-bold tabular-nums">
+              <span className="text-success font-bold tabular-nums">
                 {compactFaceHome(stats?.campaignFundsStored ?? 0)}
               </span>
             </div>
@@ -681,45 +683,41 @@ export function StatusBar({
                   <BreakdownRow
                     label={`Base Gen (${stats.campaignIncomeBreakdown.populationTier})`}
                     value={`+${fullFaceHome(stats.campaignIncomeBreakdown.baseGen)}`}
-                    valueClass="text-green-500/90"
+                    valueClass="text-success/90"
                   />
                   {stats.campaignIncomeBreakdown.donorBonus > 0 && (
                     <BreakdownRow
                       label="Donor network bonus"
                       value={`+${fullFaceHome(stats.campaignIncomeBreakdown.donorBonus)}`}
-                      valueClass="text-green-500/90"
+                      valueClass="text-success/90"
                     />
                   )}
                   {stats.campaignIncomeBreakdown.officeBonus > 0 && (
                     <BreakdownRow
                       label="Office salary"
                       value={`+${fullFaceHome(stats.campaignIncomeBreakdown.officeBonus)}`}
-                      valueClass="text-green-500/90"
+                      valueClass="text-success/90"
                     />
                   )}
                   {(stats.campaignIncomeBreakdown.unionContribution ?? 0) > 0 && (
                     <BreakdownRow
                       label="Union contribution"
                       value={`+${fullFaceHome(stats.campaignIncomeBreakdown.unionContribution)}`}
-                      valueClass="text-green-500/90"
+                      valueClass="text-success/90"
                     />
                   )}
                   {stats.campaignIncomeBreakdown.totalTax > 0 && (
                     <BreakdownRow
                       label="Party taxes"
                       value={`−${fullFaceHome(stats.campaignIncomeBreakdown.totalTax)}`}
-                      valueClass="text-red-400"
+                      valueClass="text-error"
                     />
                   )}
                 </div>
                 <div className="flex justify-between text-body-sm border-t border-card-border/60 pt-1.5">
                   <span className="text-muted font-semibold">Net per turn</span>
                   <span
-                    className={`font-bold tabular-nums ${
-                      stats.campaignIncomeBreakdown.netPerTurn >= 0
-                        ? "text-green-500"
-                        : "text-red-400"
-                    }`}
+                    className={`font-bold tabular-nums ${toneText(toneForDelta(stats.campaignIncomeBreakdown.netPerTurn))}`}
                   >
                     {stats.campaignIncomeBreakdown.netPerTurn >= 0 ? "+" : ""}
                     {fullFaceHome(stats.campaignIncomeBreakdown.netPerTurn)}
@@ -736,7 +734,7 @@ export function StatusBar({
 
           {/* Personal Cash chip */}
           <StatusChip
-            colorClasses="bg-amber-500/10 text-amber-500 hover:bg-amber-500/20"
+            colorClasses="bg-warning/10 text-warning hover:bg-warning/20"
             icon={
               <svg
                 className="hidden sm:block h-3 w-3"
@@ -761,7 +759,7 @@ export function StatusBar({
           >
             <div className="flex items-center justify-between mb-2">
               <p className="font-semibold text-foreground">Personal cash</p>
-              <span className="text-amber-500 font-bold tabular-nums">
+              <span className="text-warning font-bold tabular-nums">
                 {compactFaceHome(stats?.personalHomeLiquid ?? 0)}
               </span>
             </div>
@@ -770,35 +768,35 @@ export function StatusBar({
                 <BreakdownRow
                   label="Since last action"
                   value={`${cashDelta > 0 ? "+" : "−"}${compactInternal(Math.abs(cashDelta))}`}
-                  valueClass={cashDelta > 0 ? "text-green-500" : "text-red-400"}
+                  valueClass={toneText(toneForDelta(cashDelta))}
                 />
               )}
               {ceoSalaryPerHourAnchor > 0 && (
                 <BreakdownRow
                   label="CEO salary"
                   value={`+${compactInternal(ceoSalaryPerHourAnchor, ceoCorpCurrency)}/hr`}
-                  valueClass="text-amber-400"
+                  valueClass="text-warning"
                 />
               )}
               {(stats?.dividendIncome ?? 0) > 0 && (
                 <BreakdownRow
                   label="Dividends"
                   value={`+${compactInternal(stats!.dividendIncome)}/turn`}
-                  valueClass="text-amber-400"
+                  valueClass="text-warning"
                 />
               )}
               {(stats?.bondIncome ?? 0) > 0 && (
                 <BreakdownRow
                   label="Bond coupons"
                   value={`+${compactInternal(stats!.bondIncome)}/turn`}
-                  valueClass="text-amber-400"
+                  valueClass="text-warning"
                 />
               )}
               {(stats?.garnishmentLastTurn ?? 0) > 0 && (
                 <BreakdownRow
                   label="Loan garnishment (last turn)"
                   value={`−${compactInternal(stats!.garnishmentLastTurn!)}`}
-                  valueClass="text-red-400"
+                  valueClass="text-error"
                 />
               )}
             </div>
@@ -827,7 +825,7 @@ export function StatusBar({
 
               {/* Political Influence chip */}
               <StatusChip
-                colorClasses="bg-indigo-500/10 text-indigo-400 hover:bg-indigo-500/20"
+                colorClasses="bg-primary/10 text-primary hover:bg-primary/20"
                 width={230}
                 icon={
                   <svg
@@ -846,21 +844,21 @@ export function StatusBar({
                 }
                 value={
                   <>
-                    <span className="hidden sm:inline text-body-sm font-semibold text-indigo-400/60">
-                      PI
+                    <span className="hidden sm:inline text-body-sm font-semibold text-primary/70">
+                      Influence
                     </span>
-                    {statsPending ? PENDING_VALUE : `${Math.round(influence)}%`}
+                    {statsPending ? PENDING_VALUE : formatPercent(Math.round(influence))}
                   </>
                 }
                 ariaLabel={
                   statsPending
                     ? "Political influence loading"
-                    : `Political influence: ${Math.round(influence)}%`
+                    : `Political influence: ${formatPercent(Math.round(influence))}`
                 }
               >
                 <p className="font-semibold text-foreground mb-2">Political influence</p>
                 <p className="text-body-sm text-muted leading-relaxed">
-                  A proxy for name recognition — how well-known you are as a political figure. High
+                  A proxy for name recognition: how well-known you are as a political figure. High
                   influence is essential to winning elections. Maintaining this stat should be your
                   number one priority.
                 </p>
@@ -872,10 +870,10 @@ export function StatusBar({
                 const fav = stats?.favorability ?? 0;
                 const favClasses =
                   fav >= 60
-                    ? "bg-green-500/10 text-green-400 hover:bg-green-500/20"
+                    ? "bg-success/10 text-success hover:bg-success/20"
                     : fav >= 40
-                      ? "bg-yellow-500/10 text-yellow-400 hover:bg-yellow-500/20"
-                      : "bg-red-500/10 text-red-400 hover:bg-red-500/20";
+                      ? "bg-warning/10 text-warning hover:bg-warning/20"
+                      : "bg-error/10 text-error hover:bg-error/20";
                 return (
                   <StatusChip
                     colorClasses={favClasses}
@@ -897,21 +895,23 @@ export function StatusBar({
                     }
                     value={
                       <>
-                        <span className="hidden sm:inline text-body-sm font-semibold opacity-60">
-                          FAV
+                        <span className="hidden sm:inline text-body-sm font-semibold opacity-70">
+                          Fav.
                         </span>
-                        {statsPending ? PENDING_VALUE : `${Math.round(fav)}%`}
+                        {statsPending ? PENDING_VALUE : formatPercent(Math.round(fav))}
                       </>
                     }
                     ariaLabel={
-                      statsPending ? "Favorability loading" : `Favorability: ${Math.round(fav)}%`
+                      statsPending
+                        ? "Favorability loading"
+                        : `Favorability: ${formatPercent(Math.round(fav))}`
                     }
                   >
                     <p className="font-semibold text-foreground mb-2">Favorability</p>
                     <p className="text-body-sm text-muted leading-relaxed">
                       How popular your politician is with the general public. High favorability
                       improves vote share, demographic appeal, and media coverage. Opponents can
-                      attack this stat directly — watch it carefully.
+                      attack this stat directly, so watch it carefully.
                     </p>
                     <TooltipLink href="/profile">View profile</TooltipLink>
                   </StatusChip>
@@ -925,17 +925,15 @@ export function StatusBar({
                   const isLeading = elStats.marginPct === null || elStats.marginPct >= 0;
                   const marginStr =
                     elStats.marginPct !== null
-                      ? elStats.marginPct >= 0
-                        ? `+${elStats.marginPct.toFixed(1)}%`
-                        : `${elStats.marginPct.toFixed(1)}%`
+                      ? `${elStats.marginPct >= 0 ? "+" : ""}${formatPercent(elStats.marginPct, 1)}`
                       : null;
                   const voteHistory = elStats.history.map((h) => h.pct);
                   return (
                     <StatusChip
                       colorClasses={
                         isLeading
-                          ? "bg-green-500/10 text-green-400 hover:bg-green-500/20"
-                          : "bg-orange-500/10 text-orange-400 hover:bg-orange-500/20"
+                          ? "bg-success/10 text-success hover:bg-success/20"
+                          : "bg-warning/10 text-warning hover:bg-warning/20"
                       }
                       icon={
                         <svg
@@ -954,30 +952,28 @@ export function StatusBar({
                       }
                       value={
                         <>
-                          {elStats.myVotePct.toFixed(1)}%
+                          {formatPercent(elStats.myVotePct, 1)}
                           {marginStr && (
-                            <span
-                              className={`text-body-sm font-semibold ${isLeading ? "text-green-300" : "text-orange-300"}`}
-                            >
+                            <span className="text-body-sm font-semibold opacity-90">
                               {marginStr}
                             </span>
                           )}
                         </>
                       }
-                      ariaLabel={`Vote share: ${elStats.myVotePct.toFixed(1)}%`}
+                      ariaLabel={`Vote share: ${formatPercent(elStats.myVotePct, 1)}`}
                     >
                       <p className="font-semibold text-foreground mb-2">Vote share</p>
                       <div className="space-y-1 mb-2">
                         <BreakdownRow
                           label="Your share"
-                          value={`${elStats.myVotePct.toFixed(1)}%`}
-                          valueClass={isLeading ? "text-green-400" : "text-orange-400"}
+                          value={formatPercent(elStats.myVotePct, 1)}
+                          valueClass={isLeading ? "text-success" : "text-warning"}
                         />
                         {marginStr && (
                           <BreakdownRow
                             label={isLeading ? "Margin ahead" : "Behind leader"}
                             value={marginStr}
-                            valueClass={isLeading ? "text-green-400" : "text-red-400"}
+                            valueClass={isLeading ? "text-success" : "text-error"}
                           />
                         )}
                       </div>
@@ -988,7 +984,7 @@ export function StatusBar({
                           </p>
                           <Sparkline
                             data={voteHistory}
-                            color={isLeading ? "#4ade80" : "#fb923c"}
+                            color={isLeading ? "var(--success)" : "var(--warning)"}
                             width={188}
                             height={30}
                           />
@@ -1011,7 +1007,7 @@ export function StatusBar({
                     .filter((_, i, arr) => arr.some((v) => v > 0));
                   return (
                     <StatusChip
-                      colorClasses="bg-teal-500/10 text-teal-400 hover:bg-teal-500/20"
+                      colorClasses="bg-info/10 text-info hover:bg-info/20"
                       icon={
                         <svg
                           className="hidden sm:block h-3 w-3"
@@ -1035,7 +1031,7 @@ export function StatusBar({
                         <BreakdownRow
                           label="Projected seats"
                           value={`${elStats.seatsProjected}`}
-                          valueClass="text-teal-400"
+                          valueClass="text-info"
                         />
                         <BreakdownRow label="Total seats" value={`${elStats.totalSeats}`} />
                       </div>
@@ -1044,7 +1040,12 @@ export function StatusBar({
                           <p className="text-body-sm text-muted mb-1">
                             Seats (last {seatHistory.length} turns)
                           </p>
-                          <Sparkline data={seatHistory} color="#2dd4bf" width={188} height={30} />
+                          <Sparkline
+                            data={seatHistory}
+                            color="var(--info)"
+                            width={188}
+                            height={30}
+                          />
                         </div>
                       )}
                       <TooltipLink href={campaignManagerHref({ race: elStats.electionId })}>
@@ -1072,9 +1073,9 @@ export function StatusBar({
                 <StatusChip
                   wrapperClassName="hidden sm:inline-flex"
                   colorClasses={
-                    Number((stats.corp.priceChange1h ?? 0).toFixed(1)) < 0
-                      ? "bg-red-500/10 text-red-400 hover:bg-red-500/20"
-                      : "bg-teal-500/10 text-teal-400 hover:bg-teal-500/20"
+                    Number(formatScore(stats.corp.priceChange1h ?? 0, 1)) < 0
+                      ? "bg-error/10 text-error hover:bg-error/20"
+                      : "bg-info/10 text-info hover:bg-info/20"
                   }
                   icon={
                     <svg
@@ -1099,7 +1100,7 @@ export function StatusBar({
                       <span>{formatListingPrice(stats.corp.sharePrice ?? 0, ceoCorpCurrency)}</span>
                       <span className={signedChangeTone(stats.corp.priceChange1h ?? 0)}>
                         {(stats.corp.priceChange1h ?? 0) > 0 ? "+" : ""}
-                        {(stats.corp.priceChange1h ?? 0).toFixed(1)}%
+                        {formatPercent(stats.corp.priceChange1h ?? 0, 1)}
                       </span>
                     </>
                   }
@@ -1119,9 +1120,9 @@ export function StatusBar({
                     )}
                     <BreakdownRow
                       label="Change (1 turn)"
-                      value={`${(stats.corp.priceChange1h ?? 0) >= 0 ? "+" : ""}${(stats.corp.priceChange1h ?? 0).toFixed(2)}%`}
+                      value={`${(stats.corp.priceChange1h ?? 0) >= 0 ? "+" : ""}${formatPercent(stats.corp.priceChange1h ?? 0, 2)}`}
                       valueClass={
-                        (stats.corp.priceChange1h ?? 0) >= 0 ? "text-green-400" : "text-red-400"
+                        (stats.corp.priceChange1h ?? 0) >= 0 ? "text-success" : "text-error"
                       }
                     />
                   </div>
@@ -1132,7 +1133,9 @@ export function StatusBar({
                       </p>
                       <Sparkline
                         data={sharePriceHistory}
-                        color={(stats.corp.priceChange1h ?? 0) >= 0 ? "#2dd4bf" : "#f87171"}
+                        color={
+                          (stats.corp.priceChange1h ?? 0) >= 0 ? "var(--success)" : "var(--error)"
+                        }
                         width={188}
                         height={30}
                       />
@@ -1154,7 +1157,7 @@ export function StatusBar({
 
               {/* Marketing strength — mobile + desktop */}
               <StatusChip
-                colorClasses="bg-violet-500/10 text-violet-400 hover:bg-violet-500/20"
+                colorClasses="bg-primary/10 text-primary hover:bg-primary/20"
                 width={240}
                 icon={
                   <svg
@@ -1173,14 +1176,12 @@ export function StatusBar({
                 }
                 value={
                   <>
-                    <span className="hidden sm:inline text-violet-400/60 font-semibold text-body-sm">
-                      MS
+                    <span className="hidden sm:inline text-primary/70 font-semibold text-body-sm">
+                      Mktg
                     </span>
-                    {stats.corp.marketingStrength >= 1_000_000
-                      ? `${(stats.corp.marketingStrength / 1_000_000).toFixed(2)}M`
-                      : stats.corp.marketingStrength >= 1_000
-                        ? `${(stats.corp.marketingStrength / 1_000).toFixed(2)}K`
-                        : stats.corp.marketingStrength.toFixed(2)}
+                    {stats.corp.marketingStrength >= 1_000
+                      ? formatCompactAmount(stats.corp.marketingStrength)
+                      : formatScore(stats.corp.marketingStrength, 2)}
                   </>
                 }
                 ariaLabel={`${stats.corp.name} marketing strength`}
@@ -1188,20 +1189,20 @@ export function StatusBar({
                 <p className="font-semibold text-foreground mb-2">{stats.corp.name}</p>
                 <BreakdownRow
                   label="Marketing strength"
-                  value={stats.corp.marketingStrength.toLocaleString("en-US")}
-                  valueClass="text-violet-400"
+                  value={formatCount(Math.round(stats.corp.marketingStrength))}
+                  valueClass="text-primary"
                 />
                 {msHistory.length >= 2 && (
                   <div className="mt-2 mb-1">
                     <p className="text-body-sm text-muted mb-1">
-                      MS (last {msHistory.length} turns)
+                      Marketing strength (last {msHistory.length} turns)
                     </p>
-                    <Sparkline data={msHistory} color="#a78bfa" width={208} height={30} />
+                    <Sparkline data={msHistory} color="var(--primary)" width={208} height={30} />
                   </div>
                 )}
                 <p className="text-body-sm text-muted leading-relaxed mt-1">
                   Sets how many plants and what odds you get when you split a rival&apos;s sector,
-                  against their MS. Grows from daily marketing spend.
+                  against their strength. Grows from daily marketing spend.
                 </p>
                 <TooltipLink href={`/corporation/${stats.corp.sequentialId}`}>
                   View corporation
@@ -1233,8 +1234,8 @@ export function StatusBar({
 
 /** Green for a rise, red for a fall, muted when the rounded change is zero. */
 function signedChangeTone(pct: number): string {
-  const shown = Number(pct.toFixed(1));
-  if (shown > 0) return "text-green-400";
-  if (shown < 0) return "text-red-400";
+  const shown = Number(formatScore(pct, 1));
+  if (shown > 0) return "text-success";
+  if (shown < 0) return "text-error";
   return "text-muted";
 }

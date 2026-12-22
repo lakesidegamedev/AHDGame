@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCurrency } from "@/contexts/CurrencyContext";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { centralBankUrl } from "@/lib/urls";
+import { formatCount, formatPercent, formatScore } from "@/lib/ui/numbers";
 
 export interface LocSnapshot {
   outstandingInternal: number;
@@ -78,13 +79,13 @@ export function LoansPane({
           <div>
             <p className="text-body-sm font-medium text-muted mb-1">Your rate</p>
             <p className="text-heading font-bold text-foreground tabular-nums">
-              {s.effectiveRatePercent.toFixed(2)}% p.a.
+              {formatPercent(s.effectiveRatePercent, 2)} p.a.
             </p>
             <p className="text-body-sm text-muted mt-0.5">
-              policy {s.homePrimePercent.toFixed(2)}% {spreadSign}
-              {s.spreadPercentPoints.toFixed(2)}% spread
+              policy {formatPercent(s.homePrimePercent, 2)} {spreadSign}
+              {formatPercent(s.spreadPercentPoints, 2)} spread
               {typeof policySpread === "number"
-                ? ` + central-bank adjustment +${policySpread.toFixed(2)}%`
+                ? ` + central-bank adjustment +${formatPercent(policySpread, 2)}`
                 : ""}
             </p>
           </div>
@@ -103,7 +104,7 @@ export function LoansPane({
         {!noIncome && (
           <div className="mt-4">
             <div className="flex justify-between text-body-sm text-muted mb-1.5">
-              <span>Credit used ({(usedPct * 100).toFixed(0)}%)</span>
+              <span>Credit used ({formatPercent(usedPct * 100)})</span>
               <span>
                 Limit {formatAmount(s.perPlayerLimitInternal)} · available{" "}
                 <span className="font-semibold text-foreground">
@@ -114,7 +115,7 @@ export function LoansPane({
             <div className="w-full h-2 rounded-full bg-card-elevated overflow-hidden">
               <div
                 className={`h-full rounded-full ${usedPct >= 0.9 ? "bg-error" : usedPct >= 0.7 ? "bg-warning" : "bg-primary"}`}
-                style={{ width: `${(usedPct * 100).toFixed(1)}%` }}
+                style={{ width: `${formatScore(usedPct * 100, 1)}%` }}
               />
             </div>
             <div className="mt-1.5 flex flex-wrap gap-x-3 text-body-sm text-muted tabular-nums">
@@ -195,16 +196,12 @@ export function LoansPane({
                     <div className="flex gap-4 tabular-nums">
                       <span>
                         Principal{" "}
-                        <span className="font-medium text-error">
-                          {(bal ?? 0).toLocaleString("en-US")}
-                        </span>
+                        <span className="font-medium text-error">{formatCount(bal ?? 0)}</span>
                       </span>
                       {arr > 0 && (
                         <span>
                           Arrears{" "}
-                          <span className="font-medium text-warning">
-                            {arr.toLocaleString("en-US")}
-                          </span>
+                          <span className="font-medium text-warning">{formatCount(arr)}</span>
                         </span>
                       )}
                     </div>

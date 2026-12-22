@@ -3,6 +3,8 @@ import { WikiHelpLink } from "@/components/wiki/WikiHelpLink";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import Link from "next/link";
+import { MapPin } from "lucide-react";
+import { formatCount, formatPercent, formatScore } from "@/lib/ui/numbers";
 import { getDb } from "@/lib/mongodb";
 import type { Election } from "@/lib/db/types/election";
 import type { PlayerEndorsement } from "@/lib/db/types/nppInfluence";
@@ -228,7 +230,7 @@ export default async function PartyPrimaryPage({ params, searchParams }: PagePro
   // Per-candidate display colours come from the builder, so the deep dive, the
   // board on the Blend screen and the carve-up all draw a candidate the same.
   const colorForCandidate = (candidateId: string | null): string =>
-    candidateId ? (candidateColorMap[candidateId] ?? partyColor) : "#2a2a2a";
+    candidateId ? (candidateColorMap[candidateId] ?? partyColor) : "var(--card-elevated)";
 
   // Build state colors. For voted states, color by actual winner's party (same color
   // for all candidates of this party — differentiated only in tooltips). For
@@ -253,8 +255,8 @@ export default async function PartyPrimaryPage({ params, searchParams }: PagePro
         tooltip.push(`Actual results:`);
         for (const [cid, v] of ranked) {
           const c = candidateMap.get(cid);
-          const pct = total > 0 ? ((v / total) * 100).toFixed(1) : "0";
-          tooltip.push(`${c?.characterName ?? "Unknown"} — ${pct}%`);
+          const pct = total > 0 ? formatScore((v / total) * 100, 1) : "0";
+          tooltip.push(`${c?.characterName ?? "Unknown"} - ${pct}%`);
         }
         const del = awardedDelegatesByState[stateId] ?? {};
         const winDelegates = del[winnerId] ?? 0;
@@ -272,8 +274,8 @@ export default async function PartyPrimaryPage({ params, searchParams }: PagePro
         tooltip.push(`Projected results:`);
         for (const [cid, score] of projectedStateVotes) {
           const projected = candidateMap.get(cid);
-          const pct = total > 0 ? ((score / total) * 100).toFixed(1) : "0";
-          tooltip.push(`${projected?.characterName ?? "Unknown"} — ${pct}%`);
+          const pct = total > 0 ? formatScore((score / total) * 100, 1) : "0";
+          tooltip.push(`${projected?.characterName ?? "Unknown"} - ${pct}%`);
         }
       } else {
         tooltip.push("No projection available");
@@ -417,21 +419,21 @@ export default async function PartyPrimaryPage({ params, searchParams }: PagePro
           </div>
           <p className="text-body text-muted">
             {family === "dem" ? "Democratic-family calendar" : "Republican-family calendar"} —{" "}
-            {totalDelegates.toLocaleString()} total delegates, {majorityThreshold.toLocaleString()}{" "}
-            to win outright
+            {formatCount(totalDelegates)} total delegates, {formatCount(majorityThreshold)} to win
+            outright
           </p>
         </div>
         <div className="text-right">
           <div className="text-body-sm font-medium text-muted">Phase</div>
           <div className="text-body font-semibold">
             {inStaggerWindow ? (
-              <span className="text-amber-400">
-                Stagger — Wave {wavesRun}/{primaryWaveSchedule.waves.length}
+              <span className="text-warning">
+                Stagger: Wave {wavesRun}/{primaryWaveSchedule.waves.length}
               </span>
             ) : primaryEnded ? (
               <span className="text-muted">Primary ended</span>
             ) : (
-              <span className="text-blue-400">Pre-stagger projection</span>
+              <span className="text-primary">Pre-stagger projection</span>
             )}
           </div>
         </div>
@@ -455,8 +457,8 @@ export default async function PartyPrimaryPage({ params, searchParams }: PagePro
       </div>
 
       {nextWave && (
-        <div className="mb-4 rounded-lg border border-amber-500/30 bg-amber-500/5 px-4 py-3 text-body">
-          <span className="font-semibold text-amber-400">Next wave:</span> {nextWave.label} —{" "}
+        <div className="mb-4 rounded-xl border border-warning/30 bg-warning/10 px-4 py-3 text-body">
+          <span className="font-semibold text-warning">Next wave:</span> {nextWave.label} -{" "}
           {nextWave.states.join(", ")}
         </div>
       )}
@@ -524,14 +526,14 @@ export default async function PartyPrimaryPage({ params, searchParams }: PagePro
                   className={`text-body font-medium ${i === 0 ? "text-foreground" : "text-muted"}`}
                 >
                   {s.candidate.characterName}:{" "}
-                  <span className="tabular-nums">{s.projectedDelegates.toLocaleString()}</span>
+                  <span className="tabular-nums">{formatCount(s.projectedDelegates)}</span>
                   {s.awardedDelegates > 0 && (
                     <span className="ml-1 text-body-sm text-muted">
-                      ({s.awardedDelegates.toLocaleString()} awarded)
+                      ({formatCount(s.awardedDelegates)} awarded)
                     </span>
                   )}
                   {i === 0 && standings.length > 1 && (
-                    <span className="ml-1 text-body-sm text-green-500 font-normal">(leading)</span>
+                    <span className="ml-1 text-body-sm font-medium text-success">(leading)</span>
                   )}
                 </span>
               </div>
@@ -562,7 +564,7 @@ export default async function PartyPrimaryPage({ params, searchParams }: PagePro
                 Translucent — projected leader (state has not voted yet)
               </span>
               <span className="flex items-center gap-2">
-                <span className="inline-block h-3 w-3 rounded-sm bg-[#2a2a2a]" />
+                <span className="inline-block h-3 w-3 rounded-sm border border-card-border bg-card-elevated" />
                 No projection available
               </span>
             </div>
@@ -586,7 +588,7 @@ export default async function PartyPrimaryPage({ params, searchParams }: PagePro
             <table className="w-full min-w-[820px] text-body">
               <thead>
                 <tr className="border-b border-card-border bg-background text-left text-body font-semibold text-foreground">
-                  <th className="px-3 py-2">#</th>
+                  <th className="px-3 py-2">Rank</th>
                   <th className="px-3 py-2">Candidate</th>
                   <th className="px-3 py-2 text-right">Projected delegates</th>
                   <th className="px-3 py-2 text-right">Awarded</th>
@@ -594,7 +596,7 @@ export default async function PartyPrimaryPage({ params, searchParams }: PagePro
                     className="px-3 py-2 text-right"
                     title="National vote share: projected or actual votes across every state, divided by the total. Every state-level vote percentage adds up to this."
                   >
-                    Vote %
+                    Vote share
                   </th>
                   <th
                     className="px-3 py-2 text-right"
@@ -603,10 +605,10 @@ export default async function PartyPrimaryPage({ params, searchParams }: PagePro
                     Delegate share
                   </th>
                   <th className="px-3 py-2 text-right">
-                    <GlossaryTerm term="favorability" label="Fav." />
+                    <GlossaryTerm term="favorability" label="Favorability" />
                   </th>
                   <th className="px-3 py-2 text-right">
-                    <GlossaryTerm term="NPI" />
+                    <GlossaryTerm term="NPI" label="Natl influence" />
                   </th>
                   <th className="px-3 py-2 text-right">Endorsed</th>
                   <th className="px-3 py-2">Campaigning in</th>
@@ -617,13 +619,13 @@ export default async function PartyPrimaryPage({ params, searchParams }: PagePro
               </thead>
               <tbody className="divide-y divide-card-border">
                 {standings.map((s, i) => {
-                  const delegateShare = s.nationalDelegateSharePct.toFixed(1);
-                  const voteShare = s.nationalVoteSharePct.toFixed(1);
+                  const delegateShare = formatPercent(s.nationalDelegateSharePct, 1);
+                  const voteShare = formatPercent(s.nationalVoteSharePct, 1);
                   return (
-                    <tr key={s.candidate._id.toString()}>
+                    <tr key={s.candidate._id.toString()} className="hover:bg-card-elevated/40">
                       <td className="px-3 py-2.5">
                         <span
-                          className={`tabular-nums font-medium ${i === 0 ? "text-yellow-400" : "text-muted"}`}
+                          className={`tabular-nums font-medium ${i === 0 ? "text-warning" : "text-muted"}`}
                         >
                           {i + 1}
                         </span>
@@ -640,28 +642,30 @@ export default async function PartyPrimaryPage({ params, searchParams }: PagePro
                           {s.candidate.characterName}
                         </Link>
                         {s.candidate.isNPP && (
-                          <span className="ml-2 rounded bg-purple-500/20 px-1.5 py-0.5 text-body-sm text-purple-400">
+                          <span className="ml-2 rounded border border-primary/30 bg-primary/10 px-1.5 py-0.5 text-body-sm text-primary">
                             <NppAbbr />
                           </span>
                         )}
                       </td>
                       <td className="px-3 py-2.5 text-right tabular-nums font-semibold">
-                        {s.projectedDelegates.toLocaleString()}
+                        {formatCount(s.projectedDelegates)}
                       </td>
                       <td className="px-3 py-2.5 text-right tabular-nums text-muted">
-                        {s.awardedDelegates > 0 ? s.awardedDelegates.toLocaleString() : "0"}
+                        {s.awardedDelegates > 0 ? formatCount(s.awardedDelegates) : "0"}
                       </td>
                       <td className="px-3 py-2.5 text-right tabular-nums text-muted">
-                        {voteShare}%
+                        {voteShare}
                       </td>
                       <td className="px-3 py-2.5 text-right tabular-nums text-muted">
-                        {delegateShare}%
+                        {delegateShare}
                       </td>
                       <td className="px-3 py-2.5 text-right tabular-nums text-muted">
-                        {s.favorability != null ? `${s.favorability.toFixed(1)}%` : "—"}
+                        {s.favorability != null ? formatPercent(s.favorability, 1) : "-"}
                       </td>
                       <td className="px-3 py-2.5 text-right tabular-nums text-muted">
-                        {s.nationalInfluence != null ? s.nationalInfluence.toFixed(0) : "—"}
+                        {s.nationalInfluence != null
+                          ? formatCount(Math.round(s.nationalInfluence))
+                          : "-"}
                       </td>
                       <td className="px-3 py-2.5 text-right tabular-nums text-muted">
                         {s.endorsements > 0 ? (
@@ -683,16 +687,17 @@ export default async function PartyPrimaryPage({ params, searchParams }: PagePro
                             </div>
                           </details>
                         ) : (
-                          "—"
+                          "-"
                         )}
                       </td>
                       <td className="px-3 py-2.5">
                         {s.campaignState ? (
-                          <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-body-sm text-amber-400">
-                            📍 {s.campaignState}
+                          <span className="inline-flex items-center gap-1 rounded-full border border-warning/30 bg-warning/10 px-2 py-0.5 text-body-sm font-medium text-warning">
+                            <MapPin className="h-3 w-3 shrink-0" aria-hidden />
+                            {s.campaignState}
                           </span>
                         ) : (
-                          <span className="text-body-sm text-muted">—</span>
+                          <span className="text-body-sm text-muted">-</span>
                         )}
                       </td>
                       {viewerIsLoggedInWithCharacter && viewerInParty && (
@@ -735,8 +740,7 @@ export default async function PartyPrimaryPage({ params, searchParams }: PagePro
           <div className="mb-3 flex items-center justify-between">
             <h3 className="text-body-lg font-semibold text-foreground">Projected delegate race</h3>
             <span className="text-body-sm text-muted">
-              {majorityThreshold.toLocaleString()} to clinch · {totalDelegates.toLocaleString()}{" "}
-              total
+              {formatCount(majorityThreshold)} to clinch · {formatCount(totalDelegates)} total
             </span>
           </div>
           <div className="relative h-10 rounded-lg overflow-hidden border border-card-border bg-background flex">
@@ -749,11 +753,11 @@ export default async function PartyPrimaryPage({ params, searchParams }: PagePro
                   key={s.candidate._id.toString()}
                   className="h-full flex items-center justify-center"
                   style={{ width: `${pct}%`, backgroundColor: color }}
-                  title={`${s.candidate.characterName}: ${s.projectedDelegates.toLocaleString()} projected delegates`}
+                  title={`${s.candidate.characterName}: ${formatCount(s.projectedDelegates)} projected delegates`}
                 >
                   {pct > 6 && (
-                    <span className="text-white font-bold text-body-sm tabular-nums drop-shadow">
-                      {s.projectedDelegates.toLocaleString()}
+                    <span className="text-primary-foreground font-bold text-body-sm tabular-nums drop-shadow">
+                      {formatCount(s.projectedDelegates)}
                     </span>
                   )}
                 </div>
@@ -762,11 +766,11 @@ export default async function PartyPrimaryPage({ params, searchParams }: PagePro
             {/* Majority threshold marker */}
             {totalDelegates > 0 && (
               <div
-                className="absolute top-0 bottom-0 w-px bg-white/50 pointer-events-none"
+                className="absolute top-0 bottom-0 w-px bg-foreground/50 pointer-events-none"
                 style={{ left: `${(majorityThreshold / totalDelegates) * 100}%` }}
               >
-                <div className="absolute top-0.5 left-1 text-body-sm font-bold text-white/70 whitespace-nowrap">
-                  {majorityThreshold.toLocaleString()}
+                <div className="absolute top-0.5 left-1 text-body-sm font-bold text-foreground/80 whitespace-nowrap">
+                  {formatCount(majorityThreshold)}
                 </div>
               </div>
             )}
@@ -785,7 +789,7 @@ export default async function PartyPrimaryPage({ params, searchParams }: PagePro
                   className="text-body-sm tabular-nums font-bold"
                   style={{ color: colorForCandidate(s.candidate._id.toString()) }}
                 >
-                  {s.projectedDelegates.toLocaleString()}
+                  {formatCount(s.projectedDelegates)}
                 </span>
               </div>
             ))}

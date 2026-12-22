@@ -10,6 +10,7 @@ import {
 } from "@/lib/corporations/rules/holdingTerms";
 import { useCurrency } from "@/contexts/CurrencyContext";
 import { formatSignedPercent } from "@/lib/utils/formattersCore";
+import { formatCount, formatPercent } from "@/lib/ui/numbers";
 import { CorporationLogo } from "@/components/corporation/CorporationLogo";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 
@@ -210,7 +211,7 @@ export function StocksTable({
                     )}
                   </td>
                   <td className="px-4 py-3 text-right font-mono tabular-nums">
-                    {h.shares.toLocaleString("en-US")}
+                    {formatCount(h.shares)}
                   </td>
                   {showCostBasis && (
                     <>
@@ -334,10 +335,10 @@ export function BondsTable({
                       </Link>
                     </td>
                     <td className="px-4 py-3 text-right font-mono tabular-nums">
-                      {b.units.toLocaleString("en-US")}
+                      {formatCount(b.units)}
                     </td>
                     <td className="px-4 py-3 text-right font-mono tabular-nums hidden sm:table-cell">
-                      {b.couponRate.toFixed(2)}%
+                      {formatPercent(b.couponRate, 2)}
                     </td>
                     <td className="px-4 py-3 text-right tabular-nums hidden sm:table-cell">
                       {b.turnsRemaining} turns

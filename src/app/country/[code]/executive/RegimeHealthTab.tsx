@@ -10,6 +10,27 @@ import { useCallback, useEffect, useState } from "react";
 import { RegimeChangeHistory } from "./RegimeChangeHistory";
 import { governmentSystemLabel } from "@/lib/military/peaceTerm";
 import { pillClass } from "@/components/ui/selectedState";
+import { formatScore } from "@/lib/ui/numbers";
+import { toneText } from "@/lib/ui/tone";
+
+function roundCoord(value: number): number {
+  return Math.round(value * 100) / 100;
+}
+
+function formatDwellSummary(dwell: {
+  stage1: number;
+  stage2: { sustained: number };
+  stage3: number;
+  stage4: number;
+}): string {
+  const parts = [
+    dwell.stage1 > 0 ? `Discontent ${dwell.stage1}t` : null,
+    dwell.stage2.sustained > 0 ? `Unrest ${dwell.stage2.sustained}t` : null,
+    dwell.stage3 > 0 ? `Faction split ${dwell.stage3}t` : null,
+    dwell.stage4 > 0 ? `Collapse ${dwell.stage4}t` : null,
+  ].filter(Boolean);
+  return parts.length > 0 ? `Active timers: ${parts.join(" · ")}` : "No instability timers active";
+}
 
 interface Scalars {
   popularLegitimacy: number;
@@ -124,39 +145,39 @@ interface StageVisual {
 
 const STAGE_VISUALS: Record<string, StageVisual> = {
   stable: {
-    borderClass: "border-emerald-500/40",
-    bgClass: "bg-emerald-500/5",
-    textClass: "text-emerald-700 dark:text-emerald-400",
+    borderClass: "border-success/40",
+    bgClass: "bg-success/5",
+    textClass: "text-success",
     blurb:
       "No active threat. Popular legitimacy is healthy and the party is steady. Leadership has room to spend political capital on reforms.",
   },
   discontent: {
-    borderClass: "border-amber-500/40",
-    bgClass: "bg-amber-500/5",
-    textClass: "text-amber-700 dark:text-amber-400",
+    borderClass: "border-warning/40",
+    bgClass: "bg-warning/5",
+    textClass: "text-warning",
     blurb:
-      "Public discontent has been building for at least 12 turns. The Stage-1 decision is available — Acknowledge, Crack down, or Ignore — each with different costs and recovery paths.",
+      "Public discontent has been building for at least 12 turns. Respond using the crisis decision below: Acknowledge, Crack down, or Ignore.",
   },
   crisis: {
-    borderClass: "border-orange-500/40",
-    bgClass: "bg-orange-500/5",
-    textClass: "text-orange-700 dark:text-orange-400",
+    borderClass: "border-warning/60",
+    bgClass: "bg-warning/10",
+    textClass: "text-warning",
     blurb:
-      "Mass unrest. Popular legitimacy has been at or below 35 for 36+ sustained turns or 48 cumulative turns in a 168-turn window. The Stage-2 decision (Open dialogue / Selective concession / Martial law) is available; ignoring it accelerates the Stage-3 trip.",
+      "Mass unrest. Popular legitimacy has stayed at or below 35 for 36+ consecutive turns or 48+ turns over a 168-turn window. Resolve the unrest decision below to avoid deepening internal fractures.",
   },
   internalChallenge: {
-    borderClass: "border-rose-500/40",
-    bgClass: "bg-rose-500/5",
-    textClass: "text-rose-700 dark:text-rose-400",
+    borderClass: "border-error/40",
+    bgClass: "bg-error/5",
+    textClass: "text-error",
     blurb:
-      "Intra-party confidence has collapsed below 15. A faction has already defected and spawned an approved opposition party. The Stage-3 decision — Negotiate / Purge / Concede leadership / Ignore — is the last off-ramp before Stage 4.",
+      "Intra-party confidence has fallen below 15, causing an approved opposition faction to split off. This leadership challenge decision is the last off-ramp before regime collapse.",
   },
   collapse: {
-    borderClass: "border-rose-700/60",
-    bgClass: "bg-rose-700/10",
-    textClass: "text-rose-700 dark:text-rose-400",
+    borderClass: "border-error/60",
+    bgClass: "bg-error/10",
+    textClass: "text-error",
     blurb:
-      "Regime in collapse. Stage 4 fires when popular legitimacy stays below 15 for 72 turns. Only the Stage-4 decision remains — Resist (delay + heavy cost) or Accept peacefully (controlled transition). The voluntary convention path is no longer available.",
+      "Regime in collapse. Stage 4 triggers once popular legitimacy remains below 15 for 72 turns. Only the collapse decision remains: Resist or Accept a peaceful transition. Constitutional conventions can no longer be called.",
   },
 };
 
@@ -193,7 +214,7 @@ interface ReformMeta {
 const REFORM_META: Record<string, ReformMeta> = {
   legalizeParty: {
     description:
-      "Flips a chosen banned party to approved. Intra-party hardliners read this as a major concession; the public sees a real opening. Each banned party has its own cooldown.",
+      "Restores a chosen banned party to approved status. Party hardliners treat this as a major concession; the public views it as a meaningful political opening. Each party carries its own cooldown.",
     intraCost: -6,
     popularGain: 8,
     boostPerTurn: 0.2,
@@ -202,7 +223,7 @@ const REFORM_META: Record<string, ReformMeta> = {
   },
   reduceVoteMultipliers: {
     description:
-      "Dials the ruling-party vote-weight multiplier one rung down the ladder (3.0 → 2.0 → 1.5 → 1.0). Grays out at the 1.0 floor — fully equal weighting.",
+      "Steps the ruling party vote-weight multiplier down one rung (3.0 -> 2.0 -> 1.5 -> 1.0), stopping once equal 1.0 weighting is reached.",
     intraCost: -4,
     popularGain: 4,
     boostPerTurn: 0.15,
@@ -211,22 +232,22 @@ const REFORM_META: Record<string, ReformMeta> = {
   },
   holdHonestByElection: {
     description:
-      "Sets a one-shot flag: the next election in this country uses uniform 1.0× multipliers across every regime status. Consumed by the election engine, not stored long-term.",
+      "Guarantees equal 1.0x vote weighting across every party status for the next scheduled election.",
     intraCost: -3,
     popularGain: 5,
     cooldownTurns: 96,
   },
   anticorruptionPurge: {
     description:
-      "A minor purge tagged 'anticorruption' — the popular driver carves it out of the usual repression penalty, so it's net-positive popular legitimacy. Still costs intra-party confidence through the purge itself.",
+      "Targeted anti-corruption purge that lifts popular legitimacy without triggering repression backlash, though it still costs intra-party confidence.",
     intraCost: -2,
     popularGain: 3,
     cooldownTurns: 72,
-    notes: "Minor purge event with kind=anticorruption (no popular cost from the purge itself).",
+    notes: "Exempt from popular crackdown penalties.",
   },
   constitutionalAmendment: {
     description:
-      "Major one-time reform. Permanently caps leader-renewal bumps at +2 instead of +5 — the regime gives up some of its self-renewal lever in exchange for a large legitimacy bump. Cannot be undone.",
+      "Major one-time reform. Permanently lowers future leadership-renewal confidence boosts from +5 to +2 in exchange for a large legitimacy gain. Cannot be undone.",
     intraCost: -8,
     popularGain: 12,
     boostPerTurn: 0.3,
@@ -271,7 +292,13 @@ export function RegimeHealthTab({ countryCode }: Props) {
   }, [countryCode]);
 
   useEffect(() => {
-    void refresh();
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (active) void refresh();
+    });
+    return () => {
+      active = false;
+    };
   }, [refresh]);
 
   async function resolveDecision(
@@ -420,30 +447,31 @@ export function RegimeHealthTab({ countryCode }: Props) {
         </div>
       )}
 
-      {/* Stage banner — color-coded severity + explanation */}
+      {/* Stage banner */}
       <section
-        className={`rounded-lg border ${stageVisual.borderClass} ${stageVisual.bgClass} p-4`}
+        className={`rounded-xl border ${stageVisual.borderClass} ${stageVisual.bgClass} p-5 shadow-card`}
         data-testid="regime-stage-banner"
       >
-        <div className="flex items-baseline justify-between gap-3">
+        <div className="flex flex-wrap items-baseline justify-between gap-3">
           <h2 className={`text-heading font-bold ${stageVisual.textClass}`}>
             Stage: {STAGE_LABEL[data.stage] ?? data.stage}
           </h2>
-          <span className="text-body-sm text-muted">
-            Dwell s1={data.dwellCounters.stage1}, s2={data.dwellCounters.stage2.sustained}, s3=
-            {data.dwellCounters.stage3}, s4={data.dwellCounters.stage4}
+          <span className="rounded-md border border-card-border bg-card/70 px-2.5 py-0.5 text-body-sm tabular-nums text-muted">
+            {formatDwellSummary(data.dwellCounters)}
           </span>
         </div>
-        <p className="mt-1 text-body-sm text-foreground/80">{stageVisual.blurb}</p>
+        <p className="mt-1.5 text-body-sm text-foreground/85">{stageVisual.blurb}</p>
       </section>
 
-      {/* Scalars + history + projection */}
+      {/* Legitimacy & party standing + history + projection */}
       <section
-        className={`rounded-lg border ${stageVisual.borderClass} bg-card p-4`}
+        className={`rounded-xl border ${stageVisual.borderClass} bg-card p-5 shadow-card`}
         data-testid="regime-scalars"
       >
-        <h3 className="text-body-lg font-semibold text-foreground">Scalars (raw, leader-only)</h3>
-        <dl className="mt-2 grid gap-4 sm:grid-cols-2">
+        <h3 className="text-body-lg font-semibold text-foreground">
+          Legitimacy &amp; party standing
+        </h3>
+        <dl className="mt-3 grid gap-4 sm:grid-cols-2">
           <ScalarCard
             label="Popular legitimacy"
             value={data.scalars.popularLegitimacy}
@@ -451,7 +479,7 @@ export function RegimeHealthTab({ countryCode }: Props) {
             history={data.history.popularLegitimacy}
             projection={data.projection?.popularLegitimacy ?? null}
             currentTurn={data.currentTurn}
-            color="emerald"
+            tone="success"
             testId="regime-popular"
           />
           <ScalarCard
@@ -461,15 +489,14 @@ export function RegimeHealthTab({ countryCode }: Props) {
             history={data.history.partyConfidence}
             projection={data.projection?.partyConfidence ?? null}
             currentTurn={data.currentTurn}
-            color="sky"
+            tone="info"
             testId="regime-confidence"
           />
         </dl>
         {data.projection && (
-          <p className="mt-2 text-body-sm text-muted">
+          <p className="mt-3 text-body-sm text-muted">
             Solid line: last {Math.min(data.history.popularLegitimacy.length, 24)} turns of history.
-            Dashed line: 48-turn projection from current economy + decaying boost modifiers (no
-            future shocks).
+            Dashed line: 48-turn projection from current economy and active modifiers.
           </p>
         )}
       </section>
@@ -477,10 +504,10 @@ export function RegimeHealthTab({ countryCode }: Props) {
       {/* Active decision */}
       {data.activeDecision && (
         <section
-          className="rounded-lg border border-amber-500/40 bg-amber-500/5 p-4"
+          className="rounded-xl border border-warning/40 bg-warning/5 p-5 shadow-card"
           data-testid="regime-active-decision"
         >
-          <div className="mb-2 flex items-start justify-between gap-3">
+          <div className="mb-3 flex items-start justify-between gap-3">
             <h3 className="text-body-lg font-semibold text-foreground">
               {DECISION_LABEL[data.activeDecision.kind] ?? data.activeDecision.kind}
             </h3>
@@ -488,7 +515,7 @@ export function RegimeHealthTab({ countryCode }: Props) {
               expires turn {data.activeDecision.expiresAtTurn}
             </span>
           </div>
-          <div className="grid gap-2 sm:grid-cols-2">
+          <div className="grid gap-3 sm:grid-cols-2">
             {data.activeDecision.options.map((o) => {
               if (o.id === "selectiveConcession") {
                 const hasBanned = data.bannedParties.length > 0;
@@ -496,13 +523,13 @@ export function RegimeHealthTab({ countryCode }: Props) {
                 return (
                   <div
                     key={o.id}
-                    className="rounded border border-card-border bg-card p-3 text-body"
+                    className="rounded-lg border border-card-border bg-card p-3.5 text-body"
                     data-testid={`regime-option-${o.id}`}
                   >
                     <div className="font-medium text-foreground">{o.label}</div>
                     <div className="mt-1 text-body-sm text-muted">{o.description}</div>
                     {hasBanned ? (
-                      <div className="mt-2 flex items-center gap-2">
+                      <div className="mt-2.5 flex items-center gap-2">
                         <select
                           value={selectedBannedParty}
                           onChange={(e) =>
@@ -510,7 +537,7 @@ export function RegimeHealthTab({ countryCode }: Props) {
                               e.target.value === "" ? "" : Number(e.target.value)
                             )
                           }
-                          className="flex-1 rounded border border-card-border bg-background px-2 py-1 text-body-sm"
+                          className="flex-1 rounded-lg border border-card-border bg-background px-2.5 py-1.5 text-body-sm text-foreground"
                           data-testid="regime-selective-concession-picker"
                         >
                           <option value="">Pick a banned party…</option>
@@ -529,7 +556,7 @@ export function RegimeHealthTab({ countryCode }: Props) {
                               bannedPartyId: Number(selectedBannedParty),
                             })
                           }
-                          className="rounded border border-amber-500/40 bg-amber-500/10 px-3 py-1 text-body-sm text-amber-700 dark:text-amber-400 hover:bg-amber-500/20 disabled:opacity-40 disabled:cursor-not-allowed"
+                          className="rounded-lg border border-warning/40 bg-warning/10 px-3 py-1.5 text-body-sm font-medium text-warning hover:bg-warning/20 disabled:cursor-not-allowed disabled:opacity-40"
                           data-testid="regime-selective-concession-confirm"
                         >
                           Legalize
@@ -540,7 +567,7 @@ export function RegimeHealthTab({ countryCode }: Props) {
                         className="mt-2 text-body-sm italic text-muted"
                         data-testid="regime-selective-concession-empty"
                       >
-                        No banned parties to legalize — option unavailable.
+                        No banned parties to legalize; option unavailable.
                       </p>
                     )}
                   </div>
@@ -551,7 +578,7 @@ export function RegimeHealthTab({ countryCode }: Props) {
                   key={o.id}
                   disabled={busy !== null}
                   onClick={() => void resolveDecision(o.id, data.activeDecision?.payload)}
-                  className="rounded border border-card-border bg-card p-3 text-left text-body hover:bg-card/80 disabled:opacity-50"
+                  className="rounded-lg border border-card-border bg-card p-3.5 text-left text-body transition-colors hover:border-primary/40 hover:bg-card-elevated/60 disabled:opacity-50"
                   data-testid={`regime-option-${o.id}`}
                 >
                   <div className="font-medium text-foreground">{o.label}</div>
@@ -565,14 +592,14 @@ export function RegimeHealthTab({ countryCode }: Props) {
 
       {/* Reform actions */}
       <section
-        className="rounded-lg border border-card-border bg-card p-4"
+        className="rounded-xl border border-card-border bg-card p-5 shadow-card"
         data-testid="regime-reform-actions"
       >
-        <div className="mb-2 flex items-center justify-between gap-3">
+        <div className="mb-3 flex items-center justify-between gap-3">
           <h3 className="text-body-lg font-semibold text-foreground">Liberalization reforms</h3>
           {data.pendingReformDiscount && data.pendingReformDiscount.turn === data.currentTurn && (
             <span
-              className="rounded-full border border-emerald-500/40 bg-emerald-500/10 px-2 py-0.5 text-body-sm text-emerald-700 dark:text-emerald-400"
+              className="rounded-full border border-success/40 bg-success/10 px-2.5 py-0.5 text-body-sm font-medium text-success"
               data-testid="regime-discount-flag"
             >
               Half-cost discount available this turn
@@ -714,7 +741,7 @@ export function RegimeHealthTab({ countryCode }: Props) {
                     </dl>
                     {data.pendingReformDiscount &&
                       data.pendingReformDiscount.turn === data.currentTurn && (
-                        <p className="mt-2 text-emerald-700 dark:text-emerald-400">
+                        <p className={`mt-2 ${toneText("gain")}`}>
                           Half-cost discount active: intra-party cost is{" "}
                           {Math.round(meta.intraCost * data.pendingReformDiscount.multiplier)} this
                           turn.
@@ -790,7 +817,7 @@ export function RegimeHealthTab({ countryCode }: Props) {
               Announce constitutional convention
             </button>
             {data.stage === "collapse" && (
-              <p className="text-rose-600 dark:text-rose-400">
+              <p className={toneText("loss")}>
                 Disabled: the regime is in Stage 4 (collapse). Resolve the Stage 4 decision instead.
               </p>
             )}
@@ -808,7 +835,7 @@ export function RegimeHealthTab({ countryCode }: Props) {
       {/* Recent transitions */}
       {data.transitionHistory.length > 0 && (
         <section
-          className="rounded-lg border border-card-border bg-card p-4"
+          className="rounded-xl border border-card-border bg-card p-5 shadow-card"
           data-testid="regime-transitions"
         >
           <h3 className="text-body-lg font-semibold text-foreground">Recent stage transitions</h3>
@@ -816,7 +843,7 @@ export function RegimeHealthTab({ countryCode }: Props) {
             {data.transitionHistory.map((t, i) => (
               <li key={`${t.turn}-${i}`}>
                 <span className="font-medium text-foreground">Turn {t.turn}:</span>{" "}
-                {STAGE_LABEL[t.from] ?? t.from} → {STAGE_LABEL[t.to] ?? t.to} — {t.reason}
+                {STAGE_LABEL[t.from] ?? t.from} → {STAGE_LABEL[t.to] ?? t.to}: {t.reason}
               </li>
             ))}
           </ul>
@@ -826,7 +853,7 @@ export function RegimeHealthTab({ countryCode }: Props) {
   );
 }
 
-// ── Scalar card with inline SVG sparkline ───────────────────────────────────
+// -- Scalar card with inline SVG sparkline -----------------------------------
 
 interface ScalarCardProps {
   label: string;
@@ -835,14 +862,14 @@ interface ScalarCardProps {
   history: ScalarHistoryEntry[];
   projection: number[] | null;
   currentTurn: number;
-  color: "emerald" | "sky";
+  tone: "success" | "info";
   testId: string;
 }
 
 /**
  * Compact scalar tile with a 24-history + 48-projection sparkline.
  * Solid stroke for history, dashed for projection, vertical "now" tick
- * separating them. Y-axis covers 0–100 so the visual scale is shared
+ * separating them. Y-axis covers 0-100 so the visual scale is shared
  * between scalars.
  */
 const CONVENTION_PHASE_LABEL: Record<ConventionState["phase"], string> = {
@@ -1065,19 +1092,19 @@ function ScalarCard({
   history,
   projection,
   currentTurn: _currentTurn,
-  color,
+  tone,
   testId,
 }: ScalarCardProps) {
   const HIST_TURNS = 24;
   const recent = [...history].sort((a, b) => a.turn - b.turn).slice(-HIST_TURNS);
 
   // Series we plot: each recent history entry's `next` value, then the
-  // projection values. Connect history → projection so the line is
+  // projection values. Connect history -> projection so the line is
   // continuous across the "now" tick.
   const histPts = recent.map((h) => h.next);
   const projPts = projection ?? [];
 
-  const stroke = color === "emerald" ? "#10b981" : "#0ea5e9";
+  const stroke = tone === "success" ? "var(--success)" : "var(--info)";
   const sparkW = 200;
   const sparkH = 48;
   const total = histPts.length + projPts.length;
@@ -1086,18 +1113,18 @@ function ScalarCard({
   const yFor = (v: number): number => sparkH - (v / 100) * sparkH;
 
   const histPath = histPts
-    .map((v, i) => `${i === 0 ? "M" : "L"}${(i * xStep).toFixed(2)},${yFor(v).toFixed(2)}`)
+    .map((v, i) => `${i === 0 ? "M" : "L"}${roundCoord(i * xStep)},${roundCoord(yFor(v))}`)
     .join(" ");
 
   // Projection path starts at the last history point so the line is
   // continuous across the boundary.
   const projStartIdx = histPts.length - 1;
   const projPath = projPts.length
-    ? `M${(projStartIdx * xStep).toFixed(2)},${yFor(histPts[histPts.length - 1] ?? value).toFixed(
-        2
+    ? `M${roundCoord(projStartIdx * xStep)},${roundCoord(
+        yFor(histPts[histPts.length - 1] ?? value)
       )} ` +
       projPts
-        .map((v, i) => `L${((projStartIdx + 1 + i) * xStep).toFixed(2)},${yFor(v).toFixed(2)}`)
+        .map((v, i) => `L${roundCoord((projStartIdx + 1 + i) * xStep)},${roundCoord(yFor(v))}`)
         .join(" ")
     : "";
 
@@ -1107,16 +1134,27 @@ function ScalarCard({
     delta === null
       ? null
       : delta > 0.1
-        ? `↑ projected +${delta.toFixed(1)} over 48 turns`
+        ? `↑ projected +${formatScore(delta, 1)} over 48 turns`
         : delta < -0.1
-          ? `↓ projected ${delta.toFixed(1)} over 48 turns`
-          : `≈ projected flat over 48 turns`;
+          ? `↓ projected ${formatScore(delta, 1)} over 48 turns`
+          : "≈ projected flat over 48 turns";
+
+  const readableBand = band ? band.charAt(0).toUpperCase() + band.slice(1) : "Unknown";
 
   return (
-    <div data-testid={testId}>
-      <dt className="text-body-sm text-muted">{label}</dt>
-      <dd className="text-heading font-bold tabular-nums text-foreground">{value.toFixed(1)}</dd>
-      <dd className="text-body-sm text-muted">band: {band}</dd>
+    <div
+      data-testid={testId}
+      className="rounded-lg border border-card-border bg-background/50 p-3.5"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <dt className="text-body-sm text-muted">{label}</dt>
+        <dd className="rounded-md border border-card-border bg-card px-2 py-0.5 text-body-sm text-muted">
+          {readableBand}
+        </dd>
+      </div>
+      <dd className="mt-1 text-heading font-bold tabular-nums text-foreground">
+        {formatScore(value, 1)}
+      </dd>
       {hasSeries && (
         <svg
           viewBox={`0 0 ${sparkW} ${sparkH}`}
@@ -1149,9 +1187,9 @@ function ScalarCard({
           {/* "Now" tick */}
           {projPts.length > 0 && (
             <line
-              x1={(projStartIdx * xStep).toFixed(2)}
+              x1={roundCoord(projStartIdx * xStep)}
               y1="0"
-              x2={(projStartIdx * xStep).toFixed(2)}
+              x2={roundCoord(projStartIdx * xStep)}
               y2={sparkH}
               stroke="currentColor"
               strokeWidth="0.5"
@@ -1165,7 +1203,7 @@ function ScalarCard({
         <RegimeChangeHistory entries={history} />
       </dd>
       {deltaLabel && (
-        <dd className="mt-1 text-body-sm text-muted" data-testid={`${testId}-projection-label`}>
+        <dd className="mt-1.5 text-body-sm text-muted" data-testid={`${testId}-projection-label`}>
           {deltaLabel}
         </dd>
       )}
