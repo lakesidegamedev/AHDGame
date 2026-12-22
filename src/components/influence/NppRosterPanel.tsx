@@ -495,10 +495,10 @@ function NppDrawer({
           Needs attention: {flags.join(" · ")}
         </div>
       )}
-      <div className="mb-3 grid grid-cols-5 gap-2">
+      <div className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-5">
         {STAT_DEFS.map((s) => (
           <div key={s.key}>
-            <div className="text-body-sm font-medium text-muted">{s.abbr}</div>
+            <div className="text-body-sm font-medium text-muted">{s.label}</div>
             <StatBar value={npp.stats[s.key]} invert={s.invert} />
           </div>
         ))}

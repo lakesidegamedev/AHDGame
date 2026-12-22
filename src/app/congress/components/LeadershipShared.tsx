@@ -117,7 +117,7 @@ export function ElectionDropdown({
                           title: "Withdraw candidacy",
                           message: "Withdraw candidacy? This will cost 3 NPI.",
                           confirmLabel: "Withdraw",
-                          variant: "destructive",
+                          destructive: true,
                         });
                         if (confirmed) onWithdraw();
                       }}

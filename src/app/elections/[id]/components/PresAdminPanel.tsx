@@ -104,7 +104,7 @@ export function PresAdminPanel({
         title: "Confirm admin action",
         message: confirm_msg,
         confirmLabel: "Proceed",
-        variant: "destructive",
+        destructive: true,
       });
       if (!confirmed) return false;
     }
@@ -174,7 +174,7 @@ export function PresAdminPanel({
       title: "Remove candidate",
       message: "Remove this candidate? You can place another for their party afterward.",
       confirmLabel: "Remove",
-      variant: "destructive",
+      destructive: true,
     });
     if (!confirmed) return;
     setRemovingId(candidateId);

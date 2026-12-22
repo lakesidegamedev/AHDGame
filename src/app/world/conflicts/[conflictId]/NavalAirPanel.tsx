@@ -1,5 +1,3 @@
-import type { NavalAirPanel as NavalAirPanelData } from "./conflictRecordView";
-
 /**
  * The naval and air picture at a front.
  *
