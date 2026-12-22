@@ -127,3 +127,64 @@ describe("splitGroupPoolBySlate: conservation and degenerate cases", () => {
     expect(splitGroupPoolBySlate(100, [])).toEqual({});
   });
 });
+
+describe("splitGroupPoolBySlate: ideological clone de-crowding", () => {
+  const pos = (
+    candidateId: string,
+    party: string,
+    weight: number,
+    economicLean: number,
+    socialLean: number
+  ): SlateSplitMember => ({
+    candidateId,
+    party,
+    weight,
+    economicLean,
+    socialLean,
+  });
+
+  it("prevents 15 identical clone parties from stealing share from an opposing wing", () => {
+    const solo = splitGroupPoolBySlate(1000, [
+      pos("right", "R", 100, 1, 0),
+      pos("left-1", "L1", 100, -1, 0),
+    ]);
+    const clones = Array.from({ length: 15 }, (_, i) =>
+      pos(`left-${i + 1}`, `L${i + 1}`, 100, -1, 0)
+    );
+    const crowded = splitGroupPoolBySlate(1000, [pos("right", "R", 100, 1, 0), ...clones]);
+
+    expect(solo.right).toBeCloseTo(500, 6);
+    expect(crowded.right).toBeGreaterThan(470);
+    expect(crowded.right).toBeLessThan(510);
+
+    const crowdedLeftTotal = clones.reduce((s, c) => s + crowded[c.candidateId], 0);
+    expect(crowdedLeftTotal).toBeCloseTo(1000 - crowded.right, 6);
+    expect(crowded["left-1"]).toBeCloseTo(crowdedLeftTotal / 15, 6);
+  });
+
+  it("keeps total wing share bounded when 1 strong candidate faces 14 weak clones", () => {
+    const clones = [
+      pos("left-strong", "BQ", 100, -1, 0),
+      ...Array.from({ length: 14 }, (_, i) => pos(`left-weak-${i + 1}`, `W${i + 1}`, 10, -1, 0)),
+    ];
+    const split = splitGroupPoolBySlate(1000, [pos("right", "PPC", 100, 1, 0), ...clones]);
+
+    expect(split.right).toBeGreaterThan(470);
+    expect(split.right).toBeLessThan(510);
+    expect(split["left-strong"]).toBeGreaterThan(split["left-weak-1"]);
+  });
+
+  it("keeps distant clusters independent", () => {
+    const baseline = splitGroupPoolBySlate(1000, [
+      pos("right", "R", 100, 2, 0),
+      pos("left-1", "L1", 100, -2, 0),
+    ]);
+    const extraFarLeft = splitGroupPoolBySlate(1000, [
+      pos("right", "R", 100, 2, 0),
+      pos("left-1", "L1", 100, -2, 0),
+      pos("left-2", "L2", 100, -2, 0),
+    ]);
+    expect(extraFarLeft.right).toBeCloseTo(baseline.right, 5);
+    expect(extraFarLeft["left-1"] + extraFarLeft["left-2"]).toBeCloseTo(baseline["left-1"], 5);
+  });
+});

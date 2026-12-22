@@ -193,6 +193,9 @@ export function MomentumLegend({ momentum }: { momentum: UseMomentumMapDataResul
         Down: Support &lt; 50
       </span>
       <span className="font-mono text-caption text-muted">Scale: ±{derived.scaleMax}</span>
+      <span className="text-caption text-muted">
+        Campaign Support vs 50 baseline, not vote share or polling
+      </span>
       {derived.legendParties.map((party) => (
         <span key={party.id} className="flex items-center gap-1.5">
           <span

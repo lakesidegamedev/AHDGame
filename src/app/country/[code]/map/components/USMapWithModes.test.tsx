@@ -238,7 +238,9 @@ describe("US national atlas", () => {
       )
     );
     expect(await screen.findByTestId("momentum-layer-controls")).toBeTruthy();
-    expect(screen.getByTestId("momentum-legend")).toBeTruthy();
+    const legend = screen.getByTestId("momentum-legend");
+    expect(legend).toBeTruthy();
+    expect(legend.textContent).toContain("not vote share or polling");
     fireEvent.click(screen.getByRole("button", { name: "Select California on map" }));
     expect(screen.getByText("Alice (DEM): +20.0 (Support 70)")).toBeTruthy();
     expect(screen.getByText("Bob (REP): -10.0 (Support 40)")).toBeTruthy();

@@ -10,13 +10,12 @@
  *   - distributeVotesBySwingFlow per state (the pure §7.3.2 engine)
  *   - shiftElectorateForPrimary for primary electorate scaling
  *   - turnVoteWeight to confirm per-turn pool distribution
- *   - persuasionDrivers indirectly via fundsByParty +
- *     incumbentSeatShareByParty + support deltas
+ *   - persuasionDrivers via incumbentSeatShareByParty
  *
  * The script builds a synthetic 15-state US-shaped electorate with
- * three blocs (blue/red/swing) and runs eight scenarios:
+ * three blocs (blue/red/swing) and runs scenarios:
  *   General  G1: baseline two-party
- *   General  G2: Dem 5x funds advantage
+ *   General  G2: baseline parity check (party funds decoupled from persuasion)
  *   General  G3: support polarization (Dem 80, Rep 30)
  *   General  G4: NPP center-left spoiler in three-way FPTP
  *   General  G5: high-Reg Rep incumbent vs low-Reg Dem challenger
@@ -233,7 +232,6 @@ interface GeneralScenario {
   label: string;
   candidates: SimCandidate[];
   // Optional overrides:
-  fundsByParty?: Record<string, number>;
   incumbentSeatShareByParty?: Record<string, number>;
   presidentialModifierByParty?: Record<string, number>;
   // Optional per-state overrides on top of baseline Reg/Org:
@@ -274,9 +272,6 @@ function runGeneralScenario(sc: GeneralScenario): GeneralResult {
       regByParty.set(c.party, reg);
     }
 
-    const fundsByParty = sc.fundsByParty
-      ? new Map<string, number>(Object.entries(sc.fundsByParty))
-      : undefined;
     const incumbentSeatShareByParty = sc.incumbentSeatShareByParty
       ? new Map<string, number>(Object.entries(sc.incumbentSeatShareByParty))
       : undefined;
@@ -301,7 +296,6 @@ function runGeneralScenario(sc: GeneralScenario): GeneralResult {
       hasPlayerInRace: true,
       useOrgAwareSpoiler: true,
       regByParty,
-      fundsByParty,
       incumbentSeatShareByParty,
       presidentialModifierByParty,
     };
@@ -642,9 +636,8 @@ const SCENARIOS_G: GeneralScenario[] = [
     incumbentSeatShareByParty: { DEM: 1, REP: 0 },
   },
   {
-    label: "G2: Dem 5× funds advantage (money driver test)",
+    label: "G2: Baseline parity check (party funds decoupled from persuasion)",
     candidates: [{ ...DEM_BASE }, { ...REP_BASE }],
-    fundsByParty: { DEM: 50_000_000, REP: 10_000_000 },
     incumbentSeatShareByParty: { DEM: 1, REP: 0 },
   },
   {

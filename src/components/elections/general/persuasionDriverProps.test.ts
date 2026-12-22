@@ -25,13 +25,11 @@ describe("persuasionDriverProps", () => {
       ],
       persuasionRegByParty: { "1": 0.4 },
       incumbentPartyId: "1",
-      fundsByParty: { "1": 100 },
     });
     expect(candidates[0]).toMatchObject({ id: "c1", name: "Ann Lee", support: 40 });
     expect(inputs).toMatchObject({
       regByParty: { "1": 0.4 },
       incumbentPartyId: "1",
-      fundsByParty: { "1": 100 },
     });
   });
 });

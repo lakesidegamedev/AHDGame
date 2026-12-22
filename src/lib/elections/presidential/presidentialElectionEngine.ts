@@ -10,10 +10,6 @@ export { initPresidentVoteTally } from "@/lib/elections/presidential/presidentTa
  * resolves the Electoral College.
  */
 
-import {
-  PRESIDENTIAL_APPROVAL_VOTE_SLOPE,
-  approvalVoteMultiplier,
-} from "@/lib/elections/engine/approvalVoteMultiplier";
 import { turnoutForElection } from "@/lib/campaignTargeting/rules";
 
 /**
@@ -60,6 +56,19 @@ import { democraticHealthLabel } from "@/lib/governanceStyle/score";
 import { loadDemocraticHealth } from "@/lib/governanceStyle/loadDemocraticHealth";
 import { loadActivePresidentialHealthReliefPct } from "@/lib/events/substrate/countryModifiers";
 import {
+  buildAccountabilityModifierByParty,
+  CANDIDATE_IMPEACHMENT_DRAG,
+  loadCountryAccountability,
+} from "@/lib/elections/engine/governingAccountability";
+import {
+  loadUnionSignalsByCountry,
+  unionWorkingClassTurnoutBoostByBucket,
+} from "@/lib/elections/engine/unionMobilization";
+import {
+  applyVotingRecordPositions,
+  loadNationalBillVoteRecords,
+} from "@/lib/elections/engine/votingRecordPosition";
+import {
   applyReferendumShift,
   computeEconomicReferendum,
   type ReferendumResult,
@@ -75,6 +84,7 @@ import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
 import {
   scalePoolToRegistered,
   capTurnSliceToRemainingElectorate,
+  scaleTurnSliceToCeiling,
 } from "@/lib/elections/engine/resolvedTurnout";
 import { campaignStrengthVoteMultiplier } from "@/lib/campaigns/campaignStrength";
 import {
@@ -619,10 +629,55 @@ export async function accumulatePresidentVoteTurn(
   // `strengthMultiplier` comment's false claim of an incumbency boost — that
   // scalar only reweights turnout magnitude and is share-invariant. Null when
   // the presidency is vacant / has no party → driver degrades to neutral.
-  const [incumbentExec, democraticHealthValue] = await Promise.all([
+  const [
+    incumbentExec,
+    democraticHealthValue,
+    countryAccountability,
+    unionSignalsByState,
+    nationalBillRecords,
+  ] = await Promise.all([
     resolvePresidentApproval(db, electionCountryId),
     loadDemocraticHealth(db, electionCountryId, gsDoc),
+    loadCountryAccountability(db, electionCountryId, turnNumber),
+    loadUnionSignalsByCountry(db, electionCountryId),
+    loadNationalBillVoteRecords(db, electionCountryId),
   ]);
+  const evaluatedEnriched = applyVotingRecordPositions({
+    enriched,
+    candidates,
+    nationalRecords: nationalBillRecords,
+  });
+  const partyIdsInRace = new Set(evaluatedEnriched.map((ec) => ec.party));
+  const presidentialAccountabilityModifierByParty = incumbentExec?.partyId
+    ? buildAccountabilityModifierByParty({
+        dragFraction: countryAccountability.nationalPartyDrag,
+        governingPartyIds: new Set([incumbentExec.partyId]),
+        partyIdsInRace,
+      })
+    : undefined;
+  let presidentialAccountabilityModifierByCandidate: Map<string, number> | undefined;
+  if (countryAccountability.activeOrRecentImpeachments.length > 0) {
+    const impeachedChars = new Set(
+      countryAccountability.activeOrRecentImpeachments
+        .map((i) => i.targetCharacterId)
+        .filter((id): id is string => Boolean(id))
+    );
+    const impeachedNpps = new Set(
+      countryAccountability.activeOrRecentImpeachments
+        .map((i) => i.targetNppId)
+        .filter((id): id is string => Boolean(id))
+    );
+    const candRowById = new Map(candidates.map((c) => [c._id.toString(), c]));
+    const candMap = new Map<string, number>();
+    for (const ec of evaluatedEnriched) {
+      const orig = candRowById.get(ec.candidateId);
+      const hit =
+        impeachedChars.has(ec.characterId) ||
+        (orig?.nppId ? impeachedNpps.has(orig.nppId.toString()) : false);
+      if (hit) candMap.set(ec.candidateId, 1 - CANDIDATE_IMPEACHMENT_DRAG);
+    }
+    if (candMap.size > 0) presidentialAccountabilityModifierByCandidate = candMap;
+  }
   const democraticHealthReliefPct =
     incumbentExec?.characterId != null
       ? await loadActivePresidentialHealthReliefPct(
@@ -745,12 +800,10 @@ export async function accumulatePresidentVoteTurn(
     if (!state || !demographics) continue;
 
     const partyOrgByParty = new Map(statePartyOrgs.map((po) => [po.partyId, po.organization]));
-    // Reg as persuasion-resistance multiplier in general-election distribution
-    // — same wiring as `tallyManagement.ts`. Rows whose `registration` is
-    // undefined (e.g. third parties pre-seed) simply aren't added → the engine's
-    // `regResistanceMultiplier(undefined)` returns the neutral 1.0× downstream.
-    // Without this map the presidential race ignored Reg% entirely while every
-    // down-ballot race already applied the entrenchment tilt.
+    // Registration feeds `effectivePeelableFraction` in general-election swing
+    // flow (same wiring as `tallyManagement.ts`), without an extra nominal
+    // vote-weight boost on top. Rows without `registration` default to
+    // 0% entrenched (20% peelable) downstream.
     const regByParty = new Map<string, number>();
     for (const po of statePartyOrgs) {
       if (typeof po.registration === "number") regByParty.set(po.partyId, po.registration);
@@ -767,9 +820,10 @@ export async function accumulatePresidentVoteTurn(
     const electorate =
       (state.votingEligiblePopulation ?? state.population) * (unit.electorateShare ?? 1);
 
-    // Granular-cell electorate substrate — same
+    // Granular-cell electorate substrate -- same
     // swap as tallyManagement: cells replace stored groups as the iterated
     // electorate; approvals/favorability remap onto cells.
+    const stateUnionSignal = unionSignalsByState.get(stateId.toUpperCase()) ?? null;
     const substrate = buildGranularElectorateSubstrate({
       campaignRulesVersion: election.campaignRulesVersion,
       currentTurn: turnNumber,
@@ -781,9 +835,10 @@ export async function accumulatePresidentVoteTurn(
       turnoutDoc,
       statePopulation: electorate,
       demographics,
-      enriched,
+      enriched: evaluatedEnriched,
       partyGroupFavorabilityByKey,
       demographicDefaults: demographicDefaultsByState?.get(stateId) ?? null,
+      extraTurnoutBoostByBucket: unionWorkingClassTurnoutBoostByBucket(stateUnionSignal),
       ...(demographicsV2.demographicsV2Countries.has(electionCountryId) &&
       demographicsV2.regionDemographicsByState.has(
         demographicsRegionKey(electionCountryId, stateId)
@@ -838,28 +893,37 @@ export async function accumulatePresidentVoteTurn(
       approvalMap.get(`${electionCountryId}:${stateId.toUpperCase()}`) ??
       approvalMap.get(stateId.toUpperCase()) ??
       BASE_APPROVAL;
-    const approvalDecimal = approvalPct / 100;
     const officeStrength = PARTY_STRENGTH_BY_OFFICE.president ?? 1;
-    // State-performance approval reweights this state's turnout MAGNITUDE
-    // (±25% across 0-100%). Note this is share-invariant — it does not tilt the
-    // result toward any party (see the homogeneity of distributeVotesBySwingFlow);
-    // the incumbent's directional advantage comes from the approval-scaled
-    // incumbency driver wired via `incumbentPartyId`/`incumbentApproval` below.
-    const strengthMultiplier =
-      approvalVoteMultiplier(approvalDecimal, PRESIDENTIAL_APPROVAL_VOTE_SLOPE) * officeStrength;
-    // Cumulative ceiling per unit: the approval multiplier sits outside the
-    // registered gate, so the closing surge could carry a state past its
-    // registered electorate. Ballots already cast in this unit plus this
-    // slice may never exceed it (ME/NE districts share the state ceiling,
-    // which is loose there but never inflating).
+    // Office strength sets unit turnout magnitude without scaling total turnout
+    // by government approval (directional approval performance flows through the
+    // incumbency driver and economic referendum instead).
+    const strengthMultiplier = officeStrength;
+    const registeredElectorate = scalePoolToRegistered(
+      electorate,
+      registrationPoolMap.get(stateId)?.unregistered
+    );
+    const projectedWindowPool =
+      (participationSummary
+        ? effTotalPool
+        : scalePoolToRegistered(effTotalPool, registrationPoolMap.get(stateId)?.unregistered)) *
+      strengthMultiplier;
+    const ceiling =
+      registeredElectorate > 0 && electorate > 0
+        ? Math.min(registeredElectorate, electorate)
+        : Math.max(registeredElectorate, electorate);
+    const rawUnitSlice = scaleTurnSliceToCeiling({
+      slice: turnPool * strengthMultiplier,
+      projectedWindowPool,
+      ceiling,
+    });
     const alreadyCastInUnit = Object.values(tally.totalVotesByUnit[unit.unitId] ?? {}).reduce(
       (sum, v) => sum + v,
       0
     );
     const effectiveTurnPool = capTurnSliceToRemainingElectorate(
-      turnPool * strengthMultiplier,
+      rawUnitSlice,
       alreadyCastInUnit,
-      scalePoolToRegistered(electorate, registrationPoolMap.get(stateId)?.unregistered)
+      registeredElectorate
     );
 
     const { votesPerCandidate: rawVotesPerCandidate } = distributeVotesBySwingFlow(
@@ -902,6 +966,9 @@ export async function accumulatePresidentVoteTurn(
         incumbencyApprovalPivot: calibration?.incumbencyApprovalPivot,
         incumbentConsecutiveTerms,
         democraticHealth: democraticHealthOptions,
+        governingAccountabilityModifierByParty: presidentialAccountabilityModifierByParty,
+        governingAccountabilityModifierByCandidate: presidentialAccountabilityModifierByCandidate,
+        stateUnionSignal,
         votingSystem: "fptp",
         spoilerRate: PRESIDENTIAL_SPOILER_RATE,
         useOrgAwareSpoiler: true,

@@ -30,6 +30,7 @@
  */
 
 import {
+  calculateCostOfLivingPenalty,
   calculateInflationPenalty,
   INFLATION_BAND_PCT,
 } from "@/lib/elections/rules/economicReferendum";
@@ -56,6 +57,8 @@ export interface MiseryInputs {
   realIncomeTrendPct?: number;
   /** Enables steeper election penalties for persistent inflation and deflation. */
   strongerPriceInstability?: boolean;
+  /** 100-centered cost-of-living index; penalties apply above 105. */
+  costOfLiving?: number;
 }
 
 /** One row of the referendum gauge. */
@@ -288,6 +291,7 @@ export function computeEconomicReferendum(
     strongerPriceInstability: inputs.strongerPriceInstability === true,
   });
   const inflationExcess = inflationPenalty.excessPct;
+  const colPenalty = calculateCostOfLivingPenalty(inputs.costOfLiving);
   const incomeExcess = incomeTrend - INCOME_TREND_ANCHOR_PCT;
 
   const components: ReferendumComponent[] = [
@@ -308,6 +312,15 @@ export function computeEconomicReferendum(
       // so the excess is a magnitude and never earns a bonus.
       contributionPts: inflationPenalty.contributionPts,
     },
+    ...(typeof inputs.costOfLiving === "number" && Number.isFinite(inputs.costOfLiving)
+      ? [
+          {
+            key: "costOfLiving",
+            label: "Cost of living",
+            contributionPts: colPenalty.contributionPts,
+          },
+        ]
+      : []),
     {
       key: "incomeTrend",
       label: "Real incomes",
@@ -321,6 +334,7 @@ export function computeEconomicReferendum(
     Math.max(0, unemploymentExcess) +
     Math.max(0, povertyExcess) +
     inflationExcess +
+    colPenalty.excessPct +
     Math.max(0, -incomeExcess);
 
   const penalty = components.reduce((s, c) => s + Math.min(0, c.contributionPts), 0);

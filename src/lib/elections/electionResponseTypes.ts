@@ -254,14 +254,7 @@ export interface ElectionResponse {
   gameState: GameStateData | null;
 
   /**
-   * Phase B follow-up — per-party spend-this-turn aggregate for the
-   * race, sourced from each campaign's `spendThisTurn` accumulator.
-   * Populated for general-phase elections only.
-   */
-  fundsByParty?: Record<string, number>;
-
-  /**
-   * Phase B follow-up — per-party prior-cycle seat-share for the race
+   * Phase B follow-up -- per-party prior-cycle seat-share for the race
    * (0..1). Populated for general-phase elections only.
    */
   incumbentSeatShareByParty?: Record<string, number>;

@@ -66,6 +66,14 @@ describe("computeEconomicReferendum", () => {
     expect(r.miseryIndex).toBeCloseTo(18, 6);
   });
 
+  it("penalizes cost-of-living spikes above 105 on the 100-centered index", () => {
+    const spike = computeEconomicReferendum({ ...NEUTRAL, costOfLiving: 120 }, 1);
+    const colComp = spike.components.find((c) => c.key === "costOfLiving");
+    expect(colComp).toBeDefined();
+    expect(colComp!.contributionPts).toBeCloseTo(-1.8, 6);
+    expect(spike.sharePts).toBeCloseTo(-1.8, 6);
+  });
+
   it("scales the same depression by term fatigue", () => {
     const inputs = {
       unemploymentRate: 11.5,

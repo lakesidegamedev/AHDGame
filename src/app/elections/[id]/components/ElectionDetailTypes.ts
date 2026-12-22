@@ -304,16 +304,7 @@ export interface ElectionDetail {
   } | null;
 
   /**
-   * Phase B follow-up — per-party spend-this-turn aggregate for the
-   * race, sourced from each campaign's `spendThisTurn` accumulator and
-   * reset every turn-tick. Populated for general-phase elections only.
-   * Fed to the PersuasionDrivers card's Money driver row. Not fog-
-   * sensitive — campaign spend is publicly observable.
-   */
-  fundsByParty?: Record<string, number>;
-
-  /**
-   * Phase B follow-up — per-party prior-cycle seat-share for the race
+   * Phase B follow-up -- per-party prior-cycle seat-share for the race
    * (share of the seat pool the party held last cycle, 0..1). Sourced
    * from the most-recent resolved tally on the same seat key. Populated
    * for general-phase elections only, and never for a race with an

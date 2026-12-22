@@ -271,7 +271,7 @@ describe("standing targeted ad actions", () => {
     ).toBe(409);
     db.collection("characters").findOne.mockResolvedValue({
       ...character,
-      targetedAds: [{ ...purchase, lastPurchaseTurn: 10, bonus: 0.25 }],
+      targetedAds: [{ ...purchase, lastPurchaseTurn: 10, bonus: 0.4 }],
     });
     expect((await POST(request(purchase))).status).toBe(400);
     expect(db.collection("characters").updateOne).not.toHaveBeenCalled();
@@ -359,7 +359,7 @@ describe("standing targeted ad actions", () => {
     db.collection("characters").findOne.mockResolvedValue({
       ...character,
       targetedAds: [
-        { stateId: "CA", dimension: "race", bucket: "white", bonus: 0.24, lastPurchaseTurn: 10 },
+        { stateId: "CA", dimension: "race", bucket: "white", bonus: 0.39, lastPurchaseTurn: 10 },
       ],
     });
     expect((await POST(request(purchase))).status).toBe(400);

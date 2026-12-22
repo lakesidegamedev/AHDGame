@@ -110,7 +110,9 @@ import type { ElectorateUnit } from "./electorateUnit";
 import { isBucketTarget } from "./turnoutTarget";
 import { clamp } from "@/lib/numeric/rules";
 import {
+  AD_TURNOUT_BOOST_CAP,
   targetedAdBonuses,
+  targetedAdTurnoutBoosts,
   usesCampaignAds,
   type CampaignCell,
   type Position,
@@ -253,6 +255,8 @@ export interface GranularSubstrateInput {
    * `checkpointBakedShifts.ts`.
    */
   startingYear?: number | null;
+  /** Optional per-bucket turnout point lifts (e.g., union mobilization). */
+  extraTurnoutBoostByBucket?: Readonly<Record<string, number>>;
   /** Demographics v2 inputs. Omitted keeps the complete v1 path unchanged. */
   v2?: {
     regionAges: AgeSexVectorInput;
@@ -912,6 +916,14 @@ export function buildGranularElectorateSubstrate(
       }
       if (drift !== 0) turnout = clampTurnout(turnout + drift);
     }
+    if (input.extraTurnoutBoostByBucket) {
+      let extraBoost = 0;
+      for (const [k, v] of Object.entries(input.extraTurnoutBoostByBucket)) {
+        const w = unit.bucketWeights[k];
+        if (w && typeof v === "number" && Number.isFinite(v)) extraBoost += w * v;
+      }
+      if (extraBoost !== 0) turnout = clampTurnout(turnout + extraBoost);
+    }
     if (input.v2 && salience) {
       const contact = Object.entries(input.v2.contactByBucket ?? {}).reduce(
         (sum, [bucket, delta]) => sum + (unit.bucketWeights[bucket] ?? 0) * delta,
@@ -1036,6 +1048,57 @@ export function buildGranularElectorateSubstrate(
     );
   let campaignCellsMemo: CampaignCell[] | undefined;
   const campaignCellsOf = (): CampaignCell[] => (campaignCellsMemo ??= buildCampaignCells());
+
+  if (
+    usesCampaignAds(input, input.enriched) &&
+    input.currentTurn != null &&
+    input.enriched.some((ec) => Boolean(ec.targetedAds?.length))
+  ) {
+    const preAdCells = buildCampaignCells();
+    const turnoutRemainingByCellId = new Map<string, number>();
+    for (const cell of preAdCells) turnoutRemainingByCellId.set(cell.id, 1);
+    for (const ec of input.enriched) {
+      if (!ec.targetedAds?.length) continue;
+      const cellLifts = targetedAdTurnoutBoosts(
+        preAdCells,
+        { economicLean: ec.charEP, socialLean: ec.charSP },
+        ec.targetedAds,
+        input.stateId,
+        input.currentTurn
+      );
+      for (const [cellId, lift] of Object.entries(cellLifts)) {
+        if (!(lift > 0)) continue;
+        const cur = turnoutRemainingByCellId.get(cellId) ?? 1;
+        const step = Math.max(0, 1 - lift / AD_TURNOUT_BOOST_CAP);
+        turnoutRemainingByCellId.set(cellId, cur * step);
+      }
+    }
+    pool = 0;
+    for (let i = 0; i < units.length; i++) {
+      const unit = units[i];
+      const members = unit.campaignCells ?? [];
+      if (members.length > 0) {
+        const shareSum = members.reduce((sum, cell) => sum + cell.share, 0);
+        const lift =
+          shareSum > 0
+            ? members.reduce((sum, cell) => {
+                const remaining = turnoutRemainingByCellId.get(cell.id) ?? 1;
+                return sum + cell.share * AD_TURNOUT_BOOST_CAP * (1 - remaining);
+              }, 0) / shareSum
+            : 0;
+        if (lift > 0) {
+          const updated = clampTurnout(liveTurnouts[unit.id] + lift);
+          liveTurnouts[unit.id] = updated;
+          electorate[i].turnout = updated;
+          groups[unit.id].turnout = updated;
+          categoryGroups[i].defaultTurnout = updated;
+        }
+      }
+      pool += input.statePopulation * (unit.share * (liveTurnouts[unit.id] / 100));
+    }
+    campaignCellsMemo = undefined;
+  }
+
   const applySalience = (candidate: EnrichedCandidate): EnrichedCandidate =>
     salience
       ? {
