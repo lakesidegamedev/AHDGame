@@ -36,7 +36,7 @@ import { calcAppeal, approvalScalar } from "@/lib/utils/demographicAppeal";
 import { normalizeNPI, normalizeNationalReachPresidentialPrimary } from "@/lib/utils/normalizeNPI";
 import { infamyPenaltyMultiplier } from "@/lib/utils/infamy";
 import { calcEffectiveFavorability } from "./voteCalculations";
-import { splitGroupPoolBySlate } from "./slateAllocation";
+import { splitGroupPoolBySlate, resolveEffectiveCandidatePosition } from "./slateAllocation";
 import {
   NPP_GENERAL_WEIGHT_MULTIPLIER,
   MAX_STATE_ORG_BONUS_GENERAL,
@@ -102,14 +102,7 @@ function appealWeight(
       : normalizeNPI(rawReach)
   );
 
-  const useAvg =
-    options?.useAveragedPositions &&
-    ec.partyEcon != null &&
-    ec.partySocial != null &&
-    ec.party !== "independent";
-  const pw = options?.partyPositionWeight ?? 1;
-  const posEP = useAvg ? (pw * ec.partyEcon! + ec.charEP) / (pw + 1) : ec.charEP;
-  const posSP = useAvg ? (pw * ec.partySocial! + ec.charSP) / (pw + 1) : ec.charSP;
+  const { economicLean: posEP, socialLean: posSP } = resolveEffectiveCandidatePosition(ec, options);
   // Same fatigued value as `rawReach` above — appeal's optional influence
   // term (`includeInfluenceInAppeal`) and reach read the same underlying
   // PI/NI stat, so both must be fatigued together or a tenured incumbent
@@ -373,7 +366,14 @@ export function distributeVotesBySwingFlow(
           : undefined;
         const weight = appealWeight(ec, demoEP, demoSP, partyOrgByParty, unit.id, options, trace);
         if (traces && trace) traces.set(ec.candidateId, trace);
-        return { candidateId: ec.candidateId, party: ec.party, weight };
+        const pos = resolveEffectiveCandidatePosition(ec, options);
+        return {
+          candidateId: ec.candidateId,
+          party: ec.party,
+          weight,
+          economicLean: pos.economicLean,
+          socialLean: pos.socialLean,
+        };
       })
     );
     for (const ec of enriched) {

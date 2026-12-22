@@ -17,7 +17,7 @@ import { calcAppeal, approvalScalar } from "@/lib/utils/demographicAppeal";
 import { normalizeNPI, normalizeNationalReachPresidentialPrimary } from "@/lib/utils/normalizeNPI";
 import { infamyPenaltyMultiplier } from "@/lib/utils/infamy";
 import { calcEffectiveFavorability } from "./voteCalculations";
-import { splitGroupPoolBySlate } from "./slateAllocation";
+import { splitGroupPoolBySlate, resolveEffectiveCandidatePosition } from "./slateAllocation";
 import {
   NPP_GENERAL_WEIGHT_MULTIPLIER,
   PRIMARY_PARTY_FIT_WEIGHT,
@@ -96,18 +96,14 @@ export function distributeVotesByGroupLevelAllocation(
           ? normalizeNationalReachPresidentialPrimary(rawReach)
           : normalizeNPI(rawReach)
       );
-      // Skip party-weighted position averaging for independents — they have no
+      // Skip party-weighted position averaging for independents -- they have no
       // coalition to pull them toward. Their raw position is all they have, and
       // they already pay INDEPENDENT_VOTE_PENALTY for going solo. Averaging toward
       // a centrist default would double-compensate.
-      const useAvg =
-        options?.useAveragedPositions &&
-        ec.partyEcon != null &&
-        ec.partySocial != null &&
-        ec.party !== "independent";
-      const pw = options?.partyPositionWeight ?? 1;
-      const posEP = useAvg ? (pw * ec.partyEcon! + ec.charEP) / (pw + 1) : ec.charEP;
-      const posSP = useAvg ? (pw * ec.partySocial! + ec.charSP) / (pw + 1) : ec.charSP;
+      const { economicLean: posEP, socialLean: posSP } = resolveEffectiveCandidatePosition(
+        ec,
+        options
+      );
       const influenceForAppeal = options?.useNationalInfluenceForReach
         ? ec.nationalInfluence
         : ec.politicalInfluence;
@@ -289,11 +285,16 @@ export function distributeVotesByGroupLevelAllocation(
     // Must stay identical to the swing-flow engine so the lanes cannot drift. No-op for primaries and one-candidate-per-party generals.
     const groupSplit = splitGroupPoolBySlate(
       groupPool,
-      enriched.map((ec) => ({
-        candidateId: ec.candidateId,
-        party: ec.party,
-        weight: weights[ec.candidateId] ?? 0,
-      }))
+      enriched.map((ec) => {
+        const pos = resolveEffectiveCandidatePosition(ec, options);
+        return {
+          candidateId: ec.candidateId,
+          party: ec.party,
+          weight: weights[ec.candidateId] ?? 0,
+          economicLean: pos.economicLean,
+          socialLean: pos.socialLean,
+        };
+      })
     );
     for (const ec of enriched) {
       votesPerCandidate[ec.candidateId] += groupSplit[ec.candidateId] ?? 0;

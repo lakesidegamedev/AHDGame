@@ -2030,3 +2030,71 @@ describe("distributeVotesBySwingFlow — FPTP spoiler gate", () => {
     expect(ops).toEqual(rcv);
   });
 });
+
+describe("distributeVotesBySwingFlow: multi-way clone vote splitting", () => {
+  function cand(
+    candidateId: string,
+    party: string,
+    ep: number,
+    sp: number,
+    stats = 60
+  ): EnrichedCandidate {
+    return {
+      candidateId,
+      party,
+      isNPP: false,
+      politicalInfluence: stats,
+      nationalInfluence: stats,
+      favorability: stats,
+      support: 50,
+      charEP: ep,
+      charSP: sp,
+      partyEcon: ep,
+      partySocial: sp,
+      bucketApprovals: {},
+      infamy: 0,
+    } as EnrichedCandidate;
+  }
+
+  function runField(candidates: EnrichedCandidate[]) {
+    return distributeVotesBySwingFlow(
+      candidates,
+      1_000_000,
+      1_000_000,
+      1_000_000,
+      electorateFromFixture(fixtureDemographics(), fixtureCategories()),
+      new Map(),
+      { isGeneralElection: true, countryId: "CA", votingSystem: "fptp" }
+    );
+  }
+
+  it("stops 15 identical left-wing clone parties from wiping out an opposing candidate", () => {
+    const right = cand("right", "PPC", 1, 0, 60);
+    const solo = runField([right, cand("left-1", "P1", -1, 0, 60)]);
+    const clones = Array.from({ length: 15 }, (_, i) =>
+      cand(`left-${i + 1}`, `P${i + 1}`, -1, 0, 60)
+    );
+    const crowded = runField([right, ...clones]);
+
+    expect(solo.sharesPct.right).toBeCloseTo(50, 1);
+    expect(crowded.sharesPct.right).toBeGreaterThan(45);
+    expect(crowded.sharesPct.right).toBeLessThan(55);
+
+    const topLeft = Math.max(...clones.map((c) => crowded.sharesPct[c.candidateId] ?? 0));
+    expect(topLeft).toBeLessThan(6);
+    expect(crowded.sharesPct.right).toBeGreaterThan(topLeft * 5);
+  });
+
+  it("preserves the opposing wing share when 1 strong candidate faces 14 weak clones", () => {
+    const right = cand("right", "PPC", 1, 0, 60);
+    const strongLeft = cand("left-strong", "BQ", -1, 0, 60);
+    const weakClones = Array.from({ length: 14 }, (_, i) =>
+      cand(`left-weak-${i + 1}`, `W${i + 1}`, -1, 0, 20)
+    );
+    const res = runField([right, strongLeft, ...weakClones]);
+
+    expect(res.sharesPct.right).toBeGreaterThan(45);
+    expect(res.sharesPct.right).toBeLessThan(55);
+    expect(res.sharesPct["left-strong"]).toBeGreaterThan(res.sharesPct["left-weak-1"]!);
+  });
+});
