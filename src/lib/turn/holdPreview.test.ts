@@ -5,6 +5,12 @@ const findOne = vi.fn();
 vi.mock("@/lib/db/repositories/actionAuditLog", () => ({
   actionAuditLogCollection: () => ({ aggregate }),
 }));
+vi.mock("@/lib/db/repositories/bankMoneyMoves", () => ({
+  bankMoneyMovesCollection: () => ({ aggregate }),
+}));
+vi.mock("@/lib/db/repositories/corporationTurnJournal", () => ({
+  corporationTurnJournalCollection: () => ({ aggregate }),
+}));
 vi.mock("@/lib/db/repositories/financialTxLog", () => ({
   financialTxLogCollection: () => ({ aggregate }),
 }));
@@ -86,5 +92,23 @@ describe("previewHeldTurn", () => {
     const a = await run(4);
     expect(await run(4)).toBe(a);
     expect(await run(5)).not.toBe(a);
+  });
+
+  it("reports specific corporationTurn probes when bankMoneyMoves or journal headers landed", async () => {
+    findOne.mockResolvedValue({ auditLog: false });
+    aggregate
+      .mockReturnValueOnce(rows({ count: 12 }))
+      .mockReturnValueOnce(rows(null))
+      .mockReturnValueOnce(rows(null));
+    const preview = await previewHeldTurn({} as never, {
+      processingTargetTurn: 813,
+      processingHeldPhases: ["corporationTurn"],
+      processingStartedAt: new Date("2026-12-21T22:00:00Z"),
+    });
+    expect(preview?.steps[0]).toMatchObject({
+      phase: "corporationTurn",
+      hasSpecificProbes: true,
+      verdict: "some",
+    });
   });
 });
