@@ -128,6 +128,12 @@ export const DEPOSIT_ECON_HEADROOM_FACTOR = 1.6;
 /** Maximum +/- market-heat adjustment on sliding deposits for hot/cold markets. */
 export const DEPOSIT_HEAT_MAX_ADJUSTMENT = 0.18;
 
+/** Extra elastic deposit uplift applied only during active shortages (`heat > 1`). */
+const DEPOSIT_HOT_SHORTAGE_MAX_UPLIFT = 0.2;
+
+/** Maximum prospecting discovery bonus during active shortages (`heat > 1`). */
+const PROSPECT_HOT_MARKET_MAX_BONUS = 0.5;
+
 /**
  * Multiples of each state's seeded proven deposit capacity that represent
  * real-world geological potential (half-year / 24-turn daily unit basis).
@@ -139,6 +145,21 @@ export const GEOLOGICAL_POTENTIAL_MULTIPLIER: Readonly<Record<ExtractableResourc
   timber: 120,
   iron: 100,
   rare_earth: 25,
+};
+
+/**
+ * Full-economy basin potential multiples for scaling prospecting discovery
+ * yields. Kept above `GEOLOGICAL_POTENTIAL_MULTIPLIER` so mature basins stay
+ * responsive to surveys as economy demand scales without dumping free capacity
+ * into surplus markets.
+ */
+const PROSPECTING_GEOLOGICAL_POTENTIAL_MULTIPLIER: Readonly<Record<ExtractableResource, number>> = {
+  oil: 1_500,
+  natural_gas: 1_600,
+  coal: 600,
+  timber: 400,
+  iron: 500,
+  rare_earth: 100,
 };
 
 const DEFAULT_REALLOCATION_BY_RESOURCE: Readonly<
@@ -634,8 +655,13 @@ export function slidingDepositCapacity(input: {
           Math.min(1 + DEPOSIT_HEAT_MAX_ADJUSTMENT, input.marketHeatMultiplier)
         )
       : 1;
+  const hotShare = heat > 1 ? clamp01((heat - 1) / DEPOSIT_HEAT_MAX_ADJUSTMENT) : 0;
+  const hotShortageMultiplier = 1 + DEPOSIT_HOT_SHORTAGE_MAX_UPLIFT * hotShare;
   const hotColdSeeded = Math.max(seeded, baseSliding * heat);
-  const targetEffective = Math.max(stored, hotColdSeeded + prospectedBonus);
+  const targetEffective = Math.max(
+    stored,
+    (hotColdSeeded + prospectedBonus) * hotShortageMultiplier
+  );
   return Math.round(stored + s * (targetEffective - stored));
 }
 
@@ -691,19 +717,35 @@ export function geologicalPotentialForStateResource(
   return seededCapacity * GEOLOGICAL_POTENTIAL_MULTIPLIER[resource];
 }
 
+/** Full-economy prospecting basin potential for one state's resource deposit. */
+function prospectingPotentialForStateResource(
+  seededCapacity: number,
+  resource: ExtractableResource
+): number {
+  if (!(
+    typeof seededCapacity === "number" &&
+    Number.isFinite(seededCapacity) &&
+    seededCapacity > 0
+  ))
+    return 0;
+  return seededCapacity * PROSPECTING_GEOLOGICAL_POTENTIAL_MULTIPLIER[resource];
+}
+
 const FRONTIER_PROVEN_RATIO = 0.1;
 const MATURE_PROVEN_RATIO = 0.7;
+const DEEP_PROVEN_RATIO = 2.0;
 const FRONTIER_YIELD_BOOST = 5;
 const FRONTIER_MAX_GAIN_FRACTION = 0.6;
-const MATURE_YIELD_BOOST = 0.25;
-const MATURE_MAX_GAIN_FRACTION = 0.08;
-const ENHANCED_RECOVERY_YIELD_BOOST = 0.15;
-const ENHANCED_RECOVERY_MAX_GAIN_FRACTION = 0.05;
+const MATURE_YIELD_BOOST = 0.7;
+const MATURE_MAX_GAIN_FRACTION = 0.16;
+const ENHANCED_RECOVERY_YIELD_BOOST = 0.5;
+const ENHANCED_RECOVERY_MAX_GAIN_FRACTION = 0.12;
 
 /**
- * Geology-aware prospecting multipliers: frontier basins (`<= 10%` of geological
- * potential) unlock large strikes (`+15%-60%`), tapering smoothly to standard
- * gains near `70%` and slow enhanced recovery past `100%`.
+ * Geology-aware prospecting multipliers: frontier basins (`<= 10%` of basin
+ * potential) unlock large strikes (`+15%-60%`), tapering smoothly through
+ * mature basins and settling at a durable enhanced-recovery floor (`0.50x`,
+ * `12%` cap) so prospecting can always keep pace with a growing economy.
  */
 export function geologyDiscoveryScaling(
   effectiveCapacity: number,
@@ -738,6 +780,12 @@ export function geologyDiscoveryScaling(
     targetBoost = 1 + t * (MATURE_YIELD_BOOST - 1);
     targetMaxCap =
       PROSPECT_MAX_GAIN_FRACTION + t * (MATURE_MAX_GAIN_FRACTION - PROSPECT_MAX_GAIN_FRACTION);
+  } else if (provenRatio <= DEEP_PROVEN_RATIO) {
+    const t = (provenRatio - 1) / (DEEP_PROVEN_RATIO - 1);
+    targetBoost = MATURE_YIELD_BOOST + t * (ENHANCED_RECOVERY_YIELD_BOOST - MATURE_YIELD_BOOST);
+    targetMaxCap =
+      MATURE_MAX_GAIN_FRACTION +
+      t * (ENHANCED_RECOVERY_MAX_GAIN_FRACTION - MATURE_MAX_GAIN_FRACTION);
   } else {
     targetBoost = ENHANCED_RECOVERY_YIELD_BOOST;
     targetMaxCap = ENHANCED_RECOVERY_MAX_GAIN_FRACTION;
@@ -808,7 +856,7 @@ export function computeProspectCapacityGain(
           marketHeatMultiplier: input.marketHeatMultiplier,
         })
       : stored;
-  const geologicalPotential = geologicalPotentialForStateResource(baseline, input.resource);
+  const geologicalPotential = prospectingPotentialForStateResource(baseline, input.resource);
   const { yieldBoost, maxGainFraction, provenRatio } = geologyDiscoveryScaling(
     effectiveCap,
     geologicalPotential,
@@ -817,8 +865,24 @@ export function computeProspectCapacityGain(
   const roll = clamp01(input.yieldRoll);
   const eraYield = Number.isFinite(input.eraYield) && input.eraYield > 0 ? input.eraYield : 1;
   const rdMult = Number.isFinite(input.rdMult) && input.rdMult > 0 ? input.rdMult : 1;
+  const heat =
+    typeof input.marketHeatMultiplier === "number" &&
+    Number.isFinite(input.marketHeatMultiplier) &&
+    input.marketHeatMultiplier > 0
+      ? Math.max(
+          1 - DEPOSIT_HEAT_MAX_ADJUSTMENT,
+          Math.min(1 + DEPOSIT_HEAT_MAX_ADJUSTMENT, input.marketHeatMultiplier)
+        )
+      : 1;
+  const hotDiscoveryBonus =
+    s > 0 && heat > 1
+      ? 1 + s * PROSPECT_HOT_MARKET_MAX_BONUS * clamp01((heat - 1) / DEPOSIT_HEAT_MAX_ADJUSTMENT)
+      : 1;
   const yieldFraction =
-    (PROSPECT_YIELD_MIN + roll * (PROSPECT_YIELD_MAX - PROSPECT_YIELD_MIN)) * yieldBoost * eraYield;
+    (PROSPECT_YIELD_MIN + roll * (PROSPECT_YIELD_MAX - PROSPECT_YIELD_MIN)) *
+    yieldBoost *
+    hotDiscoveryBonus *
+    eraYield;
   const rawFraction = yieldFraction * rdMult;
   const cappedFraction = Math.min(rawFraction, maxGainFraction * eraYield);
   const storedGain = Math.round(effectiveCap * cappedFraction);

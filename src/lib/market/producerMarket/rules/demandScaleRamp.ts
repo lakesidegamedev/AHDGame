@@ -5,7 +5,13 @@
  * and residual wideEconomy tapering to installed active capacity behind four
  * independent circuit breakers and 12-turn green-streak plateau gates.
  */
-import { COMMODITY_BASE_PRICES, type CommodityType } from "@/lib/constants/commodities";
+import {
+  COMMODITY_BASE_PRICES,
+  EXTRACTABLE_RESOURCES,
+  type CommodityType,
+} from "@/lib/constants/commodities";
+
+const EXTRACTABLE_SET: ReadonlySet<string> = new Set(EXTRACTABLE_RESOURCES);
 import { fundedBookFirstChoiceDemand } from "../fundedBookRules";
 import { HOUSEHOLD_SPENDING_POWER_SHARE } from "../householdSpendingPowerRules";
 import type { PurchaseOrder } from "../producerQuotes";
@@ -135,6 +141,10 @@ export interface DemandScaleRampTelemetry {
   laborCoverage?: number;
   /** Mean extraction deposit ceiling factor across extraction sectors (1.0 = unbound). */
   extractionCeilingFactor: number;
+  /** Demand-weighted fill rate across extractable commodities in `[0, 1]`; absent when unmeasured. */
+  extractableFillRate?: number;
+  /** Lowest per-commodity fill rate across active extractables in `[0, 1]`; absent when unmeasured. */
+  worstExtractableFillRate?: number;
   /** Optional consumer expected annual CPI (%) when expectations coupling is active. */
   expectedInflationPct?: number;
 }
@@ -327,7 +337,23 @@ export function stepDemandScaleRamp(
     fillShortageHeat
   );
   const laborWallHeat = clamp01((laborTightness - 0.88) / 0.12);
-  const extWallHeat = clamp01((0.82 - extractionFactor) / 0.12);
+  const rawExtWallHeat = clamp01((0.82 - extractionFactor) / 0.12);
+  const hasExtFill =
+    typeof telemetry.extractableFillRate === "number" &&
+    Number.isFinite(telemetry.extractableFillRate);
+  const extFill = hasExtFill ? clamp01(telemetry.extractableFillRate!) : null;
+  const worstExtFill =
+    typeof telemetry.worstExtractableFillRate === "number" &&
+    Number.isFinite(telemetry.worstExtractableFillRate)
+      ? clamp01(telemetry.worstExtractableFillRate)
+      : extFill;
+  // Deposit-capped mining equipment only constitutes a physical supply wall when
+  // raw extractable orders are actually going unfilled, not during a surplus.
+  const extScarcityGate =
+    extFill != null && worstExtFill != null
+      ? clamp01(Math.max((0.98 - extFill) / 0.08, (0.95 - worstExtFill) / 0.12))
+      : 1;
+  const extWallHeat = rawExtWallHeat * extScarcityGate;
   const supplyWallHeat = Math.max(laborWallHeat, extWallHeat);
   // Never cut demand for low sector solvency during deflation/oversupply (worsens the glut).
   const solvencyHeat = medianPriceDrift > 0 ? clamp01((0.7 - profitableShare) / 0.25) : 0;
@@ -658,6 +684,9 @@ export function buildCountryRampTelemetry(input: CountryTelemetryInputs): Demand
   let activeGoods = 0;
   let demandValueSum = 0;
   let filledValueSum = 0;
+  let extDemandValueSum = 0;
+  let extFilledValueSum = 0;
+  let worstExtFill = 1;
   for (const row of input.priorBookRows ?? []) {
     const sup = Math.max(0, finiteOr(row.supply, 0));
     const dem = fundedBookFirstChoiceDemand(row);
@@ -676,6 +705,12 @@ export function buildCountryRampTelemetry(input: CountryTelemetryInputs): Demand
       const fulfilled = Math.min(dem, Math.max(0, finiteOr(row.filled, Math.min(sup, dem))));
       demandValueSum += dem * unitWeight;
       filledValueSum += fulfilled * unitWeight;
+      if (EXTRACTABLE_SET.has(row.commodity)) {
+        extDemandValueSum += dem * unitWeight;
+        extFilledValueSum += fulfilled * unitWeight;
+        const rowFill = clamp01(fulfilled / dem);
+        if (rowFill < worstExtFill) worstExtFill = rowFill;
+      }
     }
   }
   const shortageGoodShare = activeGoods > 0 ? shortCount / activeGoods : 0;
@@ -726,6 +761,12 @@ export function buildCountryRampTelemetry(input: CountryTelemetryInputs): Demand
       : null,
     laborCoverage: input.laborCoverage,
     extractionCeilingFactor,
+    ...(extDemandValueSum > 0
+      ? {
+          extractableFillRate: clamp01(extFilledValueSum / extDemandValueSum),
+          worstExtractableFillRate: clamp01(worstExtFill),
+        }
+      : {}),
   };
 }
 

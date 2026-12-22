@@ -1360,3 +1360,66 @@ it("weights extractionCeilingFactor by extractionWeight so tiny bound miners sta
   expect(holdAtCap.severeOverheat).toBe(0);
   expect(holdAtCap.demandScale).toBeCloseTo(0.0014, 12);
 });
+
+it("clears physical_supply_wall when overbuilt mines still fill raw extractable demand, and engages when extractables run short", () => {
+  const cfg = normalizeDemandScaleRampConfig({
+    demandScaleRampStage: 2,
+    demandScaleRampMax: 0.25,
+    demandScaleRampGlideShare: 1,
+    demandScaleRampMaxRise: 0.1,
+  });
+  const prev: DemandScaleRampCountryState = {
+    demandScale: 0.0012,
+    plateauIndex: 0,
+    greenStreakAtPlateau: 0,
+    turn: 825,
+    medianPriceEma: 2.0,
+    p90PriceEma: 4.0,
+    maxPriceEma: 6.0,
+    shortageShareEma: 0.1,
+  };
+
+  // Overbuilt mines (extractionCeilingFactor = 0.28) but raw commodities are 100% filled (surplus):
+  const surplusTel = buildCountryRampTelemetry({
+    countryId: "US",
+    activeCapacityVaAnchor: 360_000_000_000,
+    bookGdpPerTurnAnchor: 980_000_000_000,
+    priceRatios: [2.0],
+    laborTightness: 0.4,
+    laborCoverage: 1,
+    householdWalletCashAnchor: 200_000_000,
+    householdTurnIncomeAnchor: 400_000_000,
+    priorBookRows: [
+      { countryId: "US", commodity: "iron", supply: 1159, demand: 953, filled: 953 },
+      { countryId: "US", commodity: "oil", supply: 1994, demand: 1489, filled: 1489 },
+    ],
+    sectors: [{ profit: 5_000_000, extractionUtilization: 0.28, extractionWeight: 100_000_000 }],
+  });
+  expect(surplusTel.extractionCeilingFactor).toBeCloseTo(0.28, 6);
+  expect(surplusTel.extractableFillRate).toBe(1);
+  const surplusStep = stepDemandScaleRamp(prev, surplusTel, cfg, 826);
+  expect(surplusStep.tripwireReason).toBeNull();
+  expect(surplusStep.brakeHeat).toBe(0);
+  expect(surplusStep.demandScale).toBeGreaterThan(prev.demandScale);
+
+  // Once M4 demand surges and iron goes genuinely short (80% filled) on deposit-capped mines:
+  const shortTel = buildCountryRampTelemetry({
+    countryId: "US",
+    activeCapacityVaAnchor: 360_000_000_000,
+    bookGdpPerTurnAnchor: 980_000_000_000,
+    priceRatios: [2.0],
+    laborTightness: 0.4,
+    laborCoverage: 1,
+    householdWalletCashAnchor: 200_000_000,
+    householdTurnIncomeAnchor: 400_000_000,
+    priorBookRows: [
+      { countryId: "US", commodity: "iron", supply: 800, demand: 1000, filled: 800 },
+      { countryId: "US", commodity: "oil", supply: 1994, demand: 1489, filled: 1489 },
+    ],
+    sectors: [{ profit: 5_000_000, extractionUtilization: 0.28, extractionWeight: 100_000_000 }],
+  });
+  expect(shortTel.worstExtractableFillRate).toBeCloseTo(0.8, 6);
+  const shortStep = stepDemandScaleRamp(prev, shortTel, cfg, 826);
+  expect(shortStep.tripwireReason).toBe("physical_supply_wall");
+  expect(shortStep.brakeHeat).toBe(1);
+});

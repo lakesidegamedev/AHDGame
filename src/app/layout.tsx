@@ -346,6 +346,7 @@ export default async function RootLayout({
       suppressHydrationWarning
       lang={locale}
       data-store-app={isStoreApp ? "true" : undefined}
+      data-native-topbar={nativeTopBar ? "true" : undefined}
       data-store-os={isStoreApp ? (isIosStoreApp ? "ios" : "android") : undefined}
       data-interface={interfaceMode}
       className={`${geistSans.variable} ${geistMono.variable} ${lora.variable} ${fraunces.variable} ${jetbrainsMono.variable}`}
