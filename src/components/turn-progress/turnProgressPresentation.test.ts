@@ -52,11 +52,11 @@ describe("turn progress placement", () => {
     expect(TURN_PROGRESS_CARD_CLASS).toContain("motion-reduce:shadow-none");
   });
 
-  it("mounts the popup on every game page", () => {
+  it("does not mount the blocking popup; processing lives in the status bar", () => {
     const layout = readFileSync(
       join(dirname(fileURLToPath(import.meta.url)), "../shell/ShellOverlaysFull.tsx"),
       "utf8"
     );
-    expect(layout).toMatch(/\{!isWikiSubdomain && <(Deferred)?TurnProgressToast \/>\}/);
+    expect(layout).not.toContain("TurnProgressToast");
   });
 });

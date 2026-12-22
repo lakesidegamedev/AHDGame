@@ -115,7 +115,7 @@ describe("shell overlays", () => {
 
   it("singleplayer keeps its own overlays and skips the ask drawer", () => {
     const names = rendered({ ...base, singleplayer: true });
-    expect(names).toContain("TurnProgressToast");
+    expect(names).not.toContain("TurnProgressToast");
     expect(names).toContain("SingleplayerGuide");
     expect(names).not.toContain("AskDrawer");
   });
@@ -128,7 +128,7 @@ describe("shell overlays", () => {
       nativeTopBar: true,
     });
     expect(names).not.toContain("NavbarWrapper");
-    expect(names).toContain("TurnProgressToast");
+    expect(names).not.toContain("TurnProgressToast");
   });
 
   it("keeps the site navbar for older iOS builds and Android", () => {
