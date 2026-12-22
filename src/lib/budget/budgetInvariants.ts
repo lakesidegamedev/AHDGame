@@ -7,6 +7,7 @@ import {
 } from "@/lib/bonds/sovereignPrincipal";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { bondsCollection } from "@/lib/db/repositories/bonds";
+import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 import { resolveRatioGdp } from "./rules/gdpDenominator";
 import { logger } from "@/lib/observability/logger";
 
@@ -215,6 +216,11 @@ export async function reconcileFederalBudgetInvariants(
             .toArray(),
     ]);
     result.checked = budgets.length;
+    const config = await gameConfigCollection(db).findOne(
+      { _id: "default" },
+      { projection: { treasuryCashLedgerEnabled: 1 } }
+    );
+    const treasuryCashLedgerEnabled = config?.treasuryCashLedgerEnabled === true;
     const outstandingByCountry = new Map<string, number>();
     if (bondAggregation) {
       for (const row of bondAggregation) {
@@ -276,7 +282,8 @@ export async function reconcileFederalBudgetInvariants(
       const storedRatio = budget.debtToGdpRatio;
       const effectivePrincipal = effectiveSovereignDebtPrincipal(
         typeof storedPrincipal === "number" ? storedPrincipal : 0,
-        budget.treasuryBalance
+        budget.treasuryBalance,
+        { treasuryCashLedgerEnabled }
       );
       // Bond transitions or treasury overdrafts can move unified debt without refreshing derived terms.
       const staleRatio =
@@ -293,6 +300,7 @@ export async function reconcileFederalBudgetInvariants(
             gdp: budget.gdp ?? 0,
             gdpSmoothed: budget.gdpSmoothed,
             treasuryBalance: budget.treasuryBalance,
+            treasuryCashLedgerEnabled,
             investorConfidence: budget.investorConfidence,
             imfBailoutActive: budget.imfSovereignBailoutActive,
             sovereignRiskAnchor: budget.sovereignRiskAnchor,

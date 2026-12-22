@@ -13,6 +13,22 @@ describe("effectiveSovereignDebtPrincipal and unified sovereignDebtTerms", () =>
     expect(effectiveSovereignDebtPrincipal(0, 10_000)).toBe(0);
   });
 
+  it("ignores the legacy signed treasury balance on funded treasury-cash worlds", () => {
+    expect(
+      effectiveSovereignDebtPrincipal(0, -43_060_000_000_000, { treasuryCashLedgerEnabled: true })
+    ).toBe(0);
+    expect(
+      effectiveSovereignDebtPrincipal(10_000, -15_000, { treasuryCashLedgerEnabled: true })
+    ).toBe(10_000);
+    const terms = sovereignDebtTerms(0, {
+      gdp: 84_625_000_000_000,
+      treasuryBalance: -43_060_000_000_000,
+      treasuryCashLedgerEnabled: true,
+    });
+    expect(terms.debtToGdpRatio).toBe(0);
+    expect(terms.creditRating).toBe("AAA");
+  });
+
   it("prices debtToGdpRatio and credit rating from combined bonds + negative treasury overdraft", () => {
     const terms = sovereignDebtTerms(0, {
       gdp: 76_800_000_000_000,

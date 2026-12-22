@@ -9,6 +9,7 @@ import { resolveCountryCurrencyCode } from "@/lib/currency/govBudgetFields";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
 import { bondsCollection } from "@/lib/db/repositories/bonds";
+import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 import { currentSovereignCreditRating } from "@/lib/budget/rules/sovereignRate";
 import { sovereignCreditSpreadPp } from "@/lib/bonds/rules/sovereignCreditSpread";
 import {
@@ -66,6 +67,11 @@ export async function reconcileSovereignDebt(
   return withSessionDb(db, async (db) => {
     const { countryId, turn, now } = params;
     const distribution = params.distribution ?? SOVEREIGN_RECONCILE_DISTRIBUTION;
+    const config = await gameConfigCollection(db).findOne(
+      { _id: "default" },
+      { projection: { treasuryCashLedgerEnabled: 1 } }
+    );
+    const treasuryCashLedgerEnabled = config?.treasuryCashLedgerEnabled === true;
 
     const budgetId = getNationalBudgetId(countryId);
     const [budget, centralBank, countryCorporation, democraticSpreadPp] = await Promise.all([
@@ -220,6 +226,7 @@ export async function reconcileSovereignDebt(
         gdp: budget.gdp ?? 0,
         gdpSmoothed: budget.gdpSmoothed,
         treasuryBalance: budget.treasuryBalance,
+        treasuryCashLedgerEnabled,
         investorConfidence: budget.investorConfidence,
         imfBailoutActive: budget.imfSovereignBailoutActive,
         sovereignRiskAnchor: budget.sovereignRiskAnchor,

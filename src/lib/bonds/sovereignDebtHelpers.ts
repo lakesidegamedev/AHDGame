@@ -9,6 +9,7 @@ import { democraticHealthSovereignSpread } from "@/lib/governanceStyle/rules/dem
 import { democraticSpreadSnapshot } from "./sovereignPricingSnapshot";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
+import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 
 /**
  * Term premium (pp over prime rate) added to sovereign bond coupon for longer-dated paper.
@@ -90,7 +91,8 @@ export function applySovereignDebtAdjustment(
   budget: FederalBudget,
   principalDelta: number,
   annualInterestDelta: number,
-  turn?: number
+  turn?: number,
+  treasuryCashLedgerEnabled = false
 ): Pick<FederalBudget, "debt" | "spending" | "surplus" | "debtToGdpRatio" | "creditRating"> {
   const newPrincipal = Math.max(0, budget.debt.principal + principalDelta);
   const newDebtInterest = Math.max(0, budget.spending.debtInterest + annualInterestDelta);
@@ -102,6 +104,7 @@ export function applySovereignDebtAdjustment(
       gdp: budget.gdp,
       gdpSmoothed: budget.gdpSmoothed,
       treasuryBalance: budget.treasuryBalance,
+      treasuryCashLedgerEnabled,
       investorConfidence: budget.investorConfidence,
       imfBailoutActive: budget.imfSovereignBailoutActive,
       sovereignRiskAnchor: budget.sovereignRiskAnchor,
@@ -144,8 +147,8 @@ const DEBT_TERMS_PROJECTION = {
   lastDefaultTurn: 1,
 } as const;
 
-function debtTermsUpdate(budget: FederalBudget, turn: number) {
-  const terms = applySovereignDebtAdjustment(budget, 0, 0, turn);
+function debtTermsUpdate(budget: FederalBudget, turn: number, treasuryCashLedgerEnabled = false) {
+  const terms = applySovereignDebtAdjustment(budget, 0, 0, turn, treasuryCashLedgerEnabled);
   return {
     $set: {
       "debt.interestRate": terms.debt.interestRate,
@@ -161,8 +164,16 @@ export async function refreshSovereignDebtTerms(
   turn: number
 ): Promise<void> {
   const budgets = federalBudgetCollection(db);
-  const refreshed = await budgets.findOne({ _id: budgetId }, { projection: DEBT_TERMS_PROJECTION });
-  if (refreshed) await budgets.updateOne({ _id: budgetId }, debtTermsUpdate(refreshed, turn));
+  const [refreshed, config] = await Promise.all([
+    budgets.findOne({ _id: budgetId }, { projection: DEBT_TERMS_PROJECTION }),
+    gameConfigCollection(db).findOne(
+      { _id: "default" },
+      { projection: { treasuryCashLedgerEnabled: 1 } }
+    ),
+  ]);
+  const funded = config?.treasuryCashLedgerEnabled === true;
+  if (refreshed)
+    await budgets.updateOne({ _id: budgetId }, debtTermsUpdate(refreshed, turn, funded));
 }
 
 export async function refreshSovereignDebtTermsBatch(
@@ -173,13 +184,18 @@ export async function refreshSovereignDebtTermsBatch(
   if (ids.length === 0) return;
   if (ids.length === 1) return refreshSovereignDebtTerms(db, ids[0]!, turn);
   const budgets = federalBudgetCollection(db);
-  const rows = await budgets
-    .find({ _id: { $in: ids } }, { projection: DEBT_TERMS_PROJECTION })
-    .toArray();
+  const [rows, config] = await Promise.all([
+    budgets.find({ _id: { $in: ids } }, { projection: DEBT_TERMS_PROJECTION }).toArray(),
+    gameConfigCollection(db).findOne(
+      { _id: "default" },
+      { projection: { treasuryCashLedgerEnabled: 1 } }
+    ),
+  ]);
+  const funded = config?.treasuryCashLedgerEnabled === true;
   if (rows.length)
     await budgets.bulkWrite(
       rows.map((row) => ({
-        updateOne: { filter: { _id: row._id }, update: debtTermsUpdate(row, turn) },
+        updateOne: { filter: { _id: row._id }, update: debtTermsUpdate(row, turn, funded) },
       })),
       { ordered: false }
     );

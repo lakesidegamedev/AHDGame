@@ -103,7 +103,8 @@ describe("reconcileFederalBudgetInvariants", () => {
     budgetDocs: unknown[],
     bondDocsList: unknown[],
     onWrite?: (ops: Op[]) => void,
-    onBondsFind?: (filter: unknown, options: unknown) => void
+    onBondsFind?: (filter: unknown, options: unknown) => void,
+    config: Record<string, unknown> | null = null
   ) {
     return {
       collection: (name: string) => {
@@ -117,6 +118,7 @@ describe("reconcileFederalBudgetInvariants", () => {
         }
         return {
           find: () => ({ toArray: async () => budgetDocs }),
+          findOne: async () => config,
           bulkWrite: async (ops: Op[]) => {
             onWrite?.(ops);
             return { modifiedCount: ops.length };
@@ -259,6 +261,32 @@ describe("reconcileFederalBudgetInvariants", () => {
     );
     await reconcileFederalBudgetInvariants(db, 673);
     expect(ops[0].updateOne.update.$set).toMatchObject({ "debt.principal": 5000 });
+  });
+
+  it("ignores the legacy negative treasury balance on funded treasury-cash worlds", async () => {
+    const ops: Op[] = [];
+    const db = stubDb(
+      [
+        {
+          _id: "US",
+          countryId: "US",
+          ...clean,
+          treasuryBalance: -43_060_000_000_000,
+          debt: { principal: 0 },
+          gdp: 84_625_000_000_000,
+          gdpSmoothed: 84_625_000_000_000,
+          debtToGdpRatio: 0.5088,
+        },
+      ],
+      [],
+      (o) => ops.push(...o),
+      undefined,
+      { treasuryCashLedgerEnabled: true }
+    );
+    const result = await reconcileFederalBudgetInvariants(db, 673);
+    expect(result.corrected).toBe(1);
+    expect(ops[0].updateOne.update.$set.debtToGdpRatio).toBe(0);
+    expect(ops[0].updateOne.update.$set.creditRating).toBe("AAA");
   });
 
   it("never throws, so a hygiene pass cannot fail a turn", async () => {
