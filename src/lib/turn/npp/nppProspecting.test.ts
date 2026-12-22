@@ -73,4 +73,41 @@ describe("pickNppProspect", () => {
     });
     expect(pick).toBeNull();
   });
+
+  it("skips resources in clear global surplus even when price ratio is still elevated", () => {
+    const pick = pickNppProspect({
+      corpId: "c1",
+      cashLocal: 10_000_000,
+      fxRate: 1,
+      currencyCode: "USD",
+      sectors: [
+        { sectorType: "extraction", stateId: "MI", countryId: "US", strategyId: "iron_mining" },
+        { sectorType: "extraction", stateId: "WV", countryId: "US", strategyId: "coal_mining" },
+      ],
+      priceRatioOf: (r) => (r === "iron" ? 9.8 : r === "coal" ? 2.5 : 1),
+      demandSupplyRatioOf: (r) => (r === "iron" ? 0.82 : 1.02),
+      priorSuccessCountOf: () => 0,
+      hasDeposit: () => true,
+    });
+    expect(pick).toEqual({ corpId: "c1", stateId: "WV", countryId: "US", resource: "coal" });
+  });
+
+  it("caps concurrent NPP surveys on the same state and resource deposit", () => {
+    const pick = pickNppProspect({
+      corpId: "c1",
+      cashLocal: 10_000_000,
+      fxRate: 1,
+      currencyCode: "USD",
+      sectors: [
+        { sectorType: "extraction", stateId: "MI", countryId: "US", strategyId: "iron_mining" },
+        { sectorType: "extraction", stateId: "MN", countryId: "US", strategyId: "iron_mining" },
+      ],
+      priceRatioOf: () => 2.5,
+      demandSupplyRatioOf: () => 1.05,
+      activeSurveyCountOf: (stateId) => (stateId === "MI" ? 3 : 1),
+      priorSuccessCountOf: () => 0,
+      hasDeposit: () => true,
+    });
+    expect(pick).toEqual({ corpId: "c1", stateId: "MN", countryId: "US", resource: "iron" });
+  });
 });

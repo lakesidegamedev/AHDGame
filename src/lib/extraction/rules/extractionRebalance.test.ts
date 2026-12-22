@@ -332,4 +332,75 @@ describe("sliding-scale deposits and geology-scaled prospecting", () => {
     expect(range.minEffectiveGain).toBeGreaterThan(10_000_000);
     expect(range.maxEffectiveGain).toBeGreaterThan(range.minEffectiveGain);
   });
+
+  it("keeps live Michigan iron responsive and scales up further during shortages without shocking surpluses", () => {
+    const miSeededIron = 135_000 * 7; // 945k
+    const miStoredIron = 339_817_953;
+
+    // Cold/surplus market: sliding deposit stays disciplined (no overnight glut).
+    const coldEff = slidingDepositCapacity({
+      storedCapacity: miStoredIron,
+      seededCapacity: miSeededIron,
+      resource: "iron",
+      rebalanceShare: 1,
+      econScale: 0.37,
+      marketHeatMultiplier: 0.94,
+    });
+    const neutralEff = slidingDepositCapacity({
+      storedCapacity: miStoredIron,
+      seededCapacity: miSeededIron,
+      resource: "iron",
+      rebalanceShare: 1,
+      econScale: 0.37,
+      marketHeatMultiplier: 1,
+    });
+    const hotEff = slidingDepositCapacity({
+      storedCapacity: miStoredIron,
+      seededCapacity: miSeededIron,
+      resource: "iron",
+      rebalanceShare: 1,
+      econScale: 0.37,
+      marketHeatMultiplier: 1.18,
+    });
+    expect(coldEff).toBeLessThanOrEqual(neutralEff);
+    expect(hotEff).toBeGreaterThan(neutralEff * 1.15);
+
+    // Prospecting MI iron stays below 100% basin potential and yields meaningful strikes.
+    const calmRange = computeProspectYieldRange({
+      storedCapacity: miStoredIron,
+      seededCapacity: miSeededIron,
+      resource: "iron",
+      rdMult: 1.5,
+      eraYield: 1,
+      rebalanceShare: 1,
+      econScale: 0.37,
+      marketHeatMultiplier: 1,
+    });
+    expect(calmRange.geologicalPotential).toBe(miSeededIron * 500);
+    expect(calmRange.provenRatio).toBeLessThan(1);
+    expect(calmRange.maxEffectiveGain / neutralEff).toBeGreaterThan(0.09);
+
+    // During an active shortage, prospecting discovery accelerates further to outrun M4 demand.
+    const hotRange = computeProspectYieldRange({
+      storedCapacity: miStoredIron,
+      seededCapacity: miSeededIron,
+      resource: "iron",
+      rdMult: 1.5,
+      eraYield: 1,
+      rebalanceShare: 1,
+      econScale: 0.37,
+      marketHeatMultiplier: 1.18,
+    });
+    expect(hotRange.minEffectiveGain).toBeGreaterThan(calmRange.minEffectiveGain);
+    expect(hotRange.maxEffectiveGain).toBeGreaterThan(calmRange.maxEffectiveGain);
+
+    // Even deep past 2x basin potential, enhanced recovery keeps a durable floor (0.50x, 12% cap).
+    const deep = geologyDiscoveryScaling(
+      calmRange.geologicalPotential * 3,
+      calmRange.geologicalPotential,
+      1
+    );
+    expect(deep.yieldBoost).toBeCloseTo(0.5, 9);
+    expect(deep.maxGainFraction).toBeCloseTo(0.12, 9);
+  });
 });
