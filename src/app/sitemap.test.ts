@@ -22,7 +22,6 @@ vi.mock("@/lib/wiki/redirects", () => ({
   getRedirectTarget: (slug: string) => (slug === "old-alias" ? "getting-started" : null),
 }));
 vi.mock("@/lib/wiki/starterStub", () => ({ getLowValueWikiSlugs: async () => ["unfinished"] }));
-vi.mock("@/lib/changelog/posts", () => ({ loadPublicPosts: () => [] }));
 
 import sitemap from "./sitemap";
 import robots from "./robots";
@@ -37,6 +36,10 @@ describe("canonical sitemap hosts", () => {
   it("keeps game URLs on the game host and advertises its sitemap", async () => {
     const urls = (await sitemap()).map((entry) => entry.url);
     expect(urls).toContain("https://ahousedividedgame.com/guides/commodities");
+    expect(urls).toContain("https://ahousedividedgame.com/changelog");
+    expect(urls).not.toContain("https://ahousedividedgame.com/news");
+    expect(urls).not.toContain("https://ahousedividedgame.com/changelog/legacy");
+    expect(urls).not.toContain("https://ahousedividedgame.com/changelog/npp");
     expect(urls.every((url) => !url.includes("/wiki"))).toBe(true);
     expect((await robots()).sitemap).toBe("https://ahousedividedgame.com/sitemap.xml");
   });

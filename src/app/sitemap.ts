@@ -7,7 +7,6 @@ import { getAllWikiPagesForDisplay } from "@/lib/wiki/getWikiPageData";
 import { getCategoryById } from "@/lib/wiki/categories";
 import { getRedirectTarget } from "@/lib/wiki/redirects";
 import { getLowValueWikiSlugs } from "@/lib/wiki/starterStub";
-import { loadPublicPosts } from "@/lib/changelog/posts";
 
 /**
  * Rendered per request, never prerendered at build.
@@ -46,9 +45,6 @@ const STATIC_PUBLIC_ROUTES: Array<{
   { path: "/privacy", changeFrequency: "yearly", priority: 0.3 },
   { path: "/terms", changeFrequency: "yearly", priority: 0.3 },
   { path: "/changelog", changeFrequency: "weekly", priority: 0.65 },
-  { path: "/changelog/legacy", changeFrequency: "monthly", priority: 0.4 },
-  { path: "/changelog/npp", changeFrequency: "weekly", priority: 0.4 },
-  { path: "/news", changeFrequency: "daily", priority: 0.8 },
   { path: "/world", changeFrequency: "daily", priority: 0.85 },
 ];
 
@@ -95,19 +91,11 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       lastModified: new Date(),
       changeFrequency: "monthly" as const,
       priority: path === "/guides" ? 0.75 : 0.7,
-    })),
-    // Release posts are file-based and statically rendered, so this adds no
-    // runtime dependency. /country/* routes are deliberately absent: they are
-    // client-rendered stat surfaces with almost no server-side text and carry
-    // noindex (see src/app/country/[code]/layout.tsx). /news/post/* is absent
-    // for the same reason: every permalink is a few dozen words of player
-    // writing and all of them are noindex (see src/app/news/post/[id]/page.tsx).
-    ...loadPublicPosts().map((post) => ({
-      url: `${baseUrl}/changelog/${post.slug}`,
-      lastModified: new Date(post.date),
-      changeFrequency: "yearly" as const,
-      priority: 0.6,
     }))
+    // /country/*, /news, /news/post/*, and individual /changelog/* patch-note
+    // pages are deliberately absent and carry noindex so search and ad crawlers
+    // evaluate the site on its guides and core pages rather than dozens of
+    // release-note stubs or player-written roleplay posts.
   );
 
   if (!wikiHost) return entries;

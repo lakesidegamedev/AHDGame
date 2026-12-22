@@ -7,8 +7,27 @@ import { COOKIE_CONSENT_KEY } from "../lib/analytics/storageKeys";
 import { sendAnonymousPageview } from "../lib/analytics/anonymousPageviewBeacon";
 import { sendIntakeBeacon, sendIntakeBeaconOnce } from "../lib/analytics/intakeBeacon";
 import { classifyLandingCta } from "../lib/analytics/landingCta";
+import {
+  GA_MEASUREMENT_ID,
+  buildGoogleAnalyticsBootstrapScript,
+  updateGoogleAnalyticsConsent,
+} from "../lib/googleAnalytics";
 
 type Consent = "accepted" | "rejected";
+
+let gaBooted = false;
+
+function bootGoogleAnalytics() {
+  if (gaBooted) return;
+  gaBooted = true;
+  const bootstrap = document.createElement("script");
+  bootstrap.textContent = buildGoogleAnalyticsBootstrapScript(GA_MEASUREMENT_ID);
+  document.head.appendChild(bootstrap);
+  const tag = document.createElement("script");
+  tag.async = true;
+  tag.src = `https://www.googletagmanager.com/gtag/js?id=${GA_MEASUREMENT_ID}`;
+  document.head.appendChild(tag);
+}
 
 function stored(): Consent | null {
   try {
@@ -26,6 +45,8 @@ function choose(choice: Consent) {
     // Storage unavailable; the banner still closes for this visit.
   }
   document.documentElement.dataset.cookieConsent = choice;
+  bootGoogleAnalytics();
+  updateGoogleAnalyticsConsent(choice);
 }
 
 function reopen() {
@@ -65,6 +86,7 @@ function afterIdle(run: () => void, timeout: number) {
 
 afterIdle(() => {
   sendIntakeBeaconOnce("landing_viewed", "landing_viewed", { surface: "landing" });
+  bootGoogleAnalytics();
   // Full tracking needs the app; a visitor who accepted gets it on the next page.
   if (config.posthogKey && stored() !== "accepted") sendAnonymousPageview(config.posthogKey);
 }, 3000);
