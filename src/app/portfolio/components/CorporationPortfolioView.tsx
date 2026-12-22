@@ -8,6 +8,7 @@ import Link from "next/link";
 import { useSearchParams, useRouter, usePathname } from "next/navigation";
 import { useCurrency } from "@/contexts/CurrencyContext";
 import { formatSignedPercent } from "@/lib/utils/formattersCore";
+import { formatCount, formatPercent } from "@/lib/ui/numbers";
 import { Skeleton } from "@/components/ui";
 import { CorporationLogo } from "@/components/corporation/CorporationLogo";
 import { PortfolioChart } from "@/components/charts/PortfolioChart";
@@ -293,7 +294,7 @@ export default function CorporationPortfolioView({
             {(data.fundHoldings ?? []).map((fund) => (
               <div key={fund.fundId} className="flex justify-between py-3">
                 <span>
-                  {fund.name}: {fund.units.toLocaleString()} units
+                  {fund.name}: {formatCount(fund.units)} units
                 </span>
                 <span>{formatAmount(fund.valueAnchor)}</span>
               </div>
@@ -527,7 +528,7 @@ function CorpStocksTable({
                     </Link>
                   </td>
                   <td className="px-4 py-3 text-right font-mono tabular-nums">
-                    {h.shares.toLocaleString("en-US")}
+                    {formatCount(h.shares)}
                   </td>
                   <td className="px-4 py-3 text-right font-mono tabular-nums text-muted hidden sm:table-cell">
                     {h.avgCostPerShare !== null
@@ -681,10 +682,11 @@ function CorpBondsTable({
                         )}
                       </td>
                       <td className="px-4 py-3 text-right font-mono tabular-nums text-muted">
-                        {isImf ? "—" : b.units.toLocaleString("en-US")}
+                        {isImf ? "—" : formatCount(b.units)}
                       </td>
                       <td className="px-4 py-3 text-right font-mono tabular-nums hidden sm:table-cell">
-                        {Number(b.couponRate).toFixed(2)}%{isImf ? " ann." : ""}
+                        {formatPercent(Number(b.couponRate), 2)}
+                        {isImf ? " ann." : ""}
                       </td>
                       <td className="px-4 py-3 text-right tabular-nums hidden sm:table-cell">
                         {b.turnsRemaining} turns

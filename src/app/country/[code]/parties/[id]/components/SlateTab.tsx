@@ -20,6 +20,8 @@ import {
 } from "@/lib/ui/slateExpandPreference";
 import { AssignmentPicker } from "./SlateAssignmentPicker";
 import { formatSlateLabel, formatSlateRaceTitle } from "./slateFormatting";
+import { useConfirmDialog } from "@/hooks/useConfirmDialog";
+import { toneText } from "@/lib/ui/tone";
 
 const MapFallback = () => (
   <div className="h-full w-full animate-pulse rounded-md bg-card-elevated" />
@@ -169,26 +171,26 @@ interface SlateTabProps {
 }
 
 const STATUS_COLOR: Record<SlateCandidateRow["status"], string> = {
-  invited: "bg-amber-500/15 border-amber-500/40 text-amber-300",
-  considering: "bg-amber-500/15 border-amber-500/40 text-amber-300",
-  accepted: "bg-emerald-500/15 border-emerald-500/40 text-emerald-300",
-  declined: "bg-red-500/15 border-red-500/40 text-red-300",
-  withdrawn: "bg-zinc-700/30 border-zinc-600 text-zinc-400",
-  filed: "bg-sky-500/15 border-sky-500/40 text-sky-300",
+  invited: "bg-warning/10 border-warning/40 text-warning",
+  considering: "bg-warning/10 border-warning/40 text-warning",
+  accepted: "bg-success/10 border-success/40 text-success",
+  declined: "bg-error/10 border-error/40 text-error",
+  withdrawn: "bg-card-muted border-card-border text-muted",
+  filed: "bg-info/10 border-info/40 text-info",
 };
 
 const PENDING_ASSIGNMENT_STATUS_STYLE = "bg-primary/10 border-primary/40 text-primary";
 
 const PRIORITY_COLOR: Record<SlateOverviewItem["priority"], string> = {
-  high: "bg-primary/15 border-primary/40 text-primary",
-  defend: "bg-emerald-500/15 border-emerald-500/40 text-emerald-300",
-  primary_threat: "bg-red-500/15 border-red-500/40 text-red-300",
-  none: "bg-card-border/30 border-card-border text-muted",
+  high: "bg-primary/10 border-primary/40 text-primary",
+  defend: "bg-success/10 border-success/40 text-success",
+  primary_threat: "bg-error/10 border-error/40 text-error",
+  none: "bg-card-muted border-card-border text-muted",
 };
 
 const ACCEPTANCE_LIKELIHOOD_STYLES = {
-  likely: "bg-emerald-500/15 border-emerald-500/40 text-emerald-300",
-  unlikely: "bg-red-500/15 border-red-500/40 text-red-300",
+  likely: "bg-success/10 border-success/40 text-success",
+  unlikely: "bg-error/10 border-error/40 text-error",
 } as const;
 
 function getAcceptanceChip(
@@ -898,7 +900,7 @@ function RaceSlatePanel({
                           </span>
                         )}
                       </div>
-                      <div className="text-body-sm text-muted flex flex-wrap items-center gap-2 mt-0.5">
+                      <div className="text-body-sm text-muted flex flex-wrap items-center gap-2 mt-1">
                         <span
                           className={`rounded-full border px-2 py-0.5 text-body-sm font-semibold ${acceptanceChip.className}`}
                         >
@@ -906,16 +908,16 @@ function RaceSlatePanel({
                         </span>
                         {c.assignedByCharacterName && (
                           <span>
-                            | Assigned by {c.assignedByCharacterName}
+                            Assigned by {c.assignedByCharacterName}
                             {c.assignedByRoleLabel ? ` (${c.assignedByRoleLabel})` : ""}
                           </span>
                         )}
                         {c.refusalReason && (
-                          <span className="text-red-300">
-                            - {SLATE_REFUSAL_LABEL[c.refusalReason]}
+                          <span className={toneText("loss")}>
+                            · {SLATE_REFUSAL_LABEL[c.refusalReason]}
                           </span>
                         )}
-                        {c.invitationNote && <span>| &quot;{c.invitationNote}&quot;</span>}
+                        {c.invitationNote && <span>· &quot;{c.invitationNote}&quot;</span>}
                       </div>
                     </div>
                     <span
@@ -949,7 +951,7 @@ function RaceSlatePanel({
           {detail?.assignment && (
             <p
               className={`text-body-sm ${
-                detail.assignment.remaining === 0 ? "text-amber-300" : "text-muted"
+                detail.assignment.remaining === 0 ? toneText("warning") : "text-muted"
               }`}
             >
               {formatSlateCapNote(detail.assignment)}
@@ -992,15 +994,17 @@ function WithdrawButton({
   onDone: () => void | Promise<void>;
 }) {
   const [pending, setPending] = useState(false);
+  const { confirm: confirmDialog, dialog: confirmDialogNode } = useConfirmDialog();
 
   async function withdraw() {
-    if (
-      isFiled &&
-      !confirm(
-        `${candidateName} has already filed for this race. Withdrawing now will pull them off the ballot. Continue?`
-      )
-    ) {
-      return;
+    if (isFiled) {
+      const confirmed = await confirmDialog({
+        title: "Withdraw filed candidate",
+        message: `${candidateName} has already filed for this race. Withdrawing now will pull them off the ballot. Continue?`,
+        confirmLabel: "Withdraw",
+        destructive: true,
+      });
+      if (!confirmed) return;
     }
     setPending(true);
     try {
@@ -1019,14 +1023,17 @@ function WithdrawButton({
   }
 
   return (
-    <button
-      type="button"
-      disabled={pending}
-      onClick={withdraw}
-      className="rounded-md border border-card-border bg-background px-2 py-1 text-body-sm text-muted hover:text-foreground disabled:opacity-50"
-    >
-      {pending ? "..." : "Withdraw"}
-    </button>
+    <>
+      <button
+        type="button"
+        disabled={pending}
+        onClick={() => void withdraw()}
+        className="rounded-md border border-card-border bg-background px-2.5 py-1 text-body-sm font-medium text-muted hover:text-foreground disabled:opacity-50"
+      >
+        {pending ? "..." : "Withdraw"}
+      </button>
+      {confirmDialogNode}
+    </>
   );
 }
 

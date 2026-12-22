@@ -156,51 +156,55 @@ export default function CharacterPortfolioPage() {
 
             {/* Itemized breakdown so Total Net Worth reconciles:
                 stocks + bonds + cash on hand - loans. */}
-            <div className="grid grid-cols-2 md:grid-cols-7 divide-x divide-card-border">
-              <div className="p-6">
+            <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 divide-y sm:divide-y-0 sm:divide-x divide-card-border">
+              <div className="p-3.5 lg:p-4">
                 <span className="block text-body-sm text-muted">Index funds</span>
-                <span className="text-heading font-bold">{formatAmount(totalFundValue)}</span>
+                <span className="mt-1 block text-body-lg font-bold whitespace-nowrap tabular-nums">
+                  {formatAmount(totalFundValue)}
+                </span>
               </div>
-              <div className="p-6">
+              <div className="p-3.5 lg:p-4">
                 <span className="block text-body-sm text-muted">Unpaid income tax</span>
-                <span className="text-heading font-bold">{formatAmount(-incomeTaxDebtValue)}</span>
+                <span className="mt-1 block text-body-lg font-bold whitespace-nowrap tabular-nums">
+                  {formatAmount(-incomeTaxDebtValue)}
+                </span>
               </div>
-              <div className="p-6">
+              <div className="p-3.5 lg:p-4">
                 <span className="block text-body-sm font-medium text-muted mb-1">
                   Stock holdings
                 </span>
-                <span className="block text-heading font-bold text-foreground tabular-nums">
+                <span className="block text-body-lg font-bold text-foreground whitespace-nowrap tabular-nums">
                   {formatAmount(totalValue)}
                 </span>
               </div>
-              <div className="p-6">
+              <div className="p-3.5 lg:p-4">
                 <span className="block text-body-sm font-medium text-muted mb-1">
                   Bond holdings
                 </span>
-                <span className="block text-heading font-bold text-foreground tabular-nums">
+                <span className="block text-body-lg font-bold text-foreground whitespace-nowrap tabular-nums">
                   {formatAmount(totalBondValue)}
                 </span>
               </div>
-              <div className="p-6">
+              <div className="p-3.5 lg:p-4">
                 <span className="block text-body-sm font-medium text-muted mb-1">Cash on hand</span>
-                <span className="block text-heading font-bold text-foreground tabular-nums">
+                <span className="block text-body-lg font-bold text-foreground whitespace-nowrap tabular-nums">
                   {formatAmount(cashOnHand)}
                 </span>
               </div>
-              <div className="p-6">
+              <div className="p-3.5 lg:p-4">
                 <span className="block text-body-sm font-medium text-muted mb-1">Loans</span>
                 <span
-                  className={`block text-heading font-bold tabular-nums ${
+                  className={`block text-body-lg font-bold whitespace-nowrap tabular-nums ${
                     locDebtValue > 0 ? "text-error" : "text-foreground"
                   }`}
                 >
                   {locDebtValue > 0 ? `-${formatAmount(locDebtValue)}` : formatAmount(0)}
                 </span>
               </div>
-              <div className="p-6">
+              <div className="p-3.5 lg:p-4">
                 <span className="block text-body-sm font-medium text-muted mb-1">Bond income</span>
                 <span
-                  className={`block text-heading font-bold tabular-nums ${toneText(toneForDelta(totalBondIncomePerTurn))}`}
+                  className={`block text-body-lg font-bold whitespace-nowrap tabular-nums ${toneText(toneForDelta(totalBondIncomePerTurn))}`}
                 >
                   {totalBondIncomePerTurn > 0 ? "+" : ""}
                   {formatAmount(totalBondIncomePerTurn)}/turn
@@ -228,79 +232,84 @@ export default function CharacterPortfolioPage() {
                     : "Breakdown of stocks, bonds, and cash"}
                 </p>
               </div>
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => setChartView("total")}
-                  className={`px-3 py-1.5 text-body-sm font-medium rounded-lg transition-colors ${
-                    chartView === "total"
-                      ? "bg-primary text-primary-foreground"
-                      : "bg-card-elevated text-muted hover:text-foreground"
-                  }`}
-                >
-                  Total
-                </button>
-                <button
-                  onClick={() => setChartView("breakdown")}
-                  className={`px-3 py-1.5 text-body-sm font-medium rounded-lg transition-colors ${
-                    chartView === "breakdown"
-                      ? "bg-primary text-primary-foreground"
-                      : "bg-card-elevated text-muted hover:text-foreground"
-                  }`}
-                >
-                  Breakdown
-                </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="inline-flex rounded-lg border border-card-border bg-card-elevated p-0.5">
+                  <button
+                    onClick={() => setChartView("total")}
+                    className={`px-2.5 py-1 text-body-sm font-medium rounded-md transition-colors ${
+                      chartView === "total"
+                        ? "bg-primary text-primary-foreground"
+                        : "text-muted hover:text-foreground"
+                    }`}
+                  >
+                    Net worth
+                  </button>
+                  <button
+                    onClick={() => setChartView("breakdown")}
+                    className={`px-2.5 py-1 text-body-sm font-medium rounded-md transition-colors ${
+                      chartView === "breakdown"
+                        ? "bg-primary text-primary-foreground"
+                        : "text-muted hover:text-foreground"
+                    }`}
+                  >
+                    Breakdown
+                  </button>
+                </div>
                 {chartView === "total" && (
                   <>
-                    <button
-                      onClick={() => setSeriesView("total")}
-                      className={`px-3 py-1.5 text-body-sm font-medium rounded-lg transition-colors ${
-                        seriesView === "total"
-                          ? "bg-primary text-primary-foreground"
-                          : "bg-card-elevated text-muted hover:text-foreground"
-                      }`}
-                    >
-                      Total
-                    </button>
-                    <button
-                      onClick={() => setSeriesView("stocks")}
-                      className={`px-3 py-1.5 text-body-sm font-medium rounded-lg transition-colors ${
-                        seriesView === "stocks"
-                          ? "bg-success text-white"
-                          : "bg-card-elevated text-muted hover:text-foreground"
-                      }`}
-                    >
-                      Stocks
-                    </button>
-                    <button
-                      onClick={() => setSeriesView("bonds")}
-                      className={`px-3 py-1.5 text-body-sm font-medium rounded-lg transition-colors ${
-                        seriesView === "bonds"
-                          ? "bg-warning text-white"
-                          : "bg-card-elevated text-muted hover:text-foreground"
-                      }`}
-                    >
-                      Bonds
-                    </button>
-                    <button
-                      onClick={() => setSeriesView("cash")}
-                      className={`px-3 py-1.5 text-body-sm font-medium rounded-lg transition-colors ${
-                        seriesView === "cash"
-                          ? "bg-info text-white"
-                          : "bg-card-elevated text-muted hover:text-foreground"
-                      }`}
-                    >
-                      Cash
-                    </button>
-                    <button
-                      onClick={() => setSeriesView("savings")}
-                      className={`px-3 py-1.5 text-body-sm font-medium rounded-lg transition-colors ${
-                        seriesView === "savings"
-                          ? "bg-primary text-primary-foreground"
-                          : "bg-card-elevated text-muted hover:text-foreground"
-                      }`}
-                    >
-                      Savings
-                    </button>
+                    <span className="hidden h-5 w-px bg-card-border sm:inline-block" aria-hidden />
+                    <div className="inline-flex flex-wrap items-center gap-1 rounded-lg border border-card-border bg-card-elevated p-0.5">
+                      <button
+                        onClick={() => setSeriesView("total")}
+                        className={`px-2.5 py-1 text-body-sm font-medium rounded-md transition-colors ${
+                          seriesView === "total"
+                            ? "bg-primary text-primary-foreground"
+                            : "text-muted hover:text-foreground"
+                        }`}
+                      >
+                        All assets
+                      </button>
+                      <button
+                        onClick={() => setSeriesView("stocks")}
+                        className={`px-2.5 py-1 text-body-sm font-medium rounded-md transition-colors ${
+                          seriesView === "stocks"
+                            ? "border border-success/40 bg-success/15 text-success"
+                            : "text-muted hover:text-foreground"
+                        }`}
+                      >
+                        Stocks
+                      </button>
+                      <button
+                        onClick={() => setSeriesView("bonds")}
+                        className={`px-2.5 py-1 text-body-sm font-medium rounded-md transition-colors ${
+                          seriesView === "bonds"
+                            ? "border border-warning/40 bg-warning/15 text-warning"
+                            : "text-muted hover:text-foreground"
+                        }`}
+                      >
+                        Bonds
+                      </button>
+                      <button
+                        onClick={() => setSeriesView("cash")}
+                        className={`px-2.5 py-1 text-body-sm font-medium rounded-md transition-colors ${
+                          seriesView === "cash"
+                            ? "border border-info/40 bg-info/15 text-info"
+                            : "text-muted hover:text-foreground"
+                        }`}
+                      >
+                        Cash
+                      </button>
+                      <button
+                        onClick={() => setSeriesView("savings")}
+                        className={`px-2.5 py-1 text-body-sm font-medium rounded-md transition-colors ${
+                          seriesView === "savings"
+                            ? "bg-primary text-primary-foreground"
+                            : "text-muted hover:text-foreground"
+                        }`}
+                      >
+                        Savings
+                      </button>
+                    </div>
                   </>
                 )}
               </div>

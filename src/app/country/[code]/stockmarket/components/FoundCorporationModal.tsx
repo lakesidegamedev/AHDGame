@@ -30,6 +30,8 @@ import {
   getFoundingConfidenceMultiplier,
 } from "@/lib/corporations/foundingCosts";
 import { fetchJson } from "@/lib/observability/fetchJson";
+import { useConfirmDialog } from "@/hooks/useConfirmDialog";
+import { formatCount, formatPercent, formatScore } from "@/lib/ui/numbers";
 
 export function FoundCorporationModal({
   open,
@@ -55,6 +57,7 @@ export function FoundCorporationModal({
   /** Turns remaining before the account can found again after a corporation ends. */
   foundingCooldownTurnsRemaining?: number;
 }) {
+  const { confirm: showConfirm, dialog: confirmDialogNode } = useConfirmDialog();
   const [founding, setFounding] = useState(false);
   const [foundName, setFoundName] = useState("");
   const [tickerSymbol, setTickerSymbol] = useState("");
@@ -245,7 +248,14 @@ export function FoundCorporationModal({
 
   async function handleFound() {
     if (disabled) return;
-    if (requiresHighFloatAck && !window.confirm("Found this public corporation?")) return;
+    if (requiresHighFloatAck) {
+      const confirmed = await showConfirm({
+        title: "Found public corporation",
+        message: "Found this public corporation?",
+        confirmLabel: "Found corporation",
+      });
+      if (!confirmed) return;
+    }
     setFounding(true);
     setFoundError("");
     try {
@@ -302,10 +312,11 @@ export function FoundCorporationModal({
   useBodyScrollLock(open);
   if (!open || typeof document === "undefined") return null;
 
-  const fmt = (n: number) => `${currencySymbol}${n.toLocaleString("en-US")}`;
+  const fmt = (n: number) => `${currencySymbol}${formatCount(n)}`;
 
   return createPortal(
     <div className="corporation-dialog" {...dialogProps}>
+      {confirmDialogNode}
       <div className="flex w-full max-w-md max-h-full flex-col overflow-hidden rounded-xl border border-card-border bg-card shadow-modal animate-in zoom-in-95 duration-200">
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6">
           <h2 id={titleId} className="text-heading font-bold text-foreground mb-1">
@@ -514,8 +525,8 @@ export function FoundCorporationModal({
                 Cash seeded into the corporation&apos;s treasury at founding. Any amount above the{" "}
                 {fmt(minCapitalLocal)} baseline is paid from your personal funds on top of the
                 founding fee. Higher treasury means higher starting share price (treasury ÷{" "}
-                {founderShares.toLocaleString("en-US")} founder shares). Range{" "}
-                {fmt(minCapitalLocal)} to {fmt(maxCapitalLocal)}.
+                {formatCount(founderShares)} founder shares). Range {fmt(minCapitalLocal)} to{" "}
+                {fmt(maxCapitalLocal)}.
               </p>
               {capitalTooLow && (
                 <p className="mt-1.5 text-body-sm text-error">
@@ -544,7 +555,7 @@ export function FoundCorporationModal({
                       <option value="">Market pool only</option>
                       {underwritingBanks.map((bank) => (
                         <option key={bank.corporationId} value={bank.corporationId}>
-                          {bank.name} · {(bank.feeRate * 100).toFixed(1)}% of funded proceeds
+                          {bank.name} · {formatPercent(bank.feeRate * 100, 1)} of funded proceeds
                         </option>
                       ))}
                     </select>
@@ -650,9 +661,7 @@ export function FoundCorporationModal({
                     <span className="text-foreground">
                       I will keep voting control and own about{" "}
                       <span className="font-semibold">
-                        {ipoPreview?.founderOwnershipPctAfter.toFixed(1) ??
-                          (100 - floatPct).toFixed(1)}
-                        %
+                        {formatPercent(ipoPreview?.founderOwnershipPctAfter ?? 100 - floatPct, 1)}
                       </span>{" "}
                       of the company.
                     </span>
@@ -667,26 +676,26 @@ export function FoundCorporationModal({
                           ipoPreview.founderOwnershipPctAfter < 50 ? "text-warning" : ""
                         }`}
                       >
-                        {ipoPreview.founderOwnershipPctAfter.toFixed(1)}%
+                        {formatPercent(ipoPreview.founderOwnershipPctAfter, 1)}
                       </span>
                     </div>
                     {dualClass && (
                       <div className="flex justify-between">
                         <span className="text-muted">Founder voting power after IPO</span>
                         <span className="font-semibold tabular-nums">
-                          {(
+                          {formatPercent(
                             ((founderShares * superMultiplier) /
                               (founderShares * superMultiplier + ipoPreview.newShares)) *
-                            100
-                          ).toFixed(1)}
-                          %
+                              100,
+                            1
+                          )}
                         </span>
                       </div>
                     )}
                     <div className="flex justify-between">
                       <span className="text-muted">New shares issued</span>
                       <span className="font-semibold tabular-nums">
-                        {ipoPreview.newShares.toLocaleString("en-US")}
+                        {formatCount(ipoPreview.newShares)}
                       </span>
                     </div>
                     <div className="flex justify-between">
@@ -741,7 +750,7 @@ export function FoundCorporationModal({
                 <span className="text-muted">Starting share price</span>
                 <span className="font-semibold tabular-nums">
                   {currencySymbol}
-                  {initialSharePrice.toFixed(2)}
+                  {formatScore(initialSharePrice, 2)}
                 </span>
               </div>
             </div>

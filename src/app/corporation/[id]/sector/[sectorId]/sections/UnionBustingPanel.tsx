@@ -10,6 +10,7 @@ import { BUSTING_COOLDOWN_TURNS, unionBustingCashCost } from "@/lib/labour/union
 import { buildPeopleWagePreview, buildUnionStatusSummary } from "@/lib/labour/rules/peoplePreview";
 import type { Margins, SectorData } from "../types";
 import { apiErrorText } from "@/lib/errors/catalog";
+import { formatPercent, formatScore } from "@/lib/ui/numbers";
 
 interface UnionBustingPanelProps {
   sector: SectorData;
@@ -170,17 +171,19 @@ export default function UnionBustingPanel({
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <div className="flex flex-wrap items-baseline gap-2">
             <span className="text-heading font-bold tabular-nums text-foreground">
-              {unionization.toFixed(1)}%
+              {formatPercent(unionization, 1)}
             </span>
             <span className="text-body-sm text-muted">organized</span>
             <span className="rounded border border-card-border bg-card px-2 py-0.5 text-body-sm font-medium tabular-nums text-muted">
-              Target {driftPreview.currentUnionTarget.toFixed(1)}%
+              Target {formatPercent(driftPreview.currentUnionTarget, 1)}
             </span>
           </div>
           <div className="flex flex-wrap items-center gap-3 text-body-sm tabular-nums text-muted">
             <span>
               Standing wage premium:{" "}
-              <strong className="text-warning">+{status.standingPremiumPct.toFixed(1)}%</strong>
+              <strong className="text-warning">
+                +{formatPercent(status.standingPremiumPct, 1)}
+              </strong>
               {standingCash ? ` (${standingCash})` : ""}
             </span>
             <span>
@@ -195,7 +198,7 @@ export default function UnionBustingPanel({
           <div
             className="relative h-2.5 w-full rounded-full bg-track"
             role="img"
-            aria-label={`Unionization at ${unionization.toFixed(1)} percent, strike threshold at ${Math.round(status.strikeThreshold)} percent`}
+            aria-label={`Unionization at ${formatScore(unionization, 1)} percent, strike threshold at ${Math.round(status.strikeThreshold)} percent`}
           >
             <div
               className={`h-full rounded-full transition-[width] ${
@@ -206,7 +209,7 @@ export default function UnionBustingPanel({
             <div
               className="pointer-events-none absolute -top-0.5 -bottom-0.5 w-1 rounded bg-foreground/80"
               style={{ left: `${Math.min(99, Math.max(0, driftPreview.currentUnionTarget))}%` }}
-              title={`Drift target: ${driftPreview.currentUnionTarget.toFixed(1)}%`}
+              title={`Drift target: ${formatPercent(driftPreview.currentUnionTarget, 1)}`}
             />
             <div
               className="pointer-events-none absolute -top-1 -bottom-1 w-0.5 bg-error"
@@ -279,12 +282,12 @@ export default function UnionBustingPanel({
               <div className="flex items-center justify-between">
                 <span className="font-semibold text-foreground">If it succeeds</span>
                 <span className="font-bold tabular-nums text-success">
-                  -{status.bustSuccessDrop}pp
+                  -{formatPercent(status.bustSuccessDrop)}
                 </span>
               </div>
               <p className="font-bold tabular-nums text-foreground">
-                Unionization: {unionization.toFixed(1)}% →{" "}
-                {status.bustSuccessUnionization.toFixed(1)}%
+                Unionization: {formatPercent(unionization, 1)} →{" "}
+                {formatPercent(status.bustSuccessUnionization, 1)}
               </p>
               <p className="text-muted">
                 {winSavingsCash
@@ -297,12 +300,12 @@ export default function UnionBustingPanel({
               <div className="flex items-center justify-between">
                 <span className="font-semibold text-foreground">If it backfires</span>
                 <span className="font-bold tabular-nums text-error">
-                  +{status.bustBackfireSpike}pp
+                  +{formatPercent(status.bustBackfireSpike)}
                 </span>
               </div>
               <p className="font-bold tabular-nums text-foreground">
-                Unionization: {unionization.toFixed(1)}% →{" "}
-                {status.bustBackfireUnionization.toFixed(1)}%
+                Unionization: {formatPercent(unionization, 1)} →{" "}
+                {formatPercent(status.bustBackfireUnionization, 1)}
               </p>
               <p className="text-muted">
                 {backfireExtraCash
@@ -326,7 +329,7 @@ export default function UnionBustingPanel({
               type="button"
               onClick={handleBust}
               disabled={busting || inCooldown}
-              className="rounded-lg bg-error px-4 py-2 text-body-sm font-semibold text-white transition-colors hover:bg-error/90 disabled:opacity-50"
+              className="rounded-lg border border-error/40 bg-error/15 px-4 py-2 text-body-sm font-semibold text-error transition-colors hover:bg-error/25 disabled:opacity-50"
             >
               {busting ? "Attempting..." : "Bust the Union"}
             </button>

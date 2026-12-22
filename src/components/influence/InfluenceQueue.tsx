@@ -4,6 +4,7 @@ import { useState } from "react";
 import type { InfluenceType } from "@/lib/db/types/nppInfluence";
 import { formatLocalFunds } from "@/lib/actions";
 import type { CurrencyCode } from "@/lib/constants/currencies";
+import { toneText } from "@/lib/ui/tone";
 
 export interface QueueItem {
   id: string;
@@ -84,7 +85,7 @@ export function InfluenceQueueDisplay({
   availableActions,
   availableFunds,
   currency = "USD",
-  partyColor,
+  partyColor: _partyColor,
 }: InfluenceQueueDisplayProps) {
   const canAfford = availableActions >= totalActions && availableFunds >= totalFunds;
 
@@ -97,7 +98,7 @@ export function InfluenceQueueDisplay({
           Action queue {queue.length > 0 && `(${queue.length})`}
         </h3>
         {queue.length > 0 && !results && (
-          <button onClick={onClear} className="text-body-sm text-muted hover:text-red-400">
+          <button onClick={onClear} className="text-body-sm text-muted hover:text-error">
             Clear all
           </button>
         )}
@@ -114,14 +115,14 @@ export function InfluenceQueueDisplay({
           {results.map((r, i) => (
             <div
               key={i}
-              className={`rounded-md px-3 py-2 text-body-sm ${
+              className={`rounded-md border px-3 py-2 text-body-sm ${
                 r.outcome === "success"
-                  ? "bg-green-500/20 text-green-400"
+                  ? "border-success/40 bg-success/10 text-success"
                   : r.outcome === "backfire"
-                    ? "bg-red-500/20 text-red-400"
+                    ? "border-error/40 bg-error/10 text-error"
                     : r.outcome === "error"
-                      ? "bg-red-500/20 text-red-400"
-                      : "bg-yellow-500/20 text-yellow-400"
+                      ? "border-error/40 bg-error/10 text-error"
+                      : "border-warning/40 bg-warning/10 text-warning"
               }`}
             >
               {r.message}
@@ -148,7 +149,7 @@ export function InfluenceQueueDisplay({
                 </div>
                 <button
                   onClick={() => onRemove(item.id)}
-                  className="ml-2 text-muted hover:text-red-400 shrink-0"
+                  className="ml-2 text-muted hover:text-error shrink-0"
                 >
                   &times;
                 </button>
@@ -160,7 +161,7 @@ export function InfluenceQueueDisplay({
           <div className="rounded-md bg-background p-3 mb-3">
             <div className="flex items-center justify-between text-body-sm">
               <span className="text-muted">Total action points:</span>
-              <span className={totalActions > availableActions ? "text-red-400 font-medium" : ""}>
+              <span className={totalActions > availableActions ? "text-error font-medium" : ""}>
                 {totalActions} / {availableActions}
               </span>
             </div>
@@ -169,7 +170,7 @@ export function InfluenceQueueDisplay({
                 <span className="text-muted">Total funds:</span>
                 <span
                   className={
-                    totalFunds > availableFunds ? "text-red-400 font-medium" : "text-green-400"
+                    totalFunds > availableFunds ? "text-error font-medium" : toneText("gain")
                   }
                 >
                   {formatLocalFunds(totalFunds, currency)} /{" "}
@@ -183,8 +184,7 @@ export function InfluenceQueueDisplay({
           <button
             onClick={onExecute}
             disabled={executing || !canAfford || queue.length === 0}
-            className="w-full rounded-lg py-2 text-body font-medium text-white transition-colors hover:opacity-90 disabled:opacity-50"
-            style={{ backgroundColor: partyColor }}
+            className="w-full rounded-lg bg-primary py-2 text-body font-medium text-primary-foreground transition-colors hover:bg-primary-dark disabled:opacity-50"
           >
             {executing
               ? "Executing..."
@@ -205,10 +205,10 @@ function ResultsSummary({ results }: { results: QueueResult[] }) {
   return (
     <div className="rounded-md bg-background p-2 text-body-sm text-muted">
       <span className="font-medium">Summary:</span>{" "}
-      {successes > 0 && <span className="text-green-400">{successes} success </span>}
-      {failures > 0 && <span className="text-yellow-400">{failures} failure </span>}
-      {backfires > 0 && <span className="text-red-400">{backfires} backfire </span>}
-      {errors > 0 && <span className="text-red-400">{errors} error </span>}
+      {successes > 0 && <span className={toneText("gain")}>{successes} success </span>}
+      {failures > 0 && <span className={toneText("warning")}>{failures} failure </span>}
+      {backfires > 0 && <span className={toneText("loss")}>{backfires} backfire </span>}
+      {errors > 0 && <span className={toneText("loss")}>{errors} error </span>}
       <span>
         out of {results.length} attempt{results.length !== 1 ? "s" : ""}
       </span>

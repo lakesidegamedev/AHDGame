@@ -15,6 +15,7 @@ import type { CurrencyCode } from "@/lib/constants/currencies";
 import { finitePriceChange, isTradableListing } from "@/lib/stockExchange/listingEligibility";
 import { dividendYieldPerTurn } from "@/lib/stockExchange/rules/dividendYield";
 import { sortableColumnClass } from "@/lib/ui/tableColumns";
+import { formatCount, formatPercent } from "@/lib/ui/numbers";
 
 export type PriceChangeTimeframe = "1h" | "24h" | "48h";
 
@@ -376,7 +377,7 @@ export function StockList({
         }`}
       >
         {safe > 0 ? "+" : ""}
-        {safe.toFixed(2)}%
+        {formatPercent(safe, 2)}
       </div>
     );
   };
@@ -388,7 +389,7 @@ export function StockList({
         nested ? "bg-card-elevated/20" : ""
       }`}
     >
-      <td className={`px-4 py-3 ${nested ? "pl-10" : ""}`}>
+      <td className={`px-3 py-3 ${nested ? "pl-9" : ""}`}>
         {listing.tickerSymbol ? (
           <Link
             href={`/corporation/${listing.sequentialId ?? listing._id}`}
@@ -400,7 +401,7 @@ export function StockList({
           <span className="text-body-sm text-muted">—</span>
         )}
       </td>
-      <td className="px-4 py-3">
+      <td className="px-3 py-3">
         <Link
           href={`/corporation/${listing.sequentialId ?? listing._id}`}
           className="flex items-center gap-3"
@@ -417,7 +418,7 @@ export function StockList({
                 </span>
               )}
               {listing.isNatcorp && !nested && (
-                <span className="px-1.5 py-0.5 rounded-md bg-amber-500/15 border border-amber-500/30 text-amber-400 uppercase text-body-sm tracking-wide font-semibold">
+                <span className="px-1.5 py-0.5 rounded-md bg-warning/15 border border-warning/30 text-warning uppercase text-body-sm tracking-wide font-semibold whitespace-nowrap">
                   State-Owned
                 </span>
               )}
@@ -434,7 +435,7 @@ export function StockList({
                 </span>
               )}
               {listing.ceoType === "character" && (
-                <span className="px-1.5 py-0.5 rounded-md bg-blue-500/15 border border-blue-500/30 text-blue-400 uppercase text-body-sm tracking-wide font-semibold whitespace-nowrap">
+                <span className="px-1.5 py-0.5 rounded-md bg-info/15 border border-info/30 text-info uppercase text-body-sm tracking-wide font-semibold whitespace-nowrap">
                   Player-run
                 </span>
               )}
@@ -460,7 +461,7 @@ export function StockList({
                     className="px-1.5 py-0.5 rounded-md bg-primary/15 border border-primary/30 text-primary uppercase text-body-sm tracking-wide font-semibold whitespace-nowrap"
                     title={`${pnlText}. See Portfolio for the full position.`}
                   >
-                    You: {own.shares.toLocaleString("en-US")}
+                    You: {formatCount(own.shares)}
                   </span>
                 );
               })()}
@@ -470,13 +471,13 @@ export function StockList({
             <div className="truncate text-body-sm text-muted/80">
               {listing.ceo ? `CEO ${listing.ceo.name}` : "No CEO"}
               {listing.headquartersStateName ? ` · ${listing.headquartersStateName}` : ""}
-              {listing.avgSectorGrowth !== 0 &&
-                ` · ${listing.avgSectorGrowth > 0 ? "+" : ""}${listing.avgSectorGrowth.toFixed(1)}% growth`}
+              {(listing.avgSectorGrowth ?? 0) !== 0 &&
+                ` · ${(listing.avgSectorGrowth ?? 0) > 0 ? "+" : ""}${formatPercent(listing.avgSectorGrowth ?? 0, 1)} growth`}
             </div>
           </div>
         </Link>
       </td>
-      <td className="px-4 py-3 text-right">
+      <td className="px-3 py-3 text-right">
         <div className="font-mono font-bold tabular-nums text-foreground">
           {/* The listing-currency quote, the same figure the corporation
               header and status bar print. Sorting still uses the anchor. */}
@@ -486,7 +487,7 @@ export function StockList({
         </div>
         {(() => {
           if (!listing.dividendRate) {
-            return <div className="text-body-sm text-muted">No dividend</div>;
+            return <div className="whitespace-nowrap text-body-sm text-muted">No dividend</div>;
           }
           const yieldPct = dividendYieldPerTurn({
             incomePerDay: listing.income,
@@ -497,19 +498,19 @@ export function StockList({
           if (yieldPct == null) return null;
           return (
             <div
-              className="text-body-sm text-muted"
+              className="whitespace-nowrap text-body-sm text-muted"
               title="Dividend paid per turn as a share of the price"
             >
-              {(yieldPct * 100).toFixed(2)}% yield
+              {formatPercent(yieldPct * 100, 2)} yield
             </div>
           );
         })()}
       </td>
-      <td className="px-4 py-3 text-right">
+      <td className="px-3 py-3 text-right">
         {renderPriceChangeBadge(getPriceChangeValue(listing, timeframe), listingTradable(listing))}
       </td>
       <td
-        className={`px-4 py-3 text-right ${sortableColumnClass(sortField === "marketCap", "sm")}`}
+        className={`px-3 py-3 text-right ${sortableColumnClass(sortField === "marketCap", "sm")}`}
       >
         <div className="font-medium tabular-nums text-foreground">
           {formatAmount(
@@ -518,7 +519,7 @@ export function StockList({
           )}
         </div>
       </td>
-      <td className={`px-4 py-3 text-right ${sortableColumnClass(sortField === "revenue", "md")}`}>
+      <td className={`px-3 py-3 text-right ${sortableColumnClass(sortField === "revenue", "md")}`}>
         <div className="font-medium tabular-nums text-muted">
           {listing.totalRevenue == null
             ? "Unavailable"
@@ -528,7 +529,7 @@ export function StockList({
               )}
         </div>
       </td>
-      <td className={`px-4 py-3 text-right ${sortableColumnClass(sortField === "income", "md")}`}>
+      <td className={`px-3 py-3 text-right ${sortableColumnClass(sortField === "income", "md")}`}>
         <div
           title={
             listing.incomeBasis === "settled"
@@ -553,18 +554,18 @@ export function StockList({
           )}
         </div>
       </td>
-      <td className={`px-4 py-3 text-right ${sortableColumnClass(sortField === "dividend", "md")}`}>
+      <td className={`px-3 py-3 text-right ${sortableColumnClass(sortField === "dividend", "md")}`}>
         <div className="font-medium tabular-nums text-foreground">
-          {listing.dividendRate != null ? `${listing.dividendRate.toFixed(1)}%` : "—"}
+          {listing.dividendRate != null ? formatPercent(listing.dividendRate, 1) : "—"}
         </div>
       </td>
       <td
-        className={`px-4 py-3 text-right ${sortableColumnClass(sortField === "publicFloat", "lg")}`}
+        className={`px-3 py-3 text-right ${sortableColumnClass(sortField === "publicFloat", "lg")}`}
       >
         {(listing.publicFloat ?? 0) > 0 && listing.totalShares > 0 ? (
           <div className="inline-flex items-center gap-1.5">
             <span className="font-medium tabular-nums text-foreground">
-              {(listing.publicFloat ?? 0).toLocaleString("en-US")}
+              {formatCount(listing.publicFloat ?? 0)}
             </span>
             <span className="text-body-sm text-muted">
               ({Math.round(((listing.publicFloat ?? 0) / listing.totalShares) * 100)}%)
@@ -574,7 +575,7 @@ export function StockList({
           <span className="text-body-sm text-muted">—</span>
         )}
       </td>
-      <td className="px-4 py-3 text-right">
+      <td className="px-3 py-3 text-right">
         {listingTradable(listing) && (listing.publicFloat ?? 0) > 0 ? (
           <Link
             href={`/corporation/${listing.sequentialId ?? listing._id}?tab=shares&trade=1`}
@@ -595,7 +596,7 @@ export function StockList({
     return (
       <Fragment key={`soe-${group.countryId}`}>
         <tr
-          className="group cursor-pointer bg-amber-500/[0.03] hover:bg-amber-500/[0.07] transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary focus-visible:-outline-offset-2"
+          className="group cursor-pointer bg-warning/[0.04] hover:bg-warning/[0.08] transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary focus-visible:-outline-offset-2"
           role="button"
           tabIndex={0}
           aria-expanded={isExpanded}
@@ -632,7 +633,7 @@ export function StockList({
               <div className="flex flex-col min-w-0">
                 <span className="font-bold text-foreground truncate">{group.countryName}</span>
                 <div className="flex items-center gap-2 text-body-sm text-muted">
-                  <span className="px-1.5 py-0.5 rounded-md bg-amber-500/15 border border-amber-500/30 text-amber-400 uppercase text-body-sm tracking-wide font-semibold">
+                  <span className="px-1.5 py-0.5 rounded-md bg-warning/15 border border-warning/30 text-warning uppercase text-body-sm tracking-wide font-semibold">
                     State-Owned
                   </span>
                   <span>{group.members.length} enterprises</span>
@@ -679,7 +680,10 @@ export function StockList({
             className={`px-4 py-3 text-right ${sortableColumnClass(sortField === "dividend", "md")}`}
           >
             <div className="font-medium tabular-nums text-foreground">
-              {weightedAverage(group.members, (m) => m.dividendRate ?? 0).toFixed(1)}%
+              {formatPercent(
+                weightedAverage(group.members, (m) => m.dividendRate ?? 0),
+                1
+              )}
             </div>
           </td>
           <td
@@ -688,7 +692,7 @@ export function StockList({
             {group.publicFloat > 0 && group.totalShares > 0 ? (
               <div className="inline-flex items-center gap-1.5">
                 <span className="font-medium tabular-nums text-foreground">
-                  {group.publicFloat.toLocaleString("en-US")}
+                  {formatCount(group.publicFloat)}
                 </span>
                 <span className="text-body-sm text-muted">
                   ({Math.round((group.publicFloat / group.totalShares) * 100)}%)
@@ -761,49 +765,47 @@ export function StockList({
           <table className="w-full text-left text-body">
             <thead className="bg-card-elevated border-b border-card-border">
               <tr>
-                <th className="px-4 py-3 text-muted text-body-sm font-medium w-[80px]">Ticker</th>
-                <th className="px-4 py-3 text-muted text-body-sm font-medium w-[40%]">
-                  Corporation
-                </th>
-                <th className="px-4 py-3 text-muted text-body-sm font-medium text-right">
+                <th className="px-3 py-3 text-muted text-body-sm font-medium w-[72px]">Ticker</th>
+                <th className="px-3 py-3 text-muted text-body-sm font-medium">Corporation</th>
+                <th className="px-3 py-3 text-muted text-body-sm font-medium text-right whitespace-nowrap">
                   Share price
                   <Tooltip content="Price per share in the listing's own currency, as of the snapshot time shown under the market summary. The corporation page shows the live quote." />
                 </th>
-                <th className="px-4 py-3 text-muted text-body-sm font-medium text-right">
+                <th className="px-3 py-3 text-muted text-body-sm font-medium text-right whitespace-nowrap">
                   {MARKET_TIMEFRAMES[timeframe].label} Change
                   <Tooltip content="Percentage change in share price over the selected period" />
                 </th>
                 <th
-                  className={`px-4 py-3 text-muted text-body-sm font-medium text-right ${sortableColumnClass(sortField === "marketCap", "sm")}`}
+                  className={`px-3 py-3 text-muted text-body-sm font-medium text-right whitespace-nowrap ${sortableColumnClass(sortField === "marketCap", "sm")}`}
                 >
                   Market cap
                   <Tooltip content="Total market value — share price × total shares issued" />
                 </th>
                 <th
-                  className={`px-4 py-3 text-muted text-body-sm font-medium text-right ${sortableColumnClass(sortField === "revenue", "md")}`}
+                  className={`px-3 py-3 text-muted text-body-sm font-medium text-right whitespace-nowrap ${sortableColumnClass(sortField === "revenue", "md")}`}
                 >
                   Revenue
                   <Tooltip content="Gross revenue earned per game day (24 turns)" />
                 </th>
                 <th
-                  className={`px-4 py-3 text-muted text-body-sm font-medium text-right ${sortableColumnClass(sortField === "income", "md")}`}
+                  className={`px-3 py-3 text-muted text-body-sm font-medium text-right whitespace-nowrap ${sortableColumnClass(sortField === "income", "md")}`}
                 >
                   Income
                   <Tooltip content="Net income per game day (24 turns) after mandatory dividend distributions: operating income − corporate tax + bond coupon income − bond interest expense − dividends paid to shareholders. Matches the corporation page Income/Hr × 24." />
                 </th>
                 <th
-                  className={`px-4 py-3 text-muted text-body-sm font-medium text-right ${sortableColumnClass(sortField === "dividend", "md")}`}
+                  className={`px-3 py-3 text-muted text-body-sm font-medium text-right whitespace-nowrap ${sortableColumnClass(sortField === "dividend", "md")}`}
                 >
                   Dividend
                   <Tooltip content="Dividend payout rate: percent of income the CEO distributes to shareholders each turn" />
                 </th>
                 <th
-                  className={`px-4 py-3 text-muted text-body-sm font-medium text-right ${sortableColumnClass(sortField === "publicFloat", "lg")}`}
+                  className={`px-3 py-3 text-muted text-body-sm font-medium text-right whitespace-nowrap ${sortableColumnClass(sortField === "publicFloat", "lg")}`}
                 >
                   Float
                   <Tooltip content="Shares available for immediate purchase. Zero means no shares are on the open market." />
                 </th>
-                <th className="relative px-4 py-3 text-muted text-body-sm font-medium text-right">
+                <th className="relative px-3 py-3 text-muted text-body-sm font-medium text-right">
                   <span className="sr-only">Trade</span>
                 </th>
               </tr>

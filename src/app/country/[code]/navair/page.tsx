@@ -76,9 +76,9 @@ export default async function NavairCommandPage({ params }: { params: Promise<{ 
   if (!commands) {
     return (
       <main className="mx-auto max-w-4xl p-6">
-        <h1 className="text-heading text-neutral-100">Naval and air command</h1>
-        <p className="mt-1 text-body text-neutral-400">{countryName}</p>
-        <p className="mt-6 text-body text-neutral-300">
+        <h1 className="text-heading font-bold text-foreground">Naval and air command</h1>
+        <p className="mt-1 text-body text-muted">{countryName}</p>
+        <p className="mt-6 rounded-xl border border-card-border bg-card p-5 text-body text-muted">
           You do not command this nation&apos;s forces. Fleet and air dispositions are only visible
           to the officeholder.
         </p>
@@ -273,11 +273,13 @@ export default async function NavairCommandPage({ params }: { params: Promise<{ 
   })).sort((a, b) => a.name.localeCompare(b.name));
 
   return (
-    <main className="mx-auto max-w-4xl p-6">
-      <h1 className="text-heading text-neutral-100">Naval and air command</h1>
-      <p className="mt-1 text-body text-neutral-400">{countryName}</p>
+    <main className="mx-auto max-w-4xl space-y-6 p-6">
+      <div>
+        <h1 className="text-heading font-bold text-foreground">Naval and air command</h1>
+        <p className="mt-1 text-body text-muted">{countryName}</p>
+      </div>
 
-      <div className="mt-6">
+      <div className="space-y-6">
         <NavairCommandClient
           key={formations.map((f) => `${f.id}:${f.station}:${f.mission}:${f.supply}`).join("|")}
           summary={summary}

@@ -13,6 +13,7 @@ import { computeRegionalConditionMargin } from "@/lib/states/conditions/marginEf
 import { reconcileRegionApproval } from "@/lib/country/rules/approvalBreakdown";
 import { NetEffectTotals } from "@/components/approval/NetEffectTotals";
 import { approvalText } from "@/lib/ui/tone";
+import { formatPercent, formatScore } from "@/lib/ui/numbers";
 
 interface StateApprovalData {
   stateId: string;
@@ -105,7 +106,7 @@ export function RegionApprovalClient({
                 <div>
                   <p className="text-body-sm font-medium text-muted mb-1">Base score</p>
                   <p className="text-display font-bold tabular-nums text-foreground">
-                    {data.governmentApprovalBase.toFixed(1)}%
+                    {formatPercent(data.governmentApprovalBase, 1)}
                   </p>
                   <p className="text-body-sm text-muted mt-1">{t("beforeEffects")}</p>
                 </div>
@@ -128,7 +129,7 @@ export function RegionApprovalClient({
                   <p
                     className={`text-display font-bold tabular-nums ${approvalColor(data.governmentApproval)}`}
                   >
-                    {data.governmentApproval.toFixed(1)}%
+                    {formatPercent(data.governmentApproval, 1)}
                   </p>
                 </div>
               </div>
@@ -150,13 +151,13 @@ export function RegionApprovalClient({
                 <dl className="mt-4 space-y-1 border-t border-card-border/40 pt-3 text-body">
                   <div className="flex justify-between gap-4">
                     <dt className="text-muted">Base score</dt>
-                    <dd className="tabular-nums">{reconciliation.base.toFixed(1)}</dd>
+                    <dd className="tabular-nums">{formatScore(reconciliation.base, 1)}</dd>
                   </div>
                   <div className="flex justify-between gap-4">
                     <dt className="text-muted">Conditions and decisions listed above</dt>
                     <dd className="tabular-nums">
                       {reconciliation.effects > 0 ? "+" : ""}
-                      {reconciliation.effects.toFixed(1)}
+                      {formatScore(reconciliation.effects, 1)}
                     </dd>
                   </div>
                   {reconciliation.adjustments !== 0 && (
@@ -166,13 +167,13 @@ export function RegionApprovalClient({
                       </dt>
                       <dd className="tabular-nums">
                         {reconciliation.adjustments > 0 ? "+" : ""}
-                        {reconciliation.adjustments.toFixed(1)}
+                        {formatScore(reconciliation.adjustments, 1)}
                       </dd>
                     </div>
                   )}
                   <div className="flex justify-between gap-4 border-t border-card-border/40 pt-1 font-medium">
                     <dt>Approval</dt>
-                    <dd className="tabular-nums">{reconciliation.total.toFixed(1)}%</dd>
+                    <dd className="tabular-nums">{formatPercent(reconciliation.total, 1)}</dd>
                   </div>
                 </dl>
               )}
