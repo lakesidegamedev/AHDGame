@@ -1,20 +1,22 @@
 ---
-date: 2026-12-21
-title: Clean up legacy UI copy, tokens, and confirm dialogs across six pages
+date: 2026-12-22
+title: Refresh high-traffic and legacy UI views with theme tokens and clean formatting
 summary: >-
-  Replaced raw internal labels, hardcoded color palettes, unformatted numbers,
-  and browser confirm popups with theme tokens, shared formatters, and in-page
-  dialogs across six older player views.
+  Fixed theme-breaking contrast bugs, missing glyphs, unclipped action and pledge controls,
+  raw number formatting, and browser confirm dialogs across core high-traffic pages
+  (Portfolio, Market, Congress Bills and Leadership, Presidential Primary, Parties,
+  Sector Operations, and the global StatusBar) as well as Coalition, Approval, Navair, and Regime pages.
 tags: [ui]
-badges: [patch]
+badges: [minor]
 areas: [frontend]
 ---
 
 ## What changed
 
-- Navair and conflict naval/air panels now use themed cards, styled select controls, collapsible supply details, and standard percentage and unit formatting.
-- One-party regime health now displays plain-English timer and standing labels, semantic status tones, and rounded change values instead of internal dwell and band codes.
-- Coalition management pages now use themed alert and action buttons with in-page confirmation dialogs instead of browser `confirm()` prompts.
-- National and regional approval views replace internal `pp` margin jargon and hardcoded color pills with semantic tokens, plain labels, and turn-range labels on the history bar chart.
-- Corporation sector margins, wages, and inputs/outputs panels use shared number formatters and semantic palette tokens in place of raw decimal strings and arbitrary colors.
-- Party NPP management and Slate tabs now show full metric headers (`Favorability`, `Influence`, `Loyalty`, `Ambition`, `Stubbornness`), theme-consistent cards, whole-number ratings, and an in-page withdraw dialog.
+- Portfolio and Sovereign Bond Holdings now render on theme-consistent cards instead of white boxes in dark mode, with single-line KPI metrics and grouped chart toggles.
+- Stock Market corporation listings and Sector Hero cards render dark-theme factory icon fallbacks instead of blank white squares, with non-wrapping column headers and clear fallback guards.
+- Congress Bills replace missing countdown glyphs with clock icons and remove sidebar height clipping so Public Vote Pledges remain accessible; Congress Leadership sections use semantic action buttons and in-page confirmations.
+- Presidential Primary standings and Elections tables replace tofu pin icons with map icons, spell out standings column headers, and move admin actions and home-state surges to themed confirm dialogs.
+- Party Hub, Caucuses, Treasury, and the global StatusBar standardize numbers via shared formatters and replace hardcoded palette colors with semantic theme tokens.
+- Coalition and Government Approval feature restructured two-column layouts, vote ratio bars, two-column condition driver cards, and a scaled 10-turn approval history bar chart.
+- Sector Margins, Commodity Flows, Union Busting, Navair, Regime Health, and Party NPP/Slate views use collision-free layout spacing, theme tokens, and accessible labels.

@@ -132,16 +132,16 @@ export function TimelineStepper({ bill }: { bill: BillDetail }) {
               {/* Connector line */}
               {i < steps.length - 1 && (
                 <div
-                  className={`absolute left-[11px] top-6 bottom-0 w-0.5 ${isDone ? "bg-emerald-500/50" : "bg-card-border"}`}
+                  className={`absolute left-[11px] top-6 bottom-0 w-0.5 ${isDone ? "bg-success/50" : "bg-card-border"}`}
                 />
               )}
               {/* Dot */}
               <div
                 className={`relative z-10 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 text-body-sm font-bold ${
                   isDone
-                    ? "border-emerald-500 bg-emerald-500/20 text-emerald-400"
+                    ? "border-success bg-success/20 text-success"
                     : isCurrent
-                      ? "border-yellow-400 bg-yellow-400/10 text-yellow-400"
+                      ? "border-warning bg-warning/10 text-warning"
                       : "border-card-border bg-card text-muted/40"
                 }`}
               >
@@ -149,7 +149,7 @@ export function TimelineStepper({ bill }: { bill: BillDetail }) {
               </div>
               <div className={`flex-1 pt-0.5 ${isFuture && !isCurrent ? "opacity-40" : ""}`}>
                 <p
-                  className={`text-body-sm font-medium ${isCurrent ? "text-yellow-400" : isDone ? "text-foreground" : "text-muted"}`}
+                  className={`text-body-sm font-medium ${isCurrent ? "text-warning" : isDone ? "text-foreground" : "text-muted"}`}
                 >
                   {step.label}
                 </p>
@@ -267,14 +267,14 @@ export function TimelineStepper({ bill }: { bill: BillDetail }) {
               </div>
             )}
 
-            {/* Override Enacted — shown when bill is signed via override */}
+            {/* Override Enacted - shown when bill is signed via override */}
             {bill.status === "signed" && bill.presidentAction === "override" && (
               <div className="flex items-start gap-3 pb-0">
-                <div className="relative z-10 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 text-body-sm font-bold border-emerald-500 bg-emerald-500/20 text-emerald-400">
+                <div className="relative z-10 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 text-body-sm font-bold border-success bg-success/20 text-success">
                   ✓
                 </div>
                 <div className="flex-1 pt-0.5">
-                  <p className="text-body-sm font-medium text-emerald-400">Enacted (override)</p>
+                  <p className="text-body-sm font-medium text-success">Enacted (override)</p>
                   {bill.overrideEnactedAt && (
                     <p className="text-body-sm text-muted mt-0.5">
                       <GameMonthTime value={bill.overrideEnactedAt} />
@@ -364,14 +364,14 @@ export function TimelineStepper({ bill }: { bill: BillDetail }) {
               </div>
             )}
 
-            {/* Enacted via override — terminal green step */}
+            {/* Enacted via override - terminal green step */}
             {bill.status === "signed" && (
               <div className="flex items-start gap-3 pb-0">
-                <div className="relative z-10 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 text-body-sm font-bold border-emerald-500 bg-emerald-500/20 text-emerald-400">
+                <div className="relative z-10 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 text-body-sm font-bold border-success bg-success/20 text-success">
                   ✓
                 </div>
                 <div className="flex-1 pt-0.5">
-                  <p className="text-body-sm font-medium text-emerald-400">Enacted (override)</p>
+                  <p className="text-body-sm font-medium text-success">Enacted (override)</p>
                   {bill.enactedAt && (
                     <p className="text-body-sm text-muted mt-0.5">
                       <GameMonthTime value={bill.enactedAt} />

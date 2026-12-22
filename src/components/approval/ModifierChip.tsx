@@ -8,9 +8,15 @@ import { ApprovalEffectIcon } from "@/components/approval/ApprovalEffectIcon";
 import { toneText } from "@/lib/ui/tone";
 
 const TONE_CLASSES: Record<ReturnType<typeof toneFor>, string> = {
-  positive: "border-success/35 bg-success/10 text-success",
-  neutral: "border-card-border bg-card-elevated text-foreground",
-  negative: "border-error/35 bg-error/10 text-error",
+  positive: "border-success/35 bg-success/10",
+  neutral: "border-card-border bg-card-elevated/60",
+  negative: "border-error/35 bg-error/10",
+};
+
+const EFFECT_TEXT_TONE: Record<ReturnType<typeof toneFor>, string> = {
+  positive: "text-success",
+  neutral: "text-foreground",
+  negative: "text-error",
 };
 
 function ModifierChip({ modifier }: { modifier: ActiveModifier }) {
@@ -23,45 +29,54 @@ function ModifierChip({ modifier }: { modifier: ActiveModifier }) {
   const lines = buildModifierExplanation(modifier);
 
   return (
-    <span className="inline-flex max-w-full flex-col items-start gap-1">
+    <div
+      className={`rounded-xl border transition-colors ${TONE_CLASSES[tone]} ${
+        isAddress ? "border-dashed" : ""
+      }`}
+    >
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
-        className={
-          "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-body-sm font-medium " +
-          TONE_CLASSES[tone] +
-          (isAddress ? " border-dashed" : "")
-        }
+        className="flex w-full items-center justify-between gap-3 px-3.5 py-2.5 text-left"
         title={lines.join("\n")}
       >
-        <ApprovalEffectIcon sizeClass="h-3.5 w-3.5" effect={modifier.effect} />
-        <span>{modifier.label}</span>
-        <span className="tabular-nums font-semibold">
-          {positive ? "+" : ""}
-          {displayEffect(modifier.effect) ?? 0} approval
-        </span>
-        {margin != null && (
+        <div className="flex min-w-0 items-center gap-2.5">
           <span
-            className={`tabular-nums text-body-sm font-medium opacity-90 ${
-              margin === 0 ? "text-muted" : toneText(marginPositive ? "gain" : "loss")
-            }`}
+            className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-card-border/60 bg-background/60 ${EFFECT_TEXT_TONE[tone]}`}
           >
-            · {marginPositive ? "+" : ""}
-            {margin} margin
+            <ApprovalEffectIcon sizeClass="h-3.5 w-3.5" effect={modifier.effect} />
           </span>
-        )}
+          <div className="min-w-0">
+            <div className="truncate text-body font-medium text-foreground">{modifier.label}</div>
+            {isAddress && <div className="text-body-sm text-muted">Speech boost</div>}
+          </div>
+        </div>
+        <div className="shrink-0 text-right tabular-nums">
+          <div className={`text-body font-semibold ${EFFECT_TEXT_TONE[tone]}`}>
+            {positive ? "+" : ""}
+            {displayEffect(modifier.effect) ?? 0} approval
+          </div>
+          {margin != null && (
+            <div
+              className={`text-body-sm font-medium ${
+                margin === 0 ? "text-muted" : toneText(marginPositive ? "gain" : "loss")
+              }`}
+            >
+              {marginPositive ? "+" : ""}
+              {margin} margin
+            </div>
+          )}
+        </div>
       </button>
       {open && (
-        <span className="block max-w-md space-y-1 rounded-md border border-card-border bg-card-muted/40 px-3 py-2 text-body-sm text-muted">
+        <div className="space-y-1 border-t border-card-border/50 bg-background/40 px-3.5 py-2.5 text-body-sm text-muted">
           {lines.map((line, i) => (
-            <span key={i} className="block">
-              {line}
-            </span>
+            <p key={i}>{line}</p>
           ))}
-        </span>
+        </div>
       )}
-    </span>
+    </div>
   );
 }
 
@@ -77,10 +92,10 @@ export function ModifierList({
   // An effect that rounds to nothing (a bank backstop of -0.00005) is noise, not a chip.
   const modifiers = allModifiers.filter((m) => displayEffect(m.effect) !== null);
   if (modifiers.length === 0) {
-    return <p className="text-body italic text-[var(--muted)]">{emptyText}</p>;
+    return <p className="text-body italic text-muted">{emptyText}</p>;
   }
   return (
-    <div className="flex flex-wrap gap-2">
+    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
       {modifiers.map((m) => (
         <ModifierChip key={m.id} modifier={m} />
       ))}

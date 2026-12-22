@@ -10,6 +10,7 @@ import { Skeleton } from "@/components/ui";
 import { FundTradePanel } from "@/components/indexFunds/FundTradePanel";
 import { legacyAdjustedDisplayUnits } from "@/lib/indexFunds/unitAccounting";
 import type { CurrencyCode } from "@/lib/constants/currencies";
+import { formatCount, formatPercent } from "@/lib/ui/numbers";
 
 interface FundPosition {
   fundId: string;
@@ -187,7 +188,7 @@ export function FundHoldingsPanel({
                           </Link>
                         </td>
                         <td className="px-4 py-3 text-right tabular-nums">
-                          {pos.units.toLocaleString("en-US")}
+                          {formatCount(pos.units)}
                         </td>
                         <td className="px-4 py-3 text-right tabular-nums hidden sm:table-cell">
                           {pos.avgNavAnchor != null
@@ -209,7 +210,7 @@ export function FundHoldingsPanel({
                               {pnlPct != null && (
                                 <span className="block text-body-sm opacity-80">
                                   {pnlPct >= 0 ? "+" : ""}
-                                  {pnlPct.toFixed(1)}%
+                                  {formatPercent(pnlPct, 1)}
                                 </span>
                               )}
                             </>

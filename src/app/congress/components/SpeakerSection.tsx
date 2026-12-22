@@ -82,7 +82,7 @@ export function SpeakerSection({
             {data?.election?.status !== "voting" && (
               <button
                 onClick={onStartElection}
-                className="rounded-xl border border-amber-500/40 bg-amber-500/10 py-2 px-4 text-body font-medium text-amber-400 hover:bg-amber-500/20"
+                className="rounded-xl border border-warning/40 bg-warning/10 py-2 px-4 text-body font-medium text-warning hover:bg-warning/20"
               >
                 Start 24-hour Speaker election
               </button>
@@ -90,14 +90,14 @@ export function SpeakerSection({
             {data?.election?.status === "voting" && (
               <button
                 onClick={onForceEnd}
-                className="rounded-xl border border-green-500/40 bg-green-500/10 py-2 px-4 text-body font-medium text-green-400 hover:bg-green-500/20"
+                className="rounded-xl border border-success/40 bg-success/10 py-2 px-4 text-body font-medium text-success hover:bg-success/20"
               >
                 Force end Speaker election
               </button>
             )}
             <button
               onClick={onReset}
-              className="rounded-xl border border-red-500/30 bg-red-500/10 py-2 px-4 text-body font-medium text-red-400 hover:bg-red-500/20"
+              className="rounded-xl border border-error/30 bg-error/10 py-2 px-4 text-body font-medium text-error hover:bg-error/20"
             >
               Reset Speaker election
             </button>
@@ -117,8 +117,8 @@ export function SpeakerSection({
 
         {/* Motion to vacate the chair — mid-term Speaker removal by House majority. */}
         {motion?.status === "voting" ? (
-          <div className="rounded-xl border border-red-500/30 bg-red-500/5 p-4 space-y-2">
-            <p className="text-body font-semibold text-red-400">
+          <div className="rounded-xl border border-error/30 bg-error/5 p-4 space-y-2">
+            <p className="text-body font-semibold text-error">
               Motion to vacate {motion.targetSpeakerName ?? "the Speaker"}
             </p>
             <p className="text-body-sm text-muted">
@@ -141,7 +141,7 @@ export function SpeakerSection({
               ) : null}
             </p>
             <div className="flex items-center gap-3 text-body-sm">
-              <span className="font-medium text-red-400">Vacate: {motion.votesFor}</span>
+              <span className="font-medium text-error">Vacate: {motion.votesFor}</span>
               <span className="font-medium text-muted">Keep: {motion.votesAgainst}</span>
             </div>
             {data?.isHouseMember && (
@@ -150,8 +150,8 @@ export function SpeakerSection({
                   onClick={() => onVacateVote("for")}
                   className={`rounded-lg border px-3 py-1.5 text-body-sm font-medium transition-colors ${
                     motion.myVote === "for"
-                      ? "border-red-500 bg-red-500/20 text-red-300"
-                      : "border-red-500/30 text-red-400 hover:bg-red-500/10"
+                      ? "border-error bg-error/20 text-error"
+                      : "border-error/30 text-error hover:bg-error/10"
                   }`}
                 >
                   {motion.myVote === "for" ? "✓ Voted to vacate" : "Vote to vacate"}
@@ -160,7 +160,7 @@ export function SpeakerSection({
                   onClick={() => onVacateVote("against")}
                   className={`rounded-lg border px-3 py-1.5 text-body-sm font-medium transition-colors ${
                     motion.myVote === "against"
-                      ? "border-green-500 bg-green-500/20 text-green-300"
+                      ? "border-success bg-success/20 text-success"
                       : "border-card-border text-muted hover:bg-card-elevated"
                   }`}
                 >
@@ -191,7 +191,7 @@ export function SpeakerSection({
           motion?.canFile && (
             <button
               onClick={onFileVacate}
-              className="w-full rounded-xl border border-dashed border-red-500/30 bg-red-500/5 py-2.5 text-body-sm font-medium text-red-400 hover:bg-red-500/10 transition-colors"
+              className="w-full rounded-xl border border-dashed border-error/30 bg-error/5 py-2.5 text-body-sm font-medium text-error hover:bg-error/10 transition-colors"
             >
               Move to vacate the chair
             </button>

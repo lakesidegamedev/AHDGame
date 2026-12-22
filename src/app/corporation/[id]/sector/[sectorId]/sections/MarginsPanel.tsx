@@ -234,36 +234,48 @@ export default function MarginsPanel({
       {isExpanded && (
         <div className="border-t border-card-border px-6 pb-6 pt-4">
           {pnl && (
-            <div className="mb-4 rounded-lg border border-card-border p-3">
-              <h3 className="mb-2 text-body-lg font-semibold">Revenue less all costs</h3>
+            <div className="mb-4 rounded-xl border border-card-border bg-background/40 p-4">
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <h3 className="text-body-lg font-semibold text-foreground">
+                  Revenue less all costs
+                </h3>
+                <span className="rounded border border-card-border bg-card px-2 py-0.5 text-body-sm font-medium text-muted">
+                  Share of sales revenue
+                </span>
+              </div>
               <p className="mb-3 text-body-sm text-muted">
-                Net margin comes from sales revenue less the cost of everything produced, including
-                unsold output. Internal transfer income allocates results between sites and is not
-                company cash revenue. Positive modifiers can still leave a loss when costs exceed
-                sales.
+                Costs are measured as a percentage of sales revenue (excluding internal transfer
+                bookkeeping). Positive modifiers can still leave a net loss when operating costs
+                exceed sales.
               </p>
               {marginRevenue > 0 ? (
-                <div className="space-y-1.5 text-body-sm">
-                  <div className="flex justify-between">
+                <div className="divide-y divide-card-border/50 rounded-lg border border-card-border bg-card/60 px-3 py-1 text-body-sm">
+                  <div className="flex justify-between py-1.5 font-medium text-foreground">
                     <span>
                       {pnl.freightIncomeAnchor ? "Sales and freight revenue" : "Sales revenue"}
                     </span>
-                    <span>{formatPercent(pctOfRevenue(marginRevenue - internalIncome), 1)}</span>
+                    <span className="tabular-nums">
+                      {formatPercent(pctOfRevenue(marginRevenue - internalIncome), 1)}
+                    </span>
                   </div>
                   {internalIncome > 0 && (
-                    <div className="flex justify-between">
+                    <div className="flex justify-between py-1.5">
                       <span>Own-site transfer income (management)</span>
-                      <span>{formatPercent(pctOfRevenue(internalIncome), 1)}</span>
+                      <span className="tabular-nums">
+                        {formatPercent(pctOfRevenue(internalIncome), 1)}
+                      </span>
                     </div>
                   )}
 
                   {physicalCosts
                     .filter(([, value]) => value !== 0)
                     .map(([label, value]) => (
-                      <div key={label} className="flex justify-between gap-3">
+                      <div key={label} className="flex justify-between gap-3 py-1.5">
                         <span className="text-muted">{label}</span>
                         <span
-                          className={`tabular-nums ${value < 0 ? "text-success" : "text-error"}`}
+                          className={`font-medium tabular-nums ${
+                            value < 0 ? "text-success" : "text-error"
+                          }`}
                         >
                           {value < 0 ? "+" : "-"}
                           {formatPercent(Math.abs(pctOfRevenue(value)), 1)}
@@ -271,10 +283,12 @@ export default function MarginsPanel({
                       </div>
                     ))}
                   {policyCost !== 0 && (
-                    <div className="flex justify-between gap-3">
+                    <div className="flex justify-between gap-3 py-1.5">
                       <span className="text-muted">Policy, tax and support</span>
                       <span
-                        className={`tabular-nums ${policyCost < 0 ? "text-success" : "text-error"}`}
+                        className={`font-medium tabular-nums ${
+                          policyCost < 0 ? "text-success" : "text-error"
+                        }`}
                       >
                         {policyCost < 0 ? "+" : "-"}
                         {formatPercent(Math.abs(pctOfRevenue(policyCost)), 1)}
@@ -282,30 +296,38 @@ export default function MarginsPanel({
                     </div>
                   )}
                   {policyCost !== 0 && policyStack.length > 0 && (
-                    <details className="ml-3 rounded border border-card-border px-2 py-1.5">
-                      <summary className="cursor-pointer text-muted">
-                        What is in policy, tax and support
-                      </summary>
-                      <div className="mt-1.5 space-y-1">
-                        {policyStack.map((row) => (
-                          <div key={row.key} className="flex justify-between gap-3">
-                            <span className="text-muted">{row.label}</span>
-                            <span
-                              className={`tabular-nums ${
-                                row.anchor >= 0 ? "text-success" : "text-error"
-                              }`}
-                            >
-                              {row.anchor >= 0 ? "+" : "-"}
-                              {formatPercent(Math.abs(pctOfRevenue(row.anchor)), 1)}
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-                    </details>
+                    <div className="py-1.5">
+                      <details className="rounded border border-card-border bg-background/50 px-2.5 py-1.5">
+                        <summary className="cursor-pointer font-medium text-muted hover:text-foreground">
+                          What is in policy, tax and support
+                        </summary>
+                        <div className="mt-2 space-y-1 border-t border-card-border/50 pt-1.5">
+                          {policyStack.map((row) => (
+                            <div key={row.key} className="flex justify-between gap-3">
+                              <span className="text-muted">{row.label}</span>
+                              <span
+                                className={`tabular-nums ${
+                                  row.anchor >= 0 ? "text-success" : "text-error"
+                                }`}
+                              >
+                                {row.anchor >= 0 ? "+" : "-"}
+                                {formatPercent(Math.abs(pctOfRevenue(row.anchor)), 1)}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      </details>
+                    </div>
                   )}
-                  <div className="flex justify-between border-t border-card-border pt-2 font-semibold">
+                  <div className="flex justify-between py-2 font-semibold text-foreground">
                     <span>Pre-tax margin, this sector</span>
-                    <span>{netMargin == null ? "n/a" : formatPercent(netMargin, 1)}</span>
+                    <span
+                      className={`tabular-nums ${
+                        netMargin != null && netMargin >= 0 ? "text-success" : "text-error"
+                      }`}
+                    >
+                      {netMargin == null ? "n/a" : formatPercent(netMargin, 1)}
+                    </span>
                   </div>
                 </div>
               ) : (
@@ -320,7 +342,7 @@ export default function MarginsPanel({
             <button
               type="button"
               onClick={() => setConditionsExpanded((v) => !v)}
-              className="mb-3 flex w-full items-center justify-between text-left text-body font-semibold text-foreground"
+              className="mb-3 flex w-full items-center justify-between rounded-lg border border-card-border bg-card-elevated/40 px-3.5 py-2.5 text-left text-body font-semibold text-foreground transition-colors hover:bg-card-elevated"
             >
               <span>Condition details</span>
               <ChevronRight
@@ -332,7 +354,7 @@ export default function MarginsPanel({
           ) : null}
           <p className="mb-4 text-body-sm text-muted">
             {pnl
-              ? "The readings behind the policy, tax and support line above, in margin points. One point is one percent of sales revenue. Commodity prices are not listed here: they act through your input bill and your sale price."
+              ? "The readings behind the policy, tax and support line above (commodity prices act through inputs and sales)."
               : "State conditions affect operating costs. Margin determines what share of revenue becomes profit."}
           </p>
 

@@ -144,7 +144,7 @@ export function HouseLeadershipRoleSection({
           {election?.status !== "voting" && (
             <button
               onClick={onStartElection}
-              className="rounded-xl border border-amber-500/40 bg-amber-500/10 py-2 px-4 text-body font-medium text-amber-400 hover:bg-amber-500/20"
+              className="rounded-xl border border-warning/40 bg-warning/10 py-2 px-4 text-body font-medium text-warning hover:bg-warning/20"
             >
               Start 24h {title} election
             </button>
@@ -152,14 +152,14 @@ export function HouseLeadershipRoleSection({
           {isVoting && (
             <button
               onClick={onForceEnd}
-              className="rounded-xl border border-green-500/40 bg-green-500/10 py-2 px-4 text-body font-medium text-green-400 hover:bg-green-500/20"
+              className="rounded-xl border border-success/40 bg-success/10 py-2 px-4 text-body font-medium text-success hover:bg-success/20"
             >
               Force end {title} election
             </button>
           )}
           <button
             onClick={onReset}
-            className="rounded-xl border border-red-500/30 bg-red-500/10 py-2 px-4 text-body font-medium text-red-400 hover:bg-red-500/20"
+            className="rounded-xl border border-error/30 bg-error/10 py-2 px-4 text-body font-medium text-error hover:bg-error/20"
           >
             Reset {title} election
           </button>
@@ -288,7 +288,7 @@ export function SenateLeadershipRoleSection({
           {election?.status !== "voting" && (
             <button
               onClick={onStartElection}
-              className="rounded-xl border border-amber-500/40 bg-amber-500/10 py-2 px-4 text-body font-medium text-amber-400 hover:bg-amber-500/20"
+              className="rounded-xl border border-warning/40 bg-warning/10 py-2 px-4 text-body font-medium text-warning hover:bg-warning/20"
             >
               Start 24h {title === "President Pro Tempore" ? "Pro tempore" : title} election
             </button>
@@ -296,14 +296,14 @@ export function SenateLeadershipRoleSection({
           {isVoting && (
             <button
               onClick={onForceEnd}
-              className="rounded-xl border border-green-500/40 bg-green-500/10 py-2 px-4 text-body font-medium text-green-400 hover:bg-green-500/20"
+              className="rounded-xl border border-success/40 bg-success/10 py-2 px-4 text-body font-medium text-success hover:bg-success/20"
             >
               Force end {title === "President Pro Tempore" ? "Pro tempore" : title} election
             </button>
           )}
           <button
             onClick={onReset}
-            className="rounded-xl border border-red-500/30 bg-red-500/10 py-2 px-4 text-body font-medium text-red-400 hover:bg-red-500/20"
+            className="rounded-xl border border-error/30 bg-error/10 py-2 px-4 text-body font-medium text-error hover:bg-error/20"
           >
             Reset {title === "President Pro Tempore" ? "Pro tempore" : title} election
           </button>

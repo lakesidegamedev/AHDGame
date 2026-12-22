@@ -16,15 +16,15 @@ export function NetEffectTotals({
   netMargin: number;
 }) {
   return (
-    <div className="flex gap-4 text-right text-body-sm">
-      <div>
+    <div className="flex flex-wrap gap-2.5 text-right text-body-sm">
+      <div className="rounded-lg border border-card-border bg-background/60 px-3 py-1.5">
         <div className="text-body-sm font-medium text-muted">{approvalLabel}</div>
         <div className={signedClass(netApproval)}>
           {netApproval > 0 ? "+" : ""}
           {formatScore(netApproval, 1)}
         </div>
       </div>
-      <div>
+      <div className="rounded-lg border border-card-border bg-background/60 px-3 py-1.5">
         <div className="text-body-sm font-medium text-muted">Net margin impact</div>
         <div className={signedClass(netMargin)}>
           {netMargin > 0 ? "+" : ""}

@@ -31,15 +31,15 @@ interface BillHeroProps {
 
 /** Accent stripe along the top of the hero, keyed to where the bill stands. */
 const STATUS_ACCENT: Record<string, string> = {
-  active: "bg-yellow-400",
-  active_other: "bg-yellow-400",
-  active_both: "bg-yellow-400",
-  veto_override: "bg-amber-400",
-  override_shugiin: "bg-amber-400",
-  cabinet_review: "bg-amber-400",
-  enrolled: "bg-purple-400",
-  passed_origin: "bg-cyan-400",
-  signed: "bg-emerald-400",
+  active: "bg-warning",
+  active_other: "bg-warning",
+  active_both: "bg-warning",
+  veto_override: "bg-warning",
+  override_shugiin: "bg-warning",
+  cabinet_review: "bg-warning",
+  enrolled: "bg-primary",
+  passed_origin: "bg-info",
+  signed: "bg-success",
   vetoed: "bg-card-border",
   failed: "bg-error",
   override_failed: "bg-card-border",
@@ -122,7 +122,7 @@ export function BillHero({
           {bill.category && (
             <span className="text-body-sm text-muted/60 capitalize">{bill.category}</span>
           )}
-          {typeNames && <span className="text-body-sm text-cyan-400/90">{typeNames}</span>}
+          {typeNames && <span className="text-body-sm text-info">{typeNames}</span>}
           <div className="ml-auto">
             <ShareGamePage href={`/congress/bills/${bill.id}`} />
           </div>
@@ -192,7 +192,7 @@ export function BillHero({
                 <button
                   type="button"
                   onClick={() => onAction("decline_floor_vote")}
-                  className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-body-sm font-medium text-red-400 hover:bg-red-500/20"
+                  className="rounded-lg border border-error/30 bg-error/10 px-3 py-2 text-body-sm font-medium text-error hover:bg-error/20"
                 >
                   Decline floor vote
                 </button>
@@ -219,7 +219,7 @@ export function BillHero({
                 <button
                   type="button"
                   onClick={() => onAction("filibuster")}
-                  className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-body-sm font-medium text-amber-400 hover:bg-amber-500/20 transition-colors"
+                  className="rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-body-sm font-medium text-warning hover:bg-warning/20 transition-colors"
                 >
                   Invoke filibuster
                 </button>
@@ -228,7 +228,7 @@ export function BillHero({
                 <button
                   type="button"
                   onClick={() => onAction("withdraw")}
-                  className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-body-sm font-medium text-red-400 hover:bg-red-500/20 transition-colors"
+                  className="rounded-lg border border-error/30 bg-error/10 px-3 py-2 text-body-sm font-medium text-error hover:bg-error/20 transition-colors"
                 >
                   Withdraw bill
                 </button>
@@ -286,7 +286,7 @@ export function BillHero({
         )}
 
         {supermajority && (
-          <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-body-sm text-amber-300">
+          <div className="rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-body-sm text-warning">
             This bill transfers state ownership, so it requires a{" "}
             <span className="font-semibold">two-thirds supermajority</span> of votes cast in each
             chamber to pass.
