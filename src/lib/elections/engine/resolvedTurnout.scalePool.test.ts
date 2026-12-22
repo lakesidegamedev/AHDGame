@@ -3,6 +3,7 @@ import {
   capTurnSliceToElectorate,
   capTurnSliceToRemainingElectorate,
   scalePoolToRegistered,
+  scaleTurnSliceToCeiling,
 } from "./resolvedTurnout";
 
 describe("capTurnSliceToRemainingElectorate", () => {
@@ -71,7 +72,7 @@ describe("capTurnSliceToElectorate", () => {
 
   it("caps the ballot, not just a bookkeeping figure", () => {
     // The distributors compute ballots as slice x (sum contributions / pool).
-    // With contributions summing to the pool, ballots == slice — so capping
+    // With contributions summing to the pool, ballots == slice - so capping
     // the slice IS capping the ballots, while the old form (shrinking the
     // pool too) restored the overrun through the normalisation.
     const pool = 3_300_000;
@@ -83,5 +84,24 @@ describe("capTurnSliceToElectorate", () => {
 
     const oldFormBallots = capped * (pool / electorate); // pool clamped to electorate
     expect(oldFormBallots).toBeCloseTo(slice, 6); // the overrun handed straight back
+  });
+});
+
+describe("scaleTurnSliceToCeiling", () => {
+  it("compresses each slice proportionally so closing 4 turns retain their 30% weight", () => {
+    // Without scaling, a 1.25M projected pool hits a 1M ceiling before the closing band ends.
+    // Scaling each turn by 1.0 / 1.25 keeps the early/ramp/final ratio exact.
+    const early = scaleTurnSliceToCeiling({
+      slice: 62_500,
+      projectedWindowPool: 1_250_000,
+      ceiling: 1_000_000,
+    });
+    const finalTurn = scaleTurnSliceToCeiling({
+      slice: 93_750,
+      projectedWindowPool: 1_250_000,
+      ceiling: 1_000_000,
+    });
+    expect(early).toBeCloseTo(50_000, 6);
+    expect(finalTurn).toBeCloseTo(75_000, 6);
   });
 });

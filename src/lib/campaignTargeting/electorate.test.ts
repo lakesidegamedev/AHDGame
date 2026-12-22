@@ -57,17 +57,19 @@ function run(data: GranularSubstrateInput, general: boolean) {
 
 describe("campaign effects reach both election distribution paths", () => {
   it.each([false, true])(
-    "ads change the competitive share while conserving the turnout pool (general=%s)",
+    "ads raise the competitive share and mobilize aligned base turnout without altering demographics (general=%s)",
     (general) => {
       const base = run(input, general);
       const active = run(withAds, general);
       expect(base.share).toBeCloseTo(0.5, 6);
       expect(active.share).toBeGreaterThan(base.share);
-      expect(active.total).toBeCloseTo(base.total, 5);
+      expect(active.total).toBeGreaterThan(base.total);
       expect(active.substrate.units.map((unit) => unit.id)).toEqual(
         base.substrate.units.map((unit) => unit.id)
       );
-      expect(run({ ...withAds, currentTurn: 82 }, general).share).toBeLessThan(active.share);
+      const decayed = run({ ...withAds, currentTurn: 82 }, general);
+      expect(decayed.share).toBeLessThan(active.share);
+      expect(decayed.total).toBeLessThan(active.total);
       expect(run({ ...withAds, campaignRulesVersion: undefined }, general).share).toBeCloseTo(
         active.share,
         6

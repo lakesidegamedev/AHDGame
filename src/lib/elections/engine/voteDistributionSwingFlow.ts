@@ -36,7 +36,7 @@ import { calcAppeal, approvalScalar } from "@/lib/utils/demographicAppeal";
 import { normalizeNPI, normalizeNationalReachPresidentialPrimary } from "@/lib/utils/normalizeNPI";
 import { infamyPenaltyMultiplier } from "@/lib/utils/infamy";
 import { calcEffectiveFavorability } from "./voteCalculations";
-import { splitGroupPoolBySlate } from "./slateAllocation";
+import { splitGroupPoolBySlate, resolveEffectiveCandidatePosition } from "./slateAllocation";
 import {
   NPP_GENERAL_WEIGHT_MULTIPLIER,
   MAX_STATE_ORG_BONUS_GENERAL,
@@ -49,13 +49,13 @@ import {
   orgVoteWeight,
   personalOrgFloor,
   regBaselineMultiplier,
-  regResistanceMultiplier,
   supportMoodMultiplier,
   effectivePeelableFraction,
   applyVoteReachFloor,
 } from "./electionFormulaFactors";
 import { personalStatTenureRetentionForCandidate } from "@/lib/elections/rules/tenureRetention";
 import { buildPersuasionDriver } from "./persuasionDrivers";
+import { unionLabourCandidateMultiplier } from "@/lib/elections/rules/unionMobilization";
 import type { EnrichedCandidate, DistributeVotesOptions, AppealWeightTrace } from "./types";
 import { democraticHealthMultiplierForCandidate } from "./democraticHealth";
 import {
@@ -102,14 +102,7 @@ function appealWeight(
       : normalizeNPI(rawReach)
   );
 
-  const useAvg =
-    options?.useAveragedPositions &&
-    ec.partyEcon != null &&
-    ec.partySocial != null &&
-    ec.party !== "independent";
-  const pw = options?.partyPositionWeight ?? 1;
-  const posEP = useAvg ? (pw * ec.partyEcon! + ec.charEP) / (pw + 1) : ec.charEP;
-  const posSP = useAvg ? (pw * ec.partySocial! + ec.charSP) / (pw + 1) : ec.charSP;
+  const { economicLean: posEP, socialLean: posSP } = resolveEffectiveCandidatePosition(ec, options);
   // Same fatigued value as `rawReach` above — appeal's optional influence
   // term (`includeInfluenceInAppeal`) and reach read the same underlying
   // PI/NI stat, so both must be fatigued together or a tenured incumbent
@@ -189,12 +182,17 @@ function appealWeight(
   // modest nominal-share bump; governing and coalition parties stay neutral.
   const midtermOppositionMod = options?.midtermOppositionModifierByParty?.get(ec.party) ?? 1;
   const crisisBlameMod = options?.crisisBlameModifierByParty?.get(ec.party) ?? 1;
+  const accountabilityPartyMod =
+    options?.governingAccountabilityModifierByParty?.get(ec.party) ?? 1;
+  const accountabilityCandMod =
+    options?.governingAccountabilityModifierByCandidate?.get(ec.candidateId) ?? 1;
+  const unfairMapMod = options?.unfairMapBacklashModifierByParty?.get(ec.party) ?? 1;
+  const unionLabourMod = unionLabourCandidateMultiplier(options?.stateUnionSignal, posEP);
 
-  // Reg as a baseline nominal-share tilt (1.0–1.3×) — entrenched registration
-  // helps a party hold its vote even without active persuasion pressure, on top
-  // of the swing-layer's persuasion-resistance. Neutral 1.0× when Reg is absent.
-  const regResist = regResistanceMultiplier(options?.regByParty?.get(ec.party));
-
+  // Registration already governs how hard a party's voters are to peel away
+  // in Step 2 (5% to 20%); avoid double-counting it as a second 1.0..1.3x
+  // nominal weight bonus here.
+  //
   // Current-Reg party baseline: concave share^0.5 scalar so a low-registration
   // party lands in single digits instead of the twenties. Undefined disables
   // the lane; a missing party in an enabled region receives the zero-share
@@ -258,7 +256,10 @@ function appealWeight(
       democraticHealthMult *
       midtermOppositionMod *
       crisisBlameMod *
-      regResist *
+      accountabilityPartyMod *
+      accountabilityCandMod *
+      unfairMapMod *
+      unionLabourMod *
       regBaseline *
       stateOrgMult *
       homeStateMult *
@@ -282,7 +283,10 @@ function appealWeight(
       democraticHealthMult *
       midtermOppositionMod *
       crisisBlameMod *
-      regResist *
+      accountabilityPartyMod *
+      accountabilityCandMod *
+      unfairMapMod *
+      unionLabourMod *
       regBaseline *
       stateOrgMult *
       homeStateMult *
@@ -362,7 +366,14 @@ export function distributeVotesBySwingFlow(
           : undefined;
         const weight = appealWeight(ec, demoEP, demoSP, partyOrgByParty, unit.id, options, trace);
         if (traces && trace) traces.set(ec.candidateId, trace);
-        return { candidateId: ec.candidateId, party: ec.party, weight };
+        const pos = resolveEffectiveCandidatePosition(ec, options);
+        return {
+          candidateId: ec.candidateId,
+          party: ec.party,
+          weight,
+          economicLean: pos.economicLean,
+          socialLean: pos.socialLean,
+        };
       })
     );
     for (const ec of enriched) {

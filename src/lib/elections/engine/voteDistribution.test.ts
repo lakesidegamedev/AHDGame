@@ -775,9 +775,9 @@ describe("regByParty entrenchment multiplier", () => {
       } as DistributeVotesOptions
     );
 
-    // Baseline: roughly even (orgs equal). Tilt: alice (DEM) gains share.
-    expect(withRegTilt.sharesPct.alice).toBeGreaterThan(baseline.sharesPct.alice);
-    expect(withRegTilt.sharesPct.bob).toBeLessThan(baseline.sharesPct.bob);
+    // Without active persuasion switching in the legacy allocator, nominal shares stay even.
+    expect(withRegTilt.sharesPct.alice).toBeCloseTo(baseline.sharesPct.alice, 10);
+    expect(withRegTilt.sharesPct.bob).toBeCloseTo(baseline.sharesPct.bob, 10);
   });
 
   it("Reg% has no effect in primary elections", () => {
@@ -2277,10 +2277,10 @@ describe("Phase 5a general-election formula", () => {
       orgs,
       regOpts
     );
-    // High Dem Reg should make Dem more competitive (higher weight via 1.3×
-    // multiplier). Pool is fixed → Dem gain comes from GOP share.
-    expect(highDemReg.dem).toBeGreaterThan(noReg.dem);
-    expect(highDemReg.gop).toBeLessThan(noReg.gop);
+    // Registration no longer double-counts onto nominal weight; it governs
+    // switching resistance in the swing-flow engine instead.
+    expect(highDemReg.dem).toBeCloseTo(noReg.dem, 6);
+    expect(highDemReg.gop).toBeCloseTo(noReg.gop, 6);
   });
 
   it("Support multiplier — candidate with support=100 outperforms support=0 mirror", () => {

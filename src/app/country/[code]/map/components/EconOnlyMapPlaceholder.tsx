@@ -398,7 +398,7 @@ export function EconOnlyMapPlaceholder({
               <SectionLabel className="mb-4">Interactive map</SectionLabel>
               <p className="-mt-2 mb-1 text-body-sm text-muted">
                 {mode === "momentum"
-                  ? "Bars extend up (>50) or down (<50) from each region baseline. Hover for candidate breakdown."
+                  ? "Bars show Campaign Support above (>50) or below (<50) the neutral baseline, not vote share or polling. Hover for candidate breakdown."
                   : "Click a region to open it. Hover for population & seat detail."}
               </p>
               <div className="mx-auto min-h-[260px] w-full max-w-[min(100%,360px)]">

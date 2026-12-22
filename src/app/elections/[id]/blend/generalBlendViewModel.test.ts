@@ -564,7 +564,7 @@ describe("driver and vote-weight explanations", () => {
     const vm = buildGeneralBlendViewModel(input());
     expect(vm.drivers.length).toBeGreaterThan(0);
     expect(vm.drivers.every((d) => d.hint.length > 0)).toBe(true);
-    expect(vm.drivers.find((d) => d.label === "Money")?.hint).toMatch(/Saved treasuries/);
+    expect(vm.drivers.find((d) => d.label === "Incumbency")?.hint).toContain("approval-scaled");
   });
 
   it("says what the units move, once, under the rows", () => {

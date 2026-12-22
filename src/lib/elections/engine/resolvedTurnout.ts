@@ -51,3 +51,18 @@ export function capTurnSliceToRemainingElectorate(
   if (!(electorate > 0)) return slice;
   return Math.max(0, Math.min(slice, electorate - alreadyCast));
 }
+
+/**
+ * Proportionally compress each turn slice when the full-window projected vote
+ * pool exceeds the physical electorate or registered ceiling, so early turns do
+ * not consume the entire 100% cap and starve the closing 4 turns to 0 votes.
+ */
+export function scaleTurnSliceToCeiling(args: {
+  slice: number;
+  projectedWindowPool: number;
+  ceiling: number;
+}): number {
+  const { slice, projectedWindowPool, ceiling } = args;
+  if (!(ceiling > 0) || !(projectedWindowPool > ceiling)) return slice;
+  return slice * (ceiling / projectedWindowPool);
+}

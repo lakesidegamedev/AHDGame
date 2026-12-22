@@ -26,16 +26,16 @@ The general phase is 24 turns for every election type, and the turn the race clo
 
 ### Building one turn's votes
 
-The general uses the swing-flow model: the same per-group pipeline as [Election Mechanics](/wiki/election-mechanics) (reach, appeal, approval, party organization, infamy), plus registration resistance, a support mood factor and coattails. In presidential races it also adds the National Mood economic channel. The headline rules:
+The general uses the swing-flow model: the same per-group pipeline as [Election Mechanics](/wiki/election-mechanics) (reach, appeal, approval, party organization, infamy), plus a candidate support mood factor, coattails, midterm/accountability modifiers, unfair-map backlash, union pro-labour mobilization, and revealed roll-call bill records. In presidential, gubernatorial and parliamentary lower-chamber races it also adds the economic referendum channel. The headline rules:
 
-- Voter groups reward candidates whose positions are close to their centre ([Party Ideology](/wiki/party-ideology)). Influence does not feed appeal; it enters the vote only through reach.
+- Voter groups reward candidates whose positions are close to their centre ([Party Ideology](/wiki/party-ideology)). Incumbent legislators and executives are scored on a blend of their stated position and their actual legislative bill votes (up to 45% roll-call record). Influence does not feed appeal; it enters the vote only through reach.
 - Approval is (favorability / 100) to the power 0.8, so 0% favorability means 0 votes.
 - Party organization ([Party Organization](/wiki/party-organization)) is your party's share of the state's total, to the power 0.2. It applies in the general only. Primaries use a neutral 1x.
-- Registration makes a party's own voters harder to peel away (1.0x to 1.3x). Short-term support scales your base share of each group between 0.6x and 1.4x. Support does not feed the swing between parties.
+- Registration limits how much of a party's core vote is persuadable in party switching (20% at Reg 0 down to 5% at Reg 100), without adding a separate nominal weight boost. Short-term support scales your own candidate vote weight between 0.6x and 1.4x and does not decide cross-party switching.
 - Player characters lose up to 5% of their weight at infamy 100.
 - NPPs (computer-run candidates, see [NPP Elections](/wiki/npp-elections)) get an 0.8x weight in a general where at least one player is in the race.
 - UK elections also weight each party by the square root of its current registration share. A party at 25 registration gets 0.5x, and a party at 100 gets 1.0x. A party can grow from zero without being erased.
-- The whole turn pool is scaled by state government approval (see [Government Approval](/wiki/government-approval)) and office strength: Governor 1.0, President 1.0, House 0.9, State Senate 0.85, Senate 0.8.
+- The turn pool is scaled by office strength (Governor 1.0, President 1.0, House 0.9, State Senate 0.85, Senate 0.8) and scaled proportionally within the registered electorate ceiling so early turns never exhaust the closing 4 turns. Government approval does not depress or inflate total turnout.
 
 \`\`\`wiki-chart
 favorability-vote-scalar
@@ -48,7 +48,7 @@ favorability-vote-scalar
 | General window | 24 turns |
 | Early / ramp / final share of pool | 50% / 20% / 30% |
 | Final band | last 4 turns, 7.5% of pool each |
-| Registration resistance | 1.0x to 1.3x |
+| Registration peel fraction | 20% at Reg 0 down to 5% at Reg 100 |
 | Support mood | 0.6x to 1.4x |
 | Infamy penalty | up to 5% |
 | NPP weight in a player race | 0.8x |

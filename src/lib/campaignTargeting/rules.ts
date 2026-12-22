@@ -8,8 +8,10 @@ export const CAMPAIGN_RULES_VERSION = 1;
 const CANVASS_BASE_BOOST = 2;
 export const TURNOUT_CAP = 20;
 const TURNOUT_HALF_LIFE = 6;
-const AD_HALF_LIFE = 24;
-export const AD_BONUS_CAP = 0.25;
+/** Fast decay matching canvassing so ads must be sustained near election day. */
+export const AD_HALF_LIFE = 6;
+export const AD_BONUS_CAP = 0.4;
+export const AD_TURNOUT_BOOST_CAP = 6;
 export const AD_ACTION_COST = 1;
 const AD_FUNDS_PER_ACTION = 100;
 export const AD_BOOST_PER_ACTION = 0.01;
@@ -230,6 +232,46 @@ export function targetedAdBonuses(
         else supportRemaining *= factor;
       }
       return [cell.id, AD_BONUS_CAP * (opposeRemaining - supportRemaining)];
+    })
+  );
+}
+
+export function targetedAdTurnoutBoosts(
+  cells: CampaignCell[],
+  candidate: Position,
+  ads: TargetedAd[],
+  stateId: string,
+  turn: number
+): Record<string, number> {
+  const regions = new Set(cells.map((cell) => cell.stateId).filter(Boolean));
+  const activeSupport = ads
+    .filter(
+      (ad) =>
+        (ad.direction ?? "support") === "support" &&
+        (ad.stateId === stateId || regions.has(ad.stateId))
+    )
+    .map((ad) => ({
+      ad,
+      audience: targetAudience(
+        regions.size ? cells.filter((cell) => cell.stateId === ad.stateId) : cells,
+        ad
+      ),
+      coverage: adExposure(ad, turn) / AD_BONUS_CAP,
+    }));
+  if (activeSupport.length === 0) return {};
+  return Object.fromEntries(
+    cells.map((cell) => {
+      let remaining = 1;
+      for (const { ad, audience, coverage } of activeSupport) {
+        if (cell.stateId && cell.stateId !== ad.stateId) continue;
+        if (!audience) continue;
+        // Turnout lift concentrates on ideologically aligned base voters;
+        // unaligned support buys do not mobilize hostile voters.
+        const baseGate = clamp((campaignFit(candidate, cell) - 0.35) / 0.65, 0, 1);
+        const factor = 1 - coverage * campaignResponse(candidate, cell, ad, audience) * baseGate;
+        remaining *= factor;
+      }
+      return [cell.id, AD_TURNOUT_BOOST_CAP * (1 - remaining)];
     })
   );
 }

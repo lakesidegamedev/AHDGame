@@ -41,10 +41,8 @@ export function persuasionDriverProps(e: PersuasionDriverSource): {
       support: c.support,
     })),
     inputs: {
-      fundsByParty: e.fundsByParty,
       incumbentSeatShareByParty: e.incumbentSeatShareByParty,
       regByParty: e.persuasionRegByParty,
-      medianVoter: e.medianVoter,
       presidentialCoattailPctByParty: e.presidentialCoattailPctByParty,
       gubernatorialCoattailPctByParty: e.gubernatorialCoattailPctByParty,
       midtermOppositionBoostPctByParty: e.midtermOppositionBoostPctByParty,

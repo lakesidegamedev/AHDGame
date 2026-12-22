@@ -81,19 +81,20 @@ describe("campaign poll election parity", () => {
       1
     )!;
     const advertised = (await f.run())!;
+    const sumVotes = (result: typeof baseline) =>
+      Object.values(result.votes).reduce((sum, value) => sum + value, 0);
     expect(share(advertised)).toBeGreaterThan(share(baseline));
-    expect(advertised.totalPool).toBe(baseline.totalPool);
-    expect(Object.values(advertised.votes).reduce((sum, value) => sum + value, 0)).toBeCloseTo(
-      Object.values(baseline.votes).reduce((sum, value) => sum + value, 0),
-      4
-    );
+    expect(advertised.totalPool).toBeGreaterThan(baseline.totalPool);
+    expect(sumVotes(advertised)).toBeGreaterThan(sumVotes(baseline));
     expect(
       advertised.cells
         .filter((cell) => cell.buckets.race !== "white")
         .every((cell) => advertised.bonusesByCandidate[id][cell.id] === 0)
     ).toBe(true);
     f.db.collection("gameState").findOne.mockResolvedValue({ _id: "current", currentTurn: 82 });
-    expect(share((await f.run())!)).toBeLessThan(share(advertised));
+    const decayed = (await f.run())!;
+    expect(share(decayed)).toBeLessThan(share(advertised));
+    expect(decayed.totalPool).toBeLessThan(advertised.totalPool);
   });
 
   it("keeps old races on their existing polling path", async () => {
