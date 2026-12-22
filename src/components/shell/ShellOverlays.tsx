@@ -17,6 +17,7 @@ export interface ShellFlags {
   isClientShell: boolean;
   isStoreApp: boolean;
   nativeStatusDock: boolean;
+  nativeTopBar: boolean;
   displayMode?: "focused" | "classic";
   initialPageCountry: CountryId | null;
   typedWordmark: boolean;
@@ -39,7 +40,8 @@ export function ShellOverlaysTop({
   ...flags
 }: ShellFlags & { full?: ShellFullParts | null }) {
   const { light, isWikiSubdomain } = flags;
-  const showNavbar = !isWikiSubdomain && !(light && isChromeHiddenPath(flags.pathname));
+  const showNavbar =
+    !isWikiSubdomain && !flags.nativeTopBar && !(light && isChromeHiddenPath(flags.pathname));
   return (
     <>
       {showNavbar && (

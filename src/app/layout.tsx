@@ -8,6 +8,7 @@ import {
   isInAppWebViewUserAgent,
   isIosStoreAppUserAgent,
   isStoreAppUserAgent,
+  hasNativeTopBarUserAgent,
 } from "@/lib/displayMode";
 import { Fraunces, Geist, Geist_Mono, JetBrains_Mono, Lora } from "next/font/google";
 import { redirect } from "next/navigation";
@@ -209,6 +210,7 @@ export default async function RootLayout({
   const isClientShell = isClientShellUserAgent(userAgent);
   // The 2.10 phone app shows status in its own dock; keep one bar on screen.
   const nativeStatusDock = hasNativeStatusDockUserAgent(userAgent);
+  const nativeTopBar = hasNativeTopBarUserAgent(userAgent);
   const isStoreApp = isStoreAppUserAgent(userAgent);
   const isIosStoreApp = isIosStoreAppUserAgent(userAgent);
   const host = requestHeaders.get("host");
@@ -327,6 +329,7 @@ export default async function RootLayout({
     isClientShell,
     isStoreApp,
     nativeStatusDock,
+    nativeTopBar,
     displayMode,
     initialPageCountry,
     typedWordmark,
