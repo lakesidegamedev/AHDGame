@@ -566,10 +566,10 @@ export async function createCharacterForAccount(userId: string, data: CreateChar
         }
 
         await afterCommit(db, async () => {
-          // Award Alpha Tester achievement (account-bound, keyed by userId)
+          // Award Taking the Oath welcome achievement (account-bound, keyed by userId)
           try {
             const { awardAchievement } = await import("@/lib/achievements");
-            await awardAchievement(new ObjectId(userId), "alpha_tester", characterId);
+            await awardAchievement(new ObjectId(userId), "taking_the_oath", characterId);
           } catch (e) {
             console.error("Achievement award failed:", e);
           }

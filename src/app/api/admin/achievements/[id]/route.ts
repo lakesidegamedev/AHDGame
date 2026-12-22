@@ -12,7 +12,7 @@ import { achievementsCollection } from "@/lib/db/repositories/achievements";
 const patchSchema = z.object({
   name: z.string().min(1).max(100).optional(),
   description: z.string().max(500).optional(),
-  icon: z.string().max(10).optional(),
+  icon: z.string().max(64).optional(),
   order: z.number().int().min(0).optional(),
 });
 

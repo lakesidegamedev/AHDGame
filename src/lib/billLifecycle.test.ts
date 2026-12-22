@@ -29,6 +29,9 @@ vi.mock("@/lib/achievements", () => ({
   awardAchievement: vi.fn(),
   resolveUserIdFromCharacter: vi.fn().mockResolvedValue(new ObjectId()),
 }));
+vi.mock("@/lib/achievements/triggers", () => ({
+  checkBillEnactedAchievements: vi.fn().mockResolvedValue(undefined),
+}));
 
 const NOW = new Date("2025-06-15T12:00:00Z");
 
@@ -483,7 +486,7 @@ describe("processBillLifecycle", () => {
       const { applyLegislationEffect } = await import("@/lib/legislationEffects");
       const { onBillEnacted } = await import("@/lib/billEnactment");
       const { createNotifications } = await import("@/lib/notifications");
-      const { awardAchievement } = await import("@/lib/achievements");
+      const { checkBillEnactedAchievements } = await import("@/lib/achievements/triggers");
 
       expect(applyLegislationEffect).toHaveBeenCalledWith(
         expect.anything(),
@@ -498,9 +501,8 @@ describe("processBillLifecycle", () => {
         expect.objectContaining(bill),
         10
       );
-      expect(awardAchievement).toHaveBeenCalledWith(
+      expect(checkBillEnactedAchievements).toHaveBeenCalledWith(
         expect.any(ObjectId),
-        "lawmaker",
         bill.sponsorId
       );
       const batchedCalls = vi.mocked(createNotifications).mock.calls.flatMap((c) => c[0]);

@@ -16,4 +16,5 @@ export const workerConfig = {
   replicaId: () => process.env.AHD_REPLICA_ID,
   turnResilienceStage: () => process.env.AHD_TURN_RESILIENCE_STAGE,
   turnFaultInject: () => process.env.AHD_TURN_FAULT_INJECT,
+  heapWatchdogRssCapBytes: () => process.env.HEAP_WATCHDOG_RSS_CAP_BYTES,
 } as const;

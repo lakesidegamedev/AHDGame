@@ -253,6 +253,77 @@ describe("excluded buyers", () => {
     const change = isolated.cashChanges?.find((c) => c.accountId === "households")?.change ?? 0;
     expect(change).toBeGreaterThanOrEqual(0);
   });
+
+  it("clears nothing and still builds operating results when an excluded buyer owns plants with inputs", () => {
+    const isolated = advanceProducerEconomy({
+      ...request(),
+      excludedBuyerAccounts: ["factory"],
+    });
+    const delivered = isolated.orderOutcomes
+      .filter((o) => o.accountId === "factory")
+      .reduce((sum, o) => sum + o.deliveredUnits, 0);
+    expect(delivered).toBe(0);
+    const factoryResult = isolated.producers.find((p) => p.id === "factory");
+    expect(factoryResult).toBeDefined();
+    expect(factoryResult!.purchases).toBe(0);
+    const change = isolated.cashChanges?.find((c) => c.accountId === "factory")?.change ?? 0;
+    expect(change).toBeGreaterThanOrEqual(0);
+  });
+
+  it("bounds multi-plant sales-advance deferred bill transfers within Kahan cash at 1e9 scale", () => {
+    const base = request();
+    const plantCount = 19;
+    const revenuePerPlant = 1e9 / 3;
+    const producers: ProductionPlan[] = [
+      ...Array.from({ length: plantCount }, (_, index) => ({
+        id: `corp-plant-${index}`,
+        accountId: "corp",
+        capacityUnits: 1000,
+        activeFraction: 1,
+        outputMultiplier: 1,
+        labourCost: 4e8 / 7,
+        otherOperatingCost: 3e8 / 11,
+        labourRecipientAccountId: "households",
+        operatingRecipientAccountId: "households",
+        expectedUnitRevenue: revenuePerPlant / 1000,
+        inputStock: [],
+        outputStock: [],
+        inputs: [],
+        outputs: [
+          {
+            commodity: "goods",
+            book: "world",
+            unitsPerOutput: 1,
+            policy: { kind: "manual" as const, unitPrice: revenuePerPlant / 1000 },
+            referenceUnitPrice: revenuePerPlant / 1000,
+            storable: true,
+          },
+        ],
+      })),
+    ];
+    const settled = advanceProducerEconomy({
+      ...base,
+      salesAdvanceAtClearing: true,
+      producers,
+      accounts: [
+        { id: "corp", cash: 0 },
+        { id: "households", cash: 1e12 },
+      ],
+      externalOrders: [
+        {
+          id: "buy-all-goods",
+          accountId: "households",
+          commodity: "goods",
+          book: "world",
+          units: plantCount * 1000,
+          maximumUnitPrice: revenuePerPlant / 1000 + 1,
+          priority: 1,
+        },
+      ],
+    });
+    const corp = settled.accounts.find((a) => a.id === "corp");
+    expect(corp?.cash).toBeGreaterThanOrEqual(0);
+  });
 });
 
 describe("planning pass timing", () => {

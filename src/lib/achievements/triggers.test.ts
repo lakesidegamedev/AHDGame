@@ -107,4 +107,98 @@ describe("checkOfficeHeldAchievements", () => {
 
     expect(awardAchievements).toHaveBeenCalledWith(userId, [slug], characterId);
   });
+
+  it("awards head_of_government for primeMinister and other rank-8 heads", async () => {
+    const { checkOfficeHeldAchievements } = await import("./triggers");
+    const userId = new ObjectId();
+    const characterId = new ObjectId();
+
+    await checkOfficeHeldAchievements(userId, characterId, "primeMinister");
+
+    expect(awardAchievements).toHaveBeenCalledWith(userId, ["head_of_government"], characterId);
+  });
+});
+
+describe("expanded achievement triggers", () => {
+  beforeEach(() => {
+    awardAchievements.mockClear();
+  });
+
+  it("awards iteration 3, multi-era, chamber leader, head of government, and campaign war chest tiers", async () => {
+    const { checkPassiveProfileAchievements } = await import("./triggers");
+    const userId = new ObjectId();
+    const characterId = new ObjectId();
+
+    await checkPassiveProfileAchievements(userId, characterId, {
+      iteration: { type: "Iteration", number: 3 },
+      hasCeoCorp: false,
+      hasCabinetSeat: false,
+      hasCentralBankChair: false,
+      isPartyChair: false,
+      hasElectedOffice: true,
+      bondIncomePerTurn: 0,
+      dividendIncomePerTurn: 0,
+      characterCreatedAt: new Date(),
+      statsAllocated: false,
+      onboardingComplete: false,
+      hallOfFameTop10: false,
+      officeType: "primeMinister",
+      hasChamberLeadership: true,
+      campaignFundsAnchor: 120_000_000,
+      playedIterationsCount: 2,
+    });
+
+    expect(awardAchievements).toHaveBeenCalledWith(
+      userId,
+      expect.arrayContaining([
+        "iteration3_pioneer",
+        "multi_iteration_veteran",
+        "chamber_leader",
+        "head_of_government",
+        "millionaire",
+        "decamillionaire",
+        "centimillionaire",
+      ]),
+      characterId
+    );
+  });
+
+  it("awards ten_elections, razors_edge, and landslide_victory", async () => {
+    const { checkElectionWinAchievements } = await import("./triggers");
+    const userId = new ObjectId();
+    const characterId = new ObjectId();
+    getDb.mockResolvedValue({
+      collection: () => ({
+        aggregate: () => ({ toArray: async () => [{ wins: 10 }] }),
+      }),
+    });
+
+    await checkElectionWinAchievements(userId, characterId, "senate", {
+      marginPct: 0.4,
+      voteSharePct: 68,
+    });
+
+    expect(awardAchievements).toHaveBeenCalledWith(
+      userId,
+      ["senator", "three_terms", "ten_elections", "razors_edge", "landslide_victory"],
+      characterId
+    );
+  });
+
+  it("awards perennial_candidate after 3 election losses", async () => {
+    const { awardAchievement } = await import("./index");
+    const { checkElectionLossAchievements } = await import("./triggers");
+    const userId = new ObjectId();
+    const characterId = new ObjectId();
+    vi.mocked(awardAchievement).mockClear();
+    getDb.mockResolvedValue({
+      collection: () => ({
+        aggregate: () => ({ toArray: async () => [{ count: 3 }] }),
+      }),
+    });
+
+    await checkElectionLossAchievements(userId, characterId);
+
+    expect(awardAchievement).toHaveBeenCalledWith(userId, "perennial_candidate", characterId);
+  });
 });

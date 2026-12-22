@@ -33,6 +33,7 @@ import {
   INTERNATIONAL_LEADER_ACHIEVEMENT,
   INTERNATIONAL_LEADER_SLUG,
 } from "@/lib/achievements/careerPostAchievements";
+import { officeRank } from "@/lib/character/deriveHighestOffice";
 
 const LEADERSHIP_FIELDS = [
   ["chairId", "Chair"],
@@ -325,12 +326,23 @@ export async function syncCareerPosts(db: Db, now: Date = new Date()): Promise<C
   }
 
   const writes: AnyBulkWriteOperation<Character>[] = [];
-  const newInternationalLeaders: {
+  const roleAwards: Array<{
+    slug: string;
     userId: ObjectId;
     characterId: ObjectId;
     characterName: string | null;
-  }[] = [];
+  }> = [];
   let eventsWritten = 0;
+
+  const queueRoleAward = (slug: string, character: Document) => {
+    if (!character.userId) return;
+    roleAwards.push({
+      slug,
+      userId: character.userId as ObjectId,
+      characterId: character._id as ObjectId,
+      characterName: normalizeEarnedAsName(character.name),
+    });
+  };
 
   for (const character of characters) {
     const id = (character._id as ObjectId).toString();
@@ -347,6 +359,16 @@ export async function syncCareerPosts(db: Db, now: Date = new Date()): Promise<C
       });
     }
     held.push(...(officialOffices.get(id) ?? []));
+
+    if (held.some((h) => h.office && officeRank(h.office.type) === 8)) {
+      queueRoleAward("head_of_government", character);
+    }
+    if (held.some((h) => h.category === "legislative")) {
+      queueRoleAward("chamber_leader", character);
+    }
+    if (held.some((h) => h.category === "military")) {
+      queueRoleAward("war_commander", character);
+    }
 
     const plan = planCareerSync({
       stored: character.careerPosts as CareerPostHolding[] | undefined,
@@ -369,11 +391,7 @@ export async function syncCareerPosts(db: Db, now: Date = new Date()): Promise<C
       character.userId &&
       plan.events.some((e) => e.type === "took_post" && e.postCategory === "international")
     ) {
-      newInternationalLeaders.push({
-        userId: character.userId as ObjectId,
-        characterId: character._id as ObjectId,
-        characterName: normalizeEarnedAsName(character.name),
-      });
+      queueRoleAward(INTERNATIONAL_LEADER_SLUG, character);
     }
   }
 
@@ -382,11 +400,20 @@ export async function syncCareerPosts(db: Db, now: Date = new Date()): Promise<C
   }
 
   let achievementsAwarded = 0;
-  if (newInternationalLeaders.length > 0) {
-    const achievementId = await ensureInternationalLeaderAchievement(db);
-    if (achievementId) {
-      const result = await characterAchievementsCollection<Document>(db).bulkWrite(
-        newInternationalLeaders.map(({ userId, characterId, characterName }) => ({
+  if (roleAwards.length > 0) {
+    const neededSlugs = Array.from(new Set(roleAwards.map((a) => a.slug)));
+    if (neededSlugs.includes(INTERNATIONAL_LEADER_SLUG)) {
+      await ensureInternationalLeaderAchievement(db);
+    }
+    const defs = await achievementsCollection(db)
+      .find({ slug: { $in: neededSlugs } })
+      .toArray();
+    const defIdBySlug = new Map(defs.map((d) => [d.slug, d._id]));
+    const bulkOps = roleAwards.flatMap(({ slug, userId, characterId, characterName }) => {
+      const achievementId = defIdBySlug.get(slug);
+      if (!achievementId) return [];
+      return [
+        {
           updateOne: {
             filter: { userId, achievementId },
             update: {
@@ -401,9 +428,13 @@ export async function syncCareerPosts(db: Db, now: Date = new Date()): Promise<C
             },
             upsert: true,
           },
-        })),
-        { ordered: false }
-      );
+        },
+      ];
+    });
+    if (bulkOps.length > 0) {
+      const result = await characterAchievementsCollection<Document>(db).bulkWrite(bulkOps, {
+        ordered: false,
+      });
       achievementsAwarded = result.upsertedCount;
       invalidateDefinitionsCache();
       if (achievementsAwarded > 0) invalidateRarityCache();

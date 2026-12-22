@@ -670,3 +670,95 @@ describe("startHeapWatchdog", () => {
     expect(scheduled[0].ms).toBe(30_000);
   });
 });
+
+describe("resolveContainerRssCapBytes + soft drain", () => {
+  beforeEach(() => {
+    captureMessage.mockReset();
+    flush.mockReset();
+    flush.mockResolvedValue(true);
+  });
+
+  it("prefers explicit env cap, falls back to cgroup limit, then 5GB default", async () => {
+    const { __resetCgroupLimitCacheForTest, parsePositiveByteLimit, resolveContainerRssCapBytes } =
+      await import("./heapWatchdog");
+    __resetCgroupLimitCacheForTest();
+
+    expect(parsePositiveByteLimit("max")).toBeNull();
+    expect(parsePositiveByteLimit("9223372036854771712")).toBeNull();
+    expect(parsePositiveByteLimit("10737418240\n")).toBe(10_737_418_240);
+
+    expect(
+      resolveContainerRssCapBytes({
+        env: { HEAP_WATCHDOG_RSS_CAP_BYTES: "10200000000" } as unknown as NodeJS.ProcessEnv,
+        readTextFile: () => "10737418240\n",
+      })
+    ).toBe(10_200_000_000);
+
+    expect(
+      resolveContainerRssCapBytes({
+        env: {} as NodeJS.ProcessEnv,
+        readTextFile: (path) => {
+          if (path.endsWith("memory.max")) return "10737418240\n";
+          throw new Error("ENOENT");
+        },
+      })
+    ).toBe(10_737_418_240);
+
+    expect(
+      resolveContainerRssCapBytes({
+        env: {} as NodeJS.ProcessEnv,
+        readTextFile: () => {
+          throw new Error("ENOENT");
+        },
+      })
+    ).toBe(5_000_000_000);
+  });
+
+  it("triggers phase-boundary drain on soft threshold and allows hard ceiling to preempt", async () => {
+    const { checkHeapAndMaybeTrip } = await import("./heapWatchdog");
+    const exit = vi.fn();
+    const drainGate = Promise.withResolvers<boolean>();
+    const drainTurn = vi.fn().mockReturnValue(drainGate.promise);
+    const onCritical = vi.fn();
+
+    let currentRss = 8_200_000_000; // 82% of 10GB: crosses 0.78 soft, below 0.90 hard
+    const deps = {
+      rssCapBytes: 10_000_000_000,
+      softRssThresholdPct: 0.78,
+      rssThresholdPct: 0.9,
+      softThresholdPct: 0.78,
+      thresholdPct: 0.88,
+      drainTurn,
+      onCritical,
+      process: { exit } as unknown as NodeJS.Process,
+      getMemoryUsage: () => ({
+        heapUsed: 100_000_000,
+        heapTotal: 200_000_000,
+        external: 0,
+        rss: currentRss,
+        arrayBuffers: 0,
+      }),
+      getHeapStatistics: () => ({ heap_size_limit: 6_000_000_000 }),
+      getUptimeSec: () => 120,
+    };
+
+    const softRun = checkHeapAndMaybeTrip(deps);
+    await new Promise((r) => setImmediate(r));
+    expect(drainTurn).toHaveBeenCalledTimes(1);
+    expect(onCritical).not.toHaveBeenCalled();
+
+    // A second tick still below hard ceiling does NOT re-enter soft drain or emergency exit.
+    await checkHeapAndMaybeTrip(deps);
+    expect(drainTurn).toHaveBeenCalledTimes(1);
+    expect(onCritical).not.toHaveBeenCalled();
+
+    // Crossing the hard ceiling preempts the pending soft drain immediately.
+    currentRss = 9_200_000_000;
+    await checkHeapAndMaybeTrip(deps);
+    expect(onCritical).toHaveBeenCalledTimes(1);
+
+    drainGate.resolve(true);
+    await softRun;
+    expect(exit).toHaveBeenCalledWith(1);
+  });
+});

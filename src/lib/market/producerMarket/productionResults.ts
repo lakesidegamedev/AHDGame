@@ -605,27 +605,38 @@ export function buildProducerOperatingResults({
           Math.max(0, p.labourCost - paid.labour) +
           Math.max(0, p.otherOperatingCost - paid.operating);
       }
-      const fraction = deferredBillFraction(settledCash.get(id) ?? 0, deferred);
+      // Keep deferred-bill transfers within both settled cash and the actual
+      // accumulated Kahan balance so tiny multi-plant float rounding cannot drive
+      // closingProducerCash below zero.
+      const kahanAvailable = Math.max(0, (originalCash.get(id) ?? 0) + cashChanges.changeFor(id));
+      const budgetCap = Math.min(Math.max(0, settledCash.get(id) ?? 0), kahanAvailable);
+      const fraction = deferredBillFraction(budgetCap, deferred);
       if (!(fraction > 0)) continue;
       for (let i = 0; i < ownPlans.length; i++) {
         const p = ownPlans[i];
         const paid = payments.get(p.id)!;
-        const labour = Math.max(0, p.labourCost - paid.labour) * fraction;
+        const available = Math.min(
+          Math.max(0, settledCash.get(id) ?? 0),
+          Math.max(0, (originalCash.get(id) ?? 0) + cashChanges.changeFor(id))
+        );
+        const labour = Math.min(available, Math.max(0, p.labourCost - paid.labour) * fraction);
+        const remainingAfterLabour = Math.max(0, available - labour);
         const due = Math.max(0, p.otherOperatingCost - paid.operating);
         const eligibleUpkeep =
           paid.eligibleUpkeep === undefined
             ? undefined
             : Math.max(0, (p.reserveEligibleUpkeep ?? 0) - paid.eligibleUpkeep) * fraction;
-        const operating =
+        const rawOperating =
           eligibleUpkeep === undefined
             ? due * fraction
             : eligibleUpkeep +
               Math.min(
                 Math.max(0, due * fraction - eligibleUpkeep),
-                Math.max(0, (settledCash.get(id) ?? 0) - (protectedAdvances.get(id) ?? 0) - labour)
+                Math.max(0, available - (protectedAdvances.get(id) ?? 0) - labour)
               );
+        const operating = Math.min(remainingAfterLabour, rawOperating);
         if (!(labour + operating > 0)) continue;
-        settledCash.set(id, settledCash.get(id)! - labour - operating);
+        settledCash.set(id, available - labour - operating);
         settledCash.set(
           p.labourRecipientAccountId,
           settledCash.get(p.labourRecipientAccountId)! + labour
@@ -755,7 +766,14 @@ export function buildProducerOperatingResults({
       let boughtInternalCost = 0;
       for (let i = 0; i < ids.length; i++) {
         const id = ids[i];
-        const order = inputResult(inputOrderRow, i)!;
+        const order = inputResult(inputOrderRow, i);
+        // An excluded buyer (isolated after an overdraw retry) never entered
+        // clearing, so its planned input order has no clearing result.
+        if (!order) {
+          const fallbackCharge = captiveValue?.chargeByOrder.get(id);
+          if (fallbackCharge) boughtInternalCost += fallbackCharge;
+          continue;
+        }
         // Count only the first order for demand, but every unfilled bid
         // for captive valuation, while the settled row is already in hand.
         if (i === 0 && order.requestedUnits > 0) {

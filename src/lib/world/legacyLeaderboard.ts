@@ -38,6 +38,7 @@ import type { Document } from "mongodb";
 import { indexFundPositionsCollection } from "@/lib/db/repositories/indexFundPositions";
 import { retiredCharactersCollection } from "@/lib/db/repositories/retiredCharacters";
 import { fetchBordersByUserIds } from "@/lib/db/patreonBorders";
+import { syncHallOfFamerTop10 } from "@/lib/achievements/hallOfFame";
 
 function sameIteration(a: GameIteration | null, b: GameIteration | null): boolean {
   if (!a || !b) return false;
@@ -545,6 +546,9 @@ export async function getLegacyLeaderboardData(
   }
 
   rankLegacyEntries(ranked, rankBy);
+  if (scope === "all" && rankBy === "legacy" && ranked.length > 0) {
+    void syncHallOfFamerTop10(ranked).catch(() => {});
+  }
 
   let self: LegacyLeaderboardData["self"] = null;
   if (authUser) {

@@ -35,6 +35,7 @@ import {
   producerCashTransition,
   ProducerCashOverdrawError,
   type ProducerCashBinding,
+  type ProducerCashOverdraw,
 } from "./cashSettlementRules";
 import {
   closingProducerCash,
@@ -877,11 +878,21 @@ export function applySettlementClose(
     changes?.transfer(t.fromAccountId, t.toAccountId, t.amountAnchor);
     closeChanges?.transfer(t.fromAccountId, t.toAccountId, t.amountAnchor);
   }
+  const overdrawn: ProducerCashOverdraw[] = [];
   const reported: { id: string; cash: number }[] = [];
   for (const [id, value] of cash) {
-    if (value < -1e-6) throw new Error(`Closing transfers overdraw ${id}`);
+    if (value < -1e-6) {
+      const opening = result.accounts.find((a) => a.id === id)?.cash ?? 0;
+      overdrawn.push({
+        accountId: id,
+        openingLocal: opening,
+        debitLocal: Math.max(0, opening - value),
+        currency: "anchor",
+      });
+    }
     reported.push({ id, cash: Math.max(0, value) });
   }
+  if (overdrawn.length > 0) throw new ProducerCashOverdrawError(overdrawn);
   return {
     ...result,
     accounts: closeChanges
@@ -1182,9 +1193,10 @@ export async function settleProducerTurn(
       return { payload, candidate, verification, stageMs };
     };
     const isolationWarnings: string[] = [];
-    let frozenRun = await freezeWithOperatingReserveRecovery(production, freeze, isolationWarnings);
+    let frozenRun: Awaited<ReturnType<typeof freeze>> | undefined;
     let precomputedCash: ReturnType<typeof cashWithLedger>;
     try {
+      frozenRun = await freezeWithOperatingReserveRecovery(production, freeze, isolationWarnings);
       precomputedCash = cashWithLedger(
         redirectFrozenOwnerCash(frozenRun.payload, frozenRun.verification.cashRedirect),
         frozenRun.candidate.digest
@@ -1195,15 +1207,19 @@ export async function settleProducerTurn(
       // the accounts it names (and any dissolved owners booked onto them) out
       // of buying and clear again; a second failure stops the turn as before.
       const named = new Set(error.overdrawn.map((o) => o.accountId));
-      for (const [from, to] of frozenRun.verification.cashRedirect)
-        if (named.has(to)) named.add(from);
-      production.excludedBuyerAccounts = [...named].sort();
+      if (frozenRun) {
+        for (const [from, to] of frozenRun.verification.cashRedirect)
+          if (named.has(to)) named.add(from);
+      }
+      production.excludedBuyerAccounts = [
+        ...new Set([...(production.excludedBuyerAccounts ?? []), ...named]),
+      ].sort();
       production.maximumPlanningPasses = electricityPassLimit;
       isolationWarnings.push(
         `producer settlement isolated ${named.size} account(s) after a cash overdraw; they bought nothing this turn and need review: ${error.message}`
       );
       logger.warn("Producer Settlement", `turn ${turn}: ${isolationWarnings.at(-1)}`);
-      frozenRun = await freeze();
+      frozenRun = await freezeWithOperatingReserveRecovery(production, freeze, isolationWarnings);
       precomputedCash = cashWithLedger(
         redirectFrozenOwnerCash(frozenRun.payload, frozenRun.verification.cashRedirect),
         frozenRun.candidate.digest

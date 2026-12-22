@@ -3,6 +3,7 @@ import { constants } from "node:os";
 import { randomUUID } from "node:crypto";
 import {
   closeSync,
+  existsSync,
   fsyncSync,
   mkdirSync,
   openSync,
@@ -11,6 +12,7 @@ import {
   unlinkSync,
   writeSync,
 } from "node:fs";
+import { createRequire } from "node:module";
 import { basename, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { clearCompilerCache } from "./clear-railway-build-cache.mjs";
@@ -46,6 +48,20 @@ function pruneOldBuildLogs(logDir, keep, currentLogName) {
     } catch {
       // Best-effort log cleanup; ignore races with concurrent pruning.
     }
+  }
+}
+
+function resolveEsbuildModulePath(cwd) {
+  try {
+    const rootRequire = createRequire(join(cwd, "package.json"));
+    try {
+      return rootRequire.resolve("esbuild");
+    } catch {
+      const tsxPkg = rootRequire.resolve("tsx/package.json");
+      return createRequire(tsxPkg).resolve("esbuild");
+    }
+  } catch {
+    return null;
   }
 }
 
@@ -153,6 +169,44 @@ export async function runBuild({
       clearCompilerCache(cwd);
       mark("cache-recovery", "success");
       result = await attempt("compile-2", command, args);
+    }
+    if (result.code === 0 && !result.interrupted) {
+      const workerEntry = resolve(cwd, "scripts/turn-worker-runtime.ts");
+      const esbuildPath = existsSync(workerEntry) ? resolveEsbuildModulePath(cwd) : null;
+      if (esbuildPath) {
+        mark("bundle-turn-worker", "start");
+        const started = Date.now();
+        try {
+          const esbuildModule = await import(pathToFileURL(esbuildPath).href);
+          const esbuild = esbuildModule.default ?? esbuildModule;
+          await esbuild.build({
+            entryPoints: [workerEntry],
+            bundle: true,
+            platform: "node",
+            target: "node22",
+            format: "cjs",
+            packages: "external",
+            minifyWhitespace: true,
+            minifySyntax: true,
+            logOverride: { "empty-import-meta": "silent" },
+            outfile: resolve(cwd, ".next/turn-worker.cjs"),
+          });
+          mark("bundle-turn-worker", "success", { durationMs: Date.now() - started });
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error);
+          output(stderr, `${message}\n`);
+          mark("bundle-turn-worker", "failed", {
+            code: error?.code || "BUNDLE_ERROR",
+            durationMs: Date.now() - started,
+          });
+          result = {
+            code: 1,
+            signal: null,
+            interrupted: false,
+            tail: message.slice(-65536),
+          };
+        }
+      }
     }
     if (result.code === 0 && !result.interrupted && packageImage) {
       mark("remove-source-maps", "start");

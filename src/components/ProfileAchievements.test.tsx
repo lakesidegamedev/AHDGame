@@ -159,4 +159,28 @@ describe("ProfileAchievements", () => {
 
     await waitFor(() => expect(screen.getByText("1/67")).toBeTruthy());
   });
+
+  it("renders 8-bit SVG sprites and shows earning character and date on the profile", async () => {
+    fetchJson.mockResolvedValue({
+      highlighted: [],
+      allAchievements: [
+        {
+          ...earned,
+          slug: "alpha_tester",
+          icon: "pixel_alpha_flask",
+          earnedBy: "Alex Carter",
+          earnedAs: null,
+        },
+      ],
+      totalEarned: 1,
+      totalAchievements: 100,
+    });
+    const { container } = renderAchievements();
+
+    await waitFor(() =>
+      expect(screen.getAllByText("Earned by Alex Carter").length).toBeGreaterThan(0)
+    );
+    expect(screen.queryByText(/Earned as/)).toBeNull();
+    expect(container.querySelector('svg[viewBox="0 0 16 16"]')).not.toBeNull();
+  });
 });

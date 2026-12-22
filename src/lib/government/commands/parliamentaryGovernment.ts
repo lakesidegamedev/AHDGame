@@ -643,8 +643,8 @@ async function proposeNoConfidenceInTransaction(
     throw badRequest("A no-confidence vote is already in progress");
   }
 
-  await afterCommit(db, () =>
-    notifyNoConfidenceParticipants(
+  await afterCommit(db, async () => {
+    await notifyNoConfidenceParticipants(
       unboundDb(db),
       countryId,
       proposerUserId,
@@ -654,8 +654,16 @@ async function proposeNoConfidenceInTransaction(
       offices.lowerOfficeType,
       countryConfig.legislature.lowerChamber.shortName,
       countryConfig.executiveTitle
-    )
-  );
+    );
+    if (ObjectId.isValid(proposerUserId)) {
+      try {
+        const { awardAchievement } = await import("@/lib/achievements");
+        await awardAchievement(new ObjectId(proposerUserId), "impeachment_filer", proposer._id);
+      } catch {
+        // Best-effort achievement hook.
+      }
+    }
+  });
 
   return { success: true, voteId: voteResult.insertedId.toString() };
 }

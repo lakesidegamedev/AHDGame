@@ -121,6 +121,16 @@ export async function executeCharacterTransfer(
       const targetUserId = await resolveUserIdFromCharacter(targetObjectId);
       if (targetUserId) {
         await awardAchievement(targetUserId, "big_spender", targetObjectId);
+        const updatedTarget = await charactersCollection(db).findOne(
+          { _id: targetObjectId },
+          { projection: { funds: 1, "currencyBalances.campaign": 1, countryId: 1 } }
+        );
+        if (updatedTarget) {
+          const targetLocal = localCampaignBalance(updatedTarget, forexEnabled);
+          const targetAnchor =
+            forexEnabled && homeFxRate > 0 ? targetLocal / homeFxRate : targetLocal;
+          await checkFundsAchievements(targetUserId, targetObjectId, targetAnchor);
+        }
       }
       const newSenderBalanceLocal =
         localCampaignBalance(sender, forexEnabled) - transferAmountLocal;

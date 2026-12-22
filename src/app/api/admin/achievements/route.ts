@@ -18,7 +18,7 @@ const createSchema = z.object({
     .regex(/^[a-z0-9_]+$/, "Slug must be lowercase alphanumeric with underscores"),
   name: z.string().min(1).max(100),
   description: z.string().max(500),
-  icon: z.string().max(10),
+  icon: z.string().max(64),
   category: z.enum(["milestone", "election", "legislation", "social", "action", "special"]),
   order: z.number().int().min(0).optional(),
 });

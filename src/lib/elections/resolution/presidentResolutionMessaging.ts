@@ -100,6 +100,10 @@ export async function sendPresidentResolutionMessaging(
             "president"
           );
           await checkOfficeHeldAchievements(winnerUserId, winnerCandidate.characterId, "president");
+          const { awardAchievement } = await import("@/lib/achievements");
+          if (typeof awardAchievement === "function") {
+            await awardAchievement(winnerUserId, "head_of_government", winnerCandidate.characterId);
+          }
         }
       } catch (e) {
         logger.error("Turn", "President achievement check failed", e);
@@ -224,6 +228,14 @@ export async function sendPresidentResolutionMessaging(
             ...(lostHouseBallot && tiedEv > 0 && { tiedEv }),
           },
         });
+        try {
+          const { checkElectionLossAchievements } = await import("@/lib/achievements/triggers");
+          if (typeof checkElectionLossAchievements === "function") {
+            await checkElectionLossAchievements(charUserId, candidate.characterId);
+          }
+        } catch {
+          // Best-effort achievement hook.
+        }
       }
     }
   }
