@@ -28,6 +28,8 @@ export const TURN_STATUS_PROJECTION = {
   processingHeartbeatAt: 1,
   processingStartedAt: 1,
   processingAbandonedAt: 1,
+  processingHoldReason: 1,
+  processingHeldAt: 1,
   updatedAt: 1,
   corporationActionsPaused: 1,
   playerTransfersPaused: 1,

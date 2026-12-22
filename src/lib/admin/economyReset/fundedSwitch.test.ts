@@ -33,6 +33,7 @@ describe("funded switch gameConfig update", () => {
         producerStockCover: 1,
         producerClearingReferenceStage: 1,
         producerFundedBookStage: 1,
+        producerNationalPublicDemandStage: 1,
         producerShortageGrowthStage: 1,
         producerCaptiveDeliveryStage: 1,
         producerJointRunStage: 2,

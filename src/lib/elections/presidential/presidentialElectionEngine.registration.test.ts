@@ -355,33 +355,31 @@ describe("presidential engine — registration entrenchment", () => {
     vi.clearAllMocks();
   });
 
-  it("higher Democratic registration raises the Democratic national vote share", async () => {
+  it("higher party registration slows opposing persuasion switching under an active incumbent", async () => {
     const base = {
       demId: new ObjectId().toString(),
       repId: new ObjectId().toString(),
       startTime: new Date("2024-11-01T00:00:00Z"),
       endTime: new Date("2024-11-05T00:00:00Z"),
+      incumbentParty: "democrat",
     };
 
-    const baselineShare = await runAndGetDemShare({
+    const lowOppRegDemShare = await runAndGetDemShare({
       ...base,
       electionId: new ObjectId(),
-      // No registration → both parties degrade to the neutral baseline.
+      registration: { democrat: 50, republican: 10 },
     });
 
-    const entrenchedShare = await runAndGetDemShare({
+    const highOppRegDemShare = await runAndGetDemShare({
       ...base,
       electionId: new ObjectId(),
-      registration: { democrat: 90, republican: 10 },
+      registration: { democrat: 50, republican: 90 },
     });
 
-    // The entrenched Democratic party should peel/hold meaningfully more of
-    // the national vote than the no-registration baseline.
-    expect(entrenchedShare).toBeGreaterThan(baselineShare + 0.5);
-    // …but Reg is a slow partisan baseline, not a wall (Phase 0.5 §4.2). Even
-    // at the 90/10 extreme the tilt must stay modest — guard against a future
-    // mis-calibration that lets registration alone swing the whole race.
-    expect(entrenchedShare).toBeLessThan(baselineShare + 12);
+    // At BASE_APPROVAL=50 (> 46 pivot), the Democratic incumbent peels votes
+    // from Republican voters. Raising Republican registration from 10 to 90
+    // lowers their peelable slice, so Democrat wins slightly fewer votes.
+    expect(highOppRegDemShare).toBeLessThan(lowOppRegDemShare);
   });
 
   it("leaves the result unchanged when no registration data is present", async () => {

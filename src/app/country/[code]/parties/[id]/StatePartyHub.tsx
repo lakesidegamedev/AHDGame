@@ -4,10 +4,11 @@ import { useState, useEffect, useMemo, useRef, type ReactNode } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { getMessageStyle } from "@/lib/utils/formatters";
+import { getMessageStyle } from "@/lib/utils/formattersCore";
 import { CardSkeleton, Skeleton } from "@/components/ui";
 import { PartyLogo } from "@/components/PartyLogo";
 import { Avatar } from "@/components/Avatar";
+import { formatPercent, formatScore } from "@/lib/ui/numbers";
 
 import { AgendaBannerWithEdit } from "@/components/party-hub/AgendaBannerWithEdit";
 import { type CountryId } from "@/lib/constants/countriesCore";
@@ -240,7 +241,7 @@ export function PartyHubChrome({
                     ) : null}
                   </p>
                   {headerChair ? (
-                    <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-body text-muted">
+                    <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-body text-muted">
                       <span>{headerChair.label}:</span>
                       {headerChair.leader ? (
                         <Link
@@ -259,7 +260,7 @@ export function PartyHubChrome({
                       ) : (
                         <span className="italic">Vacant</span>
                       )}
-                    </p>
+                    </div>
                   ) : null}
                   <ScopeSwitcher
                     scope={scope}
@@ -601,7 +602,7 @@ export function StatePartyHub({ scope }: { scope: Extract<PartyHubScope, { kind:
       statsStrip={
         <PartyStatsRow>
           <PartyStat label="Organization" detail={orgLabel.label}>
-            <span className={PARTY_VALUE_CLASS}>{stateParty.organization.toFixed(1)}%</span>
+            <span className={PARTY_VALUE_CLASS}>{formatPercent(stateParty.organization, 1)}</span>
           </PartyStat>
           <PartyStat label="Treasury">
             <span className={`block truncate ${PARTY_VALUE_CLASS}`}>
@@ -616,7 +617,9 @@ export function StatePartyHub({ scope }: { scope: Extract<PartyHubScope, { kind:
                 : "at cap"
             }
           >
-            <span className={PARTY_VALUE_CLASS}>{stateParty.politicalStrength.toFixed(1)}</span>
+            <span className={PARTY_VALUE_CLASS}>
+              {formatScore(stateParty.politicalStrength, 1)}
+            </span>
             <span className="ml-1 text-body-sm text-muted">
               of {stateParty.effectivePsCap ?? STATE_PS_CAP_DEFAULT}
             </span>

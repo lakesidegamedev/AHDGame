@@ -39,7 +39,10 @@ export const POST = withAdminAuth(async () => {
         });
       });
     await characterAchievementsCollection<Document>(db)
-      .createIndex({ characterId: 1, achievementId: 1 }, { unique: true })
+      .createIndex(
+        { characterId: 1, achievementId: 1 },
+        { unique: true, partialFilterExpression: { characterId: { $type: "objectId" } } }
+      )
       .catch((error) => {
         logWarning("Index creation failed (may already exist)", {
           component: "AchievementsSeedRoute",
@@ -91,18 +94,23 @@ export const PATCH = withAdminAuth(async () => {
         inserted++;
         continue;
       }
-      const result = await col.updateOne(
-        { slug: seed.slug },
-        {
-          $set: {
-            name: seed.name,
-            description: seed.description,
-            icon: seed.icon,
-            category: seed.category,
-            updatedAt: new Date(),
-          },
-        }
-      );
+      const updateOp: Record<string, unknown> = {
+        $set: {
+          name: seed.name,
+          description: seed.description,
+          icon: seed.icon,
+          category: seed.category,
+          triggerType: seed.triggerType,
+          isHidden: seed.isHidden,
+          order: seed.order,
+          ...(seed.triggerConfig !== undefined ? { triggerConfig: seed.triggerConfig } : {}),
+          updatedAt: new Date(),
+        },
+      };
+      if (seed.triggerConfig === undefined) {
+        updateOp.$unset = { triggerConfig: "" };
+      }
+      const result = await col.updateOne({ slug: seed.slug }, updateOp);
       if (result.matchedCount > 0) synced++;
     }
 

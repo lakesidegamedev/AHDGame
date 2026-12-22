@@ -1,5 +1,3 @@
-"use client";
-
 import type { StateRegLedgerResult } from "@/lib/states/overview/getStateRegLedger";
 
 /**

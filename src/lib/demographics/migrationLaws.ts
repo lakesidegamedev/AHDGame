@@ -8,6 +8,7 @@
 import type { Db } from "mongodb";
 import type { ResetLawProgramDocument } from "@/lib/resetLegislation/program";
 import type { OpeningLawReference } from "@/lib/resetLegislation/openingLaw";
+import { readOpeningLawReferencesJson } from "@/lib/resetLegislation/openingLawReferencesFile";
 import type { ResetCountry } from "@/lib/resetLegislation/fundingOwner";
 import { openingChoice1991 } from "@/lib/resetLegislation/rules/reviewCatalog";
 import type { MigrationLawPosition } from "./flows/internationalMigration";
@@ -42,7 +43,7 @@ export async function loadMigrationLawPositions(
   countries: readonly ResetCountry[]
 ): Promise<Map<string, MigrationLawPositions>> {
   const familyIds = [ENTRY_AND_RESIDENCE_FAMILY_ID, LABOUR_MIGRATION_FAMILY_ID];
-  const [programs, { default: references }, boards] = await Promise.all([
+  const [programs, references, boards] = await Promise.all([
     resetLawProgramsCollection<ResetLawProgramDocument>(db)
       .find(
         {
@@ -54,9 +55,7 @@ export async function loadMigrationLawPositions(
         { projection: { country: 1, familyId: 1, choice: 1 } }
       )
       .toArray(),
-    // Raw crosswalk only: the opening choice needs statuses and option
-    // indexes, not the fitted 1991 costs openingLaw computes on import.
-    import("@/lib/resetLegislation/openingLawReferences.json"),
+    Promise.resolve(readOpeningLawReferencesJson<OpeningLawReference>()),
     resetLawOpeningBoardsCollection<ResetLawOpeningBoard>(db)
       .find(
         { worldId, scope: "national", countryId: { $in: [...countries] } },
@@ -75,7 +74,7 @@ export async function loadMigrationLawPositions(
     if (current) return current;
     const reference =
       boards.find((board) => board.countryId === country)?.references[familyId] ??
-      (references as OpeningLawReference[]).find(
+      references.find(
         (row) => row.country === country && row.scope === "national" && row.familyId === familyId
       );
     return reference ? openingChoice1991(reference) : "center";

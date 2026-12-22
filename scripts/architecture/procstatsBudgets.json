@@ -1,0 +1,23 @@
+{
+  "note": "Project Svelte ProcStats budget ceilings and target floors. Ceilings may only be lowered as Svelte passes ship.",
+  "targets": {
+    "webSteadyRssMb": 512,
+    "webSteadyHeapMb": 256,
+    "eagerClientSourceBytes": 250000,
+    "eagerClientModuleCount": 80,
+    "maxClientChunkBytes": 524288,
+    "totalClientChunksBytes": 12582912,
+    "publicAssetsBytes": 26214400,
+    "largeStaticJsonImports": 0,
+    "circularImports": 0
+  },
+  "ceilings": {
+    "apiRoutes": 1575,
+    "pages": 235,
+    "largeStaticJsonImports": 0,
+    "circularImports": 0,
+    "useClientFiles": 1850,
+    "eagerClientSourceBytes": 232000,
+    "publicAssetsBytes": 23592960
+  }
+}

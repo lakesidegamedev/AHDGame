@@ -22,6 +22,7 @@ export type RaceIndexCandidate = Pick<
   | "isNPP"
   | "endorsements"
   | "sharePct"
+  | "momentum"
 >;
 
 export type RaceIndexElection = Pick<
@@ -75,6 +76,7 @@ function raceIndexCandidate(candidate: EnrichedCandidate): RaceIndexCandidate {
     isNPP: candidate.isNPP,
     endorsements: candidate.endorsements,
     sharePct: candidate.sharePct,
+    ...(typeof candidate.momentum === "number" ? { momentum: candidate.momentum } : {}),
   };
 }
 

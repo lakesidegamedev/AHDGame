@@ -45,13 +45,11 @@ import { serverEnv } from "@/lib/config/read";
 
 /*
  * Sentry cron-monitor slug for the primary turn cron. Service-suffixed so
- * each Railway service (Sandbox Staging, Main Site) alerts on its own
- * monitor — `RAILWAY_ENVIRONMENT_NAME` alone is "production" on every
- * service in this project, which would collapse all deployments onto a
- * single shared monitor. When the Node process dies or instrumentation.ts
- * fails to re-init cron after a restart, Sentry stops receiving check-ins
- * and the monitor's missed-check-in alert fires — the only signal we have,
- * since an in-process detector dies with the process.
+ * each service (staging, production) alerts on its own monitor rather than
+ * collapsing all deployments onto a single shared monitor. When the Node
+ * process dies or instrumentation.ts fails to re-init cron after a restart,
+ * Sentry stops receiving check-ins and the monitor's missed-check-in alert
+ * fires.
  *
  * Monitor config: hourly schedule covers both fast (every 30 min, sends
  * extras) and normal (every hour) modes. A missed check-in within
@@ -73,8 +71,8 @@ const TURN_CRON_MONITOR_CONFIG = {
 
 /**
  * Wraps a processTurn() call with before/after heap sampling. Logs the delta
- * to stdout (for Railway log timeline) and feeds the watchdog's ring buffer
- * so trip events include the recent per-turn growth pattern.
+ * to stdout and feeds the watchdog's ring buffer so trip events include the
+ * recent per-turn growth pattern.
  */
 async function runTurnWithHeapDiagnostics(
   source: "primary" | "backup" | "stuckLockSweep" | "staleLockWatchdog" | "retry",
@@ -91,6 +89,7 @@ async function runTurnWithHeapDiagnostics(
     beforeBytes: before.heapUsed,
     afterBytes: after.heapUsed,
     durationMs,
+    rssBytes: after.rss,
   });
   logger.info("Heap", "Turn heap usage", {
     turn: result.turn,

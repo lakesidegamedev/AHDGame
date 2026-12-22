@@ -9,7 +9,7 @@ import { CampaignerPicker } from "@/components/party/CampaignerPicker";
 import { StatePartyLeadershipManager } from "@/components/StatePartyLeadershipManager";
 import { DEFAULT_LEGACY_COUNTRY_ID } from "@/lib/constants/countryClientConfig";
 import { regionPartyApiUrl } from "@/lib/urls";
-import { getMessageStyle } from "@/lib/utils/formatters";
+import { getMessageStyle } from "@/lib/utils/formattersCore";
 import { partyUrl } from "@/lib/urls";
 import type { StatePartyData, UserData, LeaderInfo, Position } from "./types";
 import { APPOINT_LABELS } from "./helpers";

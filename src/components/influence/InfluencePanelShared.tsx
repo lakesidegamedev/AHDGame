@@ -1,8 +1,7 @@
-"use client";
-
 import type { InfluenceResult } from "./useInfluencePanelState";
 import { formatLocalFunds } from "@/lib/actions";
 import type { CurrencyCode } from "@/lib/constants/currencies";
+import { toneText } from "@/lib/ui/tone";
 
 /**
  * Shared loading state for influence panels.
@@ -20,8 +19,8 @@ export function InfluencePanelLoading() {
  */
 export function InfluencePanelError({ message }: { message: string }) {
   return (
-    <div className="rounded-xl border border-red-500/30 bg-red-500/10 p-6">
-      <div className="text-red-400">{message}</div>
+    <div className="rounded-xl border border-error/40 bg-error/10 p-6">
+      <div className="text-error">{message}</div>
     </div>
   );
 }
@@ -33,12 +32,12 @@ export function InfluenceResultMessage({ result }: { result: InfluenceResult }) 
   return (
     <div
       role="status"
-      className={`mb-4 rounded-lg p-3 text-body ${
+      className={`mb-4 rounded-lg border p-3 text-body ${
         result.success
-          ? "bg-green-500/20 text-green-400"
+          ? "border-success/40 bg-success/10 text-success"
           : result.outcome === "backfire"
-            ? "bg-red-500/20 text-red-400"
-            : "bg-yellow-500/20 text-yellow-400"
+            ? "border-error/40 bg-error/10 text-error"
+            : "border-warning/40 bg-warning/10 text-warning"
       }`}
     >
       {result.message}
@@ -51,7 +50,10 @@ export function InfluenceResultMessage({ result }: { result: InfluenceResult }) 
  */
 export function InfluenceErrorMessage({ message }: { message: string }) {
   return (
-    <div role="alert" className="mb-4 rounded-lg bg-red-500/20 p-3 text-body text-red-400">
+    <div
+      role="alert"
+      className="mb-4 rounded-lg border border-error/40 bg-error/10 p-3 text-body text-error"
+    >
       {message}
     </div>
   );
@@ -89,7 +91,7 @@ export function CostAndChanceSummary({
         {fundCost > 0 && (
           <div>
             <span className="text-muted">Fund cost:</span>{" "}
-            <span className="font-medium text-green-400">
+            <span className={`font-medium ${toneText("gain")}`}>
               {formatLocalFunds(fundCost, currency)}
             </span>
           </div>
@@ -99,8 +101,8 @@ export function CostAndChanceSummary({
           <span
             className={`inline-flex items-center rounded-full border px-2 py-0.5 text-body-sm font-semibold ${
               isLikely
-                ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
-                : "border-red-500/40 bg-red-500/15 text-red-300"
+                ? "border-success/40 bg-success/10 text-success"
+                : "border-error/40 bg-error/10 text-error"
             }`}
           >
             {chipLabel}

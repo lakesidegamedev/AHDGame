@@ -1650,14 +1650,14 @@ describe("receipt-backed production", () => {
     // The ask follows the cost.
     expect(run(9).askingUnitPrice).toBeCloseTo(9.9);
     expect(run(9, -0.1).askingUnitPrice).toBeCloseTo(8.1);
-    // Markup capped at 4x the reference price when unit cost is under the ceiling.
-    const capped = run(38);
-    expect(capped.askingUnitPrice).toBeCloseTo(40);
-    expect(capped.costPlus).toEqual({ markup: 0.1, unitCost: 38, capped: true });
+    // Markup capped at 3x the reference price when unit cost is under the ceiling.
+    const capped = run(28);
+    expect(capped.askingUnitPrice).toBeCloseTo(30);
+    expect(capped.costPlus).toEqual({ markup: 0.1, unitCost: 28, capped: true });
     // Never forces a cost-plus quote below actual unit cost when the ceiling is lower.
-    const aboveCeilingCost = run(45);
-    expect(aboveCeilingCost.askingUnitPrice).toBeCloseTo(49.5);
-    expect(aboveCeilingCost.costPlus).toEqual({ markup: 0.1, unitCost: 45 });
+    const aboveCeilingCost = run(35);
+    expect(aboveCeilingCost.askingUnitPrice).toBeCloseTo(38.5);
+    expect(aboveCeilingCost.costPlus).toEqual({ markup: 0.1, unitCost: 35 });
     // No cost history: the market price, and the receipt says so.
     const fallback = run(undefined);
     expect(fallback.askingUnitPrice).toBeCloseTo(10);
@@ -1808,14 +1808,14 @@ describe("receipt-backed production", () => {
         },
       ],
     });
-    expect(result.producers[0].products[0].askingUnitPrice).toBeCloseTo(11.2);
+    expect(result.producers[0].products[0].askingUnitPrice).toBeCloseTo(10.6);
   });
 
   it.each([
     { previousOffer: 20, previousDelivery: 1, ask: 10 },
-    { previousOffer: 20, previousDelivery: 20, ask: 11.2 },
+    { previousOffer: 20, previousDelivery: 20, ask: 10.6 },
     { previousOffer: 0, previousDelivery: 1, ask: 10 },
-    { previousOffer: undefined, previousDelivery: 1, ask: 11.2 },
+    { previousOffer: undefined, previousDelivery: 1, ask: 10.6 },
     { previousOffer: 20, previousDelivery: 20, ask: 11.75, frozen: true },
   ])(
     "quotes advertising at $ask with $previousDelivery sold out of $previousOffer",
@@ -3356,5 +3356,81 @@ describe("overproduction maintenance", () => {
       producedUnits: 0,
       overproductionMaintenance: { wear: 11, cost: 0 },
     });
+  });
+
+  it("caps co-product overstock on multi-product plants and reconciles lost units unless runFullToStockpile is enabled", () => {
+    const runJoint = (runFullToStockpile?: boolean) =>
+      advanceProducerEconomy({
+        turn: 1,
+        accounts: [
+          { id: "corp", cash: 100_000 },
+          { id: "buyer", cash: 100_000 },
+          { id: "households", cash: 0 },
+          { id: "services", cash: 0 },
+        ],
+        stockCoverTurns: 1,
+        producers: [
+          plant({
+            id: "tx-extract",
+            accountId: "corp",
+            capacityUnits: 100,
+            labourCost: 10,
+            otherOperatingCost: 5,
+            inputs: [],
+            recentSoldByOutput: { "oil|world": 30, "natural_gas|world": 200 },
+            outputs: [
+              {
+                commodity: "oil",
+                book: "world",
+                unitsPerOutput: 1,
+                policy: { kind: "manual", unitPrice: 10 },
+                referenceUnitPrice: 10,
+                storable: true,
+              },
+              {
+                commodity: "natural_gas",
+                book: "world",
+                unitsPerOutput: 2,
+                policy: { kind: "manual", unitPrice: 10 },
+                referenceUnitPrice: 10,
+                storable: true,
+              },
+            ],
+            outputStock: [{ commodity: "oil", book: "world", units: 0, quoteUnitCost: 2 }],
+            ...(runFullToStockpile ? { runFullToStockpile: true } : {}),
+          }),
+        ],
+        externalOrders: [
+          {
+            id: "o-gas",
+            accountId: "buyer",
+            commodity: "natural_gas",
+            book: "world",
+            units: 200,
+            maximumUnitPrice: 15,
+          },
+          {
+            id: "o-oil",
+            accountId: "buyer",
+            commodity: "oil",
+            book: "world",
+            units: 30,
+            maximumUnitPrice: 15,
+          },
+        ],
+      });
+
+    const capped = runJoint(false).producers[0];
+    const oilLine = capped.products.find((line) => line.commodity === "oil")!;
+    const oilStock = capped.outputStock.find((stock) => stock.commodity === "oil")!.units;
+    expect(oilStock).toBeCloseTo(25, 4);
+    expect(oilLine.deliveredUnits + oilStock + (oilLine.lostUnits ?? 0)).toBeCloseTo(
+      oilLine.producedUnits,
+      6
+    );
+
+    const stockpiled = runJoint(true).producers[0];
+    const stockpiledOil = stockpiled.outputStock.find((stock) => stock.commodity === "oil")!.units;
+    expect(stockpiledOil).toBeGreaterThan(60);
   });
 });

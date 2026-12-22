@@ -1,4 +1,4 @@
-import { COMMODITY_TYPES, type CommodityType } from "@/lib/constants/commodities";
+import { COMMODITY_TYPES, type CommodityType } from "@/lib/constants/commoditiesCore";
 import type { SupplyListingView } from "@/lib/db/types/supplyListing";
 
 /** The listing fields the proposal form needs to open a counter-offer on it. */

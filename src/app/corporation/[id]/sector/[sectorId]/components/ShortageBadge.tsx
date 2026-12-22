@@ -1,5 +1,3 @@
-"use client";
-
 interface ShortageBadgeProps {
   ratio: number;
 }

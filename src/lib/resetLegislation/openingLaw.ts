@@ -1,5 +1,5 @@
 /** Descriptive 1991 current-law references, never enactment authority. */
-import references from "./openingLawReferences.json";
+import { readOpeningLawReferencesJson } from "./openingLawReferencesFile";
 import type { ResetCountry } from "./fundingOwner";
 import { fitReviewedOpeningClaims1991 } from "@/lib/resetFinance/rules/openingSourceClaims1991";
 import { buildIeOpeningLawReferences1991 } from "@/lib/countries/ie/resetLegislation/openingIeReferences1991";
@@ -27,7 +27,7 @@ export interface OpeningLawReference {
 }
 
 const reviewedReferences = [
-  ...(references as OpeningLawReference[]),
+  ...readOpeningLawReferencesJson<OpeningLawReference>(),
   ...buildIeOpeningLawReferences1991(),
 ];
 

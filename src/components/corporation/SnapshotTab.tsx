@@ -3,14 +3,14 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Skeleton } from "@/components/ui";
 import { useCurrency } from "@/contexts/CurrencyContext";
-import type { CurrencyCode } from "@/lib/constants/currencies";
+import type { CurrencyCode } from "@/lib/constants/currencyCodes";
 import { DenseSection, Segmented, TableScroll, Td, Th } from "./dense/DenseKit";
 import { DivergingBar } from "./ledger/DivergingBar";
 import {
   computeSnapshotDeltas,
   toAnchorMetricMap,
   type CorpHistoryComparePoint,
-} from "@/lib/corporations/queries/corporationHistoryCompare";
+} from "@/lib/corporations/rules/historyCompare";
 
 interface CompareResponse {
   points?: CorpHistoryComparePoint[];

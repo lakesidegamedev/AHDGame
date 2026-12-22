@@ -1,12 +1,16 @@
 import type { CrossPressureForces } from "@/lib/db/types/nppVotePrediction";
+import {
+  describeForcePull,
+  formatForceValue,
+  roundForce,
+  sumRoundedForces,
+} from "@/lib/npp/crossPressureDisplay";
+import { toneText, type Tone } from "@/lib/ui/tone";
 
 /**
- * Stacked horizontal bar visualising the four cross-pressure forces (ideology,
- * party whip, home district, donors) on a shared -100..+100 axis. The bar's
- * centre divider marks zero; positive forces extend right, negatives left, and
- * a verdict marker line shows where the net sum lands.
- *
- * Used by `NppForecastCard` (single-NPP profile view).
+ * Stacked horizontal bar visualising the cross-pressure forces (ideology,
+ * party whip, home constituency, donor base, interest groups) on a shared
+ * -100..+100 axis. Positive forces push Aye (right), negatives push Nay (left).
  */
 
 interface ForceBarProps {
@@ -17,39 +21,34 @@ interface ForceBarProps {
 
 type ForceKey = "ideology" | "whip" | "district" | "donors" | "lobbying";
 
+// Semantic CSS custom properties keep the stacked bar legible across all 12 themes.
 const FORCE_LABELS: Array<{
   key: ForceKey;
   label: string;
   color: string;
 }> = [
-  { key: "ideology", label: "Ideology", color: "#9d6dc9" },
-  { key: "whip", label: "Party whip", color: "#d04848" },
-  { key: "district", label: "Home district", color: "#3a7bd5" },
-  { key: "donors", label: "Donors", color: "#d9a13a" },
-  { key: "lobbying", label: "Interest groups", color: "#4f9a72" },
+  { key: "ideology", label: "Personal ideology", color: "var(--primary)" },
+  { key: "whip", label: "Party whip", color: "var(--info)" },
+  { key: "district", label: "Home constituency", color: "var(--secondary)" },
+  { key: "donors", label: "Donor base", color: "var(--gold)" },
+  { key: "lobbying", label: "Interest groups", color: "var(--warning)" },
 ];
 
-/**
- * Clamp a numeric force into [-100, +100]. The cross-pressure resolver should
- * already produce values in-range, but render-time clamping keeps the bar safe
- * against any drift from the persisted snapshot.
- */
-function clamp(n: number): number {
-  if (Number.isNaN(n)) return 0;
-  if (n > 100) return 100;
-  if (n < -100) return -100;
-  return n;
+function directionTone(direction: "aye" | "nay" | "neutral"): Tone {
+  if (direction === "aye") return "gain";
+  if (direction === "nay") return "loss";
+  return "neutral";
 }
 
 export function CrossPressureForceBar({ forces, hideLegend = false }: ForceBarProps) {
   const safe: Record<ForceKey, number> = {
-    ideology: clamp(forces.ideology),
-    whip: clamp(forces.whip),
-    district: clamp(forces.district),
-    donors: clamp(forces.donors),
-    lobbying: clamp(forces.lobbying ?? 0),
+    ideology: roundForce(forces.ideology),
+    whip: roundForce(forces.whip),
+    district: roundForce(forces.district),
+    donors: roundForce(forces.donors),
+    lobbying: roundForce(forces.lobbying ?? 0),
   };
-  const sum = safe.ideology + safe.whip + safe.district + safe.donors + safe.lobbying;
+  const sum = sumRoundedForces(safe);
   const positives = FORCE_LABELS.map(({ key, color }) => ({
     key,
     color,
@@ -63,16 +62,23 @@ export function CrossPressureForceBar({ forces, hideLegend = false }: ForceBarPr
   const totalPositive = positives.reduce((s, f) => s + f.value, 0);
   const totalNegative = Math.abs(negatives.reduce((s, f) => s + f.value, 0));
   const maxScale = Math.max(totalPositive, totalNegative, 100);
-  const verdictTone = sum > 5 ? "#2f8a5b" : sum < -5 ? "#d04848" : "#888";
+  const verdictTone = sum > 5 ? "var(--success)" : sum < -5 ? "var(--error)" : "var(--muted)";
+  const netDirection = sum > 5 ? "toward Aye" : sum < -5 ? "toward Nay" : "near tie";
+  const netTone: Tone = sum > 5 ? "gain" : sum < -5 ? "loss" : "neutral";
 
   return (
-    <div className="space-y-2">
-      <div className="relative flex h-7 w-full items-stretch overflow-hidden rounded-md border border-zinc-800 bg-zinc-950">
+    <div className="space-y-3">
+      <div className="flex items-center justify-between text-body-sm text-muted">
+        <span>Pulls Nay</span>
+        <span>Balanced</span>
+        <span>Pulls Aye</span>
+      </div>
+      <div className="relative flex h-6 w-full items-stretch overflow-hidden rounded-md border border-card-border bg-card-muted">
         <div className="flex flex-1 justify-end">
           {negatives.map((f) => (
             <div
               key={f.key}
-              title={`${f.key}: ${f.value}`}
+              title={`${f.key}: ${formatForceValue(f.value)}`}
               style={{
                 width: `${(Math.abs(f.value) / maxScale) * 50}%`,
                 background: f.color,
@@ -81,12 +87,12 @@ export function CrossPressureForceBar({ forces, hideLegend = false }: ForceBarPr
             />
           ))}
         </div>
-        <div className="w-px bg-zinc-700" />
+        <div className="w-px bg-card-border" />
         <div className="flex flex-1">
           {positives.map((f) => (
             <div
               key={f.key}
-              title={`${f.key}: ${f.value}`}
+              title={`${f.key}: ${formatForceValue(f.value)}`}
               style={{
                 width: `${(f.value / maxScale) * 50}%`,
                 background: f.color,
@@ -100,18 +106,40 @@ export function CrossPressureForceBar({ forces, hideLegend = false }: ForceBarPr
           style={{
             left: `${50 + (sum / maxScale) * 50}%`,
             background: verdictTone,
-            boxShadow: "0 0 0 1px #18181b",
+            boxShadow: "0 0 0 1px var(--card)",
           }}
         />
       </div>
       {!hideLegend && (
-        <div className="flex flex-wrap items-center gap-3 text-body-sm text-zinc-400">
-          {FORCE_LABELS.map((f) => (
-            <span key={f.key} className="inline-flex items-center gap-1.5">
-              <span className="inline-block h-2 w-2 rounded-sm" style={{ background: f.color }} />
-              {f.label}: <span className="tabular-nums text-foreground">{safe[f.key]}</span>
-            </span>
-          ))}
+        <div className="space-y-2">
+          <div className="grid gap-x-6 gap-y-1.5 sm:grid-cols-2">
+            {FORCE_LABELS.map((f) => {
+              const pull = describeForcePull(safe[f.key]);
+              return (
+                <div key={f.key} className="flex items-center justify-between gap-2 text-body-sm">
+                  <span className="inline-flex items-center gap-2 text-muted">
+                    <span
+                      className="inline-block h-2.5 w-2.5 shrink-0 rounded-[2px]"
+                      style={{ background: f.color }}
+                    />
+                    {f.label}
+                  </span>
+                  <span
+                    className={`font-mono tabular-nums ${toneText(directionTone(pull.direction))}`}
+                  >
+                    {pull.label}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+          <p className="border-t border-card-border/60 pt-2 text-body-sm text-muted">
+            Net balance:{" "}
+            <span className={`font-mono font-semibold tabular-nums ${toneText(netTone)}`}>
+              {formatForceValue(sum)} ({netDirection})
+            </span>{" "}
+            · Votes above +5 back Aye; below -5 vote Nay.
+          </p>
         </div>
       )}
     </div>

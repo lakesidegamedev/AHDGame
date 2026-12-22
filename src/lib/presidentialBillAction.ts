@@ -327,8 +327,18 @@ async function executePresidentialBillActionInTransaction(
     // Announce the veto on the bill country's game-events Discord webhook (fire-and-forget).
     const president = await charactersCollection(db).findOne(
       { _id: characterId },
-      { projection: { name: 1 } }
+      { projection: { name: 1, userId: 1 } }
     );
+    if (president?.userId) {
+      await afterCommit(db, async () => {
+        try {
+          const { awardAchievement } = await import("@/lib/achievements");
+          await awardAchievement(president.userId, "veto_pen", characterId);
+        } catch (err) {
+          logger.error("PresidentialBillAction", "Veto achievement failed", err);
+        }
+      });
+    }
     const baseUrl = runtimeConfig.publicBaseUrlOrDefault();
     const billUrl = `${baseUrl}/congress/bills/${bill._id.toString()}`;
     afterCommit(db, () =>

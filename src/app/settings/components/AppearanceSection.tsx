@@ -11,6 +11,8 @@ import {
   type StatusBarLayout,
 } from "@/components/statusbar/useStatusBarLayout";
 import { THEME_OPTIONS } from "@/lib/themes/themeOptions";
+import { useBrowserPreferences } from "@/contexts/BrowserPreferencesContext";
+import type { LowRamMode } from "@/lib/browserPreferences";
 import { setSeasonalEffectsEnabled, useSeasonalEffectsEnabled } from "@/lib/ui/holidaySeason";
 import { LanguageSection } from "./LanguageSection";
 import { SettingsSwitch } from "./SettingsSwitch";
@@ -35,6 +37,7 @@ export function AppearanceSection({
   const themeIndex = THEME_OPTIONS.findIndex((option) => option.value === theme);
   const page = selectedPage ?? Math.floor(Math.max(0, themeIndex) / VISIBLE);
   const statusBarLayout = useDeviceStatusBarLayout() ?? "standard";
+  const { preferences, updatePreferences } = useBrowserPreferences();
   const seasonalEffectsEnabled = useSeasonalEffectsEnabled();
   const trackRef = useRef<HTMLDivElement>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
@@ -347,6 +350,34 @@ export function AppearanceSection({
           onChange={setSeasonalEffectsEnabled}
           label={t("appearance.seasonalEffects")}
         />
+      </div>
+
+      {/* ── Low-RAM mode ────────────────────────────────────────────────── */}
+      <div className="border-t border-card-border pt-6 mt-6">
+        <h3 className="text-body-lg font-medium mb-1">{t("appearance.lowRamMode")}</h3>
+        <p className="text-body-sm text-muted mb-4">{t("appearance.lowRamModeHint")}</p>
+        <div className="flex gap-3 flex-wrap">
+          {(["auto", "on", "off"] as LowRamMode[]).map((mode) => (
+            <button
+              key={mode}
+              type="button"
+              onClick={() => updatePreferences({ lowRamMode: mode })}
+              aria-pressed={preferences.lowRamMode === mode}
+              className={`flex-1 min-w-[140px] rounded-xl border px-4 py-3 text-left text-body transition-all ${
+                preferences.lowRamMode === mode
+                  ? "border-primary bg-primary/10 text-foreground"
+                  : "border-card-border bg-background text-muted hover:border-card-border hover:bg-card-elevated hover:text-foreground"
+              }`}
+            >
+              <span className="block font-medium mb-0.5">
+                {t(`appearance.lowRamOptions.${mode}.label`)}
+              </span>
+              <span className="block text-body-sm opacity-70">
+                {t(`appearance.lowRamOptions.${mode}.desc`)}
+              </span>
+            </button>
+          ))}
+        </div>
       </div>
     </>
   );

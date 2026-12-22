@@ -431,6 +431,9 @@ export const RUSSIA_UKRAINE_DEF: LivingConflictDef = {
   name: "Russia-Ukraine Security Crisis",
   fromYear: 2013,
   untilYear: 2027,
+  presetOpeningWindows: [
+    { preset: "2027-default", disposition: "inherited", fromYear: 2027, untilYear: 2045 },
+  ],
   autoOpen: true,
   hostCountry: "UKR",
   participants: {

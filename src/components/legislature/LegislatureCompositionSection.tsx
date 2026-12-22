@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useMemo, memo } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import {
   ParliamentChart,
@@ -9,8 +10,15 @@ import {
   MajorityBanner,
   type PartySeatsDisplay,
 } from "@/components/ChamberChart";
-import { WestminsterParliamentChart } from "@/components/WestminsterParliamentChart";
 import { HorseshoeParliamentChart } from "@/components/HorseshoeParliamentChart";
+
+const WestminsterParliamentChart = dynamic(
+  () =>
+    import("@/components/WestminsterParliamentChart").then((m) => ({
+      default: m.WestminsterParliamentChart,
+    })),
+  { ssr: false }
+);
 import { PartyChip } from "@/app/congress/components/CongressShared";
 import { Avatar } from "@/components/Avatar";
 import type { LegislatureMember, LegislatureCompositionSectionProps } from "./types";

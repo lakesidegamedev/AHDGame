@@ -12,7 +12,7 @@ import {
   FOREX_ACTIVE_CURRENCIES,
   CURRENCY_SYMBOLS,
   type CurrencyCode,
-} from "@/lib/constants/currencies";
+} from "@/lib/constants/currencyCodes";
 
 interface Recipient {
   id: string;

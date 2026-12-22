@@ -218,6 +218,9 @@ const ActionCardCompact = memo(function ActionCardCompact(
               </span>
             )}
           </div>
+          {card.effectNote && (
+            <p className="text-body-sm leading-snug text-muted">{card.effectNote}</p>
+          )}
         </div>
 
         <div className="flex items-center justify-start sm:justify-end">

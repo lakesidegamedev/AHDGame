@@ -8,7 +8,7 @@ export function generateMetadata(): Metadata {
   return publicPageMetadata({
     title: "Frontier programme races | A House Divided",
     description:
-      "Nations and corporations race to finish the fusion, orbital and biotech programmes of the 2040s. First to the threshold takes the method; the rest are licensed later.",
+      "Nations and corporations race to finish frontier AI, fusion, orbital and biotech programmes. First to the threshold takes the method; the rest are licensed later.",
     pathname: "/frontier-races",
   });
 }

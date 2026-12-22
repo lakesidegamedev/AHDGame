@@ -1,5 +1,3 @@
-"use client";
-
 interface NavPanelSkeletonProps {
   /** Rows to sketch. Each is 40px tall, matching a dropdown link row. */
   rows?: number;

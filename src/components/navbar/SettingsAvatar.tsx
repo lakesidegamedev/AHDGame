@@ -1,5 +1,3 @@
-"use client";
-
 /**
  * Round initial badge used by the settings trigger and the signed-in header
  * inside its panel. Shared so the panel chunk does not have to import the

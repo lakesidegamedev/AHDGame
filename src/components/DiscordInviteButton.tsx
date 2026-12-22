@@ -1,5 +1,3 @@
-"use client";
-
 import { normalizeDiscordInviteUrl } from "@/lib/discord/invite";
 
 interface DiscordInviteButtonProps {

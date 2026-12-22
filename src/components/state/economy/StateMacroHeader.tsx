@@ -1,5 +1,3 @@
-"use client";
-
 import Link from "next/link";
 import { type CountryId } from "@/lib/constants/countriesCore";
 import { COUNTRY_CLIENT_CONFIGS } from "@/lib/constants/countryClientConfig";

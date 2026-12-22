@@ -58,6 +58,7 @@ export interface EconomicVitalSigns {
     pooledFillRate: EconomicMetric;
     countryScopedFillRate: EconomicMetric;
     medianPriceMultiple: EconomicMetric;
+    medianRealPriceMultiple?: EconomicMetric;
     priceScarcityCorrelation: EconomicMetric;
     pooledFillRateWindowMedian: EconomicMetric;
     pooledFillRateRecent12Median: EconomicMetric;

@@ -1,4 +1,4 @@
-import { CURRENCY_SYMBOLS } from "@/lib/constants/currencies";
+import { CURRENCY_SYMBOLS } from "@/lib/constants/currencyCodes";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 
 export function formatNativeCurrency(amount: number, currency: CurrencyCode): string {

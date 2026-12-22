@@ -623,7 +623,11 @@ export function advanceProducerEconomy(
       : indexById(preparedSeedInputs);
   const hasActiveTariffs =
     input.importTariffs != null && Object.keys(input.importTariffs).length > 0;
-  const usePrepared = !hasActiveTariffs && canPrepareRustSettleProducerMarket(input);
+  // Tariff routes gate offers through landedPriceOrderGate in JS (order
+  // eligibleOfferIds), which the prepared Rust market honours, so tariffs must
+  // not drop the market off the prepared kernel: the pure-JS clearing is ~90x
+  // slower and blows the corporationTurn execution budget on a tariffed world.
+  const usePrepared = canPrepareRustSettleProducerMarket(input);
   if (usePrepared) prepareBuyerOrders(consumerOrders);
   setupClock.lap("setupGateWideSortMs");
   const hasExcludedBuyers = excludedBuyers.size > 0;

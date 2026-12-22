@@ -1,5 +1,3 @@
-"use client";
-
 interface Bailout {
   countryCode: string;
   principalOutstanding: number;

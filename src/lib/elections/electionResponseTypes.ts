@@ -254,14 +254,7 @@ export interface ElectionResponse {
   gameState: GameStateData | null;
 
   /**
-   * Phase B follow-up — per-party spend-this-turn aggregate for the
-   * race, sourced from each campaign's `spendThisTurn` accumulator.
-   * Populated for general-phase elections only.
-   */
-  fundsByParty?: Record<string, number>;
-
-  /**
-   * Phase B follow-up — per-party prior-cycle seat-share for the race
+   * Phase B follow-up -- per-party prior-cycle seat-share for the race
    * (0..1). Populated for general-phase elections only.
    */
   incumbentSeatShareByParty?: Record<string, number>;
@@ -425,11 +418,16 @@ export interface ResolveElectionOptions {
   /** Whether the requesting user is an admin. Ignored in summary mode. */
   isAdmin?: boolean;
   /**
-   * Active character ID (ObjectId hex) for this request. Multi-profile aware —
+   * Active character ID (ObjectId hex) for this request. Multi-profile aware:
    * takes precedence over userId-based character lookup so the "isYou" flag
    * reflects the user's active character instead of an arbitrary one from findOne.
    */
   activeCharacterId?: string | null;
+  /**
+   * Include signed Campaign Support momentum (`support - 50`, -50..+50) on candidate
+   * rows even when fog-of-war strips raw `support` (used by `view=campaign` maps).
+   */
+  includeMomentum?: boolean;
 }
 
 // ---------------------------------------------------------------------------

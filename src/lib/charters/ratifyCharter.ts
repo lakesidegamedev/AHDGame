@@ -487,6 +487,19 @@ async function ratifyCharterInTransaction(
     }
   }
 
+  await afterCommit(db, async () => {
+    try {
+      const { awardAchievement } = await import("@/lib/achievements");
+      await Promise.all(
+        founderCharacters
+          .filter((fc) => Boolean(fc.userId))
+          .map((fc) => awardAchievement(fc.userId, "party_founder", fc._id))
+      );
+    } catch {
+      // Best-effort achievement hook.
+    }
+  });
+
   return {
     partyId: partyIdStr,
     partySequentialId: sequentialId,

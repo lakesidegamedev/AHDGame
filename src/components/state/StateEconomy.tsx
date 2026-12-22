@@ -15,7 +15,10 @@ import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencyCodes";
 import type { CountryId } from "@/lib/constants/countriesCore";
 
 import type { ExtractableResource } from "@/lib/constants/commoditiesCore";
-import { OPERATING_SECTOR_TYPES, type OperatingSectorType } from "@/lib/constants/corporations";
+import {
+  OPERATING_SECTOR_TYPES,
+  type OperatingSectorType,
+} from "@/lib/constants/corporationsClient";
 import { regionApiSubUrl } from "@/lib/urls";
 
 import type { PlantSectorSplitQuote } from "@/lib/corporations/plantSectorSplit";

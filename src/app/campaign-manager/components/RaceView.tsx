@@ -28,6 +28,7 @@ import { RaceSchedule } from "./RaceSchedule";
 import { RaceDetail } from "./RaceDetail";
 import { RaceNotes } from "./RaceNotes";
 import { PublicPositions } from "./PublicPositions";
+import { CampaignRallyStrip } from "./CampaignRallyStrip";
 import { seatMarginNote } from "@/lib/elections/blendDetailViewModel";
 
 export interface RaceViewProps {
@@ -50,6 +51,10 @@ export interface RaceViewProps {
   history?: ReactNode;
   /** Admin tools, last in the panel (renders nothing for non-admins). */
   admin?: ReactNode;
+  /** Bumped after an action or turn so the candidate's rally quote refreshes. */
+  rallyVersion?: number;
+  /** Called after the candidate holds a rally so Campaign Manager reloads. */
+  onActed?: () => void;
 }
 
 const fmtDelta = (d: number) => `${d > 0 ? "+" : ""}${d.toFixed(1)}`;
@@ -224,6 +229,15 @@ function RaceBody(
       />
       {full?.id === race.electionId ? (
         <RaceNotes election={full} stage={race.stage} turnsLeft={race.turnsLeft} />
+      ) : null}
+
+      {race.isMine && (race.stage === "primary" || race.stage === "general") ? (
+        <CampaignRallyStrip
+          electionId={race.electionId}
+          stage={race.stage}
+          version={props.rallyVersion}
+          onActed={props.onActed}
+        />
       ) : null}
 
       {race.candidates.length === 0 ? (

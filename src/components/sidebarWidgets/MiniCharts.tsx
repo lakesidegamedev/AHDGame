@@ -1,5 +1,3 @@
-"use client";
-
 /**
  * Small inline SVG charts for sidebar widgets. Colours come from theme
  * variables through `currentColor`, so every theme recolours them. Each mark

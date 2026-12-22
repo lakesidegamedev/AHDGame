@@ -652,4 +652,235 @@ describe("decoupled funded price pace, smoothing and attribution reconciliation"
     expect(out.globalPrice).toBeLessThan(942);
     expect(out.scarcityMult).toBeLessThan(4);
   });
+
+  it("unwinds open world-book importers off the ceiling during a global glut while preserving embargoed scarcity", () => {
+    const baseSteel = 800;
+    const nominalIndex = 2.4414;
+    const ceiling = Math.round(baseSteel * nominalIndex * 4 * 100) / 100;
+    const before = commodityPrice({
+      commodity: "steel",
+      basePrice: baseSteel,
+      globalPrice: 2562.85,
+      scarcityMult: 1.025,
+      nationalPrices: { US: 488.29, DE: ceiling, FR: ceiling, RU: ceiling },
+      reachablePrices: { US: 559.33, DE: ceiling, FR: ceiling, RU: ceiling },
+      scarcityMultByCountry: { US: 0.28, DE: 4, FR: 4, RU: 4 },
+      statePrices: { s_us: 500, s_de: ceiling, s_fr: ceiling, s_ru: ceiling },
+    });
+    const one = () => ({ supply: 0, demand: 0 });
+    const makeMap = (steel: { supply: number; demand: number }) =>
+      new Map(COMMODITY_TYPES.map((c) => [c, c === "steel" ? steel : one()]));
+    const byCountry: CountryLedger = new Map([
+      ["US", makeMap({ supply: 1_456_158_296, demand: 670_000_000 })],
+      ["DE", makeMap({ supply: 61_821, demand: 195_187 })],
+      ["FR", makeMap({ supply: 5_744, demand: 334_667 })],
+      ["RU", makeMap({ supply: 3_270, demand: 23_214 })],
+    ]);
+    const byState: StateLedger = new Map([
+      ["s_us", makeMap({ supply: 1_456_158_296, demand: 670_000_000 })],
+      ["s_de", makeMap({ supply: 61_821, demand: 195_187 })],
+      ["s_fr", makeMap({ supply: 5_744, demand: 334_667 })],
+      ["s_ru", makeMap({ supply: 3_270, demand: 23_214 })],
+    ]);
+    const global: GlobalLedger = new Map(
+      COMMODITY_TYPES.map((c) => [
+        c,
+        c === "steel" ? { supply: 1_458_095_294, demand: 699_847_772 } : one(),
+      ])
+    );
+    const ctx = pricingContext(
+      { supply: 100, demand: 100 },
+      {
+        ledgerBasePrices: { ...BASE, steel: baseSteel },
+        commodityNominalPriceIndex: nominalIndex,
+        scarcityDriftEnabled: true,
+        fundedPricing: true,
+        fundedPricePace: { maxMove: 0.04, scarcityMaxMove: 0.025, maxMultiplier: 4 },
+        laneClearingPrices: { "steel|world": 375.33 },
+        existingPriceMap: new Map([["steel", before]]),
+        global,
+        byCountry,
+        byState,
+        allStates: [{ _id: "s_us" }, { _id: "s_de" }, { _id: "s_fr" }, { _id: "s_ru" }],
+        stateToCountry: new Map([
+          ["s_us", "US"],
+          ["s_de", "DE"],
+          ["s_fr", "FR"],
+          ["s_ru", "RU"],
+        ]),
+      }
+    );
+    ctx.reachableBooks.set(
+      "US",
+      new Map([
+        [
+          "steel",
+          {
+            supply: 1_456_158_296,
+            demand: 674_971_150,
+            domesticDemand: 670_000_000,
+            imports: 0,
+            exports: 4_971_150,
+            blockedSupply: 0,
+            untradedSupply: 0,
+          },
+        ],
+      ])
+    );
+    ctx.reachableBooks.set(
+      "DE",
+      new Map([
+        [
+          "steel",
+          {
+            supply: 61_821,
+            demand: 95_618,
+            domesticDemand: 195_187,
+            imports: 99_569,
+            exports: 0,
+            blockedSupply: 0,
+            untradedSupply: 0,
+          },
+        ],
+      ])
+    );
+    ctx.reachableBooks.set(
+      "FR",
+      new Map([
+        [
+          "steel",
+          {
+            supply: 5_744,
+            demand: 16_587,
+            domesticDemand: 334_667,
+            imports: 318_081,
+            exports: 0,
+            blockedSupply: 0,
+            untradedSupply: 0,
+          },
+        ],
+      ])
+    );
+    // RU is fully embargoed from world steel supply and imports zero.
+    ctx.reachableBooks.set(
+      "RU",
+      new Map([
+        [
+          "steel",
+          {
+            supply: 3_270,
+            demand: 23_214,
+            domesticDemand: 23_214,
+            imports: 0,
+            exports: 0,
+            blockedSupply: 1_458_095_294,
+            untradedSupply: 0,
+          },
+        ],
+      ])
+    );
+
+    const out = priceCommodity(ctx, "steel", new Set()).priceOp.updateOne.update.$set;
+    expect(out.nationalPrices?.DE).toBeLessThan(ceiling);
+    expect(out.nationalPrices?.FR).toBeLessThan(ceiling);
+    expect(out.reachablePrices?.DE).toBeLessThan(ceiling);
+    expect(out.reachablePrices?.FR).toBeLessThan(ceiling);
+    expect(out.scarcityMultByCountry?.DE).toBeLessThan(4);
+    expect(out.scarcityMultByCountry?.FR).toBeLessThan(4);
+    // Fully embargoed country stays on isolated scarcity ceiling.
+    expect(out.nationalPrices?.RU).toBeCloseTo(ceiling, 2);
+    expect(out.scarcityMultByCountry?.RU).toBe(4);
+  });
+
+  it("does not let stale low clearing asks pull global or national prices down during an active shortage", () => {
+    const basePharma = 1200;
+    const nominalIndex = 2.4414;
+    const before = commodityPrice({
+      commodity: "pharmaceuticals",
+      basePrice: basePharma,
+      globalPrice: 1001.48,
+      scarcityMult: 0.342,
+      nationalPrices: { US: 732.44, CA: 7106.76 },
+      reachablePrices: { US: 822.5, CA: 3353.68 },
+      scarcityMultByCountry: { US: 0.297, CA: 0.417 },
+      statePrices: { s_us: 800, s_ca: 4000 },
+    });
+    const one = () => ({ supply: 0, demand: 0 });
+    const makeMap = (pharma: { supply: number; demand: number }) =>
+      new Map(COMMODITY_TYPES.map((c) => [c, c === "pharmaceuticals" ? pharma : one()]));
+    const byCountry: CountryLedger = new Map([
+      ["US", makeMap({ supply: 301_641_150, demand: 394_887_592 })],
+      ["CA", makeMap({ supply: 171, demand: 1_339_810 })],
+    ]);
+    const byState: StateLedger = new Map([
+      ["s_us", makeMap({ supply: 301_641_150, demand: 394_887_592 })],
+      ["s_ca", makeMap({ supply: 171, demand: 1_339_810 })],
+    ]);
+    const global: GlobalLedger = new Map(
+      COMMODITY_TYPES.map((c) => [
+        c,
+        c === "pharmaceuticals" ? { supply: 302_324_947, demand: 402_778_595 } : one(),
+      ])
+    );
+    const ctx = pricingContext(
+      { supply: 100, demand: 100 },
+      {
+        ledgerBasePrices: { ...BASE, pharmaceuticals: basePharma },
+        commodityNominalPriceIndex: nominalIndex,
+        scarcityDriftEnabled: true,
+        fundedPricing: true,
+        fundedPricePace: { maxMove: 0.04, scarcityMaxMove: 0.025, maxMultiplier: 4 },
+        laneClearingPrices: { "pharmaceuticals|world": 524.31 },
+        existingPriceMap: new Map([["pharmaceuticals", before]]),
+        global,
+        byCountry,
+        byState,
+        allStates: [{ _id: "s_us" }, { _id: "s_ca" }],
+        stateToCountry: new Map([
+          ["s_us", "US"],
+          ["s_ca", "CA"],
+        ]),
+      }
+    );
+    ctx.reachableBooks.set(
+      "US",
+      new Map([
+        [
+          "pharmaceuticals",
+          {
+            supply: 301_641_150,
+            demand: 399_150_374,
+            domesticDemand: 394_887_592,
+            imports: 622_044,
+            exports: 4_884_826,
+            blockedSupply: 0,
+            untradedSupply: 0,
+          },
+        ],
+      ])
+    );
+    ctx.reachableBooks.set(
+      "CA",
+      new Map([
+        [
+          "pharmaceuticals",
+          {
+            supply: 171,
+            demand: 239_810,
+            domesticDemand: 1_339_810,
+            imports: 1_100_000,
+            exports: 0,
+            blockedSupply: 0,
+            untradedSupply: 0,
+          },
+        ],
+      ])
+    );
+
+    const out = priceCommodity(ctx, "pharmaceuticals", new Set()).priceOp.updateOne.update.$set;
+    expect(out.globalPrice).toBeGreaterThan(1001.48);
+    expect(out.scarcityMult).toBeGreaterThan(0.342);
+    expect(out.nationalPrices?.US).toBeGreaterThan(732.44);
+    expect(out.nationalPrices?.CA).toBeLessThan(7106.76);
+  });
 });

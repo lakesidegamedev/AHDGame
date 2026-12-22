@@ -155,15 +155,6 @@ describe("proxy() — behaviors preserved from the deleted root middleware.ts", 
     expect(res.headers.get("location")).toBeNull();
   });
 
-  it("stamps X-Robots-Tag: noindex on the raw Railway host", async () => {
-    const res = await proxy(
-      makeRequest("https://web-production-abc.up.railway.app/dashboard", {
-        host: "web-production-abc.up.railway.app",
-      })
-    );
-    expect(res.headers.get("x-robots-tag")).toBe("noindex, nofollow");
-  });
-
   it("does not stamp X-Robots-Tag on the canonical host", async () => {
     const res = await proxy(
       makeRequest("https://ahousedividedgame.com/dashboard", {

@@ -119,7 +119,6 @@
       "driversGroup": "Persuasion drivers (pts of the persuadable slice)",
       "coattailsGroup": "Coattail tilts (direct % of vote share)",
       "pts": "pts",
-      "moneyHint": "Compares recent campaign spending: this turn counts fully, earlier spending fades over a few idle turns. Saved treasuries do not count.",
       "ceiling": "Ceiling this cycle: at most {opponentSlice}% of {opponent}'s vote can be persuaded across to {focus}, and {focusSlice}% of {focus}'s vote can be persuaded away. Registration lean sets the starting split and how hard a party is to move, not the final share. These drivers add up to {net} pts of that movable slice."
     },
     "nationalMood": {
@@ -221,12 +220,15 @@
       "fundingUnavailable": "This campaign cannot cover this purchase. Choose another payer or reduce the action count.",
       "closedFunding": "Campaign unavailable",
       "title": "Targeted ads",
-      "description": "Raise a bonus with matching voter groups. Alignment and cohesion determine how strongly each group responds.",
+      "description": "Multiply your support with matching voter groups. Alignment and cohesion decide how strongly each group responds, while favorability, reach, and campaign support determine how many real votes the multiplier moves.",
       "region": "Region",
       "target": "Audience",
       "chooseTarget": "Choose an audience",
       "reach": "{count} eligible voters; cohesion {cohesion}%",
-      "bonus": "Average competitive bonus: {before}% to {after}% after these actions.",
+      "bonus": "Group vote multiplier: +{before}% to +{after}% after these actions.",
+      "multiplierNote": "Targeted ads multiply your existing voter pull (favorability, reach, and presidential campaign support). When those stats are low, real vote gains stay small.",
+      "lowBaseWarning": "Low base stats right now (favorability {favor}%, reach {influence}%). Because targeted ads multiply existing pull, raising favorability or influence first will bring larger real vote gains.",
+      "lowBaseWarningPresidential": "Low base stats right now (favorability {favor}%, reach {influence}%, Campaign Support 0). Building favorability, reach, or Campaign Support first will give these ads much more bite.",
       "cost": "Personal cost: {funds} from your campaign funds and {actions} personal actions.",
       "unitCost": "Price: {funds} from your campaign funds and {actions} personal action for each purchase. Pick a target to see the total.",
       "decay": "Target strength slowly returns toward zero, halving over 24 turns. Combined voter bonuses cannot exceed 25%. There is no fixed duration.",
@@ -247,7 +249,7 @@
       "actionTagline": "Vote bonus with groups you choose",
       "actionFlavor": "Targets voter groups in your home state, and presidential candidates can target other states. The bonus is larger with groups that share your positions and halves every 24 turns.",
       "actionCost": "{price} per action",
-      "actionEffect": "Immediate group bonus, capped at 25%",
+      "actionEffect": "Up to +25% multiplier on existing support",
       "actionImageAlt": "Street advertising and campaign hoardings",
       "quantity": "Number of actions",
       "actions": "{count, plural, one {# action} other {# actions}}",
@@ -283,6 +285,7 @@
       "governor": "Governor",
       "partyOrg": "Party organization",
       "voterRegistration": "Voter registration",
+      "momentum": "Momentum",
       "lean": "Political lean",
       "presidential": "Presidential",
       "resources": "Resources",
@@ -337,6 +340,7 @@
         "governor": "The seated governor’s party in each state",
         "partyOrg": "The leading party organization in each state",
         "voterRegistration": "Leading recorded party registration in each state",
+        "momentum": "Candidate Campaign Support above or below 50 (shows campaign momentum, not vote share or polling)",
         "approval": "Government approval across the states",
         "lean": "Explore combined, economic and social political lean",
         "presidential": "Electoral votes by the leading candidate",
@@ -610,6 +614,11 @@
         "boost": "Boost",
         "attack": "Attack",
         "barnstorm": "Barnstorm",
+        "cutInfluence": "Cut influence",
+        "requestEndorsement": "Request endorsement",
+        "endorseRace": "Race for endorsement",
+        "endorsementAccept": "{race} · Likely to accept endorsement",
+        "endorsementDecline": "{race} · Likely to decline right now",
         "cost": "{actions} AP · {amount}",
         "barnstormNote": "{gain} influence",
         "working": "Working",
@@ -657,6 +666,10 @@
         "regionTitle": "{name}, {count, plural, =0 {no race} one {# race} other {# races}}",
         "moveHere": "{name}. Click to move here",
         "myParty": "My party",
+        "modeLabel": "Map display mode",
+        "modeStandings": "Standings",
+        "modeMomentum": "Momentum",
+        "legendMomentum": "Bars show Campaign Support vs neutral 50 (Up: >50, Down: <50), not vote share or polling.",
         "unitTitle": "{name}, {tier}",
         "legendToss": "Toss-up",
         "legendTitle": "{party}: toss-up, lean, likely, safe",
@@ -719,7 +732,8 @@
       },
       "detail": {
         "title": "Race detail",
-        "turnout": "Turnout {pct}% of {basis, select, eligible {eligible voters} other {residents}} ({ballots} ballots)"
+        "turnout": "Turnout {pct}% of {basis, select, eligible {eligible voters} other {residents}} ({ballots} ballots)",
+        "howGeneralMoves": "How votes move here: party registration sets the baseline and locks in part of each party's vote. Within the movable slice, candidate pull depends mostly on policy fit with voters, reach (influence), favorability, recent spending, and party organization."
       }
     }
   }

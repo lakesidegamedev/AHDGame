@@ -3,13 +3,14 @@
 import { campaignPageHref } from "@/lib/campaignManager/links";
 import Link from "next/link";
 import { Avatar } from "@/components/Avatar";
-import { formatFundsCompact, formatCompactNumber } from "@/lib/utils/formatters";
+import { formatFundsCompact, formatCompactNumber } from "@/lib/utils/formattersCore";
 import { formatVotes } from "./ElectionDetailHelpers";
 import type { CandidateDetail } from "./ElectionDetailTypes";
 import { CsInfoIcon } from "./CsInfoIcon";
 import { NppAbbr } from "@/components/elections/NppAbbr";
 import { GlossaryTerm } from "@/components/ui/GlossaryTerm";
 import { countedTurns } from "@/lib/elections/snapshotTurns";
+import { formatPercent } from "@/lib/ui/numbers";
 
 /**
  * A candidate's campaign strength as it stands right now: the value the
@@ -87,14 +88,12 @@ export function PresidentialCandidateTable({
       <div
         className={`px-4 py-2 sm:px-5 sm:py-2.5 flex items-center justify-between text-body-sm font-medium ${
           isEnded
-            ? "bg-green-500/10 border-b border-green-500/20 text-green-400"
-            : "bg-blue-500/10 border-b border-blue-500/20 text-blue-400"
+            ? "bg-success/10 border-b border-success/20 text-success"
+            : "bg-primary/10 border-b border-primary/20 text-primary"
         }`}
       >
         <span className="flex items-center gap-2">
-          <span
-            className={`h-1.5 w-1.5 rounded-full ${isEnded ? "bg-green-400" : "bg-blue-400"}`}
-          />
+          <span className={`h-1.5 w-1.5 rounded-full ${isEnded ? "bg-success" : "bg-primary"}`} />
           {isEnded ? "Final results" : "Live tally"}
         </span>
         {hasTurns && (
@@ -115,24 +114,24 @@ export function PresidentialCandidateTable({
               <th className="px-3 py-3 text-right">
                 <GlossaryTerm
                   term="Electoral votes"
-                  label="EV"
+                  label="Electoral votes"
                   definition="Electoral votes won. A candidate needs a majority of the electoral college to win outright."
                 />
               </th>
-              <th className="px-3 py-3 text-right">Vote %</th>
+              <th className="px-3 py-3 text-right">Vote share</th>
               <th className="px-3 py-3 text-right">Votes</th>
               <th className="hidden px-3 py-3 text-right lg:table-cell">
-                <GlossaryTerm term="favorability" label="Fav" />
+                <GlossaryTerm term="favorability" label="Favorability" />
               </th>
               <th className="hidden px-3 py-3 text-right lg:table-cell">
-                <GlossaryTerm term="NPI" />
+                <GlossaryTerm term="NPI" label="Natl influence" />
               </th>
               <th className="hidden px-3 py-3 text-right lg:table-cell">Cash</th>
               {showCampaignStrength && (
                 <th className="hidden px-3 py-3 text-right lg:table-cell">
                   <GlossaryTerm
                     term="Campaign strength"
-                    label="CS"
+                    label="Campaign strength"
                     definition="Built up by players contributing to the campaign. It multiplies the candidate's votes, up to double at very high strength."
                   />
                 </th>
@@ -161,7 +160,7 @@ export function PresidentialCandidateTable({
                 >
                   <td className="px-3 py-3">
                     <span
-                      className={`tabular-nums font-medium ${i === 0 ? "text-yellow-400" : "text-muted"}`}
+                      className={`tabular-nums font-medium ${i === 0 ? "text-warning" : "text-muted"}`}
                     >
                       {i + 1}
                     </span>
@@ -193,12 +192,12 @@ export function PresidentialCandidateTable({
                             </span>
                           )}
                           {isWinner && (
-                            <span className="rounded bg-yellow-500/20 px-1.5 py-0.5 text-body-sm text-yellow-400">
+                            <span className="rounded bg-warning/20 px-1.5 py-0.5 text-body-sm text-warning">
                               Winner
                             </span>
                           )}
                           {c.isNPP && (
-                            <span className="rounded bg-purple-500/20 px-1.5 py-0.5 text-body-sm text-purple-400">
+                            <span className="rounded border border-primary/30 bg-primary/10 px-1.5 py-0.5 text-body-sm text-primary">
                               <NppAbbr />
                             </span>
                           )}
@@ -256,7 +255,7 @@ export function PresidentialCandidateTable({
 
                   <td className="px-3 py-3 text-right">
                     <span className="font-semibold tabular-nums" style={{ color }}>
-                      {pct.toFixed(1)}%
+                      {formatPercent(pct, 1)}
                     </span>
                   </td>
 
@@ -265,13 +264,13 @@ export function PresidentialCandidateTable({
                   </td>
 
                   <td className="hidden px-3 py-3 text-right lg:table-cell">
-                    <span className="font-semibold tabular-nums text-body-sm text-yellow-400">
-                      {c.favorability.toFixed(0)}%
+                    <span className="font-semibold tabular-nums text-body-sm text-warning">
+                      {formatPercent(Math.round(c.favorability))}
                     </span>
                   </td>
 
                   <td className="hidden px-3 py-3 text-right lg:table-cell">
-                    <span className="font-semibold tabular-nums text-body-sm text-blue-400">
+                    <span className="font-semibold tabular-nums text-body-sm text-info">
                       {formatCompactNumber(c.nationalInfluence)}
                     </span>
                   </td>
@@ -285,12 +284,12 @@ export function PresidentialCandidateTable({
                             electionId: race?.id,
                             countryId: race?.countryId,
                           })}
-                          className="font-mono font-semibold tabular-nums text-body-sm text-amber-400 hover:text-amber-300 transition-colors"
+                          className="font-mono font-semibold tabular-nums text-body-sm text-warning hover:underline transition-colors"
                         >
                           {formatFundsCompact(c.campaignFunds)}
                         </Link>
                       ) : (
-                        <span className="font-mono font-semibold tabular-nums text-body-sm text-amber-400">
+                        <span className="font-mono font-semibold tabular-nums text-body-sm text-warning">
                           {formatFundsCompact(c.campaignFunds)}
                         </span>
                       )
@@ -319,11 +318,11 @@ export function PresidentialCandidateTable({
                   <td className="hidden px-3 py-3 text-center lg:table-cell">
                     {c.endorsements.length > 0 ? (
                       <div className="flex items-center justify-center gap-1">
-                        <span className="font-semibold text-body-sm text-yellow-400">
+                        <span className="font-semibold text-body-sm text-warning">
                           {c.endorsements.length}
                         </span>
                         <svg
-                          className="h-3 w-3 text-yellow-400"
+                          className="h-3 w-3 text-warning"
                           fill="currentColor"
                           viewBox="0 0 24 24"
                         >
@@ -345,7 +344,7 @@ export function PresidentialCandidateTable({
                           disabled={endorsing}
                           className={`rounded-md px-2.5 py-1 text-body-sm font-medium transition-colors ${
                             endorsedCandidateId === c.id
-                              ? "bg-yellow-500/20 text-yellow-400 border border-yellow-500/40 hover:bg-red-500/20 hover:text-red-400 hover:border-red-500/40"
+                              ? "bg-warning/20 text-warning border border-warning/40 hover:bg-error/20 hover:text-error hover:border-error/40"
                               : "bg-primary/10 text-primary border border-primary/30 hover:bg-primary/20 hover:border-primary/50"
                           } disabled:opacity-50`}
                         >
@@ -416,25 +415,25 @@ export function PresidentialCandidateTable({
                           {e.type === "npp" ? (
                             <Link
                               href={`/politicians/npp/${e.nppId}`}
-                              className="text-yellow-400 hover:text-yellow-300"
+                              className="text-warning hover:underline"
                             >
                               {e.nppName}
                             </Link>
                           ) : e.characterId ? (
                             <Link
                               href={`/character/${e.characterId}`}
-                              className="text-blue-400 hover:text-blue-300"
+                              className="text-info hover:underline"
                             >
                               {e.characterName}
                             </Link>
                           ) : (
-                            <span className="text-blue-400">{e.characterName}</span>
+                            <span className="text-info">{e.characterName}</span>
                           )}
                           <span
                             className={`text-body-sm px-1 rounded ${
                               e.type === "npp"
-                                ? "text-yellow-600 bg-yellow-500/10"
-                                : "text-blue-600 bg-blue-500/10"
+                                ? "text-warning bg-warning/10"
+                                : "text-info bg-info/10"
                             }`}
                           >
                             {e.type === "npp" ? "NPP" : "player"}

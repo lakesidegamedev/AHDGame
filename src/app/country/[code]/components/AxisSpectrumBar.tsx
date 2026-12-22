@@ -1,5 +1,3 @@
-"use client";
-
 import { PositionLabel } from "@/components/PositionLabel";
 import {
   getEconomicAxisTickLabels,

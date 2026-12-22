@@ -24,11 +24,20 @@ import {
   allocateJapanListTurnVotes,
 } from "@/lib/countries/jp/rules/shugiinBallotMath";
 import { buildPresidentialModifierByParty } from "@/lib/elections/engine/presidentialCoattail";
-import { computeMedianVoter } from "@/lib/elections/engine/medianVoter";
 
 import { getCountryState } from "@/lib/countryState";
 
-import { buildMidtermOppositionModifierByParty } from "@/lib/elections/engine/midtermOppositionBoost";
+import {
+  buildMidtermOppositionModifierByParty,
+  midtermMultiplierForElection,
+} from "@/lib/elections/engine/midtermOppositionBoost";
+import {
+  buildAccountabilityModifierByParty,
+  CANDIDATE_IMPEACHMENT_DRAG,
+  GOVERNOR_IMPEACHMENT_DRAG,
+} from "@/lib/elections/engine/governingAccountability";
+import { computeUnfairMapBacklash } from "@/lib/elections/engine/unfairMapBacklash";
+import { applyReferendumShift } from "@/lib/elections/engine/economicReferendum";
 
 import {
   resolveElectionManifestoMultipliers,
@@ -80,11 +89,74 @@ export async function settleVoteTurn(context: AccumulateVoteTurnStageContext): P
       )
     : undefined;
 
+  const effectiveGoverningPartyIds =
+    context.governingPartyIds && context.governingPartyIds.size > 0
+      ? context.governingPartyIds
+      : context.president?.partyId
+        ? new Set([context.president.partyId])
+        : new Set<string>();
+
   const midtermOppositionModifierByParty = context.wantsMidtermOppositionBoost
     ? buildMidtermOppositionModifierByParty(
-        context.governingPartyIds ?? new Set(),
-        context.partyIdsInRace
+        effectiveGoverningPartyIds,
+        context.partyIdsInRace,
+        midtermMultiplierForElection(context.election)
       )
+    : undefined;
+
+  const governingAccountabilityModifierByParty =
+    context.wantsNationalAccountability && context.countryAccountability
+      ? buildAccountabilityModifierByParty({
+          dragFraction: context.countryAccountability.nationalPartyDrag,
+          governingPartyIds: effectiveGoverningPartyIds,
+          partyIdsInRace: context.partyIdsInRace,
+        })
+      : undefined;
+
+  let governingAccountabilityModifierByCandidate: Map<string, number> | undefined;
+  if (context.isGeneralElection && context.countryAccountability) {
+    const impeachments = context.countryAccountability.activeOrRecentImpeachments;
+    if (impeachments.length > 0) {
+      const map = new Map<string, number>();
+      const govPartyOnBallot =
+        context.wantsOwnExecIncumbency &&
+        context.govExecutive?.partyId &&
+        impeachments.some(
+          (imp) =>
+            imp.targetOffice === "governor" &&
+            imp.state?.toUpperCase() === context.stateId.toUpperCase()
+        )
+          ? context.govExecutive.partyId
+          : null;
+      const impeachedChars = new Set(
+        impeachments.map((i) => i.targetCharacterId).filter((id): id is string => Boolean(id))
+      );
+      const impeachedNpps = new Set(
+        impeachments.map((i) => i.targetNppId).filter((id): id is string => Boolean(id))
+      );
+      const candRowById = new Map(context.candidates.map((c) => [c._id.toString(), c]));
+      for (const ec of context.enriched) {
+        const orig = candRowById.get(ec.candidateId);
+        const targetHit =
+          impeachedChars.has(ec.characterId) ||
+          (orig?.nppId ? impeachedNpps.has(orig.nppId.toString()) : false);
+        if (targetHit) {
+          map.set(ec.candidateId, 1 - CANDIDATE_IMPEACHMENT_DRAG);
+        } else if (govPartyOnBallot && ec.party === govPartyOnBallot) {
+          map.set(ec.candidateId, 1 - GOVERNOR_IMPEACHMENT_DRAG);
+        }
+      }
+      if (map.size > 0) governingAccountabilityModifierByCandidate = map;
+    }
+  }
+
+  const unfairMapBacklashModifierByParty = context.unfairMapInfo
+    ? computeUnfairMapBacklash({
+        efficiencyGap: context.unfairMapInfo.efficiencyGap,
+        ceiling: context.unfairMapInfo.ceiling,
+        drawnByParty: context.unfairMapInfo.drawnByParty,
+        partyIdsInRace: context.partyIdsInRace,
+      })
     : undefined;
 
   // Approval-modulated incumbency (own regional-executive race only). The
@@ -104,13 +176,6 @@ export async function settleVoteTurn(context: AccumulateVoteTurnStageContext): P
 
   const legislativeIncumbentPartyId = context.legInc ? context.legInc.incumbentPartyId : undefined;
   const legislativeIncumbentTenureTerms = context.legInc ? context.legInc.tenureTerms : undefined;
-
-  // M3 — per-state median voter for the policy-distance driver.
-  // Computed from the already-built electorate units so no extra
-  // DB hit. GOTV / suppression effects shift the median via liveTurnouts.
-  const medianVoter = context.isGeneralElection
-    ? computeMedianVoter(context.effElectorate, context.effLiveTurnouts)
-    : undefined;
 
   // Multi-seat legislative own-race (US House): per-candidate consecutive-term
   // fatigue — a state's House delegation can have several simultaneous
@@ -158,7 +223,7 @@ export async function settleVoteTurn(context: AccumulateVoteTurnStageContext): P
       ) ?? (await getCountryState(context.db, context.electionCountryId))
     ).governmentType === "onePartyState";
 
-  const { votesPerCandidate } = (0, context.distributeFn)(
+  const { votesPerCandidate: rawVotesPerCandidate } = (0, context.distributeFn)(
     context.effEnriched,
     context.effEffectiveTurnPool,
     context.effTotalPool,
@@ -178,34 +243,51 @@ export async function settleVoteTurn(context: AccumulateVoteTurnStageContext): P
       liveTurnouts: context.effLiveTurnouts, // Pass resolved turnout to vote distribution
       hasPlayerInRace: context.hasPlayerInRace,
       partyGroupFavorabilityByKey: context.effPartyGroupFavorabilityByKey,
-      // Phase 5a — entrenched-Reg multiplier; consumed only in general
-      // elections. Empty / partial maps fall through to the neutral 1.0×
-      // per `regResistanceMultiplier`'s undefined branch.
       regByParty: context.regByParty,
-      // Current-registration baseline. Undefined disables the lane.
       regBaselineByParty: context.regBaselineByParty,
-      // Governor coattail (§7.3.2 govModifier) — in-state down-ballot only.
       govModifierByParty,
-      // A1 — per-party prior seat-share for the incumbency driver.
       incumbentSeatShareByParty,
-      // Approval-scaled directional incumbency for the executive's own race.
       incumbentPartyId,
       incumbentApproval,
-      // Flat single-seat legislative (US Senate) incumbency shield.
       legislativeIncumbentPartyId,
       legislativeIncumbentTenureTerms,
-      // Per-candidate multi-seat legislative (US House) tenure fatigue.
       houseIncumbentTenureTermsByCandidateId,
-      // A2 — per-party spend-this-turn for the money driver.
-      fundsByParty: context.fundsByParty,
-      // Presidential coattail — sitting President's nominal-share multiplier.
       presidentialModifierByParty,
       midtermOppositionModifierByParty,
       crisisBlameModifierByParty,
-      // M3 — per-state median voter for the policy-distance driver.
-      medianVoter,
+      governingAccountabilityModifierByParty,
+      governingAccountabilityModifierByCandidate,
+      unfairMapBacklashModifierByParty,
+      stateUnionSignal: context.stateUnionSignal,
     }
   );
+
+  // Economic referendum share shift for Parliamentary coalitions and Regional
+  // executive own-races (mirrors presidentialElectionEngine cleanly).
+  let votesPerCandidate = rawVotesPerCandidate;
+  if (context.wantsParliamentaryReferendum && context.parliamentaryReferendum) {
+    const incIds = context.enriched
+      .filter((ec) => effectiveGoverningPartyIds.has(ec.party))
+      .map((ec) => ec.candidateId);
+    votesPerCandidate = applyReferendumShift(
+      rawVotesPerCandidate,
+      incIds,
+      context.parliamentaryReferendum.sharePts
+    );
+  } else if (
+    context.wantsOwnExecIncumbency &&
+    context.stateReferendum &&
+    context.govExecutive?.partyId
+  ) {
+    const incIds = context.enriched
+      .filter((ec) => ec.party === context.govExecutive!.partyId)
+      .map((ec) => ec.candidateId);
+    votesPerCandidate = applyReferendumShift(
+      rawVotesPerCandidate,
+      incIds,
+      context.stateReferendum.sharePts
+    );
+  }
 
   // Executive-leader endorsements: when the sitting head of government has
   // endorsed a candidate in this race, apply a +1.5% multiplier to that

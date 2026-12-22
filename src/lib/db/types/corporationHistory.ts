@@ -186,6 +186,12 @@ export interface CorporationHistory {
    * `commodityFlows.supplyUnits` for the same turn.
    */
   commodityOutput?: Record<string, number>;
+  /**
+   * Physical output units per country and commodity this turn, recorded on
+   * settled turns so country-scoped market share history stays exact for
+   * multi-country producers. Absent on older rows.
+   */
+  commodityOutputByCountry?: Record<string, Record<string, number>>;
   /** Calculation basis for commodityOutput. Missing on rows written before ticket #1179. */
   commodityOutputBasis?: "revenue-proxy-v1" | "plants-ledger-v1" | "market-receipts-per-turn-v1";
   /** Composite credit score (0–100), same formula as bonds tab; set from turn processor. */

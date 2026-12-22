@@ -117,22 +117,35 @@ function applyConsequenceDelta(
 }
 
 /** Slow campaign motion between response windows. */
-export function advanceCampaignTurn(stored: LivingCampaignState | undefined): LivingCampaignState {
+export type CampaignDriftDomain = "military" | "climate" | "civilian";
+
+export function advanceCampaignTurn(
+  stored: LivingCampaignState | undefined,
+  domain: CampaignDriftDomain = "military"
+): LivingCampaignState {
   const state = normalizeCampaignState(stored);
   const drift: CampaignConsequencesDelta = {};
   if (state.stage === "mobilization") {
-    drift.armsProliferation = 0.4;
+    if (domain === "military") drift.armsProliferation = 0.4;
+    if (domain === "climate") drift.refugees = 0.35;
     drift.regionalSpillover = 0.2;
   } else if (state.stage === "operations") {
-    drift.civilianStrain = 0.7;
-    drift.refugees = 0.4;
-    drift.infrastructureDamage = 0.45;
-    drift.casualties = 0.6;
+    drift.civilianStrain = domain === "climate" ? 0.55 : 0.7;
+    if (domain === "military") {
+      drift.refugees = 0.4;
+      drift.infrastructureDamage = 0.45;
+      drift.casualties = 0.6;
+    } else if (domain === "climate") {
+      drift.refugees = 0.65;
+      drift.infrastructureDamage = 0.3;
+    } else {
+      drift.infrastructureDamage = 0.35;
+    }
     drift.regionalSpillover = 0.25;
     drift.settlementMomentum = 0.15;
   } else if (state.stage === "settlement") {
     drift.civilianStrain = -0.35;
-    drift.refugees = -0.15;
+    if (domain !== "civilian") drift.refugees = -0.15;
     drift.settlementMomentum = 0.5;
   } else if (state.stage === "aftermath") {
     drift.civilianStrain = -0.5;

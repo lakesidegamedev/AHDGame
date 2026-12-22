@@ -1,5 +1,5 @@
 import { MARKETIZATION_SCHEDULE } from "@/lib/constants/marketizationSchedule";
-import { FOREX_ACTIVE_CURRENCIES, type CurrencyCode } from "@/lib/constants/currencies";
+import { FOREX_ACTIVE_CURRENCIES, type CurrencyCode } from "@/lib/constants/currencyCodes";
 import type { CountryId } from "@/lib/constants/countries";
 
 /** Subset of `/api/countries` fields used to bucket forex rows. */

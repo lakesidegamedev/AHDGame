@@ -297,7 +297,23 @@
       "fullNote": "Konzernwerte erscheinen nur, wenn dein Charakter CEO ist. Wahl- und Sitzchips erscheinen nur, solange du aktiver Kandidat bist.",
       "minimalNote": "Nur das Wesentliche: Spieldatum, Zugtimer und Anzahl der Spieler online.",
       "seasonalEffects": "Saisonale Effekte",
-      "seasonalEffectsHint": "Zeigt saisonale Lichterketten in der Navigationsleiste, Logo-Drehungen und Schneefall auf der Startseite. Bei reduzierter Bewegung immer deaktiviert."
+      "seasonalEffectsHint": "Zeigt saisonale Lichterketten in der Navigationsleiste, Logo-Drehungen und Schneefall auf der Startseite. Bei reduzierter Bewegung immer deaktiviert.",
+      "lowRamMode": "Low-RAM-Modus",
+      "lowRamModeHint": "Reduziert Animationen, saisonale Effekte und Hintergrund-Abfragen für Smartphones und Geräte mit wenig Arbeitsspeicher.",
+      "lowRamOptions": {
+        "auto": {
+          "label": "Automatisch",
+          "desc": "Aktiviert sich bei <= 2 GiB RAM, Datensparmodus oder mobilen Geräten mit wenig Speicher."
+        },
+        "on": {
+          "label": "Ein",
+          "desc": "Deaktiviert dauerhaft dekorative Effekte, Reveal-Overlays und häufige Abfragen."
+        },
+        "off": {
+          "label": "Aus",
+          "desc": "Verwendet immer volle Animationen und normale Abfrageintervalle."
+        }
+      }
     },
     "security": {
       "introChange": "Aktualisiere dein Kontopasswort. Verwende ein starkes, einzigartiges Passwort.",

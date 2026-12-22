@@ -9,7 +9,7 @@ import { PartyChip } from "@/app/congress/components/CongressShared";
 import { useToast } from "@/contexts/ToastContext";
 import { useImperialPossessive } from "@/hooks/useImperialPossessive";
 import { executiveApiUrl } from "@/lib/urls";
-import { formatRealTimeCountdown } from "@/lib/utils/formatters";
+import { formatRealTimeCountdown } from "@/lib/utils/formattersCore";
 import { AppointModal } from "./AppointModal";
 import { parliamentaryCabinetRequiresSeat } from "@/lib/countryCore/rules/governmentTypeRules";
 import { CabinetAdminTab } from "./CabinetAdminTab";

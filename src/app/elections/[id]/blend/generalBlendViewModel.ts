@@ -229,6 +229,8 @@ function referendumComponentHint(label: string): string {
       return "Costs the incumbent 0.4 pts per point of inflation outside the 1 to 4% band. Deflation bites too, and it never earns a bonus.";
     case "Real incomes":
       return "Earns the incumbent 0.3 pts per point of real-income growth. Shrinking incomes cost the same way.";
+    case "Cost of living":
+      return "Costs the incumbent up to 3 pts when cost of living spikes above 105.";
     default:
       return "Its share of the economy's push on the incumbent party's vote.";
   }
@@ -237,12 +239,6 @@ function referendumComponentHint(label: string): string {
 /** Tooltip per persuasion driver row, so the rows stay compact. */
 function driverHint(label: string, unit: "pts" | "%"): string {
   switch (label) {
-    case "Candidate Support":
-      return "Gap in candidate Support scores between these two tickets. Support is hidden from rival campaigns, so this reads 0 when you cannot see it.";
-    case "Policy alignment":
-      return "How much closer one ticket sits to the median voter. It only moves the persuadable slice, so the real effect is small.";
-    case "Money":
-      return "Compares recent campaign spending: this turn counts fully, earlier spending fades over a few idle turns. Saved treasuries do not count.";
     case "Incumbency":
       return "The sitting president's party carries an approval-scaled shield at high approval, or an approval-scaled drag when approval is low. An open seat with no sitting president reads 0.";
     default:
@@ -380,10 +376,8 @@ export function buildGeneralBlendViewModel(inp: GeneralBlendInput): GeneralBlend
     support: c.support,
   }));
   const driverInputs: DriverDisplayInputs = {
-    fundsByParty: election.fundsByParty,
     incumbentSeatShareByParty: election.incumbentSeatShareByParty,
     regByParty: election.persuasionRegByParty,
-    medianVoter: election.medianVoter,
     presidentialCoattailPctByParty: election.presidentialCoattailPctByParty,
     gubernatorialCoattailPctByParty: election.gubernatorialCoattailPctByParty,
     midtermOppositionBoostPctByParty: election.midtermOppositionBoostPctByParty,

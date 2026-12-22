@@ -239,20 +239,9 @@ export function PersuasionDrivers({
       ) : (
         <div className="flex flex-col gap-2">
           <div className="text-body-sm font-medium text-muted">{t("persuasion.driversGroup")}</div>
-          {driverRows.map((d) => {
-            // Ticket #1261: players mistook the Money row for treasury or
-            // lifetime spend. It reads recent spend (this turn full weight,
-            // earlier spend fading), so explain that on hover.
-            const isMoney = d.label === "Money";
-            return (
-              <DriverBarRow
-                key={d.label}
-                driver={d}
-                maxAbs={maxAbs}
-                hint={isMoney ? t("persuasion.moneyHint") : undefined}
-              />
-            );
-          })}
+          {driverRows.map((d) => (
+            <DriverBarRow key={d.label} driver={d} maxAbs={maxAbs} />
+          ))}
           {slice && focus && opponent ? (
             <p className="mt-1 rounded border border-card-border bg-background px-2 py-1.5 text-body-sm leading-snug text-muted">
               {t("persuasion.ceiling", {

@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { LOW_RAM_CHANGE_EVENT, isLowRamDevice } from "@/lib/browserPreferences";
 
 export const SEASONAL_EFFECTS_STORAGE_KEY = "ahd-seasonal-effects";
 const SEASONAL_EFFECTS_EVENT = "ahd-seasonal-effects-change";
@@ -87,12 +88,25 @@ export function useSeasonalEffectsEnabled(): boolean {
   return useSyncExternalStore(subscribeSeasonalEffects, getSeasonalEffectsEnabled, () => true);
 }
 
+function subscribeLowRam(onStoreChange: () => void): () => void {
+  if (typeof window === "undefined") return () => {};
+  window.addEventListener(LOW_RAM_CHANGE_EVENT, onStoreChange);
+  return () => {
+    window.removeEventListener(LOW_RAM_CHANGE_EVENT, onStoreChange);
+  };
+}
+
 /**
  * True when both the winter holiday calendar window and the player's seasonal
- * effects preference are enabled.
+ * effects preference are enabled, and Low-RAM mode is not suppressing flair.
  */
 export function useHolidayEffectsActive(): boolean {
   const inSeason = useHolidaySeason();
   const enabled = useSeasonalEffectsEnabled();
-  return inSeason && enabled;
+  const lowRam = useSyncExternalStore(
+    subscribeLowRam,
+    () => isLowRamDevice(),
+    () => false
+  );
+  return inSeason && enabled && !lowRam;
 }

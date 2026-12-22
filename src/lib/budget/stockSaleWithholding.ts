@@ -4,7 +4,7 @@ import type { Character } from "@/lib/db/types/character";
 import type { ExchangeRate } from "@/lib/db/types/exchangeRate";
 import type { GameState } from "@/lib/db/types/gameState";
 import { getHomeCurrency } from "@/lib/currency/characterFunds";
-import { getNationalBudgetId } from "@/lib/bonds/sovereign";
+import { getNationalBudgetId } from "@/lib/budget/budgetId";
 import {
   stockSaleWithholding,
   stockWithholdingApplies,

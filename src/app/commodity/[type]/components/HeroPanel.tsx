@@ -3,7 +3,7 @@
 import { HeroImage } from "@/components/HeroImage";
 import { COMMODITY_HERO_SLUGS, COMMODITY_HERO_ALTS } from "@/lib/constants/commoditiesCore";
 import type { CommodityType } from "@/lib/constants/commoditiesCore";
-import { formatCurrencyPrecise } from "@/lib/utils/formatters";
+import { formatCurrencyPrecise } from "@/lib/utils/formattersCore";
 import BackButton from "@/components/BackButton";
 import { formatWholeUnits } from "../lib/marketRows";
 import type { CommodityDetail } from "../types";

@@ -47,9 +47,9 @@ async function applyStampedIncrement(
   return false;
 }
 
-export function calculateSpreadFee(amount: number, spreadRate: number): number {
-  return Math.round(amount * spreadRate);
-}
+import { calculateSpreadFee } from "@/lib/currency/rules/spreadFees";
+
+export { calculateSpreadFee };
 
 export async function distributeSpreadFee(
   db: Db,

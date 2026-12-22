@@ -1,5 +1,3 @@
-"use client";
-
 import { partyTurnoutTargetLabel } from "@/lib/demographics/partyTurnoutTarget";
 import { STATE_PASSIVE_PS_PER_TURN } from "@/lib/politicalStrength/strengthConstants";
 import type { StatePartyData, UserData } from "./types";

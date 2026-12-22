@@ -1,5 +1,3 @@
-"use client";
-
 /**
  * Per-provision "Current law → Proposed" comparison for NEW-GENERATION catalog
  * laws (US/UK/RU/DD), per the Legislation Update design: each side carries the
@@ -10,7 +8,7 @@
  * with level, so direction = sign(proposed − current); weight 1 = primary).
  */
 
-import { formatCurrencyCompactChip } from "@/lib/utils/formatters";
+import { formatCurrencyCompactChip } from "@/lib/utils/formattersCore";
 import { getCurrencyPrefix } from "@/lib/utils/budgetCalculations";
 import { getMetricDisplayName } from "@/lib/politicalMetrics/names";
 import { POLITICAL_METRIC_COUNTRY_IDS } from "@/lib/politicalMetrics/types";

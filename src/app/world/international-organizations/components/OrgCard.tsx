@@ -1,5 +1,3 @@
-"use client";
-
 import Link from "next/link";
 import type { OrgSummary } from "../orgTypes";
 import { orgHref } from "../orgRouting";

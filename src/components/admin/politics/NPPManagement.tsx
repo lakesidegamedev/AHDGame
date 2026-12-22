@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback } from "react";
 import { Avatar } from "@/components/Avatar";
-import { getMessageStyle } from "@/lib/utils/formatters";
+import { getMessageStyle } from "@/lib/utils/formattersCore";
 import { US_STATES } from "@/lib/countries/us/usStateCodes";
 import { UK_REGIONS } from "@/lib/countries/uk/data/ukRegionDirectory";
 import { JP_REGIONS } from "@/lib/countries/jp/data/jpRegionDirectory";

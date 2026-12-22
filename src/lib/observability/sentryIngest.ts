@@ -36,12 +36,7 @@ export function sentryRuntimeEnvironment(env: IngestEnv): string | undefined {
 function sentryRuntimeEnabled(env: IngestEnv): boolean {
   return (
     env.SINGLEPLAYER !== "1" &&
-    Boolean(
-      deploymentEnvironment(env) ||
-      env.AHD_SERVICE_NAME ||
-      env.RAILWAY_SERVICE_NAME ||
-      env.NODE_ENV === "production"
-    )
+    Boolean(deploymentEnvironment(env) || env.AHD_SERVICE_NAME || env.NODE_ENV === "production")
   );
 }
 

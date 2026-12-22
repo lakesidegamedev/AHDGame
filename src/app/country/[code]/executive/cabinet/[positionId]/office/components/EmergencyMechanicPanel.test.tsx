@@ -29,10 +29,10 @@ function renderPanel(cabinetVersion?: "v1" | "v2") {
 }
 
 describe("EmergencyMechanicPanel reset copy", () => {
-  it("uses the 24-turn recharge copy for cabinet v2", () => {
+  it("uses the six-turn recharge copy for cabinet v2", () => {
     const { container } = renderPanel("v2");
     expect(container.textContent).toContain(
-      "No cabinet actions remaining. Recharges 1 action every 24 turns, up to 4."
+      "No cabinet actions remaining. Recharges 1 action every 6 turns, up to 4."
     );
   });
 

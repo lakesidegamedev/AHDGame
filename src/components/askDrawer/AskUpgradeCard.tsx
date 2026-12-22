@@ -1,5 +1,3 @@
-"use client";
-
 import type { AskUpgradeOffer, AskUpgradeTier } from "@/components/askDrawer/askDrawerApi";
 
 /** "4x Player energy, about 80 questions a day", in energy terms. */

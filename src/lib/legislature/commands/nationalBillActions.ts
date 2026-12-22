@@ -673,8 +673,24 @@ async function performNationalBillActionInTransaction(
       }
     );
     try {
-      const { awardAchievement } = await import("@/lib/achievements");
-      await awardAchievement(new ObjectId(authUser.userId), "cosponsor", character._id);
+      const { awardAchievement, awardAchievements } = await import("@/lib/achievements");
+      const slugs = ["cosponsor"];
+      const billParty = "party" in bill && typeof bill.party === "string" ? bill.party : undefined;
+      const charParty = character.party;
+      const isCrossParty =
+        Boolean(billParty) &&
+        Boolean(charParty) &&
+        billParty !== "independent" &&
+        charParty !== "independent" &&
+        billParty !== charParty;
+      if (isCrossParty) {
+        slugs.push("bi_partisan");
+      }
+      if (slugs.length > 1 && typeof awardAchievements === "function") {
+        await awardAchievements(new ObjectId(authUser.userId), slugs, character._id);
+      } else {
+        await awardAchievement(new ObjectId(authUser.userId), "cosponsor", character._id);
+      }
     } catch (error) {
       logger.error("nationalBillActions", "Bill cosponsor achievement check failed", error, {
         error: "achievement_check_failed",

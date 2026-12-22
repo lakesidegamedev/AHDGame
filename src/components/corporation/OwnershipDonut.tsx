@@ -1,5 +1,3 @@
-"use client";
-
 import { compareHoldersByShares } from "@/lib/corporations/rules/holderOrder";
 import { brandShades, resolveCorpColor } from "@/lib/corporations/brandColor";
 import type { CorporationDetail } from "./CorporationPageTypes";

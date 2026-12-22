@@ -6,7 +6,7 @@ import PolicyClient from "./PolicyClient";
 
 // Server component: load the national policy records + record payload with direct
 // DB calls and hand them to the client as initial props, removing the old
-// shell → useEffect → fetch → setState round trip through Cloudflare → Railway.
+// shell -> useEffect -> fetch -> setState round trip through Cloudflare to origin.
 // The social-axis strip stays a client fetch (it is auth-gated and per-session),
 // and the client keeps its fetch path for retries.
 export default async function PolicyPage({ params }: { params: Promise<{ code: string }> }) {

@@ -34,9 +34,6 @@ const gitRevParseHead = (): string | null => {
 // stacks symbolicate. Exported via env so the three Sentry configs (which run
 // in separate runtimes) all read the same value.
 const deploymentEnv = deploymentEnvironment(process.env);
-if (!process.env.BUILD_GIT_COMMIT_SHA && process.env.RAILWAY_GIT_COMMIT_SHA) {
-  console.warn("[build] RAILWAY_GIT_COMMIT_SHA is deprecated. Use BUILD_GIT_COMMIT_SHA.");
-}
 const SENTRY_RELEASE = configuredBuildCommit(process.env) || gitRevParseHead() || "unknown";
 process.env.SENTRY_RELEASE = SENTRY_RELEASE;
 process.env.NEXT_PUBLIC_SENTRY_RELEASE = SENTRY_RELEASE;
@@ -90,19 +87,11 @@ const nextConfig: NextConfig = {
     : {}),
   // Don't advertise the framework version via the x-powered-by header.
   poweredByHeader: false,
-  // `output: "standalone"` was previously set for Vercel-era cold-start wins.
-  // On Railway's long-running container, the standalone server.js does NOT
-  // invoke instrumentation.ts's nodejs `register()` — only the edge runtime
-  // gets it on first edge-route hit — so node-cron, auto-seed, and crash
-  // capture never initialize. Running via `next start` (Nixpacks default
-  // when no standalone output exists) restores correct instrumentation.
-  // Railway containers are ephemeral — no previous .next to clean.
-  // Setting false preserves the .next/cache nixpacks restores before each build,
-  // enabling Turbopack incremental compilation across deploys.
-  // Singleplayer builds DO want standalone output: it is what makes the shipped
-  // bundle small, and the instrumentation it skips (node-cron, auto-seed) is
-  // exactly what a local world must not run. Production stays on `next start`
-  // for the reasons above.
+  // Production runs via `next start` rather than `output: "standalone"` so
+  // instrumentation.ts's nodejs `register()` initializes node-cron, auto-seed,
+  // and crash capture reliably. Singleplayer builds DO want standalone output:
+  // it keeps the shipped bundle small, and the instrumentation it skips
+  // (node-cron, auto-seed) is exactly what a local world must not run.
   // Each static-generation worker holds the server bundle. Use one on every
   // host by default; high-RAM dedicated builders can opt into NEXT_BUILD_CPUS.
   experimental: {
@@ -113,6 +102,13 @@ const nextConfig: NextConfig = {
   ...(process.env.SINGLEPLAYER === "1"
     ? {
         output: "standalone" as const,
+        outputFileTracingIncludes: {
+          "/**": [
+            "src/lib/countries/*/data/*LawCatalog.json",
+            "src/lib/countries/us/data/countyPopulationHistory.json",
+            "src/lib/resetLegislation/openingLawReferences.json",
+          ],
+        },
         experimental: {
           // Next preloads every page and route module right after "Ready"
           // (1,300+ API routes, 200+ pages) with synchronous requires, and no
@@ -408,10 +404,6 @@ const nextConfig: NextConfig = {
         hostname: "cdn.ahousedividedgame.com",
         pathname: "/static/actions/**",
         search: "",
-      },
-      {
-        protocol: "https",
-        hostname: "*.public.blob.vercel-storage.com",
       },
       {
         protocol: "https",

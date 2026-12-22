@@ -42,22 +42,38 @@ interface NppMenuEntry {
   enabled: boolean;
 }
 
+/** One candidate option when requesting an endorsement from an NPP. */
+interface CandidacyOption {
+  id: string;
+  electionId?: string;
+  label: string;
+  electionLabel: string;
+  endorsementLikelihood: "likely_accept" | "likely_decline";
+  canRequest: boolean;
+}
+
 /** What the NPP direct-action route reports for one viewer and one NPP. */
 interface NppMenu {
   balance: { current: number; funds: number };
   currencySymbol: string;
   actions: NppMenuEntry[];
+  pickerOptions?: {
+    candidacies?: CandidacyOption[];
+  };
 }
 
 type TargetInfo = { kind: "player"; data: InfluenceInfo } | { kind: "npp"; data: NppMenu };
 
 type Action = "raise" | "lower" | "barnstorm";
+type TargetAction = Action | "cutInfluence" | "requestEndorsement";
 
-/** The NPP profile's actions behind Boost, Attack and Barnstorm. */
-const NPP_ACTION: Record<Action, string> = {
+/** The NPP profile's actions behind TargetPanel rows. */
+const NPP_ACTION: Record<TargetAction, string> = {
   raise: "boost_favorability",
   lower: "reduce_favorability",
   barnstorm: "boost_influence",
+  cutInfluence: "reduce_influence",
+  requestEndorsement: "request_endorsement",
 };
 
 /**
@@ -100,7 +116,7 @@ export function TargetPanel({
   const url = route?.url ?? null;
   const kind = route?.kind ?? null;
   const [info, setInfo] = useState<{ url: string; data: TargetInfo | null } | null>(null);
-  const [busy, setBusy] = useState<Action | null>(null);
+  const [busy, setBusy] = useState<TargetAction | null>(null);
   const [result, setResult] = useState<{ url: string; ok: boolean; msg: string } | null>(null);
 
   const load = useCallback(async (target: string, targetKind: TargetInfo["kind"]) => {
@@ -135,16 +151,24 @@ export function TargetPanel({
   const player = current?.kind === "player" ? current.data : null;
   const favorability = player?.targetFavorability ?? candidate.favorability;
   const influence = player?.targetInfluence ?? candidate.influence;
+  const myCandidateId = race.candidates.find((c) => c.isYou)?.id ?? null;
 
-  const act = async (action: Action) => {
+  const act = async (action: TargetAction, extra?: { candidacyId?: string }) => {
     if (!url || !kind || busy) return;
     setBusy(action);
     setResult(null);
     try {
+      const payload =
+        kind === "npp"
+          ? {
+              action: NPP_ACTION[action],
+              ...(extra?.candidacyId ? { candidacyId: extra.candidacyId } : {}),
+            }
+          : { action };
       const res = await fetch(url, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: kind === "npp" ? NPP_ACTION[action] : action }),
+        body: JSON.stringify(payload),
       });
       const data = await res.json();
       if (res.ok) {
@@ -260,7 +284,13 @@ export function TargetPanel({
           formatAmount={formatAmount}
         />
       ) : (
-        <NppActions menu={current.data} busy={busy} onAct={act} />
+        <NppActions
+          menu={current.data}
+          raceElectionId={race.electionId}
+          myCandidateId={myCandidateId}
+          busy={busy}
+          onAct={act}
+        />
       )}
 
       {/* A result belongs to the candidate it was for; switching targets hides it. */}
@@ -277,7 +307,7 @@ export function TargetPanel({
 }
 
 interface ActionRow {
-  action: Action;
+  action: TargetAction;
   ap: number;
   /** The funds cost, already formatted as the target's profile shows it. */
   amount: string;
@@ -297,8 +327,8 @@ function PlayerActions({
   info: InfluenceInfo;
   favorability: number;
   influence: number;
-  busy: Action | null;
-  onAct: (a: Action) => void;
+  busy: TargetAction | null;
+  onAct: (a: TargetAction) => void;
   formatAmount: (n: number) => string;
 }) {
   const t = useTranslations("elections.campaignManager.target");
@@ -360,46 +390,131 @@ function PlayerActions({
  */
 function NppActions({
   menu,
+  raceElectionId,
+  myCandidateId,
   busy,
   onAct,
 }: {
   menu: NppMenu;
-  busy: Action | null;
-  onAct: (a: Action) => void;
+  raceElectionId: string;
+  myCandidateId: string | null;
+  busy: TargetAction | null;
+  onAct: (a: TargetAction, extra?: { candidacyId?: string }) => void;
 }) {
+  const t = useTranslations("elections.campaignManager.target");
+  const [pickedCandidacyId, setPickedCandidacyId] = useState("");
   const money = (n: number) => `${menu.currencySymbol}${n.toLocaleString("en-US")}`;
-  const rows = (Object.keys(NPP_ACTION) as Action[]).flatMap((action): ActionRow[] => {
+  const candidacies = menu.pickerOptions?.candidacies ?? [];
+  const defaultCandidacy =
+    candidacies.find(
+      (c) =>
+        (myCandidateId != null && c.id === myCandidateId) ||
+        (c.electionId != null && c.electionId === raceElectionId)
+    ) ??
+    candidacies[0] ??
+    null;
+  const selectedCandidacy = candidacies.find((c) => c.id === pickedCandidacyId) ?? defaultCandidacy;
+  const endorsementEntry = menu.actions.find((a) => a.type === NPP_ACTION.requestEndorsement);
+
+  const rows = (Object.keys(NPP_ACTION) as TargetAction[]).flatMap((action): ActionRow[] => {
     const entry = menu.actions.find((a) => a.type === NPP_ACTION[action]);
-    return entry
-      ? [
+    if (!entry) return [];
+    if (action === "requestEndorsement") {
+      if (!selectedCandidacy) {
+        return [
           {
             action,
             ap: entry.actionCost,
             amount: money(entry.fundCost),
             note: entry.availabilityNote ?? entry.effectBlurb,
-            enabled: entry.enabled,
+            enabled: false,
           },
-        ]
-      : [];
+        ];
+      }
+      const canRequest = entry.enabled && selectedCandidacy.canRequest;
+      const note = !entry.enabled
+        ? (entry.availabilityNote ?? entry.effectBlurb)
+        : selectedCandidacy.canRequest
+          ? t("endorsementAccept", { race: selectedCandidacy.electionLabel })
+          : t("endorsementDecline", { race: selectedCandidacy.electionLabel });
+      return [
+        {
+          action,
+          ap: entry.actionCost,
+          amount: money(entry.fundCost),
+          note,
+          enabled: canRequest,
+        },
+      ];
+    }
+    return [
+      {
+        action,
+        ap: entry.actionCost,
+        amount: money(entry.fundCost),
+        note: entry.availabilityNote ?? entry.effectBlurb,
+        enabled: entry.enabled,
+      },
+    ];
   });
   return (
-    <ActionRows
-      rows={rows}
-      myActions={menu.balance.current}
-      myFunds={money(menu.balance.funds)}
-      busy={busy}
-      onAct={onAct}
-    />
+    <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+      {endorsementEntry && candidacies.length > 1 ? (
+        <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12 }}>
+          <span style={{ color: BLEND.muted }}>{t("endorseRace")}</span>
+          <select
+            value={selectedCandidacy?.id ?? ""}
+            onChange={(e) => setPickedCandidacyId(e.target.value)}
+            style={{
+              minHeight: 34,
+              padding: "0 8px",
+              borderRadius: 8,
+              background: BLEND.field,
+              border: `1px solid ${BLEND.hairlineStrong}`,
+              color: BLEND.ink,
+              fontFamily: FONT.sans,
+              fontSize: 12,
+            }}
+          >
+            {candidacies.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.electionLabel}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : null}
+      <ActionRows
+        rows={rows}
+        myActions={menu.balance.current}
+        myFunds={money(menu.balance.funds)}
+        busy={busy}
+        onAct={(action) =>
+          onAct(
+            action,
+            action === "requestEndorsement" && selectedCandidacy
+              ? { candidacyId: selectedCandidacy.id }
+              : undefined
+          )
+        }
+      />
+    </div>
   );
 }
 
 const ROW_LOOK: Record<
-  Action,
-  { label: "boost" | "attack" | "barnstorm"; glyph: string; tone: string }
+  TargetAction,
+  {
+    label: "boost" | "attack" | "barnstorm" | "cutInfluence" | "requestEndorsement";
+    glyph: string;
+    tone: string;
+  }
 > = {
   raise: { label: "boost", glyph: "+", tone: BLEND.positive },
   lower: { label: "attack", glyph: "×", tone: BLEND.negative },
   barnstorm: { label: "barnstorm", glyph: "↑", tone: BLEND.caution },
+  cutInfluence: { label: "cutInfluence", glyph: "↓", tone: BLEND.negative },
+  requestEndorsement: { label: "requestEndorsement", glyph: "★", tone: BLEND.accentInk },
 };
 
 function ActionRows({
@@ -412,8 +527,8 @@ function ActionRows({
   rows: ActionRow[];
   myActions: number;
   myFunds: string;
-  busy: Action | null;
-  onAct: (a: Action) => void;
+  busy: TargetAction | null;
+  onAct: (a: TargetAction) => void;
 }) {
   const t = useTranslations("elections.campaignManager.target");
   const ti = useTranslations("profile.interact");

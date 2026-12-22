@@ -156,6 +156,7 @@ async function handleGet(request: Request) {
       userId,
       isAdmin,
       activeCharacterId,
+      includeMomentum: viewParam === "campaign",
     });
 
     if (viewParam === "campaign") {

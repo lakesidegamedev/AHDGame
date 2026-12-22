@@ -28,6 +28,7 @@ export async function GET(_request: Request) {
     const isSubhourRefresh =
       gameState.isProcessing === true && gameState.processingKind === "subhour";
     const isTurnProcessing = gameState.isProcessing === true && !isSubhourRefresh;
+    const isHeldForRepair = isTurnProcessing && Boolean(gameState.processingHoldReason);
     const processingLockState = isTurnProcessing ? getProcessingLockState(gameState, now) : null;
     const processingPhase = isSubhourRefresh ? null : (gameState.processingPhase ?? null);
     const processingPhaseStatuses = isTurnProcessing
@@ -56,6 +57,7 @@ export async function GET(_request: Request) {
       preset: gameState.preset,
       isActive: gameState.isActive,
       isProcessing: isTurnProcessing,
+      isHeldForRepair,
       isRefreshing: isSubhourRefresh,
       lastTurnProcessed: gameState.lastTurnProcessed,
       lastMarketTickAt: gameState.lastMarketTickAt ?? null,
@@ -70,7 +72,8 @@ export async function GET(_request: Request) {
       processingTargetTurn: gameState.processingTargetTurn ?? null,
       processingHeartbeatAt: gameState.processingHeartbeatAt ?? null,
       processingStartedAt: gameState.processingStartedAt ?? null,
-      canResetProcessingLock: processingLockState?.isStale ?? false,
+      processingHeldAt: isHeldForRepair ? (gameState.processingHeldAt ?? null) : null,
+      canResetProcessingLock: !isHeldForRepair && (processingLockState?.isStale ?? false),
       processingLockRetryAfterSeconds: processingLockState
         ? Math.ceil(processingLockState.retryAfterMs / 1000)
         : null,

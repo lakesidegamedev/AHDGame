@@ -53,6 +53,7 @@ vi.mock("./resolvedTurnout", () => ({
   // Real behavior too: the cumulative ceiling is pinned through the slice.
   capTurnSliceToRemainingElectorate: (slice: number, alreadyCast: number, electorate: number) =>
     electorate > 0 ? Math.max(0, Math.min(slice, electorate - alreadyCast)) : slice,
+  scaleTurnSliceToCeiling: ({ slice }: { slice: number }) => slice,
 }));
 
 vi.mock("@/lib/utils/getStateApprovalForElection", () => ({
@@ -1605,7 +1606,7 @@ describe("accumulateVoteTurn — approvalMap option", () => {
 
     await accumulateVoteTurn(electionId, 1, new Date(), { approvalMap });
 
-    // DB-hitting fallback should NOT have been called
+    // DB-hitting fallback should never be called (government approval no longer scales turnout)
     expect(vi.mocked(getStateApprovalForElection)).not.toHaveBeenCalled();
     // Accumulation should still succeed
     expect(db.collectionMocks.electionVoteTallies.updateOne).toHaveBeenCalledOnce();

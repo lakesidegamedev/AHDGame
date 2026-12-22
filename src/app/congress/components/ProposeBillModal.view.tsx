@@ -13,7 +13,7 @@ import { BILL_PROPOSE_ACTION_COST, MAX_PROVISIONS } from "@shared/constants/legi
 
 import { getEconomicPositionName, getSocialPositionName } from "@/lib/utils/politics";
 import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencyCodes";
-import { formatLocalAmount } from "@/lib/utils/formatters";
+import { formatLocalAmount } from "@/lib/utils/formattersCore";
 import { PolicyEffectIndicators } from "@/components/legislation/PolicyEffectIndicators";
 import { LawProvisionComparison } from "@/components/bills/LawProvisionComparison";
 import { TaxRateSliderControl } from "@/components/legislation/TaxRateSliderControl";

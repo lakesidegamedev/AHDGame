@@ -1,3 +1,5 @@
+import { toneText } from "@/lib/ui/tone";
+
 /**
  * Rising or falling arrow for an approval modifier. A modifier that nets to
  * zero, such as a live war, gets a flat bar: it is neither costing nor
@@ -14,7 +16,7 @@ export function ApprovalEffectIcon({
   if (effect === 0) {
     return (
       <svg
-        className={`${sizeClass} text-slate-500 shrink-0`}
+        className={`${sizeClass} text-muted shrink-0`}
         viewBox="0 0 20 20"
         fill="currentColor"
         aria-hidden
@@ -26,7 +28,7 @@ export function ApprovalEffectIcon({
   if (effect > 0) {
     return (
       <svg
-        className={`${sizeClass} text-emerald-500 shrink-0`}
+        className={`${sizeClass} ${toneText("gain")} shrink-0`}
         viewBox="0 0 20 20"
         fill="currentColor"
         aria-hidden
@@ -42,7 +44,7 @@ export function ApprovalEffectIcon({
   }
   return (
     <svg
-      className={`${sizeClass} text-rose-500 shrink-0`}
+      className={`${sizeClass} ${toneText("loss")} shrink-0`}
       viewBox="0 0 20 20"
       fill="currentColor"
       aria-hidden

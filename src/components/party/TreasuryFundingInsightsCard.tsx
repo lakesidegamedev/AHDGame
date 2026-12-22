@@ -1,9 +1,7 @@
-"use client";
-
 import Link from "next/link";
 import type { TreasuryStateFundingMetric } from "@/lib/treasury/partyTreasuryInsights";
 import type { CurrencyCode } from "@/lib/constants/currencies";
-import { formatCurrency } from "@/lib/utils/formatters";
+import { formatCurrency } from "@/lib/utils/formattersCore";
 
 interface MetricListProps {
   title: string;

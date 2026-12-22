@@ -184,7 +184,7 @@ infamyMult    = 1 - 0.05 x infamy / 100
 weight        = appeal x reach x approval x effectiveOrg x infamyMult x other factors
 \`\`\`
 
-- **Other factors** include registration resistance, the UK registration baseline, a candidate's Support, campaign presence, NPP and regime multipliers, and coattails where a race has them. The full list is in the technical page linked at the bottom.
+- **Other factors** include the UK registration baseline, a candidate's Support mood, campaign presence, NPP and regime multipliers, coattails, midterm opposition boosts, war/default/IMF/scandal accountability, unfair House map backlash, union pro-labour mobilization, and revealed bill voting records. The full list is in the technical page linked at the bottom.
 - **Direction bonus** is suppressed on an axis where you lean against your own party.
 - **Personal floor** means a good candidate with a tiny party is never multiplied down to zero.
 - State races use influence for reach only. Presidential generals also add it to appeal.

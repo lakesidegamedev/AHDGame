@@ -1,3 +1,4 @@
+import { Clock } from "lucide-react";
 import { useDeadlineLabel } from "./useDeadlineLabel";
 
 export function DeadlineCountdown({
@@ -12,10 +13,13 @@ export function DeadlineCountdown({
   const { text, expired, pending, turnLabel } = useDeadlineLabel(deadline, deadlineTurn, kind);
   return (
     <span
-      className={`text-body-sm tabular-nums font-mono ${expired ? "text-red-400" : pending ? "text-muted" : "text-purple-300"}`}
+      className={`inline-flex items-center gap-1.5 text-body-sm tabular-nums font-medium ${
+        expired ? "text-error" : pending ? "text-muted" : "text-primary"
+      }`}
       title={turnLabel}
     >
-      ⏱ {text}
+      <Clock className="h-3.5 w-3.5 shrink-0" aria-hidden />
+      {text}
     </span>
   );
 }

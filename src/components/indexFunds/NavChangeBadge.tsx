@@ -1,5 +1,3 @@
-"use client";
-
 export function NavChangeBadge({ value }: { value: number | null }) {
   if (value === null || !Number.isFinite(value)) {
     return <span className="text-body-sm text-muted">—</span>;

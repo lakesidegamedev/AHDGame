@@ -3,7 +3,7 @@
 import { Input } from "@/components/ui";
 import { toneBg } from "@/lib/ui/tone";
 import type { CurrencyCode } from "@/lib/constants/currencies";
-import { formatLocalAmount, formatLocalAmountFull } from "@/lib/utils/formatters";
+import { formatLocalAmount, formatLocalAmountFull } from "@/lib/utils/formattersCore";
 import type { TreasuryPresetId, TreasuryPresetOption } from "@/lib/treasury/partyTreasuryPresets";
 
 interface TreasuryPlanningCardProps {

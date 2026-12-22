@@ -121,7 +121,7 @@ function useSettingsPageContentContext() {
   // Guards against a false "signed out" redirect when the user lands on /settings
   // via client-side navigation from /profile. The shared AuthDataContext can
   // briefly have stale/null user state if its initial /api/auth/me fetch lost
-  // the race with a cold Vercel function; we refetch once before redirecting.
+  // the race during navigation; we refetch once before redirecting.
   // Ref instead of state: we don't want the retry attempt to trigger a rerender,
   // just to gate the effect body.
   const authRetryAttemptedRef = useRef(false);

@@ -6,8 +6,8 @@ import {
 } from "./ministerialActionHint";
 
 describe("ministerialActionResetHint", () => {
-  it("uses the 24-turn recharge copy for cabinet v2", () => {
-    expect(ministerialActionResetHint("v2")).toBe("Recharges 1 action every 24 turns, up to 4.");
+  it("uses the six-turn recharge copy for cabinet v2", () => {
+    expect(ministerialActionResetHint("v2")).toBe("Recharges 1 action every 6 turns, up to 4.");
     expect(MINISTERIAL_ACTION_RECHARGE_HINT).toBe(ministerialActionResetHint("v2"));
   });
 

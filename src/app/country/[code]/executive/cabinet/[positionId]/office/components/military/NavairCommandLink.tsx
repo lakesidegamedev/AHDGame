@@ -1,5 +1,3 @@
-"use client";
-
 import Link from "next/link";
 import { SectionCard } from "../dossier/SectionCard";
 import { navairUrl } from "@/lib/urls";

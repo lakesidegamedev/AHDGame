@@ -27,8 +27,8 @@ type DetailRace = Pick<
   Omit<PersuasionDriverSource, "allCandidates">;
 
 /**
- * The general's detail, collapsed under "Race detail": turnout against the
- * region's electorate, why people are voting (the latest turn's participation
+ * The general's detail, expanded by default under "Race detail": turnout against
+ * the region's electorate, why people are voting (the latest turn's participation
  * ledger), what is moving the swing (persuasion drivers, for a regional
  * general) and the factor ledger, each only where the race carries it. The
  * same cards the election page shows.
@@ -42,7 +42,7 @@ export function RaceDetail({
   regionName?: string;
 }) {
   const t = useTranslations("elections.campaignManager.detail");
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(true);
   const gv = election.generalVotes;
   // Ballots counted for every candidate who stood, as the election page counts them.
   const ballots = gv
@@ -95,12 +95,17 @@ export function RaceDetail({
           ) : null}
           <ParticipationLedgerCard data={participation} />
           {drivers ? (
-            <PersuasionDrivers
-              stateId={election.state}
-              stateName={regionName ?? displayCanadianRegionCode(election.state)}
-              candidates={drivers.candidates}
-              inputs={drivers.inputs}
-            />
+            <>
+              <p style={{ margin: 0, fontSize: 12, color: BLEND.muted, lineHeight: 1.45 }}>
+                {t("howGeneralMoves")}
+              </p>
+              <PersuasionDrivers
+                stateId={election.state}
+                stateName={regionName ?? displayCanadianRegionCode(election.state)}
+                candidates={drivers.candidates}
+                inputs={drivers.inputs}
+              />
+            </>
           ) : null}
           {factorLedger && gv ? (
             <FactorLedgerCard

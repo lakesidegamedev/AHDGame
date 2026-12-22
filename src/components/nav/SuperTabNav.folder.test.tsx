@@ -83,5 +83,6 @@ describe("SuperTabNav folder variant", () => {
     expect(subRow.className).toContain(
       "top-[calc(var(--site-navbar-h,0px)+var(--corp-tabs-h,3.25rem))]"
     );
+    expect(subRow.className).toContain("bg-card");
   });
 });

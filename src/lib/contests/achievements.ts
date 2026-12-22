@@ -9,6 +9,7 @@ import type { Document } from "mongodb";
 import { achievementsCollection } from "@/lib/db/repositories/achievements";
 import { characterAchievementsCollection } from "@/lib/db/repositories/characterAchievements";
 import { loadCharacterNames, withCharacterName } from "@/lib/achievements/characterNames";
+import { isRequiredForCompletionist } from "@/lib/achievements/completionist";
 
 /** Reconcile from durable results, with batched reads/writes and retry-safe ids. */
 export async function reconcileContestAchievements(
@@ -97,7 +98,7 @@ export async function reconcileContestAchievements(
     });
   };
   const required = definitions
-    .filter((d) => d.slug !== "completionist")
+    .filter((d) => isRequiredForCompletionist(d))
     .map((d) => d._id.toString());
   for (const record of records) {
     if (!eligibleOwners.has(record._id)) continue;

@@ -7,7 +7,7 @@
  *
  * Solution: This wrapper spawns the real bootstrap in a child process with
  * --max-old-space-size=4096 and --expose-gc. If the child still dies,
- * it prints fallback instructions (Railway shell or local machine).
+ * it prints fallback instructions (database host shell or local machine).
  *
  * Usage:
  *   npx tsx scripts/world/bootstrap-safe.ts --preset=2019-default
@@ -58,9 +58,9 @@ function main() {
       console.error("");
       console.error("The VPS likely still ran out of memory. Recommended fix:");
       console.error("");
-      console.error("  Option A — Railway Shell (more RAM, runs on the database host):");
-      console.error("    1. Railway Dashboard → a-house-divided-sandbox service → Shell tab");
-      console.error("    2. Paste these commands:");
+      console.error("  Option A: Database host shell (more RAM, local to MongoDB):");
+      console.error("    1. SSH into the target host");
+      console.error("    2. Run:");
       console.error(
         '       export MONGODB_URI="mongodb://mongo:YOUR_PASSWORD@YOUR_HOST:27017/a-house-divided-sandbox?authSource=admin&authMechanism=SCRAM-SHA-256"'
       );
@@ -69,9 +69,9 @@ function main() {
         `       npx tsx scripts/world/bootstrap-full.ts ${preset} ${mode} ${flags.join(" ")}`
       );
       console.error("");
-      console.error("  Option B — Your local machine (fastest, no network latency):");
-      console.error("    1. cd a-house-divided");
-      console.error("    2. Ensure .env.local has MONGODB_URI pointing to Railway");
+      console.error("  Option B: Your local machine:");
+      console.error("    1. cd AHDGame");
+      console.error("    2. Ensure .env.local has MONGODB_URI pointing to the target database");
       console.error(
         `    3. npx tsx scripts/world/bootstrap-full.ts ${preset} ${mode} ${flags.join(" ")}`
       );

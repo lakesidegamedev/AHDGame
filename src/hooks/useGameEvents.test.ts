@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { detectTurnEvents } from "./useGameEvents";
+import { detectTurnEvents, nextPollDelay } from "./useGameEvents";
 
 const FUTURE = new Date(Date.now() + 3_600_000).toISOString();
 
@@ -72,5 +72,26 @@ describe("detectTurnEvents", () => {
       nextScheduledTurn: FUTURE,
     };
     expect(detectTurnEvents(100, status)).toEqual(["turn_complete"]);
+  });
+});
+
+describe("nextPollDelay", () => {
+  it("doubles polling backoff in Low-RAM mode without breaking turn tracking", () => {
+    const midWindow = new Date("2026-12-20T00:06:00.000Z");
+    const farWindow = new Date("2026-12-20T00:01:00.000Z");
+    const status = {
+      currentTurn: 100,
+      isActive: true,
+      isProcessing: false,
+      nextScheduledTurn: "2026-12-20T00:50:00.000Z",
+    };
+    expect(nextPollDelay(status, midWindow, false)).toBe(60_000);
+    expect(nextPollDelay(status, midWindow, true)).toBe(120_000);
+    expect(nextPollDelay(status, farWindow, false)).toBe(120_000);
+    expect(nextPollDelay(status, farWindow, true)).toBe(300_000);
+
+    const processingStatus = { ...status, isProcessing: true };
+    expect(nextPollDelay(processingStatus, midWindow, false)).toBe(1_500);
+    expect(nextPollDelay(processingStatus, midWindow, true)).toBe(3_000);
   });
 });

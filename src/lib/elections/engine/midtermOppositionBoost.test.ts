@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 import type { Election } from "@/lib/db/types/election";
 import {
   MIDTERM_OPPOSITION_MULTIPLIER,
+  US_MIDTERM_OPPOSITION_MULTIPLIER,
   buildMidtermOppositionModifierByParty,
   isMidtermOppositionBoostEligible,
+  midtermMultiplierForElection,
   midtermOppositionModifierToPct,
 } from "./midtermOppositionBoost";
 
@@ -50,5 +52,25 @@ describe("midterm opposition boost", () => {
     expect(
       isMidtermOppositionBoostEligible(election({ countryId: "JP", state: "HOK", cycle: 1 }))
     ).toBe(false);
+  });
+
+  it("activates for US midterm cycles while staying off in presidential election years", () => {
+    const houseMidterm = election({
+      countryId: "US",
+      electionType: "house",
+      state: "PA",
+      cycle: 1,
+      electionYear: 2042,
+    });
+    const housePres = election({
+      countryId: "US",
+      electionType: "house",
+      state: "PA",
+      cycle: 10,
+      electionYear: 2040,
+    });
+    expect(isMidtermOppositionBoostEligible(houseMidterm)).toBe(true);
+    expect(midtermMultiplierForElection(houseMidterm)).toBe(US_MIDTERM_OPPOSITION_MULTIPLIER);
+    expect(isMidtermOppositionBoostEligible(housePres)).toBe(false);
   });
 });

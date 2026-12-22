@@ -8,7 +8,11 @@ import {
   materializeRefugeeReceptionResults,
   loadRefugeeServiceCosts,
 } from "./refugeeReception";
-import { YUGOSLAV_REFUGEE_RECEPTION, planRefugeeReceptions } from "./rules/refugeeReception";
+import {
+  CLIMATE_REFUGEE_RECEPTION,
+  YUGOSLAV_REFUGEE_RECEPTION,
+  planRefugeeReceptions,
+} from "./rules/refugeeReception";
 
 function fixture() {
   const memory = createMockDb();
@@ -240,5 +244,35 @@ describe("humanitarian response outbox and service shell", () => {
       }),
       expect.anything()
     );
+  });
+
+  it("resolves dynamic climate refugee origin countries excluding the host", async () => {
+    const f = fixture();
+    const climateCrisis = {
+      _id: new ObjectId(),
+      countryIds: ["US", "BR"],
+    } as Crisis;
+    const climateOption: CrisisDecisionOption = {
+      ...f.option,
+      optionId: "orderly_border_policy",
+      refugeeReception: CLIMATE_REFUGEE_RECEPTION,
+    };
+    f.memory
+      .collection("livingConflicts")
+      .findOne.mockResolvedValue({ hasOpened: true, status: "active", tracks: { pressure: 30 } });
+
+    const order = await prepareRefugeeReceptionOrder(
+      f.db,
+      climateCrisis,
+      f.interaction,
+      "US",
+      climateOption,
+      "belligerent"
+    );
+    expect(order).toMatchObject({
+      originCountryId: "BR",
+      destinationCountryId: "US",
+    });
+    expect(order?.authorization.displacementActive).toBe(true);
   });
 });

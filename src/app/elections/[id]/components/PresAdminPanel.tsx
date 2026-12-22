@@ -1,8 +1,9 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { getMessageStyle } from "@/lib/utils/formatters";
+import { getMessageStyle } from "@/lib/utils/formattersCore";
 import { apiErrorText } from "@/lib/errors/catalog";
+import { useConfirmDialog } from "@/hooks/useConfirmDialog";
 
 interface Candidate {
   id: string;
@@ -45,10 +46,10 @@ function AdminBtn({
   children: React.ReactNode;
 }) {
   const styles: Record<string, string> = {
-    default: "border-amber-500/40 bg-amber-500/15 text-amber-300 hover:bg-amber-500/25",
-    danger: "border-red-500/40  bg-red-500/10  text-red-400  hover:bg-red-500/20",
-    sky: "border-sky-500/40  bg-sky-500/15  text-sky-300  hover:bg-sky-500/25",
-    ghost: "border-card-border bg-transparent text-muted     hover:bg-white/5",
+    default: "border-warning/40 bg-warning/15 text-warning hover:bg-warning/25",
+    danger: "border-error/40 bg-error/10 text-error hover:bg-error/20",
+    sky: "border-info/40 bg-info/15 text-info hover:bg-info/25",
+    ghost: "border-card-border bg-transparent text-muted hover:bg-card-elevated",
   };
   return (
     <button
@@ -81,6 +82,7 @@ export function PresAdminPanel({
   const [placeId, setPlaceId] = useState("");
   const [placeParty, setPlaceParty] = useState("");
   const [removingId, setRemovingId] = useState<string | null>(null);
+  const { confirm: showConfirm, dialog: confirmDialogNode } = useConfirmDialog();
 
   const setMsg = (section: string, text: string) =>
     setMsgs((prev) => ({ ...prev, [section]: text }));
@@ -97,7 +99,15 @@ export function PresAdminPanel({
     body?: object,
     confirm_msg?: string
   ): Promise<boolean> => {
-    if (confirm_msg && !confirm(confirm_msg)) return false;
+    if (confirm_msg) {
+      const confirmed = await showConfirm({
+        title: "Confirm admin action",
+        message: confirm_msg,
+        confirmLabel: "Proceed",
+        destructive: true,
+      });
+      if (!confirmed) return false;
+    }
     setBusy(section);
     clearMsg(section);
     try {
@@ -160,7 +170,13 @@ export function PresAdminPanel({
   const availableNpps = placeOptions?.npps.filter((n) => !n.inRace) ?? [];
 
   const handleRemoveCandidate = async (candidateId: string, freedParty?: string) => {
-    if (!confirm("Remove this candidate? You can place another for their party afterward.")) return;
+    const confirmed = await showConfirm({
+      title: "Remove candidate",
+      message: "Remove this candidate? You can place another for their party afterward.",
+      confirmLabel: "Remove",
+      destructive: true,
+    });
+    if (!confirmed) return;
     setRemovingId(candidateId);
     clearMsg("candidates");
     try {
@@ -215,7 +231,8 @@ export function PresAdminPanel({
 
   // ─────────────────────────────────────────────────────────────────────────
   return (
-    <div className="rounded-xl border border-amber-500/25 bg-amber-500/5 divide-y divide-amber-500/10 text-body">
+    <div className="rounded-xl border border-warning/30 bg-warning/5 divide-y divide-warning/15 text-body">
+      {confirmDialogNode}
       {/* ── Section: Phase Controls ───────────────────────────────────────── */}
       <div className="px-4 py-3 space-y-2.5">
         <div className="flex items-center justify-between">
@@ -303,7 +320,7 @@ export function PresAdminPanel({
             {candidates.map((c) => (
               <span
                 key={c.id}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/25 bg-amber-500/10 px-2.5 py-1 text-body-sm"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-warning/30 bg-warning/10 px-2.5 py-1 text-body-sm"
               >
                 <span className="font-medium text-foreground">{c.characterName}</span>
                 <span className="text-muted">{c.partyName ?? c.party}</span>

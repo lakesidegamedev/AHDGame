@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useCallback } from "react";
+import dynamic from "next/dynamic";
 import type { Crisis } from "@/lib/db/types/crisis";
 import type { CalendarClock } from "@/lib/utils/gameDate";
 import type { AutoCooldownRow, AutoTemplate, FormState } from "./crisisAdminTypes";
@@ -8,9 +9,16 @@ import { makeEmptyForm } from "./crisisAdminTypes";
 import { CrisesHeaderBar } from "./CrisesHeaderBar";
 import { CrisesTable } from "./CrisesTable";
 import { AutoCrisisPanel } from "./AutoCrisisPanel";
-import { CreateCrisisModal } from "./CreateCrisisModal";
-import { CreateFromTemplateModal } from "./CreateFromTemplateModal";
 import { apiErrorText } from "@/lib/errors/catalog";
+
+const CreateCrisisModal = dynamic(
+  () => import("./CreateCrisisModal").then((m) => m.CreateCrisisModal),
+  { ssr: false }
+);
+const CreateFromTemplateModal = dynamic(
+  () => import("./CreateFromTemplateModal").then((m) => m.CreateFromTemplateModal),
+  { ssr: false }
+);
 
 export function CrisesManager() {
   const [crises, setCrises] = useState<Crisis[]>([]);

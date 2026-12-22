@@ -64,6 +64,19 @@ describe("getAchievementProgressMap", () => {
     expect(await getAchievementProgress(db, character, one)).toEqual({ current: 3, target: 5 });
     vi.restoreAllMocks();
   });
+
+  it("tracks legislature, news post, and election loss milestones", async () => {
+    const { db } = fakeDb();
+    const list = [
+      ach("bill_sponsored", { count: 10 }),
+      ach("bill_passed", { count: 5 }),
+      ach("news_post", { count: 10 }),
+    ];
+    const map = await getAchievementProgressMap(db, character, list);
+    expect(map.get(list[0]!._id.toString())).toEqual({ current: 4, target: 10 });
+    expect(map.get(list[1]!._id.toString())).toEqual({ current: 4, target: 5 });
+    expect(map.get(list[2]!._id.toString())).toEqual({ current: 4, target: 10 });
+  });
 });
 
 describe("funds progress", () => {

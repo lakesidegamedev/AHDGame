@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import { regionApiSubUrl } from "@/lib/urls";
 import { fetchJson } from "@/lib/observability/fetchJson";
-import { formatPopulation } from "@/lib/utils/formatters";
+import { formatPopulation } from "@/lib/utils/formattersCore";
 import { AgePyramid } from "./AgePyramid";
 import type { AgeSexVector } from "@/lib/demographics/cohortVector";
 

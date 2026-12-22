@@ -4,7 +4,7 @@ import { displayCanadianRegionCode } from "@/lib/countries/ca/regionCodes";
 import { useCallback, useEffect, useState } from "react";
 import { BLEND, FONT, BLEND_LABEL } from "@/components/blend/tokens";
 import { apiErrorText } from "@/lib/errors/catalog";
-import { formatCurrency } from "@/lib/utils/formatters";
+import { formatCurrency } from "@/lib/utils/formattersCore";
 import { trackAction } from "@/lib/observability/actionBreadcrumb";
 import type { FieldOfficeView } from "@/lib/campaigns/fieldOffices/queries";
 import { formatPct } from "@/app/elections/[id]/blend/presMap/fieldOfficeMath";

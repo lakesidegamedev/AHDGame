@@ -2,15 +2,13 @@
  * Updates politician page (election history) when an election resolves.
  * Called from election resolution after winners/losers are determined.
  */
-import { ObjectId } from "mongodb";
+import { ObjectId, type AnyBulkWriteOperation } from "mongodb";
 import type { Db } from "mongodb";
-import type { Election, ElectionCandidate } from "@/lib/db/types/election";
-import type { PoliticalParty } from "@/lib/db/types/party";
+import type { Election } from "@/lib/db/types/election";
 import type {
   PoliticianOverride,
   PoliticianElectionEntry,
 } from "@/lib/db/types/politicianOverride";
-import type { State } from "@/lib/db/types/state";
 import type { ElectionVoteTally } from "@/lib/db/types/voteTally";
 import { formatElectionTypeLabel, MULTI_SEAT_TYPES } from "@/lib/utils/electionLabels";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
@@ -48,10 +46,40 @@ export async function updatePoliticianPagesAfterElection(
   const officeLabel = `${formatElectionTypeLabel(election.electionType, election.countryId)} (${stateName})`;
   const isMultiSeat = MULTI_SEAT_TYPES.has(election.electionType);
 
-  for (const cand of candidates) {
-    if (cand.isNPP) continue;
-    const politicianId = cand.characterId?.toString();
-    if (!politicianId) continue;
+  const nonNppCandidates = candidates.filter((cand) => !cand.isNPP && cand.characterId);
+  if (nonNppCandidates.length === 0) return;
+
+  const countryId = election.countryId ?? "US";
+  const partySeqIds = Array.from(
+    new Set(
+      nonNppCandidates.map((cand) => Number(cand.party)).filter((seqId) => Number.isFinite(seqId))
+    )
+  );
+  const parties =
+    partySeqIds.length > 0
+      ? await politicalPartiesCollection(db)
+          .find(
+            { countryId, sequentialId: { $in: partySeqIds } },
+            { projection: { sequentialId: 1, name: 1 } }
+          )
+          .toArray()
+      : [];
+  const partyNameBySeqId = new Map(parties.map((p) => [p.sequentialId, p.name]));
+
+  const politicianIds = Array.from(
+    new Set(nonNppCandidates.map((cand) => cand.characterId!.toString()))
+  );
+  const existingOverrides = await politicianOverridesCollection(db)
+    .find({ politicianId: { $in: politicianIds } })
+    .toArray();
+  const overrideByPoliticianId = new Map<string, PoliticianOverride>(
+    existingOverrides.map((doc) => [doc.politicianId, doc])
+  );
+  const insertedByPoliticianId = new Map<string, PoliticianOverride>();
+  const overrideOps: AnyBulkWriteOperation<PoliticianOverride>[] = [];
+
+  for (const cand of nonNppCandidates) {
+    const politicianId = cand.characterId!.toString();
 
     const votes = tally?.totalVotes[cand._id.toString()] ?? 0;
     const votesPct = totalVotes > 0 ? (votes / totalVotes) * 100 : 0;
@@ -61,13 +89,9 @@ export async function updatePoliticianPagesAfterElection(
     // Parties are uniquely identified by (sequentialId, countryId).
     // cand.party stores the sequentialId as a string.
     const candPartySeqId = Number(cand.party);
-    const party = Number.isFinite(candPartySeqId)
-      ? await politicalPartiesCollection(db).findOne({
-          sequentialId: candPartySeqId,
-          countryId: election.countryId ?? "US",
-        })
-      : null;
-    const partyName = party?.name ?? cand.party;
+    const partyName =
+      (Number.isFinite(candPartySeqId) ? partyNameBySeqId.get(candPartySeqId) : undefined) ??
+      cand.party;
 
     const entry: PoliticianElectionEntry = {
       electionId: election._id.toString(),
@@ -83,21 +107,33 @@ export async function updatePoliticianPagesAfterElection(
       completedAt: election.endTime ?? now,
     };
 
-    const existing = await politicianOverridesCollection(db).findOne({ politicianId });
+    const existing =
+      overrideByPoliticianId.get(politicianId) ?? insertedByPoliticianId.get(politicianId);
     const history = existing?.electionHistory ?? [];
     const updated = [entry, ...history.filter((e) => e.electionId !== entry.electionId)];
 
-    if (existing) {
-      await politicianOverridesCollection(db).updateOne(
-        { politicianId },
-        { $set: { electionHistory: updated, updatedAt: now } }
-      );
+    if (existing && !insertedByPoliticianId.has(politicianId)) {
+      existing.electionHistory = updated;
+      overrideOps.push({
+        updateOne: {
+          filter: { politicianId },
+          update: { $set: { electionHistory: updated, updatedAt: now } },
+        },
+      });
+    } else if (insertedByPoliticianId.has(politicianId)) {
+      insertedByPoliticianId.get(politicianId)!.electionHistory = updated;
     } else {
-      await politicianOverridesCollection(db).insertOne({
+      const doc = {
         politicianId,
         electionHistory: updated,
         updatedAt: now,
-      } as PoliticianOverride);
+      } as PoliticianOverride;
+      insertedByPoliticianId.set(politicianId, doc);
+      overrideOps.push({ insertOne: { document: doc } });
     }
+  }
+
+  if (overrideOps.length > 0) {
+    await politicianOverridesCollection(db).bulkWrite(overrideOps);
   }
 }

@@ -871,6 +871,19 @@ async function foundCorporationInTransaction({
     );
   }
 
+  await afterCommit(db, async () => {
+    try {
+      const { awardAchievements } = await import("@/lib/achievements");
+      const slugs = ["corporate_founder"];
+      if (ipoResult && ipo && !foundingSettlementPending && !foundingSettlementAborted) {
+        slugs.push("ipo_bell");
+      }
+      await awardAchievements(new ObjectId(userId), slugs, character._id);
+    } catch {
+      // Best-effort achievement hook.
+    }
+  });
+
   if (foundingSettlementPending) {
     return {
       ok: true,

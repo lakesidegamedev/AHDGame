@@ -29,6 +29,7 @@ import { usesLegacyPresidentialCampaign } from "@/lib/countries/ru/rules/preside
  */
 
 import { applyStandingAds } from "@/lib/campaignTargeting/standingAds";
+import { computeSignedMomentum } from "@/lib/maps/momentumBars";
 
 import { PRIMARY_SHARE_SOFTMAX_TEMPERATURE } from "@/lib/primaryScore";
 import {
@@ -265,11 +266,15 @@ async function prepare_enrichElection(
   // card's supportDelta driver row falls back to neutral when Support is
   // undefined, so non-privileged viewers see a 0 row instead of inferring
   // opponent Support values from the engine math.
+  // When `options.includeMomentum` is enabled (Campaign Manager map), compute
+  // signed momentum from `support` before stripping raw `support`.
   const isViewerInRace = enrichedWithIsYou.some((c) => c.isYou);
   const supportPrivileged = isAdmin || isViewerInRace;
-  const enrichedWithYou: EnrichedCandidate[] = supportPrivileged
-    ? enrichedWithIsYou
-    : enrichedWithIsYou.map((c) => ({ ...c, support: undefined }));
+  const enrichedWithYou: EnrichedCandidate[] = enrichedWithIsYou.map((c) => ({
+    ...c,
+    support: supportPrivileged ? c.support : undefined,
+    ...(options.includeMomentum ? { momentum: computeSignedMomentum(c.support) } : {}),
+  }));
 
   // Group by the currently displayed party label; presidential primary display
   // may remap this later to the raw candidacy-party buckets for synchronization.
@@ -887,7 +892,14 @@ export async function fetchDepsForElection(
       : Promise.resolve([] as PrimarySnapshot[]),
     isFull && isPresident
       ? statePartyOrgCollection(db).find({}).toArray()
-      : Promise.resolve([] as StatePartyOrg[]),
+      : isFull && election.state
+        ? statePartyOrgCollection(db)
+            .find({
+              stateId: election.state,
+              ...(countryId === COUNTRY_CONFIGS.US.id ? {} : { countryId }),
+            })
+            .toArray()
+        : Promise.resolve([] as StatePartyOrg[]),
     isFull
       ? campaignsCollection(db)
           .find(

@@ -9,7 +9,7 @@ import type {
 } from "@/lib/countries/uk/leadership/leadershipCommands";
 import { apiErrorText } from "@/lib/errors/catalog";
 import { useCallback, useEffect, useState } from "react";
-import { getMessageStyle } from "@/lib/utils/formatters";
+import { getMessageStyle } from "@/lib/utils/formattersCore";
 
 interface LeadershipState {
   partyName: string;

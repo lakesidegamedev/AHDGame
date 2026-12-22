@@ -68,7 +68,15 @@ export interface CrisisV2Detail extends CrisisV2Summary {
 
 type V2Crisis = Pick<
   Crisis,
-  "_id" | "countryIds" | "regionIds" | "status" | "effects" | "startTurn" | "durationTurns"
+  | "_id"
+  | "countryIds"
+  | "regionIds"
+  | "status"
+  | "effects"
+  | "startTurn"
+  | "durationTurns"
+  | "globalResponse"
+  | "livingConflictEventId"
 > &
   Required<Pick<Crisis, "v2">>;
 

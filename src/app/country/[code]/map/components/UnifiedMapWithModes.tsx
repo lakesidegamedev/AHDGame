@@ -18,6 +18,9 @@ import { StateLeanPanel } from "./StateLeanPanel";
 import { useResourceMapData } from "./useResourceMapData";
 import { useFreightDemandData } from "./useFreightDemandData";
 import { registrationCell, useVoterRegistrationData } from "./useVoterRegistrationData";
+import { useMomentumMapData } from "./useMomentumMapData";
+import { toMomentumPolygonData } from "./momentumMapModel";
+import { MomentumLayerControls, MomentumLegend } from "./MomentumLayerControls";
 import { freightHaulLoadCaption } from "./freightHaulLoadCopy";
 import { COUNTRY_MAP_CONFIGS, type CountryMapConfig, type MapGameTime } from "./countryMapConfigs";
 
@@ -85,41 +88,6 @@ export function UnifiedMapWithModes({
   const freightData = useFreightDemandData(mode, config.id);
   const registration = useVoterRegistrationData(mode, config.id);
 
-  const regionData = useMemo(
-    () =>
-      mode === "voterRegistration"
-        ? Object.fromEntries(
-            countryConfig.regions.map((region) => [
-              region.id,
-              registrationCell(region.id, registration),
-            ])
-          )
-        : countryConfig.buildRegionData({
-            mode,
-            mapData,
-            leanAxis,
-            resourceData,
-            resourceToggle,
-            freightData,
-          }),
-    [
-      countryConfig,
-      mode,
-      mapData,
-      leanAxis,
-      resourceData,
-      resourceToggle,
-      freightData,
-      registration,
-    ]
-  );
-
-  const selectRegion = (id: string) => {
-    setSelectedId(id);
-    setLeanDetailId(mode === "lean" ? id : null);
-  };
-  const modeConfig = countryConfig.modes.find((m) => m.id === mode);
-
   // Every parliamentary map renders the LIVE region roster: the regions whose
   // `states.countryId` is this country right now, i.e. `mapData.regions`, so a
   // split or transfer follows its owner. While the overview is still loading,
@@ -133,6 +101,58 @@ export function UnifiedMapWithModes({
   const useLive = liveRegions !== null && liveRegions.length > 0;
   const regionsShown = useLive ? liveRegions! : countryConfig.regions;
   const liveRoster: string[] | null = useLive ? regionsShown.map((r) => r.id) : null;
+
+  const momentumRegions = useMemo(
+    () => regionsShown.map((r) => ({ id: r.id, name: r.name })),
+    [regionsShown]
+  );
+  const momentum = useMomentumMapData(mode, config.id, momentumRegions);
+
+  const regionData = useMemo(() => {
+    if (mode === "voterRegistration") {
+      return Object.fromEntries(
+        countryConfig.regions.map((region) => [
+          region.id,
+          registrationCell(region.id, registration),
+        ])
+      );
+    }
+    if (mode === "momentum") {
+      return momentum.derived.regionCells;
+    }
+    return countryConfig.buildRegionData({
+      mode,
+      mapData,
+      leanAxis,
+      resourceData,
+      resourceToggle,
+      freightData,
+    });
+  }, [
+    countryConfig,
+    mode,
+    mapData,
+    leanAxis,
+    resourceData,
+    resourceToggle,
+    freightData,
+    registration,
+    momentum.derived.regionCells,
+  ]);
+
+  const mapPolygonData = useMemo(
+    () =>
+      mode === "momentum"
+        ? toMomentumPolygonData(momentum.derived.regionCells, momentum.derived.barData)
+        : regionData,
+    [mode, momentum.derived.regionCells, momentum.derived.barData, regionData]
+  );
+
+  const selectRegion = (id: string) => {
+    setSelectedId(id);
+    setLeanDetailId(mode === "lean" ? id : null);
+  };
+  const modeConfig = countryConfig.modes.find((m) => m.id === mode);
   // Maps that can recompute their subtitle from the shown set (DE: era-split, so
   // 1979 reads "11 Länder") provide `formatSubtitle` and use it. The rest keep
   // the static, canonical-total `headerSubtitle` — a region-summed UK figure
@@ -242,6 +262,8 @@ export function UnifiedMapWithModes({
           </div>
         )}
 
+        {mode === "momentum" && <MomentumLayerControls momentum={momentum} />}
+
         <div className={styles.workspace}>
           <div className="min-w-0 rounded-xl border border-card-border bg-card overflow-hidden">
             <div className="border-b border-card-border px-4 py-3 text-body-sm text-muted">
@@ -249,7 +271,7 @@ export function UnifiedMapWithModes({
             </div>
             <div className={styles.mapStage}>
               {countryConfig.renderPaths({
-                regionData,
+                regionData: mapPolygonData,
                 onRegionClick: selectRegion,
                 gameTime,
                 regionCodes: liveRoster ?? undefined,
@@ -261,6 +283,8 @@ export function UnifiedMapWithModes({
                   hideCrowdedLabels: true,
                   highlightColor: "var(--primary)",
                   highlightedRegions: selectedId ? [selectedId] : [],
+                  barData: mode === "momentum" ? momentum.derived.barData : undefined,
+                  barScaleMax: mode === "momentum" ? momentum.derived.scaleMax : undefined,
                 },
               })}
             </div>
@@ -308,6 +332,11 @@ export function UnifiedMapWithModes({
                   halfRange={leanHalfRange(mapData.lean, leanAxis)}
                   european={countryConfig.leanEuropean}
                 />
+              </div>
+            )}
+            {mode === "momentum" && (
+              <div className="border-t border-card-border px-5 py-3">
+                <MomentumLegend momentum={momentum} />
               </div>
             )}
           </div>

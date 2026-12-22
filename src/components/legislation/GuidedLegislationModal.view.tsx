@@ -7,7 +7,7 @@ import { changeClass, metricDirectionClass, money } from "./guidedLegislationFor
 
 import type { CountryId } from "@/lib/constants/countriesCore";
 import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencyCodes";
-import { formatLocalAmount } from "@/lib/utils/formatters";
+import { formatLocalAmount } from "@/lib/utils/formattersCore";
 
 import {
   BILL_PROPOSE_ACTION_COST,

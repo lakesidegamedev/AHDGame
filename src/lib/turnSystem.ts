@@ -906,12 +906,15 @@ async function processTurnImpl(
       // its evidence, so the next attempt resumes and stops again instead of
       // rerunning the turn from scratch over committed writes.
       const holdForRepair = isResumeFailClosedError(error);
+      const heldError = error instanceof TurnHeldForRepairError ? error : null;
+      const holdPhase = heldError?.phases[0] ?? null;
       const committedPhase =
         currentPhaseRef.current && currentPhaseRef.current !== TURN_BOOTSTRAP_PHASE
           ? currentPhaseRef.current
-          : (resumedFromCrash?.lastPhase ?? currentPhaseRef.current);
+          : (holdPhase ?? resumedFromCrash?.lastPhase ?? currentPhaseRef.current);
       const abandonForDrain = shutdownDrain && turnHasCommittedWrites(committedPhase);
-      const failedTarget = resumedFromCrash?.targetTurn ?? (activeTurn > 0 ? activeTurn : null);
+      const failedTarget =
+        heldError?.turn ?? resumedFromCrash?.targetTurn ?? (activeTurn > 0 ? activeTurn : null);
       // Only overwrite evidence with values this attempt actually has. A failure
       // before setup (no statuses, no target yet) must not null out what the
       // previous holder left, or the next attempt would rerun applied phases.
@@ -924,7 +927,6 @@ async function processTurnImpl(
        * repairs partial writes, then calls POST /api/admin/turn/release-hold with the preview
        * token: "rerun" clears the held steps, "mark-done" records them as finished.
        */
-      const heldError = error instanceof TurnHeldForRepairError ? error : null;
       const holdFields = heldError
         ? {
             processingHoldReason: heldError.message,

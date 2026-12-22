@@ -1,5 +1,3 @@
-"use client";
-
 /** A labeled progress bar for construction projects (0-100). */
 export function ProgressBar({ pct }: { pct: number }) {
   return (

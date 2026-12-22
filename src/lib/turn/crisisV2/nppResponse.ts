@@ -28,7 +28,7 @@ import { crisisLeverUsesCollection } from "@/lib/db/repositories/crisisLeverUses
 const COMPONENT = "crisisV2NppResponse";
 
 /** Lever pulls NPP governments make across the whole world in one turn. */
-export const MAX_NPP_PULLS_PER_TURN = 4;
+export const MAX_NPP_PULLS_PER_TURN = 8;
 const NPP_INTENSITY_SCALE = 0.4;
 
 const DEFAULT_INTERVENTIONISM = 0.5;

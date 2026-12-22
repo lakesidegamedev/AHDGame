@@ -7,11 +7,6 @@ import {
   MAX_CONTRIBUTION,
   metricApprovalContribution,
 } from "@/lib/utils/approvalContributionRules";
-import {
-  LEGISLATIVE_APPROVAL_VOTE_SLOPE,
-  PRESIDENTIAL_APPROVAL_VOTE_SLOPE,
-  approvalVoteMultiplier,
-} from "@/lib/elections/engine/approvalVoteMultiplier";
 import { WAR_EXHAUSTION_FLOOR, warExhaustion } from "@/lib/military/rules/warExhaustionCurve";
 import {
   PENSION_ACCRUAL_RATE,
@@ -35,7 +30,7 @@ import { clotureVotesRequired } from "@/lib/turn/billLifecycle/clotureRules";
 import { didPass } from "@/lib/billLifecycleHelpers";
 import {
   MINISTERIAL_ACTION_CAP,
-  MINISTERIAL_ACTION_RECHARGE_TURNS,
+  MINISTERIAL_ACTION_ACCRUAL_TURNS,
 } from "@/lib/constants/cabinetMechanicsTypes";
 import { driftCondition, fundingDef } from "@/lib/cabinet/rules/estates";
 import { assessCourtConcentration } from "@/lib/governanceStyle/competition";
@@ -68,35 +63,6 @@ function approvalMetricContribution(): WikiChartSpec {
     ],
     caption:
       "A metric stops counting extra once it is about 13 percent better or worse than average.",
-  };
-}
-
-function approvalVotePool(): WikiChartSpec {
-  const xs = range(0, 100, 5);
-  return {
-    title: "How approval changes the size of the vote pool",
-    kind: "line",
-    xLabel: "Government approval (percent)",
-    yLabel: "Vote pool multiplier",
-    unit: "x",
-    series: [
-      {
-        name: "Presidential elections",
-        points: xs.map((a) => [
-          a,
-          r4(approvalVoteMultiplier(a / 100, PRESIDENTIAL_APPROVAL_VOTE_SLOPE)),
-        ]),
-      },
-      {
-        name: "Legislative elections",
-        points: xs.map((a) => [
-          a,
-          r4(approvalVoteMultiplier(a / 100, LEGISLATIVE_APPROVAL_VOTE_SLOPE)),
-        ]),
-      },
-    ],
-    markers: [{ x: 50, label: "50 percent approval: no change" }],
-    caption: "Presidential pools swing much harder with approval than legislative ones.",
   };
 }
 
@@ -301,11 +267,11 @@ function policyAdaptation(): WikiChartSpec {
 
 function ministerialActionBank(): WikiChartSpec {
   const spent = 2;
-  const turns = range(0, MINISTERIAL_ACTION_RECHARGE_TURNS * 2, 1);
+  const turns = range(0, MINISTERIAL_ACTION_ACCRUAL_TURNS * 2, 1);
   let bank = MINISTERIAL_ACTION_CAP - spent;
   const points: [number, number][] = [];
   for (const t of turns) {
-    if (t > 0 && t % MINISTERIAL_ACTION_RECHARGE_TURNS === 0) {
+    if (t > 0 && t % MINISTERIAL_ACTION_ACCRUAL_TURNS === 0) {
       bank = Math.min(MINISTERIAL_ACTION_CAP, bank + 1);
     }
     points.push([t, bank]);
@@ -318,7 +284,7 @@ function ministerialActionBank(): WikiChartSpec {
     unit: "charges",
     series: [{ name: "Charges held", points }],
     markers: [{ y: MINISTERIAL_ACTION_CAP, label: "Charge cap" }],
-    caption: `One charge returns every ${MINISTERIAL_ACTION_RECHARGE_TURNS} turns until the pool is full again.`,
+    caption: `One charge returns every ${MINISTERIAL_ACTION_ACCRUAL_TURNS} turns until the pool is full again.`,
   };
 }
 
@@ -375,7 +341,6 @@ function courtConcentration(): WikiChartSpec {
 
 export const LEGISLATURE_CHARTS: Record<string, WikiChartBuilder> = {
   "approval-metric-contribution": approvalMetricContribution,
-  "approval-vote-pool-multiplier": approvalVotePool,
   "cabinet-approval-drag": cabinetApprovalDrag,
   "war-exhaustion-curve": warExhaustionCurve,
   "pension-funding-by-rate": pensionFundingByRate,

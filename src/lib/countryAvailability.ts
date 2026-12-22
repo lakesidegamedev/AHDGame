@@ -1,4 +1,5 @@
-import { COUNTRY_CONFIGS, type CountryId, type CountryStatus } from "./constants/countries";
+import { type CountryId, type CountryStatus } from "./constants/countriesCore";
+import { COUNTRY_CLIENT_CONFIGS } from "./constants/countryClientConfig";
 
 export interface CountryAccessSnapshot {
   enabledForPlayers: boolean;
@@ -50,7 +51,7 @@ export function resolveCountryAvailability(
   countryId: CountryId,
   access: CountryAccessSnapshot
 ): CountryAvailability {
-  const config = COUNTRY_CONFIGS[countryId];
+  const config = COUNTRY_CLIENT_CONFIGS[countryId];
 
   if (access.enabledForPlayers) {
     if (access.status === "beta") {

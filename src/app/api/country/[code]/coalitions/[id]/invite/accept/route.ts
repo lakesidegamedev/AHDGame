@@ -153,6 +153,20 @@ export async function POST(
       });
     }
 
+    try {
+      const { awardAchievement, resolveUserIdFromCharacter } = await import("@/lib/achievements");
+      if (chairChar && coalition.chairCharacterId) {
+        await awardAchievement(chairChar.userId, "coalition_builder", coalition.chairCharacterId);
+      }
+      const joiningChairId = party.chairId ?? character._id;
+      const joiningUserId = await resolveUserIdFromCharacter(joiningChairId);
+      if (joiningUserId) {
+        await awardAchievement(joiningUserId, "coalition_builder", joiningChairId);
+      }
+    } catch {
+      // Best-effort achievement hook.
+    }
+
     return NextResponse.json({ success: true, message: `Joined ${coalition.name}` });
   } catch (error) {
     return handleRouteError(error);

@@ -1,5 +1,3 @@
-"use client";
-
 import Link from "next/link";
 
 /** One endorsement as the elections API sends it. */

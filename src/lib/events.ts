@@ -1,10 +1,10 @@
 /**
  * Lightweight in-process event emitter for server-sent events (SSE).
  *
- * This works within a single Vercel serverless instance. Multiple instances
- * won't share state, but each client reconnects automatically via EventSource,
- * so they'll pick up changes on the next turn regardless. For production
- * scaling, this can be swapped for Redis pub/sub.
+ * This works within a single Node process. Multiple instances won't share
+ * state, but each client reconnects automatically via EventSource, so they'll
+ * pick up changes on the next turn regardless. For multi-instance scaling,
+ * this can be swapped for Redis pub/sub.
  */
 
 type Listener = (event: GameEvent) => void;

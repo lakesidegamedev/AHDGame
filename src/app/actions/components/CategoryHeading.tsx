@@ -1,5 +1,3 @@
-"use client";
-
 import { formatCurrencyFaceAmount } from "@/lib/currency/formatCurrencyFaceAmount";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { CATEGORY_DESCRIPTIONS, CATEGORY_LABELS } from "../actionsConstants";

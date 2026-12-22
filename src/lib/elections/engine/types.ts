@@ -192,10 +192,8 @@ export interface DistributeVotesOptions {
    */
   partyGroupFavorabilityByKey?: Map<string, number>;
   /**
-   * Per-party Reg% map for the state — used by Phase 5a's
-   * `regResistanceMultiplier` to model own-Reg as persuasion resistance.
-   * Only consumed when `isGeneralElection === true`. Undefined / missing
-   * party in the map degrades to neutral 1.0× per Phase 5a D5.
+   * Per-party Reg% map for the state -- consumed in general elections for
+   * `effectivePeelableFraction` switching resistance (5% to 20%).
    */
   regByParty?: Map<string, number>;
   /**
@@ -246,22 +244,24 @@ export interface DistributeVotesOptions {
    */
   crisisBlameModifierByParty?: Map<string, number>;
   /**
-   * Per-party campaign funds available in this race, in the country's
-   * native local currency. Higher delta between P_j and P_i implies P_j
-   * has more persuasion budget — feeds the money driver. Undefined or
-   * empty map = no money contribution.
-   *
-   * #4C: optional input — the swing-flow engine treats missing data as
-   * neutral.
+   * Governing-party ballot drag (< 1.0) from war weariness, sovereign defaults,
+   * IMF bailouts, and cabinet/impeachment scandals. Absent or empty = neutral.
    */
-  fundsByParty?: Map<string, number>;
+  governingAccountabilityModifierByParty?: Map<string, number>;
   /**
-   * Per-state median voter: turnout-weighted average of demographic group
-   * leans. `policyDistanceDriver` judges a centrist candidate relative to the
-   * state's actual median voter rather than `(0, 0)` neutrality. Undefined
-   * falls back to `(0, 0)`.
+   * Per-candidate accountability drag (< 1.0) for individual impeachments.
    */
-  medianVoter?: { ep: number; sp: number };
+  governingAccountabilityModifierByCandidate?: Map<string, number>;
+  /**
+   * Opposition mobilization boost (> 1.0) in states with unfair district maps
+   * where the map-drawing party stays neutral.
+   */
+  unfairMapBacklashModifierByParty?: Map<string, number>;
+  /**
+   * Worker-weighted unionization and active industrial dispute signal for the
+   * race's region; lifts pro-labour candidates in union/strike states.
+   */
+  stateUnionSignal?: import("./unionMobilization").StateUnionSignal | null;
   /**
    * Per-party prior seat-share in this race, in [0, 1], summing to <= 1.0 (one rounding tolerance). Feeds the incumbency driver: larger prior stakes get larger lift. Undefined or empty map = first-ever race or no prior cycle (driver returns 0).
    *
@@ -471,10 +471,4 @@ export interface AccumulateVoteTurnPreload {
    * documents.
    */
   turnMemo?: import("./tallyManagement").VoteTurnMemo;
-  /**
-   * `loadFundsByPartyForElections` for every election in the sweep, so the
-   * money driver reads campaigns once per turn instead of once per election.
-   * An election absent from the map has no spending campaigns.
-   */
-  fundsByPartyByElection?: Map<string, Map<string, number>>;
 }

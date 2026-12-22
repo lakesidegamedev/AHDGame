@@ -100,7 +100,6 @@
       "driversGroup": "Überzeugungsfaktoren (Punkte des umstimmbaren Anteils)",
       "coattailsGroup": "Coattail-Effekte (direkte % des Stimmenanteils)",
       "pts": "Pkt.",
-      "moneyHint": "Vergleicht die jüngsten Kampagnenausgaben: Diese Runde zählt voll, frühere Ausgaben verblassen über einige untätige Runden. Gesparte Kassen zählen nicht.",
       "ceiling": "Grenze in diesem Zyklus: Höchstens {opponentSlice}% der Stimmen von {opponent} können zu {focus} wechseln, und {focusSlice}% der Stimmen von {focus} können abwandern. Die Registrierungsneigung bestimmt die Ausgangsverteilung und wie schwer eine Partei zu bewegen ist, nicht den Endanteil. Diese Faktoren ergeben zusammen {net} Pkt. dieses beweglichen Anteils."
     },
     "nationalMood": {
@@ -201,7 +200,10 @@
       "campaignUnitCost": "Pro Kauf: {funds} aus der Wahlkampfkasse und {actions} Wahlkampfaktionen.",
       "fundingUnavailable": "Dieser Wahlkampf kann den Kauf nicht finanzieren. Wähle eine andere Zahlungsquelle oder weniger Aktionen.",
       "closedFunding": "Wahlkampf nicht verfügbar",
-      "unitCost": "Preis: {funds} deiner Wahlkampfmittel und {actions} persönliche Aktion pro Kauf. Wähle ein Ziel, um die Summe zu sehen."
+      "unitCost": "Preis: {funds} deiner Wahlkampfmittel und {actions} persönliche Aktion pro Kauf. Wähle ein Ziel, um die Summe zu sehen.",
+      "multiplierNote": "Gezielte Werbung multipliziert deine vorhandene Zugkraft bei Wählern (Beliebtheit, Reichweite und präsidiale Wahlkampfunterstützung). Sind diese Werte niedrig, bleibt der reale Stimmengewinn klein.",
+      "lowBaseWarning": "Niedrige Basiswerte (Beliebtheit {favor}%, Reichweite {influence}%). Da gezielte Werbung nur bestehende Zugkraft verstärkt, bringen höhere Beliebtheit oder Reichweite zuerst deutlich größere reale Gewinne.",
+      "lowBaseWarningPresidential": "Niedrige Basiswerte (Beliebtheit {favor}%, Reichweite {influence}%, Campaign Support 0). Mehr Beliebtheit, Reichweite oder Campaign Support verleiht dieser Werbung deutlich mehr Wirkung."
     },
     "atlas": {
       "atlas": "Karte",
@@ -232,6 +234,7 @@
       "governor": "Gouverneur",
       "partyOrg": "Parteiorganisation",
       "voterRegistration": "Wählerregistrierung",
+      "momentum": "Momentum",
       "lean": "Politische Ausrichtung",
       "presidential": "Präsidentschaftswahl",
       "resources": "Rohstoffe",
@@ -286,6 +289,7 @@
         "governor": "Partei des amtierenden Gouverneurs in jedem Bundesstaat",
         "partyOrg": "Stärkste Parteiorganisation in jedem Bundesstaat",
         "voterRegistration": "Partei mit den meisten registrierten Wählern in jedem Bundesstaat",
+        "momentum": "Kampagnen-Momentum über oder unter 50 (zeigt Kampagnenunterstützung, keine Stimmenanteile oder Umfragen)",
         "approval": "Zustimmung zur Regierung in den Bundesstaaten",
         "lean": "Politische Ausrichtung insgesamt sowie in Wirtschafts- und Gesellschaftsfragen",
         "presidential": "Wahlleutestimmen nach führendem Kandidaten",
@@ -367,10 +371,24 @@
       "chart": {
         "loading": "Umfrageverlauf wird geladen."
       },
+      "target": {
+        "cutInfluence": "Einfluss senken",
+        "requestEndorsement": "Unterstützung erbitten",
+        "endorseRace": "Wahl für Unterstützung",
+        "endorsementAccept": "{race} · Nimmt Unterstützung wahrscheinlich an",
+        "endorsementDecline": "{race} · Lehnt Unterstützung derzeit wahrscheinlich ab"
+      },
+      "detail": {
+        "howGeneralMoves": "Wie sich Stimmen hier bewegen: Die Parteiregistrierung bildet die Basis und bindet einen Teil der Stimmen jeder Partei. Innerhalb des beweglichen Anteils hängt die Zugkraft vor allem von der politischen Übereinstimmung mit den Wählern, der Reichweite (Einfluss), der Beliebtheit, den jüngsten Ausgaben und der Parteiorganisation ab."
+      },
       "map": {
         "regionLoading": "Lokale Grenzen werden geladen",
         "regionLoadError": "Die lokalen Grenzen konnten nicht geladen werden.",
         "retry": "Erneut versuchen",
+        "modeLabel": "Kartenanzeigemodus",
+        "modeStandings": "Wahlstand",
+        "modeMomentum": "Momentum",
+        "legendMomentum": "Balken zeigen die Kampagnenunterstützung gegenüber Basiswert 50 (Hoch: >50, Runter: <50), keine Stimmenanteile oder Umfragen.",
         "legendScale": "Hell bis dunkel: offen, leicht, wahrscheinlich, sicher. Parteien im gewählten Rennen.",
         "legendScalePrimary": "Eine Vorwahl findet innerhalb einer Partei statt, daher wird nur ihre Farbe gezeigt. Hell bis dunkel: offen, leicht, wahrscheinlich, sicher für den führenden Kandidaten."
       }

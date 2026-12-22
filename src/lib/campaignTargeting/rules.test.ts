@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   AD_BONUS_CAP,
+  AD_HALF_LIFE,
+  AD_TURNOUT_BOOST_CAP,
   campaignPrimaryScore,
   adExposure,
   addTurnoutBoost,
@@ -12,6 +14,7 @@ import {
   planAdPurchase,
   targetAudience,
   targetedAdBonuses,
+  targetedAdTurnoutBoosts,
   turnoutForElection,
   type CampaignCell,
   type TargetedAd,
@@ -157,23 +160,57 @@ describe("targeted ads", () => {
     expect(Object.values(targetedAdBonuses(cells, right, ads, "A", 9))).toEqual([0, 0, 0]);
   });
 
-  it("batches equal repeated same-turn actions and then halves over 24 turns", () => {
+  it("batches equal repeated same-turn actions and then halves every 6 turns", () => {
     const batch = planAdPurchase([], { ...target, stateId: "A" }, 10, 6)!;
     let manual: TargetedAd[] = [];
     for (let count = 0; count < 6; count++)
       manual = planAdPurchase(manual, { ...target, stateId: "A" }, 10, 1)!;
     expect(adExposure(batch[0], 10)).toBeCloseTo(adExposure(manual[0], 10), 12);
-    expect(adExposure(batch[0], 34)).toBeCloseTo(adExposure(batch[0], 10) / 2, 12);
+    expect(adExposure(batch[0], 10 + AD_HALF_LIFE)).toBeCloseTo(adExposure(batch[0], 10) / 2, 12);
     expect(batch[0].throughTurn).toBeUndefined();
     const capped = planAdPurchase(batch, { ...target, stateId: "A" }, 10, 50)!;
-    expect(capped[0].bonus).toBe(0.25);
+    expect(capped[0].bonus).toBe(AD_BONUS_CAP);
     expect(planAdPurchase(capped, { ...target, stateId: "A" }, 10, 1)).toBeNull();
+  });
+
+  it("lifts base turnout on ideologically aligned cells for support ads without boosting hostile cells", () => {
+    const support = planAdPurchase(
+      [],
+      { dimension: "wealth", bucket: "low", stateId: "A" },
+      10,
+      40
+    )!;
+    const baseAndFoe: CampaignCell[] = [
+      {
+        id: "base",
+        share: 0.5,
+        turnout: 50,
+        economicLean: 3,
+        socialLean: 3,
+        buckets: { wealth: "low" },
+        identities: { wealth: right },
+      },
+      {
+        id: "foe",
+        share: 0.5,
+        turnout: 50,
+        economicLean: -4,
+        socialLean: -4,
+        buckets: { wealth: "low" },
+        identities: { wealth: right },
+      },
+    ];
+    const lifts = targetedAdTurnoutBoosts(baseAndFoe, right, support, "A", 10);
+    expect(lifts.base).toBeGreaterThan(2);
+    expect(lifts.base).toBeLessThanOrEqual(AD_TURNOUT_BOOST_CAP);
+    expect(lifts.foe).toBe(0);
   });
 });
 
 describe("immediate targeted ad actions", () => {
-  it("caps the competitive bonus at 25 percent", () => {
-    expect(AD_BONUS_CAP).toBe(0.25);
+  it("caps the competitive bonus at 40 percent with a 6-turn half-life", () => {
+    expect(AD_BONUS_CAP).toBe(0.4);
+    expect(AD_HALF_LIFE).toBe(6);
   });
   it("applies a batch immediately and only decays thereafter", () => {
     const ads = planAdPurchase([], { ...target, stateId: "CA" }, 10, 3)!;

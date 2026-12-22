@@ -1,5 +1,5 @@
 /** Sovereign bond maturity settlement: payout legs, rollover pricing and principal resync. */
-import { type Db, type Filter, ObjectId } from "mongodb";
+import { type Db, ObjectId } from "mongodb";
 import type { Bond } from "@/lib/db/types/bond";
 import { type CurrencyCode, COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencies";
 import { resolveCountryCurrencyCode } from "@/lib/currency/govBudgetFields";
@@ -8,16 +8,8 @@ import {
   sumOutstandingSovereignPrincipal,
   sovereignDebtTerms,
 } from "@/lib/bonds/sovereignPrincipal";
-import { type CountryId, getCountryConfig } from "@/lib/constants/countries";
-import { getBankId } from "@/lib/centralBank/helpers";
-import {
-  FORCED_ROLLOVER_MATURITY,
-  hasRolloverHaircut,
-  rollOverUnfundedSovereignPoolFloat,
-} from "./forcedSovereignRollover";
-import { sovereignCredibilitySpread } from "@/lib/centralBank/marketEffects";
-import { sovereignCreditSpreadPp } from "@/lib/bonds/rules/sovereignCreditSpread";
-import { currentSovereignCreditRating } from "@/lib/budget/rules/sovereignRate";
+import { type CountryId } from "@/lib/constants/countries";
+import { hasRolloverHaircut, rollOverUnfundedSovereignPoolFloat } from "./forcedSovereignRollover";
 import {
   type SovereignMaturityCashLeg,
   type SovereignMaturityLiveTargets,
@@ -38,18 +30,19 @@ import {
   sovereignMaturityBondRetireProjection,
 } from "./sovereignMaturityRetirement";
 import { BOND_UNIT_FACE_VALUE } from "@/lib/db/types/bond";
+import { getNationalBudgetId } from "@/lib/budget/budgetId";
+import { applySovereignDebtAdjustment } from "./sovereignDebtHelpers";
 import {
-  getNationalBudgetId,
-  applySovereignDebtAdjustment,
-  loadDemocraticSovereignSpread,
-  getSovereignCouponRate,
-} from "./sovereign";
+  buildSovereignMaturityQuoteFreeze,
+  marketSovereignRolloverCoupon,
+  type MaturityQuoteInput,
+} from "./sovereignMaturityQuote";
+export { buildSovereignMaturityQuoteFreeze, marketSovereignRolloverCoupon };
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { resetNationalTreasuriesCollection } from "@/lib/db/repositories/resetNationalTreasuries";
 import type { ResetNationalTreasurySnapshot } from "@/lib/resetFinance/rules/treasurySnapshot";
 import { loadResetTreasuryCashTargets } from "@/lib/resetFinance/treasuryTarget";
 import { bondsCollection } from "@/lib/db/repositories/bonds";
-import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
 import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
 import { treasuryPaymentWitness } from "@/lib/budget/treasuryPaymentWitness";
 import { sovereignPoolMaturityWitness } from "./sovereignPoolMaturityLedger";
@@ -122,55 +115,6 @@ export async function settleSovereignBondMaturity(
   return landed.matchedCount === 1 ? { amountLocal: repaymentLocal, currencyCode } : null;
 }
 
-/** Coupon a fresh sovereign bond would carry now: prime, term, rating, credibility, democracy. */
-export function marketSovereignRolloverCoupon(
-  db: Db,
-  countryId: CountryId,
-  wave: SovereignMaturityWave | undefined,
-  turn: number
-): Promise<number> {
-  const cached = wave?.rolloverCouponByCountry.get(countryId);
-  if (cached) return cached;
-  const coupon = loadMarketSovereignRolloverCoupon(db, countryId, turn);
-  wave?.rolloverCouponByCountry.set(countryId, coupon);
-  return coupon;
-}
-
-async function loadMarketSovereignRolloverCoupon(
-  db: Db,
-  countryId: CountryId,
-  turn: number
-): Promise<number> {
-  const [budget, centralBank, democraticSpreadPp] = await Promise.all([
-    federalBudgetCollection(db).findOne(
-      { _id: getNationalBudgetId(countryId) },
-      {
-        projection: {
-          creditRating: 1,
-          debtToGdpRatio: 1,
-          sovereignCrisisState: 1,
-          lastDefaultTurn: 1,
-          crisisChoice: 1,
-        },
-      }
-    ),
-    centralBanksCollection(db).findOne(
-      { _id: getBankId(countryId) },
-      { projection: { primeRate: 1, chairInfamy: 1 } }
-    ),
-    loadDemocraticSovereignSpread(db, countryId),
-  ]);
-  const primeRate =
-    centralBank?.primeRate ?? getCountryConfig(countryId).centralBank.defaultPrimeRate;
-  return getSovereignCouponRate(
-    primeRate,
-    FORCED_ROLLOVER_MATURITY,
-    (centralBank ? sovereignCredibilitySpread(centralBank.chairInfamy ?? 0) : 0) +
-      democraticSpreadPp,
-    sovereignCreditSpreadPp(budget && currentSovereignCreditRating(budget, turn))
-  );
-}
-
 /**
  * The payout journal legs for one funded maturity: the escrow debit, then one
  * credit per nonzero holder leg in frozen order. Shared with the remediation
@@ -222,74 +166,6 @@ export function buildSovereignMaturityPayoutLegs(input: {
 }
 
 type MaturityClaim = NonNullable<Bond["sovereignMaturityClaim"]>;
-
-interface MaturityQuoteInput {
-  bond: Bond;
-  dueTurn: number;
-  currencyCode: CurrencyCode;
-  treasuryLocalPerAnchor: number;
-  nonBankRepaymentLocal: number;
-  holderLegs: readonly SovereignMaturityCashLeg[];
-  now: Date;
-}
-
-/** Build the due-turn quote and its compare-and-set filter. */
-export function buildSovereignMaturityQuoteFreeze(
-  input: MaturityQuoteInput
-): { claim: MaturityClaim; filter?: Filter<Bond> } | null {
-  const { bond, dueTurn, currencyCode, treasuryLocalPerAnchor, nonBankRepaymentLocal, holderLegs } =
-    input;
-  if (!Number.isSafeInteger(dueTurn) || dueTurn !== bond.maturityTurn)
-    throw new Error("Funded sovereign maturity requires its frozen due turn");
-  if (
-    !Number.isFinite(nonBankRepaymentLocal) ||
-    nonBankRepaymentLocal < 0 ||
-    !Number.isFinite(treasuryLocalPerAnchor) ||
-    treasuryLocalPerAnchor <= 0
-  )
-    throw new Error("Funded sovereign maturity requires finite cash and valuation");
-  if (holderLegs.some((leg) => !Number.isFinite(leg.amount) || leg.amount < 0))
-    throw new Error("Funded sovereign maturity holder legs must be finite and nonnegative");
-
-  const claimId = `sovereign-maturity:${bond._id.toHexString()}:${dueTurn}`;
-  if (bond.sovereignMaturityClaim) {
-    const claim = bond.sovereignMaturityClaim;
-    if (claim.id !== claimId || claim.dueTurn !== dueTurn)
-      throw new Error("Sovereign maturity quote changed after it was frozen");
-    return { claim };
-  }
-  if (!bond.countryId) return null;
-  if (bond.currencyCode && bond.currencyCode !== currencyCode)
-    throw new Error("Sovereign maturity currency differs from its treasury");
-  return {
-    claim: {
-      id: claimId,
-      dueTurn,
-      currencyCode,
-      treasuryLocalPerAnchor,
-      amountLocal: nonBankRepaymentLocal,
-      escrowLocal: 0,
-      sourceHolders: bond.holders ?? [],
-      sourcePublicFloat: bond.publicFloat,
-      sourceCentralBankHoldings: bond.centralBankHoldings,
-      holderLegs: holderLegs.map((leg) => ({ ...leg })),
-    },
-    filter: {
-      _id: bond._id,
-      issuerType: "sovereign",
-      countryId: bond.countryId,
-      maturityTurn: dueTurn,
-      matured: false,
-      defaulted: false,
-      holders: bond.holders,
-      publicFloat: bond.publicFloat,
-      ...(bond.centralBankHoldings === undefined
-        ? { centralBankHoldings: { $exists: false } }
-        : { centralBankHoldings: bond.centralBankHoldings }),
-      sovereignMaturityClaim: { $exists: false },
-    },
-  };
-}
 
 /** Freeze the due-turn holder snapshot before any maturity claim can be paid. */
 export async function freezeFundedSovereignBondMaturityQuote(

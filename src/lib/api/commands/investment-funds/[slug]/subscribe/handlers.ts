@@ -338,6 +338,13 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
             outcome: "ok",
           });
 
+          try {
+            const { awardAchievement } = await import("@/lib/achievements");
+            await awardAchievement(new ObjectId(auth.userId), "fund_investor", characterId);
+          } catch {
+            // Best-effort achievement hook.
+          }
+
           return NextResponse.json({
             success: true,
             ...subscriptionResult!,

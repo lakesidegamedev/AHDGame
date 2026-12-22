@@ -3,10 +3,14 @@ import { oid, type BankingTransition, type TransitionLeg } from "@/lib/banking/r
 import { isHexObjectIdString } from "@/lib/utils/objectIdHex";
 import type { MarketAccount } from "./rules";
 import {
+  ProducerCashOverdrawError,
   producerCashChangeMap,
   producerCashSnapshotTolerance,
   type ProducerCashChange,
+  type ProducerCashOverdraw,
 } from "./cashChangesRules";
+
+export { ProducerCashOverdrawError, type ProducerCashOverdraw };
 
 export type ProducerCashBinding = {
   accountId: string;
@@ -19,29 +23,6 @@ export type ProducerCashBinding = {
   | { kind: "operatingReserve"; corporationId: string }
   | { kind: "economyAccount"; economyAccountId: string }
 );
-
-export interface ProducerCashOverdraw {
-  accountId: string;
-  openingLocal: number;
-  debitLocal: number;
-  currency: string;
-}
-
-/** One or more participants would be debited past what they could spend. */
-export class ProducerCashOverdrawError extends Error {
-  constructor(readonly overdrawn: readonly ProducerCashOverdraw[]) {
-    super(
-      `Producer cash overdraws its opening balance: ${overdrawn
-        .slice(0, 5)
-        .map(
-          (o) =>
-            `${o.accountId} debit ${o.debitLocal} ${o.currency} against opening ${o.openingLocal}`
-        )
-        .join("; ")}${overdrawn.length > 5 ? ` (+${overdrawn.length - 5} more)` : ""}`
-    );
-    this.name = "ProducerCashOverdrawError";
-  }
-}
 
 /**
  * Participants settle their net cash change once, after all prices and deliveries

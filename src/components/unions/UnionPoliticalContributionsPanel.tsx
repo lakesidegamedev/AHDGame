@@ -2,8 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { Slider } from "@/components/ui";
-import { COUNTRY_CURRENCY_MAP, type CurrencyCode } from "@/lib/constants/currencies";
-import { formatLocalAmountFull } from "@/lib/utils/formatters";
+import { COUNTRY_CURRENCY_MAP, type CurrencyCode } from "@/lib/constants/currencyCodes";
+import { formatLocalAmountFull } from "@/lib/utils/formattersCore";
 import { approvalTarget, duesIncomePerTurn, servicesCostPerTurn } from "@/lib/unions/unionDues";
 import type { UnionServiceId } from "@/lib/unions/unionServices";
 import {

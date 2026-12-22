@@ -14,12 +14,15 @@ import { useLocalStorageValue } from "@/hooks/useLocalStorageValue";
 import {
   BROWSER_PREFERENCES_STORAGE_KEY,
   DEFAULT_BROWSER_PREFERENCES,
+  LOW_RAM_CHANGE_EVENT,
+  isLowRamDevice,
   parseBrowserPreferences,
   type BrowserPreferences,
 } from "@/lib/browserPreferences";
 
 interface BrowserPreferencesContextValue {
   preferences: BrowserPreferences;
+  lowRam: boolean;
   updatePreferences: (updates: Partial<BrowserPreferences>) => void;
   replacePreferences: (preferences: BrowserPreferences) => void;
   resetPreferences: () => void;
@@ -27,10 +30,14 @@ interface BrowserPreferencesContextValue {
 
 const BrowserPreferencesContext = createContext<BrowserPreferencesContextValue | null>(null);
 
-function applyPreferences(preferences: BrowserPreferences) {
+function applyPreferences(preferences: BrowserPreferences): boolean {
+  const lowRam = isLowRamDevice(preferences.lowRamMode);
   document.documentElement.dataset.reduceMotion = preferences.reducedMotion ? "true" : "false";
   document.documentElement.dataset.highContrast = preferences.highContrast ? "true" : "false";
+  document.documentElement.dataset.lowRam = lowRam ? "true" : "false";
   document.documentElement.lang = preferences.language;
+  window.dispatchEvent(new Event(LOW_RAM_CHANGE_EVENT));
+  return lowRam;
 }
 
 export function BrowserPreferencesProvider({ children }: { children: ReactNode }) {
@@ -62,9 +69,14 @@ export function BrowserPreferencesProvider({ children }: { children: ReactNode }
     replacePreferences(DEFAULT_BROWSER_PREFERENCES);
   }, [replacePreferences]);
 
+  const lowRam = useMemo(
+    () => (stored !== undefined || local !== null ? isLowRamDevice(preferences.lowRamMode) : false),
+    [local, preferences.lowRamMode, stored]
+  );
+
   const value = useMemo(
-    () => ({ preferences, updatePreferences, replacePreferences, resetPreferences }),
-    [preferences, replacePreferences, resetPreferences, updatePreferences]
+    () => ({ preferences, lowRam, updatePreferences, replacePreferences, resetPreferences }),
+    [preferences, lowRam, replacePreferences, resetPreferences, updatePreferences]
   );
 
   return (
@@ -79,6 +91,7 @@ export function useBrowserPreferences() {
   if (!context) {
     return {
       preferences: DEFAULT_BROWSER_PREFERENCES,
+      lowRam: false,
       updatePreferences: () => {},
       replacePreferences: () => {},
       resetPreferences: () => {},

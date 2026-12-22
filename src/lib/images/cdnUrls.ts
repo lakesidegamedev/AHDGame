@@ -1,7 +1,6 @@
 /**
- * Cloudflare R2 static asset URLs (`cdn.ahousedividedgame.com/static/…`).
- * Image files are published via `scripts/fetch-all-static-images.mjs` and
- * `scripts/upload-all-static-images-via-railway.mjs`.
+ * Cloudflare R2 static asset URLs (`cdn.ahousedividedgame.com/static/...`).
+ * Image files are published via `scripts/fetch-all-static-images.mjs` to R2.
  *
  * Matched by `bypassNextImageOptimization` — pass `unoptimized` to `next/image`.
  */

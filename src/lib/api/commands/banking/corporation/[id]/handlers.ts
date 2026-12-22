@@ -293,7 +293,9 @@ async function handleGET(_request: Request, { params }: RouteParams) {
     const switchableTypes: BankCharterType[] = [];
     if (hasActiveCharter && isCeo && privateEnabled) {
       for (const type of legalTypes) {
-        const preview = await previewCharterSwitch(db, corporation, type, currentTurn);
+        const preview = await previewCharterSwitch(db, corporation, type, currentTurn, {
+          capitalRequirements,
+        });
         if (preview.allowed) switchableTypes.push(type);
       }
     }

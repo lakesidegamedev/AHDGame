@@ -3,13 +3,10 @@
  * campaignLocalRate accepts the loaded base-rate snapshot, so live exchange-rate
  * movements never change political purchasing power or cross world boundaries.
  */
-import {
-  COUNTRY_CURRENCY_MAP,
-  INITIAL_RATES,
-  getSeedCurrencyCode,
-  type CurrencyCode,
-} from "@/lib/constants/currencies";
-import type { CountryId } from "@/lib/constants/countries";
+import { COUNTRY_CURRENCY_MAP, type CurrencyCode } from "@/lib/constants/currencyCodes";
+import { getSeedCurrencyCode } from "@/lib/currency/rules/seedCurrencyCode";
+import { INITIAL_RATES } from "@/lib/currency/rules/initialRates";
+import type { CountryId } from "@/lib/constants/countriesCore";
 
 export type CampaignCurrencyRates = Partial<Record<CurrencyCode, number>>;
 /**

@@ -1,5 +1,3 @@
-"use client";
-
 import { leanRampStops } from "@/lib/utils/politics";
 import type { LeanAxis } from "./mapShared";
 

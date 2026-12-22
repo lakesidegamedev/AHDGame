@@ -29,6 +29,7 @@ import { costliestInput } from "../lib/costliestInput";
 import { perProductSalePrices } from "../lib/perProductSalePrice";
 import DetailsDisclosure from "../components/DetailsDisclosure";
 import UnsoldNote from "../components/UnsoldNote";
+import { formatPercent, formatScore } from "@/lib/ui/numbers";
 import type { CommoditiesData, CommodityFlow, ExtractionCapacityRow, PlantsData } from "../types";
 import { fmtUnits, fmtPct } from "../lib/plants";
 import { inputBoughtScale } from "@/lib/corporations/rules/inputBoughtUnits";
@@ -61,17 +62,19 @@ function fmtPrice(v: number | null): string {
 function fmtCompactCurrency(v: number, symbol: string): string {
   const abs = Math.abs(v);
   const sep = currencySymbolSep(symbol);
-  if (abs >= 1_000_000_000) return `${symbol}${sep}${(abs / 1_000_000_000).toFixed(1)}B`;
-  if (abs >= 1_000_000) return `${symbol}${sep}${(abs / 1_000_000).toFixed(1)}M`;
-  if (abs >= 1_000) return `${symbol}${sep}${(abs / 1_000).toFixed(1)}K`;
+  if (abs >= 1_000_000_000) return `${symbol}${sep}${formatScore(abs / 1_000_000_000, 1)}B`;
+  if (abs >= 1_000_000) return `${symbol}${sep}${formatScore(abs / 1_000_000, 1)}M`;
+  if (abs >= 1_000) return `${symbol}${sep}${formatScore(abs / 1_000, 1)}K`;
   return `${symbol}${sep}${fmtPrice(abs)}`;
 }
 
 function signedPrice(v: number): string {
   const rounded = Math.round(v * 100) / 100;
-  return `${rounded >= 0 ? "+" : ""}${rounded.toLocaleString("en-US", {
-    maximumFractionDigits: 2,
-  })}`;
+  const formatted = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 }).format(
+    Math.abs(rounded)
+  );
+  if (rounded === 0) return "0";
+  return `${rounded > 0 ? "+" : "-"}${formatted}`;
 }
 
 /**
@@ -495,12 +498,12 @@ export default function InputsOutputsPanel({
       {/* Color legend */}
       <div className="flex flex-wrap items-center gap-4 text-body-sm text-muted">
         <span className="inline-flex items-center gap-1.5">
-          <span className="h-2 w-2 rounded-full bg-sky-500/80" aria-hidden />
+          <span className="h-2 w-2 rounded-full bg-info/85" aria-hidden />
           Own sites (free internal supply)
         </span>
         {hasGroupInputs && (
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2 w-2 rounded-full bg-violet-500/80" aria-hidden />
+            <span className="h-2 w-2 rounded-full bg-primary/85" aria-hidden />
             Group supply (free or rebated)
           </span>
         )}
@@ -605,11 +608,11 @@ export default function InputsOutputsPanel({
                             100% own supply
                           </span>
                         ) : allGroupFree ? (
-                          <span className="rounded border border-violet-500/30 bg-violet-500/10 px-2 py-0.5 text-body-sm font-medium text-foreground">
+                          <span className="rounded border border-primary/35 bg-primary/10 px-2 py-0.5 text-body-sm font-medium text-foreground">
                             100% group supply (free)
                           </span>
                         ) : allGroup ? (
-                          <span className="rounded border border-violet-500/30 bg-violet-500/10 px-2 py-0.5 text-body-sm font-medium text-foreground">
+                          <span className="rounded border border-primary/35 bg-primary/10 px-2 py-0.5 text-body-sm font-medium text-foreground">
                             100% group supply
                           </span>
                         ) : allOwnAndGroup ? (
@@ -627,11 +630,11 @@ export default function InputsOutputsPanel({
                       <div className="space-y-1">
                         <div className="flex h-1.5 w-full gap-px overflow-hidden rounded-full bg-track">
                           {ownPct > 0 && (
-                            <div className="h-full bg-sky-500/80" style={{ width: `${ownPct}%` }} />
+                            <div className="h-full bg-info/85" style={{ width: `${ownPct}%` }} />
                           )}
                           {groupPct > 0 && (
                             <div
-                              className="h-full bg-violet-500/80"
+                              className="h-full bg-primary/85"
                               style={{ width: `${groupPct}%` }}
                             />
                           )}
@@ -942,7 +945,7 @@ export default function InputsOutputsPanel({
                           <div className="h-full bg-success/80" style={{ width: `${soldPct}%` }} />
                         )}
                         {ownPct > 0 && (
-                          <div className="h-full bg-sky-500/80" style={{ width: `${ownPct}%` }} />
+                          <div className="h-full bg-info/85" style={{ width: `${ownPct}%` }} />
                         )}
                         {unsoldPct > 0 && (
                           <div
@@ -1170,7 +1173,9 @@ export default function InputsOutputsPanel({
           {inputBillSharePct != null && (
             <div className="flex items-center justify-between gap-3">
               <dt className="text-muted">Your input bill, as a share of sales revenue</dt>
-              <dd className="tabular-nums text-foreground">{inputBillSharePct.toFixed(1)}%</dd>
+              <dd className="tabular-nums text-foreground">
+                {formatPercent(inputBillSharePct, 1)}
+              </dd>
             </div>
           )}
           {commodities.throughput && (

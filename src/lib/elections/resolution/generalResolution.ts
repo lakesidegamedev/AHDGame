@@ -992,10 +992,14 @@ export async function resolveOneGeneralElection(
             const { checkElectionWinAchievements } = await import("@/lib/achievements/triggers");
             const candUserId = await resolveUserIdFromCharacter(candidate.characterId);
             if (candUserId) {
+              const voteSharePct = totalVotesCast > 0 ? (winnerVotes / totalVotesCast) * 100 : 0;
+              const marginPct =
+                totalVotesCast > 0 ? ((winnerVotes - runnerVotes) / totalVotesCast) * 100 : 0;
               await checkElectionWinAchievements(
                 candUserId,
                 candidate.characterId,
-                election.electionType
+                election.electionType,
+                { marginPct, voteSharePct }
               );
             }
           } catch (e) {
@@ -1105,6 +1109,16 @@ export async function resolveOneGeneralElection(
               electionType: election.electionType,
             },
           });
+          if (char.userId) {
+            try {
+              const { checkElectionLossAchievements } = await import("@/lib/achievements/triggers");
+              if (typeof checkElectionLossAchievements === "function") {
+                await checkElectionLossAchievements(char.userId, candidate.characterId);
+              }
+            } catch {
+              // Best-effort achievement hook.
+            }
+          }
         }
       }
     }

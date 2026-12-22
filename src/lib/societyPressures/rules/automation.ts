@@ -15,6 +15,7 @@ import { operatingMethodId, type SectorMethodState } from "@/lib/corporations/ru
 export const AUTOMATION_LABOUR_FACTORS: Readonly<Record<string, number>> = {
   humanoid_robotics: 0.55,
   agentic_services: 0.5,
+  ai_platforms: 0.62,
   autonomous_factory: 0.45,
   autonomous_freight: 0.4,
 };

@@ -7,6 +7,8 @@ import {
 } from "./sectorTurnSharedCache";
 import { STORE_THROUGHPUT_BASIS } from "@/lib/stores/rules/storeRules";
 import { costPlusUnitCosts } from "@/lib/market/costPlusPricing/rules";
+import { assessMonopolyEconomics } from "@/lib/corporations/rules/monopolyEconomics";
+import { RD_INNOVATION_SCORE_THRESHOLD } from "@/lib/constants/corporations";
 import { legacyTechContextFromLookups } from "./sectorTurn/legacyTechContext";
 import { operatingCrewFactor } from "@/lib/societyPressures/rules/automation";
 import { presetUsesSocietyPressures } from "@/lib/societyPressures/preset";
@@ -340,6 +342,7 @@ export type ProducerPhysicalEnv = Pick<
         | "exchangeRatesByCurrency"
         | "econWorkerScaleByCountry"
         | "conglomerateScopeByCorpId"
+        | "marketShareBySectorId"
         | "smallMarketRunningCostDiscountByState"
       >
     >;
@@ -1176,6 +1179,7 @@ export function prepareProducerPhysicalSector(input: {
     runFullToStockpile: sector.runFullToStockpile,
     hasStorableOutput,
   });
+  if (sector.runFullToStockpile === true) plan.runFullToStockpile = true;
   if ((env.demandPlanStage ?? 0) >= 1 || runPlan) plan.plannedRunShare = runShare;
   if (runPlan) plan.priorGlutTurns = glutTurnsThrough(lastReceipt);
   const runningFraction = plan.activeFraction * runShare;
@@ -1363,10 +1367,31 @@ export function prepareProducerPhysicalSector(input: {
       1);
   const smallMarketDiscount =
     !stateOwned && runningFraction > 0 ? stateMeta.smallMarketDiscount : 0;
+  // Apply monopoly scale savings (natural monopolies) or X-inefficiency bloat
+  // (uncontested monopolies with low R&D) to live running costs.
+  const rawMarketSharePct = !stateOwned
+    ? lookups.marketShareBySectorId?.get(sector._id.toString())
+    : undefined;
+  const primaryOutputCommodity = plan.outputs[0]?.commodity;
+  const monopolyCostMultiplier =
+    typeof rawMarketSharePct === "number" &&
+    Number.isFinite(rawMarketSharePct) &&
+    rawMarketSharePct > 0 &&
+    primaryOutputCommodity
+      ? assessMonopolyEconomics({
+          commodity: primaryOutputCommodity,
+          marketShare: rawMarketSharePct / 100,
+          priceMarkup: typeof sector.pricingPosture === "number" ? sector.pricingPosture : 0,
+          rdIntensity: Math.min(
+            1,
+            Math.max(0, (corp.rdScore ?? 0) / RD_INNOVATION_SCORE_THRESHOLD)
+          ),
+        }).operatingCostMultiplier
+      : 1;
   // Apply the regional saving to base running costs. Keep idle upkeep and the
   // separate industry-scope adjustment on their original basis.
   plan.otherOperatingCost =
-    siteBills.running * scopeMultiplier -
+    siteBills.running * scopeMultiplier * monopolyCostMultiplier -
     Math.max(0, siteBills.running - siteBills.idle) * smallMarketDiscount;
   // Cold upkeep alone: the floor the site bill keeps when short inputs cut the run.
   plan.idleOperatingCost = siteBills.idle;
@@ -1374,7 +1399,7 @@ export function prepareProducerPhysicalSector(input: {
     // Only the discounted upkeep is eligible; disaster charges stay outside the reserve.
     plan.reserveEligibleUpkeep = Math.min(
       plan.otherOperatingCost,
-      siteBills.upkeep * scopeMultiplier -
+      siteBills.upkeep * scopeMultiplier * monopolyCostMultiplier -
         Math.max(0, siteBills.upkeep - siteBills.idle) * smallMarketDiscount
     );
   }

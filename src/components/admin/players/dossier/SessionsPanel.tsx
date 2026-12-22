@@ -1,5 +1,3 @@
-"use client";
-
 // SessionsPanel — the recent login/logout stream. Each row: direction glyph,
 // relative time (absolute on hover), IP + fingerprint anchors, UA. Kept
 // deliberately dense — an investigator scans this for "same IP as the other

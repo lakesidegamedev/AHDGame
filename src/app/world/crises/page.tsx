@@ -8,7 +8,7 @@ import type { CrisisBoard, BoardCrisis } from "@/lib/crises/queries/crisisBoard"
 import { SovereignDebtWatchPanel } from "@/components/world/SovereignDebtWatchPanel";
 import type { Conflict } from "@/app/world/conflicts/_coldwar/conflicts";
 import { CrisisBoardMap } from "./CrisisBoardMap";
-import { BoardCard, ExposurePanel } from "./CrisisBoardCards";
+import { BoardCard, ExposurePanel, RegionalGroupCard } from "./CrisisBoardCards";
 import { HIGH_SEVERITY_SCORE, SECTION_META, SECTION_ORDER } from "@/lib/crises/rules/crisisRow";
 import { SEVERITY_BADGE } from "./crisisBoardStyle";
 
@@ -110,7 +110,7 @@ function CrisisBoardPage() {
     () => (board?.crises ?? []).filter((c) => matchesView(c, view)),
     [board, view]
   );
-  const active = visible.filter((c) => c.status === "active");
+  const active = visible.filter((c) => c.status === "active" && c.kind !== "opportunity");
 
   const focus = (id: string) => {
     setSelectedId(id);
@@ -119,9 +119,15 @@ function CrisisBoardPage() {
       ?.scrollIntoView({ behavior: "smooth", block: "center" });
   };
 
-  const activeCount = (board?.crises ?? []).filter((c) => c.status === "active").length;
-  const severeCount = (board?.crises ?? []).filter(
-    (c) => c.status === "active" && c.severity === "high"
+  const activeThreats = (board?.crises ?? []).filter(
+    (c) => c.status === "active" && c.kind !== "opportunity"
+  );
+  const globalCount = activeThreats.filter((c) => c.scope === "global").length;
+  const nationalCount = activeThreats.filter((c) => c.scope === "country").length;
+  const regionalCount = activeThreats.filter((c) => c.scope === "region").length;
+  const severeCount = activeThreats.filter((c) => c.severity === "high").length;
+  const opportunityCount = (board?.crises ?? []).filter(
+    (c) => c.status === "active" && c.kind === "opportunity"
   ).length;
   const showWars = view === "all" || view === "conflicts";
 
@@ -136,7 +142,7 @@ function CrisisBoardPage() {
             <h1 className="text-heading font-bold text-foreground">Crises</h1>
             <p className="text-body text-muted">
               {board
-                ? `${activeCount} active, ${severeCount} severe (score ${HIGH_SEVERITY_SCORE}+) · ${board.actionCount} need your response`
+                ? `${activeThreats.length} active (${globalCount} global, ${nationalCount} national, ${regionalCount} regional), ${severeCount} severe (${HIGH_SEVERITY_SCORE}+)${opportunityCount > 0 ? ` · ${opportunityCount} opportunities` : ""} · ${board.actionCount} need your response`
                 : "Loading"}
             </p>
           </div>
@@ -195,8 +201,89 @@ function CrisisBoardPage() {
             </div>
 
             {SECTION_ORDER.map((section) => {
-              const rows = visible.filter((c) => c.section === section);
+              const rows = visible.filter((c) => {
+                if (section === "aftermath") return c.section === "aftermath";
+                return c.section === section && c.kind !== "opportunity";
+              });
               if (rows.length === 0) return null;
+
+              if (section === "ongoing") {
+                const majorRows = rows.filter((c) => c.scope !== "region");
+                const regionalRows = rows.filter((c) => c.scope === "region");
+                const groupedRegional = new Map<string, BoardCrisis[]>();
+                for (const row of regionalRows) {
+                  const key = row.name;
+                  groupedRegional.set(key, [...(groupedRegional.get(key) ?? []), row]);
+                }
+                return (
+                  <div key={section} className="space-y-4">
+                    {majorRows.length > 0 && (
+                      <section className="space-y-2">
+                        <div className="flex items-baseline gap-2">
+                          <h2 className="text-body-lg font-semibold text-foreground">
+                            Global & national crises
+                          </h2>
+                          <span className="text-body-sm tabular-nums text-muted">
+                            {majorRows.length}
+                          </span>
+                          <span className="hidden text-body-sm text-muted sm:inline">
+                            {SECTION_META[section].hint}
+                          </span>
+                        </div>
+                        <div className="grid gap-2">
+                          {majorRows.map((c) => (
+                            <BoardCard
+                              key={c.id}
+                              crisis={c}
+                              selected={c.id === selectedId}
+                              regionNames={board.regionNames}
+                              onPulled={load}
+                            />
+                          ))}
+                        </div>
+                      </section>
+                    )}
+
+                    {regionalRows.length > 0 && (
+                      <section className="space-y-2">
+                        <div className="flex items-baseline gap-2">
+                          <h2 className="text-body-lg font-semibold text-foreground">
+                            Regional alerts
+                          </h2>
+                          <span className="text-body-sm tabular-nums text-muted">
+                            {regionalRows.length}
+                          </span>
+                          <span className="hidden text-body-sm text-muted sm:inline">
+                            Localized shocks grouped by crisis type.
+                          </span>
+                        </div>
+                        <div className="grid gap-2">
+                          {[...groupedRegional.values()].map((group) =>
+                            group.length > 1 ? (
+                              <RegionalGroupCard
+                                key={group[0]!.name}
+                                rows={group}
+                                selectedId={selectedId}
+                                regionNames={board.regionNames}
+                                onPulled={load}
+                              />
+                            ) : (
+                              <BoardCard
+                                key={group[0]!.id}
+                                crisis={group[0]!}
+                                selected={group[0]!.id === selectedId}
+                                regionNames={board.regionNames}
+                                onPulled={load}
+                              />
+                            )
+                          )}
+                        </div>
+                      </section>
+                    )}
+                  </div>
+                );
+              }
+
               return (
                 <section key={section} className="space-y-2">
                   <div className="flex items-baseline gap-2">
@@ -222,6 +309,37 @@ function CrisisBoardPage() {
                 </section>
               );
             })}
+
+            {(() => {
+              const opportunities = visible.filter(
+                (c) => c.status === "active" && c.kind === "opportunity"
+              );
+              if (opportunities.length === 0) return null;
+              return (
+                <section className="space-y-2">
+                  <div className="flex items-baseline gap-2">
+                    <h2 className="text-body-lg font-semibold text-foreground">Opportunities</h2>
+                    <span className="text-body-sm tabular-nums text-muted">
+                      {opportunities.length}
+                    </span>
+                    <span className="hidden text-body-sm text-muted sm:inline">
+                      International invitations, bids and diplomatic openings.
+                    </span>
+                  </div>
+                  <div className="grid gap-2">
+                    {opportunities.map((c) => (
+                      <BoardCard
+                        key={c.id}
+                        crisis={c}
+                        selected={c.id === selectedId}
+                        regionNames={board.regionNames}
+                        onPulled={load}
+                      />
+                    ))}
+                  </div>
+                </section>
+              );
+            })()}
 
             {visible.length === 0 && (
               <p className="rounded-xl border border-card-border bg-card p-8 text-center text-body text-muted">

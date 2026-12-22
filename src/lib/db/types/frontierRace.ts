@@ -19,5 +19,7 @@ export interface FrontierRaceState {
   licenceTurn?: number;
   /** Set once the licence step has been claimed, so it runs once. */
   licencesSettled?: boolean;
+  /** Last turn an NPP country placed an automated bid on this race, for replay safety. */
+  nppFundedTurns?: Record<string, number>;
   updatedAt: Date;
 }

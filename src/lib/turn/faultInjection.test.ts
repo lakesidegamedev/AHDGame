@@ -81,4 +81,11 @@ describe("describeTurnError", () => {
   it("stringifies non-errors", () => {
     expect(describeTurnError("plain")).toBe("plain");
   });
+  it("includes chained cause frames when an error wraps an underlying failure", () => {
+    const inner = new Error("root cause");
+    const outer = new Error("wrapper", { cause: inner });
+    const text = describeTurnError(outer, 2);
+    expect(text).toContain("wrapper");
+    expect(text).toContain("Caused by: root cause");
+  });
 });

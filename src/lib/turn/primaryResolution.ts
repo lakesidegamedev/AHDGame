@@ -72,7 +72,6 @@ import {
   type CountryId,
 } from "@/lib/constants/countries";
 import { writeVoteTallies } from "@/lib/elections/resolution/writeVoteTallies";
-import { loadFundsByPartyForElections } from "@/lib/elections/engine/fundsByParty";
 import { ballotSharesWithinParty, scoreByPrimaryVotes } from "@/lib/turn/primaryBallots";
 import { processPrimaryStaggerWaves } from "./primaryStaggerPhase";
 import { autoAssignTentativeRunningMates } from "./primaryRunningMates";
@@ -91,6 +90,7 @@ import {
 import { logger } from "../observability/logger";
 import { buildNationwideElectoratePreload } from "@/lib/elections/engine/nationwideElectorate";
 import { resolveGoverningPartyIds } from "@/lib/government/governingPartyIds";
+import { resolvePresidentApproval } from "@/lib/elections/engine/presidentialCoattail";
 import { isMidtermOppositionBoostEligible } from "@/lib/elections/engine/midtermOppositionBoost";
 import { finaliseManifestosAtElectionCall } from "@/lib/countries/uk/manifesto/manifestoLifecycle";
 import {
@@ -115,6 +115,7 @@ import {
 
 import { scopeFilter, type ElectionSweepScope } from "./electionSweepScope";
 import { hasBankedGeneralTurn } from "@/lib/elections/rules/turnSlice";
+import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
 import { getElectionsCollection } from "@/lib/db/collections/elections";
 import { getStatesCollection } from "@/lib/db/collections/states";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
@@ -1043,13 +1044,6 @@ export async function accumulateGeneralElectionVotes(
     const uniqueCountries = [
       ...new Set(stateElections.map((e) => (e.countryId ?? "US") as CountryId)),
     ];
-    const midtermCountries = [
-      ...new Set(
-        stateElections
-          .filter(isMidtermOppositionBoostEligible)
-          .map((election) => (election.countryId ?? "US") as CountryId)
-      ),
-    ];
     const nationwideCountries = nationwideBallotCountries(stateElections);
     const regionalScope =
       nationwideCountries.length > 0
@@ -1070,7 +1064,6 @@ export async function accumulateGeneralElectionVotes(
           registrationPools,
           gsPreset,
           demoDefaults,
-          governingPartyEntries,
         ] = await Promise.all([
           (await getStatesCollection(db)).find(regionalScope).toArray(),
           stateDemographicsCollection(db).find(regionalScope).toArray(),
@@ -1103,13 +1096,29 @@ export async function accumulateGeneralElectionVotes(
           // Seeded snapshots for the granular substrate's legislation
           // lean-drift fold (only consumed when the flag is on).
           demographicDefaultsCollection(db).find(regionalScope).toArray(),
-          Promise.all(
-            midtermCountries.map(
-              async (countryId) =>
-                [countryId, await resolveGoverningPartyIds(db, countryId)] as const
-            )
-          ),
         ]);
+        const cycleCtx = {
+          preset: gsPreset?.preset ?? DEFAULT_SEED_PRESET,
+          startingYear: gsPreset?.startingYear ?? 2019,
+        };
+        const midtermCountries = [
+          ...new Set(
+            stateElections
+              .filter((election) => isMidtermOppositionBoostEligible(election, cycleCtx))
+              .map((election) => (election.countryId ?? "US") as CountryId)
+          ),
+        ];
+        const governingPartyEntries = await Promise.all(
+          midtermCountries.map(async (countryId) => {
+            const ids = await resolveGoverningPartyIds(db, countryId);
+            if (ids.size > 0) return [countryId, ids] as const;
+            const pres = await resolvePresidentApproval(db, countryId);
+            return [
+              countryId,
+              pres?.partyId ? new Set([pres.partyId]) : new Set<string>(),
+            ] as const;
+          })
+        );
         const { regionDemographicsByState, demographicsV2Countries, votingAgeByCountry } =
           await loadDemographicsV2Preload({
             db,
@@ -1200,7 +1209,6 @@ export async function accumulateGeneralElectionVotes(
     preload.db = db;
     const [
       ,
-      fundsByPartyByElection,
       incumbentSeatShareByElection,
       legislativeIncumbency,
       enrichmentCountryConfigByElection,
@@ -1214,10 +1222,6 @@ export async function accumulateGeneralElectionVotes(
             stateElections
           )
         : Promise.resolve(),
-      loadFundsByPartyForElections(
-        generalElections.filter((e) => !usesLegacyPresidentialCampaign(e)).map((e) => e._id),
-        db
-      ),
       preloadIncumbentSeatShares(
         generalElections.filter((e) => e.electionType !== "president"),
         db
@@ -1225,7 +1229,6 @@ export async function accumulateGeneralElectionVotes(
       preloadLegislativeIncumbencies(stateElections, candidatesByElection, db),
       loadEnrichmentCountryConfigsByElection(db, stateElections),
     ]);
-    preload.fundsByPartyByElection = fundsByPartyByElection;
     preload.incumbentSeatShareByElection = incumbentSeatShareByElection;
     preload.legislativeIncumbentByElection = legislativeIncumbency.singleSeatByElection;
     preload.houseIncumbentTenuresByElection = legislativeIncumbency.houseTenuresByElection;
