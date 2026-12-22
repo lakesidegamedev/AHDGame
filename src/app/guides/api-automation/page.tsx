@@ -116,12 +116,45 @@ export default function ApiAutomationGuidePage() {
       </section>
 
       <section className="mt-6 space-y-3 rounded-2xl border border-card-border bg-card/70 p-6">
+        <h2 className="text-heading font-semibold">Common integration patterns</h2>
+        <p className="text-body text-muted">
+          Most player-built tools fall into three categories: read-only Discord bots that post
+          hourly turn summaries, spreadsheet or web dashboards that track commodity and bond yields
+          across countries, and automated treasury scripts that rebalance forex positions or
+          distribute party campaign grants. Because the simulation ticks once every real hour,
+          polling once per turn after the turn timestamp advances gives you fresh numbers while
+          staying well below the per-minute rate limit.
+        </p>
+        <p className="text-body text-muted">
+          When building a read-only bot or market tracker, always prefer a <code>public</code> scope
+          key. If a public key is accidentally exposed, it cannot move funds or place orders on your
+          account. Reserve <code>private</code> scope keys for dedicated scripts running in a locked
+          environment, and check <code>GET /api/v1/key</code> on startup so your script fails fast
+          if a key was rotated or lacks the required scope.
+        </p>
+      </section>
+
+      <section className="mt-6 space-y-3 rounded-2xl border border-card-border bg-card/70 p-6">
+        <h2 className="text-heading font-semibold">Handling errors and retries cleanly</h2>
+        <p className="text-body text-muted">
+          Well-behaved clients inspect both HTTP status codes and rate-limit headers before
+          retrying. A <code>429 Too Many Requests</code> response includes a{" "}
+          <code>Retry-After</code> header telling you how many seconds to wait before sending the
+          next request. Tight retry loops without backoff will stay rate-limited and waste your
+          allowance. For write endpoints such as transfers and forex orders, log the response
+          payload and verify your updated balance via a read call before retrying after a network
+          timeout so you do not submit duplicate orders.
+        </p>
+      </section>
+
+      <section className="mt-6 space-y-3 rounded-2xl border border-card-border bg-card/70 p-6">
         <h2 className="text-heading font-semibold">Getting started</h2>
         <ol className="list-decimal space-y-2 pl-5 text-body text-muted">
-          <li>Create a key from Settings → API Keys.</li>
-          <li>Copy it once and save it in your bot/app secret store.</li>
+          <li>Create a key from Settings &gt; API Keys and pick the narrowest scope you need.</li>
+          <li>Copy it once and save it in your bot or app secret store.</li>
           <li>
-            For all API endpoints, send your key in the <code>X-API-Key</code> header.
+            Send your key in the <code>X-API-Key</code> header on every request, and inspect{" "}
+            <code>/api/public/v1/meta</code> to discover live routes and tier limits.
           </li>
         </ol>
         <p className="text-body">

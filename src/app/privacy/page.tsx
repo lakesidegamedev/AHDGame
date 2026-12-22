@@ -91,12 +91,13 @@ export default function PrivacyPolicyPage() {
                 </p>
               </div>
               <div>
-                <p className="font-semibold text-foreground mb-1">Product analytics</p>
+                <p className="font-semibold text-foreground mb-1">Product and traffic analytics</p>
                 <p>
-                  If you accept optional analytics, PostHog records visits to broad game areas and
-                  selected milestones such as account and character creation. We use an account ID
-                  without your name or email to understand onboarding and feature use. PostHog is
-                  disabled in singleplayer.
+                  If you accept optional analytics, Google Analytics (GA4) measures aggregate site
+                  traffic and PostHog records visits to broad game areas and selected milestones
+                  such as account and character creation. We use an account ID without your name or
+                  email in PostHog to understand onboarding and feature use. Both are disabled in
+                  singleplayer and store apps.
                 </p>
                 <p className="mt-2">
                   If you have not accepted optional analytics, PostHog counts anonymous page views
@@ -247,6 +248,12 @@ export default function PrivacyPolicyPage() {
                       purpose: "Optional sign-in",
                       url: "https://discord.com/privacy",
                       label: "discord.com/privacy",
+                    },
+                    {
+                      name: "Google Analytics (GA4)",
+                      purpose: "Optional traffic analytics (Consent Mode v2)",
+                      url: "https://policies.google.com/privacy",
+                      label: "policies.google.com/privacy",
                     },
                     {
                       name: "PostHog",
