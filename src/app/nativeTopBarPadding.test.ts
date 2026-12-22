@@ -10,7 +10,7 @@ describe("native top bar page padding", () => {
     const layout = readFileSync(join(here, "layout.tsx"), "utf8");
     const css = readFileSync(join(here, "globals.css"), "utf8");
     expect(layout).toContain('data-native-topbar={nativeTopBar ? "true" : undefined}');
-    expect(css).toMatch(/html\[data-native-topbar="true"\] main\s*\{/);
+    expect(css).toMatch(/html\[data-native-topbar="true"\] main#main-content\s*\{/);
     expect(css).toContain(
       "padding-top: var(--native-topbar-height, calc(env(safe-area-inset-top, 0px) + 72px));"
     );

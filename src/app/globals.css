@@ -989,7 +989,7 @@ html[data-store-app="true"][data-store-os="ios"] .ahd-navbar-enter {
 /* iOS AHDClient 2.13+ draws a native glass top bar over the webview. Keep
    the page content clear of it: the webview's own top inset is not reliable
    across app versions and route scroll resets. */
-html[data-native-topbar="true"] main {
+html[data-native-topbar="true"] main#main-content {
   padding-top: var(--native-topbar-height, calc(env(safe-area-inset-top, 0px) + 72px));
 }
 
