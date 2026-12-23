@@ -215,6 +215,37 @@ describe("GET /api/client-status", () => {
     expect(operations.some((op) => op.collection === "locLedger")).toBe(false);
   });
 
+  it("reports dividends only when they were paid on the latest turn", async () => {
+    const userId = new ObjectId();
+    const seeds = seedIndependentCharacter(userId);
+    seeds.gameState.findOne = {
+      _id: "current",
+      preset: "2019-default",
+      currentTurn: 12,
+    };
+    seeds.financialTxLog = {
+      findOne: { turn: 11 },
+      find: [{ turn: 11, amount: 95, anchorAmount: 95 }],
+    };
+    const { requireBasicAuth } = await import("@/lib/api/requireAuth");
+    vi.mocked(requireBasicAuth).mockResolvedValue({
+      ok: true,
+      user: { userId: userId.toHexString() },
+    } as never);
+    const { getDb } = await import("@/lib/mongodb");
+    vi.mocked(getDb).mockResolvedValue(createFakeDb(seeds, []));
+
+    const stale = await GET(new Request("http://localhost/api/client-status?layout=standard"));
+    expect((await stale.json()).dividendIncome).toBe(0);
+
+    seeds.financialTxLog = {
+      findOne: { turn: 12 },
+      find: [{ turn: 12, amount: 95, anchorAmount: 95 }],
+    };
+    const fresh = await GET(new Request("http://localhost/api/client-status?layout=standard"));
+    expect((await fresh.json()).dividendIncome).toBe(95);
+  });
+
   describe("layout-gated query fanout (#2167)", () => {
     let ops: RecordedOp[];
 

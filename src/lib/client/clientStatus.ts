@@ -210,9 +210,20 @@ export async function handleClientStatus(request: Request) {
       ]);
 
       // Dividends actually credited on the newest payout turn, the same figure
-      // the web masthead shows.
+      // the web masthead shows. Only treat them as last-turn income when that
+      // payout turn is the current turn; an old payout is still shown in the
+      // profile with its turn, not as recurring income in the status bar.
+      const imperialTurn = (
+        await gameStateCollection<{ currentTurn?: number }>(db).findOne(
+          { _id: "current" },
+          { projection: { currentTurn: 1 } }
+        )
+      )?.currentTurn;
       const dividendsReceived = await loadDividendsReceived(db, imperial._id);
-      const dividendIncomePerTurn = dividendsReceived?.amountAnchor ?? 0;
+      const dividendIncomePerTurn =
+        typeof imperialTurn === "number" && dividendsReceived?.turn === imperialTurn
+          ? dividendsReceived.amountAnchor
+          : 0;
 
       // Cross-bond coupon accumulator. Each bond contributes LOCAL in
       // `bond.currencyCode` (Task-18B); anchor-normalize before summing so the
@@ -635,7 +646,11 @@ export async function handleClientStatus(request: Request) {
         ? loadSettledGarnishment(db, character._id, gameState.currentTurn)
         : Promise.resolve(0),
     ]);
-    const dividendIncomePerTurn = dividendsReceived?.amountAnchor ?? 0;
+    const dividendIncomePerTurn =
+      typeof gameState?.currentTurn === "number" &&
+      dividendsReceived?.turn === gameState.currentTurn
+        ? dividendsReceived.amountAnchor
+        : 0;
 
     // Cross-bond coupon accumulator. Each bond contributes LOCAL in
     // `bond.currencyCode` (Task-18B); anchor-normalize before summing so the
