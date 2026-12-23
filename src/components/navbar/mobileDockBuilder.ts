@@ -53,9 +53,23 @@ export interface DockSheetSpec {
   sections: DockSectionSpec[];
 }
 
+export interface MobileDockCharacter {
+  id: string;
+  name: string;
+  countryId: string;
+  detail?: string;
+  isActive: boolean;
+}
+
+export interface MobileDockProfilesSpec {
+  canCreateSecondProfile: boolean;
+  characters: MobileDockCharacter[];
+}
+
 export interface MobileDockSpec {
   tabs: DockTabSpec[];
   sheets: Partial<Record<DockSheetKey, DockSheetSpec>>;
+  profiles?: MobileDockProfilesSpec;
 }
 
 /** The More tab's four-square icon as an 11x11 bitmap. */
@@ -89,6 +103,9 @@ export interface MobileDockInput {
   pendingVotes?: number;
   profileDisplayName: string;
   switchableCountries: CountryId[];
+  /** Characters on this account when multi-profile switching or creation is available. */
+  characters?: MobileDockCharacter[];
+  canCreateSecondProfile?: boolean;
   /** The navbar's menus, already in the player's saved order. */
   menus: Partial<Record<MenuKey, DesktopNavMenu>>;
 }
@@ -154,6 +171,8 @@ export function buildMobileDock({
   pendingVotes = 0,
   profileDisplayName: _profileDisplayName,
   switchableCountries,
+  characters,
+  canCreateSecondProfile = false,
   menus,
 }: MobileDockInput): MobileDockSpec {
   const link = makeDesktopLink(t);
@@ -285,6 +304,35 @@ export function buildMobileDock({
       : []),
     link("whatsNew", t("dock.whatsNew"), "/changelog", { icon: "sparkle" }),
   ];
+  const profileList = characters ?? [];
+  const showProfilesSection = !singleplayer && (profileList.length > 1 || canCreateSecondProfile);
+  const profileSectionLinks: DesktopNavLink[] = showProfilesSection
+    ? [
+        ...profileList.map((char) =>
+          char.isActive && !isImperialMode
+            ? link(
+                `active-char:${char.id}`,
+                `${char.name} (${char.countryId}) · ${t("common.active")}`,
+                "/profile",
+                { icon: "people" }
+              )
+            : link(
+                `switch-char:${char.id}`,
+                `${char.name} (${char.countryId})`,
+                `/api/auth/active-character?switch=${encodeURIComponent(char.id)}`,
+                { icon: "flag" }
+              )
+        ),
+        ...(canCreateSecondProfile
+          ? [
+              link("create-second-profile", "+ Create second profile", "/create-character", {
+                icon: "people",
+              }),
+            ]
+          : []),
+      ]
+    : [];
+
   sheets.more = {
     title: t("dock.everything"),
     switchLabel,
@@ -300,6 +348,27 @@ export function buildMobileDock({
           groups: [{ id: "extras", label: t("dock.more"), items: extrasLinks }],
         },
       },
+      ...(profileSectionLinks.length > 0
+        ? [
+            {
+              id: "characters",
+              title: t("userMenu.characters"),
+              shortcutsLabel,
+              menu: {
+                title: t("userMenu.characters"),
+                overview: profileSectionLinks[0]!,
+                shortcuts: [],
+                groups: [
+                  {
+                    id: "characters",
+                    label: t("userMenu.characters"),
+                    items: profileSectionLinks,
+                  },
+                ],
+              },
+            },
+          ]
+        : []),
       ...(["world", "help", "staff"] as const).flatMap((key) => {
         const menu = menus[key];
         if (!menu) return [];
@@ -308,5 +377,16 @@ export function buildMobileDock({
       }),
     ],
   };
-  return { tabs, sheets };
+  return {
+    tabs,
+    sheets,
+    ...(showProfilesSection
+      ? {
+          profiles: {
+            canCreateSecondProfile,
+            characters: profileList,
+          },
+        }
+      : {}),
+  };
 }

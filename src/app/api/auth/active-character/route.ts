@@ -40,7 +40,39 @@ function hashIp(ip: string): string | undefined {
   return createHash("sha256").update(ip).digest("hex").slice(0, 32);
 }
 
-// GET — Switch active character via URL (used by navbar link)
+/** Resolve the public origin behind reverse proxies so redirects stay absolute. */
+function resolvePublicOrigin(request: Request): string {
+  const reqUrl = new URL(request.url);
+  const forwardedHost = request.headers.get("x-forwarded-host")?.split(",")[0]?.trim();
+  const host = forwardedHost || request.headers.get("host")?.trim() || reqUrl.host;
+  const forwardedProto = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim();
+  const rawProto = forwardedProto || reqUrl.protocol.replace(":", "");
+  const proto = rawProto === "https" || rawProto === "http" ? rawProto : "https";
+  return `${proto}://${host}`;
+}
+
+function resolveSwitchRedirectTarget(request: Request): string {
+  const origin = resolvePublicOrigin(request);
+  const fallback = new URL("/profile", origin).toString();
+  const referer = request.headers.get("referer");
+  if (!referer) return fallback;
+  try {
+    const refUrl = new URL(referer);
+    const originHost = new URL(origin).host;
+    if (
+      refUrl.host === originHost &&
+      !refUrl.pathname.startsWith("/api/") &&
+      !refUrl.pathname.startsWith("/create-character")
+    ) {
+      return refUrl.toString();
+    }
+  } catch {
+    return fallback;
+  }
+  return fallback;
+}
+
+// GET — Switch active character via URL (used by navbar and native dock links)
 async function handleGET(request: Request) {
   try {
     const auth = await requireBasicAuth();
@@ -94,17 +126,9 @@ async function handleGET(request: Request) {
 
     // Redirect back to wherever they were — same-origin only; a raw referer
     // redirect is an open redirect for anyone who can get a user to click a
-    // cross-site link to this URL.
-    const referer = request.headers.get("referer");
-    let target = "/dashboard";
-    try {
-      if (referer && new URL(referer).host === new URL(request.url).host) {
-        target = referer;
-      }
-    } catch {
-      target = "/dashboard";
-    }
-    return NextResponse.redirect(target);
+    // cross-site link to this URL. Always redirect to an absolute URL so
+    // NextResponse.redirect never rejects a bare relative path.
+    return NextResponse.redirect(resolveSwitchRedirectTarget(request));
   } catch (error) {
     return handleRouteError(error);
   }

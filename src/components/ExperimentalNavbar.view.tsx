@@ -51,6 +51,7 @@ export function renderExperimentalNavbarView(context: ExperimentalNavbarViewCont
     barRef,
     cabinetOffice,
     campaignMenu,
+    canCreateSecondProfile,
     characterProfile,
     charterEntry,
     clientShell,
@@ -705,6 +706,7 @@ export function renderExperimentalNavbarView(context: ExperimentalNavbarViewCont
               unreadCount={unreadCount}
               isImperialMode={isImperialMode}
               adminCharacters={adminCharacters}
+              canCreateSecondProfile={canCreateSecondProfile}
               imperialCharacter={imperialCharacter}
               switchingCharacter={switchingCharacter}
               switchingImperial={switchingImperial}
@@ -799,6 +801,7 @@ export function renderExperimentalNavbarView(context: ExperimentalNavbarViewCont
                 unreadCount={unreadCount}
                 isImperialMode={isImperialMode}
                 adminCharacters={adminCharacters}
+                canCreateSecondProfile={canCreateSecondProfile}
                 imperialCharacter={imperialCharacter}
                 switchingCharacter={switchingCharacter}
                 switchingImperial={switchingImperial}

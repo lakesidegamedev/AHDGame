@@ -22,6 +22,7 @@ import {
 } from "@/lib/budget/rules/incomeTaxTiers";
 import type { HouseholdSpec } from "./householdDemandRules";
 import {
+  commodityExpectationElasticity,
   commodityExpectationMultiplier,
   computeHouseholdExpectationShift,
 } from "@/lib/budget/rules/inflationExpectations";
@@ -366,10 +367,16 @@ export function planTieredHouseholdDemand(
         neutralPrimeRate: neutralRatePct,
       })
     : null;
-  // When consumer expectations are active, evaluate household saving/spending on the real rate.
-  const rateGap = expShift
+  // When consumer expectations are active, evaluate household saving/spending on the real rate,
+  // blending active nominal cuts below neutral so ZLB refinancing still transmits during mild deflation.
+  const nominalRateGap = effectivePolicyRateGap(rate, neutralRatePct);
+  const rawRateGap = expShift
     ? effectivePolicyRateGap(expShift.realRate, expShift.neutralRealRate)
-    : effectivePolicyRateGap(rate, neutralRatePct);
+    : nominalRateGap;
+  const rateGap =
+    expShift && nominalRateGap < 0 && rawRateGap > nominalRateGap
+      ? rawRateGap * 0.55 + nominalRateGap * 0.45
+      : rawRateGap;
   const maxBankWithdrawShare = expShift
     ? expShift.maxBankWithdrawalShare
     : MAX_LOW_RATE_BANK_WITHDRAWAL_SHARE;
@@ -501,22 +508,26 @@ export function planTieredHouseholdDemand(
 
     const frontloadSpendBump =
       expShift && expShift.durableShift > 0 ? expShift.durableShift * 0.35 : 0;
+    const lowRateSpendBoost = rateGap < 0 ? Math.min(0.05, -rateGap * 0.015) : 0;
     const spendMaxCap =
-      expShift && expShift.durableShift > 0
+      (expShift && expShift.durableShift > 0) || rateGap < 0
         ? Math.max(g.prof.maxSpendFraction, 0.98)
         : g.prof.maxSpendFraction;
     const spendFrac = Math.min(
       spendMaxCap,
       Math.max(
         g.prof.minSpendFraction,
-        g.prof.baseSpendFraction - g.prof.rateSensitivity * rateGap + frontloadSpendBump
+        g.prof.baseSpendFraction -
+          g.prof.rateSensitivity * rateGap +
+          frontloadSpendBump +
+          lowRateSpendBoost
       )
     );
 
     // Low-rate bank withdrawal only fires when rate is strictly below country neutral - deadband.
     let bankWithdrawal = 0;
     if (enableBankDeposits && rateGap < 0 && availBank > 0) {
-      const withdrawFrac = Math.min(maxBankWithdrawShare, -rateGap * g.prof.rateSensitivity * 1.5);
+      const withdrawFrac = Math.min(maxBankWithdrawShare, -rateGap * g.prof.rateSensitivity * 2.5);
       bankWithdrawal = Math.min(availBank, availBank * withdrawFrac);
     }
 
@@ -543,8 +554,9 @@ export function planTieredHouseholdDemand(
 
     const desiredWalletBuffer = inc * g.prof.walletBufferTurns;
     const excessWalletCash = Math.max(0, availWallet - inc - desiredWalletBuffer);
-    const excessDrawRate =
-      expShift && expShift.durableShift > 0 ? Math.min(0.55, 0.25 + expShift.durableShift) : 0.25;
+    const frontloadExcessDraw = expShift && expShift.durableShift > 0 ? expShift.durableShift : 0;
+    const lowRateExcessDraw = rateGap < 0 ? Math.min(0.25, -rateGap * 0.08) : 0;
+    const excessDrawRate = Math.min(0.55, 0.25 + Math.max(frontloadExcessDraw, lowRateExcessDraw));
     const baseSpendBasis = totalTurnIncome > 0 ? inc : availWallet;
     const plannedSpend = Math.min(
       availWallet + bankWithdrawal,
@@ -580,16 +592,22 @@ export function planTieredHouseholdDemand(
     totalUnmetEssential += essentialUnmet;
 
     // Deflation deferral withholds cash from durable goods without renormalizing into essentials;
-    // inflation front-loading tilts discretionary spending toward durables before prices rise.
+    // inflation front-loading and stimulative rates tilt discretionary spending toward durables.
     let discretionaryBudget = 0;
-    let frontloadWeightedDiscSum = 0;
-    if (expShift && expShift.durableShift > 0) {
+    const lowRateDurableTilt = rateGap < 0 ? Math.min(0.2, -rateGap * 0.05) : 0;
+    const hasPositiveDurableTilt =
+      !(expShift && expShift.durableShift < 0) &&
+      ((expShift && expShift.durableShift > 0) || lowRateDurableTilt > 0);
+    let tiltedDiscSum = 0;
+    if (hasPositiveDurableTilt) {
       for (const item of pricedItems) {
         if (!item.isEssential) {
-          frontloadWeightedDiscSum +=
-            item.baseWeight *
-            g.prof.discretionaryTilt *
-            commodityExpectationMultiplier(item.commodity, expShift);
+          const inflMult =
+            expShift && expShift.durableShift > 0
+              ? commodityExpectationMultiplier(item.commodity, expShift)
+              : 1;
+          const rateMult = 1 + lowRateDurableTilt * commodityExpectationElasticity(item.commodity);
+          tiltedDiscSum += item.baseWeight * g.prof.discretionaryTilt * inflMult * rateMult;
         }
       }
     }
@@ -607,11 +625,15 @@ export function planTieredHouseholdDemand(
             plannedDiscretionaryBudget *
             ((item.baseWeight * g.prof.discretionaryTilt) / discWeightSum);
           shareBudget = baseShare * commodityExpectationMultiplier(item.commodity, expShift);
-        } else if (expShift && expShift.durableShift > 0 && frontloadWeightedDiscSum > 0) {
-          const mult = commodityExpectationMultiplier(item.commodity, expShift);
+        } else if (hasPositiveDurableTilt && tiltedDiscSum > 0) {
+          const inflMult =
+            expShift && expShift.durableShift > 0
+              ? commodityExpectationMultiplier(item.commodity, expShift)
+              : 1;
+          const rateMult = 1 + lowRateDurableTilt * commodityExpectationElasticity(item.commodity);
           shareBudget =
             plannedDiscretionaryBudget *
-            ((item.baseWeight * g.prof.discretionaryTilt * mult) / frontloadWeightedDiscSum);
+            ((item.baseWeight * g.prof.discretionaryTilt * inflMult * rateMult) / tiltedDiscSum);
         } else {
           shareBudget =
             plannedDiscretionaryBudget *
@@ -638,7 +660,10 @@ export function planTieredHouseholdDemand(
     if (enableBankDeposits && essentialUnmet <= 0) {
       const cashLeftAfterSpend = Math.max(0, availWallet + bankWithdrawal - groupSpend);
       if (cashLeftAfterSpend > desiredWalletBuffer) {
-        const depositRate = rateGap > 0 ? Math.min(0.45, 0.18 + rateGap * 0.05) : 0.12;
+        const depositRate =
+          rateGap > 0
+            ? Math.min(0.45, 0.18 + rateGap * 0.05)
+            : Math.max(0.04, 0.12 + rateGap * 0.03);
         bankDeposit = Math.min(
           Math.max(0, availWallet - groupSpend),
           (cashLeftAfterSpend - desiredWalletBuffer) * depositRate

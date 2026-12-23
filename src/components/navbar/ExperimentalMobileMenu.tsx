@@ -82,6 +82,7 @@ export interface ExperimentalMobileMenuProps {
   unreadCount: number;
   isImperialMode: boolean;
   adminCharacters?: AdminCharacter[];
+  canCreateSecondProfile?: boolean;
   imperialCharacter?: ImperialCharacterNav;
   switchingCharacter: boolean;
   switchingImperial: boolean;
@@ -128,6 +129,7 @@ export function ExperimentalMobileMenu({
   unreadCount,
   isImperialMode,
   adminCharacters,
+  canCreateSecondProfile = false,
   imperialCharacter,
   switchingCharacter,
   switchingImperial,
@@ -253,9 +255,10 @@ export function ExperimentalMobileMenu({
         </div>
         {((adminCharacters && adminCharacters.length > 1) ||
           imperialCharacter ||
-          user?.isAdmin) && (
+          user?.isAdmin ||
+          canCreateSecondProfile) && (
           <MobileCharacterSwitcher
-            canCreateCharacter={Boolean(user?.isAdmin)}
+            canCreateCharacter={Boolean(user?.isAdmin || canCreateSecondProfile)}
             adminCharacters={adminCharacters}
             imperialCharacter={imperialCharacter}
             isImperialMode={isImperialMode}
@@ -409,9 +412,10 @@ export function ExperimentalMobileMenu({
           </div>
           {((adminCharacters && adminCharacters.length > 1) ||
             imperialCharacter ||
-            user?.isAdmin) && (
+            user?.isAdmin ||
+            canCreateSecondProfile) && (
             <MobileCharacterSwitcher
-              canCreateCharacter={Boolean(user?.isAdmin)}
+              canCreateCharacter={Boolean(user?.isAdmin || canCreateSecondProfile)}
               adminCharacters={adminCharacters}
               imperialCharacter={imperialCharacter}
               isImperialMode={isImperialMode}

@@ -10,6 +10,7 @@ import {
   EXTRACTABLE_RESOURCES,
   type CommodityType,
 } from "@/lib/constants/commodities";
+import { computeHouseholdExpectationShift } from "@/lib/budget/rules/inflationExpectations";
 
 const EXTRACTABLE_SET: ReadonlySet<string> = new Set(EXTRACTABLE_RESOURCES);
 import { fundedBookFirstChoiceDemand } from "../fundedBookRules";
@@ -24,10 +25,10 @@ export const DEMAND_SCALE_RAMP_STAGE = {
 
 type DemandScaleRampStage = (typeof DEMAND_SCALE_RAMP_STAGE)[keyof typeof DEMAND_SCALE_RAMP_STAGE];
 
-/** Default M4 milestone plateaus as fractions of national book GDP (1%, 5%, 10%, 25%). */
-export const DEFAULT_DEMAND_SCALE_PLATEAUS: readonly number[] = [0.01, 0.05, 0.1, 0.25];
-/** Default hard ceiling on demandScale (25% of macro book GDP). */
-export const DEFAULT_DEMAND_SCALE_MAX = 0.25;
+/** Default M4 milestone plateaus as fractions of national book GDP (1%, 5%, 10%, 25%, 50%). */
+export const DEFAULT_DEMAND_SCALE_PLATEAUS: readonly number[] = [0.01, 0.05, 0.1, 0.25, 0.5];
+/** Default hard ceiling on demandScale (50% of macro book GDP). */
+export const DEFAULT_DEMAND_SCALE_MAX = 0.5;
 /** Default consecutive green stability turns required at a plateau before unlocking next. */
 export const DEFAULT_DEMAND_SCALE_HOLD_TURNS = 12;
 /** Default household PCE share of (population * medianIncome) at demandScale = 1.0. */
@@ -47,6 +48,8 @@ const CAPACITY_UNDERUTILIZED_MAX_RISE = 0.02;
 const CAPACITY_DEEP_STARVED_RECOVERY_SHARE = 0.25;
 const CAPACITY_DEEP_STARVED_FAST_SHARE = 0.1;
 const CAPACITY_DEEP_STARVED_MAX_RISE = 0.05;
+const CAPACITY_CALM_CATCHUP_MAX_RISE = 0.12;
+const CAPACITY_CALM_CATCHUP_MIN_CAP_SHARE = 0.05;
 const CAPACITY_DEEP_STARVED_MIN_FILL = 0.85;
 /** Default glide blend toward active plateau ceiling when brakes are green (0 = strictly capacity-tethered). */
 const DEFAULT_DEMAND_SCALE_GLIDE_SHARE = 0;
@@ -147,6 +150,12 @@ export interface DemandScaleRampTelemetry {
   worstExtractableFillRate?: number;
   /** Optional consumer expected annual CPI (%) when expectations coupling is active. */
   expectedInflationPct?: number;
+  /** Optional policy prime rate (%) for evaluating active central-bank easing during deflation. */
+  primeRatePct?: number;
+  /** Optional neutral prime rate (%) paired with `primeRatePct`. */
+  neutralPrimeRatePct?: number;
+  /** Optional inflation target (%) paired with `expectedInflationPct`. */
+  targetInflationPct?: number;
 }
 
 export type DemandScaleRampTripwire =
@@ -393,10 +402,30 @@ export function stepDemandScaleRamp(
     Number.isFinite(telemetry.expectedInflationPct)
       ? telemetry.expectedInflationPct
       : null;
-  const deflationExpectationsCaution = expectedInfl != null && expectedInfl < -0.5;
-  const m4HouseholdPceMultiplier = deflationExpectationsCaution
-    ? Math.max(0.75, 1 - Math.abs(expectedInfl) * 0.06)
-    : 1;
+  const neutralRate =
+    typeof telemetry.neutralPrimeRatePct === "number" &&
+    Number.isFinite(telemetry.neutralPrimeRatePct)
+      ? telemetry.neutralPrimeRatePct
+      : 3.0;
+  const policyPrime =
+    typeof telemetry.primeRatePct === "number" && Number.isFinite(telemetry.primeRatePct)
+      ? telemetry.primeRatePct
+      : neutralRate;
+  const targetInfl =
+    typeof telemetry.targetInflationPct === "number" &&
+    Number.isFinite(telemetry.targetInflationPct)
+      ? telemetry.targetInflationPct
+      : 2.0;
+  const expShift =
+    expectedInfl != null
+      ? computeHouseholdExpectationShift({
+          expectedInflation: expectedInfl,
+          targetInflation: targetInfl,
+          primeRate: policyPrime,
+          neutralPrimeRate: neutralRate,
+        })
+      : null;
+  const m4HouseholdPceMultiplier = expShift ? expShift.m4PceMultiplier : 1;
 
   // Same-turn replay: keep exact state, scale, and EMAs without double-stepping.
   if (prev && prev.turn === turn && Number.isFinite(prev.demandScale) && prev.demandScale > 0) {
@@ -536,16 +565,27 @@ export function stepDemandScaleRamp(
       (CAPACITY_DEEP_STARVED_MAX_RISE - CAPACITY_UNDERUTILIZED_MAX_RISE) * deepStarvedTaper
   );
   const deepStarvedMaxUp = Math.min(deepStarvedCeiling, prevScale * (1 + deepStarvedRise));
+  // Brake-free mature economies far below installed corporate capacity catch up faster than the
+  // default global glide cap without accelerating fresh-world startups or overheating economies.
+  const allowCalmCapacityCatchUp =
+    allowDeepStarvedRecovery && brakeHeat === 0 && capShare >= CAPACITY_CALM_CATCHUP_MIN_CAP_SHARE;
+  const calmCatchUpFloorRise = Math.max(config.maxRisePerTurn, CAPACITY_DEEP_STARVED_MAX_RISE);
+  const calmCatchUpRise =
+    calmCatchUpFloorRise +
+    Math.max(0, CAPACITY_CALM_CATCHUP_MAX_RISE - calmCatchUpFloorRise) * deepStarvedTaper;
+  const calmCatchUpMaxUp = Math.min(deepStarvedCeiling, prevScale * (1 + calmCatchUpRise));
   const maxUp =
     severeOverheat > 0
       ? Math.min(prevScale, severeCoolingScale)
       : config.paused
         ? prevScale
-        : allowDeepStarvedRecovery
-          ? Math.max(standardMaxUp, deepStarvedMaxUp)
-          : allowUnderutilizedRecovery
-            ? Math.max(standardMaxUp, recoveryMaxUp)
-            : standardMaxUp;
+        : allowCalmCapacityCatchUp
+          ? Math.max(standardMaxUp, calmCatchUpMaxUp)
+          : allowDeepStarvedRecovery
+            ? Math.max(standardMaxUp, deepStarvedMaxUp)
+            : allowUnderutilizedRecovery
+              ? Math.max(standardMaxUp, recoveryMaxUp)
+              : standardMaxUp;
   // Severe overheat may cool faster than the calm capacity-glide step; otherwise the lower bound
   // would clamp the cooling step back to maxDropPerTurn.
   const minDown =
@@ -555,12 +595,17 @@ export function stepDemandScaleRamp(
     : startupScale;
 
   // Milestone plateau verification gate (strictly consecutive turns, frozen when paused, braking, or in deflation expectations).
+  // Passive central banks stay frozen below -0.5% expected CPI; active easing releases mild deflation (-0.5%..-1.5%),
+  // while deep entrenched deflation (<-1.5%) still freezes unlocks.
+  const freezePlateauForDeflation =
+    expectedInfl != null && (expectedInfl < -1.5 || (expShift?.m4PausePlateauUnlock ?? false));
   const isConsecutiveTurn = prev != null && prev.turn === turn - 1;
   let greenStreak = isConsecutiveTurn ? Math.max(0, Math.trunc(prev.greenStreakAtPlateau ?? 0)) : 0;
-  if (config.paused || deflationExpectationsCaution) {
+  if (config.paused || freezePlateauForDeflation) {
     greenStreak = 0;
   } else if (hasPlateaus && plateauIndex < plateaus.length - 1) {
     const nearPlateau = capShare >= activeCeiling * 0.82 || nextScale >= activeCeiling * 0.95;
+    // Fill-rate-gated extraction and labor walls are enforced via brakeHeat === 0.
     const allGatesGreen =
       brakeHeat === 0 &&
       medianPriceDrift <= 0.04 &&
@@ -570,8 +615,7 @@ export function stepDemandScaleRamp(
       profitableShare >= 0.75 &&
       walletTurns <= 2.7 &&
       laborCoverageComplete &&
-      laborTightness <= 0.92 &&
-      extractionFactor >= 0.82;
+      laborTightness <= 0.92;
 
     if (nearPlateau && allGatesGreen) {
       greenStreak += 1;
