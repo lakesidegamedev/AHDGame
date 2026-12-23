@@ -179,6 +179,7 @@ export async function complyWithAntitrustOrder(
             realizedRevenue: 1,
             capacityBookAnchor: 1,
             capitalStock: 1,
+            nationalizationSiteKey: 1,
           },
         }
       )
@@ -187,7 +188,9 @@ export async function complyWithAntitrustOrder(
 
   let industryTotalRevenue = 0;
   let groupRevenue = 0;
-  const groupSectors: Array<ExcessSectorRow & { oid: ObjectId; stateId: string }> = [];
+  const groupSectors: Array<
+    ExcessSectorRow & { oid: ObjectId; stateId: string; nationalizationSiteKey?: string }
+  > = [];
 
   for (const s of marketSectors) {
     const rev = sectorRevenueOf(s);
@@ -205,6 +208,7 @@ export async function complyWithAntitrustOrder(
         stateId: s.stateId,
         revenue: rev,
         bookValueAnchor: book,
+        nationalizationSiteKey: s.nationalizationSiteKey,
       });
     }
   }
@@ -353,13 +357,33 @@ export async function complyWithAntitrustOrder(
   await insertCorporationWithTickerRetry(db, newCorpDoc);
   await openCeoTenure(db, newCorpId, { holderId: nppCeoId, ceoType: "npp", turn });
 
-  await corporateSectorsCollection(db).updateMany(
-    { _id: { $in: selectedIds } },
-    {
-      $set: { corporationId: newCorpId, updatedAt: now },
-      $unset: { forSale: "" },
-    }
-  );
+  // The unique site index (corporationId, stateId, sectorType, nationalizationSiteKey)
+  // treats an absent key as null, so two keyless sites moved into one corporation
+  // in the same state collide. Give each keyless member of a same-state group its
+  // own site key, the way state absorption stamps a reparented site.
+  const stateSiteCount = new Map<string, number>();
+  for (const row of selected) {
+    stateSiteCount.set(row.stateId, (stateSiteCount.get(row.stateId) ?? 0) + 1);
+  }
+  const claimedKeys = new Set<string>();
+  for (const row of selected) {
+    const sharedState = (stateSiteCount.get(row.stateId) ?? 0) > 1;
+    const preferred = row.nationalizationSiteKey ?? (sharedState ? row.id : undefined);
+    let siteKey = preferred;
+    if (siteKey !== undefined && claimedKeys.has(siteKey)) siteKey = row.id;
+    if (siteKey !== undefined) claimedKeys.add(siteKey);
+    await corporateSectorsCollection(db).updateOne(
+      { _id: row.oid },
+      {
+        $set: {
+          corporationId: newCorpId,
+          ...(siteKey !== undefined ? { nationalizationSiteKey: siteKey } : {}),
+          updatedAt: now,
+        },
+        $unset: { forSale: "" },
+      }
+    );
+  }
 
   if (meetsThresholdAfter) {
     await corporationsCollection(db).updateOne(
