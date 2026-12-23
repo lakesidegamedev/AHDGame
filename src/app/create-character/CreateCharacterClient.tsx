@@ -108,8 +108,9 @@ function useCreateCharacterClientContext() {
     attempt: 0,
     userId: null as string | null,
     draftRestored: false,
+    occupiedCountryIds: [] as string[],
   });
-  const { authUnavailable, dataLoadFailed, userId, draftRestored } = loadState;
+  const { authUnavailable, dataLoadFailed, userId, draftRestored, occupiedCountryIds } = loadState;
   const patchLoadState = useCallback(
     (patch: Partial<typeof loadState>) => setLoadState((prev) => ({ ...prev, ...patch })),
     []
@@ -125,9 +126,15 @@ function useCreateCharacterClientContext() {
   const [partyOptionsLoadedFor, setPartyOptionsLoadedFor] = useState<string | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
   const [creationInfo, setCreationInfo] = useState<GameCreationInfo | null>(null);
-  const [countryOptions, setCountryOptions] = useState<CountryCreationInfo[] | undefined>(
+  const [rawCountryOptions, setCountryOptions] = useState<CountryCreationInfo[] | undefined>(
     undefined
   );
+  const countryOptions = useMemo(() => {
+    if (rawCountryOptions === undefined) return undefined;
+    if (occupiedCountryIds.length === 0) return rawCountryOptions;
+    const occupied = new Set(occupiedCountryIds);
+    return rawCountryOptions.filter((option) => !occupied.has(option.id.toUpperCase()));
+  }, [rawCountryOptions, occupiedCountryIds]);
   const [statePlayerCounts, setStatePlayerCounts] = useState<Record<string, number>>({});
 
   const [
@@ -327,7 +334,12 @@ function useCreateCharacterClientContext() {
         // support and may create additional characters here.) This also prevents
         // anyone getting stuck here from a stale character-gate hint cookie.
         setIsAdmin(data.user.isAdmin === true);
-        if (data.user.hasCharacter && !data.user.isAdmin) {
+        const occupied = Array.isArray(data.user.occupiedCountryIds)
+          ? data.user.occupiedCountryIds
+              .filter((c: unknown): c is string => typeof c === "string")
+              .map((c: string) => c.toUpperCase())
+          : [];
+        if (data.user.hasCharacter && !data.user.isAdmin && data.user.canCreateCharacter !== true) {
           // Straight to /profile, avoiding the /dashboard redirect stub during a
           // client-side navigation (see the note on the post-create push below).
           router.replace("/profile");
@@ -349,6 +361,7 @@ function useCreateCharacterClientContext() {
         patchLoadState({
           userId: typeof data.user.id === "string" ? data.user.id : null,
           draftRestored: true,
+          occupiedCountryIds: occupied,
         });
         patchLoadState({ authUnavailable: false });
         setAuthChecked(true);

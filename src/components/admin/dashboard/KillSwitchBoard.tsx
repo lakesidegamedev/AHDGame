@@ -115,6 +115,16 @@ const SWITCHES: SwitchDef[] = [
     confirmText: "Enable test mode? Normal registration will require the TEST_SECRET.",
   },
   {
+    key: "second-profile",
+    kind: "patch",
+    url: "/api/admin/second-profile",
+    label: "Second profile mode",
+    desc: "Allow players to hold up to 2 active characters on one account, locked to distinct countries.",
+    confirmWhen: true,
+    confirmText:
+      "Enable second profile mode? Players will be able to create a second character in a different country.",
+  },
+  {
     key: "fast",
     kind: "turn",
     url: "/api/admin/turn/toggle-fast-mode",

@@ -606,12 +606,19 @@ export async function retireCharacter(
       );
   }
 
+  const remainingCharacter = await charactersCollection(db).findOne(
+    { userId, _id: { $ne: characterId } },
+    { projection: { _id: 1 } }
+  );
+
+  const hasRemainingCharacter = Boolean(remainingCharacter);
+
   await usersCollection<Document>(db).updateOne(
     { _id: userId },
     {
       $set: {
-        hasCompletedSetup: false,
-        activeCharacterId: null,
+        hasCompletedSetup: hasRemainingCharacter,
+        activeCharacterId: remainingCharacter?._id ?? null,
         ...(reason === "player_deleted" ? { lastRetiredAt: new Date() } : {}),
       },
       $inc: { activeCharacterCount: -1 },

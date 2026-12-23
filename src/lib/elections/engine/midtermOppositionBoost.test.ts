@@ -7,6 +7,7 @@ import {
   isMidtermOppositionBoostEligible,
   midtermMultiplierForElection,
   midtermOppositionModifierToPct,
+  resolveEffectiveGoverningPartyIds,
 } from "./midtermOppositionBoost";
 
 function election(overrides: Partial<Election>): Election {
@@ -72,5 +73,57 @@ describe("midterm opposition boost", () => {
     expect(isMidtermOppositionBoostEligible(houseMidterm)).toBe(true);
     expect(midtermMultiplierForElection(houseMidterm)).toBe(US_MIDTERM_OPPOSITION_MULTIPLIER);
     expect(isMidtermOppositionBoostEligible(housePres)).toBe(false);
+  });
+
+  it("handles US special elections without electionYear using turn-derived calendar year", () => {
+    const ctx2027 = { preset: "2027-default", startingYear: 2027 };
+    // Turn 816..864 in 2027-default (48 turns/year) lands in 2044 at endTurn 864 (presidential)
+    // vs endTurn 816 (year 2043, off-year).
+    const specialOffYear = election({
+      countryId: "US",
+      electionType: "special_governor",
+      state: "MT",
+      cycle: 0,
+      startTurn: 780,
+      endTurn: 816,
+    });
+    const specialPresYear = election({
+      countryId: "US",
+      electionType: "special_governor",
+      state: "MT",
+      cycle: 0,
+      startTurn: 817,
+      endTurn: 864,
+    });
+    expect(isMidtermOppositionBoostEligible(specialOffYear, ctx2027)).toBe(true);
+    expect(isMidtermOppositionBoostEligible(specialPresYear, ctx2027)).toBe(false);
+  });
+
+  it("prefers the live sitting president party over stale governmentFormations for presidential systems", () => {
+    const effective = resolveEffectiveGoverningPartyIds({
+      governingPartyIds: new Set(["2"]),
+      presidentPartyId: "1",
+    });
+    expect(effective).toEqual(new Set(["1"]));
+
+    const modifiers = buildMidtermOppositionModifierByParty(
+      effective,
+      new Set(["1", "2", "3"]),
+      US_MIDTERM_OPPOSITION_MULTIPLIER
+    );
+    expect(modifiers).toEqual(
+      new Map([
+        ["2", US_MIDTERM_OPPOSITION_MULTIPLIER],
+        ["3", US_MIDTERM_OPPOSITION_MULTIPLIER],
+      ])
+    );
+
+    // Parliamentary countries have no presidentPartyId and keep coalition governing parties.
+    expect(
+      resolveEffectiveGoverningPartyIds({
+        governingPartyIds: new Set(["1", "3"]),
+        presidentPartyId: null,
+      })
+    ).toEqual(new Set(["1", "3"]));
   });
 });

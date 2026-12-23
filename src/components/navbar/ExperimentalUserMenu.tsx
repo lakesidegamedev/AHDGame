@@ -47,6 +47,7 @@ export interface ExperimentalUserMenuProps {
   isImperialMode: boolean;
   unreadCount: number;
   adminCharacters?: AdminCharacter[];
+  canCreateSecondProfile?: boolean;
   imperialCharacter?: ImperialCharacterNav;
   switchingCharacter: boolean;
   switchingImperial: boolean;
@@ -68,6 +69,7 @@ export function ExperimentalUserMenu({
   isImperialMode,
   unreadCount,
   adminCharacters,
+  canCreateSecondProfile = false,
   imperialCharacter,
   switchingCharacter,
   switchingImperial,
@@ -161,6 +163,7 @@ export function ExperimentalUserMenu({
         )}
         {showProfile &&
           ((adminCharacters && adminCharacters.length > 1) ||
+            canCreateSecondProfile ||
             imperialCharacter ||
             user.isAdmin) && (
             <>
@@ -208,6 +211,11 @@ export function ExperimentalUserMenu({
                     <span className="text-body-sm text-muted/60">{char.countryId}</span>
                   </button>
                 )
+              )}
+              {canCreateSecondProfile && (
+                <MenuRow href="/create-character" onNavigate={closeAll}>
+                  + Create second profile
+                </MenuRow>
               )}
               {imperialCharacter && (
                 <>

@@ -27,19 +27,23 @@ export async function POST() {
     const recapOpts = await buildRetireRecapOpts(db, auth.user.character);
     await retireCharacter(db, auth.user.character, userId, "player_deleted", recapOpts);
 
-    // The player now has no active character — gate them into /create-character
-    // immediately (admins/moderators are exempt via needsCharacterHint).
+    const remaining = await db
+      .collection("characters")
+      .findOne({ userId }, { projection: { _id: 1 } });
+
+    // Gate into /create-character only when no active character remains on the
+    // account (admins/moderators are exempt via needsCharacterHint).
     await setCharacterGateCookie(
       await cookies(),
       needsCharacterHint({
         role: auth.user.role,
         isAdmin: auth.user.isAdmin === true,
-        hasCharacter: false,
+        hasCharacter: remaining !== null,
       })
     );
 
     await flushServerPosthog();
-    return NextResponse.json({ success: true });
+    return NextResponse.json({ success: true, hasRemainingCharacter: remaining !== null });
   } catch (error) {
     return handleRouteError(error);
   }
