@@ -1,8 +1,10 @@
 import { SignJWT } from "jose";
 import { getJwtSecret, verifyAuthToken } from "@/lib/auth";
 import { authConfig } from "@/lib/config/auth";
+import { errorResponse } from "@/lib/api/errors";
 import { timingSafeCompare } from "@/lib/api/timingSafeCompare";
 import type { User } from "@/lib/db/types/user";
+import type { NextResponse } from "next/server";
 
 export const SUPPORT_PREVIEW_DEFAULT_TTL_SECONDS = 600;
 export const SUPPORT_PREVIEW_MIN_TTL_SECONDS = 60;
@@ -11,6 +13,10 @@ export const SUPPORT_PREVIEW_MIN_SECRET_LENGTH = 32;
 export const READ_ONLY_PREVIEW_CODE = "READ_ONLY_PREVIEW";
 export const READ_ONLY_PREVIEW_MESSAGE =
   "Read-only support preview cannot modify data or access admin endpoints.";
+const NO_STORE_HEADERS = {
+  "Cache-Control": "private, no-store",
+  "Referrer-Policy": "no-referrer",
+};
 
 export type SupportPreviewAuthResult = "ok" | "unconfigured" | "unauthorized";
 
@@ -28,10 +34,22 @@ export function verifySupportPreviewServiceAuth(request: Request): SupportPrevie
   return timingSafeCompare(presented, expected) ? "ok" : "unauthorized";
 }
 
+export function requireSupportPreviewServiceAuth(request: Request): NextResponse | null {
+  const auth = verifySupportPreviewServiceAuth(request);
+  if (auth === "unconfigured") {
+    return errorResponse(503, "Support preview is not configured.", {
+      headers: NO_STORE_HEADERS,
+    });
+  }
+  if (auth !== "ok") {
+    return errorResponse(401, "Unauthorized", { headers: NO_STORE_HEADERS });
+  }
+  return null;
+}
+
 export function isReadOnlyPreviewBlocked(method: string, pathname: string): boolean {
   const upper = method.toUpperCase();
-  const trimmed =
-    pathname.length > 1 && pathname.endsWith("/") ? pathname.slice(0, -1) : pathname;
+  const trimmed = pathname.length > 1 && pathname.endsWith("/") ? pathname.slice(0, -1) : pathname;
   const lower = trimmed.toLowerCase();
   if (lower === "/api/admin" || lower.startsWith("/api/admin/")) {
     return true;

@@ -7,9 +7,9 @@ import { getSessionCookieOptions } from "@/lib/auth/sessionCookie";
 import { hasAccountDeletion } from "@/lib/auth/userDocCache";
 import {
   mintSupportPreviewToken,
+  requireSupportPreviewServiceAuth,
   SUPPORT_PREVIEW_MAX_TTL_SECONDS,
   SUPPORT_PREVIEW_MIN_TTL_SECONDS,
-  verifySupportPreviewServiceAuth,
 } from "@/lib/auth/supportPreview";
 import { ticketsCollection } from "@/lib/db/repositories/tickets";
 import { usersCollection } from "@/lib/db/repositories/users";
@@ -33,24 +33,10 @@ const NO_STORE_HEADERS = {
   "Referrer-Policy": "no-referrer",
 };
 
-/**
- * POST /api/admin/support-preview
- *
- * Service-authenticated endpoint that mints a short-lived read-only session
- * cookie for the player linked to a support ticket. Writes a synchronous
- * audit entry before returning the token.
- */
 export async function POST(request: Request) {
   try {
-    const auth = verifySupportPreviewServiceAuth(request);
-    if (auth === "unconfigured") {
-      return errorResponse(503, "Support preview is not configured.", {
-        headers: NO_STORE_HEADERS,
-      });
-    }
-    if (auth !== "ok") {
-      return errorResponse(401, "Unauthorized", { headers: NO_STORE_HEADERS });
-    }
+    const denied = requireSupportPreviewServiceAuth(request);
+    if (denied) return denied;
 
     const parsed = await parseJsonBody(request, requestSchema);
     if (!parsed.success) {

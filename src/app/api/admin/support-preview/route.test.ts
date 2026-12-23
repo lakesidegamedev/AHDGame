@@ -65,7 +65,12 @@ describe("POST /api/admin/support-preview", () => {
 
     const uid = new ObjectId();
     mocks.ticketFindOne.mockResolvedValueOnce({ ticketNumber: 7, userId: uid });
-    mocks.userFindOne.mockResolvedValueOnce({ _id: uid, username: "p", email: "p@x.com", isBanned: true });
+    mocks.userFindOne.mockResolvedValueOnce({
+      _id: uid,
+      username: "p",
+      email: "p@x.com",
+      isBanned: true,
+    });
     expect(
       (await POST(req({ ticketNumber: 7, actor: "bot" }, `Bearer ${SERVICE_TOKEN}`))).status
     ).toBe(409);
@@ -122,9 +127,7 @@ describe("POST /api/admin/support-preview", () => {
     });
     mocks.auditInsertOne.mockRejectedValueOnce(new Error("audit write failed"));
 
-    const res = await POST(
-      req({ ticketNumber: 12, actor: "dev-bot" }, `Bearer ${SERVICE_TOKEN}`)
-    );
+    const res = await POST(req({ ticketNumber: 12, actor: "dev-bot" }, `Bearer ${SERVICE_TOKEN}`));
     expect(res.status).toBe(500);
   });
 });
