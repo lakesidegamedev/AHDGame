@@ -7,6 +7,9 @@ import { useSearchParams } from "next/navigation";
 import { CDN_LOGO_URL } from "@/lib/images/staticCdnAssets";
 import { Input, Label, Button, SectionLabel } from "@/components/ui";
 import { apiErrorText } from "@/lib/errors/catalog";
+import { readJsonObject } from "@/lib/api/readJsonObject";
+
+const UNREACHABLE_MESSAGE = "Could not reach the server. Please try again.";
 
 export default function ResetPasswordPageClient() {
   const searchParams = useSearchParams();
@@ -30,13 +33,20 @@ export default function ResetPasswordPageClient() {
 
     setIsLoading(true);
     try {
-      const res = await fetch("/api/auth/reset-password", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ token, password }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
+      let res: Response;
+      try {
+        res = await fetch("/api/auth/reset-password", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ token, password }),
+        });
+      } catch {
+        throw new Error(UNREACHABLE_MESSAGE);
+      }
+      const reply = await readJsonObject(res);
+      if (!reply.data) throw new Error(UNREACHABLE_MESSAGE);
+      const data = reply.data;
+      if (!reply.ok) {
         if (res.status === 400 && !data.error?.includes("Password")) {
           setTokenRejected(true);
         }
