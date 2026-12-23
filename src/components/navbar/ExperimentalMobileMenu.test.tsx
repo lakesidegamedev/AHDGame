@@ -118,3 +118,28 @@ describe("mobile release footer", () => {
     }
   );
 });
+
+describe("second-profile entry in mobile menus", () => {
+  it.each([
+    { profileOnly: true, navigationVariant: "b" as const },
+    { profileOnly: false, navigationVariant: "a" as const },
+  ])(
+    "shows create-character action for a 1-character non-admin when canCreateSecondProfile is true ($navigationVariant / profileOnly=$profileOnly)",
+    (variant) => {
+      render(
+        <NextIntlClientProvider locale="en" messages={enNav}>
+          <ExperimentalMobileMenu
+            {...menuProps}
+            {...variant}
+            adminCharacters={[
+              { id: "only", name: "Alice", countryId: "US", party: null, isActive: true },
+            ]}
+            canCreateSecondProfile
+          />
+        </NextIntlClientProvider>
+      );
+      const createLink = screen.getByRole("link", { name: enNav.nav.userMenu.newCharacter });
+      expect(createLink.getAttribute("href")).toBe("/create-character");
+    }
+  );
+});
