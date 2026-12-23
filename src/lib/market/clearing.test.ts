@@ -815,7 +815,7 @@ describe("clearCommodityMarket — contracted pre-pass (supply agreements)", () 
   });
 });
 
-describe("computeClearingFactors — state-scoped supply agreements", () => {
+describe("computeClearingFactors — corporation-wide agreements on state books", () => {
   const basePrices = { freight: 100 } as Record<CommodityType, number>;
   // One haulier (C1) with 100 units of freight in NJ and 100 in AZ. Both state
   // books are glutted (demand 10), so without a contract each sells 10%.
@@ -844,50 +844,30 @@ describe("computeClearingFactors — state-scoped supply agreements", () => {
     ]),
   });
 
-  it("lands a state-scoped reservation only in the named state's book", () => {
+  it("spreads a whole-corporation reservation across the corporation's state plants", () => {
     const settlementOut = new Map<string, Map<string, number>>();
     const res = computeClearingFactors({
       ...twoStates(),
-      contractedByCorpCommodity: new Map([["C1", new Map([["freight@AZ", 50]])]]),
+      contractedByCorpCommodity: new Map([["C1", new Map([["freight", 40]])]]),
       contractSettlementOut: settlementOut,
     });
-    // AZ: 50 contracted units guaranteed-sold on top of its own book.
-    expect(res.get("az")!.soldFraction).toBeGreaterThanOrEqual(0.5);
-    // NJ: untouched by a contract addressed to Arizona.
-    expect(res.get("nj")!.soldFraction).toBeCloseTo(0.1, 6);
-    expect(settlementOut.get("C1")?.get("freight@AZ")).toBeCloseTo(50, 6);
-    expect(settlementOut.get("C1")?.has("freight")).toBe(false);
-  });
-
-  it("credits a corporation-wide and a state reservation separately when both fill", () => {
-    const settlementOut = new Map<string, Map<string, number>>();
-    computeClearingFactors({
-      ...twoStates(),
-      contractedByCorpCommodity: new Map([
-        [
-          "C1",
-          new Map([
-            ["freight", 40],
-            ["freight@AZ", 30],
-          ]),
-        ],
-      ]),
-      contractSettlementOut: settlementOut,
-    });
-    // The wide 40 splits 20/20 by unit weight; AZ additionally carries its 30.
+    // The 40 reserved units split evenly across the two state plants (20 each).
+    expect(res.get("nj")!.soldFraction).toBeCloseTo(0.2, 6);
+    expect(res.get("az")!.soldFraction).toBeCloseTo(0.2, 6);
     expect(settlementOut.get("C1")?.get("freight")).toBeCloseTo(40, 6);
-    expect(settlementOut.get("C1")?.get("freight@AZ")).toBeCloseTo(30, 6);
+    expect([...settlementOut.get("C1")!.keys()]).toEqual(["freight"]);
   });
 
-  it("never reserves more state units than the state's plants offer", () => {
+  it("never reserves more units than the corporation's plants offer", () => {
     const settlementOut = new Map<string, Map<string, number>>();
     const res = computeClearingFactors({
       ...twoStates(),
-      contractedByCorpCommodity: new Map([["C1", new Map([["freight@AZ", 500]])]]),
+      contractedByCorpCommodity: new Map([["C1", new Map([["freight", 500]])]]),
       contractSettlementOut: settlementOut,
     });
+    expect(res.get("nj")!.soldFraction).toBeCloseTo(1, 6);
     expect(res.get("az")!.soldFraction).toBeCloseTo(1, 6);
-    expect(settlementOut.get("C1")?.get("freight@AZ")).toBeCloseTo(100, 6);
+    expect(settlementOut.get("C1")?.get("freight")).toBeCloseTo(200, 6);
   });
 });
 

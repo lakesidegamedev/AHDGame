@@ -163,15 +163,14 @@ export const REACH_SECTOR_PROJECTION = {
 
 /**
  * Refuses a contract the buyer's plants can never take delivery of: no active
- * plant uses the commodity, or a local service names a state where the buyer
- * has none. Returns a player-facing error, or null when delivery is possible.
+ * plant uses the commodity. Returns a player-facing error, or null when
+ * delivery is possible.
  */
 export async function checkSupplyAgreementReach(
   db: Db,
   args: {
     buyer: Pick<Corporation, "_id">;
     commodity: CommodityType;
-    stateId?: string | null;
     readerIsBuyer: boolean;
   }
 ): Promise<string | null> {
@@ -193,7 +192,6 @@ export async function checkSupplyAgreementReach(
   );
   const problem = supplyAgreementReachProblem({
     commodity: args.commodity,
-    stateId: args.stateId,
     buyerUse: buyerCommodityUse(sectors, args.commodity, currentTurn, consumerShare),
   });
   if (!problem) return null;

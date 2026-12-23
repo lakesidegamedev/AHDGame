@@ -21,8 +21,8 @@ describe("loadSettleableSupplyAgreements", () => {
       { status: { $in: ["active", "cancelling"] }, expiresAtTurn: { $lte: 68 } },
       { $set: { status: "cancelled", updatedAt: now }, $unset: { cancelEffectiveTurn: "" } }
     );
-    expect(agreements.updateMany).toHaveBeenCalledTimes(4);
-    expect(loaded).toEqual({ agreements: [], legacyStateLocalAgreementLive: false });
+    expect(agreements.updateMany).toHaveBeenCalledTimes(3);
+    expect(loaded).toEqual({ agreements: [] });
   });
 
   it("tells both CEOs when a fixed-term agreement expires, in one batch", async () => {

@@ -201,7 +201,6 @@ export function runInternalSupplyWorld(
     contractSettlementByCorp: new Map(),
     producedByCorpCommodity: new Map(),
     achievableByCorpCommodity: new Map(),
-    stateLocalClearingBlockedByLegacyAgreement: false,
     brandLoyaltyEnabled: overrides.brandLoyaltyEnabled === true,
     brandLoyaltySliceEnabled: false,
     qualityPremiumPricingEnabled: false,

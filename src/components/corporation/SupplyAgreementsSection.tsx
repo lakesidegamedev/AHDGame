@@ -1,5 +1,4 @@
 "use client";
-import { displayCanadianRegionCode } from "@/lib/countries/ca/regionCodes";
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
@@ -17,14 +16,12 @@ import {
 } from "@/lib/db/types/supplyAgreement";
 import { useToast } from "@/contexts/ToastContext";
 import { useCurrency } from "@/contexts/CurrencyContext";
-import { supplyAgreementRequiresState } from "@/lib/market/commodityMarketScope";
 import { apiErrorText } from "@/lib/errors/catalog";
 import { fixedPriceBounds } from "@/lib/corporations/supplyExchange/rules/contractPricing";
 import {
   negotiateDraftFromSearch,
   type NegotiateDraft,
 } from "@/lib/corporations/supplyExchange/negotiateLink";
-import { sortByRegionLabel } from "@/lib/regionOptions";
 import {
   ContractPriceFields,
   defaultPriceValue,
@@ -43,8 +40,6 @@ interface SupplyAgreement {
   buyerCorpName?: string;
   buyerCorpTicker?: string | null;
   commodity: CommodityType;
-  /** State a local service contract is fulfilled from; absent on corporation-wide contracts. */
-  stateId?: string;
   volumeCap: number;
   pricePremium: number;
   /** Absent on an older agreement, which adds a bonus or discount on the input price. */
@@ -94,10 +89,6 @@ interface CapacitySnapshot {
   currentCapacityUnits: number;
   maxContractUnits: number;
   achievableUnits: number | null;
-}
-
-interface StateCapacitySnapshot extends CapacitySnapshot {
-  stateName: string;
 }
 
 interface CorpSearchResult {
@@ -151,14 +142,6 @@ export default function SupplyAgreementsSection({
   const locale = useLocale();
   const t = useTranslations("corporations.supplyAgreements");
   const [agreements, setAgreements] = useState<SupplyAgreement[]>([]);
-  const [capacityByState, setCapacityByState] = useState<
-    Partial<Record<CommodityType, Record<string, StateCapacitySnapshot>>>
-  >({});
-  const [stateId, setStateId] = useState("");
-  /** States where this corporation's own plants use each local service; absent before plants. */
-  const [buyerStatesByCommodity, setBuyerStatesByCommodity] = useState<
-    Partial<Record<CommodityType, Array<{ id: string; name: string }>>> | undefined
-  >(undefined);
   const [capacityByCommodity, setCapacityByCommodity] = useState<
     Partial<Record<CommodityType, CapacitySnapshot>>
   >({});
@@ -219,17 +202,11 @@ export default function SupplyAgreementsSection({
           contractReferencePrices?: Partial<Record<CommodityType, number>>;
           contractMarketPrices?: Partial<Record<CommodityType, number>>;
           capacityByCommodity?: Partial<Record<CommodityType, CapacitySnapshot>>;
-          capacityByState?: Partial<Record<CommodityType, Record<string, StateCapacitySnapshot>>>;
-          buyerStatesByCommodity?: Partial<
-            Record<CommodityType, Array<{ id: string; name: string }>>
-          >;
         };
         setAgreements(data.agreements ?? []);
         setContractReferencePrices(data.contractReferencePrices ?? {});
         setContractMarketPrices(data.contractMarketPrices ?? {});
         setCapacityByCommodity(data.capacityByCommodity ?? {});
-        setCapacityByState(data.capacityByState ?? {});
-        setBuyerStatesByCommodity(data.buyerStatesByCommodity);
       }
     } catch {
       // ignore — render empty state
@@ -254,7 +231,6 @@ export default function SupplyAgreementsSection({
         countryId: null,
       });
       setCommodity(listing.commodity);
-      setStateId(listing.stateId ?? "");
       setVolumeCap(String(listing.volumeCap));
       setPriceValue({
         priceMode: "indexed",
@@ -440,10 +416,6 @@ export default function SupplyAgreementsSection({
       showToast(t("validation.positiveVolume"), "error");
       return;
     }
-    if (supplyAgreementRequiresState(commodity) && !stateId) {
-      showToast(t("validation.localServiceState"), "error");
-      return;
-    }
     const proposalPriceError = priceValueError(priceValue, contractMarketPrices[commodity]);
     if (proposalPriceError) {
       showToast(proposalPriceError, "error");
@@ -471,7 +443,6 @@ export default function SupplyAgreementsSection({
             ? { buyerCorpId: selectedBuyer.id }
             : { supplierCorpId: selectedBuyer.id }),
           commodity,
-          ...(supplyAgreementRequiresState(commodity) ? { stateId } : {}),
           volumeCap: cap,
           ...priceRequestFields(priceValue),
           exclusive,
@@ -488,7 +459,6 @@ export default function SupplyAgreementsSection({
         setPriceValue(defaultPriceValue(contractMarketPrices[commodity]));
         setExclusive(false);
         setDurationTurns("");
-        setStateId("");
         setShowForm(false);
         await load();
       } else {
@@ -508,27 +478,7 @@ export default function SupplyAgreementsSection({
   const visible = showCancelled ? agreements : agreements.filter((a) => a.status !== "cancelled");
   const asSupplier = visible.filter((a) => a.supplierCorpId === corpId);
   const asBuyer = visible.filter((a) => a.buyerCorpId === corpId);
-  const requiresState = supplyAgreementRequiresState(commodity);
-  const stateOptions = requiresState
-    ? sortByRegionLabel(
-        Object.entries(capacityByState[commodity] ?? {}),
-        ([, snapshot]) => snapshot.stateName
-      )
-    : [];
-  // The buyer can only name a state where its own plants use the service.
-  const buyerStateOptions =
-    requiresState && buyerStatesByCommodity
-      ? sortByRegionLabel(buyerStatesByCommodity[commodity] ?? [], (state) => state.name)
-      : undefined;
-  const selectedCapacity = requiresState
-    ? proposalRole === "supplier"
-      ? stateId
-        ? capacityByState[commodity]?.[stateId]
-        : undefined
-      : undefined
-    : proposalRole === "supplier"
-      ? capacityByCommodity[commodity]
-      : undefined;
+  const selectedCapacity = proposalRole === "supplier" ? capacityByCommodity[commodity] : undefined;
 
   const formatUnits = (value: number) => Math.round(value).toLocaleString(locale);
   // Damages are anchor values: show them in the viewer's display currency.
@@ -553,19 +503,13 @@ export default function SupplyAgreementsSection({
     if (!status) return null;
     const values = {
       commodity: COMMODITY_LABELS[a.commodity],
-      state: a.stateId ?? "",
       unit: COMMODITY_UNITS[a.commodity],
       cap: formatUnits(a.volumeCap),
       achievable: status.code === "supplierProducedLess" ? formatUnits(status.achievable) : "",
       used: status.code === "buyerUsedLess" ? formatUnits(status.used) : "",
       delivered: status.code === "marketDeliveredLess" ? formatUnits(status.delivered) : "",
     };
-    const key =
-      status.code === "buyerCannotReceive"
-        ? status.stateScoped && a.stateId
-          ? "cannotReceiveLocal"
-          : "cannotReceive"
-        : status.code;
+    const key = status.code === "buyerCannotReceive" ? "cannotReceive" : status.code;
     const blocking = status.code === "buyerCannotReceive" || status.code === "supplierProducedNone";
     return (
       <p className={`text-body-sm ${blocking ? "text-error" : "text-warning"}`} role="status">
@@ -624,9 +568,6 @@ export default function SupplyAgreementsSection({
           <div className="min-w-0">
             <p className="text-body font-semibold text-foreground">
               {COMMODITY_LABELS[a.commodity]}
-              {a.stateId ? (
-                <span className="text-muted"> · {displayCanadianRegionCode(a.stateId)}</span>
-              ) : null}
             </p>
             <p className="text-body-sm text-muted">
               {role === "supplier" ? "Supplying to " : "Buying from "}
@@ -996,7 +937,6 @@ export default function SupplyAgreementsSection({
                     setProposalRole(value);
                     setSelectedBuyer(null);
                     setBuyerQuery("");
-                    setStateId("");
                   }}
                   className={`inline-flex h-7 items-center px-2.5 text-body-sm ${pillClass(
                     proposalRole === value
@@ -1075,10 +1015,7 @@ export default function SupplyAgreementsSection({
               <label className="text-body-sm font-semibold text-foreground">Commodity</label>
               <select
                 value={commodity}
-                onChange={(e) => {
-                  setCommodity(e.target.value as CommodityType);
-                  setStateId("");
-                }}
+                onChange={(e) => setCommodity(e.target.value as CommodityType)}
                 className="h-8 w-full rounded-md border border-card-border bg-background px-2 text-body-sm text-foreground focus:border-foreground focus:outline-none"
               >
                 {AGREEMENT_COMMODITIES.map((c) => (
@@ -1087,63 +1024,6 @@ export default function SupplyAgreementsSection({
                   </option>
                 ))}
               </select>
-              {requiresState && (
-                <>
-                  <label className="block pt-1 text-body-sm font-semibold text-foreground">
-                    Fulfilled from state
-                  </label>
-                  {proposalRole === "supplier" ? (
-                    <select
-                      value={stateId}
-                      onChange={(e) => setStateId(e.target.value)}
-                      disabled={stateOptions.length === 0}
-                      className="h-8 w-full rounded-md border border-card-border bg-background px-2 text-body-sm text-foreground focus:border-foreground focus:outline-none disabled:opacity-60"
-                    >
-                      <option value="">
-                        {stateOptions.length === 0
-                          ? t("negotiation.noLocalServicePlants")
-                          : t("negotiation.selectState")}
-                      </option>
-                      {stateOptions.map(([id, snapshot]) => (
-                        <option key={id} value={id}>
-                          {snapshot.stateName} ({id})
-                        </option>
-                      ))}
-                    </select>
-                  ) : buyerStateOptions ? (
-                    <select
-                      value={stateId}
-                      onChange={(e) => setStateId(e.target.value)}
-                      disabled={buyerStateOptions.length === 0}
-                      className="h-8 w-full rounded-md border border-card-border bg-background px-2 text-body-sm text-foreground focus:border-foreground focus:outline-none disabled:opacity-60"
-                    >
-                      <option value="">
-                        {buyerStateOptions.length === 0
-                          ? t("negotiation.noBuyerPlantsForService")
-                          : t("negotiation.selectState")}
-                      </option>
-                      {buyerStateOptions.map((state) => (
-                        <option key={state.id} value={state.id}>
-                          {state.name} ({state.id})
-                        </option>
-                      ))}
-                    </select>
-                  ) : (
-                    <input
-                      type="text"
-                      value={stateId}
-                      onChange={(e) => setStateId(e.target.value.toUpperCase())}
-                      placeholder={t("negotiation.statePlaceholder")}
-                      maxLength={32}
-                      className="h-8 w-full rounded-md border border-card-border bg-background px-2 text-body-sm text-foreground placeholder:text-muted focus:border-foreground focus:outline-none"
-                    />
-                  )}
-                  <p className="text-body-sm text-muted">{t("negotiation.localServiceHelp")}</p>
-                  {proposalRole === "buyer" && (
-                    <p className="text-body-sm text-muted">{t("negotiation.buyerFreightHelp")}</p>
-                  )}
-                </>
-              )}
             </div>
 
             {/* Volume cap */}

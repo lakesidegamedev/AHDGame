@@ -38,30 +38,16 @@ describe("supplyAgreementReachProblem", () => {
     expect(use).toEqual({ usesAnywhere: true, states: ["OH", "TX"] });
   });
 
-  it("allows a local service contract in a state where the buyer has a using plant", () => {
+  it("allows a local service contract when the buyer has a using plant anywhere", () => {
     expect(
-      supplyAgreementReachProblem({
-        commodity: "real_estate_services",
-        stateId: "TX",
-        buyerUse: use,
-      })
+      supplyAgreementReachProblem({ commodity: "real_estate_services", buyerUse: use })
     ).toBeNull();
-  });
-
-  it("refuses a local service contract in a state where the buyer has no plant", () => {
-    const problem = supplyAgreementReachProblem({
-      commodity: "real_estate_services",
-      stateId: "DC",
-      buyerUse: use,
-    });
-    expect(problem).toEqual({ code: "buyerNotInState", stateId: "DC", buyerStates: ["OH", "TX"] });
-    const message = supplyReachMessage(problem!, {
-      commodityLabel: "Real estate services",
-      readerIsBuyer: true,
-    });
-    expect(message).toContain("same state");
-    expect(message).toContain("DC");
-    expect(message).toContain("OH, TX");
+    // A buyer whose only using plant sits in another state can still contract:
+    // agreements are corporation-wide and domestic services clear nationally.
+    const elsewhere = buyerCommodityUse([healthcare("DC")], "real_estate_services", 1);
+    expect(
+      supplyAgreementReachProblem({ commodity: "real_estate_services", buyerUse: elsewhere })
+    ).toBeNull();
   });
 
   it("does not tie a shippable good to the buyer's state", () => {
@@ -70,9 +56,7 @@ describe("supplyAgreementReachProblem", () => {
       "steel",
       1
     );
-    expect(
-      supplyAgreementReachProblem({ commodity: "steel", stateId: "NY", buyerUse: steelUse })
-    ).toBeNull();
+    expect(supplyAgreementReachProblem({ commodity: "steel", buyerUse: steelUse })).toBeNull();
   });
 
   it("refuses any commodity the buyer's plants never consume", () => {
@@ -113,7 +97,7 @@ describe("agreementDeliveryStatus", () => {
         lastAchievableUnits: 0,
         lastBuyerConsumptionUnits: 0,
       })
-    ).toEqual({ code: "buyerCannotReceive", stateScoped: true });
+    ).toEqual({ code: "buyerCannotReceive" });
   });
 
   it("blames the supplier when the buyer had demand but nothing was produced", () => {

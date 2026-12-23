@@ -43,7 +43,6 @@ export const supplyAgreementProposalSchema = z
     /** Set when the route corporation is the supplier. */
     buyerCorpId: schemas.objectId.optional(),
     commodity: z.string().min(1),
-    stateId: z.string().trim().min(1).max(32).optional(),
     ...terms,
   })
   .refine((body) => (body.supplierCorpId ? !body.buyerCorpId : !!body.buyerCorpId), {

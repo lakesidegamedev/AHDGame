@@ -123,7 +123,6 @@ export interface ClearingPrePassInput {
   contractSettlementByCorp: Map<string, Map<string, number>>;
   producedByCorpCommodity: Map<string, Map<string, number>>;
   achievableByCorpCommodity: Map<string, Map<string, number | null>>;
-  stateLocalClearingBlockedByLegacyAgreement: boolean;
   brandLoyaltyEnabled: boolean;
   brandLoyaltySliceEnabled: boolean;
   qualityPremiumPricingEnabled: boolean;
@@ -188,7 +187,6 @@ export function runClearingPrePass(input: ClearingPrePassInput): ClearingPrePass
     contractSettlementByCorp,
     producedByCorpCommodity,
     achievableByCorpCommodity,
-    stateLocalClearingBlockedByLegacyAgreement,
     brandLoyaltyEnabled,
     brandLoyaltySliceEnabled,
     qualityPremiumPricingEnabled,
@@ -361,7 +359,7 @@ export function runClearingPrePass(input: ClearingPrePassInput): ClearingPrePass
               plantsEnabled: market.plantsEnabled,
             });
             for (const [commodity, amount] of units) {
-              for (const key of contractScopeKeysFor(commodity, sector.stateId)) {
+              for (const key of contractScopeKeysFor(commodity)) {
                 if (!buyerScopes.has(key)) continue;
                 const byKey = fundedBuyerDemand.get(corpId) ?? new Map<string, number>();
                 byKey.set(key, (byKey.get(key) ?? 0) + amount);
@@ -542,7 +540,7 @@ export function runClearingPrePass(input: ClearingPrePassInput): ClearingPrePass
             const weight = mixWeightForCommodity(commodity);
             if (!(weight > 0)) continue;
             sectorContributed = true;
-            for (const key of contractScopeKeysFor(commodity, sector.stateId)) {
+            for (const key of contractScopeKeysFor(commodity)) {
               const accumulated = byKey.get(key);
               if (achievableScaled === null || accumulated === null) {
                 // One unknown contributing sector makes the group total unknown.
@@ -567,7 +565,7 @@ export function runClearingPrePass(input: ClearingPrePassInput): ClearingPrePass
             >) {
               const units = Math.max(0, rawUnits ?? 0);
               if (!(units > 0)) continue;
-              for (const key of contractScopeKeysFor(commodity, sector.stateId)) {
+              for (const key of contractScopeKeysFor(commodity)) {
                 producedByKey.set(key, (producedByKey.get(key) ?? 0) + units);
               }
             }
@@ -583,7 +581,7 @@ export function runClearingPrePass(input: ClearingPrePassInput): ClearingPrePass
               for (const commodity of Object.keys(rates.supply ?? {}) as CommodityType[]) {
                 const units = scaled * mixWeightForCommodity(commodity);
                 if (!(units > 0)) continue;
-                for (const key of contractScopeKeysFor(commodity, sector.stateId)) {
+                for (const key of contractScopeKeysFor(commodity)) {
                   producedByKey.set(key, (producedByKey.get(key) ?? 0) + units);
                 }
               }
@@ -910,17 +908,12 @@ export function runClearingPrePass(input: ClearingPrePassInput): ClearingPrePass
       // country's lagged reachable price. Sparse map; falls back to the
       // worldwide ratio per commodity. Modern worlds: no groups, unused.
       priceRatioByGroup: clearingGroupBySector ? lookups.reachablePriceRatioByCountry : undefined,
-      // Freight capacity clears where it is based. The whole context is
-      // withheld while a legacy freight agreement is live because old
-      // corporation-wide contracts carry no state identity and cannot be
-      // reinterpreted safely mid-contract.
-      stateMarkets: stateLocalClearingBlockedByLegacyAgreement
-        ? undefined
-        : {
-            stateBySector: clearingStateBySector,
-            balances: lookups.rawStateBalances,
-            priceRatios: lookups.statePriceRatioByState ?? new Map(),
-          },
+      // Freight capacity clears where it is based.
+      stateMarkets: {
+        stateBySector: clearingStateBySector,
+        balances: lookups.rawStateBalances,
+        priceRatios: lookups.statePriceRatioByState ?? new Map(),
+      },
       // The era table: clearing compares sector offers (era-based units under
       // plants) against the ledger's balances, which run on the same basis.
       basePrices: eraBasePrices,
