@@ -15,6 +15,7 @@ import { ticketsCollection } from "@/lib/db/repositories/tickets";
 import { usersCollection } from "@/lib/db/repositories/users";
 import { adminLogsCollection } from "@/lib/db/repositories/adminLogs";
 import { errorResponse, handleRouteError } from "@/lib/api/errors";
+import { parseJsonBody } from "@/lib/api/validate";
 
 const requestSchema = z.object({
   ticketNumber: z.number().int().positive(),
@@ -51,17 +52,9 @@ export async function POST(request: Request) {
       return errorResponse(401, "Unauthorized", { headers: NO_STORE_HEADERS });
     }
 
-    let rawBody: unknown;
-    try {
-      rawBody = await request.json();
-    } catch {
-      return errorResponse(400, "Invalid JSON body.", { headers: NO_STORE_HEADERS });
-    }
-
-    const parsed = requestSchema.safeParse(rawBody);
+    const parsed = await parseJsonBody(request, requestSchema);
     if (!parsed.success) {
-      return errorResponse(400, "Invalid support preview request.", {
-        details: parsed.error.issues.slice(0, 5),
+      return errorResponse(parsed.status, parsed.error, {
         headers: NO_STORE_HEADERS,
       });
     }
