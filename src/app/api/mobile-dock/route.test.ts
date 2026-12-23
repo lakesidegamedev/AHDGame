@@ -276,9 +276,16 @@ describe("GET /api/mobile-dock", () => {
       .flatMap((sheet) => sheet.sections)
       .flatMap((section) => section.links);
     expect(allLinks.some((link) => link.id === "patreon")).toBe(false);
-    expect(allLinks.some((link) => link.href.toLowerCase().includes("patreon.com"))).toBe(false);
+    const parsed = allLinks.map((link) => new URL(link.href, "https://www.ahousedividedgame.com"));
     expect(
-      allLinks.some((link) => link.href.toLowerCase().includes("lakesidegames.net/supporters"))
+      parsed.some((url) => url.hostname === "patreon.com" || url.hostname.endsWith(".patreon.com"))
+    ).toBe(false);
+    expect(
+      parsed.some(
+        (url) =>
+          (url.hostname === "lakesidegames.net" || url.hostname.endsWith(".lakesidegames.net")) &&
+          url.pathname.replace(/\/+$/, "") === "/supporters"
+      )
     ).toBe(false);
   });
 
