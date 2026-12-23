@@ -1450,6 +1450,9 @@ it("accelerates brake-free mature economies below capacity and lets surplus mine
     laborTightness: 0.72,
     laborCoverage: 1,
     expectedInflationPct: -0.8,
+    primeRatePct: 1.0,
+    neutralPrimeRatePct: 2.75,
+    targetInflationPct: 2.0,
   };
   const catchUp = stepDemandScaleRamp(matureCalmPrev, matureSurplusTel, defaultCfg, 856);
   expect(catchUp.brakeHeat).toBe(0);
@@ -1464,7 +1467,16 @@ it("accelerates brake-free mature economies below capacity and lets surplus mine
   );
   expect(lowCapStep.demandScale).toBeCloseTo(0.002 * 1.035, 10);
 
-  // Once at the 5% plateau with surplus mines and mild deflation (-0.8%), 12 green turns unlock 10%.
+  // Passive central bank (prime >= neutral) stays frozen during mild deflation (-0.8%) even with excess capacity.
+  const passiveDefl = stepDemandScaleRamp(
+    { ...matureCalmPrev, demandScale: 0.05, plateauIndex: 1, greenStreakAtPlateau: 5 },
+    { ...matureSurplusTel, primeRatePct: 3.0 },
+    defaultCfg,
+    856
+  );
+  expect(passiveDefl.nextState.greenStreakAtPlateau).toBe(0);
+
+  // With active easing (1.0% vs 2.75% neutral) and surplus mines, 12 green turns unlock 10% despite mild deflation.
   let state: DemandScaleRampCountryState = {
     ...matureCalmPrev,
     demandScale: 0.05,
@@ -1476,7 +1488,7 @@ it("accelerates brake-free mature economies below capacity and lets surplus mine
   }
   expect(state.plateauIndex).toBe(2);
 
-  // Deep entrenched deflation (-2.0%) still pauses plateau unlocks even with excess corporate capacity.
+  // Deep entrenched deflation (-2.0%) still pauses plateau unlocks even with active easing.
   const deepDefl = stepDemandScaleRamp(
     { ...matureCalmPrev, demandScale: 0.05, plateauIndex: 1, greenStreakAtPlateau: 5 },
     { ...matureSurplusTel, expectedInflationPct: -2.0 },

@@ -10,6 +10,8 @@ import {
   publicHomeFirstOn,
 } from "@/lib/market/producerMarket/publicHomeFirstRules";
 import type { Db } from "mongodb";
+import type { CountryId } from "@/lib/constants/countries";
+import { getInflationTarget } from "@/lib/budget/inflation";
 import type { CommodityType } from "@/lib/constants/commodities";
 import { COMMODITY_TYPES } from "@/lib/constants/commodities";
 import { eraScaledBasePrices } from "@/lib/constants/commodities";
@@ -894,19 +896,22 @@ export async function buildProducerTurnDemand(
   if (newHouseholdIncomeOn(input.env)) {
     const realGdpGrowthByCountry = new Map<string, number>();
     const inflationRateByCountry = new Map<string, number>();
+    const targetInflationByCountry = new Map<string, number>();
+    const targetYear = input.env.currentYear ?? lookups.eraYear ?? null;
     for (const b of lookups.federalBudgets) {
+      const cid = String(b.countryId);
       const ef = (b as { economicFactors?: { gdpGrowth?: number; inflationRate?: number } })
         .economicFactors;
-      if (typeof ef?.gdpGrowth === "number")
-        realGdpGrowthByCountry.set(String(b.countryId), ef.gdpGrowth);
-      if (typeof ef?.inflationRate === "number")
-        inflationRateByCountry.set(String(b.countryId), ef.inflationRate);
+      if (typeof ef?.gdpGrowth === "number") realGdpGrowthByCountry.set(cid, ef.gdpGrowth);
+      if (typeof ef?.inflationRate === "number") inflationRateByCountry.set(cid, ef.inflationRate);
+      targetInflationByCountry.set(cid, getInflationTarget(cid as CountryId, targetYear));
     }
     newHouseholdIncomeRows = newHouseholdIncome({
       wallets: householdWalletList,
       incomeByWallet: householdIncome,
       realGdpGrowthByCountry,
       inflationRateByCountry,
+      targetInflationByCountry,
     });
   }
   for (const r of newHouseholdIncomeRows)

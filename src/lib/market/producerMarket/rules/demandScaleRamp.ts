@@ -10,6 +10,7 @@ import {
   EXTRACTABLE_RESOURCES,
   type CommodityType,
 } from "@/lib/constants/commodities";
+import { computeHouseholdExpectationShift } from "@/lib/budget/rules/inflationExpectations";
 
 const EXTRACTABLE_SET: ReadonlySet<string> = new Set(EXTRACTABLE_RESOURCES);
 import { fundedBookFirstChoiceDemand } from "../fundedBookRules";
@@ -149,6 +150,12 @@ export interface DemandScaleRampTelemetry {
   worstExtractableFillRate?: number;
   /** Optional consumer expected annual CPI (%) when expectations coupling is active. */
   expectedInflationPct?: number;
+  /** Optional policy prime rate (%) for evaluating active central-bank easing during deflation. */
+  primeRatePct?: number;
+  /** Optional neutral prime rate (%) paired with `primeRatePct`. */
+  neutralPrimeRatePct?: number;
+  /** Optional inflation target (%) paired with `expectedInflationPct`. */
+  targetInflationPct?: number;
 }
 
 export type DemandScaleRampTripwire =
@@ -395,10 +402,30 @@ export function stepDemandScaleRamp(
     Number.isFinite(telemetry.expectedInflationPct)
       ? telemetry.expectedInflationPct
       : null;
-  const deflationExpectationsCaution = expectedInfl != null && expectedInfl < -0.5;
-  const m4HouseholdPceMultiplier = deflationExpectationsCaution
-    ? Math.max(0.75, 1 - Math.abs(expectedInfl) * 0.06)
-    : 1;
+  const neutralRate =
+    typeof telemetry.neutralPrimeRatePct === "number" &&
+    Number.isFinite(telemetry.neutralPrimeRatePct)
+      ? telemetry.neutralPrimeRatePct
+      : 3.0;
+  const policyPrime =
+    typeof telemetry.primeRatePct === "number" && Number.isFinite(telemetry.primeRatePct)
+      ? telemetry.primeRatePct
+      : neutralRate;
+  const targetInfl =
+    typeof telemetry.targetInflationPct === "number" &&
+    Number.isFinite(telemetry.targetInflationPct)
+      ? telemetry.targetInflationPct
+      : 2.0;
+  const expShift =
+    expectedInfl != null
+      ? computeHouseholdExpectationShift({
+          expectedInflation: expectedInfl,
+          targetInflation: targetInfl,
+          primeRate: policyPrime,
+          neutralPrimeRate: neutralRate,
+        })
+      : null;
+  const m4HouseholdPceMultiplier = expShift ? expShift.m4PceMultiplier : 1;
 
   // Same-turn replay: keep exact state, scale, and EMAs without double-stepping.
   if (prev && prev.turn === turn && Number.isFinite(prev.demandScale) && prev.demandScale > 0) {
@@ -568,17 +595,17 @@ export function stepDemandScaleRamp(
     : startupScale;
 
   // Milestone plateau verification gate (strictly consecutive turns, frozen when paused, braking, or in deflation expectations).
-  // Economies whose installed capacity already exceeds the current plateau only freeze unlocks in deep deflation.
+  // Passive central banks stay frozen below -0.5% expected CPI; active easing releases mild deflation (-0.5%..-1.5%),
+  // while deep entrenched deflation (<-1.5%) still freezes unlocks.
   const freezePlateauForDeflation =
-    capShare >= activeCeiling
-      ? expectedInfl != null && expectedInfl < -1.5
-      : deflationExpectationsCaution;
+    expectedInfl != null && (expectedInfl < -1.5 || (expShift?.m4PausePlateauUnlock ?? false));
   const isConsecutiveTurn = prev != null && prev.turn === turn - 1;
   let greenStreak = isConsecutiveTurn ? Math.max(0, Math.trunc(prev.greenStreakAtPlateau ?? 0)) : 0;
   if (config.paused || freezePlateauForDeflation) {
     greenStreak = 0;
   } else if (hasPlateaus && plateauIndex < plateaus.length - 1) {
     const nearPlateau = capShare >= activeCeiling * 0.82 || nextScale >= activeCeiling * 0.95;
+    // Fill-rate-gated extraction and labor walls are enforced via brakeHeat === 0.
     const allGatesGreen =
       brakeHeat === 0 &&
       medianPriceDrift <= 0.04 &&
@@ -588,8 +615,7 @@ export function stepDemandScaleRamp(
       profitableShare >= 0.75 &&
       walletTurns <= 2.7 &&
       laborCoverageComplete &&
-      laborTightness <= 0.92 &&
-      extWallHeat === 0;
+      laborTightness <= 0.92;
 
     if (nearPlateau && allGatesGreen) {
       greenStreak += 1;
