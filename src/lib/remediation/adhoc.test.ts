@@ -2,7 +2,8 @@ import { ObjectId } from "mongodb";
 import { describe, it, expect } from "vitest";
 import { makeStrictInMemoryStore } from "@/lib/test-utils/inMemoryStore";
 import { adhocId, compileAdhocDefect, validateAdhocSpec } from "./adhoc";
-import { runApply, runPlan } from "./runner";
+import { runDistinct, runQuery } from "./inspect";
+import { listHistory, runApply, runPlan } from "./runner";
 import type { AdhocSpec, HealContext } from "./types";
 
 function makeSpec(overrides: Partial<AdhocSpec> = {}): AdhocSpec {
@@ -298,5 +299,92 @@ describe("ad-hoc through the runner", () => {
     expect(
       (seenFilters[0] as { "holders.corporationId": unknown })["holders.corporationId"]
     ).toBeInstanceOf(ObjectId);
+  });
+
+  it("redacts webhook URLs and secrets from detect, plan, query, and history without breaking apply", async () => {
+    const existingWebhook = "https://discord.com/api/webhooks/111111/existing-secret-token";
+    const replacementWebhook = "https://discord.com/api/webhooks/222222/updated-secret-token";
+    const store = makeStrictInMemoryStore({
+      gameState: [{ _id: "current", isProcessing: false, currentTurn: 42 }],
+      gameConfig: [
+        {
+          _id: "default",
+          discordGameWebhookUrl: existingWebhook,
+          discordCountryGameWebhookUrls: {
+            US: "https://discordapp.com/api/webhooks/333333/us-secret",
+          },
+          discordNewsWebhookUrl: "https://discord.com/api/webhooks/444444/news-secret",
+          discordWebhookOwnerService: "us",
+          apiKey: "super-secret-api-key",
+          maintenanceMode: false,
+        },
+      ],
+      healRuns: [],
+      healBackups: [],
+      healTokens: [],
+    });
+
+    const spec = makeSpec({
+      description: `rotate news webhook away from ${existingWebhook}`,
+      collection: "gameConfig",
+      filter: { _id: "default" },
+      action: {
+        kind: "set",
+        set: {
+          discordNewsWebhookUrl: replacementWebhook,
+          discordWebhookOwnerService: "eu",
+        },
+      },
+      expectedMax: 1,
+    });
+
+    const defect = compileAdhocDefect(spec);
+    const planned = await runPlan(store.db, defect, { env: "sandbox", operator: "tester" });
+    const serializedPlan = JSON.stringify(planned);
+    expect(serializedPlan).not.toContain("existing-secret-token");
+    expect(serializedPlan).not.toContain("updated-secret-token");
+    expect(serializedPlan).not.toContain("us-secret");
+    expect(serializedPlan).not.toContain("news-secret");
+    expect(serializedPlan).not.toContain("super-secret-api-key");
+    expect(serializedPlan).toContain("[REDACTED sha256:");
+    expect((planned.detect.sample[0] as Record<string, unknown>).discordWebhookOwnerService).toBe(
+      "us"
+    );
+
+    // Token validation and write execution must still apply the true unredacted URL.
+    const applied = await runApply(store.db, defect, {
+      env: "sandbox",
+      tokenId: planned.token!.id,
+      operator: "tester",
+    });
+    expect(applied.ok).toBe(true);
+    expect((store.cols.gameConfig[0] as Record<string, unknown>).discordNewsWebhookUrl).toBe(
+      replacementWebhook
+    );
+    expect((store.cols.gameConfig[0] as Record<string, unknown>).discordWebhookOwnerService).toBe(
+      "eu"
+    );
+
+    const queried = await runQuery(store.db, { collection: "gameConfig" });
+    expect(JSON.stringify(queried)).not.toContain("existing-secret-token");
+    expect(JSON.stringify(queried)).not.toContain("updated-secret-token");
+
+    const distinctSpyDb = {
+      collection: () => ({
+        distinct: async () => [existingWebhook, replacementWebhook],
+      }),
+    };
+    const distinctUrls = await runDistinct(
+      distinctSpyDb as never,
+      "gameConfig",
+      "discordGameWebhookUrl"
+    );
+    expect(JSON.stringify(distinctUrls)).not.toContain("existing-secret-token");
+    expect(JSON.stringify(distinctUrls)).not.toContain("updated-secret-token");
+    expect(JSON.stringify(distinctUrls)).toContain("[REDACTED sha256:");
+
+    const history = await listHistory(store.db, { env: "sandbox" });
+    expect(JSON.stringify(history)).not.toContain("existing-secret-token");
+    expect(JSON.stringify(history)).not.toContain("updated-secret-token");
   });
 });

@@ -19,6 +19,7 @@ import { createHash } from "crypto";
 import type { Db, Filter, Document } from "mongodb";
 import { ObjectId } from "mongodb";
 import type { AdhocSpec, Defect, DetectResult, HealPlan, HealResult, VerifyResult } from "./types";
+import { redactRemediationNotes, redactRemediationValue } from "./inspect";
 
 /**
  * Collections the ad-hoc path may never touch. The ledger's own tables are
@@ -319,13 +320,17 @@ export function compileAdhocDefect(spec: AdhocSpec): Defect {
     const sample = await db.collection(spec.collection).find(filter).limit(10).toArray();
     return {
       affected: ids.length,
-      sample,
-      notes: [`${ids.length} document(s) match in ${spec.collection}`, spec.description],
+      sample: sample.map((doc) => redactRemediationValue(doc)),
+      notes: redactRemediationNotes([
+        `${ids.length} document(s) match in ${spec.collection}`,
+        spec.description,
+      ]),
     };
   };
 
   const plan = async (db: Db): Promise<HealPlan> => {
     const ids = await matchIds(db, spec.collection, filter);
+    const safeSpec = redactRemediationValue(spec);
     return {
       affected: ids.length,
       touched: [{ collection: spec.collection, ids }],
@@ -334,15 +339,15 @@ export function compileAdhocDefect(spec: AdhocSpec): Defect {
       // not arithmetic. Kept at 0 so the standard guard still applies to
       // anything that slipped past the name check.
       moneyDelta: 0,
-      summary: `AD-HOC: ${verb} ${ids.length} document(s) in ${spec.collection} — ${spec.description}`,
-      notes: [
-        `filter: ${JSON.stringify(spec.filter)}`,
-        `action: ${JSON.stringify(spec.action)}`,
-        ...(spec.ticket ? [`ticket: ${spec.ticket}`] : []),
-        ...(spec.touchesMoney ? ["DECLARED: this write moves money"] : []),
-        "ad-hoc repair — if this recurs, promote it to a defect in src/lib/remediation/defects/",
-      ],
-      payload: spec,
+      summary: `AD-HOC: ${verb} ${ids.length} document(s) in ${spec.collection} - ${safeSpec.description}`,
+      notes: redactRemediationNotes([
+        `filter: ${JSON.stringify(safeSpec.filter)}`,
+        `action: ${JSON.stringify(safeSpec.action)}`,
+        ...(safeSpec.ticket ? [`ticket: ${safeSpec.ticket}`] : []),
+        ...(safeSpec.touchesMoney ? ["DECLARED: this write moves money"] : []),
+        "ad-hoc repair - if this recurs, promote it to a defect in src/lib/remediation/defects/",
+      ]),
+      payload: safeSpec,
     };
   };
 

@@ -64,7 +64,8 @@ jobs:
           github.event_name == 'pull_request' &&
           (github.base_ref == 'development' || github.base_ref == 'main') &&
           !((github.head_ref == 'main' && github.base_ref == 'development' ||
-             github.head_ref == 'staging' && github.base_ref == 'main') &&
+             github.head_ref == 'staging' && github.base_ref == 'main' ||
+             github.head_ref == 'development' && github.base_ref == 'main') &&
             github.event.pull_request.head.repo.id == github.event.repository.id)
         env:
           RELEASE_PR_TITLE: ${{ github.event.pull_request.title }}
@@ -85,7 +86,7 @@ jobs:
         shell: bash
         env:
           REUSE_QUALIFICATION: ${{ steps.reuse.outputs.reuse }}
-          CAN_REUSE: ${{ (github.event_name == 'pull_request' && ((github.head_ref == 'staging' && github.base_ref == 'main') || (github.head_ref == 'development' && github.base_ref == 'staging')) && github.event.pull_request.head.repo.id == github.event.repository.id && github.event.pull_request.base.repo.id == github.event.repository.id) || (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/development')) }}
+          CAN_REUSE: ${{ (github.event_name == 'pull_request' && ((github.head_ref == 'staging' && github.base_ref == 'main') || (github.head_ref == 'development' && github.base_ref == 'staging') || (github.head_ref == 'development' && github.base_ref == 'main')) && github.event.pull_request.head.repo.id == github.event.repository.id && github.event.pull_request.base.repo.id == github.event.repository.id) || (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/development')) }}
           EMPTY_BACK_MERGE: ${{ github.event_name == 'pull_request' && github.head_ref == 'main' && (github.base_ref == 'development' || github.base_ref == 'staging') && github.event.pull_request.head.repo.id == github.event.repository.id && github.event.pull_request.base.repo.id == github.event.repository.id }}
           PROMOTION: ${{ steps.reuse.outputs.promotion }}
         run: |
@@ -528,7 +529,7 @@ jobs:
   # workflow/run/job provenance and the trusted workflow and helper blobs.
   reuse-staging-qualification:
     needs: changes
-    if: needs.changes.outputs.reuse == 'true' && ((github.event_name == 'pull_request' && ((github.head_ref == 'staging' && github.base_ref == 'main') || (github.head_ref == 'development' && github.base_ref == 'staging')) && github.event.pull_request.head.repo.id == github.event.repository.id && github.event.pull_request.base.repo.id == github.event.repository.id) || (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/development')))
+    if: needs.changes.outputs.reuse == 'true' && ((github.event_name == 'pull_request' && ((github.head_ref == 'staging' && github.base_ref == 'main') || (github.head_ref == 'development' && github.base_ref == 'staging') || (github.head_ref == 'development' && github.base_ref == 'main')) && github.event.pull_request.head.repo.id == github.event.repository.id && github.event.pull_request.base.repo.id == github.event.repository.id) || (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/development')))
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
@@ -567,7 +568,7 @@ jobs:
           CHANGES_RESULT: ${{ needs.changes.result }}
           FULL_SUITE: ${{ needs.changes.outputs.full_suite }}
           REUSE_QUALIFICATION: ${{ needs.changes.outputs.reuse }}
-          CAN_REUSE: ${{ (github.event_name == 'pull_request' && ((github.head_ref == 'staging' && github.base_ref == 'main') || (github.head_ref == 'development' && github.base_ref == 'staging')) && github.event.pull_request.head.repo.id == github.event.repository.id && github.event.pull_request.base.repo.id == github.event.repository.id) || (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/development')) }}
+          CAN_REUSE: ${{ (github.event_name == 'pull_request' && ((github.head_ref == 'staging' && github.base_ref == 'main') || (github.head_ref == 'development' && github.base_ref == 'staging') || (github.head_ref == 'development' && github.base_ref == 'main')) && github.event.pull_request.head.repo.id == github.event.repository.id && github.event.pull_request.base.repo.id == github.event.repository.id) || (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/development')) }}
           REUSE_RESULT: ${{ needs['reuse-staging-qualification'].result }}
           CONTENT_RESULT: ${{ needs.content-checks.result }}
           STATIC_RESULT: ${{ needs.static.result }}
