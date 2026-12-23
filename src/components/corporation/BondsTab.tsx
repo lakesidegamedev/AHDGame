@@ -210,6 +210,12 @@ export default function BondsTab({
     );
   }
 
+  // Closed paper (matured, refinanced or otherwise retired) stays in the API
+  // payload for credit and notice consumers, but "Outstanding bonds" must list
+  // only what is still live. Closed issues remain reachable from Bond history.
+  const outstandingBonds = bondInfo.bonds.filter((bond) => !bond.matured);
+  const closedBondCount = bondInfo.bonds.length - outstandingBonds.length;
+
   const ceoShares = corporation.ceoCharacterId
     ? (corporation.shareholders.find((sh) => sh.characterId === corporation.ceoCharacterId)
         ?.shares ?? 0)
@@ -713,8 +719,8 @@ export default function BondsTab({
       <DenseSection
         title="Outstanding bonds"
         meta={
-          bondInfo.bonds.length > 0
-            ? `${bondInfo.bonds.length} ${bondInfo.bonds.length === 1 ? "issue" : "issues"}`
+          outstandingBonds.length > 0
+            ? `${outstandingBonds.length} ${outstandingBonds.length === 1 ? "issue" : "issues"}`
             : undefined
         }
       >
@@ -724,12 +730,18 @@ export default function BondsTab({
           maturity turn, out of liquid capital, in one payment.
           {bondInfo.imfFacility && " IMF facility debt is shown above, not in this table."}
         </p>
-        {bondInfo.bonds.length === 0 ? (
+        {outstandingBonds.length === 0 ? (
           bondInfo.imfFacility ? (
             <p className="py-2 text-body-sm text-muted">
               No tradable bonds on issue. Outstanding debt from the old bond issues is now the IMF
               facility. New tradable bonds may appear here if the company issues them later; the
               facility is separate from this table.
+            </p>
+          ) : closedBondCount > 0 ? (
+            <p className="py-2 text-body-sm text-muted">
+              {`No outstanding bonds. ${closedBondCount} matured ${
+                closedBondCount === 1 ? "issue is" : "issues are"
+              } settled and listed under Bond history.`}
             </p>
           ) : (
             <p className="py-2 text-body-sm text-muted">No bonds issued yet.</p>
@@ -737,7 +749,7 @@ export default function BondsTab({
         ) : (
           <>
             <BondMaturityTimeline
-              bonds={bondInfo.bonds}
+              bonds={outstandingBonds}
               currentTurn={bondInfo.currentTurn}
               toDisplay={bondFace}
             />
@@ -758,7 +770,7 @@ export default function BondsTab({
                   </tr>
                 </thead>
                 <tbody>
-                  {bondInfo.bonds.map((bond) => {
+                  {outstandingBonds.map((bond) => {
                     const href = `/bond/${bond._id}`;
                     return (
                       <tr

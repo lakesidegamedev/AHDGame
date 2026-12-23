@@ -148,3 +148,68 @@ describe("BondsTab issuance", () => {
     expect(notice.textContent).not.toMatch(/[—–]/);
   });
 });
+
+describe("BondsTab outstanding bond list", () => {
+  type BondRow = NonNullable<BondInfo["bonds"]>[number];
+  const makeBond = (over: Partial<BondRow>): BondRow =>
+    ({
+      _id: "b1",
+      faceValue: 1000,
+      couponRate: 4.25,
+      maturityTurns: 96,
+      issuedAtTurn: 10,
+      maturityTurn: 106,
+      marketPrice: 1,
+      totalIssued: 1_000_000,
+      publicFloat: 250,
+      defaulted: false,
+      matured: false,
+      turnsRemaining: 96,
+      holders: 3,
+      ...over,
+    }) as BondRow;
+
+  const renderWithBonds = (bonds: BondRow[]) =>
+    render(
+      <BondsTab
+        bondInfo={{ ...bondInfo, bonds } as unknown as BondInfo}
+        bondLoading={false}
+        corpId="c"
+        corporation={corporation}
+        onRefresh={vi.fn()}
+        financials={null as unknown as Financials}
+      />
+    );
+
+  it("counts and lists only outstanding issues, hiding matured ones", () => {
+    renderWithBonds([
+      makeBond({ _id: "live1", couponRate: 4.25 }),
+      makeBond({ _id: "old1", couponRate: 5.75, matured: true, turnsRemaining: 0 }),
+      makeBond({ _id: "old2", couponRate: 6.5, matured: true, turnsRemaining: 0 }),
+    ]);
+    expect(screen.getByText("1 issue")).toBeTruthy();
+    expect(document.querySelector('a[href="/bond/live1"]')).toBeTruthy();
+    expect(document.querySelector('a[href="/bond/old1"]')).toBeNull();
+    expect(document.querySelector('a[href="/bond/old2"]')).toBeNull();
+  });
+
+  it("explains a fully matured list and points to bond history", () => {
+    renderWithBonds([
+      makeBond({ _id: "old1", couponRate: 5.75, matured: true, turnsRemaining: 0 }),
+      makeBond({ _id: "old2", couponRate: 6.5, matured: true, turnsRemaining: 0 }),
+    ]);
+    expect(screen.queryByText(/^\d+ issues?$/)).toBeNull();
+    const note = screen.getByText(/No outstanding bonds/);
+    expect(note.textContent).toContain("2 matured issues");
+    expect(note.textContent).toContain("Bond history");
+    expect(document.querySelector('a[href="/bond/old1"]')).toBeNull();
+  });
+
+  it("still shows a defaulted issue that has not matured", () => {
+    renderWithBonds([
+      makeBond({ _id: "defaulted1", couponRate: 7.25, defaulted: true, matured: false }),
+    ]);
+    expect(screen.getByText("1 issue")).toBeTruthy();
+    expect(document.querySelector('a[href="/bond/defaulted1"]')).toBeTruthy();
+  });
+});
