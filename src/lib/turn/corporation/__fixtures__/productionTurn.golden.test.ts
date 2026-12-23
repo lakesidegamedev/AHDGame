@@ -143,7 +143,6 @@ function runClearing() {
     contractSettlementByCorp: new Map(),
     producedByCorpCommodity: new Map(),
     achievableByCorpCommodity: new Map(),
-    stateLocalClearingBlockedByLegacyAgreement: false,
     brandLoyaltyEnabled: true,
     brandLoyaltySliceEnabled: true,
     qualityPremiumPricingEnabled: false,
