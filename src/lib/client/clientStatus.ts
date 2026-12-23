@@ -214,7 +214,7 @@ export async function handleClientStatus(request: Request) {
       // payout turn is the current turn; an old payout is still shown in the
       // profile with its turn, not as recurring income in the status bar.
       const imperialTurn = (
-        await gameStateCollection<{ currentTurn?: number }>(db).findOne(
+        await gameStateCollection(db).findOne(
           { _id: "current" },
           { projection: { currentTurn: 1 } }
         )
