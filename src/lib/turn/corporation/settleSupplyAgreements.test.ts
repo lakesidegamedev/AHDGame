@@ -1409,7 +1409,6 @@ describe("computeSupplyAgreementSettlements - corporation-wide agreements", () =
           capacityUnits: 100,
           mothballed: false,
           isNatcorp: false,
-          stateId: "TX",
         },
         {
           corporationId: B,
@@ -1421,7 +1420,6 @@ describe("computeSupplyAgreementSettlements - corporation-wide agreements", () =
           capacityUnits: 100,
           mothballed: false,
           isNatcorp: false,
-          stateId: "NY",
         },
       ],
       currentTurn: 5,
