@@ -33,27 +33,57 @@ export function hasNativeStatusDockUserAgent(userAgent: string): boolean {
   return isStoreAppUserAgent(userAgent) && userAgent.includes("AHDClientNativeStatus/");
 }
 
-/** Minimum iOS phone build that draws its own native glass top bar. */
-const NATIVE_TOP_BAR_SINCE = { major: 2, minor: 13, patch: 0 } as const;
+/** Minimum phone build per platform that draws its own native top bar. */
+const IOS_NATIVE_TOP_BAR_SINCE = [2, 13, 0] as const;
+const ANDROID_NATIVE_TOP_BAR_SINCE = [2, 13, 1] as const;
+
+function parseMobileClientVersion(userAgent: string): [number, number, number] | null {
+  const marker = "AHDClient-Mobile/";
+  const idx = userAgent.indexOf(marker);
+  if (idx < 0) return null;
+  const rest = userAgent.slice(idx + marker.length);
+  const parts: number[] = [];
+  let current = "";
+  for (let i = 0; i < rest.length; i++) {
+    const ch = rest.charCodeAt(i);
+    if (ch >= 48 && ch <= 57) {
+      current += rest[i];
+    } else if (rest[i] === "." && parts.length < 2 && current.length > 0) {
+      parts.push(Number(current));
+      current = "";
+    } else {
+      break;
+    }
+  }
+  if (current.length > 0) parts.push(Number(current));
+  if (parts.length !== 3 || parts.some((n) => !Number.isFinite(n))) return null;
+  return [parts[0]!, parts[1]!, parts[2]!];
+}
+
+function versionAtLeast(
+  actual: [number, number, number],
+  minimum: readonly [number, number, number]
+): boolean {
+  if (actual[0] !== minimum[0]) return actual[0] > minimum[0];
+  if (actual[1] !== minimum[1]) return actual[1] > minimum[1];
+  return actual[2] >= minimum[2];
+}
 
 /**
- * An iOS AHDClient phone build (2.13.0 and later) that draws its own native
- * top bar over the webview. The site hides its own top navbar for these so
- * the phone shows one top bar, not two. Older iOS phone builds keep the site
- * top bar, and Android keeps the site top bar too.
+ * An AHDClient phone build (iOS 2.13.0+ or Android 2.13.1+) that draws its own
+ * native top bar over the webview. The site hides its own top navbar for these
+ * so the phone shows one top bar with no cold-load flash.
  */
 export function hasNativeTopBarUserAgent(userAgent: string): boolean {
-  if (!hasNativeStatusDockUserAgent(userAgent) || !isIosStoreAppUserAgent(userAgent)) {
+  if (!hasNativeStatusDockUserAgent(userAgent)) {
     return false;
   }
-  const match = userAgent.match(/AHDClient-Mobile\/(\d+)\.(\d+)\.(\d+)/);
-  if (!match) return false;
-  const major = Number(match[1]);
-  const minor = Number(match[2]);
-  const patch = Number(match[3]);
-  if (major !== NATIVE_TOP_BAR_SINCE.major) return major > NATIVE_TOP_BAR_SINCE.major;
-  if (minor !== NATIVE_TOP_BAR_SINCE.minor) return minor > NATIVE_TOP_BAR_SINCE.minor;
-  return patch >= NATIVE_TOP_BAR_SINCE.patch;
+  const version = parseMobileClientVersion(userAgent);
+  if (!version) return false;
+  if (isIosStoreAppUserAgent(userAgent)) {
+    return versionAtLeast(version, IOS_NATIVE_TOP_BAR_SINCE);
+  }
+  return versionAtLeast(version, ANDROID_NATIVE_TOP_BAR_SINCE);
 }
 
 /**

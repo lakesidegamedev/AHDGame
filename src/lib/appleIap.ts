@@ -9,18 +9,70 @@ export const APPLE_PRODUCT_TO_TIER: Record<string, Exclude<PatreonTier, null>> =
   "net.lakesidegames.ahdclient.champion.monthly": "supporter-plus-plus",
 };
 
+/**
+ * Official Apple Root CA - G3 certificate (valid 2014-04-30 to 2039-04-30).
+ * Pinned directly so forged self-signed chains claiming Apple's subject are rejected.
+ */
+const APPLE_ROOT_CA_G3_PEM = [
+  "-----BEGIN CERTIFICATE-----",
+  "MIICQzCCAcmgAwIBAgIILcX8iNLFS5UwCgYIKoZIzj0EAwMwZzEbMBkGA1UEAwwS",
+  "QXBwbGUgUm9vdCBDQSAtIEczMSYwJAYDVQQLDB1BcHBsZSBDZXJ0aWZpY2F0aW9u",
+  "IEF1dGhvcml0eTETMBEGA1UECgwKQXBwbGUgSW5jLjELMAkGA1UEBhMCVVMwHhcN",
+  "MTQwNDMwMTgxOTA2WhcNMzkwNDMwMTgxOTA2WjBnMRswGQYDVQQDDBJBcHBsZSBS",
+  "b290IENBIC0gRzMxJjAkBgNVBAsMHUFwcGxlIENlcnRpZmljYXRpb24gQXV0aG9y",
+  "aXR5MRMwEQYDVQQKDApBcHBsZSBJbmMuMQswCQYDVQQGEwJVUzB2MBAGByqGSM49",
+  "AgEGBSuBBAAiA2IABJjpLz1AcqTtkyJygRMc3RCV8cWjTnHcFBbZDuWmBSp3ZHtf",
+  "TjjTuxxEtX/1H7YyYl3J6YRbTzBPEVoA/VhYDKX1DyxNB0cTddqXl5dvMVztK517",
+  "IDvYuVTZXpmkOlEKMaNCMEAwHQYDVR0OBBYEFLuw3qFYM4iapIqZ3r6966/ayySr",
+  "MA8GA1UdEwEB/wQFMAMBAf8wDgYDVR0PAQH/BAQDAgEGMAoGCCqGSM49BAMDA2gA",
+  "MGUCMQCD6cHEFl4aXTQY2e3v9GwOAEZLuN+yRhHFD/3meoyhpmvOwgPUnPWTxnS4",
+  "at+qIxUCMG1mihDK1A3UT82NQz60imOlM27jbdoXt2QfyFMm+YhidDkLF1vLUagM",
+  "6BgD56KyKA==",
+  "-----END CERTIFICATE-----",
+].join("\n");
+
+const APPLE_ROOT_CA_G3 = new crypto.X509Certificate(APPLE_ROOT_CA_G3_PEM);
+const APPLE_ROOT_CA_G3_SHA256_BYTES = crypto.createHash("sha256").update(APPLE_ROOT_CA_G3.raw).digest();
+
 export interface VerifiedAppleTransaction {
   tier: Exclude<PatreonTier, null>;
   productId: string;
   transactionId: string;
   originalTransactionId: string;
+  appAccountToken: string | null;
   expiresAt: Date | null;
+  signedDate: Date | null;
   environment: string;
   revoked: boolean;
 }
 
 export type AppleVerifyResult =
   { ok: true; transaction: VerifiedAppleTransaction } | { ok: false; reason: string };
+
+/**
+ * Deterministic UUID bound to one user account for StoreKit 2 appAccountToken.
+ */
+export function appleAppAccountTokenForUserId(userId: string): string {
+  const hash = crypto.createHash("sha256").update(`ahd-apple-iap-v1:${userId}`).digest();
+  const bytes = Buffer.from(hash.subarray(0, 16));
+  bytes[6] = (bytes[6]! & 0x0f) | 0x40;
+  bytes[8] = (bytes[8]! & 0x3f) | 0x80;
+  const hex = bytes.toString("hex");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
+}
+
+export function isPinnedAppleRootCert(cert: crypto.X509Certificate): boolean {
+  const digest = crypto.createHash("sha256").update(cert.raw).digest();
+  if (digest.length !== APPLE_ROOT_CA_G3_SHA256_BYTES.length) return false;
+  return crypto.timingSafeEqual(digest, APPLE_ROOT_CA_G3_SHA256_BYTES);
+}
+
+export function validateAppleNotificationBundleId(
+  data: Record<string, unknown> | null
+): boolean {
+  if (!data) return false;
+  return data.bundleId === APPLE_IAP_BUNDLE_ID;
+}
 
 function decodeBase64Url(input: string): Buffer | null {
   if (!input || input.length > 65536) return null;
@@ -51,12 +103,20 @@ function derToCert(b64: string): crypto.X509Certificate | null {
   }
 }
 
-function isAppleRootSubject(subject: string): boolean {
-  return subject.includes("Apple Root CA") && subject.includes("Apple Inc.");
+function parseTimestampMs(value: unknown): Date | null {
+  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) return null;
+  return new Date(value);
+}
+
+function normalizeOptionalToken(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim().toLowerCase();
+  if (trimmed.length === 0 || trimmed.length > 64) return null;
+  return trimmed;
 }
 
 export interface VerifyOptions {
-  /** Skip Apple Root CA subject check in unit tests using a self-signed test chain. */
+  /** Skip pinned Apple Root CA check in unit tests using a self-signed test chain. */
   allowTestChain?: boolean;
   /** Override current time for deterministic tests. */
   now?: Date;
@@ -67,7 +127,8 @@ export type AppleJwsPayloadResult =
 
 /**
  * Verifies any Apple StoreKit 2 / App Store Server Notifications V2 JWS
- * (x5c certificate chain + ES256 signature) and returns its decoded JSON payload.
+ * (x5c certificate chain anchored to Apple Root CA - G3 + ES256 signature)
+ * and returns its decoded JSON payload.
  */
 export function verifyAppleSignedJwsPayload(
   jws: string,
@@ -109,10 +170,10 @@ export function verifyAppleSignedJwsPayload(
     const cert = certs[i]!;
     const from = Date.parse(cert.validFrom);
     const to = Date.parse(cert.validTo);
-    if (Number.isFinite(from) && now.getTime() < from) {
+    if (!Number.isFinite(from) || now.getTime() < from) {
       return { ok: false, reason: "cert_not_yet_valid" };
     }
-    if (Number.isFinite(to) && now.getTime() > to) {
+    if (!Number.isFinite(to) || now.getTime() > to) {
       return { ok: false, reason: "cert_expired" };
     }
     if (i + 1 < certs.length) {
@@ -124,8 +185,19 @@ export function verifyAppleSignedJwsPayload(
   }
 
   const root = certs[certs.length - 1]!;
-  if (!options.allowTestChain && !isAppleRootSubject(root.subject)) {
-    return { ok: false, reason: "untrusted_root" };
+  if (!options.allowTestChain) {
+    const pinnedExact = isPinnedAppleRootCert(root);
+    const signedByPinned = pinnedExact || root.verify(APPLE_ROOT_CA_G3.publicKey);
+    if (!signedByPinned) {
+      return { ok: false, reason: "untrusted_root" };
+    }
+    if (!pinnedExact) {
+      const rootFrom = Date.parse(APPLE_ROOT_CA_G3.validFrom);
+      const rootTo = Date.parse(APPLE_ROOT_CA_G3.validTo);
+      if (now.getTime() < rootFrom || now.getTime() > rootTo) {
+        return { ok: false, reason: "cert_expired" };
+      }
+    }
   }
 
   const leaf = certs[0]!;
@@ -149,7 +221,7 @@ export function verifyAppleSignedJwsPayload(
 
 /**
  * Verifies a StoreKit 2 JWS signed transaction (x5c certificate chain + ES256 signature)
- * and extracts the supporter tier and expiry.
+ * and extracts the supporter tier, expiry, environment, and account token.
  */
 export function verifyAppleSignedTransaction(
   jws: string,
@@ -178,12 +250,15 @@ export function verifyAppleSignedTransaction(
     return { ok: false, reason: "missing_transaction_id" };
   }
 
-  const expiresDateMs = typeof payload.expiresDate === "number" ? payload.expiresDate : null;
-  const expiresAt =
-    expiresDateMs !== null && Number.isFinite(expiresDateMs) ? new Date(expiresDateMs) : null;
+  const expiresAt = parseTimestampMs(payload.expiresDate);
+  const signedDate = parseTimestampMs(payload.signedDate);
   const revoked =
     typeof payload.revocationDate === "number" && Number.isFinite(payload.revocationDate);
-  const environment = typeof payload.environment === "string" ? payload.environment : "Production";
+  const environment =
+    payload.environment === "Sandbox" || payload.environment === "Xcode"
+      ? payload.environment
+      : "Production";
+  const appAccountToken = normalizeOptionalToken(payload.appAccountToken);
 
   return {
     ok: true,
@@ -192,7 +267,9 @@ export function verifyAppleSignedTransaction(
       productId,
       transactionId,
       originalTransactionId,
+      appAccountToken,
       expiresAt,
+      signedDate,
       environment,
       revoked,
     },
