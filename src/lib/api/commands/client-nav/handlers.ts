@@ -76,6 +76,7 @@ import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
 import { settlementCrisesCollection } from "@/lib/db/repositories/settlementCrises";
 import { isFreeAccessOn } from "@/lib/freeAccess";
 import { hasLakesideEntitlement } from "@/lib/lakesideEntitlements";
+import { canCreateAdditionalCharacter } from "@/lib/auth/rules/characterSlots";
 
 /**
  * Whether to show the "Campaign Manager" navbar link. Returns true for: admins,
@@ -631,15 +632,28 @@ export async function GET() {
       myCorporationId != null ? myCorporationObjectId : null
     );
 
-    // Admin: character switcher + imperial mode
+    // Character switcher (admins, multi-profile players, and imperial mode)
+    const slotConfig = await gameConfigCollection(db).findOne(
+      { _id: "default" },
+      { projection: { testMode: 1, secondProfileEnabled: 1 } }
+    );
+    const isTestMode = slotConfig?.testMode === true;
+    const secondProfileEnabled = slotConfig?.secondProfileEnabled === true;
+    const shouldLoadAllChars =
+      user.isAdmin === true ||
+      isTestMode ||
+      secondProfileEnabled ||
+      (user.activeCharacterCount ?? 0) > 1;
+
     let adminCharacters = null;
+    let canCreateSecondProfile = false;
     let adminImperialCharacter: {
       id: string;
       name: string;
       countryId: string;
       royalHouse: string;
     } | null = null;
-    if (user.isAdmin) {
+    if (shouldLoadAllChars) {
       const [allChars, imperialChar] = await Promise.all([
         charactersCollection(db)
           .find({ userId: userOid })
@@ -653,7 +667,7 @@ export async function GET() {
             actions: 1,
           })
           .toArray(),
-        user.activeImperialCharacterId
+        user.isAdmin && user.activeImperialCharacterId
           ? imperialCharactersCollection(db).findOne(
               { _id: user.activeImperialCharacterId },
               {
@@ -694,7 +708,17 @@ export async function GET() {
         }
       }
 
-      if (allChars.length > 1 || imperialChar) {
+      canCreateSecondProfile =
+        !user.isAdmin &&
+        allChars.length >= 1 &&
+        canCreateAdditionalCharacter({
+          isAdmin: false,
+          isTestMode,
+          secondProfileEnabled,
+          activeCharacterCount: allChars.length,
+        });
+
+      if (allChars.length > 1 || imperialChar || canCreateSecondProfile) {
         adminCharacters = allChars.map((c) => ({
           id: c._id.toString(),
           name: c.name,
@@ -884,6 +908,7 @@ export async function GET() {
         activePresidentElectionSeatId: presidentElection?.seatId ?? null,
         missingDemographics,
         adminCharacters,
+        canCreateSecondProfile,
         imperialCharacter: adminImperialCharacter,
         isImperialMode,
         wikiDisabled,

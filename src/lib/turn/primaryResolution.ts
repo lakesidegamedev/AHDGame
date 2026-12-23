@@ -91,7 +91,10 @@ import { logger } from "../observability/logger";
 import { buildNationwideElectoratePreload } from "@/lib/elections/engine/nationwideElectorate";
 import { resolveGoverningPartyIds } from "@/lib/government/governingPartyIds";
 import { resolvePresidentApproval } from "@/lib/elections/engine/presidentialCoattail";
-import { isMidtermOppositionBoostEligible } from "@/lib/elections/engine/midtermOppositionBoost";
+import {
+  isMidtermOppositionBoostEligible,
+  resolveEffectiveGoverningPartyIds,
+} from "@/lib/elections/engine/midtermOppositionBoost";
 import { finaliseManifestosAtElectionCall } from "@/lib/countries/uk/manifesto/manifestoLifecycle";
 import {
   loadNationalManifestoLeads,
@@ -1110,12 +1113,16 @@ export async function accumulateGeneralElectionVotes(
         ];
         const governingPartyEntries = await Promise.all(
           midtermCountries.map(async (countryId) => {
-            const ids = await resolveGoverningPartyIds(db, countryId);
-            if (ids.size > 0) return [countryId, ids] as const;
-            const pres = await resolvePresidentApproval(db, countryId);
+            const [pres, ids] = await Promise.all([
+              resolvePresidentApproval(db, countryId),
+              resolveGoverningPartyIds(db, countryId),
+            ]);
             return [
               countryId,
-              pres?.partyId ? new Set([pres.partyId]) : new Set<string>(),
+              resolveEffectiveGoverningPartyIds({
+                governingPartyIds: ids,
+                presidentPartyId: pres?.partyId,
+              }),
             ] as const;
           })
         );

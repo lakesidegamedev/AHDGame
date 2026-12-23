@@ -27,9 +27,30 @@ export function isMidtermOppositionBoostEligible(
       senateClass: election.senateClass,
       chamberClass: election.chamberClass,
       state: election.state,
+      startTurn: election.startTurn,
+      endTurn: election.endTurn,
       ctx: cycleCtx,
     })
   );
+}
+
+/**
+ * Resolve the governing party set for midterm and national accountability.
+ * Presidential systems (where a sitting president's party is resolved) prefer
+ * the live sitting president's party so succession or party switches cannot
+ * leave a stale governmentFormations row taking the penalty.
+ */
+export function resolveEffectiveGoverningPartyIds(input: {
+  governingPartyIds?: ReadonlySet<string>;
+  presidentPartyId?: string | null;
+}): Set<string> {
+  if (input.presidentPartyId) {
+    return new Set([input.presidentPartyId]);
+  }
+  if (input.governingPartyIds && input.governingPartyIds.size > 0) {
+    return new Set(input.governingPartyIds);
+  }
+  return new Set<string>();
 }
 
 /** Return the appropriate opposition multiplier for an eligible midterm race. */

@@ -24,10 +24,10 @@ export const DEMAND_SCALE_RAMP_STAGE = {
 
 type DemandScaleRampStage = (typeof DEMAND_SCALE_RAMP_STAGE)[keyof typeof DEMAND_SCALE_RAMP_STAGE];
 
-/** Default M4 milestone plateaus as fractions of national book GDP (1%, 5%, 10%, 25%, 50%). */
-export const DEFAULT_DEMAND_SCALE_PLATEAUS: readonly number[] = [0.01, 0.05, 0.1, 0.25, 0.5];
-/** Default hard ceiling on demandScale (50% of macro book GDP). */
-export const DEFAULT_DEMAND_SCALE_MAX = 0.5;
+/** Default M4 milestone plateaus as fractions of national book GDP (1%, 5%, 10%, 25%). */
+export const DEFAULT_DEMAND_SCALE_PLATEAUS: readonly number[] = [0.01, 0.05, 0.1, 0.25];
+/** Default hard ceiling on demandScale (25% of macro book GDP). */
+export const DEFAULT_DEMAND_SCALE_MAX = 0.25;
 /** Default consecutive green stability turns required at a plateau before unlocking next. */
 export const DEFAULT_DEMAND_SCALE_HOLD_TURNS = 12;
 /** Default household PCE share of (population * medianIncome) at demandScale = 1.0. */
@@ -47,8 +47,6 @@ const CAPACITY_UNDERUTILIZED_MAX_RISE = 0.02;
 const CAPACITY_DEEP_STARVED_RECOVERY_SHARE = 0.25;
 const CAPACITY_DEEP_STARVED_FAST_SHARE = 0.1;
 const CAPACITY_DEEP_STARVED_MAX_RISE = 0.05;
-const CAPACITY_CALM_CATCHUP_MAX_RISE = 0.12;
-const CAPACITY_CALM_CATCHUP_MIN_CAP_SHARE = 0.05;
 const CAPACITY_DEEP_STARVED_MIN_FILL = 0.85;
 /** Default glide blend toward active plateau ceiling when brakes are green (0 = strictly capacity-tethered). */
 const DEFAULT_DEMAND_SCALE_GLIDE_SHARE = 0;
@@ -538,27 +536,16 @@ export function stepDemandScaleRamp(
       (CAPACITY_DEEP_STARVED_MAX_RISE - CAPACITY_UNDERUTILIZED_MAX_RISE) * deepStarvedTaper
   );
   const deepStarvedMaxUp = Math.min(deepStarvedCeiling, prevScale * (1 + deepStarvedRise));
-  // Brake-free mature economies far below installed corporate capacity catch up faster than the
-  // default global glide cap without accelerating fresh-world startups or overheating economies.
-  const allowCalmCapacityCatchUp =
-    allowDeepStarvedRecovery && brakeHeat === 0 && capShare >= CAPACITY_CALM_CATCHUP_MIN_CAP_SHARE;
-  const calmCatchUpFloorRise = Math.max(config.maxRisePerTurn, CAPACITY_DEEP_STARVED_MAX_RISE);
-  const calmCatchUpRise =
-    calmCatchUpFloorRise +
-    Math.max(0, CAPACITY_CALM_CATCHUP_MAX_RISE - calmCatchUpFloorRise) * deepStarvedTaper;
-  const calmCatchUpMaxUp = Math.min(deepStarvedCeiling, prevScale * (1 + calmCatchUpRise));
   const maxUp =
     severeOverheat > 0
       ? Math.min(prevScale, severeCoolingScale)
       : config.paused
         ? prevScale
-        : allowCalmCapacityCatchUp
-          ? Math.max(standardMaxUp, calmCatchUpMaxUp)
-          : allowDeepStarvedRecovery
-            ? Math.max(standardMaxUp, deepStarvedMaxUp)
-            : allowUnderutilizedRecovery
-              ? Math.max(standardMaxUp, recoveryMaxUp)
-              : standardMaxUp;
+        : allowDeepStarvedRecovery
+          ? Math.max(standardMaxUp, deepStarvedMaxUp)
+          : allowUnderutilizedRecovery
+            ? Math.max(standardMaxUp, recoveryMaxUp)
+            : standardMaxUp;
   // Severe overheat may cool faster than the calm capacity-glide step; otherwise the lower bound
   // would clamp the cooling step back to maxDropPerTurn.
   const minDown =
@@ -568,14 +555,9 @@ export function stepDemandScaleRamp(
     : startupScale;
 
   // Milestone plateau verification gate (strictly consecutive turns, frozen when paused, braking, or in deflation expectations).
-  // Economies whose installed capacity already exceeds the current plateau only freeze unlocks in deep deflation.
-  const freezePlateauForDeflation =
-    capShare >= activeCeiling
-      ? expectedInfl != null && expectedInfl < -1.5
-      : deflationExpectationsCaution;
   const isConsecutiveTurn = prev != null && prev.turn === turn - 1;
   let greenStreak = isConsecutiveTurn ? Math.max(0, Math.trunc(prev.greenStreakAtPlateau ?? 0)) : 0;
-  if (config.paused || freezePlateauForDeflation) {
+  if (config.paused || deflationExpectationsCaution) {
     greenStreak = 0;
   } else if (hasPlateaus && plateauIndex < plateaus.length - 1) {
     const nearPlateau = capShare >= activeCeiling * 0.82 || nextScale >= activeCeiling * 0.95;
@@ -589,7 +571,7 @@ export function stepDemandScaleRamp(
       walletTurns <= 2.7 &&
       laborCoverageComplete &&
       laborTightness <= 0.92 &&
-      extWallHeat === 0;
+      extractionFactor >= 0.82;
 
     if (nearPlateau && allGatesGreen) {
       greenStreak += 1;

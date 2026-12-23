@@ -47,6 +47,8 @@ interface ProfileSwitcherProps {
   onSelectCharacter?: (characterId: string) => void;
   onSelectImperial?: (target: "character" | "imperial") => void;
   onNavigate?: () => void;
+  /** When true, show a link to create an additional character in another country. */
+  canCreateSecondProfile?: boolean;
 }
 
 function ActivePill({ label }: { label: string }) {
@@ -97,6 +99,7 @@ export function ProfileSwitcher({
   onSelectCharacter,
   onSelectImperial,
   onNavigate,
+  canCreateSecondProfile = false,
 }: ProfileSwitcherProps) {
   const style = ROW_STYLE[variant];
 
@@ -218,11 +221,25 @@ export function ProfileSwitcher({
     );
   };
 
+  const renderCreateSecondRow = () => {
+    if (!canCreateSecondProfile) return null;
+    return (
+      <Link
+        href="/create-character"
+        onClick={onNavigate}
+        className={`${style.row} ${style.idle} text-primary`}
+      >
+        <span className="min-w-0 flex-1 truncate">+ Create second profile</span>
+      </Link>
+    );
+  };
+
   if (variant === "mobile") {
     return (
       <div className="mt-0.5 space-y-0.5 border-l border-card-border/60 pl-3">
         <p className="px-3 py-1 text-body-sm font-medium text-muted">{charactersLabel}</p>
         {characters.map(renderCharacterRow)}
+        {renderCreateSecondRow()}
         {imperialCharacter && (
           <>
             <div className="mx-3 border-t border-card-border/40 py-1">
@@ -243,6 +260,7 @@ export function ProfileSwitcher({
       <div className="px-1.5 pb-1.5">
         <p className={MENU_SECTION_LABEL_CLASS}>{charactersLabel}</p>
         {characters.map(renderCharacterRow)}
+        {renderCreateSecondRow()}
         {imperialCharacter && (
           <>
             <div className={MENU_DIVIDER_CLASS} />

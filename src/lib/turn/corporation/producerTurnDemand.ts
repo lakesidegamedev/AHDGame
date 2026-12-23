@@ -893,20 +893,14 @@ export async function buildProducerTurnDemand(
   let newHouseholdIncomeRows: ReturnType<typeof newHouseholdIncome> = [];
   if (newHouseholdIncomeOn(input.env)) {
     const realGdpGrowthByCountry = new Map<string, number>();
-    const inflationRateByCountry = new Map<string, number>();
     for (const b of lookups.federalBudgets) {
-      const ef = (b as { economicFactors?: { gdpGrowth?: number; inflationRate?: number } })
-        .economicFactors;
-      if (typeof ef?.gdpGrowth === "number")
-        realGdpGrowthByCountry.set(String(b.countryId), ef.gdpGrowth);
-      if (typeof ef?.inflationRate === "number")
-        inflationRateByCountry.set(String(b.countryId), ef.inflationRate);
+      const g = (b as { economicFactors?: { gdpGrowth?: number } }).economicFactors?.gdpGrowth;
+      if (typeof g === "number") realGdpGrowthByCountry.set(String(b.countryId), g);
     }
     newHouseholdIncomeRows = newHouseholdIncome({
       wallets: householdWalletList,
       incomeByWallet: householdIncome,
       realGdpGrowthByCountry,
-      inflationRateByCountry,
     });
   }
   for (const r of newHouseholdIncomeRows)

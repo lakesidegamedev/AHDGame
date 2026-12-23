@@ -67,10 +67,14 @@ export async function executeCharacterTransfer(
 
   const target = await charactersCollection(db).findOne(
     { _id: targetObjectId },
-    { projection: { _id: 1, name: 1, countryId: 1 } }
+    { projection: { _id: 1, name: 1, countryId: 1, userId: 1 } }
   );
   if (!target) {
     return errorResponse(404, "Target character not found");
+  }
+
+  if (target.userId && target.userId.toString() === senderUserId) {
+    return errorResponse(400, "You cannot transfer funds between your own characters");
   }
 
   if (!isSameCountry(sender, target)) {

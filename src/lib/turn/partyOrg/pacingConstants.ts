@@ -42,6 +42,13 @@ export const REG_CATCH_UP_BAND_PCT = 5 as const;
 export const PASSIVE_REG_DECAY_RATE = 0.004 as const;
 
 /**
+ * Midterm lead-in registration decay multiplier for the sitting US President's
+ * party during Years 1-2 of a presidential term (3x passive decay; baseline in
+ * Years 3-4).
+ */
+export const MIDTERM_REG_DECAY_MULTIPLIER = 3 as const;
+
+/**
  * Share of each turn's decayed Reg that lapses to the non-party pool
  * (Independent + Unregistered) instead of routing to rival parties; the rest
  * routes via sqrt(Org) eligibility weights. Without this, decay only

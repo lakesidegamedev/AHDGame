@@ -30,6 +30,7 @@ import { getCountryState } from "@/lib/countryState";
 import {
   buildMidtermOppositionModifierByParty,
   midtermMultiplierForElection,
+  resolveEffectiveGoverningPartyIds,
 } from "@/lib/elections/engine/midtermOppositionBoost";
 import {
   buildAccountabilityModifierByParty,
@@ -89,12 +90,10 @@ export async function settleVoteTurn(context: AccumulateVoteTurnStageContext): P
       )
     : undefined;
 
-  const effectiveGoverningPartyIds =
-    context.governingPartyIds && context.governingPartyIds.size > 0
-      ? context.governingPartyIds
-      : context.president?.partyId
-        ? new Set([context.president.partyId])
-        : new Set<string>();
+  const effectiveGoverningPartyIds = resolveEffectiveGoverningPartyIds({
+    governingPartyIds: context.governingPartyIds,
+    presidentPartyId: context.president?.partyId,
+  });
 
   const midtermOppositionModifierByParty = context.wantsMidtermOppositionBoost
     ? buildMidtermOppositionModifierByParty(
