@@ -4,7 +4,7 @@ title: Supply agreements cover a whole corporation
 summary: Supply contracts for freight, construction, healthcare and real estate now draw on and settle against a corporation's whole output instead of one named state.
 tags: [economy, contracts]
 badges: [minor]
-areas: [backend, web]
+areas: [backend, frontend]
 ---
 
 ## What changed
