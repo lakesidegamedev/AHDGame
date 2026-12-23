@@ -215,6 +215,10 @@ export default function LoginPageClient({
         return;
       }
 
+      if (!data.user) {
+        throw new Error(t("errors.unavailable"));
+      }
+
       if (typeof data.lakesideHop === "string") {
         const destination = loginDestination(readReturnTo(), data.user);
         let readiness: { ready?: unknown } | null = null;
