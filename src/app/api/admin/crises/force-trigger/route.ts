@@ -47,7 +47,7 @@ export async function POST(request: Request) {
     const currentTurn = (gameState as { currentTurn?: number } | null)?.currentTurn ?? 1;
     const currentYear = (gameState as { currentYear?: number } | null)?.currentYear;
 
-    if ("action" in parsed.data && parsed.data.action === "cascade-start") {
+    if ("action" in parsed.data) {
       const cascade = await openTechGridCascadeChain(db, currentTurn, currentYear);
       if (!cascade.started) {
         const message =

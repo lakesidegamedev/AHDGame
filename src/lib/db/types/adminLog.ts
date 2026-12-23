@@ -53,6 +53,8 @@ export type AdminLogAction =
   | "poll_banner_disabled"
   | "test_mode_enabled"
   | "test_mode_disabled"
+  | "second_profile_enabled"
+  | "second_profile_disabled"
   | "admin_registration_enabled"
   | "admin_registration_disabled"
   | "first_joiner_party_chair_enabled"
