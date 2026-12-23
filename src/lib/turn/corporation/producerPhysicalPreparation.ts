@@ -294,6 +294,8 @@ export type ProducerPhysicalEnv = Pick<
   pressureByBook?: ReadonlyMap<string, number>;
   /** Last funded clearing price per reachable commodity, anchor per unit (from the previous turn's outcomes). */
   lastClearingPriceByCommodity?: ReadonlyMap<string, number>;
+  /** Last funded clearing price per commodity book lane, anchor per unit (from the previous turn's outcomes). */
+  lastClearingPriceByLane?: Readonly<Record<string, number>>;
   /** gameConfig.producerIdleRetireStage: >= 1 retires capacity that persistently sells nothing. 0 or absent = off. */
   idleRetireStage?: number;
   /** gameConfig.decommissionGrantShare: share of retired book paid from unspent public funding. */
@@ -1072,7 +1074,8 @@ export function prepareProducerPhysicalSector(input: {
   // Last turn's realized prices and sell-through let this run borrow against its own sales.
   const unitRevenue = expectedUnitRevenue(
     plan.outputs,
-    (settledLast as { products?: SalesAdvanceLine[] } | null)?.products
+    (settledLast as { products?: SalesAdvanceLine[] } | null)?.products,
+    env.lastClearingPriceByLane
   );
   if (unitRevenue > 0) plan.expectedUnitRevenue = unitRevenue;
   // Failed restart probes in a row, so a plant whose probes keep losing stops.

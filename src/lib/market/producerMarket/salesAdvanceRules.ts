@@ -22,6 +22,7 @@
  *
  * Pure: plain data in, plain data out. Anchor units throughout.
  */
+import { laneKeyOf } from "./laneKey";
 
 /** Share of the expected run revenue the advance may finance; the rest absorbs a weaker market. */
 export const SALES_ADVANCE_REVENUE_SHARE = 0.9;
@@ -33,6 +34,7 @@ function positive(x: number | undefined): number {
 /** One product row of last turn's settled receipt. */
 export interface SalesAdvanceLine {
   commodity: string;
+  book?: string;
   offeredUnits?: number;
   soldUnits?: number;
   revenue?: number;
@@ -46,12 +48,15 @@ export interface SalesAdvanceLine {
  * Revenue one unit of this turn's run is expected to earn: for each output the
  * plant makes, units per run unit times last turn's realized price times its
  * sell-through (revenue over units offered). Units its own sites took count at
- * their captive value. Lines with no prior row earn
- * nothing here, so a new line gets no advance until it has sold.
+ * their captive value, falling back to the row's realized price or, when no
+ * external units sold on the row, the lane clearing price from last turn.
+ * Lines with no prior row earn nothing here, so a new line gets no advance
+ * until it has sold.
  */
 export function expectedUnitRevenue(
-  outputs: readonly { commodity: string; unitsPerOutput: number }[],
-  lastProducts: readonly SalesAdvanceLine[] | null | undefined
+  outputs: readonly { commodity: string; unitsPerOutput: number; book?: string }[],
+  lastProducts: readonly SalesAdvanceLine[] | null | undefined,
+  clearingPriceByLane?: Readonly<Record<string, number>>
 ): number {
   if (!lastProducts || lastProducts.length === 0) return 0;
   let total = 0;
@@ -62,13 +67,19 @@ export function expectedUnitRevenue(
     for (const row of lastProducts)
       if (row.commodity === output.commodity) {
         offered += positive(row.offeredUnits);
+        const laneBook = row.book ?? output.book;
+        const clearing =
+          clearingPriceByLane && laneBook
+            ? positive(clearingPriceByLane[laneKeyOf(row.commodity, laneBook)])
+            : 0;
         // Units delivered to the company's own sites are offered but not in
         // `revenue`; the sites pay for them, and their inputs sit in the run's
-        // bills, so they earn at the captive value.
+        // bills, so they earn at the captive value, realized price, or lane
+        // clearing price.
         revenue +=
           positive(row.revenue) +
           positive(row.internalDeliveredUnits) *
-            (positive(row.captiveUnitValue) || positive(row.realizedUnitPrice));
+            (positive(row.captiveUnitValue) || positive(row.realizedUnitPrice) || clearing);
       }
     if (offered > 0) total += output.unitsPerOutput * (revenue / offered);
   }

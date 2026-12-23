@@ -412,6 +412,158 @@ describe("expected sales count own-site deliveries (ticket 1785)", () => {
     expect(salesFundedRunShare({ free: 0, need, expectedRevenue: marketOnly })).toBeLessThan(1);
     expect(salesFundedRunShare({ free: 0, need, expectedRevenue: withInternal })).toBe(1);
   });
+
+  it("values 100%-captive internal deliveries at lane clearing price when captive and realized prices are absent", () => {
+    const energyOutputs = [{ commodity: "energy", unitsPerOutput: 10, book: "world" }];
+    const captiveOnly = {
+      commodity: "energy",
+      book: "world",
+      offeredUnits: 100,
+      soldUnits: 0,
+      revenue: 0,
+      internalDeliveredUnits: 100,
+    };
+    expect(expectedUnitRevenue(energyOutputs, [captiveOnly])).toBe(0);
+    expect(expectedUnitRevenue(energyOutputs, [captiveOnly], { "energy|country:US": 15 })).toBe(0);
+    expect(expectedUnitRevenue(energyOutputs, [captiveOnly], { "energy|world": 15 })).toBe(150);
+  });
+
+  it("keeps a vertically integrated company at full run after cash drains when upstream delivers 100% internally", () => {
+    // Upstream energy plant makes 10 energy from 10 gas (wages 10, upkeep 0, gas 20).
+    // Downstream mill makes 10 steel from 10 energy + 10 ore (wages 20, upkeep 0, ore 20), sells for 100.
+    // Company cash flow is 100 - (10 + 20 + 20 + 20) = +30.
+    // With captiveDeliveryStage = 1, upstream energy has soldUnits = 0 and no captiveUnitValue.
+    // Without clearing fallback, upstream expectedRevenue is 0 while downstream counts 10 energy at clearing 5,
+    // so the whole company looks like revenue 100 < expectedNeed 120 and cuts output when cash is low.
+    const clearingPriceByLane = { "gas|world": 2, "ore|world": 2, "energy|world": 5 };
+    const energyOutput = [{ commodity: "energy", unitsPerOutput: 1, book: "world" }];
+    const steelOutput = [{ commodity: "steel", unitsPerOutput: 1, book: "world" }];
+    const upstreamReceipt = [
+      {
+        commodity: "energy",
+        book: "world",
+        offeredUnits: 10,
+        soldUnits: 0,
+        revenue: 0,
+        internalDeliveredUnits: 10,
+      },
+    ];
+    const downstreamReceipt = [
+      {
+        commodity: "steel",
+        book: "world",
+        offeredUnits: 10,
+        soldUnits: 10,
+        revenue: 100,
+        internalDeliveredUnits: 0,
+      },
+    ];
+    const runWith = (clearing?: Readonly<Record<string, number>>) =>
+      advanceProducerEconomy({
+        turn: 2,
+        accounts: accounts(3, 1000),
+        salesAdvanceAtClearing: true,
+        salesAdvanceRevenueShare: 0.97,
+        ownSitesFirst: true,
+        clearingPriceByLane,
+        producers: [
+          {
+            id: "energy-plant",
+            accountId: "corp",
+            capacityUnits: 10,
+            activeFraction: 1,
+            outputMultiplier: 1,
+            labourCost: 10,
+            otherOperatingCost: 0,
+            idleOperatingCost: 0,
+            labourRecipientAccountId: "households",
+            operatingRecipientAccountId: "services",
+            inputs: [{ commodity: "gas", unitsPerOutput: 1, book: "world", maximumUnitPrice: 2.5 }],
+            outputs: [
+              {
+                commodity: "energy",
+                unitsPerOutput: 1,
+                book: "world",
+                policy: { kind: "manual", unitPrice: 5 },
+                referenceUnitPrice: 5,
+                storable: false,
+              },
+            ],
+            inputStock: [],
+            outputStock: [],
+            expectedUnitRevenue: expectedUnitRevenue(energyOutput, upstreamReceipt, clearing),
+          },
+          {
+            id: "steel-mill",
+            accountId: "corp",
+            capacityUnits: 10,
+            activeFraction: 1,
+            outputMultiplier: 1,
+            labourCost: 20,
+            otherOperatingCost: 0,
+            idleOperatingCost: 0,
+            labourRecipientAccountId: "households",
+            operatingRecipientAccountId: "services",
+            inputs: [
+              { commodity: "energy", unitsPerOutput: 1, book: "world", maximumUnitPrice: 6.25 },
+              { commodity: "ore", unitsPerOutput: 1, book: "world", maximumUnitPrice: 2.5 },
+            ],
+            outputs: [
+              {
+                commodity: "steel",
+                unitsPerOutput: 1,
+                book: "world",
+                policy: { kind: "manual", unitPrice: 10 },
+                referenceUnitPrice: 10,
+                storable: false,
+              },
+            ],
+            inputStock: [],
+            outputStock: [],
+            expectedUnitRevenue: expectedUnitRevenue(steelOutput, downstreamReceipt, clearing),
+          },
+        ],
+        externalOffers: [
+          {
+            id: "gas",
+            accountId: "supplier",
+            commodity: "gas",
+            book: "world",
+            units: 100,
+            unitPrice: 2,
+          },
+          {
+            id: "ore",
+            accountId: "supplier",
+            commodity: "ore",
+            book: "world",
+            units: 100,
+            unitPrice: 2,
+          },
+        ],
+        externalOrders: [
+          {
+            id: "buyer",
+            accountId: "buyers",
+            commodity: "steel",
+            book: "world",
+            units: 10,
+            maximumUnitPrice: 10,
+          },
+        ],
+      });
+
+    const broken = runWith(undefined);
+    expect(broken.producers.find((p) => p.id === "steel-mill")!.producedUnits).toBeLessThan(2);
+
+    const fixed = runWith(clearingPriceByLane);
+    for (const p of fixed.producers) {
+      expect(p.producedUnits).toBeCloseTo(10, 6);
+      expect(p.runCutBy).toBeUndefined();
+    }
+    expect(owed(fixed.payables)).toBe(0);
+    expect(cashOf(fixed.accounts, "corp")).toBeCloseTo(33, 6);
+  });
 });
 
 // Owner rule: spending the company's cash down to zero (or below) never cuts a
