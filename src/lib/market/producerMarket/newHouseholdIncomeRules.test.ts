@@ -10,13 +10,69 @@ import {
 import { checkConservation } from "./shadowCarryRules";
 
 describe("how much new household income", () => {
-  it("is twice the annual real growth rate, at most 3%, and nothing while shrinking", () => {
+  it("is twice the annual real growth rate, at most 5.5%, and nothing while shrinking without inflation context", () => {
     expect(newHouseholdIncomeShare(1.1)).toBeCloseTo(0.022, 12);
+    expect(newHouseholdIncomeShare(2.58)).toBeCloseTo(0.0516, 12);
     expect(newHouseholdIncomeShare(8)).toBe(NEW_HOUSEHOLD_INCOME_MAX_SHARE);
     expect(newHouseholdIncomeShare(0)).toBe(0);
     expect(newHouseholdIncomeShare(-1.25)).toBe(0);
     expect(newHouseholdIncomeShare(undefined)).toBe(0);
     expect(newHouseholdIncomeShare(Number.NaN)).toBe(0);
+  });
+
+  it("adds a smooth reflationary tailwind below target and tapers to zero when inflation runs hot", () => {
+    // Sub-target deflationary economy receives up to +1.5% reflationary support even at flat GDP.
+    expect(
+      newHouseholdIncomeShare(0, { inflationRatePct: -1.0, targetInflationPct: 2.0 })
+    ).toBeCloseTo(0.015, 12);
+    expect(newHouseholdIncomeShare(2.5, { inflationRatePct: -1.2, targetInflationPct: 2.0 })).toBe(
+      NEW_HOUSEHOLD_INCOME_MAX_SHARE
+    );
+    // Moderate growth at target gets pure GDP-driven share with no extra boost.
+    expect(
+      newHouseholdIncomeShare(2.0, { inflationRatePct: 2.0, targetInflationPct: 2.0 })
+    ).toBeCloseTo(0.04, 12);
+    // Hot inflation tapers linearly from target + 2pp (4%) down to 0 at target + 8pp (10%).
+    expect(
+      newHouseholdIncomeShare(2.0, { inflationRatePct: 7.0, targetInflationPct: 2.0 })
+    ).toBeCloseTo(0.02, 12);
+    expect(newHouseholdIncomeShare(3.0, { inflationRatePct: 10.0, targetInflationPct: 2.0 })).toBe(
+      0
+    );
+    expect(newHouseholdIncomeShare(4.0, { inflationRatePct: 19.0, targetInflationPct: 2.0 })).toBe(
+      0
+    );
+  });
+
+  it("reconciles multi-country growth, reflation, and hot-inflation exclusion in the turn record", () => {
+    const inflationRows = newHouseholdIncome({
+      wallets: [
+        { accountId: "us-a", countryId: "US" },
+        { accountId: "jp-a", countryId: "JP" },
+        { accountId: "tr-a", countryId: "TR" },
+      ],
+      incomeByWallet: new Map([
+        ["us-a", 1000],
+        ["jp-a", 1000],
+        ["tr-a", 1000],
+      ]),
+      realGdpGrowthByCountry: new Map([
+        ["US", 2.5],
+        ["JP", 0],
+        ["TR", 2.0],
+      ]),
+      inflationRateByCountry: new Map([
+        ["US", -1.2],
+        ["JP", 0.0],
+        ["TR", 19.0],
+      ]),
+    });
+    const rec = newHouseholdIncomeRecord(inflationRows);
+    expect(rec.byCountry.US!.amountAnchor).toBeCloseTo(55, 9);
+    expect(rec.byCountry.JP!.amountAnchor).toBeCloseTo(10, 9);
+    expect(rec.byCountry.TR).toBeUndefined();
+    const sumCountries = Object.values(rec.byCountry).reduce((s, c) => s + c.amountAnchor, 0);
+    expect(sumCountries).toBeCloseTo(rec.totalAnchor, 12);
   });
 
   it("is on unless the stage is set to 0", () => {
