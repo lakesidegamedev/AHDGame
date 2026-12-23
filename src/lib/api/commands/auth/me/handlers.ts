@@ -86,7 +86,12 @@ export const GET = withNoStore(async () => {
         extra: { reason: user.banReason || "Violation of rules" },
       });
     }
-    if (isAuthMigrationFenced(user) && !(await unifiedSessionIsCurrent(db, payload))) {
+    const isPreview = payload.readOnlyPreview === true;
+    if (
+      !isPreview &&
+      isAuthMigrationFenced(user) &&
+      !(await unifiedSessionIsCurrent(db, payload))
+    ) {
       await clearAuthCookie("auth_me:source_fenced");
       return errorResponse(401, "Authentication required");
     }
@@ -98,31 +103,35 @@ export const GET = withNoStore(async () => {
     // Day-level "seen" stamp for intake retention (returned after day 0, after
     // a week). The user doc is already loaded, so this costs a write only on
     // the first load of each UTC day. Fire-and-forget: never delays /me.
-    const seenDay = startOfUtcDay(new Date());
-    if (!(user.lastSeenAt instanceof Date) || user.lastSeenAt < seenDay) {
-      void usersCollection(db)
-        .updateOne(
-          {
-            _id: user._id,
-            $or: [{ lastSeenAt: { $exists: false } }, { lastSeenAt: { $lt: seenDay } }],
-          },
-          { $set: { lastSeenAt: seenDay } }
-        )
-        .catch(() => {});
+    if (!isPreview) {
+      const seenDay = startOfUtcDay(new Date());
+      if (!(user.lastSeenAt instanceof Date) || user.lastSeenAt < seenDay) {
+        void usersCollection(db)
+          .updateOne(
+            {
+              _id: user._id,
+              $or: [{ lastSeenAt: { $exists: false } }, { lastSeenAt: { $lt: seenDay } }],
+            },
+            { $set: { lastSeenAt: seenDay } }
+          )
+          .catch(() => {});
+      }
     }
 
     // Staff flags come from the current DB account record only. Verified JWT
     // claims are identity (which account this session is for), never
     // authority: an old token from before a demotion must not re-grant here.
-    const isAdmin = user?.isAdmin === true || user?.role === "admin";
-    const isModerator = isAdmin || user?.role === "moderator";
+    // Read-only support preview strips all staff privileges.
+    const isAdmin = !isPreview && (user?.isAdmin === true || user?.role === "admin");
+    const isModerator = !isPreview && (isAdmin || user?.role === "moderator");
     // Read-only staff. Deliberately separate from isModerator so no
     // moderator-gated gameplay bypass opens for it.
-    const staffRole = resolveStaffRole(user);
-    const isJuniorDev = staffRole === "junior_dev";
+    const staffRole = isPreview ? null : resolveStaffRole(user);
+    const isJuniorDev = !isPreview && staffRole === "junior_dev";
 
     // Clear expired Patreon benefits inline — avoids 2 extra DB reads from clearExpiredPatreonBenefits
     if (
+      !isPreview &&
       user &&
       user.patreonTier &&
       !isPatreonActive(user.patreonTier, user.patreonExpiresAt ?? null)
@@ -155,12 +164,14 @@ export const GET = withNoStore(async () => {
       // reference and fall back to regular character mode.
       if (!imperialCharacter) {
         isImperialMode = false;
-        usersCollection(db)
-          .updateOne(
-            { _id: new ObjectId(userId) },
-            { $unset: { activeImperialCharacterId: "", activeCharacterType: "" } }
-          )
-          .catch(() => {});
+        if (!isPreview) {
+          usersCollection(db)
+            .updateOne(
+              { _id: new ObjectId(userId) },
+              { $unset: { activeImperialCharacterId: "", activeCharacterType: "" } }
+            )
+            .catch(() => {});
+        }
       }
     }
 
@@ -173,48 +184,50 @@ export const GET = withNoStore(async () => {
     }
 
     // Ensure persistent tracking cookie exists for anti-fraud duplicate detection
-    const existingTrack = cookieStore.get("__ahd_track")?.value;
-    const trackingId = existingTrack || randomUUID();
-    if (!existingTrack) {
-      cookieStore.set("__ahd_track", trackingId, await getTrackingCookieOptions());
-    }
-
-    // Update last activity timestamp and tracking ID (fire-and-forget for performance)
-    usersCollection<Document>(db)
-      // `trackingIdAt` matters most here: this is the ONLY trackingId writer
-      // with no `lastLogin` alongside it, so without the stamp an active
-      // player's cookie would be dated by a login months old and expire under
-      // the identity-signal cutoff (src/lib/auth/identitySignals.ts).
-      .updateOne(
-        { _id: new ObjectId(userId) },
-        { $set: { lastActivity: new Date(), trackingId, trackingIdAt: new Date() } }
-      )
-      .catch(() => {
-        /* ignore errors */
-      });
-
-    // Catch IP rotation that happens WITHOUT a re-login, which capture at the
-    // auth endpoints alone misses entirely: mid-session network changes never
-    // re-authenticate, so `lastKnownIp` keeps reporting the login address.
-    //
-    // `getClientIp` reads `headers()`, so it must be resolved inside request
-    // scope, on the critical path of every authenticated page load. Wrapped
-    // so a capture failure never 500s the session response.
-    //
-    // The equality check short-circuits before any I/O, and the writer
-    // debounces repeat sightings.
-    try {
-      const sessionIp = await getClientIp();
-      if (sessionIp !== user?.lastKnownIp) {
-        recordIdentitySignals(db, {
-          userId: new ObjectId(userId),
-          ip: sessionIp,
-          observedAt: new Date(),
-          source: "session",
-        });
+    if (!isPreview) {
+      const existingTrack = cookieStore.get("__ahd_track")?.value;
+      const trackingId = existingTrack || randomUUID();
+      if (!existingTrack) {
+        cookieStore.set("__ahd_track", trackingId, await getTrackingCookieOptions());
       }
-    } catch {
-      /* never block the session response on identity capture */
+
+      // Update last activity timestamp and tracking ID (fire-and-forget for performance)
+      usersCollection<Document>(db)
+        // `trackingIdAt` matters most here: this is the ONLY trackingId writer
+        // with no `lastLogin` alongside it, so without the stamp an active
+        // player's cookie would be dated by a login months old and expire under
+        // the identity-signal cutoff (src/lib/auth/identitySignals.ts).
+        .updateOne(
+          { _id: new ObjectId(userId) },
+          { $set: { lastActivity: new Date(), trackingId, trackingIdAt: new Date() } }
+        )
+        .catch(() => {
+          /* ignore errors */
+        });
+
+      // Catch IP rotation that happens WITHOUT a re-login, which capture at the
+      // auth endpoints alone misses entirely: mid-session network changes never
+      // re-authenticate, so `lastKnownIp` keeps reporting the login address.
+      //
+      // `getClientIp` reads `headers()`, so it must be resolved inside request
+      // scope, on the critical path of every authenticated page load. Wrapped
+      // so a capture failure never 500s the session response.
+      //
+      // The equality check short-circuits before any I/O, and the writer
+      // debounces repeat sightings.
+      try {
+        const sessionIp = await getClientIp();
+        if (sessionIp !== user?.lastKnownIp) {
+          recordIdentitySignals(db, {
+            userId: new ObjectId(userId),
+            ip: sessionIp,
+            observedAt: new Date(),
+            source: "session",
+          });
+        }
+      } catch {
+        /* never block the session response on identity capture */
+      }
     }
 
     // Get home state name, party name, and unread count in parallel
@@ -308,14 +321,16 @@ export const GET = withNoStore(async () => {
     // reset, retirement, a game event, or an admin action redirects the player
     // back to /create-character on their next navigation without any per-route
     // wiring.
-    await setCharacterGateCookie(
-      cookieStore,
-      needsCharacterHint({
-        role: user?.role ?? "player",
-        isAdmin: !!isAdmin,
-        hasCharacter: !!character || !!imperialCharacter,
-      })
-    );
+    if (!isPreview) {
+      await setCharacterGateCookie(
+        cookieStore,
+        needsCharacterHint({
+          role: user?.role ?? "player",
+          isAdmin: !!isAdmin,
+          hasCharacter: !!character || !!imperialCharacter,
+        })
+      );
+    }
 
     return NextResponse.json(
       {
@@ -348,7 +363,8 @@ export const GET = withNoStore(async () => {
           isModerator: isModerator || false,
           isJuniorDev,
           staffRole,
-          role: user?.role ?? "player",
+          role: isPreview ? "player" : (user?.role ?? "player"),
+          ...(isPreview ? { readOnlyPreview: true } : {}),
           theme: user?.theme ?? undefined,
           statusBarLayout: user?.statusBarLayout ?? undefined,
           corpOverviewMode: user?.corpOverviewMode ?? undefined,

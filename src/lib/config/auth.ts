@@ -39,6 +39,7 @@ export const authConfig = {
   migrationProofLoadSecret: () => process.env.AHD_MIGRATION_PROOF_LOAD_SECRET,
 
   accountFieldsMode: () => process.env.AHD_ACCOUNT_FIELDS_MODE,
+  supportPreviewToken: () => process.env.SUPPORT_PREVIEW_TOKEN,
   usernameMode: () => process.env.AHD_USERNAME_MODE,
   centralLoginMode: () => process.env.AHD_CENTRAL_LOGIN_MODE,
   centralLoginTestUsers: () => process.env.AHD_CENTRAL_LOGIN_TEST_USERS,
