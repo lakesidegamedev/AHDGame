@@ -807,6 +807,35 @@ describe("physical producer preparation", () => {
     expect(plan.expectedUnitRevenue).toBeCloseTo(made.unitsPerOutput * 40, 12);
   });
 
+  it("prices 100%-captive internal deliveries at lastClearingPriceByLane when realized and captive prices are absent", () => {
+    const { input, env, sector } = fixture();
+    const turn = env.currentTurn - 1;
+    (sector as unknown as { producerSettlement: unknown }).producerSettlement = {
+      activeUnits: 100,
+      producedUnits: 10,
+      offeredUnits: 10,
+      soldUnits: 0,
+      revenue: 0,
+      inputsConsumed: 1,
+      turn,
+      products: [
+        {
+          commodity: "financial_services",
+          book: "world",
+          offeredUnits: 10,
+          soldUnits: 0,
+          internalDeliveredUnits: 10,
+          revenue: 0,
+        },
+      ],
+    };
+    expect(prepareProducerPhysicalSector(input).prepared.plan.expectedUnitRevenue).toBeUndefined();
+    env.lastClearingPriceByLane = { "financial_services|world": 55 };
+    const plan = prepareProducerPhysicalSector(input).prepared.plan;
+    const made = plan.outputs.find((o) => o.commodity === "financial_services")!;
+    expect(plan.expectedUnitRevenue).toBeCloseTo(made.unitsPerOutput * 55, 12);
+  });
+
   it("plans a store's full run whatever share of it last turn's sales used", () => {
     const { input, env, sector } = fixture();
     sector.sectorType = "retail";
