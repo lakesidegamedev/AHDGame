@@ -71,6 +71,16 @@ interface DockNav {
   settlementCrisisLive: boolean;
   unionsEnabled: boolean;
   pendingCharterCount: number;
+  adminCharacters?:
+    | {
+        id: string;
+        name: string;
+        countryId: string;
+        detail?: string;
+        isActive: boolean;
+      }[]
+    | null;
+  canCreateSecondProfile?: boolean;
 }
 
 // GET /api/mobile-dock[?country=XX] : the phone dock (tabs and sheets) for the signed-in player, for the native app to draw.
@@ -209,6 +219,8 @@ export async function GET(request: Request) {
       pendingVotes,
       profileDisplayName: nav.characterName ?? nav.user.username ?? "",
       switchableCountries: enabledCountries,
+      characters: nav.adminCharacters ?? undefined,
+      canCreateSecondProfile: nav.canCreateSecondProfile === true,
       menus: ordered,
     });
     const payload = mobileDockPayload(spec, alerts);

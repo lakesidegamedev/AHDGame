@@ -295,4 +295,75 @@ describe("GET /api/mobile-dock", () => {
     expect(response.status).toBe(500);
     expect(response.headers.get("cache-control")).toBe("no-store");
   });
+
+  it("exposes character switch and second-profile links in More and structured profiles when enabled", async () => {
+    mocks.clientNav.mockResolvedValue(
+      Response.json({
+        ...navBody,
+        canCreateSecondProfile: true,
+        adminCharacters: [
+          {
+            id: "660000000000000000000001",
+            name: "Pat Doe",
+            countryId: "US",
+            detail: "Senator",
+            isActive: true,
+          },
+        ],
+      })
+    );
+    const oneCharBody = await (await GET(request())).json();
+    expect(oneCharBody.profiles).toEqual({
+      canCreateSecondProfile: true,
+      characters: [
+        {
+          id: "660000000000000000000001",
+          name: "Pat Doe",
+          countryId: "US",
+          detail: "Senator",
+          isActive: true,
+          switchHref: "/api/auth/active-character?switch=660000000000000000000001",
+        },
+      ],
+    });
+    const moreLinks = oneCharBody.sheets.more.sections.flatMap(
+      (s: { links: { id: string; href: string }[] }) => s.links
+    );
+    expect(moreLinks).toContainEqual(
+      expect.objectContaining({ id: "create-second-profile", href: "/create-character" })
+    );
+
+    mocks.clientNav.mockResolvedValue(
+      Response.json({
+        ...navBody,
+        canCreateSecondProfile: false,
+        adminCharacters: [
+          {
+            id: "660000000000000000000001",
+            name: "Pat Doe",
+            countryId: "US",
+            isActive: true,
+          },
+          {
+            id: "660000000000000000000002",
+            name: "Pat UK",
+            countryId: "UK",
+            isActive: false,
+          },
+        ],
+      })
+    );
+    const twoCharBody = await (await GET(request())).json();
+    expect(twoCharBody.profiles.canCreateSecondProfile).toBe(false);
+    expect(twoCharBody.profiles.characters).toHaveLength(2);
+    const twoMoreLinks = twoCharBody.sheets.more.sections.flatMap(
+      (s: { links: { id: string; href: string }[] }) => s.links
+    );
+    expect(twoMoreLinks).toContainEqual(
+      expect.objectContaining({
+        id: "switch-char:660000000000000000000002",
+        href: "/api/auth/active-character?switch=660000000000000000000002",
+      })
+    );
+  });
 });

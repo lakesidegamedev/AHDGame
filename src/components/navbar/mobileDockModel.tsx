@@ -6,7 +6,12 @@ import { useTranslations } from "next-intl";
 import { CountryFlag } from "@/components/CountryFlag";
 import { type CountryId } from "@/lib/constants/countriesCore";
 import type { DesktopNavMenu } from "./desktopNavModel";
-import { buildMobileDock, DOCK_SHEET_KEYS, type DockIconSpec } from "./mobileDockBuilder";
+import {
+  buildMobileDock,
+  DOCK_SHEET_KEYS,
+  type DockIconSpec,
+  type MobileDockCharacter,
+} from "./mobileDockBuilder";
 import type { NavTranslator } from "./dockMenus";
 import {
   MobileDockGridIcon,
@@ -30,6 +35,8 @@ interface MobileDockModelInput {
   unreadCount: number;
   profileDisplayName: string;
   switchableCountries: CountryId[];
+  characters?: MobileDockCharacter[];
+  canCreateSecondProfile?: boolean;
   /** The navbar's menus, already in the player's saved order. */
   menus: Partial<Record<MenuKey, DesktopNavMenu>>;
   onClose: () => void;
