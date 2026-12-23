@@ -3,6 +3,7 @@
  * (`producerDemandScaleRampStage`: 0 = off, 1 = shadow measure, 2 = active).
  */
 import type { Db } from "mongodb";
+import { getInflationTarget } from "@/lib/budget/inflation";
 import type { CountryId } from "@/lib/constants/countriesCore";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
@@ -21,7 +22,10 @@ import {
   FUNDED_BUYER_PRICE_HEADROOM,
   withHouseholdBidCeiling,
 } from "@/lib/market/producerMarket/householdRules";
-import { DEFAULT_HOUSEHOLD_PRICE_HEADROOM } from "@/lib/market/producerMarket/tieredHouseholdDemandRules";
+import {
+  DEFAULT_HOUSEHOLD_PRICE_HEADROOM,
+  resolveCountryNeutralRatePct,
+} from "@/lib/market/producerMarket/tieredHouseholdDemandRules";
 import {
   householdSpendingPowerOn,
   spendingPowerTopUps,
@@ -486,7 +490,17 @@ export function evaluateDemandScaleRampForTurn(input: {
       householdTurnIncomeAnchor,
     });
     if (typeof expectedInflationPct === "number" && Number.isFinite(expectedInflationPct)) {
+      const targetYear = input.env.currentYear ?? input.lookups.eraYear ?? null;
       telemetry.expectedInflationPct = expectedInflationPct;
+      telemetry.targetInflationPct = getInflationTarget(countryId as CountryId, targetYear);
+      telemetry.neutralPrimeRatePct = resolveCountryNeutralRatePct({
+        countryId,
+        eraYear: targetYear,
+      });
+      const livePrime = input.lookups.primeRateByCountry?.get(countryId);
+      if (typeof livePrime === "number" && Number.isFinite(livePrime)) {
+        telemetry.primeRatePct = livePrime;
+      }
     }
 
     const decision = stepDemandScaleRamp(

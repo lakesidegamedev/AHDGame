@@ -1423,3 +1423,77 @@ it("clears physical_supply_wall when overbuilt mines still fill raw extractable 
   expect(shortStep.tripwireReason).toBe("physical_supply_wall");
   expect(shortStep.brakeHeat).toBe(1);
 });
+
+it("accelerates brake-free mature economies below capacity and lets surplus mines unlock plateaus up to 50%", () => {
+  expect(DEFAULT_DEMAND_SCALE_MAX).toBe(0.5);
+  expect(DEFAULT_DEMAND_SCALE_PLATEAUS).toEqual([0.01, 0.05, 0.1, 0.25, 0.5]);
+
+  const defaultCfg = normalizeDemandScaleRampConfig({ demandScaleRampStage: 2 });
+  // Mature economy (18.5% installed capacity) sitting at 1% with zero brakes accelerates at +12%/turn even under default 3.5% cap.
+  const matureCalmPrev: DemandScaleRampCountryState = {
+    demandScale: 0.01,
+    plateauIndex: 1,
+    greenStreakAtPlateau: 0,
+    turn: 855,
+    medianPriceEma: 1.8,
+    p90PriceEma: 4.5,
+    maxPriceEma: 7.0,
+    shortageShareEma: 0.05,
+  };
+  const matureSurplusTel: DemandScaleRampTelemetry = {
+    ...CALM_TELEMETRY,
+    activeCapacityGdpShare: 0.185,
+    extractionCeilingFactor: 0.48,
+    extractableFillRate: 1.0,
+    worstExtractableFillRate: 1.0,
+    marketFillRate: 0.97,
+    laborTightness: 0.72,
+    laborCoverage: 1,
+    expectedInflationPct: -0.8,
+    primeRatePct: 1.0,
+    neutralPrimeRatePct: 2.75,
+    targetInflationPct: 2.0,
+  };
+  const catchUp = stepDemandScaleRamp(matureCalmPrev, matureSurplusTel, defaultCfg, 856);
+  expect(catchUp.brakeHeat).toBe(0);
+  expect(catchUp.demandScale).toBeCloseTo(0.01 * 1.12, 10);
+
+  // Low-capacity country (< 5% capacity) does not trigger mature catch-up and stays capped at default 3.5%.
+  const lowCapStep = stepDemandScaleRamp(
+    { ...matureCalmPrev, demandScale: 0.002, plateauIndex: 0 },
+    { ...matureSurplusTel, activeCapacityGdpShare: 0.02 },
+    defaultCfg,
+    856
+  );
+  expect(lowCapStep.demandScale).toBeCloseTo(0.002 * 1.035, 10);
+
+  // Passive central bank (prime >= neutral) stays frozen during mild deflation (-0.8%) even with excess capacity.
+  const passiveDefl = stepDemandScaleRamp(
+    { ...matureCalmPrev, demandScale: 0.05, plateauIndex: 1, greenStreakAtPlateau: 5 },
+    { ...matureSurplusTel, primeRatePct: 3.0 },
+    defaultCfg,
+    856
+  );
+  expect(passiveDefl.nextState.greenStreakAtPlateau).toBe(0);
+
+  // With active easing (1.0% vs 2.75% neutral) and surplus mines, 12 green turns unlock 10% despite mild deflation.
+  let state: DemandScaleRampCountryState = {
+    ...matureCalmPrev,
+    demandScale: 0.05,
+    plateauIndex: 1,
+    greenStreakAtPlateau: 0,
+  };
+  for (let i = 0; i < 12; i++) {
+    state = stepDemandScaleRamp(state, matureSurplusTel, defaultCfg, 856 + i).nextState;
+  }
+  expect(state.plateauIndex).toBe(2);
+
+  // Deep entrenched deflation (-2.0%) still pauses plateau unlocks even with active easing.
+  const deepDefl = stepDemandScaleRamp(
+    { ...matureCalmPrev, demandScale: 0.05, plateauIndex: 1, greenStreakAtPlateau: 5 },
+    { ...matureSurplusTel, expectedInflationPct: -2.0 },
+    defaultCfg,
+    856
+  );
+  expect(deepDefl.nextState.greenStreakAtPlateau).toBe(0);
+});
