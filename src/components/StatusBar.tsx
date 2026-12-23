@@ -841,8 +841,8 @@ export function StatusBar({
               )}
               {(stats?.dividendIncome ?? 0) > 0 && (
                 <BreakdownRow
-                  label="Dividends"
-                  value={`+${compactInternal(stats!.dividendIncome)}/turn`}
+                  label="Dividends (last turn)"
+                  value={`+${compactInternal(stats!.dividendIncome)}`}
                   valueClass="text-warning"
                 />
               )}
