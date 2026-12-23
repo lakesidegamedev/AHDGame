@@ -20,19 +20,14 @@ import {
   computeSupplierCommodityAchievableUnits,
   computeSupplierCommodityCapacityUnits,
   maxContractableUnits,
-  supplyAgreementSectorStates,
 } from "@/lib/corporations/supplyAgreementCapacity";
 import { commodityPricesCollection } from "@/lib/db/repositories/commodityPrices";
 import { contractReferenceUnitPrice } from "@/lib/corporations/supplyExchange/rules/contractPricing";
-import { supportsCorporationWideSupplyAgreement } from "@/lib/market/commodityMarketScope";
-import { buyerCommodityUse } from "@/lib/corporations/supplyExchange/rules/deliveryReach";
 import type { State } from "@/lib/db/types/state";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
-import { statesCollection } from "@/lib/db/repositories/states";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
-import { consumerEconomyShare } from "@/lib/market/producerMarket/consumerEconomyRules";
 import { supplyAgreementsCollection } from "@/lib/db/repositories/supplyAgreements";
 
 interface RouteParams {
@@ -117,14 +112,6 @@ export async function GET(request: Request, { params }: RouteParams) {
     const capacityByCommodity: Partial<Record<CommodityType, CapacitySnapshot>> = {};
     // State-scoped commodities (freight) are contracted per state, so their
     // capacity is reported per host state the supplier has plants in.
-    const capacityByState: Partial<
-      Record<CommodityType, Record<string, CapacitySnapshot & { stateName: string }>>
-    > = {};
-    // Local services reach only plants in their own state, so a buyer can only
-    // contract one where its own plants consume it. These are those states.
-    const buyerStatesByCommodity: Partial<
-      Record<CommodityType, Array<{ id: string; name: string }>>
-    > = {};
     if (marketAtLeast(await getMarketSystemModeForDb(db), "plants")) {
       const [sectors, world, config] = await Promise.all([
         corporateSectorsCollection(db)
@@ -171,16 +158,14 @@ export async function GET(request: Request, { params }: RouteParams) {
         currentYear: world?.currentYear,
         commandEconomyEnabled: config?.commandEconomyEnabled === true,
       };
-      const snapshot = (commodity: CommodityType, stateId?: string): CapacitySnapshot => {
+      const snapshot = (commodity: CommodityType): CapacitySnapshot => {
         const currentCapacityUnits = computeSupplierCommodityCapacityUnits({
           ...context,
           commodity,
-          stateId,
         });
         const achievableUnits = computeSupplierCommodityAchievableUnits({
           ...context,
           commodity,
-          stateId,
         });
         return {
           currentCapacityUnits,
@@ -188,36 +173,8 @@ export async function GET(request: Request, { params }: RouteParams) {
           achievableUnits,
         };
       };
-      const stateIds = supplyAgreementSectorStates(sectors);
-      const stateNameById = new Map<string, string>();
-      if (stateIds.length > 0) {
-        const states = await statesCollection(db)
-          .find({ _id: { $in: stateIds } }, { projection: { name: 1 } })
-          .toArray();
-        for (const state of states) stateNameById.set(state._id, state.name);
-      }
       for (const commodity of COMMODITY_TYPES) {
-        if (supportsCorporationWideSupplyAgreement(commodity)) {
-          capacityByCommodity[commodity] = snapshot(commodity);
-          continue;
-        }
-        const byState: Record<string, CapacitySnapshot & { stateName: string }> = {};
-        for (const stateId of stateIds) {
-          const entry = snapshot(commodity, stateId);
-          if (!(entry.currentCapacityUnits > 0)) continue;
-          byState[stateId] = { ...entry, stateName: stateNameById.get(stateId) ?? stateId };
-        }
-        capacityByState[commodity] = byState;
-        buyerStatesByCommodity[commodity] = buyerCommodityUse(
-          sectors,
-          commodity,
-          context.turn,
-          consumerEconomyShare(
-            config?.producerConsumerEconomyStage,
-            config?.producerConsumerEconomyStartTurn,
-            context.turn
-          )
-        ).states.map((stateId) => ({ id: stateId, name: stateNameById.get(stateId) ?? stateId }));
+        capacityByCommodity[commodity] = snapshot(commodity);
       }
     }
     const priceRows = await commodityPricesCollection(db)
@@ -263,8 +220,6 @@ export async function GET(request: Request, { params }: RouteParams) {
         ),
       })),
       capacityByCommodity,
-      capacityByState,
-      buyerStatesByCommodity,
     });
   } catch (error) {
     return handleRouteError(error);

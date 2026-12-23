@@ -353,5 +353,99 @@ describe("caucus membership recruitment route", () => {
     expect(data.items.some((item) => item.id === fourthNppId.toString())).toBe(false);
   }
 
+  it("lists only active NPPs from the caucus country", async () => {
+    db.collection("gameState");
+    db.collectionMocks["gameState"]!.findOne.mockResolvedValue({ currentTurn: 120 });
+    const usNppId = new ObjectId();
+    const foreignNppId = new ObjectId();
+    const retiredNppId = new ObjectId();
+
+    const baseNpp = {
+      party: "7",
+      currentOffice: null,
+      favorability: 45,
+      politicalInfluence: 20,
+      personality: { loyalty: 50, ambition: 55, stubbornness: 35 },
+      policies: { economic: 0, social: 0 },
+      generatedAt: new Date(),
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      factionId: null,
+    };
+    const nppRows = [
+      {
+        ...baseNpp,
+        _id: usNppId,
+        name: "Carmen Moore",
+        countryId: "US",
+        homeState: "TX",
+        retiredAt: null,
+      },
+      {
+        ...baseNpp,
+        _id: foreignNppId,
+        name: "Xue Min",
+        countryId: "CN",
+        homeState: "HB",
+        retiredAt: null,
+      },
+      {
+        ...baseNpp,
+        _id: retiredNppId,
+        name: "Tan Hongtao",
+        countryId: "CN",
+        homeState: "HZ",
+        retiredAt: new Date("2025-01-01T00:00:00Z"),
+      },
+    ];
+
+    // Apply the query filter to the fixtures so the test fails when the
+    // handler stops scoping by country or stops hiding retirees.
+    db.collectionMocks["npps"]!.find.mockImplementation((filter: Record<string, unknown>) =>
+      cursor(
+        nppRows.filter((row) =>
+          Object.entries(filter).every(([key, expected]) => {
+            const actual = (row as Record<string, unknown>)[key];
+            if (expected === null) return actual === null || actual === undefined;
+            return actual === expected;
+          })
+        )
+      )
+    );
+    db.collectionMocks["nppRelationships"]!.find.mockReturnValue(
+      cursor([
+        { _id: `${chairId.toString()}_${usNppId.toString()}`, relationshipScore: 65 },
+        { _id: `${chairId.toString()}_${foreignNppId.toString()}`, relationshipScore: 90 },
+        { _id: `${chairId.toString()}_${retiredNppId.toString()}`, relationshipScore: 90 },
+      ])
+    );
+    db.collectionMocks["caucusMemberships"]!.find.mockReturnValue(cursor([]));
+
+    const { GET } = await import("./route");
+    const response = await GET(
+      new Request(
+        "http://localhost/api/country/us/parties/7/caucuses/main-street/members?memberType=npp"
+      ),
+      { params: Promise.resolve({ code: "us", id: "7", slug: "main-street" }) }
+    );
+
+    expect(response.status).toBe(200);
+    expect(db.collectionMocks["npps"]!.find).toHaveBeenCalledWith({
+      countryId: "US",
+      party: "7",
+      retiredAt: null,
+    });
+    const data = (await response.json()) as {
+      items: Array<{ id: string; eligible: boolean; status: string }>;
+    };
+    expect(data.items).toEqual([
+      expect.objectContaining({
+        id: usNppId.toString(),
+        eligible: true,
+        status: "eligible",
+      }),
+    ]);
+  });
+
   it.each(cooldownCases)("lists recruitable NPPs at turn $currentTurn", checkRecruitmentList);
 });

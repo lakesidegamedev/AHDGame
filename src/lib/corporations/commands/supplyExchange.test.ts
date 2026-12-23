@@ -131,7 +131,7 @@ beforeEach(async () => {
 });
 
 describe("takeSupplyListing", () => {
-  it("refuses a take the buyer's plants could never receive", async () => {
+  it("takes a local service listing whose buyer plants sit in another state", async () => {
     db.collection("supplyListings").findOne.mockResolvedValue(
       listing({ commodity: "real_estate_services", stateId: "DC" })
     );
@@ -151,10 +151,13 @@ describe("takeSupplyListing", () => {
         )
     );
     const response = await takeRequest({ listingId: `${publisherId}:0`, volume: 5 });
-    expect(response.status).toBe(409);
-    expect((await response.json()).error).toContain("Your corporation has no active plant in DC");
-    expect(db.collectionMocks.supplyListings.updateOne).not.toHaveBeenCalled();
-    expect(db.collectionMocks.supplyAgreements.insertOne).not.toHaveBeenCalled();
+    expect(response.status).toBe(200);
+    const agreement = db.collectionMocks.supplyAgreements.insertOne.mock.calls[0]![0] as {
+      commodity?: string;
+      stateId?: string;
+    };
+    expect(agreement.commodity).toBe("real_estate_services");
+    expect(agreement.stateId).toBeUndefined();
   });
 
   it("creates an active agreement and leaves the remainder on a partial take", async () => {

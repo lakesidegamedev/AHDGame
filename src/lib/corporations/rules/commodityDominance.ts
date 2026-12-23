@@ -22,6 +22,8 @@ export * from "@/lib/corporations/rules/commodityDominanceRamp";
 /** A firm's sector for dominance purposes: capacity inputs plus its queue. */
 export type CommodityDominanceSector = SupplyAgreementCapacitySector & {
   _id?: { toString(): string } | string | null;
+  /** Host state, for state-scoped dominance markets. */
+  stateId?: string | null;
   /** Capacity units still under construction (queued, not yet delivered). */
   queuedUnits?: number | null;
 };

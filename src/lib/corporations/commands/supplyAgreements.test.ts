@@ -92,85 +92,43 @@ describe("proposeSupplyAgreement", () => {
     db.collection("corporations").findOne.mockResolvedValue({ _id: new ObjectId() });
   }
 
-  it("rejects a freight proposal that does not name the state it is fulfilled from", async () => {
+  it("proposes freight with no state and sizes it against the whole corporation", async () => {
     seedFreightSupplier();
     const response = await propose({
       buyerCorpId: new ObjectId().toString(),
       commodity: "freight",
-      volumeCap: 100,
+      volumeCap: 1,
       pricePremium: 0,
     });
-    const body = await response.json();
-
-    expect(response.status).toBe(400);
-    expect(body.error).toContain("state");
-    expect(db.collectionMocks.supplyAgreements.insertOne).not.toHaveBeenCalled();
+    expect(response.status).toBe(200);
+    const doc = db.collectionMocks.supplyAgreements.insertOne.mock.calls[0]![0] as {
+      commodity?: string;
+      stateId?: string;
+      volumeCapBasis?: string;
+      status?: string;
+    };
+    expect(doc).toMatchObject({
+      commodity: "freight",
+      volumeCapBasis: "scaledCapacity",
+      status: "pending",
+    });
+    expect(doc.stateId).toBeUndefined();
   });
 
-  it("rejects a freight proposal for a state with no freight plants", async () => {
+  it("ignores a state the client sends on freight", async () => {
     seedFreightSupplier();
     const response = await propose({
       buyerCorpId: new ObjectId().toString(),
       commodity: "freight",
       stateId: "NY",
-      volumeCap: 100,
-      pricePremium: 0,
-    });
-    const body = await response.json();
-
-    expect(response.status).toBe(400);
-    expect(body.error).toContain("NY");
-    expect(db.collectionMocks.supplyAgreements.insertOne).not.toHaveBeenCalled();
-  });
-
-  it("rejects an unknown state", async () => {
-    seedFreightSupplier();
-    const response = await propose({
-      buyerCorpId: new ObjectId().toString(),
-      commodity: "freight",
-      stateId: "ZZ",
-      volumeCap: 100,
-      pricePremium: 0,
-    });
-    expect(response.status).toBe(400);
-    expect(db.collectionMocks.supplyAgreements.insertOne).not.toHaveBeenCalled();
-  });
-
-  it("stores the state on a freight proposal sized against that state's plants", async () => {
-    seedFreightSupplier();
-    const response = await propose({
-      buyerCorpId: new ObjectId().toString(),
-      commodity: "freight",
-      stateId: "TX",
       volumeCap: 1,
       pricePremium: 0,
     });
     expect(response.status).toBe(200);
-    expect(db.collectionMocks.supplyAgreements.insertOne).toHaveBeenCalledWith(
-      expect.objectContaining({
-        commodity: "freight",
-        stateId: "TX",
-        volumeCapBasis: "scaledCapacity",
-        status: "pending",
-        proposedByCorpId: supplierId,
-        currentOffer: expect.objectContaining({
-          revision: 1,
-          proposedByCorpId: supplierId,
-          volumeCap: 1,
-          pricePremium: 0,
-          exclusive: false,
-        }),
-        offers: [
-          expect.objectContaining({
-            revision: 1,
-            proposedByCorpId: supplierId,
-            volumeCap: 1,
-            pricePremium: 0,
-            exclusive: false,
-          }),
-        ],
-      })
-    );
+    const doc = db.collectionMocks.supplyAgreements.insertOne.mock.calls[0]![0] as {
+      stateId?: string;
+    };
+    expect(doc.stateId).toBeUndefined();
   });
 
   it("lets the buyer initiate a proposal and notifies the supplier", async () => {
@@ -371,14 +329,13 @@ describe("proposeSupplyAgreement", () => {
     expect(doc.stateId).toBeUndefined();
   });
 
-  it("refuses a local service contract in a state where the buyer has no plant", async () => {
+  it("accepts a local service proposal when the buyer's plants use it in another state", async () => {
     const { resolveCorporation } = await import("@/lib/api/corporations/resolveQuery");
     vi.mocked(resolveCorporation).mockResolvedValue({
       ok: true,
       corporation: { _id: buyerId, userId: new ObjectId() },
     } as never);
     seedFreightSupplier();
-    db.collection("states").findOne.mockResolvedValue({ _id: "DC" });
     db.collection("corporations").findOne.mockResolvedValue({ _id: supplierId, name: "Estates" });
     // The supplier leases offices in DC; the buyer's clinics are in TX and OH.
     db.collection("corporateSectors").find.mockImplementation(
@@ -416,36 +373,13 @@ describe("proposeSupplyAgreement", () => {
       }),
       buyerId.toString()
     );
-    const body = await response.json();
-
-    expect(response.status).toBe(400);
-    expect(body.error).toContain("only reaches plants in the same state");
-    expect(body.error).toContain("OH, TX");
-    expect(db.collectionMocks.supplyAgreements.insertOne).not.toHaveBeenCalled();
-  });
-
-  it("rejects freight because corporation-wide agreements have no state identity", async () => {
-    db.collection("gameConfig").findOne.mockResolvedValue({ supplyAgreementsEnabled: true });
-    const { proposeSupplyAgreement } = await import("./supplyAgreements");
-    const response = await proposeSupplyAgreement(
-      new Request("http://localhost/api/corporations/supplier/supply-agreements", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          priceMode: "indexed",
-          buyerCorpId: new ObjectId().toString(),
-          commodity: "freight",
-          volumeCap: 100,
-          pricePremium: 0,
-        }),
-      }),
-      supplierId.toString()
-    );
-    const body = await response.json();
-
-    expect(response.status).toBe(400);
-    expect(body.error).toContain("state");
-    expect(db.collectionMocks.supplyAgreements.insertOne).not.toHaveBeenCalled();
+    expect(response.status).toBe(200);
+    const doc = db.collectionMocks.supplyAgreements.insertOne.mock.calls[0]![0] as {
+      commodity?: string;
+      stateId?: string;
+    };
+    expect(doc.commodity).toBe("real_estate_services");
+    expect(doc.stateId).toBeUndefined();
   });
 });
 

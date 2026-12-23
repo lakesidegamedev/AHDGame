@@ -4,13 +4,12 @@
  * agreements panel can run it in the browser.
  */
 import type { CommodityType } from "@/lib/constants/commodities";
-import { isStateScopedCommodity } from "@/lib/market/rules/commodityMarketScope";
 
 /** Below this many units a delivery figure is rounding noise. */
 const DELIVERY_EPSILON = 0.01;
 
 export type AgreementDeliveryStatus =
-  | { code: "buyerCannotReceive"; stateScoped: boolean }
+  | { code: "buyerCannotReceive" }
   | { code: "supplierProducedNone" }
   | { code: "supplierProducedLess"; achievable: number; cap: number }
   | { code: "buyerUsedLess"; used: number; cap: number }
@@ -38,7 +37,7 @@ export function agreementDeliveryStatus(args: {
   const funded = args.lastDeliveryBasis === "funded";
   const used = funded ? undefined : args.lastBuyerConsumptionUnits;
   if (typeof used === "number" && used <= DELIVERY_EPSILON && delivered <= DELIVERY_EPSILON) {
-    return { code: "buyerCannotReceive", stateScoped: isStateScopedCommodity(args.commodity) };
+    return { code: "buyerCannotReceive" };
   }
   const achievable = args.lastAchievableUnits;
   if (typeof achievable === "number" && Number.isFinite(achievable)) {

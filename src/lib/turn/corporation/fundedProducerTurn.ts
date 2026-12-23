@@ -333,6 +333,9 @@ async function prepareRunFundedProducerTurn(
     ...(lastClearing
       ? { lastClearingPriceByCommodity: new Map(Object.entries(lastClearing)) }
       : {}),
+    ...(lastOutcome?.laneClearingPrices
+      ? { lastClearingPriceByLane: lastOutcome.laneClearingPrices }
+      : {}),
     ...(lastPressure ? { pressureByBook: new Map(Object.entries(lastPressure)) } : {}),
   };
   // The wider economy is sized once per world from a market baseline: the stored

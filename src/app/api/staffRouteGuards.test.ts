@@ -20,6 +20,8 @@ const CENTRAL_GUARDS = [
 const EXEMPT: Record<string, string> = {
   "src/app/api/admin/banking/reserve-requirement/route.ts":
     "admin-or-central-bank-chair write; a junior dev is neither, so it is always denied",
+  "src/app/api/admin/support-preview/route.ts":
+    "service-token endpoint for read-only support previews; never grants staff privileges",
 };
 
 function routeFiles(dir: string): string[] {

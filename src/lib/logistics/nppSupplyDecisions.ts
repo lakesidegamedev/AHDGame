@@ -18,11 +18,6 @@ import {
 } from "@/lib/corporations/supplyAgreementCapacity";
 
 import { getEffectiveStrategyRates } from "@/lib/constants/sectorStrategies";
-import {
-  supplyAgreementRequiresState,
-  supportsCorporationWideSupplyAgreement,
-} from "@/lib/market/commodityMarketScope";
-import { supplyAgreementSectorsInScope } from "@/lib/corporations/supplyAgreementCapacity";
 
 /** Fill below this: the seller cannot move output and will discount to lock a buyer. */
 export const NPP_CONTRACT_GLUT_FILL = 0.5;
@@ -68,7 +63,7 @@ export type NppAgreementParty = {
     embargoSuspended?: boolean | null;
     embargoExportExposure?: number | null;
     countryId?: string | null;
-    /** Host state, so freight (state-scoped) can be matched within one state. */
+    /** Host state of the plant. */
     stateId?: string | null;
   }>;
 };
@@ -78,8 +73,6 @@ export type ExistingNppAgreement = {
   supplierCorpId: string;
   buyerCorpId: string;
   commodity: CommodityType;
-  /** Present on a state-scoped agreement; absent on corporation-wide ones. */
-  stateId?: string;
   volumeCap: number;
   pricePremium: number;
   /** Price mode of a newer-mode proposal; absent on a legacy premium agreement. */
@@ -117,20 +110,9 @@ export type NppAgreementDecision =
       supplierCorpId: string;
       buyerCorpId: string;
       commodity: CommodityType;
-      /** Set when the commodity is state-scoped: the state the contract is fulfilled from. */
-      stateId?: string;
       volumeCap: number;
       pricePremium: number;
     };
-
-export /**
- * A corporation-wide agreement for a state-scoped commodity is a legacy
- * contract with no state identity; the NPP matcher leaves those to the
- * migration and neither activates nor extends them.
- */
-function agreementHasScope(a: Pick<ExistingNppAgreement, "commodity" | "stateId">): boolean {
-  return supportsCorporationWideSupplyAgreement(a.commodity) || !!a.stateId;
-}
 
 export function liveStatuses(status: SupplyAgreement["status"]): boolean {
   return status === "pending" || status === "active" || status === "cancelling";
@@ -189,13 +171,11 @@ export function buyerStarved(
   party: NppAgreementParty,
   commodity: CommodityType,
   turn: number,
-  priceRatio: number | null,
-  /** State-scoped commodity: only the buyer's plants in this state count. */
-  stateId?: string
+  priceRatio: number | null
 ): boolean {
   let uses = false;
   let worstThroughput = 1;
-  for (const s of supplyAgreementSectorsInScope(party.sectors, stateId)) {
+  for (const s of party.sectors) {
     if (s.mothballed === true) continue;
     const inputs = commoditiesOf(
       s.sectorType,
@@ -216,9 +196,6 @@ export function buyerStarved(
   return priceRatio != null && priceRatio >= NPP_CONTRACT_INPUT_SHORTAGE;
 }
 
-export /** Distinguishes an absent state from any real state id in index keys. */
-const NO_STATE = "\u0000";
-
 /**
  * `committedVolume` and `pairExists` answered from one pass over the live
  * agreements. The proposal step asks them for every supplier output and every
@@ -231,20 +208,15 @@ export function indexLiveAgreements(agreements: readonly ExistingNppAgreement[])
   const pairs = new Set<string>();
   for (const a of agreements) {
     if (!liveStatuses(a.status)) continue;
-    const state = a.stateId ?? NO_STATE;
-    const volumeKey = `${a.supplierCorpId}|${a.commodity}|${state}`;
+    const volumeKey = `${a.supplierCorpId}|${a.commodity}`;
     committed.set(volumeKey, (committed.get(volumeKey) ?? 0) + a.volumeCap);
-    pairs.add(`${a.supplierCorpId}|${a.buyerCorpId}|${a.commodity}|${state}`);
+    pairs.add(`${a.supplierCorpId}|${a.buyerCorpId}|${a.commodity}`);
   }
   return {
-    committedVolume: (supplierCorpId: string, commodity: CommodityType, stateId?: string) =>
-      committed.get(`${supplierCorpId}|${commodity}|${stateId ?? NO_STATE}`) ?? 0,
-    pairExists: (
-      supplierCorpId: string,
-      buyerCorpId: string,
-      commodity: CommodityType,
-      stateId?: string
-    ) => pairs.has(`${supplierCorpId}|${buyerCorpId}|${commodity}|${stateId ?? NO_STATE}`),
+    committedVolume: (supplierCorpId: string, commodity: CommodityType) =>
+      committed.get(`${supplierCorpId}|${commodity}`) ?? 0,
+    pairExists: (supplierCorpId: string, buyerCorpId: string, commodity: CommodityType) =>
+      pairs.has(`${supplierCorpId}|${buyerCorpId}|${commodity}`),
   };
 }
 
@@ -303,19 +275,18 @@ export function decideNppSupplyAgreements(args: {
 
   // The proposal step asks the same buyer/commodity question once per supplier,
   // so a starved buyer was rescanned for every candidate supplier in the
-  // country. The answers depend only on the party, commodity, price ratio and
-  // state scope, all of which are fixed for this call, so memoise them.
+  // country. The answers depend only on the party, commodity and price ratio,
+  // all of which are fixed for this call, so memoise them.
   const starvedCache = new Map<string, boolean>();
   const starved = (
     party: NppAgreementParty,
     commodity: CommodityType,
-    priceRatio: number | null,
-    stateId?: string
+    priceRatio: number | null
   ): boolean => {
-    const key = `${party.corpId}|${commodity}|${String(priceRatio)}|${stateId ?? NO_STATE}`;
+    const key = `${party.corpId}|${commodity}|${String(priceRatio)}`;
     const cached = starvedCache.get(key);
     if (cached !== undefined) return cached;
-    const answer = buyerStarved(party, commodity, turn, priceRatio, stateId);
+    const answer = buyerStarved(party, commodity, turn, priceRatio);
     starvedCache.set(key, answer);
     return answer;
   };
@@ -335,14 +306,13 @@ export function decideNppSupplyAgreements(args: {
   const buyerContracted = new Map<string, number>();
   for (const existing of agreements) {
     if (existing.status !== "active" && existing.status !== "cancelling") continue;
-    const key = `${existing.buyerCorpId}|${existing.commodity}|${existing.stateId ?? NO_STATE}`;
+    const key = `${existing.buyerCorpId}|${existing.commodity}`;
     buyerContracted.set(key, (buyerContracted.get(key) ?? 0) + existing.volumeCap);
   }
   for (const a of agreements) {
     if (a.status !== "pending") continue;
     if (args.accountPairMayTrade && !args.accountPairMayTrade(a.supplierCorpId, a.buyerCorpId))
       continue;
-    if (!agreementHasScope(a)) continue;
     if (!(a.volumeCap > 0) || !Number.isFinite(a.volumeCap)) continue;
     const buyer = byId.get(a.buyerCorpId);
     if (!buyer || buyer.isNatcorp) continue;
@@ -350,8 +320,7 @@ export function decideNppSupplyAgreements(args: {
     if (acceptedBuyer.has(buyer.corpId)) continue;
     if (a.pricePremium > NPP_CONTRACT_MAX_ACCEPT_PREMIUM) continue;
     if (a.pricePremium < -SUPPLY_AGREEMENT_PRICE_BAND) continue;
-    // A state contract is only useful to plants in that state.
-    const consumingSectors = supplyAgreementSectorsInScope(buyer.sectors, a.stateId).filter((s) => {
+    const consumingSectors = buyer.sectors.filter((s) => {
       if (s.mothballed === true) return false;
       return commoditiesOf(
         s.sectorType,
@@ -366,9 +335,9 @@ export function decideNppSupplyAgreements(args: {
     // Do not lock in a positive markup unless the buyer is actually starved or
     // facing a shortage; discounted or at-market offers remain acceptable.
     const buyerPriceRatio = priceRatioOf(a.commodity, buyer.countryId);
-    if (a.pricePremium > 0 && !starved(buyer, a.commodity, buyerPriceRatio, a.stateId)) continue;
+    if (a.pricePremium > 0 && !starved(buyer, a.commodity, buyerPriceRatio)) continue;
     // Avoid stacking duplicate contracts far beyond the consuming plants' scale.
-    const scopeKey = `${buyer.corpId}|${a.commodity}|${a.stateId ?? NO_STATE}`;
+    const scopeKey = `${buyer.corpId}|${a.commodity}`;
     const existingBuyVol = buyerContracted.get(scopeKey) ?? 0;
     const plantScale = consumingSectors.reduce(
       (sum, s) => sum + Math.max(0, s.producedUnits ?? s.capitalStock ?? 0),
@@ -390,7 +359,6 @@ export function decideNppSupplyAgreements(args: {
       if (a.status !== "pending") continue;
       if (args.accountPairMayTrade && !args.accountPairMayTrade(a.supplierCorpId, a.buyerCorpId))
         continue;
-      if (!agreementHasScope(a)) continue;
       const buyer = args.externalBuyers.get(a.buyerCorpId);
       if (!buyer || a.proposedByCorpId !== a.buyerCorpId) continue;
       const supplier = byId.get(a.supplierCorpId);
@@ -416,14 +384,11 @@ export function decideNppSupplyAgreements(args: {
         isNatcorp: supplier.isNatcorp,
         turn,
         ...economy,
-        stateId: a.stateId,
       });
-      const key = `${supplier.corpId}|${a.commodity}|${a.stateId ?? NO_STATE}`;
+      const key = `${supplier.corpId}|${a.commodity}`;
       const taken = accepted.get(key) ?? 0;
       const spare =
-        maxContractable -
-        liveBeforeAccepts!.committedVolume(supplier.corpId, a.commodity, a.stateId) -
-        taken;
+        maxContractable - liveBeforeAccepts!.committedVolume(supplier.corpId, a.commodity) - taken;
       // Always answer within a turn: sign the proposal as written, or counter
       // with the closest terms the supplier can honour (price no deeper than
       // the glut discount, volume no more than its spare capacity).
@@ -460,7 +425,6 @@ export function decideNppSupplyAgreements(args: {
   const cancelledIds = new Set<string>();
   for (const a of agreements) {
     if (a.status !== "active") continue;
-    if (!agreementHasScope(a)) continue;
     const supplier = byId.get(a.supplierCorpId);
     if (supplier && staggerEligible(supplier.corpId)) {
       const capacity = plantsEnabled
@@ -470,9 +434,8 @@ export function decideNppSupplyAgreements(args: {
             isNatcorp: supplier.isNatcorp,
             turn,
             ...economy,
-            stateId: a.stateId,
           })
-        : supplyAgreementSectorsInScope(supplier.sectors, a.stateId).some(
+        : supplier.sectors.some(
               (s) =>
                 s.mothballed !== true &&
                 commoditiesOf(
@@ -495,7 +458,7 @@ export function decideNppSupplyAgreements(args: {
     if (cancelledIds.has(a.id)) continue;
     const buyer = byId.get(a.buyerCorpId);
     if (buyer && !buyer.isPlayer && staggerEligible(buyer.corpId)) {
-      const stillConsumes = supplyAgreementSectorsInScope(buyer.sectors, a.stateId).some(
+      const stillConsumes = buyer.sectors.some(
         (s) =>
           s.mothballed !== true &&
           commoditiesOf(
@@ -527,17 +490,14 @@ export function decideNppSupplyAgreements(args: {
     type Candidate = {
       buyer: NppAgreementParty;
       commodity: CommodityType;
-      stateId?: string;
       volumeCap: number;
       pricePremium: number;
       score: number;
     };
     let best: Candidate | null = null;
 
-    // What the supplier can contract: each reachable output commodity once,
-    // and each state-scoped output (freight) once PER host state, since a
-    // freight contract is fulfilled from one state's plants.
-    const outputScopes = new Map<string, { commodity: CommodityType; stateId?: string }>();
+    // What the supplier can contract: each reachable output commodity once.
+    const outputCommodities = new Set<CommodityType>();
     for (const s of supplier.sectors) {
       if (s.mothballed === true) continue;
       for (const c of commoditiesOf(
@@ -548,27 +508,21 @@ export function decideNppSupplyAgreements(args: {
         s.transitionStartTurn,
         turn
       )) {
-        if (supplyAgreementRequiresState(c)) {
-          if (!s.stateId) continue;
-          outputScopes.set(`${c}@${s.stateId}`, { commodity: c, stateId: s.stateId });
-        } else {
-          outputScopes.set(c, { commodity: c });
-        }
+        outputCommodities.add(c);
       }
     }
 
-    for (const { commodity, stateId } of outputScopes.values()) {
+    for (const commodity of outputCommodities) {
       const maxContractable = computeSupplierMaxContractableUnits({
         sectors: supplier.sectors,
         commodity,
         isNatcorp: supplier.isNatcorp,
         turn,
         ...economy,
-        stateId,
       });
       const uncommitted = Math.max(
         0,
-        maxContractable - live.committedVolume(supplier.corpId, commodity, stateId)
+        maxContractable - live.committedVolume(supplier.corpId, commodity)
       );
       const volumeCap = uncommitted * NPP_CONTRACT_CAPACITY_SHARE;
       if (!(volumeCap > 0)) continue;
@@ -585,12 +539,12 @@ export function decideNppSupplyAgreements(args: {
         if (buyer.isPlayer) continue;
         if (buyer.countryId !== supplier.countryId) continue;
         if (proposedBuyer.has(buyer.corpId) || acceptedBuyer.has(buyer.corpId)) continue;
-        if (live.pairExists(supplier.corpId, buyer.corpId, commodity, stateId)) continue;
+        if (live.pairExists(supplier.corpId, buyer.corpId, commodity)) continue;
         const buyerRatio = priceRatioOf(commodity, buyer.countryId);
-        if (!starved(buyer, commodity, buyerRatio, stateId)) continue;
+        if (!starved(buyer, commodity, buyerRatio)) continue;
         const score = (fill == null ? 0.5 : 1 - fill) + Math.max(0, (buyerRatio ?? 1) - 1);
         if (!best || score > best.score) {
-          best = { buyer, commodity, stateId, volumeCap, pricePremium: premium, score };
+          best = { buyer, commodity, volumeCap, pricePremium: premium, score };
         }
       }
     }
@@ -601,7 +555,6 @@ export function decideNppSupplyAgreements(args: {
       supplierCorpId: supplier.corpId,
       buyerCorpId: best.buyer.corpId,
       commodity: best.commodity,
-      ...(best.stateId ? { stateId: best.stateId } : {}),
       volumeCap: best.volumeCap,
       pricePremium: best.pricePremium,
     });

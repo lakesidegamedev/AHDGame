@@ -9,7 +9,6 @@
 import { SECTOR_DEMAND, type CommodityType } from "@/lib/constants/commodities";
 import type { OperatingSectorType } from "@/lib/constants/corporations";
 import { getEffectiveStrategyRates } from "@/lib/constants/sectorStrategies";
-import { isStateScopedCommodity } from "@/lib/market/rules/commodityMarketScope";
 import { applyPrecursorRecipePull } from "@/lib/market/producerMarket/consumerEconomyRules";
 
 export interface ReachSector {
@@ -73,25 +72,17 @@ export function buyerCommodityUse(
   return { usesAnywhere, states: [...states].sort() };
 }
 
-export type SupplyReachProblem =
-  { code: "buyerDoesNotUse" } | { code: "buyerNotInState"; stateId: string; buyerStates: string[] };
+export type SupplyReachProblem = { code: "buyerDoesNotUse" };
 
 /**
- * Null when the buyer can take delivery, otherwise why it never can. A local
- * service (see commodityMarketScope) only reaches plants in its own state.
+ * Null when the buyer can take delivery, otherwise why it never can. Every
+ * commodity reaches the buyer's plants anywhere: agreements are corporation-wide.
  */
 export function supplyAgreementReachProblem(args: {
   commodity: CommodityType;
-  stateId?: string | null;
   buyerUse: BuyerCommodityUse;
 }): SupplyReachProblem | null {
   if (!args.buyerUse.usesAnywhere) return { code: "buyerDoesNotUse" };
-  if (isStateScopedCommodity(args.commodity)) {
-    const stateId = args.stateId ?? "";
-    if (!args.buyerUse.states.includes(stateId)) {
-      return { code: "buyerNotInState", stateId, buyerStates: args.buyerUse.states };
-    }
-  }
   return null;
 }
 
@@ -100,15 +91,7 @@ export function supplyReachMessage(
   problem: SupplyReachProblem,
   args: { commodityLabel: string; readerIsBuyer: boolean }
 ): string {
-  const who = args.readerIsBuyer ? "Your corporation has" : "The buyer has";
-  if (problem.code === "buyerDoesNotUse") {
-    return args.readerIsBuyer
-      ? `You could not receive ${args.commodityLabel} under this contract: none of your active plants use it. A buyer only receives goods its own plants consume, so producing it yourself does not count.`
-      : `The buyer has no active plant that uses ${args.commodityLabel}, so this contract could never deliver.`;
-  }
-  const where =
-    problem.buyerStates.length > 0
-      ? ` ${args.readerIsBuyer ? "Your" : "Its"} plants that use it are in ${problem.buyerStates.join(", ")}.`
-      : "";
-  return `${args.commodityLabel} only reaches plants in the same state. ${who} no active plant in ${problem.stateId || "that state"} that uses it, so this contract could never deliver.${where}`;
+  return args.readerIsBuyer
+    ? `You could not receive ${args.commodityLabel} under this contract: none of your active plants use it. A buyer only receives goods its own plants consume, so producing it yourself does not count.`
+    : `The buyer has no active plant that uses ${args.commodityLabel}, so this contract could never deliver.`;
 }

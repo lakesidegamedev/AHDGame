@@ -187,10 +187,14 @@ export function computeHouseholdExpectationShift(
   const neutralRealRate = neutral - target;
   const realRate = prime - expected;
   const realRateGap = realRate - neutralRealRate;
+  const nominalEaseShare =
+    neutral > 0 ? Math.min(1, Math.max(0, (neutral - prime) / Math.max(1.0, neutral))) : 0;
 
   let durableShift = 0;
   if (expected < 0) {
-    durableShift = -Math.min(MAX_DURABLE_DEFERRAL_CUT, Math.abs(expected) * 0.1);
+    // Active central-bank rate cuts below neutral ease durable hoarding during mild deflation.
+    const easingRelief = 1 - 0.65 * nominalEaseShare;
+    durableShift = -Math.min(MAX_DURABLE_DEFERRAL_CUT, Math.abs(expected) * 0.1 * easingRelief);
   } else if (expected > target + 1.5) {
     durableShift = Math.min(MAX_DURABLE_FRONTLOAD_BOOST, (expected - target - 1.5) * 0.035);
   }
@@ -200,14 +204,16 @@ export function computeHouseholdExpectationShift(
   const bargainElasticityScale =
     expected < -0.5 ? Math.round(Math.max(0.25, 1 - Math.abs(expected) * 0.25) * 1000) / 1000 : 1.0;
 
-  const m4PausePlateauUnlock = expected < -0.5;
+  const m4PausePlateauUnlock = expected < -0.5 && nominalEaseShare < 0.5;
   const m4PceMultiplier =
     expected < -0.5 ? Math.round(Math.max(0.75, 1 - Math.abs(expected) * 0.06) * 1000) / 1000 : 1.0;
 
-  // High inflation encourages households to move bank deposits into goods faster.
+  // High inflation or stimulative real rates encourage households to mobilize bank deposits into goods faster.
   const inflBankDrainBoost =
     expected > target + 4.0 ? Math.min(0.06, (expected - target - 4.0) * 0.01) : 0;
-  const maxBankWithdrawalShare = Math.round((0.08 + inflBankDrainBoost) * 1000) / 1000;
+  const lowRateDrainBoost = realRateGap < 0 ? Math.min(0.06, -realRateGap * 0.025) : 0;
+  const maxBankWithdrawalShare =
+    Math.round((0.08 + Math.max(inflBankDrainBoost, lowRateDrainBoost)) * 1000) / 1000;
 
   return {
     durableShift: Math.round(durableShift * 1000) / 1000,

@@ -42,6 +42,8 @@ export const GUARD_CALLEES = new Set([
   "resolveWriteContext",
   // 404 on a hosted deployment, loopback Host only on a local install.
   "requireSingleplayer",
+  // Dedicated service bearer token for read-only support previews.
+  "requireSupportPreviewServiceAuth",
   // Third-party callbacks verified by signature.
   "parseAndVerifyPatreonWebhook",
 ]);

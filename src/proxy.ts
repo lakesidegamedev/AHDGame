@@ -19,6 +19,12 @@ import {
   SINGLEPLAYER_OPERATOR_HEADER,
 } from "@/lib/api/requireSingleplayer";
 import { getAuthUserFromToken, verifyAuthToken, type AuthUser } from "@/lib/auth";
+import {
+  isReadOnlyPreviewBlocked,
+  isReadOnlyPreviewToken,
+  READ_ONLY_PREVIEW_CODE,
+  READ_ONLY_PREVIEW_MESSAGE,
+} from "@/lib/auth/supportPreview";
 import { legacyStockMarketRedirectUrl } from "@/lib/market/legacyStockMarketRedirect";
 import { errorResponse } from "@/lib/api/errors";
 import {
@@ -218,6 +224,11 @@ function privateAuthResponse(response: NextResponse): NextResponse {
   return response;
 }
 
+function previewResponse(response: NextResponse): NextResponse {
+  response.headers.set("X-Read-Only-Preview", "1");
+  return privateAuthResponse(response);
+}
+
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   if (
@@ -228,6 +239,15 @@ export async function proxy(request: NextRequest) {
   ) {
     return NextResponse.next();
   }
+  const authCookieValue = request.cookies.get(AUTH_COOKIE_NAME)?.value;
+  const readOnlyPreview = await isReadOnlyPreviewToken(authCookieValue);
+  if (readOnlyPreview && isReadOnlyPreviewBlocked(request.method, pathname)) {
+    return previewResponse(
+      errorResponse(403, READ_ONLY_PREVIEW_MESSAGE, { code: READ_ONLY_PREVIEW_CODE })
+    );
+  }
+  const finalize = (response: NextResponse) =>
+    readOnlyPreview ? previewResponse(response) : response;
   const compactUrl = canonicalCanadianPlayerUrl(request.url);
   if (compactUrl && (request.method === "GET" || request.method === "HEAD"))
     return NextResponse.redirect(compactUrl, 308);
@@ -347,7 +367,7 @@ export async function proxy(request: NextRequest) {
   // API clients (which expect JSON) once `/api/` is in the matcher. Runs
   // host-independently so the gate also covers the wiki subdomain.
   if (pathname.startsWith("/api/")) {
-    return handleApiReadGate(request);
+    return finalize(await handleApiReadGate(request));
   }
 
   // Wiki subdomain rewrite: / → /wiki, /elections/123 → /wiki/elections/123.
@@ -445,7 +465,7 @@ export async function proxy(request: NextRequest) {
   }
 
   const response = passthrough(request);
-  return singleplayer ? response : withAcquisitionCookie(request, response, host);
+  return finalize(singleplayer ? response : withAcquisitionCookie(request, response, host));
 }
 
 /**

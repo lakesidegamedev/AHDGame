@@ -262,6 +262,33 @@ describe("GET /api/mobile-dock", () => {
     expect(await linkIds()).toEqual(ids);
   });
 
+  it("strips external Patreon purchase links for iOS store app user agents", async () => {
+    const iosReq = new Request("http://localhost/api/mobile-dock", {
+      headers: {
+        "user-agent":
+          "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Mobile/15E148 AHDClient-Mobile/2.13.2 AHDClientNativeStatus/1",
+      },
+    });
+    const body = await (await GET(iosReq)).json();
+    const allLinks = Object.values(
+      body.sheets as Record<string, { sections: { links: { id: string; href: string }[] }[] }>
+    )
+      .flatMap((sheet) => sheet.sections)
+      .flatMap((section) => section.links);
+    expect(allLinks.some((link) => link.id === "patreon")).toBe(false);
+    const parsed = allLinks.map((link) => new URL(link.href, "https://www.ahousedividedgame.com"));
+    expect(
+      parsed.some((url) => url.hostname === "patreon.com" || url.hostname.endsWith(".patreon.com"))
+    ).toBe(false);
+    expect(
+      parsed.some(
+        (url) =>
+          (url.hostname === "lakesidegames.net" || url.hostname.endsWith(".lakesidegames.net")) &&
+          url.pathname.replace(/\/+$/, "") === "/supporters"
+      )
+    ).toBe(false);
+  });
+
   it("passes a client-nav failure through, uncached", async () => {
     mocks.clientNav.mockResolvedValue(Response.json({ error: "boom" }, { status: 500 }));
     const response = await GET(request());

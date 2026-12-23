@@ -5,12 +5,9 @@ import { getDb } from "@/lib/mongodb";
 import { requireBasicAuth } from "@/lib/api/requireAuth";
 import { parseJsonBody } from "@/lib/api/validate";
 import { errorResponse, handleRouteError } from "@/lib/api/errors";
-import { verifyAppleSignedTransaction } from "@/lib/appleIap";
-import {
-  applyPatreonStatus,
-  getGracePeriodEnd,
-  startPatreonGracePeriod,
-} from "@/lib/patreon/service";
+import { appleAppAccountTokenForUserId, verifyAppleSignedTransaction } from "@/lib/appleIap";
+import { applyPatreonStatus } from "@/lib/patreon/service";
+import { isPatreonActive } from "@/lib/db/types/patreon";
 import { usersCollection } from "@/lib/db/repositories/users";
 
 const NO_STORE = { "Cache-Control": "no-store" };
@@ -18,6 +15,55 @@ const NO_STORE = { "Cache-Control": "no-store" };
 const bodySchema = z.object({
   signedTransaction: z.string().min(32).max(32768),
 });
+
+// GET /api/mobile/iap/apple/verify
+// Returns the authenticated player's deterministic App Store account token and current tier.
+export async function GET() {
+  try {
+    const auth = await requireBasicAuth();
+    if (!auth.ok) return auth.response;
+
+    const db = await getDb();
+    const userId = new ObjectId(auth.user.userId);
+    const user = await usersCollection(db).findOne(
+      { _id: userId },
+      {
+        projection: {
+          patreonTier: 1,
+          patreonExpiresAt: 1,
+          supporterProvider: 1,
+          appleAppAccountToken: 1,
+        },
+      }
+    );
+    if (!user) {
+      return errorResponse(404, "User not found");
+    }
+
+    const expectedToken = appleAppAccountTokenForUserId(auth.user.userId);
+    if (user.appleAppAccountToken !== expectedToken) {
+      await usersCollection(db).updateOne(
+        { _id: userId },
+        { $set: { appleAppAccountToken: expectedToken } }
+      );
+    }
+
+    const active = isPatreonActive(user.patreonTier ?? null, user.patreonExpiresAt ?? null);
+    return NextResponse.json(
+      {
+        ok: true,
+        appAccountToken: expectedToken,
+        active,
+        tier: active ? (user.patreonTier ?? null) : null,
+        supporterProvider: active ? (user.supporterProvider ?? null) : null,
+        expiresAt: user.patreonExpiresAt ? user.patreonExpiresAt.toISOString() : null,
+      },
+      { headers: NO_STORE }
+    );
+  } catch (error) {
+    return handleRouteError(error);
+  }
+}
 
 // POST /api/mobile/iap/apple/verify
 // Verifies a StoreKit 2 JWS signed transaction from the iOS app and activates
@@ -40,34 +86,110 @@ export async function POST(request: Request) {
     }
 
     const tx = verified.transaction;
+    const expectedToken = appleAppAccountTokenForUserId(auth.user.userId);
+    if (tx.appAccountToken && tx.appAccountToken !== expectedToken) {
+      return errorResponse(403, "Transaction belongs to another account", {
+        extra: { ok: false, reason: "account_token_mismatch" },
+      });
+    }
+
     const db = await getDb();
     const userId = new ObjectId(auth.user.userId);
-    const user = await usersCollection(db).findOne({ _id: userId }, { projection: { _id: 1 } });
+    const user = await usersCollection(db).findOne(
+      { _id: userId },
+      {
+        projection: {
+          _id: 1,
+          patreonTier: 1,
+          patreonExpiresAt: 1,
+          supporterProvider: 1,
+          appleLastTransactionSignedAt: 1,
+        },
+      }
+    );
     if (!user) {
       return errorResponse(404, "User not found");
     }
 
+    // Never allow one Apple subscription to be attached to two accounts.
+    const existingOwner = await usersCollection(db).findOne(
+      {
+        appleOriginalTransactionId: tx.originalTransactionId,
+        _id: { $ne: userId },
+      },
+      { projection: { _id: 1 } }
+    );
+    if (existingOwner) {
+      return errorResponse(409, "This subscription is already linked to another account", {
+        extra: { ok: false, reason: "transaction_owned_by_other_user" },
+      });
+    }
+
     const now = new Date();
-    if (tx.revoked || (tx.expiresAt && tx.expiresAt.getTime() <= now.getTime())) {
-      await startPatreonGracePeriod(db, userId, now);
+    const lastSigned = user.appleLastTransactionSignedAt?.getTime() ?? 0;
+    if (!tx.revoked && tx.signedDate && tx.signedDate.getTime() < lastSigned) {
+      const stillActive = isPatreonActive(user.patreonTier ?? null, user.patreonExpiresAt ?? null);
       return NextResponse.json(
-        { ok: true, active: false, tier: null, status: tx.revoked ? "revoked" : "expired" },
+        {
+          ok: true,
+          active: stillActive,
+          tier: stillActive ? (user.patreonTier ?? null) : null,
+          stale: true,
+        },
         { headers: NO_STORE }
       );
     }
 
-    const expiresAt = tx.expiresAt ? getGracePeriodEnd(tx.expiresAt) : null;
+    if (tx.revoked || (tx.expiresAt && tx.expiresAt.getTime() <= now.getTime())) {
+      // Never clobber an active Patreon, Stripe, or bot grant with an old Apple receipt.
+      if (user.supporterProvider === "apple") {
+        await usersCollection(db).updateOne(
+          { _id: userId },
+          {
+            $set: {
+              patreonTier: null,
+              supporterProvider: null,
+              patreonExpiresAt: now,
+              appleEnvironment: tx.environment,
+              ...(tx.signedDate ? { appleLastTransactionSignedAt: tx.signedDate } : {}),
+            },
+            $unset: {
+              patreonProfileBorder: "",
+              patreonHighlightColor: "",
+            },
+          }
+        );
+      }
+      return NextResponse.json(
+        {
+          ok: true,
+          active: false,
+          tier: null,
+          status: tx.revoked ? "revoked" : "expired",
+          environment: tx.environment,
+        },
+        { headers: NO_STORE }
+      );
+    }
+
     await applyPatreonStatus(db, {
       userId,
       tier: tx.tier,
-      expiresAt,
+      expiresAt: tx.expiresAt,
       adsDisabledDefault: true,
       provider: "apple",
     });
 
     await usersCollection(db).updateOne(
       { _id: userId },
-      { $set: { appleOriginalTransactionId: tx.originalTransactionId } }
+      {
+        $set: {
+          appleOriginalTransactionId: tx.originalTransactionId,
+          appleAppAccountToken: expectedToken,
+          appleEnvironment: tx.environment,
+          ...(tx.signedDate ? { appleLastTransactionSignedAt: tx.signedDate } : {}),
+        },
+      }
     );
 
     return NextResponse.json(
@@ -76,6 +198,7 @@ export async function POST(request: Request) {
         active: true,
         tier: tx.tier,
         expiresAt: tx.expiresAt ? tx.expiresAt.toISOString() : null,
+        environment: tx.environment,
       },
       { headers: NO_STORE }
     );

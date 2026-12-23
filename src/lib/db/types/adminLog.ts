@@ -122,7 +122,8 @@ export type AdminLogAction =
   | "inflation_regime_v2_enabled"
   | "inflation_regime_v2_disabled"
   | "consumer_inflation_expectations_enabled"
-  | "consumer_inflation_expectations_disabled";
+  | "consumer_inflation_expectations_disabled"
+  | "support_preview_minted";
 
 export interface AdminLog {
   _id: ObjectId;
