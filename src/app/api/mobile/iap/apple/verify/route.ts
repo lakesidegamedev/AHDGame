@@ -5,10 +5,7 @@ import { getDb } from "@/lib/mongodb";
 import { requireBasicAuth } from "@/lib/api/requireAuth";
 import { parseJsonBody } from "@/lib/api/validate";
 import { errorResponse, handleRouteError } from "@/lib/api/errors";
-import {
-  appleAppAccountTokenForUserId,
-  verifyAppleSignedTransaction,
-} from "@/lib/appleIap";
+import { appleAppAccountTokenForUserId, verifyAppleSignedTransaction } from "@/lib/appleIap";
 import { applyPatreonStatus } from "@/lib/patreon/service";
 import { isPatreonActive } from "@/lib/db/types/patreon";
 import { usersCollection } from "@/lib/db/repositories/users";

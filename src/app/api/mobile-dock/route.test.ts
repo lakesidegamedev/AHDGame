@@ -270,12 +270,16 @@ describe("GET /api/mobile-dock", () => {
       },
     });
     const body = await (await GET(iosReq)).json();
-    const allLinks = Object.values(body.sheets as Record<string, { sections: { links: { id: string; href: string }[] }[] }>)
+    const allLinks = Object.values(
+      body.sheets as Record<string, { sections: { links: { id: string; href: string }[] }[] }>
+    )
       .flatMap((sheet) => sheet.sections)
       .flatMap((section) => section.links);
     expect(allLinks.some((link) => link.id === "patreon")).toBe(false);
     expect(allLinks.some((link) => link.href.toLowerCase().includes("patreon.com"))).toBe(false);
-    expect(allLinks.some((link) => link.href.toLowerCase().includes("lakesidegames.net/supporters"))).toBe(false);
+    expect(
+      allLinks.some((link) => link.href.toLowerCase().includes("lakesidegames.net/supporters"))
+    ).toBe(false);
   });
 
   it("passes a client-nav failure through, uncached", async () => {

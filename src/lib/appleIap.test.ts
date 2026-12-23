@@ -103,8 +103,24 @@ function makeSignedJws(payload: Record<string, unknown>, spoofAppleName = true) 
     ? makeName("Apple Root CA - G3", "Apple Inc.")
     : makeName("Test Root CA", "Example Org");
   const leafName = makeName("Leaf Signer", "Example Org");
-  const rootB64 = makeEcCert(rootName, rootName, root.publicKey, root.privateKey, 1, notBefore, notAfter);
-  const leafB64 = makeEcCert(leafName, rootName, leaf.publicKey, root.privateKey, 2, notBefore, notAfter);
+  const rootB64 = makeEcCert(
+    rootName,
+    rootName,
+    root.publicKey,
+    root.privateKey,
+    1,
+    notBefore,
+    notAfter
+  );
+  const leafB64 = makeEcCert(
+    leafName,
+    rootName,
+    leaf.publicKey,
+    root.privateKey,
+    2,
+    notBefore,
+    notAfter
+  );
   const headerPart = Buffer.from(
     JSON.stringify({ alg: "ES256", x5c: [leafB64, rootB64] })
   ).toString("base64url");

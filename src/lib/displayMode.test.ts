@@ -95,7 +95,9 @@ describe("hasNativeTopBarUserAgent", () => {
     expect(hasNativeTopBarUserAgent(ios213.replace("2.13.0", "2.13.1"))).toBe(true);
     expect(hasNativeTopBarUserAgent(ios213.replace(" AHDClientNativeStatus/1", ""))).toBe(false);
     expect(hasNativeTopBarUserAgent(android2131.replace("2.13.1", "2.13.0"))).toBe(false);
-    expect(hasNativeTopBarUserAgent(android2131.replace(" AHDClientNativeStatus/1", ""))).toBe(false);
+    expect(hasNativeTopBarUserAgent(android2131.replace(" AHDClientNativeStatus/1", ""))).toBe(
+      false
+    );
   });
   it("never matches desktop or browsers", () => {
     expect(

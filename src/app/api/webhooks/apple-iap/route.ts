@@ -17,12 +17,7 @@ const webhookSchema = z.object({
   signedPayload: z.string().min(32).max(65536),
 });
 
-const ACTIVE_TYPES = new Set([
-  "SUBSCRIBED",
-  "DID_RENEW",
-  "OFFER_REDEEMED",
-  "RENEWAL_EXTENDED",
-]);
+const ACTIVE_TYPES = new Set(["SUBSCRIBED", "DID_RENEW", "OFFER_REDEEMED", "RENEWAL_EXTENDED"]);
 
 const IMMEDIATE_REVOKE_TYPES = new Set(["REVOKE", "REFUND"]);
 const EXPIRED_TYPES = new Set(["EXPIRED", "GRACE_PERIOD_EXPIRED"]);
@@ -134,10 +129,7 @@ export async function POST(request: Request) {
       outerSignedDate &&
       outerSignedDate.getTime() < lastNotificationAt
     ) {
-      return NextResponse.json(
-        { ok: true, stale: true, notificationType },
-        { headers: NO_STORE }
-      );
+      return NextResponse.json({ ok: true, stale: true, notificationType }, { headers: NO_STORE });
     }
 
     const metaUpdate: Record<string, unknown> = {

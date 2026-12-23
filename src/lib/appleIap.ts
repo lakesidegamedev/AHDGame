@@ -10,8 +10,7 @@ export const APPLE_PRODUCT_TO_TIER: Record<string, Exclude<PatreonTier, null>> =
 };
 
 /**
- * Official Apple Root CA - G3 certificate (valid 2014-04-30 to 2039-04-30).
- * Pinned directly so forged self-signed chains claiming Apple's subject are rejected.
+ * Pinned Apple Root CA - G3 certificate; rejects forged self-signed chains claiming Apple's subject.
  */
 const APPLE_ROOT_CA_G3_PEM = [
   "-----BEGIN CERTIFICATE-----",
@@ -32,7 +31,10 @@ const APPLE_ROOT_CA_G3_PEM = [
 ].join("\n");
 
 const APPLE_ROOT_CA_G3 = new crypto.X509Certificate(APPLE_ROOT_CA_G3_PEM);
-const APPLE_ROOT_CA_G3_SHA256_BYTES = crypto.createHash("sha256").update(APPLE_ROOT_CA_G3.raw).digest();
+const APPLE_ROOT_CA_G3_SHA256_BYTES = crypto
+  .createHash("sha256")
+  .update(APPLE_ROOT_CA_G3.raw)
+  .digest();
 
 export interface VerifiedAppleTransaction {
   tier: Exclude<PatreonTier, null>;
@@ -67,9 +69,7 @@ export function isPinnedAppleRootCert(cert: crypto.X509Certificate): boolean {
   return crypto.timingSafeEqual(digest, APPLE_ROOT_CA_G3_SHA256_BYTES);
 }
 
-export function validateAppleNotificationBundleId(
-  data: Record<string, unknown> | null
-): boolean {
+export function validateAppleNotificationBundleId(data: Record<string, unknown> | null): boolean {
   if (!data) return false;
   return data.bundleId === APPLE_IAP_BUNDLE_ID;
 }
