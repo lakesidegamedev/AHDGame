@@ -134,6 +134,7 @@ export interface ClientNavBootstrap {
   activePresidentElectionSeatId: string | null;
   missingDemographics: boolean;
   adminCharacters: unknown[] | null;
+  canCreateSecondProfile?: boolean;
   imperialCharacter: Record<string, unknown> | null;
   isImperialMode: boolean;
   wikiDisabled: boolean;

@@ -8,9 +8,16 @@ import {
 
 export interface OrganizationBucketRow {
   id: string;
+  partyId?: string;
   organization: number;
   organizationUnits?: number;
   lastOrganizationBuildTurn?: number;
+}
+
+export interface OrganizationDecayPenalty {
+  partyId: string;
+  graceMultiplier: number;
+  rateMultiplier: number;
 }
 
 export interface ResolvedOrganizationBucketRow {
@@ -161,21 +168,30 @@ export function applyOrganizationBuild(
  */
 export function applyOrganizationDecay(
   rows: readonly OrganizationBucketRow[],
-  currentTurn: number
+  currentTurn: number,
+  options?: { decayPenalty?: OrganizationDecayPenalty | null }
 ): OrganizationBucketResult {
   const legacyScale = legacyScaleFor(rows);
+  const penalty = options?.decayPenalty ?? null;
   const decayedRows = rows.map((row) => {
     const organizationUnits = resolveOrganizationUnits(row, legacyScale);
     const lastOrganizationBuildTurn = Number.isFinite(row.lastOrganizationBuildTurn)
       ? (row.lastOrganizationBuildTurn as number)
       : currentTurn;
+    const penalized = Boolean(penalty && row.partyId && row.partyId === penalty.partyId);
+    const graceTurns = penalized
+      ? Math.max(1, Math.round(ORG_DECAY_GRACE_TURNS * penalty!.graceMultiplier))
+      : ORG_DECAY_GRACE_TURNS;
+    const decayRate = penalized
+      ? Math.min(1, ORG_UNIT_DECAY_RATE * penalty!.rateMultiplier)
+      : ORG_UNIT_DECAY_RATE;
     const isDecaying =
-      currentTurn - lastOrganizationBuildTurn >= ORG_DECAY_GRACE_TURNS && organizationUnits > 0;
+      currentTurn - lastOrganizationBuildTurn >= graceTurns && organizationUnits > 0;
 
     return {
       ...row,
       organizationUnits: isDecaying
-        ? roundUnits(organizationUnits * (1 - ORG_UNIT_DECAY_RATE))
+        ? roundUnits(organizationUnits * (1 - decayRate))
         : organizationUnits,
       lastOrganizationBuildTurn,
     };

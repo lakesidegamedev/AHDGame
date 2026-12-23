@@ -21,6 +21,7 @@ import {
   HOME_FIELD_DECAY_RELIEF,
   HOME_FIELD_DRIFT_BONUS,
   HOME_FIELD_REG_CAP,
+  MIDTERM_REG_DECAY_MULTIPLIER,
   NON_PARTY_BUCKET_INDEPENDENT_BIAS,
   NON_PARTY_BUCKET_INDEPENDENT_BIAS_BY_COUNTRY,
   PASSIVE_REG_DECAY_RATE,
@@ -35,6 +36,8 @@ import {
   registrationDecayMultiplier,
   registrationDriftMultiplier,
 } from "@/lib/elections/electoralLaws";
+import { isUSMidtermLeadInWindow } from "@/lib/countries/us/elections/midtermTiming";
+import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import {
   sourceFromSurplus,
   type SurplusPartyDelta,
@@ -155,11 +158,18 @@ export function computeDecayDeltas(
    * Share of the decayed total that lapses to the non-party pool instead of
    * being inherited by organised rivals. See REG_DECAY_LAPSE_TO_POOL_SHARE.
    */
-  lapseToPoolShare: number = REG_DECAY_LAPSE_TO_POOL_SHARE
+  lapseToPoolShare: number = REG_DECAY_LAPSE_TO_POOL_SHARE,
+  /**
+   * Midterm lead-in decay penalty: the sitting President's party decays at
+   * `rate * multiplier` during Years 1-2 of a presidential term.
+   */
+  decayPenalty?: { partyId: string; multiplier: number }
 ): { partyDeltas: PartyDelta[]; poolDelta: PoolDelta } {
-  // Each party loses (min(rate, regPct)), reduced for the governor's party.
+  // Each party loses min(effectiveRate, regPct), reduced for the governor's party.
   const losses = parties.map((p) => {
-    const baseLoss = Math.min(rate, Math.max(0, p.regPct));
+    const effectiveRate =
+      decayPenalty && p.partyId === decayPenalty.partyId ? rate * decayPenalty.multiplier : rate;
+    const baseLoss = Math.min(effectiveRate, Math.max(0, p.regPct));
     const loss =
       decayRelief && p.partyId === decayRelief.partyId
         ? baseLoss * (1 - decayRelief.factor)
@@ -361,6 +371,8 @@ interface ProcessStateInput {
   now: Date;
   /** The party holding this state's executive + its magnitude band, when any. */
   governor?: { partyId: string; sign: number } | null;
+  /** Extra registration decay multiplier for the sitting US President's party in midterm lead-in years. */
+  midtermDecayPenalty?: { partyId: string; multiplier: number } | null;
   /**
    * Enacted registration-access law, -50..+50 (`gameState.registrationAccessBias`).
    * Absent/0 = the neutral regime, byte-identical to the pre-law behaviour.
@@ -561,7 +573,8 @@ export function planStateRegDriftDecay(input: ProcessStateInput): ProcessStateOu
     REG_DRIFT_CATCH_ELIGIBILITY_ORG_PCT,
     independentBias,
     decayRelief,
-    input.decayLapseToPoolShare ?? REG_DECAY_LAPSE_TO_POOL_SHARE
+    input.decayLapseToPoolShare ?? REG_DECAY_LAPSE_TO_POOL_SHARE,
+    input.midtermDecayPenalty ?? undefined
   );
 
   const driftPoolDelta = applyPoolResidual(
@@ -712,11 +725,20 @@ export async function processRegDriftDecay(
     // so it joins the once-per-phase reads rather than being fetched per pool.
     const gs = await gameStateCollection<{
       _id: string;
+      currentYear?: number;
+      preset?: string;
       registrationAccessBias?: number;
       registrationAccessBiasByCountry?: Partial<Record<string, number>>;
     }>(db).findOne(
       { _id: "current" },
-      { projection: { registrationAccessBias: 1, registrationAccessBiasByCountry: 1 } }
+      {
+        projection: {
+          currentYear: 1,
+          preset: 1,
+          registrationAccessBias: 1,
+          registrationAccessBiasByCountry: 1,
+        },
+      }
     );
     /**
      * Per country — electoral law is national law. The legacy global field is the
@@ -752,11 +774,23 @@ export async function processRegDriftDecay(
     const execOfficials = await electedOfficialsCollection(db)
       .find({
         countryId: { $in: countryIds },
-        officeType: { $in: ["governor", "ministerPresident"] },
+        officeType: { $in: ["governor", "ministerPresident", "president"] },
       })
       .toArray();
     const officialByKey = new Map<string, ElectedOfficial>();
+    let usPresidentOfficial: ElectedOfficial | null = null;
     for (const o of execOfficials) {
+      if (o.countryId && countryHasFeature("usLib", o.countryId) && o.officeType === "president") {
+        if (
+          !usPresidentOfficial ||
+          (o.electedAt &&
+            (!usPresidentOfficial.electedAt ||
+              new Date(o.electedAt).getTime() > new Date(usPresidentOfficial.electedAt).getTime()))
+        ) {
+          usPresidentOfficial = o;
+        }
+        continue;
+      }
       const k = `${o.countryId}:${(o.state ?? "").toUpperCase()}:${o.officeType}`;
       const prev = officialByKey.get(k);
       if (
@@ -767,6 +801,12 @@ export async function processRegDriftDecay(
         officialByKey.set(k, o);
       }
     }
+
+    const usMidtermDecayPenalty =
+      usPresidentOfficial?.party &&
+      isUSMidtermLeadInWindow({ currentYear: gs?.currentYear, preset: gs?.preset })
+        ? { partyId: usPresidentOfficial.party, multiplier: MIDTERM_REG_DECAY_MULTIPLIER }
+        : null;
 
     const approvalRows = await stateApprovalHistoryCollection(db)
       .find(
@@ -813,6 +853,9 @@ export async function processRegDriftDecay(
             }
           : null,
         registrationAccessBias: accessBiasFor(pool.countryId),
+        midtermDecayPenalty: countryHasFeature("usLib", pool.countryId)
+          ? usMidtermDecayPenalty
+          : null,
         catchUpPresence,
         cadence,
       });

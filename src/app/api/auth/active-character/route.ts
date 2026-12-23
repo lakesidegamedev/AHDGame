@@ -1,11 +1,11 @@
-// PATCH — Switches the active character for an admin account
-// Auth: requireAdmin
-// Errors: 403 (not admin), 404 (character not found or not owned)
+// GET / PATCH — Switches the active character for any authenticated account
+// Auth: requireBasicAuth
+// Errors: 401 (unauthenticated), 404 (character not found or not owned)
 
 import { NextResponse } from "next/server";
 import { withNoStore } from "@/lib/api/withNoStore";
 import { getDb } from "@/lib/mongodb";
-import { requireAdmin } from "@/lib/api/requireAdmin";
+import { requireBasicAuth } from "@/lib/api/requireAuth";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { parseJsonBody, schemas } from "@/lib/api/validate";
 import { ObjectId } from "mongodb";
@@ -43,8 +43,8 @@ function hashIp(ip: string): string | undefined {
 // GET — Switch active character via URL (used by navbar link)
 async function handleGET(request: Request) {
   try {
-    const admin = await requireAdmin();
-    if (!admin.ok) return admin.response;
+    const auth = await requireBasicAuth();
+    if (!auth.ok) return auth.response;
 
     const url = new URL(request.url);
     const switchId = url.searchParams.get("switch");
@@ -53,10 +53,11 @@ async function handleGET(request: Request) {
     }
 
     const db = await getDb();
-    const userId = new ObjectId(admin.admin.userId);
+    const userId = new ObjectId(auth.user.userId);
     const characterId = new ObjectId(switchId);
     const clientIp = await getClientIp();
     const net = { ipMasked: maskIp(clientIp), ipHash: hashIp(clientIp) };
+    const actorKind = auth.user.isAdmin ? "admin" : "player";
 
     const character = await charactersCollection(db).findOne(
       { _id: characterId, userId },
@@ -68,7 +69,7 @@ async function handleGET(request: Request) {
         category: "auth",
         action: "auth.switch_character",
         subject: { type: "character", id: characterId },
-        actor: { kind: "admin", userId, name: admin.admin.username },
+        actor: { kind: actorKind, userId, name: auth.user.username },
         net,
         outcome: "rejected",
         reason: "character_not_found",
@@ -78,7 +79,7 @@ async function handleGET(request: Request) {
 
     await usersCollection<Document>(db).updateOne(
       { _id: userId },
-      { $set: { activeCharacterId: characterId } }
+      { $set: { activeCharacterId: characterId, activeCharacterType: "character" } }
     );
 
     recordAudit({
@@ -86,13 +87,13 @@ async function handleGET(request: Request) {
       category: "auth",
       action: "auth.switch_character",
       subject: { type: "character", id: characterId, name: character.name },
-      actor: { kind: "admin", userId, name: admin.admin.username },
+      actor: { kind: actorKind, userId, name: auth.user.username },
       net,
       outcome: "ok",
     });
 
     // Redirect back to wherever they were — same-origin only; a raw referer
-    // redirect is an open redirect for anyone who can get an admin to click a
+    // redirect is an open redirect for anyone who can get a user to click a
     // cross-site link to this URL.
     const referer = request.headers.get("referer");
     let target = "/dashboard";
@@ -113,19 +114,20 @@ export const GET = withNoStore(handleGET);
 
 export async function PATCH(request: Request) {
   try {
-    const admin = await requireAdmin();
-    if (!admin.ok) return admin.response;
+    const auth = await requireBasicAuth();
+    if (!auth.ok) return auth.response;
 
     const parsed = await parseJsonBody(request, schema);
     if (!parsed.success) return errorResponse(parsed.status, parsed.error);
 
     const db = await getDb();
-    const userId = new ObjectId(admin.admin.userId);
+    const userId = new ObjectId(auth.user.userId);
     const characterId = new ObjectId(parsed.data.characterId);
     const clientIp = await getClientIp();
     const net = { ipMasked: maskIp(clientIp), ipHash: hashIp(clientIp) };
+    const actorKind = auth.user.isAdmin ? "admin" : "player";
 
-    // Verify the character belongs to this admin
+    // Verify the character belongs to this account
     const character = await charactersCollection(db).findOne(
       { _id: characterId, userId },
       { projection: { name: 1 } }
@@ -136,7 +138,7 @@ export async function PATCH(request: Request) {
         category: "auth",
         action: "auth.switch_character",
         subject: { type: "character", id: characterId },
-        actor: { kind: "admin", userId, name: admin.admin.username },
+        actor: { kind: actorKind, userId, name: auth.user.username },
         net,
         outcome: "rejected",
         reason: "character_not_found",
@@ -146,7 +148,7 @@ export async function PATCH(request: Request) {
 
     await usersCollection<Document>(db).updateOne(
       { _id: userId },
-      { $set: { activeCharacterId: characterId } }
+      { $set: { activeCharacterId: characterId, activeCharacterType: "character" } }
     );
 
     recordAudit({
@@ -154,7 +156,7 @@ export async function PATCH(request: Request) {
       category: "auth",
       action: "auth.switch_character",
       subject: { type: "character", id: characterId, name: character.name },
-      actor: { kind: "admin", userId, name: admin.admin.username },
+      actor: { kind: actorKind, userId, name: auth.user.username },
       net,
       outcome: "ok",
     });

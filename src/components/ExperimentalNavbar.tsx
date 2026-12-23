@@ -150,6 +150,7 @@ export interface ExperimentalNavbarProps {
   myCorporationHasGroup?: boolean;
   myUnionId?: string | null;
   adminCharacters?: AdminCharacter[];
+  canCreateSecondProfile?: boolean;
   imperialCharacter?: ImperialCharacterNav;
   unionsEnabled?: boolean;
   settlementCrisisLive?: boolean;
@@ -187,6 +188,7 @@ function useExperimentalNavbarContext({
   myCorporationHasGroup = false,
   myUnionId,
   adminCharacters,
+  canCreateSecondProfile = false,
   imperialCharacter,
   unionsEnabled = false,
   settlementCrisisLive = false,
@@ -896,6 +898,7 @@ function useExperimentalNavbarContext({
       isImperialMode={isImperialMode}
       unreadCount={unreadCount}
       adminCharacters={adminCharacters}
+      canCreateSecondProfile={canCreateSecondProfile}
       imperialCharacter={imperialCharacter}
       switchingCharacter={switchingCharacter}
       switchingImperial={switchingImperial}

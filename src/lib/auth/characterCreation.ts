@@ -4,6 +4,10 @@ import { getCharacterByUserId } from "@/lib/db/characterLookup";
 import { emitTx } from "@/lib/financialTxLog/emit";
 import { loadFxRatesByCurrency, requireCurrencyRate } from "@/lib/currency/corporationCapital";
 import { requiresDiscordForNewCharacter } from "@/lib/auth/rules/discordCharacterGate";
+import {
+  resolveCharacterLimit,
+  validateCharacterCountrySlot,
+} from "@/lib/auth/rules/characterSlots";
 import { appleExemptsDiscordGate } from "@/lib/auth/providerLinkHistory";
 import { NEW_CHARACTER_STARTING_INFLUENCE } from "@shared/constants/formulas";
 import {
@@ -179,21 +183,20 @@ export async function createCharacterForAccount(userId: string, data: CreateChar
     getGameTime(),
   ]);
 
-  // Check character limit: admins are unlimited; test mode allows 3 for everyone; otherwise 1.
+  // Check character limit: admins unlimited, test mode 3, second profile mode 2, otherwise 1.
   const activeCount = userDoc?.activeCharacterCount ?? 0;
   const isAdmin = !!userDoc?.isAdmin;
   const isTestMode = !!gameConfig?.testMode;
-  const TEST_MODE_CHARACTER_LIMIT = 3;
+  const secondProfileEnabled = gameConfig?.secondProfileEnabled === true;
+  const characterLimit = resolveCharacterLimit({ isAdmin, isTestMode, secondProfileEnabled });
 
-  if (!isAdmin) {
-    if (isTestMode && activeCount >= TEST_MODE_CHARACTER_LIMIT) {
-      return errorResponse(
-        409,
-        `Test server allows up to ${TEST_MODE_CHARACTER_LIMIT} characters per account`
-      );
-    } else if (!isTestMode && activeCount >= 1) {
-      return errorResponse(409, "You already have a character");
-    }
+  if (!isAdmin && Number.isFinite(characterLimit) && activeCount >= characterLimit) {
+    const limitMessage = isTestMode
+      ? `Test server allows up to ${characterLimit} characters per account`
+      : secondProfileEnabled
+        ? `Accounts may hold up to ${characterLimit} characters while second profile mode is active`
+        : "You already have a character";
+    return errorResponse(409, limitMessage);
   }
 
   if (!gameConfig) {
@@ -240,7 +243,7 @@ export async function createCharacterForAccount(userId: string, data: CreateChar
     );
   }
 
-  const isReferred = !!userDoc?.referredBy;
+  const isReferred = activeCount === 0 && !!userDoc?.referredBy;
   // Era money: a 1953 world's economy is ~70x smaller in nominal terms, and
   // corp founding costs deflate with this, so the two stay in proportion.
   const REFERRAL_PERSONAL_CAPITAL_BONUS = getEraNominalAmount(500_000, worldPreset);
@@ -445,12 +448,31 @@ export async function createCharacterForAccount(userId: string, data: CreateChar
           updatedAt: new Date(),
         };
 
+        // Enforce distinct-country isolation for non-admin second profiles
+        // inside the transaction so concurrent requests cannot race into the same nation.
+        if (!isAdmin && !isTestMode && secondProfileEnabled) {
+          const existingChars = await charactersCollection(db)
+            .find({ userId: new ObjectId(userId) }, { projection: { countryId: 1 } })
+            .toArray();
+          const countryCheck = validateCharacterCountrySlot({
+            isAdmin,
+            isTestMode,
+            secondProfileEnabled,
+            existingCountryIds: existingChars
+              .map((c) => (typeof c.countryId === "string" ? c.countryId : ""))
+              .filter((c) => c.length > 0),
+            targetCountryId: countryId,
+          });
+          if (!countryCheck.ok) {
+            return errorResponse(409, countryCheck.error);
+          }
+        }
+
         // Reserve the character slot atomically before inserting. The read-time
         // check above is only a fast path: two concurrent requests could
         // otherwise both pass it and leave an uncounted second character.
-        const characterLimit = isTestMode ? TEST_MODE_CHARACTER_LIMIT : 1;
         const slotFilter: Record<string, unknown> = { _id: new ObjectId(userId) };
-        if (!isAdmin) {
+        if (!isAdmin && Number.isFinite(characterLimit)) {
           slotFilter.$or = [
             { activeCharacterCount: { $exists: false } },
             { activeCharacterCount: { $lt: characterLimit } },
@@ -460,7 +482,12 @@ export async function createCharacterForAccount(userId: string, data: CreateChar
           $inc: { activeCharacterCount: 1 },
         });
         if (reserved.matchedCount === 0) {
-          return errorResponse(409, "You already have a character");
+          return errorResponse(
+            409,
+            secondProfileEnabled
+              ? `Accounts may hold up to ${characterLimit} characters while second profile mode is active`
+              : "You already have a character"
+          );
         }
         const result = await charactersCollection<Document>(db).insertOne(character);
         const characterId = result.insertedId;

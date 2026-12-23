@@ -42,6 +42,11 @@ import type { Document } from "mongodb";
 import { formerUsername } from "@/lib/auth/accountFields/rules";
 import { notificationsCollection } from "@/lib/db/repositories/notifications";
 import { playerMailCollection } from "@/lib/db/repositories/playerMail";
+import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
+import {
+  canCreateAdditionalCharacter,
+  requiresDistinctCountryForSecondProfile,
+} from "@/lib/auth/rules/characterSlots";
 
 function getPatreonAdPreference(
   user: User | null | undefined
@@ -332,6 +337,45 @@ export const GET = withNoStore(async () => {
       );
     }
 
+    const gameConfigCol = gameConfigCollection(db);
+    const slotConfig =
+      typeof gameConfigCol?.findOne === "function"
+        ? await gameConfigCol.findOne(
+            { _id: "default" },
+            { projection: { testMode: 1, secondProfileEnabled: 1 } }
+          )
+        : null;
+    const isTestMode = slotConfig?.testMode === true;
+    const secondProfileEnabled = slotConfig?.secondProfileEnabled === true;
+    const shouldInspectAllChars =
+      isAdmin || isTestMode || secondProfileEnabled || (user?.activeCharacterCount ?? 0) > 1;
+    const charsCol = charactersCollection(db);
+    const ownedCharacters =
+      shouldInspectAllChars && typeof charsCol?.find === "function"
+        ? await charsCol
+            .find({ userId: new ObjectId(userId) }, { projection: { countryId: 1 } })
+            .toArray()
+        : character
+          ? [{ countryId: character.countryId }]
+          : [];
+    const ownedCountryIds = ownedCharacters
+      .map((c) => (typeof c.countryId === "string" ? c.countryId : ""))
+      .filter((c) => c.length > 0);
+    const canCreateCharacter = canCreateAdditionalCharacter({
+      isAdmin,
+      isTestMode,
+      secondProfileEnabled,
+      activeCharacterCount: ownedCharacters.length,
+    });
+    const occupiedCountryIds = requiresDistinctCountryForSecondProfile({
+      isAdmin,
+      isTestMode,
+      secondProfileEnabled,
+      existingCountryIds: ownedCountryIds,
+    })
+      ? [...new Set(ownedCountryIds.map((c) => c.toUpperCase()))]
+      : [];
+
     return NextResponse.json(
       {
         user: {
@@ -378,6 +422,9 @@ export const GET = withNoStore(async () => {
           askDrawerHidden: user?.askDrawerHidden === true,
           navCustomization: navCustomization(user?.navCustomization),
           hasCharacter: !!character || !!imperialCharacter,
+          canCreateCharacter,
+          secondProfileEnabled,
+          occupiedCountryIds,
           isImperial: !!imperialCharacter && isImperialMode,
           forexEnabled,
           referralCount: user?.referralCount ?? 0,

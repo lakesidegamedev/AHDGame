@@ -92,6 +92,7 @@ interface NavbarProps {
   onOpenFeedback?: () => void;
   feedbackCapturing?: boolean;
   adminCharacters?: AdminCharacter[];
+  canCreateSecondProfile?: boolean;
   imperialCharacter?: ImperialCharacterNav;
   isImperialMode?: boolean;
   wikiDisabled?: boolean;
@@ -140,6 +141,7 @@ export const Navbar = React.memo(function Navbar({
   onOpenFeedback,
   feedbackCapturing = false,
   adminCharacters,
+  canCreateSecondProfile = false,
   imperialCharacter,
   isImperialMode = false,
   wikiDisabled = false,
@@ -392,7 +394,9 @@ export const Navbar = React.memo(function Navbar({
             aria-hidden={searchOpen ? "true" : undefined}
           >
             {showProfile &&
-            ((adminCharacters && adminCharacters.length > 1) || imperialCharacter) ? (
+            ((adminCharacters && adminCharacters.length > 1) ||
+              imperialCharacter ||
+              canCreateSecondProfile) ? (
               <div className="relative" ref={profileDropdownRef}>
                 <button
                   onClick={() => dispatch({ type: "TOGGLE_DROPDOWN", key: "profile" })}
@@ -437,6 +441,7 @@ export const Navbar = React.memo(function Navbar({
                       handleSwitchImperial(target);
                     }}
                     onNavigate={() => dispatch({ type: "CLOSE_DROPDOWN", key: "profile" })}
+                    canCreateSecondProfile={canCreateSecondProfile}
                   />
                 )}
               </div>
@@ -699,6 +704,7 @@ export const Navbar = React.memo(function Navbar({
           user={user}
           showProfile={showProfile}
           adminCharacters={adminCharacters}
+          canCreateSecondProfile={canCreateSecondProfile}
           imperialCharacter={imperialCharacter}
           isImperialMode={isImperialMode}
           homeState={homeState}

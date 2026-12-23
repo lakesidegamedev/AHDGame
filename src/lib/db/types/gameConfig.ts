@@ -983,6 +983,16 @@ export interface GameConfig extends ProducerGameConfig {
   /** Test mode — when enabled, registration requires the TEST_SECRET to proceed. */
   testMode?: boolean;
   /**
+   * Second profile mode: when enabled, players may create up to 2 active
+   * characters on one account, provided the second character is in a different
+   * country from the first.
+   */
+  secondProfileEnabled?: boolean;
+  /** Username of the admin who last enabled second profile mode. */
+  secondProfileEnabledBy?: string;
+  /** When second profile mode was last enabled (ISO 8601). */
+  secondProfileEnabledAt?: string;
+  /**
    * Seed year that drives the landing page era theme and login page visuals.
    * Set via admin panel. Defaults to 1979 when absent.
    */

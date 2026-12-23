@@ -186,6 +186,8 @@ export const NON_GAMEPLAY_GAME_CONFIG_FIELDS: Readonly<Record<string, string>> =
   publicReviewMode: "ops access gate for anonymous page reads",
   publicViewingMode: "ops access gate for anonymous API reads",
   testMode: "ops registration gate",
+  secondProfileEnabled:
+    "ops multi-profile gate; absent defaults off (1 character per account) and operator choice survives resets",
   adminRegistrationEnabled: "security: admin registration side channel",
   registrationEnabled: "ops kill switch for new registrations",
   governmentContractsEnabled: "ops kill switch for government contracts; absent defaults open",
