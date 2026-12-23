@@ -212,7 +212,9 @@ export async function GET(
       return errorResponse(403, "Only the Caucus Chair can review recruitable NPPs.");
     }
 
-    const npps = await nppsCollection(db).find({ party: partyId }).toArray();
+    const npps = await nppsCollection(db)
+      .find({ countryId, party: partyId, retiredAt: null })
+      .toArray();
     const nppIds = npps.map((npp) => npp._id);
     const relationshipKeys = nppIds.map((nppId) => `${callerId.toString()}_${nppId.toString()}`);
     const now = new Date();
