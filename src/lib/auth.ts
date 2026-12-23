@@ -61,6 +61,9 @@ export const userPayloadSchema = z.object({
   authSource: z.literal("unified").optional(),
   sid: z.string().uuid().optional(),
   iat: z.number().optional(),
+  readOnlyPreview: z.literal(true).optional(),
+  previewActor: z.string().min(1).max(64).optional(),
+  previewTicket: z.number().int().positive().optional(),
 });
 
 export type UserPayload = z.infer<typeof userPayloadSchema>;
@@ -116,6 +119,21 @@ export async function clearAuthCookie(reason: string) {
 }
 
 function mapUserToAuthUser(user: User, payload: UserPayload): AuthUser {
+  if (payload.readOnlyPreview === true) {
+    return {
+      userId: payload.userId,
+      username: payload.username,
+      email: payload.email,
+      role: "player",
+      isAdmin: false,
+      isModerator: false,
+      isBanned: user.isBanned === true,
+      activeCharacterId: user.activeCharacterId ? user.activeCharacterId.toString() : null,
+      ...(user.experimentalFeatures === true ? { experimentalFeatures: true } : {}),
+      ...(user.vpnWhitelisted === true ? { vpnWhitelisted: true } : {}),
+      readOnlyPreview: true,
+    };
+  }
   // Privilege derives from the current DB account record only. The verified
   // JWT claims are identity (which account this session is for); a correctly
   // signed but stale token minted before a demotion must never re-grant
@@ -159,6 +177,8 @@ export interface AuthUser {
   experimentalFeatures?: boolean;
   /** Staff granted this account VPN access; it is never VPN-gated. */
   vpnWhitelisted?: boolean;
+  /** Read-only support preview session; staff privileges are stripped and mutations are blocked. */
+  readOnlyPreview?: boolean;
 }
 
 export interface AuthUserWithCharacter extends AuthUser {
@@ -250,6 +270,11 @@ export async function verifyAuthToken(token: string): Promise<UserPayload | null
       return reject("time claim rejected (exp not after iat)", { iat, exp });
     }
   }
+  if (parsed.data.readOnlyPreview === true) {
+    if (iat === undefined || typeof exp !== "number" || exp - iat > 600) {
+      return reject("read-only preview lifetime rejected", { iat, exp });
+    }
+  }
   return parsed.data;
 }
 
@@ -325,7 +350,11 @@ export async function getAuthUserFromToken(token: string): Promise<AuthUser | nu
   if (!payload) return null;
   const user = await resolveUserDoc(await getDb(), payload.userId, payload);
   if (!user || user.isBanned === true) return null;
-  if (isAuthMigrationFenced(user) && !(await unifiedSessionIsCurrent(await getDb(), payload)))
+  if (
+    !payload.readOnlyPreview &&
+    isAuthMigrationFenced(user) &&
+    !(await unifiedSessionIsCurrent(await getDb(), payload))
+  )
     return null;
   if (isAuthTokenRevoked(user, payload)) return null;
   return mapUserToAuthUser(user, payload);
@@ -347,7 +376,11 @@ export const getAuthUser = cache(async (): Promise<AuthUser | null> => {
 
   if (!user) return null;
   if (user.isBanned === true) return null;
-  if (isAuthMigrationFenced(user) && !(await unifiedSessionIsCurrent(await getDb(), payload)))
+  if (
+    !payload.readOnlyPreview &&
+    isAuthMigrationFenced(user) &&
+    !(await unifiedSessionIsCurrent(await getDb(), payload))
+  )
     return null;
   if (isAuthTokenRevoked(user, payload)) return null;
 
@@ -368,7 +401,12 @@ export const getAuthUserWithCharacter = cache(async (): Promise<AuthUserWithChar
 
   if (!user) return null;
   if (user.isBanned === true) return null;
-  if (isAuthMigrationFenced(user) && !(await unifiedSessionIsCurrent(db, payload))) return null;
+  if (
+    !payload.readOnlyPreview &&
+    isAuthMigrationFenced(user) &&
+    !(await unifiedSessionIsCurrent(db, payload))
+  )
+    return null;
   if (isAuthTokenRevoked(user, payload)) return null;
 
   const authUser = mapUserToAuthUser(user, payload);
@@ -395,7 +433,7 @@ export const getAuthUserWithCharacter = cache(async (): Promise<AuthUserWithChar
  */
 export async function getAuthAdmin(): Promise<AuthUserWithCharacter | null> {
   const user = await getAuthUserWithCharacter();
-  if (!user || !user.isAdmin) return null;
+  if (!user || user.readOnlyPreview || !user.isAdmin) return null;
 
   return user;
 }
@@ -406,7 +444,7 @@ export async function getAuthAdmin(): Promise<AuthUserWithCharacter | null> {
  */
 export async function getAuthModerator(): Promise<AuthUserWithCharacter | null> {
   const user = await getAuthUserWithCharacter();
-  if (!user || !user.isModerator) return null;
+  if (!user || user.readOnlyPreview || !user.isModerator) return null;
 
   return user;
 }
@@ -418,7 +456,7 @@ export async function getAuthModerator(): Promise<AuthUserWithCharacter | null> 
  */
 export async function getAuthJuniorDev(): Promise<AuthUserWithCharacter | null> {
   const user = await getAuthUserWithCharacter();
-  if (!user || !user.isJuniorDev) return null;
+  if (!user || user.readOnlyPreview || !user.isJuniorDev) return null;
 
   return user;
 }
@@ -432,7 +470,7 @@ export async function getAuthStaff(): Promise<
   (AuthUserWithCharacter & { staffRole: StaffRole }) | null
 > {
   const user = await getAuthUserWithCharacter();
-  if (!user) return null;
+  if (!user || user.readOnlyPreview) return null;
   const staffRole: StaffRole | null = user.isAdmin
     ? "admin"
     : user.isModerator

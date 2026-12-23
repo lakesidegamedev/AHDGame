@@ -1,7 +1,7 @@
 {
   "note": "Keep legacy route debt separate from explicitly approved manual heal and external operations callers. Lower with npm run admin-routes:lower.",
   "manualHealAllowlist": ["/api/admin/heal/npp-district-holders", "/api/admin/reset/recover"],
-  "externalOpsAllowlist": [],
+  "externalOpsAllowlist": ["/api/admin/support-preview"],
   "unreferenced": [
     "/api/admin/account-fields",
     "/api/admin/achievements",
