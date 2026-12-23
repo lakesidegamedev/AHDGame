@@ -71,13 +71,15 @@ interface DockNav {
   settlementCrisisLive: boolean;
   unionsEnabled: boolean;
   pendingCharterCount: number;
-  adminCharacters?: {
-    id: string;
-    name: string;
-    countryId: string;
-    detail?: string;
-    isActive: boolean;
-  }[] | null;
+  adminCharacters?:
+    | {
+        id: string;
+        name: string;
+        countryId: string;
+        detail?: string;
+        isActive: boolean;
+      }[]
+    | null;
   canCreateSecondProfile?: boolean;
 }
 

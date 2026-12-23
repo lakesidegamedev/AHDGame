@@ -305,8 +305,7 @@ export function buildMobileDock({
     link("whatsNew", t("dock.whatsNew"), "/changelog", { icon: "sparkle" }),
   ];
   const profileList = characters ?? [];
-  const showProfilesSection =
-    !singleplayer && (profileList.length > 1 || canCreateSecondProfile);
+  const showProfilesSection = !singleplayer && (profileList.length > 1 || canCreateSecondProfile);
   const profileSectionLinks: DesktopNavLink[] = showProfilesSection
     ? [
         ...profileList.map((char) =>
