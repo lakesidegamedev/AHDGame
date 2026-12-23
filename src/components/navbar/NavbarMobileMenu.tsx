@@ -68,6 +68,7 @@ export interface NavbarMobileMenuProps {
   user?: NavbarUser;
   showProfile: boolean;
   adminCharacters?: AdminCharacter[];
+  canCreateSecondProfile?: boolean;
   imperialCharacter?: ImperialCharacterNav;
   isImperialMode: boolean;
   homeState?: NavbarHomeState;
@@ -132,6 +133,7 @@ export function NavbarMobileMenu({
   user,
   showProfile,
   adminCharacters,
+  canCreateSecondProfile = false,
   imperialCharacter,
   isImperialMode,
   homeState,
@@ -185,7 +187,10 @@ export function NavbarMobileMenu({
       <div className="mx-auto max-w-7xl space-y-0.5 px-4 py-3">
         {/* Standard Nav Items */}
         {/* Profile */}
-        {showProfile && ((adminCharacters && adminCharacters.length > 1) || imperialCharacter) ? (
+        {showProfile &&
+        ((adminCharacters && adminCharacters.length > 1) ||
+          imperialCharacter ||
+          canCreateSecondProfile) ? (
           <div>
             <button
               onClick={() => dispatch({ type: "TOGGLE_DROPDOWN", key: "profile" })}
@@ -230,6 +235,7 @@ export function NavbarMobileMenu({
                     onSwitchImperial(target);
                   }}
                   onNavigate={onClose}
+                  canCreateSecondProfile={canCreateSecondProfile}
                 />
               </div>
             )}

@@ -101,6 +101,7 @@ interface NavbarWrapperState {
   myUnionId: string | null;
   isLoading: boolean;
   adminCharacters: AdminCharacter[] | null;
+  canCreateSecondProfile: boolean;
   imperialCharacter: ImperialCharacterNav | null;
   isImperialMode: boolean;
   wikiDisabled: boolean;
@@ -120,6 +121,7 @@ type NavbarWrapperAction =
       homeState: NavbarWrapperState["homeState"];
       currentParty: NavbarWrapperState["currentParty"];
       adminCharacters: NavbarWrapperState["adminCharacters"];
+      canCreateSecondProfile: boolean;
       imperialCharacter: NavbarWrapperState["imperialCharacter"];
       isImperialMode: boolean;
     }
@@ -164,6 +166,7 @@ const initialState: NavbarWrapperState = {
   myUnionId: null,
   isLoading: true,
   adminCharacters: null,
+  canCreateSecondProfile: false,
   imperialCharacter: null,
   isImperialMode: false,
   wikiDisabled: false,
@@ -188,6 +191,7 @@ function navbarWrapperReducer(
         homeState: action.homeState,
         currentParty: action.currentParty,
         adminCharacters: action.adminCharacters,
+        canCreateSecondProfile: action.canCreateSecondProfile,
         imperialCharacter: action.imperialCharacter,
         isImperialMode: action.isImperialMode,
       };
@@ -232,6 +236,7 @@ function navbarWrapperReducer(
         myCorporationHasGroup: false,
         myUnionId: null,
         adminCharacters: null,
+        canCreateSecondProfile: false,
         imperialCharacter: null,
         isImperialMode: false,
       };
@@ -465,6 +470,7 @@ export function NavbarWrapper({
         homeState: navData.homeState ?? null,
         currentParty: navData.currentParty ?? null,
         adminCharacters: (navData.adminCharacters as AdminCharacter[] | null) ?? null,
+        canCreateSecondProfile: navData.canCreateSecondProfile === true,
         imperialCharacter: (navData.imperialCharacter as ImperialCharacterNav | null) ?? null,
         isImperialMode: navData.isImperialMode ?? false,
       });
@@ -726,6 +732,7 @@ export function NavbarWrapper({
               myCorporationHasGroup={state.myCorporationHasGroup}
               myUnionId={state.myUnionId ?? undefined}
               adminCharacters={state.adminCharacters ?? undefined}
+              canCreateSecondProfile={state.canCreateSecondProfile}
               imperialCharacter={state.imperialCharacter ?? undefined}
               settlementCrisisLive={state.settlementCrisisLive}
               unionsEnabled={state.unionsEnabled}
@@ -763,6 +770,7 @@ export function NavbarWrapper({
               onOpenFeedback={handleOpenFeedback}
               feedbackCapturing={state.capturingFeedback}
               adminCharacters={useLightweightNav ? undefined : (state.adminCharacters ?? undefined)}
+              canCreateSecondProfile={!useLightweightNav && state.canCreateSecondProfile}
               myCorporationId={useLightweightNav ? undefined : (state.myCorporationId ?? undefined)}
               myCorporationHasGroup={!useLightweightNav && state.myCorporationHasGroup}
               myUnionId={useLightweightNav ? undefined : (state.myUnionId ?? undefined)}

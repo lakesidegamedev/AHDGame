@@ -25,6 +25,7 @@ export function AutoCrisisPanel({
   const [forceCountry, setForceCountry] = useState<string>(COUNTRY_ORDER[0]);
   const [forcingKey, setForcingKey] = useState<string | null>(null);
   const [startingVietnam, setStartingVietnam] = useState(false);
+  const [startingCascade, setStartingCascade] = useState(false);
   const [germanQuestion, setGermanQuestion] = useState<{
     live: boolean;
     warning: string | null;
@@ -82,6 +83,26 @@ export function AutoCrisisPanel({
       setMessage("Failed to start Vietnam");
     } finally {
       setStartingVietnam(false);
+    }
+  };
+
+  const handleStartCascade = async () => {
+    setStartingCascade(true);
+    try {
+      const res = await fetch("/api/admin/crises/force-trigger", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "cascade-start" }),
+      });
+      const data = await res.json();
+      setMessage(
+        data.message ?? (res.ok ? "Tech Grid Cascade started" : "Failed to start Tech Grid Cascade")
+      );
+      if (res.ok && data.started) onRefresh();
+    } catch {
+      setMessage("Failed to start Tech Grid Cascade");
+    } finally {
+      setStartingCascade(false);
     }
   };
 
@@ -146,6 +167,28 @@ export function AutoCrisisPanel({
                 className="shrink-0 rounded border border-border px-3 py-1.5 text-body font-medium hover:bg-accent disabled:opacity-50"
               >
                 {startingVietnam ? "Starting..." : "Start Vietnam chain"}
+              </button>
+            </div>
+          </div>
+
+          <div className="rounded border border-border bg-accent/20 p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p className="text-body font-medium">
+                  Tech Grid Cascade to Continental Shock (4-stage event)
+                </p>
+                <p className="text-body-sm text-muted">
+                  Starts Stage 1 (Geomagnetic and Orbital Surge) now and automatically escalates
+                  through Cascading Grid Failure, Tech Credit Freeze, and Continental Compound Shock
+                  as each stage expires. Safe to press twice; runs once per world in 2020 to 2100.
+                </p>
+              </div>
+              <button
+                onClick={handleStartCascade}
+                disabled={startingCascade}
+                className="shrink-0 rounded border border-border px-3 py-1.5 text-body font-medium hover:bg-accent disabled:opacity-50"
+              >
+                {startingCascade ? "Starting..." : "Start Tech Grid Cascade"}
               </button>
             </div>
           </div>

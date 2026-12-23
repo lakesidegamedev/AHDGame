@@ -41,6 +41,7 @@ import {
   isMidtermOppositionBoostEligible,
   midtermMultiplierForElection,
   midtermOppositionModifierToPct,
+  resolveEffectiveGoverningPartyIds,
 } from "@/lib/elections/engine/midtermOppositionBoost";
 import { resolveGoverningPartyIds } from "@/lib/government/governingPartyIds";
 import type { ElectionResponse } from "@/lib/elections/electionResponseTypes";
@@ -542,12 +543,10 @@ export async function enrichElectionResults(
     }
     if (isMidtermOppositionBoostEligible(context.election, cycleCtx)) {
       const resolvedGoverning = await resolveGoverningPartyIds(context.db, cid);
-      const effectiveGoverning =
-        resolvedGoverning.size > 0
-          ? resolvedGoverning
-          : presidentForMidterm?.partyId
-            ? new Set([presidentForMidterm.partyId])
-            : new Set<string>();
+      const effectiveGoverning = resolveEffectiveGoverningPartyIds({
+        governingPartyIds: resolvedGoverning,
+        presidentPartyId: presidentForMidterm?.partyId,
+      });
       const midtermMod = buildMidtermOppositionModifierByParty(
         effectiveGoverning,
         partyIdsInRace,

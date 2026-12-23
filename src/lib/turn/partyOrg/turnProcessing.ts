@@ -4,8 +4,19 @@ import { withTurnValueSettlement } from "../withTurnValueSettlement";
 import { getDb } from "@/lib/mongodb";
 import type { Filter } from "mongodb";
 import type { StatePartyOrg } from "@/lib/db/types";
-import { applyOrganizationDecay } from "@/lib/parties/rules/organizationBucket";
+import {
+  MIDTERM_ORG_DECAY_GRACE_MULTIPLIER,
+  MIDTERM_ORG_DECAY_RATE_MULTIPLIER,
+} from "@/lib/constants/partyOrg";
+import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
+import { isUSMidtermLeadInWindow } from "@/lib/countries/us/elections/midtermTiming";
+import {
+  applyOrganizationDecay,
+  type OrganizationDecayPenalty,
+} from "@/lib/parties/rules/organizationBucket";
 import { statePartyOrgCollection } from "@/lib/db/repositories/statePartyOrg";
+import { gameStateCollection } from "@/lib/db/repositories/gameState";
+import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 
 /**
  * Process party org changes for all state parties each turn.
@@ -20,30 +31,63 @@ export async function processPartyOrgTurn(currentTurn: number, now = new Date())
   );
 }
 
+async function resolveUsMidtermOrgPenalty(db: Db): Promise<OrganizationDecayPenalty | null> {
+  const gsCol = gameStateCollection<{ _id: string; currentYear?: number; preset?: string }>(db);
+  if (typeof gsCol?.findOne !== "function") return null;
+  const gs = await gsCol.findOne({ _id: "current" }, { projection: { currentYear: 1, preset: 1 } });
+  if (!isUSMidtermLeadInWindow({ currentYear: gs?.currentYear, preset: gs?.preset })) {
+    return null;
+  }
+
+  const officialsCol = electedOfficialsCollection(db);
+  if (typeof officialsCol?.find !== "function") return null;
+  const cursor = officialsCol.find(
+    { officeType: "president" },
+    { sort: { electedAt: -1 }, projection: { countryId: 1, party: 1 } }
+  );
+  if (typeof cursor?.toArray !== "function") return null;
+  const presidents = await cursor.toArray();
+  const president = presidents.find(
+    (official) => official?.party && countryHasFeature("usLib", official.countryId ?? "")
+  );
+  if (!president?.party) return null;
+
+  return {
+    partyId: president.party,
+    graceMultiplier: MIDTERM_ORG_DECAY_GRACE_MULTIPLIER,
+    rateMultiplier: MIDTERM_ORG_DECAY_RATE_MULTIPLIER,
+  };
+}
+
 async function decayOrganization(db: Db, currentTurn: number, now: Date): Promise<void> {
   const statePartyOrgCol = statePartyOrgCollection(db);
 
-  const allSpo = await statePartyOrgCol
-    .find({})
-    .project<
-      Pick<
-        StatePartyOrg,
-        | "_id"
-        | "countryId"
-        | "stateId"
-        | "organization"
-        | "organizationUnits"
-        | "lastOrganizationBuildTurn"
-      >
-    >({
-      _id: 1,
-      countryId: 1,
-      stateId: 1,
-      organization: 1,
-      organizationUnits: 1,
-      lastOrganizationBuildTurn: 1,
-    })
-    .toArray();
+  const [allSpo, usMidtermPenalty] = await Promise.all([
+    statePartyOrgCol
+      .find({})
+      .project<
+        Pick<
+          StatePartyOrg,
+          | "_id"
+          | "countryId"
+          | "stateId"
+          | "partyId"
+          | "organization"
+          | "organizationUnits"
+          | "lastOrganizationBuildTurn"
+        >
+      >({
+        _id: 1,
+        countryId: 1,
+        stateId: 1,
+        partyId: 1,
+        organization: 1,
+        organizationUnits: 1,
+        lastOrganizationBuildTurn: 1,
+      })
+      .toArray(),
+    resolveUsMidtermOrgPenalty(db),
+  ]);
 
   const rowsByRegion = new Map<string, typeof allSpo>();
   for (const row of allSpo) {
@@ -61,14 +105,17 @@ async function decayOrganization(db: Db, currentTurn: number, now: Date): Promis
   }> = [];
 
   for (const rows of rowsByRegion.values()) {
+    const countryId = rows[0]?.countryId;
     const result = applyOrganizationDecay(
       rows.map((row) => ({
         id: row._id,
+        partyId: row.partyId,
         organization: row.organization ?? 0,
         organizationUnits: row.organizationUnits,
         lastOrganizationBuildTurn: row.lastOrganizationBuildTurn,
       })),
-      currentTurn
+      currentTurn,
+      { decayPenalty: countryId && countryHasFeature("usLib", countryId) ? usMidtermPenalty : null }
     );
 
     for (const resolved of result.rows) {

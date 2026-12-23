@@ -211,6 +211,10 @@ describe("P3.5 margin-shock physicality classification", () => {
         "robotic_depot_lockout",
         "steel_strike",
         "supply_chain_disruption",
+        // Tech Grid Cascade stages that physically halt grids, ports, and facilities.
+        "tech_grid_cascade_continental_shock",
+        "tech_grid_cascade_credit_freeze",
+        "tech_grid_cascade_grid_collapse",
         // Two struck sectors, so the wildcat strike carries two physical
         // shocks: steel and cars stop being made, ports and freight stop
         // moving them.

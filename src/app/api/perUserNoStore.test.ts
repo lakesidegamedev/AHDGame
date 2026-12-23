@@ -330,8 +330,8 @@ describe("per-user GET auth failures are never cacheable", () => {
     expectNoStore(badId);
   });
 
-  it("stamps no-store on the admin character-switch validation error", async () => {
-    mockRequireAdmin.mockResolvedValue(adminOk);
+  it("stamps no-store on the character-switch validation error", async () => {
+    mockRequireBasicAuth.mockResolvedValue({ ok: true, user: basicUser });
     const res = await (
       await import("./auth/active-character/route")
     ).GET(req("/api/auth/active-character"));
