@@ -135,6 +135,14 @@ describe("site cash transaction boundaries", () => {
     expect(await commitSiteCashMutation(clientDb(memory), input())).toBe(false);
     expect(memory.collection("corporations").docs[0].liquidCapital).toBe(1000);
   });
+  it("allows a site mutation while a subhour tick holds the processing lock", async () => {
+    await memory
+      .collection("gameState")
+      .updateOne({ _id: "current" }, { $set: { isProcessing: true, processingKind: "subhour" } });
+    expect(await commitSiteCashMutation(clientDb(memory), input())).toBe(true);
+    expect(memory.collection("corporations").docs[0].liquidCapital).toBe(800);
+    expect(memory.collection("corporateSectors").docs[0].buildQueue).toHaveLength(1);
+  });
   it("does not debit a treasury whose denomination changed after the quote", async () => {
     await memory
       .collection("corporations")
