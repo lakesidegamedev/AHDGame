@@ -115,9 +115,7 @@ export function buildGroupSupplyContext(
   const contractedByBuyer = new Map<string, Map<string, number>>();
   for (const agreement of agreements) {
     const rows = contractedByBuyer.get(agreement.buyerCorpId) ?? new Map<string, number>();
-    const key = agreement.stateId
-      ? agreement.commodity + "@" + agreement.stateId
-      : agreement.commodity;
+    const key = agreement.commodity;
     rows.set(key, (rows.get(key) ?? 0) + agreement.volumeCap);
     contractedByBuyer.set(agreement.buyerCorpId, rows);
   }

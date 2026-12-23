@@ -11,7 +11,6 @@ import {
   supplyListingQuerySchema,
 } from "@/lib/api/schemas/supplyListings";
 import { getCurrentTurn } from "@/lib/turn/currentTurn";
-import { supplyAgreementRequiresState } from "@/lib/market/commodityMarketScope";
 import { COMMODITY_LABELS, COMMODITY_TYPES } from "@/lib/constants/commodities";
 import type { CorporateSector } from "@/lib/db/types/corporation";
 import type { GameConfig } from "@/lib/db/types/gameConfig";
@@ -29,7 +28,6 @@ import {
   supplyReachMessage,
 } from "@/lib/corporations/supplyExchange/rules/deliveryReach";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
-import { statesCollection } from "@/lib/db/repositories/states";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 import { consumerEconomyShare } from "@/lib/market/producerMarket/consumerEconomyRules";
@@ -106,7 +104,6 @@ export async function GET(request: Request, context: Context) {
       if (row.side !== "sell" || row.corporationId.equals(a.corp._id)) return undefined;
       const problem = supplyAgreementReachProblem({
         commodity: row.commodity,
-        stateId: row.stateId,
         buyerUse: buyerCommodityUse(
           viewerSectors,
           row.commodity,
@@ -162,12 +159,6 @@ export async function POST(request: Request, context: Context) {
       await collection.deleteOne({ _id: id, corporationId: a.corp._id });
       return NextResponse.json({ success: true }, { headers: privateHeaders });
     }
-    const stateId = supplyAgreementRequiresState(body.commodity) ? body.stateId : undefined;
-    if (
-      stateId &&
-      !(await statesCollection(a.db).findOne({ _id: stateId }, { projection: { _id: 1 } }))
-    )
-      return errorResponse(400, "Unknown fulfillment state");
     const turn = await getCurrentTurn(a.db);
     const row: SupplyListing = {
       _id: id,
@@ -176,7 +167,6 @@ export async function POST(request: Request, context: Context) {
       slot: body.slot,
       side: body.side,
       commodity: body.commodity,
-      ...(stateId ? { stateId } : {}),
       volumeCap: body.volumeCap,
       pricePremium: body.pricePremium,
       ...(body.durationTurns != null ? { durationTurns: body.durationTurns } : {}),

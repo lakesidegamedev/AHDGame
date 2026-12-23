@@ -1,7 +1,8 @@
 /**
- * Local commodity demand and supply agreements. Local services use their
- * state's demand and require a state-specific contract; see commodityDemandGap
- * and supplyAgreementRequiresState.
+ * Local commodity demand and supply agreements. Local services clear on one
+ * national book per country, so every supply agreement is corporation-wide and
+ * keys on the commodity alone; see commodityDemandGap and
+ * supplyAgreementScopeKey.
  */
 import type { CommodityType } from "@/lib/constants/commodities";
 import type { ReachableBookEntry } from "@/lib/trade/reachableBook";
@@ -16,31 +17,16 @@ export {
 
 type Balance = { supply: number; demand: number };
 
-/** Corporation-wide agreements cannot represent a market with state identity. */
-export function supportsCorporationWideSupplyAgreement(commodity: CommodityType): boolean {
-  return !isStateScopedCommodity(commodity);
-}
-
-/**
- * A state-scoped commodity can still be contracted, but only as a state-scoped
- * agreement: the contract names the state whose book it is fulfilled in.
- */
-export function supplyAgreementRequiresState(commodity: CommodityType): boolean {
-  return isStateScopedCommodity(commodity);
-}
-
 /**
  * Key under which one agreement's volume is reserved, cleared, delivered and
- * settled. Corporation-wide agreements key on the commodity alone, so every
- * existing map keyed by `CommodityType` keeps working unchanged. A state-scoped
- * agreement keys on `commodity@stateId`, which keeps a Texas freight contract
- * from reserving New York haulage or being credited with it.
+ * settled. Every agreement is corporation-wide, so the key is the commodity
+ * alone; historical `commodity@stateId` keys still parse.
  */
-export function supplyAgreementScopeKey(commodity: CommodityType, stateId?: string | null): string {
-  return stateId ? `${commodity}@${stateId}` : commodity;
+export function supplyAgreementScopeKey(commodity: CommodityType): string {
+  return commodity;
 }
 
-/** Inverse of {@link supplyAgreementScopeKey}. */
+/** Inverse of {@link supplyAgreementScopeKey}, including legacy `commodity@stateId` keys. */
 export function parseSupplyAgreementScopeKey(key: string): {
   commodity: CommodityType;
   stateId?: string;

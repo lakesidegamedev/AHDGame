@@ -303,7 +303,7 @@ describe("decideNppSupplyAgreements", () => {
     expect(d.filter((x) => x.action === "propose")).toHaveLength(0);
   });
 
-  it("proposes freight per host state to a buyer starved in that same state", () => {
+  it("proposes one corporation-wide freight contract to a buyer starved in another state", () => {
     const haulier: NppAgreementParty = {
       corpId: "haulier",
       countryId: "US",
@@ -319,19 +319,6 @@ describe("decideNppSupplyAgreements", () => {
         },
       ],
     };
-    const texasMine = mill({
-      corpId: "tx-mine",
-      sectors: [
-        {
-          sectorType: "extraction",
-          capitalStock: 10_000,
-          strategyId: "standard",
-          throughputFactor: 0.5,
-          productionPolicyLevel: 0,
-          stateId: "TX",
-        },
-      ],
-    });
     const newYorkMine = mill({
       corpId: "ny-mine",
       sectors: [
@@ -346,7 +333,7 @@ describe("decideNppSupplyAgreements", () => {
       ],
     });
 
-    const acrossStates = decideNppSupplyAgreements({
+    const d = decideNppSupplyAgreements({
       turn: TURN,
       plantsEnabled: true,
       parties: [newYorkMine, haulier],
@@ -354,28 +341,18 @@ describe("decideNppSupplyAgreements", () => {
       priceRatioOf: prices({ freight: 1.4 }),
       staggerEligible: always,
     });
-    expect(acrossStates.filter((x) => x.action === "propose")).toHaveLength(0);
-
-    const sameState = decideNppSupplyAgreements({
-      turn: TURN,
-      plantsEnabled: true,
-      parties: [texasMine, haulier],
-      agreements: [],
-      priceRatioOf: prices({ freight: 1.4 }),
-      staggerEligible: always,
+    const proposals = d.filter((x) => x.action === "propose");
+    expect(proposals).toHaveLength(1);
+    expect(proposals[0]).toMatchObject({
+      action: "propose",
+      supplierCorpId: "haulier",
+      buyerCorpId: "ny-mine",
+      commodity: "freight",
     });
-    expect(sameState).toContainEqual(
-      expect.objectContaining({
-        action: "propose",
-        supplierCorpId: "haulier",
-        buyerCorpId: "tx-mine",
-        commodity: "freight",
-        stateId: "TX",
-      })
-    );
+    expect(proposals[0]).not.toHaveProperty("stateId");
   });
 
-  it("activates a state-scoped freight proposal the buyer uses in that state", () => {
+  it("answers one inbound freight proposal per buyer", () => {
     const texasMine = mill({
       corpId: "tx-mine",
       sectors: [
@@ -394,18 +371,17 @@ describe("decideNppSupplyAgreements", () => {
       supplierCorpId: "player-haulier",
       buyerCorpId: "tx-mine",
       commodity: "freight",
-      stateId: "TX",
       volumeCap: 100,
       pricePremium: 0,
       status: "pending",
     };
-    const wrongState: ExistingNppAgreement = { ...pending, id: "freight-ny", stateId: "NY" };
+    const duplicate: ExistingNppAgreement = { ...pending, id: "freight-ny" };
 
     const d = decideNppSupplyAgreements({
       turn: TURN,
       plantsEnabled: true,
       parties: [texasMine],
-      agreements: [pending, wrongState],
+      agreements: [pending, duplicate],
       priceRatioOf: prices({ freight: 1.4 }),
       staggerEligible: always,
     });
@@ -413,21 +389,7 @@ describe("decideNppSupplyAgreements", () => {
     expect(d).not.toContainEqual({ action: "activate", agreementId: "freight-ny" });
   });
 
-  it("does not activate or propose corporation-wide freight agreements", () => {
-    const freightSupplier: NppAgreementParty = {
-      corpId: "haulier",
-      countryId: "US",
-      isNatcorp: false,
-      sectors: [
-        {
-          sectorType: "logistics",
-          capitalStock: 10_000,
-          strategyId: "standard",
-          soldFraction: 0.2,
-          productionPolicyLevel: 0,
-        },
-      ],
-    };
+  it("activates a corporation-wide freight proposal for a buyer that uses freight", () => {
     const pending: ExistingNppAgreement = {
       id: "freight-pending",
       supplierCorpId: "player-haulier",
@@ -441,16 +403,13 @@ describe("decideNppSupplyAgreements", () => {
     const d = decideNppSupplyAgreements({
       turn: TURN,
       plantsEnabled: true,
-      parties: [mill(), freightSupplier],
+      parties: [miner({ corpId: "buyer1" })],
       agreements: [pending],
       priceRatioOf: prices({ freight: 1.4 }),
       staggerEligible: always,
     });
 
-    expect(d).not.toContainEqual({ action: "activate", agreementId: "freight-pending" });
-    expect(d).not.toContainEqual(
-      expect.objectContaining({ action: "propose", commodity: "freight" })
-    );
+    expect(d).toContainEqual({ action: "activate", agreementId: "freight-pending" });
   });
 });
 
@@ -615,13 +574,11 @@ describe("indexLiveAgreements", () => {
   const scanCommitted = (
     agreements: ExistingNppAgreement[],
     supplier: string,
-    commodity: CommodityType,
-    stateId?: string
+    commodity: CommodityType
   ) => {
     let sum = 0;
     for (const a of agreements) {
       if (a.supplierCorpId !== supplier || a.commodity !== commodity) continue;
-      if ((a.stateId ?? undefined) !== stateId) continue;
       if (!live(a.status)) continue;
       sum += a.volumeCap;
     }
@@ -631,15 +588,13 @@ describe("indexLiveAgreements", () => {
     agreements: ExistingNppAgreement[],
     supplier: string,
     buyer: string,
-    commodity: CommodityType,
-    stateId?: string
+    commodity: CommodityType
   ) =>
     agreements.some(
       (a) =>
         a.supplierCorpId === supplier &&
         a.buyerCorpId === buyer &&
         a.commodity === commodity &&
-        (a.stateId ?? undefined) === stateId &&
         live(a.status)
     );
 
@@ -649,34 +604,28 @@ describe("indexLiveAgreements", () => {
     const pick = <T>(xs: readonly T[]) => xs[Math.floor(rand() * xs.length)]!;
     const corps = ["c1", "c2", "c3", "c4"];
     const commodities = ["steel", "freight", "coal"] as CommodityType[];
-    const states = [undefined, "US_PA", "US_OH", ""];
     const statuses = ["pending", "active", "cancelling", "cancelled"];
-    const agreements: ExistingNppAgreement[] = Array.from({ length: 400 }, (_, i) => {
-      const stateId = pick(states);
-      return {
-        id: `a${i}`,
-        supplierCorpId: pick(corps),
-        buyerCorpId: pick(corps),
-        commodity: pick(commodities),
-        ...(stateId !== undefined ? { stateId } : {}),
-        volumeCap: Math.round(rand() * 1000) / 7,
-        pricePremium: 0,
-        status: pick(statuses) as ExistingNppAgreement["status"],
-      };
-    });
+    const agreements: ExistingNppAgreement[] = Array.from({ length: 400 }, (_, i) => ({
+      id: `a${i}`,
+      supplierCorpId: pick(corps),
+      buyerCorpId: pick(corps),
+      commodity: pick(commodities),
+      volumeCap: Math.round(rand() * 1000) / 7,
+      pricePremium: 0,
+      status: pick(statuses) as ExistingNppAgreement["status"],
+    }));
     const index = indexLiveAgreements(agreements);
     for (const supplier of corps)
-      for (const commodity of commodities)
-        for (const stateId of states) {
-          expect(index.committedVolume(supplier, commodity, stateId)).toBe(
-            scanCommitted(agreements, supplier, commodity, stateId)
+      for (const commodity of commodities) {
+        expect(index.committedVolume(supplier, commodity)).toBe(
+          scanCommitted(agreements, supplier, commodity)
+        );
+        for (const buyer of corps) {
+          expect(index.pairExists(supplier, buyer, commodity)).toBe(
+            scanPair(agreements, supplier, buyer, commodity)
           );
-          for (const buyer of corps) {
-            expect(index.pairExists(supplier, buyer, commodity, stateId)).toBe(
-              scanPair(agreements, supplier, buyer, commodity, stateId)
-            );
-          }
         }
+      }
   });
 });
 

@@ -111,10 +111,8 @@ export type {
  * commodity ledger. This is the buyer-side physical ceiling for private
  * agreement delivery and prevents a contract from creating phantom inventory.
  *
- * Keyed by {@link supplyAgreementScopeKey}. Every commodity is booked under
- * its bare key; a state-scoped commodity consumed by a located plant is ALSO
- * booked under `commodity@stateId`, which is the ceiling a state contract
- * delivers against.
+ * Keyed by {@link supplyAgreementScopeKey}: the bare commodity, because every
+ * agreement is corporation-wide.
  */
 export {
   computeSupplyAgreementBuyerDemand,

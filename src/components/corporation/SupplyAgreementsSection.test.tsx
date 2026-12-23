@@ -66,7 +66,6 @@ beforeEach(() => {
             buyerCorpName: "Lone Star Mining",
             buyerCorpTicker: "LSM",
             commodity: "freight",
-            stateId: "TX",
             volumeCap: 120,
             pricePremium: 0.05,
             exclusive: false,
@@ -148,16 +147,6 @@ beforeEach(() => {
             currentCapacityUnits: 75,
             achievableUnits: 70,
             maxContractUnits: 90,
-          },
-        },
-        capacityByState: {
-          freight: {
-            TX: {
-              stateName: "Texas",
-              currentCapacityUnits: 400,
-              achievableUnits: 380,
-              maxContractUnits: 480,
-            },
           },
         },
       }),
@@ -266,25 +255,22 @@ describe("SupplyAgreementsSection delivery outcome", () => {
     expect(screen.getAllByText(/do not fix a price/).length).toBeGreaterThan(0);
   });
 
-  it("asks for the fulfilling state when freight is selected", async () => {
+  it("proposes freight as a corporation-wide contract with no state picker", async () => {
     render(<SupplyAgreementsSection corpId="supplier" />);
 
     await waitFor(() => expect(screen.getByText("As supplier")).toBeTruthy());
     fireEvent.click(screen.getByRole("button", { name: "Propose agreement" }));
     fireEvent.change(screen.getAllByRole("combobox")[0]!, { target: { value: "freight" } });
 
-    expect(screen.getByText("Fulfilled from state")).toBeTruthy();
-    expect(screen.getByRole("option", { name: "Texas (TX)" })).toBeTruthy();
-    fireEvent.change(screen.getAllByRole("combobox")[1]!, { target: { value: "TX" } });
-    expect(screen.getByText("Current contract capacity (per day)")).toBeTruthy();
-    expect(screen.getByText(/This service is supplied within one state/)).toBeTruthy();
+    expect(screen.queryByText("Fulfilled from state")).toBeNull();
+    expect(screen.queryByText(/This service is supplied within one state/)).toBeNull();
   });
 
-  it("shows the state on a freight agreement card", async () => {
+  it("shows no fulfillment state on a freight agreement card", async () => {
     render(<SupplyAgreementsSection corpId="supplier" />);
 
     await waitFor(() => expect(screen.getByText("As supplier")).toBeTruthy());
-    expect(screen.getByText(/· TX/)).toBeTruthy();
+    expect(screen.queryByText(/· TX/)).toBeNull();
   });
 
   it("lets the receiving CEO open a counter-offer and keeps the revision history visible", async () => {

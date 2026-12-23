@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
-import type { Collection, UpdateResult } from "mongodb";
+import type { Collection, DeleteResult, UpdateResult } from "mongodb";
 import type { SupplyAgreement } from "@/lib/db/types/supplyAgreement";
-import { CONTRACT_CANCEL_NOTICE_TURNS } from "@/lib/db/types/supplyAgreement";
+import type { SupplyListing } from "@/lib/db/types/supplyListing";
 import { migrateStateScopedSupplyAgreements } from "./migrateStateScopedSupplyAgreements";
 
 function result(modifiedCount: number): UpdateResult {
@@ -14,47 +14,58 @@ function result(modifiedCount: number): UpdateResult {
   };
 }
 
+function deleted(deletedCount: number): DeleteResult {
+  return { acknowledged: true, deletedCount };
+}
+
 describe("migrateStateScopedSupplyAgreements", () => {
-  it("withdraws pending local-service contracts without a state and gives live ones cancellation notice", async () => {
-    const localCommodities = [
-      "construction_services",
-      "healthcare_services",
-      "real_estate_services",
-      "freight",
-    ];
-    const updateMany = vi
+  it("converts live state-scoped contracts to corporation-wide and strips stale listing states", async () => {
+    const agreementsUpdate = vi
       .fn()
-      .mockResolvedValueOnce(result(2))
-      .mockResolvedValueOnce(result(3))
+      .mockResolvedValueOnce(result(4))
       .mockResolvedValueOnce(result(1));
-    const agreements = { updateMany } as unknown as Collection<SupplyAgreement>;
+    const listingsDelete = vi.fn().mockResolvedValueOnce(deleted(3));
+    const listingsUpdate = vi.fn().mockResolvedValueOnce(result(2));
     const now = new Date("2026-08-24T00:00:00.000Z");
 
-    const migrated = await migrateStateScopedSupplyAgreements({ agreements, turn: 14, now });
+    const migrated = await migrateStateScopedSupplyAgreements({
+      agreements: { updateMany: agreementsUpdate } as unknown as Collection<SupplyAgreement>,
+      listings: {
+        deleteMany: listingsDelete,
+        updateMany: listingsUpdate,
+      } as unknown as Collection<SupplyListing>,
+      turn: 14,
+      now,
+    });
 
-    expect(updateMany).toHaveBeenNthCalledWith(
+    expect(agreementsUpdate).toHaveBeenNthCalledWith(
       1,
-      // Only contracts with no state identity are legacy; a state-scoped
-      // local-service contract names its state and is left alone.
-      { status: "pending", commodity: { $in: localCommodities }, stateId: { $exists: false } },
-      { $set: { status: "cancelled", updatedAt: now } }
+      { status: { $in: ["pending", "active", "cancelling"] }, stateId: { $exists: true } },
+      { $unset: { stateId: "" }, $set: { updatedAt: now } }
     );
-    expect(updateMany).toHaveBeenNthCalledWith(
+    expect(listingsDelete).toHaveBeenCalledWith({ aiListed: true, stateId: { $exists: true } });
+    expect(listingsUpdate).toHaveBeenCalledWith(
+      { stateId: { $exists: true } },
+      { $unset: { stateId: "" }, $set: { updatedAt: now } }
+    );
+    expect(agreementsUpdate).toHaveBeenNthCalledWith(
       2,
-      { status: "active", commodity: { $in: localCommodities }, stateId: { $exists: false } },
-      {
-        $set: {
-          status: "cancelling",
-          cancelEffectiveTurn: 14 + CONTRACT_CANCEL_NOTICE_TURNS,
-          updatedAt: now,
-        },
-      }
-    );
-    expect(updateMany).toHaveBeenNthCalledWith(
-      3,
       { status: "cancelling", cancelEffectiveTurn: { $lte: 14 } },
       { $set: { status: "cancelled", updatedAt: now } }
     );
-    expect(migrated).toEqual({ pendingCancelled: 2, noticeServed: 3, noticeExpired: 1 });
+    expect(migrated).toEqual({ converted: 4, listingsConverted: 5, noticeExpired: 1 });
+  });
+
+  it("converts agreements when no listings collection is supplied", async () => {
+    const agreementsUpdate = vi
+      .fn()
+      .mockResolvedValueOnce(result(2))
+      .mockResolvedValueOnce(result(0));
+    const migrated = await migrateStateScopedSupplyAgreements({
+      agreements: { updateMany: agreementsUpdate } as unknown as Collection<SupplyAgreement>,
+      turn: 14,
+      now: new Date("2026-08-24T00:00:00.000Z"),
+    });
+    expect(migrated).toEqual({ converted: 2, listingsConverted: 0, noticeExpired: 0 });
   });
 });

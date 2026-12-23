@@ -12,10 +12,6 @@ import {
   dollarsToUnits,
   type CommodityType,
 } from "@/lib/constants/commodities";
-import {
-  supplyAgreementRequiresState,
-  supplyAgreementScopeKey,
-} from "@/lib/market/commodityMarketScope";
 import type { SupplyAgreementDemandSector } from "@/lib/turn/corporation/settleSupplyAgreementsAllocation";
 /**
  * Input units one sector demands this turn, keyed by commodity.
@@ -110,10 +106,6 @@ export function computeSupplyAgreementBuyerDemand(args: {
     const byKey = result.get(sector.corporationId) ?? new Map<string, number>();
     for (const [commodity, units] of demand) {
       byKey.set(commodity, (byKey.get(commodity) ?? 0) + units);
-      if (sector.stateId && supplyAgreementRequiresState(commodity)) {
-        const stateKey = supplyAgreementScopeKey(commodity, sector.stateId);
-        byKey.set(stateKey, (byKey.get(stateKey) ?? 0) + units);
-      }
     }
     result.set(sector.corporationId, byKey);
   }

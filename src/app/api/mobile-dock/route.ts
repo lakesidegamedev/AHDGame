@@ -20,6 +20,8 @@ import {
   navGroupKey,
 } from "@/lib/navigation/navCustomization";
 import { mobileDockPayload } from "@/lib/navigation/mobileDockPayload";
+import { isIosStoreAppUserAgent } from "@/lib/displayMode";
+import { stripExternalPurchaseLinks } from "@/lib/navigation/storePurchaseLinks";
 import {
   buildDesktopMenus,
   stateLegislatureLabelFor,
@@ -209,7 +211,11 @@ export async function GET(request: Request) {
       switchableCountries: enabledCountries,
       menus: ordered,
     });
-    return NextResponse.json(mobileDockPayload(spec, alerts), { headers: NO_STORE });
+    const payload = mobileDockPayload(spec, alerts);
+    const isIosApp = isIosStoreAppUserAgent(request.headers.get("user-agent") ?? "");
+    return NextResponse.json(isIosApp ? stripExternalPurchaseLinks(payload) : payload, {
+      headers: NO_STORE,
+    });
   } catch (error) {
     return handleRouteError(error);
   }

@@ -1395,11 +1395,8 @@ describe("ticket #1147 - shortfall damage visibility", () => {
   });
 });
 
-describe("computeSupplyAgreementSettlements - state-scoped agreements", () => {
-  const TX = "TX";
-  const stateKey = "freight@TX";
-
-  it("books a located plant's local service demand under state keys as well as bare totals", () => {
+describe("computeSupplyAgreementSettlements - corporation-wide agreements", () => {
+  it("books a located plant's local service demand under bare commodity keys only", () => {
     const demand = computeSupplyAgreementBuyerDemand({
       sectors: [
         {
@@ -1412,7 +1409,6 @@ describe("computeSupplyAgreementSettlements - state-scoped agreements", () => {
           capacityUnits: 100,
           mothballed: false,
           isNatcorp: false,
-          stateId: TX,
         },
         {
           corporationId: B,
@@ -1424,7 +1420,6 @@ describe("computeSupplyAgreementSettlements - state-scoped agreements", () => {
           capacityUnits: 100,
           mothballed: false,
           isNatcorp: false,
-          stateId: "NY",
         },
       ],
       currentTurn: 5,
@@ -1433,74 +1428,41 @@ describe("computeSupplyAgreementSettlements - state-scoped agreements", () => {
     });
     const byKey = demand.get(B)!;
     expect(byKey.get("freight")).toBeGreaterThan(0);
-    expect(byKey.get(stateKey)).toBeCloseTo(byKey.get("freight")! / 2, 6);
-    expect(byKey.get("freight@NY")).toBeCloseTo(byKey.get("freight")! / 2, 6);
     expect(byKey.get("construction_services")).toBeGreaterThan(0);
-    for (const stateId of [TX, "NY"]) {
-      expect(byKey.get(`construction_services@${stateId}`)).toBeCloseTo(
-        byKey.get("construction_services")! / 2,
-        6
-      );
-    }
-    // Physical inputs remain reachable; only this recipe's local services get state keys.
-    expect([...byKey.keys()].filter((key) => key.includes("@")).sort()).toEqual(
-      ["construction_services@NY", "construction_services@TX", "freight@NY", "freight@TX"].sort()
-    );
+    expect([...byKey.keys()].filter((key) => key.includes("@"))).toEqual([]);
   });
 
-  it("reserves a state contract under its state key, capped by the buyer's demand in that state", () => {
+  it("reserves a contract against the buyer's whole-company demand for the commodity", () => {
     const reservations = computeDemandCappedContractReservations({
       agreements: [
         {
           supplierCorpId: S,
           buyerCorpId: B,
           commodity: "freight",
-          stateId: TX,
           volumeCap: 100,
           pricePremium: 0,
         },
       ],
-      buyerDemandByCorpCommodity: new Map([
-        [
-          B,
-          new Map([
-            ["freight", 1_000],
-            [stateKey, 40],
-          ]),
-        ],
-      ]),
+      buyerDemandByCorpCommodity: new Map([[B, new Map([["freight", 40]])]]),
     });
-    expect(reservations.get(S)?.get(stateKey)).toBe(40);
-    expect(reservations.get(S)?.has("freight")).toBe(false);
+    expect(reservations.get(S)?.get("freight")).toBe(40);
   });
 
-  it("settles a state contract only off units cleared in that state", () => {
+  it("settles a contract off the corporation's cleared units for the commodity", () => {
     const freightRatio: ReadonlyMap<CommodityType, number> = new Map([["freight", 1]]);
-    const agreement = {
-      agreementId: new ObjectId().toString(),
-      supplierCorpId: S,
-      buyerCorpId: B,
-      commodity: "freight" as CommodityType,
-      stateId: TX,
-      volumeCap: 100,
-      pricePremium: 0.2,
-    };
-    const offState = computeSupplyAgreementSettlements({
-      agreements: [agreement],
-      // Cleared under the bare key (some other book), nothing in Texas.
+    const r = computeSupplyAgreementSettlements({
+      agreements: [
+        {
+          agreementId: new ObjectId().toString(),
+          supplierCorpId: S,
+          buyerCorpId: B,
+          commodity: "freight" as CommodityType,
+          volumeCap: 100,
+          pricePremium: 0.2,
+        },
+      ],
       contractSettlementByCorp: new Map([[S, new Map([["freight", 100]])]]),
-      eraUnitScale: 1,
-      priceRatioByCommodity: freightRatio,
-      corpInfo: makeInfo(),
-      turn: 5,
-      now,
-    });
-    expect(offState.settledCount).toBe(0);
-
-    const inState = computeSupplyAgreementSettlements({
-      agreements: [agreement],
-      contractSettlementByCorp: new Map([[S, new Map([[stateKey, 100]])]]),
-      buyerDemandByCorpCommodity: new Map([[B, new Map([[stateKey, 100]])]]),
+      buyerDemandByCorpCommodity: new Map([[B, new Map([["freight", 100]])]]),
       eraUnitScale: 1,
       priceRatioByCommodity: freightRatio,
       corpInfo: makeInfo(),
@@ -1508,12 +1470,12 @@ describe("computeSupplyAgreementSettlements - state-scoped agreements", () => {
       now,
     });
     const expected = 100 * (COMMODITY_BASE_PRICES.freight / TURNS_PER_DAY) * 0.2;
-    expect(inState.settledCount).toBe(1);
-    expect(inState.deltaByCorp.get(S)).toBeCloseTo(expected);
-    expect(inState.deliveries[0]?.deliveredUnits).toBeCloseTo(100, 6);
+    expect(r.settledCount).toBe(1);
+    expect(r.deltaByCorp.get(S)).toBeCloseTo(expected);
+    expect(r.deliveries[0]?.deliveredUnits).toBeCloseTo(100, 6);
   });
 
-  it("charges shortfall damages against the state's own production, not the corporation's", () => {
+  it("charges shortfall damages against the corporation's total production", () => {
     const freightRatio: ReadonlyMap<CommodityType, number> = new Map([["freight", 1]]);
     const r = computeSupplyAgreementSettlements({
       agreements: [
@@ -1521,22 +1483,12 @@ describe("computeSupplyAgreementSettlements - state-scoped agreements", () => {
           supplierCorpId: S,
           buyerCorpId: B,
           commodity: "freight",
-          stateId: TX,
           volumeCap: 100,
           pricePremium: 0,
         },
       ],
-      contractSettlementByCorp: new Map([[S, new Map([[stateKey, 40]])]]),
-      // Corporation made plenty overall, but only 40 in Texas.
-      producedByCorpCommodity: new Map([
-        [
-          S,
-          new Map([
-            ["freight", 1_000],
-            [stateKey, 40],
-          ]),
-        ],
-      ]),
+      contractSettlementByCorp: new Map([[S, new Map([["freight", 40]])]]),
+      producedByCorpCommodity: new Map([[S, new Map([["freight", 40]])]]),
       plantsEnabled: true,
       eraUnitScale: 1,
       priceRatioByCommodity: freightRatio,

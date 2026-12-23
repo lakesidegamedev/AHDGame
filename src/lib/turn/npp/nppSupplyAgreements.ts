@@ -18,7 +18,6 @@ import {
   NPP_CONTRACT_GLUT_PREMIUM,
   commoditiesOf,
   buyerStarved,
-  NO_STATE,
   indexLiveAgreements,
   decideNppSupplyAgreements,
 } from "@/lib/logistics/nppSupplyDecisions";
@@ -71,8 +70,6 @@ import { computeSupplierMaxContractableUnits } from "@/lib/corporations/supplyAg
 import { glutStaggerEligible } from "@/lib/turn/npp/cohort";
 import { isStateOwned } from "@/lib/nationalization/nationalCorporation";
 
-import { supplyAgreementRequiresState } from "@/lib/market/commodityMarketScope";
-import { supplyAgreementSectorsInScope } from "@/lib/corporations/supplyAgreementCapacity";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
@@ -106,17 +103,14 @@ export type AiListingSpec = {
   corpId: string;
   side: "buy" | "sell";
   commodity: CommodityType;
-  stateId?: string;
   volumeCap: number;
   pricePremium: number;
   sizingBasis: SupplyListingSizingBasis;
 };
 
-/** Stable key an AI listing upserts on: (corporation, side, commodity[, state]). */
-export function aiListingId(
-  spec: Pick<AiListingSpec, "corpId" | "side" | "commodity" | "stateId">
-): string {
-  return `${spec.corpId}:ai:${spec.side}:${spec.commodity}${spec.stateId ? `:${spec.stateId}` : ""}`;
+/** Stable key an AI listing upserts on: (corporation, side, commodity). */
+export function aiListingId(spec: Pick<AiListingSpec, "corpId" | "side" | "commodity">): string {
+  return `${spec.corpId}:ai:${spec.side}:${spec.commodity}`;
 }
 
 function listingPremium(priceRatio: number | null): number {
@@ -166,27 +160,22 @@ export function decideAiSupplyListings(args: {
         s.transitionStartTurn,
         turn
       )) {
-        const stateId = supplyAgreementRequiresState(c) ? (s.stateId ?? undefined) : undefined;
-        if (supplyAgreementRequiresState(c) && !stateId) continue;
-        const key = `${c}|${stateId ?? NO_STATE}`;
-        if (seenSell.has(key)) continue;
-        seenSell.add(key);
+        if (seenSell.has(c)) continue;
+        seenSell.add(c);
         const maxContractable = computeSupplierMaxContractableUnits({
           sectors: party.sectors,
           commodity: c,
           isNatcorp: party.isNatcorp,
           turn,
           ...economy,
-          stateId,
         });
-        const spare = Math.max(0, maxContractable - live.committedVolume(party.corpId, c, stateId));
+        const spare = Math.max(0, maxContractable - live.committedVolume(party.corpId, c));
         const volumeCap = spare * AI_LISTING_CAPACITY_FRACTION;
         if (!(volumeCap > 0)) continue;
         sells.push({
           corpId: party.corpId,
           side: "sell",
           commodity: c,
-          ...(stateId ? { stateId } : {}),
           volumeCap,
           pricePremium: listingPremium(priceRatioOf(c, party.countryId)),
           sizingBasis: "spareCapacity",
@@ -200,16 +189,13 @@ export function decideAiSupplyListings(args: {
         s.transitionStartTurn,
         turn
       )) {
-        const stateId = supplyAgreementRequiresState(c) ? (s.stateId ?? undefined) : undefined;
-        if (supplyAgreementRequiresState(c) && !stateId) continue;
-        const key = `${c}|${stateId ?? NO_STATE}`;
-        if (seenBuy.has(key)) continue;
-        seenBuy.add(key);
+        if (seenBuy.has(c)) continue;
+        seenBuy.add(c);
         const ratio = priceRatioOf(c, party.countryId);
-        if (!buyerStarved(party, c, turn, ratio, stateId)) continue;
-        // Unmet demand proxy: output the starved plants in scope fail to make.
+        if (!buyerStarved(party, c, turn, ratio)) continue;
+        // Unmet demand proxy: output the starved plants fail to make.
         let unmet = 0;
-        for (const t of supplyAgreementSectorsInScope(party.sectors, stateId)) {
+        for (const t of party.sectors) {
           if (t.mothballed === true) continue;
           const th = typeof t.throughputFactor === "number" ? t.throughputFactor : 1;
           unmet += Math.max(0, 1 - th) * Math.max(0, t.producedUnits ?? 0);
@@ -218,7 +204,6 @@ export function decideAiSupplyListings(args: {
           corpId: party.corpId,
           side: "buy",
           commodity: c,
-          ...(stateId ? { stateId } : {}),
           volumeCap: Math.max(1, unmet),
           pricePremium: listingPremium(ratio),
           sizingBasis: "unmetOutput",
@@ -305,7 +290,6 @@ export const NPP_SUPPLY_AGREEMENT_PROJECTION = {
   supplierCorpId: 1,
   buyerCorpId: 1,
   commodity: 1,
-  stateId: 1,
   volumeCap: 1,
   pricePremium: 1,
   status: 1,
@@ -364,7 +348,6 @@ export function aiProposalAgreement(
     supplierCorpId: new ObjectId(d.supplierCorpId),
     buyerCorpId: new ObjectId(d.buyerCorpId),
     commodity: d.commodity,
-    ...(d.stateId ? { stateId: d.stateId } : {}),
     volumeCap: d.volumeCap,
     pricePremium: d.pricePremium,
     priceMode: "indexed",
@@ -385,7 +368,6 @@ export function toExistingNppAgreement(a: SupplyAgreement): ExistingNppAgreement
     supplierCorpId: a.supplierCorpId.toString(),
     buyerCorpId: a.buyerCorpId.toString(),
     commodity: a.commodity,
-    ...(a.stateId ? { stateId: a.stateId } : {}),
     volumeCap: a.volumeCap,
     pricePremium: a.pricePremium,
     ...(a.priceMode ? { priceMode: a.priceMode } : {}),
@@ -479,7 +461,6 @@ export async function syncAiSupplyListings(
       slot,
       side: spec.side,
       commodity: spec.commodity,
-      ...(spec.stateId ? { stateId: spec.stateId } : {}),
       volumeCap,
       pricePremium: spec.pricePremium,
       sizingBasis: spec.sizingBasis,

@@ -4,9 +4,7 @@ import { COMMODITY_TYPES } from "@/lib/constants/commodities";
 import {
   commodityDemandGap,
   commodityMarketScope,
-  supportsCorporationWideSupplyAgreement,
   parseSupplyAgreementScopeKey,
-  supplyAgreementRequiresState,
   supplyAgreementScopeKey,
 } from "./commodityMarketScope";
 
@@ -23,11 +21,6 @@ describe("commodityMarketScope", () => {
       if (local.includes(commodity)) continue;
       expect(commodityMarketScope(commodity), commodity).toBe("reachable");
     }
-  });
-
-  it("keeps state-local commodities out of corporation-wide agreements", () => {
-    expect(supportsCorporationWideSupplyAgreement("freight")).toBe(false);
-    expect(supportsCorporationWideSupplyAgreement("steel")).toBe(true);
   });
 
   it("uses the state gap for freight even when its reachable country is glutted", () => {
@@ -119,16 +112,14 @@ describe("commodityMarketScope", () => {
 });
 
 describe("supply agreement scope keys", () => {
-  it("keys corporation-wide agreements on the bare commodity", () => {
-    expect(supplyAgreementScopeKey("steel")).toBe("steel");
-    expect(supplyAgreementScopeKey("steel", undefined)).toBe("steel");
+  it("keys every agreement on the bare commodity", () => {
+    for (const commodity of COMMODITY_TYPES as readonly CommodityType[]) {
+      expect(supplyAgreementScopeKey(commodity), commodity).toBe(commodity);
+    }
     expect(parseSupplyAgreementScopeKey("steel")).toEqual({ commodity: "steel" });
   });
 
-  it("keys a state-scoped agreement on commodity@state and parses it back", () => {
-    expect(supplyAgreementRequiresState("freight")).toBe(true);
-    expect(supplyAgreementRequiresState("steel")).toBe(false);
-    expect(supplyAgreementScopeKey("freight", "IT_LAZ")).toBe("freight@IT_LAZ");
+  it("still parses a legacy commodity@state key", () => {
     expect(parseSupplyAgreementScopeKey("freight@IT_LAZ")).toEqual({
       commodity: "freight",
       stateId: "IT_LAZ",

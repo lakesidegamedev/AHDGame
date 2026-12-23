@@ -31,11 +31,6 @@ import {
   maxContractableUnits,
 } from "@/lib/corporations/supplyAgreementCapacity";
 import {
-  isStateScopedCommodity,
-  supplyAgreementRequiresState,
-} from "@/lib/market/commodityMarketScope";
-
-import {
   checkSupplyAgreementReach,
   checkSupplyContractParties,
   requireSupplyExchangeAccess,
@@ -43,7 +38,6 @@ import {
 import { notifySupplyAgreementEvent } from "@/lib/corporations/supplyExchange/notifications";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
-import { statesCollection } from "@/lib/db/repositories/states";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 import { supplyAgreementsCollection } from "@/lib/db/repositories/supplyAgreements";
@@ -64,7 +58,6 @@ import type { SupplyAgreementPricing } from "@/lib/db/types/supplyAgreement";
 type AgreementTerms = Pick<
   SupplyAgreement,
   | "commodity"
-  | "stateId"
   | "volumeCap"
   | "volumeMode"
   | "outputShare"
@@ -127,7 +120,7 @@ function pricingFieldsOf(terms: SupplyAgreementPricing): SupplyAgreementPricing 
 export function makeOffer(args: {
   revision: number;
   proposedByCorpId: ObjectId;
-  terms: Omit<AgreementTerms, "commodity" | "stateId">;
+  terms: Omit<AgreementTerms, "commodity">;
   proposedAt: Date;
   proposedAtTurn?: number;
 }): SupplyAgreementOffer {
@@ -166,7 +159,7 @@ function latestOffer(agreement: SupplyAgreement): SupplyAgreementOffer {
 export async function validateCapacity(
   db: Db,
   supplier: Corporation,
-  terms: Pick<AgreementTerms, "commodity" | "stateId" | "volumeCap">
+  terms: Pick<AgreementTerms, "commodity" | "volumeCap">
 ): Promise<{ volumeCapValidated: boolean; currentTurn: number; currentYear?: number }> {
   const world = await gameStateCollection(db).findOne(
     { _id: "current" },
@@ -195,7 +188,6 @@ export async function validateCapacity(
             embargoSuspended: 1,
             embargoExportExposure: 1,
             countryId: 1,
-            stateId: 1,
             contractAchievableUnits: 1,
           },
         }
@@ -213,7 +205,6 @@ export async function validateCapacity(
     turn: currentTurn,
     currentYear: world?.currentYear,
     commandEconomyEnabled: config?.commandEconomyEnabled === true,
-    stateId: terms.stateId,
   };
   const capacityUnits = computeSupplierCommodityCapacityUnits(scope);
   const maxCap = maxContractableUnits(
@@ -222,9 +213,7 @@ export async function validateCapacity(
   );
   if (!(maxCap > 0)) {
     throw new SupplyAgreementCommandError(
-      terms.stateId
-        ? `Your corporation has no plant capacity producing ${terms.commodity} in ${terms.stateId}`
-        : `Your corporation has no plant capacity producing ${terms.commodity}`
+      `Your corporation has no plant capacity producing ${terms.commodity}`
     );
   }
   if (terms.volumeCap > maxCap) {
@@ -314,27 +303,8 @@ export async function proposeSupplyAgreement(request: Request, initiatingCorpId:
     if (!(COMMODITY_TYPES as readonly string[]).includes(body.commodity)) {
       return errorResponse(400, "Valid commodity required");
     }
-    // A state-scoped service clears in its state's book, so its contract names
-    // the state it is fulfilled in. Everything else is corporation-wide and
-    // ignores any state the client sends.
+    // Every supply agreement is corporation-wide; any state a client sends is ignored.
     const commodity = body.commodity as CommodityType;
-    let stateId: string | undefined;
-    if (supplyAgreementRequiresState(commodity)) {
-      if (!body.stateId) {
-        return errorResponse(
-          400,
-          "This service is sold in a local state market. Name the state where this contract is fulfilled."
-        );
-      }
-      stateId = body.stateId;
-      const state = await statesCollection(db).findOne(
-        { _id: stateId },
-        { projection: { _id: 1 } }
-      );
-      if (!state) {
-        return errorResponse(400, "Unknown state");
-      }
-    }
     const volumeCap = body.volumeCap;
     const pricing = resolvePricingTerms(body, await currentMarketPrice(db, commodity));
     if (!pricing.ok) return errorResponse(400, pricing.error);
@@ -354,7 +324,6 @@ export async function proposeSupplyAgreement(request: Request, initiatingCorpId:
     const reachError = await checkSupplyAgreementReach(db, {
       buyer,
       commodity,
-      stateId,
       readerIsBuyer: !isSupplierInitiated,
     });
     if (reachError) return errorResponse(400, reachError);
@@ -364,7 +333,6 @@ export async function proposeSupplyAgreement(request: Request, initiatingCorpId:
     try {
       const capacity = await validateCapacity(db, supplier, {
         commodity,
-        stateId,
         volumeCap,
       });
       volumeCapValidated = capacity.volumeCapValidated;
@@ -412,7 +380,6 @@ export async function proposeSupplyAgreement(request: Request, initiatingCorpId:
       supplierCorpId: supplier._id,
       buyerCorpId: buyer._id,
       commodity,
-      ...(stateId ? { stateId } : {}),
       volumeCap,
       ...volumeFields,
       ...pricing.terms,
@@ -437,7 +404,6 @@ export async function proposeSupplyAgreement(request: Request, initiatingCorpId:
       delta: [
         { field: "status", before: null, after: "pending" },
         { field: "commodity", before: null, after: doc.commodity },
-        ...(stateId ? [{ field: "stateId", before: null, after: stateId }] : []),
         { field: "volumeCap", before: null, after: volumeCap },
         { field: "pricePremium", before: null, after: pricePremium },
         { field: "priceMode", before: null, after: pricing.terms.priceMode },
@@ -526,12 +492,6 @@ export async function updateSupplyAgreement(request: Request, corpId: string, ag
       if (agreement.status !== "pending") {
         return errorResponse(400, "Agreement is not pending");
       }
-      if (isStateScopedCommodity(agreement.commodity) && !agreement.stateId) {
-        return errorResponse(
-          409,
-          "This legacy proposal cannot be accepted because this service now sells in a local state market. Ask the supplier to propose it again naming the state."
-        );
-      }
       const parties = await loadParties(db, agreement);
       if (!parties) return errorResponse(404, "Counterparty corporation not found");
       const partiesError = await checkSupplyContractParties(db, {
@@ -543,7 +503,6 @@ export async function updateSupplyAgreement(request: Request, corpId: string, ag
       const reachError = await checkSupplyAgreementReach(db, {
         buyer: parties.buyer,
         commodity: agreement.commodity,
-        stateId: agreement.stateId,
         readerIsBuyer: isBuyer,
       });
       if (reachError) return errorResponse(409, reachError);
@@ -659,12 +618,6 @@ export async function updateSupplyAgreement(request: Request, corpId: string, ag
             : "Only the counterparty can make the next offer"
         );
       }
-      if (isStateScopedCommodity(agreement.commodity) && !agreement.stateId) {
-        return errorResponse(
-          409,
-          "This legacy proposal cannot be countered because this service now sells in a local state market. Ask the supplier to propose it again naming the state."
-        );
-      }
       const counterPricing = resolvePricingTerms(
         body,
         await currentMarketPrice(db, agreement.commodity)
@@ -683,7 +636,6 @@ export async function updateSupplyAgreement(request: Request, corpId: string, ag
       const reachError = await checkSupplyAgreementReach(db, {
         buyer: parties.buyer,
         commodity: agreement.commodity,
-        stateId: agreement.stateId,
         readerIsBuyer: isBuyer,
       });
       if (reachError) return errorResponse(409, reachError);
@@ -691,7 +643,6 @@ export async function updateSupplyAgreement(request: Request, corpId: string, ag
       try {
         capacity = await validateCapacity(db, supplier, {
           commodity: agreement.commodity,
-          stateId: agreement.stateId,
           volumeCap: body.volumeCap,
         });
       } catch (error) {
