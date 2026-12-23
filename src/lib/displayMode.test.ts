@@ -82,23 +82,26 @@ describe("hasNativeStatusDockUserAgent", () => {
 describe("hasNativeTopBarUserAgent", () => {
   const ios213 =
     "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Mobile/15E148 AHDClient-Mobile/2.13.0 AHDClientNativeStatus/1";
-  it("matches only iOS phone builds 2.13.0 and later with the native dock marker", () => {
+  const android2131 =
+    "Mozilla/5.0 (Linux; Android 16; wv) Mobile Safari/537.36 AHDClient-Mobile/2.13.1 AHDClientNativeStatus/1";
+  it("matches iOS 2.13.0+ and Android 2.13.1+ with the native dock marker", () => {
     expect(hasNativeTopBarUserAgent(ios213)).toBe(true);
     expect(hasNativeTopBarUserAgent(ios213.replace("2.13.0", "2.14.1"))).toBe(true);
+    expect(hasNativeTopBarUserAgent(android2131)).toBe(true);
+    expect(hasNativeTopBarUserAgent(android2131.replace("2.13.1", "2.13.2"))).toBe(true);
   });
   it("keeps the site top bar for older app versions", () => {
     expect(hasNativeTopBarUserAgent(ios213.replace("2.13.0", "2.12.3"))).toBe(false);
     expect(hasNativeTopBarUserAgent(ios213.replace("2.13.0", "2.13.1"))).toBe(true);
     expect(hasNativeTopBarUserAgent(ios213.replace(" AHDClientNativeStatus/1", ""))).toBe(false);
+    expect(hasNativeTopBarUserAgent(android2131.replace("2.13.1", "2.13.0"))).toBe(false);
+    expect(hasNativeTopBarUserAgent(android2131.replace(" AHDClientNativeStatus/1", ""))).toBe(
+      false
+    );
   });
-  it("never matches Android, desktop or browsers", () => {
+  it("never matches desktop or browsers", () => {
     expect(
-      hasNativeTopBarUserAgent(
-        "Mozilla/5.0 (Linux; Android 16; wv) Mobile Safari/537.36 AHDClient-Mobile/2.13.0 AHDClientNativeStatus/1"
-      )
-    ).toBe(false);
-    expect(
-      hasNativeTopBarUserAgent("Mozilla/5.0 AHDClient-Desktop/2.13.0 AHDClientNativeStatus/1")
+      hasNativeTopBarUserAgent("Mozilla/5.0 AHDClient-Desktop/2.13.1 AHDClientNativeStatus/1")
     ).toBe(false);
     expect(hasNativeTopBarUserAgent(BROWSER)).toBe(false);
   });

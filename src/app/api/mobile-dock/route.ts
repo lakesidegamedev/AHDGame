@@ -19,7 +19,8 @@ import {
   navCustomization as parseNavCustomization,
   navGroupKey,
 } from "@/lib/navigation/navCustomization";
-import { mobileDockPayload } from "@/lib/navigation/mobileDockPayload";
+import { mobileDockPayload, type MobileDockPayload } from "@/lib/navigation/mobileDockPayload";
+import { isIosStoreAppUserAgent } from "@/lib/displayMode";
 import {
   buildDesktopMenus,
   stateLegislatureLabelFor,
@@ -209,8 +210,39 @@ export async function GET(request: Request) {
       switchableCountries: enabledCountries,
       menus: ordered,
     });
-    return NextResponse.json(mobileDockPayload(spec, alerts), { headers: NO_STORE });
+    const payload = mobileDockPayload(spec, alerts);
+    const isIosApp = isIosStoreAppUserAgent(request.headers.get("user-agent") ?? "");
+    return NextResponse.json(isIosApp ? stripExternalPurchaseLinks(payload) : payload, {
+      headers: NO_STORE,
+    });
   } catch (error) {
     return handleRouteError(error);
   }
+}
+
+function isExternalPurchaseHref(href: string): boolean {
+  const lower = href.toLowerCase();
+  if (lower.includes("patreon.com")) return true;
+  if (lower.includes("lakesidegames.net/supporters")) return true;
+  return false;
+}
+
+/**
+ * App Store Guideline 3.1.1: never ship external supporter purchase links inside the iOS dock.
+ */
+function stripExternalPurchaseLinks(payload: MobileDockPayload): MobileDockPayload {
+  const sheets: MobileDockPayload["sheets"] = {};
+  for (const [key, sheet] of Object.entries(payload.sheets)) {
+    if (!sheet) continue;
+    const sections = sheet.sections
+      .map((section) => ({
+        ...section,
+        links: section.links.filter(
+          (link) => link.id !== "patreon" && !isExternalPurchaseHref(link.href)
+        ),
+      }))
+      .filter((section) => section.links.length > 0);
+    sheets[key as keyof MobileDockPayload["sheets"]] = { ...sheet, sections };
+  }
+  return { ...payload, sheets };
 }
