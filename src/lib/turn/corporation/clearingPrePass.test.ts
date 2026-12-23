@@ -32,7 +32,6 @@ function makeInput(overrides: Partial<ClearingPrePassInput> = {}): ClearingPrePa
     contractSettlementByCorp: new Map(),
     producedByCorpCommodity: new Map(),
     achievableByCorpCommodity: new Map(),
-    stateLocalClearingBlockedByLegacyAgreement: false,
     brandLoyaltyEnabled: false,
     brandLoyaltySliceEnabled: false,
     qualityPremiumPricingEnabled: false,

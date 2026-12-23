@@ -2,7 +2,6 @@ import { ObjectId } from "mongodb";
 import type { CommodityType } from "@/lib/constants/commodities";
 import type { CorporationType } from "@/lib/constants/corporations";
 import type { CurrencyCode } from "@/lib/constants/currencies";
-import { supplyAgreementScopeKey } from "@/lib/market/commodityMarketScope";
 import type { FinancialTxLogEntry } from "@/lib/db/types/financialTxLog";
 import { anchorToCorpCapital } from "@/lib/currency/corporationCapital";
 import type { SupplyAgreementPriceMode } from "@/lib/db/types/supplyAgreement";
@@ -17,13 +16,6 @@ export interface SettleableSupplyAgreement {
   supplierCorpId: string;
   buyerCorpId: string;
   commodity: CommodityType;
-  /**
-   * Host state of a state-scoped agreement (freight). Every map this module
-   * reads is keyed by {@link supplyAgreementScopeKey}, so a state contract is
-   * reserved, delivered and settled against the supplier's and buyer's plants
-   * in that one state, never the corporation's total.
-   */
-  stateId?: string;
   /** Contracted units on the DAILY basis, matching sector capacity (clamped ≥ 0). */
   volumeCap: number;
   /** Price offset vs market, already clamped to ±SUPPLY_AGREEMENT_PRICE_BAND. */
@@ -210,8 +202,8 @@ export interface SupplyAgreementSettlements {
 export const MIN_SETTLE_ANCHOR = 1;
 
 /** The key one agreement's volume is tracked under in every per-corp map here. */
-export function scopeOf(a: Pick<SettleableSupplyAgreement, "commodity" | "stateId">): string {
-  return supplyAgreementScopeKey(a.commodity, a.stateId);
+export function scopeOf(a: Pick<SettleableSupplyAgreement, "commodity">): string {
+  return a.commodity;
 }
 
 export type ByCorpScope = ReadonlyMap<string, ReadonlyMap<string, number>>;
@@ -556,6 +548,4 @@ export interface SupplyAgreementDemandSector {
   capacityUnits?: number | null;
   mothballed?: boolean;
   isNatcorp?: boolean;
-  /** Host state, so state-scoped demand (freight) can be booked per state. */
-  stateId?: string;
 }

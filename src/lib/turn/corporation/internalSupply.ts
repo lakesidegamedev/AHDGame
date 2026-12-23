@@ -13,12 +13,10 @@ import type { InternalSupplyClearing } from "@/lib/market/internalSupply/clearin
 import type { CorporationLookups } from "./types";
 import type { MarketContext } from "@/lib/market/marketContext";
 import type { CommodityType } from "@/lib/constants/commodities";
-import { isStateScopedCommodity } from "@/lib/market/commodityMarketScope";
 
 interface InternalSupplyBuyer {
   sectorId: string;
   corporationId: string;
-  stateId?: string;
   demand: Map<CommodityType, number>;
   committed: Map<CommodityType, number>;
   availability?: Map<CommodityType, number>;
@@ -27,7 +25,7 @@ interface InternalSupplyBuyer {
 export function buildInternalSupplyContext(args: {
   lookups: CorporationLookups;
   market: MarketContext;
-  sectors: readonly (SupplyAgreementDemandSector & { sectorId: string })[];
+  sectors: readonly (SupplyAgreementDemandSector & { sectorId: string; stateId?: string })[];
   agreements: readonly SettleableSupplyAgreement[];
   turn: number;
   /** Restrict own-group reservations to these commodity books (see InternalSupplyClearing). */
@@ -66,7 +64,6 @@ export function buildInternalSupplyContext(args: {
     const buyer: InternalSupplyBuyer = {
       sectorId: s.sectorId,
       corporationId: s.corporationId,
-      stateId: s.stateId,
       demand: computeSupplyAgreementSectorDemand({
         ratesFor,
         preset: args.lookups.preset,
@@ -85,11 +82,8 @@ export function buildInternalSupplyContext(args: {
     else buyersByCorpId.set(buyer.corporationId, [buyer]);
   }
   for (const a of args.agreements) {
-    const corpBuyers = buyersByCorpId.get(a.buyerCorpId);
-    if (!corpBuyers) continue;
-    const eligible = corpBuyers.filter(
-      (b) => !isStateScopedCommodity(a.commodity) || !a.stateId || b.stateId === a.stateId
-    );
+    const eligible = buyersByCorpId.get(a.buyerCorpId);
+    if (!eligible) continue;
     const remaining = eligible.map((b) =>
       Math.max(0, (b.demand.get(a.commodity) ?? 0) - (b.committed.get(a.commodity) ?? 0))
     );

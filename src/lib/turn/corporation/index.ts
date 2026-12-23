@@ -597,21 +597,12 @@ async function processCorporationTurnWithProducts(
   // A supply agreement reserves the contracted volume for the buyer (additive);
   // the supplier's surplus above it still clears on the open market.
   // Every per-corp contract map below is keyed by `supplyAgreementScopeKey`:
-  // the bare commodity for a corporation-wide agreement, `commodity@stateId`
-  // for a state-scoped one (freight), so a state contract is reserved,
-  // produced and settled against that one state's plants.
+  // the commodity alone, because every agreement is corporation-wide.
   const loadedSupplyAgreements = await supplyAgreementsRead;
   let contractedByCorpCommodity = loadedSupplyAgreements
     ? new Map<string, Map<string, number>>()
     : undefined;
   const settleableAgreements = loadedSupplyAgreements?.agreements;
-  // Corporation-wide agreements have no state identity. A live LEGACY agreement
-  // for a state-local commodity (one signed before contracts named their
-  // state) must finish under the legacy national book rather than being
-  // silently reinterpreted or broken mid-contract. New agreements for these
-  // commodities must name a state at proposal time.
-  const stateLocalClearingBlockedByLegacyAgreement =
-    loadedSupplyAgreements?.legacyStateLocalAgreementLive ?? false;
   // Populated during clearing: supplier corpId → scope key → contracted units
   // that actually cleared this turn. Drives the post-clearing premium settlement.
   const contractSettlementByCorp = new Map<string, Map<string, number>>();
@@ -728,7 +719,6 @@ async function processCorporationTurnWithProducts(
     contractSettlementByCorp,
     producedByCorpCommodity,
     achievableByCorpCommodity,
-    stateLocalClearingBlockedByLegacyAgreement,
     brandLoyaltyEnabled,
     brandLoyaltySliceEnabled,
     qualityPremiumPricingEnabled,

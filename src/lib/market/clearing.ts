@@ -52,7 +52,7 @@ import { capDeliveredMediaUnits, type MediaOwnershipMarket } from "@/lib/mediaRe
 import { COMMODITY_BASE_PRICES, type CommodityType } from "@/lib/constants/commodities";
 import { priceRealizationFactor } from "@/lib/market/priceRealization";
 
-import { isStateScopedCommodity, supplyAgreementScopeKey } from "@/lib/market/commodityMarketScope";
+import { isStateScopedCommodity } from "@/lib/market/commodityMarketScope";
 
 /**
  * Market clearing, Tier 3 of the structural market rework.
@@ -652,14 +652,6 @@ export function computeClearingFactors(args: {
       let contractedUnitsById: Map<string, number> | undefined;
       if (args.contractedByCorpCommodity && args.sectorCorpId) {
         contractedUnitsById = new Map<string, number>();
-        // A state book also carries the state-scoped reservations addressed to
-        // it. Those are whole, not sliced by unit weight: the contract named
-        // this state, so its plants here are the only ones that can fill it.
-        const bookStateId = g.startsWith(STATE_GROUP_PREFIX)
-          ? g.slice(STATE_GROUP_PREFIX.length)
-          : null;
-        const stateKey =
-          bookStateId != null ? supplyAgreementScopeKey(commodity, bookStateId) : null;
         const unitsByCorp = new Map<string, { total: number; sellers: ClearingSeller[] }>();
         for (const s of groupSellers) {
           const corpId = args.sectorCorpId.get(s.id);
@@ -675,11 +667,9 @@ export function computeClearingFactors(args: {
           const allUnits = corpUnitsTotal.get(corpId) ?? 0;
           // This group's slice of the corp's corporation-wide volume, by unit weight.
           const wide = allUnits > 0 ? contractedAll * (e.total / allUnits) : 0;
-          const stateContracted = stateKey != null ? (byKey?.get(stateKey) ?? 0) : 0;
-          const contracted = Math.max(0, wide) + Math.max(0, stateContracted);
+          const contracted = Math.max(0, wide);
           if (contracted <= 0 || e.total <= 0) continue;
           const take = Math.min(contracted, e.total);
-          // Both reservations shrink together when the book cannot cover them.
           const fillRatio = take / contracted;
           for (const s of e.sellers) {
             const basis = sellerContractFillBasis(s);
@@ -690,12 +680,6 @@ export function computeClearingFactors(args: {
             const keys: Array<{ key: string; share: number }> = [];
             if (wide > 0)
               keys.push({ key: commodity, share: (wide * fillRatio * basis) / e.total });
-            if (stateContracted > 0 && stateKey != null) {
-              keys.push({
-                key: stateKey,
-                share: (stateContracted * fillRatio * basis) / e.total,
-              });
-            }
             contractedKeysBySector.set(s.id, keys);
           }
         }

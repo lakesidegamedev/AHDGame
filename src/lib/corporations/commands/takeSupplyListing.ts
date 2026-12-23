@@ -16,7 +16,6 @@ import { getCurrentTurn } from "@/lib/turn/currentTurn";
 import type { SupplyAgreement } from "@/lib/db/types/supplyAgreement";
 import { SUPPLY_AGREEMENT_INDEXED_BAND } from "@/lib/corporations/supplyExchange/rules/contractPricing";
 
-import { supplyAgreementRequiresState } from "@/lib/market/commodityMarketScope";
 import {
   SupplyAgreementCommandError,
   makeOffer,
@@ -90,9 +89,6 @@ export async function takeSupplyListing(request: Request, takerCorpId: string) {
             `Only ${Math.floor(listing.volumeCap * 100) / 100} units are left on this offer`
           );
         }
-        if (supplyAgreementRequiresState(listing.commodity) && !listing.stateId) {
-          return errorResponse(409, "This offer names no fulfillment state and cannot be taken");
-        }
         if (!Number.isFinite(listing.pricePremium)) {
           return errorResponse(409, "This offer's price is not valid");
         }
@@ -127,7 +123,6 @@ export async function takeSupplyListing(request: Request, takerCorpId: string) {
         const reachError = await checkSupplyAgreementReach(db, {
           buyer,
           commodity: listing.commodity,
-          stateId: listing.stateId,
           readerIsBuyer: buyer._id.equals(taker._id),
         });
         if (reachError) return errorResponse(409, reachError);
@@ -140,7 +135,6 @@ export async function takeSupplyListing(request: Request, takerCorpId: string) {
         try {
           capacity = await validateCapacity(db, supplier, {
             commodity: listing.commodity,
-            stateId: listing.stateId,
             volumeCap: volume,
           });
         } catch (error) {
@@ -197,7 +191,6 @@ export async function takeSupplyListing(request: Request, takerCorpId: string) {
           supplierCorpId: supplier._id,
           buyerCorpId: buyer._id,
           commodity: listing.commodity,
-          ...(listing.stateId ? { stateId: listing.stateId } : {}),
           volumeCap: volume,
           pricePremium: premium,
           priceMode: "indexed",

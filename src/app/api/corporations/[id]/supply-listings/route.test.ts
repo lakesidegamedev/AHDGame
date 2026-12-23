@@ -68,14 +68,22 @@ it("withdraws only the route corporation's slot", async () => {
     corporationId: corpId,
   });
 });
-it("rejects invalid slots, illegal price premiums and missing freight states", async () => {
+it("rejects invalid slots and illegal price premiums", async () => {
   for (const body of [
     { ...offer, slot: 10 },
     { ...offer, pricePremium: 999 },
-    { ...offer, commodity: "freight" },
   ])
     expect((await POST(request(body), context)).status).toBe(400);
   expect(db.collectionMocks.supplyListings).toBeUndefined();
+});
+it("publishes a freight offer without a state and stores it corporation-wide", async () => {
+  expect((await POST(request({ ...offer, commodity: "freight" }), context)).status).toBe(200);
+  const written = db.collectionMocks.supplyListings.replaceOne.mock.calls[0]![1] as {
+    commodity?: string;
+    stateId?: string;
+  };
+  expect(written.commodity).toBe("freight");
+  expect(written.stateId).toBeUndefined();
 });
 it("requires CEO authority and the feature flag", async () => {
   const { requireCeo } = await import("@/lib/api/corporations/resolveQuery");

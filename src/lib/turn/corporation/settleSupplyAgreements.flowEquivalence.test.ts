@@ -16,8 +16,8 @@ import {
 import { supplyAgreementScopeKey } from "@/lib/market/commodityMarketScope";
 import type { CommodityType } from "@/lib/constants/commodities";
 
-function scopeOf(a: Pick<SettleableSupplyAgreement, "commodity" | "stateId">): string {
-  return supplyAgreementScopeKey(a.commodity, a.stateId);
+function scopeOf(a: Pick<SettleableSupplyAgreement, "commodity">): string {
+  return supplyAgreementScopeKey(a.commodity);
 }
 
 type ByCorpScope = ReadonlyMap<string, ReadonlyMap<string, number>>;
@@ -337,7 +337,6 @@ function randomBook(seed: number): Book {
   const random = rng(seed);
   const pick = <T>(items: readonly T[]): T => items[Math.floor(random() * items.length)]!;
   const commodities: CommodityType[] = ["steel", "food", "electronics", "freight"];
-  const states = ["state-a", "state-b", "state-c"];
   const corps = Array.from({ length: 4 + Math.floor(random() * 40) }, () =>
     new ObjectId().toString()
   );
@@ -352,14 +351,13 @@ function randomBook(seed: number): Book {
       supplierCorpId: pick(corps),
       buyerCorpId: pick(corps),
       commodity,
-      ...(commodity === "freight" && random() < 0.7 ? { stateId: pick(states) } : {}),
       volumeCap: capRoll < 0.1 ? 0 : capRoll < 0.5 ? Math.round(random() * 400) : random() * 400,
       pricePremium: 0,
     });
   }
   const supply = new Map<string, Map<string, number>>();
   const demand = new Map<string, Map<string, number>>();
-  const keyFor = (a: SettleableSupplyAgreement) => supplyAgreementScopeKey(a.commodity, a.stateId);
+  const keyFor = (a: SettleableSupplyAgreement) => supplyAgreementScopeKey(a.commodity);
   for (const a of agreements) {
     if (random() < 0.9) {
       const bySupplier = supply.get(a.supplierCorpId) ?? new Map<string, number>();

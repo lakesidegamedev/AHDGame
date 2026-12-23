@@ -1,48 +1,49 @@
 import type { Collection } from "mongodb";
 import type { SupplyAgreement } from "@/lib/db/types/supplyAgreement";
-import { CONTRACT_CANCEL_NOTICE_TURNS } from "@/lib/db/types/supplyAgreement";
-import { STATE_SCOPED_COMMODITIES } from "@/lib/market/commodityMarketScope";
+import type { SupplyListing } from "@/lib/db/types/supplyListing";
 
 /**
- * Retire corporation-wide contracts that cannot identify a state market.
+ * Move every live state-scoped supply contract to the corporation-wide scope.
  *
- * Only agreements for a state-scoped commodity that carry NO `stateId` are
- * legacy. A state-scoped agreement names its state and is fulfilled there, so
- * it is left alone.
- *
- * Pending proposals are withdrawn immediately because neither party has
- * accepted them. Live agreements receive the same notice period as a normal
- * cancellation and continue under legacy clearing until that notice expires.
+ * Domestic services settle on one national book per country, so an agreement
+ * no longer names a fulfillment state. Pending, active and cancelling
+ * agreements keep their volume cap, price and term; the state tag is removed
+ * and the contract draws on, and settles against, the whole corporation.
+ * Live listings lose the stale state too, and AI state-split listings are
+ * removed so the next refresh republishes one corporation-wide offer.
  */
 export async function migrateStateScopedSupplyAgreements(args: {
   agreements: Collection<SupplyAgreement>;
+  listings?: Collection<SupplyListing>;
   turn: number;
   now: Date;
-}): Promise<{ pendingCancelled: number; noticeServed: number; noticeExpired: number }> {
-  const commodityFilter = { $in: STATE_SCOPED_COMMODITIES };
-  const legacy = { $exists: false } as const;
-  const pending = await args.agreements.updateMany(
-    { status: "pending", commodity: commodityFilter, stateId: legacy },
-    { $set: { status: "cancelled", updatedAt: args.now } }
-  );
-  const active = await args.agreements.updateMany(
-    { status: "active", commodity: commodityFilter, stateId: legacy },
+}): Promise<{ converted: number; listingsConverted: number; noticeExpired: number }> {
+  const converted = await args.agreements.updateMany(
     {
-      $set: {
-        status: "cancelling",
-        cancelEffectiveTurn: args.turn + CONTRACT_CANCEL_NOTICE_TURNS,
-        updatedAt: args.now,
-      },
-    }
+      status: { $in: ["pending", "active", "cancelling"] },
+      stateId: { $exists: true },
+    },
+    { $unset: { stateId: "" }, $set: { updatedAt: args.now } }
   );
+  let listingsConverted = 0;
+  if (args.listings) {
+    const removedAi = await args.listings.deleteMany({
+      aiListed: true,
+      stateId: { $exists: true },
+    });
+    const stripped = await args.listings.updateMany(
+      { stateId: { $exists: true } },
+      { $unset: { stateId: "" }, $set: { updatedAt: args.now } }
+    );
+    listingsConverted = stripped.modifiedCount + removedAi.deletedCount;
+  }
   const expired = await args.agreements.updateMany(
     { status: "cancelling", cancelEffectiveTurn: { $lte: args.turn } },
     { $set: { status: "cancelled", updatedAt: args.now } }
   );
-
   return {
-    pendingCancelled: pending.modifiedCount,
-    noticeServed: active.modifiedCount,
+    converted: converted.modifiedCount,
+    listingsConverted,
     noticeExpired: expired.modifiedCount,
   };
 }
