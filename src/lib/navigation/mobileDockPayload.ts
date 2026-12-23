@@ -33,6 +33,20 @@ export interface MobileDockSection {
   links: MobileDockLink[];
 }
 
+export interface MobileDockProfileCharacter {
+  id: string;
+  name: string;
+  countryId: string;
+  detail?: string;
+  isActive: boolean;
+  switchHref: string;
+}
+
+export interface MobileDockProfilesPayload {
+  canCreateSecondProfile: boolean;
+  characters: MobileDockProfileCharacter[];
+}
+
 export interface MobileDockPayload {
   version: 1;
   tabs: {
@@ -47,6 +61,7 @@ export interface MobileDockPayload {
     activePrefixes: string[];
   }[];
   sheets: Partial<Record<DockSheetKey, { title: string; sections: MobileDockSection[] }>>;
+  profiles?: MobileDockProfilesPayload;
 }
 
 export const MOBILE_DOCK_PAYLOAD_VERSION = 1;
@@ -133,6 +148,20 @@ export function mobileDockPayload(
       }
     }
   }
+  const profiles: MobileDockProfilesPayload | undefined = spec.profiles
+    ? {
+        canCreateSecondProfile: spec.profiles.canCreateSecondProfile,
+        characters: spec.profiles.characters.map((char) => ({
+          id: char.id,
+          name: char.name,
+          countryId: char.countryId,
+          ...(char.detail ? { detail: char.detail } : {}),
+          isActive: char.isActive,
+          switchHref: `/api/auth/active-character?switch=${encodeURIComponent(char.id)}`,
+        })),
+      }
+    : undefined;
+
   return {
     version: MOBILE_DOCK_PAYLOAD_VERSION,
     tabs: spec.tabs.map((tab) => {
@@ -158,5 +187,6 @@ export function mobileDockPayload(
       };
     }),
     sheets,
+    ...(profiles ? { profiles } : {}),
   };
 }

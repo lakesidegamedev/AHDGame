@@ -1038,6 +1038,8 @@ function useExperimentalNavbarContext({
     unreadCount,
     profileDisplayName,
     switchableCountries,
+    characters: adminCharacters,
+    canCreateSecondProfile,
     menus: {
       state: desktopMenus.state && orderedMenu("state", desktopMenus.state),
       nation: desktopMenus.nation && orderedMenu("nation", desktopMenus.nation),
@@ -1057,6 +1059,7 @@ function useExperimentalNavbarContext({
       barRef,
       cabinetOffice,
       campaignMenu,
+      canCreateSecondProfile,
       characterProfile,
       charterEntry,
       clientShell,
