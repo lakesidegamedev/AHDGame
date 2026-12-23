@@ -89,7 +89,11 @@ export function AutoCrisisPanel({
   const handleStartCascade = async () => {
     setStartingCascade(true);
     try {
-      const res = await fetch("/api/admin/crises/cascade-start", { method: "POST" });
+      const res = await fetch("/api/admin/crises/force-trigger", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "cascade-start" }),
+      });
       const data = await res.json();
       setMessage(
         data.message ?? (res.ok ? "Tech Grid Cascade started" : "Failed to start Tech Grid Cascade")

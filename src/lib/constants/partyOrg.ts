@@ -70,6 +70,14 @@ export const ORG_DECAY_GRACE_TURNS = 96;
  */
 export const ORG_UNIT_DECAY_RATE = 0.01;
 
+/**
+ * Midterm lead-in org decay multipliers for the sitting US President's party
+ * during Years 1-2 of a presidential term. Inactive grace halves (96 -> 48
+ * turns) and unit decay accelerates 1.75x; Years 3-4 revert to baseline.
+ */
+export const MIDTERM_ORG_DECAY_GRACE_MULTIPLIER = 0.5;
+export const MIDTERM_ORG_DECAY_RATE_MULTIPLIER = 1.75;
+
 // ─── Default Tax Rates ─────────────────────────────────────────────────────────
 
 /**

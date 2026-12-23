@@ -72,3 +72,23 @@ export function isUSMidtermElection(input: {
   const offset = (((year - years.president) % 4) + 4) % 4;
   return offset !== 0;
 }
+
+/**
+ * True during the first two years of a US presidential term (leading into the
+ * midterm election), and false during the final two years of the presidency.
+ * When the sitting party wins re-election, the next term's Year 1 re-enters
+ * the midterm lead-in window.
+ */
+export function isUSMidtermLeadInWindow(input: {
+  currentYear: number | null | undefined;
+  preset?: string | null;
+}): boolean {
+  if (typeof input.currentYear !== "number" || !Number.isFinite(input.currentYear)) {
+    return false;
+  }
+  const years =
+    (input.preset ? CANONICAL_REAL_ELECTION_YEARS_BY_PRESET[input.preset] : undefined) ??
+    CANONICAL_REAL_ELECTION_YEARS_BY_PRESET[DEFAULT_SEED_PRESET];
+  const offset = (((input.currentYear - years.president) % 4) + 4) % 4;
+  return offset === 1 || offset === 2;
+}

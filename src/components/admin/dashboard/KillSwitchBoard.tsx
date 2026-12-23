@@ -117,7 +117,7 @@ const SWITCHES: SwitchDef[] = [
   {
     key: "second-profile",
     kind: "patch",
-    url: "/api/admin/second-profile",
+    url: "/api/admin/test-mode?mode=second-profile",
     label: "Second profile mode",
     desc: "Allow players to hold up to 2 active characters on one account, locked to distinct countries.",
     confirmWhen: true,

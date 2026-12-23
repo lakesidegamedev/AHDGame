@@ -337,21 +337,27 @@ export const GET = withNoStore(async () => {
       );
     }
 
-    const slotConfig = await gameConfigCollection(db).findOne(
-      { _id: "default" },
-      { projection: { testMode: 1, secondProfileEnabled: 1 } }
-    );
+    const gameConfigCol = gameConfigCollection(db);
+    const slotConfig =
+      typeof gameConfigCol?.findOne === "function"
+        ? await gameConfigCol.findOne(
+            { _id: "default" },
+            { projection: { testMode: 1, secondProfileEnabled: 1 } }
+          )
+        : null;
     const isTestMode = slotConfig?.testMode === true;
     const secondProfileEnabled = slotConfig?.secondProfileEnabled === true;
     const shouldInspectAllChars =
       isAdmin || isTestMode || secondProfileEnabled || (user?.activeCharacterCount ?? 0) > 1;
-    const ownedCharacters = shouldInspectAllChars
-      ? await charactersCollection(db)
-          .find({ userId: new ObjectId(userId) }, { projection: { countryId: 1 } })
-          .toArray()
-      : character
-        ? [{ countryId: character.countryId }]
-        : [];
+    const charsCol = charactersCollection(db);
+    const ownedCharacters =
+      shouldInspectAllChars && typeof charsCol?.find === "function"
+        ? await charsCol
+            .find({ userId: new ObjectId(userId) }, { projection: { countryId: 1 } })
+            .toArray()
+        : character
+          ? [{ countryId: character.countryId }]
+          : [];
     const ownedCountryIds = ownedCharacters
       .map((c) => (typeof c.countryId === "string" ? c.countryId : ""))
       .filter((c) => c.length > 0);

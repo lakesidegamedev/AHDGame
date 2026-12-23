@@ -233,7 +233,7 @@ export interface OpenTechGridCascadeResult {
  * Start the 4-stage Tech Grid Cascade -> Continental Shock disaster chain on
  * demand. Spawns Rung 1 immediately, announces wire coverage, and lets
  * `processCrisisChain` automatically advance Rungs 2, 3, and 4 as each stage
- * expires. Idempotent per world unless previously cleared by a reset.
+ * expires. Idempotent per world.
  */
 export async function openTechGridCascadeChain(
   db: Db,

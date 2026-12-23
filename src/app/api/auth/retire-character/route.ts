@@ -13,6 +13,7 @@ import { buildRetireRecapOpts } from "@/lib/recap/retireRecapOpts";
 import { needsCharacterHint } from "@/lib/auth/characterGate";
 import { setCharacterGateCookie } from "@/lib/auth/characterGateCookie";
 import { ObjectId } from "mongodb";
+import { charactersCollection } from "@/lib/db/repositories/characters";
 
 export async function POST() {
   try {
@@ -27,9 +28,10 @@ export async function POST() {
     const recapOpts = await buildRetireRecapOpts(db, auth.user.character);
     await retireCharacter(db, auth.user.character, userId, "player_deleted", recapOpts);
 
-    const remaining = await db
-      .collection("characters")
-      .findOne({ userId }, { projection: { _id: 1 } });
+    const remaining = await charactersCollection(db).findOne(
+      { userId },
+      { projection: { _id: 1 } }
+    );
 
     // Gate into /create-character only when no active character remains on the
     // account (admins/moderators are exempt via needsCharacterHint).
