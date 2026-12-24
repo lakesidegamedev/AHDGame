@@ -338,3 +338,7 @@ export const orgBuildingBudgetSchema = z.object({
       `Org building budget cannot exceed ${MAX_ORG_BUILDING_PERCENT}%`
     ),
 });
+
+export const discordRoleCharacterSchema = z.object({
+  characterId: z.string().trim().min(1).nullable(),
+});

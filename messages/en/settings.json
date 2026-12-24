@@ -405,7 +405,12 @@
       "unlinking": "Unlinking...",
       "unlinkFailed": "Failed to unlink.",
       "unlinked": "{provider} unlinked successfully.",
-      "avatarAlt": "{provider} avatar"
+      "avatarAlt": "{provider} avatar",
+      "discordRoleProfileLabel": "Discord role sync profile",
+      "discordRoleProfileDescription": "When you have two profiles, Discord auto-roles follow your first profile unless you choose a specific one here.",
+      "discordRoleProfileDefault": "First profile (default)",
+      "discordRoleProfileSaved": "Discord role profile saved.",
+      "discordRoleProfileSaveFailed": "Failed to save Discord role profile."
     },
     "experimental": {
       "intro": "Try features that are still being built. They may change, break or go away. Turning this off removes them straight away. Right now this turns on the ASCII page decode: each page scrambles into place through a character grid.",

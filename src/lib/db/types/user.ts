@@ -98,6 +98,12 @@ export interface User {
   activeImperialCharacterId?: ObjectId;
   activeCharacterType?: "character" | "imperial";
   activeCharacterCount?: number;
+  /**
+   * Character whose party, office, CEO, and investor status drive Discord auto-role
+   * sync for multi-profile accounts. When unset (or pointing to a retired/missing
+   * character), sync defaults deterministically to the user's first (oldest) character.
+   */
+  discordRoleCharacterId?: ObjectId;
   walletStimulusClaims?: import("@/lib/walletStimulus/rules").WalletStimulusStageId[];
   /** Turn this user's most recent corporation ended; gates refounding cooldown (legacy field name, Bug #0728). */
   lastCorporationFoundedTurn?: number;

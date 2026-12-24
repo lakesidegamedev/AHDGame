@@ -108,4 +108,160 @@ describe("POST /api/discord-bot/sync-roles query budget", () => {
     expect(db.collectionMocks.parliamentaryGovernments.find).toHaveBeenCalledTimes(1);
     expect(db.collectionMocks.parliamentaryGovernments.findOne).not.toHaveBeenCalled();
   });
+
+  it("emits one entry per linked user in POST, defaulting to the oldest profile", async () => {
+    const firstId = new ObjectId();
+    const secondId = new ObjectId();
+    db.collectionMocks.users.find.mockReturnValue({
+      project() {
+        return this;
+      },
+      toArray: async () => [{ _id: userId, discordId: "discord-two-profiles" }],
+    });
+    db.collectionMocks.characters.find.mockReturnValue({
+      project() {
+        return this;
+      },
+      toArray: async () => [
+        {
+          _id: secondId,
+          userId,
+          name: "Second Profile",
+          countryId: "UK",
+          party: "independent",
+          createdAt: new Date("2026-12-20T00:00:00Z"),
+        },
+        {
+          _id: firstId,
+          userId,
+          name: "First Profile",
+          countryId: "US",
+          party: "independent",
+          createdAt: new Date("2026-12-01T00:00:00Z"),
+        },
+      ],
+    });
+    const { POST } = await import("./route");
+    const payload = await (
+      await POST(new Request("https://game.test/api/discord-bot/sync-roles", { method: "POST" }))
+    ).json();
+    expect(payload.users).toHaveLength(1);
+    expect(payload.users[0].characterName).toBe("First Profile");
+    expect(payload.users[0].discordId).toBe("discord-two-profiles");
+  });
+
+  it("honors discordRoleCharacterId in GET and POST when it matches an active profile", async () => {
+    const firstId = new ObjectId();
+    const secondId = new ObjectId();
+    const bothChars = [
+      {
+        _id: firstId,
+        userId,
+        name: "First Profile",
+        countryId: "US",
+        party: "independent",
+        createdAt: new Date("2026-12-01T00:00:00Z"),
+      },
+      {
+        _id: secondId,
+        userId,
+        name: "Second Profile",
+        countryId: "UK",
+        party: "independent",
+        createdAt: new Date("2026-12-20T00:00:00Z"),
+      },
+    ];
+    db.collectionMocks.users.find.mockReturnValue({
+      project() {
+        return this;
+      },
+      toArray: async () => [
+        { _id: userId, discordId: "discord-two-profiles", discordRoleCharacterId: secondId },
+      ],
+    });
+    db.collectionMocks.users.findOne.mockResolvedValue({
+      _id: userId,
+      discordId: "discord-two-profiles",
+      discordRoleCharacterId: secondId,
+    });
+    db.collectionMocks.characters.find.mockReturnValue({
+      project() {
+        return this;
+      },
+      toArray: async () => bothChars,
+    });
+    db.collectionMocks.centralBanks.findOne.mockResolvedValue(null);
+    db.collectionMocks.countryState.findOne.mockResolvedValue({
+      _id: "UK",
+      countryId: "UK",
+      governmentType: "parliamentary",
+    });
+    db.collectionMocks.governmentFormations.findOne.mockResolvedValue(null);
+    db.collectionMocks.parliamentaryGovernments.findOne.mockResolvedValue(null);
+
+    const { GET, POST } = await import("./route");
+    const postPayload = await (
+      await POST(new Request("https://game.test/api/discord-bot/sync-roles", { method: "POST" }))
+    ).json();
+    expect(postPayload.users).toHaveLength(1);
+    expect(postPayload.users[0].characterName).toBe("Second Profile");
+
+    const getPayload = await (
+      await GET(
+        new Request("https://game.test/api/discord-bot/sync-roles?discordId=discord-two-profiles")
+      )
+    ).json();
+    expect(getPayload.found).toBe(true);
+    expect(getPayload.characterName).toBe("Second Profile");
+  });
+
+  it("falls back to the oldest profile when discordRoleCharacterId points to a removed character", async () => {
+    const firstId = new ObjectId();
+    const secondId = new ObjectId();
+    const removedId = new ObjectId();
+    db.collectionMocks.users.findOne.mockResolvedValue({
+      _id: userId,
+      discordId: "discord-two-profiles",
+      discordRoleCharacterId: removedId,
+    });
+    db.collectionMocks.characters.find.mockReturnValue({
+      project() {
+        return this;
+      },
+      toArray: async () => [
+        {
+          _id: secondId,
+          userId,
+          name: "Second Profile",
+          countryId: "UK",
+          party: "independent",
+          createdAt: new Date("2026-12-20T00:00:00Z"),
+        },
+        {
+          _id: firstId,
+          userId,
+          name: "First Profile",
+          countryId: "US",
+          party: "independent",
+          createdAt: new Date("2026-12-01T00:00:00Z"),
+        },
+      ],
+    });
+    db.collectionMocks.centralBanks.findOne.mockResolvedValue(null);
+    db.collectionMocks.countryState.findOne.mockResolvedValue({
+      _id: "US",
+      countryId: "US",
+      governmentType: "presidential",
+    });
+    db.collectionMocks.electedOfficials.findOne.mockResolvedValue(null);
+
+    const { GET } = await import("./route");
+    const getPayload = await (
+      await GET(
+        new Request("https://game.test/api/discord-bot/sync-roles?discordId=discord-two-profiles")
+      )
+    ).json();
+    expect(getPayload.found).toBe(true);
+    expect(getPayload.characterName).toBe("First Profile");
+  });
 });
