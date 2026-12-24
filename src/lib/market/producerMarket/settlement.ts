@@ -1291,8 +1291,12 @@ export async function settleProducerTurn(
       // concurrent bulk writes to overlap server and network time.
       const targets = frozen.targets;
       const SECTOR_WRITE_BATCH = 1_000;
-      const starts: number[] = [];
-      for (let i = 0; i < targets.length; i += SECTOR_WRITE_BATCH) starts.push(i);
+      const laneCount = Math.min(12, Math.max(1, Math.ceil(targets.length / 500)));
+      const laneSize = Math.ceil(targets.length / laneCount);
+      const laneRanges = Array.from({ length: laneCount }, (_, lane) => ({
+        start: lane * laneSize,
+        end: Math.min(targets.length, (lane + 1) * laneSize),
+      }));
       const producerCapacityObj = { worldEpoch: frozen.worldEpoch, turn };
       const openingSettlementOr = [
         { producerSettlement: { $exists: false } },
@@ -1302,102 +1306,104 @@ export async function settleProducerTurn(
         },
       ];
       let matchedCount = 0;
-      await runInLanes(starts, 12, async (start) => {
-        const end = Math.min(start + SECTOR_WRITE_BATCH, targets.length);
-        const ops = new Array(end - start);
-        for (let offset = 0; offset < ops.length; offset++) {
-          const target = targets[start + offset];
-          const closing = publishedCapacity(frozen, target, capacities.get(target.producerId)!);
-          const sector = verification.openingSectors.get(target.sectorId)!;
-          const liveQueue = sector.buildQueue;
-          const includeQueue = !sameBuildQueue(liveQueue, closing.state.buildQueue);
-          const tailEntry = frozen.sectorTailFields?.[target.sectorId];
-          const settled = {
-            "producerSettlement.worldEpoch": frozen.worldEpoch,
-            "producerSettlement.turn": turn,
-            "producerCapacity.turn": turn,
-            capitalStock: closing.state.ownedDailyUnits,
-            capacityBookAnchor: closing.state.paidBookAnchor,
-            "producerInventory.turn": turn,
-          };
-          const opening = {
-            "producerCapacity.turn": target.capacity.completedTurn,
-            capitalStock: target.capacity.ownedDailyUnits,
-            capacityBookAnchor: target.capacity.paidBookAnchor,
-            "producerInventory.turn": target.capacity.completedTurn,
-            $or: openingSettlementOr,
-          };
-          const whole = closing.state.wholePlants;
-          const fields: Record<string, unknown> = {
-            capitalStock: closing.state.ownedDailyUnits,
-            capacityBookAnchor: closing.state.paidBookAnchor,
-            ...(whole
-              ? {
-                  plantCount: Math.round(closing.state.ownedDailyUnits / whole.plantUnits),
-                  plantUnitRemainder: whole.creditUnits,
-                  plantWearUnits: whole.wearUnits,
-                }
-              : seedPlantLedger(target.plantType, closing.state.ownedDailyUnits)),
-            constructionInProgressAnchor: closing.constructionInProgressAnchor,
-            buildDeliverySettledTurn: closing.state.completedTurn,
-            producerCapacity: producerCapacityObj,
-            producerInventory: closingInventories.get(target.producerId),
-            producerSettlement: {
-              ...results.get(target.producerId)!,
-              worldEpoch: frozen.worldEpoch,
-              turn,
-              ...(tailEntry?.["producerSettlement.zeroSalesCounted"] === true
-                ? { zeroSalesCounted: true }
-                : {}),
-            },
-          };
-          if (includeQueue) fields.buildQueue = [...closing.state.buildQueue];
-          if (tailEntry) {
-            for (const tailKey in tailEntry) {
-              if (
-                !Object.hasOwn(tailEntry, tailKey) ||
-                tailKey === "producerSettlement.zeroSalesCounted" ||
-                tailKey === "buildQueue" ||
-                tailKey === "buildAcceleratedAt" ||
-                tailKey === "materialCapexClosing"
-              )
-                continue;
-              fields[tailKey] = tailEntry[tailKey];
-            }
-            if (includeQueue && typeof tailEntry.buildAcceleratedAt === "string") {
-              fields.updatedAt = new Date(tailEntry.buildAcceleratedAt);
-            }
-          }
-          if (publishedSectors) {
-            // The caller always receives the closing queue and acceleration
-            // timestamp, even when the persisted queue needed no update.
-            const accelerated = tailEntry?.buildAcceleratedAt;
-            Object.assign(sector, fields);
-            if (!includeQueue) sector.buildQueue = [...closing.state.buildQueue];
-            if (!includeQueue && typeof accelerated === "string")
-              sector.updatedAt = new Date(accelerated);
-            publishedSectors[start + offset] = sector;
-          }
-          ops[offset] = {
-            updateOne: {
-              filter: {
-                _id: sector._id instanceof ObjectId ? sector._id : new ObjectId(target.sectorId),
-                "producerCapacity.worldEpoch": frozen.worldEpoch,
-                "producerInventory.worldEpoch": frozen.worldEpoch,
-                $or:
-                  includeQueue && (tailEntry?.buildQueue || tailEntry?.materialCapexClosing)
-                    ? [
-                        { ...settled, buildQueue: closing.state.buildQueue },
-                        { ...opening, buildQueue: liveQueue },
-                      ]
-                    : [settled, opening],
+      await runInLanes(laneRanges, laneCount, async ({ start: laneStart, end: laneEnd }) => {
+        for (let start = laneStart; start < laneEnd; start += SECTOR_WRITE_BATCH) {
+          const end = Math.min(start + SECTOR_WRITE_BATCH, laneEnd);
+          const ops = new Array(end - start);
+          for (let offset = 0; offset < ops.length; offset++) {
+            const target = targets[start + offset];
+            const closing = publishedCapacity(frozen, target, capacities.get(target.producerId)!);
+            const sector = verification.openingSectors.get(target.sectorId)!;
+            const liveQueue = sector.buildQueue;
+            const includeQueue = !sameBuildQueue(liveQueue, closing.state.buildQueue);
+            const tailEntry = frozen.sectorTailFields?.[target.sectorId];
+            const settled = {
+              "producerSettlement.worldEpoch": frozen.worldEpoch,
+              "producerSettlement.turn": turn,
+              "producerCapacity.turn": turn,
+              capitalStock: closing.state.ownedDailyUnits,
+              capacityBookAnchor: closing.state.paidBookAnchor,
+              "producerInventory.turn": turn,
+            };
+            const opening = {
+              "producerCapacity.turn": target.capacity.completedTurn,
+              capitalStock: target.capacity.ownedDailyUnits,
+              capacityBookAnchor: target.capacity.paidBookAnchor,
+              "producerInventory.turn": target.capacity.completedTurn,
+              $or: openingSettlementOr,
+            };
+            const whole = closing.state.wholePlants;
+            const fields: Record<string, unknown> = {
+              capitalStock: closing.state.ownedDailyUnits,
+              capacityBookAnchor: closing.state.paidBookAnchor,
+              ...(whole
+                ? {
+                    plantCount: Math.round(closing.state.ownedDailyUnits / whole.plantUnits),
+                    plantUnitRemainder: whole.creditUnits,
+                    plantWearUnits: whole.wearUnits,
+                  }
+                : seedPlantLedger(target.plantType, closing.state.ownedDailyUnits)),
+              constructionInProgressAnchor: closing.constructionInProgressAnchor,
+              buildDeliverySettledTurn: closing.state.completedTurn,
+              producerCapacity: producerCapacityObj,
+              producerInventory: closingInventories.get(target.producerId),
+              producerSettlement: {
+                ...results.get(target.producerId)!,
+                worldEpoch: frozen.worldEpoch,
+                turn,
+                ...(tailEntry?.["producerSettlement.zeroSalesCounted"] === true
+                  ? { zeroSalesCounted: true }
+                  : {}),
               },
-              update: { $set: fields },
-            },
-          };
+            };
+            if (includeQueue) fields.buildQueue = [...closing.state.buildQueue];
+            if (tailEntry) {
+              for (const tailKey in tailEntry) {
+                if (
+                  !Object.hasOwn(tailEntry, tailKey) ||
+                  tailKey === "producerSettlement.zeroSalesCounted" ||
+                  tailKey === "buildQueue" ||
+                  tailKey === "buildAcceleratedAt" ||
+                  tailKey === "materialCapexClosing"
+                )
+                  continue;
+                fields[tailKey] = tailEntry[tailKey];
+              }
+              if (includeQueue && typeof tailEntry.buildAcceleratedAt === "string") {
+                fields.updatedAt = new Date(tailEntry.buildAcceleratedAt);
+              }
+            }
+            if (publishedSectors) {
+              // The caller always receives the closing queue and acceleration
+              // timestamp, even when the persisted queue needed no update.
+              const accelerated = tailEntry?.buildAcceleratedAt;
+              Object.assign(sector, fields);
+              if (!includeQueue) sector.buildQueue = [...closing.state.buildQueue];
+              if (!includeQueue && typeof accelerated === "string")
+                sector.updatedAt = new Date(accelerated);
+              publishedSectors[start + offset] = sector;
+            }
+            ops[offset] = {
+              updateOne: {
+                filter: {
+                  _id: sector._id instanceof ObjectId ? sector._id : new ObjectId(target.sectorId),
+                  "producerCapacity.worldEpoch": frozen.worldEpoch,
+                  "producerInventory.worldEpoch": frozen.worldEpoch,
+                  $or:
+                    includeQueue && (tailEntry?.buildQueue || tailEntry?.materialCapexClosing)
+                      ? [
+                          { ...settled, buildQueue: closing.state.buildQueue },
+                          { ...opening, buildQueue: liveQueue },
+                        ]
+                      : [settled, opening],
+                },
+                update: { $set: fields },
+              },
+            };
+          }
+          const published = await sectors.bulkWrite(ops, { ordered: false });
+          matchedCount += published.matchedCount;
         }
-        const published = await sectors.bulkWrite(ops, { ordered: false });
-        matchedCount += published.matchedCount;
       });
       if (matchedCount !== targets.length)
         throw new Error("Producer receipt publication lost its target");

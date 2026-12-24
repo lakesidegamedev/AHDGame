@@ -16,7 +16,7 @@ import {
   decodeSectorSnapshots,
 } from "@/lib/db/sectorSnapshot";
 import { formalizedSubsidiaryCountByParentId } from "@/lib/corporations/subsidiaries/helpers";
-import { ObjectId, type Db, type AnyBulkWriteOperation } from "mongodb";
+import { ObjectId, type Db, type AnyBulkWriteOperation, type Document } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import type { Bond, CentralBank, CorporateSector, CorporationHistory } from "@/lib/db/types";
 import {
@@ -62,6 +62,7 @@ import {
   type PriceMultiplierOperation,
 } from "@/lib/corporations/applyPriceMultipliers";
 import { runInLanes } from "@/lib/turn/settlementLanes";
+import { partitionBulkOpsById } from "./partitionedBulkWrite";
 import { buildPrimeRateByCountry } from "@/lib/centralBank/helpers";
 import {
   buildBondAndImfPortfolioAnchorByCorpId,
@@ -687,12 +688,19 @@ export async function recomputeSharePricesAfterBondTurn(
   }
 
   // Keep matched counts for fundamental reprices independent of multiplier-only writes.
+  const balancedBatches = <T extends Document>(ops: AnyBulkWriteOperation<T>[]) => {
+    const laneCount = Math.min(SHARE_PRICE_WRITE_LANES, Math.max(1, Math.ceil(ops.length / 100)));
+    if (laneCount <= 1) return chunkPlan(ops, SHARE_PRICE_WRITE_BATCH_SIZE);
+    const groups = partitionBulkOpsById(ops, laneCount);
+    if (!groups) return chunkPlan(ops, SHARE_PRICE_WRITE_BATCH_SIZE);
+    return groups.flatMap((group) => chunkPlan(group, SHARE_PRICE_WRITE_BATCH_SIZE));
+  };
   const corpBatches = [
-    ...chunkPlan([...corpOps.values()], SHARE_PRICE_WRITE_BATCH_SIZE).map((ops) => ({
+    ...balancedBatches([...corpOps.values()]).map((ops) => ({
       ops,
       reprices: true,
     })),
-    ...chunkPlan(standaloneOps, SHARE_PRICE_WRITE_BATCH_SIZE).map((ops) => ({
+    ...balancedBatches(standaloneOps).map((ops) => ({
       ops,
       reprices: false,
     })),
@@ -707,13 +715,9 @@ export async function recomputeSharePricesAfterBondTurn(
         if (reprices) corpsRepriced += result.matchedCount;
       }),
     history &&
-      runInLanes(
-        chunkPlan(histOps, SHARE_PRICE_WRITE_BATCH_SIZE),
-        SHARE_PRICE_WRITE_LANES,
-        async (ops) => {
-          await history.bulkWrite(ops, { ordered: false });
-        }
-      ),
+      runInLanes(balancedBatches(histOps), SHARE_PRICE_WRITE_LANES, async (ops) => {
+        await history.bulkWrite(ops, { ordered: false });
+      }),
   ]);
   return { corpsRepriced, corpsSkipped: skipped + corpOps.size - corpsRepriced };
 }
