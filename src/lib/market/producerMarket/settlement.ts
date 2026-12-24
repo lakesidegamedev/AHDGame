@@ -47,11 +47,10 @@ import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
 import { producerEconomyTurnsCollection } from "@/lib/db/repositories/producerEconomyTurns";
 
-import { fundedShortageBuildOps } from "@/lib/turn/corporation/sectorTurn/shortageBuildSpeedup";
-import { bookPressure, plantPressure } from "./shortageGrowthRules";
+import { coalesceFundedBuilds } from "./fundedBuildCoalesce";
 
-type ClosingCapacity = ReturnType<typeof advanceProducerCapacity>;
-type SectorTailFields = Record<string, Record<string, unknown>> & {
+export type ClosingCapacity = ReturnType<typeof advanceProducerCapacity>;
+export type SectorTailFields = Record<string, Record<string, unknown>> & {
   idleSectorPublication?: { sectorIds: string; openingTurn: number; buildFactor?: number };
 };
 
@@ -72,7 +71,7 @@ export interface ProducerSectorTarget {
   plantType: Pick<CorporateSector, "sectorType" | "strategyId">;
 }
 
-interface FrozenProducerTurn {
+export interface FrozenProducerTurn {
   version: 1;
   createdAt: string;
   worldEpoch: string;
@@ -317,109 +316,6 @@ function publishedCapacity(
   return next;
 }
 
-export function fundedBuildOps(
-  sectors: readonly Pick<
-    CorporateSector,
-    "_id" | "buildQueue" | "mothballed" | "producerSettlement"
-  >[],
-  pressureByBook: ReadonlyMap<string, number> | undefined,
-  turn: number,
-  factor: number | undefined,
-  now = new Date()
-) {
-  return fundedShortageBuildOps({
-    sectors: sectors
-      .filter((sector) =>
-        sector.buildQueue?.some((o) => o.accelerated !== true && o.onlineTurn > turn + 1)
-      )
-      .map((sector) => ({
-        ...sector,
-        pressure:
-          sector.producerSettlement?.turn === turn
-            ? plantPressure(sector.producerSettlement.products, pressureByBook)
-            : undefined,
-      })),
-    currentTurn: turn,
-    factor,
-    now,
-  });
-}
-
-function coalesceFundedBuilds(
-  fields: SectorTailFields,
-  frozen: FrozenProducerTurn,
-  { openingSectors, capacities, results }: PhysicalVerification,
-  factor: number | undefined
-) {
-  if (!(typeof factor === "number" && factor > 0 && factor < 1)) return;
-  let pressure: Map<string, number> | undefined;
-  const turn = frozen.request.turn;
-  const now = new Date(frozen.createdAt);
-  for (let i = 0; i < frozen.targets.length; i++) {
-    const target = frozen.targets[i];
-    const materialQueue = (
-      fields[target.sectorId]?.materialCapexClosing as
-        { buildQueue?: ClosingCapacity["state"]["buildQueue"] } | undefined
-    )?.buildQueue;
-    const queue = materialQueue ?? capacities.get(target.producerId)!.state.buildQueue;
-    if (
-      !queue.some(
-        (order) =>
-          order.accelerated !== true &&
-          (order.capexMode === "material_v1" || order.onlineTurn > turn + 1)
-      )
-    )
-      continue;
-    pressure ??= new Map(Object.entries(bookPressure(frozen.result.orderOutcomes ?? [])));
-    const opening = openingSectors.get(target.sectorId)!;
-    const ops = fundedBuildOps(
-      [
-        {
-          _id: opening._id,
-          mothballed: opening.mothballed,
-          buildQueue: [...queue],
-          producerSettlement: {
-            ...results.get(target.producerId)!,
-            worldEpoch: frozen.worldEpoch,
-            turn,
-          },
-        },
-      ],
-      pressure,
-      turn,
-      factor,
-      now
-    );
-    if (!ops.length) continue;
-    fields[target.sectorId] = {
-      ...fields[target.sectorId],
-      buildQueue: queue.map((order) => {
-        if (order.accelerated === true) return order;
-        const match = ops.find(
-          ({
-            updateOne: {
-              arrayFilters: [filter],
-            },
-          }) =>
-            filter["o.startTurn"] === order.startTurn &&
-            filter["o.onlineTurn"] === order.onlineTurn &&
-            filter["o.unitsOrdered"] === order.unitsOrdered
-        );
-        if (!match) return order;
-        const set = match.updateOne.update.$set;
-        return {
-          ...order,
-          startTurn: Number(set["buildQueue.$[o].startTurn"]),
-          onlineTurn: Number(set["buildQueue.$[o].onlineTurn"]),
-          accelerated: true,
-          acceleratedFromTurn: Number(set["buildQueue.$[o].acceleratedFromTurn"]),
-        };
-      }),
-      buildAcceleratedAt: now.toISOString(),
-    };
-  }
-}
-
 function indexClosingProducers(frozen: FrozenProducerTurn) {
   type Producer = SettledEconomyResult["producers"][number];
   const results = new Map<string, Producer>();
@@ -530,7 +426,7 @@ export function compareProducerInventory(
   return sameInventory(storedInventory, expectedInventory, true) ? "equivalent" : "different";
 }
 
-interface PhysicalVerification {
+export interface PhysicalVerification {
   /** Deterministic turn warnings for sectors whose owner drifted after the plan froze. */
   turnWarnings: string[];
   /** Frozen corporation account -> the corporation account that receives its cash. */

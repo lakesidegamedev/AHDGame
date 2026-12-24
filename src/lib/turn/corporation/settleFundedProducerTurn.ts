@@ -83,7 +83,6 @@ import {
 import type { FundedCountryBookRow } from "@/lib/market/producerMarket/fundedBookRules";
 
 import {
-  fundedBuildOps,
   publishIdleProducerSectors,
   type SettlementClose,
 } from "@/lib/market/producerMarket/settlement";
@@ -107,6 +106,7 @@ import {
   type CaptiveProduct,
 } from "@/lib/market/producerMarket/captiveDeliveryRules";
 import { bookPressure, plantPressure } from "@/lib/market/producerMarket/shortageGrowthRules";
+import { fundedBuildOps } from "@/lib/market/producerMarket/fundedBuildCoalesce";
 import { buildShortageAskConfig } from "@/lib/market/producerMarket/shortageAskRules";
 import { isStateScopedCommodity } from "@/lib/market/rules/commodityMarketScope";
 import {
