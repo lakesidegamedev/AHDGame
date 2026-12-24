@@ -1497,3 +1497,130 @@ it("accelerates brake-free mature economies below capacity and lets surplus mine
   );
   expect(deepDefl.nextState.greenStreakAtPlateau).toBe(0);
 });
+
+it("measures fill and shortage telemetry against funded demand so unfunded orders cannot trip physical_supply_wall", () => {
+  const cfg = normalizeDemandScaleRampConfig({
+    demandScaleRampStage: 2,
+    demandScaleRampMax: 0.25,
+    demandScaleRampGlideShare: 1,
+    demandScaleRampMaxRise: 0.1,
+  });
+  const prev: DemandScaleRampCountryState = {
+    demandScale: 0.04,
+    plateauIndex: 1,
+    greenStreakAtPlateau: 4,
+    turn: 870,
+    medianPriceEma: 1.6,
+    p90PriceEma: 2.5,
+    maxPriceEma: 3.1,
+    shortageShareEma: 0.04,
+  };
+
+  // Unfunded orders from an insolvent buyer leave requested > funded while every funded
+  // order fills cleanly; deposit-capped mines (extractionCeilingFactor = 0.72) must not
+  // falsely trip physical_supply_wall or shortage_breadth.
+  const unfundedTel = buildCountryRampTelemetry({
+    countryId: "US",
+    activeCapacityVaAnchor: 164_000_000_000,
+    bookGdpPerTurnAnchor: 1_000_000_000_000,
+    priceRatios: [1.6],
+    laborTightness: 0.74,
+    laborCoverage: 1,
+    householdWalletCashAnchor: 550_000_000,
+    householdTurnIncomeAnchor: 1_000_000_000,
+    priorBookRows: [
+      {
+        countryId: "US",
+        commodity: "coal",
+        supply: 519,
+        demand: 1175,
+        requested: 560,
+        funded: 414,
+        filled: 414,
+      },
+      {
+        countryId: "US",
+        commodity: "oil",
+        supply: 2213,
+        demand: 3662,
+        requested: 1548,
+        funded: 1214,
+        filled: 1305,
+      },
+      {
+        countryId: "US",
+        commodity: "natural_gas",
+        supply: 4639,
+        demand: 14095,
+        requested: 4748,
+        funded: 3886,
+        filled: 4003,
+      },
+      {
+        countryId: "US",
+        commodity: "fertilizers",
+        supply: 304,
+        demand: 329,
+        requested: 237,
+        funded: 120,
+        filled: 121,
+      },
+      {
+        countryId: "US",
+        commodity: "energy",
+        supply: 17261,
+        demand: 30425,
+        requested: 17467,
+        funded: 13830,
+        filled: 14439,
+      },
+    ],
+    sectors: [{ profit: 5_000_000, extractionUtilization: 0.72, extractionWeight: 100_000_000 }],
+  });
+  expect(unfundedTel.marketFillRate).toBe(1);
+  expect(unfundedTel.extractableFillRate).toBe(1);
+  expect(unfundedTel.worstExtractableFillRate).toBe(1);
+  expect(unfundedTel.shortageGoodShare).toBe(0);
+  const unfundedStep = stepDemandScaleRamp(prev, unfundedTel, cfg, 871);
+  expect(unfundedStep.tripwireReason).toBeNull();
+  expect(unfundedStep.brakeHeat).toBe(0);
+  expect(unfundedStep.demandScale).toBeGreaterThan(prev.demandScale);
+
+  // Genuine physical shortage on funded demand (coal only 72.5% filled vs funded orders)
+  // still trips physical_supply_wall.
+  const realShortTel = buildCountryRampTelemetry({
+    countryId: "US",
+    activeCapacityVaAnchor: 164_000_000_000,
+    bookGdpPerTurnAnchor: 1_000_000_000_000,
+    priceRatios: [1.6],
+    laborTightness: 0.74,
+    laborCoverage: 1,
+    householdWalletCashAnchor: 550_000_000,
+    householdTurnIncomeAnchor: 1_000_000_000,
+    priorBookRows: [
+      {
+        countryId: "US",
+        commodity: "coal",
+        supply: 300,
+        demand: 1175,
+        requested: 560,
+        funded: 414,
+        filled: 300,
+      },
+      {
+        countryId: "US",
+        commodity: "oil",
+        supply: 2213,
+        demand: 3662,
+        requested: 1548,
+        funded: 1214,
+        filled: 1214,
+      },
+    ],
+    sectors: [{ profit: 5_000_000, extractionUtilization: 0.72, extractionWeight: 100_000_000 }],
+  });
+  expect(realShortTel.worstExtractableFillRate).toBeCloseTo(300 / 414, 6);
+  const realShortStep = stepDemandScaleRamp(prev, realShortTel, cfg, 871);
+  expect(realShortStep.tripwireReason).toBe("physical_supply_wall");
+  expect(realShortStep.brakeHeat).toBeGreaterThan(0.5);
+});
