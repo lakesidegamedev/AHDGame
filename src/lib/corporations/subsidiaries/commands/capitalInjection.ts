@@ -72,7 +72,7 @@ export async function capitalInjection(
     );
     if (amount > cap)
       return fail(
-        `A single injection cannot exceed 25% of parent liquid capital (max ${cap.toLocaleString()}).`
+        `A single injection cannot exceed ${Math.round(SUBSIDIARY_CAPITAL_INJECTION_MAX_PCT_OF_PARENT_LIQUID * 100)}% of parent liquid capital (max ${cap.toLocaleString()}).`
       );
     const [parentRate, subRate, turnLengthMinutes] = await Promise.all([
       getCorpFxRate(db, parent),
