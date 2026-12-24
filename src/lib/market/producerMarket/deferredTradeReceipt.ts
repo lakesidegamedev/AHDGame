@@ -102,7 +102,7 @@ export async function publishIdleProducerSectors(
   const unique = [...new Set(ids)];
   const batches: string[][] = [];
   for (let i = 0; i < unique.length; i += 500) batches.push(unique.slice(i, i + 500));
-  await runInLanes(batches, 8, async (batch) => {
+  await runInLanes(batches, 12, async (batch) => {
     await sectors.updateMany(
       {
         _id: { $in: batch.map((id) => new ObjectId(id)) },
