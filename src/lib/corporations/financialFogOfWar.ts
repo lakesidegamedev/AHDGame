@@ -175,6 +175,16 @@ export function applyFogToFinancials(financials: Financials, factor: number): Fi
     ...(financials.groupSupplyRebateReceived != null
       ? { groupSupplyRebateReceived: fog(financials.groupSupplyRebateReceived, factor) }
       : {}),
+    // Same uniform factor as the coupon figures they explain; issuer and turn
+    // counts are facts, not money, and stay exact.
+    ...(financials.sovereignCouponArrears
+      ? {
+          sovereignCouponArrears: financials.sovereignCouponArrears.map((row) => ({
+            ...row,
+            amountUnpaid: fog(row.amountUnpaid, factor),
+          })),
+        }
+      : {}),
   };
 }
 

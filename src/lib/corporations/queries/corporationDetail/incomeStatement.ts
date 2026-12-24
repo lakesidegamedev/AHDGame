@@ -1,3 +1,4 @@
+import { bondCouponFederalTax } from "@/lib/corporations/rules/bondCouponTax";
 import { consolidatedTaxScale } from "@/lib/corporations/rules/sectorTaxes";
 import { roundStatementRows } from "@/lib/corporations/rules/balanceSheetRounding";
 import { operatingMethodId } from "@/lib/corporations/rules/methodAdoption";
@@ -86,6 +87,8 @@ export interface IncomeStatementInputs {
   portfolio: PortfolioHoldings;
   bankingPolicyPromise: Promise<Awaited<ReturnType<typeof loadBankingPolicy>> | null>;
   gameState: GameState | null;
+  /** When true the coupon tax follows received cash, not accrued entitlement. */
+  treasuryCashLedgerEnabled?: boolean;
 }
 
 export interface IncomeStatementResult {
@@ -508,8 +511,20 @@ export async function computeIncomeStatement(
   const dailyCouponIncomeLocal = anchorToCorpCapital(dailyCouponIncome, corpCurrency, corpFxRate);
 
   const corpHomeCountryFedRate = domesticFederalRateByCountry.get(corporation.countryId) ?? 0;
+  const latestSettledBondCouponIncomeLocal = portfolio.latestCorpIncomeRow?.settledBondCouponIncome;
+  const receivedCouponIncomeDailyLocal =
+    (typeof latestSettledBondCouponIncomeLocal === "number" &&
+    Number.isFinite(latestSettledBondCouponIncomeLocal)
+      ? Math.max(0, latestSettledBondCouponIncomeLocal)
+      : 0) * TURNS_PER_DAY;
   let bondCouponFedTaxLocal = Math.round(
-    Math.max(0, dailyCouponIncomeLocal) * corpTaxMultiplier * (corpHomeCountryFedRate / 100)
+    bondCouponFederalTax({
+      treasuryCashLedgerEnabled: inputs.treasuryCashLedgerEnabled === true,
+      accruedCouponIncome: dailyCouponIncomeLocal,
+      receivedCouponIncome: receivedCouponIncomeDailyLocal,
+      taxMultiplier: corpTaxMultiplier,
+      federalRatePct: corpHomeCountryFedRate,
+    })
   );
   if (bondCouponFedTaxLocal > 0) {
     displayFederalTax += bondCouponFedTaxLocal;

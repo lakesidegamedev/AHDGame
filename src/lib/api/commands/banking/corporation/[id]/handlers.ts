@@ -32,7 +32,11 @@ import {
   getBranchCapacityShare,
 } from "@/lib/banking/capacityAllocation";
 import { getCountryIdForCurrency } from "@/lib/constants/currencies";
-import { resolveCorpLiquidCurrencyCode } from "@/lib/currency/corporationCapital";
+import {
+  loadFxRatesByCurrency,
+  resolveCorpLiquidCurrencyCode,
+} from "@/lib/currency/corporationCapital";
+import { loadSovereignCouponIssuerArrears } from "@/lib/banking/sovereignCouponIssuerArrears";
 import { getAllFundDefinitions } from "@/lib/indexFunds/fundDefinitions";
 import {
   cashBackedDeposits,
@@ -238,6 +242,19 @@ async function handleGET(_request: Request, { params }: RouteParams) {
     const currency = (charter?.currency ??
       resolveCorpLiquidCurrencyCode(corporation) ??
       "USD") as CurrencyCode;
+    // Prop-book coupons the issuer has not paid yet, by issuer country, so the
+    // console can say who is behind rather than only how much was received.
+    const sovereignCouponArrears =
+      hasActiveCharter && charter
+        ? await loadSovereignCouponIssuerArrears({
+            db,
+            corporationId: corporation._id.toString(),
+            currentTurn,
+            displayCurrency: currency,
+            rates: await loadFxRatesByCurrency(db),
+            propBookOnly: true,
+          })
+        : [];
     const bankTreasury =
       policy.bankTreasury && hasActiveCharter && charter
         ? await getBankTreasuryOverview(db, corporation._id, policy, currentTurn)
@@ -584,6 +601,7 @@ async function handleGET(_request: Request, { params }: RouteParams) {
         ownsFinancial,
       },
       currency,
+      ...(sovereignCouponArrears.length > 0 ? { sovereignCouponArrears } : {}),
       // Drives the charter-switch cooldown countdown in the console.
       currentTurn,
       legalCharterTypes: legalTypes,

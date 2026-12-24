@@ -9,6 +9,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { ObjectId } from "mongodb";
 import { rankSbaCompanies } from "@/lib/mechanicalLaws/sbaSize";
+import { perTurnBondCouponIncomeAsHolder } from "@/lib/bonds/corpBondCashflows";
 import { processSectors } from "./sectorCalculations";
 import type { CorporationLookups } from "./types";
 import type { LabourContext } from "@/lib/labour/laborCost";
@@ -4450,7 +4451,7 @@ it("does not distribute forecast bond coupons before current tax is cash-covered
   const sector = makeSector(corp._id, { revenue: 24_000, profitMargin: 50 });
   const lookups = baseLookups([corp], [sector]);
   lookups.domesticCorpTaxRateByCountry.set("US", 30);
-  lookups.bondsHeldByCorpId.set(corp._id.toString(), [
+  const held = [
     {
       bond: {
         couponRate: 10,
@@ -4458,6 +4459,10 @@ it("does not distribute forecast bond coupons before current tax is cash-covered
       } as unknown as import("@/lib/db/types/bond").Bond,
       units: 1_000_000,
     },
+  ];
+  lookups.bondsHeldByCorpId.set(corp._id.toString(), held);
+  lookups.settledBondCouponIncomeAnchorByCorpId = new Map([
+    [corp._id.toString(), perTurnBondCouponIncomeAsHolder(held, new Map([["USD", 1]]))],
   ]);
   const result = processSectors(
     lookups,
@@ -4696,4 +4701,110 @@ describe("funded group supply rebates through corporate tax and cash conservatio
       ],
     });
   });
+});
+
+it("taxes coupon income only on cash received under the treasury cash ledger", () => {
+  const corp = makeCorp({ ceoSalary: 0, marketingBudget: 0 });
+  const sector = makeSector(corp._id, {
+    revenue: 0,
+    profitMargin: 0,
+    targetGrowthRate: 0,
+    currentGrowthRate: 0,
+  });
+  const held = [
+    {
+      bond: {
+        couponRate: 10,
+        currencyCode: "USD",
+      } as unknown as import("@/lib/db/types/bond").Bond,
+      units: 1_000_000,
+    },
+  ];
+  const accrued = perTurnBondCouponIncomeAsHolder(held, new Map([["USD", 1]]));
+  const received = accrued / 4;
+  const lookups = baseLookups([corp], [sector]);
+  lookups.domesticCorpTaxRateByCountry.set("US", 30);
+  lookups.bondsHeldByCorpId.set(corp._id.toString(), held);
+  lookups.settledBondCouponIncomeAnchorByCorpId = new Map([[corp._id.toString(), received]]);
+
+  const funded = processSectors(
+    lookups,
+    1,
+    new Date(),
+    false,
+    undefined,
+    undefined,
+    MARKET_DISABLED,
+    false,
+    false,
+    new Set(),
+    true
+  );
+  const legacy = processSectors(
+    lookups,
+    1,
+    new Date(),
+    false,
+    undefined,
+    undefined,
+    MARKET_DISABLED,
+    false,
+    false,
+    new Set(),
+    false
+  );
+
+  expect(funded.corpSnapshots[0].federalTaxPaid).toBeCloseTo(received * 0.3, 6);
+  expect(legacy.corpSnapshots[0].federalTaxPaid).toBeCloseTo(accrued * 0.3, 6);
+});
+
+it("leaves accrued coupons still unpaid in issuer arrears untaxed on a funded ledger", () => {
+  const corp = makeCorp({ ceoSalary: 0, marketingBudget: 0 });
+  const sector = makeSector(corp._id, {
+    revenue: 0,
+    profitMargin: 0,
+    targetGrowthRate: 0,
+    currentGrowthRate: 0,
+  });
+  const lookups = baseLookups([corp], [sector]);
+  lookups.domesticCorpTaxRateByCountry.set("US", 30);
+  lookups.bondsHeldByCorpId.set(corp._id.toString(), [
+    {
+      bond: {
+        couponRate: 10,
+        currencyCode: "USD",
+      } as unknown as import("@/lib/db/types/bond").Bond,
+      units: 1_000_000,
+    },
+  ]);
+
+  const funded = processSectors(
+    lookups,
+    1,
+    new Date(),
+    false,
+    undefined,
+    undefined,
+    MARKET_DISABLED,
+    false,
+    false,
+    new Set(),
+    true
+  );
+  const legacy = processSectors(
+    lookups,
+    1,
+    new Date(),
+    false,
+    undefined,
+    undefined,
+    MARKET_DISABLED,
+    false,
+    false,
+    new Set(),
+    false
+  );
+
+  expect(funded.corpSnapshots[0].federalTaxPaid).toBe(0);
+  expect(legacy.corpSnapshots[0].federalTaxPaid).toBeGreaterThan(0);
 });

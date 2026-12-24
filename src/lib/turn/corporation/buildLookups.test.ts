@@ -790,4 +790,66 @@ describe("buildCorporationLookups : sovereign default contagion FX normalization
 
     vi.doUnmock("@/lib/sovereignDefault/marginPenalty/buildPerCorpMap");
   });
+
+  it("loads prior-turn settled bond coupon cash in anchor units for funded worlds", async () => {
+    const holderId = new ObjectId();
+    const issuerId = new ObjectId();
+    db.collection("gameState");
+    db.collectionMocks.gameState.findOne.mockResolvedValue({ currentTurn: 12 });
+    db.collection("gameConfig");
+    db.collectionMocks.gameConfig.findOne.mockResolvedValue({
+      _id: "default",
+      treasuryCashLedgerEnabled: true,
+    });
+    const history = db.collection("corporationHistory");
+    history.find.mockReturnValue(
+      makeCursor([
+        {
+          corporationId: holderId,
+          currencyCode: "JPY",
+          fxRateAtWrite: 150,
+          settledBondCouponIncome: 1500,
+        },
+        {
+          corporationId: issuerId,
+          currencyCode: "USD",
+          fxRateAtWrite: 1,
+          settledBondCouponIncome: 25,
+        },
+      ])
+    );
+
+    const result = await buildCorporationLookups(db as unknown as Db);
+
+    expect(history.find).toHaveBeenCalledWith(
+      { turn: 11, settledBondCouponIncome: { $gt: 0 } },
+      expect.objectContaining({
+        projection: expect.objectContaining({
+          corporationId: 1,
+          currencyCode: 1,
+          fxRateAtWrite: 1,
+          settledBondCouponIncome: 1,
+        }),
+      })
+    );
+    expect(result.settledBondCouponIncomeAnchorByCorpId?.get(holderId.toString())).toBe(10);
+    expect(result.settledBondCouponIncomeAnchorByCorpId?.get(issuerId.toString())).toBe(25);
+  });
+
+  it("does not load settled bond coupon cash on legacy accrued-basis worlds", async () => {
+    db.collection("gameState");
+    db.collectionMocks.gameState.findOne.mockResolvedValue({ currentTurn: 12 });
+    db.collection("gameConfig");
+    db.collectionMocks.gameConfig.findOne.mockResolvedValue({
+      _id: "default",
+      treasuryCashLedgerEnabled: false,
+    });
+    const history = db.collection("corporationHistory");
+    history.find.mockReturnValue(makeCursor([]));
+
+    const result = await buildCorporationLookups(db as unknown as Db);
+
+    expect(history.find).not.toHaveBeenCalled();
+    expect(result.settledBondCouponIncomeAnchorByCorpId).toBeUndefined();
+  });
 });

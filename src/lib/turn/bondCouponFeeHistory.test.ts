@@ -89,3 +89,42 @@ it("does not claim a complete result for an interrupted funded payout", async ()
   await recordBondCouponFees(memory as unknown as Db, 5, new Map(), new Map(), new Map());
   expect(memory.collection("corporationHistory").docs[0].settledBondCouponIncome).toBeUndefined();
 });
+
+it("counts coupons credited to a chartered bank reserve book as settled income", async () => {
+  const memory = createInMemoryDb();
+  const corp = new ObjectId();
+  memory.seed("corporationHistory", [
+    { _id: new ObjectId(), corporationId: corp, turn: 5, currencyCode: "JPY", fxRateAtWrite: 150 },
+  ]);
+  memory.seed("bankMoneyMoves", [
+    {
+      _id: "bank-reserve-funded",
+      status: "applied",
+      kind: "sovereign_coupon_funded_payout",
+      turn: 5,
+      legs: [
+        {
+          kind: "credit",
+          amount: 300,
+          valuation: { currencyCode: "JPY", localPerAnchor: 150 },
+          collection: "corporations",
+          filter: { _id: corp },
+          path: "bankCharter.cashReserves",
+          applied: true,
+        },
+      ],
+    },
+  ]);
+  await recordBondCouponFees(
+    memory as unknown as Db,
+    5,
+    new Map([[corp.toHexString(), 0.5]]),
+    new Map([[corp.toHexString(), 10]]),
+    new Map([[corp.toHexString(), 3]])
+  );
+  expect(memory.collection("corporationHistory").docs[0]).toMatchObject({
+    bondCouponFxFees: 75,
+    settledBondCouponIncome: 1800,
+    settledBondInterestPaid: 450,
+  });
+});
