@@ -566,13 +566,43 @@ export default function UnionsPage() {
                                 <span className="whitespace-nowrap">{r.sectorLabel}</span>
                               </p>
                               <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-caption text-muted md:hidden">
-                                <span>
-                                  {r.suspended
-                                    ? "Suspended"
-                                    : r.leader
-                                      ? r.leader.name
-                                      : (r.leaderName ?? "Vacant")}
-                                </span>
+                                {r.suspended ? (
+                                  <span className="text-error">Suspended</span>
+                                ) : r.leader ? (
+                                  <span className="inline-flex items-center gap-1">
+                                    <Link
+                                      href={
+                                        r.leader.isNPP
+                                          ? buildNppHref({
+                                              sequentialId: r.leader.sequentialId ?? undefined,
+                                              _id: r.leader.id,
+                                            })
+                                          : buildCharacterHref({
+                                              sequentialId: r.leader.sequentialId ?? undefined,
+                                              _id: r.leader.id,
+                                            })
+                                      }
+                                      className="inline-flex items-center gap-1 font-medium text-foreground hover:text-primary hover:underline"
+                                    >
+                                      <Avatar
+                                        url={r.leader.avatarUrl}
+                                        name={r.leader.name}
+                                        size="h-4 w-4"
+                                        initialClassName="text-[9px]"
+                                        borderKey={r.leader.borderKey}
+                                        tintColor={r.leader.tintColor}
+                                      />
+                                      <span>{r.leader.name}</span>
+                                    </Link>
+                                    {r.leader.isNPP && (
+                                      <span className="rounded bg-card-elevated px-1 py-0.5 text-[10px] font-medium uppercase leading-none text-muted">
+                                        NPP
+                                      </span>
+                                    )}
+                                  </span>
+                                ) : (
+                                  <span>{r.leaderName ?? "Vacant"}</span>
+                                )}
                                 <span>·</span>
                                 <span
                                   className={`font-mono font-semibold tabular-nums sm:hidden ${approvalTone}`}
