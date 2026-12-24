@@ -37,6 +37,8 @@ interface MobileDockModelInput {
   switchableCountries: CountryId[];
   characters?: MobileDockCharacter[];
   canCreateSecondProfile?: boolean;
+  /** Switch to another character on tap (POST); dock rows are buttons. */
+  onSwitchCharacter?: (characterId: string) => void;
   /** The navbar's menus, already in the player's saved order. */
   menus: Partial<Record<MenuKey, DesktopNavMenu>>;
   onClose: () => void;

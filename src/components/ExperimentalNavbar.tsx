@@ -1040,6 +1040,9 @@ function useExperimentalNavbarContext({
     switchableCountries,
     characters: adminCharacters,
     canCreateSecondProfile,
+    onSwitchCharacter: (characterId) => {
+      void handleSwitchCharacter(characterId);
+    },
     menus: {
       state: desktopMenus.state && orderedMenu("state", desktopMenus.state),
       nation: desktopMenus.nation && orderedMenu("nation", desktopMenus.nation),
