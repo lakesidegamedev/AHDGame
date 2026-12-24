@@ -141,7 +141,7 @@ function collectCallingPartyIds(gov: {
 }
 
 function resolveTermLengthTurns(config: ReturnType<typeof getCountryConfig>): number {
-  const years = config.legislature.lowerChamber.termLengthYears;
+  const years = config.lowerElectionSystem?.termYears;
   if (typeof years === "number" && Number.isFinite(years) && years > 0) {
     return Math.round(years * 52);
   }
@@ -699,7 +699,7 @@ async function triggerSnapElectionInTransaction(
     if (opts.reason === "pm-trigger") {
       await createSystemNewsPost(
         `${opts.actorName ?? config.executiveTitle} dissolved the ${chamberName} in ${config.name} and called a snap election.${pmLegitimacyLine}`,
-        "elections"
+        "election"
       ).catch(() => {});
     }
     await sendCountryGameEvent(countryId, {

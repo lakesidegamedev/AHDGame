@@ -5,7 +5,7 @@
  * feature is disabled.
  */
 import { NextResponse } from "next/server";
-import { ObjectId } from "mongodb";
+import { ObjectId, type Db } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { OPERATING_SECTOR_TYPE_LABELS } from "@/lib/constants/corporations";
@@ -76,10 +76,12 @@ import { billsCollection } from "@/lib/db/repositories/bills";
 import { unionsCollection } from "@/lib/db/repositories/unions";
 import { unionOrganizersCollection } from "@/lib/db/repositories/unionOrganizers";
 import { unionEndorsementsCollection } from "@/lib/db/repositories/unionEndorsements";
+import { charactersCollection } from "@/lib/db/repositories/characters";
+import { nppsCollection } from "@/lib/db/repositories/npps";
 import { electionsCollection } from "@/lib/db/repositories/elections";
 import { electionCandidatesCollection } from "@/lib/db/repositories/electionCandidates";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
-import type { UnionCandidateEndorsement } from "@/lib/db/types/union";
+import type { Union, UnionCandidateEndorsement } from "@/lib/db/types/union";
 import { computeUnionMembershipStrength } from "@/lib/unions/rules/candidateEndorsements";
 import { bargainingCampaignsCollection } from "@/lib/db/repositories/bargainingCampaigns";
 import { collectiveAgreementsCollection } from "@/lib/db/repositories/collectiveAgreements";
@@ -551,7 +553,7 @@ export async function GET(_request: Request, { params }: RouteParams) {
 
 async function buildUnionCandidateEndorsementPayload(
   db: Db,
-  union: Pick<Union, "_id" | "countryId" | "strength">,
+  union: Pick<Union, "_id" | "countryId"> & { strength?: number },
   sectors: readonly {
     representingUnionId?: ObjectId | null;
     workers?: number;

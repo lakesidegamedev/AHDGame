@@ -168,7 +168,7 @@ export interface Union {
  */
 export interface UnionEndorsement {
   _id: ObjectId;
-  kind?: "bill";
+  kind?: "bill" | "candidate";
   unionId: ObjectId;
   billId: ObjectId;
   stance: "endorse" | "oppose";

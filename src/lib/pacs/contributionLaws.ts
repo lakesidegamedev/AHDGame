@@ -1,7 +1,7 @@
 import type { Db } from "mongodb";
 import type { PacContributionLawProvision } from "@/lib/db/types/legislation";
 import { afterCommit } from "@/lib/db/sessionDb";
-import { getCountryConfig } from "@/lib/constants/countries";
+import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { createSystemNewsPost } from "@/lib/news";
 import {
@@ -59,7 +59,7 @@ export async function applyPacContributionLawProvision(
     { upsert: true }
   );
 
-  const countryName = getCountryConfig(cc)?.name ?? cc;
+  const countryName = COUNTRY_CONFIGS[cc as CountryId]?.name ?? cc;
   const summary = describePacContributionLawProvision(provision);
   await afterCommit(db, () =>
     createSystemNewsPost(

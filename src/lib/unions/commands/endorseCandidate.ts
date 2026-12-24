@@ -18,7 +18,7 @@ import {
   scoreUnionCandidateEndorsement,
   type UnionEndorsementScore,
 } from "@/lib/unions/rules/candidateEndorsements";
-import { rejectIfTurnProcessing, resolveOwnedUnion, type UnionActionResult } from "./unionActions";
+import { rejectIfTurnProcessing, resolveOwnedUnion } from "./unionActions";
 
 export interface EndorseCandidateInput {
   electionId: string;
@@ -59,7 +59,7 @@ export async function endorseElectionCandidate(
   character: Character,
   unionId: string,
   input: EndorseCandidateInput
-): Promise<UnionActionResult<EndorseCandidateSuccess>> {
+): Promise<EndorseCandidateSuccess | { ok: false; status: number; error: string }> {
   const blocked = await rejectIfTurnProcessing(db);
   if (blocked) return blocked;
 
@@ -236,7 +236,7 @@ export async function endorseElectionCandidate(
   const headline = score.isBackfire
     ? `${union.name} endorsed ${candidateName}, sparking rank-and-file backlash over ideological mismatch.`
     : `${union.name} formally endorsed ${candidateName}, mobilizing union workers across the race.`;
-  await afterCommit(db, () => createSystemNewsPost(headline, "elections")).catch(() => {});
+  await afterCommit(db, () => createSystemNewsPost(headline, "election")).catch(() => {});
 
   return {
     ok: true,
