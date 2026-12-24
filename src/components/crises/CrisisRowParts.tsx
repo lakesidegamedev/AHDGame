@@ -9,14 +9,14 @@ import type { CrisisSeverity } from "@/lib/crises/severity";
 
 /** Left rail and tint per band, so a severe crisis reads before any text does. */
 export const BAND_ROW_CLASS: Record<CrisisSeverity, string> = {
-  high: "border-l-4 border-l-rose-500 bg-rose-500/5",
-  medium: "border-l-4 border-l-amber-500",
-  low: "border-l-4 border-l-zinc-400/40",
+  high: "border-l-4 border-l-error bg-error/5",
+  medium: "border-l-4 border-l-warning",
+  low: "border-l-4 border-l-card-border",
 };
 
 const BAND_TAG_CLASS: Record<CrisisSeverity, string> = {
-  high: "bg-rose-500 text-white",
-  medium: "border border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-400",
+  high: "bg-error text-white",
+  medium: "border border-warning/40 bg-warning/10 text-warning",
   low: "border border-card-border text-muted",
 };
 

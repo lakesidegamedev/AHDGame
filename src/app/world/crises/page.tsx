@@ -11,7 +11,7 @@ import type { Conflict } from "@/app/world/conflicts/_coldwar/conflicts";
 import { CrisisBoardMap } from "./CrisisBoardMap";
 import { BoardCard, ExposurePanel, RegionalGroupCard } from "./CrisisBoardCards";
 import { HIGH_SEVERITY_SCORE, SECTION_META, SECTION_ORDER } from "@/lib/crises/rules/crisisRow";
-import { SEVERITY_BADGE } from "./crisisBoardStyle";
+import { SEVERITY_BADGE, formatDeadline } from "./crisisBoardStyle";
 
 type View = "all" | "mine" | "conflicts" | "global" | "country" | "region" | "debt";
 
@@ -51,7 +51,7 @@ function WarRow({ conflict }: { conflict: Conflict }) {
   return (
     <Link
       href={`/world/conflicts/${conflict.conflictId}`}
-      className="flex items-center gap-2 rounded-lg border border-card-border bg-card p-3 text-body hover:border-foreground/30"
+      className="flex items-center gap-2 rounded-xl border border-card-border bg-card p-3.5 text-body shadow-card transition-colors hover:border-foreground/30 hover:bg-card-elevated/30"
     >
       <span className="min-w-0 flex-1">
         <span className="block font-semibold text-foreground">{conflict.name}</span>
@@ -59,7 +59,11 @@ function WarRow({ conflict }: { conflict: Conflict }) {
           {conflict.region} · {conflict.west} vs {conflict.east} · {conflict.deaths}
         </span>
       </span>
-      {conflict.escalating && <span className="text-body-sm text-warning">Escalating</span>}
+      {conflict.escalating && (
+        <span className="shrink-0 rounded-full bg-warning/15 px-2 py-0.5 text-body-sm font-medium text-warning">
+          Escalating
+        </span>
+      )}
       <span
         className={`shrink-0 rounded-full border px-2 py-0.5 text-body-sm ${CONFLICT_SEVERITY_BADGE[conflict.sev]}`}
       >
@@ -130,51 +134,191 @@ function CrisisBoardPage() {
   const opportunityCount = (board?.crises ?? []).filter(
     (c) => c.status === "active" && c.kind === "opportunity"
   ).length;
+  const mineCount = (board?.crises ?? []).filter((c) => c.exposure.length > 0).length;
+  const actionableCrises = (board?.crises ?? [])
+    .filter((c) => c.status === "active" && c.viewerCanAct)
+    .sort((a, b) => {
+      const da = a.decisionDeadline
+        ? new Date(a.decisionDeadline).getTime()
+        : Number.MAX_SAFE_INTEGER;
+      const db = b.decisionDeadline
+        ? new Date(b.decisionDeadline).getTime()
+        : Number.MAX_SAFE_INTEGER;
+      return da - db;
+    });
+  const nextAction = actionableCrises[0] ?? null;
+  const nextActionDeadline = nextAction ? formatDeadline(nextAction.decisionDeadline) : null;
   const showWars = view === "all" || view === "conflicts";
+
+  const viewCounts: Partial<Record<View, number>> = {
+    all: activeThreats.length + opportunityCount,
+    mine: mineCount,
+    conflicts: conflicts.length,
+    global: globalCount,
+    country: nationalCount,
+    region: regionalCount,
+  };
 
   return (
     <div className="min-h-screen bg-background pb-16">
-      <div className="mx-auto max-w-7xl space-y-4 px-4 py-5 sm:px-6">
+      <div className="mx-auto max-w-7xl space-y-5 px-4 py-5 sm:px-6">
         <header className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <Link href="/world" className="text-body-sm text-muted hover:text-foreground">
-              World
+              ← World
             </Link>
             <h1 className="text-heading font-bold text-foreground">Crises</h1>
             <p className="text-body text-muted">
               {board
-                ? `${activeThreats.length} active (${globalCount} global, ${nationalCount} national, ${regionalCount} regional), ${severeCount} severe (${HIGH_SEVERITY_SCORE}+)${opportunityCount > 0 ? ` · ${opportunityCount} opportunities` : ""} · ${board.actionCount} need your response`
+                ? `${activeThreats.length} active threats across the world. Open any card or jump straight to items needing your response.`
                 : "Loading"}
             </p>
           </div>
           {isAdmin && (
             <Link
               href="/control/world/crises"
-              className="rounded-lg border border-card-border bg-card px-3 py-2 text-body text-muted hover:text-foreground"
+              className="rounded-lg border border-card-border bg-card px-3 py-2 text-body text-muted shadow-card hover:text-foreground"
             >
               Manage crises (admin)
             </Link>
           )}
         </header>
 
+        {board && (
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <div className="rounded-xl border border-card-border bg-card px-4 py-3 shadow-card">
+              <div className="text-body-sm text-muted">Active threats</div>
+              <div className="mt-0.5 font-mono text-heading font-bold tabular-nums text-foreground">
+                {activeThreats.length}
+              </div>
+              <div className="text-body-sm text-muted">
+                {globalCount} global · {nationalCount} nat · {regionalCount} reg
+              </div>
+            </div>
+            <div className="rounded-xl border border-card-border bg-card px-4 py-3 shadow-card">
+              <div className="text-body-sm text-muted">Severe ({HIGH_SEVERITY_SCORE}+)</div>
+              <div
+                className={`mt-0.5 font-mono text-heading font-bold tabular-nums ${
+                  severeCount > 0 ? "text-error" : "text-foreground"
+                }`}
+              >
+                {severeCount}
+              </div>
+              <div className="text-body-sm text-muted">High-impact crises</div>
+            </div>
+            <div className="rounded-xl border border-card-border bg-card px-4 py-3 shadow-card">
+              <div className="text-body-sm text-muted">Opportunities</div>
+              <div
+                className={`mt-0.5 font-mono text-heading font-bold tabular-nums ${
+                  opportunityCount > 0 ? "text-success" : "text-foreground"
+                }`}
+              >
+                {opportunityCount}
+              </div>
+              <div className="text-body-sm text-muted">Bids &amp; openings</div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setView(board.actionCount > 0 ? "mine" : "all")}
+              className={`rounded-xl border px-4 py-3 text-left shadow-card transition-colors ${
+                board.actionCount > 0
+                  ? "border-success/40 bg-success/5 hover:border-success"
+                  : "border-card-border bg-card"
+              }`}
+            >
+              <div className="text-body-sm text-muted">Need your response</div>
+              <div
+                className={`mt-0.5 font-mono text-heading font-bold tabular-nums ${
+                  board.actionCount > 0 ? "text-success" : "text-foreground"
+                }`}
+              >
+                {board.actionCount}
+              </div>
+              <div className="text-body-sm text-muted">
+                {board.actionCount > 0 ? "Click to filter Affecting me" : "All caught up"}
+              </div>
+            </button>
+          </div>
+        )}
+
+        {board && board.actionCount > 0 && nextAction && view !== "debt" && (
+          <section
+            aria-label="Your response needed"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-success/40 bg-success/5 px-4 py-3 shadow-card"
+          >
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="rounded-full bg-success/15 px-2 py-0.5 text-body-sm font-bold uppercase tracking-wide text-success">
+                  Action needed
+                </span>
+                <p className="text-body font-semibold text-foreground">
+                  {board.actionCount === 1
+                    ? `${nextAction.name} awaits your response`
+                    : `${board.actionCount} crises await your response`}
+                </p>
+                {nextActionDeadline && (
+                  <span className="font-mono text-body-sm font-medium text-warning">
+                    Soonest: {nextActionDeadline}
+                  </span>
+                )}
+              </div>
+              <p className="mt-0.5 text-body-sm text-muted">
+                Next up: {nextAction.name}. Filter to Affecting me to review everything tied to your
+                offices, holdings, or nation.
+              </p>
+            </div>
+            <div className="flex shrink-0 items-center gap-2">
+              {view !== "mine" && (
+                <button
+                  type="button"
+                  onClick={() => setView("mine")}
+                  className="rounded-lg border border-card-border bg-card px-3 py-1.5 text-body-sm font-medium text-foreground hover:bg-card-elevated"
+                >
+                  Filter mine ({mineCount})
+                </button>
+              )}
+              <Link
+                href={nextAction.href}
+                className="rounded-lg bg-primary px-3.5 py-1.5 text-body-sm font-semibold text-primary-foreground hover:opacity-90"
+              >
+                Respond now
+              </Link>
+            </div>
+          </section>
+        )}
+
         <nav
           aria-label="Crisis views"
           className="flex gap-1 overflow-x-auto border-b border-card-border"
         >
-          {VIEWS.map((v) => (
-            <button
-              key={v.id}
-              onClick={() => setView(v.id)}
-              aria-current={view === v.id ? "page" : undefined}
-              className={`shrink-0 whitespace-nowrap border-b-2 px-3.5 py-2.5 text-body font-medium transition-colors ${
-                view === v.id
-                  ? "border-primary text-foreground"
-                  : "border-transparent text-muted hover:border-card-border hover:text-foreground"
-              }`}
-            >
-              {v.label}
-            </button>
-          ))}
+          {VIEWS.map((v) => {
+            const count = board ? viewCounts[v.id] : undefined;
+            return (
+              <button
+                key={v.id}
+                onClick={() => setView(v.id)}
+                aria-current={view === v.id ? "page" : undefined}
+                className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-3.5 py-2.5 text-body font-medium transition-colors ${
+                  view === v.id
+                    ? "border-primary text-foreground"
+                    : "border-transparent text-muted hover:border-card-border hover:text-foreground"
+                }`}
+              >
+                <span>{v.label}</span>
+                {count !== undefined && (
+                  <span
+                    className={`rounded-full px-1.5 py-px font-mono text-body-sm tabular-nums ${
+                      v.id === "mine" && board && board.actionCount > 0
+                        ? "bg-success/15 text-success"
+                        : "bg-card-muted text-muted"
+                    }`}
+                  >
+                    {count}
+                  </span>
+                )}
+              </button>
+            );
+          })}
         </nav>
 
         {error ? (
