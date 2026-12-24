@@ -52,7 +52,7 @@ function columnsFor(plantsMode: boolean, timeScale: MoneyPeriod): Column[] {
       label: "Status",
       help: plantsMode
         ? "Transitions, cooldowns, and whether the plants are mothballed or still under construction."
-        : "Active transitions, reversals and cooldowns. Strategy changes take 12 turns with a 24-turn cooldown.",
+        : "Active transitions, reversals and cooldowns. Strategy changes take 12 turns with a 12-turn cooldown.",
     },
   ];
   const tail: Column[] = [

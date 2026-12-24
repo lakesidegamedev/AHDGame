@@ -165,7 +165,7 @@ describe("parent-directed sector strategy", () => {
     expect((debit[1] as { $inc: { liquidCapital: number } }).$inc.liquidCapital).toBeLessThan(0);
     const set = sectorSet();
     expect(set.strategyId).toBe("heavy_metals");
-    expect(set.transitionCooldownUntilTurn).toBe(CURRENT_TURN + 24);
+    expect(set.transitionCooldownUntilTurn).toBe(CURRENT_TURN + 12);
     expect(set.parentDirectedStrategy).toEqual({
       byCorporationId: PARENT_ID,
       byUserId: PARENT_CEO_USER,

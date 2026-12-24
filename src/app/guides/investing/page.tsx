@@ -197,7 +197,7 @@ export default function InvestingGuidePage() {
             <p className="text-body text-muted leading-relaxed">
               Dividends are paid every turn to all shareholders. The amount depends on the
               corporation&apos;s after-tax income and the CEO&apos;s chosen payout rate (0-25%). The
-              CEO can change this rate with a 24-hour cooldown between adjustments.
+              CEO can change this rate with a 12-hour cooldown between adjustments.
             </p>
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="rounded-xl border border-card-border bg-card p-4 space-y-2">

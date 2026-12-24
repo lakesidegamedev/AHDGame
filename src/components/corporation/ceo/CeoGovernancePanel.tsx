@@ -33,7 +33,7 @@ import { useCeoAdminState, type DissolvePreviewData, type StateOption } from "./
 import { apiErrorText } from "@/lib/errors/catalog";
 import { sortByRegionLabel } from "@/lib/regionOptions";
 
-const ADDRESS_COOLDOWN_MS = 12 * 60 * 60 * 1000;
+const ADDRESS_COOLDOWN_MS = 6 * 60 * 60 * 1000;
 const MINUTE_MS = 60_000;
 
 const selectClass =
@@ -436,7 +436,7 @@ export default function CeoGovernancePanel({
               {addressCooldownMinutes ? `. Next in ${addressCooldownMinutes} min.` : "."}
             </>
           ) : (
-            "Mail every shareholder. Once every 12 hours."
+            "Mail every shareholder. Once every 6 hours."
           )
         }
         actionLabel="Compose"

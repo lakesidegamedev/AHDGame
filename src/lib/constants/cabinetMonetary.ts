@@ -19,7 +19,7 @@ export const DEBT_OP_DURATION_TURNS = 12;
 export const DEBT_OP_CONFIDENCE_BOOST_PER_TURN = 1.0;
 
 /** Turns after an operation expires before a new one may be launched. */
-export const DEBT_OP_COOLDOWN_TURNS = 12;
+export const DEBT_OP_COOLDOWN_TURNS = 6;
 
 /** The finance/treasury cabinet seat for a country, or null. */
 export function resolveFinancePosition(countryId: string): string | null {

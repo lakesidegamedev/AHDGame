@@ -86,6 +86,8 @@ export function rechargeActionCharges(
   };
 }
 
+export const CABINET_ACTION_TARGET_COOLDOWN_TURNS = 12;
+
 function actionDuration(action: ResetCabinetAction): number {
   return action.costClass === "Staff" ? 12 : 24;
 }
@@ -136,7 +138,7 @@ export function actionEligibility(input: ActionEligibilityInput): ActionEligibil
         prior.country === action.country &&
         prior.seatId === action.seatId &&
         prior.scope === action.scope &&
-        prior.expiresTurn + 24 > turn &&
+        prior.expiresTurn + CABINET_ACTION_TARGET_COOLDOWN_TURNS > turn &&
         targetIds(prior.target).some((target) => targets.includes(target))
     )
   ) {
