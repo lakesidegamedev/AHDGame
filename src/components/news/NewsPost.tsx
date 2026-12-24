@@ -516,9 +516,9 @@ export function NewsPost({
           disabled={!canInteract || !!reactingTo}
           className={`flex items-center gap-1.5 text-body-sm transition-colors ${
             post.userReaction === "agree"
-              ? "text-green-500"
+              ? "text-success"
               : canInteract
-                ? "text-muted hover:text-green-500"
+                ? "text-muted hover:text-success"
                 : "text-muted cursor-default"
           }`}
           title={canInteract ? "Agree" : "Log in to react"}
@@ -539,9 +539,9 @@ export function NewsPost({
           disabled={!canInteract || !!reactingTo}
           className={`flex items-center gap-1.5 text-body-sm transition-colors ${
             post.userReaction === "disagree"
-              ? "text-red-500"
+              ? "text-error"
               : canInteract
-                ? "text-muted hover:text-red-500"
+                ? "text-muted hover:text-error"
                 : "text-muted cursor-default"
           }`}
           title={canInteract ? "Disagree" : "Log in to react"}

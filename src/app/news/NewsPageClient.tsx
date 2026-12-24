@@ -131,7 +131,7 @@ export function NewsPageClient({
                           setComposerMode("text");
                           setComposerFeedType("advertisement");
                         }}
-                        className="flex items-center gap-1.5 rounded-lg border border-amber-400/50 bg-amber-500/15 px-3 py-2 text-body font-semibold text-amber-100 shadow-md transition-colors hover:bg-amber-500/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 focus-visible:ring-offset-2 focus-visible:ring-offset-black/40"
+                        className="flex items-center gap-1.5 rounded-lg border border-warning/60 bg-warning/25 px-3 py-2 text-body font-semibold text-white shadow-md drop-shadow transition-colors hover:bg-warning/35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-warning focus-visible:ring-offset-2 focus-visible:ring-offset-black/40"
                       >
                         Place ad
                       </button>
