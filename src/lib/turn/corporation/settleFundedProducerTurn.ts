@@ -105,8 +105,11 @@ import {
   offtakeUnits,
   type CaptiveProduct,
 } from "@/lib/market/producerMarket/captiveDeliveryRules";
-import { bookPressure, plantPressure } from "@/lib/market/producerMarket/shortageGrowthRules";
-import { fundedBuildOps } from "@/lib/market/producerMarket/fundedBuildCoalesce";
+import { plantPressure } from "@/lib/market/producerMarket/shortageGrowthRules";
+import {
+  fundedBookPressureMap,
+  fundedBuildOps,
+} from "@/lib/market/producerMarket/fundedBuildCoalesce";
 import { buildShortageAskConfig } from "@/lib/market/producerMarket/shortageAskRules";
 import { isStateScopedCommodity } from "@/lib/market/rules/commodityMarketScope";
 import {
@@ -719,11 +722,11 @@ async function completeFundedPublication(
   const buildFactor = context.input.env.shortageBuildFactor;
   const buildSpeedupOn = typeof buildFactor === "number" && buildFactor > 0 && buildFactor < 1;
   const restartOn = (context.input.env.fundedRestartStage ?? 0) >= 1;
-  const pressureNow =
+  const pressureByBookNow =
     context.shortageOn || restartOn || buildSpeedupOn
-      ? bookPressure(settled.result.orderOutcomes ?? [])
+      ? fundedBookPressureMap(settled.result.orderOutcomes ?? [])
       : undefined;
-  const pressureByBookNow = pressureNow ? new Map(Object.entries(pressureNow)) : undefined;
+  const pressureNow = pressureByBookNow ? Object.fromEntries(pressureByBookNow) : undefined;
   const sectorsWritten = Promise.allSettled(
     settled.result.sectorWritesCoalesced
       ? []
