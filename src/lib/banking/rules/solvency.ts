@@ -19,17 +19,18 @@ export const FLIGHT_RATE_BY_BAND: Readonly<Record<"amber" | "red", number>> = {
 export const CONTAGION_PANIC_TURNS = 4;
 
 /**
- * Turns a liquid deposit taker gets to close a balance-sheet hole before it is
- * resolved. The owner is told the deficit and the deadline the turn it opens.
+ * Turns a liquid deposit taker (or investment bank) gets to close a
+ * balance-sheet hole before it is resolved. Matches RECAP_GRACE_TURNS (12) so
+ * operators have a fair real-time window instead of losing a bank overnight.
  */
-export const INSOLVENCY_CURE_TURNS = 3;
+export const INSOLVENCY_CURE_TURNS = 12;
 
 /**
  * A hole deeper than this share of everything the bank owes is resolved at
  * once: depositors are better served by the estate now than by a bank that
  * cannot plausibly be recapitalized in the cure window.
  */
-export const INSOLVENCY_IMMEDIATE_DEFICIT_SHARE = 0.05;
+export const INSOLVENCY_IMMEDIATE_DEFICIT_SHARE = 0.15;
 
 export type DepositTakerVerdict =
   | { outcome: "sound" }
