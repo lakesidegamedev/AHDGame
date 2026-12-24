@@ -230,7 +230,7 @@ describe("processFiscalBaseGrowth", () => {
     );
     const ops = db.collectionMocks.federalBudget!.bulkWrite.mock.calls[0]?.[0];
     const factorSet = ops[0].updateOne.update.$set;
-    // Neutral 3 + 0.3 x (4.5 - 2.5) = 3.6, no previous rate to smooth against.
-    expect(factorSet["economicFactors.wageGrowth"]).toBeCloseTo(3.6, 9);
+    // Macro-anchored neutral (0.5 * gdp 2.5 + 0.5 * infl 2.0 = 2.25) + 0.3 x (4.5 - 2.5) = 2.85.
+    expect(factorSet["economicFactors.wageGrowth"]).toBeCloseTo(2.85, 9);
   });
 });

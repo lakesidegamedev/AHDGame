@@ -208,22 +208,6 @@ export async function processFiscalBaseGrowth(
       const currentGdp = countryStates.reduce((sum, s) => sum + (s.gdp || 0), 0) * 1_000_000;
       const nationalDocId = getNationalDocId(countryId);
       const national = nationalDocId ? metricsById.get(nationalDocId) : undefined;
-      const engineWageGrowth = metricRate(national, "wageGrowth", 3.0);
-      const wageGrowth =
-        (labourWage &&
-          labourWageGrowth({
-            states: countryStates.map((s) => ({
-              unemploymentRate: metricsById.get(String(s._id))?.economic?.unemploymentRate?.value,
-              gdp: s.gdp ?? 0,
-              plants: labourPlantsByState.get(String(s._id)) ?? [],
-            })),
-            params: labourWage,
-            fallbackTarget: gameConfig?.producerWageShareTarget ?? WAGE_SHARE_DEFAULT_TARGET,
-            surplusCap: gameConfig?.producerWageShareSurplusCap ?? WAGE_SHARE_DEFAULT_SURPLUS_CAP,
-            previous: budget.economicFactors?.wageGrowth,
-            turnsPerYear: TURNS_PER_YEAR,
-          })) ??
-        engineWageGrowth;
       const tradeGrowth = resolvePipelineTradeGrowth({
         nationalDocTradeGrowth: national?.economic?.tradeGrowth?.value,
         regions: countryStates.map((s) => ({
@@ -252,6 +236,24 @@ export async function processFiscalBaseGrowth(
       const rawInflation = budget.economicFactors?.inflationRate;
       const inflationRate =
         typeof rawInflation === "number" && Number.isFinite(rawInflation) ? rawInflation : 2.5;
+      const engineWageGrowth = metricRate(national, "wageGrowth", 3.0);
+      const wageGrowth =
+        (labourWage &&
+          labourWageGrowth({
+            states: countryStates.map((s) => ({
+              unemploymentRate: metricsById.get(String(s._id))?.economic?.unemploymentRate?.value,
+              gdp: s.gdp ?? 0,
+              plants: labourPlantsByState.get(String(s._id)) ?? [],
+            })),
+            params: labourWage,
+            fallbackTarget: gameConfig?.producerWageShareTarget ?? WAGE_SHARE_DEFAULT_TARGET,
+            surplusCap: gameConfig?.producerWageShareSurplusCap ?? WAGE_SHARE_DEFAULT_SURPLUS_CAP,
+            previous: budget.economicFactors?.wageGrowth,
+            gdpGrowth,
+            inflationRate,
+            turnsPerYear: TURNS_PER_YEAR,
+          })) ??
+        engineWageGrowth;
       const factors: EconomicGrowthFactors = {
         gdpGrowth,
         wageGrowth,

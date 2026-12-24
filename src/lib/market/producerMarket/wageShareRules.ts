@@ -270,6 +270,10 @@ export function labourWageGrowth(input: {
   surplusCap: number;
   /** Last turn's country rate, the smoothing anchor; non-finite = no smoothing. */
   previous: number | null | undefined;
+  /** Optional national real GDP growth (%) to anchor neutral wage growth cyclically. */
+  gdpGrowth?: number | null;
+  /** Optional national inflation rate (%) so nominal wages track price level gently. */
+  inflationRate?: number | null;
   turnsPerYear: number;
 }): number | null {
   const g = LABOUR_WAGE_GROWTH;
@@ -295,7 +299,20 @@ export function labourWageGrowth(input: {
     );
     weighted += weight * (g.tightnessPerPoint * gap + moveTerm);
   }
-  const raw = g.neutral + weighted;
+  const hasGdp = typeof input.gdpGrowth === "number" && Number.isFinite(input.gdpGrowth);
+  const hasInfl = typeof input.inflationRate === "number" && Number.isFinite(input.inflationRate);
+  const baseNeutral =
+    hasGdp || hasInfl
+      ? Math.max(
+          -2,
+          Math.min(
+            8,
+            0.5 * (hasGdp ? (input.gdpGrowth as number) : g.neutral) +
+              0.5 * (hasInfl ? (input.inflationRate as number) : 2.0)
+          )
+        )
+      : g.neutral;
+  const raw = baseNeutral + weighted;
   const prev = input.previous;
   const smoothed =
     typeof prev === "number" && Number.isFinite(prev)
