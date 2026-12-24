@@ -49,16 +49,23 @@ export function ReserveLeaders({ leaders }: Props) {
           ).toUpperCase();
           const hasBuff = leader.volatilityReduction > 0;
           return (
-            <li key={leader.currencyCode} className="flex items-center gap-4 px-5 py-3">
+            <li
+              key={leader.currencyCode}
+              className="flex items-start gap-3 px-4 py-3 sm:items-center sm:gap-4 sm:px-5"
+            >
               <span
-                className={`w-6 shrink-0 text-center font-mono text-body font-bold tabular-nums ${
+                className={`w-6 shrink-0 pt-0.5 text-center font-mono text-body font-bold tabular-nums sm:pt-0 ${
                   hasBuff ? "text-foreground" : "text-muted"
                 }`}
               >
                 {leader.rank}
               </span>
-              <CountryFlag country={flagCountry} size="sm" className="shrink-0 rounded-[2px]" />
-              <div className="min-w-0 flex-1">
+              <CountryFlag
+                country={flagCountry}
+                size="sm"
+                className="mt-1 shrink-0 rounded-[2px] sm:mt-0"
+              />
+              <div className="min-w-0 flex-1 overflow-hidden">
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                   <span className="text-body font-semibold text-foreground">
                     {leader.currencyCode}
@@ -67,8 +74,9 @@ export function ReserveLeaders({ leaders }: Props) {
                     {CURRENCY_NAMES[leader.currencyCode] ?? leader.currencyCode}
                   </span>
                   {leader.isLeading && (
-                    <span className="shrink-0 whitespace-nowrap rounded-full border border-card-border px-2 py-0.5 text-caption font-medium text-muted">
-                      Leading exchange currency
+                    <span className="max-w-full rounded-full border border-card-border px-2 py-0.5 text-caption font-medium leading-tight text-muted">
+                      Leading
+                      <span className="hidden sm:inline"> exchange currency</span>
                     </span>
                   )}
                 </div>
@@ -84,7 +92,7 @@ export function ReserveLeaders({ leaders }: Props) {
                   )}
                 </div>
               </div>
-              <div className="shrink-0 text-right">
+              <div className="shrink-0 pl-2 text-right">
                 <div className="text-body font-semibold tabular-nums text-foreground">
                   {formatAmount(leader.internalValue)}
                 </div>

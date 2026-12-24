@@ -336,7 +336,7 @@ export default function SupremeCourtClient({ countryId }: { countryId: CountryId
                     Nine seats. The President nominates and the Senate confirms by simple majority.
                   </p>
                 </div>
-                {data.isPresident && vacantSeats.length > 0 && (
+                {data.isPresident && vacantSeats.length > 0 && activeTab !== "bench" && (
                   <Button variant="primary" onClick={() => openNominateModal()}>
                     Nominate a justice
                   </Button>
