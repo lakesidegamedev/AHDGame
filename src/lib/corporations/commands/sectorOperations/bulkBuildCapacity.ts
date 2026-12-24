@@ -98,6 +98,37 @@ export type BulkBuildRowResult = {
 const OVER_BUDGET_REASON = "Not enough cash left after the sectors above";
 
 /**
+ * How many sector quotes run at once in a preview. One quote is the whole
+ * single-sector build path (market share, dominance, reserve, live BOM), so a
+ * sequential pass over dozens of sectors can outlast the gateway's response
+ * timeout and leave the CEO with no price at all. Previews write nothing, so
+ * they can overlap; applies stay sequential because each order changes the
+ * corporation's cash.
+ */
+const BULK_BUILD_PREVIEW_CONCURRENCY = 8;
+
+/** Run `fn` for 0..count-1 with at most `limit` in flight, keeping index order. */
+async function mapWithConcurrency<T>(
+  count: number,
+  limit: number,
+  fn: (index: number) => Promise<T>
+): Promise<T[]> {
+  const results = new Array<T>(count);
+  let next = 0;
+  const workers = Math.min(Math.max(1, limit), Math.max(1, count));
+  await Promise.all(
+    Array.from({ length: workers }, async () => {
+      for (;;) {
+        const index = next++;
+        if (index >= count) return;
+        results[index] = await fn(index);
+      }
+    })
+  );
+  return results;
+}
+
+/**
  * POST /api/corporations/[id]/sectors/bulk-build
  * Preview or place capacity builds across up to BULK_BUILD_MAX_SECTORS
  * sectors. CEO only, plants tier only.
@@ -221,18 +252,26 @@ export async function bulkBuildCapacity(request: Request, { params }: RouteParam
     // ─── preview: price every sector through the single-sector quote ─────────
     const override = body.overrideOperatingReserve === true;
     if (body.mode === "preview") {
-      const quotes: BulkBuildQuoteRow[] = [];
       // The reserve is the company's, so every quote carries the same one.
-      let reserveLocal = 0;
-      let reserveTurns = 0;
-      let billsLocal = 0;
-      let revenueLocal = 0;
-      for (const [i, { sector }] of ordered.entries()) {
-        const row = rows[i];
+      const quoteSector = async (
+        index: number
+      ): Promise<{
+        row: BulkBuildQuoteRow;
+        reserve: {
+          reserveLocal: number;
+          reserveTurns: number;
+          billsLocal: number;
+          revenueLocal: number;
+        } | null;
+      }> => {
+        const { sector } = ordered[index];
+        const row = rows[index];
         const reason = quoteBlockedReason(sector);
         if (reason) {
-          quotes.push({ sectorId: row.sectorId, costLocal: 0, blockedReason: reason });
-          continue;
+          return {
+            row: { sectorId: row.sectorId, costLocal: 0, blockedReason: reason },
+            reserve: null,
+          };
         }
         const quote = await placeCapacityBuild(db, {
           corporation,
@@ -242,28 +281,41 @@ export async function bulkBuildCapacity(request: Request, { params }: RouteParam
           preview: true,
         });
         if (!quote.ok) {
-          quotes.push({ sectorId: row.sectorId, costLocal: 0, blockedReason: quote.error });
-        } else if (quote.queueFull) {
-          quotes.push({
-            sectorId: row.sectorId,
-            costLocal: Number(quote.body.totalCostLocal) || 0,
-            blockedReason: "Too many builds already under way here",
-          });
-        } else {
-          quotes.push({
-            sectorId: row.sectorId,
-            costLocal: Number(quote.body.totalCostLocal) || 0,
-            blockedReason: null,
-          });
+          return {
+            row: { sectorId: row.sectorId, costLocal: 0, blockedReason: quote.error },
+            reserve: null,
+          };
         }
-        const quotedReserve = quote.ok ? quote.body.operatingReserveLocal : undefined;
-        if (quote.ok && typeof quotedReserve === "number") {
-          reserveLocal = quotedReserve;
-          reserveTurns = Number(quote.body.reserveTurns) || 0;
-          billsLocal = Number(quote.body.runningBillsLocal) || 0;
-          revenueLocal = Number(quote.body.runRevenueLocal) || 0;
-        }
-      }
+        const costLocal = Number(quote.body.totalCostLocal) || 0;
+        const quotedReserve = quote.body.operatingReserveLocal;
+        return {
+          row: {
+            sectorId: row.sectorId,
+            costLocal,
+            blockedReason: quote.queueFull ? "Too many builds already under way here" : null,
+          },
+          reserve:
+            typeof quotedReserve === "number"
+              ? {
+                  reserveLocal: quotedReserve,
+                  reserveTurns: Number(quote.body.reserveTurns) || 0,
+                  billsLocal: Number(quote.body.runningBillsLocal) || 0,
+                  revenueLocal: Number(quote.body.runRevenueLocal) || 0,
+                }
+              : null,
+        };
+      };
+      const previews = await mapWithConcurrency(
+        ordered.length,
+        BULK_BUILD_PREVIEW_CONCURRENCY,
+        quoteSector
+      );
+      const quotes: BulkBuildQuoteRow[] = previews.map((p) => p.row);
+      const firstReserve = previews.find((p) => p.reserve)?.reserve ?? null;
+      const reserveLocal = firstReserve?.reserveLocal ?? 0;
+      const reserveTurns = firstReserve?.reserveTurns ?? 0;
+      const billsLocal = firstReserve?.billsLocal ?? 0;
+      const revenueLocal = firstReserve?.revenueLocal ?? 0;
       const keep = override ? 0 : reserveLocal;
       const plan = planBulkBuild(quotes, corporation.liquidCapital - keep);
       // Rows the cash alone would cover are held back by the reserve, not the cash.

@@ -560,7 +560,14 @@ export default function CeoOperationsTable({
         body: JSON.stringify(body),
       });
       const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
-      if (!res.ok) return { ok: false, error: apiErrorText(data, "Could not price these builds") };
+      if (!res.ok) {
+        // The status keeps a gateway cut-off (no JSON body) distinguishable
+        // from a refusal the route explained in words.
+        return {
+          ok: false,
+          error: apiErrorText(data, `Could not price these builds (HTTP ${res.status})`),
+        };
+      }
       return { ok: true, data: data as unknown as BulkBuildResponse };
     } catch {
       return { ok: false, error: "Network error" };
