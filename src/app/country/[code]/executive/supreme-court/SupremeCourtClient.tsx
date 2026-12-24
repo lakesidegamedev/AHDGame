@@ -309,10 +309,7 @@ export default function SupremeCourtClient({ countryId }: { countryId: CountryId
             <span aria-hidden="true">/</span>
             <span className="text-foreground">Supreme Court</span>
             <span className="ml-auto flex flex-wrap items-center gap-3">
-              <a
-                href="#senate-confirmations"
-                className="transition-colors hover:text-foreground"
-              >
+              <a href="#senate-confirmations" className="transition-colors hover:text-foreground">
                 Senate confirmations
               </a>
               {data.isJustice && (

@@ -89,7 +89,10 @@ export function MoneyHistoryPanel() {
 
       {open && (
         <div className="mt-4">
-          <div className="mb-3 flex gap-0.5 overflow-x-auto border-b border-card-border" role="group">
+          <div
+            className="mb-3 flex gap-0.5 overflow-x-auto border-b border-card-border"
+            role="group"
+          >
             {FILTERS.map((f) => {
               const active = filter === f;
               return (

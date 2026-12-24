@@ -201,7 +201,11 @@ export function PolicyTargetGuidancePanel({
         <div className="space-y-2 pt-1">
           <div className="flex flex-wrap items-end justify-between gap-2 border-b border-card-border">
             <span className="pb-2 text-body-sm text-muted">Publish guidance</span>
-            <div className="flex shrink-0 items-center gap-0.5" role="group" aria-label="Forward guidance stance">
+            <div
+              className="flex shrink-0 items-center gap-0.5"
+              role="group"
+              aria-label="Forward guidance stance"
+            >
               {GUIDANCE_OPTIONS.map((opt) => (
                 <button
                   key={opt.value}

@@ -185,7 +185,9 @@ function RatesTableBody({
             </th>
             <th className="px-4 py-2.5 text-right font-medium hidden sm:table-cell">Buy vol</th>
             <th className="px-4 py-2.5 text-right font-medium hidden sm:table-cell">Sell vol</th>
-            <th className="px-2.5 py-2.5 text-right font-medium sm:px-4">{/* Trade button column */}</th>
+            <th className="px-2.5 py-2.5 text-right font-medium sm:px-4">
+              {/* Trade button column */}
+            </th>
           </tr>
         </thead>
         <tbody className="divide-y divide-card-border/50">

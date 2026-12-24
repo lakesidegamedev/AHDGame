@@ -117,9 +117,7 @@ export function ScotusSeatCard({
   return (
     <div
       className={`rounded-xl border p-4 shadow-card ${
-        seat.vacant
-          ? "border-dashed border-warning/50 bg-warning/5"
-          : "border-card-border bg-card"
+        seat.vacant ? "border-dashed border-warning/50 bg-warning/5" : "border-card-border bg-card"
       }`}
     >
       <div className="flex items-start justify-between gap-2">

@@ -127,7 +127,12 @@ export function MailThreadView({ item, onArchive, onSent }: MailThreadViewProps)
       <div className="flex items-center justify-between gap-3 border-b border-card-border px-5 py-4">
         <div className="flex items-center gap-3">
           {item.counterpartId ? (
-            <Link href={`/character/${item.counterpartId}`} className="shrink-0" aria-hidden="true" tabIndex={-1}>
+            <Link
+              href={`/character/${item.counterpartId}`}
+              className="shrink-0"
+              aria-hidden="true"
+              tabIndex={-1}
+            >
               <Avatar name={item.counterpartName ?? "?"} />
             </Link>
           ) : (
