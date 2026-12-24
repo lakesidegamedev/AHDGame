@@ -5,7 +5,7 @@ import { sectorIdHex } from "./sectorTurnSharedCache";
 import { buildUniversalTaxRatesByCountry } from "./universalTaxTurn";
 import { findMergedRegionMetricsMany } from "@/lib/macroMetrics/merge";
 import type { CorporationProductReads } from "./buildLookupsLoad";
-import type { Db } from "mongodb";
+import type { Db, ObjectId } from "mongodb";
 import { resolveLiveExtractionRebalanceShare } from "@/lib/extraction/rules/extractionRebalance";
 import { computeCountryEconScaleMetrics } from "@/lib/extraction/rules/econScale";
 import type { SourcingNetworkDoc } from "@/lib/logistics/sourcingLedger";
@@ -102,6 +102,7 @@ import { loadAutomationPolicies } from "@/lib/automationPolicy/policies";
 import { presetUsesSocietyPressures } from "@/lib/societyPressures/preset";
 import { resolvePresetIdFromGameState } from "@/lib/world/presetId";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
+import { corporationHistoryCollection } from "@/lib/db/repositories/corporationHistory";
 import { sourcingNetworkLoadCollection } from "@/lib/db/repositories/sourcingNetworkLoad";
 import { bondAccruesCoupon, perTurnCouponPayment } from "@/lib/constants/bonds";
 import { BOND_UNIT_FACE_VALUE } from "@/lib/db/types/bond";
@@ -236,6 +237,7 @@ export async function buildCorporationLookups(
           producerExtractionCapacityRebasedTurn?: number;
           retailV2Enabled?: boolean;
           conglomerateScopeStage?: number;
+          treasuryCashLedgerEnabled?: boolean;
         }>(db).findOne(
           { _id: "default" },
           {
@@ -265,6 +267,7 @@ export async function buildCorporationLookups(
               producerExtractionCapacityRebasedTurn: 1,
               retailV2Enabled: 1,
               conglomerateScopeStage: 1,
+              treasuryCashLedgerEnabled: 1,
             },
           }
         );
@@ -272,6 +275,49 @@ export async function buildCorporationLookups(
   const earlyBlockadeClosureRead = overheadConfigRead.then((cfg) =>
     (cfg?.producerTariffStage ?? 0) >= 1 ? loadBlockadeClosure(db) : undefined
   );
+
+  // Funded treasury-ledger worlds tax corporate bond coupons on cash actually
+  // received last turn. Read the prior turn's settled coupon receipts once here
+  // so the turn charge and the income-statement projection share one map.
+  const settledBondCouponIncomeAnchorByCorpIdRead = Promise.all([
+    overheadConfigRead,
+    embargoTurnRead,
+  ]).then(async ([cfg, turn]) => {
+    const byCorpId = new Map<string, number>();
+    if (cfg?.treasuryCashLedgerEnabled !== true) return byCorpId;
+    const couponTurn = (options?.productionTurn ?? turn) - 1;
+    const rows = await corporationHistoryCollection<{
+      corporationId: ObjectId;
+      currencyCode?: string;
+      fxRateAtWrite?: number;
+      settledBondCouponIncome?: number;
+    }>(db)
+      .find(
+        { turn: couponTurn, settledBondCouponIncome: { $gt: 0 } },
+        {
+          projection: {
+            corporationId: 1,
+            currencyCode: 1,
+            fxRateAtWrite: 1,
+            settledBondCouponIncome: 1,
+          },
+        }
+      )
+      .toArray();
+    for (const row of rows) {
+      const settled = row.settledBondCouponIncome;
+      const rate = row.currencyCode ? row.fxRateAtWrite : 1;
+      if (
+        !(typeof settled === "number" && Number.isFinite(settled) && settled > 0) ||
+        !(typeof rate === "number" && Number.isFinite(rate) && rate > 0)
+      )
+        continue;
+      const id = row.corporationId?.toString();
+      if (!id) continue;
+      byCorpId.set(id, (byCorpId.get(id) ?? 0) + settled / rate);
+    }
+    return byCorpId;
+  });
 
   const [
     embargoTurn,
@@ -307,6 +353,7 @@ export async function buildCorporationLookups(
     earlyAutomationPolicies,
     earlyBlockadeClosure,
     regionalBudgets,
+    settledBondCouponIncomeAnchorByCorpId,
   ] = await Promise.all([
     embargoTurnRead,
     gameStateRead,
@@ -353,6 +400,7 @@ export async function buildCorporationLookups(
     embargoTurnRead.then((turn) =>
       loadRegionalSupplyBudgets(db, options?.productionTurn ?? turn, supplyStart)
     ),
+    settledBondCouponIncomeAnchorByCorpIdRead,
   ]);
   opening.mark("buildLookups.inputs");
   const supplyTurn = options?.productionTurn ?? embargoTurn;
@@ -1255,6 +1303,9 @@ export async function buildCorporationLookups(
     ceoBusinessAcumenByCorpId,
     bondsByCorpId,
     bondsHeldByCorpId,
+    ...(settledBondCouponIncomeAnchorByCorpId.size > 0
+      ? { settledBondCouponIncomeAnchorByCorpId }
+      : {}),
     portfolioAnchorValueByCorpId,
     bondAndImfPortfolioAnchorByCorpId,
     issuedBondDebtByCorpId,

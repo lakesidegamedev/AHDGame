@@ -84,6 +84,12 @@ export interface CorporationLookups {
   /** Corporate bonds held by each corporation (holder corp id → positions). */
   bondsHeldByCorpId: Map<string, { bond: Bond; units: number }[]>;
   /**
+   * Coupon cash actually received last turn per corporation, in anchor units.
+   * Populated only when the treasury cash ledger is enabled; callers fall back
+   * to the accrued coupon entitlement when absent.
+   */
+  settledBondCouponIncomeAnchorByCorpId?: Map<string, number>;
+  /**
    * Mark-to-market portfolio per corp (₳ anchor): held bonds, stock in other corps,
    * IMF facility receivable principal. Matches balance sheet components used on GET
    * /api/corporations/[id] so share price tracks holding-company assets.
