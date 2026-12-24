@@ -16,6 +16,10 @@
 
 /** Default largest raise in one turn. */
 export const SHORTAGE_ASK_DEFAULT_MAX_STEP = 0.06;
+/** Hard ceiling on a single turn's shortage ask step even when config requests more. */
+export const SHORTAGE_ASK_MAX_STEP_CAP = 0.1;
+/** Local supply / demand ratio above which a state market reads as oversupplied. */
+export const LOCAL_OVERSUPPLY_RATIO = 1.05;
 /** Step per unit of excess pressure (requested / delivered - 1), before the cap. */
 export const SHORTAGE_ASK_GAIN = 0.25;
 /** Default ceiling as a multiple of the reference price. */
@@ -48,6 +52,13 @@ export interface ShortageAskInput {
    * chasing a cheaper competitor's drag in the lane average.
    */
   holdOwnAskOnSellout?: boolean;
+  /**
+   * True when this seller's own state/local market is oversupplied (supply >
+   * demand * LOCAL_OVERSUPPLY_RATIO) for a non-globally-homogenous good such
+   * as energy or state-scoped services. Prevents a sold-out seller in a glutted
+   * state from stepping above clearing on aggregated book pressure.
+   */
+  localOversupplied?: boolean;
 }
 
 /** The step this seller may take: 0 unless it sold out into a lane that went short. */
@@ -55,11 +66,17 @@ export function shortageAskStep(
   input: Omit<ShortageAskInput, "clearingUnitPrice" | "referenceUnitPrice">
 ): number {
   const p = input.pressure;
-  if (!input.soldOut || typeof p !== "number" || !Number.isFinite(p) || !(p > CLEARED_PRESSURE))
+  if (
+    !input.soldOut ||
+    input.localOversupplied ||
+    typeof p !== "number" ||
+    !Number.isFinite(p) ||
+    !(p > CLEARED_PRESSURE)
+  )
     return 0;
   const cap =
-    typeof input.maxStep === "number" && input.maxStep > 0 && input.maxStep <= 1
-      ? input.maxStep
+    typeof input.maxStep === "number" && input.maxStep > 0
+      ? Math.min(input.maxStep, SHORTAGE_ASK_MAX_STEP_CAP)
       : SHORTAGE_ASK_DEFAULT_MAX_STEP;
   return Math.min(cap, SHORTAGE_ASK_GAIN * (p - 1));
 }
@@ -68,6 +85,7 @@ export function shortageAskStep(
 export function shortageAsk(input: ShortageAskInput): number {
   const cleared = input.clearingUnitPrice;
   if (!(Number.isFinite(cleared) && cleared > 0)) return cleared;
+  if (input.localOversupplied) return cleared;
   const own = input.ownAskUnitPrice;
   const hasHigherOwn = typeof own === "number" && Number.isFinite(own) && own > cleared;
   const step = shortageAskStep(input);
