@@ -30,7 +30,7 @@ function panel(
 }
 
 describe("UnionPoliticalContributionsPanel", () => {
-  it("gives the head a 0-50 slider of remaining budget", () => {
+  it("gives the head a 0-25 slider of remaining budget", () => {
     render(panel());
 
     const slider = screen.getByRole("slider", {
@@ -40,27 +40,27 @@ describe("UnionPoliticalContributionsPanel", () => {
     expect(slider.getAttribute("max")).toBe(String(MAX_POLITICAL_CONTRIBUTION_OF_FCF * 100));
   });
 
-  it("sends the rate as a 0-0.5 fraction", async () => {
+  it("sends the rate as a 0-0.25 fraction", async () => {
     const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({}) });
     global.fetch = fetchMock as unknown as typeof fetch;
     render(panel());
 
     fireEvent.change(screen.getByRole("slider", { name: /percent of remaining budget/i }), {
-      target: { value: "40" },
+      target: { value: "20" },
     });
     fireEvent.click(screen.getByRole("button", { name: /set political contributions/i }));
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toBe("/api/unions/u1/political-contributions");
-    expect(JSON.parse(init.body).politicalContributionPct).toBeCloseTo(0.4, 9);
+    expect(JSON.parse(init.body).politicalContributionPct).toBeCloseTo(0.2, 9);
   });
 
   it("shows a non-head the rate, not the slider", () => {
-    render(panel({ isHead: false, politicalContributionPct: 0.4 }));
+    render(panel({ isHead: false, politicalContributionPct: 0.2 }));
 
     expect(screen.queryByRole("slider")).toBeNull();
     expect(screen.queryByRole("button", { name: /set political contributions/i })).toBeNull();
-    expect(screen.getByText(/sends 40% of remaining budget/i)).toBeTruthy();
+    expect(screen.getByText(/sends 20% of remaining budget/i)).toBeTruthy();
   });
 });

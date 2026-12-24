@@ -49,51 +49,53 @@ describe("facilitiesFromUnits", () => {
     expect(facilitiesFromUnits("energy", -5)).toBe(0);
     expect(facilitiesFromUnits("energy", NaN)).toBe(0);
     expect(facilitiesFromUnits("energy", 10)).toBe(1);
-    expect(facilitiesFromUnits("energy", 250)).toBe(1);
-    expect(facilitiesFromUnits("energy", 749)).toBe(2);
-    expect(facilitiesFromUnits("energy", 2500)).toBe(10);
-    expect(facilitiesFromUnits("manufacturing", 51)).toBe(2);
+    expect(facilitiesFromUnits("energy", 2500)).toBe(1);
+    expect(facilitiesFromUnits("energy", 7499)).toBe(2);
+    expect(facilitiesFromUnits("energy", 25000)).toBe(10);
+    expect(facilitiesFromUnits("manufacturing", 501)).toBe(2);
   });
 });
 
 describe("plantSizeForSector", () => {
-  it("sizes a vehicle recipe on a manufacturing sector as a one-unit vehicle plant", () => {
+  it("sizes a vehicle recipe on a manufacturing sector as a five-unit vehicle plant", () => {
     for (const strategyId of ["vehicle_assembly", "vehicle_heavy_machinery"]) {
       const sector = { sectorType: "manufacturing", strategyId };
-      expect(plantSizeForSector(sector)).toBe(1);
-      // 41.7 vehicle units are 41 vehicle plants, not 1 steel plant.
-      expect(plantsFromUnitsForSector(sector, 41.7)).toBe(41);
+      expect(plantSizeForSector(sector)).toBe(5);
+      // 41.7 vehicle units are 8 five-unit vehicle plants, not 1 steel plant.
+      expect(plantsFromUnitsForSector(sector, 41.7)).toBe(8);
     }
-    expect(plantSizeForSector({ sectorType: "manufacturing", strategyId: "standard" })).toBe(25);
-    expect(plantSizeForSector({ sectorType: "manufacturing" })).toBe(25);
+    expect(plantSizeForSector({ sectorType: "manufacturing", strategyId: "standard" })).toBe(250);
+    expect(plantSizeForSector({ sectorType: "manufacturing" })).toBe(250);
   });
 
-  it("gives every manufacturing recipe that makes only vehicles the one-unit vehicle plant", () => {
+  it("gives every manufacturing recipe that makes only vehicles the five-unit vehicle plant", () => {
     for (const strategy of SECTOR_STRATEGIES.manufacturing) {
       const outputs = Object.keys(strategy.supply);
       if (!(outputs.length === 1 && outputs[0] === "vehicles")) continue;
-      expect(plantSizeForSector({ sectorType: "manufacturing", strategyId: strategy.id })).toBe(1);
+      expect(plantSizeForSector({ sectorType: "manufacturing", strategyId: strategy.id })).toBe(5);
     }
   });
 
   it("keeps a vehicle-recipe plant's nameplate near the target daily revenue", () => {
     for (const strategyId of ["vehicle_assembly", "vehicle_heavy_machinery"]) {
       const rpu = revenuePerCapacityUnitForStrategy("manufacturing", strategyId, 1);
-      expect(rpu).toBeGreaterThan(FACILITY_TARGET_DAILY_REVENUE_ANCHOR);
-      expect(plantSizeForSector({ sectorType: "manufacturing", strategyId })).toBe(1);
+      const size = plantSizeForSector({ sectorType: "manufacturing", strategyId });
+      expect(size).toBe(5);
+      expect(size * rpu).toBeGreaterThan(FACILITY_TARGET_DAILY_REVENUE_ANCHOR * 0.6);
+      expect(size * rpu).toBeLessThan(FACILITY_TARGET_DAILY_REVENUE_ANCHOR * 1.4);
     }
   });
 
   it("gives bulk updates a per-document size that matches the per-sector helper", () => {
-    expect(plantSizeMongoExpr({ sectorType: "energy" })).toBe(250);
-    expect(plantSizeMongoExpr({ sectorType: "technology" })).toBe(25);
+    expect(plantSizeMongoExpr({ sectorType: "energy" })).toBe(2500);
+    expect(plantSizeMongoExpr({ sectorType: "technology" })).toBe(250);
     expect(plantSizeMongoExpr({ sectorType: "manufacturing" })).toEqual({
       $switch: {
         branches: [
-          { case: { $eq: ["$strategyId", "vehicle_assembly"] }, then: 1 },
-          { case: { $eq: ["$strategyId", "vehicle_heavy_machinery"] }, then: 1 },
+          { case: { $eq: ["$strategyId", "vehicle_assembly"] }, then: 5 },
+          { case: { $eq: ["$strategyId", "vehicle_heavy_machinery"] }, then: 5 },
         ],
-        default: 25,
+        default: 250,
       },
     });
   });
