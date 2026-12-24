@@ -285,6 +285,6 @@ describe("CorpNoticesPanel", () => {
     expect(screen.getByText("Notices (2)")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: /Review offer/ }));
-    expect(onTabChange).toHaveBeenCalledWith("ceo");
+    expect(onTabChange).toHaveBeenCalledWith("ceo-governance");
   });
 });

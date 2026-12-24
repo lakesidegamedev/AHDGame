@@ -2,7 +2,7 @@ import type { NavSuperTabDef, LegacyTabMap, ResolvedTabs } from "@/components/na
 import type { CorpTabId } from "./CorporationPageTypes";
 import {
   CORP_TABS,
-  CEO_TAB,
+  CEO_TABS,
   DEALS_TAB,
   STRUCTURE_TAB,
   BOARD_TAB,
@@ -141,7 +141,7 @@ export const CORP_GROUPS: CorpGroupDef[] = [
     label: "CEO Office",
     tooltip: "CEO-only controls: strategy, dividends, salaries, and corporate actions",
     icon: ICONS.ceo,
-    tabIds: ["ceo"],
+    tabIds: ["ceo", "ceo-capital", "ceo-supply", "ceo-governance"],
   },
 ];
 
@@ -190,7 +190,7 @@ export const ALL_CORP_TABS: CorpTab[] = [
   DEALS_TAB,
   STRUCTURE_TAB,
   BOARD_TAB,
-  CEO_TAB,
+  ...CEO_TABS,
 ];
 
 function visibleMembers(visibleTabs: CorpTab[], groupId: CorpGroupId): CorpTabId[] {
@@ -242,7 +242,12 @@ export function buildCorpNavTabs(
     if (members.length === 0) continue;
     nav.push({
       id: group.id,
-      badge: group.id === "finance" ? extras?.badges?.credit : undefined,
+      badge:
+        group.id === "finance"
+          ? extras?.badges?.credit
+          : group.id === "ceo"
+            ? (extras?.badges?.ceo ?? extras?.badges?.["ceo-governance"])
+            : undefined,
       label: group.label,
       icon: group.icon,
       tooltip: group.tooltip,
@@ -270,5 +275,12 @@ export function buildCorpNavTabs(
  * so the page can say why it shows another tab instead.
  */
 export function isCeoOfficeBlocked(tabParam: string | null, isCeo: boolean): boolean {
-  return !isCeo && (tabParam === "ceo" || tabParam === "settings");
+  return (
+    !isCeo &&
+    (tabParam === "ceo" ||
+      tabParam === "ceo-capital" ||
+      tabParam === "ceo-supply" ||
+      tabParam === "ceo-governance" ||
+      tabParam === "settings")
+  );
 }

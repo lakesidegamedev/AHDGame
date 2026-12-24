@@ -93,7 +93,39 @@ describe("corporation tab grouping", () => {
         superTab: "overview",
         subTab: "",
       });
-      expect(corpNavLocation(ALL_CORP_TABS, "ceo")).toEqual({ superTab: "ceo", subTab: "" });
+    });
+
+    it("CEO Office splits into four sub-tabs with Desk as the default", () => {
+      expect(corpNavLocation(ALL_CORP_TABS, "ceo")).toEqual({
+        superTab: "ceo",
+        subTab: "ceo",
+      });
+      expect(corpNavLocation(ALL_CORP_TABS, "ceo-capital")).toEqual({
+        superTab: "ceo",
+        subTab: "ceo-capital",
+      });
+      expect(corpNavLocation(ALL_CORP_TABS, "ceo-supply")).toEqual({
+        superTab: "ceo",
+        subTab: "ceo-supply",
+      });
+      expect(corpNavLocation(ALL_CORP_TABS, "ceo-governance")).toEqual({
+        superTab: "ceo",
+        subTab: "ceo-governance",
+      });
+      expect(resolveToTabId("ceo", "ceo-capital")).toBe("ceo-capital");
+      expect(resolveToTabId("ceo", "ceo-supply")).toBe("ceo-supply");
+      expect(resolveToTabId("ceo", "ceo-governance")).toBe("ceo-governance");
+      expect(resolveToTabId("ceo", "nonsense")).toBe("ceo");
+    });
+
+    it("bubbles the ceo-governance attention badge onto the CEO Office super-tab", () => {
+      const ceoGroup = buildCorpNavTabs(ALL_CORP_TABS, {
+        badges: { "ceo-governance": "3" },
+      }).find((g) => g.id === "ceo");
+      expect(ceoGroup?.badge).toBe("3");
+      expect(ceoGroup?.subTabs?.filter((t) => t.badge).map((t) => t.id)).toEqual([
+        "ceo-governance",
+      ]);
     });
   });
 
@@ -204,10 +236,16 @@ describe("corporation tab grouping", () => {
 describe("isCeoOfficeBlocked", () => {
   it("flags a CEO Office link opened by someone who is not the CEO", () => {
     expect(isCeoOfficeBlocked("ceo", false)).toBe(true);
+    expect(isCeoOfficeBlocked("ceo-capital", false)).toBe(true);
+    expect(isCeoOfficeBlocked("ceo-supply", false)).toBe(true);
+    expect(isCeoOfficeBlocked("ceo-governance", false)).toBe(true);
     expect(isCeoOfficeBlocked("settings", false)).toBe(true);
   });
   it("stays quiet for the CEO and for other tabs", () => {
     expect(isCeoOfficeBlocked("ceo", true)).toBe(false);
+    expect(isCeoOfficeBlocked("ceo-capital", true)).toBe(false);
+    expect(isCeoOfficeBlocked("ceo-supply", true)).toBe(false);
+    expect(isCeoOfficeBlocked("ceo-governance", true)).toBe(false);
     expect(isCeoOfficeBlocked("shares", false)).toBe(false);
     expect(isCeoOfficeBlocked(null, false)).toBe(false);
   });

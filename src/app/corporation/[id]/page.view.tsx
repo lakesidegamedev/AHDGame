@@ -23,6 +23,7 @@ import { CorpLedgerProvider } from "@/components/corporation/ledger/LedgerContex
 import { getLegalStructureForCorp } from "@/lib/corporations/legalStructure";
 
 import { SuperTabNav } from "@/components/nav/SuperTabNav";
+import { isCeoTabId } from "@/components/corporation/CorporationPageTypes";
 import {
   CORP_LEGACY_TAB_MAP,
   corpTabIdFor,
@@ -585,7 +586,7 @@ export function renderCorporationDetailPageView(
                           key={id}
                           corpId={id}
                           section="flows"
-                          onOpenPolicy={() => setTab("ceo")}
+                          onOpenPolicy={() => setTab("ceo-supply")}
                         />
                       )}
                       <CommoditiesTab corpId={id} isCeo={isCeo} modViewEnabled={modViewEnabled} />
@@ -765,38 +766,42 @@ export function renderCorporationDetailPageView(
                     </div>
                   )}
 
-                  {tab === "ceo" && isCeo && financials && (
-                    <div className="space-y-6">
-                      <IndexCommitteePanel
-                        corpId={id}
-                        liquidCurrencyCode={corporation.liquidCurrencyCode}
-                        countryId={corporation.countryId}
-                      />
-                      <SponsoredFundPanel
-                        corpId={id}
-                        liquidCurrencyCode={corporation.liquidCurrencyCode}
-                        countryId={corporation.countryId}
-                      />
-                      <CeoOfficeTab
-                        corporation={corporation}
-                        financials={financials}
-                        sectors={sectors}
-                        corpId={id}
-                        currentTurn={corporation.currentTurn ?? 0}
-                        onRefresh={fetchCorporation}
-                        myCashOnHand={myCashOnHand}
-                        myCurrencyBalances={myCurrencyBalances}
-                        onTabChange={setTab}
-                        myCharacterId={myCharacterId}
-                        onOpenBoard={(sub) => {
-                          const p = new URLSearchParams(searchParams.toString());
-                          p.set("tab", "governance");
-                          p.delete("sub");
-                          p.set("board", sub);
-                          router.replace(`${pathname}?${p.toString()}`, { scroll: false });
-                        }}
-                      />
-                    </div>
+                  {isCeoTabId(tab) && isCeo && financials && (
+                    <CeoOfficeTab
+                      key={id}
+                      activeSection={tab}
+                      corporation={corporation}
+                      financials={financials}
+                      sectors={sectors}
+                      corpId={id}
+                      currentTurn={corporation.currentTurn ?? 0}
+                      onRefresh={fetchCorporation}
+                      myCashOnHand={myCashOnHand}
+                      myCurrencyBalances={myCurrencyBalances}
+                      onTabChange={setTab}
+                      myCharacterId={myCharacterId}
+                      onOpenBoard={(sub) => {
+                        const p = new URLSearchParams(searchParams.toString());
+                        p.set("tab", "governance");
+                        p.delete("sub");
+                        p.set("board", sub);
+                        router.replace(`${pathname}?${p.toString()}`, { scroll: false });
+                      }}
+                      treasuryExtras={
+                        <>
+                          <IndexCommitteePanel
+                            corpId={id}
+                            liquidCurrencyCode={corporation.liquidCurrencyCode}
+                            countryId={corporation.countryId}
+                          />
+                          <SponsoredFundPanel
+                            corpId={id}
+                            liquidCurrencyCode={corporation.liquidCurrencyCode}
+                            countryId={corporation.countryId}
+                          />
+                        </>
+                      }
+                    />
                   )}
                 </div>
               );

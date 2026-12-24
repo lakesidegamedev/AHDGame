@@ -16,7 +16,7 @@ import { captureClientExceptionWithId } from "@/lib/observability/sentryClientLa
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useParams, useRouter, useSearchParams, usePathname } from "next/navigation";
 
-import { Skeleton } from "@/components/ui";
+import { BadgeCount, Skeleton } from "@/components/ui";
 import { ErrorRef } from "@/components/ui/ErrorRef";
 import BackButton from "@/components/BackButton";
 import { useToast } from "@/contexts/ToastContext";
@@ -33,7 +33,7 @@ import { CORP_PAGE_FEATURE_KEYS } from "@/lib/ui/corpPageFeatureKeys";
 
 import {
   CORP_TABS,
-  CEO_TAB,
+  CEO_TABS,
   DEALS_TAB,
   STRUCTURE_TAB,
   BOARD_TAB,
@@ -259,6 +259,40 @@ function useCorporationDetailPageContext() {
       markCommoditiesTabSeen();
     }
   }, [activeTab, markCommoditiesTabSeen]);
+
+  // Preserve deep-link hashes that used to live on one flat CEO Office scroll.
+  useEffect(() => {
+    if (!isCeo || activeTab !== "ceo" || typeof window === "undefined") return;
+    const hash = window.location.hash;
+    if (!hash) return;
+    const targetByHash: Record<string, CorpTabId> = {
+      "#ceo-operating-reserve": "ceo-capital",
+      "#ceo-buyback-escrow": "ceo-capital",
+      "#ceo-internal-supply": "ceo-supply",
+      "#ceo-group-supply": "ceo-supply",
+      "#ceo-supply-contracts": "ceo-supply",
+      "#ceo-supply-contracts-heading": "ceo-supply",
+      "#ceo-industrial-relations": "ceo-governance",
+      "#ceo-governance": "ceo-governance",
+      "#autopilot": "ceo-governance",
+      "#ceo-pay": "ceo-governance",
+      "#operator-policy": "ceo-governance",
+    };
+    const nextTab = targetByHash[hash];
+    if (!nextTab) return;
+    const target = corpNavLocation(ALL_CORP_TABS, nextTab);
+    const p = new URLSearchParams(searchParams.toString());
+    p.set("tab", target.superTab);
+    if (target.subTab) p.set("sub", target.subTab);
+    else p.delete("sub");
+    p.delete("board");
+    router.replace(`${pathname}?${p.toString()}${hash}`, { scroll: false });
+    window.setTimeout(() => {
+      document
+        .getElementById(hash.slice(1))
+        ?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 150);
+  }, [activeTab, isCeo, pathname, router, searchParams]);
 
   const makeCorpApiUrl = useCallback(
     (suffix = "") => {
@@ -959,14 +993,23 @@ function useCorporationDetailPageContext() {
     ...(isCeo && !isNationalCorp && corporation.canManageAcquisitions ? [DEALS_TAB] : []),
     ...(showStructureTab ? [STRUCTURE_TAB] : []),
     ...(!isNationalCorp ? [BOARD_TAB] : []),
-    ...(isCeo && !isNationalCorp ? [CEO_TAB] : []),
+    ...(isCeo && !isNationalCorp ? CEO_TABS : []),
   ];
+  const autopilotProposalCount = corporation.autopilot
+    ? Object.values(corporation.autopilot.proposals ?? {}).filter(Boolean).length
+    : 0;
+  const autopilotAdvisoryCount = corporation.autopilot?.advisories?.length ?? 0;
+  const ceoGovernanceAttentionCount = isCeo ? autopilotProposalCount + autopilotAdvisoryCount : 0;
   const bankVisible = showBankTab;
   const navTabs = [
     ...buildCorpNavTabs(visibleTabs, {
       badges: {
         credit: hasSbaOffer && sbaDiscovery.isNew ? <NewFeatureBadge /> : undefined,
         commodities: commoditiesTabIsNew ? <NewFeatureBadge /> : undefined,
+        "ceo-governance":
+          ceoGovernanceAttentionCount > 0 ? (
+            <BadgeCount count={ceoGovernanceAttentionCount} color="warning" />
+          ) : undefined,
       },
     }),
     ...(bankVisible

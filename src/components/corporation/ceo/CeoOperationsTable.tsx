@@ -545,6 +545,7 @@ export default function CeoOperationsTable({
   const [typeFilter, setTypeFilter] = useState("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(() => new Set());
+  const [bulkOpen, setBulkOpen] = useState(false);
   const [bulkBuildOpen, setBulkBuildOpen] = useState(false);
   const [siteAction, setSiteAction] = useState<{
     action: "abandon" | "strategy";
@@ -702,12 +703,21 @@ export default function CeoOperationsTable({
       title="Operations"
       meta={`${sectors.length} sector${sectors.length === 1 ? "" : "s"}, per turn`}
       actions={
-        plantsMode && sectors.length > 0 ? (
-          <SmallButton tone="primary" onClick={() => setBulkBuildOpen(true)}>
-            {activeSelectedIds.length > 0
-              ? `Build plants (${activeSelectedIds.length})`
-              : "Build plants"}
-          </SmallButton>
+        sectors.length > 0 ? (
+          <>
+            {activeSelectedIds.length === 0 && (
+              <SmallButton aria-expanded={bulkOpen} onClick={() => setBulkOpen((prev) => !prev)}>
+                {bulkOpen ? "Hide bulk edit" : "Bulk edit"}
+              </SmallButton>
+            )}
+            {plantsMode && (
+              <SmallButton tone="primary" onClick={() => setBulkBuildOpen(true)}>
+                {activeSelectedIds.length > 0
+                  ? `Build plants (${activeSelectedIds.length})`
+                  : "Build plants"}
+              </SmallButton>
+            )}
+          </>
         ) : undefined
       }
     >
@@ -745,52 +755,50 @@ export default function CeoOperationsTable({
               <SmallButton onClick={() => selectVisible(true)}>
                 Select visible ({Math.min(sorted.length, MAX_SELECTED_SITES)})
               </SmallButton>
-              {activeSelectedIds.length > 0 && (
-                <SmallButton onClick={() => setSelectedIds(new Set())}>
-                  Clear ({activeSelectedIds.length})
-                </SmallButton>
-              )}
             </div>
           )}
 
-          <BulkOperationsBar
-            scopes={scopes}
-            selectedIds={activeSelectedIds}
-            onClearSelection={() => setSelectedIds(new Set())}
-            plantsMode={plantsMode}
-            labourEnabled={wagesEnabled}
-            pricingEnabled={pricingEnabled}
-            onBulkOperations={onBulkOperations}
-            fmt={money.fmt}
-            fmtSigned={money.fmtSigned}
-          />
-
-          {activeSelectedIds.length > 0 && (
-            <div className="flex flex-wrap items-center gap-2">
-              <SmallButton
-                disabled={!selectedType}
-                title={!selectedType ? "Select sites of the same sector type" : undefined}
-                onClick={() =>
-                  setSiteAction({
-                    action: "strategy",
-                    ids: activeSelectedIds,
-                    sectorType: selectedType,
-                  })
-                }
-              >
-                Change strategy
-              </SmallButton>
-              <SmallButton
-                onClick={() => setSiteAction({ action: "abandon", ids: activeSelectedIds })}
-              >
-                Abandon sites
-              </SmallButton>
-              {activeSelectedIds.length === MAX_SELECTED_SITES && (
-                <span className="text-body-sm text-muted">
-                  Up to {MAX_SELECTED_SITES} sites can be selected.
-                </span>
-              )}
-            </div>
+          {(bulkOpen || activeSelectedIds.length > 0) && (
+            <BulkOperationsBar
+              scopes={scopes}
+              selectedIds={activeSelectedIds}
+              onClearSelection={() => setSelectedIds(new Set())}
+              selectionActions={
+                activeSelectedIds.length > 0 ? (
+                  <>
+                    <SmallButton
+                      disabled={!selectedType}
+                      title={!selectedType ? "Select sites of the same sector type" : undefined}
+                      onClick={() =>
+                        setSiteAction({
+                          action: "strategy",
+                          ids: activeSelectedIds,
+                          sectorType: selectedType,
+                        })
+                      }
+                    >
+                      Change strategy
+                    </SmallButton>
+                    <SmallButton
+                      onClick={() => setSiteAction({ action: "abandon", ids: activeSelectedIds })}
+                    >
+                      Abandon sites
+                    </SmallButton>
+                    {activeSelectedIds.length === MAX_SELECTED_SITES && (
+                      <span className="text-body-sm text-muted">
+                        Up to {MAX_SELECTED_SITES} sites can be selected.
+                      </span>
+                    )}
+                  </>
+                ) : undefined
+              }
+              plantsMode={plantsMode}
+              labourEnabled={wagesEnabled}
+              pricingEnabled={pricingEnabled}
+              onBulkOperations={onBulkOperations}
+              fmt={money.fmt}
+              fmtSigned={money.fmtSigned}
+            />
           )}
 
           {siteAction && (
