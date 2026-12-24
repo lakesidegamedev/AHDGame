@@ -39,11 +39,12 @@ export interface MobileDockProfileCharacter {
   countryId: string;
   detail?: string;
   isActive: boolean;
-  switchHref: string;
 }
 
 export interface MobileDockProfilesPayload {
   canCreateSecondProfile: boolean;
+  /** Switching is POST-only: send `{ characterId }` as JSON to this path. */
+  switchPath: string;
   characters: MobileDockProfileCharacter[];
 }
 
@@ -151,13 +152,13 @@ export function mobileDockPayload(
   const profiles: MobileDockProfilesPayload | undefined = spec.profiles
     ? {
         canCreateSecondProfile: spec.profiles.canCreateSecondProfile,
+        switchPath: "/api/auth/active-character",
         characters: spec.profiles.characters.map((char) => ({
           id: char.id,
           name: char.name,
           countryId: char.countryId,
           ...(char.detail ? { detail: char.detail } : {}),
           isActive: char.isActive,
-          switchHref: `/api/auth/active-character?switch=${encodeURIComponent(char.id)}`,
         })),
       }
     : undefined;

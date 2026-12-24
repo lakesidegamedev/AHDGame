@@ -315,6 +315,7 @@ describe("GET /api/mobile-dock", () => {
     const oneCharBody = await (await GET(request())).json();
     expect(oneCharBody.profiles).toEqual({
       canCreateSecondProfile: true,
+      switchPath: "/api/auth/active-character",
       characters: [
         {
           id: "660000000000000000000001",
@@ -322,7 +323,6 @@ describe("GET /api/mobile-dock", () => {
           countryId: "US",
           detail: "Senator",
           isActive: true,
-          switchHref: "/api/auth/active-character?switch=660000000000000000000001",
         },
       ],
     });
@@ -359,11 +359,11 @@ describe("GET /api/mobile-dock", () => {
     const twoMoreLinks = twoCharBody.sheets.more.sections.flatMap(
       (s: { links: { id: string; href: string }[] }) => s.links
     );
-    expect(twoMoreLinks).toContainEqual(
-      expect.objectContaining({
-        id: "switch-char:660000000000000000000002",
-        href: "/api/auth/active-character?switch=660000000000000000000002",
-      })
-    );
+    expect(twoCharBody.profiles.switchPath).toBe("/api/auth/active-character");
+    expect(twoCharBody.profiles.characters.map((c: { id: string }) => c.id)).toEqual([
+      "660000000000000000000001",
+      "660000000000000000000002",
+    ]);
+    expect(twoMoreLinks.some((l: { id: string }) => l.id.startsWith("switch-char:"))).toBe(false);
   });
 });

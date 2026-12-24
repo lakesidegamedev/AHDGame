@@ -135,11 +135,6 @@ describe("per-user GET auth failures are never cacheable", () => {
   const cases: { name: string; run: () => Promise<Response> }[] = [
     { name: "auth/character", run: async () => (await import("./auth/character/route")).GET() },
     {
-      name: "auth/active-character",
-      run: async () =>
-        (await import("./auth/active-character/route")).GET(req("/api/auth/active-character")),
-    },
-    {
       name: "character/savings",
       run: async () => (await import("./character/savings/route")).GET(),
     },
@@ -328,15 +323,6 @@ describe("per-user GET auth failures are never cacheable", () => {
     });
     expect(badId.status).toBe(401);
     expectNoStore(badId);
-  });
-
-  it("stamps no-store on the character-switch validation error", async () => {
-    mockRequireBasicAuth.mockResolvedValue({ ok: true, user: basicUser });
-    const res = await (
-      await import("./auth/active-character/route")
-    ).GET(req("/api/auth/active-character"));
-    expect(res.status).toBe(400);
-    expectNoStore(res);
   });
 });
 
