@@ -15,6 +15,7 @@ import { explainSovereignRate } from "@/lib/budget/rules/sovereignRate";
 import { SovereignRatePanel } from "@/components/budget/treasury/SovereignRatePanel";
 import { Button, Skeleton, CardSkeleton, StatGridSkeleton, ListRowSkeleton } from "@/components/ui";
 import { type CountryId } from "@/lib/constants/countriesCore";
+import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencyCodes";
 import {
   ANNUAL_APPROPRIATION_REDUCTION_LABEL,
   ANNUAL_APPROPRIATION_REDUCTION_LINE,
@@ -837,7 +838,7 @@ export function NationalBudgetClient({
               countryId={countryId}
               reloadNonce={reloadNonce}
               formatMoney={formatUnitMoney}
-              currencyCode={budget.currencyCode}
+              currencyCode={COUNTRY_CURRENCY_MAP[countryId]}
               fiscalBaseline={{
                 gdp: resolveRatioGdp(budget),
                 annualRevenue: budget.revenue.total,
