@@ -251,6 +251,13 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
     return { gameStateDoc, storedBudgets: await readTreasuryBudgets() };
   });
   const budgetRead = budgetSeed.then(({ storedBudgets }) => storedBudgets);
+  const resetTreasuryTargetsRead = budgetSeed.then(({ gameStateDoc, storedBudgets }) =>
+    loadResetTreasuryCashTargetsFromGameState(
+      db,
+      gameStateDoc,
+      storedBudgets.map((b) => String(b.countryId ?? b._id))
+    )
+  );
   const ratesRead = exchangeRatesCollection<{ currencyCode: string; rate: number }>(db)
     .find({}, { projection: { currencyCode: 1, rate: 1 }, batchSize: 500 })
     .toArray()
@@ -307,6 +314,7 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
       couponReads,
       budgetRead,
       bondsRead,
+      resetTreasuryTargetsRead,
     ]),
     budgetSeed,
   ]);
@@ -320,6 +328,7 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
     couponInputs,
     storedBudgets,
     sovereignBonds,
+    resetTreasuryTargets,
   ] = reads.value;
   const allBudgets = storedBudgets.map(withNationalBudgetCountry);
   const gameStateDoc = seed.value.gameStateDoc;
@@ -332,11 +341,6 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
     demandScaleRampStage: config?.producerDemandScaleRampStage,
   });
   const groupedCouponAccrual = config?.sovereignCouponGroupedAccrualEnabled === true;
-  const resetTreasuryTargets = await loadResetTreasuryCashTargetsFromGameState(
-    db,
-    gameStateDoc,
-    allBudgets.map((b) => String(b.countryId ?? b._id))
-  );
   const resetTargetForBudget = (b: Pick<FederalBudget, "_id" | "countryId">) =>
     resetTreasuryTargets.get(String(b.countryId ?? b._id));
   const liveCashForBudget = (b: Pick<FederalBudget, "_id" | "countryId" | "treasuryCashLocal">) => {
