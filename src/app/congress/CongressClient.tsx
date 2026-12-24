@@ -21,7 +21,7 @@ import { TariffsTab } from "@/components/legislature/TariffsTab";
 import { SubsidiesTab } from "@/components/legislature/SubsidiesTab";
 import type { CongressMembersResponse } from "@/lib/congress/types";
 import type { BillsResponse } from "@/lib/legislature/dto/billDisplay";
-import { PILL_SELECTED, PILL_SHAPE, pillClass } from "@/components/ui/selectedState";
+import { PILL_SELECTED, PILL_SHAPE } from "@/components/ui/selectedState";
 
 export function USCongressPage({ countryId }: { countryId: CountryId }) {
   const searchParams = useSearchParams();
@@ -339,12 +339,12 @@ export function USCongressPage({ countryId }: { countryId: CountryId }) {
         </header>
 
         {error && (
-          <div className="mb-6 rounded-lg border border-red-500/40 bg-red-500/10 p-4">
+          <div className="mb-6 rounded-lg border border-error/40 bg-error/10 p-4">
             <div className="flex items-start justify-between gap-3">
               <div>
-                <h3 className="text-body-lg font-semibold text-red-400">{error.message}</h3>
+                <h3 className="text-body-lg font-semibold text-error">{error.message}</h3>
                 {error.details.length > 0 && (
-                  <ul className="mt-2 space-y-1 text-body-sm text-red-300/80">
+                  <ul className="mt-2 space-y-1 text-body-sm text-error/85">
                     {error.details.map((detail, i) => (
                       <li key={i}>• {detail}</li>
                     ))}
@@ -353,7 +353,7 @@ export function USCongressPage({ countryId }: { countryId: CountryId }) {
               </div>
               <button
                 onClick={fetchMembers}
-                className="shrink-0 rounded-lg bg-red-500/20 px-3 py-1.5 text-body-sm font-medium text-red-400 hover:bg-red-500/30 transition-colors"
+                className="shrink-0 rounded-lg bg-error/20 px-3 py-1.5 text-body-sm font-medium text-error hover:bg-error/30 transition-colors"
               >
                 Retry
               </button>
@@ -361,7 +361,7 @@ export function USCongressPage({ countryId }: { countryId: CountryId }) {
           </div>
         )}
 
-        <div className="mb-6 flex gap-1 overflow-x-auto overflow-y-hidden border-b border-card-border pb-2">
+        <div className="mb-6 flex gap-1 overflow-x-auto overflow-y-hidden border-b border-card-border">
           {PAGE_TABS.map(({ key, label }) => (
             <button
               key={key}
@@ -370,7 +370,11 @@ export function USCongressPage({ countryId }: { countryId: CountryId }) {
               aria-controls="congress-content"
               id={`page-tab-${key}`}
               onClick={() => setPageTab(key)}
-              className={`px-4 py-1.5 text-body focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background ${pillClass(pageTab === key)}`}
+              className={`shrink-0 whitespace-nowrap border-b-2 px-3.5 py-2.5 text-body font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background ${
+                pageTab === key
+                  ? "border-primary text-foreground"
+                  : "border-transparent text-muted hover:border-card-border hover:text-foreground"
+              }`}
             >
               {label}
             </button>

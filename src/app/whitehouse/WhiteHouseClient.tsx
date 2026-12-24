@@ -52,7 +52,7 @@ export {
   RUNNING_GUIDE_HREF,
   deskDeadlineLabel,
 } from "./WhiteHouseParts";
-import { pillClass } from "@/components/ui/selectedState";
+import { AdvisoryStrip, type CountryAdvisoryItem } from "@/components/country/AdvisoryStrip";
 
 // Overview is the tab the page opens on. Every other body is one click away and
 // pulls its own heavy tree: the orders tab drags the policy effect catalog, the
@@ -572,7 +572,7 @@ export default function WhiteHouseClient({
 
         {/* Tabs — Address + Orders tabs only visible to President + admin */}
         <nav
-          className="-mt-2 flex min-w-0 gap-1 overflow-x-auto border-b border-card-border pb-2"
+          className="-mt-2 flex min-w-0 items-center gap-1 overflow-x-auto border-b border-card-border"
           aria-label="White House sections"
         >
           <TabButton active={activeTab === "overview"} onClick={() => setActiveTab("overview")}>
@@ -610,13 +610,15 @@ export default function WhiteHouseClient({
             </TabButton>
           )}
           {data.isAdmin && (
-            <TabButton
-              active={activeTab === "admin"}
-              onClick={() => setActiveTab("admin")}
-              variant="admin"
-            >
-              Admin
-            </TabButton>
+            <div className="ml-auto flex shrink-0 items-center pl-2 pb-1">
+              <TabButton
+                active={activeTab === "admin"}
+                onClick={() => setActiveTab("admin")}
+                variant="admin"
+              >
+                Admin
+              </TabButton>
+            </div>
           )}
         </nav>
 
@@ -642,7 +644,7 @@ export default function WhiteHouseClient({
         {activeTab === "admin" && data.isAdmin && (
           <div data-testid="whitehouse-admin-tab" className="space-y-6">
             {needsExecutiveInit && (
-              <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-4">
+              <div className="rounded-xl border border-warning/40 bg-warning/10 p-4">
                 <p className="text-body text-foreground mb-3">
                   <strong>Admin:</strong> President and Vice President slots have not been created
                   yet. Initialize them to enable appointments.
@@ -651,7 +653,7 @@ export default function WhiteHouseClient({
                   <button
                     onClick={handleInitializeExecutive}
                     disabled={submitting}
-                    className="rounded-lg bg-amber-500 px-4 py-2 text-body font-medium text-black hover:bg-amber-400 disabled:opacity-50 transition-colors"
+                    className="rounded-lg border border-warning/50 bg-warning/15 px-4 py-2 text-body font-semibold text-warning hover:bg-warning/25 disabled:opacity-50 transition-colors"
                   >
                     Initialize president &amp; VP slots
                   </button>
@@ -686,291 +688,348 @@ export default function WhiteHouseClient({
           </div>
         )}
 
-        {activeTab === "overview" && (
-          <>
-            {countryId === COUNTRY_CLIENT_CONFIGS.US.id && data.isPresident && (
-              <PresidentialBillRequests canCreate />
-            )}
-            <section className="rounded-xl border border-card-border bg-card p-4 sm:p-5">
-              <div className="mb-3">
-                <h2 className="text-body font-semibold text-foreground">
-                  Government approval history
-                </h2>
-                <p className="mt-1 text-body-sm text-muted">
-                  National approval snapshots by turn. This is a public approval measure, not the
-                  parliamentary government-confidence gauge.
-                </p>
-              </div>
-              <ApprovalChart history={approvalHistory} />
-            </section>
-            {/* Instruments, then the whole administration as one table, then
+        {activeTab === "overview" &&
+          (() => {
+            const advisories: CountryAdvisoryItem[] = [];
+            if (data.isPresident || data.isAdmin) {
+              if (bills.length > 0) {
+                advisories.push({
+                  id: "whitehouse-bills",
+                  tag: "Desk",
+                  tone: "warning",
+                  summary: `${bills.length} ${bills.length === 1 ? "bill awaits" : "bills await"} your signature or veto.`,
+                  detail: "Optional: sign, veto, or let the deadline run depending on strategy.",
+                  actionLabel: "Jump to desk",
+                  onAction: () =>
+                    document
+                      .getElementById("whitehouse-desk")
+                      ?.scrollIntoView({ behavior: "smooth", block: "start" }),
+                });
+              }
+              const totalSeats = cabinet.data?.positions.length ?? 0;
+              const vacantSeats = cabinet.data
+                ? cabinet.data.positions.filter((position) => !position.member).length
+                : 0;
+              if (totalSeats > 0 && vacantSeats > 0) {
+                advisories.push({
+                  id: "whitehouse-cabinet",
+                  tag: "Cabinet",
+                  tone: "info",
+                  summary: `${vacantSeats} of ${totalSeats} cabinet ${vacantSeats === 1 ? "seat is" : "seats are"} vacant.`,
+                  detail:
+                    "Fill key departments when ready, or hold seats open during negotiations.",
+                  actionLabel: "View roster",
+                  onAction: () =>
+                    document
+                      .getElementById("whitehouse-cabinet")
+                      ?.scrollIntoView({ behavior: "smooth", block: "start" }),
+                });
+              }
+            }
+            return (
+              <>
+                {advisories.length > 0 && (
+                  <AdvisoryStrip
+                    items={advisories}
+                    title="Executive signals"
+                    subtitle="Optional based on your strategy"
+                  />
+                )}
+                {countryId === COUNTRY_CLIENT_CONFIGS.US.id && data.isPresident && (
+                  <PresidentialBillRequests canCreate />
+                )}
+                <section className="rounded-xl border border-card-border bg-card p-4 sm:p-5">
+                  <div className="mb-3">
+                    <h2 className="text-body font-semibold text-foreground">
+                      Government approval history
+                    </h2>
+                    <p className="mt-1 text-body-sm text-muted">
+                      National approval snapshots by turn. This is a public approval measure, not
+                      the parliamentary government-confidence gauge.
+                    </p>
+                  </div>
+                  <ApprovalChart history={approvalHistory} />
+                </section>
+                {/* Instruments, then the whole administration as one table, then
                 the desk and the acts ledger. Tables, not cards: every office is
                 one row with its holder, party, status and the President's
                 controls. */}
-            <ExecutiveActivitySection
-              countryId={countryId}
-              governmentType={chrome.governmentType}
-              executiveTermLimit={chrome.executiveTermLimit}
-              cabinetSource="presidential"
-              showRoster={false}
-              clock={
-                daysInOffice !== null
-                  ? {
-                      value: `${daysInOffice}d`,
-                      subline: "in office",
-                      currentTerm: data.presidentCurrentTerm ?? undefined,
-                    }
-                  : undefined
-              }
-              ledgerFooter={{
-                href: chrome.isUs ? "/congress?tab=bills" : legislaturePath,
-                label: `${chrome.legislatureName} page`,
-              }}
-            >
-              <AdministrationTable
-                cabinet={cabinet}
-                title="The administration"
-                leadRows={[
-                  {
-                    key: "president",
-                    office: data.president?.isActing ? "Acting President" : "President",
-                    note: chrome.isUs
-                      ? "Elected by the Electoral College"
-                      : "Directly elected head of state",
-                    holder: data.president
+                <ExecutiveActivitySection
+                  countryId={countryId}
+                  governmentType={chrome.governmentType}
+                  executiveTermLimit={chrome.executiveTermLimit}
+                  cabinetSource="presidential"
+                  showRoster={false}
+                  clock={
+                    daysInOffice !== null
                       ? {
-                          name: data.president.characterName,
-                          href: holderHref(data.president),
-                          avatarUrl: data.president.avatarUrl,
-                          partyId: data.president.party,
-                          partyName: data.president.partyName ?? data.president.party,
-                          partyColor: data.president.partyColor,
+                          value: `${daysInOffice}d`,
+                          subline: "in office",
+                          currentTerm: data.presidentCurrentTerm ?? undefined,
                         }
-                      : null,
-                    status: data.president
-                      ? { label: data.president.isActing ? "Acting" : "Elected", tone: "success" }
-                      : { label: "Vacant", tone: "default" },
-                    statusNote: sinceChip ?? undefined,
-                  },
-                  {
-                    key: "vice-president",
-                    office: "Vice President",
-                    note: `Presides over the ${upperChamberShort}`,
-                    holder: data.vicePresident
-                      ? {
-                          name: data.vicePresident.characterName,
-                          href: holderHref(data.vicePresident),
-                          avatarUrl: data.vicePresident.avatarUrl,
-                          partyId: data.vicePresident.party,
-                          partyName: data.vicePresident.partyName ?? data.vicePresident.party,
-                          partyColor: data.vicePresident.partyColor,
-                        }
-                      : null,
-                    status: data.vicePresident
-                      ? { label: "Elected", tone: "success" }
-                      : data.vpNomination
-                        ? { label: "Congress vote", tone: "info" }
-                        : { label: "Vacant", tone: "default" },
-                    statusNote:
-                      !data.vicePresident && data.vpNomination
-                        ? `Nominee ${data.vpNomination.nomineeCharacterName}`
-                        : undefined,
-                    actions: (
-                      <>
-                        {data.isVicePresident && (
-                          <Link
-                            href={`/country/${countryId.toLowerCase()}/executive/vice-president`}
-                            className="whitespace-nowrap rounded-md border border-primary/40 px-2.5 py-1 text-body-sm font-medium text-primary transition-colors hover:bg-primary/10"
-                          >
-                            VP office
-                          </Link>
-                        )}
-                        {data.isVicePresident && (
-                          <button
-                            onClick={handleResignVp}
-                            disabled={resignLoading}
-                            className="whitespace-nowrap rounded-md border border-error/30 px-2.5 py-1 text-body-sm font-medium text-error transition-colors hover:bg-error/10 disabled:opacity-50"
-                          >
-                            {resignLoading ? "Resigning..." : "Resign"}
-                          </button>
-                        )}
-                        {/* The 25th-Amendment VP nomination is a US mechanic; other
+                      : undefined
+                  }
+                  ledgerFooter={{
+                    href: chrome.isUs ? "/congress?tab=bills" : legislaturePath,
+                    label: `${chrome.legislatureName} page`,
+                  }}
+                >
+                  <div id="whitehouse-cabinet" className="scroll-mt-4">
+                    <AdministrationTable
+                      cabinet={cabinet}
+                      title="The administration"
+                      leadRows={[
+                        {
+                          key: "president",
+                          office: data.president?.isActing ? "Acting President" : "President",
+                          note: chrome.isUs
+                            ? "Elected by the Electoral College"
+                            : "Directly elected head of state",
+                          holder: data.president
+                            ? {
+                                name: data.president.characterName,
+                                href: holderHref(data.president),
+                                avatarUrl: data.president.avatarUrl,
+                                partyId: data.president.party,
+                                partyName: data.president.partyName ?? data.president.party,
+                                partyColor: data.president.partyColor,
+                              }
+                            : null,
+                          status: data.president
+                            ? {
+                                label: data.president.isActing ? "Acting" : "Elected",
+                                tone: "success",
+                              }
+                            : { label: "Vacant", tone: "default" },
+                          statusNote: sinceChip ?? undefined,
+                        },
+                        {
+                          key: "vice-president",
+                          office: "Vice President",
+                          note: `Presides over the ${upperChamberShort}`,
+                          holder: data.vicePresident
+                            ? {
+                                name: data.vicePresident.characterName,
+                                href: holderHref(data.vicePresident),
+                                avatarUrl: data.vicePresident.avatarUrl,
+                                partyId: data.vicePresident.party,
+                                partyName: data.vicePresident.partyName ?? data.vicePresident.party,
+                                partyColor: data.vicePresident.partyColor,
+                              }
+                            : null,
+                          status: data.vicePresident
+                            ? { label: "Elected", tone: "success" }
+                            : data.vpNomination
+                              ? { label: "Congress vote", tone: "info" }
+                              : { label: "Vacant", tone: "default" },
+                          statusNote:
+                            !data.vicePresident && data.vpNomination
+                              ? `Nominee ${data.vpNomination.nomineeCharacterName}`
+                              : undefined,
+                          actions: (
+                            <>
+                              {data.isVicePresident && (
+                                <Link
+                                  href={`/country/${countryId.toLowerCase()}/executive/vice-president`}
+                                  className="whitespace-nowrap rounded-md border border-primary/40 px-2.5 py-1 text-body-sm font-medium text-primary transition-colors hover:bg-primary/10"
+                                >
+                                  VP office
+                                </Link>
+                              )}
+                              {data.isVicePresident && (
+                                <button
+                                  onClick={handleResignVp}
+                                  disabled={resignLoading}
+                                  className="whitespace-nowrap rounded-md border border-error/30 px-2.5 py-1 text-body-sm font-medium text-error transition-colors hover:bg-error/10 disabled:opacity-50"
+                                >
+                                  {resignLoading ? "Resigning..." : "Resign"}
+                                </button>
+                              )}
+                              {/* The 25th-Amendment VP nomination is a US mechanic; other
                             presidential countries fill the VP on the elected ticket. */}
-                        {chrome.isUs &&
-                          data.isPresident &&
-                          !data.vicePresident &&
-                          !data.vpNomination && (
-                            <button
-                              onClick={() => {
-                                setVpNominateModal(true);
-                                setVpNomineeCharId("");
-                                setVpNominateError("");
-                              }}
-                              className="whitespace-nowrap rounded-md border border-card-border px-2.5 py-1 text-body-sm font-medium text-foreground transition-colors hover:bg-card-elevated"
-                            >
-                              Nominate
-                            </button>
-                          )}
-                        {data.isPresident && data.vpNomination && (
-                          <button
-                            onClick={() => handleWithdrawVpNomination(data.vpNomination!.id)}
-                            disabled={submitting}
-                            className="whitespace-nowrap rounded-md border border-error/30 px-2.5 py-1 text-body-sm font-medium text-error transition-colors hover:bg-error/10 disabled:opacity-50"
-                          >
-                            Withdraw
-                          </button>
-                        )}
-                      </>
-                    ),
-                  },
-                ]}
-                headerAction={
-                  <>
-                    {/* SCOTUS is a US-only mechanic (#3581) — other presidential
+                              {chrome.isUs &&
+                                data.isPresident &&
+                                !data.vicePresident &&
+                                !data.vpNomination && (
+                                  <button
+                                    onClick={() => {
+                                      setVpNominateModal(true);
+                                      setVpNomineeCharId("");
+                                      setVpNominateError("");
+                                    }}
+                                    className="whitespace-nowrap rounded-md border border-card-border px-2.5 py-1 text-body-sm font-medium text-foreground transition-colors hover:bg-card-elevated"
+                                  >
+                                    Nominate
+                                  </button>
+                                )}
+                              {data.isPresident && data.vpNomination && (
+                                <button
+                                  onClick={() => handleWithdrawVpNomination(data.vpNomination!.id)}
+                                  disabled={submitting}
+                                  className="whitespace-nowrap rounded-md border border-error/30 px-2.5 py-1 text-body-sm font-medium text-error transition-colors hover:bg-error/10 disabled:opacity-50"
+                                >
+                                  Withdraw
+                                </button>
+                              )}
+                            </>
+                          ),
+                        },
+                      ]}
+                      headerAction={
+                        <>
+                          {/* SCOTUS is a US-only mechanic (#3581) — other presidential
                         countries have no judiciary subsystem modeled yet. */}
-                    {chrome.isUs && (
-                      <Link
-                        href={scotusUrl(countryId)}
-                        className="rounded-md border border-card-border px-2.5 py-1 text-body-sm font-medium text-muted transition-colors hover:text-foreground"
-                      >
-                        Supreme Court
-                      </Link>
-                    )}
-                    <Link
-                      href={`/country/${countryId.toLowerCase()}/executive/cabinet`}
-                      className="rounded-md border border-card-border px-2.5 py-1 text-body-sm font-medium text-muted transition-colors hover:text-foreground"
-                    >
-                      Cabinet room
-                    </Link>
-                  </>
-                }
-              />
-
-              {/* VP confirmation vote: the 25th Amendment needs both chambers. */}
-              {data.vpNomination && data.isSenator && (
-                <div className="flex flex-col gap-3 rounded-xl border border-info/30 bg-card px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="text-body">
-                    <span className="font-medium text-foreground">
-                      {data.vpNomination.nomineeCharacterName}
-                    </span>
-                    <span className="ml-2 text-body-sm text-muted">
-                      for Vice President · {data.vpNomination.votesFor} for,{" "}
-                      {data.vpNomination.votesAgainst} against, {data.vpNomination.votesAbstain}{" "}
-                      abstain
-                    </span>
+                          {chrome.isUs && (
+                            <Link
+                              href={scotusUrl(countryId)}
+                              className="rounded-md border border-card-border px-2.5 py-1 text-body-sm font-medium text-muted transition-colors hover:text-foreground"
+                            >
+                              Supreme Court
+                            </Link>
+                          )}
+                          <Link
+                            href={`/country/${countryId.toLowerCase()}/executive/cabinet`}
+                            className="rounded-md border border-card-border px-2.5 py-1 text-body-sm font-medium text-muted transition-colors hover:text-foreground"
+                          >
+                            Cabinet room
+                          </Link>
+                        </>
+                      }
+                    />
                   </div>
-                  {data.vpNomination.myVote ? (
-                    <p className="text-body-sm text-muted">
-                      Your vote:{" "}
-                      <span className="font-medium capitalize text-foreground">
-                        {data.vpNomination.myVote}
-                      </span>
-                    </p>
-                  ) : (
-                    <div className="flex flex-wrap gap-1.5">
-                      {(["for", "against", "abstain"] as const).map((v) => (
-                        <button
-                          key={v}
-                          onClick={() => handleVpVote(data.vpNomination!.id, v)}
-                          disabled={vpVotingId !== null}
-                          className={`rounded-md border px-3 py-1 text-body-sm font-medium transition-colors disabled:opacity-50 ${
-                            v === "for"
-                              ? "border-success/40 bg-success/15 text-success hover:bg-success/25"
-                              : v === "against"
-                                ? "border-error/40 bg-error/15 text-error hover:bg-error/25"
-                                : "border-card-border bg-card-elevated text-muted hover:text-foreground"
-                          }`}
-                        >
-                          {vpVotingId ? "..." : v.charAt(0).toUpperCase() + v.slice(1)}
-                        </button>
-                      ))}
+
+                  {/* VP confirmation vote: the 25th Amendment needs both chambers. */}
+                  {data.vpNomination && data.isSenator && (
+                    <div className="flex flex-col gap-3 rounded-xl border border-info/30 bg-card px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+                      <div className="text-body">
+                        <span className="font-medium text-foreground">
+                          {data.vpNomination.nomineeCharacterName}
+                        </span>
+                        <span className="ml-2 text-body-sm text-muted">
+                          for Vice President · {data.vpNomination.votesFor} for,{" "}
+                          {data.vpNomination.votesAgainst} against, {data.vpNomination.votesAbstain}{" "}
+                          abstain
+                        </span>
+                      </div>
+                      {data.vpNomination.myVote ? (
+                        <p className="text-body-sm text-muted">
+                          Your vote:{" "}
+                          <span className="font-medium capitalize text-foreground">
+                            {data.vpNomination.myVote}
+                          </span>
+                        </p>
+                      ) : (
+                        <div className="flex flex-wrap gap-1.5">
+                          {(["for", "against", "abstain"] as const).map((v) => (
+                            <button
+                              key={v}
+                              onClick={() => handleVpVote(data.vpNomination!.id, v)}
+                              disabled={vpVotingId !== null}
+                              className={`rounded-md border px-3 py-1 text-body-sm font-medium transition-colors disabled:opacity-50 ${
+                                v === "for"
+                                  ? "border-success/40 bg-success/15 text-success hover:bg-success/25"
+                                  : v === "against"
+                                    ? "border-error/40 bg-error/15 text-error hover:bg-error/25"
+                                    : "border-card-border bg-card-elevated text-muted hover:text-foreground"
+                              }`}
+                            >
+                              {vpVotingId ? "..." : v.charAt(0).toUpperCase() + v.slice(1)}
+                            </button>
+                          ))}
+                        </div>
+                      )}
                     </div>
                   )}
-                </div>
-              )}
 
-              {/* The desk: bills awaiting signature, as a table. */}
-              {data.isPresident && bills.length > 0 && (
-                <section className="space-y-3">
-                  <div>
-                    <h2 className="text-body font-semibold text-foreground">
-                      Bills awaiting your signature
-                    </h2>
-                    <p className="mt-0.5 text-body-sm text-muted">
-                      Sign or veto before each deadline. A bill you leave unanswered becomes law
-                      without your signature when its deadline passes.
-                    </p>
-                  </div>
-                  <div className="overflow-x-auto rounded-xl border border-warning/30 bg-card">
-                    <table className="w-full min-w-[560px] border-collapse text-body">
-                      <thead>
-                        <tr className="border-b border-card-border bg-card-muted text-left text-body-sm text-muted">
-                          <th scope="col" className="px-4 py-2 font-medium">
-                            Bill
-                          </th>
-                          <th scope="col" className="px-3 py-2 font-medium">
-                            Deadline
-                          </th>
-                          <th scope="col" className="relative px-4 py-2 text-right font-medium">
-                            <span className="sr-only">Decision</span>
-                          </th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {bills.map((b) => (
-                          <tr key={b.id} className="border-t border-card-border/50 align-middle">
-                            <td className="max-w-[420px] px-4 py-2.5">
-                              <Link
-                                href={
-                                  chrome.isUs
-                                    ? `/congress/bills/${b.id}`
-                                    : `${legislaturePath}/bills/${b.id}`
-                                }
-                                className="font-medium text-foreground transition-colors hover:text-primary"
+                  {/* The desk: bills awaiting signature, as a table. */}
+                  {data.isPresident && bills.length > 0 && (
+                    <section id="whitehouse-desk" className="scroll-mt-4 space-y-3">
+                      <div>
+                        <h2 className="text-body font-semibold text-foreground">
+                          Bills awaiting your signature
+                        </h2>
+                        <p className="mt-0.5 text-body-sm text-muted">
+                          Sign or veto before each deadline. A bill you leave unanswered becomes law
+                          without your signature when its deadline passes.
+                        </p>
+                      </div>
+                      <div className="overflow-x-auto rounded-xl border border-warning/30 bg-card">
+                        <table className="w-full min-w-[560px] border-collapse text-body">
+                          <thead>
+                            <tr className="border-b border-card-border bg-card-muted text-left text-body-sm text-muted">
+                              <th scope="col" className="px-4 py-2 font-medium">
+                                Bill
+                              </th>
+                              <th scope="col" className="px-3 py-2 font-medium">
+                                Deadline
+                              </th>
+                              <th scope="col" className="relative px-4 py-2 text-right font-medium">
+                                <span className="sr-only">Decision</span>
+                              </th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {bills.map((b) => (
+                              <tr
+                                key={b.id}
+                                className="border-t border-card-border/50 align-middle"
                               >
-                                {b.title}
-                              </Link>
-                              <p className="mt-0.5 line-clamp-1 text-body-sm text-muted">
-                                {b.summary}
-                              </p>
-                            </td>
-                            <td className="whitespace-nowrap px-3 py-2.5 text-body-sm font-medium text-warning">
-                              {b.presidentActionDeadlineOnTurn != null || b.presidentActionDeadline
-                                ? deskDeadlineLabel(
-                                    b.presidentActionDeadlineOnTurn != null
-                                      ? clock.formatRemainingTurns(b.presidentActionDeadlineOnTurn)
-                                      : clock.formatRemaining(b.presidentActionDeadline)
-                                  )
-                                : "-"}
-                            </td>
-                            <td className="px-4 py-2.5">
-                              <div className="flex justify-end gap-1.5">
-                                <button
-                                  onClick={() => handleBillAction(b.id, "sign")}
-                                  disabled={billActionId !== null}
-                                  className="min-h-[36px] touch-manipulation rounded-md border border-success/50 bg-success/20 px-3.5 py-1 text-body-sm font-medium text-success transition-colors hover:bg-success/30 disabled:opacity-50"
-                                >
-                                  Sign
-                                </button>
-                                <button
-                                  onClick={() => setVetoModalBill(b)}
-                                  disabled={billActionId !== null}
-                                  className="min-h-[36px] touch-manipulation rounded-md border border-error/50 bg-error/20 px-3.5 py-1 text-body-sm font-medium text-error transition-colors hover:bg-error/30 disabled:opacity-50"
-                                >
-                                  Veto
-                                </button>
-                              </div>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </section>
-              )}
-            </ExecutiveActivitySection>
-          </>
-        )}
+                                <td className="max-w-[420px] px-4 py-2.5">
+                                  <Link
+                                    href={
+                                      chrome.isUs
+                                        ? `/congress/bills/${b.id}`
+                                        : `${legislaturePath}/bills/${b.id}`
+                                    }
+                                    className="font-medium text-foreground transition-colors hover:text-primary"
+                                  >
+                                    {b.title}
+                                  </Link>
+                                  <p className="mt-0.5 line-clamp-1 text-body-sm text-muted">
+                                    {b.summary}
+                                  </p>
+                                </td>
+                                <td className="whitespace-nowrap px-3 py-2.5 text-body-sm font-medium text-warning">
+                                  {b.presidentActionDeadlineOnTurn != null ||
+                                  b.presidentActionDeadline
+                                    ? deskDeadlineLabel(
+                                        b.presidentActionDeadlineOnTurn != null
+                                          ? clock.formatRemainingTurns(
+                                              b.presidentActionDeadlineOnTurn
+                                            )
+                                          : clock.formatRemaining(b.presidentActionDeadline)
+                                      )
+                                    : "-"}
+                                </td>
+                                <td className="px-4 py-2.5">
+                                  <div className="flex justify-end gap-1.5">
+                                    <button
+                                      onClick={() => handleBillAction(b.id, "sign")}
+                                      disabled={billActionId !== null}
+                                      className="min-h-[36px] touch-manipulation rounded-md border border-success/50 bg-success/20 px-3.5 py-1 text-body-sm font-medium text-success transition-colors hover:bg-success/30 disabled:opacity-50"
+                                    >
+                                      Sign
+                                    </button>
+                                    <button
+                                      onClick={() => setVetoModalBill(b)}
+                                      disabled={billActionId !== null}
+                                      className="min-h-[36px] touch-manipulation rounded-md border border-error/50 bg-error/20 px-3.5 py-1 text-body-sm font-medium text-error transition-colors hover:bg-error/30 disabled:opacity-50"
+                                    >
+                                      Veto
+                                    </button>
+                                  </div>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </section>
+                  )}
+                </ExecutiveActivitySection>
+              </>
+            );
+          })()}
       </main>
 
       <VetoMessageModal
@@ -1098,17 +1157,32 @@ function TabButton({
   active: boolean;
   onClick: () => void;
   children: React.ReactNode;
-  /** "admin" colors the tab red to match the executive Admin-tab convention. */
+  /** "admin" styles the override tab as a dashed subtle pill. */
   variant?: "admin";
 }) {
-  const stateClass =
-    variant === "admin" && !active
-      ? "rounded-full border border-dashed border-card-border text-muted hover:text-foreground"
-      : pillClass(active);
+  if (variant === "admin") {
+    return (
+      <button
+        onClick={onClick}
+        className={`shrink-0 whitespace-nowrap rounded-full px-3.5 py-1 text-body-sm font-medium transition-colors ${
+          active
+            ? "border border-error/50 bg-error/15 text-error"
+            : "border border-dashed border-card-border text-muted hover:border-foreground/30 hover:text-foreground"
+        }`}
+        aria-current={active ? "page" : undefined}
+      >
+        {children}
+      </button>
+    );
+  }
   return (
     <button
       onClick={onClick}
-      className={`shrink-0 whitespace-nowrap px-4 py-1.5 text-body ${stateClass}`}
+      className={`shrink-0 whitespace-nowrap border-b-2 px-3.5 py-2.5 text-body font-medium transition-colors ${
+        active
+          ? "border-primary text-foreground"
+          : "border-transparent text-muted hover:border-card-border hover:text-foreground"
+      }`}
       aria-current={active ? "page" : undefined}
     >
       {children}

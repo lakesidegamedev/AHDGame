@@ -49,7 +49,7 @@ export function VoteBar({
         <h3 className="text-body-lg font-semibold">{label}</h3>
         {deadline && (
           <span
-            className={`text-body-sm tabular-nums font-mono ${countdown.expired ? "text-red-400" : countdown.pending ? "text-muted" : "text-yellow-400"}`}
+            className={`text-body-sm tabular-nums font-mono ${countdown.expired ? "text-error" : countdown.pending ? "text-muted" : "text-warning"}`}
             title={deadlineTurn != null ? `Voting closes turn ${deadlineTurn}` : undefined}
           >
             ⏱ {countdown.text}
@@ -75,7 +75,7 @@ export function VoteBar({
         </div>
         {requiredPct !== undefined && (
           <div
-            className="absolute top-[-4px] bottom-[-4px] w-[2px] rounded-full bg-amber-300"
+            className="absolute top-[-4px] bottom-[-4px] w-[2px] rounded-full bg-warning"
             style={{ left: `calc(${requiredPct}% - 1px)` }}
           />
         )}
@@ -90,7 +90,7 @@ export function VoteBar({
         </span>
         {votesAbstain > 0 && <span className="text-muted">– {votesAbstain} Abstain</span>}
         {(requiredLabel !== undefined || requiredPct !== undefined) && (
-          <span className="text-amber-400 font-medium">
+          <span className="text-warning font-medium">
             ⚑ {requiredLabel ?? `${requiredPct}% needed to pass`}
           </span>
         )}
