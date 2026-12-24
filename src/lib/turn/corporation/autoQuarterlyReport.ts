@@ -98,6 +98,13 @@ export interface AutoQuarterlyReportInput {
   sectors: readonly SectorRevenueFacts[];
   /** Last `earningsHistory` entry: annualised anchor. */
   lastEarningsAnnualAnchor: number;
+  /**
+   * Settled home-currency per-turn figures from the turn snapshot (or the latest
+   * corporationHistory row). When present the report uses the real income
+   * statement so it agrees with Key statistics; the sector and earningsHistory
+   * derivation stays as the fallback for callers with no settled row.
+   */
+  realizedLocal?: { revenue: number; totalCosts: number; netIncome: number };
   liquidCapitalLocal: number;
   /** Snapshot sector NPV in anchor. 0 in the API path, which has no turn snapshot. */
   sectorNpvAnchor?: number;
@@ -115,8 +122,13 @@ export function buildAutoQuarterlyReport(
     0
   );
   const netIncomeAnchorPerTurn = (Number(input.lastEarningsAnnualAnchor) || 0) / TURNS_PER_YEAR;
-  const revenue = anchorToCorpCapital(revenueAnchorPerTurn, homeCurrencyCode, homeFxRate);
-  const netIncome = anchorToCorpCapital(netIncomeAnchorPerTurn, homeCurrencyCode, homeFxRate);
+  const realized = input.realizedLocal;
+  const revenue = realized
+    ? realized.revenue
+    : anchorToCorpCapital(revenueAnchorPerTurn, homeCurrencyCode, homeFxRate);
+  const netIncome = realized
+    ? realized.netIncome
+    : anchorToCorpCapital(netIncomeAnchorPerTurn, homeCurrencyCode, homeFxRate);
   const totalLiabilities = anchorToCorpCapital(
     input.liabilitiesAnchor ?? 0,
     homeCurrencyCode,
@@ -133,7 +145,7 @@ export function buildAutoQuarterlyReport(
     netIncome,
     // Both legs are home-currency per-turn by construction, so the difference
     // is real operating cost rather than a currency artefact.
-    totalCosts: Math.max(0, revenue - netIncome),
+    totalCosts: realized ? realized.totalCosts : Math.max(0, revenue - netIncome),
     liquidCapital: input.liquidCapitalLocal,
     totalAssets,
     totalLiabilities,
