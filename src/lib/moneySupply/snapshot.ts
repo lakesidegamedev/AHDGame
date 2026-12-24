@@ -105,9 +105,6 @@ export async function snapshotMoneySupply(db: Db, turn: number): Promise<number>
   ]);
   if (!isMoneySupplyEnabledFromConfig(config)) return 0;
   const treasuryCashLedgerEnabled = config?.treasuryCashLedgerEnabled === true;
-  const resetTreasuryTargets = treasuryCashLedgerEnabled
-    ? await loadResetTreasuryCashTargetsFromGameState(db, gameState)
-    : new Map();
   const constructionCashEnabled =
     treasuryCashLedgerEnabled &&
     config?.privateBankingEnabled === true &&
@@ -124,11 +121,38 @@ export async function snapshotMoneySupply(db: Db, turn: number): Promise<number>
     netMoneyCreatedLifetime: 1,
     overnightRepoBalance: 1,
   };
-  let banks = await centralBanksCollection(db).find({}, { projection: bankProjection }).toArray();
+  const banksRead = centralBanksCollection(db).find({}, { projection: bankProjection }).toArray();
+  const resetTargetsRead = treasuryCashLedgerEnabled
+    ? loadResetTreasuryCashTargetsFromGameState(db, gameState)
+    : Promise.resolve(undefined);
+  const loadedSeed = await Promise.all([banksRead, resetTargetsRead]);
+  let banks = loadedSeed[0];
+  const resetTreasuryTargets = loadedSeed[1] ?? new Map();
   if (banks.some((bank) => bank.externalBroadMoney == null)) {
     await seedMoneySupplyBaselines(db, preset);
     banks = await centralBanksCollection(db).find({}, { projection: bankProjection }).toArray();
   }
+  const constructionEscrowsRead = constructionCashEnabled
+    ? corporateSectorsCollection<{
+        constructionFinancing?: { currency?: CurrencyCode; escrowLocal?: number };
+      }>(db)
+        .find(
+          { "constructionFinancing.escrowLocal": { $gt: 0 } },
+          {
+            projection: {
+              "constructionFinancing.currency": 1,
+              "constructionFinancing.escrowLocal": 1,
+            },
+          }
+        )
+        .toArray()
+    : Promise.resolve([]);
+  const advertisingClearingPoolsRead = productAdvertisingClearingCollection<{
+    currencyCode?: string;
+    cashLocal?: number;
+  }>(db)
+    .find({}, { projection: { currencyCode: 1, cashLocal: 1 } })
+    .toArray();
   const [
     characters,
     npps,
@@ -146,6 +170,8 @@ export async function snapshotMoneySupply(db: Db, turn: number): Promise<number>
     producerAccounts,
     newHouseholdIncome,
     spendingPower,
+    constructionEscrows,
+    advertisingClearingPools,
   ] = await Promise.all([
     charactersCollection(db)
       .find(
@@ -286,6 +312,8 @@ export async function snapshotMoneySupply(db: Db, turn: number): Promise<number>
     // with the other stocks after central bank baselines are in place.
     newHouseholdIncomeMinted(db, turn),
     householdSpendingPowerMinted(db, turn),
+    constructionEscrowsRead,
+    advertisingClearingPoolsRead,
   ]);
   const byCurrency = new Map<CurrencyCode, MutableComponents>();
 
@@ -301,25 +329,6 @@ export async function snapshotMoneySupply(db: Db, turn: number): Promise<number>
           : "corporateLiquid";
     addComponent(byCurrency, currency, component, wallet.cash);
   }
-
-  // Construction escrow is funded native cash held for a corporation, not a
-  // construction-in-progress or collateral mark. Read it only when both the
-  // funded Treasury ledger and bank construction finance are enabled.
-  const constructionEscrows = constructionCashEnabled
-    ? await corporateSectorsCollection<{
-        constructionFinancing?: { currency?: CurrencyCode; escrowLocal?: number };
-      }>(db)
-        .find(
-          { "constructionFinancing.escrowLocal": { $gt: 0 } },
-          {
-            projection: {
-              "constructionFinancing.currency": 1,
-              "constructionFinancing.escrowLocal": 1,
-            },
-          }
-        )
-        .toArray()
-    : [];
 
   addCentralBankMoney(byCurrency, banks, preset);
   addHouseholdMoneyFromDemography(byCurrency, states, medianIncomeDocs, preset);
@@ -455,12 +464,6 @@ export async function snapshotMoneySupply(db: Db, turn: number): Promise<number>
   // Funded advertising orders owed to sellers sit in the clearing pool between
   // the buyer debit and the seller credit. It is corporate cash in transit,
   // normally zero at turn end, counted so an in-flight clearing is not missing money.
-  const advertisingClearingPools = await productAdvertisingClearingCollection<{
-    currencyCode?: string;
-    cashLocal?: number;
-  }>(db)
-    .find({}, { projection: { currencyCode: 1, cashLocal: 1 } })
-    .toArray();
   for (const pool of advertisingClearingPools)
     if (pool.currencyCode)
       addComponent(
