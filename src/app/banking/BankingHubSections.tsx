@@ -85,6 +85,7 @@ export function BankingHero({
   savingsBalances,
   displayFxRates,
   onNavigate,
+  onConvert,
 }: {
   primary: HubCentralBank | undefined;
   privateBankingEnabled: boolean;
@@ -94,6 +95,7 @@ export function BankingHero({
   savingsBalances: Partial<Record<CurrencyCode, number>>;
   displayFxRates: Partial<Record<CurrencyCode, number>>;
   onNavigate: (tab: HubTab) => void;
+  onConvert?: () => void;
 }) {
   return (
     <header className="space-y-5">
@@ -135,12 +137,24 @@ export function BankingHero({
               <WalletCards className="h-3.5 w-3.5 text-muted" aria-hidden />
               Deposit or borrow
             </button>
-            <Link
-              href={primary ? `/country/${primary.countryId.toLowerCase()}/forex` : "/forex/global"}
-              className="inline-flex h-9 items-center gap-1.5 rounded-md border border-card-border bg-card px-3.5 text-body-sm font-medium text-muted transition-colors hover:bg-card-elevated hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background"
-            >
-              Exchange currency
-            </Link>
+            {onConvert ? (
+              <button
+                type="button"
+                onClick={onConvert}
+                className="inline-flex h-9 items-center gap-1.5 rounded-md border border-card-border bg-card px-3.5 text-body-sm font-medium text-muted transition-colors hover:bg-card-elevated hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+              >
+                Convert currency
+              </button>
+            ) : (
+              <Link
+                href={
+                  primary ? `/country/${primary.countryId.toLowerCase()}/forex` : "/forex/global"
+                }
+                className="inline-flex h-9 items-center gap-1.5 rounded-md border border-card-border bg-card px-3.5 text-body-sm font-medium text-muted transition-colors hover:bg-card-elevated hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+              >
+                Exchange currency
+              </Link>
+            )}
           </div>
         )}
       </div>

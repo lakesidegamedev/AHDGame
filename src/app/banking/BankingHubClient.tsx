@@ -20,6 +20,7 @@ import {
 
 import { apiErrorText } from "@/lib/errors/catalog";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { ArrowRight, Building2, HandCoins, Landmark, WalletCards } from "lucide-react";
 import { CountryFlag } from "@/components/CountryFlag";
@@ -36,9 +37,19 @@ import type { SbaQuote } from "@/lib/banking/sbaLine";
 import type { SbaOffer } from "@/lib/banking/rules/sba";
 import { PrivateLoanModal } from "@/app/banking/PrivateLoanModal";
 import { PrivateDepositModal } from "@/app/banking/PrivateDepositModal";
+import { computeStrengthVsReferencePercent } from "@/lib/forex/rateSemantics";
+import type { ExchangeRateDisplay } from "@/app/country/[code]/forex/types";
 
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import type { CountryId } from "@/lib/constants/countriesCore";
+
+const CurrencyTradeModal = dynamic(
+  () =>
+    import("@/components/forex/CurrencyTradeModal").then((m) => ({
+      default: m.CurrencyTradeModal,
+    })),
+  { ssr: false }
+);
 
 type HubCeoCorporation = {
   sba?: SbaOffer;
@@ -117,6 +128,68 @@ export function BankingHubClient() {
   const [sbaCompanyId, setSbaCompanyId] = useState<string | null>(null);
   const [loanBankId, setLoanBankId] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<HubTab>("private");
+  const [fxOpen, setFxOpen] = useState(false);
+  const [fxLoading, setFxLoading] = useState(false);
+  const [fxRates, setFxRates] = useState<ExchangeRateDisplay[]>([]);
+  const [fxPair, setFxPair] = useState<{ from?: CurrencyCode; to?: CurrencyCode }>({});
+
+  const openConvert = useCallback(
+    async (from?: CurrencyCode, to?: CurrencyCode) => {
+      setFxPair({ from, to });
+      if (fxRates.length > 0) {
+        setFxOpen(true);
+        return;
+      }
+      if (fxLoading) return;
+      setFxLoading(true);
+      try {
+        const res = await fetch("/api/forex/exchange");
+        if (!res.ok) {
+          showToast(
+            res.status === 403
+              ? "Currency exchange is not enabled in this world."
+              : "Could not load exchange rates.",
+            "error"
+          );
+          return;
+        }
+        const json = (await res.json()) as {
+          rates?: Array<{
+            countryId: CountryId;
+            currencyCode: CurrencyCode;
+            rate: number;
+            baseRate?: number;
+            rateHistory?: Array<{ turn: number; rate: number }>;
+            buyVolume24?: number;
+            sellVolume24?: number;
+            interventionBand?: ExchangeRateDisplay["interventionBand"];
+          }>;
+        };
+        const mapped: ExchangeRateDisplay[] = (json.rates ?? []).map((r) => ({
+          countryId: r.countryId,
+          currencyCode: r.currencyCode,
+          rate: r.rate,
+          baseRate: r.baseRate ?? r.rate,
+          rateHistory: (r.rateHistory ?? []).map((h) => ({ turn: h.turn, value: h.rate })),
+          strengthVsBase: r.baseRate ? computeStrengthVsReferencePercent(r.rate, r.baseRate) : 0,
+          buyVolume24: r.buyVolume24,
+          sellVolume24: r.sellVolume24,
+          interventionBand: r.interventionBand,
+        }));
+        if (mapped.length === 0) {
+          showToast("No exchange rates are available right now.", "info");
+          return;
+        }
+        setFxRates(mapped);
+        setFxOpen(true);
+      } catch {
+        showToast("Could not load exchange rates.", "error");
+      } finally {
+        setFxLoading(false);
+      }
+    },
+    [fxLoading, fxRates.length, showToast]
+  );
 
   const load = useCallback(async () => {
     return fetch("/api/banking/hub")
@@ -201,6 +274,9 @@ export function BankingHubClient() {
         savingsBalances={data.savingsBalances ?? {}}
         displayFxRates={data.displayFxRates ?? {}}
         onNavigate={setActiveTab}
+        onConvert={
+          data.characterId ? () => void openConvert(data.primaryCurrency, undefined) : undefined
+        }
       />
 
       {companies.map((c) => (
@@ -336,8 +412,10 @@ export function BankingHubClient() {
           <YourLoansSection
             loans={data.loans ?? []}
             currentTurn={data.currentTurn}
+            primaryCurrency={data.primaryCurrency}
             personalCash={data.personalCash ?? {}}
             ceoCorporations={data.ceoCorporations ?? []}
+            onConvert={data.characterId ? (from, to) => void openConvert(from, to) : undefined}
             onChanged={load}
             showToast={showToast}
           />
@@ -371,6 +449,21 @@ export function BankingHubClient() {
           onClose={() => setLoanBankId(null)}
           onChanged={load}
           showToast={showToast}
+        />
+      )}
+      {fxOpen && data.characterId && (
+        <CurrencyTradeModal
+          open={fxOpen}
+          onClose={() => setFxOpen(false)}
+          rates={fxRates}
+          wallet={{
+            campaign: 0,
+            personal: data.personalCash ?? {},
+            homeCurrency: data.primaryCurrency,
+          }}
+          initialFrom={fxPair.from}
+          initialTo={fxPair.to}
+          onTradeComplete={() => void load()}
         />
       )}
     </div>
@@ -647,15 +740,19 @@ function GetLoanForm({
 function YourLoansSection({
   loans,
   currentTurn,
+  primaryCurrency,
   personalCash,
   ceoCorporations,
+  onConvert,
   onChanged,
   showToast,
 }: {
   loans: HubLoan[];
   currentTurn: number;
+  primaryCurrency: CurrencyCode;
   personalCash: Partial<Record<CurrencyCode, number>>;
   ceoCorporations: HubCeoCorporation[];
+  onConvert?: (from: CurrencyCode, to: CurrencyCode) => void;
   onChanged: () => Promise<void>;
   showToast: (msg: string, type?: "success" | "error" | "info" | "warning") => void;
 }) {
@@ -950,6 +1047,20 @@ function YourLoansSection({
                   >
                     Pay off in full
                   </Button>
+                  {onConvert &&
+                    payingLoan.borrowerType === "character" &&
+                    payingLoan.currency !== primaryCurrency &&
+                    availableFor(payingLoan) <
+                      payingLoan.outstanding + (payingLoan.unpaidInterest ?? 0) && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => onConvert(primaryCurrency, payingLoan.currency)}
+                      >
+                        Convert {primaryCurrency} to {payingLoan.currency}
+                      </Button>
+                    )}
                 </div>
               </div>
             </div>
