@@ -636,7 +636,9 @@ export function buildProducerOperatingResults({
               );
         const operating = Math.min(remainingAfterLabour, rawOperating);
         if (!(labour + operating > 0)) continue;
-        settledCash.set(id, available - labour - operating);
+        // Subtract only the transferred amount from settledCash so clamping
+        // `available` to Kahan balance does not silently drop cash from the total.
+        settledCash.set(id, settledCash.get(id)! - labour - operating);
         settledCash.set(
           p.labourRecipientAccountId,
           settledCash.get(p.labourRecipientAccountId)! + labour

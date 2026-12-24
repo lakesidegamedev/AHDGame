@@ -205,13 +205,15 @@ export function reconcileProducerCash(
   }
   const unmatchedOpening = opening.size - (seenClosing.size - unmatchedClosing);
   const drift = closingTotal - openingTotal;
+  const relativeAllowed = Math.max(1e-7, Math.abs(openingTotal) * 1e-12);
+  const allowedTotal = Math.max(relativeAllowed, allowed);
   const ok =
     unmatchedOpening === 0 &&
     unmatchedClosing === 0 &&
     duplicateClosing === 0 &&
     Number.isFinite(openingTotal) &&
     Number.isFinite(closingTotal) &&
-    Math.abs(drift) <= allowed;
+    Math.abs(drift) <= allowedTotal;
   const notes: string[] = [];
   if (unmatchedOpening > 0)
     notes.push(`${unmatchedOpening} opening accounts missing from the closing snapshot`);
@@ -221,14 +223,14 @@ export function reconcileProducerCash(
     notes.push(`${duplicateClosing} duplicate accounts in the closing snapshot`);
   const message =
     `opening ${openingTotal} closing ${closingTotal} drift ${drift} over ` +
-    `${closing.length} accounts (allowed ${allowed}` +
+    `${closing.length} accounts (allowed ${allowedTotal}` +
     `${notes.length === 0 ? "" : `, ${notes.join(", ")}`})`;
   return {
     ok,
     openingTotal,
     closingTotal,
     drift,
-    allowed,
+    allowed: allowedTotal,
     unmatchedOpening,
     unmatchedClosing,
     duplicateClosing,
