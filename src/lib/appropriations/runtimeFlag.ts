@@ -46,7 +46,24 @@ export async function loadAppropriationsFlags(db?: Db): Promise<AppropriationsRu
       universalTaxesEnabled: universalTaxesEnabled(),
     };
   }
-  return resolveAppropriationsFlagsFromGameState(doc);
+  const fromDoc = resolveAppropriationsFlagsFromGameState(doc);
+  const startTurn =
+    typeof doc.appropriationsEnabled === "boolean"
+      ? fromDoc.startTurn
+      : (appropriationsStartTurn() ?? fromDoc.startTurn);
+  const enforceAnnualAppropriations =
+    typeof doc.annualAppropriationsEnforcementEnabled === "boolean"
+      ? fromDoc.enforceAnnualAppropriations
+      : annualAppropriationsEnforcement() || fromDoc.enforceAnnualAppropriations;
+  const universalTaxes =
+    typeof doc.universalTaxesEnabled === "boolean"
+      ? fromDoc.universalTaxesEnabled
+      : universalTaxesEnabled();
+  return {
+    startTurn,
+    enforceAnnualAppropriations,
+    universalTaxesEnabled: universalTaxes,
+  };
 }
 
 export async function resolveAppropriationsStartTurn(db?: Db): Promise<number | null> {

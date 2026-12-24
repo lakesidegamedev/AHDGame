@@ -167,7 +167,9 @@ export function SovereignBuybackPanel({
     >
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <div>
-          <h3 className="text-body font-semibold text-foreground">Early sovereign debt buyback</h3>
+          <h3 className="text-section font-semibold text-foreground">
+            Early sovereign debt buyback
+          </h3>
           <p className="text-body-sm text-muted">
             Retire outstanding sovereign bond tranches ahead of maturity using surplus Treasury cash
             above the 4-turn operating reserve floor.
