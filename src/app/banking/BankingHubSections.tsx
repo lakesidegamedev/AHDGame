@@ -135,6 +135,12 @@ export function BankingHero({
               <WalletCards className="h-3.5 w-3.5 text-muted" aria-hidden />
               Deposit or borrow
             </button>
+            <Link
+              href={primary ? `/country/${primary.countryId.toLowerCase()}/forex` : "/forex/global"}
+              className="inline-flex h-9 items-center gap-1.5 rounded-md border border-card-border bg-card px-3.5 text-body-sm font-medium text-muted transition-colors hover:bg-card-elevated hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+            >
+              Exchange currency
+            </Link>
           </div>
         )}
       </div>
