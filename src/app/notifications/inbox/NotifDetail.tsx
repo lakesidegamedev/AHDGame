@@ -94,13 +94,12 @@ export function NotifDetail({ item, sourceHref, onArchive, onSnooze }: NotifDeta
 
         {/* Context strip */}
         {item.meta && item.meta.length > 0 && (
-          <dl className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <dl className="mt-5 grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-card-border bg-card-border sm:grid-cols-4">
             {item.meta.map(([label, value]) => (
-              <div
-                key={label}
-                className="min-w-0 rounded-xl border border-card-border bg-card-elevated/65 px-3.5 py-3"
-              >
-                <dt className="truncate text-body-sm font-medium text-muted">{label}</dt>
+              <div key={label} className="min-w-0 bg-card-elevated/50 px-3.5 py-3">
+                <dt className="truncate text-caption font-medium uppercase tracking-[0.05em] text-muted">
+                  {label}
+                </dt>
                 <dd className="mt-1 truncate text-body font-semibold text-foreground" title={value}>
                   {value}
                 </dd>
@@ -112,7 +111,11 @@ export function NotifDetail({ item, sourceHref, onArchive, onSnooze }: NotifDeta
         {/* Source CTA */}
         {item.source && (
           <div
-            className={item.pendingVote ? "mt-6" : "mt-6 rounded-xl border border-card-border p-4"}
+            className={
+              item.pendingVote
+                ? "mt-6 rounded-xl border border-primary/35 border-l-4 border-l-primary bg-primary/5 p-4"
+                : "mt-6 rounded-xl border border-card-border border-l-4 border-l-primary/70 bg-card-elevated/30 p-4"
+            }
           >
             <p className="text-body font-semibold text-foreground">
               {item.pendingVote

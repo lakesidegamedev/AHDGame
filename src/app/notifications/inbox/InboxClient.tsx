@@ -6,7 +6,6 @@
  * segment chips, and grouping into "This turn / Earlier".
  */
 
-import { pillClass } from "@/components/ui/selectedState";
 import { useReducer, useMemo, useEffect, useRef, useState, useCallback } from "react";
 import { billFromInbox } from "@/lib/inbox/billReturn";
 import { useGameTurnStatus } from "@/hooks/useGameEvents";
@@ -652,11 +651,11 @@ export function InboxClient() {
           </label>
         )}
 
-        {/* Mark-all-read failure — rolled back to server state, player can retry */}
+        {/* Mark-all-read failure - rolled back to server state, player can retry */}
         {markAllError && (
           <div
             role="alert"
-            className="mb-5 flex items-center gap-3 rounded-xl border border-error/30 bg-error/10 px-4 py-3"
+            className="mb-5 flex items-center gap-3 rounded-xl border border-error/30 border-l-4 border-l-error bg-error/10 px-4 py-3 shadow-card"
           >
             <p className="flex-1 text-body text-error">{markAllError}</p>
             <button
@@ -730,7 +729,11 @@ export function InboxClient() {
               className="min-h-12 lg:min-h-0 w-full rounded-lg border border-card-border bg-card px-3 py-1.5 text-body text-foreground placeholder:text-muted sm:w-64"
             />
             {(presentCategories.length > 1 || categoryFilter !== "all") && (
-              <div role="group" aria-label="Filter by category" className="flex flex-wrap gap-1.5">
+              <div
+                role="group"
+                aria-label="Filter by category"
+                className="flex flex-wrap items-center gap-0.5 overflow-x-auto border-b border-card-border sm:ml-2"
+              >
                 {(["all", ...presentCategories] as const).map((cat) => {
                   const active = categoryFilter === cat;
                   return (
@@ -739,7 +742,11 @@ export function InboxClient() {
                       type="button"
                       aria-pressed={active}
                       onClick={() => setCategoryFilter(cat)}
-                      className={`min-h-12 lg:min-h-0 border px-3 py-1 text-body-sm ${pillClass(active)} ${active ? "border-primary" : "border-card-border"}`}
+                      className={`min-h-12 shrink-0 whitespace-nowrap border-b-2 px-3 py-1.5 text-body-sm font-medium transition-colors lg:min-h-0 ${
+                        active
+                          ? "border-primary text-foreground"
+                          : "border-transparent text-muted hover:border-card-border hover:text-foreground"
+                      }`}
                     >
                       {cat === "all" ? "All categories" : CATEGORY_VISUALS[cat].label}
                     </button>
@@ -783,7 +790,7 @@ export function InboxClient() {
         <div className="grid gap-6 lg:grid-cols-[352px_1fr] lg:h-[calc(100vh-240px)]">
           {/* Rail */}
           <div
-            className={`min-h-0 overflow-y-auto rounded-xl border border-card-border bg-card lg:block ${readerOpen ? "hidden" : "block"}`}
+            className={`min-h-0 overflow-y-auto rounded-xl border border-card-border bg-card shadow-card lg:block ${readerOpen ? "hidden" : "block"}`}
           >
             <h2 className="sr-only">Messages</h2>
             <div className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-card-border bg-card/95 px-4 py-3 backdrop-blur">
@@ -864,7 +871,7 @@ export function InboxClient() {
 
           {/* Reading pane */}
           <div
-            className={`min-h-[480px] overflow-hidden rounded-xl border border-card-border bg-card lg:block ${readerOpen ? "block" : "hidden"}`}
+            className={`min-h-[480px] overflow-hidden rounded-xl border border-card-border bg-card shadow-card lg:block ${readerOpen ? "block" : "hidden"}`}
           >
             <h2 className="sr-only">Open message</h2>
             {/* Mobile back-to-list */}
