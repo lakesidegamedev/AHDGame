@@ -15,7 +15,6 @@ import type { ResetLawProgramDocument } from "@/lib/resetLegislation/program";
 import type { ResetDepartmentAccountSnapshot } from "@/lib/resetFinance/rules/liveDepartmentAccount";
 import type { RegionalBudget } from "@/lib/db/types/regionalBudget";
 import type { StateBudget } from "@/lib/db/types/budget";
-import { COUNTRY_CONFIGS } from "@/lib/constants/countries";
 import { getSharedFiscalYearStartTurnInYear } from "@/lib/countrySystems/fiscalCalendar";
 import { resetMetricConditionScore } from "@/lib/resetMetrics/conditionScore";
 import { readResetGovernanceStyle } from "@/lib/resetMetrics/readGovernanceStyle";
@@ -32,7 +31,10 @@ import {
 import { isResetV2Country } from "@/lib/resetVersions/rules";
 import { cabinetActionApplies } from "@/lib/resetMetrics/loadPolicyPressure";
 import type { ResetCountry } from "@/lib/resetLegislation/fundingOwner";
-import { loadMetricLawDelivery } from "@/lib/resetMetrics/loadLawDelivery";
+import {
+  loadMetricLawDelivery,
+  pickRegionalProgramSettlements,
+} from "@/lib/resetMetrics/loadLawDelivery";
 import {
   deliveredLawFactor,
   metricLawApplies,
@@ -118,15 +120,22 @@ export async function GET(request: Request, { params }: { params: Promise<{ code
             .toArray()
         : Promise.resolve([]),
       board.board.scope === "regional" && board.board.regionId
-        ? countryId === COUNTRY_CONFIGS.US.id
-          ? stateBudgetsCollection(db).findOne(
-              { _id: board.board.regionId, countryId: COUNTRY_CONFIGS.US.id },
-              { projection: { regionalProgramSettlements: 1 } }
-            )
-          : regionalBudgetsCollection(db).findOne(
+        ? Promise.all([
+            regionalBudgetsCollection(db).findOne(
               { _id: board.board.regionId, countryId },
               { projection: { programSettlements: 1 } }
-            )
+            ),
+            stateBudgetsCollection(db).findOne(
+              { _id: board.board.regionId, countryId },
+              { projection: { regionalProgramSettlements: 1 } }
+            ),
+          ]).then(
+            ([regional, state]) =>
+              pickRegionalProgramSettlements(
+                regional as Pick<RegionalBudget, "_id" | "programSettlements"> | null,
+                state as Pick<StateBudget, "_id" | "regionalProgramSettlements"> | null
+              ) ?? null
+          )
         : Promise.resolve(null),
       resetLawOpeningBoardsCollection<ResetLawOpeningBoard>(db).findOne(
         {
@@ -154,10 +163,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ code
     const delivery =
       board.board.scope === "regional"
         ? programs.map((program) => {
-            const settlements =
-              countryId === COUNTRY_CONFIGS.US.id
-                ? (regionalBudget as StateBudget | null)?.regionalProgramSettlements
-                : (regionalBudget as RegionalBudget | null)?.programSettlements;
+            const settlements = regionalBudget ?? undefined;
             return {
               familyId: program.familyId,
               implementationFactor: deliveredLawFactor(

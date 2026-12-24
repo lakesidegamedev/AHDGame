@@ -155,3 +155,85 @@ export function producerCashSnapshotTolerance(a: number, b: number): number {
     magnitude > 0 ? 2 ** (Math.floor(Math.log2(magnitude)) - 51) : 0
   );
 }
+
+export interface ProducerCashReconcile {
+  ok: boolean;
+  openingTotal: number;
+  closingTotal: number;
+  drift: number;
+  allowed: number;
+  unmatchedOpening: number;
+  unmatchedClosing: number;
+  duplicateClosing: number;
+  message: string;
+}
+
+/**
+ * Reconciles the summed closing accounts against the opening cash snapshot.
+ * Each account's closing balance is already held to its own cash change within
+ * `producerCashSnapshotTolerance`, so the summed snapshot may drift by the sum
+ * of those per-account tolerances. A single total bound (1e-7 or a trillionth
+ * of the total) is tighter than that per-account rule and stops a turn whose
+ * accounts are each inside tolerance. An account present on one side only, a
+ * duplicate closing account, or a non-finite total, is a structural fault
+ * rather than float drift.
+ */
+export function reconcileProducerCash(
+  opening: ReadonlyMap<string, number>,
+  closing: readonly { id: string; cash: number }[]
+): ProducerCashReconcile {
+  let openingTotal = 0;
+  for (const value of opening.values()) openingTotal += value;
+  let closingTotal = 0;
+  let allowed = 0;
+  let unmatchedClosing = 0;
+  let duplicateClosing = 0;
+  const seenClosing = new Set<string>();
+  for (const account of closing) {
+    closingTotal += account.cash;
+    if (seenClosing.has(account.id)) {
+      duplicateClosing++;
+      continue;
+    }
+    seenClosing.add(account.id);
+    const open = opening.get(account.id);
+    if (open === undefined) {
+      unmatchedClosing++;
+      continue;
+    }
+    allowed += producerCashSnapshotTolerance(open, account.cash);
+  }
+  const unmatchedOpening = opening.size - (seenClosing.size - unmatchedClosing);
+  const drift = closingTotal - openingTotal;
+  const relativeAllowed = Math.max(1e-7, Math.abs(openingTotal) * 1e-12);
+  const allowedTotal = Math.max(relativeAllowed, allowed);
+  const ok =
+    unmatchedOpening === 0 &&
+    unmatchedClosing === 0 &&
+    duplicateClosing === 0 &&
+    Number.isFinite(openingTotal) &&
+    Number.isFinite(closingTotal) &&
+    Math.abs(drift) <= allowedTotal;
+  const notes: string[] = [];
+  if (unmatchedOpening > 0)
+    notes.push(`${unmatchedOpening} opening accounts missing from the closing snapshot`);
+  if (unmatchedClosing > 0)
+    notes.push(`${unmatchedClosing} closing accounts missing from the opening snapshot`);
+  if (duplicateClosing > 0)
+    notes.push(`${duplicateClosing} duplicate accounts in the closing snapshot`);
+  const message =
+    `opening ${openingTotal} closing ${closingTotal} drift ${drift} over ` +
+    `${closing.length} accounts (allowed ${allowedTotal}` +
+    `${notes.length === 0 ? "" : `, ${notes.join(", ")}`})`;
+  return {
+    ok,
+    openingTotal,
+    closingTotal,
+    drift,
+    allowed: allowedTotal,
+    unmatchedOpening,
+    unmatchedClosing,
+    duplicateClosing,
+    message,
+  };
+}

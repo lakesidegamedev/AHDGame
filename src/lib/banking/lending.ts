@@ -11,6 +11,7 @@ import type { Corporation } from "@/lib/db/types/corporation";
 import type { CorporationHistory } from "@/lib/db/types/corporationHistory";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { isBlockedBorrower, type ResolveFundConstituents } from "@/lib/banking/blacklist";
+import { getActiveLoanDefaultPenaltyUntil } from "@/lib/banking/loanRecourseActions";
 import {
   CHARACTER_LOAN_SPREAD_PP,
   CORP_INCOME_AVERAGING_TURNS,
@@ -467,6 +468,12 @@ async function originateLoanInTransaction(
   });
   if ("error" in loadedBorrower) return reject(loadedBorrower.error);
   if (loadedBorrower.snapshot.blocked) return reject("Borrower is on the bank's blacklist");
+  const penaltyUntil = await getActiveLoanDefaultPenaltyUntil(db, borrower.type, borrower.id, turn);
+  if (penaltyUntil !== null) {
+    return reject(
+      `Borrower has an active loan default penalty until turn ${penaltyUntil}. Settle the defaulted loan to clear it.`
+    );
+  }
   if (!loadedBorrower.snapshot.currencyMatches) {
     const corp = await corporationsCollection(db).findOne(
       { _id: borrower.id },

@@ -100,12 +100,109 @@ export interface LegacyFieldCounts {
   legislationTypesLegacyApprovals: number;
 }
 
+/**
+ * Idle turn-runner fence fields that can survive a crashed turn even when
+ * `processingTargetTurn` is null. Checked only when `isProcessing !== true`.
+ */
+export const IDLE_TURN_FENCE_FIELDS: readonly string[] = Object.freeze([
+  "processingTargetTurn",
+  "processingAbandonedAt",
+  "processingHeldAt",
+  "processingHoldReason",
+  "processingHolderId",
+  "processingEngine",
+]);
+
+/**
+ * Live `gameConfig` overrides whose values differ from fresh-world defaults or
+ * carry temporary tuning from the outgoing economy. Surfaced as warnings so an
+ * operator confirms what should be kept vs reset before starting a new world.
+ */
+const LIVE_CONFIG_OVERRIDE_EXPECTATIONS: ReadonlyArray<{
+  key: string;
+  label: string;
+  isOverride: (value: unknown) => boolean;
+}> = Object.freeze([
+  {
+    key: "producerDemandScaleRampStage",
+    label: "demand-scale ramp active/measured (reset clears it)",
+    isOverride: (v) => typeof v === "number" && v > 0,
+  },
+  {
+    key: "producerDemandScaleRampMaxRise",
+    label: "temporary demand-scale max rise override (code default 0.035; reset clears it)",
+    isOverride: (v) => typeof v === "number" && v !== 0.035,
+  },
+  {
+    key: "producerDemandScaleRampMax",
+    label: "demand-scale GDP-share ceiling override (reset clears it)",
+    isOverride: (v) => v !== undefined && v !== null,
+  },
+  {
+    key: "producerDemandScaleRampMaxLead",
+    label: "demand-scale max lead override (reset clears it)",
+    isOverride: (v) => v !== undefined && v !== null,
+  },
+  {
+    key: "producerDemandScaleRampGlideShare",
+    label: "demand-scale glide share override (reset clears it)",
+    isOverride: (v) => typeof v === "number" && v > 0,
+  },
+  {
+    key: "producerDemandScaleRampPaused",
+    label: "demand-scale ramp pause flag (reset clears it)",
+    isOverride: (v) => v === true,
+  },
+  {
+    key: "producerDemandFloorStage",
+    label: "producer demand floor above fresh-world default 1 (reset writes 1)",
+    isOverride: (v) => typeof v === "number" && v > 1,
+  },
+  {
+    key: "producerPriceMaxMultiplier",
+    label: "producer price cap multiplier differs from fresh-world default 3",
+    isOverride: (v) => typeof v === "number" && v !== 3,
+  },
+  {
+    key: "fomcEnabled",
+    label: "FOMC committee disabled (reset writes true)",
+    isOverride: (v) => v === false,
+  },
+  {
+    key: "inflationRegimeV2Enabled",
+    label: "Inflation V2 enabled (reset writes false)",
+    isOverride: (v) => v === true,
+  },
+  {
+    key: "consumerInflationExpectationsEnabled",
+    label: "consumer inflation expectations enabled (reset writes false)",
+    isOverride: (v) => v === true,
+  },
+  {
+    key: "groupSupplyCoordinationEnabled",
+    label: "group supply coordination enabled (reset writes false)",
+    isOverride: (v) => v === true,
+  },
+  {
+    key: "firstJoinerBecomesPartyChair",
+    label: "firstJoinerBecomesPartyChair disabled (reset writes true)",
+    isOverride: (v) => v === false,
+  },
+  {
+    key: "personalLocClosed",
+    label: "personal LOC permanently closed (preserved across seed; confirm intent)",
+    isOverride: (v) => v === true,
+  },
+]);
+
 export interface PreflightInput {
   mode: PreflightMode;
   /** Countries simulated in full in the target world. */
   countries: readonly string[];
   /** Null when the `current` gameState document is missing. */
   gameState: Readonly<Record<string, unknown>> | null;
+  /** Optional `default` gameConfig document for surfacing live-world overrides. */
+  gameConfig?: Readonly<Record<string, unknown>> | null;
   states: readonly StateEvidence[];
   seatRequirements: readonly SeatFieldRequirement[];
   legacy: LegacyFieldCounts;
@@ -314,9 +411,50 @@ function oldCatalogueFindings(input: PreflightInput): PreflightFinding[] {
   return out;
 }
 
+function idleTurnFenceFindings(input: PreflightInput): PreflightFinding[] {
+  const state = input.gameState;
+  if (!state || state.isProcessing === true) return [];
+  const populated = IDLE_TURN_FENCE_FIELDS.filter(
+    (field) => state[field] !== undefined && state[field] !== null
+  );
+  if (populated.length === 0) return [];
+  return [
+    {
+      severity: input.mode === "fresh" ? "fail" : "warn",
+      check: "idle-turn-fence",
+      detail:
+        input.mode === "fresh"
+          ? `fresh world carries leftover idle turn fence field(s): ${populated.join(", ")}`
+          : `idle world carries leftover turn fence field(s) (reset clears them before residue scan): ${populated.join(", ")}`,
+    },
+  ];
+}
+
+function liveConfigOverrideFindings(input: PreflightInput): PreflightFinding[] {
+  const config = input.gameConfig;
+  if (!config) return [];
+  const hits: string[] = [];
+  for (const rule of LIVE_CONFIG_OVERRIDE_EXPECTATIONS) {
+    const value = config[rule.key];
+    if (rule.isOverride(value)) {
+      hits.push(`${rule.key}=${JSON.stringify(value)} (${rule.label})`);
+    }
+  }
+  if (hits.length === 0) return [];
+  return [
+    {
+      severity: "warn",
+      check: "live-config-overrides",
+      detail: `confirm intended reset values for ${hits.length} live gameConfig override(s): ${hits.join("; ")}`,
+    },
+  ];
+}
+
 export function evaluatePreflight(input: PreflightInput): PreflightFinding[] {
   return [
     ...flagFindings(input),
+    ...idleTurnFenceFindings(input),
+    ...liveConfigOverrideFindings(input),
     ...stateFindings(input),
     ...seatFindings(input),
     ...legacyFindings(input),

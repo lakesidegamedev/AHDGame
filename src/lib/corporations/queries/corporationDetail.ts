@@ -31,7 +31,11 @@ import {
 import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencies";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
-import { withAuthoredEraRates } from "@/lib/currency/corporationCapital";
+import {
+  resolveCorpLiquidCurrencyCode,
+  withAuthoredEraRates,
+} from "@/lib/currency/corporationCapital";
+import { loadSovereignCouponIssuerArrears } from "@/lib/banking/sovereignCouponIssuerArrears";
 import type { CountryId } from "@/lib/constants/countries";
 import { getTurnReferenceData } from "@/lib/corporations/turnReferenceData";
 import { roundMarketingStrength } from "@/lib/utils/formatters";
@@ -73,6 +77,7 @@ import {
   transferableTechNodes,
 } from "@/lib/corporations/subsidiaries/techTransfer";
 import { decadeLabel } from "@/lib/techTree/rules/selectors";
+import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { shareOrdersCollection } from "@/lib/db/repositories/shareOrders";
 import { shareListingsCollection } from "@/lib/db/repositories/shareListings";
@@ -110,6 +115,7 @@ export async function loadCorporationDetailView(args: {
     qualityHistory,
     strengthHistory,
     underwritingPolicy,
+    treasuryCashLedgerConfig,
   ] = await Promise.all([
     loadReferenceSectors(db, corporation, getTurnReferenceData(db, currentTurn), currentTurn),
     shareListingsCollection(db).find({ corporationId: corporation._id, status: "open" }).toArray(),
@@ -153,6 +159,10 @@ export async function loadCorporationDetailView(args: {
       )
       .toArray(),
     corporation.bankCharter || viewerOwnsCorporation ? loadBankingPolicy(db) : null,
+    gameConfigCollection<{ _id: string; treasuryCashLedgerEnabled?: boolean }>(db).findOne(
+      { _id: "default" },
+      { projection: { treasuryCashLedgerEnabled: 1 } }
+    ),
   ]);
   const reservedHoldings = reservedCorporatePositions(
     openSellOrdersForInvariant,
@@ -290,7 +300,7 @@ export async function loadCorporationDetailView(args: {
     ])
   );
 
-  const [income, arrears] = await Promise.all([
+  const [income, arrears, sovereignCouponArrears] = await Promise.all([
     computeIncomeStatement({
       db,
       corporation,
@@ -305,6 +315,7 @@ export async function loadCorporationDetailView(args: {
       portfolio,
       bankingPolicyPromise: Promise.resolve(underwritingPolicy),
       gameState,
+      treasuryCashLedgerEnabled: treasuryCashLedgerConfig?.treasuryCashLedgerEnabled === true,
     }),
     showPrivateFinancials
       ? loadArrearsView({
@@ -316,17 +327,27 @@ export async function loadCorporationDetailView(args: {
           turn: portfolio.latestCorpIncomeRow?.turn ?? currentTurn,
         })
       : undefined,
+    loadSovereignCouponIssuerArrears({
+      db,
+      corporationId: corporation._id.toString(),
+      currentTurn,
+      displayCurrency: (resolveCorpLiquidCurrencyCode(corporation) ?? "USD") as CurrencyCode,
+      rates: fxByCurrency,
+    }),
   ]);
 
-  const financials = buildFinancials({
-    corporation,
-    sectors,
-    income,
-    totals,
-    portfolio,
-    activeFloorPct: subsidiary.activeFloorPct,
-    realizedGrowthRate,
-  });
+  const financials = {
+    ...buildFinancials({
+      corporation,
+      sectors,
+      income,
+      totals,
+      portfolio,
+      activeFloorPct: subsidiary.activeFloorPct,
+      realizedGrowthRate,
+    }),
+    ...(sovereignCouponArrears.length > 0 ? { sovereignCouponArrears } : {}),
+  };
 
   const { shareholders, shareOwnership } = buildShareholderList({
     viewerUserId:

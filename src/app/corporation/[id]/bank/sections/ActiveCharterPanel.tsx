@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import { useTranslations } from "next-intl";
+import { useCountryDisplayName } from "@/contexts/RegisteredCountriesContext";
+import type { CountryId } from "@/lib/constants/countriesCore";
 import { Tooltip } from "@/components/ui";
 import { formatBankMoney, formatRatePercent } from "@/components/banking/formatBankMoney";
 import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
@@ -117,7 +119,10 @@ function EarningsBreakdown({
   onTreasury?: () => void;
 }) {
   const t = useTranslations("corporations.bankConsole");
+  const countryName = useCountryDisplayName();
   const charter = data.charter!;
+  const couponArrears = data.sovereignCouponArrears ?? [];
+  const unpaidCouponTotal = couponArrears.reduce((sum, row) => sum + row.amountUnpaid, 0);
   const depositInterest = charter.lastBankingDepositInterest ?? 0;
   const loanInterest = charter.lastBankingLoanInterest ?? 0;
   const sovereignCouponIncome = charter.lastBankingSovereignCouponIncome ?? 0;
@@ -173,6 +178,29 @@ function EarningsBreakdown({
               tooltip={t("tooltips.interestEarned")}
               aboutLabel="Bond coupons"
             />
+            {couponArrears.length > 0 && (
+              <>
+                <EarningsRow
+                  label="Unpaid bond coupons"
+                  detail="Coupons due on bonds the bank holds in its own book that the issuer has not paid yet"
+                  value={formatBankMoney(unpaidCouponTotal, currency)}
+                  tone="text-warning"
+                  tooltip="Unpaid coupons stay queued and are paid when the issuer treasury has the cash."
+                  aboutLabel="Unpaid bond coupons"
+                />
+                {couponArrears.map((row) => (
+                  <EarningsRow
+                    key={row.countryId}
+                    label={`Unpaid coupons · ${countryName(row.countryId as CountryId)} (${row.turnsOverdue} turn${row.turnsOverdue === 1 ? "" : "s"} overdue)`}
+                    detail={`${row.unpaidTurns} unpaid coupon turn${row.unpaidTurns === 1 ? "" : "s"}, oldest due turn ${row.oldestDueTurn}`}
+                    value={formatBankMoney(row.amountUnpaid, currency)}
+                    tone="text-warning"
+                    tooltip="Coupons still owed to the bank's own book by this issuer."
+                    aboutLabel="Unpaid bond coupons by issuer"
+                  />
+                ))}
+              </>
+            )}
             {treasuryRealizedGain !== 0 && (
               <EarningsRow
                 label="Treasury realized gain / loss"

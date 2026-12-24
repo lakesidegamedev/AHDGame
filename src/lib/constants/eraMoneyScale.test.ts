@@ -84,6 +84,28 @@ describe("era money scale — cash and founding move together", () => {
     expect(ratio1953).toBeGreaterThan(ratioModern * 0.5);
   });
 
+  it("applies the 5x starting endowment to 2027 while leaving earlier eras untouched", () => {
+    expect(getWealthBonus("low", "2027-default")).toBe(5_000_000);
+    expect(getWealthBonus("middle", "2027-default")).toBe(12_500_000);
+    expect(getWealthBonus("high", "2027-default")).toBe(25_000_000);
+    const bounds = getEraFoundingBounds("2027-default", MODERN);
+    expect(bounds).toEqual({
+      fee: 5_000_000,
+      baseline: 5_000_000,
+      min: 5_000_000,
+      max: MAX_CORPORATION_STARTING_CAPITAL,
+    });
+    const atBaseline = computeFoundingCosts({
+      startingCapitalAnchor: bounds.baseline,
+      foundingRate: 1,
+      preset: "2027-default",
+    });
+    expect(atBaseline.extraCapitalOverBaselineAnchor).toBe(0);
+    expect(atBaseline.totalPlayerCost).toBe(5_000_000);
+    expect(getWealthBonus("low", "1953-default")).toBeLessThan(100_000);
+    expect(getWealthBonus("low", "2019-default")).toBe(WEALTH_BONUS.low);
+  });
+
   it("is a strict no-op for every modern preset and alias", () => {
     for (const preset of [
       "2019-default",

@@ -18,6 +18,7 @@ import type { CorporationType } from "@/lib/constants/corporations";
 import type { PendingDivestiture } from "@/lib/db/types/mergerReview";
 import {
   BREAKUP_CASE_TURNS,
+  BREAKUP_MIN_TURN,
   findDominantGroups,
   type ControlRow,
   type CrossHoldingRow,
@@ -177,16 +178,20 @@ export async function processBreakupCases(
   // running. When a group qualifies in multiple countries/industries in the
   // same turn, pick one case deterministically before resolving authorities,
   // writing, or notifying.
+  // Skip opening new breakup cases during the early-game grace period while
+  // markets are still filling out; existing open cases still resolve above.
   const bestByRoot = new Map<string, DominantGroup>();
-  for (const d of dominant) {
-    const root = corpById.get(d.rootId);
-    if (!root || root.antitrustCase || root.pendingDivestiture || root.countryOwnerId != null) {
-      continue;
-    }
-    if (blockedByRecentDismissal(root, d)) continue;
-    const prev = bestByRoot.get(d.rootId);
-    if (!prev || compareDominantCandidates(d, prev) < 0) {
-      bestByRoot.set(d.rootId, d);
+  if (turn >= BREAKUP_MIN_TURN) {
+    for (const d of dominant) {
+      const root = corpById.get(d.rootId);
+      if (!root || root.antitrustCase || root.pendingDivestiture || root.countryOwnerId != null) {
+        continue;
+      }
+      if (blockedByRecentDismissal(root, d)) continue;
+      const prev = bestByRoot.get(d.rootId);
+      if (!prev || compareDominantCandidates(d, prev) < 0) {
+        bestByRoot.set(d.rootId, d);
+      }
     }
   }
   const newCases = [...bestByRoot.values()];

@@ -673,7 +673,11 @@ export interface CEO {
   tintColor?: string | null;
 }
 
+import type { SovereignCouponIssuerArrears } from "@/lib/banking/sovereignCouponIssuerArrears";
+
 export interface Financials {
+  /** Open sovereign coupon claims still unpaid to this corporation, per issuer country. */
+  sovereignCouponArrears?: SovereignCouponIssuerArrears[];
   /** CEO-only cash balances, not daily income figures. */
   arrears?: { turn: number; paidLastTurn: number; remaining: number };
   /** Last recorded turn tied to the change in cash, per turn in local currency. Dropped for viewers who only see estimates. */

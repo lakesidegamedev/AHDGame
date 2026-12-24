@@ -177,6 +177,16 @@ export function getEraFounderShares(modernShares: number, preset?: string): numb
 }
 
 /**
+ * Starting-endowment boost for the 2027 world (personal wealth tiers and
+ * baseline/minimum/fee corporation founding amounts). Earlier eras stay at 1x
+ * so 1953-2023 affordability ratios are unchanged.
+ */
+export function startingEndowmentMultiplier(preset?: string): number {
+  if (!preset) return 1;
+  return eraForPreset(preset) === "2027" ? 5 : 1;
+}
+
+/**
  * Era-scaled corporation founding numbers, for the server route AND the
  * founding modal. Both must use this so the preview equals the charge.
  */
@@ -184,10 +194,11 @@ export function getEraFoundingBounds(
   preset: string | undefined,
   modern: { fee: number; baseline: number; min: number; max: number }
 ): { fee: number; baseline: number; min: number; max: number } {
+  const boost = startingEndowmentMultiplier(preset);
   return {
-    fee: getEraNominalAmount(modern.fee, preset),
-    baseline: getEraNominalAmount(modern.baseline, preset),
-    min: getEraNominalAmount(modern.min, preset),
+    fee: getEraNominalAmount(modern.fee * boost, preset),
+    baseline: getEraNominalAmount(modern.baseline * boost, preset),
+    min: getEraNominalAmount(modern.min * boost, preset),
     max: getEraNominalAmount(modern.max, preset),
   };
 }

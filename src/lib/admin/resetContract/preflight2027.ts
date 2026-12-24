@@ -4,6 +4,7 @@ import { getFederalBudgetCollection } from "@/lib/db/collections/federalBudget";
 import { getGameStateCollection } from "@/lib/db/collections/gameState";
 import { getNppsCollection } from "@/lib/db/collections/npps";
 import { getStatesCollection } from "@/lib/db/collections/states";
+import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 import { getCollectionsByCategory } from "@/lib/admin/seed/seedManifest";
 import {
   RESIDUE_SCAN_REFERENCE_EXEMPT,
@@ -166,12 +167,13 @@ export async function runPreflight2027(
 
   for (const copy of await worldCopyFindings(db)) findings.push(copy);
 
-  const [gameStates, characterCol, nppCol, stateCol, budgetCol] = await Promise.all([
+  const [gameStates, characterCol, nppCol, stateCol, budgetCol, gameConfig] = await Promise.all([
     getGameStateCollection(db),
     getCharactersCollection(db),
     getNppsCollection(db),
     getStatesCollection(db),
     getFederalBudgetCollection(db),
+    gameConfigCollection<Document>(db).findOne({ _id: "default" }),
   ]);
   const gameState = await gameStates.findOne({ _id: "current" });
   const states = (
@@ -216,6 +218,7 @@ export async function runPreflight2027(
       mode: options.mode,
       countries,
       gameState: gameState ? { ...gameState } : null,
+      gameConfig: gameConfig ? { ...gameConfig } : null,
       states,
       seatRequirements: SEAT_FIELD_REQUIREMENTS,
       legacy: {

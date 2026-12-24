@@ -262,7 +262,7 @@ export const BOARD_PROGRAMMES: readonly BoardProgramme[] = [
   {
     id: "a4-skyhawk",
     name: "A-4 Skyhawk",
-    domain: "marine",
+    domain: "air",
     grade: 1,
     fromYear: 1959,
     lots: 10,
@@ -428,7 +428,7 @@ export const BOARD_PROGRAMMES: readonly BoardProgramme[] = [
   {
     id: "ah64-apache",
     name: "AH-64 Apache",
-    domain: "marine",
+    domain: "air",
     grade: 3,
     fromYear: 1986,
     lots: 10,

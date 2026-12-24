@@ -7,6 +7,7 @@
  */
 
 import { subsidyAccrual } from "./sba";
+import { LOAN_DEFAULT_CREDIT_PENALTY_TURNS } from "./loanRecourse";
 import type { BankLoan } from "@/lib/db/types/bank";
 import { ARREARS_DEFAULT_TURNS, namedLoanInstalment } from "@/lib/banking/rules/loans";
 import type {
@@ -217,11 +218,56 @@ export function loanServiceTransition(input: LoanServiceTransitionInput): {
           ...((decision.nextUnpaidInterest ?? 0) > 0 || (loan.unpaidInterest ?? 0) > 0
             ? { unpaidInterest: decision.nextUnpaidInterest ?? 0 }
             : {}),
+          ...(decision.outcome === "defaulted"
+            ? {
+                defaultedAtTurn: turn,
+                defaultReason: "missed_payments",
+                writtenOffAmount: decision.writtenOff,
+              }
+            : {}),
         },
       },
       note: "the loan advances one turn",
     },
   ];
+
+  if (decision.outcome === "defaulted" && borrowerId) {
+    // Cross-bank default penalty mirrors bondDefaultCreditPenaltyUntilTurn so
+    // borrowers cannot walk away from defaults and borrow again immediately.
+    projections.push({
+      collection: loan.borrowerType === "character" ? "characters" : "corporations",
+      filter: { _id: oid(borrowerId) },
+      update: {
+        $set: {
+          loanDefaultCreditPenaltyUntilTurn: turn + LOAN_DEFAULT_CREDIT_PENALTY_TURNS,
+          lastLoanDefaultTurn: turn,
+          lastLoanDefaultAmount: decision.nextOutstanding,
+        },
+        $inc: { loanDefaultCount: 1 },
+      },
+      note: "stamp cross-bank loan default credit penalty on borrower",
+    });
+
+    // Auto-blacklist the defaulting borrower at the lending bank.
+    if (
+      input.creditTarget.collection === "corporations" &&
+      input.creditTarget.path === "bankCharter.cashReserves"
+    ) {
+      const blacklistField =
+        loan.borrowerType === "character"
+          ? "bankCharter.blacklist.characterIds"
+          : "bankCharter.blacklist.corporationIds";
+      projections.push({
+        collection: "corporations",
+        filter: {
+          ...input.creditTarget.filter,
+          "bankCharter.status": "active",
+        },
+        update: { $addToSet: { [blacklistField]: borrowerId } },
+        note: "auto-blacklist defaulting borrower at the lending bank",
+      });
+    }
+  }
 
   if (
     decision.totalLoansDelta !== 0 &&

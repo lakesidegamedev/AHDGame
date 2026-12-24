@@ -6,6 +6,7 @@ import { buildApprovalBreakdown } from "@/lib/country/rules/approvalBreakdown";
 import { withSessionDb, afterCommit, boundSession, unboundDb } from "@/lib/db/sessionDb";
 import {
   adjustmentModifiers,
+  decayApprovalAdjustment,
   unclampedApproval,
   regionalApprovalSnapshot,
 } from "@/lib/approval/rules/adjustment";
@@ -864,11 +865,18 @@ async function snapshotApprovalHistoryInSession(
     turn,
     tenure
   );
+  const hasStoredAdjustment =
+    typeof approvalDoc?.approvalAdjustment === "number" &&
+    Number.isFinite(approvalDoc.approvalAdjustment) &&
+    approvalDoc.approvalAdjustment !== 0;
+  const decayedAdjustment = hasStoredAdjustment
+    ? decayApprovalAdjustment(approvalDoc?.approvalAdjustment)
+    : undefined;
   const allNationalMods = [
     expectationsMod,
     ...nationalMods,
     ...(politicalBases?.nationalModifiers ?? []),
-    ...adjustmentModifiers(approvalDoc?.approvalAdjustment),
+    ...adjustmentModifiers(decayedAdjustment ?? approvalDoc?.approvalAdjustment),
     ...crisisApproval.modifiers,
   ];
   approval = applyModifiers(approval, allNationalMods);
@@ -881,6 +889,7 @@ async function snapshotApprovalHistoryInSession(
         countryId,
         approvalRating: approval,
         approvalRawRating: unclampedApproval(stateAverage, allNationalMods),
+        ...(decayedAdjustment !== undefined ? { approvalAdjustment: decayedAdjustment } : {}),
         stateAverage,
         lastSnapshotTurn: turn,
         approvalBase: politicalBases?.national ?? BASE_APPROVAL,

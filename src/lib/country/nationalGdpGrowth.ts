@@ -35,6 +35,22 @@ export function gdpWeightedGrowth(rows: Array<{ growth?: number; gdp: number }>)
  * weightable region. Matches the long-standing `fiscalYear.ts` constant.
  */
 const NEUTRAL_PIPELINE_GDP_GROWTH = 2.5;
+const NEUTRAL_PIPELINE_TRADE_GROWTH = 2.0;
+
+/**
+ * Resolve the trade growth rate for fiscal base updates and central bank
+ * mirroring: national doc first, then the GDP-weighted regional mean (matching
+ * {@link resolvePipelineGdpGrowth} so countries without a national macroMetrics
+ * doc reflect their actual regions instead of a flat 2.0%), then 2.0.
+ */
+export function resolvePipelineTradeGrowth(input: {
+  nationalDocTradeGrowth?: number;
+  regions: Array<{ growth?: number; gdp: number }>;
+}): number {
+  const national = input.nationalDocTradeGrowth;
+  if (typeof national === "number" && Number.isFinite(national)) return national;
+  return gdpWeightedGrowth(input.regions) ?? NEUTRAL_PIPELINE_TRADE_GROWTH;
+}
 
 /**
  * Resolve the growth rate the annual fiscal pass records on the budget, from

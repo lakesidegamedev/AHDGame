@@ -407,4 +407,28 @@ describe("bulkBuildCapacity", () => {
     expect(res.status).toBe(400);
     expect(placeCapacityBuild).not.toHaveBeenCalled();
   });
+  it("quotes preview sectors concurrently so a large selection answers in time", async () => {
+    const states = ["US-AL", "US-CA", "US-NY", "US-TX", "US-FL", "US-OH", "US-PA", "US-WA"];
+    const sectors = states.map((s) => sector(s));
+    wire(sectors);
+    let inFlight = 0;
+    let maxInFlight = 0;
+    vi.mocked(placeCapacityBuild).mockImplementation(async (_db, input) => {
+      expect(input.preview).toBe(true);
+      inFlight += 1;
+      maxInFlight = Math.max(maxInFlight, inFlight);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      inFlight -= 1;
+      return quote(10);
+    });
+
+    const res = await call({ rule: { kind: "facilities", count: 1 }, mode: "preview" });
+    const json = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(maxInFlight).toBeGreaterThan(1);
+    // Row order is the selection's order (sorted by state), not finish order.
+    expect(json.rows.map((r: { stateId: string }) => r.stateId)).toEqual([...states].sort());
+    expect(json.rows.map((r: { status: string }) => r.status)).toEqual(states.map(() => "ready"));
+  });
 });

@@ -21,6 +21,9 @@ const FUND_GENERATION_RATES = {
   mega: 40_000, // >20M population
 } as const;
 
+// Hard ceiling matching the documented 0–75 donor network calibration.
+export const MAX_DONOR_BASE_LEVEL = 75;
+
 // Donor base level bonus per hour, scaled by population tier.
 // Calibrated for a 0–75 level range: the same income ceiling as the old
 // 0–5 system (small+$7.5k, mega+$60k at max) spread over 75 levels.
@@ -99,8 +102,9 @@ export function getDonorBaseBonus(
   stateInfluence?: number
 ): number {
   if (donorBaseLevel <= 0) return 0;
+  const effectiveLevel = Math.min(MAX_DONOR_BASE_LEVEL, donorBaseLevel);
   const tier = getPopulationTier(population);
-  const base = DONOR_BASE_BONUS_PER_LEVEL[tier] * donorBaseLevel;
+  const base = DONOR_BASE_BONUS_PER_LEVEL[tier] * effectiveLevel;
   const multiplier = stateInfluence !== undefined ? getInfluenceMultiplier(stateInfluence) : 1;
   return Math.round(base * multiplier);
 }

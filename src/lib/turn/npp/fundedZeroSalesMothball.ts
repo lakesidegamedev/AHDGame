@@ -22,9 +22,10 @@ interface FundedZeroSalesInput {
 }
 
 /**
- * 2e. Funded market: an AI-run corporation mothballs every plant that has
- * sold nothing for two settled turns, instead of one plant a turn. Its wages
- * and site bills buy nothing; the glut restart brings it back when the
+ * 2e. Funded market: an AI-run corporation mothballs at most one plant per turn
+ * that has sold nothing for {@link AI_ZERO_SALES_MOTHBALL_TURNS} settled turns,
+ * matching the one-plant-per-turn reopening cadence in `glutMothballing.ts`.
+ * Its wages and site bills buy nothing; the glut restart brings it back when the
  * market's price recovers. Player autopilot and caretakers never do this.
  */
 export function pushFundedZeroSalesMothballs({
@@ -65,7 +66,9 @@ export function pushFundedZeroSalesMothballs({
         },
       });
     const captive = (ctx.captiveDeliveryStage ?? 0) >= 1;
+    let mothballedThisTurn = 0;
     for (const sector of sectors) {
+      if (mothballedThisTurn >= 1) break;
       if (reopen && sector._id.equals(reopen._id)) continue;
       const id = sector._id.toString();
       if (sector.mothballed === true || newlyMothballedIds.has(id)) continue;
@@ -88,6 +91,7 @@ export function pushFundedZeroSalesMothballs({
         update: { $set: { mothballed: true, updatedAt: now } },
       });
       newlyMothballedIds.add(id);
+      mothballedThisTurn += 1;
     }
   }
 }
