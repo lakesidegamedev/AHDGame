@@ -4,7 +4,6 @@ import { SectorCrisisEffects } from "@/components/crises/SectorCrisisEffects";
 import { plantSizeForSector } from "@/lib/constants/facilityQuantum";
 import { abandonSectorRequest } from "@/lib/corporations/abandonSectorClient";
 import { useEffect, useCallback, useState } from "react";
-import dynamic from "next/dynamic";
 import { trackAction } from "@/lib/observability/actionBreadcrumb";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
@@ -54,73 +53,32 @@ import { PolicyRow } from "@/components/corporation/ceo/PolicyRow";
 import { SmallButton } from "@/components/corporation/dense/DenseKit";
 import { formatCount } from "@/lib/ui/numbers";
 import SectorWorkspaceTabs, { type WorkspaceTab } from "./components/SectorWorkspaceTabs";
+import {
+  StrategyPanel,
+  MarginsPanel,
+  CommoditiesPanel,
+  ProductionPolicyPanel,
+  WageLevelPanel,
+  PricingPanel,
+  CapitalPanel,
+  SupplyPriorityPanel,
+  InventoryPanel,
+  UnionBustingPanel,
+  ManagementPanel,
+  AbandonPanel,
+  ResourceCapacityPanel,
+  InputsOutputsPanel,
+  BuildCapacityDialog,
+  OrganizeSectorAction,
+  ForSalePanel,
+  NpcSectorOfferPanel,
+  StrandedPlantBanner,
+  RetoolHintBanner,
+  MarketRewardBanner,
+} from "./components/sectorLazyPanels";
 
-// Only the workspace's overview tab is open on arrival. Operations, market,
-// people and management each carry their own heavy tree (the strategy
-// projection, the wage and pricing rules, the capacity dialog), so they mount
-// on demand. The fallback matches the tab body's column so nothing jumps.
-const PanelFallback = () => (
-  <div className="space-y-4">
-    <Skeleton className="h-10 w-48 rounded-lg" />
-    <Skeleton className="h-48 w-full rounded-xl" />
-  </div>
-);
-
-const StrategyPanel = dynamic(() => import("./sections/StrategyPanel"), { loading: PanelFallback });
-const MarginsPanel = dynamic(() => import("./sections/MarginsPanel"), { loading: PanelFallback });
-const CommoditiesPanel = dynamic(() => import("./sections/CommoditiesPanel"), {
-  loading: PanelFallback,
-});
-const ProductionPolicyPanel = dynamic(() => import("./sections/ProductionPolicyPanel"), {
-  loading: PanelFallback,
-});
-const WageLevelPanel = dynamic(() => import("./sections/WageLevelPanel"), {
-  loading: PanelFallback,
-});
-const PricingPanel = dynamic(() => import("./sections/PricingPanel"), { loading: PanelFallback });
-const CapitalPanel = dynamic(() => import("./sections/CapitalPanel"), { loading: PanelFallback });
-const SupplyPriorityPanel = dynamic(() => import("./sections/SupplyPriorityPanel"), {
-  ssr: false,
-});
-const InventoryPanel = dynamic(() => import("./sections/InventoryPanel"), {
-  loading: PanelFallback,
-});
-const UnionBustingPanel = dynamic(() => import("./sections/UnionBustingPanel"), {
-  loading: PanelFallback,
-});
-const ManagementPanel = dynamic(() => import("./sections/ManagementPanel"), {
-  loading: PanelFallback,
-});
-const AbandonPanel = dynamic(() => import("./sections/AbandonPanel"), { loading: PanelFallback });
-const ResourceCapacityPanel = dynamic(() => import("./sections/ResourceCapacityPanel"), {
-  loading: PanelFallback,
-});
-const InputsOutputsPanel = dynamic(() => import("./sections/InputsOutputsPanel"), {
-  loading: PanelFallback,
-});
 type StrategySiteActions = import("./components/StrategySiteBuildDialog").StrategySiteActions;
 type StrategySiteQuote = import("./components/StrategySiteBuildDialog").StrategySiteQuote;
-const BuildCapacityDialog = dynamic(() => import("./components/BuildCapacityDialog"), {
-  ssr: false,
-});
-const OrganizeSectorAction = dynamic(
-  () =>
-    import("@/components/unions/OrganizeSectorAction").then((m) => ({
-      default: m.OrganizeSectorAction,
-    })),
-  { loading: PanelFallback }
-);
-
-// The for-sale card only exists on a sector that is actually listed, and the
-// condition banners render only when their trigger fires (a stranded plant, a
-// retool hint, a market reward). Each loads on its own instead of dragging the
-// corporation catalog, the freight class and the commodity catalog into every
-// sector view.
-const ForSalePanel = dynamic(() => import("./sections/ForSalePanel"));
-const NpcSectorOfferPanel = dynamic(() => import("./sections/NpcSectorOfferPanel"));
-const StrandedPlantBanner = dynamic(() => import("./sections/StrandedPlantBanner"));
-const RetoolHintBanner = dynamic(() => import("./sections/RetoolHintBanner"));
-const MarketRewardBanner = dynamic(() => import("./sections/MarketRewardBanner"));
 
 export default function SectorDetailPage() {
   const params = useParams();
