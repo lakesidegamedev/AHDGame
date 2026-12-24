@@ -13,7 +13,6 @@ import {
 } from "@/lib/constants/commoditiesCore";
 import type { WorldTradeLedger } from "@/lib/trade/queries/worldTradeLedger";
 import { directionMark, directionToneClass } from "../lib/ledgerFormat";
-import { pillClass } from "@/components/ui/selectedState";
 
 /**
  * Bilateral settlement between a reporter and a partner: directional export
@@ -184,18 +183,25 @@ function Picker({
 }) {
   return (
     <div className="rounded-xl border border-card-border bg-card p-3 shadow-card">
-      <div className="mb-2 text-body-sm font-medium text-muted">{label}</div>
+      <div className="mb-2 text-caption font-semibold uppercase tracking-[0.06em] text-muted">
+        {label}
+      </div>
       <div className="flex flex-wrap gap-1.5">
         {countries.map((c) => {
           const active = value === c.code;
           return (
             <button
               key={c.code}
+              type="button"
               onClick={() => onPick(c.code)}
               aria-pressed={active}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-body-sm ${pillClass(active)}`}
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-body-sm font-medium transition-colors ${
+                active
+                  ? "border-primary bg-primary/10 text-foreground ring-1 ring-primary/30"
+                  : "border-card-border bg-background text-muted hover:border-foreground/30 hover:text-foreground"
+              }`}
             >
-              <CountryFlag country={c.code as CountryId} size="sm" />
+              <CountryFlag country={c.code as CountryId} size="sm" className="rounded-[2px]" />
               <span>{c.code}</span>
             </button>
           );
