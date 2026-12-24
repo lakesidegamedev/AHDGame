@@ -348,20 +348,24 @@ async function settlePoliticalGroupsTurn(
       : [];
   const corporationsById = new Map(corporations.map((corp) => [corp._id.toString(), corp]));
   const nppCorpIds = corporations.filter((corp) => corp.ceoType === "npp").map((corp) => corp._id);
-  const sectors =
+  const sectorRows =
     nppCorpIds.length > 0
       ? await corporateSectorsCollection(db)
-          .find(
-            { corporationId: { $in: nppCorpIds } },
-            { projection: { corporationId: 1, sectorType: 1 } }
-          )
+          .aggregate<{ _id: { corporationId: ObjectId; sectorType: string } }>([
+            { $match: { corporationId: { $in: nppCorpIds } } },
+            {
+              $group: {
+                _id: { corporationId: "$corporationId", sectorType: "$sectorType" },
+              },
+            },
+          ])
           .toArray()
       : [];
   const sectorsByCorp = new Map<string, Set<string>>();
-  for (const sector of sectors) {
-    const key = sector.corporationId.toString();
+  for (const row of sectorRows) {
+    const key = row._id.corporationId.toString();
     const set = sectorsByCorp.get(key) ?? new Set<string>();
-    set.add(sector.sectorType);
+    set.add(row._id.sectorType);
     sectorsByCorp.set(key, set);
   }
 
