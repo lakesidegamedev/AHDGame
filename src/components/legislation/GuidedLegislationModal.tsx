@@ -42,6 +42,8 @@ import {
   type TariffProvisionInput,
 } from "@/components/bills/tariffProvisionTypes";
 import { useEnabledCountryIds } from "@/lib/hooks/useEnabledCountryIds";
+import { useCountryFiscalBaseline } from "./useCountryFiscalBaseline";
+import { calculateLiveFiscalImpactPreview } from "@/lib/legislature/rules/fiscalImpactPreview";
 
 interface CatalogOption {
   option: { choice: LawChoice; annualAllocation: number };
@@ -779,6 +781,62 @@ function useGuidedLegislationModalContext({
     }
   }
 
+  const fiscalBaseline = useCountryFiscalBaseline(countryId, scope === "national");
+  const liveTaxStepPreview = useMemo(() => {
+    if (!tax || !taxEstimate || typeof taxRate !== "number" || !Number.isFinite(taxRate)) {
+      return calculateLiveFiscalImpactPreview({ baseline: fiscalBaseline });
+    }
+    return calculateLiveFiscalImpactPreview({
+      baseline: fiscalBaseline,
+      taxProposals: [
+        {
+          id: tax.existingLegislationTypeId,
+          label: tax.title,
+          taxKey: tax.existingLegislationTypeId,
+          currentRate: taxEstimate.currentRate,
+          proposedRate: taxRate,
+          revenueDeltaPerPoint: taxEstimate.revenueDeltaPerPoint ?? 0,
+        },
+      ],
+    });
+  }, [fiscalBaseline, tax, taxEstimate, taxRate]);
+
+  const liveDraftFiscalPreview = useMemo(() => {
+    const taxProposals = draft.flatMap((item) => {
+      if (item.kind !== "tax") return [];
+      const estimate = legacyTaxes.find(
+        (candidate) => candidate._id === item.tax.existingLegislationTypeId
+      )?.taxSliderEstimate;
+      return [
+        {
+          id: item.tax.existingLegislationTypeId,
+          label: item.tax.title,
+          taxKey: item.tax.existingLegislationTypeId,
+          currentRate: item.currentRate,
+          proposedRate: item.rate,
+          revenueDeltaPerPoint: estimate?.revenueDeltaPerPoint ?? 0,
+        },
+      ];
+    });
+    const spendingProposals = draft.flatMap((item) =>
+      item.kind === "law"
+        ? [
+            {
+              id: item.family.familyId,
+              label: item.family.title,
+              currentAnnualCost: item.option.currentAnnualAllocation,
+              proposedAnnualCost: item.option.option.annualAllocation,
+            },
+          ]
+        : []
+    );
+    return calculateLiveFiscalImpactPreview({
+      baseline: fiscalBaseline,
+      taxProposals,
+      spendingProposals,
+    });
+  }, [draft, fiscalBaseline, legacyTaxes]);
+
   const steps: { id: Step; label: string }[] = isCustomBill
     ? [
         { id: "starting", label: "Starting point" },
@@ -841,6 +899,8 @@ function useGuidedLegislationModalContext({
       hasActiveBill,
       isCustomBill,
       legacyTaxes,
+      liveTaxStepPreview,
+      liveDraftFiscalPreview,
       loadError,
       matchingFamilies,
       metric,

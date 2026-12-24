@@ -18,6 +18,7 @@ import { formatLocalAmount } from "@/lib/utils/formattersCore";
 import { PolicyEffectIndicators } from "@/components/legislation/PolicyEffectIndicators";
 import { LawProvisionComparison } from "@/components/bills/LawProvisionComparison";
 import { TaxRateSliderControl } from "@/components/legislation/TaxRateSliderControl";
+import { LiveFiscalImpactPreviewPanel } from "@/components/legislation/LiveFiscalImpactPreviewPanel";
 import { TariffProvisionEditor } from "@/components/bills/TariffProvisionEditor";
 import { CorporateOperatingLimitEditor } from "@/components/bills/CorporateOperatingLimitEditor";
 import { EmbargoProvisionEditor } from "@/components/bills/EmbargoProvisionEditor";
@@ -67,6 +68,7 @@ export function renderLegacyProposeBillModalView(
     isSubsidyCat,
     isTradeCat,
     legislationTypes,
+    liveFiscalPreview,
     loadBudget,
     loadCurrentPolicies,
     loadLegislationTypes,
@@ -851,6 +853,11 @@ export function renderLegacyProposeBillModalView(
               </>
             )}
           </div>
+
+          <LiveFiscalImpactPreviewPanel
+            preview={liveFiscalPreview}
+            currencyCode={COUNTRY_CURRENCY_MAP[countryId]}
+          />
 
           <div className="rounded-lg border border-card-border bg-card/50 px-3 py-2 text-body-sm text-muted">
             {adminOverride ? (

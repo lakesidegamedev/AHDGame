@@ -31,6 +31,7 @@ import {
 import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencyCodes";
 
 import { TaxRateSliderControl } from "@/components/legislation/TaxRateSliderControl";
+import { LiveFiscalImpactPreviewPanel } from "@/components/legislation/LiveFiscalImpactPreviewPanel";
 
 import MinimumWageFloorNote from "@/components/legislation/MinimumWageFloorNote";
 import { pillClass } from "@/components/ui/selectedState";
@@ -81,6 +82,7 @@ export function renderLegacyProposeLegislationModalView(
     isSubsidyCat,
     isTradeCat,
     legislationTypes,
+    liveFiscalPreview,
     maxPolicyRows,
     natRows,
     npiCost,
@@ -686,6 +688,10 @@ export function renderLegacyProposeLegislationModalView(
                     ),
                   };
                 })}
+              />
+              <LiveFiscalImpactPreviewPanel
+                preview={liveFiscalPreview}
+                currencyCode={COUNTRY_CURRENCY_MAP[countryId]}
               />
             </div>
           )}

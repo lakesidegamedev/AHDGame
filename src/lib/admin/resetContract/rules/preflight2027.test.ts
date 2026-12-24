@@ -233,4 +233,37 @@ describe("evaluatePreflight", () => {
       )
     ).toEqual([]);
   });
+
+  it("warns when a 2027 world explicitly disables annual appropriations switches", () => {
+    const found = evaluatePreflight(
+      input({
+        mode: "fresh",
+        gameState: {
+          ...allTrue,
+          preset: "2027-default",
+          appropriationsEnabled: false,
+          annualAppropriationsEnforcementEnabled: false,
+        },
+      })
+    );
+    expect(found.map((f) => [f.severity, f.check])).toEqual([
+      ["warn", "annual-appropriations-2027"],
+    ]);
+    expect(found[0].detail).toContain("appropriationsEnabled");
+    expect(found[0].detail).toContain("annualAppropriationsEnforcementEnabled");
+
+    expect(
+      evaluatePreflight(
+        input({
+          mode: "fresh",
+          gameState: {
+            ...allTrue,
+            preset: "2027-default",
+            appropriationsEnabled: true,
+            annualAppropriationsEnforcementEnabled: true,
+          },
+        })
+      )
+    ).toEqual([]);
+  });
 });

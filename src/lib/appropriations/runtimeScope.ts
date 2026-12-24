@@ -9,6 +9,7 @@ export interface AppropriationsRuntimeFlags {
 }
 
 export interface AppropriationsGameStateSlice {
+  preset?: string;
   appropriationsEnabled?: boolean;
   appropriationsStartTurn?: number;
   annualAppropriationsEnforcementEnabled?: boolean;
@@ -17,6 +18,13 @@ export interface AppropriationsGameStateSlice {
 }
 
 const runtimeScope = new AsyncLocalStorage<AppropriationsRuntimeFlags>();
+
+export function isAnnualAppropriationsDefaultPreset(preset: unknown): boolean {
+  return (
+    typeof preset === "string" &&
+    (preset === "2027" || preset === "2027-default" || preset.startsWith("2027-"))
+  );
+}
 
 export function envAppropriationsStartTurn(): number | null {
   const raw = readEnv("AHD_APPROPRIATIONS_START_TURN");
@@ -32,21 +40,26 @@ export function envUniversalTaxesEnabled(): boolean {
 export function resolveAppropriationsFlagsFromGameState(
   state: AppropriationsGameStateSlice | null | undefined
 ): AppropriationsRuntimeFlags {
+  const presetDefaultsOn = isAnnualAppropriationsDefaultPreset(state?.preset);
+  const validStoredStartTurn =
+    typeof state?.appropriationsStartTurn === "number" &&
+    Number.isSafeInteger(state.appropriationsStartTurn) &&
+    state.appropriationsStartTurn >= 1
+      ? state.appropriationsStartTurn
+      : null;
+
   const startTurn =
     state?.appropriationsEnabled === true
-      ? typeof state.appropriationsStartTurn === "number" &&
-        Number.isSafeInteger(state.appropriationsStartTurn) &&
-        state.appropriationsStartTurn >= 1
-        ? state.appropriationsStartTurn
-        : Math.max(1, typeof state.currentTurn === "number" ? state.currentTurn : 1)
+      ? (validStoredStartTurn ??
+        Math.max(1, typeof state.currentTurn === "number" ? state.currentTurn : 1))
       : state?.appropriationsEnabled === false
         ? null
-        : envAppropriationsStartTurn();
+        : (envAppropriationsStartTurn() ?? (presetDefaultsOn ? (validStoredStartTurn ?? 1) : null));
 
   const enforceAnnualAppropriations =
     typeof state?.annualAppropriationsEnforcementEnabled === "boolean"
       ? state.annualAppropriationsEnforcementEnabled
-      : runtimeConfig.annualAppropriationsEnforcement();
+      : runtimeConfig.annualAppropriationsEnforcement() || presetDefaultsOn;
 
   const universalTaxes =
     typeof state?.universalTaxesEnabled === "boolean"

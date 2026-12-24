@@ -1,5 +1,6 @@
 import type { ResolvedResetStartDate } from "@/lib/admin/resetStartDate";
 import type { StartingPartiesMode } from "@/lib/admin/startingParties";
+import { isAnnualAppropriationsDefaultPreset } from "@/lib/appropriations/runtimeScope";
 import { PASS_THROUGH_PHASE_IN_TURNS } from "@/lib/corporations/rules/passThroughTax";
 import type { GameIteration, GameState } from "@/lib/db/types/gameState";
 import type { ResetSystem, ResetSystemVersion } from "@/lib/resetVersions/rules";
@@ -32,6 +33,7 @@ export function planFreshGameState({
   iterationHistory,
   preIteration,
 }: FreshGameStateInputs) {
+  const enforce2027Appropriations = isAnnualAppropriationsDefaultPreset(preset);
   const set = {
     worldEpochId,
     worldEpochStartedAt: now,
@@ -64,6 +66,13 @@ export function planFreshGameState({
     playerTransfersPaused: false,
     updatedAt: now,
     ...DEFAULT_GAME_STATE_FLAGS,
+    ...(enforce2027Appropriations
+      ? {
+          appropriationsEnabled: true,
+          appropriationsStartTurn: resetDate.currentTurn,
+          annualAppropriationsEnforcementEnabled: true,
+        }
+      : {}),
     startingPartiesMode: startingParties,
     metricsSystemVersion: selectedVersions.metrics,
     legislationSystemVersion: selectedVersions.legislation,
@@ -91,6 +100,7 @@ export function planFreshGameState({
     subhourTickAttempts: "",
     pacContributionLawsByCountry: "",
   };
+  if (enforce2027Appropriations) delete unset.appropriationsStartTurn;
   if (!preIteration) unset.preIteration = "";
 
   return { set, unset };
