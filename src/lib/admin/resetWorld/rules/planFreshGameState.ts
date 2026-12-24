@@ -98,6 +98,7 @@ export function planFreshGameState({
     economyReset: "",
     lastMarketTickAt: "",
     subhourTickAttempts: "",
+    pacContributionLawsByCountry: "",
   };
   if (enforce2027Appropriations) delete unset.appropriationsStartTurn;
   if (!preIteration) unset.preIteration = "";

@@ -2,6 +2,7 @@ import type { ObjectId } from "mongodb";
 import type { CountryId } from "@/lib/constants/countriesCoreTables";
 import type { CorporationType } from "@/lib/constants/corporations";
 import type { UnionServiceId } from "@/lib/unions/unionServices";
+import type { BenefitsTier } from "@/lib/unions/rules/bargainingPackage";
 
 /**
  * A player-run union, scoped to one industry in one country.
@@ -167,10 +168,36 @@ export interface Union {
  */
 export interface UnionEndorsement {
   _id: ObjectId;
+  kind?: "bill" | "candidate";
   unionId: ObjectId;
   billId: ObjectId;
   stance: "endorse" | "oppose";
   createdAt: Date;
+}
+
+/**
+ * Formal union endorsement of an active election candidate. Stored in
+ * `unionEndorsements` with `kind: "candidate"` so bill stances and candidate
+ * endorsements never collide while sharing one collection.
+ */
+export interface UnionCandidateEndorsement {
+  _id: ObjectId;
+  kind: "candidate";
+  unionId: ObjectId;
+  unionName: string;
+  countryId: CountryId;
+  sectorType: CorporationType;
+  electionId: ObjectId;
+  candidateId: ObjectId;
+  candidateName: string;
+  candidatePartyId: string;
+  membershipStrength: number;
+  candidateEconomicPosition: number;
+  effectDelta: number;
+  isBackfire: boolean;
+  endorsedTurn: number;
+  createdAt: Date;
+  updatedAt: Date;
 }
 
 /** A character who has organized this union. Banked strength is their voting power in the leadership election. */
@@ -238,6 +265,10 @@ export interface BargainingOffer {
    * as zero: those agreements promised no pension and none is charged.
    */
   pensionContributionRate?: number;
+  /** Structured non-wage workplace package levers (defaults: standard / 40h / 2w). */
+  benefitsTier?: BenefitsTier;
+  workweekHours?: number;
+  severanceWeeks?: number;
   proposedAtTurn: number;
   proposedAt: Date;
 }
@@ -342,6 +373,9 @@ export interface BargainingMediation {
   noStrikeTurns: number;
   /** A8: leverage-weighted pension rate, absent when neither side asked for one. */
   pensionContributionRate?: number;
+  benefitsTier?: BenefitsTier;
+  workweekHours?: number;
+  severanceWeeks?: number;
   unionAccepted: boolean;
   employerAccepted: boolean;
   status: BargainingMediationStatus;
@@ -417,6 +451,9 @@ export interface CollectiveAgreement {
   wageLevel: number;
   /** A8: the pension contribution the parties settled on. Absent reads as zero. */
   pensionContributionRate?: number;
+  benefitsTier?: BenefitsTier;
+  workweekHours?: number;
+  severanceWeeks?: number;
   startsAtTurn: number;
   expiresAtTurn: number;
   noStrikeUntilTurn: number;

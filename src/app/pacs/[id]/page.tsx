@@ -543,10 +543,11 @@ export default function PacDetailPage({ params }: { params: Promise<{ id: string
           busy={busy}
           onRefresh={load}
           onOpenLedger={() => setActiveTab("ledger")}
-          onContribute={(amount) =>
+          onContribute={(amount, fundingSource) =>
             runAction(`Contributed ${formatPacMoney(amount, countryId)} to ${group.name}.`, () =>
               postJson(`/api/pacs/${id}/contribute`, "POST", {
                 contributor: "character",
+                fundingSource,
                 amount,
               })
             )

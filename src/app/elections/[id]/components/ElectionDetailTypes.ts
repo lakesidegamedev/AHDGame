@@ -79,6 +79,12 @@ export interface CandidateDetail {
   pendingSupportDrip?: number;
   constituencyId?: string;
   japanShugiinListOrder?: number;
+  unionEndorsements?: Array<{
+    unionId: string;
+    unionName: string;
+    effectDelta: number;
+    isBackfire: boolean;
+  }>;
 }
 
 export interface PartyGroup {

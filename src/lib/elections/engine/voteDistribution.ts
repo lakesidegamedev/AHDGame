@@ -42,6 +42,7 @@ import {
   shouldApplyFptpSpoiler,
 } from "@/lib/elections/rules/spoilerTransfers";
 import { unionLabourCandidateMultiplier } from "@/lib/elections/rules/unionMobilization";
+import { computeUnionEndorsementUnitMultiplier } from "@/lib/unions/rules/candidateEndorsements";
 
 // ─── Group-level competitive allocation (Phase 1 realism) ───────────────────
 //
@@ -251,8 +252,17 @@ export function distributeVotesByGroupLevelAllocation(
       const unfairMapMod = options?.isGeneralElection
         ? (options?.unfairMapBacklashModifierByParty?.get(ec.party) ?? 1)
         : 1;
+      const snapLegitimacyMod = options?.isGeneralElection
+        ? (options?.snapLegitimacyModifierByParty?.get(ec.party) ?? 1)
+        : 1;
       const unionLabourMod = options?.isGeneralElection
         ? unionLabourCandidateMultiplier(options?.stateUnionSignal, posEP)
+        : 1;
+      const unionEndorsementMod = options?.isGeneralElection
+        ? computeUnionEndorsementUnitMultiplier(
+            options?.unionEndorsementsByCandidate?.get(ec.candidateId),
+            unit.id
+          )
         : 1;
       const w = Math.max(
         0,
@@ -276,7 +286,9 @@ export function distributeVotesByGroupLevelAllocation(
           accountabilityPartyMod *
           accountabilityCandMod *
           unfairMapMod *
+          snapLegitimacyMod *
           unionLabourMod *
+          unionEndorsementMod *
           (1 + (ec.targetedAdBonuses?.[unit.id] ?? 0))
       );
       weights[ec.candidateId] = w;

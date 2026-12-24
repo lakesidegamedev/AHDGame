@@ -49,6 +49,11 @@ import {
   DEFAULT_STIMULUS_CHECKS_DRAFT,
   type StimulusChecksDraft,
 } from "@/components/bills/StimulusChecksEditor";
+import {
+  DEFAULT_PAC_CONTRIBUTION_LAW_DRAFT,
+  toPacContributionLawProvision,
+  type PacContributionLawDraft,
+} from "@/components/bills/PacContributionLawEditor";
 import type { ChamberTab } from "./CongressConstants";
 import type { CountryId } from "@/lib/constants/countriesCore";
 import { useEnabledCountryIds } from "@/lib/hooks/useEnabledCountryIds";
@@ -290,9 +295,19 @@ function useLegacyProposeBillModalContext({
     setConstitutionalReform((prev) => ({ ...prev, include }));
   const setConstitutionalReformTarget = (target: ConstitutionalReformTarget) =>
     setConstitutionalReform((prev) => ({ ...prev, target }));
-  const [stimulusChecks, setStimulusChecks] = useState<StimulusChecksDraft>(
-    DEFAULT_STIMULUS_CHECKS_DRAFT
-  );
+  const [specialBillDrafts, setSpecialBillDrafts] = useState<{
+    stimulusChecks: StimulusChecksDraft;
+    pacContributionLaw: PacContributionLawDraft;
+  }>({
+    stimulusChecks: DEFAULT_STIMULUS_CHECKS_DRAFT,
+    pacContributionLaw: DEFAULT_PAC_CONTRIBUTION_LAW_DRAFT,
+  });
+  const stimulusChecks = specialBillDrafts.stimulusChecks;
+  const setStimulusChecks = (next: StimulusChecksDraft) =>
+    setSpecialBillDrafts((prev) => ({ ...prev, stimulusChecks: next }));
+  const pacContributionLaw = specialBillDrafts.pacContributionLaw;
+  const setPacContributionLaw = (next: PacContributionLawDraft) =>
+    setSpecialBillDrafts((prev) => ({ ...prev, pacContributionLaw: next }));
   // Union ban (player suggestion #93): "bias" = the slider law; "ban"/"repeal_ban"
   // are standalone actions that leave the bias untouched at enactment.
   const [unionLawAction, setUnionLawAction] = useState<"bias" | "ban" | "repeal_ban">("bias");
@@ -397,11 +412,13 @@ function useLegacyProposeBillModalContext({
     loadCurrentPolicies();
   }, [loadCurrentPolicies]);
 
-  // Standalone provisions (electoral law, stimulus checks, treaty) consume a MAX_PROVISIONS slot, so policy provisions get the remainder or the body schema rejects the bill.
+  const isPacContributionLawCat = cat === "social" || cat === "economy";
+  // Standalone provisions (electoral law, stimulus checks, PAC law, treaty) consume a MAX_PROVISIONS slot, so policy provisions get the remainder or the body schema rejects the bill.
   const standaloneProvisionCount =
     (isElectoralCat && (includeVotingAge || includeRegAccess) ? 1 : 0) +
     (isElectoralCat && includeConstitutionalReform ? 1 : 0) +
     (isStimulusChecksCat && stimulusChecks.include ? 1 : 0) +
+    (isPacContributionLawCat && pacContributionLaw.include ? 1 : 0) +
     (includeTreaty ? 1 : 0);
   const hasStandaloneProvision = standaloneProvisionCount > 0;
   const maxPolicyProvisions = Math.max(0, MAX_PROVISIONS - standaloneProvisionCount);
@@ -673,6 +690,9 @@ function useLegacyProposeBillModalContext({
           durationTurns: stimulusChecks.durationTurns,
         });
       }
+      if (isPacContributionLawCat && pacContributionLaw.include) {
+        provisionPayload.push(toPacContributionLawProvision(pacContributionLaw));
+      }
     }
 
     setLoading(true);
@@ -788,6 +808,7 @@ function useLegacyProposeBillModalContext({
       setProvision,
       setRegistrationAccess,
       setStimulusChecks,
+      setPacContributionLaw,
       setSubsidyProvisions,
       setSummary,
       setTariffRows,
@@ -798,6 +819,8 @@ function useLegacyProposeBillModalContext({
       setUnionLawBias,
       setVotingAge,
       stimulusChecks,
+      pacContributionLaw,
+      isPacContributionLawCat,
       subsidyProvisions,
       summary,
       tariffRows,
