@@ -5,6 +5,7 @@ import {
   ProducerCashOverdrawError,
   producerCashChangeMap,
   producerCashSnapshotTolerance,
+  reconcileProducerCash,
 } from "./cashChangesRules";
 
 describe("producer cash movement accounting", () => {
@@ -95,5 +96,75 @@ describe("producerCashSnapshotTolerance", () => {
   it("still rejects a real cent of difference", () => {
     expect(0.01).toBeGreaterThan(producerCashSnapshotTolerance(42282762.98, 42282762.99));
     expect(0.01).toBeGreaterThan(producerCashSnapshotTolerance(6e12, 6e12 + 0.01));
+  });
+});
+
+describe("producer market cash reconciliation", () => {
+  it("accepts per-account float drift the old total bound rejected", () => {
+    // 3000 accounts, each a hundredth of a cent below its opening balance.
+    const opening = new Map<string, number>();
+    const closing: { id: string; cash: number }[] = [];
+    for (let i = 0; i < 3000; i++) {
+      const cash = 1000 + i;
+      opening.set(`acct-${i}`, cash);
+      closing.push({ id: `acct-${i}`, cash: cash - 5e-5 });
+    }
+    const reconcile = reconcileProducerCash(opening, closing);
+    const drift = Math.abs(reconcile.drift);
+    expect(drift).toBeGreaterThan(1e-7);
+    expect(drift).toBeGreaterThan(Math.abs(reconcile.openingTotal) * 1e-12);
+    expect(reconcile.ok).toBe(true);
+    expect(reconcile.message).toContain("allowed");
+  });
+
+  it("rejects a mismatch larger than the summed per-account tolerance", () => {
+    const opening = new Map<string, number>([
+      ["a", 500],
+      ["b", 500],
+    ]);
+    const reconcile = reconcileProducerCash(opening, [
+      { id: "a", cash: 500 },
+      { id: "b", cash: 499 },
+    ]);
+    expect(reconcile.ok).toBe(false);
+    expect(reconcile.drift).toBe(-1);
+    expect(reconcile.message).toContain("opening 1000 closing 999 drift -1");
+  });
+
+  it("names accounts that appear on only one side of the snapshot", () => {
+    const opening = new Map<string, number>([
+      ["a", 10],
+      ["b", 10],
+    ]);
+    const reconcile = reconcileProducerCash(opening, [
+      { id: "a", cash: 10 },
+      { id: "c", cash: 10 },
+    ]);
+    expect(reconcile.ok).toBe(false);
+    expect(reconcile.unmatchedOpening).toBe(1);
+    expect(reconcile.unmatchedClosing).toBe(1);
+    expect(reconcile.message).toContain("missing from the closing snapshot");
+    expect(reconcile.message).toContain("missing from the opening snapshot");
+  });
+
+  it("rejects duplicate closing accounts even when totals match", () => {
+    const opening = new Map<string, number>([
+      ["a", 10],
+      ["b", 10],
+    ]);
+    const reconcile = reconcileProducerCash(opening, [
+      { id: "a", cash: 10 },
+      { id: "a", cash: 10 },
+    ]);
+    expect(reconcile.ok).toBe(false);
+    expect(reconcile.duplicateClosing).toBe(1);
+    expect(reconcile.unmatchedOpening).toBe(1);
+    expect(reconcile.message).toContain("duplicate accounts");
+  });
+
+  it("rejects a non-finite closing total", () => {
+    const opening = new Map<string, number>([["a", 10]]);
+    const reconcile = reconcileProducerCash(opening, [{ id: "a", cash: Number.NaN }]);
+    expect(reconcile.ok).toBe(false);
   });
 });
