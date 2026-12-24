@@ -147,7 +147,7 @@ export function WestminsterDevolutionTab() {
             tabIndex={region === id ? 0 : -1}
             onKeyDown={navigateRegion}
             onClick={() => selectRegion(id)}
-            className={`shrink-0 rounded-lg px-4 py-2 text-body ${region === id ? "bg-primary text-white" : "bg-card text-muted"}`}
+            className={`shrink-0 rounded-lg px-4 py-2 text-body ${region === id ? "bg-primary text-primary-foreground" : "bg-card text-muted"}`}
           >
             {t(id)}
           </button>
@@ -169,7 +169,7 @@ export function WestminsterDevolutionTab() {
         </div>
       )}
       {saved && (
-        <p role="status" className="text-body text-emerald-500">
+        <p role="status" className="text-body text-success">
           {t("saved")}
         </p>
       )}
