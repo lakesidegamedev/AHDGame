@@ -9,7 +9,6 @@ import { MONEY_ACCOUNTING_VERSION } from "@/lib/moneySupply/rules/calculate";
 import { useRef, useState, type FormEvent } from "react";
 import type { CountryId } from "@/lib/constants/countriesCore";
 import { Button } from "@/components/ui";
-import { pillClass } from "@/components/ui/selectedState";
 import { ProportionBar } from "@/components/corporation/ledger/ProportionBar";
 import { formatPercent, formatPercentDelta } from "@/lib/ui/numbers";
 import { formatNativeCurrency } from "./centralBankUtils";
@@ -565,33 +564,29 @@ export function CentralBankMoneySupplyTab({
                                 setMaturityBucket(bucketKey);
                                 setValue("");
                               }}
-                              className={`border px-3.5 py-2 text-left ${
+                              className={`rounded-lg border px-3.5 py-2 text-left transition-colors ${
                                 active
-                                  ? "border-primary"
-                                  : "border-card-border/80 hover:border-foreground/30"
-                              } ${pillClass(active)}`}
+                                  ? "border-primary bg-primary/10 ring-1 ring-primary/30"
+                                  : "border-card-border/80 bg-card hover:border-foreground/30"
+                              }`}
                             >
                               <div className="flex items-baseline justify-between gap-1">
                                 <span
                                   className={`text-body-sm font-semibold ${
-                                    active ? "text-primary-foreground" : "text-foreground"
+                                    active ? "text-primary" : "text-foreground"
                                   }`}
                                 >
                                   {BUCKET_META[bucketKey].label}
                                 </span>
                                 <span
                                   className={`font-mono text-body-sm ${
-                                    active ? "text-primary-foreground/80" : "text-muted"
+                                    active ? "text-primary/80" : "text-muted"
                                   }`}
                                 >
                                   {BUCKET_META[bucketKey].horizon}
                                 </span>
                               </div>
-                              <div
-                                className={`mt-1 font-mono text-body-sm font-semibold tabular-nums ${
-                                  active ? "text-primary-foreground" : "text-foreground"
-                                }`}
-                              >
+                              <div className="mt-1 font-mono text-body-sm font-semibold tabular-nums text-foreground">
                                 {fmt(avail)}
                               </div>
                             </button>

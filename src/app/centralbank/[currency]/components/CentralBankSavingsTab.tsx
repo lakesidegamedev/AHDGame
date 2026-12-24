@@ -194,7 +194,7 @@ export function CentralBankSavingsTab({ countryId }: Props) {
           label={
             data.savingsHolderType === "private-bank" ? t("savings.yourBankRate") : t("savings.apy")
           }
-          value={data.savingsHolderType === "unknown" ? "—" : `${data.apyPercent.toFixed(2)}%`}
+          value={data.savingsHolderType === "unknown" ? "-" : `${data.apyPercent.toFixed(2)}%`}
           hint={
             data.savingsHolderType === "private-bank"
               ? t("savings.atBank", { bank: data.savingsHolderName ?? t("savings.privateBank") })

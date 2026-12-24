@@ -12,6 +12,8 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useSearchParams, useRouter, usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
+import { Avatar } from "@/components/Avatar";
+import { CountryFlag } from "@/components/CountryFlag";
 import { InfoTooltip } from "@/components/InfoTooltip";
 import type { InstitutionIdentity } from "@/lib/constants/institutionIdentity";
 import { useCurrency } from "@/contexts/CurrencyContext";
@@ -50,7 +52,6 @@ import { CentralBankHeader } from "./components/CentralBankHeader";
 import { CentralBankFigure, CentralBankSection } from "./components/CentralBankSection";
 import { CreditRatingScaleSection } from "./components/CreditRatingScaleSection";
 import { combinedSectionIdForTab, useCentralBankLayoutMode } from "./components/centralBankLayout";
-import { PILL_TRACK, pillClass } from "@/components/ui/selectedState";
 
 export type { CentralBankMember };
 
@@ -120,7 +121,11 @@ function TabButton({
     <button
       type="button"
       onClick={onClick}
-      className={`inline-flex h-8 items-center px-3 text-body-sm font-medium ${pillClass(active)}`}
+      className={`inline-flex shrink-0 items-center whitespace-nowrap border-b-2 px-3.5 py-2.5 text-body-sm font-medium transition-colors ${
+        active
+          ? "border-primary text-foreground"
+          : "border-transparent text-muted hover:border-card-border hover:text-foreground"
+      }`}
     >
       {label}
     </button>
@@ -412,15 +417,34 @@ export default function CentralBankClient({ countryId, apiBasePath, members, chr
   return (
     <div className="pb-16">
       <div className="mx-auto max-w-7xl px-4 pt-6 sm:px-6">
-        <BackButton
-          fallbackLabel={`Back to ${chrome.countryName}`}
-          fallbackHref={`/country/${countryId.toLowerCase()}`}
-        />
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <BackButton
+            fallbackLabel={`Back to ${chrome.countryName}`}
+            fallbackHref={`/country/${countryId.toLowerCase()}`}
+          />
+          <div className="flex flex-wrap items-center gap-2 text-body-sm">
+            <Link
+              href="/banking"
+              className="rounded-md border border-card-border bg-card px-2.5 py-1 font-medium text-foreground transition-colors hover:border-primary/40 hover:text-primary"
+            >
+              Banking &amp; Credit
+            </Link>
+            {isForexActive && (
+              <Link
+                href={`/country/${countryId.toLowerCase()}/forex`}
+                className="rounded-md border border-card-border bg-card px-2.5 py-1 font-medium text-foreground transition-colors hover:border-primary/40 hover:text-primary"
+              >
+                Currency exchange
+              </Link>
+            )}
+          </div>
+        </div>
 
         {/* Bank-keyed identity (DE/IE share the ECB record via getBankId). */}
         <div className="mb-6 mt-3">
           <CentralBankHeader
             identity={chrome.identity}
+            countryId={countryId}
             heroImage={
               chrome.centralBankHeroImage
                 ? {
@@ -431,10 +455,32 @@ export default function CentralBankClient({ countryId, apiBasePath, members, chr
             }
             details={
               <>
-                <span>
-                  <span className="text-muted">{data.chairTitle}:</span>{" "}
+                <span className="inline-flex flex-wrap items-center gap-1.5">
+                  <span className="text-muted">{data.chairTitle}:</span>
                   {data.chair ? (
-                    <span className="font-medium">{data.chair.name}</span>
+                    data.chairMode === "npp" ? (
+                      <span className="inline-flex items-center gap-1.5">
+                        <Avatar url={data.chair.avatarUrl} name={data.chair.name} size="h-5 w-5" />
+                        <span className="font-medium text-foreground">{data.chair.name}</span>
+                        <span className="rounded border border-card-border bg-card-elevated px-1 py-px text-caption font-semibold uppercase tracking-wide text-muted">
+                          NPP
+                        </span>
+                      </span>
+                    ) : (
+                      <Link
+                        href={`/character/${data.chair.sequentialId ?? data.chair.characterId}`}
+                        className="inline-flex items-center gap-1.5 font-medium text-foreground underline-offset-2 hover:text-primary hover:underline"
+                      >
+                        <Avatar
+                          url={data.chair.avatarUrl}
+                          name={data.chair.name}
+                          size="h-5 w-5"
+                          borderKey={data.chair.borderKey}
+                          tintColor={data.chair.tintColor}
+                        />
+                        <span>{data.chair.name}</span>
+                      </Link>
+                    )
                   ) : (
                     <span className="text-muted">Vacant</span>
                   )}
@@ -448,18 +494,21 @@ export default function CentralBankClient({ countryId, apiBasePath, members, chr
                   <span className="text-muted">· FX intervention active</span>
                 )}
                 {members.length > 1 && (
-                  <span className="text-muted">
-                    · Members:{" "}
-                    {members.map((member, idx) => (
-                      <span key={member.countryId}>
-                        {idx > 0 && ", "}
-                        <Link
-                          href={`/country/${member.countryId.toLowerCase()}`}
-                          className="text-foreground underline-offset-2 hover:underline"
-                        >
-                          {member.name}
-                        </Link>
-                      </span>
+                  <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1 text-muted">
+                    <span>· Members:</span>
+                    {members.map((member) => (
+                      <Link
+                        key={member.countryId}
+                        href={`/country/${member.countryId.toLowerCase()}`}
+                        className="inline-flex items-center gap-1 text-foreground underline-offset-2 hover:text-primary hover:underline"
+                      >
+                        <CountryFlag
+                          country={member.countryId}
+                          size="sm"
+                          className="shrink-0 rounded-[2px]"
+                        />
+                        <span>{member.name}</span>
+                      </Link>
                     ))}
                   </span>
                 )}
@@ -646,7 +695,7 @@ export default function CentralBankClient({ countryId, apiBasePath, members, chr
         {/* Unified notices strip above tabs */}
         <div className="mb-6 space-y-3">
           {data.pendingChairRequiresMyResponse && (
-            <div className="rounded-xl border border-primary/35 bg-primary/10 px-4 py-4 sm:px-5">
+            <div className="rounded-xl border border-primary/35 border-l-4 border-l-primary bg-primary/10 px-4 py-4 shadow-card sm:px-5">
               <p className="text-body font-semibold text-foreground">
                 You have been selected as the next {data.chairTitle}
               </p>
@@ -700,7 +749,7 @@ export default function CentralBankClient({ countryId, apiBasePath, members, chr
           )}
 
           {isPolicyChair && policyChairLocked && (
-            <div className="rounded-xl border border-warning/35 bg-warning/10 px-4 py-3 text-body-sm text-foreground">
+            <div className="rounded-xl border border-warning/35 border-l-4 border-l-warning bg-warning/10 px-4 py-3 text-body-sm text-foreground shadow-card">
               Chair policy controls are currently locked by an administrator.
             </div>
           )}
@@ -712,74 +761,80 @@ export default function CentralBankClient({ countryId, apiBasePath, members, chr
       </div>
 
       <div className="mx-auto max-w-7xl px-4 sm:px-6">
-        <div className="mb-8 flex flex-wrap items-center gap-1 border-b border-card-border pb-2">
-          {layoutMode === "combined" ? (
-            <TabButton
-              active={isCombinedPolicyView}
-              onClick={() => setActiveTab("overview")}
-              label={t("layout.allTools")}
-            />
-          ) : (
-            <>
+        <div className="mb-8 flex flex-wrap items-end gap-1 border-b border-card-border">
+          <div className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto">
+            {layoutMode === "combined" ? (
               <TabButton
-                active={activeTab === "overview"}
+                active={isCombinedPolicyView}
                 onClick={() => setActiveTab("overview")}
-                label="Overview"
+                label={t("layout.allTools")}
               />
-              {hasCommitteeTab && (
+            ) : (
+              <>
                 <TabButton
-                  active={activeTab === "committee"}
-                  onClick={() => setActiveTab("committee")}
-                  label={committeeLabel}
+                  active={activeTab === "overview"}
+                  onClick={() => setActiveTab("overview")}
+                  label="Overview"
                 />
-              )}
-              {data.moneySupply && (
+                {hasCommitteeTab && (
+                  <TabButton
+                    active={activeTab === "committee"}
+                    onClick={() => setActiveTab("committee")}
+                    label={committeeLabel}
+                  />
+                )}
+                {data.moneySupply && (
+                  <TabButton
+                    active={activeTab === "money-supply"}
+                    onClick={() => setActiveTab("money-supply")}
+                    label="Money & liquidity"
+                  />
+                )}
+                {hasFxOrBalance && (
+                  <TabButton
+                    active={activeTab === "fx-balance"}
+                    onClick={() => setActiveTab("fx-balance")}
+                    label="FX & balance sheet"
+                  />
+                )}
                 <TabButton
-                  active={activeTab === "money-supply"}
-                  onClick={() => setActiveTab("money-supply")}
-                  label="Money & liquidity"
+                  active={activeTab === "supervision"}
+                  onClick={() => setActiveTab("supervision")}
+                  label="Supervision"
                 />
-              )}
-              {hasFxOrBalance && (
-                <TabButton
-                  active={activeTab === "fx-balance"}
-                  onClick={() => setActiveTab("fx-balance")}
-                  label="FX & balance sheet"
-                />
-              )}
+              </>
+            )}
+            {isForexActive && (
               <TabButton
-                active={activeTab === "supervision"}
-                onClick={() => setActiveTab("supervision")}
-                label="Supervision"
+                active={activeTab === "accounts"}
+                onClick={() => setActiveTab("accounts")}
+                label="My accounts"
               />
-            </>
-          )}
-          {isForexActive && (
-            <TabButton
-              active={activeTab === "accounts"}
-              onClick={() => setActiveTab("accounts")}
-              label="My accounts"
-            />
-          )}
-          {data.isAdmin && (
-            <TabButton
-              active={activeTab === "admin"}
-              onClick={() => setActiveTab("admin")}
-              label="Admin"
-            />
-          )}
-          <div className="ml-auto flex items-center gap-2 pt-1 sm:pt-0">
+            )}
+            {data.isAdmin && (
+              <TabButton
+                active={activeTab === "admin"}
+                onClick={() => setActiveTab("admin")}
+                label="Admin"
+              />
+            )}
+          </div>
+          <div className="ml-auto flex shrink-0 items-center gap-2 pb-1.5 pl-2">
             <span className="text-body-sm text-muted">{t("layout.label")}</span>
             <div
               role="group"
               aria-label={t("layout.ariaLabel")}
-              className={`${PILL_TRACK} h-8 shrink-0`}
+              className="inline-flex h-7 shrink-0 items-center rounded-md border border-card-border bg-card-elevated p-0.5"
             >
               <button
                 type="button"
                 aria-pressed={layoutMode === "separated"}
                 onClick={() => setLayoutMode("separated")}
-                className={`h-7 px-2.5 text-body-sm font-medium ${pillClass(layoutMode === "separated")}`}
+                className={`h-6 rounded px-2 text-caption font-medium transition-colors ${
+                  layoutMode === "separated"
+                    ? "bg-card text-foreground shadow-sm"
+                    : "text-muted hover:text-foreground"
+                }`}
               >
                 {t("layout.separated")}
               </button>
@@ -787,7 +842,11 @@ export default function CentralBankClient({ countryId, apiBasePath, members, chr
                 type="button"
                 aria-pressed={layoutMode === "combined"}
                 onClick={handleSelectCombined}
-                className={`h-7 px-2.5 text-body-sm font-medium ${pillClass(layoutMode === "combined")}`}
+                className={`h-6 rounded px-2 text-caption font-medium transition-colors ${
+                  layoutMode === "combined"
+                    ? "bg-card text-foreground shadow-sm"
+                    : "text-muted hover:text-foreground"
+                }`}
               >
                 {t("layout.combined")}
               </button>
