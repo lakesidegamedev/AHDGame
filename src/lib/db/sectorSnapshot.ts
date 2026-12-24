@@ -222,28 +222,54 @@ function readDocument(
 /** For the turn's projected snapshots with default BSON options only.
  * In-memory databases can return decoded documents even when raw was requested.
  */
+function createBatchDecoder<T extends ProjectedSnapshot | Corporation>(
+  tech?: TechLists
+): (rows: (Uint8Array | T)[]) => T[] {
+  const names = new Array<string>(CACHE_SIZE);
+  const fields = new Array<Field>(FIELD_CACHE_SIZE);
+  const patterns = new Map<string, Field>();
+  return (rows) => {
+    if (rows.every((row): row is T => !(row instanceof Uint8Array))) return rows;
+    const out = new Array<T>(rows.length);
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i]!;
+      if (!(row instanceof Uint8Array)) {
+        out[i] = row;
+        continue;
+      }
+      if (Buffer.isBuffer(row) && row.length >= 5 && row.readInt32LE(0) === row.length) {
+        try {
+          // Cursor rows can be slices of the same wire buffer. Restrict all
+          // numeric reads, including nested fields, to this document.
+          const view = new DataView(row.buffer, row.byteOffset, row.byteLength);
+          out[i] = readDocument(
+            view,
+            row,
+            0,
+            row.length,
+            false,
+            0,
+            names,
+            fields,
+            patterns,
+            tech
+          ) as T;
+          continue;
+        } catch (error) {
+          if (error !== unsupported && !(error instanceof RangeError)) throw error;
+        }
+      }
+      out[i] = BSON.deserialize(row) as T;
+    }
+    return out;
+  };
+}
+
 function decodeBatch<T extends ProjectedSnapshot | Corporation>(
   rows: (Uint8Array | T)[],
   tech?: TechLists
 ): T[] {
-  if (rows.every((row): row is T => !(row instanceof Uint8Array))) return rows;
-  const names = new Array<string>(CACHE_SIZE);
-  const fields = new Array<Field>(FIELD_CACHE_SIZE);
-  const patterns = new Map<string, Field>();
-  return rows.map((row) => {
-    if (!(row instanceof Uint8Array)) return row;
-    if (Buffer.isBuffer(row) && row.length >= 5 && row.readInt32LE(0) === row.length) {
-      try {
-        // Cursor rows can be slices of the same wire buffer. Restrict all
-        // numeric reads, including nested fields, to this document.
-        const view = new DataView(row.buffer, row.byteOffset, row.byteLength);
-        return readDocument(view, row, 0, row.length, false, 0, names, fields, patterns, tech) as T;
-      } catch (error) {
-        if (error !== unsupported && !(error instanceof RangeError)) throw error;
-      }
-    }
-    return BSON.deserialize(row) as T;
-  });
+  return createBatchDecoder<T>(tech)(rows);
 }
 
 function decodeSnapshots<T extends ProjectedSnapshot>(rows: (Uint8Array | T)[]): T[] {
@@ -275,20 +301,19 @@ export async function readSectorSnapshots(cursor: FindCursor<Buffer>): Promise<C
     return decodeSectorSnapshots(await cursor.toArray());
 
   const sectors: CorporateSector[] = [];
+  const decodeBatch = createBatchDecoder<CorporateSector>();
   try {
     let more = await cursor.hasNext();
     while (more) {
       const rows = cursor.readBufferedDocuments();
       if (cursor.closed) {
-        for (const row of decodeSectorSnapshots(rows)) sectors.push(row);
+        for (const row of decodeBatch(rows)) sectors.push(row);
         break;
       }
       const [next, batch] = await Promise.allSettled([
         cursor.hasNext(),
         // Give the driver a chance to send getMore before synchronous decoding.
-        new Promise<void>((resolve) => setImmediate(resolve)).then(() =>
-          decodeSectorSnapshots(rows)
-        ),
+        new Promise<void>((resolve) => setImmediate(resolve)).then(() => decodeBatch(rows)),
       ]);
       if (next.status === "rejected") throw next.reason;
       if (batch.status === "rejected") throw batch.reason;
