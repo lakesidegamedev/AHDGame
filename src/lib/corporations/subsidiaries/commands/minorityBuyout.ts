@@ -61,7 +61,7 @@ async function resolveParentAndQuote(
       parent: Corporation;
       preview: SubsidiaryMinorityBuyoutPreview;
     }
-  | { ok: false; status: 400 | 403 | 404 | 409; error: string }
+  | { ok: false; status: number; error: string }
 > {
   if (sub.countryOwnerId) {
     return fail("National corporations cannot be bought out via minority squeeze-out.", 400);

@@ -249,9 +249,13 @@ export async function proposeAdvertisingAgreement(request: Request, initiatingCo
     }
 
     if (executeIntraGroup) {
+      const agreementId = proposed.agreement._id;
+      if (!agreementId) {
+        return errorResponse(500, "Failed to persist advertising agreement.");
+      }
       const buyerCommittedShareBps = await getBuyerCommittedShareBps(db, buyerHex, turn);
       const activated = await updateAdvertisingAgreementPersistent(db, {
-        agreementId: proposed.agreement._id,
+        agreementId,
         corpId: supplierHex,
         action: "accept",
         turn,
@@ -267,7 +271,7 @@ export async function proposeAdvertisingAgreement(request: Request, initiatingCo
         });
       }
       await updateAdvertisingAgreementPersistent(db, {
-        agreementId: proposed.agreement._id,
+        agreementId,
         corpId: buyerHex,
         action: "cancel",
         turn,
