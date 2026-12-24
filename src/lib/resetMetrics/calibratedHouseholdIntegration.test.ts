@@ -157,7 +157,10 @@ describe("automatic calibrated household activation", () => {
         expect(result[r._id]!.updates["03"]!.observedAtTurn).toBe(2);
       }
       expect(db.collection("resetLawPrograms").find).toHaveBeenCalledTimes(1);
-      expect(db.collection("stateBudgets").find).toHaveBeenCalledTimes(country === "US" ? 2 : 1);
+      // Law delivery now reads both regional ledgers for every region, so the
+      // state budget collection is queried once by that loader and once by the
+      // household path in every country.
+      expect(db.collection("stateBudgets").find).toHaveBeenCalledTimes(2);
     }
   );
   it("keeps a partial regional roster on legacy with an explicit reason", async () => {
