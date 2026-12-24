@@ -349,19 +349,15 @@ export async function settleFundedProducerTurn(
         const id = target.sectorId;
         const producer = byProducer.get(target.producerId)!;
         const opening = openingSectors.get(id)!;
-        const zeroStep = settledZeroSalesStep(producer, captive);
-        const taken = fundedTakenShare(
-          {
-            producerSettlement: {
-              soldUnits: producer.soldUnits,
-              offeredUnits: producer.offeredUnits,
-              products: producer.products,
-              worldEpoch: context.worldEpoch,
-              turn: context.turn,
-            },
-          },
-          context.worldEpoch
-        );
+        const offtake = offtakeUnits(producer);
+        const sold = captive ? offtake : producer.soldUnits;
+        const zeroStep = sold > 0 ? "reset" : producer.producedUnits > 0 ? "increment" : "hold";
+        const taken =
+          typeof producer.offeredUnits === "number" &&
+          Number.isFinite(producer.offeredUnits) &&
+          producer.offeredUnits > 0
+            ? Math.max(0, Math.min(1, offtake / producer.offeredUnits))
+            : null;
         const lowStep = fundedLowSaleStreakStep(taken);
         const field: Record<string, unknown> = {
           "producerSettlement.zeroSalesCounted": true,

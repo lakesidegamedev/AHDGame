@@ -439,8 +439,8 @@ function indexClosingProducers(frozen: FrozenProducerTurn) {
     closingInventories.set(producer.id, {
       worldEpoch: frozen.worldEpoch,
       turn: frozen.request.turn,
-      inputStock: producer.inputStock.slice(),
-      outputStock: producer.outputStock.slice(),
+      inputStock: producer.inputStock,
+      outputStock: producer.outputStock,
     });
   }
   return { results, closingInventories };
