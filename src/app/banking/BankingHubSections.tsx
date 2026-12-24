@@ -96,101 +96,123 @@ export function BankingHero({
   onNavigate: (tab: HubTab) => void;
 }) {
   return (
-    <header className="relative overflow-hidden rounded-3xl border border-card-border bg-card shadow-lg">
-      <div className="relative px-5 pb-6 pt-7 sm:px-8 sm:pb-8 sm:pt-9">
-        <div
-          className={`grid gap-6 ${hasCharacter ? "xl:grid-cols-[minmax(0,1fr)_minmax(300px,360px)]" : ""}`}
-        >
-          <div className="max-w-2xl">
-            <div className="flex items-center gap-2 text-body-sm font-medium text-primary">
-              <span className="h-px w-7 bg-primary/70" aria-hidden />
-              World financial system
-            </div>
-            <h1 className="mt-3 text-display font-bold tracking-tight text-foreground sm:text-display">
-              Banking &amp; Credit
-            </h1>
-            <p className="mt-3 max-w-xl text-body leading-relaxed text-muted sm:text-body-lg">
-              Follow monetary policy, compare chartered banks, and manage your savings and borrowing
-              from one desk.
-            </p>
-            {privateBankingEnabled && (
-              <div className="mt-5 flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={() => onNavigate("private")}
-                  className="inline-flex items-center gap-2 rounded-lg bg-primary px-3.5 py-2 text-body font-semibold text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-card"
-                >
-                  Browse private banks
-                  <ArrowRight className="h-4 w-4" aria-hidden />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onNavigate("accounts")}
-                  className="inline-flex items-center gap-2 rounded-lg border border-card-border bg-card/70 px-3.5 py-2 text-body font-semibold text-foreground transition-colors hover:border-primary/40 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-card"
-                >
-                  Deposit or borrow
-                  <WalletCards className="h-4 w-4" aria-hidden />
-                </button>
-              </div>
+    <header className="space-y-5">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2 text-body-sm text-muted">
+            {primary && (
+              <span className="inline-flex items-center gap-1.5 font-medium text-muted">
+                <CountryFlag country={primary.countryId} size="sm" title={primary.countryName} />
+                <span>{primary.countryName}</span>
+              </span>
             )}
+            {primary && <span>/</span>}
+            <span>Financial system</span>
           </div>
-
-          {hasCharacter && (
-            <YourFundsPanel
-              personalCash={personalCash}
-              savingsBalances={savingsBalances}
-              primaryCurrency={primaryCurrency}
-              fxRates={displayFxRates}
-            />
-          )}
+          <h1 className="mt-1 text-title font-semibold tracking-tight text-foreground sm:text-display">
+            Banking &amp; Credit
+          </h1>
+          <p className="mt-1 max-w-2xl text-body-sm text-muted">
+            Compare chartered banks, monitor policy rates, and manage savings and borrowing.
+          </p>
         </div>
 
-        {primary && (
-          <div className="mt-7 overflow-hidden rounded-2xl border border-primary/25 bg-background">
-            <div className="grid lg:grid-cols-[1fr_auto]">
-              <div className="flex items-center gap-4 p-4 sm:p-5">
-                <div className="flex h-11 w-14 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-card-border bg-card-elevated shadow-sm">
-                  <CountryFlag
-                    country={primary.countryId}
-                    width={46}
-                    height={31}
-                    title={primary.countryName}
-                  />
-                </div>
-                <div className="min-w-0">
-                  <p className="text-body-sm font-medium text-primary">Your primary central bank</p>
-                  <p className="mt-1 truncate text-body-lg font-bold text-foreground sm:text-heading">
-                    {primary.bankName}
-                  </p>
-                  <p className="text-body-sm text-muted">
-                    {primary.countryName} / {primary.currency}
-                  </p>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 border-t border-card-border lg:border-l lg:border-t-0">
-                <HeroRate label="Prime rate" value={primary.primeRate} />
-                <HeroRate
-                  label="Savings APY"
-                  value={primary.savingsApyPercent}
-                  hint="Half the real rate: prime minus inflation"
-                  divided
-                />
-              </div>
-            </div>
-            <Link
-              href={primary.href}
-              className="group flex items-center justify-between border-t border-card-border bg-primary/[0.06] px-4 py-3 text-body font-semibold text-primary transition-colors hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary sm:px-5"
+        {privateBankingEnabled && (
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => onNavigate("private")}
+              className="inline-flex h-9 items-center gap-1.5 rounded-md bg-primary px-3.5 text-body-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background"
             >
-              Open policy desk
-              <ArrowRight
-                className="h-4 w-4 transition-transform group-hover:translate-x-0.5"
-                aria-hidden
-              />
-            </Link>
+              Browse private banks
+              <ArrowRight className="h-3.5 w-3.5" aria-hidden />
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate("accounts")}
+              className="inline-flex h-9 items-center gap-1.5 rounded-md border border-card-border bg-card px-3.5 text-body-sm font-medium text-foreground transition-colors hover:bg-card-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+            >
+              <WalletCards className="h-3.5 w-3.5 text-muted" aria-hidden />
+              Deposit or borrow
+            </button>
           </div>
         )}
       </div>
+
+      {(hasCharacter || primary) && (
+        <div
+          aria-label={hasCharacter ? "Your balances" : "Central bank snapshot"}
+          className={`grid gap-px overflow-hidden rounded-xl border border-card-border bg-card-border shadow-card ${
+            hasCharacter && primary
+              ? "sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.6fr)]"
+              : hasCharacter
+                ? "sm:grid-cols-2"
+                : ""
+          }`}
+        >
+          {hasCharacter && (
+            <>
+              <FundsStat
+                icon={Wallet}
+                label="Liquid funds"
+                total={totalInCurrency(personalCash, primaryCurrency, displayFxRates)}
+                currency={primaryCurrency}
+                entries={nonzeroBalances(personalCash)}
+              />
+              <FundsStat
+                icon={PiggyBank}
+                label="Savings"
+                total={totalInCurrency(savingsBalances, primaryCurrency, displayFxRates)}
+                currency={primaryCurrency}
+                entries={nonzeroBalances(savingsBalances)}
+              />
+            </>
+          )}
+
+          {primary && (
+            <div
+              className={`flex flex-col justify-between gap-3 bg-card px-4 py-3.5 sm:flex-row sm:items-center sm:px-5 ${
+                hasCharacter ? "sm:col-span-2 lg:col-span-1" : ""
+              }`}
+            >
+              <div className="min-w-0">
+                <p className="text-caption font-medium uppercase tracking-[0.06em] text-muted">
+                  Primary central bank
+                </p>
+                <div className="mt-1 flex items-center gap-2">
+                  <CountryFlag country={primary.countryId} size="md" title={primary.countryName} />
+                  <span className="truncate font-semibold text-foreground">{primary.bankName}</span>
+                </div>
+                <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-caption tabular-nums text-muted">
+                  <span>
+                    Prime{" "}
+                    <strong className="font-mono text-foreground">
+                      {formatRatePercent(primary.primeRate)}
+                    </strong>
+                  </span>
+                  <span>
+                    Savings APY{" "}
+                    <strong className="font-mono text-success">
+                      {formatRatePercent(primary.savingsApyPercent)}
+                    </strong>
+                  </span>
+                  <span className="font-mono">{primary.currency}</span>
+                </div>
+              </div>
+              <Link
+                href={primary.href}
+                className="group inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-md border border-card-border bg-background px-3 text-body-sm font-medium text-foreground transition-colors hover:border-primary/40 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              >
+                Open policy desk
+                <ArrowRight
+                  className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5"
+                  aria-hidden
+                />
+              </Link>
+            </div>
+          )}
+        </div>
+      )}
     </header>
   );
 }
@@ -208,20 +230,19 @@ export function HeroRate({
 }) {
   return (
     <div
-      className={`min-w-[125px] px-4 py-4 sm:px-6 ${divided ? "border-l border-card-border" : ""}`}
+      className={`min-w-[125px] px-4 py-3 sm:px-5 ${divided ? "border-l border-card-border" : ""}`}
     >
-      <p className="text-body-sm font-medium text-muted">{label}</p>
-      <p className="mt-1 font-mono text-heading font-bold tabular-nums text-foreground">
+      <p className="text-caption font-medium uppercase tracking-[0.06em] text-muted">{label}</p>
+      <p className="mt-1 font-mono text-heading font-semibold tabular-nums text-foreground">
         {formatRatePercent(value)}
       </p>
-      {hint && <p className="mt-1 text-body-sm leading-tight text-muted">{hint}</p>}
+      {hint && <p className="mt-0.5 text-caption leading-tight text-muted">{hint}</p>}
     </div>
   );
 }
 
-export // â”€â”€ Hero "Your balances" panel â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-
-function nonzeroBalances(
+// Hero "Your balances" helpers
+export function nonzeroBalances(
   balances: Partial<Record<CurrencyCode, number>>
 ): Array<[CurrencyCode, number]> {
   return (Object.entries(balances) as Array<[CurrencyCode, number]>)
@@ -302,24 +323,24 @@ export function FundsStat({
   entries: Array<[CurrencyCode, number]>;
 }) {
   return (
-    <div className="px-4 py-4">
-      <div className="flex items-center gap-1.5 text-body-sm font-medium text-muted">
+    <div className="bg-card px-4 py-3.5 sm:px-5">
+      <div className="flex items-center gap-1.5 text-caption font-medium uppercase tracking-[0.06em] text-muted">
         <Icon className="h-3.5 w-3.5" aria-hidden />
         {label}
       </div>
-      <p className="mt-1.5 font-mono text-heading font-bold tabular-nums text-foreground">
+      <p className="mt-1 font-mono text-heading font-semibold tabular-nums text-foreground">
         {formatBankMoney(total, currency)}
       </p>
       {entries.length > 0 ? (
-        <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1">
+        <div className="mt-1 flex flex-wrap gap-x-2.5 gap-y-0.5">
           {entries.map(([code, amount]) => (
-            <span key={code} className="font-mono text-body-sm tabular-nums text-muted">
+            <span key={code} className="font-mono text-caption tabular-nums text-muted">
               {formatBankMoney(amount, code)} {code}
             </span>
           ))}
         </div>
       ) : (
-        <p className="mt-2 text-body-sm text-muted">No balance yet</p>
+        <p className="mt-1 text-caption text-muted">No balance yet</p>
       )}
     </div>
   );
@@ -343,7 +364,7 @@ export function PrivateBankRow({
 
   return (
     <tr className="group transition-colors hover:bg-[color-mix(in_srgb,var(--background)_40%,var(--card))]">
-      <td className="px-5 py-3.5">
+      <td className="px-4 py-3 sm:px-5">
         <Link
           href={bank.href}
           className="group flex min-w-0 items-center gap-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
@@ -352,20 +373,26 @@ export function PrivateBankRow({
             key={bank.logoUrl ?? bank.corporationId}
             logoUrl={bank.logoUrl}
             name={`${bank.name} logo`}
-            size="h-10 w-10"
+            size="h-9 w-9"
           />
           <span className="min-w-0">
             <span className="block truncate font-semibold text-foreground transition-colors group-hover:text-primary">
               {bank.name}
             </span>
-            <span className="block truncate text-body-sm text-muted">
-              {bank.countryName} / <span className="font-mono">{bank.currency}</span>
+            <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-caption text-muted">
+              <span aria-hidden="true" className="inline-flex shrink-0">
+                <CountryFlag country={bank.countryId} size="sm" title={bank.countryName} />
+              </span>
+              <span className="truncate">
+                {bank.countryName} · <span className="font-mono">{bank.currency}</span>
+              </span>
             </span>
-            <span className="mt-1 flex min-w-0 items-center gap-1.5 text-body-sm text-muted">
+            <span className="mt-1 flex min-w-0 items-center gap-1.5 text-caption text-muted">
               <Avatar
                 url={bank.ceoAvatarUrl}
                 name={bank.ceoName ?? "CEO"}
-                size="h-5 w-5"
+                size="h-4 w-4"
+                initialClassName="text-[9px]"
                 borderKey={bank.ceoBorderKey}
                 tintColor={bank.ceoTintColor}
               />
@@ -425,7 +452,7 @@ export function PrivateBankRow({
       <td className="px-4 py-3.5 text-right font-mono text-body tabular-nums text-foreground">
         {formatBankMoney(bank.totalDeposits, bank.currency)}
       </td>
-      <td className="sticky right-0 z-10 border-l border-card-border bg-card px-4 py-3.5 transition-colors group-hover:bg-[color-mix(in_srgb,var(--background)_40%,var(--card))]">
+      <td className="z-10 border-l border-card-border bg-card px-4 py-3 transition-colors group-hover:bg-[color-mix(in_srgb,var(--background)_40%,var(--card))] sm:sticky sm:right-0">
         <div className="flex items-center justify-end gap-2">
           {customerBank && hasCharacter ? (
             <>
@@ -507,8 +534,8 @@ export function BankHealthCell({
           />
         </span>
       )}
-      <span className="w-7 text-right font-mono text-body font-bold tabular-nums text-foreground">
-        {score ?? "\u2014"}
+      <span className="w-7 text-right font-mono text-body-sm font-semibold tabular-nums text-foreground">
+        {score ?? "-"}
       </span>
       <WarningBandBadge band={band} />
     </div>
@@ -579,7 +606,7 @@ export function YourSavingsSection({
 
   if (rows.length === 0) {
     return (
-      <div className="overflow-hidden rounded-2xl border border-card-border bg-card shadow-card">
+      <div className="overflow-hidden rounded-xl border border-card-border bg-card shadow-card">
         <AccountCardHeader
           icon={PiggyBank}
           title="Savings"
@@ -594,7 +621,7 @@ export function YourSavingsSection({
   }
 
   return (
-    <div className="overflow-hidden rounded-2xl border border-card-border bg-card shadow-card">
+    <div className="overflow-hidden rounded-xl border border-card-border bg-card shadow-card">
       <AccountCardHeader
         icon={PiggyBank}
         title="Savings"
@@ -686,11 +713,11 @@ export function AccountCardHeader({
   description: string;
 }) {
   return (
-    <div className="flex items-center gap-3 border-b border-card-border bg-card-elevated/45 px-5 py-4">
+    <div className="flex items-center gap-2.5 border-b border-card-border px-5 py-3.5">
       <Icon className="h-4 w-4 shrink-0 text-muted" aria-hidden />
       <div>
-        <h3 className="font-bold text-foreground">{title}</h3>
-        <p className="mt-0.5 text-body-sm text-muted">{description}</p>
+        <h3 className="text-body font-semibold text-foreground">{title}</h3>
+        <p className="mt-0.5 text-caption text-muted">{description}</p>
       </div>
     </div>
   );

@@ -191,7 +191,7 @@ export function BankingHubClient() {
   ];
 
   return (
-    <div className="mx-auto max-w-7xl space-y-6 px-4 py-6 pb-16 sm:px-6 sm:py-8">
+    <div className="mx-auto max-w-6xl space-y-6 px-4 py-6 pb-16 sm:px-6 sm:py-8">
       <BankingHero
         primary={primary}
         privateBankingEnabled={data.privateBankingEnabled}
@@ -238,7 +238,7 @@ export function BankingHubClient() {
       {data.privateBankingEnabled && arrearsLoans.length > 0 && resolvedTab !== "accounts" && (
         <section
           aria-label="Loans in arrears"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-error/40 bg-error/5 px-4 py-3 shadow-card"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-error/40 border-l-4 border-l-error bg-error/5 px-4 py-3 shadow-card"
         >
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
@@ -473,10 +473,10 @@ function CentralBanksTable({ banks }: { banks: HubCentralBank[] }) {
   );
 
   return (
-    <div className="overflow-x-auto rounded-2xl border border-card-border bg-card shadow-card">
-      <table className="w-full min-w-[640px] text-body">
+    <div className="overflow-x-auto rounded-xl border border-card-border bg-card shadow-card">
+      <table className="w-full min-w-[640px] text-body-sm">
         <thead>
-          <tr className="border-b border-card-border bg-card-elevated/45 text-body font-semibold text-foreground">
+          <tr className="border-b border-card-border bg-card-elevated/35 text-caption uppercase tracking-[0.06em] text-muted">
             <SortableTh
               label="Bank"
               column="name"
@@ -591,7 +591,7 @@ function GetLoanForm({
 
   if (banks.length === 0) {
     return (
-      <div className="overflow-hidden rounded-2xl border border-card-border bg-card shadow-card">
+      <div className="overflow-hidden rounded-xl border border-card-border bg-card shadow-card">
         <AccountCardHeader
           icon={HandCoins}
           title="New credit"
@@ -607,7 +607,7 @@ function GetLoanForm({
 
   return (
     <>
-      <div className="overflow-hidden rounded-2xl border border-card-border bg-card shadow-card">
+      <div className="overflow-hidden rounded-xl border border-card-border bg-card shadow-card">
         <AccountCardHeader
           icon={HandCoins}
           title="New credit"
@@ -738,7 +738,7 @@ function YourLoansSection({
   const payingLoan = payingId ? (loans.find((l) => l.id === payingId) ?? null) : null;
 
   return (
-    <div className="overflow-hidden rounded-2xl border border-card-border bg-card shadow-card">
+    <div className="overflow-hidden rounded-xl border border-card-border bg-card shadow-card">
       <AccountCardHeader
         icon={HandCoins}
         title="Your loans"
