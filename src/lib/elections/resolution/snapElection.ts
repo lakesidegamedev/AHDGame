@@ -506,7 +506,7 @@ async function triggerSnapElectionInTransaction(
     .toArray();
   const lastElectionResolvedTurn = resolveLastElectionResolvedTurn(lastElections);
 
-  if (opts.reason === "pm-trigger") {
+  if (opts.reason === "pm-trigger" && !opts.bypassLimits) {
     const guardrail = evaluatePostElectionFormationGuardrail({
       reason: opts.reason,
       governmentStatus: gov.status,
