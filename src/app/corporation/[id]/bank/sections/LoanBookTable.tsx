@@ -11,6 +11,10 @@ import {
 } from "@/lib/banking/rules/creditBands";
 import { ARREARS_DEFAULT_TURNS, MAX_NPC_FLOW_PER_TURN_FRACTION } from "@/lib/banking/rules/loans";
 import { LOAN_RESTRUCTURE_EXTRA_TURNS, type LoanAction } from "@/lib/banking/rules/loanRecourse";
+import {
+  BORROWER_CREDIT_TIER_LABELS,
+  type BorrowerCreditTier,
+} from "@/lib/banking/rules/riskTierPolicy";
 import type { ConsolePayload, OutlookPayload } from "../types";
 import { partyHref, turnsToHours } from "../lib/helpers";
 import { SmallButton, TableScroll, Td, Th } from "@/components/corporation/dense/DenseKit";
@@ -40,6 +44,12 @@ const STATUS_TONE: Record<string, string> = {
 
 const STATUS_LABEL: Record<string, string> = {
   written_off: "written off",
+};
+
+const TIER_BADGE_CLASS: Record<BorrowerCreditTier, string> = {
+  clean: "border-success/35 bg-success/10 text-success",
+  priorDefault: "border-warning/40 bg-warning/10 text-warning",
+  activePenalty: "border-error/45 bg-error/10 text-error",
 };
 
 function HouseholdBookTable({
@@ -430,6 +440,7 @@ export function LoanBookTable({
                 <tbody>
                   {named.map((loan) => {
                     const flag = loan.borrowerCreditFlag;
+                    const dossier = loan.borrowerDossier;
                     const isDelinquent = loan.status === "arrears" || loan.status === "defaulted";
                     return (
                       <tr key={loan.id}>
@@ -449,6 +460,18 @@ export function LoanBookTable({
                               <span className="text-muted">Unknown borrower</span>
                             )}
                             <span className="text-body-sm text-muted">{loan.borrowerType}</span>
+                            {dossier && (
+                              <span
+                                className={`rounded-full border px-1.5 py-px font-mono text-caption font-medium ${TIER_BADGE_CLASS[dossier.creditTier]}`}
+                              >
+                                {BORROWER_CREDIT_TIER_LABELS[dossier.creditTier]}
+                              </span>
+                            )}
+                            {dossier?.creditRating && (
+                              <span className="rounded border border-card-border px-1 py-px font-mono text-caption text-muted">
+                                {dossier.creditRating}
+                              </span>
+                            )}
                             {flag?.active && (
                               <span
                                 className="rounded-full border border-error/40 bg-error/10 px-1.5 py-px font-mono text-caption font-medium text-error"
@@ -464,6 +487,42 @@ export function LoanBookTable({
                               </span>
                             )}
                           </div>
+                          {dossier && (
+                            <div
+                              aria-label="Borrower credit dossier"
+                              className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 font-mono text-caption text-muted"
+                            >
+                              <span>
+                                Defaults:{" "}
+                                <strong className="text-foreground">{dossier.defaultCount}</strong>
+                              </span>
+                              {dossier.activePenalty && (
+                                <span className="text-error">
+                                  Penalty: {dossier.penaltyTurnsRemaining}t left
+                                  {dossier.penaltyUntilTurn
+                                    ? ` (T${dossier.penaltyUntilTurn})`
+                                    : ""}
+                                </span>
+                              )}
+                              <span>
+                                Total debt load:{" "}
+                                <strong className="text-foreground">
+                                  {formatBankMoney(dossier.outstandingDebtLoad, currency)}
+                                </strong>{" "}
+                                ({dossier.activeLoanCount}{" "}
+                                {dossier.activeLoanCount === 1 ? "loan" : "loans"})
+                              </span>
+                              <span>
+                                Risk-adj APR:{" "}
+                                <strong className="text-foreground">
+                                  {formatRatePercent(dossier.quotedRiskAdjustedApr)}
+                                </strong>
+                                {dossier.tierSpreadAddOnPp > 0
+                                  ? ` (+${dossier.tierSpreadAddOnPp.toFixed(2)}pp tier)`
+                                  : ""}
+                              </span>
+                            </div>
+                          )}
                         </Td>
                         <Td align="right">{formatBankMoney(loan.principal, currency)}</Td>
                         <Td align="right">

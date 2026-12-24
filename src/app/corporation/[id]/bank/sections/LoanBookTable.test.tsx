@@ -235,4 +235,55 @@ describe("LoanBookTable lending stance feedback", () => {
     );
     expect(onChanged).toHaveBeenCalledOnce();
   });
+
+  it("displays the borrower credit dossier on pending loan applications", () => {
+    const loans: ConsolePayload["loans"] = [
+      {
+        id: "loan-pending-1",
+        borrowerType: "corporation",
+        borrower: { id: "corp-9", name: "Atlantic Steel Corp", sequentialId: 19 },
+        creditBand: null,
+        principal: 500_000,
+        outstanding: 500_000,
+        ratePercent: 11.75,
+        originatedTurn: 450,
+        termTurns: 24,
+        status: "pending",
+        arrearsTurns: 0,
+        borrowerCreditFlag: { active: false, penaltyUntilTurn: null, defaultCount: 2 },
+        borrowerDossier: {
+          creditTier: "priorDefault",
+          defaultCount: 2,
+          activePenalty: false,
+          penaltyUntilTurn: null,
+          penaltyTurnsRemaining: 0,
+          outstandingDebtLoad: 1_250_000,
+          activeLoanCount: 3,
+          quotedRiskAdjustedApr: 11.75,
+          tierSpreadAddOnPp: 2.5,
+          creditRating: "BB",
+        },
+      },
+    ];
+
+    render(
+      <LoanBookTable
+        loans={loans}
+        currency="USD"
+        householdBook={null}
+        corporationId="corp1"
+        canMutate
+        onChanged={() => {}}
+        showToast={() => {}}
+      />
+    );
+
+    expect(screen.getByText("Prior default")).toBeTruthy();
+    expect(screen.getByText("BB")).toBeTruthy();
+    const dossier = screen.getByLabelText("Borrower credit dossier");
+    expect(dossier.textContent).toContain("Defaults: 2");
+    expect(dossier.textContent).toContain("(3 loans)");
+    expect(dossier.textContent).toContain("11.75%");
+    expect(dossier.textContent).toContain("+2.50pp tier");
+  });
 });

@@ -365,4 +365,46 @@ describe("CorpNoticesPanel", () => {
     expect(screen.getByText("Union Gamma")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Show fewer" })).toBeTruthy();
   });
+
+  it("displays antitrust compliance progress, share vs target, and escalating fine tier", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: () =>
+          Promise.resolve({
+            antitrustCase: null,
+            orders: {
+              forcedSales: [],
+              industryOrder: {
+                sectorType: "steel",
+                countryId: "US",
+                thresholdPercent: 50,
+                dueTurn: 500,
+                progress: {
+                  currentSharePercent: 63.4,
+                  thresholdPercent: 50,
+                  groupSectorCount: 4,
+                  dueTurn: 500,
+                  turnsRemaining: 0,
+                  turnsOverdue: 14,
+                  isOverdue: true,
+                  currentFineRate: 0.1,
+                  nextFineRate: 0.2,
+                  nextEscalationInTurns: 11,
+                  satisfied: false,
+                },
+              },
+            },
+            currentTurn: 514,
+          }),
+      })
+    );
+
+    render(<CorpNoticesPanel {...baseProps({ onTabChange: vi.fn() })} />);
+    expect(await screen.findByText("Antitrust overdue")).toBeTruthy();
+    expect(screen.getByText("63.4%")).toBeTruthy();
+    expect(screen.getByText("Overdue 14t · Fine tier 10%/turn (20% in 11t)")).toBeTruthy();
+    expect(screen.getByLabelText("Antitrust compliance share progress")).toBeTruthy();
+  });
 });

@@ -74,7 +74,7 @@ import { unplacedIpoShares } from "@/lib/corporations/rules/dividendShares";
 import { nextBoardElectionTurn } from "@/lib/corporations/board/electionSchedule";
 import {
   techTransferMinimumAnchor,
-  transferableTechNodes,
+  transferableTechNodesForTypes,
 } from "@/lib/corporations/subsidiaries/techTransfer";
 import { decadeLabel } from "@/lib/techTree/rules/selectors";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
@@ -210,17 +210,22 @@ export async function loadCorporationDetailView(args: {
   const methodYear =
     gameState?.currentYear ??
     STARTING_YEAR + Math.floor((Math.max(1, currentTurn) - 1) / TURNS_PER_YEAR);
+  const spinOffCandidateTypes = [
+    ...new Set([
+      corporation.type as OperatingSectorType,
+      ...sectors.map((s) => s.sectorType as OperatingSectorType),
+    ]),
+  ];
   const transferableTech = subsidiary.canSpinOff
-    ? transferableTechNodes(corporation, corporation.type as OperatingSectorType, methodYear).map(
-        (node) => ({
-          id: node.id,
-          name: node.name,
-          decadeId: node.decadeId,
-          decadeLabel: decadeLabel(node.decadeId),
-          lane: node.lane,
-          minimumAnchor: techTransferMinimumAnchor([node]),
-        })
-      )
+    ? transferableTechNodesForTypes(corporation, spinOffCandidateTypes, methodYear).map((node) => ({
+        id: node.id,
+        name: node.name,
+        decadeId: node.decadeId,
+        decadeLabel: decadeLabel(node.decadeId),
+        lane: node.lane,
+        ...(node.sectorType ? { sectorType: node.sectorType } : {}),
+        minimumAnchor: techTransferMinimumAnchor([node]),
+      }))
     : [];
 
   // Live rates plus the engine's authored fallback: cross-border sector money

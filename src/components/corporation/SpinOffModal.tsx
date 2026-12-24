@@ -20,6 +20,7 @@ export interface TransferableTechOption {
   name: string;
   decadeLabel: string;
   lane: "generic" | "sector";
+  sectorType?: string;
   minimumAnchor: number;
 }
 
@@ -65,6 +66,7 @@ export function SpinOffModal({
   const [tickerSymbol, setTickerSymbol] = useState("");
   const [startingCashText, setStartingCashText] = useState("");
   const [transferTech, setTransferTech] = useState(false);
+  const [excludedTechIds, setExcludedTechIds] = useState<string[]>([]);
   const [techPremiumText, setTechPremiumText] = useState("");
   const [ceoType, setCeoType] = useState<"npp" | "character">("npp");
   const [selected, setSelected] = useState<{ id: string; name: string } | null>(null);
@@ -96,9 +98,11 @@ export function SpinOffModal({
   const estimatedCostAnchor = spinOffCostAnchor(selectedCount);
   const onCooldown = cooldownTurnsRemaining > 0;
   const eligibleTech = transferableTech.filter(
-    (node) => node.lane === "generic" || parentSectorType === sectorType
+    (node) =>
+      node.lane === "generic" || selectedTypes.includes(node.sectorType ?? parentSectorType ?? "")
   );
-  const techMinimumAnchor = eligibleTech.reduce((sum, node) => sum + node.minimumAnchor, 0);
+  const selectedTechNodes = eligibleTech.filter((node) => !excludedTechIds.includes(node.id));
+  const techMinimumAnchor = selectedTechNodes.reduce((sum, node) => sum + node.minimumAnchor, 0);
 
   async function handleSubmit() {
     setBusy(true);
@@ -118,8 +122,8 @@ export function SpinOffModal({
           ? Math.round(parsedTechPremium)
           : undefined;
       const transferTechNodeIds =
-        !destinationId && transferTech && eligibleTech.length > 0
-          ? eligibleTech.map((node) => node.id)
+        !destinationId && transferTech && selectedTechNodes.length > 0
+          ? selectedTechNodes.map((node) => node.id)
           : undefined;
       const res = await fetch(`/api/corporations/${corporationId}/subsidiary/spin-off`, {
         method: "POST",
@@ -404,28 +408,53 @@ export function SpinOffModal({
                   <input
                     type="checkbox"
                     checked={transferTech}
-                    onChange={(e) => setTransferTech(e.target.checked)}
+                    onChange={(e) => {
+                      setTransferTech(e.target.checked);
+                      if (e.target.checked) setExcludedTechIds([]);
+                    }}
                   />
                   Transfer unlocked technology to the new subsidiary
                 </label>
                 <p className="text-body-sm text-muted">
-                  Your corporation loses this technology and must research and buy it again. The
-                  subsidiary pays at least its research cost value (
-                  {formatAmount(techMinimumAnchor)}) from its starting working capital.
+                  Your corporation permanently relinquishes every transferred technology and must
+                  re-research and buy it again if desired. The subsidiary pays at least its research
+                  cost value ({formatAmount(techMinimumAnchor)}) from its starting working capital.
                 </p>
                 {transferTech && (
                   <>
-                    <details className="text-body-sm text-muted">
-                      <summary>
-                        {eligibleTech.length}{" "}
-                        {eligibleTech.length === 1 ? "technology" : "technologies"} will transfer
+                    <details className="text-body-sm text-muted" open>
+                      <summary className="cursor-pointer font-medium text-foreground">
+                        {selectedTechNodes.length === eligibleTech.length
+                          ? `${selectedTechNodes.length} ${selectedTechNodes.length === 1 ? "technology" : "technologies"} will transfer`
+                          : `${selectedTechNodes.length} of ${eligibleTech.length} technologies will transfer`}
                       </summary>
-                      <ul className="max-h-40 overflow-y-auto">
-                        {eligibleTech.map((node) => (
-                          <li key={node.id}>
-                            {node.decadeLabel}: {node.name}
-                          </li>
-                        ))}
+                      <ul className="mt-1 max-h-40 space-y-1 overflow-y-auto">
+                        {eligibleTech.map((node) => {
+                          const checked = !excludedTechIds.includes(node.id);
+                          return (
+                            <li key={node.id} className="flex items-center justify-between gap-2">
+                              <label className="flex items-center gap-2">
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  onChange={(event) =>
+                                    setExcludedTechIds((prev) =>
+                                      event.target.checked
+                                        ? prev.filter((id) => id !== node.id)
+                                        : [...prev, node.id]
+                                    )
+                                  }
+                                />
+                                <span>
+                                  {node.decadeLabel}: {node.name}
+                                </span>
+                              </label>
+                              <span className="font-mono text-caption text-muted">
+                                {formatAmount(node.minimumAnchor)}
+                              </span>
+                            </li>
+                          );
+                        })}
                       </ul>
                     </details>
                     <div className="flex flex-col gap-1">

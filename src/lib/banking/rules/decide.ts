@@ -33,6 +33,7 @@ import {
 import { namedLoanAvailableCash, namedLoanHeadroom } from "@/lib/banking/rules/loans";
 import { sbaRates } from "./sba";
 import { corporateLoanSpreadPp } from "@/lib/banking/rules/corporateUnderwriting";
+import { applyRiskTierTerms } from "@/lib/banking/rules/riskTierPolicy";
 import { lifecycleRefusal, type LifecycleAction } from "@/lib/banking/rules/lifecycle";
 import {
   applySupervisoryLendingCap,
@@ -621,12 +622,19 @@ export function decideBankCommand(
         sbSubsidyPp,
         rawCorporateRate
       );
-      const ratePercent =
+      const baseRatePercent =
         command.borrower.type === "character"
           ? rates.lendingRatePercent + CHARACTER_LOAN_SPREAD_PP
           : sbSubsidyPp > 0
             ? terms.borrower
             : rawCorporateRate;
+      const tierRatePreview = applyRiskTierTerms({
+        baseRatePercent,
+        baseIncomeCap: 0,
+        tier: command.borrower.creditTier,
+        policy: active!.riskTierPolicy,
+      });
+      const ratePercent = tierRatePreview.adjustedRatePercent;
       const cashReserves = namedLoanAvailableCash(
         active!,
         snapshot.reserveRatio,
@@ -652,13 +660,22 @@ export function decideBankCommand(
         command.borrower.type === "corporation"
           ? Math.max(1, command.borrower.smallBusinessCreditMultiplier ?? 1)
           : 1;
-      const incomeCap = rawIncomeCap * sbCreditMultiplier;
+      const riskTierAdjusted = applyRiskTierTerms({
+        baseRatePercent,
+        baseIncomeCap: rawIncomeCap * sbCreditMultiplier,
+        ...(command.borrower.equityCap !== undefined
+          ? { baseEquityCap: command.borrower.equityCap * sbCreditMultiplier }
+          : {}),
+        tier: command.borrower.creditTier,
+        policy: active!.riskTierPolicy,
+      });
+      const incomeCap = riskTierAdjusted.adjustedIncomeCap;
       const capInput = {
         bankCashReserves: cashReserves,
         lendableHeadroom: headroom,
         incomeCap,
-        ...(command.borrower.equityCap !== undefined
-          ? { equityCap: command.borrower.equityCap * sbCreditMultiplier }
+        ...(riskTierAdjusted.adjustedEquityCap !== undefined
+          ? { equityCap: riskTierAdjusted.adjustedEquityCap }
           : {}),
       };
       const maxPrincipal = namedLoanPrincipalCap(capInput);
