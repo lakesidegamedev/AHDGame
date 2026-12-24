@@ -50,26 +50,31 @@ export function OrderBook({ orders, onFilled }: Props) {
   };
 
   return (
-    <div className="rounded-xl border border-card-border bg-card shadow-sm overflow-hidden">
+    <div className="overflow-hidden rounded-xl border border-card-border bg-card shadow-card">
       {error && (
-        <div className="mb-4 rounded-lg border border-error/20 bg-error/5 px-4 py-2 text-body text-error">
+        <div className="border-b border-error/20 bg-error/5 px-5 py-2.5 text-body-sm text-error">
           {error}
         </div>
       )}
-      <div className="px-5 py-4 border-b border-card-border flex items-center justify-between gap-4">
-        <div>
-          <h2 className="text-body font-bold text-foreground">Order book</h2>
-          <p className="text-body-sm text-muted mt-0.5">Open limit orders from other players</p>
+      <div className="flex flex-col gap-2 border-b border-card-border px-5 pt-3.5 sm:flex-row sm:items-end sm:justify-between">
+        <div className="pb-2.5">
+          <h2 className="text-body font-semibold text-foreground">Order book</h2>
+          <p className="mt-0.5 text-caption text-muted">Open limit orders from other players</p>
         </div>
         {pairs.length > 0 && (
-          <div className="flex gap-1.5 flex-wrap">
+          <div
+            className="flex items-center gap-1 overflow-x-auto"
+            role="group"
+            aria-label="Filter order book by pair"
+          >
             <button
               type="button"
+              aria-pressed={pairFilter === "all"}
               onClick={() => setPairFilter("all")}
-              className={`rounded-full px-2.5 py-1 text-body-sm font-medium transition-colors ${
+              className={`shrink-0 whitespace-nowrap border-b-2 px-2.5 py-2 text-body-sm font-medium transition-colors ${
                 pairFilter === "all"
-                  ? "bg-primary text-primary-foreground border-transparent"
-                  : "bg-card-elevated text-muted hover:text-foreground"
+                  ? "border-primary text-foreground"
+                  : "border-transparent text-muted hover:border-card-border hover:text-foreground"
               }`}
             >
               All
@@ -78,11 +83,12 @@ export function OrderBook({ orders, onFilled }: Props) {
               <button
                 key={pair}
                 type="button"
+                aria-pressed={pairFilter === pair}
                 onClick={() => setPairFilter(pair)}
-                className={`rounded-full px-2.5 py-1 text-body-sm font-mono font-medium transition-colors ${
+                className={`shrink-0 whitespace-nowrap border-b-2 px-2.5 py-2 font-mono text-body-sm font-medium transition-colors ${
                   pairFilter === pair
-                    ? "bg-primary text-primary-foreground border-transparent"
-                    : "bg-card-elevated text-muted hover:text-foreground"
+                    ? "border-primary text-foreground"
+                    : "border-transparent text-muted hover:border-card-border hover:text-foreground"
                 }`}
               >
                 {pair}
@@ -93,22 +99,18 @@ export function OrderBook({ orders, onFilled }: Props) {
       </div>
 
       <div className="overflow-x-auto">
-        <table className="w-full text-body">
+        <table className="w-full text-body-sm">
           <thead>
-            <tr className="border-b border-card-border bg-card-elevated">
-              <th className="px-4 py-3 text-left text-body-sm font-medium text-muted">Trader</th>
-              <th className="px-4 py-3 text-left text-body-sm font-medium text-muted">Pair</th>
-              <th className="px-4 py-3 text-right text-body-sm font-medium text-muted">Amount</th>
-              <th className="px-4 py-3 text-right text-body-sm font-medium text-muted">
-                Limit rate
-              </th>
-              <th className="px-4 py-3 text-right text-body-sm font-medium text-muted hidden sm:table-cell">
-                Filled
-              </th>
-              <th className="px-4 py-3 text-right text-body-sm font-medium text-muted">Action</th>
+            <tr className="border-b border-card-border bg-card-elevated/40 text-caption uppercase tracking-[0.06em] text-muted">
+              <th className="px-4 py-2.5 text-left font-medium">Trader</th>
+              <th className="px-4 py-2.5 text-left font-medium">Pair</th>
+              <th className="px-4 py-2.5 text-right font-medium">Amount</th>
+              <th className="px-4 py-2.5 text-right font-medium">Limit rate</th>
+              <th className="hidden px-4 py-2.5 text-right font-medium sm:table-cell">Filled</th>
+              <th className="px-4 py-2.5 text-right font-medium">Action</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-card-border">
+          <tbody className="divide-y divide-card-border/50">
             {filtered.length === 0 ? (
               <tr>
                 <td colSpan={6} className="px-4 py-8 text-center text-muted">
@@ -137,7 +139,7 @@ export function OrderBook({ orders, onFilled }: Props) {
                       <span className="ml-1 text-body-sm text-muted">{o.fromCurrency}</span>
                     </td>
                     <td className="px-4 py-3 text-right font-mono tabular-nums text-body-sm">
-                      {o.limitRate != null ? formatLimitRate(o.limitRate) : "—"}
+                      {o.limitRate != null ? formatLimitRate(o.limitRate) : "-"}
                     </td>
                     <td className="px-4 py-3 text-right hidden sm:table-cell">
                       <span className="text-body-sm tabular-nums text-muted">{filledPct}%</span>

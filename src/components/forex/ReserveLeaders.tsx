@@ -28,20 +28,17 @@ export function ReserveLeaders({ leaders }: Props) {
   if (leaders.length === 0) return null;
 
   return (
-    <div className="rounded-xl border border-card-border bg-card shadow-sm overflow-hidden">
-      <div className="px-5 py-4 border-b border-card-border">
-        <div className="flex items-center justify-between gap-3">
+    <div className="overflow-hidden rounded-xl border border-card-border bg-card shadow-card">
+      <div className="border-b border-card-border px-5 py-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-body font-semibold text-foreground">Reserve currencies</h2>
-          <span className="rounded-full border border-card-border px-2.5 py-0.5 text-body-sm font-medium text-muted">
-            Top-3 perk · −50 / −25 / −12.5% volatility
+          <span className="rounded-md border border-card-border bg-background px-2 py-0.5 font-mono text-caption font-medium text-muted">
+            Top 3: -50% / -25% / -12.5% volatility
           </span>
         </div>
-        <p className="text-body-sm text-muted mt-1">
-          Every currency ranked by FX reserves held across all central banks (a country&apos;s own
-          domestic lending reserve doesn&apos;t count). The top three earn{" "}
-          <span className="font-medium text-foreground/70">safe-haven status</span>: their rate
-          moves less each turn (−50% for the leading exchange currency, −25% for #2, −12.5% for #3),
-          so they&apos;re steadier to hold and trade.
+        <p className="mt-1 text-caption text-muted">
+          Ranked by FX reserves held across central banks (domestic lending reserves excluded). Top
+          three earn safe-haven status with lower per-turn rate volatility.
         </p>
       </div>
 
