@@ -65,16 +65,18 @@ export function LieutenantGovernorPanel({
 
   const selected = options?.find((option) => option.id === selectedId);
   return (
-    <section className="space-y-3 rounded-xl border border-card-border bg-card p-4">
-      <h2 className="text-heading font-semibold">Lieutenant Governor</h2>
-      <p className="text-body" aria-live="polite">
+    <section className="space-y-2.5 rounded-xl border border-card-border bg-card p-5 shadow-card">
+      <h2 className="text-body-sm font-semibold uppercase tracking-wider text-muted">
+        Lieutenant Governor
+      </h2>
+      <p className="text-body font-semibold text-foreground" aria-live="polite">
         {name ?? "Vacant"}
       </p>
       {canAppoint &&
         (options === null ? (
           <button
             type="button"
-            className="text-primary"
+            className="text-body-sm font-medium text-primary hover:underline"
             disabled={busy}
             onClick={() => void loadOptions()}
           >

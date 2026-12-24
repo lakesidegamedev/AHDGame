@@ -6,7 +6,9 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Avatar } from "@/components/Avatar";
-import { regionUrl } from "@/lib/urls";
+import { CountryFlag } from "@/components/CountryFlag";
+import { StateFlag } from "@/components/StateFlag";
+import { countryUrl, regionUrl } from "@/lib/urls";
 import { HeroImage } from "@/components/HeroImage";
 import { type CountryId } from "@/lib/constants/countriesCore";
 import { GUBERNATORIAL_ACTION_CAP } from "@/lib/constants/governorOffice";
@@ -74,6 +76,8 @@ interface Props {
   /** Plural for the regional executive's orders ("Executive Orders", "Orders in Council"). */
   ordersLabel: string;
   officeHolderName: string | null;
+  officeHolderProfileHref?: string | null;
+  officeHolderIsNpp?: boolean;
   officeHolderAvatarUrl: string | null;
   officeHolderBorderKey?: string | null;
   officeHolderTintColor?: string | null;
@@ -158,10 +162,10 @@ export function GovernorOfficeClient(props: Props) {
 
   return (
     <div className="min-h-screen bg-background">
-      <main className="mx-auto max-w-7xl px-6 py-12 space-y-8">
+      <main className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6 sm:py-8">
         <header className="overflow-hidden rounded-2xl border border-card-border bg-card shadow-lg">
           {/* Hero banner — same image as the state/region page, dimmed for legibility */}
-          <div className="relative h-[140px] w-full sm:h-[180px]">
+          <div className="relative h-[150px] w-full sm:h-[190px]">
             {bannerSrc && (
               <HeroImage
                 src={bannerSrc}
@@ -176,36 +180,77 @@ export function GovernorOfficeClient(props: Props) {
               className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/55 to-black/30"
               aria-hidden
             />
-            <div className="absolute inset-0 flex flex-col justify-between px-6 py-5">
-              <Link
-                href={regionUrl(props.countryId, props.stateId)}
-                className="self-start text-body-sm text-white/80 hover:text-white drop-shadow"
-                aria-label={`Back to ${props.stateName}`}
-              >
-                ← {props.stateName}
-              </Link>
+            <div className="absolute inset-0 flex flex-col justify-between px-5 py-4 sm:px-6 sm:py-5">
+              <div className="flex flex-wrap items-center gap-2">
+                <Link
+                  href={regionUrl(props.countryId, props.stateId)}
+                  className="inline-flex items-center gap-1.5 self-start rounded-full border border-white/25 bg-black/45 px-2.5 py-0.5 text-body-sm text-white/90 hover:bg-black/65 hover:text-white drop-shadow"
+                  aria-label={`Back to ${props.stateName}`}
+                >
+                  <StateFlag stateId={props.stateId} size="sm" />
+                  <span>← {props.stateName}</span>
+                </Link>
+                <Link
+                  href={countryUrl(props.countryId)}
+                  className="inline-flex items-center gap-1 self-start rounded-full border border-white/20 bg-black/35 px-2 py-0.5 text-body-sm text-white/80 hover:bg-black/55 hover:text-white drop-shadow"
+                  aria-label={`Country ${props.countryId}`}
+                >
+                  <CountryFlag country={props.countryId} size="sm" />
+                  <span>{props.countryId}</span>
+                </Link>
+              </div>
               <h1 className="text-heading font-bold tracking-tight text-white drop-shadow-md sm:text-display">
                 {officePageHeading}
               </h1>
             </div>
           </div>
           {/* Stat bar — office-holder identity + AP */}
-          <div className="flex items-center divide-x divide-card-border border-t border-card-border">
+          <div className="flex flex-wrap items-center divide-y divide-card-border border-t border-card-border sm:divide-x sm:divide-y-0">
             {props.officeHolderName && (
-              <div className="flex items-center gap-3 px-5 py-3">
-                <Avatar
-                  url={props.officeHolderAvatarUrl}
-                  name={props.officeHolderName}
-                  size="h-10 w-10"
-                  borderKey={props.officeHolderBorderKey}
-                  tintColor={props.officeHolderTintColor}
-                />
-                <div className="flex flex-col min-w-0">
+              <div className="flex min-w-0 items-center gap-3 px-5 py-3">
+                {props.officeHolderProfileHref ? (
+                  <Link
+                    href={props.officeHolderProfileHref}
+                    className="shrink-0 rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                    aria-label={props.officeHolderName}
+                  >
+                    <Avatar
+                      url={props.officeHolderAvatarUrl}
+                      name={props.officeHolderName}
+                      size="h-10 w-10"
+                      borderKey={props.officeHolderBorderKey}
+                      tintColor={props.officeHolderTintColor}
+                    />
+                  </Link>
+                ) : (
+                  <Avatar
+                    url={props.officeHolderAvatarUrl}
+                    name={props.officeHolderName}
+                    size="h-10 w-10"
+                    borderKey={props.officeHolderBorderKey}
+                    tintColor={props.officeHolderTintColor}
+                  />
+                )}
+                <div className="flex min-w-0 flex-col">
                   <span className="text-body-sm font-medium text-muted">{props.regionalTitle}</span>
-                  <div className="flex items-center gap-2">
-                    <span className="text-body font-semibold truncate">
-                      {props.officeHolderName}
-                    </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {props.officeHolderProfileHref ? (
+                      <Link
+                        href={props.officeHolderProfileHref}
+                        className="truncate text-body font-semibold text-foreground hover:text-primary hover:underline"
+                      >
+                        {props.officeHolderName}
+                      </Link>
+                    ) : (
+                      <span className="truncate text-body font-semibold">
+                        {props.officeHolderName}
+                      </span>
+                    )}
+                    {props.officeHolderIsNpp && (
+                      <span className="rounded-full border border-card-border bg-card-muted px-1.5 py-0.5 text-body-sm font-semibold text-muted">
+                        NPP
+                      </span>
+                    )}
                     {props.officeHolderPartyAbbreviation && (
                       <span
                         className="rounded-full px-1.5 py-0.5 text-body-sm font-semibold text-white"
@@ -226,7 +271,7 @@ export function GovernorOfficeClient(props: Props) {
             )}
             <div className="flex flex-col px-5 py-3">
               <span className="text-body-sm font-medium text-muted">Office action points</span>
-              <span className="text-body-lg font-bold tabular-nums">
+              <span className="font-mono text-body-lg font-bold tabular-nums">
                 {props.gubernatorialActions}/{GUBERNATORIAL_ACTION_CAP}
               </span>
               {props.viewerIsHolder && (
@@ -241,6 +286,19 @@ export function GovernorOfficeClient(props: Props) {
                 />
               )}
             </div>
+            {props.awaitingAssentBills.length > 0 && (
+              <div className="flex flex-col px-5 py-3">
+                <span className="text-body-sm font-medium text-muted">Awaiting assent</span>
+                <button
+                  type="button"
+                  onClick={() => setSelectedTab("legislation")}
+                  className="text-left font-mono text-body-lg font-bold tabular-nums text-warning hover:underline"
+                >
+                  {props.awaitingAssentBills.length}{" "}
+                  {props.awaitingAssentBills.length === 1 ? "bill" : "bills"}
+                </button>
+              </div>
+            )}
             {props.viewerIsAdmin && !props.viewerIsHolder && (
               <div className="flex flex-col px-5 py-3">
                 <span className="text-body-sm font-medium text-muted">Mode</span>
@@ -252,20 +310,39 @@ export function GovernorOfficeClient(props: Props) {
             className="flex gap-1 overflow-x-auto scrollbar-hide border-t border-card-border px-2"
             aria-label="Office sections"
           >
-            {tabs.map((tab) => (
-              <button
-                key={tab.key}
-                onClick={() => setSelectedTab(tab.key)}
-                className={`shrink-0 whitespace-nowrap border-b-2 px-3.5 py-2.5 text-body font-medium transition-colors ${
-                  active === tab.key
-                    ? "border-primary text-foreground"
-                    : "border-transparent text-muted hover:border-card-border hover:text-foreground"
-                }`}
-                aria-current={active === tab.key ? "page" : undefined}
-              >
-                {tab.label}
-              </button>
-            ))}
+            {tabs.map((tab) => {
+              const badgeCount =
+                tab.key === "legislation"
+                  ? props.awaitingAssentBills.length
+                  : tab.key === "orders"
+                    ? props.activeOrders.length
+                    : 0;
+              return (
+                <button
+                  key={tab.key}
+                  onClick={() => setSelectedTab(tab.key)}
+                  className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-3.5 py-2.5 text-body font-medium transition-colors ${
+                    active === tab.key
+                      ? "border-primary text-foreground"
+                      : "border-transparent text-muted hover:border-card-border hover:text-foreground"
+                  }`}
+                  aria-current={active === tab.key ? "page" : undefined}
+                >
+                  <span>{tab.label}</span>
+                  {badgeCount > 0 && (
+                    <span
+                      className={`rounded-full px-1.5 font-mono text-body-sm ${
+                        tab.key === "legislation"
+                          ? "bg-warning/15 text-warning"
+                          : "bg-card-muted text-muted"
+                      }`}
+                    >
+                      {badgeCount}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
           </nav>
         </header>
 

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { OfficeholderPortrait } from "@/components/OfficeholderPortrait";
 import { Badge } from "@/components/ui";
 import { PartyChip } from "@/app/congress/components/CongressShared";
@@ -10,6 +10,8 @@ import { CabinetNominateModal } from "@/app/whitehouse/cabinet/components/Cabine
 import type { CabinetGroup } from "@/lib/constants/cabinetPositionGroups";
 import { cabinetSenateVoteSummary } from "@/lib/cabinet/senateVoteSummary";
 import type { Position, PositionMember, PresidentialCabinetState } from "./usePresidentialCabinet";
+
+type RosterFilter = "all" | "filled" | "vacant" | "attention";
 
 /** An office above the cabinet (President, Vice President) shown in the same table. */
 export interface LeadOfficeRow {
@@ -72,6 +74,7 @@ export function AdministrationTable({
   const { data, countryId } = cabinet;
   const code = countryId.toLowerCase();
   const positions = data?.positions ?? [];
+  const [filter, setFilter] = useState<RosterFilter>("all");
 
   // A roster with no real grouping (every seat "Centre") reads as one block.
   const distinctGroups = new Set(positions.map((position) => position.group ?? "Centre"));
@@ -79,18 +82,45 @@ export function AdministrationTable({
   const groupLabel = (group: CabinetGroup | undefined) =>
     !grouped ? "Cabinet" : (group ?? "Centre") === "Centre" ? EXECUTIVE_OFFICE : group!;
 
+  const filled = positions.filter((position) => position.member).length;
+  const vacantCount = positions.filter((position) => !position.member).length;
+  const pendingVotes = cabinet.activeNominations.length;
+  const attentionCount = positions.filter(
+    (position) =>
+      position.member?.acting || (!position.member && position.nomination?.status === "active")
+  ).length;
+
+  const matchesFilter = (position: Position): boolean => {
+    if (filter === "filled") return Boolean(position.member);
+    if (filter === "vacant") return !position.member;
+    if (filter === "attention") {
+      return Boolean(
+        position.member?.acting || (!position.member && position.nomination?.status === "active")
+      );
+    }
+    return true;
+  };
+
+  // Track total/filled counts per group before filtering so headers show true fill ratio.
+  const sectionTotals = new Map<string, { filled: number; total: number }>();
+  for (const position of positions) {
+    const label = groupLabel(position.group);
+    const current = sectionTotals.get(label) ?? { filled: 0, total: 0 };
+    current.total += 1;
+    if (position.member) current.filled += 1;
+    sectionTotals.set(label, current);
+  }
+
   const sections = new Map<string, Position[]>();
-  if (leadRows.length > 0) sections.set(EXECUTIVE_OFFICE, []);
+  if (leadRows.length > 0 && filter === "all") sections.set(EXECUTIVE_OFFICE, []);
   for (const position of [...positions].sort((a, b) => a.order - b.order)) {
+    if (!matchesFilter(position)) continue;
     const label = groupLabel(position.group);
     sections.set(label, [...(sections.get(label) ?? []), position]);
   }
   const orderedSections = [...sections.entries()].sort(
     ([a], [b]) => rank(a) - rank(b) || a.localeCompare(b)
   );
-
-  const filled = positions.filter((position) => position.member).length;
-  const pendingVotes = cabinet.activeNominations.length;
 
   function actingTurnsLeft(member: PositionMember): number | null {
     if (!member.acting || member.actingExpiresOnTurn == null) return null;
@@ -193,6 +223,15 @@ export function AdministrationTable({
     return buttons;
   }
 
+  const filterPills: Array<{ key: RosterFilter; label: string; count: number }> = [
+    { key: "all", label: "All", count: positions.length },
+    { key: "filled", label: "Filled", count: filled },
+    { key: "vacant", label: "Vacant", count: vacantCount },
+    ...(attentionCount > 0
+      ? [{ key: "attention" as const, label: "Pending / Acting", count: attentionCount }]
+      : []),
+  ];
+
   return (
     <section className="space-y-3">
       <div className="flex flex-wrap items-end justify-between gap-3">
@@ -218,23 +257,47 @@ export function AdministrationTable({
         </div>
       </div>
 
-      <div className="overflow-x-auto rounded-xl border border-card-border bg-card">
+      {positions.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter seats">
+          {filterPills.map((pill) => {
+            const active = filter === pill.key;
+            return (
+              <button
+                key={pill.key}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setFilter(pill.key)}
+                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-body-sm font-medium transition-colors ${
+                  active
+                    ? "border-primary/50 bg-primary/15 text-primary"
+                    : "border-card-border bg-card text-muted hover:bg-card-elevated hover:text-foreground"
+                }`}
+              >
+                {pill.label}
+                <span className="font-mono text-body-sm opacity-80">{pill.count}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      <div className="overflow-x-auto rounded-xl border border-card-border bg-card shadow-card">
         <table className="w-full min-w-[640px] border-collapse text-body">
           <thead>
             <tr className="border-b border-card-border bg-card-muted text-left text-body-sm font-medium text-muted">
-              <th scope="col" className="w-[34%] px-4 py-2 font-medium">
+              <th scope="col" className="min-w-[180px] w-[32%] px-4 py-2.5 font-medium">
                 Office
               </th>
-              <th scope="col" className="px-3 py-2 font-medium">
+              <th scope="col" className="min-w-[180px] px-3 py-2.5 font-medium">
                 Officeholder
               </th>
-              <th scope="col" className="hidden px-3 py-2 font-medium md:table-cell">
+              <th scope="col" className="hidden px-3 py-2.5 font-medium md:table-cell">
                 Party
               </th>
-              <th scope="col" className="px-3 py-2 font-medium">
+              <th scope="col" className="min-w-[140px] px-3 py-2.5 font-medium">
                 Status
               </th>
-              <th scope="col" className="relative px-4 py-2 text-right font-medium">
+              <th scope="col" className="relative min-w-[120px] px-4 py-2.5 text-right font-medium">
                 <span className="sr-only">Actions</span>
               </th>
             </tr>
@@ -247,105 +310,136 @@ export function AdministrationTable({
                 </td>
               </tr>
             </tbody>
+          ) : orderedSections.length === 0 ? (
+            <tbody>
+              <tr>
+                <td colSpan={5} className="px-4 py-6 text-center text-body text-muted">
+                  No seats match this filter.
+                </td>
+              </tr>
+            </tbody>
           ) : (
-            orderedSections.map(([label, seats], sectionIndex) => (
-              <tbody key={label}>
-                <tr>
-                  <th
-                    scope="colgroup"
-                    colSpan={5}
-                    className={`bg-card-muted/50 px-4 py-1.5 text-left text-body-sm font-semibold uppercase tracking-wider text-muted/80 ${
-                      sectionIndex > 0 ? "border-t border-card-border" : ""
-                    }`}
-                  >
-                    {label}
-                  </th>
-                </tr>
-                {label === EXECUTIVE_OFFICE &&
-                  leadRows.map((row) => (
-                    <OfficeRow
-                      key={row.key}
-                      office={<span className="font-semibold text-foreground">{row.office}</span>}
-                      note={row.note}
-                      holder={row.holder}
-                      countryId={countryId}
-                      status={row.status}
-                      statusNote={row.statusNote}
-                      actions={row.actions}
-                    />
-                  ))}
-                {seats.map((position) => {
-                  const status = seatStatus(position);
-                  const member = position.member;
-                  const nominee =
-                    !member && position.nomination?.status === "active"
-                      ? position.nomination
-                      : null;
-                  const chargeNote =
-                    data?.isPresident &&
-                    data.actingEnabled &&
-                    !member &&
-                    !position.appointedWithoutConfirmation &&
-                    position.actingChargeSpent ? (
-                      <span className="block text-body-sm leading-snug text-muted">
-                        Acting appointment used. It can only be filled by confirmation now.
-                      </span>
-                    ) : null;
-                  return (
-                    <OfficeRow
-                      key={position.id}
-                      office={
-                        <Link
-                          href={`/country/${code}/executive/cabinet/${position.id}/office`}
-                          className="font-medium text-foreground transition-colors hover:text-primary"
-                        >
-                          {position.name}
-                        </Link>
-                      }
-                      note={
-                        position.outsideSuccession
-                          ? "Serves at the President's pleasure"
-                          : `${getOrdinal(position.order)} in line`
-                      }
-                      holder={
-                        member
-                          ? {
-                              name: member.characterName,
-                              href: member.characterId
-                                ? `/character/${member.sequentialId ?? member.characterId}`
-                                : undefined,
-                              avatarUrl: member.avatarUrl,
-                              partyId: member.party,
-                              partyName: member.partyName,
-                              partyColor: member.partyColor,
-                              partyLogoUrl: member.partyLogoUrl,
-                            }
-                          : null
-                      }
-                      nominee={
-                        nominee
-                          ? {
-                              name: nominee.nomineeCharacterName,
-                              partyId: nominee.nomineeParty,
-                              partyName: nominee.nomineePartyName,
-                              partyColor: nominee.nomineePartyColor,
-                            }
-                          : null
-                      }
-                      countryId={countryId}
-                      status={status}
-                      statusNote={
-                        <>
-                          {status.note}
-                          {chargeNote}
-                        </>
-                      }
-                      actions={seatActions(position)}
-                    />
-                  );
-                })}
-              </tbody>
-            ))
+            orderedSections.map(([label, seats], sectionIndex) => {
+              const totals = sectionTotals.get(label);
+              return (
+                <tbody key={label}>
+                  <tr>
+                    <th
+                      scope="colgroup"
+                      colSpan={5}
+                      className={`bg-card-muted/50 px-4 py-1.5 text-left text-body-sm font-semibold uppercase tracking-wider text-muted/80 ${
+                        sectionIndex > 0 ? "border-t border-card-border" : ""
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span>{label}</span>
+                        {totals && totals.total > 0 && (
+                          <span className="font-mono text-body-sm font-normal normal-case tracking-normal text-muted">
+                            {totals.filled} / {totals.total} filled
+                          </span>
+                        )}
+                      </div>
+                    </th>
+                  </tr>
+                  {label === EXECUTIVE_OFFICE &&
+                    leadRows.map((row) => (
+                      <OfficeRow
+                        key={row.key}
+                        office={<span className="font-semibold text-foreground">{row.office}</span>}
+                        note={row.note}
+                        holder={row.holder}
+                        countryId={countryId}
+                        status={row.status}
+                        statusNote={row.statusNote}
+                        actions={row.actions}
+                      />
+                    ))}
+                  {seats.map((position) => {
+                    const status = seatStatus(position);
+                    const member = position.member;
+                    const nominee =
+                      !member && position.nomination?.status === "active"
+                        ? position.nomination
+                        : null;
+                    const chargeNote =
+                      data?.isPresident &&
+                      data.actingEnabled &&
+                      !member &&
+                      !position.appointedWithoutConfirmation &&
+                      position.actingChargeSpent ? (
+                        <span className="block text-body-sm leading-snug text-muted">
+                          Acting appointment used. It can only be filled by confirmation now.
+                        </span>
+                      ) : null;
+                    return (
+                      <OfficeRow
+                        key={position.id}
+                        office={
+                          <Link
+                            href={`/country/${code}/executive/cabinet/${position.id}/office`}
+                            className="group inline-flex items-center gap-1 font-medium text-foreground transition-colors hover:text-primary"
+                          >
+                            <span>{position.name}</span>
+                            <span
+                              aria-hidden
+                              className="text-muted/60 transition-transform group-hover:translate-x-0.5 group-hover:text-primary"
+                            >
+                              →
+                            </span>
+                          </Link>
+                        }
+                        note={
+                          position.outsideSuccession
+                            ? "Serves at the President's pleasure"
+                            : `${getOrdinal(position.order)} in line`
+                        }
+                        holder={
+                          member
+                            ? {
+                                name: member.characterName,
+                                href: member.isNPP
+                                  ? member.sequentialId != null || member.nppId
+                                    ? `/politicians/npp/${member.sequentialId ?? member.nppId}`
+                                    : undefined
+                                  : member.characterId
+                                    ? `/character/${member.sequentialId ?? member.characterId}`
+                                    : undefined,
+                                avatarUrl: member.avatarUrl,
+                                borderKey: member.borderKey,
+                                tintColor: member.tintColor,
+                                isNPP: member.isNPP,
+                                partyId: member.party,
+                                partyName: member.partyName,
+                                partyColor: member.partyColor,
+                                partyLogoUrl: member.partyLogoUrl,
+                              }
+                            : null
+                        }
+                        nominee={
+                          nominee
+                            ? {
+                                name: nominee.nomineeCharacterName,
+                                partyId: nominee.nomineeParty,
+                                partyName: nominee.nomineePartyName,
+                                partyColor: nominee.nomineePartyColor,
+                              }
+                            : null
+                        }
+                        countryId={countryId}
+                        status={status}
+                        statusNote={
+                          <>
+                            {status.note}
+                            {chargeNote}
+                          </>
+                        }
+                        actions={seatActions(position)}
+                      />
+                    );
+                  })}
+                </tbody>
+              );
+            })
           )}
         </table>
       </div>
@@ -439,6 +533,9 @@ interface RowHolder {
   name: string;
   href?: string;
   avatarUrl?: string | null;
+  borderKey?: string | null;
+  tintColor?: string | null;
+  isNPP?: boolean;
   partyId?: string;
   partyName?: string;
   partyColor?: string;
@@ -465,8 +562,18 @@ function OfficeRow({
   actions?: ReactNode;
 }) {
   const party = holder ?? nominee ?? null;
+  const rowTone =
+    status.tone === "warning"
+      ? "border-l-2 border-l-warning"
+      : status.tone === "info"
+        ? "border-l-2 border-l-info bg-info/5"
+        : status.label === "Vacant"
+          ? "border-l-2 border-l-transparent bg-card-muted/20"
+          : "border-l-2 border-l-transparent";
   return (
-    <tr className="border-t border-card-border/50 align-middle transition-colors hover:bg-card-muted/40">
+    <tr
+      className={`border-t border-card-border/50 align-middle transition-colors hover:bg-card-muted/40 ${rowTone}`}
+    >
       <td className="px-4 py-2.5">
         <div className="leading-snug">{office}</div>
         {note && <div className="mt-0.5 text-body-sm text-muted">{note}</div>}
@@ -484,7 +591,11 @@ function OfficeRow({
             </span>
           </div>
         ) : (
-          <OfficeholderPortrait compact holder={holder} />
+          <OfficeholderPortrait
+            compact
+            holder={holder}
+            detail={holder?.isNPP ? "(NPP)" : undefined}
+          />
         )}
       </td>
       <td className="hidden whitespace-nowrap px-3 py-2.5 md:table-cell">
