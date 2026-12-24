@@ -5,6 +5,7 @@ import { loadMetricLawDelivery, pickRegionalProgramSettlements } from "./loadLaw
 import { loadResetPolicyPressure } from "./loadPolicyPressure";
 import { deliveredMetricEffects, metricLawOutlaysAtTurn } from "./rules/lawDelivery";
 import { buildOpeningMetricSnapshots1991 } from "./seedOpening1991";
+import type { ResetMetricSnapshot } from "./rules/snapshot";
 import { openingLawReferences } from "@/lib/resetLegislation/openingLaw";
 
 describe("shared existing-law funding loader", () => {
@@ -377,7 +378,7 @@ describe("shared existing-law funding loader", () => {
 
   it("applies a Canadian province's funded settlement to its regional policy pressure", async () => {
     const db = createMockDb();
-    const board = {
+    const board: ResetMetricSnapshot = {
       ...buildOpeningMetricSnapshots1991("world", 1).find((b) => b._id === "US:CA")!,
       _id: "CA:CA_SK",
       countryId: "CA",
