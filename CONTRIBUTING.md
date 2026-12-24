@@ -187,6 +187,6 @@ An undisclosed conflict found later is grounds to revert the change and remove c
 
 ## Review
 
-The review requirements above apply to every contributor PR. Balance and economy paths get extra scrutiny; a world simulation is run only when the maintainer asks for one. Feature PRs squash merge into `development`; your PR title becomes the commit message, so write it like one. The maintainer promotes `development` to `staging` to `main` with merge commits.
+The review requirements above apply to every contributor PR. Balance and economy paths get extra scrutiny; a world simulation is run only when the maintainer asks for one. Feature PRs squash merge into `development`; your PR title becomes the commit message, so write it like one. The maintainer promotes `development` to `main` with merge commits.
 
 By contributing you agree your contribution is licensed under [PolyForm Noncommercial 1.0.0](./LICENSE.md) and that Lakeside Games may use it in the hosted game.
