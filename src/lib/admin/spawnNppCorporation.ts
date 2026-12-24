@@ -764,6 +764,12 @@ export async function batchSpawnNppCorporations(
     /** HQ state (default: country capital from NPP_CAPITAL_STATES) */
     headquartersState?: string;
     /**
+     * Optional per-competitor HQ regions cycled round-robin so multiple
+     * seeded competitors distribute across regional markets instead of all
+     * opening in one capital region. Falls back to `headquartersState`.
+     */
+    headquartersStates?: readonly string[];
+    /**
      * How many competing corps to spawn per sector type (default: 1). Each
      * one opens at the same standard size, so several per sector model real
      * intra-sector competition.
@@ -788,6 +794,10 @@ export async function batchSpawnNppCorporations(
   }
 
   const hqState = options?.headquartersState ?? defaultHq;
+  const hqPool =
+    options?.headquartersStates && options.headquartersStates.length > 0
+      ? options.headquartersStates
+      : [hqState];
 
   const sectorMarkets: Array<{
     type: CorporationType;
@@ -824,7 +834,7 @@ export async function batchSpawnNppCorporations(
           realName: "sector",
           type,
           countryId,
-          headquartersState: hqState,
+          headquartersState: hqPool[i % hqPool.length]!,
           startingCapital: options?.startingCapital,
           initialStrategyId: options?.initialStrategyId,
           maximumStartingRevenue: options?.maximumStartingRevenue,

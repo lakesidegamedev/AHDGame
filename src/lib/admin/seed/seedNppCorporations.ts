@@ -23,6 +23,10 @@ import { DUAL_TRACK_CEILING } from "@/lib/constants/commandEconomyTables";
 import { batchSpawnNppCorporations, NPP_CAPITAL_STATES } from "@/lib/admin/spawnNppCorporation";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { stateResourceCapacityCollection } from "@/lib/db/repositories/stateResourceCapacity";
+import { statesCollection } from "@/lib/db/repositories/states";
+
+/** Seeded NPP competitors per sector for 2027-default (avoids Turn-0 HHI 10,000). */
+export const NPP_CORPS_PER_SECTOR_2027 = 3;
 
 export interface NppCorpCountryPlan {
   countryId: CountryId;
@@ -87,7 +91,9 @@ export function nppCorpSpawnPlan(preset: string, startingYear: number): NppCorpC
 
   for (const countryId of countries) {
     let perSectorCount: number;
-    if (countryId === usId) {
+    if (preset === "2027-default") {
+      perSectorCount = NPP_CORPS_PER_SECTOR_2027;
+    } else if (countryId === usId) {
       perSectorCount = 1;
     } else {
       const tier = getPresetEnablementTier(preset, countryId);
@@ -156,11 +162,31 @@ export async function seedNppCorporations(
         type: 1,
       })
       .toArray();
+    const countryRegionIds =
+      preset === "2027-default"
+        ? (
+            await statesCollection(db)
+              .find({ countryId })
+              .project<{ _id: string; gdp?: number }>({ gdp: 1 })
+              .toArray()
+          )
+            .sort((a, b) => (b.gdp ?? 0) - (a.gdp ?? 0) || a._id.localeCompare(b._id))
+            .map((s) => s._id)
+        : [];
     let countrySpawned = 0;
-    for (const market of sectorMarkets) {
+    for (let marketIndex = 0; marketIndex < sectorMarkets.length; marketIndex++) {
+      const market = sectorMarkets[marketIndex]!;
       const present = existing.filter((corp) => corp.type === market.type).length;
       const missing = Math.max(0, perSectorCount - present);
       if (missing === 0) continue;
+      const rotatedRegions =
+        countryRegionIds.length > 0
+          ? Array.from(
+              { length: missing },
+              (_, i) =>
+                countryRegionIds[(marketIndex * perSectorCount + i) % countryRegionIds.length]!
+            )
+          : undefined;
       const extractionCap =
         market.type === "extraction" && extractionSite
           ? (extractionSite.supportedDailyRevenue / getEraUnitScale(preset)) * 0.25
@@ -169,6 +195,7 @@ export async function seedNppCorporations(
       const spawned = await batchSpawnNppCorporations(db, countryId, {
         perSectorCount: missing,
         sectorMarkets: [market],
+        ...(rotatedRegions ? { headquartersStates: rotatedRegions } : {}),
         ...(market.type === "extraction" && extractionSite
           ? {
               headquartersState: extractionSite.stateId,

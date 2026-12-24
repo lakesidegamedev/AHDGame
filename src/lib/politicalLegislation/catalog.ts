@@ -10,6 +10,7 @@ import { CAPITAL_GAINS_TAX_KEYS } from "@/lib/budget/rules/capitalGainsTax";
  */
 
 import { BASELINE_LEVEL_OVERRIDES_1991 } from "./seeds/baselineLevels1991";
+import { BASELINE_LEVEL_OVERRIDES_2027 } from "./seeds/baselineLevels2027";
 import { POST_1991_FALLBACK_YEAR } from "@/lib/politicalMetrics/seeds/baselineAnchors";
 import { DE_LAWS } from "@/lib/countries/de/data/deLaws";
 import { CA_LAWS } from "@/lib/countries/ca/data/caLaws";
@@ -82,12 +83,20 @@ for (const laws of Object.values(CATALOGS)) {
   for (const law of laws) {
     if (law.kind === "tax" || law.baselineLevelAnchors?.length) continue;
     const inherited = law.baselineLevel ?? 0;
+    const override2027 = BASELINE_LEVEL_OVERRIDES_2027[law.id];
     law.baselineLevelAnchors = [
       { year: 1953, level: inherited },
       { year: 1979, level: inherited },
       { year: 1991, level: BASELINE_LEVEL_OVERRIDES_1991[law.id] ?? inherited },
       // Later presets keep their pre-1991 level until a later era is authored.
       { year: POST_1991_FALLBACK_YEAR, level: inherited },
+      ...(override2027 !== undefined
+        ? [
+            // Hold historical levels through 2023 so only 2027+ shifts.
+            { year: 2023, level: inherited },
+            { year: 2027, level: override2027 },
+          ]
+        : []),
     ];
   }
 }
