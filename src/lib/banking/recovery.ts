@@ -156,8 +156,11 @@ export async function recoverBankingSettlements(
     }
   }
   if (policy.constructionFinance) {
-    await recoverConstructionAdmissions(db, turn);
-    const pendingSectorRecovery = await hasPendingConstructionSectorRecovery(db, turn);
+    const [pendingSectorRecovery, pendingServiceLeases] = await Promise.all([
+      hasPendingConstructionSectorRecovery(db, turn),
+      hasPendingConstructionServiceLeases(db, turn),
+      recoverConstructionAdmissions(db, turn),
+    ]).then(([sectorRecovery, serviceLeases]) => [sectorRecovery, serviceLeases] as const);
     if (pendingSectorRecovery) {
       const sales = await recoverConstructionSales(db, turn);
       for (const record of sales)
@@ -169,8 +172,11 @@ export async function recoverBankingSettlements(
       for (const record of cancellations)
         summary.stillPartial.push({ ...record, kind: "construction_principal_first_refund" });
     }
-    const unfinished = await recoverConstructionServiceLeases(db, turn);
-    for (const record of unfinished) summary.stillPartial.push({ ...record, kind: "loan_service" });
+    if (pendingServiceLeases) {
+      const unfinished = await recoverConstructionServiceLeases(db, turn);
+      for (const record of unfinished)
+        summary.stillPartial.push({ ...record, kind: "loan_service" });
+    }
     if (pendingSectorRecovery) await listDefaultedConstructionCollateral(db, turn);
   }
   const unfinishedForexFees = policy.propForexFees ? await recoverPropForexFees(db, turn) : [];
@@ -321,6 +327,17 @@ async function hasPendingConstructionSectorRecovery(db: Db, turn: number): Promi
     { projection: { _id: 1 } }
   );
   return sector !== null;
+}
+
+async function hasPendingConstructionServiceLeases(db: Db, turn: number): Promise<boolean> {
+  const bank = await corporationsCollection(db).findOne(
+    {
+      "bankConstructionFunding.kind": { $in: ["servicing", "recovery"] },
+      "bankConstructionFunding.service.turn": { $lt: turn },
+    },
+    { projection: { _id: 1 } }
+  );
+  return bank !== null;
 }
 
 async function recoverEstate(
