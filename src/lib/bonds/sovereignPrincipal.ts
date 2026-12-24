@@ -2,6 +2,7 @@ import type { CreditRating, SovereignRiskAnchor } from "@/lib/db/types/budget";
 import {
   calculateCreditRating,
   calculateInterestRate,
+  capCreditRatingForInflation,
   getSovereignConfidencePremium,
   capSovereignRecoveryRating,
   type SovereignRecoveryRatingContext,
@@ -52,6 +53,7 @@ export function sovereignDebtTerms(
     investorConfidence?: number;
     imfBailoutActive?: boolean;
     sovereignRiskAnchor?: SovereignRiskAnchor;
+    inflationRate?: number | null;
   },
   turn?: number
 ): SovereignDebtTerms {
@@ -65,10 +67,13 @@ export function sovereignDebtTerms(
       calculateInterestRate(debtToGdpRatio, input.imfBailoutActive, input.sovereignRiskAnchor) +
       getSovereignConfidencePremium(input.investorConfidence),
     debtToGdpRatio,
-    creditRating: capSovereignRecoveryRating(
-      calculateCreditRating(debtToGdpRatio, input.sovereignRiskAnchor),
-      input,
-      turn
+    creditRating: capCreditRatingForInflation(
+      capSovereignRecoveryRating(
+        calculateCreditRating(debtToGdpRatio, input.sovereignRiskAnchor),
+        input,
+        turn
+      ),
+      input.inflationRate
     ),
   };
 }

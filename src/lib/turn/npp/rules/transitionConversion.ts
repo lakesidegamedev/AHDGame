@@ -16,7 +16,7 @@ import { freeTransitionConversion } from "@/lib/market/producerMarket/transition
 import type { CorporateSector } from "@/lib/db/types";
 
 /** Settled turns with no sales after which an AI-run corporation mothballs a plant. */
-export const AI_ZERO_SALES_MOTHBALL_TURNS = 2;
+export const AI_ZERO_SALES_MOTHBALL_TURNS = 6;
 
 /** Price-over-base shortage a target lane must show before an AI converts into it. */
 export const AI_CONVERSION_MIN_SHORTAGE = 1.25;

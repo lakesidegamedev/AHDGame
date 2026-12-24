@@ -133,6 +133,7 @@ function treasuryBudgetProjection(
     incomeTaxShares: 1,
     gdp: 1,
     gdpSmoothed: 1,
+    "economicFactors.inflationRate": 1,
     investorConfidence: 1,
     imfSovereignBailoutActive: 1,
     sovereignRiskAnchor: 1,
@@ -772,6 +773,7 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
       investorConfidence: b.investorConfidence,
       imfBailoutActive: b.imfSovereignBailoutActive,
       sovereignRiskAnchor: b.sovereignRiskAnchor,
+      inflationRate: b.economicFactors?.inflationRate,
     });
     // Outstanding bonds pay locked coupons. Unissued stock pays the marginal ladder rate.
     const debtServiceTurn =
