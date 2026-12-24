@@ -4,7 +4,8 @@ import Link from "next/link";
 import dynamic from "next/dynamic";
 import { PsStrengthCard } from "@/components/party-hub/PsStrengthCard";
 import { Avatar } from "@/components/Avatar";
-import { EmptyState } from "@/components/ui";
+import { StateFlag } from "@/components/StateFlag";
+import { EmptyState, Figure } from "@/components/ui";
 import { BuildOrgPanel } from "@/components/state/politics/orgActions/BuildOrgPanel";
 import { TabFallback } from "@/components/state/TabFallback";
 
@@ -185,28 +186,154 @@ export function StatePartyHubBody({
   }));
 
   if (activeTab === "overview") {
+    const ps = stateParty.politicalStrength ?? 0;
+    const psCap = stateParty.effectivePsCap ?? STATE_PS_CAP_DEFAULT;
+    const psPct = Math.min(100, Math.max(0, (ps / Math.max(1, psCap)) * 100));
+    const vacantRoles = (
+      [
+        ["Chair", stateParty.chair],
+        ["Vice Chair", stateParty.viceChair],
+        ["Treasurer", stateParty.treasurer],
+      ] as const
+    )
+      .filter(([, holder]) => holder === null)
+      .map(([label]) => label);
+    const filledLeaders = 3 - vacantRoles.length;
+    const psFormatted = String(Math.round(ps * 10) / 10);
+    const netHourly = stateParty.netHourlyTreasuryChange ?? 0;
+    const showPsReady = canBuildOrg && stateParty.hasPresence && ps >= 1;
+    const showVacancyCue = vacantRoles.length > 0;
+    const baseHref = `/country/${countryCode.toLowerCase()}/region/${stateParty.stateId.toLowerCase()}/party/${stateParty.partyId}`;
+
     return (
       <div className="space-y-6">
-        <StatePartyMetricsPanel stateParty={stateParty} />
-        <BuildOrgPanel
-          countryCode={countryCode}
-          stateId={stateParty.stateId}
-          partyId={stateParty.partyId}
-          partyColor={stateParty.partyColor}
-          ps={stateParty.politicalStrength}
-          effectiveCap={stateParty.effectivePsCap ?? STATE_PS_CAP_DEFAULT}
-          hasPresence={stateParty.hasPresence}
-          canBuildOrg={canBuildOrg}
-          onSuccess={fetchStateParty}
-        />
-        <StatePartyLeadershipPanel
-          stateParty={stateParty}
-          user={user}
-          canManageLead={canManageLead}
-          canAssignCampaigner={canAssignCampaigner}
-          onUpdate={fetchStateParty}
-          hideAdminPanel={user?.isAdmin}
-        />
+        {/* 4-tile KPI command strip */}
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <div className="rounded-xl border border-card-border bg-card px-4 py-3.5 shadow-card">
+            <div className="text-body-sm font-medium text-muted">Organization</div>
+            <div className="mt-1 font-mono text-heading font-bold tabular-nums text-foreground">
+              {typeof stateParty.organization === "number" ? (
+                <Figure kind="percent" value={stateParty.organization} digits={1} />
+              ) : (
+                `${stateParty.organization}%`
+              )}
+            </div>
+            <div className="mt-0.5 text-body-sm text-muted">Statewide share</div>
+          </div>
+
+          <div className="rounded-xl border border-card-border bg-card px-4 py-3.5 shadow-card">
+            <div className="flex items-baseline justify-between gap-2">
+              <span className="text-body-sm font-medium text-muted">Political Strength</span>
+              <span className="font-mono text-body-sm text-muted">
+                +{STATE_PASSIVE_PS_PER_TURN}/turn
+              </span>
+            </div>
+            <div className="mt-1 font-mono text-heading font-bold tabular-nums text-foreground">
+              {psFormatted}
+              <span className="ml-1 text-body-sm font-normal text-muted">/ {psCap}</span>
+            </div>
+            <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-card-muted">
+              <div
+                className="h-full rounded-full bg-primary transition-all"
+                style={{ width: `${psPct}%` }}
+              />
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-card-border bg-card px-4 py-3.5 shadow-card">
+            <div className="text-body-sm font-medium text-muted">Treasury</div>
+            <div className="mt-1 font-mono text-heading font-bold tabular-nums text-warning">
+              {fmt(stateParty.treasury, stateParty.countryId)}
+            </div>
+            <div
+              className={`mt-0.5 font-mono text-body-sm tabular-nums ${
+                netHourly > 0 ? "text-success" : netHourly < 0 ? "text-error" : "text-muted"
+              }`}
+            >
+              {netHourly > 0 ? "+" : ""}
+              {fmt(netHourly, stateParty.countryId)}/hr
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-card-border bg-card px-4 py-3.5 shadow-card">
+            <div className="text-body-sm font-medium text-muted">Members &amp; officers</div>
+            <div className="mt-1 font-mono text-heading font-bold tabular-nums text-foreground">
+              {stateParty.memberCount}
+            </div>
+            <div
+              className={`mt-0.5 text-body-sm ${
+                vacantRoles.length > 0 ? "text-warning" : "text-success"
+              }`}
+            >
+              {filledLeaders} / 3 leadership filled
+            </div>
+          </div>
+        </div>
+
+        {/* Non-blocking action cue bar: only shown when real actionable conditions exist */}
+        {(showPsReady || showVacancyCue) && (
+          <section
+            aria-label="What to do next"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-card-border bg-card px-4 py-3 shadow-card"
+          >
+            <div className="min-w-0 space-y-0.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="rounded-full bg-primary/15 px-2 py-0.5 text-body-sm font-bold uppercase tracking-wide text-primary">
+                  Next steps
+                </span>
+                <p className="text-body-sm font-medium text-foreground">
+                  {showPsReady && showVacancyCue
+                    ? `${psFormatted} PS ready to build Organization, and ${vacantRoles.join(", ")} ${vacantRoles.length === 1 ? "is" : "are"} vacant.`
+                    : showPsReady
+                      ? `${psFormatted} Political Strength is available to invest in ${stateParty.stateName} Organization.`
+                      : `Leadership ${vacantRoles.length === 1 ? "seat" : "seats"} vacant: ${vacantRoles.join(", ")}.`}
+                </p>
+              </div>
+              <p className="text-body-sm text-muted">
+                {showPsReady
+                  ? "Use Build Organization below or save PS for campaigns and NPP work."
+                  : "Check leadership elections to fill open seats."}
+              </p>
+            </div>
+            {showVacancyCue && (
+              <Link
+                href={`${baseHref}?tab=elections`}
+                className="shrink-0 rounded-lg border border-card-border bg-card-elevated px-3 py-1.5 text-body-sm font-semibold text-foreground transition-colors hover:border-primary/40 hover:text-primary"
+              >
+                View elections
+              </Link>
+            )}
+          </section>
+        )}
+
+        {/* 2-column State Party Command Desk */}
+        <div className="grid items-start gap-6 lg:grid-cols-12">
+          <div className="min-w-0 space-y-6 lg:col-span-7">
+            <StatePartyMetricsPanel stateParty={stateParty} />
+            <BuildOrgPanel
+              countryCode={countryCode}
+              stateId={stateParty.stateId}
+              partyId={stateParty.partyId}
+              partyColor={stateParty.partyColor}
+              ps={stateParty.politicalStrength}
+              effectiveCap={psCap}
+              hasPresence={stateParty.hasPresence}
+              canBuildOrg={canBuildOrg}
+              onSuccess={fetchStateParty}
+            />
+          </div>
+          <div className="min-w-0 lg:col-span-5">
+            <StatePartyLeadershipPanel
+              stateParty={stateParty}
+              user={user}
+              canManageLead={canManageLead}
+              canAssignCampaigner={canAssignCampaigner}
+              onUpdate={fetchStateParty}
+              hideAdminPanel={user?.isAdmin}
+              stacked
+            />
+          </div>
+        </div>
       </div>
     );
   }
@@ -268,12 +395,12 @@ export function StatePartyHubBody({
   if (activeTab === "actions" && canViewExtendedTabs) {
     return (
       <div className="space-y-6">
-        <div className="rounded-xl border border-card-border bg-card p-6">
-          <h2 className="text-body font-semibold text-muted mb-4">Party resources</h2>
-          <div className="space-y-4">
-            <div className="flex items-center justify-between">
-              <span className="text-body text-muted">Treasury</span>
-              <span className="text-heading font-bold text-warning">
+        <div className="rounded-xl border border-card-border bg-card p-6 shadow-card">
+          <h2 className="mb-4 text-body font-semibold text-muted">Party resources</h2>
+          <div className="grid gap-5 sm:grid-cols-2">
+            <div className="flex flex-col justify-center rounded-lg border border-card-border/70 bg-card-elevated/40 px-4 py-3.5">
+              <span className="text-body-sm text-muted">Treasury</span>
+              <span className="mt-1 font-mono text-heading font-bold tabular-nums text-warning">
                 {fmt(stateParty.treasury, stateParty.countryId)}
               </span>
             </div>
@@ -285,25 +412,29 @@ export function StatePartyHubBody({
           </div>
         </div>
 
-        <div className="inline-flex rounded-lg border border-card-border bg-card p-1">
+        <div className="flex gap-1 border-b border-card-border" role="tablist">
           <button
             type="button"
+            role="tab"
+            aria-selected={nppSubtab === "recruitment"}
             onClick={() => setNppSubtab("recruitment")}
-            className={`rounded-md px-4 py-2 text-body font-medium transition-colors ${
+            className={`shrink-0 whitespace-nowrap border-b-2 px-3.5 py-2.5 text-body font-medium transition-colors ${
               nppSubtab === "recruitment"
-                ? "bg-primary text-primary-foreground"
-                : "text-muted hover:text-foreground"
+                ? "border-primary text-foreground"
+                : "border-transparent text-muted hover:border-card-border hover:text-foreground"
             }`}
           >
             Recruitment
           </button>
           <button
             type="button"
+            role="tab"
+            aria-selected={nppSubtab === "management"}
             onClick={() => setNppSubtab("management")}
-            className={`rounded-md px-4 py-2 text-body font-medium transition-colors ${
+            className={`shrink-0 whitespace-nowrap border-b-2 px-3.5 py-2.5 text-body font-medium transition-colors ${
               nppSubtab === "management"
-                ? "bg-primary text-primary-foreground"
-                : "text-muted hover:text-foreground"
+                ? "border-primary text-foreground"
+                : "border-transparent text-muted hover:border-card-border hover:text-foreground"
             }`}
           >
             Management
@@ -409,7 +540,7 @@ export function StatePartyHubBody({
 
   if (activeTab === "members") {
     return (
-      <div className="rounded-xl border border-card-border bg-card p-6">
+      <div className="rounded-xl border border-card-border bg-card p-6 shadow-card">
         {stateParty.members.length === 0 ? (
           <EmptyState
             title="No members in this state yet"
@@ -421,11 +552,12 @@ export function StatePartyHubBody({
               <thead>
                 <tr className="border-b border-card-border text-left">
                   <th className="pb-3 pl-2 font-medium text-muted">Member</th>
+                  <th className="pb-3 font-medium text-muted">Home</th>
                   <th className="pb-3 font-medium text-muted">Office</th>
                   <th className="pb-3 font-medium text-muted">Role</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-card-border">
+              <tbody className="divide-y divide-card-border/70">
                 {sortedMembers.map((m) => {
                   const isStateCampaignerRow = !m.isNPP && stateParty.campaigner?.id === m.id;
                   const isNationalCampaignerRow =
@@ -442,43 +574,61 @@ export function StatePartyHubBody({
                             : isNationalCampaignerRow
                               ? "National Campaigner"
                               : null;
+                  const profileHref = m.isNPP
+                    ? `/politicians/npp/${m.sequentialId ?? m.id}`
+                    : `/character/${m.sequentialId ?? m.id}`;
                   return (
-                    <tr key={m.id} className="group hover:bg-muted/5">
+                    <tr key={m.id} className="group transition-colors hover:bg-card-elevated/35">
                       <td className="py-3 pl-2">
-                        <div className="flex items-center gap-3">
-                          <Avatar url={m.avatarUrl} name={m.name} size="h-9 w-9" />
-                          <div className="flex flex-col">
-                            <Link
-                              href={
-                                m.isNPP
-                                  ? `/politicians/npp/${m.sequentialId ?? m.id}`
-                                  : `/character/${m.sequentialId ?? m.id}`
-                              }
-                              className="font-medium text-foreground hover:text-primary transition-colors"
-                            >
+                        <Link
+                          href={profileHref}
+                          className="inline-flex items-center gap-3 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                        >
+                          <Avatar
+                            url={m.avatarUrl}
+                            name={m.name}
+                            size="h-8 w-8"
+                            borderKey={m.borderKey}
+                            tintColor={m.tintColor}
+                          />
+                          <span className="flex flex-wrap items-center gap-1.5">
+                            <span className="font-semibold text-foreground transition-colors group-hover:text-primary group-hover:underline">
                               {m.name}
-                            </Link>
+                            </span>
                             {m.isNPP && (
-                              <span className="text-body-sm text-primary font-medium bg-primary/10 px-1.5 py-0.5 rounded w-fit mt-0.5">
+                              <span className="rounded bg-primary/10 px-1.5 py-0.5 text-body-sm font-medium text-primary">
                                 <NppAbbr />
                               </span>
                             )}
-                          </div>
-                        </div>
+                          </span>
+                        </Link>
+                      </td>
+                      <td className="py-3 align-middle">
+                        {m.homeState ? (
+                          <Link
+                            href={`/country/${countryCode.toLowerCase()}/region/${m.homeState.toLowerCase()}`}
+                            className="inline-flex items-center gap-1.5 text-body-sm text-muted hover:text-foreground hover:underline"
+                          >
+                            <StateFlag stateId={m.homeState} size="sm" />
+                            <span>{m.homeState}</span>
+                          </Link>
+                        ) : (
+                          <span className="text-muted/50">-</span>
+                        )}
                       </td>
                       <td className="py-3 align-middle">
                         {m.currentOffice ? (
-                          <span className="text-primary font-medium">
+                          <span className="font-medium text-primary">
                             {getOfficeLabel(m.currentOffice, stateParty.countryId)}
                           </span>
                         ) : (
-                          <span className="text-muted/50">—</span>
+                          <span className="text-muted/50">-</span>
                         )}
                       </td>
                       <td className="py-3 align-middle">
                         {role ? (
                           <span
-                            className="inline-flex items-center rounded-full px-2.5 py-1 text-body-sm font-medium border"
+                            className="inline-flex items-center rounded-full border px-2.5 py-1 text-body-sm font-medium"
                             style={{
                               backgroundColor: `${stateParty.partyColor}15`,
                               color: stateParty.partyColor,
@@ -488,7 +638,7 @@ export function StatePartyHubBody({
                             {role}
                           </span>
                         ) : (
-                          <span className="text-muted text-body-sm">Member</span>
+                          <span className="text-body-sm text-muted">Member</span>
                         )}
                       </td>
                     </tr>
