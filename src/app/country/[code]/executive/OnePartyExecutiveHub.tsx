@@ -606,6 +606,8 @@ export async function OnePartyExecutiveHub({ countryId }: { countryId: CountryId
                       name: president.name,
                       href: presidentHref ?? undefined,
                       avatarUrl: president.avatarUrl,
+                      borderKey: president.borderKey,
+                      tintColor: president.tintColor,
                       partyId: presidentOfficial?.party,
                       partyName: presidentPartyDoc?.name,
                       partyColor: presidentPartyDoc?.color,
@@ -627,6 +629,8 @@ export async function OnePartyExecutiveHub({ countryId }: { countryId: CountryId
                             name: legislatureChair.name,
                             href: `/character/${legislatureChair.sequentialId ?? legislatureChair._id.toString()}`,
                             avatarUrl: legislatureChair.avatarUrl,
+                            borderKey: legislatureChair.borderKey,
+                            tintColor: legislatureChair.tintColor,
                           }
                         : null,
                       vacancyNote: surface.legislatureChairPlaque.vacancyNote,
@@ -646,6 +650,8 @@ export async function OnePartyExecutiveHub({ countryId }: { countryId: CountryId
                             name: advisoryChair.name,
                             href: `/character/${advisoryChair.sequentialId ?? advisoryChair._id.toString()}`,
                             avatarUrl: advisoryChair.avatarUrl,
+                            borderKey: advisoryChair.borderKey,
+                            tintColor: advisoryChair.tintColor,
                           }
                         : null,
                       vacancyNote: surface.advisoryChairPlaque.vacancyNote,
@@ -663,6 +669,8 @@ export async function OnePartyExecutiveHub({ countryId }: { countryId: CountryId
                       name: premier.name,
                       href: premierHref ?? undefined,
                       avatarUrl: premier.avatarUrl,
+                      borderKey: premier.borderKey,
+                      tintColor: premier.tintColor,
                       partyId: premier.party,
                       partyName: premierPartyDoc?.name,
                       partyColor: premierPartyDoc?.color,
@@ -773,6 +781,8 @@ export async function OnePartyExecutiveHub({ countryId }: { countryId: CountryId
                   oppositionLeaderChar && {
                     name: oppositionLeaderChar.name,
                     avatarUrl: oppositionLeaderChar.avatarUrl,
+                    borderKey: oppositionLeaderChar.borderKey,
+                    tintColor: oppositionLeaderChar.tintColor,
                     href: oppositionHref ?? undefined,
                   }
                 }
@@ -861,6 +871,9 @@ export async function OnePartyExecutiveHub({ countryId }: { countryId: CountryId
       pmSummary={{
         name: premier?.name ?? null,
         profileHref: premierHref,
+        avatarUrl: premier?.avatarUrl ?? null,
+        borderKey: premier?.borderKey ?? null,
+        tintColor: premier?.tintColor ?? null,
         partyName: premierPartyDoc?.name ?? null,
         partyColor: premierPartyDoc?.color ?? null,
         partyId: premier?.party ?? null,

@@ -53,7 +53,7 @@ export default function WorldTradeClient({ ledger }: { ledger: WorldTradeLedger 
     return (
       <div className="min-h-screen bg-background">
         <main className="mx-auto max-w-6xl px-4 py-16 text-center text-muted">
-          No trade data yet — the first ledger publishes after the next turn.
+          No trade data yet. The first ledger publishes after the next turn.
         </main>
       </div>
     );
