@@ -5,12 +5,7 @@ import { describe, expect, it } from "vitest";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
-/**
- * The phone app (AHDClient 2.10+) draws its own bottom dock over the webview
- * and publishes its height as `--native-dock-height`. Page content reserves
- * it, but full-screen overlays sit on `fixed inset-0` and used to ignore it,
- * leaving footer buttons behind the dock (ticket #2046).
- */
+/** Full-screen overlays must reserve the phone app's published bottom dock height. */
 describe("native bottom dock overlay padding", () => {
   it("reserves the native dock under the full-screen corporation dialog", () => {
     const css = readFileSync(join(root, "app/globals.css"), "utf8");
