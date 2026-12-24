@@ -4462,10 +4462,7 @@ it("does not distribute forecast bond coupons before current tax is cash-covered
   ];
   lookups.bondsHeldByCorpId.set(corp._id.toString(), held);
   lookups.settledBondCouponIncomeAnchorByCorpId = new Map([
-    [
-      corp._id.toString(),
-      perTurnBondCouponIncomeAsHolder(held, new Map([["USD", 1]])),
-    ],
+    [corp._id.toString(), perTurnBondCouponIncomeAsHolder(held, new Map([["USD", 1]]))],
   ]);
   const result = processSectors(
     lookups,
@@ -4728,9 +4725,7 @@ it("taxes coupon income only on cash received under the treasury cash ledger", (
   const lookups = baseLookups([corp], [sector]);
   lookups.domesticCorpTaxRateByCountry.set("US", 30);
   lookups.bondsHeldByCorpId.set(corp._id.toString(), held);
-  lookups.settledBondCouponIncomeAnchorByCorpId = new Map([
-    [corp._id.toString(), received],
-  ]);
+  lookups.settledBondCouponIncomeAnchorByCorpId = new Map([[corp._id.toString(), received]]);
 
   const funded = processSectors(
     lookups,

@@ -511,8 +511,7 @@ export async function computeIncomeStatement(
   const dailyCouponIncomeLocal = anchorToCorpCapital(dailyCouponIncome, corpCurrency, corpFxRate);
 
   const corpHomeCountryFedRate = domesticFederalRateByCountry.get(corporation.countryId) ?? 0;
-  const latestSettledBondCouponIncomeLocal =
-    portfolio.latestCorpIncomeRow?.settledBondCouponIncome;
+  const latestSettledBondCouponIncomeLocal = portfolio.latestCorpIncomeRow?.settledBondCouponIncome;
   const receivedCouponIncomeDailyLocal =
     (typeof latestSettledBondCouponIncomeLocal === "number" &&
     Number.isFinite(latestSettledBondCouponIncomeLocal)
