@@ -117,18 +117,19 @@ describe("2027 to 2050 crisis templates", () => {
     }
   });
 
-  it("follows the choice, funded collective, terminal shape with a real resolution", () => {
+  it("follows the two-stage choice, aftermath, terminal shape with a real resolution", () => {
     for (const [key, t] of TEMPLATES) {
       const tree = t.interactionDefinition!.decisionTree;
       expect(
         tree.map((n) => n.nodeId),
         key
-      ).toEqual(["response", "fund", "terminal"]);
-      const [response, fund, terminal] = tree;
+      ).toEqual(["response", "aftermath", "terminal"]);
+      const [response, aftermath, terminal] = tree;
       expect(response!.options!.length, key).toBeGreaterThanOrEqual(3);
-      for (const option of response!.options!) expect(option.nextNodeId, key).toBe("fund");
-      expect(fund!.type, key).toBe("collective");
-      expect(fund!.collectiveTarget, key).toBeGreaterThan(0);
+      for (const option of response!.options!) expect(option.nextNodeId, key).toBe("aftermath");
+      expect(aftermath!.type, key).toBe("choice");
+      expect(aftermath!.options!.length, key).toBeGreaterThanOrEqual(3);
+      for (const option of aftermath!.options!) expect(option.nextNodeId, key).toBe("terminal");
       expect(terminal!.outcomeMessage, key).toBeTruthy();
       expect(terminal!.outcomeEffects!.length, key).toBeGreaterThan(0);
       expect(t.interactionDefinition!.autoResolveOnExpiry, key).toBe(true);

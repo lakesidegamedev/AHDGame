@@ -1,5 +1,7 @@
 import type { Crisis, CrisisEffect, CrisisTemplate } from "@/lib/db/types/crisis";
 import { fx, gdpLoss, marginShock } from "@/lib/crises/templateHelpers";
+import { DISASTER_INTERACTIONS } from "@/lib/crises/disasterInteractions";
+import { withCoreFollowup } from "@/lib/crises/coreFollowupNodes";
 import { MODERN_2027_CRISIS_TEMPLATES } from "@/lib/crises/templates2027";
 import { TECH_GRID_CASCADE_TEMPLATES } from "@/lib/crises/techGridCascadeTemplates";
 import { OPPORTUNITY_2027_TEMPLATES } from "@/lib/crises/opportunities2027";
@@ -4929,48 +4931,75 @@ const VIETNAM_USSR_COMMITMENT_TEMPLATE: CrisisTemplate = vietnamCommitmentTempla
 
 export const ALL_CRISIS_TEMPLATES: Record<string, CrisisTemplate> = {
   banking_crisis: BANKING_CRISIS_TEMPLATE,
-  recession: RECESSION_TEMPLATE,
-  inflation_spike: INFLATION_SPIKE_TEMPLATE,
+  recession: withCoreFollowup("recession", RECESSION_TEMPLATE),
+  inflation_spike: withCoreFollowup("inflation_spike", INFLATION_SPIKE_TEMPLATE),
   hurricane: HURRICANE_TEMPLATE,
   earthquake: EARTHQUAKE_TEMPLATE,
   wildfire: WILDFIRE_TEMPLATE,
   mass_protests: MASS_PROTESTS_TEMPLATE,
-  political_scandal: POLITICAL_SCANDAL_TEMPLATE,
-  trade_war: TRADE_WAR_TEMPLATE,
-  cyber_attack: CYBER_ATTACK_TEMPLATE,
-  energy_crisis: ENERGY_CRISIS_TEMPLATE,
-  refugee_crisis: REFUGEE_CRISIS_TEMPLATE,
-  pandemic: PANDEMIC_TEMPLATE,
-  currency_crisis: CURRENCY_CRISIS_TEMPLATE,
-  drought_famine: DROUGHT_FAMINE_TEMPLATE,
-  housing_collapse: HOUSING_COLLAPSE_TEMPLATE,
-  labor_strikes: LABOR_STRIKES_TEMPLATE,
+  political_scandal: withCoreFollowup("political_scandal", POLITICAL_SCANDAL_TEMPLATE),
+  trade_war: withCoreFollowup("trade_war", TRADE_WAR_TEMPLATE),
+  cyber_attack: withCoreFollowup("cyber_attack", CYBER_ATTACK_TEMPLATE),
+  energy_crisis: withCoreFollowup("energy_crisis", ENERGY_CRISIS_TEMPLATE),
+  refugee_crisis: withCoreFollowup("refugee_crisis", REFUGEE_CRISIS_TEMPLATE),
+  pandemic: withCoreFollowup("pandemic", PANDEMIC_TEMPLATE),
+  currency_crisis: withCoreFollowup("currency_crisis", CURRENCY_CRISIS_TEMPLATE),
+  drought_famine: withCoreFollowup("drought_famine", DROUGHT_FAMINE_TEMPLATE),
+  housing_collapse: withCoreFollowup("housing_collapse", HOUSING_COLLAPSE_TEMPLATE),
+  labor_strikes: withCoreFollowup("labor_strikes", LABOR_STRIKES_TEMPLATE),
   steel_strike: STEEL_STRIKE_TEMPLATE,
   [UNION_BAN_STRIKE_TEMPLATE_KEY]: UNION_BAN_GENERAL_STRIKE_TEMPLATE,
-  debt_default_contagion: DEBT_DEFAULT_CONTAGION_TEMPLATE,
-  supply_chain_disruption: SUPPLY_CHAIN_DISRUPTION_TEMPLATE,
-  tech_bubble_burst: TECH_BUBBLE_BURST_TEMPLATE,
-  extreme_heat: EXTREME_HEAT_TEMPLATE,
+  debt_default_contagion: withCoreFollowup(
+    "debt_default_contagion",
+    DEBT_DEFAULT_CONTAGION_TEMPLATE
+  ),
+  supply_chain_disruption: withCoreFollowup(
+    "supply_chain_disruption",
+    SUPPLY_CHAIN_DISRUPTION_TEMPLATE
+  ),
+  tech_bubble_burst: withCoreFollowup("tech_bubble_burst", TECH_BUBBLE_BURST_TEMPLATE),
+  extreme_heat: withCoreFollowup("extreme_heat", EXTREME_HEAT_TEMPLATE),
   nuclear_accident: NUCLEAR_ACCIDENT_TEMPLATE,
   coup_attempt: COUP_ATTEMPT_TEMPLATE,
-  power_grid_failure: POWER_GRID_FAILURE_TEMPLATE,
-  water_crisis: WATER_CRISIS_TEMPLATE,
-  disinformation_crisis: DISINFORMATION_CRISIS_TEMPLATE,
+  power_grid_failure: withCoreFollowup("power_grid_failure", POWER_GRID_FAILURE_TEMPLATE),
+  water_crisis: withCoreFollowup("water_crisis", WATER_CRISIS_TEMPLATE),
+  disinformation_crisis: withCoreFollowup("disinformation_crisis", DISINFORMATION_CRISIS_TEMPLATE),
   tsunami: TSUNAMI_TEMPLATE,
-  debt_ceiling_crisis: DEBT_CEILING_CRISIS_TEMPLATE,
-  tornado: TORNADO_TEMPLATE,
-  flood: FLOOD_TEMPLATE,
-  volcanic_eruption: VOLCANIC_ERUPTION_TEMPLATE,
-  winter_storm: WINTER_STORM_TEMPLATE,
-  bridge_collapse: BRIDGE_COLLAPSE_TEMPLATE,
-  port_closure: PORT_CLOSURE_TEMPLATE,
-  industrial_accident: INDUSTRIAL_ACCIDENT_TEMPLATE,
-  dust_storm: DUST_STORM_TEMPLATE,
-  hailstorm: HAILSTORM_TEMPLATE,
-  avalanche: AVALANCHE_TEMPLATE,
-  king_tide_flooding: KING_TIDE_FLOODING_TEMPLATE,
-  landslide: LANDSLIDE_TEMPLATE,
-  forest_pest_outbreak: FOREST_PEST_OUTBREAK_TEMPLATE,
+  debt_ceiling_crisis: withCoreFollowup("debt_ceiling_crisis", DEBT_CEILING_CRISIS_TEMPLATE),
+  tornado: { ...TORNADO_TEMPLATE, interactionDefinition: DISASTER_INTERACTIONS.tornado },
+  flood: { ...FLOOD_TEMPLATE, interactionDefinition: DISASTER_INTERACTIONS.flood },
+  volcanic_eruption: {
+    ...VOLCANIC_ERUPTION_TEMPLATE,
+    interactionDefinition: DISASTER_INTERACTIONS.volcanic_eruption,
+  },
+  winter_storm: {
+    ...WINTER_STORM_TEMPLATE,
+    interactionDefinition: DISASTER_INTERACTIONS.winter_storm,
+  },
+  bridge_collapse: {
+    ...BRIDGE_COLLAPSE_TEMPLATE,
+    interactionDefinition: DISASTER_INTERACTIONS.bridge_collapse,
+  },
+  port_closure: {
+    ...PORT_CLOSURE_TEMPLATE,
+    interactionDefinition: DISASTER_INTERACTIONS.port_closure,
+  },
+  industrial_accident: {
+    ...INDUSTRIAL_ACCIDENT_TEMPLATE,
+    interactionDefinition: DISASTER_INTERACTIONS.industrial_accident,
+  },
+  dust_storm: { ...DUST_STORM_TEMPLATE, interactionDefinition: DISASTER_INTERACTIONS.dust_storm },
+  hailstorm: { ...HAILSTORM_TEMPLATE, interactionDefinition: DISASTER_INTERACTIONS.hailstorm },
+  avalanche: { ...AVALANCHE_TEMPLATE, interactionDefinition: DISASTER_INTERACTIONS.avalanche },
+  king_tide_flooding: {
+    ...KING_TIDE_FLOODING_TEMPLATE,
+    interactionDefinition: DISASTER_INTERACTIONS.king_tide_flooding,
+  },
+  landslide: { ...LANDSLIDE_TEMPLATE, interactionDefinition: DISASTER_INTERACTIONS.landslide },
+  forest_pest_outbreak: {
+    ...FOREST_PEST_OUTBREAK_TEMPLATE,
+    interactionDefinition: DISASTER_INTERACTIONS.forest_pest_outbreak,
+  },
   // Vietnam chain. Keys must stay in step with `vietnamTemplateKeyForLevel`.
   vietnam_advisors: VIETNAM_ADVISORS_TEMPLATE,
   vietnam_materiel: VIETNAM_MATERIEL_TEMPLATE,
