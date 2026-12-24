@@ -260,13 +260,13 @@ export function CorpNoticesPanel({
   const activeBargaining = isCeo && bargaining?.corpId === corpId ? bargaining.campaigns : null;
 
   function jumpToIndustrialRelations() {
-    if (activeTab !== "ceo-governance") onTabChange("ceo-governance");
+    if (activeTab !== "ceo-policies") onTabChange("ceo-policies");
     const scrollToSection = () => {
       document
         .getElementById("ceo-industrial-relations")
         ?.scrollIntoView({ behavior: "smooth", block: "start" });
     };
-    if (activeTab === "ceo-governance") {
+    if (activeTab === "ceo-policies") {
       scrollToSection();
     } else {
       window.setTimeout(scrollToSection, 150);
@@ -725,7 +725,7 @@ export function CorpNoticesPanel({
     isCeo,
     autopilot: corporation.autopilot,
   });
-  if (autopilotNotice && activeTab !== "ceo-governance") {
+  if (autopilotNotice && activeTab !== "ceo-policies") {
     items.push({
       key: "autopilot-pending",
       tone: autopilotNotice.tone,
@@ -734,10 +734,10 @@ export function CorpNoticesPanel({
       action: (
         <button
           type="button"
-          onClick={() => onTabChange("ceo-governance")}
+          onClick={() => onTabChange("ceo-policies")}
           className="text-body-sm font-semibold text-primary hover:underline"
         >
-          Autonomy &amp; Governance &rarr;
+          Policies &rarr;
         </button>
       ),
     });

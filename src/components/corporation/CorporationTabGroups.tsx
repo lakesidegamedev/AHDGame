@@ -141,7 +141,7 @@ export const CORP_GROUPS: CorpGroupDef[] = [
     label: "CEO Office",
     tooltip: "CEO-only controls: strategy, dividends, salaries, and corporate actions",
     icon: ICONS.ceo,
-    tabIds: ["ceo", "ceo-capital", "ceo-supply", "ceo-governance"],
+    tabIds: ["ceo", "ceo-policies", "ceo-actions"],
   },
 ];
 
@@ -178,6 +178,9 @@ export const CORP_LEGACY_TAB_MAP: LegacyTabMap = {
   "credit-rating": corpTabLocation("credit"),
   bonds: corpTabLocation("credit"),
   settings: corpTabLocation("ceo"),
+  "ceo-capital": corpTabLocation("ceo-policies"),
+  "ceo-supply": corpTabLocation("ceo-policies"),
+  "ceo-governance": corpTabLocation("ceo-actions"),
 };
 
 /**
@@ -246,7 +249,9 @@ export function buildCorpNavTabs(
         group.id === "finance"
           ? extras?.badges?.credit
           : group.id === "ceo"
-            ? (extras?.badges?.ceo ?? extras?.badges?.["ceo-governance"])
+            ? (extras?.badges?.ceo ??
+              extras?.badges?.["ceo-policies"] ??
+              extras?.badges?.["ceo-actions"])
             : undefined,
       label: group.label,
       icon: group.icon,
@@ -278,6 +283,8 @@ export function isCeoOfficeBlocked(tabParam: string | null, isCeo: boolean): boo
   return (
     !isCeo &&
     (tabParam === "ceo" ||
+      tabParam === "ceo-policies" ||
+      tabParam === "ceo-actions" ||
       tabParam === "ceo-capital" ||
       tabParam === "ceo-supply" ||
       tabParam === "ceo-governance" ||

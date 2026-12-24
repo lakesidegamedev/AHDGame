@@ -1,7 +1,5 @@
 "use client";
 
-import { GroupSupplyOffice } from "./groups/GroupSupplyOffice";
-import InternalSupplyPanel from "./InternalSupplyPanel";
 import { useCallback, type ReactNode } from "react";
 import {
   CORP_OVERHEAD_MAX_REVENUE_MULTIPLE,
@@ -15,16 +13,14 @@ import type {
   Financials,
   SectorDetail,
 } from "./CorporationPageTypes";
-import { AutopilotCard } from "./AutopilotCard";
 import CeoBudgetPanel from "./ceo/CeoBudgetPanel";
 import CeoCapitalPanel from "./ceo/CeoCapitalPanel";
-import CeoGovernancePanel from "./ceo/CeoGovernancePanel";
-import CeoSupplyContractsPanel from "./ceo/CeoSupplyContractsPanel";
+import { CeoCorporateActionsView } from "./ceo/CeoCorporateActionsView";
 import CeoOperationsTable, {
   type BulkOperationsResult,
   type SectorLeverResult,
 } from "./ceo/CeoOperationsTable";
-import IndustrialRelationsSection from "./IndustrialRelationsSection";
+import { CeoPoliciesView } from "./ceo/CeoPoliciesView";
 import { useCeoOfficeState } from "./ceo/useCeoOfficeState";
 import { SmallButton } from "./dense/DenseKit";
 import { apiErrorText } from "@/lib/errors/catalog";
@@ -32,6 +28,7 @@ import { apiErrorText } from "@/lib/errors/catalog";
 interface CeoOfficeTabProps {
   activeSection?: CeoSubTabId;
   treasuryExtras?: ReactNode;
+  privateShareholderActions?: ReactNode;
   corporation: CorporationDetail;
   financials: Financials;
   sectors: SectorDetail[];
@@ -64,13 +61,15 @@ async function postJson(
 }
 
 /**
- * The CEO's console split into four cadence-based sub-tabs:
+ * The CEO's console organized into three gravity tiers:
  * Desk (daily budgets, dividend, funding, sector operations),
- * Capital & Treasury, Supply & Contracts, and Autonomy & Governance.
+ * Policies (compact set-and-forget rules expanding in place), and
+ * Corporate Actions (rare structural events, splits, M&A, charter, exit).
  */
 export default function CeoOfficeTab({
   activeSection = "ceo",
   treasuryExtras,
+  privateShareholderActions,
   corporation,
   financials,
   sectors,
@@ -249,71 +248,40 @@ export default function CeoOfficeTab({
   const autopilotAdvisoryCount = autopilot?.advisories?.length ?? 0;
   const autopilotAttentionCount = autopilotProposalCount + autopilotAdvisoryCount;
 
-  if (activeSection === "ceo-capital") {
+  if (activeSection === "ceo-policies") {
     return (
-      <div className="space-y-8">
-        <CeoCapitalPanel
-          mode="treasury"
-          corpId={corpId}
-          corporation={corporation}
-          financials={financials}
-          currentTurn={currentTurn}
-          myCashOnHand={myCashOnHand}
-          myCurrencyBalances={myCurrencyBalances}
-          onRefresh={onRefresh}
-          editDividendRate={s.editDividendRate}
-          setEditDividendRate={(val) => set({ editDividendRate: val })}
-          dividendSaving={s.dividendSaving}
-          dividendError={s.dividendError}
-          dividendSuccess={s.dividendSuccess}
-          onSaveDividend={handleSaveDividend}
-          editShareBuybackMode={s.editShareBuybackMode}
-          setEditShareBuybackMode={(val) => set({ editShareBuybackMode: val })}
-          editEscrowFundingPerTurn={s.editEscrowFundingPerTurn}
-          setEditEscrowFundingPerTurn={(val) => set({ editEscrowFundingPerTurn: val })}
-          saving={s.buybackSaving}
-          buybackError={s.buybackError}
-          buybackSuccess={s.buybackSuccess}
-          onSaveSettings={handleSaveBuyback}
-        />
-        {treasuryExtras}
-      </div>
+      <CeoPoliciesView
+        corporation={corporation}
+        sectors={sectors}
+        corpId={corpId}
+        currentTurn={currentTurn}
+        onRefresh={onRefresh}
+        onTabChange={onTabChange}
+        editShareBuybackMode={s.editShareBuybackMode}
+        setEditShareBuybackMode={(val) => set({ editShareBuybackMode: val })}
+        editEscrowFundingPerTurn={s.editEscrowFundingPerTurn}
+        setEditEscrowFundingPerTurn={(val) => set({ editEscrowFundingPerTurn: val })}
+        buybackSaving={s.buybackSaving}
+        buybackError={s.buybackError}
+        buybackSuccess={s.buybackSuccess}
+        onSaveBuyback={handleSaveBuyback}
+      />
     );
   }
 
-  if (activeSection === "ceo-supply") {
+  if (activeSection === "ceo-actions") {
     return (
-      <div className="space-y-8">
-        <GroupSupplyOffice corpId={corpId} />
-        <InternalSupplyPanel
-          key={corpId}
-          corpId={corpId}
-          section="policy"
-          onOpenFlows={onTabChange ? () => onTabChange("commodities") : undefined}
-        />
-        <CeoSupplyContractsPanel
-          corpId={corpId}
-          sectors={sectors}
-          supplyAgreementsEnabled={Boolean(corporation.supplyAgreementsEnabled)}
-          retailV2Enabled={Boolean(corporation.retailV2Enabled)}
-          onRefresh={onRefresh}
-        />
-      </div>
-    );
-  }
-
-  if (activeSection === "ceo-governance") {
-    return (
-      <div className="space-y-8">
-        <AutopilotCard
-          corporation={corporation}
-          corpId={corpId}
-          onTabChange={onTabChange ?? (() => undefined)}
-          onRefresh={onRefresh}
-        />
-        <IndustrialRelationsSection corpId={corpId} />
-        <CeoGovernancePanel corporation={corporation} corpId={corpId} onRefresh={onRefresh} />
-      </div>
+      <CeoCorporateActionsView
+        corporation={corporation}
+        corpId={corpId}
+        myCharacterId={myCharacterId}
+        myCashOnHand={myCashOnHand}
+        myCurrencyBalances={myCurrencyBalances}
+        onRefresh={onRefresh}
+        onTabChange={onTabChange}
+        treasuryExtras={treasuryExtras}
+        privateShareholderActions={privateShareholderActions}
+      />
     );
   }
 
@@ -335,7 +303,7 @@ export default function CeoOfficeTab({
               : "Budgets reset each turn while autopilot runs."}
           </span>
           {onTabChange && (
-            <SmallButton onClick={() => onTabChange("ceo-governance")}>Manage autonomy</SmallButton>
+            <SmallButton onClick={() => onTabChange("ceo-policies")}>Open policies</SmallButton>
           )}
         </div>
       )}
@@ -386,7 +354,7 @@ export default function CeoOfficeTab({
           buybackError={s.buybackError}
           buybackSuccess={s.buybackSuccess}
           onSaveSettings={handleSaveBuyback}
-          onOpenTreasury={onTabChange ? () => onTabChange("ceo-capital") : undefined}
+          onOpenTreasury={onTabChange ? () => onTabChange("ceo-policies") : undefined}
         />
       </div>
 

@@ -58,6 +58,9 @@ function makeCorp(overrides: Partial<CorporationDetail> = {}): CorporationDetail
     isPrivate: false,
     countryOwnerId: undefined,
     dividendRate: 5,
+    totalShares: 1_000_000,
+    canManageAcquisitions: true,
+    supplyAgreementsEnabled: true,
     shareBuybackMode: "instant",
     escrowFundingPerTurn: 0,
     shareEscrowBalance: 0,
@@ -109,7 +112,7 @@ describe("CeoOfficeTab: sub-tabs, decoupled saves, and state resync", () => {
     );
   });
 
-  it("renders only Desk sections on ceo and routes other sections cleanly", () => {
+  it("renders only Desk on ceo, collapsed Policy rows on ceo-policies, and categorized Corporate Actions on ceo-actions", () => {
     const props = {
       corporation: makeCorp(),
       financials,
@@ -125,27 +128,34 @@ describe("CeoOfficeTab: sub-tabs, decoupled saves, and state resync", () => {
     expect(screen.queryByTestId("ceo-governance")).toBeNull();
     expect(screen.queryByTestId("supply-contracts")).toBeNull();
 
+    rerender(<CeoOfficeTab {...props} activeSection="ceo-policies" />);
+    // Every policy row starts collapsed so the table stays scannable.
+    expect(screen.getByText("Internal supply")).toBeTruthy();
+    expect(screen.getByText("Direct supply contracts")).toBeTruthy();
+    expect(screen.getByText("Operating reserve")).toBeTruthy();
+    expect(screen.getByText("Buyback escrow")).toBeTruthy();
+    expect(screen.getByText("Industrial relations")).toBeTruthy();
+    expect(screen.queryByTestId("internal-supply-policy")).toBeNull();
+    expect(screen.queryByTestId("ceo-operations")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Edit: Internal supply" }));
+    expect(screen.getByTestId("internal-supply-policy")).toBeTruthy();
+
     rerender(
       <CeoOfficeTab
         {...props}
-        activeSection="ceo-capital"
+        activeSection="ceo-actions"
         treasuryExtras={<div data-testid="treasury-extras" />}
       />
     );
-    expect(screen.getByText("Protected operating reserve")).toBeTruthy();
-    expect(screen.getByText("Buyback escrow")).toBeTruthy();
+    expect(screen.getByText("Equity & capital")).toBeTruthy();
+    expect(screen.getByText("Stock split / Reverse split")).toBeTruthy();
+    expect(screen.getByText("M&A & structure")).toBeTruthy();
+    expect(screen.getByText("Mergers & acquisitions")).toBeTruthy();
+    expect(screen.getByText("Name, logo, banner & industry focus")).toBeTruthy();
     expect(screen.getByTestId("treasury-extras")).toBeTruthy();
-    expect(screen.queryByTestId("ceo-operations")).toBeNull();
-
-    rerender(<CeoOfficeTab {...props} activeSection="ceo-supply" />);
-    expect(screen.getByTestId("group-supply-office")).toBeTruthy();
-    expect(screen.getByTestId("internal-supply-policy")).toBeTruthy();
-    expect(screen.getByTestId("supply-contracts")).toBeTruthy();
-
-    rerender(<CeoOfficeTab {...props} activeSection="ceo-governance" />);
-    expect(screen.getByTestId("autopilot-card")).toBeTruthy();
-    expect(screen.getByTestId("industrial-relations")).toBeTruthy();
     expect(screen.getByTestId("ceo-governance")).toBeTruthy();
+    expect(screen.queryByTestId("ceo-operations")).toBeNull();
   });
 
   it("posts only budget fields when saving budgets and shows inline feedback", async () => {
@@ -182,7 +192,7 @@ describe("CeoOfficeTab: sub-tabs, decoupled saves, and state resync", () => {
   it("posts only buyback fields when saving buyback settings", async () => {
     render(
       <CeoOfficeTab
-        activeSection="ceo-capital"
+        activeSection="ceo-policies"
         corporation={makeCorp()}
         financials={financials}
         sectors={[]}
@@ -193,6 +203,7 @@ describe("CeoOfficeTab: sub-tabs, decoupled saves, and state resync", () => {
       />
     );
 
+    fireEvent.click(screen.getByRole("button", { name: "Edit: Buyback escrow" }));
     fireEvent.click(screen.getByRole("radio", { name: "Escrow" }));
     fireEvent.click(screen.getByRole("button", { name: "Save buyback settings" }));
     await waitFor(() =>

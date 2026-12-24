@@ -586,7 +586,7 @@ export function renderCorporationDetailPageView(
                           key={id}
                           corpId={id}
                           section="flows"
-                          onOpenPolicy={() => setTab("ceo-supply")}
+                          onOpenPolicy={() => setTab("ceo-policies")}
                         />
                       )}
                       <CommoditiesTab corpId={id} isCeo={isCeo} modViewEnabled={modViewEnabled} />
@@ -787,6 +787,36 @@ export function renderCorporationDetailPageView(
                         p.set("board", sub);
                         router.replace(`${pathname}?${p.toString()}`, { scroll: false });
                       }}
+                      privateShareholderActions={
+                        corporation.isPrivate && corporation.countryId
+                          ? (() => {
+                              const legalStructure = getLegalStructureForCorp({
+                                countryId:
+                                  corporation.countryId as import("@/lib/constants/countriesCore").CountryId,
+                                legalStructure: corporation.legalStructure as
+                                  | import("@/lib/constants/legalStructures").LegalStructureId
+                                  | undefined,
+                                isPrivate: true,
+                              });
+                              const cap = legalStructure.maxShareholders ?? 1;
+                              if (cap <= 1) return undefined;
+                              const currentCount = (corporation.shareholders ?? []).filter(
+                                (sh) => (sh.shares ?? 0) > 0
+                              ).length;
+                              return (
+                                <ManagePrivateShareholdersPanel
+                                  corporationId={corporation._id}
+                                  corporationName={corporation.name}
+                                  isCeo={isCeo}
+                                  maxShareholders={cap}
+                                  currentShareholderCount={currentCount}
+                                  viewerCharacterId={myCharacterId}
+                                  onChange={() => fetchCorporation()}
+                                />
+                              );
+                            })()
+                          : undefined
+                      }
                       treasuryExtras={
                         <>
                           <IndexCommitteePanel

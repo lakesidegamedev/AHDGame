@@ -264,25 +264,18 @@ export const CEO_TAB: CorpTab = {
   ),
 };
 
-export const CEO_CAPITAL_TAB: CorpTab = {
-  id: "ceo-capital",
-  label: "Capital & Treasury",
-  tooltip: "Operating reserve, buyback escrow, capital funding, and index funds",
+export const CEO_POLICIES_TAB: CorpTab = {
+  id: "ceo-policies",
+  label: "Policies",
+  tooltip: "Set-and-forget rules: autopilot, internal supply, reserves, contracts, and labour",
   icon: CEO_TAB.icon,
 };
 
-export const CEO_SUPPLY_TAB: CorpTab = {
-  id: "ceo-supply",
-  label: "Supply & Contracts",
-  tooltip: "Group supply participation, internal transfer policy, and supply contracts",
+export const CEO_ACTIONS_TAB: CorpTab = {
+  id: "ceo-actions",
+  label: "Corporate Actions",
+  tooltip: "Major structural events: stock splits, mergers, identity, legal form, HQ, and exit",
   icon: CEO_TAB.icon,
 };
 
-export const CEO_GOVERNANCE_TAB: CorpTab = {
-  id: "ceo-governance",
-  label: "Autonomy & Governance",
-  tooltip: "Autopilot, industrial relations, caretaker CEO, and corporate governance",
-  icon: CEO_TAB.icon,
-};
-
-export const CEO_TABS: CorpTab[] = [CEO_TAB, CEO_CAPITAL_TAB, CEO_SUPPLY_TAB, CEO_GOVERNANCE_TAB];
+export const CEO_TABS: CorpTab[] = [CEO_TAB, CEO_POLICIES_TAB, CEO_ACTIONS_TAB];

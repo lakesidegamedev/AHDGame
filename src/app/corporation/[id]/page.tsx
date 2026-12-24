@@ -266,17 +266,18 @@ function useCorporationDetailPageContext() {
     const hash = window.location.hash;
     if (!hash) return;
     const targetByHash: Record<string, CorpTabId> = {
-      "#ceo-operating-reserve": "ceo-capital",
-      "#ceo-buyback-escrow": "ceo-capital",
-      "#ceo-internal-supply": "ceo-supply",
-      "#ceo-group-supply": "ceo-supply",
-      "#ceo-supply-contracts": "ceo-supply",
-      "#ceo-supply-contracts-heading": "ceo-supply",
-      "#ceo-industrial-relations": "ceo-governance",
-      "#ceo-governance": "ceo-governance",
-      "#autopilot": "ceo-governance",
-      "#ceo-pay": "ceo-governance",
-      "#operator-policy": "ceo-governance",
+      "#ceo-operating-reserve": "ceo-policies",
+      "#ceo-buyback-escrow": "ceo-policies",
+      "#ceo-internal-supply": "ceo-policies",
+      "#ceo-group-supply": "ceo-policies",
+      "#ceo-supply-contracts": "ceo-policies",
+      "#ceo-supply-contracts-heading": "ceo-policies",
+      "#ceo-industrial-relations": "ceo-policies",
+      "#autopilot": "ceo-policies",
+      "#ceo-pay": "ceo-policies",
+      "#operator-policy": "ceo-policies",
+      "#ceo-governance": "ceo-actions",
+      "#ceo-leave-or-close": "ceo-actions",
     };
     const nextTab = targetByHash[hash];
     if (!nextTab) return;
@@ -999,16 +1000,16 @@ function useCorporationDetailPageContext() {
     ? Object.values(corporation.autopilot.proposals ?? {}).filter(Boolean).length
     : 0;
   const autopilotAdvisoryCount = corporation.autopilot?.advisories?.length ?? 0;
-  const ceoGovernanceAttentionCount = isCeo ? autopilotProposalCount + autopilotAdvisoryCount : 0;
+  const ceoPoliciesAttentionCount = isCeo ? autopilotProposalCount + autopilotAdvisoryCount : 0;
   const bankVisible = showBankTab;
   const navTabs = [
     ...buildCorpNavTabs(visibleTabs, {
       badges: {
         credit: hasSbaOffer && sbaDiscovery.isNew ? <NewFeatureBadge /> : undefined,
         commodities: commoditiesTabIsNew ? <NewFeatureBadge /> : undefined,
-        "ceo-governance":
-          ceoGovernanceAttentionCount > 0 ? (
-            <BadgeCount count={ceoGovernanceAttentionCount} color="warning" />
+        "ceo-policies":
+          ceoPoliciesAttentionCount > 0 ? (
+            <BadgeCount count={ceoPoliciesAttentionCount} color="warning" />
           ) : undefined,
       },
     }),

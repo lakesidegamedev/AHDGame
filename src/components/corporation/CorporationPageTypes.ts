@@ -1275,13 +1275,12 @@ export interface BondInfo {
   };
 }
 
-export type CeoSubTabId = "ceo" | "ceo-capital" | "ceo-supply" | "ceo-governance";
+export type CeoSubTabId = "ceo" | "ceo-policies" | "ceo-actions";
 
 const CEO_TAB_IDS: ReadonlySet<string> = new Set<CeoSubTabId>([
   "ceo",
-  "ceo-capital",
-  "ceo-supply",
-  "ceo-governance",
+  "ceo-policies",
+  "ceo-actions",
 ]);
 
 export function isCeoTabId(tab: string | null | undefined): tab is CeoSubTabId {
