@@ -36,16 +36,15 @@ class GovernanceTests(unittest.TestCase):
         self.assertEqual(len(run(pr())), 1)
 
     def test_promote_exempt_even_without_coi(self):
-        for head, base in (("development", "staging"), ("staging", "main")):
-            p = pr(head, base)
-            p["body"] = ""
-            self.assertEqual(run(p, ECON + [".github/x.yml"]), [])
+        p = pr("development", "main")
+        p["body"] = ""
+        self.assertEqual(run(p, ECON + [".github/x.yml"]), [])
 
     def test_fork_promote_not_exempt(self):
-        self.assertTrue(run(pr("development", "staging", fork=True)))
+        self.assertTrue(run(pr("development", "main", fork=True)))
 
     def test_wrong_direction_not_exempt(self):
-        self.assertTrue(run(pr("development", "main")))
+        self.assertTrue(run(pr("main", "development")))
 
     def test_approve_comment_full_and_prefix(self):
         for sha in (HEAD, HEAD[:7], HEAD[:7].upper()):
@@ -136,9 +135,8 @@ class GovernanceTests(unittest.TestCase):
                 self.assertEqual(run(p), [])
                 self.assertEqual(run(p, files=ECON + [".github/a.yml"]), [])
                 self.assertEqual(run(p, files=[".github/a.yml"], guard_only=True), [])
-                for base in ("staging", "main"):
-                    p["base"]["ref"] = base
-                    self.assertEqual(run(p, files=ECON + [".github/a.yml"]), [])
+                p["base"]["ref"] = "main"
+                self.assertEqual(run(p, files=ECON + [".github/a.yml"]), [])
                 p["base"]["ref"] = "development"
                 p["body"] = CONFLICT.split("Affects:")[0]
                 self.assertTrue(any("Affects:" in problem for problem in run(p)))

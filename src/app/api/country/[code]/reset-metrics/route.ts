@@ -15,7 +15,6 @@ import type { ResetLawProgramDocument } from "@/lib/resetLegislation/program";
 import type { ResetDepartmentAccountSnapshot } from "@/lib/resetFinance/rules/liveDepartmentAccount";
 import type { RegionalBudget } from "@/lib/db/types/regionalBudget";
 import type { StateBudget } from "@/lib/db/types/budget";
-import { COUNTRY_CONFIGS } from "@/lib/constants/countries";
 import { getSharedFiscalYearStartTurnInYear } from "@/lib/countrySystems/fiscalCalendar";
 import { resetMetricConditionScore } from "@/lib/resetMetrics/conditionScore";
 import { readResetGovernanceStyle } from "@/lib/resetMetrics/readGovernanceStyle";
@@ -164,10 +163,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ code
     const delivery =
       board.board.scope === "regional"
         ? programs.map((program) => {
-            const settlements =
-              countryId === COUNTRY_CONFIGS.US.id
-                ? (regionalBudget as StateBudget | null)?.regionalProgramSettlements
-                : (regionalBudget as RegionalBudget | null)?.programSettlements;
+            const settlements = regionalBudget ?? undefined;
             return {
               familyId: program.familyId,
               implementationFactor: deliveredLawFactor(
