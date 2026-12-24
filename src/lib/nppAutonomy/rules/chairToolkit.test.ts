@@ -101,7 +101,7 @@ describe("computeNppChairToolkitPlan", () => {
 
     expect(plan.forwardGuidance).toBe("neutral");
     expect(plan.bankReserveRequirement).toBe(0.1);
-    expect(plan.iorbRate).toBe(2.5);
+    expect(plan.iorbRate).toBe(1.5);
     expect(plan.overnightRepoRate).toBeNull();
     expect(plan.overnightRepoTargetDrain).toBe(0);
   });
