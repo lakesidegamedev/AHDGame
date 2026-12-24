@@ -109,7 +109,7 @@ one:
 5. **PR Title** — must be a Conventional Commit (`feat:`, `fix:`, `ci:`, ...).
    Feature PRs squash-merge into `development`, so the **PR title becomes the
    commit message** on a permanent branch. Write it like one. Promotions
-   (`development` to `staging` to `main`) use merge commits, never squash.
+   (`development` to `main`) use merge commits, never squash.
 
 The architecture audit runs in `verify` locally and in the CI lint job. New
 findings your change introduces are yours to fix.

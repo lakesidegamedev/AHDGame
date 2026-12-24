@@ -105,37 +105,70 @@
       "errorPasswordRequired": "Gib dein aktuelles Passwort ein."
     },
     "sections": {
-      "accountProfile": { "label": "Profil", "summary": "Benutzername & E-Mail" },
+      "accountProfile": {
+        "label": "Profil",
+        "summary": "Benutzername & E-Mail"
+      },
       "identity": {
         "label": "Verknüpfte Konten",
         "summary": "Discord, Google"
       },
-      "appearance": { "label": "Darstellung", "summary": "Design, Oberflächenstil und Navigation" },
-      "patreon": { "label": "Patreon", "summary": "Unterstützervorteile" },
+      "appearance": {
+        "label": "Darstellung",
+        "summary": "Design, Oberflächenstil und Navigation"
+      },
+      "patreon": {
+        "label": "Patreon",
+        "summary": "Unterstützervorteile"
+      },
       "supporterPerks": {
         "label": "Unterstützer-Extras",
         "summary": "Wall-Name, Politiker umbenennen"
       },
-      "referrals": { "label": "Einladungen", "summary": "Freunde einladen" },
-      "achievements": { "label": "Erfolge", "summary": "Abzeichen & Meilensteine" },
+      "referrals": {
+        "label": "Einladungen",
+        "summary": "Freunde einladen"
+      },
+      "achievements": {
+        "label": "Erfolge",
+        "summary": "Abzeichen & Meilensteine"
+      },
       "retiredCharacters": {
         "label": "Frühere Charaktere",
         "summary": "Aufzeichnungen früherer Charaktere"
       },
-      "security": { "label": "Sicherheit", "summary": "Passwort" },
-      "apiKeys": { "label": "API-Schlüssel", "summary": "API-Zugriff & Automatisierung" },
+      "security": {
+        "label": "Sicherheit",
+        "summary": "Passwort"
+      },
+      "apiKeys": {
+        "label": "API-Schlüssel",
+        "summary": "API-Zugriff & Automatisierung"
+      },
       "experimental": {
         "label": "Experimentelle Funktionen",
         "summary": "Funktionen vorab testen"
       },
-      "danger": { "label": "Gefahrenzone", "summary": "Konto löschen" },
-      "profile": { "label": "Charakterprofil", "summary": "Name, Bio, Avatar, Titelbild" },
-      "demographics": { "label": "Hintergrund", "summary": "Ethnie, Geschlecht, Bildung" },
+      "danger": {
+        "label": "Gefahrenzone",
+        "summary": "Konto löschen"
+      },
+      "profile": {
+        "label": "Charakterprofil",
+        "summary": "Name, Bio, Avatar, Titelbild"
+      },
+      "demographics": {
+        "label": "Hintergrund",
+        "summary": "Ethnie, Geschlecht, Bildung"
+      },
       "politics": {
         "label": "Politische Positionen",
         "summary": "Wirtschaftlich & gesellschaftlich"
       },
-      "campaignSong": { "label": "Wahlkampfsong", "summary": "Profilmusik" },
+      "campaignSong": {
+        "label": "Wahlkampfsong",
+        "summary": "Profilmusik"
+      },
       "characterDanger": {
         "label": "Charakter-Gefahrenzone",
         "summary": "Charakter in den Ruhestand schicken"
@@ -144,8 +177,14 @@
         "label": "Imperiales Profil",
         "summary": "Name, Bio, Avatar, Titelbild"
       },
-      "royalIdentity": { "label": "Königliche Identität", "summary": "Königshaus, Wappen" },
-      "royalAnthem": { "label": "Königliche Hymne", "summary": "Profilmusik" }
+      "royalIdentity": {
+        "label": "Königliche Identität",
+        "summary": "Königshaus, Wappen"
+      },
+      "royalAnthem": {
+        "label": "Königliche Hymne",
+        "summary": "Profilmusik"
+      }
     },
     "buckets": {
       "account": {
@@ -378,7 +417,12 @@
       "unlinking": "Wird getrennt...",
       "unlinkFailed": "Trennen fehlgeschlagen.",
       "unlinked": "{provider} erfolgreich getrennt.",
-      "avatarAlt": "{provider}-Avatar"
+      "avatarAlt": "{provider}-Avatar",
+      "discordRoleProfileLabel": "Profil für Discord-Rollen",
+      "discordRoleProfileDescription": "Wenn du zwei Profile hast, folgen deine Discord-Rollen automatisch deinem ersten Profil, sofern du hier kein anderes wählst.",
+      "discordRoleProfileDefault": "Erstes Profil (Standard)",
+      "discordRoleProfileSaved": "Discord-Rollenprofil gespeichert.",
+      "discordRoleProfileSaveFailed": "Discord-Rollenprofil konnte nicht gespeichert werden."
     },
     "experimental": {
       "intro": "Teste Funktionen, die noch in Arbeit sind. Sie können sich ändern, ausfallen oder wieder verschwinden. Wenn du dies ausschaltest, sind sie sofort weg. Derzeit schaltet das den ASCII-Seitenaufbau ein: Jede Seite setzt sich aus einem Zeichenraster zusammen.",

@@ -174,10 +174,21 @@ const AppleIcon = (
   </svg>
 );
 
+interface RoleCharacterOption {
+  id: string;
+  name: string;
+  countryId: string;
+  isFirst: boolean;
+}
+
 export function IdentitySection({ character, onCharacterUpdate, expectedUserId }: Props) {
   const t = useTranslations("settings");
   const [discordRequired, setDiscordRequired] = useState<boolean | null>(null);
   const [requirementLoadFailed, setRequirementLoadFailed] = useState(false);
+  const [roleCharacters, setRoleCharacters] = useState<RoleCharacterOption[]>([]);
+  const [rolePreference, setRolePreference] = useState<string | null>(null);
+  const [roleSaving, setRoleSaving] = useState(false);
+  const [roleMsg, setRoleMsg] = useState<{ text: string; ok: boolean } | null>(null);
   useEffect(() => {
     const controller = new AbortController();
     fetch("/api/auth/signup-methods", { cache: "no-store", signal: controller.signal })
@@ -192,9 +203,58 @@ export function IdentitySection({ character, onCharacterUpdate, expectedUserId }
       });
     return () => controller.abort();
   }, []);
+  useEffect(() => {
+    if (!character.discordId) return;
+    const controller = new AbortController();
+    fetch("/api/settings/discord-role-character", {
+      cache: "no-store",
+      signal: controller.signal,
+    })
+      .then(async (response) => {
+        if (!response.ok) return;
+        const data = await response.json();
+        if (Array.isArray(data.characters)) setRoleCharacters(data.characters);
+        setRolePreference(
+          typeof data.discordRoleCharacterId === "string" ? data.discordRoleCharacterId : null
+        );
+      })
+      .catch((error: unknown) => {
+        if (error instanceof Error && error.name === "AbortError") return;
+      });
+    return () => controller.abort();
+  }, [character.discordId]);
+
+  const handleRolePreferenceChange = async (value: string) => {
+    const nextCharacterId = value || null;
+    setRoleSaving(true);
+    setRoleMsg(null);
+    try {
+      const res = await fetch("/api/settings/discord-role-character", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ characterId: nextCharacterId }),
+      });
+      if (res.ok) {
+        setRolePreference(nextCharacterId);
+        setRoleMsg({ text: t("identity.discordRoleProfileSaved"), ok: true });
+      } else {
+        const data = await res.json();
+        setRoleMsg({
+          text: apiErrorText(data, t("identity.discordRoleProfileSaveFailed")),
+          ok: false,
+        });
+      }
+    } catch {
+      setRoleMsg({ text: t("common.networkError"), ok: false });
+    } finally {
+      setRoleSaving(false);
+    }
+  };
   const discordAvatarUrl = character.discordId
     ? getDiscordAvatarUrl(character.discordId, character.discordAvatar ?? null)
     : null;
+  const showRoleProfileSelector =
+    !!character.discordId && (roleCharacters.length > 1 || rolePreference !== null);
 
   return (
     <>
@@ -237,14 +297,49 @@ export function IdentitySection({ character, onCharacterUpdate, expectedUserId }
           }
           brandColor="bg-[#5865F2] hover:bg-[#4752C4]"
           icon={DiscordIcon}
-          onUnlink={() =>
+          onUnlink={() => {
+            setRoleCharacters([]);
+            setRolePreference(null);
             onCharacterUpdate({
               discordId: undefined,
               discordUsername: undefined,
               discordAvatar: undefined,
-            })
-          }
+            });
+          }}
         />
+
+        {showRoleProfileSelector && (
+          <div className="p-4 rounded-xl border border-card-border bg-card-elevated space-y-2">
+            <label
+              htmlFor="discord-role-profile"
+              className="block text-body font-medium text-foreground"
+            >
+              {t("identity.discordRoleProfileLabel")}
+            </label>
+            <p className="text-body-sm text-muted">{t("identity.discordRoleProfileDescription")}</p>
+            <select
+              id="discord-role-profile"
+              value={rolePreference ?? ""}
+              disabled={roleSaving}
+              onChange={(event) => void handleRolePreferenceChange(event.target.value)}
+              className="w-full rounded-lg border border-card-border bg-card px-3 py-2 text-body text-foreground focus:outline-none focus:ring-2 focus:ring-accent disabled:opacity-50"
+            >
+              <option value="">{t("identity.discordRoleProfileDefault")}</option>
+              {roleCharacters.map((option) => (
+                <option key={option.id} value={option.id}>
+                  {option.name} ({option.countryId})
+                </option>
+              ))}
+            </select>
+            {roleMsg && (
+              <MessageBanner
+                ok={roleMsg.ok}
+                text={roleMsg.text}
+                onDismiss={() => setRoleMsg(null)}
+              />
+            )}
+          </div>
+        )}
 
         <ProviderCard
           provider="Apple"

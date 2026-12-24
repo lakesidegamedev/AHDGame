@@ -2,7 +2,7 @@ name: Semgrep
 
 on:
   push:
-    branches: [main, staging, development]
+    branches: [main, development]
   pull_request:
     types: [opened, synchronize, reopened, edited, ready_for_review]
   # A maintainer approval can satisfy the governance step, so a review re-runs this check.
@@ -52,7 +52,7 @@ jobs:
 
   # Advisory scan against maintained community rulesets. Runs on schedule,
   # manual dispatch, and main releases rather than stacking 5m+ jobs on every
-  # development and staging push.
+  # development push.
   registry:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
