@@ -245,7 +245,9 @@ export function BankingHubClient() {
     data.privateBanks.find((b) => b.countryId === data.primaryCountryId)?.countryName ??
     data.primaryCountryId;
   const resolvedTab: HubTab = data.privateBankingEnabled ? activeTab : "central";
-  const arrearsLoans = (data.loans ?? []).filter((l) => (l.arrearsTurns ?? 0) > 0);
+  const arrearsLoans = (data.loans ?? []).filter(
+    (l) => (l.arrearsTurns ?? 0) > 0 || l.status === "defaulted"
+  );
   const visibleTabs: Array<{ id: HubTab; label: string; icon: typeof Landmark; count?: number }> = [
     ...(data.privateBankingEnabled
       ? [
@@ -323,12 +325,15 @@ export function BankingHubClient() {
               </span>
               <p className="text-body font-semibold text-foreground">
                 {arrearsLoans.length === 1
-                  ? `1 loan is in arrears (${arrearsLoans[0].bankName})`
-                  : `${arrearsLoans.length} loans are in arrears`}
+                  ? arrearsLoans[0].status === "defaulted"
+                    ? `1 loan is defaulted (${arrearsLoans[0].bankName})`
+                    : `1 loan is in arrears (${arrearsLoans[0].bankName})`
+                  : `${arrearsLoans.length} loans need attention`}
               </p>
             </div>
             <p className="mt-0.5 text-body-sm text-muted">
-              Review overdue balances under Your accounts to catch up before penalties compound.
+              Review overdue or defaulted balances under Your accounts to catch up or settle
+              defaults before penalties compound.
             </p>
           </div>
           <button
@@ -865,6 +870,8 @@ function YourLoansSection({
               <tbody className="divide-y divide-card-border">
                 {loans.map((loan) => {
                   const isActive = loan.status === "current" || loan.status === "arrears";
+                  const isDefaulted = loan.status === "defaulted";
+                  const isRepayable = isActive || isDefaulted;
                   const isPending = loan.status === "pending";
                   const inst = isActive
                     ? namedLoanInstalment(
@@ -961,21 +968,27 @@ function YourLoansSection({
                         >
                           {loan.status === "arrears" && loan.arrearsTurns
                             ? `arrears (${loan.arrearsTurns}/8)`
-                            : loan.status}
+                            : loan.status === "written_off"
+                              ? "written off"
+                              : loan.status}
                         </Badge>
                       </td>
                       <td className="px-5 py-3 text-right">
-                        {isActive && (
+                        {isRepayable && (
                           <Button
                             type="button"
                             size="sm"
-                            variant="secondary"
+                            variant={isDefaulted ? "primary" : "secondary"}
                             onClick={() =>
                               payingId === loan.id ? setPayingId(null) : openRepay(loan)
                             }
                             disabled={busy}
                           >
-                            {payingId === loan.id ? "Close" : "Pay down"}
+                            {payingId === loan.id
+                              ? "Close"
+                              : isDefaulted
+                                ? "Settle default"
+                                : "Pay down"}
                           </Button>
                         )}
                         {isPending && (
@@ -1001,8 +1014,15 @@ function YourLoansSection({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <p className="text-body font-semibold text-foreground">
-                    Pay down {payingLoan.bankName} loan ({payingLoan.borrowerName})
+                    {payingLoan.status === "defaulted" ? "Settle defaulted" : "Pay down"}{" "}
+                    {payingLoan.bankName} loan ({payingLoan.borrowerName})
                   </p>
+                  {payingLoan.status === "defaulted" && (
+                    <p className="text-body-sm text-warning">
+                      Paying off this defaulted loan clears your cross-bank borrowing penalty once
+                      no other defaults remain.
+                    </p>
+                  )}
                   <p className="text-body-sm text-muted">
                     Payoff:{" "}
                     <span className="font-mono text-foreground">

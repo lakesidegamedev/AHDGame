@@ -205,6 +205,16 @@ export type ConsolePayload = {
     termTurns: number;
     status: string;
     arrearsTurns: number;
+    defaultedAtTurn?: number | null;
+    defaultReason?: string | null;
+    writtenOffAmount?: number | null;
+    writtenOffAtTurn?: number | null;
+    restructuredAtTurn?: number | null;
+    borrowerCreditFlag?: {
+      active: boolean;
+      penaltyUntilTurn: number | null;
+      defaultCount: number;
+    } | null;
   }>;
   householdBook: {
     rows: Array<{

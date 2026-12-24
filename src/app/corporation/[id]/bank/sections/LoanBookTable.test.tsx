@@ -162,4 +162,77 @@ describe("LoanBookTable lending stance feedback", () => {
     expect(seen[0]).toMatch(/BB/);
     expect(seen[0]).toMatch(/per turn/);
   });
+
+  it("shows borrower credit flags and submits CEO recourse actions", async () => {
+    const fetchMock = vi.fn(
+      async () =>
+        ({
+          ok: true,
+          json: async () => ({ success: true, status: "current" }),
+        }) as Response
+    );
+    global.fetch = fetchMock as unknown as typeof fetch;
+    const onChanged = vi.fn();
+    const loans: ConsolePayload["loans"] = [
+      {
+        id: "loan-1",
+        borrowerType: "character",
+        borrower: { id: "char-1", name: "Jordan Reed", sequentialId: 42 },
+        creditBand: null,
+        principal: 1_000_000,
+        outstanding: 600_000,
+        ratePercent: 9.5,
+        originatedTurn: 100,
+        termTurns: 24,
+        status: "defaulted",
+        arrearsTurns: 8,
+        defaultedAtTurn: 112,
+        borrowerCreditFlag: { active: true, penaltyUntilTurn: 208, defaultCount: 1 },
+      },
+      {
+        id: "loan-2",
+        borrowerType: "corporation",
+        borrower: { id: "corp-2", name: "Harbor Freight Co.", sequentialId: 9 },
+        creditBand: null,
+        principal: 2_000_000,
+        outstanding: 0,
+        ratePercent: 8.2,
+        originatedTurn: 90,
+        termTurns: 36,
+        status: "written_off",
+        arrearsTurns: 0,
+        writtenOffAmount: 750_000,
+        writtenOffAtTurn: 120,
+      },
+    ];
+
+    render(
+      <LoanBookTable
+        loans={loans}
+        currency="USD"
+        householdBook={null}
+        corporationId="corp1"
+        canMutate
+        onChanged={onChanged}
+        showToast={() => {}}
+      />
+    );
+
+    expect(screen.getByText("1 delinquent loan")).toBeTruthy();
+    expect(screen.getByText("Penalty T208")).toBeTruthy();
+    expect(screen.getByText("since T112")).toBeTruthy();
+    expect(screen.getByText("written off")).toBeTruthy();
+    expect(screen.getByText("at T120")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Restructure" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/corporations/corp1/bank/loans/loan-1/action",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ action: "restructure" }),
+      })
+    );
+    expect(onChanged).toHaveBeenCalledOnce();
+  });
 });
