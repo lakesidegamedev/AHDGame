@@ -80,6 +80,8 @@ const BANKING_CRISIS_TEMPLATE: CrisisTemplate = {
             label: "Bailout",
             description:
               "Inject public funds to stabilize the bank. Costs 2% of GDP from treasury, reduces crisis duration by 3 turns.",
+            treasuryCostPctGdp: 0.02,
+            durationReductionTurns: 3,
             nextNodeId: "oversight",
             effects: [fx("flat", "metric", "economy", "gdp", -0.02, "Bailout fiscal cost")],
           },
@@ -164,6 +166,8 @@ const BANKING_CRISIS_TEMPLATE: CrisisTemplate = {
             label: "Contribute to Stabilization Fund",
             description:
               "Donate 0.5% of GDP to a joint stabilization fund. Reduces crisis duration by 1 turn per contributor.",
+            treasuryCostPctGdp: 0.005,
+            durationReductionTurns: 1,
             nextNodeId: "terminal",
             effects: [
               fx("flat", "metric", "economy", "gdp", -0.005, "Stabilization fund contribution"),
@@ -267,6 +271,7 @@ export const RECESSION_TEMPLATE: CrisisTemplate = {
             label: "Moderate Stimulus",
             description:
               "Increase spending on infrastructure and unemployment benefits. Costs 1.5% of GDP, ends the recession 2 turns sooner.",
+            treasuryCostPctGdp: 0.015,
             nextNodeId: "terminal",
             durationReductionTurns: 2,
             effects: [fx("flat", "metric", "economy", "gdp", -0.015, "Stimulus fiscal cost")],
@@ -276,6 +281,7 @@ export const RECESSION_TEMPLATE: CrisisTemplate = {
             label: "Large Stimulus",
             description:
               "Massive public works and direct cash transfers. Costs 3% of GDP and drives up inflation, but ends the recession 4 turns sooner.",
+            treasuryCostPctGdp: 0.03,
             nextNodeId: "terminal",
             durationReductionTurns: 4,
             effects: [
@@ -373,6 +379,7 @@ export const INFLATION_SPIKE_TEMPLATE: CrisisTemplate = {
             label: "Raise Interest Rates",
             description:
               "The central bank hikes rates aggressively. Cools inflation but risks recession. Duration reduced by 2 turns.",
+            durationReductionTurns: 2,
             nextNodeId: "terminal",
             effects: [
               fx("flat", "metric", "economy", "gdp", -0.01, "Rate hike GDP cooling"),
@@ -384,6 +391,7 @@ export const INFLATION_SPIKE_TEMPLATE: CrisisTemplate = {
             label: "Wage Controls",
             description:
               "Cap wage increases to break the spiral. Unpopular with workers but effective. Duration reduced by 3 turns.",
+            durationReductionTurns: 3,
             nextNodeId: "terminal",
             effects: [
               fx("flat", "approval", "workers", "overall", -0.06, "Wage control worker backlash"),
@@ -457,6 +465,7 @@ export const HURRICANE_TEMPLATE: CrisisTemplate = {
             label: "Federal Emergency Declaration",
             description:
               "Mobilize federal disaster relief. Costs 0.5% of GDP, ends the emergency 1 turn sooner.",
+            treasuryCostPctGdp: 0.005,
             nextNodeId: "rebuild",
             durationReductionTurns: 1,
             effects: [fx("flat", "metric", "economy", "gdp", -0.005, "Federal relief cost")],
@@ -483,6 +492,7 @@ export const HURRICANE_TEMPLATE: CrisisTemplate = {
             optionId: "rebuild_contribute",
             label: "Contribute to Reconstruction",
             description: "Donate 0.25% of GDP to the reconstruction fund.",
+            treasuryCostPctGdp: 0.0025,
             nextNodeId: "terminal",
             effects: [
               fx("flat", "metric", "economy", "gdp", -0.0025, "Reconstruction contribution"),
@@ -554,6 +564,7 @@ const EARTHQUAKE_TEMPLATE: CrisisTemplate = {
             label: "Declare Martial Law",
             description:
               "Military controls the disaster zone. Looting stops, but civil liberties are suspended. Duration reduced by 1 turn.",
+            durationReductionTurns: 1,
             nextNodeId: "aid",
             effects: [
               fx(
@@ -589,6 +600,7 @@ const EARTHQUAKE_TEMPLATE: CrisisTemplate = {
             optionId: "aid_contribute",
             label: "Send Aid",
             description: "Contribute 0.5% of GDP in reconstruction aid.",
+            treasuryCostPctGdp: 0.005,
             nextNodeId: "terminal",
             effects: [fx("flat", "metric", "economy", "gdp", -0.005, "Aid contribution cost")],
           },
@@ -864,6 +876,7 @@ export const MASS_PROTESTS_TEMPLATE: CrisisTemplate = {
 
 const POLITICAL_SCANDAL_TEMPLATE: CrisisTemplate = {
   name: "Political Scandal",
+  autoTrigger: { kind: "random", cooldownTurns: 216, scope: "country", spawnChance: 0.0025 },
   heroImage:
     "https://images.unsplash.com/photo-1742413628282-b8b3ff1b7557?auto=format&fit=crop&w=1600&q=70",
   description:
@@ -894,17 +907,21 @@ const POLITICAL_SCANDAL_TEMPLATE: CrisisTemplate = {
         options: [
           {
             optionId: "response_resign",
-            label: "Resign",
+            label: "Purge Implicated Officials",
             description:
-              "Step down to preserve institutional integrity. Ends the crisis immediately but you leave office.",
+              "Dismiss implicated officials and overhaul cabinet oversight. Cuts crisis duration sharply at a steep political cost.",
+            durationReductionTurns: 12,
             nextNodeId: "terminal",
-            effects: [],
+            effects: [
+              fx("flat", "approval", "government", "overall", -0.04, "Cabinet shakeup fallout"),
+            ],
           },
           {
             optionId: "response_investigate",
             label: "Independent Investigation",
             description:
               "Appoint an independent prosecutor. Takes time but may clear your name. Duration reduced by 1 turn.",
+            durationReductionTurns: 1,
             nextNodeId: "terminal",
             effects: [
               fx(
@@ -1007,6 +1024,7 @@ const TRADE_WAR_TEMPLATE: CrisisTemplate = {
             label: "Negotiate",
             description:
               "Seek a diplomatic solution. Reduces duration by 3 turns but requires concessions.",
+            durationReductionTurns: 3,
             nextNodeId: "terminal",
             effects: [
               fx(
@@ -1024,6 +1042,7 @@ const TRADE_WAR_TEMPLATE: CrisisTemplate = {
             label: "Diversify Trade",
             description:
               "Pivot to new trading partners. No immediate tariff relief but builds long-term resilience. Duration reduced by 1 turn.",
+            durationReductionTurns: 1,
             nextNodeId: "terminal",
             effects: [
               fx("flat", "metric", "economy", "exports", 0.01, "Diversification export recovery"),
@@ -1101,6 +1120,7 @@ export const CYBER_ATTACK_TEMPLATE: CrisisTemplate = {
             label: "Defensive Hardening",
             description:
               "Invest in cybersecurity infrastructure. Costs 0.5% of GDP but prevents recurrence.",
+            treasuryCostPctGdp: 0.005,
             nextNodeId: "terminal",
             effects: [
               fx(
@@ -1173,6 +1193,7 @@ export const ENERGY_CRISIS_TEMPLATE: CrisisTemplate = {
             label: "Consumer Subsidies",
             description:
               "Cap energy prices and subsidize households. Costs 1% of GDP but shields consumers.",
+            treasuryCostPctGdp: 0.01,
             nextNodeId: "terminal",
             effects: [
               fx("flat", "approval", "government", "overall", 0.03, "Subsidy consumer relief"),
@@ -1183,7 +1204,7 @@ export const ENERGY_CRISIS_TEMPLATE: CrisisTemplate = {
             optionId: "response_strategic",
             label: "Release Strategic Reserves",
             description:
-              "Tap strategic petroleum reserves. No treasury cost but depletes reserves.",
+              "Tap strategic petroleum reserves. No treasury cost; eases fuel prices and stabilizes power supply.",
             nextNodeId: "terminal",
             effects: [
               fx(
@@ -1191,8 +1212,8 @@ export const ENERGY_CRISIS_TEMPLATE: CrisisTemplate = {
                 "metric",
                 "infrastructure",
                 "power",
-                -0.08,
-                "Reserve depletion strains grid resilience"
+                0.03,
+                "Reserve release stabilizes power supply"
               ),
               fx(
                 "flat",
@@ -1265,6 +1286,7 @@ const REFUGEE_CRISIS_TEMPLATE: CrisisTemplate = {
             label: "Open Borders",
             description:
               "Accept all refugees and provide integration support. Costs 0.8% of GDP but gains international standing.",
+            treasuryCostPctGdp: 0.008,
             nextNodeId: "terminal",
             effects: [
               fx(
@@ -1481,6 +1503,7 @@ export const CURRENCY_CRISIS_TEMPLATE: CrisisTemplate = {
             label: "Emergency Rate Hike",
             description:
               "The central bank hikes rates sharply to defend the currency. Painful but shortens the crisis by 2 turns.",
+            durationReductionTurns: 2,
             nextNodeId: "terminal",
             effects: [
               fx("flat", "metric", "economy", "gdp", -0.02, "Rate hike recessionary shock"),
@@ -1569,6 +1592,7 @@ const DROUGHT_FAMINE_TEMPLATE: CrisisTemplate = {
             label: "Food Subsidies",
             description:
               "Subsidize food prices and import grain. Costs 1% of GDP but cushions households.",
+            treasuryCostPctGdp: 0.01,
             nextNodeId: "terminal",
             effects: [
               fx("flat", "metric", "economy", "gdp", -0.01, "Subsidy fiscal cost"),
@@ -1580,6 +1604,7 @@ const DROUGHT_FAMINE_TEMPLATE: CrisisTemplate = {
             optionId: "response_aid",
             label: "Seek International Aid",
             description: "Request food aid and relief funds. Reduces duration by 2 turns.",
+            durationReductionTurns: 2,
             nextNodeId: "terminal",
             effects: [fx("flat", "metric", "economy", "foodPrices", -0.015, "Aid price relief")],
           },
@@ -1613,6 +1638,16 @@ const DROUGHT_FAMINE_TEMPLATE: CrisisTemplate = {
 
 const HOUSING_COLLAPSE_TEMPLATE: CrisisTemplate = {
   name: "Housing Market Collapse",
+  autoTrigger: {
+    kind: "condition",
+    cooldownTurns: 240,
+    condition: {
+      all: [
+        { metric: "gdpGrowth", op: "lt", threshold: 0.5, consecutiveTurns: 3, clearMargin: 0.5 },
+        { metric: "inflationRate", op: "gt", threshold: 5, clearMargin: 1 },
+      ],
+    },
+  },
   heroImage:
     "https://images.unsplash.com/photo-1560518883-ce09059eeffa?auto=format&fit=crop&w=1600&q=70",
   description:
@@ -1648,6 +1683,7 @@ const HOUSING_COLLAPSE_TEMPLATE: CrisisTemplate = {
             label: "Bailout Homeowners",
             description:
               "Mortgage relief and foreclosure moratoria. Costs 2% of GDP but stops contagion.",
+            treasuryCostPctGdp: 0.02,
             nextNodeId: "terminal",
             effects: [
               fx("flat", "metric", "economy", "gdp", -0.02, "Mortgage relief fiscal cost"),
@@ -1691,6 +1727,16 @@ const HOUSING_COLLAPSE_TEMPLATE: CrisisTemplate = {
 
 const LABOR_STRIKES_TEMPLATE: CrisisTemplate = {
   name: "Labor Strike Wave",
+  autoTrigger: {
+    kind: "condition",
+    cooldownTurns: 192,
+    condition: {
+      all: [
+        { metric: "inflationRate", op: "gt", threshold: 6.5, clearMargin: 1 },
+        { metric: "approval", op: "lt", threshold: 45, clearMargin: 4 },
+      ],
+    },
+  },
   heroImage:
     "https://images.unsplash.com/photo-1511898634545-c01af8a54dd5?auto=format&fit=crop&w=1600&q=70",
   description:
@@ -1783,6 +1829,16 @@ const LABOR_STRIKES_TEMPLATE: CrisisTemplate = {
  */
 const STEEL_STRIKE_TEMPLATE: CrisisTemplate = {
   name: "Nationwide Steel Strike",
+  autoTrigger: {
+    kind: "condition",
+    cooldownTurns: 216,
+    condition: {
+      all: [
+        { metric: "inflationRate", op: "gt", threshold: 5.5, clearMargin: 1 },
+        { metric: "unemploymentRate", op: "lt", threshold: 7, clearMargin: 1 },
+      ],
+    },
+  },
   heroImage:
     "https://images.unsplash.com/photo-1598299803204-b73796f43289?auto=format&fit=crop&w=1600&q=70",
   description:
@@ -2241,6 +2297,7 @@ const DEBT_DEFAULT_CONTAGION_TEMPLATE: CrisisTemplate = {
             optionId: "response_bailout",
             label: "Bailout the Defaulting Nation",
             description: "Lead a rescue package. Costs 1.5% of GDP but limits contagion.",
+            treasuryCostPctGdp: 0.015,
             nextNodeId: "terminal",
             effects: [
               fx("flat", "metric", "economy", "gdp", -0.015, "Bailout fiscal cost"),
@@ -2301,6 +2358,7 @@ const SUPPLY_CHAIN_DISRUPTION_TEMPLATE: CrisisTemplate = {
             label: "Build Strategic Stockpiles",
             description:
               "Pre-purchase critical inputs at high prices. Costs 1% of GDP but insulates domestic industry from the worst shortages.",
+            treasuryCostPctGdp: 0.01,
             nextNodeId: "terminal",
             effects: [fx("flat", "metric", "economy", "gdp", -0.01, "Stockpile fiscal cost")],
           },
@@ -2599,6 +2657,7 @@ const NUCLEAR_ACCIDENT_TEMPLATE: CrisisTemplate = {
             optionId: "aid_accept",
             label: "Accept International Help",
             description: "Bring in IAEA teams and foreign expertise. Reduces duration by 2 turns.",
+            durationReductionTurns: 2,
             nextNodeId: "terminal",
             effects: [
               fx(
@@ -2711,9 +2770,9 @@ export const COUP_ATTEMPT_TEMPLATE: CrisisTemplate = {
           },
           {
             optionId: "response_flee",
-            label: "Go Into Exile",
+            label: "Rally International Backing",
             description:
-              "Leave the country and build international pressure for restoration. Crisis duration extends.",
+              "Coordinate with allied governments from a secure command post to isolate the plotters.",
             nextNodeId: "terminal",
             effects: [
               fx(
@@ -2832,6 +2891,8 @@ export const POWER_GRID_FAILURE_TEMPLATE: CrisisTemplate = {
             label: "Emergency Repairs",
             description:
               "Mobilize utility workers on emergency overtime. Costs 0.5% of GDP but cuts duration by 1 turn.",
+            treasuryCostPctGdp: 0.005,
+            durationReductionTurns: 1,
             nextNodeId: "terminal",
             effects: [fx("flat", "metric", "economy", "gdp", -0.005, "Emergency repair cost")],
           },
@@ -2887,6 +2948,7 @@ export const POWER_GRID_FAILURE_TEMPLATE: CrisisTemplate = {
 
 const WATER_CRISIS_TEMPLATE: CrisisTemplate = {
   name: "Water Crisis",
+  autoTrigger: { kind: "random", cooldownTurns: 240, scope: "country", spawnChance: 0.002 },
   heroImage:
     "https://images.unsplash.com/photo-1769298315896-fc23a5dcbff8?auto=format&fit=crop&w=1600&q=70",
   description:
@@ -3096,6 +3158,7 @@ export const TSUNAMI_TEMPLATE: CrisisTemplate = {
             label: "National Disaster Declaration",
             description:
               "Mobilize all federal resources. Costs 1% of GDP but unlocks maximum relief capacity.",
+            treasuryCostPctGdp: 0.01,
             nextNodeId: "rebuild",
             effects: [fx("flat", "metric", "economy", "gdp", -0.01, "Disaster declaration cost")],
           },
@@ -3175,6 +3238,16 @@ export const TSUNAMI_TEMPLATE: CrisisTemplate = {
 
 const DEBT_CEILING_CRISIS_TEMPLATE: CrisisTemplate = {
   name: "Debt Ceiling Crisis",
+  autoTrigger: {
+    kind: "condition",
+    cooldownTurns: 240,
+    condition: {
+      all: [
+        { metric: "approval", op: "lt", threshold: 40, clearMargin: 4 },
+        { metric: "gdpGrowth", op: "lt", threshold: 1, clearMargin: 0.5 },
+      ],
+    },
+  },
   heroImage:
     "https://images.unsplash.com/photo-1468254095679-bbcba94a7066?auto=format&fit=crop&w=1600&q=70",
   description:
@@ -3236,6 +3309,7 @@ const DEBT_CEILING_CRISIS_TEMPLATE: CrisisTemplate = {
             label: "Executive Action",
             description:
               "Invoke constitutional authority to override the debt ceiling. Constitutionally risky but ends market uncertainty immediately.",
+            durationReductionTurns: 24,
             nextNodeId: "terminal",
             effects: [
               fx(

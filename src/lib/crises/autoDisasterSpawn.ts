@@ -24,7 +24,6 @@ import { disasterTemplatesForCountry } from "./selectDisasterTemplate";
 import { getTemplateDuration } from "./templates";
 import { getClimateExposureTags, regionMatchesTags } from "./regionHazards";
 import { loadCooldownMap, isOnCooldown, stampCooldown } from "./autoCrisisCooldown";
-import { floorCrisisDuration } from "./crisisDuration";
 import { interpolateLocation } from "./crisisLocation";
 import { isTemplateAllowedInYear } from "./crisisEraWindow";
 import {
@@ -605,13 +604,12 @@ export async function processAutoDisasterSpawn(
   }
 
   const resolvedDuration = getTemplateDuration(template, "region");
-  const durationTurns = floorCrisisDuration(
+  const durationTurns =
     resolvedDuration != null && resolvedDuration > 0
       ? resolvedDuration
       : template.durationTurns != null && template.durationTurns > 0
         ? template.durationTurns
-        : AUTO_DISASTER_DEFAULT_DURATION_TURNS
-  );
+        : AUTO_DISASTER_DEFAULT_DURATION_TURNS;
 
   // The affected region's real name (e.g. "California") substituted into the
   // template's `{location}` placeholder for flavor/wire text.

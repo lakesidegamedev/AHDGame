@@ -4,7 +4,7 @@ import { ObjectId } from "mongodb";
 import type { Crisis, CrisisEffect, CrisisTemplate } from "@/lib/db/types/crisis";
 import { getTemplateDuration } from "./templates";
 import { createCrisisInteraction } from "./createCrisisInteraction";
-import { floorCrisisDuration } from "./crisisDuration";
+import { resolveCrisisDuration } from "./crisisDuration";
 import { resolveCrisisLocationName, interpolateLocation } from "./crisisLocation";
 import { createCrisisInstance } from "./v2/instance";
 import { legacyDefinitionForTemplate } from "@/lib/turn/crisisV2/legacyContent";
@@ -60,16 +60,16 @@ export async function createCrisisFromTemplate(
     params.durationTurns !== undefined
       ? params.durationTurns
       : (getTemplateDuration(template, scope) ?? template.durationTurns ?? null);
-  // Chain rungs keep their AUTHORED duration: on a ladder the rung length IS the
-  // pacing mechanic (Vietnam authors 8/10/12/14/16 escalating turns and a
-  // 4-turn commitment window), and flooring every rung to 24 flattened all of
-  // it into one uniform day per rung. Standalone crises keep the floor so their
-  // effects have room to taper. Shared response windows likewise keep their
-  // authored deadline, so the next policy window is not blocked by that floor.
-  const resolvedDuration =
-    template.chain || params.globalResponse || template.globalResponse
-      ? authoredDuration
-      : floorCrisisDuration(authoredDuration);
+  // Interactive crises (carrying a decision tree or shared response window)
+  // always stay open for at least 24 turns (24 hours) so players across time
+  // zones have a realistic window to respond. Non-interactive / passive crises
+  // keep their authored duration instead of being stretched to 24 turns.
+  const hasInteractiveDecision = Boolean(
+    template.interactionDefinition || params.globalResponse || template.globalResponse
+  );
+  const resolvedDuration = resolveCrisisDuration(authoredDuration, {
+    interactive: hasInteractiveDecision,
+  });
 
   // Bake the real affected place name into flavor/wire text so notifications,
   // metadata and the detail page all read with the location, not "{location}".

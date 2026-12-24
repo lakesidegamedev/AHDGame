@@ -713,6 +713,61 @@ export default function CrisisInteractionPanel({
                 </p>
               </div>
             ) : null}
+            {interaction.resolutionPath.length > 0 &&
+              (() => {
+                const chosenOptions = interaction.decisionTree.flatMap((node) =>
+                  (node.options ?? []).filter((opt) =>
+                    interaction.resolutionPath.includes(opt.optionId)
+                  )
+                );
+                const appliedEffects = [
+                  ...chosenOptions.flatMap((opt) => opt.effects ?? []),
+                  ...(terminalNode?.outcomeEffects ?? []),
+                ];
+                const totalTurnsCut = chosenOptions.reduce(
+                  (sum, opt) => sum + (opt.durationReductionTurns ?? 0),
+                  0
+                );
+                const totalTreasuryPctGdp = chosenOptions.reduce(
+                  (sum, opt) => sum + (opt.treasuryCostPctGdp ?? 0),
+                  0
+                );
+                if (
+                  chosenOptions.length === 0 &&
+                  appliedEffects.length === 0 &&
+                  totalTurnsCut === 0 &&
+                  totalTreasuryPctGdp === 0
+                ) {
+                  return null;
+                }
+                return (
+                  <div className="mt-3 rounded-lg border border-card-border bg-card-elevated/60 p-3">
+                    <p className="text-body-sm font-medium text-foreground">Resolution receipt</p>
+                    {chosenOptions.length > 0 && (
+                      <p className="mt-1 text-body-sm text-muted">
+                        Chosen: {chosenOptions.map((o) => o.label).join(" -> ")}
+                      </p>
+                    )}
+                    {(totalTreasuryPctGdp > 0 || totalTurnsCut > 0) && (
+                      <div className="mt-1.5 flex flex-wrap gap-2 text-body-sm text-muted">
+                        {totalTreasuryPctGdp > 0 && (
+                          <span>
+                            Treasury committed: {(totalTreasuryPctGdp * 100).toFixed(2)}% of GDP
+                          </span>
+                        )}
+                        {totalTurnsCut > 0 && (
+                          <span>Duration reduced by {totalTurnsCut} turns</span>
+                        )}
+                      </div>
+                    )}
+                    {appliedEffects.length > 0 && (
+                      <div className="mt-2">
+                        <EffectChips effects={appliedEffects} max={6} />
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
             {interaction.globalResponseOutcome ? (
               <div className="mt-3 rounded-lg border border-primary/25 bg-primary/5 p-3">
                 <p className="text-body-sm font-medium text-primary">Global outcome</p>
