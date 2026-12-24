@@ -219,7 +219,7 @@ it("projects bond coupon tax on coupons actually received under the treasury cas
         salesTax: 0,
       },
     },
-  ];
+  ] as IncomeStatementInputs["federalBudgets"];
   funded.treasuryCashLedgerEnabled = true;
   funded.portfolio.dailyCouponIncome = 24_000;
   funded.portfolio.latestCorpIncomeRow = { settledBondCouponIncome: 500, turn: 99 };
