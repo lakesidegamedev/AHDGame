@@ -13,6 +13,7 @@ import {
 } from "./runtimeScope";
 
 const APPROPRIATIONS_FLAGS_PROJECTION = {
+  preset: 1,
   appropriationsEnabled: 1,
   appropriationsStartTurn: 1,
   annualAppropriationsEnforcementEnabled: 1,
@@ -45,22 +46,7 @@ export async function loadAppropriationsFlags(db?: Db): Promise<AppropriationsRu
       universalTaxesEnabled: universalTaxesEnabled(),
     };
   }
-  const fromDoc = resolveAppropriationsFlagsFromGameState(doc);
-  const startTurn =
-    typeof doc.appropriationsEnabled === "boolean" ? fromDoc.startTurn : appropriationsStartTurn();
-  const enforceAnnualAppropriations =
-    typeof doc.annualAppropriationsEnforcementEnabled === "boolean"
-      ? doc.annualAppropriationsEnforcementEnabled
-      : annualAppropriationsEnforcement();
-  const universalTaxes =
-    typeof doc.universalTaxesEnabled === "boolean"
-      ? doc.universalTaxesEnabled
-      : universalTaxesEnabled();
-  return {
-    startTurn,
-    enforceAnnualAppropriations,
-    universalTaxesEnabled: universalTaxes,
-  };
+  return resolveAppropriationsFlagsFromGameState(doc);
 }
 
 export async function resolveAppropriationsStartTurn(db?: Db): Promise<number | null> {

@@ -290,4 +290,30 @@ describe("annual Cabinet budget votes", () => {
     // Rollover into FY 2028 carries forward FY 2027's 240 limit (240 reduction off 480)
     expect(await loadNationalAppropriationReduction(db, "US", 2028)).toBe(240);
   });
+
+  it.each(["US", "CA"] as const)(
+    "enforces %s annual appropriations by default in a 2027-default world without env flags",
+    async (countryId) => {
+      vi.stubEnv("AHD_APPROPRIATIONS_START_TURN", "");
+      vi.stubEnv("AHD_ENFORCE_ANNUAL_APPROPRIATIONS", "");
+      const { db, memory, author } = fixture(countryId);
+
+      const view = await readNationalAnnualBudget(db, countryId, author._id);
+      expect(view?.enforcement).toBe(true);
+      expect(view?.canTable).toBe(true);
+
+      const tabled = await tableNationalAnnualBudget(db, countryId, author, 2027, [
+        { departmentId: "health", discretionaryLimit: 120 },
+      ]);
+      expect(tabled.status).toBe(201);
+      const bill = memory.collection("bills").docs[0] as unknown as Bill;
+      await enactNationalAnnualBudget(db, bill, 2);
+      await memory
+        .collection("gameState")
+        .updateOne({ _id: "current" }, { $set: { currentTurn: 3, processingTargetTurn: null } });
+
+      expect(await loadNationalAppropriationReduction(db, countryId, 2027)).toBe(360);
+      expect(await loadNationalAppropriationReduction(db, countryId, 2028)).toBe(360);
+    }
+  );
 });
