@@ -408,7 +408,7 @@ export interface BankLoan {
    * the loan book until accepted. `rejected` = CEO declined; terminal, no money
    * moved. All other states are live/closed loans. See `banking/loanApproval.ts`.
    */
-  status: "pending" | "current" | "arrears" | "defaulted" | "repaid" | "rejected";
+  status: "pending" | "current" | "arrears" | "defaulted" | "repaid" | "rejected" | "written_off";
   /** Turn a `pending` loan was requested (for CEO queue ordering / staleness). */
   requestedTurn?: number;
   /** Turn a pending loan was accepted or rejected. */
@@ -417,6 +417,16 @@ export interface BankLoan {
   rejectedReason?: string;
   /** Consecutive shortfall turns while in arrears; defaults at ARREARS_DEFAULT_TURNS. */
   arrearsTurns?: number;
+  /** Turn the loan transitioned into `defaulted`. */
+  defaultedAtTurn?: number;
+  /** Machine-readable reason the loan defaulted (e.g. `"missed_payments"`). */
+  defaultReason?: string;
+  /** Principal amount recorded as written off at default or CEO write-off. */
+  writtenOffAmount?: number;
+  /** Turn a CEO explicitly wrote off the loan. */
+  writtenOffAtTurn?: number;
+  /** Turn a CEO last restructured the loan. */
+  restructuredAtTurn?: number;
   /** Unpaid interest accrued during delinquent turns; settled before principal on future payments. */
   unpaidInterest?: number;
   /** Idempotency key for turn processing — standalone Mongo has no transactions. */
