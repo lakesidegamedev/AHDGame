@@ -1372,14 +1372,11 @@ export async function settleProducerTurn(
             // The caller always receives the closing queue and acceleration
             // timestamp, even when the persisted queue needed no update.
             const accelerated = tailEntry?.buildAcceleratedAt;
-            publishedSectors[start + offset] = {
-              ...sector,
-              ...fields,
-              ...(!includeQueue ? { buildQueue: [...closing.state.buildQueue] } : {}),
-              ...(!includeQueue && typeof accelerated === "string"
-                ? { updatedAt: new Date(accelerated) }
-                : {}),
-            } as CorporateSector;
+            Object.assign(sector, fields);
+            if (!includeQueue) sector.buildQueue = [...closing.state.buildQueue];
+            if (!includeQueue && typeof accelerated === "string")
+              sector.updatedAt = new Date(accelerated);
+            publishedSectors[start + offset] = sector;
           }
           ops[offset] = {
             updateOne: {
