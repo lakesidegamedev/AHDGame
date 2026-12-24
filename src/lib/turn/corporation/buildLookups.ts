@@ -4,7 +4,10 @@ import { supplyGroupSnapshot } from "./groupSupplyTurn";
 import { sectorIdHex } from "./sectorTurnSharedCache";
 import { buildUniversalTaxRatesByCountry } from "./universalTaxTurn";
 import { findMergedRegionMetricsMany } from "@/lib/macroMetrics/merge";
-import type { CorporationProductReads } from "./buildLookupsLoad";
+import {
+  loadPreviousBondCouponReceiptsAnchor,
+  type CorporationProductReads,
+} from "./buildLookupsLoad";
 import type { Db } from "mongodb";
 import { resolveLiveExtractionRebalanceShare } from "@/lib/extraction/rules/extractionRebalance";
 import { computeCountryEconScaleMetrics } from "@/lib/extraction/rules/econScale";
@@ -307,6 +310,7 @@ export async function buildCorporationLookups(
     earlyAutomationPolicies,
     earlyBlockadeClosure,
     regionalBudgets,
+    previousBondCouponReceiptsAnchor,
   ] = await Promise.all([
     embargoTurnRead,
     gameStateRead,
@@ -353,6 +357,7 @@ export async function buildCorporationLookups(
     embargoTurnRead.then((turn) =>
       loadRegionalSupplyBudgets(db, options?.productionTurn ?? turn, supplyStart)
     ),
+    embargoTurnRead.then((turn) => loadPreviousBondCouponReceiptsAnchor(db, turn)),
   ]);
   opening.mark("buildLookups.inputs");
   const supplyTurn = options?.productionTurn ?? embargoTurn;
@@ -1255,6 +1260,7 @@ export async function buildCorporationLookups(
     ceoBusinessAcumenByCorpId,
     bondsByCorpId,
     bondsHeldByCorpId,
+    previousBondCouponReceiptsAnchorByCorpId: previousBondCouponReceiptsAnchor,
     portfolioAnchorValueByCorpId,
     bondAndImfPortfolioAnchorByCorpId,
     issuedBondDebtByCorpId,

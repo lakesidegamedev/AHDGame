@@ -4,6 +4,27 @@ import { corporationHistoryCollection } from "@/lib/db/repositories/corporationH
 import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
 import type { MoneyMoveRecordLeg } from "@/lib/banking/moneyMove";
 
+/**
+ * Funded sovereign coupon payout legs that land in a corporate holder's accounts.
+ * A bond held on a chartered bank's prop book was paid for out of the charter's
+ * reserves, so its coupon is credited to `bankCharter.cashReserves`; every other
+ * corporate holder is credited to `liquidCapital`. Both are coupons the
+ * corporation actually received and both belong in the settled coupon income that
+ * the next turn's corporation tax reads.
+ */
+const CORPORATE_COUPON_RECEIPT_PATHS: ReadonlySet<string> = new Set([
+  "liquidCapital",
+  "bankCharter.cashReserves",
+]);
+
+function isCorporateCouponReceiptLeg(leg: MoneyMoveRecordLeg): boolean {
+  return (
+    leg.kind === "credit" &&
+    leg.collection === "corporations" &&
+    CORPORATE_COUPON_RECEIPT_PATHS.has(String(leg.path))
+  );
+}
+
 export async function recordBondCouponFees(
   db: Db,
   turn: number,
@@ -57,18 +78,15 @@ export async function recordBondCouponFees(
   for (const receipt of funded)
     if ((receipt.legs ?? []).some((leg) => !leg.applied))
       for (const leg of receipt.legs ?? []) {
-        if (leg.collection === "corporations" && leg.path === "liquidCapital")
+        if (
+          leg.collection === "corporations" &&
+          CORPORATE_COUPON_RECEIPT_PATHS.has(String(leg.path))
+        )
           incomplete.add(String(leg.filter?._id));
       }
   for (const receipt of funded)
     for (const leg of receipt.legs ?? []) {
-      if (
-        !leg.applied ||
-        leg.kind !== "credit" ||
-        leg.collection !== "corporations" ||
-        leg.path !== "liquidCapital"
-      )
-        continue;
+      if (!leg.applied || !isCorporateCouponReceiptLeg(leg)) continue;
       const id = String(leg.filter?._id);
       const rate = leg.valuation?.localPerAnchor;
       if (!(typeof rate === "number" && Number.isFinite(rate) && rate > 0))

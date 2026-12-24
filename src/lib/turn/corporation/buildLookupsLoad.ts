@@ -38,6 +38,7 @@ import { activeManufacturingProductProjectProjection } from "@/lib/products/manu
 import { type MediaProductProject } from "@/lib/products/mediaProduct";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { bondsCollection } from "@/lib/db/repositories/bonds";
+import { corporationHistoryCollection } from "@/lib/db/repositories/corporationHistory";
 import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { statesCollection } from "@/lib/db/repositories/states";
@@ -623,6 +624,45 @@ export interface CorporationProductReads {
   }>;
   manufacturing: Promise<CorporationProductInputs["manufacturingProductByCorpId"] | undefined>;
   media: Promise<CorporationProductInputs["mediaProductProjectsByCorpId"] | undefined>;
+}
+
+/**
+ * Coupons the previous turn actually paid each corporation, in ₳.
+ *
+ * `recordBondCouponFees` writes `settledBondCouponIncome` onto each history row
+ * in the bond turn, after the corporation tax pass has already run, so the
+ * corporation tax reads the previous turn's recorded receipts as its bond coupon
+ * tax base. That excludes coupons still sitting unpaid in `sovereignCouponClaims`
+ * arrears. Rows carry the income in the corporation's capital currency at the
+ * turn's written FX rate, so divide it back to ₳.
+ */
+export async function loadPreviousBondCouponReceiptsAnchor(
+  db: Db,
+  currentTurn: number
+): Promise<Map<string, number>> {
+  const receipts = new Map<string, number>();
+  if (!(currentTurn > 0)) return receipts;
+  const rows = await corporationHistoryCollection(db)
+    .find(
+      { turn: currentTurn - 1, settledBondCouponIncome: { $gt: 0 } },
+      {
+        projection: {
+          corporationId: 1,
+          currencyCode: 1,
+          fxRateAtWrite: 1,
+          settledBondCouponIncome: 1,
+        },
+      }
+    )
+    .toArray();
+  for (const row of rows) {
+    const rate = row.currencyCode ? row.fxRateAtWrite : 1;
+    if (!(typeof rate === "number" && Number.isFinite(rate) && rate > 0)) continue;
+    const anchor = (row.settledBondCouponIncome ?? 0) / rate;
+    if (!(anchor > 0)) continue;
+    receipts.set(String(row.corporationId), anchor);
+  }
+  return receipts;
 }
 
 export function loadCorporationExchangeRates(db: Db): Promise<ExchangeRate[]> {

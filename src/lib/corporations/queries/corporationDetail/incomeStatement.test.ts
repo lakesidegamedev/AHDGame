@@ -4,6 +4,7 @@ import { createMockDb } from "@/lib/test-utils/mockDb";
 import { buildCashFlowBridge } from "@/lib/corporations/rules/cashFlowBridge";
 import { reconcileLastTurn } from "@/lib/corporations/rules/lastTurnReconciliation";
 import { applyFogToBalanceSheet } from "@/lib/corporations/financialFogOfWar";
+import { TURNS_PER_DAY } from "@/lib/constants/corporations";
 import { computeIncomeStatement, type IncomeStatementInputs } from "./incomeStatement";
 vi.mock("@/lib/pensions/employerPensionCosts", () => ({
   employerPensionCostForTurn: vi.fn().mockResolvedValue({
@@ -203,4 +204,36 @@ it("subtracts country-owned debt from book value and preserves alternate equity"
   expect(balanceSheet.liabilities.totalDebt).toBe(51);
   expect(balanceSheet.equity.bookValue).toBe(948);
   expect(balanceSheet.equity.totalEquity).toBe(999.4);
+});
+
+it("taxes bond coupons actually received once the treasury cash ledger is funded", async () => {
+  const fixture = input([0], 0);
+  const db = fixture.db as unknown as {
+    collection: (name: string) => { findOne: { mockResolvedValue: (v: unknown) => void } };
+  };
+  db.collection("gameConfig").findOne.mockResolvedValue({ treasuryCashLedgerEnabled: true });
+  Object.assign(fixture.portfolio, {
+    dailyCouponIncome: 200,
+    // 7200 USD received per turn; the other 2400 of accrued coupons sit unpaid.
+    latestCorpIncomeRow: { settledBondCouponIncome: 7200 },
+  });
+
+  const result = await computeIncomeStatement(fixture);
+  expect(result.dailyCouponIncomeLocal).toBe(200);
+  expect(result.bondCouponFederalTaxLocal).toBe(Math.round(7200 * TURNS_PER_DAY * 0.2));
+});
+
+it("taxes accrued bond coupons while the treasury cash ledger is off", async () => {
+  const fixture = input([0], 0);
+  const db = fixture.db as unknown as {
+    collection: (name: string) => { findOne: { mockResolvedValue: (v: unknown) => void } };
+  };
+  db.collection("gameConfig").findOne.mockResolvedValue({ treasuryCashLedgerEnabled: false });
+  Object.assign(fixture.portfolio, {
+    dailyCouponIncome: 200,
+    latestCorpIncomeRow: { settledBondCouponIncome: 7200 },
+  });
+
+  const result = await computeIncomeStatement(fixture);
+  expect(result.bondCouponFederalTaxLocal).toBe(40);
 });

@@ -35,6 +35,7 @@ import {
   netPassThroughProfit,
   passThroughTaxMode,
 } from "@/lib/corporations/rules/passThroughTax";
+import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 import { loadBankingPolicy } from "@/lib/banking/policy";
 import { savingsReadsAuthoritative } from "@/lib/banking/rules/policy";
 import { bankIncomeIncludingUnbookedSovereignAssets } from "@/lib/banking/rules/sovereignClaims";
@@ -507,9 +508,22 @@ export async function computeIncomeStatement(
   const bankValuationLocal = anchorToCorpCapital(bankValuationAnchor, corpCurrency, corpFxRate);
   const dailyCouponIncomeLocal = anchorToCorpCapital(dailyCouponIncome, corpCurrency, corpFxRate);
 
+  // Under the funded treasury cash ledger a sovereign coupon can stay unpaid in
+  // sovereignCouponClaims arrears, so the turn taxes the coupons received on the
+  // previous turn (settledBondCouponIncome) instead of the coupons accrued. The
+  // statement projects the same receipts, scaled to the daily basis it shows.
+  const gameConfigRow = await gameConfigCollection(db).findOne(
+    { _id: "default" },
+    { projection: { treasuryCashLedgerEnabled: 1 } }
+  );
+  const fundedTreasuryLedger = gameConfigRow?.treasuryCashLedgerEnabled === true;
+  const couponTaxBaseLocal = fundedTreasuryLedger
+    ? (portfolio.latestCorpIncomeRow?.settledBondCouponIncome ?? 0) * TURNS_PER_DAY
+    : dailyCouponIncomeLocal;
+
   const corpHomeCountryFedRate = domesticFederalRateByCountry.get(corporation.countryId) ?? 0;
   let bondCouponFedTaxLocal = Math.round(
-    Math.max(0, dailyCouponIncomeLocal) * corpTaxMultiplier * (corpHomeCountryFedRate / 100)
+    Math.max(0, couponTaxBaseLocal) * corpTaxMultiplier * (corpHomeCountryFedRate / 100)
   );
   if (bondCouponFedTaxLocal > 0) {
     displayFederalTax += bondCouponFedTaxLocal;
@@ -526,7 +540,7 @@ export async function computeIncomeStatement(
     const homeBudget = federalBudgets.find((b) => b.countryId === corporation.countryId);
     const hqBudget = hq ? stateBudgetsForTax.find((b) => b._id === hq) : undefined;
     const ownerTax = passThroughOwnerTax({
-      taxableProfit: netPassThroughProfit(consolidatedTaxableNet, dailyCouponIncomeLocal),
+      taxableProfit: netPassThroughProfit(consolidatedTaxableNet, couponTaxBaseLocal),
       phase: passThroughPhase,
       rates: blendedOwnerRate(
         (corporation.shareholders ?? []).map((sh) => ({
@@ -557,7 +571,7 @@ export async function computeIncomeStatement(
     corpFxRate
   );
   const lossCarry = applyLossCarryforward(
-    consolidatedTaxableNet + Math.max(0, dailyCouponIncomeLocal),
+    consolidatedTaxableNet + Math.max(0, couponTaxBaseLocal),
     lossBankLocal * TURNS_PER_DAY
   );
   if (lossCarry.taxScale < 1) {

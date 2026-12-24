@@ -84,6 +84,14 @@ export interface CorporationLookups {
   /** Corporate bonds held by each corporation (holder corp id → positions). */
   bondsHeldByCorpId: Map<string, { bond: Bond; units: number }[]>;
   /**
+   * Coupons the previous turn actually paid each corporation, in ₳ (corporation
+   * id → received coupon income). Funded sovereign coupons still unpaid in
+   * `sovereignCouponClaims` arrears are absent, so the corporation tax on bond
+   * coupon income is charged on coupons received, not coupons accrued.
+   * Absent in fixtures that do not model the funded coupon ledger.
+   */
+  previousBondCouponReceiptsAnchorByCorpId?: Map<string, number>;
+  /**
    * Mark-to-market portfolio per corp (₳ anchor): held bonds, stock in other corps,
    * IMF facility receivable principal. Matches balance sheet components used on GET
    * /api/corporations/[id] so share price tracks holding-company assets.

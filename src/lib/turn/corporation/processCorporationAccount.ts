@@ -55,6 +55,7 @@ import { fundedSectorValuation } from "@/lib/turn/corporation/fundedSectorValuat
 import {
   perTurnIssuerBondInterestExpense,
   perTurnBondCouponIncomeAsHolder,
+  taxableBondCouponIncomeAnchor,
 } from "@/lib/bonds/corpBondCashflows";
 
 import { settledMediaAdvertisingAnchor } from "@/lib/products/rules/mediaProductRules";
@@ -427,8 +428,16 @@ function prepareProcessCorporationAccount(
     corp
   );
   const corpCountryFedRate = context.lookups.domesticCorpTaxRateByCountry.get(corp.countryId) ?? 0;
+  // Coupon income in the tax base: under the funded treasury ledger the
+  // sovereign coupons the previous turn actually paid, so coupons still unpaid
+  // in sovereignCouponClaims arrears are not taxed.
+  const bondCouponTaxableIncome = taxableBondCouponIncomeAnchor({
+    accruedAnchor: perTurnBondCouponIncome,
+    previousSettledAnchor: context.lookups.previousBondCouponReceiptsAnchorByCorpId?.get(corpId),
+    fundedTreasuryLedger: context.treasuryCashLedgerEnabled,
+  });
   const bondCouponFedTax =
-    Math.max(0, perTurnBondCouponIncome) * corpTaxMultiplier * (corpCountryFedRate / 100);
+    Math.max(0, bondCouponTaxableIncome) * corpTaxMultiplier * (corpCountryFedRate / 100);
 
   // Compute income before CEO salary to determine what the corp can afford
   const costsBeforeCeo =
@@ -666,7 +675,7 @@ function prepareProcessCorporationAccount(
       }
     );
     const ownerTax = passThroughOwnerTax({
-      taxableProfit: netPassThroughProfit(consolidatedNet, perTurnBondCouponIncome),
+      taxableProfit: netPassThroughProfit(consolidatedNet, bondCouponTaxableIncome),
       phase: context.passThroughPhase,
       rates: ownerRates,
     });
@@ -709,7 +718,7 @@ function prepareProcessCorporationAccount(
   if (!corpIsStateOwned) {
     const opening = openingCarryforward(corp.taxLossCarryforward, context.currentTurn);
     const carry = applyLossCarryforward(
-      consolidatedNet + Math.max(0, perTurnBondCouponIncome),
+      consolidatedNet + Math.max(0, bondCouponTaxableIncome),
       opening
     );
     finalCarryScale = carry.taxScale;

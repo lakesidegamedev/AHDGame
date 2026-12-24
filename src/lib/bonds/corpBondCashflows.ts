@@ -80,3 +80,28 @@ export function netPerTurnDebtServiceAnchor(args: {
   const income = perTurnBondCouponIncomeAsHolder(args.heldPositions, args.fxByCurrency);
   return expense - income;
 }
+
+/**
+ * BOND COUPON INCOME IN THE CORPORATE TAX BASE, in ₳.
+ *
+ * Under the funded treasury-cash ledger, sovereign coupons are paid through
+ * `sovereignCouponClaims` in the treasury phase, and a government without cash
+ * leaves its coupons unpaid in arrears. The corporation turn runs before that
+ * payout, so the current turn's accrued coupon income
+ * (`perTurnBondCouponIncome`) can include coupons that will never be paid; taxing
+ * it charges the holder for income it did not receive. The previous turn's
+ * `settledBondCouponIncome` records what was actually credited to the
+ * corporation (funded claim payouts plus any coupon paid in the bond turn), so
+ * the funded ledger taxes received coupons only. Unfunded worlds pay every coupon
+ * in the bond turn, where accrual already equals receipts.
+ */
+export function taxableBondCouponIncomeAnchor(args: {
+  accruedAnchor: number;
+  previousSettledAnchor: number | undefined;
+  fundedTreasuryLedger: boolean;
+}): number {
+  if (!args.fundedTreasuryLedger) return args.accruedAnchor;
+  const received = args.previousSettledAnchor;
+  if (!(typeof received === "number" && Number.isFinite(received) && received > 0)) return 0;
+  return received;
+}
