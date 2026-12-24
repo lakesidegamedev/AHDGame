@@ -424,6 +424,27 @@ describe("fineOverdueDivestitures", () => {
     expect(vi.mocked(atomicallyDebitCorpLiquidCapital)).not.toHaveBeenCalled();
   });
 
+  it("escalates the fine rate as a divestiture stays overdue, capped at 30%", async () => {
+    const { db } = makeDb({ overdue: [overdueCorp] });
+    // dueTurn = 199, currentTurn = 212 => 13 turns overdue => 10%
+    await fineOverdueDivestitures(db, 212);
+    expect(vi.mocked(atomicallyDebitCorpLiquidCapital)).toHaveBeenLastCalledWith(db, ACQ, 100, {
+      corporateObligation: true,
+    });
+
+    // dueTurn = 199, currentTurn = 230 => 31 turns overdue => 20%
+    await fineOverdueDivestitures(db, 230);
+    expect(vi.mocked(atomicallyDebitCorpLiquidCapital)).toHaveBeenLastCalledWith(db, ACQ, 200, {
+      corporateObligation: true,
+    });
+
+    // dueTurn = 199, currentTurn = 300 => 101 turns overdue => capped at 30%
+    await fineOverdueDivestitures(db, 300);
+    expect(vi.mocked(atomicallyDebitCorpLiquidCapital)).toHaveBeenLastCalledWith(db, ACQ, 300, {
+      corporateObligation: true,
+    });
+  });
+
   it("leaves the order standing when the corp cannot pay, rather than waiving it", async () => {
     vi.mocked(atomicallyDebitCorpLiquidCapital).mockResolvedValue({
       ok: false,

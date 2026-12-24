@@ -6,7 +6,10 @@ import type { StateMetrics } from "@/lib/db/types/stateMetrics";
 import type { CountryId } from "@/lib/constants/countries";
 import { getNationalDocId, NATIONAL_SCOPE_IDS } from "@/lib/constants/nationalScope";
 import { getRegisteredCountryIdSet } from "@/lib/country/registeredCountries";
-import { resolvePipelineGdpGrowth } from "@/lib/country/nationalGdpGrowth";
+import {
+  resolvePipelineGdpGrowth,
+  resolvePipelineTradeGrowth,
+} from "@/lib/country/nationalGdpGrowth";
 import { logWarning } from "@/lib/utils/errorLog";
 import {
   applyPerTurnGrowthToFederalBases,
@@ -221,7 +224,13 @@ export async function processFiscalBaseGrowth(
             turnsPerYear: TURNS_PER_YEAR,
           })) ??
         engineWageGrowth;
-      const tradeGrowth = metricRate(national, "tradeGrowth", 2.0);
+      const tradeGrowth = resolvePipelineTradeGrowth({
+        nationalDocTradeGrowth: national?.economic?.tradeGrowth?.value,
+        regions: countryStates.map((s) => ({
+          growth: metricsById.get(String(s._id))?.economic?.tradeGrowth?.value,
+          gdp: s.gdp ?? 0,
+        })),
+      });
       // National doc first, then the GDP-weighted regional mean (the 17
       // countries with no national doc were growing their bases on a flat 2.5
       // while contracting), then 2.5. Same rule `fiscalYear` records annually.

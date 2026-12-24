@@ -38,8 +38,8 @@ import type { CorporationType } from "@/lib/constants/corporations";
 import {
   autoResolveDecision,
   canDecideMergerReview,
-  MERGER_REMEDY_OVERDUE_FINE_RATE,
   MERGER_REMEDY_TURNS,
+  overdueDivestitureFineRate,
   type MergerReviewDecision,
 } from "./constants";
 import { acquisitionOffersCollection } from "@/lib/db/repositories/acquisitionOffers";
@@ -345,12 +345,10 @@ export async function fineOverdueDivestitures(
         fxRate = await getCorpFxRate(db, corp);
         rates.set(currency, fxRate);
       }
+      const turnsOverdue = Math.max(0, currentTurn - obligation.dueTurn);
+      const fineRate = overdueDivestitureFineRate(turnsOverdue);
       const fineLocal = Math.round(
-        anchorToCorpLiquidCapital(
-          groupRevenueAnchor * MERGER_REMEDY_OVERDUE_FINE_RATE,
-          corp,
-          fxRate
-        )
+        anchorToCorpLiquidCapital(groupRevenueAnchor * fineRate, corp, fxRate)
       );
       if (fineLocal <= 0) continue;
 
@@ -411,7 +409,7 @@ export async function fineOverdueDivestitures(
           userId: corp.userId,
           type: "merger_remedy_overdue",
           title: "Divestiture overdue",
-          message: `${corp.name} has not divested its ${obligation.sectorType} business as ordered. A fine of ${fineLocal.toLocaleString()} was levied and it cannot open new acquisitions until the order is met.`,
+          message: `${corp.name} has not divested its ${obligation.sectorType} business as ordered (${turnsOverdue} turns overdue). A fine of ${fineLocal.toLocaleString()} (${Math.round(fineRate * 100)}% of sector revenue) was levied and it cannot open new acquisitions until the order is met.`,
           metadata: {
             corporationId: corp._id.toHexString(),
             mergerReviewId: obligation.reviewId.toHexString(),

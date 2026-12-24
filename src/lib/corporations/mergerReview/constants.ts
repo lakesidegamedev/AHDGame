@@ -133,6 +133,29 @@ export const MERGER_REMEDY_TURNS = 12;
  */
 export const MERGER_REMEDY_OVERDUE_FINE_RATE = 0.05;
 
+/** Turns overdue between fine doublings (after the grace band). */
+export const MERGER_REMEDY_OVERDUE_ESCALATION_TURNS = 12;
+
+/** Cap on the escalating per-turn overdue divestiture fine rate. */
+export const MERGER_REMEDY_OVERDUE_MAX_FINE_RATE = 0.3;
+
+/**
+ * Escalating per-turn fine rate for an overdue divestiture order:
+ * 5% for turns 1-12 overdue, 10% for 13-24, 20% for 25-36, capped at 30%
+ * thereafter so profitable monopolies cannot treat the order as a permanent
+ * low flat tax.
+ */
+export function overdueDivestitureFineRate(turnsOverdue: number): number {
+  if (!Number.isFinite(turnsOverdue) || turnsOverdue <= MERGER_REMEDY_OVERDUE_ESCALATION_TURNS) {
+    return MERGER_REMEDY_OVERDUE_FINE_RATE;
+  }
+  const steps = Math.floor((turnsOverdue - 1) / MERGER_REMEDY_OVERDUE_ESCALATION_TURNS);
+  return Math.min(
+    MERGER_REMEDY_OVERDUE_MAX_FINE_RATE,
+    MERGER_REMEDY_OVERDUE_FINE_RATE * 2 ** steps
+  );
+}
+
 /** The decision an authority can hand down. */
 export type MergerReviewDecision = "cleared" | "clearedWithRemedy" | "blocked";
 
