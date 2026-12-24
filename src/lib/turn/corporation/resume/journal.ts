@@ -91,7 +91,7 @@ async function applyPendingChunks<Op extends object>(
   const waves = parallelById && !workerConfig.corpTurnFault() ? disjointChunkWaves(chunks) : null;
   if (waves) {
     for (const wave of waves) {
-      await runInLanes(wave, 4, ({ ops }) => apply(ops));
+      await runInLanes(wave, 8, ({ ops }) => apply(ops));
       await markAppliedChunks(
         journal,
         key,
