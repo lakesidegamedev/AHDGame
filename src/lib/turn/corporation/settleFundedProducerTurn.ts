@@ -165,18 +165,14 @@ export async function writeFundedTurnBatches<T extends Document>(
   collection: Collection<T>,
   ops: AnyBulkWriteOperation<T>[]
 ): Promise<void> {
-  const batchCount = Math.ceil(ops.length / 1_000);
-  if (batchCount === 0) return;
+  if (ops.length === 0) return;
   const laneCount = Math.min(12, Math.max(1, Math.ceil(ops.length / 500)));
   const lanes = laneCount > 1 ? partitionBulkOpsById(ops, laneCount) : null;
-  if (!lanes) {
-    await collection.bulkWrite(ops, { ordered: false });
-    return;
-  }
+  if (!lanes) return void (await collection.bulkWrite(ops, { ordered: false }));
+  const writeBatch = (batch: AnyBulkWriteOperation<T>[]) =>
+    collection.bulkWrite(batch, { ordered: false });
   await runInLanes(lanes, lanes.length, async (lane) => {
-    for (let i = 0; i < lane.length; i += 1_000) {
-      await collection.bulkWrite(lane.slice(i, i + 1_000), { ordered: false });
-    }
+    for (let i = 0; i < lane.length; i += 1_000) await writeBatch(lane.slice(i, i + 1_000));
   });
 }
 

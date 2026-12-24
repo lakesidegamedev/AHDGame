@@ -1306,6 +1306,8 @@ export async function settleProducerTurn(
         },
       ];
       let matchedCount = 0;
+      const writeSectorOps = (ops: Parameters<typeof sectors.bulkWrite>[0]) =>
+        sectors.bulkWrite(ops, { ordered: false });
       await runInLanes(laneRanges, laneCount, async ({ start: laneStart, end: laneEnd }) => {
         for (let start = laneStart; start < laneEnd; start += SECTOR_WRITE_BATCH) {
           const end = Math.min(start + SECTOR_WRITE_BATCH, laneEnd);
@@ -1401,7 +1403,7 @@ export async function settleProducerTurn(
               },
             };
           }
-          const published = await sectors.bulkWrite(ops, { ordered: false });
+          const published = await writeSectorOps(ops);
           matchedCount += published.matchedCount;
         }
       });
