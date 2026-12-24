@@ -575,10 +575,7 @@ export function InboxClient() {
             <h1 className="text-heading font-bold text-foreground">Inbox</h1>
             <p className="mt-1 text-body text-muted">
               {loading ? (
-                <span
-                  className="inline-block h-3 w-32 animate-pulse rounded bg-muted/30"
-                  aria-hidden
-                />
+                <Skeleton className="inline-block h-3.5 w-32 align-middle" aria-hidden />
               ) : state.seg === "action" ? (
                 <>
                   <span className="font-mono tabular-nums">{counts.action}</span>
@@ -623,7 +620,7 @@ export function InboxClient() {
                     !needsInboxAction(item, item.unread && !state.readIds.has(item.id))
                 )
               }
-              className="min-h-12 rounded-lg border border-card-border bg-card px-3.5 py-1.5 lg:min-h-0 text-body font-medium text-muted transition-colors hover:border-primary/30 hover:text-foreground disabled:pointer-events-none disabled:opacity-40 motion-reduce:transition-none"
+              className="min-h-12 rounded-lg border border-card-border/70 bg-transparent px-3.5 py-1.5 lg:min-h-0 text-body font-medium text-muted transition-colors hover:border-card-border hover:bg-card-elevated/40 hover:text-foreground disabled:pointer-events-none disabled:opacity-40 motion-reduce:transition-none"
             >
               {clearingUpdates ? "Clearing…" : "Clear updates"}
             </button>
@@ -635,7 +632,7 @@ export function InboxClient() {
                 markingAll ||
                 !visibleItems.some((item) => item.unread && !state.readIds.has(item.id))
               }
-              className="min-h-12 rounded-lg border border-card-border bg-card px-3.5 py-1.5 lg:min-h-0 text-body font-medium text-muted transition-colors hover:border-primary/30 hover:text-foreground disabled:pointer-events-none disabled:opacity-40 motion-reduce:transition-none"
+              className="min-h-12 rounded-lg border border-card-border bg-card px-3.5 py-1.5 lg:min-h-0 text-body font-medium text-foreground transition-colors hover:border-primary/40 hover:bg-card-elevated disabled:pointer-events-none disabled:opacity-40 motion-reduce:transition-none"
             >
               {markingAll ? "Marking…" : "Mark all read"}
             </button>
@@ -675,7 +672,7 @@ export function InboxClient() {
         <div
           role="tablist"
           aria-label="Inbox segment"
-          className="mb-3 grid grid-cols-2 gap-1.5 sm:mb-5 sm:flex sm:flex-wrap"
+          className="mb-3 grid grid-cols-2 gap-1 border-b border-card-border sm:mb-5 sm:flex sm:flex-wrap"
         >
           {(["action", "all", "notifs", "mail"] as const).map((seg) => {
             const active = state.seg === seg;
@@ -704,7 +701,11 @@ export function InboxClient() {
                   setMobileReader(false);
                   setShowHistory(false);
                 }}
-                className={`flex min-h-12 min-w-0 items-center justify-center border px-1 py-1 sm:px-3.5 lg:min-h-0 text-body motion-reduce:transition-none ${pillClass(active)} ${active ? "border-primary" : "border-card-border"}`}
+                className={`flex min-h-12 min-w-0 items-center justify-center border-b-2 px-3 py-2 lg:min-h-0 text-body font-medium transition-colors motion-reduce:transition-none ${
+                  active
+                    ? "border-primary text-foreground"
+                    : "border-transparent text-muted hover:border-card-border hover:text-foreground"
+                }`}
               >
                 {segmentLabel(seg)}
                 {(seg === "action" || (seg !== "all" && count > 0)) && (

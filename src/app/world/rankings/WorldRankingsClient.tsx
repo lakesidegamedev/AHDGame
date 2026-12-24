@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { CountryFlag } from "@/components/CountryFlag";
+import { Skeleton } from "@/components/ui";
 import { COUNTRY_CLIENT_CONFIGS } from "@/lib/constants/countryClientConfig";
 import { metricCategories, type MetricDefinition } from "@/lib/constants/metricDefinitions";
 import type { CountryId } from "@/lib/constants/countriesCore";
@@ -168,7 +169,7 @@ export default function WorldRankingsClient() {
           The world figures did not load. Reload the page to try again.
         </div>
       ) : state.status === "loading" ? (
-        <div className="h-72 animate-pulse rounded-xl bg-card-muted/60" aria-hidden />
+        <Skeleton className="h-72 w-full rounded-xl" />
       ) : (
         <>
           <div className="flex flex-wrap items-end gap-4">

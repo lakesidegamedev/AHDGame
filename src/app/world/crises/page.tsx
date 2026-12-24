@@ -4,6 +4,7 @@ import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { fetchJson } from "@/lib/observability/fetchJson";
+import { Skeleton } from "@/components/ui";
 import type { CrisisBoard, BoardCrisis } from "@/lib/crises/queries/crisisBoard";
 import { SovereignDebtWatchPanel } from "@/components/world/SovereignDebtWatchPanel";
 import type { Conflict } from "@/app/world/conflicts/_coldwar/conflicts";
@@ -156,15 +157,19 @@ function CrisisBoardPage() {
           )}
         </header>
 
-        <nav className="flex gap-1 overflow-x-auto rounded-xl border border-card-border bg-card p-1">
+        <nav
+          aria-label="Crisis views"
+          className="flex gap-1 overflow-x-auto border-b border-card-border"
+        >
           {VIEWS.map((v) => (
             <button
               key={v.id}
               onClick={() => setView(v.id)}
-              className={`shrink-0 rounded-lg px-3 py-1.5 text-body font-medium transition-colors ${
+              aria-current={view === v.id ? "page" : undefined}
+              className={`shrink-0 whitespace-nowrap border-b-2 px-3.5 py-2.5 text-body font-medium transition-colors ${
                 view === v.id
-                  ? "border border-card-border bg-card-elevated text-foreground"
-                  : "text-muted hover:text-foreground"
+                  ? "border-primary text-foreground"
+                  : "border-transparent text-muted hover:border-card-border hover:text-foreground"
               }`}
             >
               {v.label}
@@ -185,7 +190,7 @@ function CrisisBoardPage() {
         ) : view === "debt" ? (
           <SovereignDebtWatchPanel />
         ) : !board ? (
-          <div className="h-80 animate-pulse rounded-xl border border-card-border bg-card" />
+          <Skeleton className="h-80 w-full rounded-xl" />
         ) : (
           <>
             <div className="grid gap-4 lg:grid-cols-3">

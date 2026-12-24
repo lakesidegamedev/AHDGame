@@ -133,7 +133,7 @@ function DeadlineCountdown({ deadlineIso }: { deadlineIso: string }) {
     <span
       className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-body-sm font-medium tabular-nums ${
         urgent
-          ? "border-rose-500/30 bg-rose-500/10 text-rose-500 dark:text-rose-400"
+          ? "border-error/30 bg-error/10 text-error"
           : "border-card-border bg-card-elevated text-muted"
       }`}
     >
@@ -635,8 +635,8 @@ export default function CrisisInteractionPanel({
                         key={option.optionId}
                         onClick={() => submit(option.optionId)}
                         disabled={disabled}
-                        className={`group rounded-lg border border-card-border bg-card-elevated p-3 text-left transition-all hover:border-primary/40 hover:-translate-y-px disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:translate-y-0 ${
-                          isSubmitting ? "animate-pulse" : ""
+                        className={`group rounded-lg border border-card-border bg-card-elevated p-3 text-left transition-all hover:border-primary/40 hover:-translate-y-px disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:translate-y-0 motion-reduce:transition-none ${
+                          isSubmitting ? "opacity-70" : ""
                         }`}
                       >
                         <div className="text-body font-medium text-foreground">{option.label}</div>
@@ -835,7 +835,7 @@ export default function CrisisInteractionPanel({
           </div>
         )}
 
-        {error && <p className="text-body-sm text-rose-600">{error}</p>}
+        {error && <p className="text-body-sm text-error">{error}</p>}
       </div>
     </div>
   );

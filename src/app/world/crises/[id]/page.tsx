@@ -55,13 +55,13 @@ function effectCadence(effectType: string): string {
 }
 
 const SEV_DOT: Record<"low" | "medium" | "high", string> = {
-  high: "bg-rose-500",
-  medium: "bg-amber-500",
-  low: "bg-zinc-400",
+  high: "bg-error",
+  medium: "bg-warning",
+  low: "bg-muted",
 };
 const SEV_TEXT: Record<"low" | "medium" | "high", string> = {
-  high: "text-rose-500 dark:text-rose-400",
-  medium: "text-amber-600 dark:text-amber-400",
+  high: "text-error",
+  medium: "text-warning",
   low: "text-muted",
 };
 
@@ -92,21 +92,21 @@ const SEVERITY_META: Record<
 > = {
   high: {
     label: "Severe",
-    accent: "from-rose-500/80 via-rose-500/30 to-transparent",
-    eyebrow: "text-rose-300",
-    badge: "border-rose-400/40 bg-rose-500/15 text-rose-200",
+    accent: "from-error/80 via-error/30 to-transparent",
+    eyebrow: "text-error",
+    badge: "border-error/40 bg-error/15 text-error",
   },
   medium: {
     label: "Elevated",
-    accent: "from-amber-400/80 via-amber-400/30 to-transparent",
-    eyebrow: "text-amber-200",
-    badge: "border-amber-300/40 bg-amber-400/15 text-amber-100",
+    accent: "from-warning/80 via-warning/30 to-transparent",
+    eyebrow: "text-warning",
+    badge: "border-warning/40 bg-warning/15 text-warning",
   },
   low: {
     label: "Watch",
-    accent: "from-zinc-300/60 via-zinc-300/20 to-transparent",
-    eyebrow: "text-zinc-300",
-    badge: "border-white/25 bg-white/10 text-zinc-100",
+    accent: "from-muted/60 via-muted/20 to-transparent",
+    eyebrow: "text-white/80",
+    badge: "border-white/25 bg-white/10 text-white",
   },
 };
 
@@ -284,7 +284,7 @@ export default async function CrisisDetailPage({ params }: { params: Promise<{ i
               <div>
                 <p
                   className={`text-body-sm font-semibold uppercase tracking-wider mb-1.5 ${
-                    isActive ? sev.eyebrow : "text-zinc-400"
+                    isActive ? sev.eyebrow : "text-white/60"
                   }`}
                 >
                   {scopeWord}{" "}
@@ -297,13 +297,13 @@ export default async function CrisisDetailPage({ params }: { params: Promise<{ i
                   <span
                     className={`text-body-sm px-2 py-0.5 rounded-full border font-medium ${
                       isActive
-                        ? "border-amber-300/40 bg-amber-500/15 text-amber-100"
-                        : "border-emerald-300/40 bg-emerald-500/15 text-emerald-100"
+                        ? "border-warning/40 bg-warning/15 text-warning"
+                        : "border-success/40 bg-success/15 text-success"
                     }`}
                   >
                     {bulletin ? "Reported" : isActive ? "Active" : "Resolved"}
                   </span>
-                  <span className="text-body-sm px-2 py-0.5 rounded-full border border-white/25 bg-black text-zinc-100 font-medium">
+                  <span className="text-body-sm px-2 py-0.5 rounded-full border border-white/25 bg-black/70 text-white font-medium">
                     {scopeWord}
                   </span>
                   {isActive && !bulletin && (
@@ -337,9 +337,9 @@ export default async function CrisisDetailPage({ params }: { params: Promise<{ i
                 aria-hidden
               />
               {wireOnStart && (
-                <div className="border-b border-orange-500/20 bg-orange-500/5 px-6 py-4">
-                  <p className="flex items-center gap-1.5 text-body-sm font-bold uppercase tracking-widest text-orange-400 mb-1">
-                    <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-orange-400" aria-hidden />
+                <div className="border-b border-warning/20 bg-warning/5 px-6 py-4">
+                  <p className="flex items-center gap-1.5 text-body-sm font-bold uppercase tracking-widest text-warning mb-1">
+                    <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-warning" aria-hidden />
                     Breaking wire
                     <Tooltip content={CRISIS_TOOLTIPS.wire} />
                   </p>
