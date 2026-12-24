@@ -165,19 +165,19 @@ describe("carveSectorPlantFields", () => {
   it("splits partial stock by whole-facility count and conserves its exact remainder", () => {
     const source = {
       sectorType: "energy" as const,
-      capitalStock: 1_150,
+      capitalStock: 28_750,
       plantCount: 4,
-      plantUnitRemainder: 150,
+      plantUnitRemainder: 3_750,
       capacityBookAnchor: 115_000,
     };
     const carved = carveSectorPlantFields(source, 0.25, 1);
     const kept = carveSectorPlantFields(source, 0.75, 3);
-    expect(carved.capitalStock).toBe(287.5);
-    expect(kept.capitalStock).toBe(862.5);
-    expect(carved.capitalStock + kept.capitalStock).toBe(1_150);
+    expect(carved.capitalStock).toBe(7_187.5);
+    expect(kept.capitalStock).toBe(21_562.5);
+    expect(carved.capitalStock + kept.capitalStock).toBe(28_750);
     expect(carved.plantCount).toBe(1);
     expect(kept.plantCount).toBe(3);
-    expect(carved.plantUnitRemainder + kept.plantUnitRemainder).toBe(150);
+    expect(carved.plantUnitRemainder + kept.plantUnitRemainder).toBe(3_750);
     expect(carved.capacityBookAnchor + kept.capacityBookAnchor).toBe(115_000);
   });
 

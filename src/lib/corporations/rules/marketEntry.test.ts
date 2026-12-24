@@ -131,7 +131,7 @@ describe("quoteFoundingEntry", () => {
     };
     const chosen = quoteFoundingEntry({ ...inputs, strategyId: "vehicle_assembly" });
     const defaultQuote = quoteFoundingEntry(inputs);
-    expect(chosen.starterUnits).toBe(1);
+    expect(chosen.starterUnits).toBe(13);
     expect(defaultQuote.starterUnits).toBe(foundingStarterUnits("manufacturing"));
     expect(chosen.starterBuildAnchor).toBe(
       computeBuildCost({

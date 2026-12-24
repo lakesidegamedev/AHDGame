@@ -862,7 +862,7 @@ describe("loadCorporationDetailView — plants-tier physicals", () => {
 
     const row = result.sectors[0]!;
     expect(row.capacityUnits).toBe(5_000);
-    expect(row.plantCount).toBe(200);
+    expect(row.plantCount).toBe(8);
     expect(row.producedUnits).toBe(4_000);
     expect(row.soldUnits).toBe(1_200);
     // Three quarters of the 48-turn window has passed, so a quarter of the cost is still in construction.

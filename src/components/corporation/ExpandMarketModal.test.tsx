@@ -123,16 +123,16 @@ describe("ExpandMarketModal plants market finder", () => {
     expect(optionEls).toHaveLength(OPERATING_SECTOR_TYPES.length);
     expect(optionEls.map((option) => option.textContent)).toContain("Retail (secondary)");
     expect(screen.getByText("Room to build")).toBeTruthy();
-    // Room is counted in farms (60 units each), with the units on hover.
-    expect(screen.getByText("9,050")).toBeTruthy();
-    expect(screen.getByText("9,050").getAttribute("title")).toBe("543k units/day of unmet demand");
+    // Room is counted in farms (1,500 units each under 25x quantum), with the units on hover.
+    expect(screen.getByText("362")).toBeTruthy();
+    expect(screen.getByText("362").getAttribute("title")).toBe("543k units/day of unmet demand");
     expect(screen.getAllByText("Can enter now").length).toBeGreaterThan(0);
     expect(
       screen.getByText(
         "Ranks affordable markets by unmet demand for all outputs, then by lower entry cost. Demand shared across states can overlap."
       )
     ).toBeTruthy();
-    expect(screen.getByText(/Room to build: about 9,050 farms/)).toBeTruthy();
+    expect(screen.getByText(/Room to build: about 362 farms/)).toBeTruthy();
     expect(screen.queryByText(/units\/day open/)).toBeNull();
     expect(screen.getByText("Best fit")).toBeTruthy();
 
@@ -397,7 +397,7 @@ describe("ExpandMarketModal plants market finder", () => {
     );
 
     await screen.findByText("New York");
-    expect(screen.getAllByText("9,050")).toHaveLength(1);
+    expect(screen.getAllByText("362")).toHaveLength(1);
     expect(screen.getByText(/new farms, shared across/)).toBeTruthy();
     expect(screen.getByText("shared above")).toBeTruthy();
 
@@ -419,7 +419,7 @@ describe("ExpandMarketModal plants market finder", () => {
       />
     );
 
-    await screen.findByText("9,050");
+    await screen.findByText("362");
     expect(screen.queryByText(/new farms, shared across/)).toBeNull();
   });
 

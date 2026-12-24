@@ -446,8 +446,8 @@ describe("resetGameWorld", () => {
     const config = db.collectionMocks.gameConfig;
     config.findOne.mockImplementation(async () =>
       config.updateOne.mock.calls.length === 0
-        ? { _id: "default", firstJoinerBecomesPartyChair: false }
-        : { _id: "default", firstJoinerBecomesPartyChair: true }
+        ? { _id: "default", firstJoinerBecomesPartyChair: true }
+        : { _id: "default", firstJoinerBecomesPartyChair: false }
     );
     const lines: string[] = [];
     const result = await resetGameWorld(db as never, {
@@ -459,14 +459,14 @@ describe("resetGameWorld", () => {
     expect(result.details.switchChanges).toEqual(
       expect.arrayContaining([
         { source: "gameState", name: "corporationActionsPaused", before: true, after: false },
-        { source: "gameConfig", name: "firstJoinerBecomesPartyChair", before: false, after: true },
+        { source: "gameConfig", name: "firstJoinerBecomesPartyChair", before: true, after: false },
       ])
     );
     expect(
       lines.some(
         (l) =>
           l.includes("gameState.corporationActionsPaused: true -> false") &&
-          l.includes("gameConfig.firstJoinerBecomesPartyChair: false -> true")
+          l.includes("gameConfig.firstJoinerBecomesPartyChair: true -> false")
       )
     ).toBe(true);
   });

@@ -136,10 +136,10 @@ describe("autopilot reinvestment", () => {
   });
 
   it("does not open a site when even one plant plus the fee exceeds the cap", () => {
-    const options = { demand: 500, steelPrice: 8_000_000 };
+    const options = { demand: 12_500, steelPrice: 320_000 };
     const preview = run(5_000_000, true, { ...options, previewAutopilotFounding: true }).decision;
     const automatic = run(5_000_000, true, options).decision;
-    expect(preview.newSectors?.[0]?.starterOrder?.unitsOrdered).toBe(250);
+    expect(preview.newSectors?.[0]?.starterOrder?.unitsOrdered).toBe(6_250);
     expect(preview.foundingCashLocal).toBeGreaterThan(
       (CASH - automatic.cashFloorLocal) * AUTOPILOT_CAPEX_CASH_SHARE
     );

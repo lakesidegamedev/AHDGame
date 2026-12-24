@@ -185,8 +185,8 @@ const LIVE_CONFIG_OVERRIDE_EXPECTATIONS: ReadonlyArray<{
   },
   {
     key: "firstJoinerBecomesPartyChair",
-    label: "firstJoinerBecomesPartyChair disabled (reset writes true)",
-    isOverride: (v) => v === false,
+    label: "firstJoinerBecomesPartyChair enabled (reset writes false)",
+    isOverride: (v) => v === true,
   },
   {
     key: "personalLocClosed",

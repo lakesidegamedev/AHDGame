@@ -177,13 +177,25 @@ export function getEraFounderShares(modernShares: number, preset?: string): numb
 }
 
 /**
- * Starting-endowment boost for the 2027 world (personal wealth tiers and
- * baseline/minimum/fee corporation founding amounts). Earlier eras stay at 1x
- * so 1953-2023 affordability ratios are unchanged.
+ * Starting-endowment boost for modern worlds (1991+) paired with the 25x
+ * global plant quantum so Low Income players can still found a first plant
+ * comfortably (e.g. 2019 manufacturing would otherwise exceed $1M).
+ * 1953/1979 keep 1x.
  */
 export function startingEndowmentMultiplier(preset?: string): number {
   if (!preset) return 1;
-  return eraForPreset(preset) === "2027" ? 5 : 1;
+  const year = preset.slice(0, 4);
+  if (
+    year === "1991" ||
+    year === "1999" ||
+    year === "2007" ||
+    year === "2019" ||
+    year === "2023" ||
+    year === "2027"
+  ) {
+    return 5;
+  }
+  return 1;
 }
 
 /**
