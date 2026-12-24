@@ -3,7 +3,6 @@
 import { useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { Slider } from "@/components/ui/Slider";
-import { PILL_TRACK, pillClass } from "@/components/ui/selectedState";
 import { MAX_SUPPLY_PERCENT, type SupplyPlan } from "@/lib/appropriations/rules";
 import {
   scaleLineBonuses,
@@ -444,20 +443,34 @@ export function SupplyStatementTable({
       )}
 
       {/* Compact Search & Filter Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-card-border bg-card-elevated/30 px-5 py-2.5">
-        <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-end justify-between gap-2.5 border-b border-card-border bg-card-elevated/30 px-5 pt-2">
+        <div className="flex flex-wrap items-end gap-3">
           {!currentOnly && (
-            <div className={PILL_TRACK} role="group" aria-label={t("filterLinesAria")}>
+            <div
+              className="flex gap-0.5 overflow-x-auto"
+              role="group"
+              aria-label={t("filterLinesAria")}
+            >
               <button
                 type="button"
-                className={`px-2.5 py-0.5 text-body-sm ${pillClass(scopeFilter === "all")}`}
+                aria-pressed={scopeFilter === "all"}
+                className={`shrink-0 whitespace-nowrap border-b-2 px-3 py-2 text-body-sm font-medium transition-colors ${
+                  scopeFilter === "all"
+                    ? "border-primary text-foreground"
+                    : "border-transparent text-muted hover:border-card-border hover:text-foreground"
+                }`}
                 onClick={() => setScopeFilter("all")}
               >
                 {t("filterAll", { count: statement.lines.length })}
               </button>
               <button
                 type="button"
-                className={`px-2.5 py-0.5 text-body-sm ${pillClass(scopeFilter === "editable")}`}
+                aria-pressed={scopeFilter === "editable"}
+                className={`shrink-0 whitespace-nowrap border-b-2 px-3 py-2 text-body-sm font-medium transition-colors ${
+                  scopeFilter === "editable"
+                    ? "border-primary text-foreground"
+                    : "border-transparent text-muted hover:border-card-border hover:text-foreground"
+                }`}
                 onClick={() => setScopeFilter("editable")}
               >
                 {t("filterAdjustable", { count: editableCount })}
@@ -465,7 +478,12 @@ export function SupplyStatementTable({
               {fixedCount > 0 && (
                 <button
                   type="button"
-                  className={`px-2.5 py-0.5 text-body-sm ${pillClass(scopeFilter === "fixed")}`}
+                  aria-pressed={scopeFilter === "fixed"}
+                  className={`shrink-0 whitespace-nowrap border-b-2 px-3 py-2 text-body-sm font-medium transition-colors ${
+                    scopeFilter === "fixed"
+                      ? "border-primary text-foreground"
+                      : "border-transparent text-muted hover:border-card-border hover:text-foreground"
+                  }`}
                   onClick={() => setScopeFilter("fixed")}
                 >
                   {t("filterFixed", { count: fixedCount })}
@@ -474,7 +492,12 @@ export function SupplyStatementTable({
               {changedCount > 0 && (
                 <button
                   type="button"
-                  className={`px-2.5 py-0.5 text-body-sm ${pillClass(scopeFilter === "changed")}`}
+                  aria-pressed={scopeFilter === "changed"}
+                  className={`shrink-0 whitespace-nowrap border-b-2 px-3 py-2 text-body-sm font-medium transition-colors ${
+                    scopeFilter === "changed"
+                      ? "border-primary text-foreground"
+                      : "border-transparent text-muted hover:border-card-border hover:text-foreground"
+                  }`}
                   onClick={() => setScopeFilter("changed")}
                 >
                   {t("filterChanged", { count: changedCount })}
@@ -483,7 +506,12 @@ export function SupplyStatementTable({
               {cancelledCount > 0 && (
                 <button
                   type="button"
-                  className={`px-2.5 py-0.5 text-body-sm ${pillClass(scopeFilter === "cancelled")}`}
+                  aria-pressed={scopeFilter === "cancelled"}
+                  className={`shrink-0 whitespace-nowrap border-b-2 px-3 py-2 text-body-sm font-medium transition-colors ${
+                    scopeFilter === "cancelled"
+                      ? "border-primary text-foreground"
+                      : "border-transparent text-muted hover:border-card-border hover:text-foreground"
+                  }`}
                   onClick={() => setScopeFilter("cancelled")}
                 >
                   {t("filterCancelled", { count: cancelledCount })}
@@ -492,7 +520,7 @@ export function SupplyStatementTable({
             </div>
           )}
 
-          <label className="inline-flex items-center">
+          <label className="mb-1.5 inline-flex items-center">
             <span className="sr-only">{t("searchAria")}</span>
             <input
               type="search"

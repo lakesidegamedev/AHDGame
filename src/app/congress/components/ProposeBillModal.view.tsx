@@ -27,7 +27,6 @@ import { BillAutoFailWarningBanner } from "@/components/bills/BillAutoFailWarnin
 import { formatCurrencyFaceAmount } from "@/lib/currency/formatCurrencyFaceAmount";
 
 import MinimumWageFloorNote from "@/components/legislation/MinimumWageFloorNote";
-import { pillClass } from "@/components/ui/selectedState";
 export function renderLegacyProposeBillModalView(
   context: LegacyProposeBillModalViewContext
 ): ReactNode {
@@ -261,7 +260,7 @@ export function renderLegacyProposeBillModalView(
                   <div
                     role="tablist"
                     aria-label="Trade restriction type"
-                    className="inline-flex rounded-lg border border-card-border bg-card p-1"
+                    className="flex gap-0.5 overflow-x-auto border-b border-card-border"
                   >
                     {(["tariff", "embargo", "operating_limit"] as const).map((st) => (
                       <button
@@ -270,7 +269,11 @@ export function renderLegacyProposeBillModalView(
                         role="tab"
                         aria-selected={tradeSubType === st}
                         onClick={() => setTradeSubType(st)}
-                        className={`px-4 py-1.5 text-body capitalize ${pillClass(tradeSubType === st)}`}
+                        className={`shrink-0 whitespace-nowrap border-b-2 px-3.5 py-2 text-body font-medium capitalize transition-colors ${
+                          tradeSubType === st
+                            ? "border-primary text-foreground"
+                            : "border-transparent text-muted hover:border-card-border hover:text-foreground"
+                        }`}
                       >
                         {st}
                       </button>

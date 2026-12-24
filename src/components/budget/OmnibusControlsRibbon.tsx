@@ -139,11 +139,11 @@ export function OmnibusControlsRibbon(props: OmnibusControlsRibbonProps) {
       <h2 className="sr-only">{tStatus(status)}</h2>
 
       {/* Row 0: Tabs (Spending | Revenue & Taxes) + Import Previous + Period / Measure / Sponsor */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-card-border px-4 py-2.5 sm:px-5">
-        <div className="flex flex-wrap items-center gap-2.5">
+      <div className="flex flex-wrap items-end justify-between gap-3 border-b border-card-border px-4 pt-2 sm:px-5">
+        <div className="flex flex-wrap items-end gap-3">
           {hasRevenueTab && onTabChange ? (
             <div
-              className={`${PILL_TRACK} border border-card-border`}
+              className="flex gap-0.5 overflow-x-auto"
               role="tablist"
               aria-label={t("sectionsAria")}
             >
@@ -152,13 +152,21 @@ export function OmnibusControlsRibbon(props: OmnibusControlsRibbonProps) {
                 role="tab"
                 aria-selected={activeTab === "spending"}
                 onClick={() => onTabChange("spending")}
-                className={`inline-flex h-7 items-center gap-1.5 px-3 text-body-sm ${pillClass(
+                className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-3 py-2 text-body-sm font-medium transition-colors ${
                   activeTab === "spending"
-                )}`}
+                    ? "border-primary text-foreground"
+                    : "border-transparent text-muted hover:border-card-border hover:text-foreground"
+                }`}
               >
                 <span>{t("tabSpending")}</span>
                 {spendingChangesCount > 0 && (
-                  <span className="rounded-full bg-background/70 px-1.5 font-mono text-body-sm tabular-nums">
+                  <span
+                    className={`rounded-full px-1.5 py-px font-mono text-caption tabular-nums ${
+                      activeTab === "spending"
+                        ? "bg-primary/15 text-primary"
+                        : "bg-card-elevated text-muted"
+                    }`}
+                  >
                     {spendingChangesCount}
                   </span>
                 )}
@@ -168,20 +176,30 @@ export function OmnibusControlsRibbon(props: OmnibusControlsRibbonProps) {
                 role="tab"
                 aria-selected={activeTab === "revenue"}
                 onClick={() => onTabChange("revenue")}
-                className={`inline-flex h-7 items-center gap-1.5 px-3 text-body-sm ${pillClass(
+                className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-3 py-2 text-body-sm font-medium transition-colors ${
                   activeTab === "revenue"
-                )}`}
+                    ? "border-primary text-foreground"
+                    : "border-transparent text-muted hover:border-card-border hover:text-foreground"
+                }`}
               >
                 <span>{t("tabRevenue")}</span>
                 {revenueChangesCount > 0 && (
-                  <span className="rounded-full bg-background/70 px-1.5 font-mono text-body-sm tabular-nums">
+                  <span
+                    className={`rounded-full px-1.5 py-px font-mono text-caption tabular-nums ${
+                      activeTab === "revenue"
+                        ? "bg-primary/15 text-primary"
+                        : "bg-card-elevated text-muted"
+                    }`}
+                  >
                     {revenueChangesCount}
                   </span>
                 )}
               </button>
             </div>
           ) : (
-            <span className="text-body-sm font-semibold text-foreground">{tStatus(status)}</span>
+            <span className="pb-2 text-body-sm font-semibold text-foreground">
+              {tStatus(status)}
+            </span>
           )}
 
           {isUsOmnibus && isOmnibusKind && canInteract && onImportPrevious && (
