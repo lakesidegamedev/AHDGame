@@ -28,6 +28,7 @@ import { getMessageStyle } from "@/lib/utils/formattersCore";
 import type { CharacterBasic, ElectionDisplay, GameStateDisplay } from "@/lib/db/types/display";
 import type { CompositionResponse } from "@/lib/elections/electionResponseTypes";
 import { EmptyState } from "@/components/ui";
+import { CountryFlag } from "@/components/CountryFlag";
 import { isMapAvailable, selectElectionGroups } from "@/app/elections/components/electionsMapModel";
 import { useHasSession } from "@/contexts/AuthDataContext";
 import {
@@ -364,12 +365,13 @@ export default function ElectionsClient({ code, initialElections }: ElectionsCli
             <div className="flex items-center gap-2 text-body-sm text-muted">
               <Link
                 href={`/country/${code.toLowerCase()}`}
-                className="transition-colors hover:text-foreground"
+                className="inline-flex items-center gap-1.5 transition-colors hover:text-foreground hover:underline"
               >
-                ← {countryName}
+                <CountryFlag country={countryId} size="sm" />
+                <span>← {countryName}</span>
               </Link>
               <span>/</span>
-              <span>Elections</span>
+              <span className="font-medium text-foreground">Elections</span>
             </div>
 
             <ElectionsHero countryName={countryName} summary={summary} showStats />

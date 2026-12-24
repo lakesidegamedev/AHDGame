@@ -157,6 +157,19 @@ export function OfficeSection({
                 </>
               )}
             </span>
+            {section.total > 0 && (
+              <span
+                aria-hidden
+                className="mt-2 block h-1 w-full max-w-xs overflow-hidden rounded-full bg-track"
+              >
+                <span
+                  className="block h-1 rounded-full bg-primary transition-all"
+                  style={{
+                    width: `${Math.max(0, Math.min(100, (section.contested / section.total) * 100))}%`,
+                  }}
+                />
+              </span>
+            )}
           </span>
 
           {deadline && (

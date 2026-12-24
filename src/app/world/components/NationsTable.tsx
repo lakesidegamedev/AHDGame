@@ -5,9 +5,11 @@ import Link from "next/link";
 import { Avatar } from "@/components/Avatar";
 import { PartyLogo } from "@/components/PartyLogo";
 import { CountryFlag } from "@/components/CountryFlag";
+import { Badge } from "@/components/ui";
 import { type CountryId } from "@/lib/constants/countriesCore";
 import { getCountryFlagUrlForEra } from "@/lib/constants/flags";
 import { bypassNextImageOptimization } from "@/lib/images/bypassImageOptimization";
+import { partyUrl } from "@/lib/urls";
 import { useActivePreset, useCountryDisplayName } from "@/contexts/RegisteredCountriesContext";
 import type { CountryAvailability, CountryAvailabilityState } from "@/lib/countryAvailability";
 import type { NationWorldSnapshot } from "@/lib/world/nationWorldSnapshots";
@@ -119,6 +121,17 @@ export function NationsTable({ rows }: { rows: NationRow[] }) {
                 ? "Not tracked"
                 : "Vacant"
               : executive.name;
+            const executiveHref = !executive.isVacant
+              ? executive.isNpp
+                ? executive.nppSequentialId != null
+                  ? `/politicians/npp/${executive.nppSequentialId}`
+                  : null
+                : executive.sequentialId != null
+                  ? `/character/${executive.sequentialId}`
+                  : null
+              : null;
+            const leadingPartyHref =
+              party?.partySequentialId != null ? partyUrl(row.id, party.partySequentialId) : null;
             return (
               <tr
                 key={row.id}
@@ -130,7 +143,7 @@ export function NationsTable({ rows }: { rows: NationRow[] }) {
                     {href ? (
                       <Link
                         href={href}
-                        className="text-body-lg font-semibold text-foreground underline-offset-4 hover:underline"
+                        className="text-body-lg font-semibold text-foreground underline-offset-4 hover:text-primary hover:underline"
                       >
                         {name}
                       </Link>
@@ -138,20 +151,57 @@ export function NationsTable({ rows }: { rows: NationRow[] }) {
                       <span className="text-body-lg font-semibold text-muted">{name}</span>
                     )}
                   </div>
-                  <div className="mt-1 space-y-0.5 text-body-sm text-muted md:hidden">
+                  <div className="mt-1.5 space-y-1 text-body-sm text-muted md:hidden">
                     <p>{row.governmentTypeLabel}</p>
-                    <p>
-                      {row.executiveTitle}:{" "}
-                      <span className={executive.isVacant ? "" : "text-foreground"}>
-                        {executiveName}
-                      </span>
-                    </p>
-                    <p>
-                      Leading party:{" "}
-                      <span className={party ? "text-foreground" : ""}>
-                        {party ? party.partyName : "Vacant"}
-                      </span>
-                    </p>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span>{row.executiveTitle}:</span>
+                      {executiveHref ? (
+                        <Link
+                          href={executiveHref}
+                          className="inline-flex items-center gap-1 font-medium text-foreground hover:text-primary hover:underline"
+                        >
+                          <Avatar
+                            url={executive.avatarUrl}
+                            name={executiveName}
+                            size="h-5 w-5"
+                            borderKey={executive.borderKey}
+                            tintColor={executive.tintColor}
+                          />
+                          <span>{executiveName}</span>
+                        </Link>
+                      ) : (
+                        <span className={executive.isVacant ? "" : "text-foreground"}>
+                          {executiveName}
+                        </span>
+                      )}
+                      {!executive.isVacant && executive.isNpp && (
+                        <Badge color="default" variant="tag">
+                          NPP
+                        </Badge>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span>Leading party:</span>
+                      {party && leadingPartyHref ? (
+                        <Link
+                          href={leadingPartyHref}
+                          className="inline-flex items-center gap-1 font-medium text-foreground hover:text-primary hover:underline"
+                        >
+                          <PartyLogo
+                            partyId={party.partySequentialId}
+                            partyColor={party.partyColor}
+                            countryId={row.id}
+                            size="h-3.5 w-3.5"
+                            logoAlt=""
+                          />
+                          <span>{party.partyName}</span>
+                        </Link>
+                      ) : (
+                        <span className={party ? "text-foreground" : ""}>
+                          {party ? party.partyName : "Vacant"}
+                        </span>
+                      )}
+                    </div>
                     {highlight && (
                       <p>
                         {highlight.label}:{" "}
@@ -168,19 +218,41 @@ export function NationsTable({ rows }: { rows: NationRow[] }) {
                 <td
                   className={`${TD} whitespace-nowrap ${isPlayable ? "text-foreground" : "text-muted"}`}
                 >
-                  {STATUS_WORD[row.availability.displayState]}
+                  <span className="inline-flex items-center gap-1.5">
+                    <span
+                      aria-hidden
+                      className={`h-2 w-2 rounded-full ${
+                        isPlayable ? "bg-success" : "bg-muted/60"
+                      }`}
+                    />
+                    <span>{STATUS_WORD[row.availability.displayState]}</span>
+                  </span>
                 </td>
                 <td className={`${TD} hidden text-muted md:table-cell`}>
                   {row.governmentTypeLabel}
                 </td>
                 <td className={`${TD} hidden md:table-cell`}>
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2.5">
                     {executive.isVacant ? (
                       // An empty seat, not a person whose name starts with V.
                       <span
                         aria-hidden
-                        className="h-7 w-7 shrink-0 rounded-full border border-dashed border-card-border"
+                        className="h-7 w-7 shrink-0 rounded-lg border border-dashed border-card-border"
                       />
+                    ) : executiveHref ? (
+                      <Link
+                        href={executiveHref}
+                        className="shrink-0 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                        aria-label={executiveName}
+                      >
+                        <Avatar
+                          url={executive.avatarUrl}
+                          name={executiveName}
+                          size="h-7 w-7"
+                          borderKey={executive.borderKey}
+                          tintColor={executive.tintColor}
+                        />
+                      </Link>
                     ) : (
                       <Avatar
                         url={executive.avatarUrl}
@@ -191,29 +263,63 @@ export function NationsTable({ rows }: { rows: NationRow[] }) {
                       />
                     )}
                     <div className="min-w-0">
-                      <p
-                        className={`truncate font-medium ${
-                          executive.isVacant ? "text-muted" : "text-foreground"
-                        }`}
-                      >
-                        {executiveName}
-                      </p>
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        {executiveHref ? (
+                          <Link
+                            href={executiveHref}
+                            className="truncate font-medium text-foreground hover:text-primary hover:underline"
+                          >
+                            {executiveName}
+                          </Link>
+                        ) : (
+                          <p
+                            className={`truncate font-medium ${
+                              executive.isVacant ? "text-muted" : "text-foreground"
+                            }`}
+                          >
+                            {executiveName}
+                          </p>
+                        )}
+                        {!executive.isVacant && executive.isNpp && (
+                          <Badge color="default" variant="tag">
+                            NPP
+                          </Badge>
+                        )}
+                      </div>
                       <p className="text-body-sm text-muted">{row.executiveTitle}</p>
                     </div>
                   </div>
                 </td>
                 <td className={`${TD} hidden md:table-cell`}>
                   {party ? (
-                    <div className="flex items-center gap-2">
-                      <PartyLogo
-                        partyId={party.partySequentialId}
-                        partyColor={party.partyColor}
-                        countryId={row.id}
-                        size="h-6 w-6"
-                        logoAlt=""
-                      />
-                      <span className="min-w-0 font-medium text-foreground">{party.partyName}</span>
-                    </div>
+                    leadingPartyHref ? (
+                      <Link
+                        href={leadingPartyHref}
+                        className="inline-flex items-center gap-2 font-medium text-foreground hover:text-primary hover:underline"
+                      >
+                        <PartyLogo
+                          partyId={party.partySequentialId}
+                          partyColor={party.partyColor}
+                          countryId={row.id}
+                          size="h-6 w-6"
+                          logoAlt=""
+                        />
+                        <span className="min-w-0">{party.partyName}</span>
+                      </Link>
+                    ) : (
+                      <div className="flex items-center gap-2">
+                        <PartyLogo
+                          partyId={party.partySequentialId}
+                          partyColor={party.partyColor}
+                          countryId={row.id}
+                          size="h-6 w-6"
+                          logoAlt=""
+                        />
+                        <span className="min-w-0 font-medium text-foreground">
+                          {party.partyName}
+                        </span>
+                      </div>
+                    )
                   ) : (
                     <span className="text-muted">Vacant</span>
                   )}

@@ -45,7 +45,11 @@ export function NationalPartyCommitteeRoster({
             return (
               <li
                 key={member?.id ?? `empty-${idx}`}
-                className="min-w-0 rounded-xl border border-card-border bg-card p-3"
+                className={`min-w-0 rounded-xl border bg-card p-3 shadow-card ${
+                  member
+                    ? "border-card-border"
+                    : "border-dashed border-card-border bg-card-muted/20"
+                }`}
               >
                 <OfficeholderPortrait
                   role={member ? getCommitteeMemberTitle(member.id, committeeTitles) : undefined}

@@ -7,6 +7,7 @@ import { useSearchParams } from "next/navigation";
 import { getMessageStyle } from "@/lib/utils/formattersCore";
 import { CardSkeleton, Skeleton } from "@/components/ui";
 import { PartyLogo } from "@/components/PartyLogo";
+import { CountryFlag } from "@/components/CountryFlag";
 import { Avatar } from "@/components/Avatar";
 import { formatPercent, formatScore } from "@/lib/ui/numbers";
 
@@ -205,7 +206,10 @@ export function PartyHubChrome({
         {breadcrumb}
         {backLink}
 
-        <header className="mb-10 overflow-hidden rounded-xl border border-card-border bg-card">
+        <header
+          className="mb-8 overflow-hidden rounded-xl border border-card-border border-t-[3px] bg-card shadow-card"
+          style={{ borderTopColor: partyColor }}
+        >
           <div className="px-4 py-6 sm:px-7 sm:py-8">
             <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
               <div className="flex min-w-0 items-start gap-4">
@@ -222,6 +226,14 @@ export function PartyHubChrome({
                   <p className="mt-2 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-body text-muted">
                     <PartySwatch color={partyColor} />
                     <span className="font-medium text-foreground">{partyAbbreviation}</span>
+                    <span aria-hidden>·</span>
+                    <Link
+                      href={`/country/${countryCode.toLowerCase()}`}
+                      className="inline-flex items-center gap-1 hover:text-foreground hover:underline"
+                    >
+                      <CountryFlag country={countryId} size="sm" />
+                      <span>{String(countryId).toUpperCase()}</span>
+                    </Link>
                     <span aria-hidden>·</span>
                     <span>{headerContext}</span>
                     {regimeLabel ? (
