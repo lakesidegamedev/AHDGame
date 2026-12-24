@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { SovereignCouponClaimRecord } from "@/lib/banking/sovereignCouponPrefetch";
+import type { CurrencyCode } from "@/lib/constants/currencies";
 
 const records: SovereignCouponClaimRecord[] = [];
 
@@ -36,7 +37,7 @@ function claim(
 }
 
 const db = {} as never;
-const rates = new Map([
+const rates = new Map<CurrencyCode, number>([
   ["CAD", 1.5],
   ["USD", 1],
 ]);
