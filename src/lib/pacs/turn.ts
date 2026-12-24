@@ -212,6 +212,62 @@ async function settlePoliticalGroupsTurn(
 
   const pricingRead = loadPacPriceContext(db);
   const forexRead = isForexEnabled();
+  const offersRead = billSwayOffersCollection(db)
+    .find(
+      { groupId: { $in: groupIds }, status: { $in: ["pending", "active"] } },
+      {
+        projection: {
+          _id: 1,
+          groupId: 1,
+          countryId: 1,
+          billId: 1,
+          targetKind: 1,
+          targetId: 1,
+          targetName: 1,
+          ballotField: 1,
+          mode: 1,
+          direction: 1,
+          status: 1,
+          amount: 1,
+        },
+      }
+    )
+    .toArray();
+  const headVotesRead = politicalGroupHeadVotesCollection(db)
+    .find(
+      { groupId: { $in: groupIds } },
+      {
+        projection: {
+          groupId: 1,
+          voterKind: 1,
+          voterId: 1,
+          candidateCharacterId: 1,
+        },
+      }
+    )
+    .toArray();
+  const membershipsRead = headVotesRead.then((headVotes) => {
+    const headVoteGroupIds = [...new Set(headVotes.map((vote) => vote.groupId))];
+    return headVoteGroupIds.length > 0
+      ? politicalGroupMembershipsCollection(db)
+          .find(
+            { groupId: { $in: headVoteGroupIds } },
+            { projection: { groupId: 1, characterId: 1 } }
+          )
+          .toArray()
+      : Promise.resolve([]);
+  });
+  const relationshipsRead = offersRead.then((offers) => {
+    const offerGroupIds = [...new Set(offers.map((offer) => offer.groupId))];
+    return offerGroupIds.length > 0
+      ? politicalGroupRelationshipsCollection(db)
+          .find(
+            { groupId: { $in: offerGroupIds } },
+            { projection: { groupId: 1, countryId: 1, targetKind: 1, targetId: 1, score: 1 } }
+          )
+          .toArray()
+      : Promise.resolve([]);
+  });
   const [
     contributions,
     memberships,
@@ -236,55 +292,16 @@ async function settlePoliticalGroupsTurn(
         }
       )
       .toArray(),
-    politicalGroupMembershipsCollection(db)
-      .find({ groupId: { $in: groupIds } }, { projection: { groupId: 1, characterId: 1 } })
-      .toArray(),
+    membershipsRead,
     politicalCorporationTargetsCollection(db)
       .find(
         { groupId: { $in: groupIds } },
         { projection: { groupId: 1, corporationId: 1, mode: 1, amount: 1, percent: 1 } }
       )
       .toArray(),
-    politicalGroupHeadVotesCollection(db)
-      .find(
-        { groupId: { $in: groupIds } },
-        {
-          projection: {
-            groupId: 1,
-            voterKind: 1,
-            voterId: 1,
-            candidateCharacterId: 1,
-          },
-        }
-      )
-      .toArray(),
-    billSwayOffersCollection(db)
-      .find(
-        { groupId: { $in: groupIds }, status: { $in: ["pending", "active"] } },
-        {
-          projection: {
-            _id: 1,
-            groupId: 1,
-            countryId: 1,
-            billId: 1,
-            targetKind: 1,
-            targetId: 1,
-            targetName: 1,
-            ballotField: 1,
-            mode: 1,
-            direction: 1,
-            status: 1,
-            amount: 1,
-          },
-        }
-      )
-      .toArray(),
-    politicalGroupRelationshipsCollection(db)
-      .find(
-        { groupId: { $in: groupIds } },
-        { projection: { groupId: 1, countryId: 1, targetKind: 1, targetId: 1, score: 1 } }
-      )
-      .toArray(),
+    headVotesRead,
+    offersRead,
+    relationshipsRead,
     pricingRead,
     forexRead,
   ]);
