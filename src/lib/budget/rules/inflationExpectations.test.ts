@@ -146,6 +146,32 @@ describe("consumer inflation expectations & two-sided V2 rules", () => {
     expect(infl.durableMultiplier).toBeCloseTo(1.3, 3);
     expect(infl.essentialMultiplier).toBe(1.0);
     expect(infl.maxBankWithdrawalShare).toBeGreaterThan(0.08);
+
+    // Active easing below neutral softens durable hoarding, releases M4 pause, and lifts low-rate bank withdrawals.
+    const activeEasingDefl = computeHouseholdExpectationShift({
+      expectedInflation: -1.0,
+      targetInflation: 2.0,
+      primeRate: 0.25,
+      neutralPrimeRate: 2.75,
+    });
+    const passiveDefl = computeHouseholdExpectationShift({
+      expectedInflation: -1.0,
+      targetInflation: 2.0,
+      primeRate: 3.0,
+      neutralPrimeRate: 2.75,
+    });
+    expect(activeEasingDefl.durableMultiplier).toBeGreaterThan(passiveDefl.durableMultiplier);
+    expect(activeEasingDefl.m4PausePlateauUnlock).toBe(false);
+    expect(passiveDefl.m4PausePlateauUnlock).toBe(true);
+
+    const lowRealRate = computeHouseholdExpectationShift({
+      expectedInflation: 1.5,
+      targetInflation: 2.0,
+      primeRate: 0.25,
+      neutralPrimeRate: 2.75,
+    });
+    expect(lowRealRate.realRateGap).toBeLessThan(0);
+    expect(lowRealRate.maxBankWithdrawalShare).toBeGreaterThan(0.08);
   });
 
   it("moves expectations faster when off-target and honors forward guidance weighted by credibility", () => {

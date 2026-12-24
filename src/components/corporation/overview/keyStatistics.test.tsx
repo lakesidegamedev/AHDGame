@@ -292,3 +292,28 @@ describe("KeyStatistics for a private corporation", () => {
     expect(screen.queryByText("$0.21")).toBeNull();
   });
 });
+
+describe("KeyStatistics effective coupon row", () => {
+  it("shows the effective coupon when the corporation carries debt", () => {
+    render(<KeyStatistics {...props()} />);
+    expect(screen.getByText("Effective coupon")).toBeTruthy();
+  });
+
+  it("hides the effective coupon when total debt is zero", () => {
+    render(
+      <KeyStatistics
+        {...props({
+          bondInfo: {
+            totalDebt: 0,
+            bonds: [],
+            creditRating: { rating: "AAA", effectiveCouponRate: 2.5 },
+          } as unknown as KeyStatisticsProps["bondInfo"],
+          leverageRating: "AAA",
+          creditComposite: 100,
+          activeBonds: 0,
+        })}
+      />
+    );
+    expect(screen.queryByText("Effective coupon")).toBeNull();
+  });
+});

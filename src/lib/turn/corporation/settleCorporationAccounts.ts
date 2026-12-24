@@ -324,6 +324,25 @@ export function settleCorporationAccounts(
           (context.lookups.issuedBondDebtByCorpId.get(id) ?? 0) +
           (context.lookups.corporateLoanDebtByCorpId?.get(id) ?? 0),
         dividendRate: corp.dividendRate ?? 0,
+        // The settled income statement for this turn, so the report agrees
+        // with Key statistics and corporationHistory.
+        realizedLocal: {
+          revenue: anchorToCorpCapital(
+            s.revenue + (s.storeGoods ?? 0),
+            metadata.resolvedHomeCurrency,
+            metadata.localFxRate
+          ),
+          totalCosts: anchorToCorpCapital(
+            s.totalCosts + (s.storeGoods ?? 0),
+            metadata.resolvedHomeCurrency,
+            metadata.localFxRate
+          ),
+          netIncome: anchorToCorpCapital(
+            s.income,
+            metadata.resolvedHomeCurrency,
+            metadata.localFxRate
+          ),
+        },
       })
     );
   }

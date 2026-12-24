@@ -449,10 +449,12 @@ export function KeyStatistics({
                 hint={creditComposite == null ? undefined : `${creditComposite}/100`}
                 action={<RowLink onClick={() => onTabChange("credit")}>Details</RowLink>}
               />
-              <KVRow
-                label="Effective coupon"
-                value={formatEffectiveCouponPct(bondInfo.creditRating.effectiveCouponRate)}
-              />
+              {bondInfo.totalDebt > 0 && (
+                <KVRow
+                  label="Effective coupon"
+                  value={formatEffectiveCouponPct(bondInfo.creditRating.effectiveCouponRate)}
+                />
+              )}
             </>
           ) : (
             <KVRow

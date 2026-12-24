@@ -8,6 +8,7 @@ import { resolveCorporation, requireCeo } from "@/lib/api/corporations/resolveQu
 import { getGameState } from "@/lib/gameState";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
+import { corporationHistoryCollection } from "@/lib/db/repositories/corporationHistory";
 import { exchangeRatesCollection } from "@/lib/db/repositories/exchangeRates";
 import { authoritativeCurrencyRates } from "@/lib/currency/rules/authoritativeCurrencyRates";
 import {
@@ -171,6 +172,20 @@ export async function POST(request: Request, { params }: RouteParams) {
       const earningsHistory = (corporation as { earningsHistory?: number[] }).earningsHistory ?? [];
       const lastEarnings =
         earningsHistory.length > 0 ? earningsHistory[earningsHistory.length - 1] : 0;
+      // Settled figures from the most recent corporationHistory row, so the
+      // report matches the income statement rather than a pro-forma estimate.
+      const latestHistory = await corporationHistoryCollection(db).findOne(
+        { corporationId: corporation._id },
+        { sort: { turn: -1 } }
+      );
+      const realizedLocal =
+        latestHistory && typeof latestHistory.revenue === "number"
+          ? {
+              revenue: latestHistory.revenue,
+              totalCosts: latestHistory.totalCosts ?? 0,
+              netIncome: latestHistory.income ?? 0,
+            }
+          : undefined;
       const draft = buildAutoQuarterlyReport({
         currentTurn,
         corp: corporation,
@@ -181,6 +196,7 @@ export async function POST(request: Request, { params }: RouteParams) {
         lastEarningsAnnualAnchor: lastEarnings,
         liquidCapitalLocal: liquidCapital,
         dividendRate,
+        realizedLocal,
       });
       revenue = parsed.data.revenue ?? draft.revenue;
       netIncome = parsed.data.netIncome ?? draft.netIncome;

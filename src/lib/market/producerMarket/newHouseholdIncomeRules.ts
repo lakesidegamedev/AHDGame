@@ -1,31 +1,69 @@
 /**
- * New household income: a small amount of new money paid to households each
- * turn so a closed economy can grow. Each country's households get a share of
- * their own income this turn (wages plus budget transfers), set by the
- * country's real GDP growth: twice the annual growth rate, at most 3%, and
- * nothing while the economy shrinks. Every wallet in a country gets the same
- * share of its income, so the money favours no company, sector, good or
- * player: households spend it by the same rules as the rest of their money.
- * Pure.
+ * New household income: new money paid to households each turn so a closed
+ * economy can grow. Each country's households get a share of their own income
+ * this turn (wages plus budget transfers), scaling with real GDP growth, gently
+ * supported below the country's inflation target while growing, nothing while
+ * the economy shrinks, and tapered off when inflation runs hot. Every wallet in
+ * a country gets the same share of its income, so the money favours no company,
+ * sector, good or player: households spend it by the same rules as the rest of
+ * their money. Pure.
  */
 
 /** Share of household income paid per percentage point of annual real GDP growth... */
 export const NEW_HOUSEHOLD_INCOME_PER_GROWTH_POINT = 0.02;
 /** ...never more than this share of household income in a turn. */
-export const NEW_HOUSEHOLD_INCOME_MAX_SHARE = 0.03;
+export const NEW_HOUSEHOLD_INCOME_MAX_SHARE = 0.055;
+
+const DEFAULT_INFLATION_TARGET_PCT = 2.0;
+const REFLATION_MAX_BOOST = 0.015;
+const REFLATION_GAP_FULL_PP = 3.0;
+const REFLATION_GROWTH_RAMP_PCT = 1.0;
+const OVERHEAT_TAPER_START_PP = 2.0;
+const OVERHEAT_TAPER_WIDTH_PP = 6.0;
 
 /** gameConfig.newHouseholdIncomeStage >= 1 (absent = 1, on). */
 export function newHouseholdIncomeOn(env: { newHouseholdIncomeStage?: number }): boolean {
   return (env.newHouseholdIncomeStage ?? 1) >= 1;
 }
 
-/** Share of household income paid as new income, from annual real GDP growth in percent. */
-export function newHouseholdIncomeShare(realGdpGrowthPct: number | null | undefined): number {
-  if (typeof realGdpGrowthPct !== "number" || !Number.isFinite(realGdpGrowthPct)) return 0;
-  return Math.min(
-    NEW_HOUSEHOLD_INCOME_MAX_SHARE,
-    Math.max(0, realGdpGrowthPct * NEW_HOUSEHOLD_INCOME_PER_GROWTH_POINT)
-  );
+interface NewHouseholdIncomeInflationContext {
+  inflationRatePct?: number | null;
+  targetInflationPct?: number | null;
+}
+
+/** Share of household income paid as new income, from annual real GDP growth and inflation context. */
+export function newHouseholdIncomeShare(
+  realGdpGrowthPct: number | null | undefined,
+  inflation?: NewHouseholdIncomeInflationContext
+): number {
+  if (
+    typeof realGdpGrowthPct !== "number" ||
+    !Number.isFinite(realGdpGrowthPct) ||
+    realGdpGrowthPct <= 0
+  ) {
+    return 0;
+  }
+  const growthShare = realGdpGrowthPct * NEW_HOUSEHOLD_INCOME_PER_GROWTH_POINT;
+  const infl = inflation?.inflationRatePct;
+  if (typeof infl !== "number" || !Number.isFinite(infl)) {
+    return Math.min(NEW_HOUSEHOLD_INCOME_MAX_SHARE, growthShare);
+  }
+  const target =
+    typeof inflation?.targetInflationPct === "number" &&
+    Number.isFinite(inflation.targetInflationPct)
+      ? inflation.targetInflationPct
+      : DEFAULT_INFLATION_TARGET_PCT;
+  // Scale sub-target reflation smoothly across 0%..1% GDP growth so shrinking economies stay at 0% without a cliff.
+  const growthActiveScale = Math.min(1, realGdpGrowthPct / REFLATION_GROWTH_RAMP_PCT);
+  const reflationBoost =
+    infl < target
+      ? Math.min(1, (target - infl) / REFLATION_GAP_FULL_PP) *
+        REFLATION_MAX_BOOST *
+        growthActiveScale
+      : 0;
+  const overheatExcess = Math.max(0, infl - (target + OVERHEAT_TAPER_START_PP));
+  const overheatScale = Math.max(0, 1 - overheatExcess / OVERHEAT_TAPER_WIDTH_PP);
+  return Math.min(NEW_HOUSEHOLD_INCOME_MAX_SHARE, (growthShare + reflationBoost) * overheatScale);
 }
 
 /** Why the money was created: GDP growth, or the population-times-wage top-up. */
@@ -44,8 +82,8 @@ export interface NewHouseholdIncomeRow {
 
 /**
  * Each household wallet's new income this turn: its own income times its
- * country's share. Wallets with no income, and countries with no growth or no
- * growth figure, get nothing.
+ * country's share. Wallets with no income, and countries with no growth or
+ * reflationary tailwind, get nothing.
  */
 export function newHouseholdIncome(input: {
   wallets: readonly { accountId: string; countryId: string }[];
@@ -53,10 +91,19 @@ export function newHouseholdIncome(input: {
   incomeByWallet: ReadonlyMap<string, number>;
   /** Annual real GDP growth in percent, by country. */
   realGdpGrowthByCountry: ReadonlyMap<string, number>;
+  /** Optional annual inflation rate in percent, by country. */
+  inflationRateByCountry?: ReadonlyMap<string, number>;
+  /** Optional annual inflation target in percent, by country. */
+  targetInflationByCountry?: ReadonlyMap<string, number>;
 }): NewHouseholdIncomeRow[] {
   const out: NewHouseholdIncomeRow[] = [];
   for (const w of [...input.wallets].sort((a, b) => (a.accountId < b.accountId ? -1 : 1))) {
-    const share = newHouseholdIncomeShare(input.realGdpGrowthByCountry.get(w.countryId));
+    const inflationRatePct = input.inflationRateByCountry?.get(w.countryId);
+    const targetInflationPct = input.targetInflationByCountry?.get(w.countryId);
+    const share = newHouseholdIncomeShare(
+      input.realGdpGrowthByCountry.get(w.countryId),
+      inflationRatePct !== undefined ? { inflationRatePct, targetInflationPct } : undefined
+    );
     const income = input.incomeByWallet.get(w.accountId) ?? 0;
     const amount = Number.isFinite(income) && income > 0 ? income * share : 0;
     if (amount > 0)

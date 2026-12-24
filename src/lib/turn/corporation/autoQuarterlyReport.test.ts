@@ -150,3 +150,25 @@ describe("report retention", () => {
     expect(MAX_QUARTERLY_REPORTS).toBe(24);
   });
 });
+
+describe("settled income statement", () => {
+  it("uses the settled per-turn figures when the turn supplies them", () => {
+    const report = draft({
+      sectors: [{ countryId: "US", realizedRevenue: 500_000 }],
+      lastEarningsAnnualAnchor: 4_000_000,
+      realizedLocal: { revenue: 177_624, totalCosts: 93_290, netIncome: 105_657 },
+    });
+    expect(report.revenue).toBe(177_624);
+    expect(report.totalCosts).toBe(93_290);
+    expect(report.netIncome).toBe(105_657);
+  });
+
+  it("falls back to the sector and earnings derivation without a settled row", () => {
+    const report = draft({
+      sectors: [{ countryId: "US", realizedRevenue: 500_000 }],
+      lastEarningsAnnualAnchor: 480_000,
+    });
+    expect(report.netIncome).toBeCloseTo(10_000, 6);
+    expect(report.totalCosts).toBeGreaterThan(0);
+  });
+});

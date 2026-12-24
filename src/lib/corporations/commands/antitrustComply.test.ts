@@ -244,6 +244,62 @@ describe("complyWithAntitrustOrder", () => {
     );
   });
 
+  it("gives same-state keyless spin-off sites distinct site keys so both can move", async () => {
+    const userId = new ObjectId();
+    const order = {
+      reviewId: new ObjectId(),
+      sectorType: "energy" as const,
+      countryId: "JP",
+      thresholdPercent: 50,
+      dueTurn: 726,
+    };
+    const parent = makeCorporation({ userId, pendingDivestiture: order });
+    const rival = makeCorporation();
+    const site = (corporationId: ObjectId, revenue: number) => ({
+      _id: new ObjectId(),
+      corporationId,
+      countryId: "JP",
+      stateId: "TOH",
+      sectorType: "energy",
+      revenue,
+    });
+    const db = createInMemoryDb();
+    db.seed("corporations", [{ ...parent }, { ...rival }]);
+    db.seed("corporateSectors", [
+      site(parent._id, 100),
+      site(parent._id, 300),
+      site(rival._id, 100),
+    ]);
+    db.seed("gameState", [{ _id: "current", currentTurn: 714 }]);
+    const nationalCorp = makeCorporation({
+      countryId: "JP",
+      countryOwnerId: "JP",
+      isPrimaryNationalCorporation: true,
+    });
+    vi.mocked(pickOrCreateNppCeoForNewCorp).mockResolvedValueOnce(new ObjectId());
+    await db.collection("corporations").insertOne({ ...nationalCorp });
+
+    const result = await complyWithAntitrustOrder(
+      db as unknown as Db,
+      parent,
+      userId,
+      null,
+      "spin_off_local_gov",
+      714,
+      new Date()
+    );
+    expect(result).toMatchObject({ ok: true, affectedCount: 2, cleared: true });
+    if (!result.ok || !result.spunOffCorporationId) throw new Error("Missing spin-off ID");
+    const newId = new ObjectId(result.spunOffCorporationId);
+    const moved = db
+      .collection("corporateSectors")
+      .docs.filter((s) => String(s.corporationId) === String(newId));
+    expect(moved).toHaveLength(2);
+    const keys = moved.map((s) => String(s.nationalizationSiteKey ?? ""));
+    expect(keys.every((key) => key.length > 0)).toBe(true);
+    expect(new Set(keys).size).toBe(2);
+  });
+
   it("still clears an order when the group's measured share is already below the threshold", async () => {
     const { db, parent, run } = setup(49);
     expect(await run("abandon")).toMatchObject({ ok: true, affectedCount: 0, cleared: true });
