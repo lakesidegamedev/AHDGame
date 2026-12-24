@@ -174,8 +174,10 @@ export async function POST(request: Request, { params }: RouteParams) {
         earningsHistory.length > 0 ? earningsHistory[earningsHistory.length - 1] : 0;
       // Settled figures from the most recent corporationHistory row, so the
       // report matches the income statement rather than a pro-forma estimate.
-      const latestHistory = await corporationHistoryCollection(db)
-        .findOne({ corporationId: corporation._id }, { sort: { turn: -1 } });
+      const latestHistory = await corporationHistoryCollection(db).findOne(
+        { corporationId: corporation._id },
+        { sort: { turn: -1 } }
+      );
       const realizedLocal =
         latestHistory && typeof latestHistory.revenue === "number"
           ? {
