@@ -213,12 +213,12 @@ function StateBillDetailContent() {
                   {statusLabel}
                 </span>
                 {bill.adminProposed && (
-                  <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-body-sm font-medium text-amber-300">
+                  <span className="rounded-full border border-warning/30 bg-warning/10 px-2 py-0.5 text-body-sm font-medium text-warning">
                     Admin proposed
                   </span>
                 )}
                 {bill.legislationTypeName && (
-                  <span className="text-body-sm text-cyan-400/90">{bill.legislationTypeName}</span>
+                  <span className="text-body-sm text-info">{bill.legislationTypeName}</span>
                 )}
               </div>
               <h1 className="text-display font-semibold leading-tight tracking-tight">

@@ -459,7 +459,7 @@ export function StatePartyHubBody({
                               {m.name}
                             </Link>
                             {m.isNPP && (
-                              <span className="text-body-sm text-purple-400 font-medium bg-purple-500/10 px-1.5 py-0.5 rounded w-fit mt-0.5">
+                              <span className="text-body-sm text-primary font-medium bg-primary/10 px-1.5 py-0.5 rounded w-fit mt-0.5">
                                 <NppAbbr />
                               </span>
                             )}

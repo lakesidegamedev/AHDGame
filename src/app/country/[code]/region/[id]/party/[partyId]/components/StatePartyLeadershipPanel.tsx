@@ -72,9 +72,9 @@ function AdminAppointmentPanel({
   };
 
   return (
-    <div className="rounded-xl border border-red-500/30 bg-red-500/5 p-4 space-y-3">
+    <div className="rounded-xl border border-error/30 bg-error/5 p-4 space-y-3">
       <div className="flex items-center gap-2">
-        <span className="rounded-full bg-red-500/20 px-2 py-0.5 text-body-sm font-bold text-red-400 uppercase tracking-wide">
+        <span className="rounded-full bg-error/15 px-2 py-0.5 text-body-sm font-bold text-error uppercase tracking-wide">
           Admin
         </span>
         <span className="text-body font-semibold">Direct appointment</span>
@@ -109,7 +109,7 @@ function AdminAppointmentPanel({
             <button
               onClick={() => appoint(position)}
               disabled={loading !== null}
-              className="rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-1.5 text-body-sm font-semibold text-red-400 hover:bg-red-500/20 disabled:opacity-40"
+              className="rounded-lg border border-error/40 bg-error/10 px-3 py-1.5 text-body-sm font-semibold text-error hover:bg-error/20 disabled:opacity-40"
             >
               {loading === position ? "…" : "Appoint"}
             </button>

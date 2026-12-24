@@ -28,7 +28,8 @@ import {
   sovereigntyRegionIn,
 } from "@/lib/referendum/rules/sovereigntyRegions";
 import { TabFallback } from "@/components/state/TabFallback";
-import { pillClass } from "@/components/ui/selectedState";
+import { AdvisoryStrip } from "@/components/country/AdvisoryStrip";
+import { buildGovernorAdvisories } from "./governorAdvisories";
 
 // Only the Overview tab is open on arrival; the others are one click away and
 // each pulls its own heavy tree (the legislation tab drags the metric catalog
@@ -248,14 +249,18 @@ export function GovernorOfficeClient(props: Props) {
             )}
           </div>
           <nav
-            className="flex gap-1 overflow-x-auto scrollbar-hide border-t border-card-border p-2"
+            className="flex gap-1 overflow-x-auto scrollbar-hide border-t border-card-border px-2"
             aria-label="Office sections"
           >
             {tabs.map((tab) => (
               <button
                 key={tab.key}
                 onClick={() => setSelectedTab(tab.key)}
-                className={`shrink-0 whitespace-nowrap px-4 py-1.5 text-body ${pillClass(active === tab.key)}`}
+                className={`shrink-0 whitespace-nowrap border-b-2 px-3.5 py-2.5 text-body font-medium transition-colors ${
+                  active === tab.key
+                    ? "border-primary text-foreground"
+                    : "border-transparent text-muted hover:border-card-border hover:text-foreground"
+                }`}
                 aria-current={active === tab.key ? "page" : undefined}
               >
                 {tab.label}
@@ -263,6 +268,19 @@ export function GovernorOfficeClient(props: Props) {
             ))}
           </nav>
         </header>
+
+        <AdvisoryStrip
+          items={buildGovernorAdvisories({
+            viewerCanManage: props.viewerCanManage,
+            awaitingAssentCount: props.awaitingAssentBills.length,
+            gubernatorialActions: props.gubernatorialActions,
+            actionCap: GUBERNATORIAL_ACTION_CAP,
+            onOpenLegislation: () => setSelectedTab("legislation"),
+            onOpenOrders: () => setSelectedTab("orders"),
+          })}
+          title="Office signals"
+          subtitle="Detected from live office state — optional depending on strategy"
+        />
 
         {props.officeHolderName && (
           <ImpeachmentPanel
