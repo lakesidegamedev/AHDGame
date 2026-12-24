@@ -32,6 +32,7 @@ import {
   IconFunds,
   IconLoans,
   IconTransfers,
+  IconTaxes,
   type PortfolioRailItem,
 } from "./components/PortfolioShell";
 import type { CurrencyCode } from "@/lib/constants/currencies";
@@ -96,7 +97,16 @@ interface MeCeoCorporation {
 }
 
 type Section =
-  "overview" | "cash" | "stocks" | "bonds" | "orders" | "trades" | "funds" | "transfers" | "loans";
+  | "overview"
+  | "cash"
+  | "stocks"
+  | "bonds"
+  | "orders"
+  | "trades"
+  | "funds"
+  | "transfers"
+  | "loans"
+  | "taxes";
 type ChartView = "total" | "breakdown";
 type SeriesView = "total" | "stocks" | "shortStocks" | "longStocks" | "bonds" | "cash" | "savings";
 
@@ -126,6 +136,7 @@ const VALID_SECTIONS: Section[] = [
   "funds",
   "transfers",
   "loans",
+  "taxes",
 ];
 
 // Back-compat: legacy ?tab= values still resolve to sections
@@ -673,6 +684,18 @@ function PortfolioPageInner({ initialPortfolio }: PortfolioClientProps) {
       icon: <IconTransfers />,
       group: "Activity & tools",
     },
+    {
+      key: "taxes",
+      label: "Taxes",
+      value:
+        incomeTaxStatement && incomeTaxStatement.unpaidTaxAnchor > 0
+          ? `${formatAmount(incomeTaxStatement.unpaidTaxAnchor)} owed`
+          : "Current",
+      delta: null,
+      icon: <IconTaxes />,
+      group: "Activity & tools",
+      hidden: !incomeTaxStatement,
+    },
   ];
 
   const arrearsTotal = locSnapshot
@@ -741,9 +764,6 @@ function PortfolioPageInner({ initialPortfolio }: PortfolioClientProps) {
               setSeriesView={setSeriesView}
             />
           )}
-          {incomeTaxStatement && (activeSection === "overview" || activeSection === "cash") && (
-            <PlayerIncomeTaxStatement statement={incomeTaxStatement} />
-          )}
 
           {activeSection === "cash" && myCharacterId && (
             <WalletStimulus
@@ -806,6 +826,10 @@ function PortfolioPageInner({ initialPortfolio }: PortfolioClientProps) {
               homeCurrency={homeCurrency ?? undefined}
               onSuccess={handleWireSuccess}
             />
+          )}
+
+          {activeSection === "taxes" && incomeTaxStatement && (
+            <PlayerIncomeTaxStatement statement={incomeTaxStatement} />
           )}
         </PortfolioShell>
       </main>

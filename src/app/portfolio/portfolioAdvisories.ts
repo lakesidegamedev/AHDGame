@@ -9,7 +9,7 @@ export interface PortfolioAdvisoryInput {
   unpaidTaxAnchor: number;
   defaultedBondCount: number;
   formatAmount: (n: number) => string;
-  onOpenSection: (section: "loans" | "bonds") => void;
+  onOpenSection: (section: "loans" | "bonds" | "taxes") => void;
 }
 
 /**
@@ -80,6 +80,8 @@ export function buildPortfolioAdvisories(input: PortfolioAdvisoryInput): Country
       tone: "warning",
       summary: `${input.formatAmount(input.unpaidTaxAnchor)} in unpaid personal income tax.`,
       detail: "Deducted from net worth until settled.",
+      actionLabel: "Taxes →",
+      onAction: () => input.onOpenSection("taxes"),
     });
   }
 

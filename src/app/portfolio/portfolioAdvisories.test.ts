@@ -36,10 +36,13 @@ describe("buildPortfolioAdvisories", () => {
     ]);
     expect(items[0].tone).toBe("error");
     expect(items[0].summary).toContain("$45/turn");
+    expect(items[3].actionLabel).toBe("Taxes →");
     items[0].onAction?.();
     items[2].onAction?.();
+    items[3].onAction?.();
     expect(onOpenSection).toHaveBeenNthCalledWith(1, "loans");
     expect(onOpenSection).toHaveBeenNthCalledWith(2, "bonds");
+    expect(onOpenSection).toHaveBeenNthCalledWith(3, "taxes");
   });
 
   it("emits frozen LOC advisory without arrears amount", () => {

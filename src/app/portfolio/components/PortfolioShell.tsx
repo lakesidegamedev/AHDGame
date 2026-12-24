@@ -388,6 +388,26 @@ export function IconTransfers() {
   );
 }
 
+export function IconTaxes() {
+  return (
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M6 2h9l5 5v15H6a2 2 0 01-2-2V4a2 2 0 012-2z" />
+      <path d="M14 2v6h6" />
+      <path d="M8 13h8" />
+      <path d="M8 17h5" />
+    </svg>
+  );
+}
+
 /* ======================== Owner toggle (segmented) ======================= */
 
 interface OwnerToggleProps {
