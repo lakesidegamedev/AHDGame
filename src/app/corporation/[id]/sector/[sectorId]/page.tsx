@@ -48,6 +48,11 @@ import {
   facilityVocabulary,
 } from "@/lib/constants/facilityVocabulary";
 import { apiErrorText } from "@/lib/errors/catalog";
+import { Badge } from "@/components/ui/Badge";
+import { GovernanceRow } from "@/components/corporation/ceo/GovernanceRow";
+import { PolicyRow } from "@/components/corporation/ceo/PolicyRow";
+import { SmallButton } from "@/components/corporation/dense/DenseKit";
+import { formatCount } from "@/lib/ui/numbers";
 import SectorWorkspaceTabs, { type WorkspaceTab } from "./components/SectorWorkspaceTabs";
 
 // Only the workspace's overview tab is open on arrival. Operations, market,
@@ -1105,7 +1110,8 @@ export default function SectorDetailPage() {
             <div>
               <h2 className="text-heading font-bold text-foreground">Run the sector</h2>
               <p className="mt-1 text-body text-muted">
-                Set strategy, output, investment and pricing from one workspace.
+                Daily pricing and output first, site policies below, structural changes at the
+                bottom.
               </p>
             </div>
             {parentDirection && (
@@ -1124,53 +1130,6 @@ export default function SectorDetailPage() {
                   : ` The AI manager keeps a strategy you choose for ${PARENT_DIRECTED_STRATEGY_PROTECTION_TURNS} turns.`}
               </p>
             )}
-            {strategy && (
-              <StrategyPanel
-                strategy={strategy}
-                sector={sector}
-                corporation={corporation}
-                isCeo={managesOperations || parentDirection != null}
-                strategyUpdating={strategyUpdating}
-                cancelTransitionLoading={cancelTransitionLoading}
-                onStrategyChange={handleStrategyChange}
-                initialReviewStrategyId={reviewStrategyId}
-                onReviewComplete={() => setReviewStrategyId(null)}
-                onCancelTransition={handleCancelTransition}
-                stateResources={stateResources}
-                financials={financials}
-                margins={margins}
-                plantsCapacityUnits={plantsEnabled ? (plants?.capacityUnits ?? null) : null}
-                suggestedStrategyId={plants?.retoolHint?.suggestedStrategyId ?? null}
-              />
-            )}
-
-            {sector.sectorType === "extraction" && stateResources !== null && (
-              <ResourceCapacityPanel
-                stateResources={stateResources}
-                capacityRows={extractionCapacity}
-                opportunities={extractionOpportunities}
-                prospectingContext={extractionProspectingContext}
-                stateId={sector.stateId}
-                countryId={sectorCountryId}
-                isCeo={isCeo}
-                corpId={corporation?._id ?? corpId}
-                rdScore={corporation?.rdScore ?? 0}
-                liquidCurrencyCode={corporation?.liquidCurrencyCode}
-                currentTurn={gameTurn?.currentTurn ?? 0}
-                prospectingEnabled={prospectingEnabled}
-                corpCanProspect={corporation?.canProspect === true}
-              />
-            )}
-
-            <ProductionPolicyPanel
-              sector={sector}
-              isCeo={managesOperations}
-              policyDraft={policyDraft}
-              policySaving={policySaving}
-              policyMessage={policyMessage}
-              onPolicyChange={(v) => dispatch({ type: "SET_POLICY_DRAFT", value: v })}
-              onSave={handleSavePolicy}
-            />
 
             {(pricing || capital) && (
               <MarketRewardBanner hasPricing={!!pricing} hasCapital={!!capital} />
@@ -1183,23 +1142,6 @@ export default function SectorDetailPage() {
                 deliveryLimitedFreightClass={plants.truth.deliveryLimitedFreightClass ?? null}
                 isCeo={isCeo}
                 outputs={commodities?.supplies}
-              />
-            )}
-
-            {!pricing && plants?.truth?.inventory && (
-              <InventoryPanel
-                corporationId={corpId}
-                sectorId={sectorId}
-                isCeo={isCeo}
-                inventory={plants.truth.inventory}
-              />
-            )}
-
-            {!pricing && isCeo && plants?.truth && (
-              <SupplyPriorityPanel
-                corporationId={corpId}
-                sectorId={sectorId}
-                sellOutsideFirst={plants.truth.sellOutsideFirst === true}
               />
             )}
 
@@ -1219,10 +1161,115 @@ export default function SectorDetailPage() {
               />
             )}
 
-            {/* Under plants the plant panel on Overview is the capacity surface;
-                the capital panel would restate a haircut model that no longer
-                describes how this sector works. */}
-            {capital && !plantsEnabled && <CapitalPanel capital={capital} />}
+            <ProductionPolicyPanel
+              sector={sector}
+              isCeo={managesOperations}
+              policyDraft={policyDraft}
+              policySaving={policySaving}
+              policyMessage={policyMessage}
+              onPolicyChange={(v) => dispatch({ type: "SET_POLICY_DRAFT", value: v })}
+              onSave={handleSavePolicy}
+            />
+
+            {!pricing && plants?.truth && (plants.truth.inventory || isCeo) && (
+              <div className="border-t border-card-border pt-4">
+                <h3 className="mb-1 text-body-sm font-semibold uppercase tracking-[0.08em] text-muted">
+                  Site policies
+                </h3>
+                {plants.truth.inventory && (
+                  <PolicyRow
+                    id="sector-inventory"
+                    label="Inventory & stockpiling"
+                    summary={
+                      plants.truth.inventory.heldUnits > 0
+                        ? `${formatCount(Math.round(plants.truth.inventory.heldUnits))} units held`
+                        : "Unsold storable output policy"
+                    }
+                  >
+                    <InventoryPanel
+                      corporationId={corpId}
+                      sectorId={sectorId}
+                      isCeo={isCeo}
+                      inventory={plants.truth.inventory}
+                    />
+                  </PolicyRow>
+                )}
+                {isCeo && (
+                  <PolicyRow
+                    id="sector-supply-priority"
+                    label="Supply priority"
+                    summary={
+                      plants.truth.sellOutsideFirst === true
+                        ? "Sell to outside buyers first"
+                        : "Supply own plants first"
+                    }
+                  >
+                    <SupplyPriorityPanel
+                      corporationId={corpId}
+                      sectorId={sectorId}
+                      sellOutsideFirst={plants.truth.sellOutsideFirst === true}
+                    />
+                  </PolicyRow>
+                )}
+              </div>
+            )}
+
+            {(strategy ||
+              (sector.sectorType === "extraction" && stateResources !== null) ||
+              (capital && !plantsEnabled)) && (
+              <div className="space-y-6 border-t border-card-border pt-6">
+                <div>
+                  <h3 className="text-body-sm font-semibold uppercase tracking-[0.08em] text-muted">
+                    Structural &amp; capacity changes
+                  </h3>
+                  <p className="mt-0.5 text-body-sm text-muted">
+                    Rare, high-impact decisions such as retooling or prospecting.
+                  </p>
+                </div>
+                {strategy && (
+                  <StrategyPanel
+                    strategy={strategy}
+                    sector={sector}
+                    corporation={corporation}
+                    isCeo={managesOperations || parentDirection != null}
+                    strategyUpdating={strategyUpdating}
+                    cancelTransitionLoading={cancelTransitionLoading}
+                    onStrategyChange={handleStrategyChange}
+                    initialReviewStrategyId={reviewStrategyId}
+                    onReviewComplete={() => setReviewStrategyId(null)}
+                    onCancelTransition={handleCancelTransition}
+                    stateResources={stateResources}
+                    financials={financials}
+                    margins={margins}
+                    plantsCapacityUnits={plantsEnabled ? (plants?.capacityUnits ?? null) : null}
+                    suggestedStrategyId={plants?.retoolHint?.suggestedStrategyId ?? null}
+                  />
+                )}
+
+                {sector.sectorType === "extraction" && stateResources !== null && (
+                  <ResourceCapacityPanel
+                    stateResources={stateResources}
+                    capacityRows={extractionCapacity}
+                    opportunities={extractionOpportunities}
+                    prospectingContext={extractionProspectingContext}
+                    stateId={sector.stateId}
+                    countryId={sectorCountryId}
+                    isCeo={isCeo}
+                    corpId={corporation?._id ?? corpId}
+                    rdScore={corporation?.rdScore ?? 0}
+                    liquidCurrencyCode={corporation?.liquidCurrencyCode}
+                    currentTurn={gameTurn?.currentTurn ?? 0}
+                    prospectingEnabled={prospectingEnabled}
+                    corpCanProspect={corporation?.canProspect === true}
+                  />
+                )}
+
+                {/* Under plants the plant panel on Overview is the capacity surface;
+                    the capital panel would restate a haircut model that no longer
+                    describes how this sector works. */}
+                {capital && !plantsEnabled && <CapitalPanel capital={capital} />}
+              </div>
+            )}
           </div>
         )}
 
@@ -1341,54 +1388,77 @@ export default function SectorDetailPage() {
           </div>
         )}
 
-        {/* Management section, CEO only, collapsible */}
+        {/* Management section, CEO only, grouped by gravity */}
         {isCeo && activeTab === "management" && (
           <div className="mx-auto max-w-3xl" role="tabpanel">
             <ManagementPanel>
-              {/* Sector Name editor */}
               <div>
-                <label className="block text-body font-semibold text-foreground">Sector name</label>
-                <p className="mt-1 text-body-sm text-muted">
-                  Give this sector a custom display name. Leave blank to use the default type label.
-                </p>
-                <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-end">
-                  <input
-                    type="text"
-                    value={nameDraft}
-                    onChange={(e) => dispatch({ type: "SET_NAME_DRAFT", value: e.target.value })}
-                    maxLength={40}
-                    placeholder={sector.sectorLabel}
-                    className="w-full rounded-lg border border-card-border bg-background px-3 py-2 text-body text-foreground focus:border-primary/60 focus:outline-none"
-                  />
-                  <button
-                    type="button"
-                    onClick={handleSaveName}
-                    disabled={nameSaving}
-                    className="rounded-lg border border-primary/30 bg-primary/10 px-4 py-2 text-body font-medium text-primary transition-colors hover:bg-primary/20 disabled:opacity-50"
-                  >
-                    {nameSaving ? "Saving..." : "Save name"}
-                  </button>
-                </div>
-                {nameMessage && <p className="mt-3 text-body text-muted">{nameMessage}</p>}
-              </div>
+                <GovernanceRow
+                  label="Sector name"
+                  summary={
+                    <span className="inline-flex flex-wrap items-center gap-2">
+                      <span>{sector.displayName || `Default (${sector.sectorLabel})`}</span>
+                      <Badge color="default" variant="subtle" className="text-body-sm">
+                        Identity
+                      </Badge>
+                    </span>
+                  }
+                  actionLabel="Rename"
+                >
+                  <div className="space-y-2">
+                    <p className="text-body-sm text-muted">
+                      Give this sector a custom display name. Leave blank to use the default type
+                      label.
+                    </p>
+                    <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                      <input
+                        type="text"
+                        value={nameDraft}
+                        onChange={(e) =>
+                          dispatch({ type: "SET_NAME_DRAFT", value: e.target.value })
+                        }
+                        maxLength={40}
+                        placeholder={sector.sectorLabel}
+                        className="h-8 w-full rounded-md border border-card-border bg-background px-2.5 text-body-sm text-foreground focus:border-primary/60 focus:outline-none"
+                      />
+                      <SmallButton tone="primary" onClick={handleSaveName} disabled={nameSaving}>
+                        {nameSaving ? "Saving..." : "Save name"}
+                      </SmallButton>
+                    </div>
+                    {nameMessage && <p className="text-body-sm text-muted">{nameMessage}</p>}
+                  </div>
+                </GovernanceRow>
 
-              {/* Sell on the secondary market */}
-              <ForSalePanel
-                sector={sector}
-                corporation={corporation}
-                isCeo
-                forSaleInfo={null}
-                listing={listingForSale}
-                unlisting={unlistingForSale}
-                buying={false}
-                message={forSaleMessage}
-                listQuote={listQuote}
-                listQuoteError={listQuoteError}
-                onRequestListQuote={handleRequestListQuote}
-                onList={handleListForSale}
-                onUnlist={handleUnlistForSale}
-                onBuy={handleBuySector}
-              />
+                <GovernanceRow
+                  label="Secondary market"
+                  summary={
+                    <span className="inline-flex flex-wrap items-center gap-2">
+                      <span>{sector.forSale ? "Listed for sale" : "Not listed"}</span>
+                      <Badge color="warning" variant="subtle" className="text-body-sm">
+                        Major
+                      </Badge>
+                    </span>
+                  }
+                  actionLabel="Manage"
+                >
+                  <ForSalePanel
+                    sector={sector}
+                    corporation={corporation}
+                    isCeo
+                    forSaleInfo={null}
+                    listing={listingForSale}
+                    unlisting={unlistingForSale}
+                    buying={false}
+                    message={forSaleMessage}
+                    listQuote={listQuote}
+                    listQuoteError={listQuoteError}
+                    onRequestListQuote={handleRequestListQuote}
+                    onList={handleListForSale}
+                    onUnlist={handleUnlistForSale}
+                    onBuy={handleBuySector}
+                  />
+                </GovernanceRow>
+              </div>
 
               {/* Abandon sector */}
               <AbandonPanel

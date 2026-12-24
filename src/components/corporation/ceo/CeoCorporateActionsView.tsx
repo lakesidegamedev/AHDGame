@@ -39,7 +39,7 @@ function GravityTag({
   color?: "default" | "warning" | "error";
 }) {
   return (
-    <Badge color={color} variant="subtle" className="text-body-xs">
+    <Badge color={color} variant="subtle" className="text-body-sm">
       {label}
     </Badge>
   );
