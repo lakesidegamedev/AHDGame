@@ -39,29 +39,27 @@ interface CountryChoice {
   name: string;
 }
 
-function Surface({
+function Row({
   icon,
   title,
   description,
-  children,
-  className = "",
+  control,
 }: {
-  icon: React.ReactNode;
+  icon?: React.ReactNode;
   title: string;
   description: string;
-  children?: React.ReactNode;
-  className?: string;
+  control?: React.ReactNode;
 }) {
   return (
-    <div className={`rounded-2xl border border-card-border bg-card-muted p-4 md:p-5 ${className}`}>
-      <div className="flex items-start gap-3">
-        <span className="mt-0.5 shrink-0 text-muted">{icon}</span>
-        <div className="min-w-0 flex-1">
-          <p className="text-body font-semibold text-foreground">{title}</p>
-          <p className="mt-0.5 text-body-sm leading-5 text-muted">{description}</p>
-          {children}
+    <div className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
+      <div className="flex min-w-0 items-start gap-3">
+        {icon && <span className="mt-0.5 shrink-0 text-muted">{icon}</span>}
+        <div className="min-w-0">
+          <p className="text-body font-medium text-foreground">{title}</p>
+          <p className="mt-0.5 text-body-sm text-muted">{description}</p>
         </div>
       </div>
+      {control && <div className="shrink-0">{control}</div>}
     </div>
   );
 }
@@ -102,44 +100,51 @@ export function GameQuickSettings({
   const oneCountry = countries.length === 1 ? countries[0] : null;
 
   return (
-    <div className="grid gap-3 md:grid-cols-3">
-      {oneCountry ? (
-        <Surface
-          icon={<Globe2 className="h-4 w-4" />}
-          title={t("quick.game.defaultCountry")}
-          description={t("quick.game.onlyActiveCountry", {
-            name: oneCountry.name,
-            code: oneCountry.code,
-          })}
-          className="border-primary/30 bg-primary/[0.04]"
-        />
-      ) : (
-        <Surface
-          icon={<Globe2 className="h-4 w-4" />}
-          title={t("quick.game.activeCountry")}
+    <div className="space-y-4">
+      <div className="divide-y divide-card-border overflow-hidden rounded-xl border border-card-border bg-card">
+        {oneCountry ? (
+          <Row
+            icon={<Globe2 className="h-4 w-4" />}
+            title={t("quick.game.defaultCountry")}
+            description={t("quick.game.onlyActiveCountry", {
+              name: oneCountry.name,
+              code: oneCountry.code,
+            })}
+            control={
+              <span className="rounded-md border border-card-border bg-card-elevated px-2 py-0.5 font-mono text-body-sm font-medium text-foreground">
+                {oneCountry.code}
+              </span>
+            }
+          />
+        ) : (
+          <Row
+            icon={<Globe2 className="h-4 w-4" />}
+            title={t("quick.game.activeCountry")}
+            description={
+              countries.length > 0
+                ? countries.map((country) => country.name).join(", ")
+                : t("quick.game.createToEstablish")
+            }
+          />
+        )}
+        <Row
+          icon={<Clock3 className="h-4 w-4" />}
+          title={t("quick.game.turnSpeed")}
           description={
-            countries.length > 0
-              ? countries.map((country) => country.name).join(", ")
-              : t("quick.game.createToEstablish")
+            singleplayer
+              ? t("quick.game.localTurns")
+              : turnMinutes
+                ? t("quick.game.turnsEvery", { minutes: turnMinutes })
+                : t("quick.game.readingCadence")
+          }
+          control={
+            <span className="inline-flex items-center gap-1 rounded-md border border-card-border bg-card-elevated px-2 py-0.5 text-body-sm text-muted">
+              <Gauge className="h-3 w-3" />
+              {singleplayer ? t("quick.game.playerControlled") : t("quick.game.worldControlled")}
+            </span>
           }
         />
-      )}
-      <Surface
-        icon={<Clock3 className="h-4 w-4" />}
-        title={t("quick.game.turnSpeed")}
-        description={
-          singleplayer
-            ? t("quick.game.localTurns")
-            : turnMinutes
-              ? t("quick.game.turnsEvery", { minutes: turnMinutes })
-              : t("quick.game.readingCadence")
-        }
-      >
-        <span className="mt-2 inline-flex items-center gap-1 rounded-full bg-card px-2 py-1 text-body-sm font-semibold uppercase tracking-wider text-muted">
-          <Gauge className="h-3 w-3" />
-          {singleplayer ? t("quick.game.playerControlled") : t("quick.game.worldControlled")}
-        </span>
-      </Surface>
+      </div>
       <NotificationPreferencesPanel />
     </div>
   );
@@ -164,53 +169,52 @@ export function InterfaceQuickSettings() {
   };
 
   return (
-    <div className="space-y-3">
-      <div className="grid gap-3 md:grid-cols-3">
-        <Surface
+    <div className="space-y-2">
+      <div className="divide-y divide-card-border overflow-hidden rounded-xl border border-card-border bg-card">
+        <Row
           icon={<Pause className="h-4 w-4" />}
           title={t("quick.interface.reducedMotion")}
           description={t("quick.interface.reducedMotionHint")}
-        >
-          <div className="mt-3 flex justify-end">
+          control={
             <Toggle
               checked={preferences.reducedMotion}
               onChange={(reducedMotion) => updatePreferences({ reducedMotion })}
               label={t("quick.interface.reducedMotion")}
             />
-          </div>
-        </Surface>
-        <Surface
+          }
+        />
+        <Row
           icon={<Contrast className="h-4 w-4" />}
           title={t("quick.interface.highContrast")}
           description={t("quick.interface.highContrastHint")}
-        >
-          <div className="mt-3 flex justify-end">
+          control={
             <Toggle
               checked={preferences.highContrast}
               onChange={(highContrast) => updatePreferences({ highContrast })}
               label={t("quick.interface.highContrast")}
             />
-          </div>
-        </Surface>
-        <Surface
+          }
+        />
+        <Row
           icon={<Languages className="h-4 w-4" />}
           title={t("quick.interface.language")}
           description={t("quick.interface.languageHint")}
-        >
-          <select
-            aria-label={t("quick.interface.language")}
-            value={activeLocale}
-            disabled={languagePending}
-            onChange={(event) => void changeLanguage(event.target.value as Locale)}
-            className="mt-3 min-h-11 w-full rounded-xl border border-card-border bg-card px-3 text-body text-foreground disabled:cursor-not-allowed disabled:opacity-80"
-          >
-            {SUPPORTED_LOCALES.map((locale) => (
-              <option key={locale} value={locale}>
-                {LOCALE_LABELS[locale]}
-              </option>
-            ))}
-          </select>
-        </Surface>
+          control={
+            <select
+              aria-label={t("quick.interface.language")}
+              value={activeLocale}
+              disabled={languagePending}
+              onChange={(event) => void changeLanguage(event.target.value as Locale)}
+              className="h-9 min-w-[160px] rounded-lg border border-card-border bg-background px-3 text-body-sm text-foreground disabled:cursor-not-allowed disabled:opacity-80"
+            >
+              {SUPPORTED_LOCALES.map((locale) => (
+                <option key={locale} value={locale}>
+                  {LOCALE_LABELS[locale]}
+                </option>
+              ))}
+            </select>
+          }
+        />
       </div>
       <p className="text-body-sm text-muted">{t("quick.interface.currencyNote")}</p>
     </div>
@@ -222,39 +226,37 @@ export function AudioQuickSettings() {
   const { preferences, updatePreferences } = useBrowserPreferences();
 
   return (
-    <div className="rounded-2xl border border-card-border bg-card-muted p-4 md:p-5">
-      <div className="flex items-center gap-4">
-        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
-          {preferences.gameSounds ? (
-            <Volume2 className="h-5 w-5" />
-          ) : (
-            <VolumeX className="h-5 w-5" />
-          )}
-        </span>
-        <div className="min-w-0 flex-1">
-          <p className="text-body font-semibold text-foreground">{t("quick.audio.gameSounds")}</p>
-          <p className="text-body-sm leading-5 text-muted">{t("quick.audio.gameSoundsHint")}</p>
-        </div>
-        <Toggle
-          checked={preferences.gameSounds}
-          onChange={(gameSounds) => updatePreferences({ gameSounds })}
-          label={t("quick.audio.gameSounds")}
-        />
-      </div>
+    <div className="divide-y divide-card-border overflow-hidden rounded-xl border border-card-border bg-card">
+      <Row
+        icon={
+          preferences.gameSounds ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />
+        }
+        title={t("quick.audio.gameSounds")}
+        description={t("quick.audio.gameSoundsHint")}
+        control={
+          <Toggle
+            checked={preferences.gameSounds}
+            onChange={(gameSounds) => updatePreferences({ gameSounds })}
+            label={t("quick.audio.gameSounds")}
+          />
+        }
+      />
 
       {!preferences.audioCustomized ? (
-        <button
-          type="button"
-          onClick={() => updatePreferences({ audioCustomized: true })}
-          className="mt-4 inline-flex min-h-11 items-center gap-2 rounded-xl border border-card-border bg-card px-4 py-2 text-body font-medium text-foreground transition-colors hover:border-primary/40 hover:bg-card-elevated"
-        >
-          <SlidersHorizontal className="h-4 w-4 text-primary" />
-          {t("quick.audio.customize")}
-        </button>
+        <div className="px-5 py-3">
+          <button
+            type="button"
+            onClick={() => updatePreferences({ audioCustomized: true })}
+            className="inline-flex items-center gap-1.5 text-body-sm font-medium text-primary hover:underline"
+          >
+            <SlidersHorizontal className="h-3.5 w-3.5" />
+            {t("quick.audio.customize")}
+          </button>
+        </div>
       ) : (
-        <div className="mt-5 grid gap-5 border-t border-card-border pt-5 md:grid-cols-2">
-          <div>
-            <div className="mb-3 flex items-center justify-between gap-3">
+        <>
+          <div className="px-5 py-4">
+            <div className="mb-2.5 flex items-center justify-between gap-3">
               <label htmlFor="master-volume" className="text-body font-medium text-foreground">
                 {t("quick.audio.masterVolume")}
               </label>
@@ -272,28 +274,26 @@ export function AudioQuickSettings() {
               aria-label={t("quick.audio.masterVolume")}
             />
           </div>
-          <div className="flex items-center justify-between gap-4 rounded-xl border border-card-border bg-card p-3">
-            <div>
-              <p className="text-body font-medium text-foreground">
-                {t("quick.audio.eventSounds")}
-              </p>
-              <p className="mt-0.5 text-body-sm text-muted">{t("quick.audio.eventSoundsHint")}</p>
-            </div>
-            <Toggle
-              checked={preferences.eventSounds}
-              onChange={(eventSounds) => updatePreferences({ eventSounds })}
-              label={t("quick.audio.eventSounds")}
-              disabled={!preferences.gameSounds}
-            />
-          </div>
+          <Row
+            title={t("quick.audio.eventSounds")}
+            description={t("quick.audio.eventSoundsHint")}
+            control={
+              <Toggle
+                checked={preferences.eventSounds}
+                onChange={(eventSounds) => updatePreferences({ eventSounds })}
+                label={t("quick.audio.eventSounds")}
+                disabled={!preferences.gameSounds}
+              />
+            }
+          />
           <p
-            className="flex items-center gap-1.5 text-body-sm text-success md:col-span-2"
+            className="flex items-center gap-1.5 px-5 py-2.5 text-body-sm text-muted"
             aria-live="polite"
           >
-            <Check className="h-3.5 w-3.5" />
+            <Check className="h-3.5 w-3.5 text-success" />
             {t("quick.audio.savedOnDevice")}
           </p>
-        </div>
+        </>
       )}
     </div>
   );
@@ -396,72 +396,77 @@ export function DataQuickSettings() {
 
   return (
     <div>
-      <div className="grid gap-3 md:grid-cols-3">
-        <Surface
+      <div className="divide-y divide-card-border overflow-hidden rounded-xl border border-card-border bg-card">
+        <Row
           icon={<Download className="h-4 w-4" />}
           title={t("quick.data.exportTitle")}
           description={t("quick.data.exportHint")}
-        >
-          <button
-            type="button"
-            onClick={exportPreferences}
-            className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-xl bg-primary px-4 py-2 text-body font-medium text-primary-foreground transition-colors hover:bg-primary/90"
-          >
-            <Download className="h-4 w-4" />
-            {t("quick.data.export")}
-          </button>
-        </Surface>
-        <Surface
+          control={
+            <button
+              type="button"
+              onClick={exportPreferences}
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-card-border bg-card-elevated px-3.5 text-body-sm font-medium text-foreground transition-colors hover:border-primary/40 hover:text-primary"
+            >
+              <Download className="h-3.5 w-3.5" />
+              {t("quick.data.export")}
+            </button>
+          }
+        />
+        <Row
           icon={<Upload className="h-4 w-4" />}
           title={t("quick.data.importTitle")}
           description={t("quick.data.importHint")}
-        >
-          <input
-            ref={inputRef}
-            type="file"
-            accept="application/json,.json"
-            className="sr-only"
-            onChange={(event) => void importPreferences(event.currentTarget.files?.[0])}
-          />
-          <button
-            type="button"
-            onClick={() => inputRef.current?.click()}
-            className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-xl border border-card-border bg-card px-4 py-2 text-body font-medium text-foreground transition-colors hover:border-primary/40 hover:bg-card-elevated"
-          >
-            <Upload className="h-4 w-4 text-primary" />
-            {t("quick.data.chooseFile")}
-          </button>
-        </Surface>
-        <Surface
+          control={
+            <>
+              <input
+                ref={inputRef}
+                type="file"
+                accept="application/json,.json"
+                className="sr-only"
+                onChange={(event) => void importPreferences(event.currentTarget.files?.[0])}
+              />
+              <button
+                type="button"
+                onClick={() => inputRef.current?.click()}
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-card-border bg-background px-3.5 text-body-sm font-medium text-foreground transition-colors hover:bg-card-elevated"
+              >
+                <Upload className="h-3.5 w-3.5" />
+                {t("quick.data.chooseFile")}
+              </button>
+            </>
+          }
+        />
+        <Row
           icon={<Database className="h-4 w-4" />}
           title={t("quick.data.cacheTitle")}
           description={t("quick.data.cacheHint")}
-        >
-          <div className="mt-3 flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() => void clearCachedData()}
-              className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-card-border bg-card px-4 py-2 text-body font-medium text-foreground transition-colors hover:border-primary/40 hover:bg-card-elevated"
-            >
-              {t("quick.data.clearCache")}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                resetPreferences();
-                setMessage("quick.data.resetDone");
-              }}
-              className="inline-flex min-h-11 items-center gap-2 rounded-xl px-3 py-2 text-body-sm font-medium text-muted transition-colors hover:bg-card hover:text-foreground"
-            >
-              <RotateCcw className="h-3.5 w-3.5" />
-              {t("quick.data.resetPreferences")}
-            </button>
-          </div>
-        </Surface>
+          control={
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => void clearCachedData()}
+                className="inline-flex h-9 items-center rounded-lg border border-card-border bg-background px-3.5 text-body-sm font-medium text-foreground transition-colors hover:bg-card-elevated"
+              >
+                {t("quick.data.clearCache")}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  resetPreferences();
+                  setMessage("quick.data.resetDone");
+                }}
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-body-sm font-medium text-muted transition-colors hover:text-foreground"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                {t("quick.data.resetPreferences")}
+              </button>
+            </div>
+          }
+        />
       </div>
       {message && (
         <p
-          className="mt-3 flex items-center gap-2 rounded-xl border border-success/25 bg-success/10 px-3 py-2 text-body-sm text-success"
+          className="mt-2.5 flex items-center gap-1.5 text-body-sm text-success"
           aria-live="polite"
         >
           <Check className="h-3.5 w-3.5" />
