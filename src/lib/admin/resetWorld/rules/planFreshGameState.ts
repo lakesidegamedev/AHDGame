@@ -89,6 +89,7 @@ export function planFreshGameState({
     economyReset: "",
     lastMarketTickAt: "",
     subhourTickAttempts: "",
+    pacContributionLawsByCountry: "",
   };
   if (!preIteration) unset.preIteration = "";
 

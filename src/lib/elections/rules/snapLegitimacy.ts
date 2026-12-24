@@ -1,16 +1,5 @@
 /**
- * Pure constitutional guardrails and opportunism/legitimacy rules for
- * parliamentary snap elections.
- *
- * Two transparent mechanics:
- * 1. Post-Election Formation Guardrail: prevents an outgoing Head of Government
- *    from dissolving a newly elected lower chamber during an active post-election
- *    government formation window (before confidence is tested or a new government
- *    is formed, or before the formation window expires into deadlock).
- * 2. Snap Legitimacy / Opportunism Modifier: scores a snap election call on
- *    term timing, parliamentary cause (lost confidence/majority vs incumbent
- *    choice), and governing approval/seat margin. Produces a bounded campaign
- *    vote-weight modifier for the calling party/coalition.
+ * Constitutional formation guardrails and snap-election legitimacy scoring.
  */
 
 export const POST_ELECTION_FORMATION_WINDOW_TURNS = 48;

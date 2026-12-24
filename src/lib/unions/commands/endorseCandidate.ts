@@ -61,7 +61,7 @@ export async function endorseElectionCandidate(
   input: EndorseCandidateInput
 ): Promise<EndorseCandidateSuccess | { ok: false; status: number; error: string }> {
   const blocked = await rejectIfTurnProcessing(db);
-  if (blocked) return blocked;
+  if (blocked && !blocked.ok) return blocked;
 
   const owned = await resolveOwnedUnion(db, character, unionId);
   if (!owned.ok) return owned;
