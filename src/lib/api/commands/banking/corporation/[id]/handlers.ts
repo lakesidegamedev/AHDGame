@@ -1,4 +1,5 @@
 import { isCeoActor } from "@/lib/corporations/ceoActor";
+import { borrowerCreditFlag, type BorrowerPenaltyFields } from "@/lib/banking/rules/loanRecourse";
 import { allowedPropOpeningAssets } from "@/lib/banking/rules/propAssets";
 import { unbookedSovereignAssetIncome } from "@/lib/banking/rules/sovereignClaims";
 import { unbookedNamedLoanOriginationFees } from "@/lib/banking/rules/namedOriginationFees";
@@ -440,7 +441,14 @@ async function handleGET(_request: Request, { params }: RouteParams) {
         ? charactersCollection(db)
             .find(
               { _id: { $in: [...characterIdsToName].map((id) => new ObjectId(id)) } },
-              { projection: { name: 1, sequentialId: 1 } }
+              {
+                projection: {
+                  name: 1,
+                  sequentialId: 1,
+                  loanDefaultCreditPenaltyUntilTurn: 1,
+                  loanDefaultCount: 1,
+                },
+              }
             )
             .toArray()
         : Promise.resolve([]),
@@ -448,7 +456,15 @@ async function handleGET(_request: Request, { params }: RouteParams) {
         ? corporationsCollection(db)
             .find(
               { _id: { $in: [...corporationIdsToName].map((id) => new ObjectId(id)) } },
-              { projection: { name: 1, sequentialId: 1, tickerSymbol: 1 } }
+              {
+                projection: {
+                  name: 1,
+                  sequentialId: 1,
+                  tickerSymbol: 1,
+                  loanDefaultCreditPenaltyUntilTurn: 1,
+                  loanDefaultCount: 1,
+                },
+              }
             )
             .toArray()
         : Promise.resolve([]),
@@ -726,19 +742,37 @@ async function handleGET(_request: Request, { params }: RouteParams) {
         ? explainBankCaps(sheet, { depositTaking: isDepositTakingCharter(charter) })
         : null,
       rates,
-      loans: visibleLoans.map((loan) => ({
-        id: loan._id.toString(),
-        borrowerType: loan.borrowerType,
-        borrower: describeParty(loan.borrowerType, loan.borrowerId?.toString() ?? null),
-        creditBand: loan.creditBand ?? null,
-        principal: loan.principal,
-        outstanding: loan.outstanding,
-        ratePercent: loan.ratePercent,
-        originatedTurn: loan.originatedTurn,
-        termTurns: loan.termTurns,
-        status: loan.status,
-        arrearsTurns: loan.arrearsTurns ?? 0,
-      })),
+      loans: visibleLoans.map((loan) => {
+        const borrowerIdStr = loan.borrowerId?.toString() ?? null;
+        const borrowerDoc: BorrowerPenaltyFields | undefined =
+          borrowerIdStr && loan.borrowerType === "character"
+            ? (characterNames.get(borrowerIdStr) as BorrowerPenaltyFields | undefined)
+            : borrowerIdStr && loan.borrowerType === "corporation"
+              ? (corporationNames.get(borrowerIdStr) as BorrowerPenaltyFields | undefined)
+              : undefined;
+        return {
+          id: loan._id.toString(),
+          borrowerType: loan.borrowerType,
+          borrower: describeParty(loan.borrowerType, borrowerIdStr),
+          creditBand: loan.creditBand ?? null,
+          principal: loan.principal,
+          outstanding: loan.outstanding,
+          ratePercent: loan.ratePercent,
+          originatedTurn: loan.originatedTurn,
+          termTurns: loan.termTurns,
+          status: loan.status,
+          arrearsTurns: loan.arrearsTurns ?? 0,
+          defaultedAtTurn: loan.defaultedAtTurn ?? null,
+          defaultReason: loan.defaultReason ?? null,
+          writtenOffAmount: loan.writtenOffAmount ?? null,
+          writtenOffAtTurn: loan.writtenOffAtTurn ?? null,
+          restructuredAtTurn: loan.restructuredAtTurn ?? null,
+          borrowerCreditFlag:
+            loan.borrowerType === "character" || loan.borrowerType === "corporation"
+              ? borrowerCreditFlag(borrowerDoc, currentTurn)
+              : null,
+        };
+      }),
       // The household book, best credit first. Per-band targets mirror the turn's funding derivation (deposit base after reserves, less non-household loans), so each row shows where the stance is steering it, not just where it is.
       householdBook,
       // Where the charter is in its life and what that admits. The console
