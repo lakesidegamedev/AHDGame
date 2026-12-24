@@ -8,6 +8,7 @@ import dynamic from "next/dynamic";
 import BackButton from "@/components/BackButton";
 import { HeroImage } from "@/components/HeroImage";
 import { Avatar } from "@/components/Avatar";
+import { Badge } from "@/components/ui";
 import type { CountryAvailability, CountryAvailabilityState } from "@/lib/countryAvailability";
 import {
   type CountryId,
@@ -321,9 +322,14 @@ function LeaderStatItem({
             borderKey={leader.borderKey}
             tintColor={leader.tintColor}
           />
-          <span className="max-w-[180px] truncate text-body-lg font-semibold text-foreground underline-offset-4 group-hover:underline">
+          <span className="max-w-[180px] truncate text-body-lg font-semibold text-foreground underline-offset-4 group-hover:text-primary group-hover:underline">
             {leader.characterName}
           </span>
+          {leader.isNPP && (
+            <Badge color="default" variant="tag">
+              NPP
+            </Badge>
+          )}
         </Link>
       ) : (
         <div className="flex items-center gap-2">
@@ -337,6 +343,11 @@ function LeaderStatItem({
           <span className="max-w-[180px] truncate text-body-lg font-semibold text-foreground">
             {leader.characterName}
           </span>
+          {leader.isNPP && (
+            <Badge color="default" variant="tag">
+              NPP
+            </Badge>
+          )}
         </div>
       )}
     </HeaderStat>
@@ -469,7 +480,7 @@ export default function CountryOverviewClient({
           <BackButton />
 
           {/* Header band: the page's one surface change. */}
-          <header className="overflow-hidden rounded-xl border border-card-border bg-card">
+          <header className="overflow-hidden rounded-xl border border-card-border bg-card shadow-card">
             {bannerImage && (
               <div className="relative h-[96px] w-full sm:h-[150px]">
                 <HeroImage
