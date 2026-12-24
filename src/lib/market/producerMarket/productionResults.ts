@@ -37,7 +37,7 @@ import {
   type CostPlusAskBasis,
 } from "./productionPlan";
 import type { ProducerMarketResult } from "@/lib/market/producerMarket/rules";
-import type { ProducerCashChanges } from "./cashChangesRules";
+import { reconcileProducerCash, type ProducerCashChanges } from "./cashChangesRules";
 
 import { productionMaintenance } from "./rules/overproductionMaintenance";
 
@@ -1248,15 +1248,9 @@ export function buildProducerOperatingResults({
       cash: (freeCash.get(account.id) ?? account.cash) + (heldForPayables.get(account.id) ?? 0),
     };
   }
-  let openingTotal = 0;
-  for (const v of originalCash.values()) openingTotal += v;
-  let closingTotal = 0;
-  for (let i = 0; i < closingAccounts.length; i++) closingTotal += closingAccounts[i].cash;
-  if (
-    !Number.isFinite(closingTotal) ||
-    Math.abs(openingTotal - closingTotal) > Math.max(1e-7, Math.abs(openingTotal) * 1e-12)
-  )
-    throw new Error("Producer market cash did not reconcile");
+  const reconcile = reconcileProducerCash(originalCash, closingAccounts);
+  if (!reconcile.ok)
+    throw new Error(`Producer market cash did not reconcile: ${reconcile.message}`);
   const resultById = new Map<string, ProducerOperatingResult>();
   for (let i = 0; i < results.length; i++) resultById.set(results[i].id, results[i]);
   for (const products of demandByAccount.values()) {
