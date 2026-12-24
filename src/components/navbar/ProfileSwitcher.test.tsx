@@ -24,12 +24,13 @@ const baseProps = {
 };
 
 describe("ProfileSwitcher", () => {
-  it("desktop renders flags, an Active pill, and a switch link for inactive characters", () => {
+  it("desktop renders flags, an Active pill, and a switch button for inactive characters", () => {
+    const onSelectCharacter = vi.fn();
     render(
       <ProfileSwitcher
         {...baseProps}
         variant="desktop"
-        characterSwitchHref={(id) => `/switch/${id}`}
+        onSelectCharacter={onSelectCharacter}
         imperialHref="/imperial/i1"
       />
     );
@@ -43,8 +44,11 @@ describe("ProfileSwitcher", () => {
     expect(screen.getByText("Active")).toBeTruthy();
     expect(screen.getByText("Emperor")).toBeTruthy();
 
-    const bobLink = screen.getByText("Bob").closest("a");
-    expect(bobLink?.getAttribute("href")).toBe("/switch/c2");
+    const bobButton = screen.getByText("Bob").closest("button");
+    expect(bobButton?.getAttribute("href")).toBeNull();
+    expect(screen.getByText("Bob").closest("a")).toBeNull();
+    fireEvent.click(bobButton!);
+    expect(onSelectCharacter).toHaveBeenCalledWith("c2");
     const aliceLink = screen.getByText("Alice").closest("a");
     expect(aliceLink?.getAttribute("href")).toBe("/profile");
   });

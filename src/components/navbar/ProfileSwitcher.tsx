@@ -1,6 +1,5 @@
 "use client";
 
-import { announceCharacterSwitch } from "@/lib/characterSwitchSignal";
 import Link from "next/link";
 import { CountryFlag } from "@/components/CountryFlag";
 import { ImperialMark } from "@/components/navbar/ImperialMark";
@@ -40,10 +39,8 @@ interface ProfileSwitcherProps {
   charactersLabel: string;
   imperialLabel: string;
   activeLabel: string;
-  /** Desktop only: GET switch URL for inactive characters. */
-  characterSwitchHref?: (characterId: string) => string;
   imperialHref?: string;
-  /** Mobile only: PATCH switch for inactive characters. */
+  /** Switch to an inactive character (POST). Both variants render a button. */
   onSelectCharacter?: (characterId: string) => void;
   onSelectImperial?: (target: "character" | "imperial") => void;
   onNavigate?: () => void;
@@ -94,7 +91,6 @@ export function ProfileSwitcher({
   charactersLabel,
   imperialLabel,
   activeLabel,
-  characterSwitchHref,
   imperialHref,
   onSelectCharacter,
   onSelectImperial,
@@ -150,18 +146,6 @@ export function ProfileSwitcher({
         >
           {inner}
         </button>
-      );
-    }
-    if (variant === "desktop" && characterSwitchHref) {
-      return (
-        <a
-          key={char.id}
-          href={characterSwitchHref(char.id)}
-          onClick={() => announceCharacterSwitch({ characterId: char.id, name: char.name })}
-          className={`${style.row} ${style.idle}`}
-        >
-          {inner}
-        </a>
       );
     }
     return (
