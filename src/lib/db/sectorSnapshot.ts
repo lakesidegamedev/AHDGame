@@ -222,12 +222,13 @@ function readDocument(
 /** For the turn's projected snapshots with default BSON options only.
  * In-memory databases can return decoded documents even when raw was requested.
  */
+const sharedNames = new Array<string>(CACHE_SIZE);
+const sharedFields = new Array<Field>(FIELD_CACHE_SIZE);
+const sharedPatterns = new Map<string, Field>();
+
 function createBatchDecoder<T extends ProjectedSnapshot | Corporation>(
   tech?: TechLists
 ): (rows: (Uint8Array | T)[]) => T[] {
-  const names = new Array<string>(CACHE_SIZE);
-  const fields = new Array<Field>(FIELD_CACHE_SIZE);
-  const patterns = new Map<string, Field>();
   return (rows) => {
     if (rows.every((row): row is T => !(row instanceof Uint8Array))) return rows;
     const out = new Array<T>(rows.length);
@@ -249,9 +250,9 @@ function createBatchDecoder<T extends ProjectedSnapshot | Corporation>(
             row.length,
             false,
             0,
-            names,
-            fields,
-            patterns,
+            sharedNames,
+            sharedFields,
+            sharedPatterns,
             tech
           ) as T;
           continue;
