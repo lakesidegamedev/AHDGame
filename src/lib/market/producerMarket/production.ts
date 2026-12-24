@@ -62,6 +62,7 @@ import {
 import { landedPriceOrderGate } from "./tariffRules";
 import { buildProducerInputOrders } from "./productionInputOrders";
 import { buildProducerOperatingResults, type ProducerOperatingPayment } from "./productionResults";
+import { remainingClearingBudgets } from "./rules/unfilledReasons";
 import { settlePreparedCompactWithinCredit, settleWithinProducerCredit } from "./creditClearing";
 import {
   closePlanningCreditAndCheckSites,
@@ -1319,9 +1320,13 @@ export function advanceProducerEconomy(
     const buyerById = lookups?.buyerById ?? indexById(market.tradeReceipt.orders);
     for (const offer of market.offers)
       cashChanges.add(sellerById.get(offer.id)!.accountId, offer.revenue);
+    const clearingSpent = new Map<string, number>();
     for (let i = 0; i < market.orders.length; i++) {
       const order = market.orders[i];
-      cashChanges.add(buyerById.get(order.id, i)!.accountId, -order.cost);
+      const accountId = buyerById.get(order.id, i)!.accountId;
+      cashChanges.add(accountId, -order.cost);
+      if (order.cost > 0)
+        clearingSpent.set(accountId, (clearingSpent.get(accountId) ?? 0) + order.cost);
     }
     clock.lap("attributionMs");
     const { closingAccounts, resultById } = buildProducerOperatingResults({
@@ -1344,6 +1349,7 @@ export function advanceProducerEconomy(
       planPlanningInputs,
       payments,
       salesAdvance,
+      clearingBudgets: remainingClearingBudgets(cash, inputCredit, clearingSpent),
       plannedById,
       minorByPlan,
       closingPayables,

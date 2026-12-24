@@ -64,6 +64,7 @@ export function buildProducerOperatingResults({
   planPlanningInputs,
   payments,
   salesAdvance,
+  clearingBudgets,
   plannedById,
   minorByPlan,
   closingPayables,
@@ -103,6 +104,7 @@ export function buildProducerOperatingResults({
   planPlanningInputs: readonly (readonly PlanningInputRow[])[];
   payments: Map<string, ProducerOperatingPayment>;
   salesAdvance: Map<string, number>;
+  clearingBudgets: ReadonlyMap<string, number>;
   plannedById: Map<string, number>;
   minorByPlan: Map<string, boolean[]>;
   closingPayables: Map<string, ProducerPayable>;
@@ -242,7 +244,8 @@ export function buildProducerOperatingResults({
   >();
   // What buyers still wanted at close, per book, read only when a short plant or
   // an unsold product needs a reason. Spend left is the order's own cap and the
-  // account's closing funds, so a buyer that spent its way dry reads as one.
+  // account's remaining clearing budget (excluding same-turn sales revenue that
+  // cannot fund clearing purchases), so a cash-exhausted buyer reads as one.
   const closingFunds = new Map<string, number>();
   for (const account of market.accounts) closingFunds.set(account.id, account.cash);
   const demandOf = (
@@ -251,9 +254,7 @@ export function buildProducerOperatingResults({
   ): UnfilledDemand | null => {
     const missingUnits = result ? result.requestedUnits - result.deliveredUnits : 0;
     if (!(missingUnits > 1e-9 * Math.max(1, order.units))) return null;
-    const funds =
-      Math.max(0, closingFunds.get(order.accountId) ?? 0) +
-      (salesAdvance.get(order.accountId) ?? 0);
+    const funds = clearingBudgets.get(order.accountId) ?? 0;
     const cap =
       order.maximumSpend != null ? Math.max(0, order.maximumSpend - (result?.cost ?? 0)) : Infinity;
     const spendLeft = Math.min(cap, funds);

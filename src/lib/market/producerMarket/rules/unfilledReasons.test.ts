@@ -3,6 +3,7 @@ import { buildInputReceipt } from "./inputReceipt";
 import {
   bestMissReason,
   offerMissReason,
+  remainingClearingBudgets,
   unservedByReason,
   type UnfilledDemand,
 } from "./unfilledReasons";
@@ -87,5 +88,26 @@ describe("plant receipt and seller text agree", () => {
         offer
       )
     ).toEqual({ not_delivered: 3, buyer_budget: 4 });
+  });
+
+  it("computes remaining clearing budgets from opening cash, final credit, and settled spend", () => {
+    const remaining = remainingClearingBudgets(
+      new Map([
+        ["cash-rich", 500],
+        ["credit-exhausted", 0],
+        ["credit-partial", 20],
+        ["broke", 0],
+      ]),
+      { "credit-exhausted": 100, "credit-partial": 80 },
+      new Map([
+        ["cash-rich", 120],
+        ["credit-exhausted", 100],
+        ["credit-partial", 60],
+      ])
+    );
+    expect(remaining.get("cash-rich")).toBe(380);
+    expect(remaining.get("credit-exhausted")).toBe(0);
+    expect(remaining.get("credit-partial")).toBe(40);
+    expect(remaining.get("broke")).toBe(0);
   });
 });
