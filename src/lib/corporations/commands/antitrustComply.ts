@@ -78,13 +78,13 @@ export interface ExcessSectorRow {
  * `spin_off_local_gov`), plants remain in the market under a new owner so the
  * industry denominator stays unchanged.
  */
-export function selectExcessSectorsForOrder(input: {
-  corpSectors: readonly ExcessSectorRow[];
+export function selectExcessSectorsForOrder<T extends ExcessSectorRow>(input: {
+  corpSectors: readonly T[];
   groupRevenue: number;
   industryTotalRevenue: number;
   thresholdPercent: number;
   destroysSupply: boolean;
-}): { selected: ExcessSectorRow[]; meetsThresholdAfter: boolean } {
+}): { selected: T[]; meetsThresholdAfter: boolean } {
   const { groupRevenue, industryTotalRevenue, thresholdPercent, destroysSupply } = input;
   if (!(industryTotalRevenue > 0) || !(groupRevenue > 0)) {
     return { selected: [], meetsThresholdAfter: true };
@@ -98,7 +98,7 @@ export function selectExcessSectorsForOrder(input: {
   const sorted = input.corpSectors
     .filter((site) => site.revenue > 0)
     .sort((a, b) => a.revenue - b.revenue || (a.id < b.id ? -1 : 1));
-  const selected: ExcessSectorRow[] = [];
+  const selected: T[] = [];
   let removed = 0;
 
   for (const row of sorted) {
