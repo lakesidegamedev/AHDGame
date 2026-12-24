@@ -77,6 +77,8 @@ function show() {
 }
 
 async function pickTarget() {
+  const toggle = await screen.findByRole("button", { name: "Propose acquisition" });
+  fireEvent.click(toggle);
   fireEvent.change(await screen.findByLabelText("Target corporation"), {
     target: { value: "Tar" },
   });
@@ -84,6 +86,13 @@ async function pickTarget() {
 }
 
 describe("DealsTab", () => {
+  it("keeps the acquisition proposer collapsed until Propose acquisition is clicked", async () => {
+    show();
+    const toggle = await screen.findByRole("button", { name: "Propose acquisition" });
+    expect(screen.queryByLabelText("Target corporation")).toBeNull();
+    fireEvent.click(toggle);
+    expect(screen.getByLabelText("Target corporation")).toBeTruthy();
+  });
   it("offer typed in GBP posts the anchor amount", async () => {
     show();
     await pickTarget();

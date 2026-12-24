@@ -95,6 +95,7 @@ export default function DealsTab({
   const [selectedTarget, setSelectedTarget] = useState<CorpSearchResult | null>(null);
   const [price, setPrice] = useState("");
   const [keepAsSubsidiary, setKeepAsSubsidiary] = useState(false);
+  const [proposeOpen, setProposeOpen] = useState(false);
   const [proposeBusy, setProposeBusy] = useState(false);
   const [proposeErr, setProposeErr] = useState("");
   const [proposeMsg, setProposeMsg] = useState("");
@@ -460,133 +461,138 @@ export default function DealsTab({
         )}
       </DenseSection>
 
-      <DenseSection title="Make an acquisition offer">
-        <div className="space-y-2 py-1">
-          <p className="text-body-sm text-muted">
-            Buy another corporation outright. If a player CEO accepts, its shareholders are paid the
-            offer price and the deal settles one of two ways. Merge folds its sectors and cash into
-            yours, and then the target must have no outstanding bonds and hold no shares in other
-            corporations. Keep as subsidiary leaves the target running as it is, with its own
-            sectors, cash, bonds and management, and makes your corporation its only shareholder.
-            AI-run private companies accept automatically at or above their asking price (fair value
-            plus 10%) and reject below it. State-owned firms cannot be acquired.
-          </p>
-          <form onSubmit={propose} className="flex flex-wrap items-center gap-1.5">
-            {selectedTarget ? (
-              <span className="inline-flex h-7 items-center gap-2 rounded-[calc(var(--corp-rad,6px)-2px)] border border-card-border px-2 text-body-sm text-foreground">
-                {selectedTarget.name}
-                {selectedTarget.ticker ? (
-                  <span className="text-body-sm text-muted">{selectedTarget.ticker}</span>
-                ) : null}
-                <button
-                  type="button"
-                  onClick={() => setSelectedTarget(null)}
-                  className="text-body-sm text-muted underline underline-offset-2 hover:text-foreground"
-                >
-                  Change
-                </button>
-              </span>
-            ) : (
-              <span className="relative">
+      <DenseSection
+        title="Make an acquisition offer"
+        help="Buy another corporation outright. Merge folds its sectors and cash into yours (target must have no bonds or shareholdings). Keep as subsidiary leaves the target running as a wholly-owned subsidiary. AI-run private companies accept at or above fair value plus 10%. State-owned firms cannot be acquired."
+        actions={
+          <SmallButton
+            tone={proposeOpen ? "default" : "primary"}
+            aria-expanded={proposeOpen}
+            onClick={() => setProposeOpen((prev) => !prev)}
+          >
+            {proposeOpen ? "Close" : "Propose acquisition"}
+          </SmallButton>
+        }
+      >
+        {proposeOpen && (
+          <div className="space-y-2 py-1">
+            <form onSubmit={propose} className="flex flex-wrap items-center gap-1.5">
+              {selectedTarget ? (
+                <span className="inline-flex h-7 items-center gap-2 rounded-[calc(var(--corp-rad,6px)-2px)] border border-card-border px-2 text-body-sm text-foreground">
+                  {selectedTarget.name}
+                  {selectedTarget.ticker ? (
+                    <span className="text-body-sm text-muted">{selectedTarget.ticker}</span>
+                  ) : null}
+                  <button
+                    type="button"
+                    onClick={() => setSelectedTarget(null)}
+                    className="text-body-sm text-muted underline underline-offset-2 hover:text-foreground"
+                  >
+                    Change
+                  </button>
+                </span>
+              ) : (
+                <span className="relative">
+                  <input
+                    type="text"
+                    value={targetQuery}
+                    onChange={(e) => setTargetQuery(e.target.value)}
+                    placeholder="Search by name or ticker"
+                    aria-label="Target corporation"
+                    className="h-7 w-full max-w-64 rounded-[calc(var(--corp-rad,6px)-2px)] border border-card-border bg-background px-2 text-body-sm text-foreground placeholder:text-muted focus:border-foreground focus:outline-none"
+                  />
+                  {targetResults.length > 0 && (
+                    <ul className="absolute left-0 top-8 z-20 max-h-56 w-80 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-[calc(var(--corp-rad,6px)-2px)] border border-card-border bg-card shadow-lg">
+                      {targetResults.map((r) => (
+                        <li key={r.id}>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedTarget(r);
+                              setTargetResults([]);
+                            }}
+                            className="flex w-full items-center justify-between gap-2 px-2 py-1.5 text-left text-body-sm text-foreground hover:bg-card-elevated"
+                          >
+                            <span className="truncate">
+                              {r.name}
+                              {r.nppRun ? (
+                                <span className="ml-1 text-body-sm text-muted">AI-run</span>
+                              ) : null}
+                            </span>
+                            <span className="shrink-0 text-body-sm text-muted">
+                              {[r.countryId, r.ticker].filter(Boolean).join(" ")}
+                            </span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </span>
+              )}
+              <label className="flex items-center gap-1.5 text-body-sm text-muted">
+                {money.code ? `Offer, ${money.code}` : "Offer"}
                 <input
-                  type="text"
-                  value={targetQuery}
-                  onChange={(e) => setTargetQuery(e.target.value)}
-                  placeholder="Search by name or ticker"
-                  aria-label="Target corporation"
-                  className="h-7 w-full max-w-64 rounded-[calc(var(--corp-rad,6px)-2px)] border border-card-border bg-background px-2 text-body-sm text-foreground placeholder:text-muted focus:border-foreground focus:outline-none"
+                  value={price}
+                  onChange={(e) => setPrice(e.target.value)}
+                  type="number"
+                  min="1"
+                  aria-label="Offer price"
+                  className="h-7 w-36 rounded-[calc(var(--corp-rad,6px)-2px)] border border-card-border bg-background px-2 text-right font-mono text-body-sm text-foreground focus:border-foreground focus:outline-none"
+                  required
                 />
-                {targetResults.length > 0 && (
-                  <ul className="absolute left-0 top-8 z-20 max-h-56 w-80 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-[calc(var(--corp-rad,6px)-2px)] border border-card-border bg-card shadow-lg">
-                    {targetResults.map((r) => (
-                      <li key={r.id}>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSelectedTarget(r);
-                            setTargetResults([]);
-                          }}
-                          className="flex w-full items-center justify-between gap-2 px-2 py-1.5 text-left text-body-sm text-foreground hover:bg-card-elevated"
-                        >
-                          <span className="truncate">
-                            {r.name}
-                            {r.nppRun ? (
-                              <span className="ml-1 text-body-sm text-muted">AI-run</span>
-                            ) : null}
-                          </span>
-                          <span className="shrink-0 text-body-sm text-muted">
-                            {[r.countryId, r.ticker].filter(Boolean).join(" ")}
-                          </span>
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </span>
-            )}
-            <label className="flex items-center gap-1.5 text-body-sm text-muted">
-              {money.code ? `Offer, ${money.code}` : "Offer"}
-              <input
-                value={price}
-                onChange={(e) => setPrice(e.target.value)}
-                type="number"
-                min="1"
-                aria-label="Offer price"
-                className="h-7 w-36 rounded-[calc(var(--corp-rad,6px)-2px)] border border-card-border bg-background px-2 text-right font-mono text-body-sm text-foreground focus:border-foreground focus:outline-none"
-                required
+              </label>
+              <fieldset
+                className="flex items-center gap-3 text-body-sm text-muted"
+                aria-label="Acquisition outcome"
+              >
+                <label className="flex items-center gap-1">
+                  <input
+                    type="radio"
+                    name="acquisition-outcome"
+                    checked={!keepAsSubsidiary}
+                    onChange={() => setKeepAsSubsidiary(false)}
+                  />
+                  Merge
+                </label>
+                <label className="flex items-center gap-1">
+                  <input
+                    type="radio"
+                    name="acquisition-outcome"
+                    checked={keepAsSubsidiary}
+                    onChange={() => setKeepAsSubsidiary(true)}
+                  />
+                  Keep as subsidiary
+                </label>
+              </fieldset>
+              <SmallButton tone="primary" type="submit" disabled={proposeBusy || !selectedTarget}>
+                {proposeBusy ? "Sending" : "Send offer"}
+              </SmallButton>
+            </form>
+            {!selectedTarget &&
+              !targetSearching &&
+              targetQuery.trim().length >= 2 &&
+              targetResults.length === 0 && (
+                <p className="text-body-sm text-muted">
+                  No eligible corporations found. Only player-run and AI-run private companies can
+                  be targets.
+                </p>
+              )}
+            {selectedTarget && (
+              <DealPreview
+                key={selectedTarget.id}
+                targetId={selectedTarget.id}
+                targetName={selectedTarget.name}
+                offerLocal={price.trim() !== "" && Number(price) > 0 ? Number(price) : null}
+                cashLocal={liquidCapital}
+                fmtLocal={(amount) =>
+                  money.code ? formatCurrencyCodeAmount(amount, money.code) : money.fmt(amount)
+                }
               />
-            </label>
-            <fieldset
-              className="flex items-center gap-3 text-body-sm text-muted"
-              aria-label="Acquisition outcome"
-            >
-              <label className="flex items-center gap-1">
-                <input
-                  type="radio"
-                  name="acquisition-outcome"
-                  checked={!keepAsSubsidiary}
-                  onChange={() => setKeepAsSubsidiary(false)}
-                />
-                Merge
-              </label>
-              <label className="flex items-center gap-1">
-                <input
-                  type="radio"
-                  name="acquisition-outcome"
-                  checked={keepAsSubsidiary}
-                  onChange={() => setKeepAsSubsidiary(true)}
-                />
-                Keep as subsidiary
-              </label>
-            </fieldset>
-            <SmallButton tone="primary" type="submit" disabled={proposeBusy || !selectedTarget}>
-              {proposeBusy ? "Sending" : "Send offer"}
-            </SmallButton>
-          </form>
-          {!selectedTarget &&
-            !targetSearching &&
-            targetQuery.trim().length >= 2 &&
-            targetResults.length === 0 && (
-              <p className="text-body-sm text-muted">
-                No eligible corporations found. Only player-run and AI-run private companies can be
-                targets.
-              </p>
             )}
-          {selectedTarget && (
-            <DealPreview
-              key={selectedTarget.id}
-              targetId={selectedTarget.id}
-              targetName={selectedTarget.name}
-              offerLocal={price.trim() !== "" && Number(price) > 0 ? Number(price) : null}
-              cashLocal={liquidCapital}
-              fmtLocal={(amount) =>
-                money.code ? formatCurrencyCodeAmount(amount, money.code) : money.fmt(amount)
-              }
-            />
-          )}
-          <InlineStatus message={proposeErr} tone="error" />
-          <InlineStatus message={proposeMsg} tone="success" />
-        </div>
+            <InlineStatus message={proposeErr} tone="error" />
+            <InlineStatus message={proposeMsg} tone="success" />
+          </div>
+        )}
       </DenseSection>
       <MergerReviewPanel />
     </div>

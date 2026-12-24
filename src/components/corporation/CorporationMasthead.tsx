@@ -52,8 +52,10 @@ interface CorporationMastheadProps {
   onRefresh: () => void;
   /** Opens the trade ticket. Omitted when the viewer cannot trade here. */
   onTrade?: () => void;
-  /** Show the CEO-uploaded banner strip (the corporation page shows it on every tab). */
+  /** Show the CEO-uploaded banner strip (shown on Overview only). */
   showBanner?: boolean;
+  /** Fold description and full figures strip on operational tabs. */
+  compact?: boolean;
   /** Suppress inline notices when the parent renders the unified CorpNoticesPanel. */
   hideNotices?: boolean;
 }
@@ -81,6 +83,7 @@ export function CorporationMasthead({
   onRefresh,
   onTrade,
   showBanner = false,
+  compact = false,
   hideNotices = false,
 }: CorporationMastheadProps) {
   const router = useRouter();
@@ -403,7 +406,7 @@ export function CorporationMasthead({
         )}
       </div>
 
-      {corporation.description?.trim() && (
+      {!compact && corporation.description?.trim() && (
         <p className="max-w-3xl text-body text-muted">{corporation.description.trim()}</p>
       )}
 
@@ -454,9 +457,13 @@ export function CorporationMasthead({
         open={figuresOpen}
         onToggle={() => setFiguresOpen((v) => !v)}
         controlsId={figuresId}
+        desktopCompact={compact}
       />
       {cells.length > 0 && (
-        <div id={figuresId} className={`${figuresOpen ? "block" : "hidden"} lg:block`}>
+        <div
+          id={figuresId}
+          className={figuresOpen ? "block" : compact ? "hidden" : "hidden lg:block"}
+        >
           <FiguresGrid cells={cells} columns={{ base: 2, md: 4, lg: 6 }} />
         </div>
       )}

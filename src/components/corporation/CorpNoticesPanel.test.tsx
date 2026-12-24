@@ -139,11 +139,12 @@ describe("CorpNoticesPanel", () => {
       />
     );
 
-    expect(await screen.findByText(/Bring this group under 50%/)).toBeTruthy();
+    expect(await screen.findByText("Notices (4)")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Show all (4)" }));
+    expect(screen.getByText(/Bring this group under 50%/)).toBeTruthy();
     expect(screen.getByText(/\$4,200,000 unpaid arrears remaining/)).toBeTruthy();
     expect(screen.getByText(/\$77,000,000 bond principal due turn 568/)).toBeTruthy();
     expect(screen.getByText(/Government contract opportunities available/)).toBeTruthy();
-    expect(screen.getByText("Notices (4)")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: /Financials/ }));
     expect(onTabChange).toHaveBeenCalledWith("financials");
@@ -286,5 +287,82 @@ describe("CorpNoticesPanel", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /Review offer/ }));
     expect(onTabChange).toHaveBeenCalledWith("ceo-policies");
+  });
+
+  it("caps non-error notices to 2 by default and expands with Show all", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        if (url.includes("/bargaining")) {
+          return {
+            ok: true,
+            json: async () => ({
+              enabled: true,
+              campaigns: [
+                {
+                  campaignId: "c-1",
+                  unionId: "u1",
+                  unionName: "Union Alpha",
+                  status: "negotiating",
+                  escalationLevel: "none",
+                  sectorCount: 1,
+                  deadlineTurn: 800,
+                  currentOffer: {
+                    revision: 1,
+                    proposedBy: "union",
+                    wageLevel: 1.1,
+                    agreementDurationTurns: 48,
+                  },
+                  mediation: null,
+                },
+                {
+                  campaignId: "c-2",
+                  unionId: "u2",
+                  unionName: "Union Beta",
+                  status: "negotiating",
+                  escalationLevel: "none",
+                  sectorCount: 1,
+                  deadlineTurn: 801,
+                  currentOffer: {
+                    revision: 1,
+                    proposedBy: "union",
+                    wageLevel: 1.1,
+                    agreementDurationTurns: 48,
+                  },
+                  mediation: null,
+                },
+                {
+                  campaignId: "c-3",
+                  unionId: "u3",
+                  unionName: "Union Gamma",
+                  status: "negotiating",
+                  escalationLevel: "none",
+                  sectorCount: 1,
+                  deadlineTurn: 802,
+                  currentOffer: {
+                    revision: 1,
+                    proposedBy: "union",
+                    wageLevel: 1.1,
+                    agreementDurationTurns: 48,
+                  },
+                  mediation: null,
+                },
+              ],
+            }),
+          };
+        }
+        return { ok: true, json: async () => ({ antitrustCase: null, orders: null }) };
+      })
+    );
+
+    render(<CorpNoticesPanel {...baseProps({ onTabChange: vi.fn() })} />);
+    expect(await screen.findByText("Notices (3)")).toBeTruthy();
+    expect(screen.getByText("Union Alpha")).toBeTruthy();
+    expect(screen.getByText("Union Beta")).toBeTruthy();
+    expect(screen.queryByText("Union Gamma")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Show all (3)" }));
+    expect(screen.getByText("Union Gamma")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Show fewer" })).toBeTruthy();
   });
 });

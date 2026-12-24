@@ -272,7 +272,8 @@ export function renderCorporationDetailPageView(
             ceoIsInactive={ceoIsInactive}
             onRefresh={fetchCorporation}
             onTrade={canTrade ? openTrade : undefined}
-            showBanner
+            showBanner={activeTab === "overview"}
+            compact={activeTab !== "overview"}
             hideNotices
           />
 
@@ -312,37 +313,6 @@ export function renderCorporationDetailPageView(
               onRefresh={fetchCorporation}
             />
           )}
-
-          {corporation.isPrivate &&
-            corporation.countryId &&
-            (() => {
-              // Surface the private-share invitation flow for close-corp legal
-              // structures (e.g. S-Corp, capped at 100). Hidden for CEO-only
-              // private structures and for public corps.
-              const legalStructure = getLegalStructureForCorp({
-                countryId:
-                  corporation.countryId as import("@/lib/constants/countriesCore").CountryId,
-                legalStructure: corporation.legalStructure as
-                  import("@/lib/constants/legalStructures").LegalStructureId | undefined,
-                isPrivate: corporation.isPrivate === true,
-              });
-              const cap = legalStructure.maxShareholders ?? 1;
-              if (cap <= 1) return null;
-              const currentCount = (corporation.shareholders ?? []).filter(
-                (sh) => (sh.shares ?? 0) > 0
-              ).length;
-              return (
-                <ManagePrivateShareholdersPanel
-                  corporationId={corporation._id}
-                  corporationName={corporation.name}
-                  isCeo={isCeo}
-                  maxShareholders={cap}
-                  currentShareholderCount={currentCount}
-                  viewerCharacterId={myCharacterId}
-                  onChange={() => fetchCorporation()}
-                />
-              );
-            })()}
 
           {/* Private-sale listings, buyer view. The shares tab is hidden from
             non-CEO viewers of a private corp (tab guards above), so without
@@ -670,9 +640,7 @@ export function renderCorporationDetailPageView(
 
                       const panels = (
                         isCeo
-                          ? bondInfo?.sbaLine
-                            ? [bankLoansPanel, bondsPanel, creditPanel]
-                            : [bondsPanel, bankLoansPanel, creditPanel]
+                          ? [bankLoansPanel, bondsPanel, creditPanel]
                           : [creditPanel, bankLoansPanel, bondsPanel]
                       ).filter(Boolean);
 
