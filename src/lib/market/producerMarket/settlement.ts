@@ -26,7 +26,7 @@ import { producerPayableReceiptKeys, type ProducerPayable } from "./payablesRule
 import { advanceProducerCapacity, type ProducerCapacityState } from "./capacityRules";
 import { seedPlantLedger } from "@/lib/corporations/plantLedger";
 import { logger } from "@/lib/observability/logger";
-import { runInLanes } from "@/lib/turn/settlementLanes";
+import { runInLanes, writeBulkOperations } from "@/lib/turn/settlementLanes";
 import { advanceProducerEconomy } from "./production";
 import { producerPlanningWarnings } from "./planningRules";
 import { freezeWithOperatingReserveRecovery } from "./protectedReserveRecovery";
@@ -1306,8 +1306,6 @@ export async function settleProducerTurn(
         },
       ];
       let matchedCount = 0;
-      const writeSectorOps = (ops: Parameters<typeof sectors.bulkWrite>[0]) =>
-        sectors.bulkWrite(ops, { ordered: false });
       await runInLanes(laneRanges, laneCount, async ({ start: laneStart, end: laneEnd }) => {
         for (let start = laneStart; start < laneEnd; start += SECTOR_WRITE_BATCH) {
           const end = Math.min(start + SECTOR_WRITE_BATCH, laneEnd);
@@ -1403,7 +1401,7 @@ export async function settleProducerTurn(
               },
             };
           }
-          const published = await writeSectorOps(ops);
+          const published = await writeBulkOperations(sectors, ops);
           matchedCount += published.matchedCount;
         }
       });

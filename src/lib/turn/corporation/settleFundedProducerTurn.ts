@@ -134,7 +134,7 @@ import {
   readFundedGroupCloseMeta,
 } from "@/lib/turn/corporation/fundedGroupSupplyHost";
 import { partitionBulkOpsById } from "@/lib/turn/corporation/partitionedBulkWrite";
-import { runInLanes } from "@/lib/turn/settlementLanes";
+import { runInLanes, writeBulkOperations } from "@/lib/turn/settlementLanes";
 
 import { producerHouseholdSourceCollection } from "@/lib/db/repositories/producerHouseholdSource";
 import { producerPublicCarryCollection } from "@/lib/db/repositories/producerPublicCarry";
@@ -168,11 +168,10 @@ export async function writeFundedTurnBatches<T extends Document>(
   if (ops.length === 0) return;
   const laneCount = Math.min(12, Math.max(1, Math.ceil(ops.length / 500)));
   const lanes = laneCount > 1 ? partitionBulkOpsById(ops, laneCount) : null;
-  if (!lanes) return void (await collection.bulkWrite(ops, { ordered: false }));
-  const writeBatch = (batch: AnyBulkWriteOperation<T>[]) =>
-    collection.bulkWrite(batch, { ordered: false });
+  if (!lanes) return void (await writeBulkOperations(collection, ops));
   await runInLanes(lanes, lanes.length, async (lane) => {
-    for (let i = 0; i < lane.length; i += 1_000) await writeBatch(lane.slice(i, i + 1_000));
+    for (let i = 0; i < lane.length; i += 1_000)
+      await writeBulkOperations(collection, lane.slice(i, i + 1_000));
   });
 }
 
