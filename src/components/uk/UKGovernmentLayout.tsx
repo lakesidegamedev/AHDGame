@@ -148,11 +148,11 @@ export function UKGovernmentLayout({
                           size="h-5 w-5"
                           borderKey={pmSummary.borderKey}
                           tintColor={pmSummary.tintColor}
-                          initialClassName="text-[10px]"
+                          initialClassName="text-body-sm"
                         />
                         <span>{pmSummary.name}</span>
                         {pmSummary.isNPP && (
-                          <span className="text-[10px] font-medium text-white/70">(NPP)</span>
+                          <span className="text-body-sm font-medium text-white/70">(NPP)</span>
                         )}
                       </Link>
                     ) : pmSummary.name ? (
@@ -163,11 +163,11 @@ export function UKGovernmentLayout({
                           size="h-5 w-5"
                           borderKey={pmSummary.borderKey}
                           tintColor={pmSummary.tintColor}
-                          initialClassName="text-[10px]"
+                          initialClassName="text-body-sm"
                         />
                         <span>{pmSummary.name}</span>
                         {pmSummary.isNPP && (
-                          <span className="text-[10px] font-medium text-white/70">(NPP)</span>
+                          <span className="text-body-sm font-medium text-white/70">(NPP)</span>
                         )}
                       </span>
                     ) : (

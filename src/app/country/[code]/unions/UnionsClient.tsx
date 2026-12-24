@@ -493,9 +493,9 @@ export function UnionsClient() {
                       ? "text-success"
                       : r.approval >= 30
                         ? "text-warning"
-                        : "text-error";
+                        : "text-muted";
                   const approvalBarTone =
-                    r.approval >= 50 ? "bg-success" : r.approval >= 30 ? "bg-warning" : "bg-error";
+                    r.approval >= 50 ? "bg-success" : r.approval >= 30 ? "bg-warning" : "bg-muted";
                   const leaderHref = r.leader
                     ? r.leader.isNPP
                       ? buildNppHref({
@@ -571,7 +571,7 @@ export function UnionsClient() {
                               <span className="truncate">{r.leader.name}</span>
                             </Link>
                             {r.leader.isNPP && (
-                              <span className="shrink-0 rounded bg-card-elevated px-1 py-0.5 text-[10px] font-medium uppercase leading-none text-muted">
+                              <span className="shrink-0 rounded bg-card-elevated px-1 py-0.5 text-body-sm font-medium uppercase leading-none text-muted">
                                 NPP
                               </span>
                             )}

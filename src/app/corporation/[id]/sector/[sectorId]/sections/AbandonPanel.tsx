@@ -36,7 +36,7 @@ export default function AbandonPanel({
       <div className="border-t border-error/40 pt-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h3 className="text-body-sm font-semibold text-error">Abandon sector</h3>
+            <h3 className="text-body-lg font-semibold text-error">Abandon sector</h3>
             <p className="mt-0.5 text-body-sm text-muted">
               An NPP operator takes over most of its built plants. This cannot be undone.
             </p>

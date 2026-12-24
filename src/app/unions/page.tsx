@@ -588,14 +588,14 @@ export default function UnionsPage() {
                                         url={r.leader.avatarUrl}
                                         name={r.leader.name}
                                         size="h-4 w-4"
-                                        initialClassName="text-[9px]"
+                                        initialClassName="text-body-sm"
                                         borderKey={r.leader.borderKey}
                                         tintColor={r.leader.tintColor}
                                       />
                                       <span>{r.leader.name}</span>
                                     </Link>
                                     {r.leader.isNPP && (
-                                      <span className="rounded bg-card-elevated px-1 py-0.5 text-[10px] font-medium uppercase leading-none text-muted">
+                                      <span className="rounded bg-card-elevated px-1 py-0.5 text-body-sm font-medium uppercase leading-none text-muted">
                                         NPP
                                       </span>
                                     )}
@@ -649,7 +649,7 @@ export default function UnionsPage() {
                                 <span className="truncate">{r.leader.name}</span>
                               </Link>
                               {r.leader.isNPP && (
-                                <span className="shrink-0 rounded bg-card-elevated px-1 py-0.5 text-[10px] font-medium uppercase leading-none text-muted">
+                                <span className="shrink-0 rounded bg-card-elevated px-1 py-0.5 text-body-sm font-medium uppercase leading-none text-muted">
                                   NPP
                                 </span>
                               )}

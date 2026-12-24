@@ -314,7 +314,7 @@ function EndorsementsSummary({
 function Card({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div className="rounded-xl border border-card-border bg-card p-5 shadow-card">
-      <h3 className="mb-2.5 text-body-sm font-semibold uppercase tracking-wider text-muted">
+      <h3 className="mb-2.5 text-body-lg font-semibold uppercase tracking-wider text-muted">
         {title}
       </h3>
       {children}

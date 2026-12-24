@@ -412,7 +412,7 @@ export function PrivateBankRow({
                 url={bank.ceoAvatarUrl}
                 name={bank.ceoName ?? "CEO"}
                 size="h-4 w-4"
-                initialClassName="text-[9px]"
+                initialClassName="text-body-sm"
                 borderKey={bank.ceoBorderKey}
                 tintColor={bank.ceoTintColor}
               />
@@ -736,7 +736,7 @@ export function AccountCardHeader({
     <div className="flex items-center gap-2.5 border-b border-card-border px-5 py-3.5">
       <Icon className="h-4 w-4 shrink-0 text-muted" aria-hidden />
       <div>
-        <h3 className="text-body font-semibold text-foreground">{title}</h3>
+        <h3 className="text-body-lg font-semibold text-foreground">{title}</h3>
         <p className="mt-0.5 text-caption text-muted">{description}</p>
       </div>
     </div>

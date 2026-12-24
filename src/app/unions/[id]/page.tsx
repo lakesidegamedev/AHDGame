@@ -573,7 +573,7 @@ function UnionDashboard({ id }: { id: string }) {
                   <span className="truncate text-body font-bold">{leader.name}</span>
                 </Link>
                 {leader.isNPP && (
-                  <span className="shrink-0 rounded bg-card-elevated px-1 py-0.5 text-[10px] font-medium uppercase leading-none text-muted">
+                  <span className="shrink-0 rounded bg-card-elevated px-1 py-0.5 text-body-sm font-medium uppercase leading-none text-muted">
                     NPP
                   </span>
                 )}
@@ -1088,7 +1088,7 @@ function UnionDashboard({ id }: { id: string }) {
                           url={leader.avatarUrl}
                           name={leader.name}
                           size="h-5 w-5"
-                          initialClassName="text-[10px]"
+                          initialClassName="text-body-sm"
                           borderKey={leader.borderKey}
                           tintColor={leader.tintColor}
                         />
@@ -1184,7 +1184,7 @@ function UnionDashboard({ id }: { id: string }) {
                             url={organizer.avatarUrl}
                             name={organizer.name}
                             size="h-6 w-6"
-                            initialClassName="text-[10px]"
+                            initialClassName="text-body-sm"
                             borderKey={organizer.borderKey}
                             tintColor={organizer.tintColor}
                           />

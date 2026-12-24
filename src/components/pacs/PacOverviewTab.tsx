@@ -458,7 +458,7 @@ export function PacOverviewTab({
                           url={group.headAvatarUrl}
                           name={group.headName ?? "Player"}
                           size="h-5 w-5"
-                          initialClassName="text-[10px]"
+                          initialClassName="text-body-sm"
                           borderKey={group.headBorderKey}
                           tintColor={group.headTintColor}
                         />
@@ -497,7 +497,7 @@ export function PacOverviewTab({
                                   url={candidate.avatarUrl}
                                   name={candidate.name}
                                   size="h-5 w-5"
-                                  initialClassName="text-[10px]"
+                                  initialClassName="text-body-sm"
                                   borderKey={candidate.borderKey}
                                   tintColor={candidate.tintColor}
                                 />
@@ -637,7 +637,7 @@ export function PacOverviewTab({
                               url={member.avatarUrl}
                               name={member.name}
                               size="h-5 w-5"
-                              initialClassName="text-[10px]"
+                              initialClassName="text-body-sm"
                               borderKey={member.borderKey}
                               tintColor={member.tintColor}
                             />

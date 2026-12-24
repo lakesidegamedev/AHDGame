@@ -446,7 +446,7 @@ export default function ParliamentaryCabinetClient({ config }: Props) {
                         <>
                           <div className="min-w-0 flex-1">
                             <div className="mb-2 flex flex-wrap items-center gap-2">
-                              <h3 className="text-body-sm font-semibold uppercase tracking-wider text-muted">
+                              <h3 className="text-body-lg font-semibold uppercase tracking-wider text-muted">
                                 {pos.name}
                               </h3>
                               <span className="shrink-0 rounded-full border border-primary/40 bg-primary/15 px-2 py-0.5 text-body-sm font-semibold text-primary">
@@ -482,7 +482,7 @@ export default function ParliamentaryCabinetClient({ config }: Props) {
                       ) : (
                         <div className="min-w-0 flex-1">
                           <div className="mb-2 flex items-center justify-between gap-2">
-                            <h3 className="truncate text-body-sm font-semibold text-muted">
+                            <h3 className="truncate text-body-lg font-semibold text-muted">
                               {pos.name}
                             </h3>
                             {member ? (

@@ -126,7 +126,7 @@ export function ShadowCabinetSection({
                   size="h-5 w-5"
                   borderKey={oppositionLeaderBorderKey}
                   tintColor={oppositionLeaderTintColor}
-                  initialClassName="text-[10px]"
+                  initialClassName="text-body-sm"
                 />
                 <span>{oppositionLeaderName}</span>
               </Link>
@@ -138,7 +138,7 @@ export function ShadowCabinetSection({
                   size="h-5 w-5"
                   borderKey={oppositionLeaderBorderKey}
                   tintColor={oppositionLeaderTintColor}
-                  initialClassName="text-[10px]"
+                  initialClassName="text-body-sm"
                 />
                 <span>{oppositionLeaderName}</span>
               </span>
@@ -196,7 +196,7 @@ export function ShadowCabinetSection({
                       size="h-6 w-6"
                       borderKey={appointee.borderKey}
                       tintColor={appointee.tintColor}
-                      initialClassName="text-[10px]"
+                      initialClassName="text-body-sm"
                     />
                     <span className="truncate">{appointee.characterName}</span>
                   </Link>

@@ -87,6 +87,72 @@ describe("resolveLegislatedEmbargoes", () => {
     expect(resolveLegislatedEmbargoes(bills, 250, preserved)).toHaveLength(0);
   });
 
+  it("does not resurrect an expired bill across watermark changes but allows a renewal bill", async () => {
+    const db = createMockDb();
+    db.collection("bills");
+    db.collection("tradeEmbargoes");
+    const original = {
+      ...bill("CA", [
+        {
+          type: "embargo",
+          targetCountry: "US",
+          commodity: "all",
+          direction: "import",
+          mode: "block",
+        },
+      ]),
+      updatedAt: new Date("2026-01-01T00:00:00Z"),
+    };
+    const expiredRow = {
+      sourceCountry: "CA",
+      targetCountry: "US",
+      commodity: "all",
+      direction: "import",
+      sourceBillId: original._id,
+      expiresTurn: 202,
+    };
+    db.collectionMocks.bills.find.mockReturnValue({
+      sort: vi.fn().mockReturnValue({
+        toArray: vi
+          .fn()
+          .mockResolvedValue([{ ...original, updatedAt: new Date("2026-02-01T00:00:00Z") }]),
+      }),
+    });
+    db.collectionMocks.tradeEmbargoes.find = vi.fn().mockReturnValue({
+      toArray: vi.fn().mockResolvedValue([expiredRow]),
+    });
+
+    await reconcileSignedEmbargoBills(db as never, 205);
+    expect(db.collectionMocks.tradeEmbargoes.deleteMany).toHaveBeenCalledWith({
+      origin: "legislation",
+      $or: [{ expiresTurn: { $exists: false } }, { expiresTurn: { $gt: 205 } }],
+    });
+    expect(db.collectionMocks.tradeEmbargoes.insertMany).not.toHaveBeenCalled();
+
+    const renewal = {
+      ...bill("CA", [
+        {
+          type: "embargo",
+          targetCountry: "US",
+          commodity: "all",
+          direction: "import",
+          mode: "block",
+        },
+      ]),
+      updatedAt: new Date("2026-03-01T00:00:00Z"),
+    };
+    db.collectionMocks.bills.find.mockReturnValue({
+      sort: vi.fn().mockReturnValue({
+        toArray: vi.fn().mockResolvedValue([original, renewal]),
+      }),
+    });
+    await reconcileSignedEmbargoBills(db as never, 206);
+    expect(db.collectionMocks.tradeEmbargoes.insertMany).toHaveBeenCalledTimes(1);
+    const inserted = db.collectionMocks.tradeEmbargoes.insertMany.mock.calls[0]?.[0];
+    expect(inserted).toHaveLength(1);
+    expect(inserted[0]).toMatchObject({ sourceBillId: renewal._id, expiresTurn: 398 });
+  });
+
   it("repeals a matching embargo via end_embargo (later bill wins)", () => {
     const bills = [
       bill("US", [

@@ -202,14 +202,14 @@ export function PacEntityLink({
           url={avatarUrl}
           name={name}
           size="h-5 w-5"
-          initialClassName="text-[10px]"
+          initialClassName="text-body-sm"
           borderKey={borderKey}
           tintColor={tintColor}
         />
       )}
       <span className="truncate">{name}</span>
       {kind === "npp" && showAvatar && (
-        <span className="shrink-0 rounded bg-card-elevated px-1 py-0.5 text-[10px] font-medium uppercase leading-none text-muted">
+        <span className="shrink-0 rounded bg-card-elevated px-1 py-0.5 text-body-sm font-medium uppercase leading-none text-muted">
           NPP
         </span>
       )}

@@ -69,7 +69,7 @@ beforeEach(() => {
 });
 
 describe("corporation banner", () => {
-  it("shows the uploaded banner on every tab, not only Overview", async () => {
+  it("shows the uploaded banner only on Overview", async () => {
     search = "tab=finance";
     vi.stubGlobal(
       "fetch",
@@ -95,7 +95,7 @@ describe("corporation banner", () => {
     );
     render(<CorporationDetailPage />);
     expect((await screen.findAllByText("Alder Works")).length).toBeGreaterThan(0);
-    expect(screen.getByTestId("masthead").getAttribute("data-show-banner")).toBe("true");
+    expect(screen.getByTestId("masthead").getAttribute("data-show-banner")).toBe("false");
   });
 });
 

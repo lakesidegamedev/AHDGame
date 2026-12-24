@@ -31,8 +31,11 @@ export function resolveLegislatedEmbargoes(
     for (const p of bill.provisions ?? []) {
       if (p.type === "embargo") {
         const k = key(source, p.targetCountry, p.commodity, p.direction);
+        const billKey = `${String(bill._id)}|${k}`;
         const expiresTurn =
-          existingExpiryByKey?.get(k) ?? currentTurn + LEGISLATIVE_EMBARGO_DURATION_TURNS;
+          existingExpiryByKey?.get(billKey) ??
+          existingExpiryByKey?.get(k) ??
+          currentTurn + LEGISLATIVE_EMBARGO_DURATION_TURNS;
         active.set(k, {
           sourceCountry: source,
           targetCountry: p.targetCountry,
@@ -90,15 +93,16 @@ export async function reconcileSignedEmbargoBills(
   const watermark = signedBills.map((bill) => `${bill._id}:${bill.updatedAt ?? ""}`).join("|");
 
   const embargoCol = tradeEmbargoesCollection(db);
-  const deleteFilter: Record<string, unknown> = { origin: "legislation" };
-  if (countryId) deleteFilter.sourceCountry = countryId;
+  const existingFilter: Record<string, unknown> = { origin: "legislation" };
+  if (countryId) existingFilter.sourceCountry = countryId;
   const existingDocs = await embargoCol
-    .find(deleteFilter, {
+    .find(existingFilter, {
       projection: {
         sourceCountry: 1,
         targetCountry: 1,
         commodity: 1,
         direction: 1,
+        sourceBillId: 1,
         expiresTurn: 1,
       },
     })
@@ -106,10 +110,13 @@ export async function reconcileSignedEmbargoBills(
   const existingExpiryByKey = new Map<string, number>();
   for (const doc of existingDocs) {
     if (typeof doc.expiresTurn === "number" && Number.isFinite(doc.expiresTurn)) {
-      existingExpiryByKey.set(
-        key(doc.sourceCountry, doc.targetCountry, doc.commodity, doc.direction),
-        doc.expiresTurn
-      );
+      const k = key(doc.sourceCountry, doc.targetCountry, doc.commodity, doc.direction);
+      const mapKey = doc.sourceBillId ? `${String(doc.sourceBillId)}|${k}` : k;
+      const prior = existingExpiryByKey.get(mapKey);
+      // Keep the earliest expiry per bill so an expired bill cannot resurrect on re-sync.
+      if (prior === undefined || doc.expiresTurn < prior) {
+        existingExpiryByKey.set(mapKey, doc.expiresTurn);
+      }
     }
   }
 
@@ -117,6 +124,13 @@ export async function reconcileSignedEmbargoBills(
     (e) => !countryId || e.sourceCountry === countryId
   );
 
+  // Retain already-expired rows as tombstones so later watermarks/restarts cannot recreate them,
+  // while a new renewal bill (new _id) still gets a fresh sunset window.
+  const deleteFilter: Record<string, unknown> = {
+    origin: "legislation",
+    $or: [{ expiresTurn: { $exists: false } }, { expiresTurn: { $gt: currentTurn } }],
+  };
+  if (countryId) deleteFilter.sourceCountry = countryId;
   await embargoCol.deleteMany(deleteFilter);
   if (resolved.length > 0) {
     await embargoCol.insertMany(

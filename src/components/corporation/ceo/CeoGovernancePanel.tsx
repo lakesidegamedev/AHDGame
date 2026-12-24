@@ -665,7 +665,7 @@ export default function CeoGovernancePanel({
         aria-labelledby="ceo-leave-or-close"
         className="mt-5 border-t border-error/40 pt-3"
       >
-        <h3 id="ceo-leave-or-close" className="pb-1 text-body-sm font-semibold text-error">
+        <h3 id="ceo-leave-or-close" className="pb-1 text-body-lg font-semibold text-error">
           Leave or close
         </h3>
         <GovernanceRow

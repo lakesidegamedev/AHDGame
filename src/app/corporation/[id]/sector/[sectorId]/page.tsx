@@ -1131,7 +1131,7 @@ export default function SectorDetailPage() {
 
             {!pricing && plants?.truth && (plants.truth.inventory || isCeo) && (
               <div className="border-t border-card-border pt-4">
-                <h3 className="mb-1 text-body-sm font-semibold uppercase tracking-[0.08em] text-muted">
+                <h3 className="mb-1 text-body-lg font-semibold uppercase tracking-[0.08em] text-muted">
                   Site policies
                 </h3>
                 {plants.truth.inventory && (
@@ -1177,7 +1177,7 @@ export default function SectorDetailPage() {
               (capital && !plantsEnabled)) && (
               <div className="space-y-6 border-t border-card-border pt-6">
                 <div>
-                  <h3 className="text-body-sm font-semibold uppercase tracking-[0.08em] text-muted">
+                  <h3 className="text-body-lg font-semibold uppercase tracking-[0.08em] text-muted">
                     Structural &amp; capacity changes
                   </h3>
                   <p className="mt-0.5 text-body-sm text-muted">

@@ -36,7 +36,7 @@ function ControlSummary({ group }: { group: PacGroupCard }) {
           url={group.headAvatarUrl}
           name={group.headName ?? "Player"}
           size="h-6 w-6"
-          initialClassName="text-[10px]"
+          initialClassName="text-body-sm"
           borderKey={group.headBorderKey}
           tintColor={group.headTintColor}
         />

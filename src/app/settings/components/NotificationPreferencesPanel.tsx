@@ -153,7 +153,7 @@ export function NotificationPreferencesPanel() {
   return (
     <section className="overflow-hidden rounded-xl border border-card-border bg-card">
       <div className="border-b border-card-border px-5 py-4">
-        <h3 className="text-body font-semibold text-foreground">{t("title")}</h3>
+        <h3 className="text-body-lg font-semibold text-foreground">{t("title")}</h3>
         <p className="mt-0.5 text-body-sm text-muted">{t("description")}</p>
         <p className="mt-1 text-body-sm text-muted">{t("turnStatusHint")}</p>
       </div>

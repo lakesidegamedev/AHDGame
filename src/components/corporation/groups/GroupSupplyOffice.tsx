@@ -41,7 +41,7 @@ export function GroupSupplyOffice({ corpId }: { corpId: string }) {
         )}
         {member.direction && (
           <div className="space-y-2 border-t border-card-border/60 pt-3">
-            <h3 className="text-body font-semibold">{t("playerSuggestion")}</h3>
+            <h3 className="text-body-lg font-semibold">{t("playerSuggestion")}</h3>
             <p className="text-body-sm">{t("objectives." + member.direction.objective)}</p>
             {!!member.direction.regions.length && (
               <p className="text-body-sm">
