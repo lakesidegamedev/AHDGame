@@ -98,6 +98,8 @@ interface ProducerTurnRecord {
    * receipt so a retry after the turn is marked settled returns the same list.
    */
   settlementWarnings?: string[];
+  /** Compact target ids so excluded-entrant reconciliation avoids decoding the full receipt. */
+  targetSectorIds?: string[];
   /** Timing diagnostics (ms) for the call that froze the turn; outside the hashed payload. */
   stageTimingsMs?: StageTimings;
 }
@@ -1188,6 +1190,7 @@ export async function settleProducerTurn(
         ...(electricityReport ? { electricityReport } : {}),
         digest: encoded.digest,
         payload: encoded.payload,
+        targetSectorIds: targets.map((target) => target.sectorId),
       };
       // Validate native balances and restricted cash targets before claiming any receipt.
       return { payload, candidate, verification, stageMs };

@@ -32,7 +32,12 @@ import {
 } from "@/lib/bonds/sovereignCouponBook";
 import { sovereignStockAnnualService } from "@/lib/budget/rules/sovereignDebtService";
 import { ensureFederalBudgets } from "@/lib/turn/ensureFederalBudget";
-import { getBankId, getCentralBankScope } from "@/lib/centralBank/helpers";
+import {
+  getBankId,
+  getCentralBankScope,
+  getConfiguredSharedBankMemberCountries,
+} from "@/lib/centralBank/helpers";
+import { getNationalBudgetId } from "@/lib/bonds/sovereign";
 import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
 import { getRegisteredCountryIdSet } from "@/lib/country/registeredCountries";
 import { enforcementTreasuryCostPerTurn } from "@/lib/unions/enforcementCosts";
@@ -190,11 +195,26 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
       ),
     ]);
     const countriesByScope = new Map<string, CountryId>();
+    const possibleCountries = new Set<CountryId>();
     for (const bank of banks) {
       const country = bank.countryId as CountryId;
+      const bankId = getBankId(country);
       const intorg = COUNTRY_CLIENT_CONFIGS[country]?.centralBank.centralBankIntorgId;
-      countriesByScope.set(intorg ? `${intorg}:${getBankId(country)}` : country, country);
+      countriesByScope.set(intorg ? `${intorg}:${bankId}` : country, country);
+      possibleCountries.add(country);
+      if (intorg) {
+        for (const member of getConfiguredSharedBankMemberCountries(bankId, intorg)) {
+          possibleCountries.add(member);
+        }
+      }
     }
+    const budgetIds = [...possibleCountries].map((country) => getNationalBudgetId(country));
+    if (budgetIds.length === 0) return gameStateDoc;
+    const present = await federalBudgetCollection<{ _id: string }>(db)
+      .find({ _id: { $in: budgetIds } }, { projection: { _id: 1 } })
+      .toArray();
+    const presentIds = new Set(present.map((budget) => String(budget._id)));
+    if (budgetIds.every((id) => presentIds.has(id))) return gameStateDoc;
     const memberScopes = await Promise.all(
       [...countriesByScope.values()].map((country) => getCentralBankScope(db, country))
     );
