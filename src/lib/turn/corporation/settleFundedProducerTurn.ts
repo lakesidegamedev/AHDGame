@@ -172,7 +172,7 @@ export async function writeFundedTurnBatches<T extends Document>(
     await collection.bulkWrite(ops, { ordered: false });
     return;
   }
-  await runInLanes(batches, 8, async (batch) => {
+  await runInLanes(batches, 12, async (batch) => {
     await collection.bulkWrite(batch, { ordered: false });
   });
 }

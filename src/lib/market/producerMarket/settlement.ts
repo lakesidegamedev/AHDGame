@@ -1302,7 +1302,7 @@ export async function settleProducerTurn(
         },
       ];
       let matchedCount = 0;
-      await runInLanes(starts, 8, async (start) => {
+      await runInLanes(starts, 12, async (start) => {
         const end = Math.min(start + SECTOR_WRITE_BATCH, targets.length);
         const ops = new Array(end - start);
         for (let offset = 0; offset < ops.length; offset++) {

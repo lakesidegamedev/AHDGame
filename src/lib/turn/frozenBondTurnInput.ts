@@ -96,7 +96,7 @@ export async function frozenBondTurnInput<T extends Document>(
         },
       ];
     };
-    await runInLanes(offsets, 8, async ({ start, index }) => {
+    await runInLanes(offsets, 12, async ({ start, index }) => {
       groups[index] = await encode(values.slice(start, start + CHUNK_SIZE), start);
     });
     const chunks = groups.flat();
