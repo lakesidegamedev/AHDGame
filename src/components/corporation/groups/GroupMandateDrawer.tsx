@@ -293,7 +293,7 @@ export function GroupMandateDrawer({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/65 p-0 backdrop-blur-[2px] sm:items-center sm:p-4"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/65 p-0 pb-[var(--native-dock-height,0px)] backdrop-blur-[2px] sm:items-center sm:p-4 sm:pb-[var(--native-dock-height,0px)]"
       onClick={(e) => {
         if (e.target === e.currentTarget && !busy) close();
       }}
