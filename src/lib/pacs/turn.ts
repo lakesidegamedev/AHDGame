@@ -119,8 +119,14 @@ async function settlePoliticalGroupsTurn(
   currentTurn: number,
   now: Date
 ): Promise<PoliticalGroupsTurnResult> {
-  const state = await getGameStateCore(db);
-  await syncCountryPoliticalGroups(db, "US", now, { includeSponsored: false });
+  const stateRead = getGameStateCore(db);
+  const syncRead = syncCountryPoliticalGroups(db, "US", now, { includeSponsored: false });
+  const pricingRead = loadPacPriceContext(db);
+  const forexRead = isForexEnabled();
+  void stateRead.catch(() => undefined);
+  void pricingRead.catch(() => undefined);
+  void forexRead.catch(() => undefined);
+  await syncRead;
   const groups = await politicalGroupsCollection(db).find({}).toArray();
   if (groups.length === 0) {
     return {
@@ -151,67 +157,43 @@ async function settlePoliticalGroupsTurn(
   );
 
   const sponsoredGroups = groups.filter((group) => isSponsoredGroup(group.kind));
-  if (sponsoredGroups.length > 0) {
-    const partyGroups = sponsoredGroups.filter((group) => group.kind === "party");
-    const unionGroups = sponsoredGroups.filter((group) => group.kind === "union");
-    const partyCountries = [...new Set(partyGroups.map((group) => group.countryId))];
-    const partySequentialIds = [
-      ...new Set(
-        partyGroups.map((group) => Number(group.sponsorPartyId)).filter((id) => Number.isFinite(id))
-      ),
-    ];
-    const unionIds = unionGroups
-      .map((group) => group.sponsorUnionId)
-      .filter((id): id is ObjectId => Boolean(id));
-    const [parties, unions] = await Promise.all([
-      partyGroups.length > 0
-        ? politicalPartiesCollection(db)
-            .find(
-              {
-                countryId: { $in: partyCountries },
-                sequentialId: { $in: partySequentialIds },
+  const partyGroups = sponsoredGroups.filter((group) => group.kind === "party");
+  const unionGroups = sponsoredGroups.filter((group) => group.kind === "union");
+  const partyCountries = [...new Set(partyGroups.map((group) => group.countryId))];
+  const partySequentialIds = [
+    ...new Set(
+      partyGroups.map((group) => Number(group.sponsorPartyId)).filter((id) => Number.isFinite(id))
+    ),
+  ];
+  const unionIds = unionGroups
+    .map((group) => group.sponsorUnionId)
+    .filter((id): id is ObjectId => Boolean(id));
+  const partiesRead =
+    partyGroups.length > 0
+      ? politicalPartiesCollection(db)
+          .find(
+            {
+              countryId: { $in: partyCountries },
+              sequentialId: { $in: partySequentialIds },
+            },
+            {
+              projection: {
+                _id: 1,
+                countryId: 1,
+                sequentialId: 1,
+                chairId: 1,
+                viceChairId: 1,
               },
-              {
-                projection: {
-                  _id: 1,
-                  countryId: 1,
-                  sequentialId: 1,
-                  chairId: 1,
-                  viceChairId: 1,
-                },
-              }
-            )
-            .toArray()
-        : [],
-      unionIds.length > 0
-        ? unionsCollection(db)
-            .find({ _id: { $in: unionIds } }, { projection: { _id: 1, ownerId: 1, ownerType: 1 } })
-            .toArray()
-        : [],
-    ]);
-    const partyByKey = new Map(
-      parties.map((party) => [`${party.countryId}:${party.sequentialId}`, party])
-    );
-    const unionById = new Map(unions.map((union) => [union._id.toString(), union]));
-    for (const groupState of groupStates.values()) {
-      if (!isSponsoredGroup(groupState.group.kind)) continue;
-      const group = groupState.group;
-      if (group.kind === "party") {
-        const party = group.sponsorPartyId
-          ? partyByKey.get(`${group.countryId}:${group.sponsorPartyId}`)
-          : undefined;
-        groupState.headCharacterId = party ? partySponsorHead(party) : null;
-      } else if (group.kind === "union") {
-        const union = group.sponsorUnionId
-          ? unionById.get(group.sponsorUnionId.toString())
-          : undefined;
-        groupState.headCharacterId = union ? unionSponsorHead(union) : null;
-      }
-    }
-  }
-
-  const pricingRead = loadPacPriceContext(db);
-  const forexRead = isForexEnabled();
+            }
+          )
+          .toArray()
+      : Promise.resolve([]);
+  const unionsRead =
+    unionIds.length > 0
+      ? unionsCollection(db)
+          .find({ _id: { $in: unionIds } }, { projection: { _id: 1, ownerId: 1, ownerType: 1 } })
+          .toArray()
+      : Promise.resolve([]);
   const offersRead = billSwayOffersCollection(db)
     .find(
       { groupId: { $in: groupIds }, status: { $in: ["pending", "active"] } },
@@ -268,7 +250,30 @@ async function settlePoliticalGroupsTurn(
           .toArray()
       : Promise.resolve([]);
   });
+  const contributionsRead = politicalGroupContributionsCollection(db)
+    .find(
+      { groupId: { $in: groupIds } },
+      {
+        projection: {
+          groupId: 1,
+          contributorKind: 1,
+          contributorId: 1,
+          contributorName: 1,
+          totalContributed: 1,
+        },
+      }
+    )
+    .toArray();
+  const corporationTargetsRead = politicalCorporationTargetsCollection(db)
+    .find(
+      { groupId: { $in: groupIds } },
+      { projection: { groupId: 1, corporationId: 1, mode: 1, amount: 1, percent: 1 } }
+    )
+    .toArray();
   const [
+    state,
+    parties,
+    unions,
     contributions,
     memberships,
     corporationTargets,
@@ -278,33 +283,40 @@ async function settlePoliticalGroupsTurn(
     pricing,
     forex,
   ] = await Promise.all([
-    politicalGroupContributionsCollection(db)
-      .find(
-        { groupId: { $in: groupIds } },
-        {
-          projection: {
-            groupId: 1,
-            contributorKind: 1,
-            contributorId: 1,
-            contributorName: 1,
-            totalContributed: 1,
-          },
-        }
-      )
-      .toArray(),
+    stateRead,
+    partiesRead,
+    unionsRead,
+    contributionsRead,
     membershipsRead,
-    politicalCorporationTargetsCollection(db)
-      .find(
-        { groupId: { $in: groupIds } },
-        { projection: { groupId: 1, corporationId: 1, mode: 1, amount: 1, percent: 1 } }
-      )
-      .toArray(),
+    corporationTargetsRead,
     headVotesRead,
     offersRead,
     relationshipsRead,
     pricingRead,
     forexRead,
   ]);
+
+  if (sponsoredGroups.length > 0) {
+    const partyByKey = new Map(
+      parties.map((party) => [`${party.countryId}:${party.sequentialId}`, party])
+    );
+    const unionById = new Map(unions.map((union) => [union._id.toString(), union]));
+    for (const groupState of groupStates.values()) {
+      if (!isSponsoredGroup(groupState.group.kind)) continue;
+      const group = groupState.group;
+      if (group.kind === "party") {
+        const party = group.sponsorPartyId
+          ? partyByKey.get(`${group.countryId}:${group.sponsorPartyId}`)
+          : undefined;
+        groupState.headCharacterId = party ? partySponsorHead(party) : null;
+      } else if (group.kind === "union") {
+        const union = group.sponsorUnionId
+          ? unionById.get(group.sponsorUnionId.toString())
+          : undefined;
+        groupState.headCharacterId = union ? unionSponsorHead(union) : null;
+      }
+    }
+  }
 
   const preset = state?.preset;
   const fundsField = campaignFundsField(forex);
@@ -348,9 +360,39 @@ async function settlePoliticalGroupsTurn(
       ...(nppCountries.length > 0 ? [{ ceoType: "npp", countryId: { $in: nppCountries } }] : []),
     ],
   };
-  const corporations =
+  const billIds = [...new Set(offers.map((offer) => offer.billId.toHexString()))].map(
+    (id) => new ObjectId(id)
+  );
+  const billsRead =
+    billIds.length > 0
+      ? billsCollection(db)
+          .find(
+            { _id: { $in: billIds } },
+            {
+              projection: {
+                _id: 1,
+                title: 1,
+                status: 1,
+                countryId: 1,
+                stateId: 1,
+                currentChamber: 1,
+                votingEndsAt: 1,
+                votingEndsOnTurn: 1,
+                otherChamberVotingEndsAt: 1,
+                otherChamberVotingEndsOnTurn: 1,
+                overrideVotingEndsAt: 1,
+                overrideVotingEndsOnTurn: 1,
+                votes: 1,
+                otherChamberVotes: 1,
+                vetoOverrideVotes: 1,
+              },
+            }
+          )
+          .toArray()
+      : Promise.resolve([]);
+  const corporationsRead =
     targetCorpIds.length > 0 || nppCountries.length > 0
-      ? await corporationsCollection(db)
+      ? corporationsCollection(db)
           .find(corporationQuery, {
             projection: {
               _id: 1,
@@ -362,7 +404,8 @@ async function settlePoliticalGroupsTurn(
             },
           })
           .toArray()
-      : [];
+      : Promise.resolve([]);
+  const [corporations, bills] = await Promise.all([corporationsRead, billsRead]);
   const corporationsById = new Map(corporations.map((corp) => [corp._id.toString(), corp]));
   const nppCorpIds = corporations.filter((corp) => corp.ceoType === "npp").map((corp) => corp._id);
   const sectorRows =
@@ -385,36 +428,6 @@ async function settlePoliticalGroupsTurn(
     set.add(row._id.sectorType);
     sectorsByCorp.set(key, set);
   }
-
-  const billIds = [...new Set(offers.map((offer) => offer.billId.toHexString()))].map(
-    (id) => new ObjectId(id)
-  );
-  const bills = billIds.length
-    ? await billsCollection(db)
-        .find(
-          { _id: { $in: billIds } },
-          {
-            projection: {
-              _id: 1,
-              title: 1,
-              status: 1,
-              countryId: 1,
-              stateId: 1,
-              currentChamber: 1,
-              votingEndsAt: 1,
-              votingEndsOnTurn: 1,
-              otherChamberVotingEndsAt: 1,
-              otherChamberVotingEndsOnTurn: 1,
-              overrideVotingEndsAt: 1,
-              overrideVotingEndsOnTurn: 1,
-              votes: 1,
-              otherChamberVotes: 1,
-              vetoOverrideVotes: 1,
-            },
-          }
-        )
-        .toArray()
-    : [];
   const billById = new Map(bills.map((bill) => [bill._id.toString(), bill]));
 
   const membersByGroup = new Map<string, Set<string>>();
