@@ -85,7 +85,7 @@ export function CentralBankHeader({
         </div>
       </div>
 
-      <div className="mt-4 grid grid-cols-2 gap-px border-t border-card-border bg-card-border sm:grid-cols-3 lg:grid-cols-5 [&>*]:bg-card [&>*]:px-5 [&>*]:py-3.5 sm:[&>*]:px-6">
+      <div className="mt-4 grid grid-cols-2 gap-px border-t border-card-border bg-card-border sm:grid-cols-3 lg:grid-cols-5 [&>*]:bg-card [&>*]:px-5 [&>*]:py-3.5 sm:[&>*]:px-6 [&>*:last-child:nth-child(odd)]:col-span-2 sm:[&>*:last-child:nth-child(odd)]:col-span-1">
         {figures}
       </div>
     </header>

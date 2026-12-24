@@ -761,8 +761,8 @@ export default function CentralBankClient({ countryId, apiBasePath, members, chr
       </div>
 
       <div className="mx-auto max-w-7xl px-4 sm:px-6">
-        <div className="mb-8 flex flex-wrap items-end gap-1 border-b border-card-border">
-          <div className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto">
+        <div className="mb-8 flex flex-col border-b border-card-border sm:flex-row sm:items-end sm:justify-between sm:gap-2">
+          <div className="flex w-full min-w-0 items-center gap-0.5 overflow-x-auto sm:w-auto sm:flex-1">
             {layoutMode === "combined" ? (
               <TabButton
                 active={isCombinedPolicyView}
@@ -819,7 +819,7 @@ export default function CentralBankClient({ countryId, apiBasePath, members, chr
               />
             )}
           </div>
-          <div className="ml-auto flex shrink-0 items-center gap-2 pb-1.5 pl-2">
+          <div className="flex shrink-0 items-center justify-end gap-2 border-t border-card-border/50 py-2 sm:ml-auto sm:border-t-0 sm:py-0 sm:pb-1.5 sm:pl-2">
             <span className="text-body-sm text-muted">{t("layout.label")}</span>
             <div
               role="group"
