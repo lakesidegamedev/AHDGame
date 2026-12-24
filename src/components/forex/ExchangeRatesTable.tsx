@@ -20,7 +20,7 @@ interface Props {
    * first). Omit or pass [] to hide the accordion.
    */
   otherRates?: ExchangeRateDisplay[];
-  /** Viewer's home currency, used to show an intuitive cross-rate alongside ₳/unit. */
+  /** Viewer home currency for cross-rate display. */
   homeCurrency?: CurrencyCode;
   /** Exchange rate of the viewer's home currency (units per ₳). */
   homeRate?: number;

@@ -31,10 +31,12 @@ export interface SovereignDebtTerms {
 export function effectiveSovereignDebtPrincipal(
   bondPrincipal: number,
   treasuryBalance?: number | null,
-  options?: { treasuryCashLedgerEnabled?: boolean }
+  options?: { treasuryCashLedgerEnabled?: boolean; usesResetTreasury?: boolean }
 ): number {
   const bonds = Number.isFinite(bondPrincipal) ? Math.max(0, bondPrincipal) : 0;
-  if (options?.treasuryCashLedgerEnabled === true) return bonds;
+  if (options?.usesResetTreasury === true) return bonds;
+  if (options?.usesResetTreasury !== false && options?.treasuryCashLedgerEnabled === true)
+    return bonds;
   const overdraft =
     typeof treasuryBalance === "number" && Number.isFinite(treasuryBalance) && treasuryBalance < 0
       ? -treasuryBalance
@@ -50,6 +52,7 @@ export function sovereignDebtTerms(
     gdpSmoothed?: number;
     treasuryBalance?: number | null;
     treasuryCashLedgerEnabled?: boolean;
+    usesResetTreasury?: boolean;
     investorConfidence?: number;
     imfBailoutActive?: boolean;
     sovereignRiskAnchor?: SovereignRiskAnchor;
@@ -59,6 +62,9 @@ export function sovereignDebtTerms(
 ): SovereignDebtTerms {
   const stock = effectiveSovereignDebtPrincipal(principal, input.treasuryBalance, {
     treasuryCashLedgerEnabled: input.treasuryCashLedgerEnabled,
+    ...(input.usesResetTreasury !== undefined
+      ? { usesResetTreasury: input.usesResetTreasury }
+      : {}),
   });
   const ratioGdp = input.gdpSmoothed && input.gdpSmoothed > 0 ? input.gdpSmoothed : input.gdp;
   const debtToGdpRatio = ratioGdp > 0 ? stock / ratioGdp : 0;

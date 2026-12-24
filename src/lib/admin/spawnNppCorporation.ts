@@ -735,29 +735,37 @@ export async function spawnNppCorporation(
   const extraStates = [...new Set(input.additionalSectorStates ?? [])].filter(
     (stateId) => stateId !== headquartersState
   );
-  for (const extraStateId of extraStates) {
-    const extraState = await statesCollection(db).findOne({ _id: extraStateId });
-    if (!extraState) {
-      throw new Error(`State "${extraStateId}" not found`);
+  if (extraStates.length > 0) {
+    const extraStateDocs = await statesCollection(db)
+      .find({ _id: { $in: extraStates } })
+      .toArray();
+    const extraStateById = new Map(extraStateDocs.map((doc) => [doc._id, doc]));
+    for (const extraStateId of extraStates) {
+      const extraState = extraStateById.get(extraStateId);
+      if (!extraState) {
+        throw new Error(`State "${extraStateId}" not found`);
+      }
+      if (extraState.countryId !== countryId) {
+        throw new Error(
+          `State "${extraStateId}" belongs to country "${extraState.countryId}", not "${countryId}"`
+        );
+      }
     }
-    if (extraState.countryId !== countryId) {
-      throw new Error(
-        `State "${extraStateId}" belongs to country "${extraState.countryId}", not "${countryId}"`
-      );
+    for (const extraStateId of extraStates) {
+      await grantNppSector(db, {
+        corpDoc,
+        stateId: extraStateId,
+        countryId,
+        type,
+        startingRevenue,
+        startingCapacityUnitsStandard: startingUnits,
+        profitMargin,
+        initialStrategyId: input.initialStrategyId,
+        foundedAtTurn: input.foundedAtTurn,
+        plantsEnabled,
+        now,
+      });
     }
-    await grantNppSector(db, {
-      corpDoc,
-      stateId: extraStateId,
-      countryId,
-      type,
-      startingRevenue,
-      startingCapacityUnitsStandard: startingUnits,
-      profitMargin,
-      initialStrategyId: input.initialStrategyId,
-      foundedAtTurn: input.foundedAtTurn,
-      plantsEnabled,
-      now,
-    });
   }
 
   return {

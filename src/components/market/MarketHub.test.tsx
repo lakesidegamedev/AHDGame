@@ -13,6 +13,7 @@ vi.mock("@/hooks/useGameEvents", () => ({ useGameTurnStatus: () => null }));
 vi.mock("@/contexts/RegisteredCountriesContext", () => ({
   useEnabledCountries: () => ["US", "UK", "JP"],
   useCountryDisplayName: () => (id: string) => id,
+  useActivePreset: () => "2027-default",
 }));
 
 vi.mock("next-intl", () => ({

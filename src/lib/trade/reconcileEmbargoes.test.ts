@@ -36,6 +36,9 @@ describe("resolveLegislatedEmbargoes", () => {
     db.collectionMocks.bills.find.mockReturnValue({
       sort: vi.fn().mockReturnValue({ toArray: vi.fn().mockResolvedValue([signed]) }),
     });
+    db.collectionMocks.tradeEmbargoes.find = vi.fn().mockReturnValue({
+      toArray: vi.fn().mockResolvedValue([]),
+    });
     await reconcileSignedEmbargoBills(db as never, 10);
     await reconcileSignedEmbargoBills(db as never, 11);
     expect(db.collectionMocks.tradeEmbargoes.deleteMany).toHaveBeenCalledTimes(1);
@@ -63,8 +66,25 @@ describe("resolveLegislatedEmbargoes", () => {
       mode: "block",
       origin: "legislation",
       createdTurn: 100,
+      expiresTurn: 292,
     });
-    expect(out[0].expiresTurn).toBeUndefined(); // durable
+  });
+
+  it("preserves existing expiry and drops expired legislative embargoes", () => {
+    const bills = [
+      bill("US", [
+        {
+          type: "embargo",
+          targetCountry: "CN",
+          commodity: "ordnance",
+          direction: "export",
+          mode: "block",
+        },
+      ]),
+    ];
+    const preserved = new Map([["US|CN|ordnance|export", 250]]);
+    expect(resolveLegislatedEmbargoes(bills, 150, preserved)[0]?.expiresTurn).toBe(250);
+    expect(resolveLegislatedEmbargoes(bills, 250, preserved)).toHaveLength(0);
   });
 
   it("repeals a matching embargo via end_embargo (later bill wins)", () => {

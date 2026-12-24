@@ -260,7 +260,7 @@ function useCorporationDetailPageContext() {
     }
   }, [activeTab, markCommoditiesTabSeen]);
 
-  // Preserve deep-link hashes that used to live on one flat CEO Office scroll.
+  // Map legacy CEO Office deep-link hashes to their tab.
   useEffect(() => {
     if (!isCeo || activeTab !== "ceo" || typeof window === "undefined") return;
     const hash = window.location.hash;

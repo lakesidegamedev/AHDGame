@@ -4,6 +4,7 @@ import type { TradeEmbargo } from "@/lib/db/types/tradeEmbargo";
 import type { CountryId } from "@/lib/constants/countries";
 import { billsCollection } from "@/lib/db/repositories/bills";
 import { tradeEmbargoesCollection } from "@/lib/db/repositories/tradeEmbargoes";
+import { LEGISLATIVE_EMBARGO_DURATION_TURNS } from "@/lib/trade/constants";
 
 type EmbargoBill = Pick<Bill, "_id" | "countryId" | "sponsorId" | "provisions">;
 
@@ -19,7 +20,8 @@ const reconciledBills = new WeakMap<Db, Map<string, string>>();
  */
 export function resolveLegislatedEmbargoes(
   bills: EmbargoBill[],
-  currentTurn: number
+  currentTurn: number,
+  existingExpiryByKey?: ReadonlyMap<string, number>
 ): Omit<TradeEmbargo, "_id">[] {
   const active = new Map<string, Omit<TradeEmbargo, "_id">>();
   for (const bill of bills) {
@@ -28,7 +30,10 @@ export function resolveLegislatedEmbargoes(
     const createdBy = bill.sponsorId ?? bill._id;
     for (const p of bill.provisions ?? []) {
       if (p.type === "embargo") {
-        active.set(key(source, p.targetCountry, p.commodity, p.direction), {
+        const k = key(source, p.targetCountry, p.commodity, p.direction);
+        const expiresTurn =
+          existingExpiryByKey?.get(k) ?? currentTurn + LEGISLATIVE_EMBARGO_DURATION_TURNS;
+        active.set(k, {
           sourceCountry: source,
           targetCountry: p.targetCountry,
           commodity: p.commodity,
@@ -37,6 +42,7 @@ export function resolveLegislatedEmbargoes(
           ...(p.mode === "cap" && p.cap !== undefined ? { cap: p.cap } : {}),
           origin: "legislation",
           createdTurn: currentTurn,
+          expiresTurn,
           createdBy,
           sourceBillId: bill._id,
         });
@@ -45,7 +51,9 @@ export function resolveLegislatedEmbargoes(
       }
     }
   }
-  return [...active.values()];
+  return [...active.values()].filter(
+    (entry) => entry.expiresTurn === undefined || entry.expiresTurn > currentTurn
+  );
 }
 
 /**
@@ -81,13 +89,34 @@ export async function reconcileSignedEmbargoBills(
     .toArray();
   const watermark = signedBills.map((bill) => `${bill._id}:${bill.updatedAt ?? ""}`).join("|");
 
-  const resolved = resolveLegislatedEmbargoes(signedBills, currentTurn).filter(
-    (e) => !countryId || e.sourceCountry === countryId
-  );
-
   const embargoCol = tradeEmbargoesCollection(db);
   const deleteFilter: Record<string, unknown> = { origin: "legislation" };
   if (countryId) deleteFilter.sourceCountry = countryId;
+  const existingDocs = await embargoCol
+    .find(deleteFilter, {
+      projection: {
+        sourceCountry: 1,
+        targetCountry: 1,
+        commodity: 1,
+        direction: 1,
+        expiresTurn: 1,
+      },
+    })
+    .toArray();
+  const existingExpiryByKey = new Map<string, number>();
+  for (const doc of existingDocs) {
+    if (typeof doc.expiresTurn === "number" && Number.isFinite(doc.expiresTurn)) {
+      existingExpiryByKey.set(
+        key(doc.sourceCountry, doc.targetCountry, doc.commodity, doc.direction),
+        doc.expiresTurn
+      );
+    }
+  }
+
+  const resolved = resolveLegislatedEmbargoes(signedBills, currentTurn, existingExpiryByKey).filter(
+    (e) => !countryId || e.sourceCountry === countryId
+  );
+
   await embargoCol.deleteMany(deleteFilter);
   if (resolved.length > 0) {
     await embargoCol.insertMany(

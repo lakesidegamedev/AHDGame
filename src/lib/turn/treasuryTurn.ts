@@ -770,6 +770,7 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
       gdpSmoothed: b.gdpSmoothed,
       treasuryBalance: b.treasuryBalance,
       treasuryCashLedgerEnabled,
+      usesResetTreasury: primaryFiscalSliceOwnedByV2,
       investorConfidence: b.investorConfidence,
       imfBailoutActive: b.imfSovereignBailoutActive,
       sovereignRiskAnchor: b.sovereignRiskAnchor,
