@@ -448,7 +448,9 @@ function PortfolioPageInner({ initialPortfolio }: PortfolioClientProps) {
     const prev = history[history.length - 2];
     const resolveTotal = (point: HistoryPoint) => point.netValue ?? point.totalValue;
     const pct = (cur: number | undefined, old: number | undefined) => {
-      if (cur == null || old == null || old === 0) return null;
+      // A percentage change off a non-positive base reads backwards (cash swinging
+      // from -$148B to +$18B would render as -112%), so omit the delta chip instead.
+      if (cur == null || old == null || old <= 0) return null;
       return ((cur - old) / old) * 100;
     };
     return {
