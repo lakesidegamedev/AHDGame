@@ -3,6 +3,7 @@ import type { CurrencyCode } from "@/lib/constants/currencies";
 import type { CreditBandId, LendingProfileId } from "@/lib/banking/rules/creditBands";
 import type { BankOutlook } from "@/lib/banking/outlook";
 import type { BankTreasuryOverview } from "@/lib/banking/bankTreasury";
+import type { SovereignCouponIssuerArrears } from "@/lib/banking/sovereignCouponIssuerArrears";
 
 export type Corridor = { minOffset: number; maxOffset: number };
 
@@ -15,6 +16,8 @@ export type Party = {
 };
 
 export type ConsolePayload = {
+  /** Unpaid prop-book sovereign coupons, by issuer country. */
+  sovereignCouponArrears?: SovereignCouponIssuerArrears[];
   privateBankingEnabled: boolean;
   bankPropTradingEnabled: boolean;
   bankTreasuryEnabled?: boolean;

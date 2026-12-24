@@ -144,6 +144,8 @@ export default function FinancialsTab({
   const grossProfit = waterfall.grossProfit;
   const basis = corpIncomeBasis(financials);
   const couponStatus = bondCouponSettlementStatus(financials);
+  const couponArrears = financials.sovereignCouponArrears ?? [];
+  const unpaidCouponTotal = couponArrears.reduce((sum, row) => sum + row.amountUnpaid, 0);
   const settlement = financials.supplyAgreementSettlementDaily ?? 0;
   const unpaidSettlement = financials.supplyAgreementUnpaidAnchor ?? 0;
   const hasContracts = Math.abs(settlement) > 0 || unpaidSettlement > 0;
@@ -661,6 +663,7 @@ export default function FinancialsTab({
                       financials.bondInterestCost > 0 ||
                       financials.governmentBondSubsidy > 0 ||
                       financials.bondCouponIncome > 0 ||
+                      couponArrears.length > 0 ||
                       financials.dividendIncomeReceived > 0 ||
                       financials.imfFacilityInterestPaidDaily > 0 ||
                       financials.imfFacilityInterestReceivedDaily > 0 ||
@@ -704,6 +707,28 @@ export default function FinancialsTab({
                             amountClass="text-success"
                             note={bondCouponNote(couponStatus, fmt, scale)}
                           />
+                        )}
+                        {couponArrears.length > 0 && (
+                          <>
+                            <StatementLine
+                              indent
+                              label="Unpaid bond coupons"
+                              amount={est(money.fmt(Math.round(unpaidCouponTotal)))}
+                              amountClass="text-warning"
+                              note={`${couponArrears.length} issuer${couponArrears.length === 1 ? "" : "s"}`}
+                              title="Coupons due on bonds the company holds that the issuer has not paid yet. Unpaid coupons stay queued and are paid when the issuer treasury has the cash."
+                            />
+                            {couponArrears.map((row) => (
+                              <StatementLine
+                                key={row.countryId}
+                                indent
+                                label={`  ${countryName(row.countryId)}`}
+                                amount={est(money.fmt(row.amountUnpaid))}
+                                amountClass="text-warning"
+                                note={`${row.turnsOverdue} turn${row.turnsOverdue === 1 ? "" : "s"} overdue · since turn ${row.oldestDueTurn}`}
+                              />
+                            ))}
+                          </>
                         )}
                         {balanceSheet?.assets.bankEquity != null && (
                           <StatementLine
