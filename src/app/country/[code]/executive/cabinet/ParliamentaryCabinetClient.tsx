@@ -432,7 +432,7 @@ export default function ParliamentaryCabinetClient({ config }: Props) {
                             />
                           )}
                           {isOnCooldown && !member && (
-                            <span className="text-amber-600 text-body">
+                            <span className="text-warning text-body">
                               Cooldown: {formatCooldownRemaining(cooldownUntil!)}
                             </span>
                           )}
@@ -457,7 +457,7 @@ export default function ParliamentaryCabinetClient({ config }: Props) {
                                 onClick={() => handleFire(pos.id)}
                                 disabled={isLoading}
                                 aria-label={`Remove ${member.characterName} from ${pos.name}`}
-                                className="shrink-0 text-red-600 border-red-200 hover:bg-red-50 hover:text-red-700"
+                                className="shrink-0 text-error border-error/40 hover:bg-error/10 hover:text-error"
                               >
                                 {isLoading ? "..." : "Fire"}
                               </Button>

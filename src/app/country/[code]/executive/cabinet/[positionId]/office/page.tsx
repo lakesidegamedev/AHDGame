@@ -601,7 +601,7 @@ export default function CabinetOfficePage() {
                 ) : (
                   <p
                     role="status"
-                    className="rounded-xl border border-border bg-card p-5 text-muted"
+                    className="rounded-xl border border-card-border bg-card p-5 text-muted"
                   >
                     {translateActions("unavailable")}
                   </p>
