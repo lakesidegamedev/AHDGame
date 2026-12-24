@@ -5,7 +5,6 @@ import type { SerializedPost } from "./NewsPost";
 import { NewsFeed } from "./NewsFeed";
 import { NewsWhoToWatch } from "./NewsWhoToWatch";
 import { useHasSession } from "@/contexts/AuthDataContext";
-import { pillClass } from "@/components/ui/selectedState";
 import type { NewsCategory } from "@/lib/db/types/newsPost";
 import type { NewsSort } from "@/lib/news/queries/newsQueries";
 import { WIRE_NEWS_CATEGORIES, type NewsTabFeed } from "@/lib/news/types";
@@ -155,7 +154,7 @@ export function NewsTab({
           )}
           {activeFeed === "wire" && (
             <div
-              className="flex flex-wrap items-center gap-1.5"
+              className="flex items-center gap-0.5 overflow-x-auto border-b border-card-border"
               role="group"
               aria-label="Filter wire dispatches by category"
             >
@@ -163,7 +162,11 @@ export function NewsTab({
                 type="button"
                 aria-pressed={wireCategory === null}
                 onClick={() => setWireCategory(null)}
-                className={`px-3 py-1 text-body-sm ${pillClass(wireCategory === null)}`}
+                className={`shrink-0 whitespace-nowrap border-b-2 px-3 py-2 text-body-sm font-medium transition-colors ${
+                  wireCategory === null
+                    ? "border-primary text-foreground"
+                    : "border-transparent text-muted hover:border-card-border hover:text-foreground"
+                }`}
               >
                 All
               </button>
@@ -173,7 +176,11 @@ export function NewsTab({
                   type="button"
                   aria-pressed={wireCategory === category}
                   onClick={() => setWireCategory(category)}
-                  className={`px-3 py-1 text-body-sm ${pillClass(wireCategory === category)}`}
+                  className={`shrink-0 whitespace-nowrap border-b-2 px-3 py-2 text-body-sm font-medium transition-colors ${
+                    wireCategory === category
+                      ? "border-primary text-foreground"
+                      : "border-transparent text-muted hover:border-card-border hover:text-foreground"
+                  }`}
                 >
                   {WIRE_CATEGORY_LABELS[category]}
                 </button>

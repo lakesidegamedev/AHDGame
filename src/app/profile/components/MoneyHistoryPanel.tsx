@@ -5,7 +5,6 @@ import { useTranslations } from "next-intl";
 import type { CurrencyCode } from "@/lib/constants/currencyCodes";
 import { formatCurrencyFaceAmount } from "@/lib/currency/formatCurrencyFaceAmount";
 import type { MoneyHistoryRow, MoneyHistoryWallet } from "@/lib/character/moneyHistory/rules";
-import { pillClass } from "@/components/ui/selectedState";
 
 interface HistoryPage {
   rows: MoneyHistoryRow[];
@@ -90,18 +89,25 @@ export function MoneyHistoryPanel() {
 
       {open && (
         <div className="mt-4">
-          <div className="mb-3 flex gap-2" role="group">
-            {FILTERS.map((f) => (
-              <button
-                key={f}
-                type="button"
-                onClick={() => pick(f)}
-                aria-pressed={filter === f}
-                className={`px-3 py-1 text-body-sm ${pillClass(filter === f)}`}
-              >
-                {t(f)}
-              </button>
-            ))}
+          <div className="mb-3 flex gap-0.5 overflow-x-auto border-b border-card-border" role="group">
+            {FILTERS.map((f) => {
+              const active = filter === f;
+              return (
+                <button
+                  key={f}
+                  type="button"
+                  onClick={() => pick(f)}
+                  aria-pressed={active}
+                  className={`shrink-0 whitespace-nowrap border-b-2 px-3 py-2 text-body-sm font-medium transition-colors ${
+                    active
+                      ? "border-primary text-foreground"
+                      : "border-transparent text-muted hover:border-card-border hover:text-foreground"
+                  }`}
+                >
+                  {t(f)}
+                </button>
+              );
+            })}
           </div>
 
           {error && <p className="text-body-sm text-error">{t("error")}</p>}
@@ -113,30 +119,30 @@ export function MoneyHistoryPanel() {
             <div className="overflow-x-auto">
               <table className="w-full text-body-sm">
                 <thead>
-                  <tr className="text-left text-muted">
-                    <th className="py-1 pr-3">{t("turn")}</th>
-                    <th className="py-1 pr-3">{t("source")}</th>
-                    <th className="py-1 pr-3 text-right">{t("amount")}</th>
-                    {showBalance && <th className="py-1 text-right">{t("balance")}</th>}
+                  <tr className="text-left text-caption uppercase tracking-[0.06em] text-muted">
+                    <th className="py-2 pr-3 font-medium">{t("turn")}</th>
+                    <th className="py-2 pr-3 font-medium">{t("source")}</th>
+                    <th className="py-2 pr-3 text-right font-medium">{t("amount")}</th>
+                    {showBalance && <th className="py-2 text-right font-medium">{t("balance")}</th>}
                   </tr>
                 </thead>
                 <tbody>
                   {rows.map((row, i) => (
                     <tr key={`${row.at}-${i}`} className="border-t border-card-border/60">
-                      <td className="py-1 pr-3 tabular-nums">{row.turn}</td>
-                      <td className="py-1 pr-3">
+                      <td className="py-2 pr-3 font-mono tabular-nums text-muted">{row.turn}</td>
+                      <td className="py-2 pr-3">
                         {t(`kinds.${row.kind}`)}
                         {row.counterparty ? `: ${row.counterparty}` : ""}
                       </td>
                       <td
-                        className={`py-1 pr-3 text-right tabular-nums ${
+                        className={`py-2 pr-3 text-right font-mono tabular-nums ${
                           row.amount < 0 ? "text-error" : "text-success"
                         }`}
                       >
                         {formatCurrencyFaceAmount(row.amount, row.currencyCode as CurrencyCode)}
                       </td>
                       {showBalance && (
-                        <td className="py-1 text-right tabular-nums">
+                        <td className="py-2 text-right font-mono tabular-nums">
                           {row.balanceAfter === null
                             ? "-"
                             : formatCurrencyFaceAmount(
