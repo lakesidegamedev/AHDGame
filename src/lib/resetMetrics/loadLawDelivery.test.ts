@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import type { Db } from "mongodb";
 import { createMockDb } from "@/lib/test-utils/mockDb";
-import { loadMetricLawDelivery } from "./loadLawDelivery";
+import { loadMetricLawDelivery, pickRegionalProgramSettlements } from "./loadLawDelivery";
 import { loadResetPolicyPressure } from "./loadPolicyPressure";
 import { deliveredMetricEffects, metricLawOutlaysAtTurn } from "./rules/lawDelivery";
 import { buildOpeningMetricSnapshots1991 } from "./seedOpening1991";
@@ -322,5 +322,120 @@ describe("shared existing-law funding loader", () => {
     };
     expect((await run(1))["03"] ?? 0).toBe(0);
     expect((await run(0))["03"]).toBeLessThan(0);
+  });
+
+  it("delivers Canada's provincial settlements, which the state budget ledger holds", async () => {
+    const db = createMockDb();
+    const program = {
+      _id: "world:CA:CA_SK:L16",
+      country: "CA",
+      scope: "regional",
+      regionId: "CA_SK",
+      familyId: "L16",
+      fundingAccountId: "regional_budget",
+      effectiveTurn: 850,
+      primaryMetricEffects: [{ metricId: "19", favorableNormalizedPoints: 0.91 }],
+    };
+    db.collection("resetLawPrograms").find.mockReturnValue({
+      toArray: vi.fn().mockResolvedValue([program]),
+    });
+    // Canada keeps no dedicated regional ledger; provincial programs settle in stateBudgets.
+    db.collection("regionalBudgets").find.mockReturnValue({
+      toArray: vi.fn().mockResolvedValue([]),
+    });
+    db.collection("stateBudgets").find.mockReturnValue({
+      toArray: vi.fn().mockResolvedValue([
+        {
+          _id: "CA_SK",
+          countryId: "CA",
+          regionalProgramSettlements: {
+            "world:CA:CA_SK:L16": {
+              programId: "world:CA:CA_SK:L16",
+              legislationTypeId: "L16",
+              policyOptionId: "far_left",
+              authorizedCost: 1689354040,
+              fundedAmount: 1689354040,
+              unfundedAmount: 0,
+              implementationFactor: 1,
+              lastSettledTurn: 863,
+              validThroughTurn: 863,
+            },
+          },
+        },
+      ]),
+    });
+    const result = await loadMetricLawDelivery(db as unknown as Db, {
+      worldId: "world",
+      turn: 863,
+      regions: [{ _id: "CA_SK", countryId: "CA" }],
+    });
+    expect(deliveredMetricEffects(result.programs, result.settlements, 863)["19"]).toBeCloseTo(
+      0.91
+    );
+    expect(result.settlements.get(program._id)!.fundedAnnualAmount).toBe(1689354040);
+  });
+
+  it("applies a Canadian province's funded settlement to its regional policy pressure", async () => {
+    const db = createMockDb();
+    const board = {
+      ...buildOpeningMetricSnapshots1991("world", 1).find((b) => b._id === "US:CA")!,
+      _id: "CA:CA_SK",
+      countryId: "CA",
+      regionId: "CA_SK",
+      asOfTurn: 863,
+    };
+    db.collection("resetLawPrograms").find.mockReturnValue({
+      toArray: vi.fn().mockResolvedValue([
+        {
+          _id: "world:CA:CA_SK:L16",
+          country: "CA",
+          scope: "regional",
+          regionId: "CA_SK",
+          familyId: "L16",
+          fundingAccountId: "regional_budget",
+          effectiveTurn: 850,
+          primaryMetricEffects: [{ metricId: "19", favorableNormalizedPoints: 0.91 }],
+        },
+      ]),
+    });
+    db.collection("stateBudgets").find.mockReturnValue({
+      toArray: vi.fn().mockResolvedValue([
+        {
+          _id: "CA_SK",
+          countryId: "CA",
+          regionalProgramSettlements: {
+            "world:CA:CA_SK:L16": {
+              implementationFactor: 1,
+              lastSettledTurn: 863,
+              validThroughTurn: 863,
+            },
+          },
+        },
+      ]),
+    });
+    const pressure = await loadResetPolicyPressure(db as unknown as Db, {
+      worldId: "world",
+      boards: [board],
+      turn: 863,
+    });
+    expect(pressure.get("CA:CA_SK")!["19"]).toBeCloseTo(0.91);
+  });
+
+  it("prefers the dedicated regional ledger over a state ledger row", () => {
+    const dedicated = { law: { implementationFactor: 1, lastSettledTurn: 10 } };
+    const state = { law: { implementationFactor: 0.5, lastSettledTurn: 10 } };
+    expect(
+      pickRegionalProgramSettlements(
+        { programSettlements: dedicated },
+        { regionalProgramSettlements: state }
+      )
+    ).toBe(dedicated);
+    expect(
+      pickRegionalProgramSettlements(
+        { programSettlements: {} },
+        { regionalProgramSettlements: state }
+      )
+    ).toBe(state);
+    expect(pickRegionalProgramSettlements(null, null)).toBeUndefined();
   });
 });

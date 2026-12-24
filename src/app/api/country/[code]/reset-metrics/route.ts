@@ -32,7 +32,10 @@ import {
 import { isResetV2Country } from "@/lib/resetVersions/rules";
 import { cabinetActionApplies } from "@/lib/resetMetrics/loadPolicyPressure";
 import type { ResetCountry } from "@/lib/resetLegislation/fundingOwner";
-import { loadMetricLawDelivery } from "@/lib/resetMetrics/loadLawDelivery";
+import {
+  loadMetricLawDelivery,
+  pickRegionalProgramSettlements,
+} from "@/lib/resetMetrics/loadLawDelivery";
 import {
   deliveredLawFactor,
   metricLawApplies,
@@ -118,15 +121,22 @@ export async function GET(request: Request, { params }: { params: Promise<{ code
             .toArray()
         : Promise.resolve([]),
       board.board.scope === "regional" && board.board.regionId
-        ? countryId === COUNTRY_CONFIGS.US.id
-          ? stateBudgetsCollection(db).findOne(
-              { _id: board.board.regionId, countryId: COUNTRY_CONFIGS.US.id },
-              { projection: { regionalProgramSettlements: 1 } }
-            )
-          : regionalBudgetsCollection(db).findOne(
+        ? Promise.all([
+            regionalBudgetsCollection(db).findOne(
               { _id: board.board.regionId, countryId },
               { projection: { programSettlements: 1 } }
-            )
+            ),
+            stateBudgetsCollection(db).findOne(
+              { _id: board.board.regionId, countryId },
+              { projection: { regionalProgramSettlements: 1 } }
+            ),
+          ]).then(
+            ([regional, state]) =>
+              pickRegionalProgramSettlements(
+                regional as Pick<RegionalBudget, "_id" | "programSettlements"> | null,
+                state as Pick<StateBudget, "_id" | "regionalProgramSettlements"> | null
+              ) ?? null
+          )
         : Promise.resolve(null),
       resetLawOpeningBoardsCollection<ResetLawOpeningBoard>(db).findOne(
         {
