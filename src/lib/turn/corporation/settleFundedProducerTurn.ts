@@ -107,6 +107,8 @@ import {
   type CaptiveProduct,
 } from "@/lib/market/producerMarket/captiveDeliveryRules";
 import { bookPressure, plantPressure } from "@/lib/market/producerMarket/shortageGrowthRules";
+import { LOCAL_OVERSUPPLY_RATIO } from "@/lib/market/producerMarket/shortageAskRules";
+import { isStateScopedCommodity } from "@/lib/market/rules/commodityMarketScope";
 import {
   fundedRecipePressure,
   type PressurePlant,
@@ -300,18 +302,35 @@ export async function settleFundedProducerTurn(
       ...((context.input.env.askBuyerTieStage ?? 0) >= 1 ? { askBuyerTieBreak: true } : {}),
       ...((context.input.env.askBuyerTieStage ?? 0) >= 2 ? { askCompetitorsMatch: true } : {}),
       ...((context.input.env.shortageAskStage ?? 0) >= 1 && context.lastOutcome?.bookPressure
-        ? {
-            shortageAsk: {
-              pressureByLane: context.lastOutcome.bookPressure,
-              advertisingFromClearing: true,
-              ...(context.input.env.shortageAskMaxStep != null
-                ? { maxStep: context.input.env.shortageAskMaxStep }
-                : {}),
-              ...(context.input.env.priceMaxMultiplier != null
-                ? { maxMultiplier: context.input.env.priceMaxMultiplier }
-                : {}),
-            },
-          }
+        ? (() => {
+            const localOversuppliedByStateCommodity: Record<string, boolean> = {};
+            const stateBalances = context.lookups.rawStateBalances;
+            if (stateBalances) {
+              for (const [stateId, commodities] of stateBalances) {
+                for (const [commodity, bal] of commodities) {
+                  if (commodity !== "energy" && !isStateScopedCommodity(commodity)) continue;
+                  if (bal.demand > 0 && bal.supply > bal.demand * LOCAL_OVERSUPPLY_RATIO) {
+                    localOversuppliedByStateCommodity[`${stateId}|${commodity}`] = true;
+                  }
+                }
+              }
+            }
+            return {
+              shortageAsk: {
+                pressureByLane: context.lastOutcome.bookPressure,
+                advertisingFromClearing: true,
+                ...(Object.keys(localOversuppliedByStateCommodity).length > 0
+                  ? { localOversuppliedByStateCommodity }
+                  : {}),
+                ...(context.input.env.shortageAskMaxStep != null
+                  ? { maxStep: context.input.env.shortageAskMaxStep }
+                  : {}),
+                ...(context.input.env.priceMaxMultiplier != null
+                  ? { maxMultiplier: context.input.env.priceMaxMultiplier }
+                  : {}),
+              },
+            };
+          })()
         : {}),
       ...(context.lastOutcome?.laneClearingPrices
         ? { clearingPriceByLane: context.lastOutcome.laneClearingPrices }
