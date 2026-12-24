@@ -92,6 +92,12 @@ export interface BankCharter {
    * on the book. See `banking/creditBands.ts`.
    */
   lendingProfile?: import("@/lib/banking/rules/creditBands").LendingProfileId;
+  /**
+   * CEO's risk-tiered named lending policy: spread add-ons (pp), minimum
+   * debt-service coverage multipliers, and collateral cap factors by borrower
+   * credit tier (`clean`, `priorDefault`, `activePenalty`).
+   */
+  riskTierPolicy?: import("@/lib/banking/rules/riskTierPolicy").RiskTierLendingPolicy;
   /** Turn the charter type was last switched. Absent = never switched. */
   charterSwitchTurn?: number;
   /** Charter type is locked until this turn. See `CHARTER_SWITCH_COOLDOWN_TURNS`. */

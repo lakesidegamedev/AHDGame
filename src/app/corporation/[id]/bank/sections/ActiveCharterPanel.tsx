@@ -19,6 +19,7 @@ import { RiskPanel } from "./RiskPanel";
 import { OutlookStrip } from "./OutlookStrip";
 import { RateOffsetEditor } from "./RateOffsetEditor";
 import { LoanBookTable } from "./LoanBookTable";
+import { RiskTierPolicyEditor } from "./RiskTierPolicyEditor";
 import { BlacklistEditor } from "./BlacklistEditor";
 import { CapacityAllocationEditor } from "./CapacityAllocationEditor";
 import { DiscountWindowPanel } from "./DiscountWindowPanel";
@@ -713,6 +714,13 @@ export function ActiveCharterPanel({
             corporationId={data.corporation.id}
             requireApproval={charter.requireApproval}
             pendingCount={pendingCount}
+            canMutate={canMutate}
+            onChanged={onChanged}
+            showToast={showToast}
+          />
+          <RiskTierPolicyEditor
+            corporationId={data.corporation.id}
+            policy={charter.riskTierPolicy}
             canMutate={canMutate}
             onChanged={onChanged}
             showToast={showToast}

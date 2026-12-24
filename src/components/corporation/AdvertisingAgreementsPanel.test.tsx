@@ -91,7 +91,7 @@ describe("AdvertisingAgreementsPanel", () => {
     await waitFor(() => expect(picker.value).toBe("supplier-id"));
     expect(
       screen.getByText(
-        "Only media corporations with a human CEO and an eligible advertising model are listed. Media sectors using the default count as newspapers."
+        "Human-run media corporations and your own media subsidiaries (player or NPP CEO) with an eligible advertising model are listed. Agreements with your own media subsidiaries activate immediately."
       )
     ).toBeTruthy();
     expect(screen.queryByPlaceholderText(/corporation id/i)).toBeNull();

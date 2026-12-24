@@ -7,8 +7,20 @@
  */
 import type { Db, ObjectId } from "mongodb";
 import { z } from "zod";
+import type { CountryId } from "@/lib/constants/countries";
 import type { Corporation } from "@/lib/db/types/corporation";
 import { resolveMergerAuthority } from "@/lib/corporations/mergerReview/authority";
+import {
+  controlledGroupIds,
+  countGroupActiveSectors,
+  settleDivestitureIfSatisfied,
+} from "@/lib/corporations/mergerReview/divestiture";
+import { loadIndustryBasis } from "@/lib/corporations/corpMarketShare";
+import { computeMarketSharePercent } from "@/lib/corporations/marketShare";
+import {
+  buildDivestitureComplianceProgress,
+  type DivestitureComplianceProgress,
+} from "@/lib/corporations/mergerReview/rules/divestitureCompliance";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 
 export const antitrustCaseDecisionSchema = z.object({
@@ -86,6 +98,7 @@ export interface AntitrustOrdersView {
     countryId: string;
     thresholdPercent: number;
     dueTurn: number;
+    progress?: DivestitureComplianceProgress;
   } | null;
 }
 
@@ -96,7 +109,11 @@ export interface AntitrustOrdersView {
  */
 export async function antitrustOrdersView(
   db: Db,
-  corporation: Pick<Corporation, "_id" | "name" | "antitrustDivestiture" | "pendingDivestiture">
+  corporation: Pick<
+    Corporation,
+    "_id" | "name" | "userId" | "antitrustDivestiture" | "pendingDivestiture"
+  >,
+  currentTurn?: number
 ): Promise<AntitrustOrdersView> {
   const id = corporation._id.toString();
   const ordered = await corporationsCollection(db)
@@ -120,15 +137,58 @@ export async function antitrustOrdersView(
     }))
     .sort((a, b) => a.dueTurn - b.dueTurn);
   const pending = corporation.pendingDivestiture;
+  if (!pending) {
+    return { forcedSales, industryOrder: null };
+  }
+
+  let progress: DivestitureComplianceProgress | undefined;
+  try {
+    const group = await controlledGroupIds(db, corporation._id);
+    const [byType, groupSectorCount] = await Promise.all([
+      loadIndustryBasis(db, pending.countryId as CountryId, [pending.sectorType], false),
+      countGroupActiveSectors(db, group, pending.countryId as CountryId, pending.sectorType),
+    ]);
+    const basis = byType.get(pending.sectorType);
+    let groupBasis = 0;
+    if (basis) {
+      for (const [corpId, val] of basis.basisByCorp) {
+        if (group.has(corpId)) groupBasis += val;
+      }
+    }
+    const currentSharePercent =
+      basis && basis.basisMarket > 0
+        ? Math.round(computeMarketSharePercent(groupBasis, basis.basisMarket) * 100) / 100
+        : 0;
+    const cleared = await settleDivestitureIfSatisfied(db, corporation, {
+      basis,
+      group,
+      groupSectorCount,
+    });
+    if (cleared) {
+      return { forcedSales, industryOrder: null };
+    }
+    if (typeof currentTurn === "number" && Number.isFinite(currentTurn)) {
+      progress = buildDivestitureComplianceProgress({
+        countryId: pending.countryId,
+        thresholdPercent: pending.thresholdPercent,
+        dueTurn: pending.dueTurn,
+        currentSharePercent,
+        groupSectorCount,
+        currentTurn,
+      });
+    }
+  } catch {
+    // Best-effort live progress: keep base order visible if lookup fails.
+  }
+
   return {
     forcedSales,
-    industryOrder: pending
-      ? {
-          sectorType: pending.sectorType,
-          countryId: pending.countryId,
-          thresholdPercent: pending.thresholdPercent,
-          dueTurn: pending.dueTurn,
-        }
-      : null,
+    industryOrder: {
+      sectorType: pending.sectorType,
+      countryId: pending.countryId,
+      thresholdPercent: pending.thresholdPercent,
+      dueTurn: pending.dueTurn,
+      ...(progress ? { progress } : {}),
+    },
   };
 }

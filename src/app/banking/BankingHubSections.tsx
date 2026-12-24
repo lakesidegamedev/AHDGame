@@ -19,6 +19,8 @@ import {
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import type { CountryId } from "@/lib/constants/countriesCore";
 import type { BankCharterType } from "@/lib/db/types/bank";
+import type { RiskTierLendingPolicy } from "@/lib/banking/rules/riskTierPolicy";
+import type { SolvencyRunway } from "@/lib/banking/rules/solvencyRunway";
 
 export type HubCentralBank = {
   currency: CurrencyCode;
@@ -49,6 +51,8 @@ export type HubPrivateBank = {
   cashReserves: number;
   lendableHeadroom: number;
   requireApproval?: boolean;
+  riskTierPolicy?: RiskTierLendingPolicy;
+  solvencyRunway?: SolvencyRunway;
   logoUrl?: string;
   ceoName: string | null;
   ceoAvatarUrl: string | null;
@@ -467,7 +471,25 @@ export function PrivateBankRow({
         )}
       </td>
       <td className="px-4 py-3.5">
-        <BankHealthCell band={bank.warningBand} confidence={bank.confidence} />
+        <div className="space-y-1">
+          <BankHealthCell band={bank.warningBand} confidence={bank.confidence} />
+          {bank.solvencyRunway && bank.solvencyRunway.status !== "healthy" && (
+            <span
+              className={`inline-block rounded-full border px-1.5 py-px font-mono text-caption font-medium ${
+                bank.solvencyRunway.status === "cure_countdown"
+                  ? "border-error/45 bg-error/10 text-error"
+                  : "border-warning/40 bg-warning/10 text-warning"
+              }`}
+              title={bank.solvencyRunway.summary}
+            >
+              {bank.solvencyRunway.status === "cure_countdown"
+                ? `Cure ${bank.solvencyRunway.cureTurnsRemaining ?? 0}t`
+                : bank.solvencyRunway.minRunwayTurns !== null
+                  ? `Watch ~${bank.solvencyRunway.minRunwayTurns}t`
+                  : "Watch"}
+            </span>
+          )}
+        </div>
       </td>
       <td className="px-4 py-3.5 text-right font-mono text-body tabular-nums text-foreground">
         {formatBankMoney(bank.totalDeposits, bank.currency)}

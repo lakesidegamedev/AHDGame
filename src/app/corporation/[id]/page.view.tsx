@@ -21,6 +21,7 @@ import { CorpNoticesPanel } from "@/components/corporation/CorpNoticesPanel";
 import { CorpLedgerProvider } from "@/components/corporation/ledger/LedgerContext";
 
 import { getLegalStructureForCorp } from "@/lib/corporations/legalStructure";
+import { shouldShowBoardOfDirectors } from "@/lib/corporations/board/visibility";
 
 import { SuperTabNav } from "@/components/nav/SuperTabNav";
 import { isCeoTabId } from "@/components/corporation/CorporationPageTypes";
@@ -712,7 +713,7 @@ export function renderCorporationDetailPageView(
                     </div>
                   )}
 
-                  {tab === "board" && (
+                  {tab === "board" && shouldShowBoardOfDirectors(corporation) && (
                     <div className="space-y-6">
                       {corporation.showCorporateOfficers && (
                         <CorporateOfficersPanel corporationId={id} />
@@ -748,13 +749,17 @@ export function renderCorporationDetailPageView(
                       myCurrencyBalances={myCurrencyBalances}
                       onTabChange={setTab}
                       myCharacterId={myCharacterId}
-                      onOpenBoard={(sub) => {
-                        const p = new URLSearchParams(searchParams.toString());
-                        p.set("tab", "governance");
-                        p.delete("sub");
-                        p.set("board", sub);
-                        router.replace(`${pathname}?${p.toString()}`, { scroll: false });
-                      }}
+                      onOpenBoard={
+                        shouldShowBoardOfDirectors(corporation)
+                          ? (sub) => {
+                              const p = new URLSearchParams(searchParams.toString());
+                              p.set("tab", "governance");
+                              p.delete("sub");
+                              p.set("board", sub);
+                              router.replace(`${pathname}?${p.toString()}`, { scroll: false });
+                            }
+                          : undefined
+                      }
                       privateShareholderActions={
                         corporation.isPrivate && corporation.countryId
                           ? (() => {
