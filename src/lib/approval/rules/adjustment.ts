@@ -171,6 +171,17 @@ export function regionalApprovalSnapshot(
   };
 }
 
+/** Per-turn decay factor on durable event adjustments (~1 game-year half-life at 48 turns/yr). */
+export const APPROVAL_ADJUSTMENT_DECAY_FACTOR = 0.985;
+const APPROVAL_ADJUSTMENT_ZERO_EPSILON = 0.05;
+
+/** Fade event/decision adjustments toward zero each turn so old shocks cannot pin approval forever. */
+export function decayApprovalAdjustment(adjustment: number | undefined): number {
+  if (typeof adjustment !== "number" || !Number.isFinite(adjustment) || adjustment === 0) return 0;
+  const decayed = adjustment * APPROVAL_ADJUSTMENT_DECAY_FACTOR;
+  return Math.abs(decayed) < APPROVAL_ADJUSTMENT_ZERO_EPSILON ? 0 : Math.round(decayed * 100) / 100;
+}
+
 export function adjustmentModifiers(adjustment: number | undefined) {
   return Number.isFinite(adjustment) && adjustment !== 0
     ? [

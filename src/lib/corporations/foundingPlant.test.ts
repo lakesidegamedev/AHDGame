@@ -7,8 +7,8 @@ import { foundingStarterUnits, sectorEntryFeeAnchor } from "./foundingPlant";
 describe("foundingPlant", () => {
   it("sizes the starter to one facility quantum", () => {
     expect(foundingStarterUnits("agriculture")).toBe(plantSizeUnits("agriculture"));
-    expect(foundingStarterUnits("agriculture")).toBe(600);
-    expect(foundingStarterUnits("manufacturing")).toBe(250);
+    expect(foundingStarterUnits("agriculture")).toBe(6000);
+    expect(foundingStarterUnits("manufacturing")).toBe(2500);
   });
 
   it("era-deflates the entry fee for 1953 and leaves modern unchanged", () => {
