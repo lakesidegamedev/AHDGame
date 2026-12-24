@@ -323,7 +323,10 @@ export async function listPoliticalGroupCards(
   ] = await Promise.all([
     headIds.length
       ? charactersCollection(db)
-          .find({ _id: { $in: headIds } }, { projection: { _id: 1, name: 1 } })
+          .find(
+            { _id: { $in: headIds } },
+            { projection: { _id: 1, name: 1, avatarUrl: 1, borderKey: 1, tintColor: 1 } }
+          )
           .toArray()
       : [],
     politicalGroupMembershipsCollection(db)
@@ -396,7 +399,7 @@ export async function listPoliticalGroupCards(
         )
       : Promise.resolve(null),
   ]);
-  const headById = new Map(headCharacters.map((row) => [row._id.toString(), row.name]));
+  const headById = new Map(headCharacters.map((row) => [row._id.toString(), row]));
   const memberCount = new Map(membershipCounts.map((row) => [row._id.toString(), row.count]));
   const contributionByGroup = new Map<
     string,
@@ -499,7 +502,16 @@ export async function listPoliticalGroupCards(
       restrictedUntilTurn: group.restrictedUntilTurn ?? null,
       headCharacterId: group.headCharacterId?.toString() ?? null,
       headName: group.headCharacterId
-        ? (headById.get(group.headCharacterId.toString()) ?? null)
+        ? (headById.get(group.headCharacterId.toString())?.name ?? null)
+        : null,
+      headAvatarUrl: group.headCharacterId
+        ? (headById.get(group.headCharacterId.toString())?.avatarUrl ?? null)
+        : null,
+      headBorderKey: group.headCharacterId
+        ? (headById.get(group.headCharacterId.toString())?.borderKey ?? null)
+        : null,
+      headTintColor: group.headCharacterId
+        ? (headById.get(group.headCharacterId.toString())?.tintColor ?? null)
         : null,
       headHref: group.headCharacterId ? `/character/${group.headCharacterId.toString()}` : null,
       sponsor: sponsorsByGroup.get(gid) ?? null,
@@ -616,12 +628,21 @@ export async function getPoliticalGroupDetail(
   if (group.headCharacterId) allHeadIds.add(group.headCharacterId.toString());
   for (const member of memberships) allHeadIds.add(member.characterId.toString());
   for (const vote of headVotes) allHeadIds.add(vote.candidateCharacterId.toString());
+  for (const entry of contributions) {
+    if (entry.contributorKind === "character") {
+      allHeadIds.add(entry.contributorId.toString());
+    }
+  }
   const memberHeadIds = [...allHeadIds].map((id) => new ObjectId(id));
   const names = memberHeadIds.length
     ? await charactersCollection(db)
-        .find({ _id: { $in: memberHeadIds } }, { projection: { _id: 1, name: 1 } })
+        .find(
+          { _id: { $in: memberHeadIds } },
+          { projection: { _id: 1, name: 1, avatarUrl: 1, borderKey: 1, tintColor: 1 } }
+        )
         .toArray()
     : [];
+  const characterById = new Map(names.map((row) => [row._id.toString(), row]));
   const nameById = new Map(names.map((row) => [row._id.toString(), row.name]));
   const contributionWeights: ContributionWeight[] = contributions.map((entry) => ({
     contributorKind: entry.contributorKind,
@@ -652,12 +673,18 @@ export async function getPoliticalGroupDetail(
   const localPerAnchor = pacLocalPerAnchor(pricing, group.countryId);
   const currentTurn = (await getGameStateCore(db))?.currentTurn ?? 0;
   const headVoteRows = [...tally.entries()]
-    .map(([candidateCharacterId, weight]) => ({
-      candidateCharacterId,
-      name: nameById.get(candidateCharacterId) ?? "Member",
-      weight,
-      share: totalPower > 0 ? weight / totalPower : 0,
-    }))
+    .map(([candidateCharacterId, weight]) => {
+      const char = characterById.get(candidateCharacterId);
+      return {
+        candidateCharacterId,
+        name: char?.name ?? "Member",
+        avatarUrl: char?.avatarUrl ?? null,
+        borderKey: char?.borderKey ?? null,
+        tintColor: char?.tintColor ?? null,
+        weight,
+        share: totalPower > 0 ? weight / totalPower : 0,
+      };
+    })
     .sort((a, b) => b.weight - a.weight);
 
   let myCorporationRows: Array<{
@@ -754,6 +781,15 @@ export async function getPoliticalGroupDetail(
       headName: group.headCharacterId
         ? (nameById.get(group.headCharacterId.toString()) ?? null)
         : null,
+      headAvatarUrl: group.headCharacterId
+        ? (characterById.get(group.headCharacterId.toString())?.avatarUrl ?? null)
+        : null,
+      headBorderKey: group.headCharacterId
+        ? (characterById.get(group.headCharacterId.toString())?.borderKey ?? null)
+        : null,
+      headTintColor: group.headCharacterId
+        ? (characterById.get(group.headCharacterId.toString())?.tintColor ?? null)
+        : null,
       headHref: group.headCharacterId ? `/character/${group.headCharacterId.toString()}` : null,
       sponsor: sponsorsByGroup.get(group._id.toString()) ?? null,
       treasury: group.treasury,
@@ -818,19 +854,34 @@ export async function getPoliticalGroupDetail(
     swayOffers,
     moneySummary: moneyFlow.summary,
     recipients: moneyFlow.recipients,
-    contributions: contributions.map((entry) => ({
-      kind: entry.contributorKind,
-      id: entry.contributorId.toString(),
-      name: entry.contributorName,
-      amount: entry.totalContributed,
-      share: shareByKey.get(`${entry.contributorKind}:${entry.contributorId.toString()}`) ?? 0,
-      lastTurn: entry.lastContributionTurn,
-    })),
-    members: memberships.map((member) => ({
-      characterId: member.characterId.toString(),
-      name: nameById.get(member.characterId.toString()) ?? member.characterName,
-      joinedTurn: member.joinedTurn,
-    })),
+    contributions: contributions.map((entry) => {
+      const char =
+        entry.contributorKind === "character"
+          ? characterById.get(entry.contributorId.toString())
+          : undefined;
+      return {
+        kind: entry.contributorKind,
+        id: entry.contributorId.toString(),
+        name: entry.contributorName,
+        avatarUrl: char?.avatarUrl ?? null,
+        borderKey: char?.borderKey ?? null,
+        tintColor: char?.tintColor ?? null,
+        amount: entry.totalContributed,
+        share: shareByKey.get(`${entry.contributorKind}:${entry.contributorId.toString()}`) ?? 0,
+        lastTurn: entry.lastContributionTurn,
+      };
+    }),
+    members: memberships.map((member) => {
+      const char = characterById.get(member.characterId.toString());
+      return {
+        characterId: member.characterId.toString(),
+        name: char?.name ?? member.characterName,
+        avatarUrl: char?.avatarUrl ?? null,
+        borderKey: char?.borderKey ?? null,
+        tintColor: char?.tintColor ?? null,
+        joinedTurn: member.joinedTurn,
+      };
+    }),
     ledger: ledger.map((entry) => ({
       id: entry._id.toString(),
       turn: entry.turn,

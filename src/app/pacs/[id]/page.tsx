@@ -2,7 +2,9 @@
 
 import { use, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { Badge, Card, HeroStatsStrip, Tooltip } from "@/components/ui";
+import { Avatar } from "@/components/Avatar";
+import { CountryFlag } from "@/components/CountryFlag";
+import { Badge, Card, Tooltip } from "@/components/ui";
 import { PoliticalGroupLogo } from "@/components/pacs/PoliticalGroupLogo";
 import { PacLeaderDeskTab } from "@/components/pacs/PacLeaderDeskTab";
 import { PacLedgerTab } from "@/components/pacs/PacLedgerTab";
@@ -11,7 +13,7 @@ import {
   PAC_BTN_DANGER,
   PAC_BTN_PRIMARY,
   PAC_BTN_SECONDARY,
-  PacSegmentedControl,
+  PacUnderlineTabs,
 } from "@/components/pacs/PacUi";
 import type {
   PacAdCandidateOption,
@@ -28,6 +30,7 @@ import {
 } from "@/lib/pacs/labels";
 import { formatPacMoney } from "@/lib/pacs/rules/view";
 import { formatPercent } from "@/lib/ui/numbers";
+import { countryUrl } from "@/lib/urls";
 
 type DetailTab = "overview" | "leader" | "ledger";
 
@@ -177,7 +180,7 @@ export default function PacDetailPage({ params }: { params: Promise<{ id: string
 
   if (loading && !detail) {
     return (
-      <main className="mx-auto max-w-5xl space-y-4 px-4 py-5 sm:px-6">
+      <main className="mx-auto max-w-6xl space-y-4 px-4 py-6 sm:px-6">
         <h1 className="text-heading font-semibold text-foreground">Political group</h1>
         <p className="text-body-sm text-muted">Loading political group...</p>
       </main>
@@ -186,9 +189,9 @@ export default function PacDetailPage({ params }: { params: Promise<{ id: string
 
   if (error || !detail) {
     return (
-      <main className="mx-auto max-w-5xl space-y-4 px-4 py-5 sm:px-6">
+      <main className="mx-auto max-w-6xl space-y-4 px-4 py-6 sm:px-6">
         <Link href="/pacs" className="text-body-sm font-medium text-primary hover:underline">
-          &larr; All political groups
+          All political groups
         </Link>
         <p role="alert" className="text-body-sm text-error">
           {error ?? "Political group not found."}
@@ -237,19 +240,35 @@ export default function PacDetailPage({ params }: { params: Promise<{ id: string
     );
   }
 
+  const leaderActionReady =
+    isHead &&
+    !group.restricted &&
+    effectiveTab !== "leader" &&
+    group.actionBudget >= rules.swayActionCost;
+
   return (
-    <main className="mx-auto max-w-5xl space-y-5 px-4 py-5 sm:px-6">
-      <div className="flex flex-wrap items-center justify-between gap-2 text-body-sm">
-        <Link href="/pacs" className="font-medium text-primary hover:underline">
-          &larr; All political groups
-        </Link>
-        <span className="tabular-nums text-muted">
-          {countryLabel(countryId)} · Turn {detail.currentTurn}
-        </span>
+    <main className="mx-auto max-w-6xl space-y-5 px-4 py-6 sm:px-6">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-body-sm text-muted">
+        <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1.5">
+          <Link href="/pacs" className="font-medium text-primary hover:underline">
+            All political groups
+          </Link>
+        </nav>
+        <div className="flex items-center gap-2 tabular-nums">
+          <Link
+            href={countryUrl(countryId)}
+            className="inline-flex items-center gap-1.5 font-medium text-muted hover:text-primary hover:underline"
+          >
+            <CountryFlag country={countryId} size="sm" />
+            <span>{countryLabel(countryId)}</span>
+          </Link>
+          <span>·</span>
+          <span>Turn {detail.currentTurn}</span>
+        </div>
       </div>
 
-      <Card padding="none">
-        <div className="space-y-4 p-4 sm:p-5">
+      <Card padding="none" className="shadow-card">
+        <div className="space-y-4 p-4 sm:p-6">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
             <div className="flex min-w-0 items-start gap-3.5">
               <PoliticalGroupLogo
@@ -263,7 +282,7 @@ export default function PacDetailPage({ params }: { params: Promise<{ id: string
                 size="lg"
               />
               <div className="min-w-0">
-                <h1 className="break-words text-heading font-semibold text-foreground">
+                <h1 className="break-words text-heading font-semibold tracking-tight text-foreground sm:text-title">
                   {group.name}
                 </h1>
                 <div className="mt-1 flex flex-wrap items-center gap-1.5 text-body-sm text-muted">
@@ -374,7 +393,7 @@ export default function PacDetailPage({ params }: { params: Promise<{ id: string
           {group.restricted && (
             <div
               role="alert"
-              className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-error/40 bg-background px-3 py-2 text-body-sm"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-error/40 border-l-4 border-l-error bg-error/5 px-3.5 py-2.5 text-body-sm"
             >
               <span className="font-medium text-error">
                 Spending restricted until Turn {group.restrictedUntilTurn}: public scrutiny hit{" "}
@@ -385,21 +404,57 @@ export default function PacDetailPage({ params }: { params: Promise<{ id: string
               </span>
             </div>
           )}
+
+          {leaderActionReady && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-card-border border-l-4 border-l-primary bg-background/60 px-3.5 py-2.5 text-body-sm">
+              <div className="min-w-0">
+                <span className="font-medium text-foreground">
+                  {group.actionBudget} / {rules.actionBudgetCap} AP ready on your leader desk
+                </span>
+                <span className="ml-2 text-muted">
+                  Scrutiny {group.scrutiny}/{rules.scrutinyThreshold}
+                  {moneySummary.pendingOffersTotal > 0
+                    ? ` · ${formatPacMoney(moneySummary.pendingOffersTotal, countryId, { compact: true })} in pending offers`
+                    : ""}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveTab("leader")}
+                className={PAC_BTN_SECONDARY}
+              >
+                Open leader desk
+              </button>
+            </div>
+          )}
         </div>
 
-        <HeroStatsStrip layout="grid" className="lg:grid-cols-4 xl:grid-cols-4">
-          <div className="p-4">
-            <div className="text-body-sm text-muted">Controlled by</div>
-            <div className="mt-1 truncate text-body-lg font-semibold text-foreground">
+        <div className="grid grid-cols-2 gap-px border-t border-card-border bg-card-border lg:grid-cols-4">
+          <div className="bg-card p-4">
+            <div className="text-caption uppercase tracking-[0.06em] text-muted">Controlled by</div>
+            <div className="mt-1.5 flex min-w-0 items-center gap-2">
               {headHref ? (
-                <Link href={headHref} className="text-primary hover:underline">
-                  {group.headName ?? "Player"}
-                </Link>
+                <>
+                  <Avatar
+                    url={group.headAvatarUrl}
+                    name={group.headName ?? "Player"}
+                    size="h-6 w-6"
+                    initialClassName="text-[10px]"
+                    borderKey={group.headBorderKey}
+                    tintColor={group.headTintColor}
+                  />
+                  <Link
+                    href={headHref}
+                    className="truncate text-body-lg font-semibold text-primary hover:underline"
+                  >
+                    {group.headName ?? "Player"}
+                  </Link>
+                </>
               ) : (
-                "No leader yet"
+                <span className="text-body-lg font-semibold text-foreground">No leader yet</span>
               )}
             </div>
-            <div className="mt-0.5 truncate text-body-sm text-muted">
+            <div className="mt-0.5 truncate text-caption text-muted">
               {group.sponsored && group.sponsor ? (
                 <>
                   Set by{" "}
@@ -416,43 +471,43 @@ export default function PacDetailPage({ params }: { params: Promise<{ id: string
             </div>
           </div>
 
-          <div className="p-4">
-            <div className="text-body-sm text-muted">Cash on hand</div>
-            <div className="mt-1 font-mono text-body-lg font-semibold tabular-nums text-foreground">
+          <div className="bg-card p-4">
+            <div className="text-caption uppercase tracking-[0.06em] text-muted">Cash on hand</div>
+            <div className="mt-1.5 font-mono text-body-lg font-semibold tabular-nums text-foreground">
               {formatPacMoney(group.treasury, countryId, { compact: true })}
             </div>
-            <div className="mt-0.5 font-mono text-body-sm tabular-nums text-muted">
+            <div className="mt-0.5 font-mono text-caption tabular-nums text-muted">
               {formatPacMoney(moneySummary.totalRaised, countryId, { compact: true })} raised total
             </div>
           </div>
 
-          <div className="p-4">
-            <div className="text-body-sm text-muted">Money spent</div>
-            <div className="mt-1 font-mono text-body-lg font-semibold tabular-nums text-foreground">
+          <div className="bg-card p-4">
+            <div className="text-caption uppercase tracking-[0.06em] text-muted">Money spent</div>
+            <div className="mt-1.5 font-mono text-body-lg font-semibold tabular-nums text-foreground">
               {formatPacMoney(moneySummary.totalSpent, countryId, { compact: true })}
             </div>
-            <div className="mt-0.5 truncate text-body-sm tabular-nums text-muted">
+            <div className="mt-0.5 truncate text-caption tabular-nums text-muted">
               {spentParts.length > 0 ? spentParts.join(" · ") : "No money spent yet"}
             </div>
           </div>
 
-          <div className="p-4">
-            <div className="text-body-sm text-muted">Member payout</div>
-            <div className="mt-1 font-mono text-body-lg font-semibold tabular-nums text-foreground">
+          <div className="bg-card p-4">
+            <div className="text-caption uppercase tracking-[0.06em] text-muted">Member payout</div>
+            <div className="mt-1.5 font-mono text-body-lg font-semibold tabular-nums text-foreground">
               {formatPercent(group.disbursementPct * 100, 0)} of new funds
             </div>
-            <div className="mt-0.5 text-body-sm tabular-nums text-muted">
+            <div className="mt-0.5 text-caption tabular-nums text-muted">
               {detail.members.length} member{detail.members.length === 1 ? "" : "s"} ·{" "}
               {detail.contributions.length} donor{detail.contributions.length === 1 ? "" : "s"}
             </div>
           </div>
-        </HeroStatsStrip>
+        </div>
       </Card>
 
       {notice && (
         <div
           role={notice.tone === "error" ? "alert" : "status"}
-          className={`flex items-center justify-between gap-3 rounded-lg border bg-card px-3.5 py-2 text-body-sm ${
+          className={`flex items-center justify-between gap-3 rounded-lg border bg-card px-3.5 py-2.5 text-body-sm ${
             notice.tone === "error"
               ? "border-error/50 text-error"
               : "border-card-border text-foreground"
@@ -469,14 +524,15 @@ export default function PacDetailPage({ params }: { params: Promise<{ id: string
         </div>
       )}
 
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <PacSegmentedControl
+      <div className="flex flex-col gap-2 border-b border-card-border sm:flex-row sm:items-end sm:justify-between">
+        <PacUnderlineTabs
           ariaLabel="Political group sections"
           value={effectiveTab}
           onChange={setActiveTab}
           options={tabOptions}
+          flush={false}
         />
-        <span className="text-body-sm text-muted">
+        <span className="pb-2 text-caption text-muted">
           All donations, ads, and lobby offers are public.
         </span>
       </div>

@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
+import { Avatar } from "@/components/Avatar";
 import { Badge, Card } from "@/components/ui";
 import {
   contributionKindLabel,
@@ -143,10 +144,46 @@ export function PacOverviewTab({
   );
 
   const thresholdPct = Math.round(rules.headChangeThreshold * 100);
+  const spendBreakdownTotal =
+    moneySummary.adsSpent +
+    moneySummary.lobbyingSpent +
+    moneySummary.payoutsPaid +
+    moneySummary.pendingOffersTotal;
+  const spendSegments = [
+    {
+      key: "ads",
+      label: "Campaign ads",
+      amount: moneySummary.adsSpent,
+      barClass: "bg-primary",
+      dotClass: "bg-primary",
+    },
+    {
+      key: "lobbying",
+      label: "Bill lobbying",
+      amount: moneySummary.lobbyingSpent,
+      barClass: "bg-info",
+      dotClass: "bg-info",
+    },
+    {
+      key: "payouts",
+      label: "Member payouts",
+      amount: moneySummary.payoutsPaid,
+      barClass: "bg-success",
+      dotClass: "bg-success",
+    },
+    {
+      key: "pending",
+      label: "Pending offers",
+      amount: moneySummary.pendingOffersTotal,
+      barClass: "bg-warning",
+      dotClass: "bg-warning",
+    },
+  ];
 
   return (
     <div className="space-y-6">
       <Card
+        className="shadow-card"
         title="Who gets the money & how much"
         action={
           <button
@@ -159,31 +196,41 @@ export function PacOverviewTab({
         }
       >
         <div className="space-y-5">
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <div className="rounded-lg border border-card-border bg-background/60 p-3">
-              <div className="text-body-sm text-muted">Campaign ads</div>
-              <div className="mt-1 font-mono text-body font-semibold tabular-nums text-foreground">
-                {formatPacMoney(moneySummary.adsSpent, countryId)}
-              </div>
+          <div className="space-y-3">
+            <div className="grid grid-cols-2 divide-y divide-card-border/70 border-y border-card-border/70 sm:grid-cols-4 sm:divide-x sm:divide-y-0">
+              {spendSegments.map((segment) => (
+                <div key={segment.key} className="px-3 py-2.5 first:pl-0 last:pr-0">
+                  <div className="flex items-center gap-1.5 text-caption text-muted">
+                    <span className={`h-2 w-2 shrink-0 rounded-full ${segment.dotClass}`} />
+                    <span>{segment.label}</span>
+                  </div>
+                  <div className="mt-1 font-mono text-body font-semibold tabular-nums text-foreground">
+                    {formatPacMoney(segment.amount, countryId)}
+                  </div>
+                </div>
+              ))}
             </div>
-            <div className="rounded-lg border border-card-border bg-background/60 p-3">
-              <div className="text-body-sm text-muted">Bill lobbying</div>
-              <div className="mt-1 font-mono text-body font-semibold tabular-nums text-foreground">
-                {formatPacMoney(moneySummary.lobbyingSpent, countryId)}
+
+            {spendBreakdownTotal > 0 && (
+              <div
+                className="flex h-2 w-full overflow-hidden rounded-full bg-card-border/60"
+                role="img"
+                aria-label="Spending breakdown bar"
+              >
+                {spendSegments
+                  .filter((segment) => segment.amount > 0)
+                  .map((segment) => (
+                    <div
+                      key={segment.key}
+                      className={`h-full transition-all ${segment.barClass}`}
+                      style={{
+                        width: `${Math.max(2, (segment.amount / spendBreakdownTotal) * 100)}%`,
+                      }}
+                      title={`${segment.label}: ${formatPacMoney(segment.amount, countryId)}`}
+                    />
+                  ))}
               </div>
-            </div>
-            <div className="rounded-lg border border-card-border bg-background/60 p-3">
-              <div className="text-body-sm text-muted">Member payouts</div>
-              <div className="mt-1 font-mono text-body font-semibold tabular-nums text-foreground">
-                {formatPacMoney(moneySummary.payoutsPaid, countryId)}
-              </div>
-            </div>
-            <div className="rounded-lg border border-card-border bg-background/60 p-3">
-              <div className="text-body-sm text-muted">Pending offers</div>
-              <div className="mt-1 font-mono text-body font-semibold tabular-nums text-foreground">
-                {formatPacMoney(moneySummary.pendingOffersTotal, countryId)}
-              </div>
-            </div>
+            )}
           </div>
 
           {recipients.length === 0 && detail.swayOffers.length === 0 ? (
@@ -382,7 +429,7 @@ export function PacOverviewTab({
 
       <div className="grid gap-6 lg:grid-cols-2">
         <div className="min-w-0">
-          <Card title="Who controls this group">
+          <Card className="shadow-card" title="Who controls this group">
             <div className="space-y-4">
               {group.sponsored ? (
                 <div className="space-y-2 text-body-sm">
@@ -403,15 +450,25 @@ export function PacOverviewTab({
                     . The group leader automatically follows the sponsor&apos;s leadership instead
                     of a donor vote.
                   </p>
-                  <div className="rounded-lg border border-card-border bg-background/60 px-3 py-2">
+                  <div className="flex items-center gap-2 rounded-lg border border-card-border bg-background/60 px-3 py-2">
                     <span className="text-muted">Current leader: </span>
                     {group.headHref ? (
-                      <Link
-                        href={group.headHref}
-                        className="font-medium text-primary hover:underline"
-                      >
-                        {group.headName ?? "Player"}
-                      </Link>
+                      <span className="inline-flex min-w-0 items-center gap-1.5">
+                        <Avatar
+                          url={group.headAvatarUrl}
+                          name={group.headName ?? "Player"}
+                          size="h-5 w-5"
+                          initialClassName="text-[10px]"
+                          borderKey={group.headBorderKey}
+                          tintColor={group.headTintColor}
+                        />
+                        <Link
+                          href={group.headHref}
+                          className="truncate font-medium text-primary hover:underline"
+                        >
+                          {group.headName ?? "Player"}
+                        </Link>
+                      </span>
                     ) : (
                       <span className="text-foreground">None assigned</span>
                     )}
@@ -434,11 +491,19 @@ export function PacOverviewTab({
                             key={candidate.candidateCharacterId}
                             className="space-y-1 text-body-sm"
                           >
-                            <div className="flex items-baseline justify-between gap-2">
+                            <div className="flex items-center justify-between gap-2">
                               <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                                <Avatar
+                                  url={candidate.avatarUrl}
+                                  name={candidate.name}
+                                  size="h-5 w-5"
+                                  initialClassName="text-[10px]"
+                                  borderKey={candidate.borderKey}
+                                  tintColor={candidate.tintColor}
+                                />
                                 <Link
                                   href={`/character/${candidate.candidateCharacterId}`}
-                                  className="font-medium text-primary hover:underline"
+                                  className="truncate font-medium text-primary hover:underline"
                                 >
                                   {candidate.name}
                                 </Link>
@@ -568,6 +633,14 @@ export function PacOverviewTab({
                           className="flex items-center justify-between gap-2 py-2 text-body-sm"
                         >
                           <div className="flex min-w-0 items-center gap-2">
+                            <Avatar
+                              url={member.avatarUrl}
+                              name={member.name}
+                              size="h-5 w-5"
+                              initialClassName="text-[10px]"
+                              borderKey={member.borderKey}
+                              tintColor={member.tintColor}
+                            />
                             <Link
                               href={`/character/${member.characterId}`}
                               className="truncate font-medium text-primary hover:underline"
@@ -592,6 +665,7 @@ export function PacOverviewTab({
 
         <div className="min-w-0">
           <Card
+            className="shadow-card"
             title="Who funds it"
             action={
               <span className="font-mono text-body-sm tabular-nums text-muted">
@@ -611,7 +685,15 @@ export function PacOverviewTab({
                     >
                       <div className="min-w-0">
                         <div className="truncate">
-                          <PacEntityLink kind={entry.kind} id={entry.id} name={entry.name} />
+                          <PacEntityLink
+                            kind={entry.kind}
+                            id={entry.id}
+                            name={entry.name}
+                            avatarUrl={entry.avatarUrl}
+                            borderKey={entry.borderKey}
+                            tintColor={entry.tintColor}
+                            showAvatar={entry.kind === "character"}
+                          />
                         </div>
                         <div className="text-muted">{contributionKindLabel(entry.kind)}</div>
                       </div>
@@ -644,7 +726,15 @@ export function PacOverviewTab({
                           className="border-b border-card-border/40 last:border-b-0"
                         >
                           <td className="py-2 pr-3">
-                            <PacEntityLink kind={entry.kind} id={entry.id} name={entry.name} />
+                            <PacEntityLink
+                              kind={entry.kind}
+                              id={entry.id}
+                              name={entry.name}
+                              avatarUrl={entry.avatarUrl}
+                              borderKey={entry.borderKey}
+                              tintColor={entry.tintColor}
+                              showAvatar={entry.kind === "character"}
+                            />
                           </td>
                           <td className="px-3 py-2 text-muted">
                             {contributionKindLabel(entry.kind)}
@@ -666,7 +756,7 @@ export function PacOverviewTab({
         </div>
       </div>
 
-      <Card title={viewer ? "Contribute funds" : "Participate"}>
+      <Card className="shadow-card" title={viewer ? "Contribute funds" : "Participate"}>
         {!viewer ? (
           <div className="space-y-3 text-body-sm text-muted">
             <p>
