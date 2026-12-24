@@ -233,17 +233,9 @@ export async function reconcileGroupDivestitureForCorporation(
   db: Db,
   corporationId: ObjectId
 ): Promise<number> {
-  const visited = new Set<string>();
-  let currentId: ObjectId | null = corporationId;
-  let cleared = 0;
-
-  for (let depth = 0; depth < 8 && currentId; depth++) {
-    const hex = currentId.toString();
-    if (visited.has(hex)) break;
-    visited.add(hex);
-
-    const corp = await corporationsCollection(db).findOne(
-      { _id: currentId },
+  const allCorps = (await corporationsCollection(db)
+    .find(
+      {},
       {
         projection: {
           name: 1,
@@ -254,10 +246,33 @@ export async function reconcileGroupDivestitureForCorporation(
           superShareMultiplier: 1,
         },
       }
-    );
+    )
+    .toArray()) as Corporation[];
+
+  const byId = new Map<string, Corporation>();
+  const children = new Map<string, string[]>();
+  for (const corp of allCorps) {
+    byId.set(corp._id.toString(), corp);
+    const parent = getControllingCorporateParent(corp);
+    if (!parent) continue;
+    const parentHex = parent.corporationId.toString();
+    let list = children.get(parentHex);
+    if (!list) children.set(parentHex, (list = []));
+    list.push(corp._id.toString());
+  }
+
+  const visited = new Set<string>();
+  let currentHex: string | null = corporationId.toString();
+  let cleared = 0;
+
+  for (let depth = 0; depth < 8 && currentHex; depth++) {
+    if (visited.has(currentHex)) break;
+    visited.add(currentHex);
+
+    const corp = byId.get(currentHex);
     if (!corp) break;
     if (corp.pendingDivestiture) {
-      const group = await controlledGroupIds(db, corp._id);
+      const group = await controlledGroupIds(db, corp._id, children);
       const [byType, groupSectorCount] = await Promise.all([
         loadIndustryBasis(
           db,
@@ -278,7 +293,7 @@ export async function reconcileGroupDivestitureForCorporation(
       }
     }
     const parent = getControllingCorporateParent(corp);
-    currentId = parent ? parent.corporationId : null;
+    currentHex = parent ? parent.corporationId.toString() : null;
   }
 
   return cleared;

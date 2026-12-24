@@ -135,7 +135,7 @@ export function SubsidiaryOwnerTools({ corporation, onChanged }: SubsidiaryOwner
         countryCode === corporation.countryId
           ? rows.filter((s) => s.id !== corporation.headquartersState)
           : rows;
-      const sorted = sortByRegionLabel(filtered);
+      const sorted = sortByRegionLabel(filtered, (s) => s.name);
       setStateOptions(sorted);
       setTargetStateId(sorted[0]?.id ?? "");
     } catch {

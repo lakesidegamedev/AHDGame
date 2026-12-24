@@ -111,7 +111,11 @@ export async function PUT(request: Request, { params }: RouteParams) {
         currency: corporation.bankCharter.currency,
         bankId: corporation._id.toString(),
         statusAfter: "active",
-        meta: { riskTierPolicy: validated.policy },
+        meta: {
+          cleanSpreadPp: validated.policy.clean.spreadAddOnPp,
+          priorDefaultSpreadPp: validated.policy.priorDefault.spreadAddOnPp,
+          activePenaltySpreadPp: validated.policy.activePenalty.spreadAddOnPp,
+        },
       },
       db
     );
