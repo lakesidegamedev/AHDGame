@@ -11,6 +11,7 @@ import {
   type SectorTaxAssessment,
 } from "@/lib/corporations/rules/sectorTaxes";
 import { closeCorporationAccount } from "@/lib/turn/corporation/closeCorporationAccount";
+import { bondCouponFederalTax } from "@/lib/corporations/rules/bondCouponTax";
 
 import {
   hasCorporateCashPayables,
@@ -427,8 +428,15 @@ function prepareProcessCorporationAccount(
     corp
   );
   const corpCountryFedRate = context.lookups.domesticCorpTaxRateByCountry.get(corp.countryId) ?? 0;
-  const bondCouponFedTax =
-    Math.max(0, perTurnBondCouponIncome) * corpTaxMultiplier * (corpCountryFedRate / 100);
+  const receivedBondCouponIncome =
+    context.lookups.settledBondCouponIncomeAnchorByCorpId?.get(corpId) ?? 0;
+  const bondCouponFedTax = bondCouponFederalTax({
+    treasuryCashLedgerEnabled: context.treasuryCashLedgerEnabled,
+    accruedCouponIncome: perTurnBondCouponIncome,
+    receivedCouponIncome: receivedBondCouponIncome,
+    taxMultiplier: corpTaxMultiplier,
+    federalRatePct: corpCountryFedRate,
+  });
 
   // Compute income before CEO salary to determine what the corp can afford
   const costsBeforeCeo =

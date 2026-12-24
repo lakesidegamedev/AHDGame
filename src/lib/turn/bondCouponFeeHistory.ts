@@ -54,21 +54,17 @@ export async function recordBondCouponFees(
   ]);
   const income = new Map(legacyIncome);
   const incomplete = new Set<string>();
+  const isCorpCouponCreditPath = (leg: MoneyMoveRecordLeg) =>
+    leg.collection === "corporations" &&
+    (leg.path === "liquidCapital" || leg.path === "bankCharter.cashReserves");
   for (const receipt of funded)
     if ((receipt.legs ?? []).some((leg) => !leg.applied))
       for (const leg of receipt.legs ?? []) {
-        if (leg.collection === "corporations" && leg.path === "liquidCapital")
-          incomplete.add(String(leg.filter?._id));
+        if (isCorpCouponCreditPath(leg)) incomplete.add(String(leg.filter?._id));
       }
   for (const receipt of funded)
     for (const leg of receipt.legs ?? []) {
-      if (
-        !leg.applied ||
-        leg.kind !== "credit" ||
-        leg.collection !== "corporations" ||
-        leg.path !== "liquidCapital"
-      )
-        continue;
+      if (!leg.applied || leg.kind !== "credit" || !isCorpCouponCreditPath(leg)) continue;
       const id = String(leg.filter?._id);
       const rate = leg.valuation?.localPerAnchor;
       if (!(typeof rate === "number" && Number.isFinite(rate) && rate > 0))

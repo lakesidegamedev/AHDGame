@@ -73,6 +73,7 @@ import {
   transferableTechNodes,
 } from "@/lib/corporations/subsidiaries/techTransfer";
 import { decadeLabel } from "@/lib/techTree/rules/selectors";
+import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { shareOrdersCollection } from "@/lib/db/repositories/shareOrders";
 import { shareListingsCollection } from "@/lib/db/repositories/shareListings";
@@ -110,6 +111,7 @@ export async function loadCorporationDetailView(args: {
     qualityHistory,
     strengthHistory,
     underwritingPolicy,
+    treasuryCashLedgerConfig,
   ] = await Promise.all([
     loadReferenceSectors(db, corporation, getTurnReferenceData(db, currentTurn), currentTurn),
     shareListingsCollection(db).find({ corporationId: corporation._id, status: "open" }).toArray(),
@@ -153,6 +155,10 @@ export async function loadCorporationDetailView(args: {
       )
       .toArray(),
     corporation.bankCharter || viewerOwnsCorporation ? loadBankingPolicy(db) : null,
+    gameConfigCollection<{ _id: string; treasuryCashLedgerEnabled?: boolean }>(db).findOne(
+      { _id: "default" },
+      { projection: { treasuryCashLedgerEnabled: 1 } }
+    ),
   ]);
   const reservedHoldings = reservedCorporatePositions(
     openSellOrdersForInvariant,
@@ -305,6 +311,7 @@ export async function loadCorporationDetailView(args: {
       portfolio,
       bankingPolicyPromise: Promise.resolve(underwritingPolicy),
       gameState,
+      treasuryCashLedgerEnabled: treasuryCashLedgerConfig?.treasuryCashLedgerEnabled === true,
     }),
     showPrivateFinancials
       ? loadArrearsView({

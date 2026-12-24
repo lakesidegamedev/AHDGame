@@ -204,3 +204,38 @@ it("subtracts country-owned debt from book value and preserves alternate equity"
   expect(balanceSheet.equity.bookValue).toBe(948);
   expect(balanceSheet.equity.totalEquity).toBe(999.4);
 });
+
+it("projects bond coupon tax on coupons actually received under the treasury cash ledger", async () => {
+  const funded = input([0], 0);
+  funded.federalBudgets = [
+    {
+      countryId: "US",
+      taxRates: {
+        incomeTax: 0,
+        domesticCorporateTax: 30,
+        foreignCorporateTax: 0,
+        payrollTax: 0,
+        tariffs: 0,
+        salesTax: 0,
+      },
+    },
+  ] as IncomeStatementInputs["federalBudgets"];
+  funded.treasuryCashLedgerEnabled = true;
+  funded.portfolio.dailyCouponIncome = 24_000;
+  funded.portfolio.latestCorpIncomeRow = { settledBondCouponIncome: 500, turn: 99 };
+  const projected = await computeIncomeStatement(funded);
+  expect(projected.bondCouponFederalTaxLocal).toBe(3_600);
+  expect(projected.displayFederalTax).toBe(3_600);
+  expect(projected.federalTaxByCountry.US).toBe(3_600);
+
+  const legacy = input([0], 0);
+  legacy.federalBudgets = funded.federalBudgets;
+  legacy.portfolio.dailyCouponIncome = 24_000;
+  legacy.portfolio.latestCorpIncomeRow = { settledBondCouponIncome: 500, turn: 99 };
+  const legacyProjected = await computeIncomeStatement(legacy);
+  expect(legacyProjected.bondCouponFederalTaxLocal).toBe(7_200);
+
+  // A per-turn coupon tax charge of 500 received at 30% is 150; the
+  // projection expresses the same receipts basis in daily display units.
+  expect(projected.bondCouponFederalTaxLocal).toBe(Math.round(500 * 0.3 * 24));
+});
