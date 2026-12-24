@@ -11,12 +11,25 @@ import {
   type MetricLawProgram,
   type MetricLawSettlement,
 } from "./rules/lawDelivery";
-import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import { stateBudgetsCollection } from "@/lib/db/repositories/stateBudgets";
 import { regionalBudgetsCollection } from "@/lib/db/repositories/regionalBudgets";
 import { resetLawProgramsCollection } from "@/lib/db/repositories/resetLawPrograms";
 import { resetDepartmentAccountsCollection } from "@/lib/db/repositories/resetDepartmentAccounts";
 import { resetLawOpeningBoardsCollection } from "@/lib/db/repositories/resetLawOpeningBoards";
+
+/**
+ * A region keeps its program settlements in one ledger: the dedicated regional
+ * budget when it holds rows, otherwise the state budget. Canada's provinces, for
+ * example, settle provincial programs in `stateBudgets.regionalProgramSettlements`.
+ */
+export function pickRegionalProgramSettlements<T>(
+  regional: { programSettlements?: Record<string, T> } | null | undefined,
+  state: { regionalProgramSettlements?: Record<string, T> } | null | undefined
+): Record<string, T> | undefined {
+  const dedicated = regional?.programSettlements;
+  if (dedicated && Object.keys(dedicated).length > 0) return dedicated;
+  return state?.regionalProgramSettlements ?? dedicated;
+}
 
 export async function loadMetricLawDelivery(
   db: Db,
@@ -38,8 +51,7 @@ export async function loadMetricLawDelivery(
     ...new Set(input.countryIds ?? regions.map((region) => region.countryId)),
   ].filter(isResetV2Country);
   if (!countries.length) return empty;
-  const us = regions.filter((r) => countryHasFeature("usSeeds", r.countryId)).map((r) => r._id);
-  const other = regions.filter((r) => !countryHasFeature("usSeeds", r.countryId)).map((r) => r._id);
+  const regionIds = [...new Set(regions.map((r) => r._id))];
   const [replacements, accounts, boards, regional, states] = await Promise.all([
     resetLawProgramsCollection<ResetLawProgramDocument>(db)
       .find(
@@ -99,18 +111,18 @@ export async function loadMetricLawDelivery(
         }
       )
       .toArray(),
-    other.length
+    regionIds.length
       ? regionalBudgetsCollection(db)
           .find(
-            { _id: { $in: other }, countryId: { $in: countries } },
+            { _id: { $in: regionIds }, countryId: { $in: countries } },
             { projection: { _id: 1, countryId: 1, programSettlements: 1 } }
           )
           .toArray()
       : Promise.resolve([]),
-    us.length
+    regionIds.length
       ? stateBudgetsCollection(db)
           .find(
-            { _id: { $in: us }, countryId: "US" },
+            { _id: { $in: regionIds }, countryId: { $in: countries } },
             { projection: { _id: 1, countryId: 1, regionalProgramSettlements: 1 } }
           )
           .toArray()
@@ -137,16 +149,16 @@ export async function loadMetricLawDelivery(
       settlements: Record<string, MetricLawSettlement & { fundedAmount?: number }>;
     }
   >();
-  for (const row of regional)
-    byRegion.set(String(row._id), {
-      countryId: row.countryId,
-      settlements: row.programSettlements ?? {},
+  const regionalByRegion = new Map(regional.map((row) => [String(row._id), row]));
+  const stateByRegion = new Map(states.map((row) => [String(row._id), row]));
+  for (const id of new Set([...regionalByRegion.keys(), ...stateByRegion.keys()])) {
+    const regionalRow = regionalByRegion.get(id);
+    const stateRow = stateByRegion.get(id);
+    byRegion.set(id, {
+      countryId: regionalRow?.countryId ?? stateRow?.countryId,
+      settlements: pickRegionalProgramSettlements(regionalRow, stateRow) ?? {},
     });
-  for (const row of states)
-    byRegion.set(String(row._id), {
-      countryId: row.countryId,
-      settlements: row.regionalProgramSettlements ?? {},
-    });
+  }
   const settlements = new Map<string, MetricLawSettlement>();
   for (const program of programs) {
     if (program.scope === "national") {
