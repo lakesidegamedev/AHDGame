@@ -29,25 +29,25 @@ import type { OperatingSectorType } from "@/lib/constants/corporations";
  * Chosen so a first facility is a meaningful investment with a comparable
  * daily nameplate, while starter treasuries can afford entry.
  */
-export const FACILITY_TARGET_DAILY_REVENUE_ANCHOR = 2_500_000;
+export const FACILITY_TARGET_DAILY_REVENUE_ANCHOR = 625_000;
 
 /** Units per facility, per sector type. Legibly rounded, never below 1. */
 const FACILITY_SIZE_UNITS: Record<OperatingSectorType, number> = {
-  financial: 600,
-  media: 8000,
-  manufacturing: 2500,
-  chemical_industries: 6000,
-  healthcare: 500,
-  retail: 8000,
-  technology: 2500,
-  energy: 25000,
-  agriculture: 6000,
-  real_estate: 500,
-  construction: 300,
-  defense: 800,
-  telecommunications: 1200,
-  logistics: 500,
-  extraction: 25000,
+  financial: 150,
+  media: 2000,
+  manufacturing: 625,
+  chemical_industries: 1500,
+  healthcare: 125,
+  retail: 2000,
+  technology: 625,
+  energy: 6250,
+  agriculture: 1500,
+  real_estate: 125,
+  construction: 75,
+  defense: 200,
+  telecommunications: 300,
+  logistics: 125,
+  extraction: 6250,
 };
 
 /**
@@ -59,8 +59,8 @@ const FACILITY_SIZE_UNITS: Record<OperatingSectorType, number> = {
  */
 const STRATEGY_PLANT_SIZE_UNITS: Partial<Record<string, Record<string, number>>> = {
   manufacturing: {
-    vehicle_assembly: 50,
-    vehicle_heavy_machinery: 55,
+    vehicle_assembly: 13,
+    vehicle_heavy_machinery: 14,
   },
 };
 
