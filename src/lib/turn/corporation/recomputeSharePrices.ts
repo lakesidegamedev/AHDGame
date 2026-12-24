@@ -108,7 +108,7 @@ const FALLBACK_PRIME_RATE_PERCENT = 5;
 // past the earnings component prices. One query, no per-corp reads.
 const TRAILING_GROWTH_WINDOW_TURNS = 3;
 const SHARE_PRICE_WRITE_BATCH_SIZE = 1000;
-const SHARE_PRICE_WRITE_LANES = 4;
+const SHARE_PRICE_WRITE_LANES = 12;
 
 /**
  * Bulk re-price every corporation using fresh post-bondTurn state.
