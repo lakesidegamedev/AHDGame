@@ -407,7 +407,17 @@ export default async function CrisisDetailPage({ params }: { params: Promise<{ i
                 </div>
                 <ul className="divide-y divide-card-border/60">
                   {crisis.effects.map((effect, i) => {
-                    const display = describeCrisisEffect(effect);
+                    const liveScale =
+                      isActive && crisis.durationTurns && crisis.durationTurns > 0
+                        ? Math.max(
+                            0,
+                            Math.min(
+                              1,
+                              1 - Math.max(0, currentTurn - crisis.startTurn) / crisis.durationTurns
+                            )
+                          ) * (crisis.v2 ? Math.min(1, crisis.v2.severity / 60) : 1)
+                        : undefined;
+                    const display = describeCrisisEffect(effect, { liveScale });
                     const negative = display.tone === "bad";
                     const pointsDown = effect.targetType === "gdpLoss" || effect.value < 0;
                     const isGdpLoss = effect.targetType === "gdpLoss";

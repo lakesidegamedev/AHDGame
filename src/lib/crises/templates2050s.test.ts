@@ -80,15 +80,16 @@ describe("2050s crisis templates and opportunities", () => {
     expect(CRISES.some(([, t]) => t.autoTrigger?.kind === "condition")).toBe(true);
   });
 
-  it("gives every crisis a response choice, a funded node and a terminal outcome", () => {
+  it("gives every crisis a two-stage response, bespoke aftermath and terminal outcome", () => {
     for (const [key, t] of CRISES) {
       const tree = t.interactionDefinition!.decisionTree;
       expect(
         tree.map((n) => n.nodeId),
         key
-      ).toEqual(["response", "fund", "terminal"]);
+      ).toEqual(["response", "aftermath", "terminal"]);
       const options = tree[0]!.options!;
       expect(options.length, key).toBeGreaterThanOrEqual(3);
+      expect(tree[1]!.options!.length, key).toBeGreaterThanOrEqual(3);
       expect(
         options.some((o) => (o.durationReductionTurns ?? 0) > 0),
         key
