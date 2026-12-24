@@ -10,10 +10,10 @@ interface Props {
   leaders: ReserveLeaderDisplay[];
 }
 
-/** Format a volatility reduction (0.5 → "−50%"); trims trailing .0 (12.5 stays). */
+/** Format a volatility reduction (0.5 -> "-50%"); trims trailing .0 (12.5 stays). */
 function formatReductionPct(reduction: number): string {
   const pct = reduction * 100;
-  return `−${Number.isInteger(pct) ? pct : pct.toFixed(1)}%`;
+  return `-${Number.isInteger(pct) ? pct : pct.toFixed(1)}%`;
 }
 
 /**
@@ -67,7 +67,7 @@ export function ReserveLeaders({ leaders }: Props) {
                     {CURRENCY_NAMES[leader.currencyCode] ?? leader.currencyCode}
                   </span>
                   {leader.isLeading && (
-                    <span className="rounded-full border border-card-border px-2 py-0.5 text-body-sm font-medium text-muted">
+                    <span className="shrink-0 whitespace-nowrap rounded-full border border-card-border px-2 py-0.5 text-caption font-medium text-muted">
                       Leading exchange currency
                     </span>
                   )}

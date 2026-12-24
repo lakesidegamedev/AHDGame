@@ -63,7 +63,7 @@ function RateRow({
 
   return (
     <tr className={rowIdx % 2 === 0 ? "bg-card" : "bg-card-elevated/35"}>
-      <td className="px-4 py-3">
+      <td className="px-2.5 py-2.5 sm:px-4 sm:py-3">
         <Link
           href={`/country/${countryCode}/forex/${code}`}
           className="flex items-center gap-2.5 group"
@@ -87,7 +87,7 @@ function RateRow({
         </Link>
       </td>
 
-      <td className="px-4 py-3 text-right">
+      <td className="px-2.5 py-2.5 text-right sm:px-4 sm:py-3">
         <div className="font-mono font-medium tabular-nums text-foreground">
           {internalRate == null ? "-" : formatInternalRate(internalRate)}
           <span className="text-muted text-body-sm ml-1">₳/{code}</span>
@@ -105,7 +105,7 @@ function RateRow({
         )}
       </td>
 
-      <td className="px-4 py-3 text-right">
+      <td className="px-2.5 py-2.5 text-right sm:px-4 sm:py-3">
         <span
           className={`tabular-nums font-medium text-body-sm ${
             change > 0 ? "text-success" : change < 0 ? "text-error" : "text-muted"
@@ -136,7 +136,7 @@ function RateRow({
         )}
       </td>
 
-      <td className="px-4 py-3 text-right">
+      <td className="px-2.5 py-2.5 text-right sm:px-4 sm:py-3">
         <button
           onClick={(e) => {
             e.preventDefault();
@@ -169,22 +169,23 @@ function RatesTableBody({
       <table className="w-full text-body-sm">
         <thead>
           <tr className="border-b border-card-border bg-card-elevated/40 text-caption uppercase tracking-[0.06em] text-muted">
-            <th className="px-4 py-2.5 text-left font-medium">Currency</th>
-            <th className="px-4 py-2.5 text-right font-medium">
+            <th className="px-2.5 py-2.5 text-left font-medium sm:px-4">Currency</th>
+            <th className="px-2.5 py-2.5 text-right font-medium sm:px-4">
               <span>Rate</span>
-              <span className="block text-caption font-normal normal-case tracking-normal text-muted/70">
+              <span className="hidden text-caption font-normal normal-case tracking-normal text-muted/70 sm:block">
                 ₳ per 1 currency unit
               </span>
             </th>
-            <th className="px-4 py-2.5 text-right font-medium">
-              <span>Strength vs. Base</span>
-              <span className="block text-caption font-normal normal-case tracking-normal text-muted/70">
+            <th className="px-2.5 py-2.5 text-right font-medium sm:px-4">
+              <span className="sm:hidden">vs. Base</span>
+              <span className="hidden sm:inline">Strength vs. Base</span>
+              <span className="hidden text-caption font-normal normal-case tracking-normal text-muted/70 sm:block">
                 Positive = currency stronger
               </span>
             </th>
             <th className="px-4 py-2.5 text-right font-medium hidden sm:table-cell">Buy vol</th>
             <th className="px-4 py-2.5 text-right font-medium hidden sm:table-cell">Sell vol</th>
-            <th className="px-4 py-2.5 text-right font-medium">{/* Trade button column */}</th>
+            <th className="px-2.5 py-2.5 text-right font-medium sm:px-4">{/* Trade button column */}</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-card-border/50">
