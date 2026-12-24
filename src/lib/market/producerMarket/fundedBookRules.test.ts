@@ -3,6 +3,7 @@ import type { CountryId } from "@/lib/constants/countries";
 import type { CommodityType } from "@/lib/constants/commodities";
 import {
   fundedBookFirstChoiceDemand,
+  fundedBookFirstChoiceFundedDemand,
   fundedReachableBooks,
   reconcileFundedCountryLedger,
   selectFundedReachableBooks,
@@ -240,5 +241,33 @@ describe("funded reachable books", () => {
       modelled,
     });
     expect(selected.get("UK")!.get("food")!.blockedSupply).toBe(500);
+  });
+
+  it("caps first-choice funded demand at requested demand and falls back when funded is omitted", () => {
+    expect(
+      fundedBookFirstChoiceFundedDemand(
+        row({ demand: 600, requested: 560, funded: 414, spilloverRequested: 0 })
+      )
+    ).toBe(414);
+    expect(
+      fundedBookFirstChoiceFundedDemand(
+        row({ demand: 200, requested: 100, funded: 95, spilloverRequested: 10 })
+      )
+    ).toBe(85);
+    expect(
+      fundedBookFirstChoiceFundedDemand(
+        row({ demand: 200, requested: 100, funded: 150, spilloverRequested: 10 })
+      )
+    ).toBe(90);
+    expect(
+      fundedBookFirstChoiceFundedDemand(
+        row({ demand: 200, requested: 100, funded: 0, spilloverRequested: 10 })
+      )
+    ).toBe(0);
+    expect(
+      fundedBookFirstChoiceFundedDemand(
+        row({ demand: 200, requested: 100, spilloverRequested: 10 })
+      )
+    ).toBe(90);
   });
 });

@@ -149,3 +149,27 @@ export function unservedByReason(
   }
   return out;
 }
+
+/**
+ * Remaining clearing spending budget per account after settled purchase costs.
+ * Mirrors the clearing solver's `budgets` map: opening cash plus final
+ * intra-turn credit line, minus settled purchase spend, excluding seller
+ * revenue earned during clearing (which cannot fund same-turn purchases).
+ */
+export function remainingClearingBudgets(
+  openingCash: ReadonlyMap<string, number>,
+  clearingCredit: Readonly<Record<string, number>> | undefined,
+  spentByAccount: ReadonlyMap<string, number>
+): Map<string, number> {
+  const remaining = new Map<string, number>();
+  for (const [id, cash] of openingCash) {
+    const open = Number.isFinite(cash) && cash > 0 ? cash : 0;
+    const credit = clearingCredit?.[id];
+    const line = typeof credit === "number" && Number.isFinite(credit) && credit > 0 ? credit : 0;
+    const rawSpent = spentByAccount.get(id);
+    const spent =
+      typeof rawSpent === "number" && Number.isFinite(rawSpent) && rawSpent > 0 ? rawSpent : 0;
+    remaining.set(id, Math.max(0, open + line - spent));
+  }
+  return remaining;
+}
