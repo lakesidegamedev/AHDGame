@@ -1841,7 +1841,8 @@ button[class*="bg-primary"]:disabled {
       max(
         env(safe-area-inset-bottom, 0px),
         var(--status-bar-height, 0px),
-        var(--mobile-dock-height, 0px)
+        var(--mobile-dock-height, 0px),
+        var(--native-dock-height, 0px)
       )
   );
   background: var(--modal-backdrop);
