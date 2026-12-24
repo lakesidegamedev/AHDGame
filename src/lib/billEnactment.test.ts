@@ -1697,4 +1697,86 @@ describe("onBillEnacted", () => {
     // No policy work — no statePolicies upsert, no enacted-law record.
     expect(recordEnactedLaw).not.toHaveBeenCalled();
   });
+
+  it("applies inverted bucket approval impacts at 50% weight to Nay voters and 0 to abstainers", async () => {
+    const ayeId = new ObjectId("507f1f77bcf86cd799439011");
+    const nayId = new ObjectId("507f1f77bcf86cd799439012");
+    const otherChamberNayId = new ObjectId("507f1f77bcf86cd799439013");
+    const abstainId = new ObjectId("507f1f77bcf86cd799439014");
+
+    const bill = {
+      ...createBill({
+        provisions: [{ legislationTypeId: "symmetric-nay-bill", effectDirection: 1 }],
+        votes: {
+          [ayeId.toHexString()]: "for" as const,
+          [nayId.toHexString()]: "against" as const,
+          [abstainId.toHexString()]: "abstain" as const,
+        },
+      }),
+      otherChamberVotes: {
+        [otherChamberNayId.toHexString()]: "against" as const,
+      },
+    };
+    const legType = createLegislationType("symmetric-nay-bill", "social");
+    vi.mocked(calculateShiftImpacts).mockReturnValue({
+      "wealth:low": 6,
+      "wealth:high": -4,
+    });
+
+    setupCollection("legislationTypes", [legType]);
+    setupCollection("gameState", [{ _id: "current", currentYear: 2025 } as any]);
+    setupCollection("characters", [
+      {
+        _id: nayId,
+        bucketApprovals: { "wealth:low": -102, "wealth:high": 103 },
+      } as any,
+    ]);
+    setupCollection("npps", []);
+
+    await onBillEnacted(db as unknown as Db, bill as any, 10);
+
+    const updateManyCalls = db.collection("characters").updateMany.mock.calls;
+    expect(updateManyCalls).toEqual(
+      expect.arrayContaining([
+        [
+          { _id: { $in: [ayeId] } },
+          {
+            $inc: {
+              "bucketApprovals.wealth:low": 6,
+              "bucketApprovals.wealth:high": -4,
+            },
+          },
+        ],
+        [
+          { _id: { $in: [nayId, otherChamberNayId] } },
+          {
+            $inc: {
+              "bucketApprovals.wealth:low": -3,
+              "bucketApprovals.wealth:high": 2,
+            },
+          },
+        ],
+      ])
+    );
+
+    // Abstainer must not appear in either Aye or Nay approval write
+    const allTargetedIds = updateManyCalls.flatMap((call) =>
+      (call[0]._id.$in as ObjectId[]).map((id) => id.toHexString())
+    );
+    expect(allTargetedIds).not.toContain(abstainId.toHexString());
+
+    // Bounds clamping to [-100, 100] still runs after Nay updates
+    expect(db.collection("characters").bulkWrite).toHaveBeenCalledWith([
+      {
+        updateOne: {
+          filter: { _id: nayId },
+          update: {
+            $set: {
+              bucketApprovals: { "wealth:low": -100, "wealth:high": 100 },
+            },
+          },
+        },
+      },
+    ]);
+  });
 });

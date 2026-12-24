@@ -9,6 +9,7 @@ import { contributeToPoliticalGroup } from "@/lib/pacs/commands/groups";
 
 const contributeSchema = z.object({
   contributor: z.enum(["character", "corporation"]),
+  fundingSource: z.enum(["campaign", "personal"]).optional(),
   corporationId: z.string().min(1).optional(),
   amount: z.number().int().positive(),
 });

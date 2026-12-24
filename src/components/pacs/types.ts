@@ -66,6 +66,10 @@ export interface PacGroupRules {
   actionBudgetRegenPerTurn: number;
   minContribution: number;
   maxContribution: number;
+  perCycleContributionCap?: number | null;
+  allowPersonalPacContributions?: boolean;
+  allowCampaignFundPacContributions?: boolean;
+  allowCorporatePacContributions?: boolean;
   perRaceSpendCap: number;
   minSwayOffer: number;
   maxSwayOffer: number;
@@ -141,6 +145,9 @@ export interface PacGroupDetail {
     isHead: boolean;
     memberOfOtherGroup: { id: string; name: string } | null;
     headVotes: Record<string, string>;
+    campaignBalance?: number;
+    personalBalance?: number;
+    remainingCycleCap?: number | null;
     contribution: { amount: number; share: number };
     corporations: PacCorporationRow[];
   } | null;

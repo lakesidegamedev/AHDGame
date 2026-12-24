@@ -47,22 +47,32 @@ import {
 } from "@/lib/turn/parliamentaryGovernment";
 import { DEFAULT_DURATIONS } from "@/lib/elections/scheduling";
 import { sendCountryGameEvent, DISCORD_COLORS } from "@/lib/discordWebhooks";
+import { createSystemNewsPost } from "@/lib/news";
 import { cycleAnchorContextFromGameState } from "@/lib/elections/cycleAnchorContext";
 import { byElectionTypesFor } from "@/lib/utils/electionLabels";
 import type { Election, ElectionStatus } from "@/lib/db/types/election";
 import { officialsCountryScope } from "@/lib/db/electedOfficialScope";
 import { snapElectionResolutionYear, shouldStartVacancySnap } from "@/lib/turn/rules/snapElection";
+import {
+  DEFAULT_PARLIAMENTARY_TERM_TURNS,
+  evaluatePostElectionFormationGuardrail,
+  evaluateSnapLegitimacy,
+  type ElectionSnapLegitimacy,
+} from "@/lib/elections/rules/snapLegitimacy";
+import { getLargestParty } from "@/lib/turn/parliamentary/rules/seats";
 import { japanShugiinRulesForRegion } from "@/lib/countries/jp/rules/shugiinElectoralLaw";
 import { getCharactersCollection } from "@/lib/db/collections/characters";
 import { getElectedOfficialsCollection } from "@/lib/db/collections/electedOfficials";
 import { getNppsCollection } from "@/lib/db/collections/npps";
 import { getElectionsCollection } from "@/lib/db/collections/elections";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
+import { governmentApprovalsCollection } from "@/lib/db/repositories/governmentApprovals";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { electionCandidatesCollection } from "@/lib/db/repositories/electionCandidates";
 import type { Document } from "mongodb";
 import { countryGameStatesCollection } from "@/lib/db/repositories/countryGameStates";
 import { seatsCollection } from "@/lib/db/repositories/seats";
+import { BASE_APPROVAL } from "@/lib/utils/governmentApproval";
 
 export const SNAP_ELECTION_LIMIT = 2;
 export const SNAP_ELECTION_COOLDOWN_TURNS = 336;
@@ -93,6 +103,162 @@ export interface TriggerSnapResult {
   snapElectionsRemaining: number;
   snapElectionType: string;
   currentTurn: number;
+  snapLegitimacy?: ElectionSnapLegitimacy;
+}
+
+export interface SnapElectionPreview {
+  allowed: boolean;
+  blockedReason: string | null;
+  snapElectionsUsed: number;
+  snapElectionsRemaining: number;
+  cooldownTurnsRemaining: number;
+  snapLegitimacy: ElectionSnapLegitimacy;
+}
+
+function resolveLastElectionResolvedTurn(elections: readonly Election[]): number | null {
+  let latest: number | null = null;
+  for (const election of elections) {
+    const turn = election.endTurn;
+    if (typeof turn === "number" && Number.isFinite(turn)) {
+      if (latest == null || turn > latest) latest = turn;
+    }
+  }
+  return latest;
+}
+
+function collectCallingPartyIds(gov: {
+  governingPartyId?: string | null;
+  coalitionPartyIds?: string[] | null;
+}): string[] {
+  const ids = new Set<string>();
+  if (gov.governingPartyId) ids.add(String(gov.governingPartyId));
+  if (Array.isArray(gov.coalitionPartyIds)) {
+    for (const partyId of gov.coalitionPartyIds) {
+      if (partyId) ids.add(String(partyId));
+    }
+  }
+  return [...ids];
+}
+
+function resolveTermLengthTurns(config: ReturnType<typeof getCountryConfig>): number {
+  const years = config.legislature.lowerChamber.termLengthYears;
+  if (typeof years === "number" && Number.isFinite(years) && years > 0) {
+    return Math.round(years * 52);
+  }
+  return DEFAULT_PARLIAMENTARY_TERM_TURNS;
+}
+
+/**
+ * Preview whether a PM-triggered snap election is currently permitted and the
+ * expected legitimacy/opportunism campaign modifier before confirming dissolution.
+ */
+export async function previewSnapElection(
+  db: Db,
+  countryId: CountryId
+): Promise<SnapElectionPreview> {
+  if (!COUNTRY_CONFIGS[countryId]) {
+    throw new SnapElectionError(`Invalid country: ${countryId}`);
+  }
+  const config = getCountryConfig(countryId);
+  if (!supportsSnapElections(config)) {
+    throw new SnapElectionError(`Snap elections are not allowed in ${countryId}`);
+  }
+  const lowerChamberKey = config.legislature.lowerChamber.key;
+  const snapElectionType = `snap_${lowerChamberKey}`;
+
+  const [gov, gameState, approvalDoc, lastElections, activeVonc, activeConfidenceMotion, liveSnap] =
+    await Promise.all([
+      getGovernmentFormationsCollection(db).findOne({ _id: countryId }),
+      gameStateCollection(db).findOne({ _id: "current" }),
+      governmentApprovalsCollection(db).findOne({ _id: countryId }),
+      (await getElectionsCollection(db))
+        .find({
+          countryId,
+          electionType: { $in: [lowerChamberKey, snapElectionType] },
+          status: { $in: ["completed", "resolved"] },
+        })
+        .sort({ updatedAt: -1 })
+        .toArray(),
+      getNoConfidenceVotesCollection(db).findOne({ countryId, status: "active" }),
+      countryId === COUNTRY_CONFIGS.UK.id
+        ? getPMAppointmentVotesCollection(db).findOne({
+            countryId,
+            status: "active",
+            isConfidenceMotion: true,
+          })
+        : Promise.resolve(null),
+      (await getElectionsCollection(db)).findOne(
+        { countryId, electionType: snapElectionType, status: { $in: ["active", "upcoming"] } },
+        { projection: { _id: 1 } }
+      ),
+    ]);
+
+  const currentTurn = gameState?.currentTurn ?? 0;
+  const snapUsed = gov?.snapElectionsUsed ?? 0;
+  const snapRemaining = Math.max(0, SNAP_ELECTION_LIMIT - snapUsed);
+  const lastSnap = gov?.lastSnapElectionTurn ?? 0;
+  const cooldownTurnsRemaining =
+    lastSnap > 0 ? Math.max(0, SNAP_ELECTION_COOLDOWN_TURNS - (currentTurn - lastSnap)) : 0;
+
+  const lastElectionResolvedTurn = resolveLastElectionResolvedTurn(lastElections);
+  const largestPartyId = gov?.seatsByParty ? getLargestParty(gov.seatsByParty) : null;
+  const guardrail = evaluatePostElectionFormationGuardrail({
+    reason: "pm-trigger",
+    governmentStatus: gov?.status ?? "pending",
+    hasActiveConfidenceMotion: Boolean(activeConfidenceMotion),
+    hasActiveAppointmentVote: Boolean(gov?.activeVoteId),
+    currentTurn,
+    lastElectionResolvedTurn,
+    governmentFormedTurn: gov?.formedTurn ?? null,
+    governingPartyId: gov?.governingPartyId ?? null,
+    largestPartyId,
+    lostMajority: Boolean(gov?.lostMajority),
+    totalSeatsSupporting: gov?.totalSeatsSupporting ?? 0,
+    majorityThreshold: gov?.majorityThreshold ?? 0,
+    pmVacancyDeadlineTurn: gov?.pmVacancyDeadlineTurn ?? null,
+  });
+
+  let blockedReason: string | null = null;
+  if (!gov) {
+    blockedReason = `No government formation record for ${countryId}`;
+  } else if (guardrail.blocked) {
+    blockedReason = guardrail.reason;
+  } else if (snapUsed >= SNAP_ELECTION_LIMIT) {
+    blockedReason = `Snap election limit reached (${SNAP_ELECTION_LIMIT} per appointment)`;
+  } else if (cooldownTurnsRemaining > 0) {
+    blockedReason = `Snap election cooldown active (${cooldownTurnsRemaining} turns remaining)`;
+  } else if (activeVonc) {
+    blockedReason = "Cannot trigger snap election while a vote of no confidence is active";
+  } else if (liveSnap) {
+    blockedReason = "A snap election is already in progress for this chamber";
+  }
+
+  const totalSeats = gov?.totalSeats && gov.totalSeats > 0 ? gov.totalSeats : 1;
+  const seatShare = (gov?.totalSeatsSupporting ?? 0) / totalSeats;
+  const majorityShare = gov?.majorityThreshold ? gov.majorityThreshold / totalSeats : 0.5;
+  const turnsSinceLastElection =
+    lastElectionResolvedTurn != null ? Math.max(0, currentTurn - lastElectionResolvedTurn) : null;
+  const assessment = evaluateSnapLegitimacy({
+    reason: "pm-trigger",
+    turnsSinceLastElection,
+    termLengthTurns: resolveTermLengthTurns(config),
+    lostMajorityOrConfidence: Boolean(gov?.lostMajority),
+    governmentApproval: approvalDoc?.approvalRating ?? BASE_APPROVAL,
+    seatShare,
+    majorityShare,
+  });
+
+  return {
+    allowed: blockedReason === null,
+    blockedReason,
+    snapElectionsUsed: snapUsed,
+    snapElectionsRemaining: snapRemaining,
+    cooldownTurnsRemaining,
+    snapLegitimacy: {
+      ...assessment,
+      callingPartyIds: gov ? collectCallingPartyIds(gov) : [],
+    },
+  };
 }
 
 export class SnapElectionError extends Error {
@@ -325,6 +491,42 @@ async function triggerSnapElectionInTransaction(
     .toArray();
   const cancelledElectionIds = electionsToCancel.map((e) => e._id);
 
+  // Load recent completed lower-chamber elections before any dissolution write
+  // so both the post-election formation guardrail and cycle inheritance read
+  // the same authoritative election history.
+  const lastElections = await (
+    await getElectionsCollection(db)
+  )
+    .find({
+      countryId,
+      electionType: { $in: [lowerChamberKey, snapElectionType] },
+      status: { $in: ["completed", "resolved"] },
+    })
+    .sort({ updatedAt: -1 })
+    .toArray();
+  const lastElectionResolvedTurn = resolveLastElectionResolvedTurn(lastElections);
+
+  if (opts.reason === "pm-trigger") {
+    const guardrail = evaluatePostElectionFormationGuardrail({
+      reason: opts.reason,
+      governmentStatus: gov.status,
+      hasActiveConfidenceMotion: false,
+      hasActiveAppointmentVote: Boolean(gov.activeVoteId),
+      currentTurn,
+      lastElectionResolvedTurn,
+      governmentFormedTurn: gov.formedTurn ?? null,
+      governingPartyId: gov.governingPartyId ?? null,
+      largestPartyId: gov.seatsByParty ? getLargestParty(gov.seatsByParty) : null,
+      lostMajority: Boolean(gov.lostMajority),
+      totalSeatsSupporting: gov.totalSeatsSupporting ?? 0,
+      majorityThreshold: gov.majorityThreshold ?? 0,
+      pmVacancyDeadlineTurn: gov.pmVacancyDeadlineTurn ?? null,
+    });
+    if (guardrail.blocked && guardrail.reason) {
+      throw new SnapElectionError(guardrail.reason);
+    }
+  }
+
   if (cancelledElectionIds.length > 0) {
     await (
       await getElectionsCollection(db)
@@ -368,20 +570,32 @@ async function triggerSnapElectionInTransaction(
 
   // Inherit cycle number from most recent regular-or-snap election per region,
   // so snap elections slot into the same cycle sequence as regulars.
-  const lastElections = await (
-    await getElectionsCollection(db)
-  )
-    .find({
-      countryId,
-      electionType: { $in: [lowerChamberKey, snapElectionType] },
-      status: { $in: ["completed", "resolved"] },
-    })
-    .sort({ updatedAt: -1 })
-    .toArray();
   const lastByRegion = new Map<string, Election>();
   for (const e of lastElections) {
     if (!lastByRegion.has(e.state)) lastByRegion.set(e.state, e);
   }
+
+  const approvalDoc = await governmentApprovalsCollection(db)
+    .findOne({ _id: countryId })
+    .catch(() => null);
+  const totalSeats = gov.totalSeats && gov.totalSeats > 0 ? gov.totalSeats : 1;
+  const seatShare = (gov.totalSeatsSupporting ?? 0) / totalSeats;
+  const majorityShare = gov.majorityThreshold ? gov.majorityThreshold / totalSeats : 0.5;
+  const turnsSinceLastElection =
+    lastElectionResolvedTurn != null ? Math.max(0, currentTurn - lastElectionResolvedTurn) : null;
+  const legitimacyAssessment = evaluateSnapLegitimacy({
+    reason: opts.reason,
+    turnsSinceLastElection,
+    termLengthTurns: resolveTermLengthTurns(config),
+    lostMajorityOrConfidence: Boolean(gov.lostMajority),
+    governmentApproval: approvalDoc?.approvalRating ?? BASE_APPROVAL,
+    seatShare,
+    majorityShare,
+  });
+  const snapLegitimacy: ElectionSnapLegitimacy = {
+    ...legitimacyAssessment,
+    callingPartyIds: collectCallingPartyIds(gov),
+  };
 
   const snapElections: Omit<Election, "_id">[] = regions.map((r) => {
     const regionId = r._id as string;
@@ -429,6 +643,7 @@ async function triggerSnapElectionInTransaction(
       // chamber is the settlement's business and rescheduling every future
       // election is not.
       ...(imposed && { imposedSnap: true }),
+      ...(opts.reason === "pm-trigger" ? { snapLegitimacy } : {}),
       ...(opts.conversionTerms && { conversionTerms: opts.conversionTerms }),
       totalSeats: japanRules?.totalSeats ?? seatsByRegion.get(regionId) ?? 1,
       startTime: now,
@@ -479,8 +694,15 @@ async function triggerSnapElectionInTransaction(
   await resetParliamentaryGovernmentAfterElection(db, countryId, now);
 
   const chamberName = config.legislature.lowerChamber.name;
-  await afterCommit(db, () =>
-    sendCountryGameEvent(countryId, {
+  const pmLegitimacyLine = opts.reason === "pm-trigger" ? ` ${snapLegitimacy.summary}` : "";
+  await afterCommit(db, async () => {
+    if (opts.reason === "pm-trigger") {
+      await createSystemNewsPost(
+        `${opts.actorName ?? config.executiveTitle} dissolved the ${chamberName} in ${config.name} and called a snap election.${pmLegitimacyLine}`,
+        "elections"
+      ).catch(() => {});
+    }
+    await sendCountryGameEvent(countryId, {
       // An imposed dissolution is not the executive's doing, and a headline
       // crediting them for it would misdescribe what happened to the country.
       title: imposed
@@ -494,12 +716,12 @@ async function triggerSnapElectionInTransaction(
           ? `The succession law requires fresh ${chamberName} elections after a new prime minister takes office mid-term.`
           : opts.reason === "auto-snap"
             ? `**No ${config.executiveTitle}** was appointed within the ${chamberName} vacancy window. The ${chamberName} is automatically dissolved and a snap election called.`
-            : `**${opts.actorName ?? config.executiveTitle}** has dissolved the ${chamberName} and called a snap election. All active legislation has been cancelled.`,
+            : `**${opts.actorName ?? config.executiveTitle}** has dissolved the ${chamberName} and called a snap election. All active legislation has been cancelled.${pmLegitimacyLine}`,
       color: DISCORD_COLORS.govCollapsed,
       footer: { text: "A House Divided" },
       timestamp: now.toISOString(),
-    }).catch(() => {})
-  );
+    }).catch(() => {});
+  });
 
   const usedAfter = imposed || statutory ? snapUsed : snapUsed + 1;
   return {
@@ -508,5 +730,6 @@ async function triggerSnapElectionInTransaction(
     snapElectionsRemaining: Math.max(0, SNAP_ELECTION_LIMIT - usedAfter),
     snapElectionType,
     currentTurn,
+    ...(opts.reason === "pm-trigger" ? { snapLegitimacy } : {}),
   };
 }

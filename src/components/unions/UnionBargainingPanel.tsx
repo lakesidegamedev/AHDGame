@@ -6,6 +6,14 @@ import { useCurrency } from "@/contexts/CurrencyContext";
 import { Button, EmptyState } from "@/components/ui";
 import { apiErrorText } from "@/lib/errors/catalog";
 import { formatPercent } from "@/lib/ui/numbers";
+import {
+  DEFAULT_BENEFITS_TIER,
+  DEFAULT_SEVERANCE_WEEKS,
+  DEFAULT_WORKWEEK_HOURS,
+  type BenefitsTier,
+  type NonWageBargainingLevers,
+} from "@/lib/unions/rules/bargainingPackage";
+import { BargainingPackageBadges, BargainingPackageControls } from "./BargainingPackageControls";
 
 export interface UnionBargainingEmployer {
   corporationId: string;
@@ -29,6 +37,9 @@ export interface UnionBargainingOffer {
   noStrikeTurns: number;
   /** A8: share of the covered wage bill. Absent on offers made before it existed. */
   pensionContributionRate?: number;
+  benefitsTier?: BenefitsTier;
+  workweekHours?: number;
+  severanceWeeks?: number;
   proposedAtTurn: number;
 }
 
@@ -65,6 +76,9 @@ export interface UnionBargainingCampaign {
     agreementDurationTurns: number;
     noStrikeTurns: number;
     pensionContributionRate?: number;
+    benefitsTier?: BenefitsTier;
+    workweekHours?: number;
+    severanceWeeks?: number;
     unionAccepted: boolean;
     employerAccepted: boolean;
     status: "pending" | "rejected" | "expired";
@@ -164,6 +178,11 @@ export function UnionBargainingPanel({
   const [noStrike, setNoStrike] = useState("24");
   // A8: percent in the field, fraction on the wire. Nobody bargains in decimals.
   const [pension, setPension] = useState("0");
+  const [packageLevers, setPackageLevers] = useState<NonWageBargainingLevers>({
+    benefitsTier: DEFAULT_BENEFITS_TIER,
+    workweekHours: DEFAULT_WORKWEEK_HOURS,
+    severanceWeeks: DEFAULT_SEVERANCE_WEEKS,
+  });
   const [counterDrafts, setCounterDrafts] = useState<Record<string, UnionBargainingOffer>>({});
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
@@ -233,6 +252,9 @@ export function UnionBargainingPanel({
         agreementDurationTurns: Number(duration),
         noStrikeTurns: Number(noStrike),
         pensionContributionRate: Number(pension) / 100,
+        benefitsTier: packageLevers.benefitsTier,
+        workweekHours: packageLevers.workweekHours,
+        severanceWeeks: packageLevers.severanceWeeks,
       },
       "Bargaining campaign opened."
     );
@@ -275,6 +297,9 @@ export function UnionBargainingPanel({
             agreementDurationTurns: Number(draft?.agreementDurationTurns),
             noStrikeTurns: Number(draft?.noStrikeTurns),
             pensionContributionRate: draft?.pensionContributionRate,
+            benefitsTier: draft?.benefitsTier,
+            workweekHours: draft?.workweekHours,
+            severanceWeeks: draft?.severanceWeeks,
           }
         : { action },
       "Bargaining action recorded."
@@ -480,6 +505,12 @@ export function UnionBargainingPanel({
               onChange={setPension}
             />
           </div>
+          <BargainingPackageControls
+            wageLevel={Number(wage) || 1}
+            pensionContributionRate={(Number(pension) || 0) / 100}
+            value={packageLevers}
+            onChange={setPackageLevers}
+          />
           <div className="flex flex-col gap-1">
             <Button
               className="w-fit"
@@ -841,6 +872,11 @@ export function UnionBargainingPanel({
                           {mediation.agreementDurationTurns} turns, {mediation.noStrikeTurns}{" "}
                           no-strike · Pension {describePension(mediation.pensionContributionRate)}
                         </p>
+                        <BargainingPackageBadges
+                          benefitsTier={mediation.benefitsTier}
+                          workweekHours={mediation.workweekHours}
+                          severanceWeeks={mediation.severanceWeeks}
+                        />
                         <p className="mt-1 text-body-sm text-muted">
                           {mediation.status === "pending"
                             ? `Open through turn ${mediation.expiresAtTurn}. Union ${mediation.unionAccepted ? "accepted" : "pending"}; employer ${mediation.employerAccepted ? "accepted" : "pending"}.`
@@ -898,61 +934,89 @@ export function UnionBargainingPanel({
                 {canAccept && (
                   <div className="space-y-3 border-t border-card-border pt-4">
                     {canCounter && (
-                      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                        <NumberField
-                          label="Counter wage"
-                          value={String(Math.round(counter.wageLevel * 100) / 100)}
-                          step="0.01"
-                          min="0.8"
-                          max="1.5"
-                          onChange={(value) =>
-                            setCounterDrafts((all) => ({
-                              ...all,
-                              [campaign.campaignId]: { ...counter, wageLevel: Number(value) },
-                            }))
-                          }
-                        />
-                        <NumberField
-                          label="Agreement turns"
-                          value={String(counter.agreementDurationTurns)}
-                          step="1"
-                          min="24"
-                          max="192"
-                          onChange={(value) =>
+                      <div className="space-y-3">
+                        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                          <NumberField
+                            label="Counter wage"
+                            value={String(Math.round(counter.wageLevel * 100) / 100)}
+                            step="0.01"
+                            min="0.8"
+                            max="1.5"
+                            onChange={(value) =>
+                              setCounterDrafts((all) => ({
+                                ...all,
+                                [campaign.campaignId]: { ...counter, wageLevel: Number(value) },
+                              }))
+                            }
+                          />
+                          <NumberField
+                            label="Agreement turns"
+                            value={String(counter.agreementDurationTurns)}
+                            step="1"
+                            min="24"
+                            max="192"
+                            onChange={(value) =>
+                              setCounterDrafts((all) => ({
+                                ...all,
+                                [campaign.campaignId]: {
+                                  ...counter,
+                                  agreementDurationTurns: Number(value),
+                                },
+                              }))
+                            }
+                          />
+                          <NumberField
+                            label="No-strike turns"
+                            value={String(counter.noStrikeTurns)}
+                            step="1"
+                            min="0"
+                            max={String(counter.agreementDurationTurns)}
+                            onChange={(value) =>
+                              setCounterDrafts((all) => ({
+                                ...all,
+                                [campaign.campaignId]: {
+                                  ...counter,
+                                  noStrikeTurns: Number(value),
+                                },
+                              }))
+                            }
+                          />
+                          <NumberField
+                            label="Pension %"
+                            value={String(
+                              ((counter.pensionContributionRate ?? 0) * 100).toFixed(1)
+                            )}
+                            step="0.5"
+                            min="0"
+                            max="15"
+                            onChange={(value) =>
+                              setCounterDrafts((all) => ({
+                                ...all,
+                                [campaign.campaignId]: {
+                                  ...counter,
+                                  pensionContributionRate: Number(value) / 100,
+                                },
+                              }))
+                            }
+                          />
+                        </div>
+                        <BargainingPackageControls
+                          compact
+                          wageLevel={Number(counter.wageLevel) || 1}
+                          pensionContributionRate={counter.pensionContributionRate ?? 0}
+                          value={{
+                            benefitsTier: counter.benefitsTier,
+                            workweekHours: counter.workweekHours,
+                            severanceWeeks: counter.severanceWeeks,
+                          }}
+                          onChange={(next) =>
                             setCounterDrafts((all) => ({
                               ...all,
                               [campaign.campaignId]: {
                                 ...counter,
-                                agreementDurationTurns: Number(value),
-                              },
-                            }))
-                          }
-                        />
-                        <NumberField
-                          label="No-strike turns"
-                          value={String(counter.noStrikeTurns)}
-                          step="1"
-                          min="0"
-                          max={String(counter.agreementDurationTurns)}
-                          onChange={(value) =>
-                            setCounterDrafts((all) => ({
-                              ...all,
-                              [campaign.campaignId]: { ...counter, noStrikeTurns: Number(value) },
-                            }))
-                          }
-                        />
-                        <NumberField
-                          label="Pension %"
-                          value={String(((counter.pensionContributionRate ?? 0) * 100).toFixed(1))}
-                          step="0.5"
-                          min="0"
-                          max="15"
-                          onChange={(value) =>
-                            setCounterDrafts((all) => ({
-                              ...all,
-                              [campaign.campaignId]: {
-                                ...counter,
-                                pensionContributionRate: Number(value) / 100,
+                                benefitsTier: next.benefitsTier,
+                                workweekHours: next.workweekHours,
+                                severanceWeeks: next.severanceWeeks,
                               },
                             }))
                           }

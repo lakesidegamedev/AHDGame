@@ -38,6 +38,10 @@ import {
   GOVERNOR_IMPEACHMENT_DRAG,
 } from "@/lib/elections/engine/governingAccountability";
 import { computeUnfairMapBacklash } from "@/lib/elections/engine/unfairMapBacklash";
+import { buildSnapLegitimacyModifierByParty } from "@/lib/elections/rules/snapLegitimacy";
+import { unionEndorsementsCollection } from "@/lib/db/repositories/unionEndorsements";
+import type { UnionCandidateEndorsement } from "@/lib/db/types/union";
+import type { UnionEndorsementEffectInput } from "@/lib/unions/rules/candidateEndorsements";
 import { applyReferendumShift } from "@/lib/elections/engine/economicReferendum";
 
 import {
@@ -158,6 +162,32 @@ export async function settleVoteTurn(context: AccumulateVoteTurnStageContext): P
       })
     : undefined;
 
+  const snapLegitimacyModifierByParty = context.isGeneralElection
+    ? buildSnapLegitimacyModifierByParty(context.election.snapLegitimacy)
+    : undefined;
+
+  let unionEndorsementsByCandidate: Map<string, UnionEndorsementEffectInput[]> | undefined;
+  if (context.isGeneralElection) {
+    const unionEndorsementRows = await unionEndorsementsCollection<UnionCandidateEndorsement>(
+      context.db
+    )
+      .find(
+        { electionId: context.electionId, kind: "candidate" },
+        { projection: { candidateId: 1, effectDelta: 1, isBackfire: 1 } }
+      )
+      .toArray()
+      .catch(() => []);
+    if (unionEndorsementRows.length > 0) {
+      unionEndorsementsByCandidate = new Map();
+      for (const row of unionEndorsementRows) {
+        const key = row.candidateId.toString();
+        const list = unionEndorsementsByCandidate.get(key) ?? [];
+        list.push({ effectDelta: row.effectDelta, isBackfire: row.isBackfire });
+        unionEndorsementsByCandidate.set(key, list);
+      }
+    }
+  }
+
   // Approval-modulated incumbency (own regional-executive race only). The
   // governor coattail deliberately skips the executive's own seat; this fills
   // that gap by feeding the sitting governor's approval into the incumbency
@@ -257,7 +287,9 @@ export async function settleVoteTurn(context: AccumulateVoteTurnStageContext): P
       governingAccountabilityModifierByParty,
       governingAccountabilityModifierByCandidate,
       unfairMapBacklashModifierByParty,
+      snapLegitimacyModifierByParty,
       stateUnionSignal: context.stateUnionSignal,
+      unionEndorsementsByCandidate,
     }
   );
 

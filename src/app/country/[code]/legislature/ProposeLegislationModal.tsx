@@ -32,6 +32,11 @@ import {
   DEFAULT_STIMULUS_CHECKS_DRAFT,
   type StimulusChecksDraft,
 } from "@/components/bills/StimulusChecksEditor";
+import {
+  DEFAULT_PAC_CONTRIBUTION_LAW_DRAFT,
+  toPacContributionLawProvision,
+  type PacContributionLawDraft,
+} from "@/components/bills/PacContributionLawEditor";
 
 import { canLegislateEconomicSystem } from "@/lib/economy/economicSystemReformRules";
 import type { ConstitutionalReformTarget, EconomicSystemTarget } from "@/lib/db/types/legislation";
@@ -259,9 +264,20 @@ function useLegacyProposeLegislationModalContext({
   const [includeConstitutionalReform, setIncludeConstitutionalReform] = useState(false);
   const [constitutionalReformTarget, setConstitutionalReformTarget] =
     useState<ConstitutionalReformTarget>("parliamentaryRepublic");
-  const [stimulusChecks, setStimulusChecks] = useState<StimulusChecksDraft>(
-    DEFAULT_STIMULUS_CHECKS_DRAFT
-  );
+  const [specialBillDrafts, setSpecialBillDrafts] = useState<{
+    stimulusChecks: StimulusChecksDraft;
+    pacContributionLaw: PacContributionLawDraft;
+  }>({
+    stimulusChecks: DEFAULT_STIMULUS_CHECKS_DRAFT,
+    pacContributionLaw: DEFAULT_PAC_CONTRIBUTION_LAW_DRAFT,
+  });
+  const stimulusChecks = specialBillDrafts.stimulusChecks;
+  const setStimulusChecks = (next: StimulusChecksDraft) =>
+    setSpecialBillDrafts((prev) => ({ ...prev, stimulusChecks: next }));
+  const pacContributionLaw = specialBillDrafts.pacContributionLaw;
+  const setPacContributionLaw = (next: PacContributionLawDraft) =>
+    setSpecialBillDrafts((prev) => ({ ...prev, pacContributionLaw: next }));
+  const isPacContributionLawCat = cat === "social" || cat === "economy";
   // Union ban (player suggestion #93): "bias" = the slider law; "ban"/"repeal_ban"
   // are standalone actions that leave the bias untouched at enactment.
   const [unionLawAction, setUnionLawAction] = useState<"bias" | "ban" | "repeal_ban">("bias");
@@ -276,6 +292,7 @@ function useLegacyProposeLegislationModalContext({
     (isCentralBankCat && includeCbIndependence ? 1 : 0) +
     (canReformEconomicSystem && includeEconomicReform ? 1 : 0) +
     (isStimulusChecksCat && stimulusChecks.include ? 1 : 0) +
+    (isPacContributionLawCat && pacContributionLaw.include ? 1 : 0) +
     (isElectoralCat && (includeVotingAge || includeRegAccess) ? 1 : 0) +
     (isElectoralCat && includeConstitutionalReform ? 1 : 0);
   const hasStandaloneProvision = standaloneProvisionCount > 0;
@@ -514,6 +531,9 @@ function useLegacyProposeLegislationModalContext({
           durationTurns: stimulusChecks.durationTurns,
         });
       }
+      if (isPacContributionLawCat && pacContributionLaw.include) {
+        provisionsPayload.push(toPacContributionLawProvision(pacContributionLaw));
+      }
     }
 
     setSubmitting(true);
@@ -652,6 +672,7 @@ function useLegacyProposeLegislationModalContext({
       setIncludeUnionLaw,
       setNatRows,
       setStimulusChecks,
+      setPacContributionLaw,
       setSubsidyProvisions,
       setSummary,
       setTariffRows,
@@ -661,6 +682,8 @@ function useLegacyProposeLegislationModalContext({
       setUnionLawAction,
       setUnionLawBias,
       stimulusChecks,
+      pacContributionLaw,
+      isPacContributionLawCat,
       submitBlockedByActiveBill,
       submitDisabled,
       submitting,

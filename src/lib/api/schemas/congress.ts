@@ -277,6 +277,16 @@ const stimulusChecksProvisionSchema = z.object({
   durationTurns: z.number().int().min(1).max(12).default(12),
 });
 
+const pacContributionLawProvisionSchema = z.object({
+  type: z.literal("pac_contribution_law"),
+  minContributionAnchor: z.number().int().min(10).max(5_000_000).optional(),
+  maxContributionAnchor: z.number().int().min(10).max(5_000_000).optional(),
+  perCycleContributionCapAnchor: z.number().int().min(10).max(5_000_000).nullable().optional(),
+  allowPersonalPacContributions: z.boolean().optional(),
+  allowCampaignFundPacContributions: z.boolean().optional(),
+  allowCorporatePacContributions: z.boolean().optional(),
+});
+
 const euroAdoptionProvisionSchema = z.object({
   type: z.literal("euro_adoption"),
 });
@@ -388,6 +398,7 @@ export const proposeBillSchema = z
           economicSystemReformProvisionSchema,
           constitutionalReformProvisionSchema,
           stimulusChecksProvisionSchema,
+          pacContributionLawProvisionSchema,
           euroAdoptionProvisionSchema,
           europeanTreatyProvisionSchema,
           resetLawSelectionSchema,

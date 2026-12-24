@@ -15,10 +15,15 @@ import { unionsCollection } from "@/lib/db/repositories/unions";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { getGameStateCore } from "@/lib/gameState";
+import { isForexEnabled } from "@/lib/currency/featureFlag";
+import { localCampaignBalance } from "@/lib/currency/campaignBalance";
+import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencies";
 import { findPoliticalGroup, isPoliticalGroupHead } from "./access";
+import { loadCountryPacContributionLaw } from "./contributionLaws";
 import { establishedGroupLogoUrl } from "./logos";
 import { loadPacPriceContext, pacLocalPerAnchor } from "./pricing";
 import { anchorToLocalAmount, pacRulesForCountry } from "./rules/config";
+import { PAC_CONTRIBUTION_CYCLE_TURNS } from "./rules/contributionLaws";
 import { votingPowerShares, type ContributionWeight } from "./rules/contributions";
 import { headVoteTally, totalVotingPower, winningHeadCandidate } from "./rules/governance";
 import { isRestrictedAtTurn } from "./rules/scrutiny";
@@ -669,9 +674,63 @@ export async function getPoliticalGroupDetail(
   const totalPower = totalVotingPower(contributionWeights);
   const rules = pacRulesForCountry(group.countryId);
   const winner = winningHeadCandidate(tally, totalPower, rules.headChangeThreshold);
-  const pricing = await loadPacPriceContext(db);
+  const [pricing, contributionLaw, gameStateCore, forex] = await Promise.all([
+    loadPacPriceContext(db),
+    loadCountryPacContributionLaw(db, group.countryId),
+    getGameStateCore(db),
+    isForexEnabled(),
+  ]);
   const localPerAnchor = pacLocalPerAnchor(pricing, group.countryId);
-  const currentTurn = (await getGameStateCore(db))?.currentTurn ?? 0;
+  const currentTurn = gameStateCore?.currentTurn ?? 0;
+  const minContributionLocal = anchorToLocalAmount(
+    contributionLaw.minContributionAnchor,
+    localPerAnchor
+  );
+  const maxContributionLocal = anchorToLocalAmount(
+    contributionLaw.maxContributionAnchor,
+    localPerAnchor
+  );
+  const perCycleCapLocal =
+    contributionLaw.perCycleContributionCapAnchor != null
+      ? anchorToLocalAmount(contributionLaw.perCycleContributionCapAnchor, localPerAnchor)
+      : null;
+
+  let viewerCampaignBalance = 0;
+  let viewerPersonalBalance = 0;
+  let viewerRemainingCycleCap: number | null = perCycleCapLocal;
+  if (viewerCharacterId) {
+    const homeCurrency = COUNTRY_CURRENCY_MAP[group.countryId as CountryId] ?? "USD";
+    const [viewerChar, recentViewerContributions] = await Promise.all([
+      charactersCollection(db).findOne(
+        { _id: viewerCharacterId },
+        { projection: { funds: 1, cashOnHand: 1, currencyBalances: 1 } }
+      ),
+      perCycleCapLocal != null
+        ? politicalGroupLedgerCollection(db)
+            .find(
+              {
+                countryId: group.countryId,
+                type: "contribution",
+                actorKind: "character",
+                actorId: viewerCharacterId,
+                turn: { $gte: Math.max(0, currentTurn - PAC_CONTRIBUTION_CYCLE_TURNS + 1) },
+              },
+              { projection: { amount: 1 } }
+            )
+            .toArray()
+        : Promise.resolve([]),
+    ]);
+    if (viewerChar) {
+      viewerCampaignBalance = localCampaignBalance(viewerChar, forex);
+      viewerPersonalBalance = forex
+        ? (viewerChar.currencyBalances?.personal?.[homeCurrency] ?? 0)
+        : (viewerChar.cashOnHand ?? 0);
+    }
+    if (perCycleCapLocal != null) {
+      const used = recentViewerContributions.reduce((sum, row) => sum + (row.amount ?? 0), 0);
+      viewerRemainingCycleCap = Math.max(0, perCycleCapLocal - used);
+    }
+  }
   const headVoteRows = [...tally.entries()]
     .map(([candidateCharacterId, weight]) => {
       const char = characterById.get(candidateCharacterId);
@@ -810,8 +869,12 @@ export async function getPoliticalGroupDetail(
       localPerAnchor,
       actionBudgetCap: rules.actionBudgetCap,
       actionBudgetRegenPerTurn: rules.actionBudgetRegenPerTurn,
-      minContribution: anchorToLocalAmount(rules.minContributionAnchor, localPerAnchor),
-      maxContribution: anchorToLocalAmount(rules.maxContributionAnchor, localPerAnchor),
+      minContribution: minContributionLocal,
+      maxContribution: maxContributionLocal,
+      perCycleContributionCap: perCycleCapLocal,
+      allowPersonalPacContributions: contributionLaw.allowPersonalPacContributions,
+      allowCampaignFundPacContributions: contributionLaw.allowCampaignFundPacContributions,
+      allowCorporatePacContributions: contributionLaw.allowCorporatePacContributions,
       perRaceSpendCap: anchorToLocalAmount(rules.perRaceSpendCapAnchor, localPerAnchor),
       minSwayOffer: anchorToLocalAmount(rules.minSwayOfferAnchor, localPerAnchor),
       maxSwayOffer: anchorToLocalAmount(rules.maxSwayOfferAnchor, localPerAnchor),
@@ -838,6 +901,9 @@ export async function getPoliticalGroupDetail(
             ? { id: otherMembershipGroup._id.toString(), name: otherMembershipGroup.name }
             : null,
           headVotes: viewerHeadVotes,
+          campaignBalance: viewerCampaignBalance,
+          personalBalance: viewerPersonalBalance,
+          remainingCycleCap: viewerRemainingCycleCap,
           contribution: contributions
             .filter(
               (entry) =>

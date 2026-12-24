@@ -7,12 +7,14 @@ import { loadEuroMonetaryUnion } from "@/lib/currency/euro/service";
 import { loadEuropeanTreatyContext } from "@/lib/internationalOrganizations/europeanIntegration/service";
 import { canRatifyMaastricht } from "@/lib/internationalOrganizations/europeanIntegration/rules";
 import { validateElectoralLawProvision } from "@/lib/elections/electoralLaws";
+import { validatePacContributionLawProvision } from "@/lib/pacs/rules/contributionLaws";
 import type {
   EuropeanTreatyProvision,
   CentralBankIndependenceProvision,
   ConstitutionalReformProvision,
   EconomicSystemReformProvision,
   StimulusChecksProvision,
+  PacContributionLawProvision,
   EuroAdoptionProvision,
   ElectoralLawProvision,
   ResetLawProvision,
@@ -120,6 +122,7 @@ export type ValidatedProvisions =
       economicSystemReformProvisions: EconomicSystemReformProvision[];
       constitutionalReformProvisions: ConstitutionalReformProvision[];
       stimulusChecksProvisions: StimulusChecksProvision[];
+      pacContributionLawProvisions: PacContributionLawProvision[];
       euroAdoptionProvisions: EuroAdoptionProvision[];
       europeanTreatyProvisions: EuropeanTreatyProvision[];
       resetLawProvisions: ResetLawProvision[];
@@ -180,6 +183,7 @@ export async function validateBillProvisions(
   const validatedEconomicSystemReformProvisions: EconomicSystemReformProvision[] = [];
   const validatedConstitutionalReformProvisions: ConstitutionalReformProvision[] = [];
   const validatedStimulusChecksProvisions: StimulusChecksProvision[] = [];
+  const validatedPacContributionLawProvisions: PacContributionLawProvision[] = [];
   const validatedEuroAdoptionProvisions: EuroAdoptionProvision[] = [];
   const validatedEuropeanTreatyProvisions: EuropeanTreatyProvision[] = [];
   const validatedResetLawProvisions: ResetLawProvision[] = [];
@@ -507,6 +511,21 @@ export async function validateBillProvisions(
       });
       if (!res.ok) return { ok: false, status: 400, error: res.error };
       validatedElectoralLawProvisions.push(res.provision);
+      continue;
+    }
+
+    // Campaign finance / PAC contribution rules
+    if (rawType === "pac_contribution_law") {
+      if (validatedPacContributionLawProvisions.length > 0) {
+        return {
+          ok: false,
+          status: 400,
+          error: "A bill can contain only one PAC contribution law provision.",
+        };
+      }
+      const res = validatePacContributionLawProvision(rawP, category);
+      if (!res.ok) return { ok: false, status: 400, error: res.error };
+      validatedPacContributionLawProvisions.push(res.provision);
       continue;
     }
 
@@ -968,6 +987,7 @@ export async function validateBillProvisions(
     economicSystemReformProvisions: validatedEconomicSystemReformProvisions,
     constitutionalReformProvisions: validatedConstitutionalReformProvisions,
     stimulusChecksProvisions: validatedStimulusChecksProvisions,
+    pacContributionLawProvisions: validatedPacContributionLawProvisions,
     euroAdoptionProvisions: validatedEuroAdoptionProvisions,
     europeanTreatyProvisions: validatedEuropeanTreatyProvisions,
     resetLawProvisions: validatedResetLawProvisions,

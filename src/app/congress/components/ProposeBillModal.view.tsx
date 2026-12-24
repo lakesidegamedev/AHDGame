@@ -5,6 +5,7 @@ import type { LegacyProposeBillModalViewContext } from "./ProposeBillModal";
 import { EuropeanTreatyProvisionEditor } from "@/components/bills/EuropeanTreatyProvisionEditor";
 import { ConstitutionalReformEditor } from "@/components/bills/ConstitutionalReformEditor";
 import { StimulusChecksEditor } from "@/components/bills/StimulusChecksEditor";
+import { PacContributionLawEditor } from "@/components/bills/PacContributionLawEditor";
 
 import { ladderBounds } from "@/lib/legislature/policyLadder";
 
@@ -94,6 +95,7 @@ export function renderLegacyProposeBillModalView(
     setProvision,
     setRegistrationAccess,
     setStimulusChecks,
+    setPacContributionLaw,
     setSubsidyProvisions,
     setSummary,
     setTariffRows,
@@ -104,6 +106,8 @@ export function renderLegacyProposeBillModalView(
     setUnionLawBias,
     setVotingAge,
     stimulusChecks,
+    pacContributionLaw,
+    isPacContributionLawCat,
     subsidyProvisions,
     summary,
     tariffRows,
@@ -836,6 +840,12 @@ export function renderLegacyProposeBillModalView(
                       legislationTypes.find((lt) => (lt.estimatesGdp ?? 0) > 0)?.estimatesGdp
                     }
                     currencyCode={COUNTRY_CURRENCY_MAP[countryId]}
+                  />
+                )}
+                {isPacContributionLawCat && (
+                  <PacContributionLawEditor
+                    value={pacContributionLaw}
+                    onChange={setPacContributionLaw}
                   />
                 )}
               </>

@@ -29,6 +29,7 @@ import {
 import { UnionDuesPanel } from "@/components/unions/UnionDuesPanel";
 import { UnionServicesPanel } from "@/components/unions/UnionServicesPanel";
 import { UnionFundTreasuryPanel } from "@/components/unions/UnionFundTreasuryPanel";
+import { UnionCandidateEndorsementsPanel } from "@/components/unions/UnionCandidateEndorsementsPanel";
 import { UnionPoliticalContributionsPanel } from "@/components/unions/UnionPoliticalContributionsPanel";
 import { BASE_APPROVAL } from "@/lib/unions/unionDues";
 import { normalizeServiceIds } from "@/lib/unions/unionServices";
@@ -141,7 +142,16 @@ function UnionDashboard({ id }: { id: string }) {
       setLoadError(null);
       setNotFound(false);
       if (unionRes.ok) {
-        setUnion(unionData.union);
+        setUnion(
+          unionData.union
+            ? {
+                ...unionData.union,
+                membershipStrength: unionData.membershipStrength,
+                candidateEndorsements: unionData.candidateEndorsements ?? [],
+                endorsableElections: unionData.endorsableElections ?? [],
+              }
+            : null
+        );
         setWageDemandDraft(
           unionData.union?.demandedWageLevel == null
             ? ""
@@ -1269,164 +1279,185 @@ function UnionDashboard({ id }: { id: string }) {
           />
         )}
 
-        {tab === "stances" &&
-          (actionableBills.length === 0 && endorsements.length === 0 ? (
-            <div className="rounded-xl border border-card-border bg-card p-6">
-              <EmptyState
-                title="No bills to take a position on"
-                description="There are no active national bills in this union's country and no past stances on record."
-              />
-            </div>
-          ) : (
-            <div className="space-y-5">
-              {actionableBills.length > 0 && (
-                <div className="overflow-hidden rounded-xl border border-card-border bg-card">
-                  <div className="border-b border-card-border bg-card-elevated px-4 py-3">
-                    <h3 className="text-body-lg font-semibold text-muted">Active national bills</h3>
-                  </div>
-                  {isLeader && (
-                    <div className="flex flex-wrap items-center gap-3 border-b border-card-border px-4 py-3 text-body-sm">
-                      <label className="flex items-center gap-2 font-medium">
-                        <input
-                          type="checkbox"
-                          checked={
-                            actionableBills.length > 0 &&
-                            actionableBills.every((bill) =>
-                              selectedStanceBillIds.includes(bill.billId)
-                            )
-                          }
-                          onChange={(event) =>
-                            setSelectedStanceBillIds(
-                              event.target.checked ? actionableBills.map((bill) => bill.billId) : []
-                            )
-                          }
-                        />
-                        Select all ({selectedStanceBillIds.length} selected)
-                      </label>
-                      <button
-                        type="button"
-                        disabled={actionPending || suspended || selectedStanceBillIds.length === 0}
-                        onClick={() => void runStanceBatch("endorse")}
-                        className="rounded-lg border border-success px-3 py-1.5 font-semibold text-success transition-colors disabled:opacity-50"
-                      >
-                        Endorse selected
-                      </button>
-                      <button
-                        type="button"
-                        disabled={actionPending || suspended || selectedStanceBillIds.length === 0}
-                        onClick={() => void runStanceBatch("oppose")}
-                        className="rounded-lg border border-error px-3 py-1.5 font-semibold text-error transition-colors disabled:opacity-50"
-                      >
-                        Oppose selected
-                      </button>
+        {tab === "stances" && (
+          <div className="space-y-5">
+            <UnionCandidateEndorsementsPanel
+              unionId={id}
+              isLeader={isLeader}
+              suspended={suspended}
+              membershipStrength={union.membershipStrength ?? 25}
+              unionApproval={union.approval}
+              endorsements={union.candidateEndorsements ?? []}
+              elections={union.endorsableElections ?? []}
+              onEndorsed={loadData}
+            />
+            {actionableBills.length === 0 && endorsements.length === 0 ? (
+              <div className="rounded-xl border border-card-border bg-card p-6">
+                <EmptyState
+                  title="No bills to take a position on"
+                  description="There are no active national bills in this union's country and no past stances on record."
+                />
+              </div>
+            ) : (
+              <div className="space-y-5">
+                {actionableBills.length > 0 && (
+                  <div className="overflow-hidden rounded-xl border border-card-border bg-card">
+                    <div className="border-b border-card-border bg-card-elevated px-4 py-3">
+                      <h3 className="text-body-lg font-semibold text-muted">
+                        Active national bills
+                      </h3>
                     </div>
-                  )}
-                  <ul className="divide-y divide-card-border">
-                    {actionableBills.map((bill) => (
-                      <li
-                        key={bill.billId}
-                        className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-body"
-                      >
-                        <div className="flex min-w-0 items-center gap-2">
-                          {isLeader && (
-                            <input
-                              type="checkbox"
-                              aria-label={`Select ${bill.billTitle}`}
-                              checked={selectedStanceBillIds.includes(bill.billId)}
-                              onChange={(event) =>
-                                setSelectedStanceBillIds((current) =>
-                                  event.target.checked
-                                    ? [...current, bill.billId]
-                                    : current.filter((billId) => billId !== bill.billId)
-                                )
-                              }
-                            />
-                          )}
-                          <div className="min-w-0">
-                            <Link
-                              href={`/congress/bills/${bill.billId}`}
-                              className="font-medium text-primary hover:underline"
-                            >
-                              {bill.billTitle}
-                            </Link>
-                            <p className="text-body-sm capitalize text-muted">
-                              {bill.status.replaceAll("_", " ")}
-                            </p>
-                          </div>
-                        </div>
-                        {isLeader ? (
-                          <div className="flex gap-2">
-                            <button
-                              type="button"
-                              disabled={actionPending || suspended}
-                              onClick={() =>
-                                runAction("endorse", {
-                                  billId: bill.billId,
-                                  stance: "endorse",
-                                })
-                              }
-                              className={`rounded-lg border px-3 py-1.5 text-body-sm font-semibold transition-colors disabled:opacity-50 ${
-                                bill.stance === "endorse"
-                                  ? "border-success bg-success/15 text-success"
-                                  : "border-card-border hover:bg-card-elevated"
-                              }`}
-                            >
-                              Endorse
-                            </button>
-                            <button
-                              type="button"
-                              disabled={actionPending || suspended}
-                              onClick={() =>
-                                runAction("endorse", {
-                                  billId: bill.billId,
-                                  stance: "oppose",
-                                })
-                              }
-                              className={`rounded-lg border px-3 py-1.5 text-body-sm font-semibold transition-colors disabled:opacity-50 ${
-                                bill.stance === "oppose"
-                                  ? "border-error bg-error/15 text-error"
-                                  : "border-card-border hover:bg-card-elevated"
-                              }`}
-                            >
-                              Oppose
-                            </button>
-                          </div>
-                        ) : bill.stance ? (
-                          <StanceBadge stance={bill.stance} />
-                        ) : (
-                          <span className="text-body-sm text-muted">No position</span>
-                        )}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-
-              {historicalEndorsements.length > 0 && (
-                <div className="overflow-hidden rounded-xl border border-card-border bg-card">
-                  <div className="border-b border-card-border bg-card-elevated px-4 py-3">
-                    <h3 className="text-body-lg font-semibold text-muted">Past stances</h3>
-                  </div>
-                  <ul className="divide-y divide-card-border">
-                    {historicalEndorsements.map((endorsement) => (
-                      <li
-                        key={endorsement.billId}
-                        className="flex items-center gap-3 px-4 py-3 text-body"
-                      >
-                        <StanceBadge stance={endorsement.stance} />
-                        <Link
-                          href={`/congress/bills/${endorsement.billId}`}
-                          className="text-foreground hover:text-primary hover:underline"
+                    {isLeader && (
+                      <div className="flex flex-wrap items-center gap-3 border-b border-card-border px-4 py-3 text-body-sm">
+                        <label className="flex items-center gap-2 font-medium">
+                          <input
+                            type="checkbox"
+                            checked={
+                              actionableBills.length > 0 &&
+                              actionableBills.every((bill) =>
+                                selectedStanceBillIds.includes(bill.billId)
+                              )
+                            }
+                            onChange={(event) =>
+                              setSelectedStanceBillIds(
+                                event.target.checked
+                                  ? actionableBills.map((bill) => bill.billId)
+                                  : []
+                              )
+                            }
+                          />
+                          Select all ({selectedStanceBillIds.length} selected)
+                        </label>
+                        <button
+                          type="button"
+                          disabled={
+                            actionPending || suspended || selectedStanceBillIds.length === 0
+                          }
+                          onClick={() => void runStanceBatch("endorse")}
+                          className="rounded-lg border border-success px-3 py-1.5 font-semibold text-success transition-colors disabled:opacity-50"
                         >
-                          {endorsement.billTitle}
-                        </Link>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-            </div>
-          ))}
+                          Endorse selected
+                        </button>
+                        <button
+                          type="button"
+                          disabled={
+                            actionPending || suspended || selectedStanceBillIds.length === 0
+                          }
+                          onClick={() => void runStanceBatch("oppose")}
+                          className="rounded-lg border border-error px-3 py-1.5 font-semibold text-error transition-colors disabled:opacity-50"
+                        >
+                          Oppose selected
+                        </button>
+                      </div>
+                    )}
+                    <ul className="divide-y divide-card-border">
+                      {actionableBills.map((bill) => (
+                        <li
+                          key={bill.billId}
+                          className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-body"
+                        >
+                          <div className="flex min-w-0 items-center gap-2">
+                            {isLeader && (
+                              <input
+                                type="checkbox"
+                                aria-label={`Select ${bill.billTitle}`}
+                                checked={selectedStanceBillIds.includes(bill.billId)}
+                                onChange={(event) =>
+                                  setSelectedStanceBillIds((current) =>
+                                    event.target.checked
+                                      ? [...current, bill.billId]
+                                      : current.filter((billId) => billId !== bill.billId)
+                                  )
+                                }
+                              />
+                            )}
+                            <div className="min-w-0">
+                              <Link
+                                href={`/congress/bills/${bill.billId}`}
+                                className="font-medium text-primary hover:underline"
+                              >
+                                {bill.billTitle}
+                              </Link>
+                              <p className="text-body-sm capitalize text-muted">
+                                {bill.status.replaceAll("_", " ")}
+                              </p>
+                            </div>
+                          </div>
+                          {isLeader ? (
+                            <div className="flex gap-2">
+                              <button
+                                type="button"
+                                disabled={actionPending || suspended}
+                                onClick={() =>
+                                  runAction("endorse", {
+                                    billId: bill.billId,
+                                    stance: "endorse",
+                                  })
+                                }
+                                className={`rounded-lg border px-3 py-1.5 text-body-sm font-semibold transition-colors disabled:opacity-50 ${
+                                  bill.stance === "endorse"
+                                    ? "border-success bg-success/15 text-success"
+                                    : "border-card-border hover:bg-card-elevated"
+                                }`}
+                              >
+                                Endorse
+                              </button>
+                              <button
+                                type="button"
+                                disabled={actionPending || suspended}
+                                onClick={() =>
+                                  runAction("endorse", {
+                                    billId: bill.billId,
+                                    stance: "oppose",
+                                  })
+                                }
+                                className={`rounded-lg border px-3 py-1.5 text-body-sm font-semibold transition-colors disabled:opacity-50 ${
+                                  bill.stance === "oppose"
+                                    ? "border-error bg-error/15 text-error"
+                                    : "border-card-border hover:bg-card-elevated"
+                                }`}
+                              >
+                                Oppose
+                              </button>
+                            </div>
+                          ) : bill.stance ? (
+                            <StanceBadge stance={bill.stance} />
+                          ) : (
+                            <span className="text-body-sm text-muted">No position</span>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                {historicalEndorsements.length > 0 && (
+                  <div className="overflow-hidden rounded-xl border border-card-border bg-card">
+                    <div className="border-b border-card-border bg-card-elevated px-4 py-3">
+                      <h3 className="text-body-lg font-semibold text-muted">Past stances</h3>
+                    </div>
+                    <ul className="divide-y divide-card-border">
+                      {historicalEndorsements.map((endorsement) => (
+                        <li
+                          key={endorsement.billId}
+                          className="flex items-center gap-3 px-4 py-3 text-body"
+                        >
+                          <StanceBadge stance={endorsement.stance} />
+                          <Link
+                            href={`/congress/bills/${endorsement.billId}`}
+                            className="text-foreground hover:text-primary hover:underline"
+                          >
+                            {endorsement.billTitle}
+                          </Link>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        )}
       </section>
     </main>
   );

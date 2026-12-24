@@ -36,6 +36,8 @@ import { campaignFundsField } from "./access";
 import { makePoliticalLedgerEntry } from "./ledger";
 import { makePacContributionTx } from "./financialTx";
 import { anchorToLocalAmount, pacRulesForCountry } from "./rules/config";
+import { resolvePacContributionLaw } from "./rules/contributionLaws";
+import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import {
   clampDisbursementPct,
   disbursementPayouts,
@@ -444,10 +446,17 @@ async function settlePoliticalGroupsTurn(
     }
   };
 
+  const pacLawState = await gameStateCollection(db)
+    .findOne({ _id: "current" }, { projection: { pacContributionLawsByCountry: 1 } })
+    .catch(() => null);
+  const pacLawsByCountry = pacLawState?.pacContributionLawsByCountry ?? null;
+
   for (const target of corporationTargets as PoliticalCorporationTarget[]) {
     const groupState = groupStates.get(target.groupId.toString());
     const corp = corporationsById.get(target.corporationId.toString());
     if (!groupState || !corp) continue;
+    const contributionLaw = resolvePacContributionLaw(groupState.group.countryId, pacLawsByCountry);
+    if (!contributionLaw.allowCorporatePacContributions) continue;
     const rules = pacRulesForCountry(groupState.group.countryId);
     const localPerAnchor = pacLocalPerAnchor(
       { rates: pricing.rates, preset, priceLevel: pricing.priceLevel },
