@@ -7,7 +7,6 @@ import type { AlignmentStatus } from "@/lib/alignment/project";
 import type { LedgerRow, WorldAlignmentView } from "@/lib/alignment/queries/worldAlignment";
 import { ShareBar, POLE_TEXT } from "@/components/alignment/ShareBar";
 import { alignmentColor } from "@/lib/constants/alignmentColors";
-import { pillClass } from "@/components/ui/selectedState";
 
 /** Band label + the semantic token it renders in. */
 const BAND: Record<AlignmentStatus, { label: string; text: string }> = {
@@ -64,56 +63,72 @@ export function ColdWarLedgerClient({ view }: { view: WorldAlignmentView }) {
     <main className="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">
       <Header view={view} />
 
-      {/* Summary tiles — one per pole, then the uncommitted and the contested. */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      {/* Summary tiles - one per pole, then the uncommitted and the contested. */}
+      <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-card-border bg-card-border shadow-card sm:grid-cols-4">
         {view.poles.map((pole) => (
-          <div
-            key={pole.id}
-            className="rounded-lg border border-card-border bg-card p-3 shadow-card"
-          >
-            <div className="text-body-sm font-medium text-muted">{pole.label}</div>
+          <div key={pole.id} className="bg-card p-4">
+            <div className="text-caption font-medium uppercase tracking-[0.06em] text-muted">
+              {pole.label}
+            </div>
             <div
-              className={`font-mono text-heading tabular-nums ${POLE_TEXT[pole.accentToken] ?? ""}`}
+              className={`mt-1 font-mono text-heading font-bold tabular-nums ${POLE_TEXT[pole.accentToken] ?? ""}`}
               style={{ color: alignmentColor(pole.accentToken) }}
             >
               {tallies.byPole.get(pole.id) ?? 0}
             </div>
-            <div className="text-body-sm text-muted">countries where this center leads</div>
+            <div className="mt-0.5 text-caption text-muted">countries where this center leads</div>
           </div>
         ))}
-        <div className="rounded-lg border border-card-border bg-card p-3 shadow-card">
-          <div className="text-body-sm font-medium text-muted">Non-aligned</div>
-          <div className="font-mono text-heading tabular-nums text-muted">{tallies.undecided}</div>
-          <div className="text-body-sm text-muted">
+        <div className="bg-card p-4">
+          <div className="text-caption font-medium uppercase tracking-[0.06em] text-muted">
+            Non-aligned
+          </div>
+          <div className="mt-1 font-mono text-heading font-bold tabular-nums text-muted">
+            {tallies.undecided}
+          </div>
+          <div className="mt-0.5 text-caption text-muted">
             lead of {ALIGNMENT_GATES.nonAligned} points or less
           </div>
         </div>
-        <div className="rounded-lg border border-card-border bg-card p-3 shadow-card">
-          <div className="text-body-sm font-medium text-muted">Contested or non-aligned</div>
-          <div className="font-mono text-heading tabular-nums text-warning">{tallies.inPlay}</div>
+        <div className="bg-card p-4">
+          <div className="text-caption font-medium uppercase tracking-[0.06em] text-muted">
+            Contested or non-aligned
+          </div>
+          <div className="mt-1 font-mono text-heading font-bold tabular-nums text-warning">
+            {tallies.inPlay}
+          </div>
         </div>
       </div>
 
       {/* Filters */}
-      <div className="flex flex-wrap items-center gap-2">
-        {chips.map((chip) => (
-          <button
-            key={chip.key}
-            type="button"
-            aria-pressed={filter === chip.key}
-            onClick={() => setFilter(chip.key)}
-            className={`px-3 py-1 text-body-sm ${pillClass(filter === chip.key)}`}
-          >
-            {chip.label}
-          </button>
-        ))}
+      <div className="flex flex-col gap-2 border-b border-card-border sm:flex-row sm:items-end sm:justify-between">
+        <div className="flex gap-0.5 overflow-x-auto">
+          {chips.map((chip) => {
+            const active = filter === chip.key;
+            return (
+              <button
+                key={chip.key}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setFilter(chip.key)}
+                className={`shrink-0 whitespace-nowrap border-b-2 px-3 py-2 text-body-sm font-medium transition-colors ${
+                  active
+                    ? "border-primary text-foreground"
+                    : "border-transparent text-muted hover:border-card-border hover:text-foreground"
+                }`}
+              >
+                {chip.label}
+              </button>
+            );
+          })}
+        </div>
         <input
           type="search"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Find a nation…"
+          placeholder="Find a nation..."
           aria-label="Find a nation"
-          className="ml-auto rounded-md border border-card-border bg-card px-3 py-1 text-body-sm text-foreground"
+          className="mb-1.5 rounded-md border border-card-border bg-card px-3 py-1 text-body-sm text-foreground sm:ml-auto"
         />
       </div>
 
@@ -200,7 +215,7 @@ function Th({
   return (
     <th
       scope="col"
-      className={`px-2 py-2 text-body-sm uppercase tracking-wide text-muted sm:px-3 ${
+      className={`px-2 py-2 text-caption font-medium uppercase tracking-[0.06em] text-muted sm:px-3 ${
         numeric ? "text-right" : "text-left"
       } ${className ?? ""}`}
     >
