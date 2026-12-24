@@ -572,7 +572,7 @@ export function InboxClient() {
               {eyebrow?.seat}
             </p>
             <h1 className="text-heading font-bold text-foreground">Inbox</h1>
-            <p className="mt-1 text-body text-muted">
+            <div className="mt-1 text-body text-muted">
               {loading ? (
                 <Skeleton className="inline-block h-3.5 w-32 align-middle" aria-hidden />
               ) : state.seg === "action" ? (
@@ -601,7 +601,7 @@ export function InboxClient() {
                   )}
                 </>
               )}
-            </p>
+            </div>
           </div>
 
           {/* Triage actions */}

@@ -94,7 +94,17 @@ export function NotifDetail({ item, sourceHref, onArchive, onSnooze }: NotifDeta
 
         {/* Context strip */}
         {item.meta && item.meta.length > 0 && (
-          <dl className="mt-5 grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-card-border bg-card-border sm:grid-cols-4">
+          <dl
+            className={`mt-5 grid gap-px overflow-hidden rounded-xl border border-card-border bg-card-border ${
+              item.meta.length === 1
+                ? "grid-cols-1"
+                : item.meta.length === 2
+                  ? "grid-cols-2"
+                  : item.meta.length === 3
+                    ? "grid-cols-2 sm:grid-cols-3 [&>*:last-child]:col-span-2 sm:[&>*:last-child]:col-span-1"
+                    : "grid-cols-2 sm:grid-cols-4"
+            }`}
+          >
             {item.meta.map(([label, value]) => (
               <div key={label} className="min-w-0 bg-card-elevated/50 px-3.5 py-3">
                 <dt className="truncate text-caption font-medium uppercase tracking-[0.05em] text-muted">
