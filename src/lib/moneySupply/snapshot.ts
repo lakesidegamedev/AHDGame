@@ -57,7 +57,7 @@ import { equityMarketPoolsCollection } from "@/lib/db/repositories/equityMarketP
 import { productAdvertisingClearingCollection } from "@/lib/db/repositories/productAdvertisingClearing";
 import { moneySupplySnapshotsCollection } from "@/lib/db/repositories/moneySupplySnapshots";
 import { loadResetTreasuryCashTargetsFromGameState } from "@/lib/resetFinance/treasuryTarget";
-import { householdSpendingPowerMinted, newHouseholdIncomeMinted } from "./newHouseholdIncomeMinted";
+import { householdMintedByCurrency } from "./newHouseholdIncomeMinted";
 
 export { PERSONS_PER_HOUSEHOLD, HOUSEHOLD_LIQUID_RATIO, HOUSEHOLD_SAVINGS_RATIO };
 
@@ -168,8 +168,7 @@ export async function snapshotMoneySupply(db: Db, turn: number): Promise<number>
     bondPools,
     equityPools,
     producerAccounts,
-    newHouseholdIncome,
-    spendingPower,
+    mintedByCurrency,
     constructionEscrows,
     advertisingClearingPools,
   ] = await Promise.all([
@@ -310,11 +309,11 @@ export async function snapshotMoneySupply(db: Db, turn: number): Promise<number>
       .toArray(),
     // The two mint totals depend on the applied ledger alone. Read them
     // with the other stocks after central bank baselines are in place.
-    newHouseholdIncomeMinted(db, turn),
-    householdSpendingPowerMinted(db, turn),
+    householdMintedByCurrency(db, turn),
     constructionEscrowsRead,
     advertisingClearingPoolsRead,
   ]);
+  const { newHouseholdIncome, spendingPower } = mintedByCurrency;
   const byCurrency = new Map<CurrencyCode, MutableComponents>();
 
   for (const wallet of producerAccounts) {
