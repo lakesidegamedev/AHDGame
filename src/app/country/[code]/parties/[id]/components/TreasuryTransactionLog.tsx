@@ -192,8 +192,8 @@ export function TreasuryTransactionLog({ countryCode, partyId }: Props) {
                   <span
                     className={`rounded-full border px-2 py-0.5 text-body-sm font-semibold ${
                       row.direction === "credit"
-                        ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-300"
-                        : "bg-red-500/15 border-red-500/40 text-red-300"
+                        ? "bg-success/15 border-success/40 text-success"
+                        : "bg-error/15 border-error/40 text-error"
                     }`}
                   >
                     {row.direction === "credit" ? "+" : "-"}
@@ -228,7 +228,7 @@ export function TreasuryTransactionLog({ countryCode, partyId }: Props) {
               </div>
               <div
                 className={`shrink-0 tabular-nums font-semibold ${
-                  row.direction === "credit" ? "text-emerald-300" : "text-red-300"
+                  row.direction === "credit" ? "text-success" : "text-error"
                 }`}
               >
                 {row.direction === "credit" ? "+" : "-"}
