@@ -175,25 +175,53 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
   // Self-heal: a country with a live central bank but no federalBudget doc
   // (e.g. a world bootstrapped via a partial seed path) would otherwise never
   // appear in the query below and would silently never accrue fiscal history.
-  const ensureBudgets = async () => {
-    const [banks, gameStateDoc] = await Promise.all([
-      centralBanksCollection(db)
-        .find({}, { projection: { countryId: 1 } })
-        .toArray(),
-      gameStateCollection(db).findOne(
-        { _id: "current" },
+  const configRead = gameConfigCollection(db).findOne(
+    { _id: "default" },
+    {
+      projection: {
+        ledgerShadow: 1,
+        privateBankingEnabled: 1,
+        treasuryCashLedgerEnabled: 1,
+        fiscalScaleStage: 1,
+        producerDemandScaleRampStage: 1,
+        sovereignCouponGroupedAccrualEnabled: 1,
+      },
+    }
+  );
+  const readTreasuryBudgets = async () => {
+    const config = await configRead;
+    return federalBudgetCollection(db)
+      .find(
+        {},
         {
-          projection: {
-            preset: 1,
-            resetWorldId: 1,
-            metricsSystemVersion: 1,
-            cabinetSystemVersion: 1,
-            resetVersionSeeds: 1,
-            worldEpochId: 1,
-          },
+          projection: treasuryBudgetProjection(
+            config?.treasuryCashLedgerEnabled === true,
+            normalizeFiscalScaleStage(config?.fiscalScaleStage)
+          ),
+          batchSize: 500,
         }
-      ),
-    ]);
+      )
+      .toArray();
+  };
+  const budgetSeed = Promise.all([
+    centralBanksCollection(db)
+      .find({}, { projection: { countryId: 1 } })
+      .toArray(),
+    gameStateCollection(db).findOne(
+      { _id: "current" },
+      {
+        projection: {
+          preset: 1,
+          resetWorldId: 1,
+          metricsSystemVersion: 1,
+          cabinetSystemVersion: 1,
+          resetVersionSeeds: 1,
+          worldEpochId: 1,
+        },
+      }
+    ),
+    readTreasuryBudgets(),
+  ]).then(async ([banks, gameStateDoc, storedBudgets]) => {
     const countriesByScope = new Map<string, CountryId>();
     const possibleCountries = new Set<CountryId>();
     for (const bank of banks) {
@@ -209,12 +237,9 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
       }
     }
     const budgetIds = [...possibleCountries].map((country) => getNationalBudgetId(country));
-    if (budgetIds.length === 0) return gameStateDoc;
-    const present = await federalBudgetCollection<{ _id: string }>(db)
-      .find({ _id: { $in: budgetIds } }, { projection: { _id: 1 } })
-      .toArray();
-    const presentIds = new Set(present.map((budget) => String(budget._id)));
-    if (budgetIds.every((id) => presentIds.has(id))) return gameStateDoc;
+    const presentIds = new Set(storedBudgets.map((budget) => String(budget._id)));
+    if (budgetIds.length === 0 || budgetIds.every((id) => presentIds.has(id)))
+      return { gameStateDoc, storedBudgets };
     const memberScopes = await Promise.all(
       [...countriesByScope.values()].map((country) => getCentralBankScope(db, country))
     );
@@ -223,23 +248,9 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
       memberScopes.flatMap((scope) => scope.memberCountries),
       gameStateDoc?.preset ?? DEFAULT_SEED_PRESET
     );
-    return gameStateDoc;
-  };
-
-  const budgetSeed = ensureBudgets();
-  const configRead = gameConfigCollection(db).findOne(
-    { _id: "default" },
-    {
-      projection: {
-        ledgerShadow: 1,
-        privateBankingEnabled: 1,
-        treasuryCashLedgerEnabled: 1,
-        fiscalScaleStage: 1,
-        producerDemandScaleRampStage: 1,
-        sovereignCouponGroupedAccrualEnabled: 1,
-      },
-    }
-  );
+    return { gameStateDoc, storedBudgets: await readTreasuryBudgets() };
+  });
+  const budgetRead = budgetSeed.then(({ storedBudgets }) => storedBudgets);
   const ratesRead = exchangeRatesCollection<{ currencyCode: string; rate: number }>(db)
     .find({}, { projection: { currencyCode: 1, rate: 1 }, batchSize: 500 })
     .toArray()
@@ -270,20 +281,6 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
               ? { holders: 1, publicFloat: 1 }
               : {}),
           },
-          batchSize: 500,
-        }
-      )
-      .toArray()
-  );
-  const budgetRead = Promise.all([configRead, budgetSeed]).then(([config]) =>
-    federalBudgetCollection(db)
-      .find(
-        {},
-        {
-          projection: treasuryBudgetProjection(
-            config?.treasuryCashLedgerEnabled === true,
-            normalizeFiscalScaleStage(config?.fiscalScaleStage)
-          ),
           batchSize: 500,
         }
       )
@@ -325,7 +322,7 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
     sovereignBonds,
   ] = reads.value;
   const allBudgets = storedBudgets.map(withNationalBudgetCountry);
-  const gameStateDoc = seed.value;
+  const gameStateDoc = seed.value.gameStateDoc;
   const preset = gameStateDoc?.preset ?? DEFAULT_SEED_PRESET;
   const ledgerShadow = config?.ledgerShadow === true;
   const bankTreasury = config?.privateBankingEnabled === true;
