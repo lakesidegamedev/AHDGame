@@ -19,7 +19,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           # Mirror commitlint's type list: config-conventional plus the local
-          # `promote` type for development to staging to main promotion PRs.
+          # `promote` type for development to main promotion PRs.
           types: |
             build
             chore
