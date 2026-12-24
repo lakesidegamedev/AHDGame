@@ -36,10 +36,7 @@ function opt(
   };
 }
 
-/**
- * Bespoke Stage 2 escalation, oversight, and structural reform nodes for the
- * 20 core templates that previously ended after a single decision.
- */
+/** Stage 2 escalation, oversight, and reform nodes for single-stage core crises. */
 export const CORE_FOLLOWUP_BY_KEY: Record<string, CoreFollowupSpec> = {
   recession: {
     title: "Labor market & credit stabilization",

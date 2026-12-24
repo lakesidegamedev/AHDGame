@@ -1,24 +1,41 @@
-import { segmentsFor } from "@/lib/crises/unionBanStrike";
-
 /**
  * Known non-national demographic approval groups authored on crisis effects.
  * Each maps to a player-facing label and real census bucket keys on
  * `Character.bucketApprovals` so group-tagged approval hits never silently
  * collapse into national `governmentApprovals.approvalRating`.
+ *
+ * Kept strictly pure (no DB/server imports) because client UI components import
+ * `approvalGroupLabel` via `effectLabels.ts`.
  */
 export interface ApprovalGroupSpec {
   label: string;
   bucketsFor: (countryId: string) => readonly string[];
 }
 
+const LABOUR_BUCKETS_BY_COUNTRY: Record<string, readonly string[]> = {
+  default: ["income:low"],
+  US: ["wealth:low", "education:no_college", "age:young"],
+  UK: ["income:low", "education:no_qualifications", "urbanization:urban"],
+  IE: ["income:low", "education:primary_or_less", "age:young"],
+};
+
+const BUSINESS_BUCKETS_BY_COUNTRY: Record<string, readonly string[]> = {
+  default: ["income:high"],
+  US: ["wealth:high", "age:mature"],
+  UK: ["income:high", "age:mature", "urbanization:rural"],
+  IE: ["income:high", "urbanization:rural"],
+};
+
 const APPROVAL_GROUP_SPECS: Record<string, ApprovalGroupSpec> = {
   workers: {
     label: "Workers Approval",
-    bucketsFor: (countryId) => segmentsFor(countryId).labour,
+    bucketsFor: (countryId) =>
+      LABOUR_BUCKETS_BY_COUNTRY[countryId] ?? LABOUR_BUCKETS_BY_COUNTRY.default,
   },
   business: {
     label: "Business Approval",
-    bucketsFor: (countryId) => segmentsFor(countryId).business,
+    bucketsFor: (countryId) =>
+      BUSINESS_BUCKETS_BY_COUNTRY[countryId] ?? BUSINESS_BUCKETS_BY_COUNTRY.default,
   },
   reformers: {
     label: "Reformers Approval",
