@@ -167,6 +167,10 @@ export type ConsolePayload = {
     confidence: number | null;
     warningBand: "green" | "amber" | "red" | null;
     panicTurns: number;
+    /** Turn when the bank entered insolvency cure countdown (null/undefined when solvent). */
+    insolventSinceTurn?: number | null;
+    /** Turn when the bank entered undercapitalized recap countdown (null/undefined when adequate). */
+    undercapitalizedSinceTurn?: number | null;
     branchCapacityShare: number;
     requireApproval: boolean;
     depositCeiling: number;
@@ -201,6 +205,16 @@ export type ConsolePayload = {
     termTurns: number;
     status: string;
     arrearsTurns: number;
+    defaultedAtTurn?: number | null;
+    defaultReason?: string | null;
+    writtenOffAmount?: number | null;
+    writtenOffAtTurn?: number | null;
+    restructuredAtTurn?: number | null;
+    borrowerCreditFlag?: {
+      active: boolean;
+      penaltyUntilTurn: number | null;
+      defaultCount: number;
+    } | null;
   }>;
   householdBook: {
     rows: Array<{

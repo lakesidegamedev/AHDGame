@@ -9,7 +9,6 @@ import BilateralView from "./components/BilateralView";
 import MatrixView from "./components/MatrixView";
 import MapView from "./components/MapView";
 import RestrictionsView from "./components/RestrictionsView";
-import { pillClass } from "@/components/ui/selectedState";
 
 /**
  * World Trade Ledger panel.
@@ -53,7 +52,7 @@ export default function WorldTradeClient({ ledger }: { ledger: WorldTradeLedger 
     return (
       <div className="min-h-screen bg-background">
         <main className="mx-auto max-w-6xl px-4 py-16 text-center text-muted">
-          No trade data yet — the first ledger publishes after the next turn.
+          No trade data yet. The first ledger publishes after the next turn.
         </main>
       </div>
     );
@@ -64,11 +63,11 @@ export default function WorldTradeClient({ ledger }: { ledger: WorldTradeLedger 
       <main className="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">
         <LedgerMasthead ledger={ledger} />
 
-        <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="space-y-2">
           <div
             role="tablist"
             aria-label="Trade views"
-            className="inline-flex flex-wrap gap-1 rounded-full bg-card-muted p-0.5"
+            className="flex gap-1 overflow-x-auto border-b border-card-border"
           >
             {TABS.map((t) => (
               <button
@@ -76,13 +75,17 @@ export default function WorldTradeClient({ ledger }: { ledger: WorldTradeLedger 
                 role="tab"
                 aria-selected={view === t.id}
                 onClick={() => setView(t.id)}
-                className={`px-4 py-1.5 text-body ${pillClass(view === t.id)}`}
+                className={`shrink-0 whitespace-nowrap border-b-2 px-3.5 py-2.5 text-body font-medium transition-colors ${
+                  view === t.id
+                    ? "border-primary text-foreground"
+                    : "border-transparent text-muted hover:border-card-border hover:text-foreground"
+                }`}
               >
                 {t.label}
               </button>
             ))}
           </div>
-          <span className="text-body-sm text-muted">{NOTES[view]}</span>
+          <p className="text-body-sm text-muted">{NOTES[view]}</p>
         </div>
 
         {/* Section heading for the outline; each view carries its own title. */}

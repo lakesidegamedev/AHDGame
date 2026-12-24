@@ -3,10 +3,15 @@
 import { Tooltip } from "@/components/ui";
 import { useTranslations } from "next-intl";
 import { formatBankMoney } from "@/components/banking/formatBankMoney";
-import { assessCapital, capitalShortfall } from "@/lib/banking/rules/capitalAdequacy";
+import {
+  assessCapital,
+  capitalShortfall,
+  RECAP_GRACE_TURNS,
+} from "@/lib/banking/rules/capitalAdequacy";
+import { INSOLVENCY_CURE_TURNS } from "@/lib/banking/rules/solvency";
 import { borrowingsFromCharter } from "@/lib/banking/rules/balanceSheet";
 import type { ConsolePayload } from "../types";
-import { charterLabel } from "../lib/helpers";
+import { charterLabel, turnsToHours } from "../lib/helpers";
 
 /** English ordinal for the panic-turn copy ("3rd", not "3th"). */
 export function panicTurnOrdinal(turns: number): string {
@@ -84,7 +89,13 @@ const TONE_TEXT: Record<"success" | "warning" | "error" | "default", string> = {
   default: "text-foreground",
 };
 
-export function HealthCard({ data }: { data: ConsolePayload }) {
+export function HealthCard({
+  data,
+  onPostCapital,
+}: {
+  data: ConsolePayload;
+  onPostCapital?: () => void;
+}) {
   const t = useTranslations("corporations.bankConsole");
   const charter = data.charter!;
   const capital = assessCapital({
@@ -100,6 +111,19 @@ export function HealthCard({ data }: { data: ConsolePayload }) {
   const reserveGap = charter.cashReserves - requiredReserves;
   const arrears = data.loans.filter((l) => l.status === "arrears" || l.status === "defaulted");
   const arrearsValue = arrears.reduce((sum, l) => sum + l.outstanding, 0);
+
+  const insolventSince =
+    typeof charter.insolventSinceTurn === "number" ? charter.insolventSinceTurn : null;
+  const undercapSince =
+    typeof charter.undercapitalizedSinceTurn === "number"
+      ? charter.undercapitalizedSinceTurn
+      : null;
+  const insolventDeadline = insolventSince != null ? insolventSince + INSOLVENCY_CURE_TURNS : null;
+  const insolventTurnsLeft =
+    insolventDeadline != null ? Math.max(0, insolventDeadline - data.currentTurn) : null;
+  const undercapDeadline = undercapSince != null ? undercapSince + RECAP_GRACE_TURNS : null;
+  const undercapTurnsLeft =
+    undercapDeadline != null ? Math.max(0, undercapDeadline - data.currentTurn) : null;
 
   // Plain words with the threshold named: "Capital 9.1%, above the 8% minimum"
   // rather than "capital standing: adequate".
@@ -126,7 +150,59 @@ export function HealthCard({ data }: { data: ConsolePayload }) {
       : null;
 
   return (
-    <section className="min-w-0">
+    <section className="min-w-0 space-y-2.5">
+      {insolventDeadline != null && insolventTurnsLeft != null && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-error/40 border-l-4 border-l-error bg-error/5 px-4 py-3 text-body-sm"
+        >
+          <div className="min-w-0">
+            <p className="font-semibold text-error">
+              Insolvency cure countdown: {turnsToHours(insolventTurnsLeft)} left (deadline T
+              {insolventDeadline})
+            </p>
+            <p className="mt-0.5 text-muted">
+              Post capital before T{insolventDeadline} to close the balance-sheet deficit, or the
+              charter will be closed.
+            </p>
+          </div>
+          {onPostCapital && (
+            <button
+              type="button"
+              onClick={onPostCapital}
+              className="shrink-0 rounded-md bg-primary px-3 py-1.5 text-body-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+            >
+              Post capital
+            </button>
+          )}
+        </div>
+      )}
+      {insolventDeadline == null && undercapDeadline != null && undercapTurnsLeft != null && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-warning/40 border-l-4 border-l-warning bg-warning/5 px-4 py-3 text-body-sm"
+        >
+          <div className="min-w-0">
+            <p className="font-semibold text-warning">
+              Recapitalization deadline: {turnsToHours(undercapTurnsLeft)} left (deadline T
+              {undercapDeadline})
+            </p>
+            <p className="mt-0.5 text-muted">
+              Capital fell below the 8% minimum. Post capital before T{undercapDeadline} to stay
+              compliant.
+            </p>
+          </div>
+          {onPostCapital && (
+            <button
+              type="button"
+              onClick={onPostCapital}
+              className="shrink-0 rounded-md border border-card-border bg-card px-3 py-1.5 text-body-sm font-medium text-foreground transition-colors hover:bg-card-elevated"
+            >
+              Post capital
+            </button>
+          )}
+        </div>
+      )}
       <div className="flex min-h-8 flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-card-border pb-1.5">
         <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
           <h2 className={`text-body font-semibold ${TONE_TEXT[meaning.tone]}`}>
@@ -205,6 +281,12 @@ export function HealthCard({ data }: { data: ConsolePayload }) {
           }
         />
       </dl>
+      {data.corporation.liquidCapital < 0 && (
+        <p className="text-caption text-muted">
+          Bank cash reserves are ring-fenced from corporate liquid capital. Negative parent-company
+          cash does not directly drain the bank vault.
+        </p>
+      )}
     </section>
   );
 }

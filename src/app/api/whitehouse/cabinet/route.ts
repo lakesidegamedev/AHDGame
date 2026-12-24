@@ -8,6 +8,7 @@ import { getAuthUser } from "@/lib/auth";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import type { UnifiedCabinetMember } from "@/lib/db/types/unifiedCabinetMember";
 import { bulkFetchCharacterNames } from "@/lib/db/characterLookup";
+import { fetchBordersByUserIds } from "@/lib/db/patreonBorders";
 import { getCabinetPositionGroup, getCabinetPositions } from "@/lib/constants/cabinetMechanics";
 import { resolveCabinetRoster } from "@/lib/cabinet/rosterEra";
 import { getManuallyEnabledSeats } from "@/lib/cabinet/liveGameYear";
@@ -81,19 +82,35 @@ export async function GET(request: Request) {
           )
         : Promise.resolve(null),
       politicalPartiesCollection(db)
-        .find({ countryId }, { projection: { sequentialId: 1, name: 1, color: 1 } })
+        .find({ countryId }, { projection: { sequentialId: 1, name: 1, color: 1, logoUrl: 1 } })
         .toArray(),
     ]);
 
     // Build party lookup map using composite key for safety
     const partyMap = new Map(parties.map((p) => [String(p.sequentialId), p]));
 
-    // Fetch character data for avatar URLs. NPP caretaker seats (V2.1) have a
+    // Fetch character data for avatar URLs and borders. NPP caretaker seats (V2.1) have a
     // null characterId, so filter them out before the character lookup.
     const characterIds = cabinetMembers
       .map((m) => m.characterId)
       .filter((id): id is NonNullable<typeof id> => !!id);
-    const charMap = await bulkFetchCharacterNames(db, characterIds, { includeAvatar: true });
+    const [charMap, borderChars] = await Promise.all([
+      bulkFetchCharacterNames(db, characterIds, { includeAvatar: true }),
+      characterIds.length > 0
+        ? charactersCollection(db)
+            .find({ _id: { $in: characterIds } }, { projection: { _id: 1, userId: 1 } })
+            .toArray()
+        : Promise.resolve([]),
+    ]);
+    const borderByUserId = await fetchBordersByUserIds(
+      db,
+      borderChars.map((c) => c.userId).filter((u): u is NonNullable<typeof u> => Boolean(u))
+    );
+    const borderByCharId = new Map(
+      borderChars
+        .filter((c) => c.userId)
+        .map((c) => [c._id.toString(), borderByUserId.get(c.userId!.toString())])
+    );
 
     const senatorOfficial = myCharacter
       ? await electedOfficialsCollection(db).findOne({
@@ -178,9 +195,19 @@ export async function GET(request: Request) {
                 member.party === "independent"
                   ? "#6B7280"
                   : getPartyHex(member.party ?? "", partyMap.get(member.party ?? "")?.color),
+              partyLogoUrl:
+                member.party === "independent"
+                  ? null
+                  : (partyMap.get(member.party ?? "")?.logoUrl ?? null),
               avatarUrl: member.characterId
                 ? charMap.get(member.characterId.toString())?.avatarUrl
                 : undefined,
+              borderKey: member.characterId
+                ? (borderByCharId.get(member.characterId.toString())?.borderKey ?? null)
+                : null,
+              tintColor: member.characterId
+                ? (borderByCharId.get(member.characterId.toString())?.tintColor ?? null)
+                : null,
               // Use `acting`, not `isNPP`: `isNPP` hides genuine acting holders and mislabels NPP-held seats. `isNPP` is reported separately above.
               acting: member.acting === true,
               actingExpiresOnTurn: member.actingExpiresOnTurn ?? null,

@@ -1279,6 +1279,18 @@ export interface BondInfo {
   };
 }
 
+export type CeoSubTabId = "ceo" | "ceo-policies" | "ceo-actions";
+
+const CEO_TAB_IDS: ReadonlySet<string> = new Set<CeoSubTabId>([
+  "ceo",
+  "ceo-policies",
+  "ceo-actions",
+]);
+
+export function isCeoTabId(tab: string | null | undefined): tab is CeoSubTabId {
+  return typeof tab === "string" && CEO_TAB_IDS.has(tab);
+}
+
 export type CorpTabId =
   | "overview"
   | "financials"
@@ -1294,7 +1306,7 @@ export type CorpTabId =
   | "defence"
   | "deals"
   | "structure"
-  | "ceo"
+  | CeoSubTabId
   | "board";
 
 export interface PortfolioStockHolding {

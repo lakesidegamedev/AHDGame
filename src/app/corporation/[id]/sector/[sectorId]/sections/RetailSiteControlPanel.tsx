@@ -207,7 +207,7 @@ export default function RetailSiteControlPanel({
   return (
     <section
       aria-labelledby="retail-ceo-controls-heading"
-      className="mb-6 space-y-4 rounded-xl border border-border bg-surface p-4"
+      className="mb-6 space-y-4 rounded-xl border border-card-border bg-card p-4"
     >
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
@@ -217,17 +217,17 @@ export default function RetailSiteControlPanel({
           <p className="mt-0.5 text-body-sm text-muted">{t("consumerOnlyNotice")}</p>
         </div>
         <div className="flex flex-wrap gap-1.5 text-body-sm">
-          <span className="rounded-full border border-border px-2.5 py-0.5">
+          <span className="rounded-full border border-card-border px-2.5 py-0.5">
             {t("badgeGoodsCount", { focus: focusLabel, count: draft.range.length })}
           </span>
-          <span className="rounded-full border border-border px-2.5 py-0.5">
+          <span className="rounded-full border border-card-border px-2.5 py-0.5">
             {t("badgeFormatReach", {
               format: rules.name,
               reach: rules.reach === "country" ? t("reachNational") : t("reachState"),
             })}
           </span>
           {data?.scope && data.scope.runningCostDelta !== 0 && (
-            <span className="rounded-full border border-border px-2.5 py-0.5">
+            <span className="rounded-full border border-card-border px-2.5 py-0.5">
               {t("badgeScope", {
                 signedPct: scopeSignedPct,
                 count: data.scope.distinctSectorTypes,
@@ -259,7 +259,7 @@ export default function RetailSiteControlPanel({
                   type="button"
                   disabled={saving}
                   onClick={() => applyPreset(preset.id)}
-                  className="rounded-lg border border-border bg-background p-2.5 text-left transition-colors hover:border-foreground disabled:opacity-60"
+                  className="rounded-lg border border-card-border bg-background p-2.5 text-left transition-colors hover:border-foreground disabled:opacity-60"
                 >
                   <div className="text-body-sm font-semibold">
                     {t(PRESET_KEYS[preset.id].label)}
@@ -292,7 +292,7 @@ export default function RetailSiteControlPanel({
                     className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-1.5 text-body-sm ${
                       checked
                         ? "border-primary bg-background font-medium"
-                        : "border-border text-muted"
+                        : "border-card-border text-muted"
                     }`}
                   >
                     <input
@@ -344,7 +344,9 @@ export default function RetailSiteControlPanel({
                     disabled={disabled}
                     onClick={() => selectPricingMode(m.id)}
                     className={`rounded-lg border p-2.5 text-left transition-colors ${
-                      active ? "border-primary bg-background ring-1 ring-primary" : "border-border"
+                      active
+                        ? "border-primary bg-background ring-1 ring-primary"
+                        : "border-card-border"
                     } ${disabled ? "cursor-not-allowed opacity-50" : "hover:border-foreground"}`}
                   >
                     <div className="text-body-sm font-semibold">{m.title}</div>
@@ -355,7 +357,7 @@ export default function RetailSiteControlPanel({
             </div>
 
             {draft.pricingMode === "manual" && (
-              <div className="space-y-3 rounded-lg border border-border bg-background p-3 text-body-sm">
+              <div className="space-y-3 rounded-lg border border-card-border bg-background p-3 text-body-sm">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="font-medium">{t("manualControlsTitle")}</span>
                   <div className="flex gap-1">
@@ -367,7 +369,7 @@ export default function RetailSiteControlPanel({
                         className={`rounded border px-2 py-0.5 ${
                           draft.basis === basis
                             ? "border-primary bg-primary text-primary-foreground"
-                            : "border-border"
+                            : "border-card-border"
                         }`}
                       >
                         {basis === "average_cost"
@@ -409,7 +411,7 @@ export default function RetailSiteControlPanel({
                             : undefined,
                         });
                       }}
-                      className="rounded border border-border bg-surface px-2 py-1"
+                      className="rounded border border-card-border bg-card px-2 py-1"
                     >
                       <option value="">{t("lossLeaderNone")}</option>
                       {draft.range.map((g) => (
@@ -440,13 +442,13 @@ export default function RetailSiteControlPanel({
             )}
           </div>
 
-          <details className="rounded-lg border border-border bg-background">
+          <details className="rounded-lg border border-card-border bg-background">
             <summary className="cursor-pointer px-3 py-2 text-body-sm font-medium">
               {t("advancedSummary", {
                 mode: draft.autoInventory ? t("stockModeAuto") : t("stockModeCustom"),
               })}
             </summary>
-            <div className="space-y-2.5 border-t border-border p-3 text-body-sm">
+            <div className="space-y-2.5 border-t border-card-border p-3 text-body-sm">
               <label className="flex items-center justify-between gap-2">
                 <span>{t("autoStockCoverLabel", { turns: PERISHABLE_AUTO_COVER_CAP })}</span>
                 <input
@@ -502,7 +504,7 @@ export default function RetailSiteControlPanel({
                           opportunisticBuying: draft.opportunisticBuying,
                         })
                       }
-                      className="rounded border border-border px-2.5 py-1 font-medium"
+                      className="rounded border border-card-border px-2.5 py-1 font-medium"
                     >
                       {t("saveStockPolicy")}
                     </button>

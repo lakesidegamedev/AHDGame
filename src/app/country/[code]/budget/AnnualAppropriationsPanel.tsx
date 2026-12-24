@@ -83,7 +83,7 @@ export function AnnualAppropriationsPanel({
 
   if (!budget)
     return error ? (
-      <p role="alert" className="text-body text-destructive">
+      <p role="alert" className="text-body text-error">
         {error}
       </p>
     ) : null;
@@ -104,12 +104,21 @@ export function AnnualAppropriationsPanel({
     ({ departmentId, discretionaryDemand }) =>
       discretionaryDemand > 0 || approved.has(departmentId) || proposed.has(departmentId)
   );
+  const draftEntries = departments.flatMap(({ departmentId, discretionaryDemand }) => {
+    const raw = inputs[departmentId]?.trim();
+    if (!raw) return [];
+    const value = Number(raw);
+    if (!Number.isSafeInteger(value) || value < 0) return [];
+    return [{ value, demand: discretionaryDemand }];
+  });
+  const draftTotal = draftEntries.reduce((sum, entry) => sum + entry.value, 0);
+  const draftDemandTotal = draftEntries.reduce((sum, entry) => sum + entry.demand, 0);
 
   return (
-    <section className="rounded-xl border border-border bg-card p-5 space-y-4">
+    <section className="space-y-4 rounded-xl border border-card-border bg-card p-5">
       <div>
-        <h2 className="text-heading font-semibold">Annual spending limits</h2>
-        <p className="text-body text-muted-foreground">
+        <h2 className="text-heading font-semibold text-foreground">Annual spending limits</h2>
+        <p className="mt-1 text-body-sm text-muted">
           Fiscal year {budget.fiscalYear}.{" "}
           {budget.enforcement
             ? budget.currentAuthority?.fiscalYear === budget.fiscalYear
@@ -121,45 +130,54 @@ export function AnnualAppropriationsPanel({
         </p>
       </div>
       {budget.proposal && (
-        <Link className="text-body underline" href={`/congress/bills/${budget.proposal.billId}`}>
-          View the budget bill ({budget.proposal.status.split("_").join(" ")})
+        <Link
+          className="inline-block text-body-sm font-medium text-primary hover:underline"
+          href={`/congress/bills/${budget.proposal.billId}`}
+        >
+          View the budget bill ({budget.proposal.status.split("_").join(" ")}) →
         </Link>
       )}
       <form className="space-y-4" onSubmit={submit}>
         <div className="overflow-x-auto">
-          <table className="w-full text-body">
-            <thead className="text-left text-muted-foreground">
+          <table className="w-full text-body-sm">
+            <thead className="border-b border-card-border text-left text-muted">
               <tr>
-                <th className="py-2 pr-3">Department</th>
-                <th className="pr-3">Annual discretionary demand</th>
-                <th className="pr-3">Enacted annual limit</th>
-                <th className="pr-3">Total funding last turn</th>
-                {(canTable || budget.proposal) && <th>Proposed annual limit</th>}
+                <th className="py-2 pr-3 font-medium">Department</th>
+                <th className="px-3 py-2 text-right font-medium">Annual discretionary demand</th>
+                <th className="px-3 py-2 text-right font-medium">Enacted annual limit</th>
+                <th className="px-3 py-2 text-right font-medium">Total funding last turn</th>
+                {(canTable || budget.proposal) && (
+                  <th className="py-2 pl-3 text-right font-medium">Proposed annual limit</th>
+                )}
               </tr>
             </thead>
-            <tbody>
+            <tbody className="divide-y divide-card-border/70">
               {departments.map(({ departmentId, name, discretionaryDemand, lastAuthorityPaid }) => {
                 const enactedLimit = approved.get(departmentId);
                 const proposedLimit = proposed.get(departmentId);
                 return (
-                  <tr key={departmentId} className="border-t border-border">
-                    <th scope="row" className="py-2 pr-3 text-left font-medium">
+                  <tr key={departmentId} className="transition-colors hover:bg-card-elevated/35">
+                    <th scope="row" className="py-2.5 pr-3 text-left font-medium text-foreground">
                       {name}
                     </th>
-                    <td className="pr-3 tabular-nums">{formatMoney(discretionaryDemand)}</td>
-                    <td className="pr-3 tabular-nums">
+                    <td className="px-3 py-2.5 text-right tabular-nums text-foreground">
+                      {formatMoney(discretionaryDemand)}
+                    </td>
+                    <td className="px-3 py-2.5 text-right tabular-nums text-muted">
                       {enactedLimit === undefined ? "None" : formatMoney(enactedLimit)}
                     </td>
-                    <td className="pr-3 tabular-nums">{formatMoney(lastAuthorityPaid)}</td>
+                    <td className="px-3 py-2.5 text-right tabular-nums text-foreground">
+                      {formatMoney(lastAuthorityPaid)}
+                    </td>
                     {canTable && discretionaryDemand > 0 ? (
-                      <td>
+                      <td className="py-2 pl-3 text-right">
                         <input
                           type="number"
                           min={0}
                           step={1}
                           max={Number.MAX_SAFE_INTEGER}
                           aria-label={`${name} proposed annual limit`}
-                          className="max-w-40 rounded-md border border-border bg-background px-2 py-1"
+                          className="max-w-40 rounded-md border border-card-border bg-background px-2.5 py-1 text-right tabular-nums text-foreground focus:border-primary focus:outline-none"
                           value={inputs[departmentId] ?? ""}
                           placeholder="No limit"
                           onChange={(event) =>
@@ -172,7 +190,7 @@ export function AnnualAppropriationsPanel({
                       </td>
                     ) : (
                       (canTable || budget.proposal) && (
-                        <td className="tabular-nums">
+                        <td className="py-2.5 pl-3 text-right tabular-nums text-muted">
                           {proposedLimit === undefined ? "None" : formatMoney(proposedLimit)}
                         </td>
                       )
@@ -183,9 +201,17 @@ export function AnnualAppropriationsPanel({
             </tbody>
           </table>
         </div>
+        {canTable && draftEntries.length > 0 && (
+          <p className="rounded-lg border border-card-border bg-card-elevated/30 px-3 py-2 text-body-sm tabular-nums text-foreground">
+            Proposed total across {draftEntries.length}{" "}
+            {draftEntries.length === 1 ? "department" : "departments"}:{" "}
+            <strong>{formatMoney(draftTotal)}</strong>{" "}
+            <span className="text-muted">(demand: {formatMoney(draftDemandTotal)})</span>
+          </p>
+        )}
         {canTable && (
           <button
-            className="rounded-md bg-primary px-4 py-2 text-body font-medium text-primary-foreground disabled:opacity-50"
+            className="rounded-md bg-primary px-4 py-2 text-body-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-50"
             type="submit"
             disabled={busy || departments.length === 0}
           >
@@ -193,7 +219,7 @@ export function AnnualAppropriationsPanel({
           </button>
         )}
         {error && (
-          <p role="alert" className="text-body text-destructive">
+          <p role="alert" className="text-body-sm text-error">
             {error}
           </p>
         )}

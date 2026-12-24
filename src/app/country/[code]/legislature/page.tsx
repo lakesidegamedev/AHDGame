@@ -129,24 +129,24 @@ export default async function LegislaturePage({ params, searchParams }: PageProp
   return (
     <>
       {showUsCongress && <link rel="preload" href={photo} as="image" fetchPriority="high" />}
-      <SupplyDocketLink countryId={id} enabled={appropriationsEnabled} />
-      {supplyExpiration && (
-        <div className="mx-auto max-w-7xl px-4 pb-2 sm:px-6 lg:px-8">
-          <SupplyExpirationBanner expiration={supplyExpiration} />
-        </div>
-      )}
-      <NationalPartyBillAction countryId={id} />
-      <NationalImpeachmentAction countryId={id} />
-      <details className="mx-auto max-w-7xl px-4 pb-3 sm:px-6 lg:px-8" key={id}>
-        <summary className="cursor-pointer rounded-lg border border-card-border bg-card px-4 py-3 font-semibold hover:text-primary">
-          Public floor discussion
-        </summary>
-        <BillDiscussionPanel
-          general
-          apiBase={`/api/congress/bills/floor-${id}`}
-          chamberLabel={ru?.name ?? bgName ?? COUNTRY_CONFIGS[id].legislature.name}
-        />
-      </details>
+      <div className="mx-auto max-w-7xl space-y-2 px-4 pt-3 sm:px-6 lg:px-8">
+        <SupplyDocketLink countryId={id} enabled={appropriationsEnabled} />
+        {supplyExpiration && <SupplyExpirationBanner expiration={supplyExpiration} />}
+        <NationalPartyBillAction countryId={id} />
+        <NationalImpeachmentAction countryId={id} />
+        <details className="rounded-lg border border-card-border bg-card" key={id}>
+          <summary className="cursor-pointer px-4 py-2 text-body-sm font-medium text-muted hover:text-foreground">
+            Public floor discussion
+          </summary>
+          <div className="border-t border-card-border/70 px-4 py-3">
+            <BillDiscussionPanel
+              general
+              apiBase={`/api/congress/bills/floor-${id}`}
+              chamberLabel={ru?.name ?? bgName ?? COUNTRY_CONFIGS[id].legislature.name}
+            />
+          </div>
+        </details>
+      </div>
       {showUsCongress ? (
         <USLegislatureClient />
       ) : (

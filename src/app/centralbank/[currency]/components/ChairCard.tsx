@@ -123,9 +123,14 @@ export function ChairCard({
           <div className="flex min-w-0 items-center gap-3">
             <Avatar url={chair.avatarUrl} name={chair.name} size="h-12 w-12" />
             <div className="min-w-0 flex-1">
-              <span className="block break-words text-body font-semibold text-foreground">
-                {chair.name}
-              </span>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="break-words text-body font-semibold text-foreground">
+                  {chair.name}
+                </span>
+                <span className="rounded border border-card-border bg-card-elevated px-1.5 py-px text-caption font-semibold uppercase tracking-wide text-muted">
+                  NPP
+                </span>
+              </div>
               <span className="block text-body-sm text-muted">Autonomous chair (AI)</span>
               {appointedGameMonth && (
                 <p className="text-body-sm text-muted">Appointed {appointedGameMonth}</p>

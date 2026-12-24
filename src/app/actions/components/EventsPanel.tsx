@@ -60,10 +60,10 @@ const ORDER: Record<EventStatus, string> = {
 /** Accent colors per tone: icon tile and kind label. */
 export const EVENT_TONES = {
   rose: { tile: "bg-error/15 text-error ring-error/30", text: "text-error" },
-  amber: { tile: "bg-amber-500/15 text-amber-300 ring-amber-400/30", text: "text-amber-300" },
-  zinc: { tile: "bg-zinc-400/15 text-zinc-300 ring-zinc-400/30", text: "text-zinc-300" },
-  sky: { tile: "bg-sky-500/15 text-sky-300 ring-sky-400/30", text: "text-sky-300" },
-  violet: { tile: "bg-violet-500/15 text-violet-300 ring-violet-400/30", text: "text-violet-300" },
+  amber: { tile: "bg-warning/15 text-warning ring-warning/30", text: "text-warning" },
+  zinc: { tile: "bg-card-elevated text-muted ring-card-border", text: "text-muted" },
+  sky: { tile: "bg-info/15 text-info ring-info/30", text: "text-info" },
+  violet: { tile: "bg-primary/15 text-primary ring-primary/30", text: "text-primary" },
 } as const;
 export type EventTone = keyof typeof EVENT_TONES;
 

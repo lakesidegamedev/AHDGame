@@ -743,7 +743,7 @@ export function ChairSubtab({
                 <span
                   className={`shrink-0 rounded-full border px-2 py-0.5 text-body-sm font-semibold ${
                     position.weight === "core"
-                      ? "border-red-500/40 bg-red-500/10 text-red-300"
+                      ? "border-error/40 bg-error/10 text-error"
                       : "border-card-border text-muted"
                   }`}
                 >
@@ -759,7 +759,7 @@ export function ChairSubtab({
                 <button
                   type="button"
                   onClick={() => deletePosition(position.id)}
-                  className="rounded-md border border-red-500/40 bg-red-500/10 px-2 py-1 text-body-sm font-semibold text-red-300 transition-colors hover:bg-red-500/20"
+                  className="rounded-md border border-error/40 bg-error/10 px-2 py-1 text-body-sm font-semibold text-error transition-colors hover:bg-error/20"
                 >
                   Remove
                 </button>

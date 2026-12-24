@@ -5,7 +5,6 @@ import { ShareBar } from "@/components/alignment/ShareBar";
 import type { InfluenceTarget, OrgInfluenceView } from "@/lib/alignment/queries/orgInfluence";
 import { formatShare, formatShareDelta, roundToShareGrid } from "@/lib/alignment/normalize";
 import { useFundFormatter } from "../useFundFormatter";
-import { pillClass } from "@/components/ui/selectedState";
 
 export type SortMode = "cheapest" | "toJoin" | "flashpoint" | "members";
 
@@ -151,7 +150,7 @@ export function NationsInPlay({
         return `ours ${formatShare(t.ourShare)} · eligible`;
       }
       case "flashpoint":
-        return t.crisis ? `${t.crisis.turnsRemaining} turns` : "—";
+        return t.crisis ? `${t.crisis.turnsRemaining} turns` : "-";
       case "members":
         return t.ourShareTrend === null
           ? `ours ${formatShare(t.ourShare)}`
@@ -160,21 +159,28 @@ export function NationsInPlay({
   };
 
   return (
-    <section className="space-y-2 rounded-lg border border-card-border bg-card p-4">
+    <section className="space-y-3 rounded-xl border border-card-border bg-card p-4 shadow-card">
       <h3 className="text-body-lg font-semibold text-foreground">Nations in play</h3>
 
-      <div className="flex flex-wrap gap-1">
-        {(Object.keys(SORTS) as SortMode[]).map((m) => (
-          <button
-            key={m}
-            type="button"
-            onClick={() => setMode(m)}
-            aria-pressed={mode === m}
-            className={`px-2.5 py-1 text-body-sm ${pillClass(mode === m)}`}
-          >
-            {SORTS[m].label}
-          </button>
-        ))}
+      <div className="flex gap-0.5 overflow-x-auto border-b border-card-border">
+        {(Object.keys(SORTS) as SortMode[]).map((m) => {
+          const active = mode === m;
+          return (
+            <button
+              key={m}
+              type="button"
+              onClick={() => setMode(m)}
+              aria-pressed={active}
+              className={`shrink-0 whitespace-nowrap border-b-2 px-3 py-2 text-body-sm font-medium transition-colors ${
+                active
+                  ? "border-primary text-foreground"
+                  : "border-transparent text-muted hover:border-card-border hover:text-foreground"
+              }`}
+            >
+              {SORTS[m].label}
+            </button>
+          );
+        })}
       </div>
 
       {ranked.length === 0 && <p className="text-body-sm text-muted">{EMPTY_COPY[mode]}</p>}

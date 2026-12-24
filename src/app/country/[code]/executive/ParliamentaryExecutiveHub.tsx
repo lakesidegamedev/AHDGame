@@ -260,7 +260,16 @@ export async function ParliamentaryExecutiveHub({ countryId }: { countryId: Coun
     govFormation?.pmNppId
       ? nppsCollection(db).findOne(
           { _id: govFormation.pmNppId, countryId, retiredAt: null },
-          { projection: { name: 1, party: 1, avatarUrl: 1 } }
+          {
+            projection: {
+              name: 1,
+              party: 1,
+              avatarUrl: 1,
+              sequentialId: 1,
+              borderKey: 1,
+              tintColor: 1,
+            },
+          }
         )
       : Promise.resolve(null),
     pmCharId ? charactersCollection(db).findOne({ _id: pmCharId }) : Promise.resolve(null),
@@ -387,7 +396,16 @@ export async function ParliamentaryExecutiveHub({ countryId }: { countryId: Coun
       result.nppId
         ? nppsCollection(db).findOne(
             { _id: result.nppId, countryId, retiredAt: null },
-            { projection: { name: 1, party: 1, avatarUrl: 1 } }
+            {
+              projection: {
+                name: 1,
+                party: 1,
+                avatarUrl: 1,
+                sequentialId: 1,
+                borderKey: 1,
+                tintColor: 1,
+              },
+            }
           )
         : Promise.resolve(null),
     ]);
@@ -422,11 +440,39 @@ export async function ParliamentaryExecutiveHub({ countryId }: { countryId: Coun
     !!viewerCharacterId &&
     !!oppositionLeaderChar &&
     oppositionLeaderChar._id.equals(viewerCharacterId);
-  const shadowAppointees: Record<string, { characterId: string; characterName: string }> = {};
-  for (const [positionId, appointment] of Object.entries(oppositionPartyDoc?.shadowCabinet ?? {})) {
+  const shadowEntries = Object.entries(oppositionPartyDoc?.shadowCabinet ?? {});
+  const shadowCharIds = shadowEntries.map(([, appointment]) => appointment.characterId);
+  const shadowChars =
+    shadowCharIds.length > 0
+      ? await charactersCollection(db)
+          .find(
+            { _id: { $in: shadowCharIds } },
+            { projection: { sequentialId: 1, avatarUrl: 1, borderKey: 1, tintColor: 1 } }
+          )
+          .toArray()
+      : [];
+  const shadowCharById = new Map(shadowChars.map((c) => [c._id.toString(), c]));
+  const shadowAppointees: Record<
+    string,
+    {
+      characterId: string;
+      characterName: string;
+      href?: string;
+      avatarUrl?: string | null;
+      borderKey?: string | null;
+      tintColor?: string | null;
+    }
+  > = {};
+  for (const [positionId, appointment] of shadowEntries) {
+    const idStr = appointment.characterId.toString();
+    const charDoc = shadowCharById.get(idStr);
     shadowAppointees[positionId] = {
-      characterId: appointment.characterId.toString(),
+      characterId: idStr,
       characterName: appointment.characterName,
+      href: charDoc ? `/character/${charDoc.sequentialId ?? idStr}` : `/character/${idStr}`,
+      avatarUrl: charDoc?.avatarUrl ?? null,
+      borderKey: charDoc?.borderKey ?? null,
+      tintColor: charDoc?.tintColor ?? null,
     };
   }
   // Candidate pool is only needed by (and only shown to) the Opposition Leader.
@@ -505,6 +551,8 @@ export async function ParliamentaryExecutiveHub({ countryId }: { countryId: Coun
             name: character.name,
             href: characterHref(character),
             avatarUrl: character.avatarUrl,
+            borderKey: character.borderKey,
+            tintColor: character.tintColor,
             partyId: character.party,
             partyName: partyDoc?.name,
             partyColor: partyDoc?.color,
@@ -512,7 +560,11 @@ export async function ParliamentaryExecutiveHub({ countryId }: { countryId: Coun
         : npp
           ? {
               name: npp.name,
+              href: `/politicians/npp/${npp.sequentialId ?? npp._id.toString()}`,
               avatarUrl: npp.avatarUrl,
+              borderKey: npp.borderKey,
+              tintColor: npp.tintColor,
+              isNPP: true,
               partyId: npp.party,
               partyName: partyDoc?.name,
               partyColor: partyDoc?.color,
@@ -692,10 +744,18 @@ export async function ParliamentaryExecutiveHub({ countryId }: { countryId: Coun
       {oppositionLeaderChar && shadowPositions.length > 0 && (
         <ShadowCabinetSection
           countryCode={countryId.toLowerCase()}
+          countryId={countryId}
           positions={shadowPositions.map((position) => ({ id: position.id, name: position.name }))}
           appointees={shadowAppointees}
           oppositionLeaderName={oppositionLeaderChar.name}
+          oppositionLeaderHref={characterHref(oppositionLeaderChar)}
+          oppositionLeaderAvatarUrl={oppositionLeaderChar.avatarUrl}
+          oppositionLeaderBorderKey={oppositionLeaderChar.borderKey}
+          oppositionLeaderTintColor={oppositionLeaderChar.tintColor}
           oppositionPartyName={oppositionPartyDoc?.name ?? null}
+          oppositionPartyId={oppositionPartyDoc ? String(oppositionPartyDoc.sequentialId) : null}
+          oppositionPartyColor={oppositionPartyDoc?.color ?? null}
+          oppositionPartyLogoUrl={oppositionPartyDoc?.logoUrl ?? null}
           viewerIsOppositionLeader={viewerIsOppositionLeader}
           eligibleCharacters={shadowEligibleCharacters}
         />
@@ -711,7 +771,15 @@ export async function ParliamentaryExecutiveHub({ countryId }: { countryId: Coun
     <UKGovernmentLayout
       pmSummary={{
         name: pmCharacter?.name ?? pmNpp?.name ?? null,
-        profileHref: pmCharacter ? characterHref(pmCharacter) : null,
+        profileHref: pmCharacter
+          ? characterHref(pmCharacter)
+          : pmNpp
+            ? `/politicians/npp/${pmNpp.sequentialId ?? pmNpp._id.toString()}`
+            : null,
+        avatarUrl: pmCharacter?.avatarUrl ?? pmNpp?.avatarUrl ?? null,
+        borderKey: pmCharacter?.borderKey ?? pmNpp?.borderKey ?? null,
+        tintColor: pmCharacter?.tintColor ?? pmNpp?.tintColor ?? null,
+        isNPP: !pmCharacter && Boolean(pmNpp),
         partyName: pmPartyDoc?.name ?? null,
         partyColor: pmPartyDoc?.color ?? null,
         partyId: pmCharacter?.party ?? pmNpp?.party ?? null,

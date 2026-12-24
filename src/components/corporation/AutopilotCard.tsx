@@ -143,135 +143,129 @@ export function AutopilotCard({
   );
 
   return (
-    <DenseSection
-      id="autopilot"
-      title="Autopilot"
-      meta={on ? "On" : "Off"}
-      actions={
-        confirming && !on ? undefined : (
-          <SmallButton
-            tone={on ? "default" : "primary"}
-            onClick={on ? toggle : () => setConfirming(true)}
-            disabled={busy}
-          >
-            {busy ? "Saving" : on ? "Turn off" : "Turn on"}
-          </SmallButton>
-        )
-      }
-    >
-      <div className="space-y-2 py-1">
-        <p className="text-body-sm text-muted">
-          {on
-            ? "Autopilot sets budgets and dividends each turn, grows plants that sell in small steps once the extra capacity should pay for itself, reduces active capacity at demand-limited plants that lose money, restores it when buyers return, and opens new plants when it has cash to spare. It never sells the plant or its paid capacity. It may adjust active capacity at eligible plants, so a hand-set level there may change next turn. Everything else still works as normal."
-            : "Let the corporation run itself. Autopilot sets budgets and dividends, grows plants that sell, reduces active capacity at demand-limited plants that lose money, restores it when buyers return, and opens new plants when it has cash to spare. It never sells the plant or its paid capacity. It may adjust active capacity at eligible plants, so a hand-set level there may change next turn. It also never borrows, picks research, retools, sells or closes plants, or buys rivals; it tells you here when one of those is worth doing. You stay CEO, but a top-10 corporation on autopilot earns the standard CEO influence, not the major tier."}
-        </p>
-        {!on && confirming && (
-          <div className="space-y-2 border-y border-card-border py-2">
-            <p className="text-body font-medium">Before you turn autopilot on</p>
-            <p className="text-body-sm text-muted">
-              Autopilot may spend part of the corporation&apos;s cash on new plants. It does this
-              gradually: each turn it commits at most {CAPEX_PERCENT}% of the cash above the
-              reserve, and adds at most {STEP_PERCENT}% to any one plant, only where the plant is
-              already making money and the new capacity should pay for itself. New plants take many
-              turns to come online, and that cash is not available while they build. It may also
-              reduce active capacity at eligible loss-making plants, while keeping the plant and its
-              paid capacity.
-            </p>
-            <div className="flex gap-2">
-              <SmallButton tone="primary" onClick={toggle} disabled={busy}>
-                {busy ? "Saving" : "Turn on autopilot"}
-              </SmallButton>
-              <SmallButton onClick={() => setConfirming(false)} disabled={busy}>
-                Cancel
-              </SmallButton>
-            </div>
-          </div>
-        )}
-        {on && (
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-y border-card-border py-2">
-            <p className="min-w-0 flex-1 text-body-sm text-muted">
-              Autopilot may spend up to {CAPEX_PERCENT}% of the cash above the reserve on new plants
-              each turn, at most {STEP_PERCENT}% of a plant&apos;s capacity at a time, and only
-              where they should pay off. Builds take many turns to come online.
-            </p>
-            <SmallButton onClick={toggle} disabled={busy}>
-              Turn off autopilot
+    <div className="space-y-6">
+      <DenseSection
+        id="autopilot"
+        title="Autopilot"
+        meta={on ? "On" : "Off"}
+        help="Autopilot sets budgets and dividends, adjusts active capacity at demand-limited plants, and opens new plants when cash is spare. It never sells plants or paid capacity, and a top-10 corporation on autopilot earns standard CEO influence."
+        actions={
+          confirming && !on ? undefined : (
+            <SmallButton
+              tone={on ? "default" : "primary"}
+              onClick={on ? toggle : () => setConfirming(true)}
+              disabled={busy}
+            >
+              {busy ? "Saving" : on ? "Turn off autopilot" : "Turn on"}
             </SmallButton>
-          </div>
-        )}
-        {on && autopilot.assistant && (
+          )
+        }
+      >
+        <div className="space-y-2 py-1">
           <p className="text-body-sm text-muted">
-            Assistant: <strong>{autopilot.assistant.name}</strong> ·{" "}
-            {Object.values(autopilot.assistant.trackRecord).reduce(
-              (total, record) => Math.max(total, record?.turns ?? 0),
-              0
-            )}{" "}
-            turns of operating experience
+            {on
+              ? `Autopilot sets budgets and dividends each turn, and may spend up to ${CAPEX_PERCENT}% of cash above reserve on new plants (at most ${STEP_PERCENT}% per plant).`
+              : "Let the corporation manage budgets, dividends, and eligible capacity automatically. It never borrows, picks research, retools, sells plants, or buys rivals."}
           </p>
-        )}
-        {on && proposals.length > 0 && (
-          <ul className="divide-y divide-card-border border-y border-card-border">
-            {proposals.map((proposal) => (
-              <li key={proposal.id} className="flex flex-wrap items-center gap-2 py-2">
-                <span className="flex-1 text-body-sm">
-                  {proposal.kind === "found"
-                    ? `Open ${proposal.sectorType} in ${proposal.stateId}, ${proposal.countryId}.${quote?.id === proposal.id ? ` Current quote: ${formatMoney(quote.totalCostLocal, { symbol: "", cents: true })} in company currency; ${quote.starterUnits} units, ${quote.buildTurns} turns to build.` : " Review a current quote before approving."}`
-                    : `Change dividends from ${proposal.fromRate}% to ${proposal.rate}%.`}
-                </span>
-                <SmallButton
-                  onClick={() =>
-                    void answerProposal(
-                      proposal,
-                      true,
-                      proposal.kind === "found" && quote?.id !== proposal.id
-                    )
-                  }
-                  disabled={busy}
-                >
-                  {proposal.kind === "found" && quote?.id !== proposal.id
-                    ? "Review quote"
-                    : "Approve"}
+          {!on && confirming && (
+            <div className="space-y-2 border-y border-card-border py-2">
+              <p className="text-body font-medium">Before you turn autopilot on</p>
+              <p className="text-body-sm text-muted">
+                Autopilot may spend part of the corporation&apos;s cash on new plants. It does this
+                gradually: each turn it commits at most {CAPEX_PERCENT}% of the cash above the
+                reserve, and adds at most {STEP_PERCENT}% to any one plant, only where the plant is
+                already making money and the new capacity should pay for itself. New plants take
+                many turns to come online, and that cash is not available while they build. It may
+                also reduce active capacity at eligible loss-making plants, while keeping the plant
+                and its paid capacity.
+              </p>
+              <div className="flex gap-2">
+                <SmallButton tone="primary" onClick={toggle} disabled={busy}>
+                  {busy ? "Saving" : "Turn on autopilot"}
                 </SmallButton>
-                <SmallButton onClick={() => void answerProposal(proposal, false)} disabled={busy}>
-                  Reject
+                <SmallButton onClick={() => setConfirming(false)} disabled={busy}>
+                  Cancel
                 </SmallButton>
-              </li>
-            ))}
-          </ul>
-        )}
-        {on && autopilot.advisories.length === 0 && proposals.length === 0 && (
-          <p className="text-body-sm text-muted">Nothing needs you right now.</p>
-        )}
-        {on && autopilot.advisories.length > 0 && (
-          <ul className="divide-y divide-card-border border-y border-card-border">
-            {autopilot.advisories.map((advisory) => {
-              const copy = AUTOPILOT_ADVISORY_COPY[advisory.kind];
-              const turns = Math.max(0, corporation.currentTurn - advisory.sinceTurn);
-              return (
-                <li key={advisory.kind} className="flex flex-wrap items-start gap-x-4 gap-y-1 py-2">
-                  <div className="min-w-0 flex-1">
-                    <p className="text-body font-medium text-warning">{copy.title}</p>
-                    <p className="text-body-sm text-muted">{copy.body(advisory.subject)}</p>
-                    {turns > 0 && (
-                      <p className="text-body-sm text-muted">
-                        For {turns} {turns === 1 ? "hour" : "hours"}
-                      </p>
-                    )}
-                  </div>
-                  <SmallButton onClick={() => onTabChange(copy.tab)}>{copy.action}</SmallButton>
+              </div>
+            </div>
+          )}
+          {on && autopilot.assistant && (
+            <p className="text-body-sm text-muted">
+              Assistant: <strong>{autopilot.assistant.name}</strong> ·{" "}
+              {Object.values(autopilot.assistant.trackRecord).reduce(
+                (total, record) => Math.max(total, record?.turns ?? 0),
+                0
+              )}{" "}
+              turns of operating experience
+            </p>
+          )}
+          {on && proposals.length > 0 && (
+            <ul className="divide-y divide-card-border border-y border-card-border">
+              {proposals.map((proposal) => (
+                <li key={proposal.id} className="flex flex-wrap items-center gap-2 py-2">
+                  <span className="flex-1 text-body-sm">
+                    {proposal.kind === "found"
+                      ? `Open ${proposal.sectorType} in ${proposal.stateId}, ${proposal.countryId}.${quote?.id === proposal.id ? ` Current quote: ${formatMoney(quote.totalCostLocal, { symbol: "", cents: true })} in company currency; ${quote.starterUnits} units, ${quote.buildTurns} turns to build.` : " Review a current quote before approving."}`
+                      : `Change dividends from ${proposal.fromRate}% to ${proposal.rate}%.`}
+                  </span>
+                  <SmallButton
+                    onClick={() =>
+                      void answerProposal(
+                        proposal,
+                        true,
+                        proposal.kind === "found" && quote?.id !== proposal.id
+                      )
+                    }
+                    disabled={busy}
+                  >
+                    {proposal.kind === "found" && quote?.id !== proposal.id
+                      ? "Review quote"
+                      : "Approve"}
+                  </SmallButton>
+                  <SmallButton onClick={() => void answerProposal(proposal, false)} disabled={busy}>
+                    Reject
+                  </SmallButton>
                 </li>
-              );
-            })}
-          </ul>
-        )}
-        <InlineStatus message={error} tone="error" />
-      </div>
+              ))}
+            </ul>
+          )}
+          {on && autopilot.advisories.length === 0 && proposals.length === 0 && (
+            <p className="text-body-sm text-muted">Nothing needs you right now.</p>
+          )}
+          {on && autopilot.advisories.length > 0 && (
+            <ul className="divide-y divide-card-border border-y border-card-border">
+              {autopilot.advisories.map((advisory) => {
+                const copy = AUTOPILOT_ADVISORY_COPY[advisory.kind];
+                const turns = Math.max(0, corporation.currentTurn - advisory.sinceTurn);
+                return (
+                  <li
+                    key={advisory.kind}
+                    className="flex flex-wrap items-start gap-x-4 gap-y-1 py-2"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p className="text-body font-medium text-warning">{copy.title}</p>
+                      <p className="text-body-sm text-muted">{copy.body(advisory.subject)}</p>
+                      {turns > 0 && (
+                        <p className="text-body-sm text-muted">
+                          For {turns} {turns === 1 ? "hour" : "hours"}
+                        </p>
+                      )}
+                    </div>
+                    <SmallButton onClick={() => onTabChange(copy.tab)}>{copy.action}</SmallButton>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          <InlineStatus message={error} tone="error" />
+        </div>
+      </DenseSection>
       {on && (
         <>
           <OperatorPolicyCard corpId={corpId} />
           <CeoPayCard corpId={corpId} />
         </>
       )}
-    </DenseSection>
+    </div>
   );
 }

@@ -12,8 +12,12 @@ interface ExecutiveData {
   party?: string;
   partyName?: string;
   partyColor?: string;
+  partyLogoUrl?: string | null;
+  homeState?: string | null;
   countryId?: CountryId;
   avatarUrl?: string;
+  borderKey?: string | null;
+  tintColor?: string | null;
   administrationStartDate?: string | null;
   /** Serving as acting president while the House has not chosen. */
   isActing?: boolean;
@@ -128,7 +132,13 @@ export function ExecutiveCard({
         <OfficeholderPortrait
           role={<SectionLabel as="h3">{title}</SectionLabel>}
           holder={
-            data && { name: data.characterName, href: holderHref(data), avatarUrl: data.avatarUrl }
+            data && {
+              name: data.characterName,
+              href: holderHref(data),
+              avatarUrl: data.avatarUrl,
+              borderKey: data.borderKey,
+              tintColor: data.tintColor,
+            }
           }
         />
         {data ? (
@@ -138,6 +148,7 @@ export function ExecutiveCard({
                 partyName={data.partyName ?? data.party ?? "Independent"}
                 partyColor={data.partyColor ?? "#888888"}
                 partyId={data.party ?? "independent"}
+                logoUrl={data.partyLogoUrl}
                 countryId={data.countryId ?? "US"}
               />
               {data.administrationStartGameDate && (

@@ -4,7 +4,6 @@ import { useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
 import { Badge, Button, EmptyState } from "@/components/ui";
-import { PILL_TRACK, pillClass } from "@/components/ui/selectedState";
 import { PrivateBankRow, type HubPrivateBank } from "@/app/banking/BankingHubSections";
 import type { CountryId } from "@/lib/constants/countriesCore";
 import type { CurrencyCode } from "@/lib/constants/currencies";
@@ -173,13 +172,17 @@ export function PrivateBanksSection({
 
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div role="group" aria-label={t("scopeAriaLabel")} className={`${PILL_TRACK} h-8 shrink-0`}>
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-card-border">
+        <div role="group" aria-label={t("scopeAriaLabel")} className="flex items-center gap-1">
           <button
             type="button"
             aria-pressed={scope === "domestic"}
             onClick={() => setScope("domestic")}
-            className={`h-7 px-3 text-body-sm font-medium ${pillClass(scope === "domestic")}`}
+            className={`whitespace-nowrap border-b-2 px-3 py-2 text-body-sm font-medium transition-colors ${
+              scope === "domestic"
+                ? "border-primary text-foreground"
+                : "border-transparent text-muted hover:border-card-border hover:text-foreground"
+            }`}
           >
             {t("countryCount", { country: primaryCountryName, count: domesticBanks.length })}
           </button>
@@ -187,21 +190,27 @@ export function PrivateBanksSection({
             type="button"
             aria-pressed={scope === "all"}
             onClick={() => setScope("all")}
-            className={`h-7 px-3 text-body-sm font-medium ${pillClass(scope === "all")}`}
+            className={`whitespace-nowrap border-b-2 px-3 py-2 text-body-sm font-medium transition-colors ${
+              scope === "all"
+                ? "border-primary text-foreground"
+                : "border-transparent text-muted hover:border-card-border hover:text-foreground"
+            }`}
           >
             {t("allCountriesCount", { count: banks.length })}
           </button>
         </div>
 
-        <Badge color="default" variant="outline">
-          {scope === "domestic" && domesticBanks.length < banks.length
-            ? t("charteredInScope", { shown: domesticBanks.length, total: banks.length })
-            : t("charteredTotal", { count: banks.length })}
-        </Badge>
+        <div className="pb-1.5">
+          <Badge color="default" variant="outline">
+            {scope === "domestic" && domesticBanks.length < banks.length
+              ? t("charteredInScope", { shown: domesticBanks.length, total: banks.length })
+              : t("charteredTotal", { count: banks.length })}
+          </Badge>
+        </div>
       </div>
 
       {sorted.length === 0 ? (
-        <div className="rounded-2xl border border-card-border bg-card p-6 text-center shadow-card">
+        <div className="rounded-xl border border-card-border bg-card p-6 text-center shadow-card">
           <EmptyState
             title={t("noDomesticTitle", { country: primaryCountryName })}
             description={t("noDomesticDescription")}
@@ -213,10 +222,10 @@ export function PrivateBanksSection({
           </div>
         </div>
       ) : (
-        <div className="overflow-x-auto rounded-2xl border border-card-border bg-card shadow-card">
-          <table className="w-full min-w-[960px] text-body">
+        <div className="overflow-x-auto rounded-xl border border-card-border bg-card shadow-card">
+          <table className="w-full min-w-[920px] text-body-sm">
             <thead>
-              <tr className="border-b border-card-border bg-card-elevated/45 text-body font-semibold text-foreground">
+              <tr className="border-b border-card-border bg-card-elevated/35 text-caption uppercase tracking-[0.06em] text-muted">
                 <SortableTh
                   label="Bank"
                   column="name"
@@ -259,7 +268,7 @@ export function PrivateBanksSection({
                 />
                 <th
                   scope="col"
-                  className="sticky right-0 z-20 border-l border-card-border bg-card-elevated px-4 py-3 text-right font-semibold"
+                  className="z-20 border-l border-card-border bg-card-elevated px-4 py-3 text-right font-semibold sm:sticky sm:right-0"
                 >
                   <span className="sr-only">Actions</span>
                 </th>

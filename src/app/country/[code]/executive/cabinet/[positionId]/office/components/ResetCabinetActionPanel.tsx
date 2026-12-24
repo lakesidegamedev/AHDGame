@@ -61,7 +61,10 @@ export function ResetCabinetActionPanel({
     }
   };
   return (
-    <section className="rounded-xl border border-border bg-card p-5" aria-label="Cabinet actions">
+    <section
+      className="rounded-xl border border-card-border bg-card p-5"
+      aria-label="Cabinet actions"
+    >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="text-heading font-semibold text-foreground">Cabinet actions</h2>
@@ -98,7 +101,7 @@ export function ResetCabinetActionPanel({
           return (
             <article
               key={action.id}
-              className="rounded-lg border border-border bg-background p-4"
+              className="rounded-lg border border-card-border bg-background p-4"
               title={action.description}
             >
               <div className="flex items-start justify-between gap-2">

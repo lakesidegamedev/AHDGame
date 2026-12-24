@@ -24,7 +24,12 @@ export function NationalPartyOfficerRow({ party }: { party: PartyData }) {
         {officerOrder.map((office) => {
           const officer = party[office];
           return (
-            <li key={office} className="min-w-0 rounded-xl border border-card-border bg-card p-3">
+            <li
+              key={office}
+              className={`min-w-0 rounded-xl border bg-card p-4 shadow-card ${
+                officer ? "border-card-border" : "border-dashed border-card-border bg-card-muted/20"
+              }`}
+            >
               <OfficeholderPortrait
                 role={
                   office === "chair" && officer && party.interimChair?.id === officer.id

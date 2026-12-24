@@ -44,7 +44,7 @@ export function CandidateComparisonCards({
             key={c.id}
             className={`rounded-xl border-2 p-6 ${
               idx === 0 && winner?.id === c.id
-                ? "border-yellow-500/40 bg-gradient-to-br from-yellow-500/5 to-transparent"
+                ? "border-warning/40 bg-warning/5"
                 : "border-card-border bg-card"
             }`}
           >
@@ -65,7 +65,7 @@ export function CandidateComparisonCards({
                     {c.characterName}
                   </Link>
                   {idx === 0 && winner?.id === c.id && (
-                    <span className="text-yellow-400 text-heading">★</span>
+                    <span className="text-warning text-heading">★</span>
                   )}
                 </div>
                 <div className="text-body font-medium mb-1" style={{ color }}>
@@ -103,7 +103,7 @@ export function CandidateComparisonCards({
               </div>
               <div>
                 <div className="text-body-sm text-muted mb-1">Favorability</div>
-                <div className="text-body font-semibold text-yellow-400">
+                <div className="text-body font-semibold text-warning">
                   {c.favorability.toFixed(0)}%
                 </div>
               </div>

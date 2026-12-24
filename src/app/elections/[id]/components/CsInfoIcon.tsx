@@ -119,7 +119,7 @@ export function CsInfoIcon({ campaignId }: { campaignId: string | undefined | nu
                   <div className="rounded-lg bg-background p-2.5">
                     <div className="text-muted mb-0.5">Change (this turn)</div>
                     <div
-                      className={`font-semibold tabular-nums ${data.changeThisTurn > 0 ? "text-green-400" : data.changeThisTurn < 0 ? "text-red-400" : "text-muted"}`}
+                      className={`font-semibold tabular-nums ${data.changeThisTurn > 0 ? "text-success" : data.changeThisTurn < 0 ? "text-error" : "text-muted"}`}
                     >
                       {data.changeThisTurn > 0 ? "+" : ""}
                       {data.changeThisTurn.toFixed(1)}
@@ -127,7 +127,7 @@ export function CsInfoIcon({ campaignId }: { campaignId: string | undefined | nu
                   </div>
                   <div className="rounded-lg bg-background p-2.5">
                     <div className="text-muted mb-0.5">Leader pullback</div>
-                    <div className="font-semibold tabular-nums text-red-400">
+                    <div className="font-semibold tabular-nums text-error">
                       −{data.pullbackPerTurn.toFixed(1)}/turn
                     </div>
                   </div>

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, type ReactNode } from "react";
 import { toneForDelta, toneText, type Tone } from "@/lib/ui/tone";
-import { PILL_SELECTED, pillClass } from "@/components/ui/selectedState";
+import { PILL_SELECTED } from "@/components/ui/selectedState";
 import { formatPercent } from "@/lib/ui/numbers";
 
 export interface PortfolioRailItem<K extends string> {
@@ -12,6 +12,8 @@ export interface PortfolioRailItem<K extends string> {
   /** Turn-over-turn percentage delta. Positive = green, negative = red. */
   delta: number | null;
   icon: ReactNode;
+  /** Optional section heading shown in the desktop sidebar when group changes. */
+  group?: string;
   /** Filter this item out of the rail without removing it from the source list. */
   hidden?: boolean;
 }
@@ -77,14 +79,28 @@ export function PortfolioShell<K extends string>({
       <div className="grid gap-6 lg:grid-cols-[240px_1fr] lg:gap-8">
         <aside className="hidden lg:block">
           <nav className="sticky top-6 space-y-1" aria-label="Portfolio sections">
-            {visibleRail.map((item) => (
-              <RailButton
-                key={item.key}
-                item={item}
-                active={active === item.key}
-                onClick={() => onSelect(item.key)}
-              />
-            ))}
+            {visibleRail.map((item, idx) => {
+              const prevGroup = idx > 0 ? visibleRail[idx - 1].group : undefined;
+              const showGroupHeader = Boolean(item.group) && item.group !== prevGroup;
+              return (
+                <div key={item.key}>
+                  {showGroupHeader && (
+                    <div
+                      className={`px-3 text-body-sm font-semibold uppercase tracking-[0.08em] text-muted ${
+                        idx === 0 ? "pb-1.5" : "pt-4 pb-1.5"
+                      }`}
+                    >
+                      {item.group}
+                    </div>
+                  )}
+                  <RailButton
+                    item={item}
+                    active={active === item.key}
+                    onClick={() => onSelect(item.key)}
+                  />
+                </div>
+              );
+            })}
           </nav>
         </aside>
 
@@ -130,27 +146,31 @@ function RailButton<K extends string>({
           >
             {item.label}
           </div>
-          <div className="flex items-baseline gap-2">
-            <span
-              className={`truncate text-body-sm tabular-nums ${active ? "text-primary-foreground" : "text-muted"}`}
-            >
-              {item.value}
-            </span>
-            {item.delta !== null && (
-              <span
-                className={`text-body-sm font-bold tabular-nums shrink-0 ${
-                  active
-                    ? "text-primary-foreground"
-                    : item.delta >= 0
-                      ? "text-success"
-                      : "text-error"
-                }`}
-              >
-                {item.delta >= 0 ? "+" : ""}
-                {formatPercent(item.delta, 1)}
-              </span>
-            )}
-          </div>
+          {(item.value || item.delta !== null) && (
+            <div className="flex items-baseline gap-2">
+              {item.value && (
+                <span
+                  className={`truncate text-body-sm tabular-nums ${active ? "text-primary-foreground" : "text-muted"}`}
+                >
+                  {item.value}
+                </span>
+              )}
+              {item.delta !== null && (
+                <span
+                  className={`shrink-0 text-body-sm font-bold tabular-nums ${
+                    active
+                      ? "text-primary-foreground"
+                      : item.delta >= 0
+                        ? "text-success"
+                        : "text-error"
+                  }`}
+                >
+                  {item.delta >= 0 ? "+" : ""}
+                  {formatPercent(item.delta, 1)}
+                </span>
+              )}
+            </div>
+          )}
         </div>
       </div>
     </button>
@@ -180,7 +200,7 @@ function MobileRail<K extends string>({
       role="tablist"
       aria-label="Portfolio sections"
     >
-      <div className="flex gap-2 pb-1">
+      <div className="flex gap-1 border-b border-card-border">
         {items.map((item) => {
           const isActive = active === item.key;
           return (
@@ -191,38 +211,38 @@ function MobileRail<K extends string>({
               role="tab"
               aria-selected={isActive}
               onClick={() => onSelect(item.key)}
-              className={`flex shrink-0 flex-col items-start gap-0.5 px-3 py-2 ${pillClass(isActive)}`}
+              className={`flex shrink-0 flex-col items-start gap-0.5 border-b-2 px-3 py-2 transition-colors ${
+                isActive
+                  ? "border-primary text-foreground"
+                  : "border-transparent text-muted hover:border-card-border hover:text-foreground"
+              }`}
             >
               <span
-                className={`text-body-sm font-bold uppercase tracking-wider ${
-                  isActive ? "text-primary-foreground" : "text-muted"
+                className={`text-body-sm font-semibold uppercase tracking-wider ${
+                  isActive ? "text-foreground" : "text-muted"
                 }`}
               >
                 {item.label}
               </span>
-              <span className="flex items-baseline gap-1.5">
-                <span
-                  className={`text-body-sm font-semibold tabular-nums ${
-                    isActive ? "text-primary-foreground" : "text-foreground"
-                  }`}
-                >
-                  {item.value}
+              {(item.value || item.delta !== null) && (
+                <span className="flex items-baseline gap-1.5">
+                  {item.value && (
+                    <span className="text-body-sm font-semibold tabular-nums text-foreground">
+                      {item.value}
+                    </span>
+                  )}
+                  {item.delta !== null && (
+                    <span
+                      className={`text-body-sm font-bold tabular-nums ${
+                        item.delta >= 0 ? "text-success" : "text-error"
+                      }`}
+                    >
+                      {item.delta >= 0 ? "+" : ""}
+                      {formatPercent(item.delta, 1)}
+                    </span>
+                  )}
                 </span>
-                {item.delta !== null && (
-                  <span
-                    className={`text-body-sm font-bold tabular-nums ${
-                      isActive
-                        ? "text-primary-foreground"
-                        : item.delta >= 0
-                          ? "text-success"
-                          : "text-error"
-                    }`}
-                  >
-                    {item.delta >= 0 ? "+" : ""}
-                    {formatPercent(item.delta, 1)}
-                  </span>
-                )}
-              </span>
+              )}
             </button>
           );
         })}
@@ -364,6 +384,26 @@ export function IconTransfers() {
       <path d="M16 3l4 4-4 4" />
       <path d="M17 17H4" />
       <path d="M8 21l-4-4 4-4" />
+    </svg>
+  );
+}
+
+export function IconTaxes() {
+  return (
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M6 2h9l5 5v15H6a2 2 0 01-2-2V4a2 2 0 012-2z" />
+      <path d="M14 2v6h6" />
+      <path d="M8 13h8" />
+      <path d="M8 17h5" />
     </svg>
   );
 }

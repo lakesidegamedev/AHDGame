@@ -1,6 +1,8 @@
 import { ProfileVotes } from "./ProfileVotes";
 import { Suspense } from "react";
 import { CountryCrisisNotice } from "@/components/crises/CountryCrisisNotice";
+import { AdvisoryStrip } from "@/components/country/AdvisoryStrip";
+import { buildProfileAdvisories } from "./components/profileAdvisories";
 import { loadNationalGdpPerCapita } from "@/lib/campaigns/nationalGdpBasis";
 import { countImplementedSuggestions } from "@/lib/suggestions/completionAnnouncement";
 import { resolveCampaignPriceLevel } from "@/lib/campaigns/rules/priceLevel";
@@ -828,6 +830,14 @@ export default async function ProfilePage({
       : event
   );
   const currentOfficeLabel = getOfficeLabel(character.currentOffice, character.countryId);
+  const profileAdvisories = buildProfileAdvisories({
+    actions: character.actions,
+    actionHoarding,
+    infamy,
+    favorability,
+    hasParty,
+    partiesHref: partiesUrl(character.countryId),
+  });
 
   const firstCampaign =
     firstDays && firstDays.campaigns < firstDays.campaignGoal
@@ -909,6 +919,11 @@ export default async function ProfilePage({
                 regionId={character.homeState}
               />
             </Suspense>
+            <AdvisoryStrip
+              items={profileAdvisories}
+              title="Character signals"
+              subtitle="Detected from live state — optional depending on strategy"
+            />
             {firstDays ? (
               <FirstDaysPanel
                 key={character._id.toString()}

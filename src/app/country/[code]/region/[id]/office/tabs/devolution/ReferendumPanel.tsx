@@ -180,10 +180,10 @@ export function ReferendumPanel({ countryId, stateId, currentTurn, viewerCanMana
           {/* The cooldown line above already explains a cooldown block, so only
               surface other ineligibility reasons (e.g. insufficient desire) here. */}
           {!data.eligible && data.eligibilityReason && cooldownTurnsLeft === 0 && (
-            <p className="text-body-sm text-amber-500">{data.eligibilityReason}</p>
+            <p className="text-body-sm text-warning">{data.eligibilityReason}</p>
           )}
           {error && (
-            <div className="rounded-md border border-rose-500/50 bg-rose-500/10 px-3 py-2 text-body text-rose-500">
+            <div className="rounded-md border border-error/50 bg-error/10 px-3 py-2 text-body text-error">
               {error}
             </div>
           )}

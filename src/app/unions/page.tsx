@@ -5,7 +5,8 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { HeroImage } from "@/components/HeroImage";
 import BackButton from "@/components/BackButton";
-import { EmptyState, Skeleton, Tooltip } from "@/components/ui";
+import { CountryFlag } from "@/components/CountryFlag";
+import { Badge, EmptyState, Skeleton, Tooltip } from "@/components/ui";
 import { UnionEmblem } from "@/components/unions/UnionEmblem";
 import { UnionEnforcementDesk } from "@/components/unions/UnionEnforcementDesk";
 import { FoundUnionModal } from "@/components/unions/FoundUnionModal";
@@ -13,10 +14,12 @@ import { Avatar } from "@/components/Avatar";
 import { formatLocalAmountFull } from "@/lib/utils/formattersCore";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { buildCharacterHref, buildNppHref } from "@/lib/utils/profileUrls";
+import { countryUrl } from "@/lib/urls";
 
 interface LeaderboardRow {
   unionId: string;
   name: string;
+  countryId?: string;
   countryName: string;
   logoUrl?: string | null;
   sectorType: string;
@@ -56,6 +59,9 @@ interface CountryOption {
   countryName: string;
 }
 
+type StatusFilter = "all" | "led" | "vacant" | "suspended";
+type SortKey = "members" | "approval" | "treasury";
+
 const HERO_IMAGE_URL =
   "https://upload.wikimedia.org/wikipedia/commons/thumb/5/59/IWW_demonstration_NY_1914.jpg/1280px-IWW_demonstration_NY_1914.jpg";
 
@@ -71,6 +77,9 @@ export default function UnionsPage() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [notEnabled, setNotEnabled] = useState(false);
   const [foundOpen, setFoundOpen] = useState(false);
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const [search, setSearch] = useState("");
+  const [sortBy, setSortBy] = useState<SortKey>("members");
 
   async function loadLeaderboard(country: string | null) {
     setLoading(true);
@@ -147,20 +156,59 @@ export default function UnionsPage() {
   }, [rows]);
 
   const stats = useMemo(() => {
-    const led = rows.filter((r) => !r.isVacant);
+    const led = rows.filter((r) => !r.isVacant && !r.suspended);
     const totalTreasury = rows.reduce((sum, r) => sum + r.treasury, 0);
     const totalMembers = rows.reduce((sum, r) => sum + r.members, 0);
     const avgApproval = rows.length
       ? rows.reduce((sum, r) => sum + r.approval, 0) / rows.length
       : 0;
-    const vacant = rows.filter((r) => r.isVacant).length;
-    return { ledCount: led.length, vacant, totalTreasury, totalMembers, avgApproval };
+    const vacant = rows.filter((r) => r.isVacant && !r.suspended).length;
+    const suspended = rows.filter((r) => r.suspended).length;
+    return {
+      ledCount: led.length,
+      vacant,
+      suspended,
+      totalTreasury,
+      totalMembers,
+      avgApproval,
+    };
   }, [rows]);
 
+  const filteredRows = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    const list = rows.filter((r) => {
+      if (statusFilter === "led" && (r.isVacant || r.suspended)) return false;
+      if (statusFilter === "vacant" && (!r.isVacant || r.suspended)) return false;
+      if (statusFilter === "suspended" && !r.suspended) return false;
+      if (!query) return true;
+      return (
+        r.name.toLowerCase().includes(query) ||
+        r.sectorLabel.toLowerCase().includes(query) ||
+        r.countryName.toLowerCase().includes(query) ||
+        (r.leader?.name.toLowerCase().includes(query) ?? false) ||
+        (r.leaderName?.toLowerCase().includes(query) ?? false)
+      );
+    });
+    return [...list].sort((a, b) => {
+      if (sortBy === "approval") return b.approval - a.approval || b.members - a.members;
+      if (sortBy === "treasury") return b.treasury - a.treasury || b.members - a.members;
+      return b.members - a.members || b.treasury - a.treasury;
+    });
+  }, [rows, statusFilter, search, sortBy]);
+
+  const statusTabs: Array<{ value: StatusFilter; label: string; count: number }> = [
+    { value: "all", label: "All", count: rows.length },
+    { value: "led", label: "Led", count: stats.ledCount },
+    { value: "vacant", label: "Vacant", count: stats.vacant },
+    ...(stats.suspended > 0
+      ? [{ value: "suspended" as const, label: "Suspended", count: stats.suspended }]
+      : []),
+  ];
+
   return (
-    <main className="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8 py-8 space-y-8">
-      <header className="relative overflow-hidden rounded-2xl border border-card-border bg-card shadow-lg">
-        <div className="relative h-[175px] w-full sm:h-[220px]">
+    <main className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6 lg:px-8">
+      <header className="relative overflow-hidden rounded-2xl border border-card-border bg-card shadow-card">
+        <div className="relative h-[165px] w-full sm:h-[200px]">
           <HeroImage
             src={HERO_IMAGE_URL}
             alt="Labour union demonstration"
@@ -170,18 +218,36 @@ export default function UnionsPage() {
             priority
           />
           <div
-            className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent"
+            className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/35 to-black/15"
             aria-hidden
           />
 
-          <div className="absolute inset-0 flex flex-col justify-between px-5 sm:px-6 py-4 sm:py-5">
+          <div className="absolute inset-0 flex flex-col justify-between px-5 py-4 sm:px-6 sm:py-5">
             <div className="flex items-center justify-between gap-2">
               <BackButton iconOnly fallbackLabel="Back" fallbackHref="/dashboard" />
+              {!notEnabled && selectedCountry && (
+                <button
+                  type="button"
+                  onClick={() => setFoundOpen(true)}
+                  className="shrink-0 rounded-lg bg-primary px-3.5 py-1.5 text-body-sm font-semibold text-primary-foreground shadow transition-colors hover:bg-primary/90"
+                >
+                  Found a Union
+                </button>
+              )}
             </div>
 
             <div className="min-w-0">
-              <p className="mb-1 text-body-sm italic text-white/70 drop-shadow">
-                Organized labour across every industry
+              <p className="mb-1 flex items-center gap-2 text-body-sm text-white/80 drop-shadow">
+                {selectedCountry && (
+                  <Link
+                    href={countryUrl(selectedCountry)}
+                    className="inline-flex items-center gap-1.5 font-medium text-white hover:underline"
+                  >
+                    <CountryFlag country={selectedCountry} size="sm" />
+                    <span>{selectedCountryName}</span>
+                  </Link>
+                )}
+                <span>Organized labour across every industry</span>
               </p>
               <h1 className="text-heading font-bold tracking-tight text-white drop-shadow-md sm:text-display">
                 Unions
@@ -191,9 +257,13 @@ export default function UnionsPage() {
         </div>
 
         {!notEnabled && (
-          <div className="flex items-center overflow-x-auto divide-x divide-card-border border-t border-card-border">
+          <div className="grid grid-cols-2 gap-px border-t border-card-border bg-card-border sm:grid-cols-3 lg:grid-cols-5">
             <StatCell label="Led unions" value={String(stats.ledCount)} />
-            <StatCell label="Vacant" value={String(stats.vacant)} />
+            <StatCell
+              label="Vacant"
+              value={String(stats.vacant)}
+              accent={stats.vacant > 0 ? "text-warning" : undefined}
+            />
             <StatCell
               label="Total membership"
               value={Math.round(stats.totalMembers).toLocaleString("en-US")}
@@ -207,6 +277,7 @@ export default function UnionsPage() {
             <StatCell
               label="Total funds"
               value={Math.round(stats.totalTreasury).toLocaleString("en-US")}
+              className="col-span-2 sm:col-span-1"
             />
           </div>
         )}
@@ -216,7 +287,7 @@ export default function UnionsPage() {
       {bannedCountries.length > 0 && (
         <div
           role="status"
-          className="flex items-start gap-3 rounded-xl border border-error/40 bg-error/10 px-4 py-3"
+          className="flex items-start gap-3 rounded-xl border border-error/40 border-l-4 border-l-error bg-error/10 px-4 py-3"
         >
           <span aria-hidden className="mt-0.5 text-error">
             ⚠
@@ -238,13 +309,14 @@ export default function UnionsPage() {
                   {i > 0 && ", "}
                   <Link
                     href={`/country/${c.countryId.toLowerCase()}/legislature`}
-                    className="font-medium text-primary underline underline-offset-2 hover:text-primary/80"
+                    className="inline-flex items-center gap-1 font-medium text-primary underline underline-offset-2 hover:text-primary/80"
                   >
-                    {c.countryName}
+                    <CountryFlag country={c.countryId} size="sm" />
+                    <span>{c.countryName}</span>
                   </Link>
                 </span>
               ))}{" "}
-              — propose an <span className="font-medium">Industry</span> bill, check{" "}
+              - propose an <span className="font-medium">Industry</span> bill, check{" "}
               <span className="font-medium">Include union-law provision</span>, and choose{" "}
               <span className="font-medium">Repeal the union ban</span>.
             </p>
@@ -260,50 +332,108 @@ export default function UnionsPage() {
           />
         )}
 
+      {!notEnabled && stats.vacant > 0 && statusFilter === "all" && !loading && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-card-border border-l-4 border-l-warning bg-card px-4 py-3 text-body-sm shadow-card">
+          <div className="min-w-0">
+            <span className="font-semibold text-foreground">
+              {stats.vacant} vacant {stats.vacant === 1 ? "union needs" : "unions need"} leadership
+            </span>
+            <span className="ml-2 text-muted">
+              Run organize drives on a vacant union page to build strength and open its election.
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setStatusFilter("vacant")}
+            className="shrink-0 rounded-md border border-card-border bg-background px-3 py-1.5 font-medium text-foreground transition-colors hover:bg-card-elevated"
+          >
+            Show vacant
+          </button>
+        </div>
+      )}
+
       {!notEnabled && (
-        <p className="text-body text-muted">
+        <p className="text-body-sm text-muted">
           Every industry already has a union. Vacant unions need organizers to fund drives and elect
           a president; open a union page to organize or vote.
         </p>
       )}
 
       <section className="space-y-3">
-        <div className="flex flex-wrap items-center gap-3">
-          <h2 className="text-body font-semibold text-muted">{selectedCountryName} unions</h2>
-          {availableCountries.length > 1 && (
+        <div className="flex flex-col gap-3 border-b border-card-border sm:flex-row sm:items-end sm:justify-between">
+          <div
+            role="group"
+            aria-label="Filter unions by status"
+            className="flex items-center gap-1 overflow-x-auto"
+          >
+            {statusTabs.map((item) => {
+              const selected = statusFilter === item.value;
+              return (
+                <button
+                  key={item.value}
+                  type="button"
+                  aria-pressed={selected}
+                  onClick={() => setStatusFilter(item.value)}
+                  className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-3 py-2 text-body-sm font-medium transition-colors ${
+                    selected
+                      ? "border-primary text-foreground"
+                      : "border-transparent text-muted hover:border-card-border hover:text-foreground"
+                  }`}
+                >
+                  <span>{item.label}</span>
+                  <span
+                    className={`font-mono text-caption tabular-nums ${
+                      selected ? "text-primary" : "text-muted"
+                    }`}
+                  >
+                    ({item.count})
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex w-full flex-col gap-2 pb-2 sm:w-auto sm:flex-row sm:items-center">
+            <input
+              type="search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search unions..."
+              aria-label="Search unions by name, sector, or leader"
+              className="h-8 w-full min-w-0 rounded-md border border-card-border bg-card px-2.5 text-body-sm text-foreground placeholder:text-muted/70 focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary sm:w-44"
+            />
+            {availableCountries.length > 1 && (
+              <select
+                value={selectedCountry ?? "__all__"}
+                onChange={(e) => handleCountryChange(e.target.value)}
+                aria-label="Filter unions by country"
+                className="h-8 w-full rounded-md border border-card-border bg-card px-2.5 text-body-sm font-medium text-foreground transition-colors hover:border-primary/50 focus:outline-none focus:ring-1 focus:ring-primary sm:w-auto"
+              >
+                {availableCountries.map((c) => (
+                  <option key={c.countryId} value={c.countryId}>
+                    {c.countryName}
+                  </option>
+                ))}
+                <option value="__all__">All countries</option>
+              </select>
+            )}
             <select
-              value={selectedCountry ?? "__all__"}
-              onChange={(e) => handleCountryChange(e.target.value)}
-              aria-label="Filter unions by country"
-              className="rounded-lg border border-card-border bg-card px-2.5 py-1 text-body-sm font-medium text-foreground transition-colors hover:border-primary/50 focus:outline-none focus:ring-1 focus:ring-primary"
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as SortKey)}
+              aria-label="Sort unions"
+              className="h-8 w-full rounded-md border border-card-border bg-card px-2.5 text-body-sm text-foreground focus:outline-none focus:ring-1 focus:ring-primary sm:w-auto"
             >
-              {availableCountries.map((c) => (
-                <option key={c.countryId} value={c.countryId}>
-                  {c.countryName}
-                </option>
-              ))}
-              <option value="__all__">All countries</option>
+              <option value="members">Sort: Membership</option>
+              <option value="approval">Sort: Approval</option>
+              <option value="treasury">Sort: Funds</option>
             </select>
-          )}
-          <div className="h-px flex-1 bg-card-border" />
-          {!notEnabled && selectedCountry && (
-            <button
-              type="button"
-              onClick={() => setFoundOpen(true)}
-              className="shrink-0 rounded-lg border border-primary/30 bg-primary/10 px-3 py-1.5 text-body-sm font-semibold text-primary transition-colors hover:bg-primary/20"
-            >
-              Found a Union
-            </button>
-          )}
+          </div>
         </div>
 
-        <div className="overflow-x-auto rounded-xl border border-card-border bg-card">
+        <div className="overflow-hidden rounded-xl border border-card-border bg-card shadow-card">
           {loading ? (
-            // Mirrors the loaded table: header strip + rank/name/leader/number
-            // columns. Union count varies by world, so reserve the typical
-            // loaded height with min-h, rows inside only approximate.
-            <div className="min-h-[520px]">
-              <div className="flex items-center gap-4 border-b border-card-border bg-card-elevated px-4 py-3">
+            <div className="min-h-[420px]">
+              <div className="flex items-center gap-4 border-b border-card-border bg-card-elevated/50 px-4 py-3">
                 <Skeleton className="h-3 w-4" />
                 <Skeleton className="h-3 w-24" />
                 <Skeleton className="h-3 w-16" />
@@ -344,126 +474,217 @@ export default function UnionsPage() {
                 description="Unions are created when the world is bootstrapped."
               />
             </div>
+          ) : filteredRows.length === 0 ? (
+            <div className="p-6">
+              <EmptyState
+                title="No unions match this filter"
+                description="Clear your search or choose another status tab."
+              />
+            </div>
           ) : (
-            <table className="w-full text-body">
-              <thead>
-                <tr className="border-b border-card-border bg-card-elevated text-left text-body font-semibold text-foreground">
-                  <th className="hidden px-4 py-3 font-medium sm:table-cell">#</th>
-                  <th className="px-4 py-3 font-medium">Union</th>
-                  <th className="hidden px-4 py-3 font-medium md:table-cell">
-                    Leader
-                    <Tooltip content="The union president. A vacant union has none; fund organize drives on its page, then vote one in." />
-                  </th>
-                  <th className="px-4 py-3 text-right font-medium">
-                    <span className="inline-flex items-center">
-                      Membership
-                      <Tooltip content="Real headcount: workers across this union's sectors, weighted by how unionized each one is." />
-                    </span>
-                  </th>
-                  <th className="px-4 py-3 text-right font-medium">
-                    <span className="inline-flex items-center">
-                      Approval
-                      <Tooltip content="How the membership rates the bargain, 0-100%. Dues push it down, running services pushes it up." />
-                    </span>
-                  </th>
-                  <th className="hidden px-4 py-3 text-right font-medium md:table-cell">
-                    <span className="inline-flex items-center">
-                      Funds
-                      <Tooltip content="The union's treasury. Dues flow in each turn; services and recruitment drives are paid out of it." />
-                    </span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((r, i) => (
-                  <tr
-                    key={r.unionId}
-                    className="border-b border-card-border transition-colors last:border-0 hover:bg-card-elevated/60"
-                  >
-                    <td className="hidden px-4 py-3 text-body-sm font-semibold tabular-nums text-muted sm:table-cell">
-                      {i + 1}
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="flex items-center gap-3">
-                        <UnionEmblem
-                          name={r.name}
-                          logoUrl={r.logoUrl}
-                          sectorType={r.sectorType}
-                          suspended={r.suspended}
-                        />
-                        <div className="min-w-0">
-                          <Link
-                            href={`/unions/${r.unionId}`}
-                            className="font-medium text-primary hover:underline"
-                          >
-                            {duplicateNames.has(r.name) ? `${r.name} · ${r.sectorLabel}` : r.name}
-                          </Link>
-                          <p className="text-body-sm text-muted">
-                            {r.countryName} · {r.sectorLabel}
-                          </p>
-                        </div>
-                      </div>
-                    </td>
-                    <td className="hidden px-4 py-3 text-muted md:table-cell">
-                      {r.suspended ? (
-                        <span className="text-body-sm font-medium uppercase tracking-wide text-error">
-                          Suspended
-                        </span>
-                      ) : r.leader ? (
-                        <Link
-                          href={
-                            r.leader.isNPP
-                              ? buildNppHref({
-                                  sequentialId: r.leader.sequentialId ?? undefined,
-                                  _id: r.leader.id,
-                                })
-                              : buildCharacterHref({
-                                  sequentialId: r.leader.sequentialId ?? undefined,
-                                  _id: r.leader.id,
-                                })
-                          }
-                          className="inline-flex items-center gap-2 text-foreground hover:underline"
-                        >
-                          <Avatar
-                            url={r.leader.avatarUrl}
-                            name={r.leader.name}
-                            size="h-6 w-6"
-                            borderKey={r.leader.borderKey}
-                            tintColor={r.leader.tintColor}
-                          />
-                          <span className="truncate">{r.leader.name}</span>
-                        </Link>
-                      ) : (
-                        (r.leaderName ?? (
-                          <span className="text-body-sm font-medium text-amber-600 dark:text-amber-400">
-                            Vacant
-                          </span>
-                        ))
-                      )}
-                    </td>
-                    <td className="px-4 py-3 text-right font-mono tabular-nums">
-                      {Math.round(r.members).toLocaleString("en-US")}
-                    </td>
-                    <td className="px-4 py-3 text-right">
-                      <span
-                        className={`font-mono tabular-nums ${
-                          r.approval >= 50
-                            ? "text-success"
-                            : r.approval >= 30
-                              ? "text-warning"
-                              : "text-error"
-                        }`}
-                      >
-                        {Math.round(r.approval)}%
+            <div className="overflow-x-auto">
+              <table className="w-full text-body-sm">
+                <thead>
+                  <tr className="border-b border-card-border bg-card-elevated/40 text-left text-caption uppercase tracking-[0.06em] text-muted">
+                    <th className="hidden w-10 px-4 py-2.5 font-medium sm:table-cell">#</th>
+                    <th className="px-4 py-2.5 font-medium">Union</th>
+                    <th className="hidden px-4 py-2.5 font-medium md:table-cell">
+                      <span className="inline-flex items-center">
+                        Leader
+                        <Tooltip content="The union president. A vacant union has none; fund organize drives on its page, then vote one in." />
                       </span>
-                    </td>
-                    <td className="hidden px-4 py-3 text-right font-mono tabular-nums md:table-cell">
-                      {formatLocalAmountFull(r.treasury, (r.currency ?? "USD") as CurrencyCode)}
-                    </td>
+                    </th>
+                    <th className="px-4 py-2.5 text-right font-medium">
+                      <span className="inline-flex items-center justify-end">
+                        Membership
+                        <Tooltip content="Real headcount: workers across this union's sectors, weighted by how unionized each one is." />
+                      </span>
+                    </th>
+                    <th className="hidden px-4 py-2.5 text-right font-medium sm:table-cell">
+                      <span className="inline-flex items-center justify-end">
+                        Approval
+                        <Tooltip content="How the membership rates the bargain, 0-100%. Dues push it down, running services pushes it up." />
+                      </span>
+                    </th>
+                    <th className="hidden px-4 py-2.5 text-right font-medium md:table-cell">
+                      <span className="inline-flex items-center justify-end">
+                        Funds
+                        <Tooltip content="The union's treasury. Dues flow in each turn; services and recruitment drives are paid out of it." />
+                      </span>
+                    </th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody className="divide-y divide-card-border/60">
+                  {filteredRows.map((r, i) => {
+                    const approvalTone =
+                      r.approval >= 50
+                        ? "text-success"
+                        : r.approval >= 30
+                          ? "text-warning"
+                          : "text-error";
+                    const approvalBarTone =
+                      r.approval >= 50
+                        ? "bg-success"
+                        : r.approval >= 30
+                          ? "bg-warning"
+                          : "bg-error";
+                    return (
+                      <tr key={r.unionId} className="transition-colors hover:bg-card-elevated/40">
+                        <td className="hidden px-4 py-3 font-mono text-caption font-semibold tabular-nums text-muted sm:table-cell">
+                          {i + 1}
+                        </td>
+                        <td className="px-4 py-3">
+                          <div className="flex items-start gap-3 sm:items-center">
+                            <UnionEmblem
+                              name={r.name}
+                              logoUrl={r.logoUrl}
+                              sectorType={r.sectorType}
+                              suspended={r.suspended}
+                            />
+                            <div className="min-w-0">
+                              <Link
+                                href={`/unions/${r.unionId}`}
+                                className="font-semibold text-primary hover:underline"
+                              >
+                                {duplicateNames.has(r.name)
+                                  ? `${r.name} · ${r.sectorLabel}`
+                                  : r.name}
+                              </Link>
+                              <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-caption text-muted">
+                                {r.countryId ? (
+                                  <Link
+                                    href={countryUrl(r.countryId)}
+                                    className="inline-flex items-center gap-1 whitespace-nowrap hover:text-primary hover:underline"
+                                  >
+                                    <CountryFlag country={r.countryId} size="sm" />
+                                    <span>{r.countryName}</span>
+                                  </Link>
+                                ) : (
+                                  <span>{r.countryName}</span>
+                                )}
+                                <span>·</span>
+                                <span className="whitespace-nowrap">{r.sectorLabel}</span>
+                              </p>
+                              <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-caption text-muted md:hidden">
+                                {r.suspended ? (
+                                  <span className="text-error">Suspended</span>
+                                ) : r.leader ? (
+                                  <span className="inline-flex items-center gap-1">
+                                    <Link
+                                      href={
+                                        r.leader.isNPP
+                                          ? buildNppHref({
+                                              sequentialId: r.leader.sequentialId ?? undefined,
+                                              _id: r.leader.id,
+                                            })
+                                          : buildCharacterHref({
+                                              sequentialId: r.leader.sequentialId ?? undefined,
+                                              _id: r.leader.id,
+                                            })
+                                      }
+                                      className="inline-flex items-center gap-1 font-medium text-foreground hover:text-primary hover:underline"
+                                    >
+                                      <Avatar
+                                        url={r.leader.avatarUrl}
+                                        name={r.leader.name}
+                                        size="h-4 w-4"
+                                        initialClassName="text-[9px]"
+                                        borderKey={r.leader.borderKey}
+                                        tintColor={r.leader.tintColor}
+                                      />
+                                      <span>{r.leader.name}</span>
+                                    </Link>
+                                    {r.leader.isNPP && (
+                                      <span className="rounded bg-card-elevated px-1 py-0.5 text-[10px] font-medium uppercase leading-none text-muted">
+                                        NPP
+                                      </span>
+                                    )}
+                                  </span>
+                                ) : (
+                                  <span>{r.leaderName ?? "Vacant"}</span>
+                                )}
+                                <span>·</span>
+                                <span
+                                  className={`font-mono font-semibold tabular-nums sm:hidden ${approvalTone}`}
+                                >
+                                  {Math.round(r.approval)}% appr.
+                                </span>
+                                <span className="sm:hidden">·</span>
+                                <span className="font-mono tabular-nums text-foreground">
+                                  {formatLocalAmountFull(
+                                    r.treasury,
+                                    (r.currency ?? "USD") as CurrencyCode
+                                  )}
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="hidden px-4 py-3 text-muted md:table-cell">
+                          {r.suspended ? (
+                            <Badge color="error">Suspended</Badge>
+                          ) : r.leader ? (
+                            <div className="flex min-w-0 items-center gap-1.5">
+                              <Link
+                                href={
+                                  r.leader.isNPP
+                                    ? buildNppHref({
+                                        sequentialId: r.leader.sequentialId ?? undefined,
+                                        _id: r.leader.id,
+                                      })
+                                    : buildCharacterHref({
+                                        sequentialId: r.leader.sequentialId ?? undefined,
+                                        _id: r.leader.id,
+                                      })
+                                }
+                                className="inline-flex min-w-0 items-center gap-2 font-medium text-foreground hover:text-primary hover:underline"
+                              >
+                                <Avatar
+                                  url={r.leader.avatarUrl}
+                                  name={r.leader.name}
+                                  size="h-6 w-6"
+                                  borderKey={r.leader.borderKey}
+                                  tintColor={r.leader.tintColor}
+                                />
+                                <span className="truncate">{r.leader.name}</span>
+                              </Link>
+                              {r.leader.isNPP && (
+                                <span className="shrink-0 rounded bg-card-elevated px-1 py-0.5 text-[10px] font-medium uppercase leading-none text-muted">
+                                  NPP
+                                </span>
+                              )}
+                            </div>
+                          ) : (
+                            (r.leaderName ?? <Badge color="warning">Vacant</Badge>)
+                          )}
+                        </td>
+                        <td className="px-4 py-3 text-right font-mono font-medium tabular-nums text-foreground">
+                          {Math.round(r.members).toLocaleString("en-US")}
+                        </td>
+                        <td className="hidden px-4 py-3 text-right sm:table-cell">
+                          <div className="inline-flex items-center justify-end gap-2">
+                            <div className="hidden h-1.5 w-14 overflow-hidden rounded-full bg-card-border/70 sm:block">
+                              <div
+                                className={`h-full rounded-full ${approvalBarTone}`}
+                                style={{ width: `${Math.min(100, Math.max(0, r.approval))}%` }}
+                              />
+                            </div>
+                            <span
+                              className={`w-9 text-right font-mono font-semibold tabular-nums ${approvalTone}`}
+                            >
+                              {Math.round(r.approval)}%
+                            </span>
+                          </div>
+                        </td>
+                        <td className="hidden px-4 py-3 text-right font-mono font-medium tabular-nums text-foreground md:table-cell">
+                          {formatLocalAmountFull(r.treasury, (r.currency ?? "USD") as CurrencyCode)}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
           )}
         </div>
       </section>
@@ -483,14 +704,30 @@ export default function UnionsPage() {
   );
 }
 
-function StatCell({ label, value, hint }: { label: string; value: string; hint?: string }) {
+function StatCell({
+  label,
+  value,
+  hint,
+  accent,
+  className = "",
+}: {
+  label: string;
+  value: string;
+  hint?: string;
+  accent?: string;
+  className?: string;
+}) {
   return (
-    <div className="flex min-w-max flex-col px-5 py-3">
-      <span className="flex items-center text-body-sm font-medium text-muted">
-        {label}
+    <div className={`flex min-w-0 flex-col bg-card px-4 py-3 sm:px-5 ${className}`}>
+      <span className="inline-flex items-center gap-1 text-caption font-medium uppercase leading-tight tracking-[0.06em] text-muted sm:whitespace-nowrap">
+        <span>{label}</span>
         {hint && <Tooltip content={hint} />}
       </span>
-      <span className="text-body-lg font-bold tabular-nums">{value}</span>
+      <span
+        className={`mt-0.5 font-mono text-body-lg font-bold tabular-nums ${accent ?? "text-foreground"}`}
+      >
+        {value}
+      </span>
     </div>
   );
 }

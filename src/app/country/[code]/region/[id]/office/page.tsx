@@ -141,6 +141,7 @@ export default async function GovernorOfficePage({ params }: Props) {
   // separately costs many round trips on a slow page.
   const [
     holderChar,
+    holderNpp,
     holderPartyDoc,
     officeState,
     awaitingAssentBills,
@@ -159,7 +160,13 @@ export default async function GovernorOfficePage({ params }: Props) {
     officeHolder?.characterId
       ? charactersCollection(db).findOne(
           { _id: officeHolder.characterId },
-          { projection: { avatarUrl: 1, userId: 1 } }
+          { projection: { avatarUrl: 1, userId: 1, sequentialId: 1 } }
+        )
+      : Promise.resolve(null),
+    officeHolder?.isNPP && officeHolder?.nppId
+      ? nppsCollection(db).findOne(
+          { _id: officeHolder.nppId },
+          { projection: { sequentialId: 1, avatarUrl: 1 } }
         )
       : Promise.resolve(null),
     hasHolderParty
@@ -267,7 +274,14 @@ export default async function GovernorOfficePage({ params }: Props) {
     getGameTime(),
   ]);
   // Holder chip data, resolved in the batch above.
-  const officeHolderAvatarUrl: string | null = holderChar?.avatarUrl ?? null;
+  const officeHolderAvatarUrl: string | null =
+    holderChar?.avatarUrl ?? holderNpp?.avatarUrl ?? null;
+  const officeHolderIsNpp = Boolean(officeHolder?.isNPP && !officeHolder?.characterId);
+  const officeHolderProfileHref: string | null = officeHolder?.characterId
+    ? `/character/${holderChar?.sequentialId ?? officeHolder.characterId.toString()}`
+    : officeHolderIsNpp && officeHolder?.nppId
+      ? `/politicians/npp/${holderNpp?.sequentialId ?? officeHolder.nppId.toString()}`
+      : null;
   const holderBorderMap = holderChar?.userId
     ? await fetchBordersByUserIds(db, [holderChar.userId])
     : new Map();
@@ -570,6 +584,8 @@ export default async function GovernorOfficePage({ params }: Props) {
         // country config into the browser for one label.
         ordersLabel={getExecutiveOrderNamePlural(countryId)}
         officeHolderName={officeHolder?.characterName ?? null}
+        officeHolderProfileHref={officeHolderProfileHref}
+        officeHolderIsNpp={officeHolderIsNpp}
         officeHolderAvatarUrl={officeHolderAvatarUrl}
         officeHolderBorderKey={officeHolderBorderKey}
         officeHolderTintColor={officeHolderTintColor}

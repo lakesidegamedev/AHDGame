@@ -74,13 +74,9 @@ export default function BackgroundMacroInspector({
             </button>
           </div>
           <p className="font-medium">Background macro simulation</p>
-          <p className="text-muted-foreground">
-            Aggregate economy only. Political play is unavailable.
-          </p>
+          <p className="text-muted">Aggregate economy only. Political play is unavailable.</p>
           {summary.provenance === "estimated-background" && (
-            <p className="text-muted-foreground">
-              Coarse simulation estimates, not historical statistics.
-            </p>
+            <p className="text-muted">Coarse simulation estimates, not historical statistics.</p>
           )}
           <dl className="grid grid-cols-2 gap-x-4 gap-y-2">
             <dt>Population estimate</dt>

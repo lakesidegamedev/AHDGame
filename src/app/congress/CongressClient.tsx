@@ -3,7 +3,12 @@
 import { useState, useEffect, useCallback, Suspense } from "react";
 import Link from "next/link";
 import { HeroImage } from "@/components/HeroImage";
-import { Skeleton } from "@/components/ui";
+import { Avatar } from "@/components/Avatar";
+import { CountryFlag } from "@/components/CountryFlag";
+import { StateFlag } from "@/components/StateFlag";
+import { PartyLogo } from "@/components/PartyLogo";
+import { Badge, Skeleton } from "@/components/ui";
+import { countryUrl, partyUrl, regionUrl } from "@/lib/urls";
 import { useSearchParams, useRouter, usePathname } from "next/navigation";
 import { CongressCompositionTab } from "./components/CongressCompositionTab";
 import { CongressBillsTab } from "./components/CongressBillsTab";
@@ -21,7 +26,7 @@ import { TariffsTab } from "@/components/legislature/TariffsTab";
 import { SubsidiesTab } from "@/components/legislature/SubsidiesTab";
 import type { CongressMembersResponse } from "@/lib/congress/types";
 import type { BillsResponse } from "@/lib/legislature/dto/billDisplay";
-import { PILL_SELECTED, PILL_SHAPE, pillClass } from "@/components/ui/selectedState";
+import { PILL_SELECTED, PILL_SHAPE } from "@/components/ui/selectedState";
 
 export function USCongressPage({ countryId }: { countryId: CountryId }) {
   const searchParams = useSearchParams();
@@ -141,6 +146,13 @@ export function USCongressPage({ countryId }: { countryId: CountryId }) {
             characterId: l.characterId ?? null,
             sequentialId: l.sequentialId ?? null,
             characterName: l.characterName ?? "",
+            party: l.party ?? null,
+            partyName: l.partyName,
+            partyColor: l.partyColor,
+            state: l.state,
+            avatarUrl: l.avatarUrl,
+            borderKey: l.borderKey ?? null,
+            tintColor: l.tintColor ?? null,
             isVacant: l.isVacant ?? !l.characterId,
             isNPP: !!l.isNPP,
           }))
@@ -204,12 +216,110 @@ export function USCongressPage({ countryId }: { countryId: CountryId }) {
   const upperChamberLabel = legislature.upperChamber?.shortName ?? "";
   const lowerChamberLabel = legislature.lowerChamber.shortName;
 
+  const renderLeaderCell = (label: string, leader: LeaderStrip | null, vacantNote?: string) => {
+    const href =
+      leader && !leader.isVacant && leader.characterId
+        ? leader.isNPP
+          ? `/politicians/npp/${leader.sequentialId ?? leader.characterId}`
+          : `/character/${leader.sequentialId ?? leader.characterId}`
+        : null;
+    return (
+      <div className="flex min-w-[200px] flex-1 flex-col justify-center px-5 py-3">
+        <span className="text-body-sm font-medium text-muted">{label}</span>
+        {leader && !leader.isVacant && leader.characterId && href ? (
+          <div className="mt-1 flex items-center gap-2.5 min-w-0">
+            <Link
+              href={href}
+              className="shrink-0 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              aria-label={leader.characterName}
+            >
+              <Avatar
+                url={leader.avatarUrl}
+                name={leader.characterName}
+                size="h-8 w-8"
+                borderKey={leader.borderKey}
+                tintColor={leader.tintColor}
+              />
+            </Link>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <Link
+                  href={href}
+                  className="truncate text-body font-semibold text-foreground hover:text-primary hover:underline"
+                >
+                  {leader.characterName}
+                </Link>
+                {leader.isNPP && (
+                  <Badge color="default" variant="tag">
+                    NPP
+                  </Badge>
+                )}
+              </div>
+              {(leader.partyName || leader.state) && (
+                <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-body-sm text-muted">
+                  {leader.partyName && leader.party ? (
+                    <Link
+                      href={partyUrl(countryId, leader.party)}
+                      className="inline-flex items-center gap-1 font-medium hover:underline"
+                      style={{ color: leader.partyColor || undefined }}
+                    >
+                      <PartyLogo
+                        partyId={leader.party}
+                        partyColor={leader.partyColor ?? "#888888"}
+                        size="h-2 w-2"
+                        countryId={countryId}
+                      />
+                      <span className="truncate">{leader.partyName}</span>
+                    </Link>
+                  ) : null}
+                  {leader.state && (
+                    <Link
+                      href={regionUrl(countryId, leader.state)}
+                      className="inline-flex items-center gap-1 text-muted hover:text-foreground hover:underline"
+                    >
+                      <StateFlag stateId={leader.state} size="sm" />
+                      <span>{leader.state}</span>
+                    </Link>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+        ) : (
+          <div className="mt-0.5">
+            <span className="text-body-lg font-bold text-muted">Vacant</span>
+            {vacantNote && (
+              <span className="block max-w-[16rem] text-body-sm text-muted">{vacantNote}</span>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  const majorityPct =
+    totalSeats && totalSeats > 0
+      ? Math.max(0, Math.min(100, (majoritySeats / totalSeats) * 100))
+      : 0;
+
   return (
     <div className="min-h-screen bg-background">
-      <main className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-8 overflow-x-hidden">
+      <main className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-6 sm:py-8 overflow-x-hidden">
         <h1 className="sr-only">
           {legislature.name} — Membership, legislation, and chamber leadership
         </h1>
+
+        <nav className="mb-3 flex flex-wrap items-center gap-2 text-body-sm text-muted">
+          <Link
+            href={countryUrl(countryId)}
+            className="inline-flex items-center gap-1.5 hover:text-foreground hover:underline"
+          >
+            <CountryFlag country={countryId} size="sm" />
+            <span>{COUNTRY_CLIENT_CONFIGS[countryId].name}</span>
+          </Link>
+          <span aria-hidden>/</span>
+          <span className="text-foreground font-medium">{legislature.name}</span>
+        </nav>
 
         <header className="relative mb-5 overflow-hidden rounded-2xl border border-card-border bg-card shadow-lg">
           {/* Hero image */}
@@ -255,7 +365,7 @@ export function USCongressPage({ countryId }: { countryId: CountryId }) {
               </div>
               {/* Bottom: title + tagline */}
               <div>
-                <h2 className="text-heading font-bold tracking-tight text-white drop-shadow-md sm:text-heading">
+                <h2 className="text-heading font-bold tracking-tight text-white drop-shadow-md sm:text-display">
                   {hero.title}
                 </h2>
                 <p className="mt-1 text-body text-white/90 drop-shadow sm:text-body-lg">
@@ -266,85 +376,70 @@ export function USCongressPage({ countryId }: { countryId: CountryId }) {
           </div>
 
           {/* Stats strip */}
-          <div className="flex items-center overflow-x-auto divide-x divide-card-border border-t border-card-border">
+          <div className="flex flex-wrap items-stretch divide-y divide-card-border border-t border-card-border md:flex-nowrap md:divide-x md:divide-y-0">
             {/* Majority party */}
-            <div className="flex flex-col px-5 py-3 min-w-[140px]">
+            <div className="flex min-w-[160px] flex-col justify-center px-5 py-3">
               <span className="text-body-sm font-medium text-muted">Majority party</span>
               {majorityParty ? (
-                <span
-                  className="text-body-lg font-bold tabular-nums"
+                <Link
+                  href={partyUrl(countryId, majorityParty.party)}
+                  className="mt-0.5 inline-flex items-center gap-1.5 text-body-lg font-bold hover:underline"
                   style={{ color: majorityParty.partyColor || undefined }}
                 >
-                  {majorityParty.partyName}
-                </span>
+                  <PartyLogo
+                    partyId={majorityParty.party}
+                    partyColor={majorityParty.partyColor || "#888888"}
+                    size="h-2.5 w-2.5"
+                    countryId={countryId}
+                  />
+                  <span className="truncate">{majorityParty.partyName}</span>
+                </Link>
               ) : (
-                <span className="text-body-lg font-bold text-muted">—</span>
+                <span className="text-body-lg font-bold text-muted">-</span>
               )}
             </div>
 
-            {/* Seats */}
-            <div className="flex flex-col px-5 py-3 min-w-[100px]">
-              <span className="text-body-sm font-medium text-muted">Seats</span>
-              <span className="text-body-lg font-bold tabular-nums">
-                {loading || totalSeats === undefined ? "…" : `${majoritySeats} / ${totalSeats}`}
+            {/* Seats + proportional bar */}
+            <div className="flex min-w-[140px] flex-col justify-center px-5 py-3">
+              <span className="text-body-sm font-medium text-muted">Majority seats</span>
+              <span className="font-mono text-body-lg font-bold tabular-nums">
+                {loading || totalSeats === undefined ? "..." : `${majoritySeats} / ${totalSeats}`}
               </span>
+              {totalSeats && totalSeats > 0 ? (
+                <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-track">
+                  <div
+                    className="h-1.5 rounded-full transition-all"
+                    style={{
+                      width: `${majorityPct}%`,
+                      backgroundColor: majorityParty?.partyColor || "var(--color-primary)",
+                    }}
+                  />
+                </div>
+              ) : null}
             </div>
 
             {/* Speaker / Senate Majority Leader */}
-            <div className="flex flex-col px-5 py-3 min-w-[160px]">
-              <span className="text-body-sm font-medium text-muted">
-                {activeTab === "senate" ? `${upperChamberLabel} Leader` : "Speaker"}
-              </span>
-              {speakerOrSML && !speakerOrSML.isVacant && speakerOrSML.characterId ? (
-                <Link
-                  href={
-                    speakerOrSML.isNPP
-                      ? `/politicians/npp/${speakerOrSML.sequentialId ?? speakerOrSML.characterId}`
-                      : `/character/${speakerOrSML.sequentialId ?? speakerOrSML.characterId}`
-                  }
-                  className="text-body-lg font-bold text-primary hover:underline truncate"
-                >
-                  {speakerOrSML.characterName}
-                </Link>
-              ) : (
-                <span className="text-body-lg font-bold text-muted">Vacant</span>
-              )}
-            </div>
+            {renderLeaderCell(
+              activeTab === "senate" ? `${upperChamberLabel} Leader` : "Speaker",
+              speakerOrSML
+            )}
 
             {/* Minority Leader */}
-            <div className="flex flex-col px-5 py-3 min-w-[160px]">
-              <span className="text-body-sm font-medium text-muted">Minority leader</span>
-              {minorityLeader && !minorityLeader.isVacant && minorityLeader.characterId ? (
-                <Link
-                  href={
-                    minorityLeader.isNPP
-                      ? `/politicians/npp/${minorityLeader.sequentialId ?? minorityLeader.characterId}`
-                      : `/character/${minorityLeader.sequentialId ?? minorityLeader.characterId}`
-                  }
-                  className="text-body-lg font-bold text-primary hover:underline truncate"
-                >
-                  {minorityLeader.characterName}
-                </Link>
-              ) : (
-                <>
-                  <span className="text-body-lg font-bold text-muted">Vacant</span>
-                  <span className="max-w-[16rem] text-body-sm text-muted">
-                    Filled by election among players of the party not in power. It stays vacant
-                    until one of them stands.
-                  </span>
-                </>
-              )}
-            </div>
+            {renderLeaderCell(
+              "Minority leader",
+              minorityLeader,
+              "Filled by election among players of the party not in power. It stays vacant until one of them stands."
+            )}
           </div>
         </header>
 
         {error && (
-          <div className="mb-6 rounded-lg border border-red-500/40 bg-red-500/10 p-4">
+          <div className="mb-6 rounded-lg border border-error/40 bg-error/10 p-4">
             <div className="flex items-start justify-between gap-3">
               <div>
-                <h3 className="text-body-lg font-semibold text-red-400">{error.message}</h3>
+                <h3 className="text-body-lg font-semibold text-error">{error.message}</h3>
                 {error.details.length > 0 && (
-                  <ul className="mt-2 space-y-1 text-body-sm text-red-300/80">
+                  <ul className="mt-2 space-y-1 text-body-sm text-error/85">
                     {error.details.map((detail, i) => (
                       <li key={i}>• {detail}</li>
                     ))}
@@ -353,7 +448,7 @@ export function USCongressPage({ countryId }: { countryId: CountryId }) {
               </div>
               <button
                 onClick={fetchMembers}
-                className="shrink-0 rounded-lg bg-red-500/20 px-3 py-1.5 text-body-sm font-medium text-red-400 hover:bg-red-500/30 transition-colors"
+                className="shrink-0 rounded-lg bg-error/20 px-3 py-1.5 text-body-sm font-medium text-error hover:bg-error/30 transition-colors"
               >
                 Retry
               </button>
@@ -361,7 +456,7 @@ export function USCongressPage({ countryId }: { countryId: CountryId }) {
           </div>
         )}
 
-        <div className="mb-6 flex gap-1 overflow-x-auto overflow-y-hidden border-b border-card-border pb-2">
+        <div className="mb-6 flex gap-1 overflow-x-auto overflow-y-hidden border-b border-card-border">
           {PAGE_TABS.map(({ key, label }) => (
             <button
               key={key}
@@ -370,7 +465,11 @@ export function USCongressPage({ countryId }: { countryId: CountryId }) {
               aria-controls="congress-content"
               id={`page-tab-${key}`}
               onClick={() => setPageTab(key)}
-              className={`px-4 py-1.5 text-body focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background ${pillClass(pageTab === key)}`}
+              className={`shrink-0 whitespace-nowrap border-b-2 px-3.5 py-2.5 text-body font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background ${
+                pageTab === key
+                  ? "border-primary text-foreground"
+                  : "border-transparent text-muted hover:border-card-border hover:text-foreground"
+              }`}
             >
               {label}
             </button>

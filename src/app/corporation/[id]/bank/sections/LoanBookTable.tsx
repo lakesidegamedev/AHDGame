@@ -9,7 +9,8 @@ import {
   type CreditBandId,
   type LendingProfileId,
 } from "@/lib/banking/rules/creditBands";
-import { MAX_NPC_FLOW_PER_TURN_FRACTION } from "@/lib/banking/rules/loans";
+import { ARREARS_DEFAULT_TURNS, MAX_NPC_FLOW_PER_TURN_FRACTION } from "@/lib/banking/rules/loans";
+import { LOAN_RESTRUCTURE_EXTRA_TURNS, type LoanAction } from "@/lib/banking/rules/loanRecourse";
 import type { ConsolePayload, OutlookPayload } from "../types";
 import { partyHref, turnsToHours } from "../lib/helpers";
 import { SmallButton, TableScroll, Td, Th } from "@/components/corporation/dense/DenseKit";
@@ -32,7 +33,13 @@ const STATUS_TONE: Record<string, string> = {
   pending: "text-foreground",
   arrears: "text-warning",
   defaulted: "text-error",
+  written_off: "text-muted",
+  repaid: "text-muted",
   rejected: "text-error",
+};
+
+const STATUS_LABEL: Record<string, string> = {
+  written_off: "written off",
 };
 
 function HouseholdBookTable({
@@ -281,8 +288,58 @@ export function LoanBookTable({
 }) {
   const named = loans.filter((l) => l.borrowerType !== "npcBulk");
   const hasPending = named.some((l) => l.status === "pending");
-  const showActions = canMutate && hasPending;
+  const delinquentCount = named.filter(
+    (l) => l.status === "arrears" || l.status === "defaulted"
+  ).length;
+  const showActions = canMutate && (hasPending || delinquentCount > 0);
   const [decidingId, setDecidingId] = useState<string | null>(null);
+
+  const actOnLoan = async (loan: ConsolePayload["loans"][number], action: LoanAction) => {
+    if (decidingId) return;
+    if (action === "write_off") {
+      if (
+        !confirm(
+          `Write off ${formatBankMoney(loan.outstanding, currency)} for ${loan.borrower?.name ?? "this borrower"}? Their default penalty stays active.`
+        )
+      ) {
+        return;
+      }
+    } else if (action === "forgive") {
+      if (
+        !confirm(
+          `Forgive ${formatBankMoney(loan.outstanding, currency)} for ${loan.borrower?.name ?? "this borrower"}? This marks the loan repaid and may lift their default penalty.`
+        )
+      ) {
+        return;
+      }
+    }
+    setDecidingId(loan.id);
+    try {
+      const res = await fetch(`/api/corporations/${corporationId}/bank/loans/${loan.id}/action`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast(apiErrorText(json, "Could not update the loan"), "error");
+        return;
+      }
+      showToast(
+        action === "restructure"
+          ? `Loan restructured: term extended by ${LOAN_RESTRUCTURE_EXTRA_TURNS} turns and returned to current status.`
+          : action === "write_off"
+            ? "Loan written off. Borrower default history remains on record."
+            : "Loan forgiven and closed as repaid.",
+        "success"
+      );
+      onChanged();
+    } catch {
+      showToast("Could not update the loan", "error");
+    } finally {
+      setDecidingId(null);
+    }
+  };
 
   const decide = async (loanId: string, decision: "accept" | "reject") => {
     if (decidingId) return;
@@ -331,17 +388,34 @@ export function LoanBookTable({
             showToast={showToast}
           />
         )}
-        <div className="space-y-1">
+        <div className="space-y-2">
           <h3 className="border-b border-card-border pb-1 text-body-lg font-medium text-foreground">
             Player loans
           </h3>
+          {delinquentCount > 0 && (
+            <div
+              role="status"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-error/35 border-l-4 border-l-error bg-error/5 px-3 py-2 text-body-sm text-foreground"
+            >
+              <span>
+                <span className="font-semibold text-error">
+                  {delinquentCount === 1
+                    ? "1 delinquent loan"
+                    : `${delinquentCount} delinquent loans`}
+                </span>{" "}
+                in arrears or default. Restructure to extend the term by{" "}
+                {LOAN_RESTRUCTURE_EXTRA_TURNS} turns, write off to close with penalty intact, or
+                forgive to mark repaid.
+              </span>
+            </div>
+          )}
           {named.length === 0 ? (
             <p className="py-1 text-body-sm text-muted">
               No player loans. Named character and corporation loans appear here.
             </p>
           ) : (
             <TableScroll>
-              <table className="w-full min-w-[640px] border-collapse">
+              <table className="w-full min-w-[720px] border-collapse">
                 <thead>
                   <tr>
                     <Th>Borrower</Th>
@@ -350,62 +424,144 @@ export function LoanBookTable({
                     <Th align="right">Rate</Th>
                     <Th>Term</Th>
                     <Th>Status</Th>
-                    {showActions && <Th align="right">Decision</Th>}
+                    {showActions && <Th align="right">Action</Th>}
                   </tr>
                 </thead>
                 <tbody>
-                  {named.map((loan) => (
-                    <tr key={loan.id}>
-                      <Td>
-                        {loan.borrower ? (
-                          <Link
-                            href={partyHref(
-                              loan.borrowerType === "character" ? "character" : "corporation",
-                              loan.borrower
+                  {named.map((loan) => {
+                    const flag = loan.borrowerCreditFlag;
+                    const isDelinquent = loan.status === "arrears" || loan.status === "defaulted";
+                    return (
+                      <tr key={loan.id}>
+                        <Td wrap>
+                          <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
+                            {loan.borrower ? (
+                              <Link
+                                href={partyHref(
+                                  loan.borrowerType === "character" ? "character" : "corporation",
+                                  loan.borrower
+                                )}
+                                className="text-foreground hover:underline"
+                              >
+                                {loan.borrower.name}
+                              </Link>
+                            ) : (
+                              <span className="text-muted">Unknown borrower</span>
                             )}
-                            className="text-foreground hover:underline"
-                          >
-                            {loan.borrower.name}
-                          </Link>
-                        ) : (
-                          <span className="text-muted">Unknown borrower</span>
-                        )}
-                        <span className="ml-1.5 text-body-sm text-muted">{loan.borrowerType}</span>
-                      </Td>
-                      <Td align="right">{formatBankMoney(loan.principal, currency)}</Td>
-                      <Td align="right">{formatBankMoney(loan.outstanding, currency)}</Td>
-                      <Td align="right">{formatRatePercent(loan.ratePercent)}</Td>
-                      <Td
-                        className="font-mono text-muted"
-                        title={`Term runs ${turnsToHours(loan.termTurns)} from origination`}
-                      >
-                        T{loan.originatedTurn}, {loan.termTurns}t
-                      </Td>
-                      <Td className={STATUS_TONE[loan.status] ?? "text-muted"}>{loan.status}</Td>
-                      {showActions && (
-                        <Td align="right" numeric={false}>
-                          {loan.status === "pending" ? (
-                            <span className="inline-flex gap-1.5">
-                              <SmallButton
-                                tone="primary"
-                                disabled={decidingId !== null}
-                                onClick={() => void decide(loan.id, "accept")}
+                            <span className="text-body-sm text-muted">{loan.borrowerType}</span>
+                            {flag?.active && (
+                              <span
+                                className="rounded-full border border-error/40 bg-error/10 px-1.5 py-px font-mono text-caption font-medium text-error"
+                                title="Cross-bank default penalty blocks new loans until this turn or until defaulted loans are settled"
                               >
-                                Approve
-                              </SmallButton>
-                              <SmallButton
-                                tone="danger"
-                                disabled={decidingId !== null}
-                                onClick={() => void decide(loan.id, "reject")}
-                              >
-                                Decline
-                              </SmallButton>
-                            </span>
-                          ) : null}
+                                Penalty{flag.penaltyUntilTurn ? ` T${flag.penaltyUntilTurn}` : ""}
+                              </span>
+                            )}
+                            {!flag?.active && (flag?.defaultCount ?? 0) > 0 && (
+                              <span className="rounded-full border border-warning/40 bg-warning/10 px-1.5 py-px font-mono text-caption font-medium text-warning">
+                                {flag!.defaultCount} prior{" "}
+                                {flag!.defaultCount === 1 ? "default" : "defaults"}
+                              </span>
+                            )}
+                          </div>
                         </Td>
-                      )}
-                    </tr>
-                  ))}
+                        <Td align="right">{formatBankMoney(loan.principal, currency)}</Td>
+                        <Td align="right">
+                          {loan.status === "written_off" && (loan.writtenOffAmount ?? 0) > 0 ? (
+                            <span className="text-muted" title="Written-off balance">
+                              {formatBankMoney(loan.writtenOffAmount!, currency)} w/o
+                            </span>
+                          ) : (
+                            formatBankMoney(loan.outstanding, currency)
+                          )}
+                        </Td>
+                        <Td align="right">{formatRatePercent(loan.ratePercent)}</Td>
+                        <Td
+                          className="font-mono text-muted"
+                          title={`Term runs ${turnsToHours(loan.termTurns)} from origination`}
+                        >
+                          <div>
+                            T{loan.originatedTurn}, {loan.termTurns}t
+                          </div>
+                          {loan.restructuredAtTurn != null && (
+                            <div className="text-caption text-muted">
+                              restruct. T{loan.restructuredAtTurn}
+                            </div>
+                          )}
+                        </Td>
+                        <Td className={STATUS_TONE[loan.status] ?? "text-muted"}>
+                          <div className="font-medium">
+                            {STATUS_LABEL[loan.status] ?? loan.status}
+                          </div>
+                          {loan.status === "arrears" && loan.arrearsTurns > 0 && (
+                            <div className="font-mono text-caption text-warning">
+                              {loan.arrearsTurns}/{ARREARS_DEFAULT_TURNS} missed
+                            </div>
+                          )}
+                          {loan.status === "defaulted" && loan.defaultedAtTurn != null && (
+                            <div className="font-mono text-caption text-error">
+                              since T{loan.defaultedAtTurn}
+                            </div>
+                          )}
+                          {loan.status === "written_off" && loan.writtenOffAtTurn != null && (
+                            <div className="font-mono text-caption text-muted">
+                              at T{loan.writtenOffAtTurn}
+                            </div>
+                          )}
+                        </Td>
+                        {showActions && (
+                          <Td align="right" numeric={false}>
+                            {loan.status === "pending" ? (
+                              <span className="inline-flex gap-1.5">
+                                <SmallButton
+                                  tone="primary"
+                                  disabled={decidingId !== null}
+                                  onClick={() => void decide(loan.id, "accept")}
+                                >
+                                  Approve
+                                </SmallButton>
+                                <SmallButton
+                                  tone="danger"
+                                  disabled={decidingId !== null}
+                                  onClick={() => void decide(loan.id, "reject")}
+                                >
+                                  Decline
+                                </SmallButton>
+                              </span>
+                            ) : isDelinquent ? (
+                              <span className="inline-flex flex-wrap justify-end gap-1.5">
+                                {loan.outstanding > 0 && (
+                                  <SmallButton
+                                    tone="primary"
+                                    disabled={decidingId !== null}
+                                    onClick={() => void actOnLoan(loan, "restructure")}
+                                    title={`Extend contract term by ${LOAN_RESTRUCTURE_EXTRA_TURNS} turns and reset status to current`}
+                                  >
+                                    Restructure
+                                  </SmallButton>
+                                )}
+                                <SmallButton
+                                  tone="danger"
+                                  disabled={decidingId !== null}
+                                  onClick={() => void actOnLoan(loan, "write_off")}
+                                  title="Close balance as written off; borrower penalty remains"
+                                >
+                                  Write off
+                                </SmallButton>
+                                <SmallButton
+                                  disabled={decidingId !== null}
+                                  onClick={() => void actOnLoan(loan, "forgive")}
+                                  title="Mark loan repaid and lift default penalty if no other defaults remain"
+                                >
+                                  Forgive
+                                </SmallButton>
+                              </span>
+                            ) : null}
+                          </Td>
+                        )}
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </TableScroll>

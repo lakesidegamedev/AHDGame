@@ -199,6 +199,7 @@ export function CorpNoticesPanel({
   const money = useCorpMoney(corporation.liquidCurrencyCode, corporation.countryId);
   const turnStatus = useGameTurnStatus();
 
+  const [showAll, setShowAll] = useState(false);
   const [antitrust, setAntitrust] = useState<{
     corpId: string;
     caseView: AntitrustCaseView | null;
@@ -260,13 +261,13 @@ export function CorpNoticesPanel({
   const activeBargaining = isCeo && bargaining?.corpId === corpId ? bargaining.campaigns : null;
 
   function jumpToIndustrialRelations() {
-    if (activeTab !== "ceo") onTabChange("ceo");
+    if (activeTab !== "ceo-policies") onTabChange("ceo-policies");
     const scrollToSection = () => {
       document
         .getElementById("ceo-industrial-relations")
         ?.scrollIntoView({ behavior: "smooth", block: "start" });
     };
-    if (activeTab === "ceo") {
+    if (activeTab === "ceo-policies") {
       scrollToSection();
     } else {
       window.setTimeout(scrollToSection, 150);
@@ -725,7 +726,7 @@ export function CorpNoticesPanel({
     isCeo,
     autopilot: corporation.autopilot,
   });
-  if (autopilotNotice && activeTab !== "ceo") {
+  if (autopilotNotice && activeTab !== "ceo-policies") {
     items.push({
       key: "autopilot-pending",
       tone: autopilotNotice.tone,
@@ -734,10 +735,10 @@ export function CorpNoticesPanel({
       action: (
         <button
           type="button"
-          onClick={() => onTabChange("ceo")}
+          onClick={() => onTabChange("ceo-policies")}
           className="text-body-sm font-semibold text-primary hover:underline"
         >
-          CEO Office &rarr;
+          Policies &rarr;
         </button>
       ),
     });
@@ -860,6 +861,8 @@ export function CorpNoticesPanel({
   if (items.length === 0) return null;
 
   const sorted = [...items].sort((a, b) => TONE_ORDER[a.tone] - TONE_ORDER[b.tone]);
+  const visible = showAll ? sorted : sorted.filter((item, idx) => item.tone === "error" || idx < 2);
+  const hiddenCount = sorted.length - visible.length;
 
   return (
     <section
@@ -870,9 +873,14 @@ export function CorpNoticesPanel({
         <span className="text-body-sm font-semibold uppercase tracking-[0.1em] text-muted">
           Notices ({sorted.length})
         </span>
+        {(hiddenCount > 0 || (showAll && sorted.length > 2)) && (
+          <SmallButton onClick={() => setShowAll((prev) => !prev)}>
+            {showAll ? "Show fewer" : `Show all (${sorted.length})`}
+          </SmallButton>
+        )}
       </div>
       <ul className="divide-y divide-card-border/70">
-        {sorted.map((item) => (
+        {visible.map((item) => (
           <li
             key={item.key}
             role={item.tone === "error" ? "alert" : "status"}

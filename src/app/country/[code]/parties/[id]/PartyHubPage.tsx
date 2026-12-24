@@ -11,6 +11,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 
 import { Button, CardSkeleton, Skeleton } from "@/components/ui";
+import { CountryFlag } from "@/components/CountryFlag";
 
 import { NationalPartyCommitteeRoster } from "./components/NationalPartyCommitteeRoster";
 import { NationalPartyOfficerRow } from "./components/NationalPartyOfficerRow";
@@ -642,17 +643,10 @@ function NationalPartyHub({ scope }: { scope: Extract<PartyHubScope, { kind: "na
       backLink={
         <Link
           href={partiesListHref}
-          className="mb-4 inline-flex items-center gap-2 text-body font-medium text-muted transition-colors hover:text-foreground"
+          className="mb-4 inline-flex items-center gap-2 text-body font-medium text-muted transition-colors hover:text-foreground hover:underline"
         >
-          <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth={2}
-              d="M15 19l-7-7 7-7"
-            />
-          </svg>
-          All parties
+          <CountryFlag country={party.countryId} size="sm" />
+          <span>← All parties</span>
         </Link>
       }
       headerContext="National headquarters"

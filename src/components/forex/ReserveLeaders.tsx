@@ -10,10 +10,10 @@ interface Props {
   leaders: ReserveLeaderDisplay[];
 }
 
-/** Format a volatility reduction (0.5 → "−50%"); trims trailing .0 (12.5 stays). */
+/** Format a volatility reduction (0.5 -> "-50%"); trims trailing .0 (12.5 stays). */
 function formatReductionPct(reduction: number): string {
   const pct = reduction * 100;
-  return `−${Number.isInteger(pct) ? pct : pct.toFixed(1)}%`;
+  return `-${Number.isInteger(pct) ? pct : pct.toFixed(1)}%`;
 }
 
 /**
@@ -28,20 +28,17 @@ export function ReserveLeaders({ leaders }: Props) {
   if (leaders.length === 0) return null;
 
   return (
-    <div className="rounded-xl border border-card-border bg-card shadow-sm overflow-hidden">
-      <div className="px-5 py-4 border-b border-card-border">
-        <div className="flex items-center justify-between gap-3">
+    <div className="overflow-hidden rounded-xl border border-card-border bg-card shadow-card">
+      <div className="border-b border-card-border px-5 py-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-body font-semibold text-foreground">Reserve currencies</h2>
-          <span className="rounded-full border border-card-border px-2.5 py-0.5 text-body-sm font-medium text-muted">
-            Top-3 perk · −50 / −25 / −12.5% volatility
+          <span className="rounded-md border border-card-border bg-background px-2 py-0.5 font-mono text-caption font-medium text-muted">
+            Top 3: -50% / -25% / -12.5% volatility
           </span>
         </div>
-        <p className="text-body-sm text-muted mt-1">
-          Every currency ranked by FX reserves held across all central banks (a country&apos;s own
-          domestic lending reserve doesn&apos;t count). The top three earn{" "}
-          <span className="font-medium text-foreground/70">safe-haven status</span>: their rate
-          moves less each turn (−50% for the leading exchange currency, −25% for #2, −12.5% for #3),
-          so they&apos;re steadier to hold and trade.
+        <p className="mt-1 text-caption text-muted">
+          Ranked by FX reserves held across central banks (domestic lending reserves excluded). Top
+          three earn safe-haven status with lower per-turn rate volatility.
         </p>
       </div>
 
@@ -52,16 +49,23 @@ export function ReserveLeaders({ leaders }: Props) {
           ).toUpperCase();
           const hasBuff = leader.volatilityReduction > 0;
           return (
-            <li key={leader.currencyCode} className="flex items-center gap-4 px-5 py-3">
+            <li
+              key={leader.currencyCode}
+              className="flex items-start gap-3 px-4 py-3 sm:items-center sm:gap-4 sm:px-5"
+            >
               <span
-                className={`w-6 shrink-0 text-center font-mono text-body font-bold tabular-nums ${
+                className={`w-6 shrink-0 pt-0.5 text-center font-mono text-body font-bold tabular-nums sm:pt-0 ${
                   hasBuff ? "text-foreground" : "text-muted"
                 }`}
               >
                 {leader.rank}
               </span>
-              <CountryFlag country={flagCountry} size="sm" className="shrink-0 rounded-[2px]" />
-              <div className="min-w-0 flex-1">
+              <CountryFlag
+                country={flagCountry}
+                size="sm"
+                className="mt-1 shrink-0 rounded-[2px] sm:mt-0"
+              />
+              <div className="min-w-0 flex-1 overflow-hidden">
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                   <span className="text-body font-semibold text-foreground">
                     {leader.currencyCode}
@@ -70,8 +74,9 @@ export function ReserveLeaders({ leaders }: Props) {
                     {CURRENCY_NAMES[leader.currencyCode] ?? leader.currencyCode}
                   </span>
                   {leader.isLeading && (
-                    <span className="rounded-full border border-card-border px-2 py-0.5 text-body-sm font-medium text-muted">
-                      Leading exchange currency
+                    <span className="max-w-full rounded-full border border-card-border px-2 py-0.5 text-caption font-medium leading-tight text-muted">
+                      Leading
+                      <span className="hidden sm:inline"> exchange currency</span>
                     </span>
                   )}
                 </div>
@@ -87,7 +92,7 @@ export function ReserveLeaders({ leaders }: Props) {
                   )}
                 </div>
               </div>
-              <div className="shrink-0 text-right">
+              <div className="shrink-0 pl-2 text-right">
                 <div className="text-body font-semibold tabular-nums text-foreground">
                   {formatAmount(leader.internalValue)}
                 </div>

@@ -77,11 +77,23 @@ function renderTable(props: Partial<Parameters<typeof CeoOperationsTable>[0]> = 
   return { ...handlers, ...props };
 }
 
+function openBulkBar() {
+  const toggle = screen.queryByRole("button", { name: "Bulk edit" });
+  if (toggle) fireEvent.click(toggle);
+}
+
 function bulkBar() {
   return screen.getByLabelText("Bulk action").closest("div")!.parentElement!;
 }
 
 describe("CeoOperationsTable: streamlined bulk bar", () => {
+  it("hides bulk bar until Bulk edit is opened or a row is selected", () => {
+    renderTable();
+    expect(screen.queryByLabelText("Bulk action")).toBeNull();
+    openBulkBar();
+    expect(screen.getByLabelText("Bulk action")).toBeTruthy();
+  });
+
   it("bulk growth previews, then applies on confirm, for the chosen sector group", async () => {
     const onBulkOperations = vi
       .fn()
@@ -98,6 +110,7 @@ describe("CeoOperationsTable: streamlined bulk bar", () => {
       .mockResolvedValueOnce({ ok: true, matchedCount: 1 });
     renderTable({ onBulkOperations });
 
+    openBulkBar();
     fireEvent.change(screen.getByLabelText("Bulk scope"), { target: { value: "US::energy" } });
     fireEvent.change(screen.getByLabelText("Bulk action"), { target: { value: "growth" } });
     fireEvent.change(screen.getByLabelText("Bulk growth target"), { target: { value: "8" } });
@@ -118,6 +131,7 @@ describe("CeoOperationsTable: streamlined bulk bar", () => {
 
   it("bulk output applies directly to every sector in the country by default", async () => {
     const { onBulkOperations } = renderTable();
+    openBulkBar();
     fireEvent.change(screen.getByLabelText("Bulk action"), { target: { value: "output" } });
     fireEvent.change(screen.getByLabelText("Bulk output target"), { target: { value: "12" } });
     fireEvent.click(screen.getByRole("button", { name: /Set output/ }));
@@ -129,6 +143,7 @@ describe("CeoOperationsTable: streamlined bulk bar", () => {
 
   it("bulk market price is one menu that applies directly, with no preview", async () => {
     const { onBulkOperations } = renderTable();
+    openBulkBar();
     const menu = screen.getByLabelText("Bulk market price");
     expect(
       within(menu)
@@ -164,6 +179,9 @@ describe("CeoOperationsTable: streamlined bulk bar", () => {
 
     fireEvent.click(screen.getByLabelText("Select Texas Energy"));
     expect(screen.getByText("Target: 1 selected")).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: /^Clear/ })).toHaveLength(1);
+    expect(screen.getByRole("button", { name: "Change strategy" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Abandon sites" })).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Bulk market price"), { target: { value: "0.05" } });
     fireEvent.click(screen.getByRole("button", { name: "Set price (1)" }));
 
@@ -200,6 +218,7 @@ describe("CeoOperationsTable: streamlined bulk bar", () => {
         onSectorGrowth={vi.fn()}
       />
     );
+    openBulkBar();
     const options = within(screen.getByLabelText("Bulk scope"))
       .getAllByRole("option")
       .map((o) => (o as HTMLOptionElement).value);
@@ -280,6 +299,7 @@ describe("CeoOperationsTable: per-sector levers & compact plants", () => {
       />
     );
     expect(screen.queryByLabelText("Pricing, California Energy")).toBeNull();
+    openBulkBar();
     expect(screen.getByLabelText("Bulk market price")).toBeTruthy();
   });
 

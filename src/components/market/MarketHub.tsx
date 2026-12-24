@@ -28,7 +28,6 @@ import {
 } from "@/app/country/[code]/stockmarket/components/ExchangeSelector";
 import { getExchangeApiKey } from "@/lib/stockExchange/rules/exchangeRegistry";
 import { aggregateExchangeTotals } from "@/lib/stockExchange/aggregate";
-import { pillClass } from "@/components/ui/selectedState";
 
 // Only the selected tab mounts its content. The default overview stays eager.
 const PanelFallback = () => (
@@ -294,43 +293,45 @@ export function MarketHub({ previews }: { previews?: MarketOverviewPreviews | nu
           <MarketCorporationAction />
         </div>
 
-        <section aria-label="Stock market chart">
-          <div className="flex items-center justify-between">
-            <h2 className="text-heading font-bold text-foreground">Stock market</h2>
-            <button
-              type="button"
-              aria-expanded={chartOpen}
-              disabled={!chartReady}
-              onClick={() => setChartOpen(!chartOpen)}
-              className="inline-flex h-8 items-center gap-1 rounded-md border border-card-border px-2.5 text-body-sm font-medium text-foreground enabled:hover:bg-card-elevated disabled:cursor-wait"
-            >
-              {chartOpen ? (
-                <ChevronUp className="h-3.5 w-3.5" />
-              ) : (
-                <ChevronDown className="h-3.5 w-3.5" />
-              )}
-              {chartOpen ? "Hide chart" : "Show chart"}
-            </button>
-          </div>
-          <div className="mt-3 flex w-full min-w-0 flex-wrap items-start justify-end">
-            <ExchangeSelector
-              exchangeMeta={exchangeMeta}
-              exchangeFilter={exchangeFilter}
-              compareData={compareData}
-              compareLoading={compareLoading}
-              compareOpen={compareOpen}
-              onToggleCompare={() => {
-                if (!compareOpen) void loadMissingComparisons();
-                setCompareOpen(!compareOpen);
-              }}
-              onRetryCompare={() => void loadMissingComparisons()}
-              onSelect={setExchange}
-            />
-          </div>
-          {chartOpen && (
-            <StockMarketChart exchangeFilter={exchangeFilter} refreshKey={null} currentTurn={0} />
-          )}
-        </section>
+        {(tab === "overview" || tab === "stocks") && (
+          <section aria-label="Stock market chart">
+            <div className="flex items-center justify-between">
+              <h2 className="text-heading font-bold text-foreground">Stock market</h2>
+              <button
+                type="button"
+                aria-expanded={chartOpen}
+                disabled={!chartReady}
+                onClick={() => setChartOpen(!chartOpen)}
+                className="inline-flex h-8 items-center gap-1 rounded-md border border-card-border px-2.5 text-body-sm font-medium text-foreground enabled:hover:bg-card-elevated disabled:cursor-wait"
+              >
+                {chartOpen ? (
+                  <ChevronUp className="h-3.5 w-3.5" />
+                ) : (
+                  <ChevronDown className="h-3.5 w-3.5" />
+                )}
+                {chartOpen ? "Hide chart" : "Show chart"}
+              </button>
+            </div>
+            <div className="mt-3 flex w-full min-w-0 flex-wrap items-start justify-end">
+              <ExchangeSelector
+                exchangeMeta={exchangeMeta}
+                exchangeFilter={exchangeFilter}
+                compareData={compareData}
+                compareLoading={compareLoading}
+                compareOpen={compareOpen}
+                onToggleCompare={() => {
+                  if (!compareOpen) void loadMissingComparisons();
+                  setCompareOpen(!compareOpen);
+                }}
+                onRetryCompare={() => void loadMissingComparisons()}
+                onSelect={setExchange}
+              />
+            </div>
+            {chartOpen && (
+              <StockMarketChart exchangeFilter={exchangeFilter} refreshKey={null} currentTurn={0} />
+            )}
+          </section>
+        )}
 
         <div className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
           <div
@@ -339,7 +340,7 @@ export function MarketHub({ previews }: { previews?: MarketOverviewPreviews | nu
             onBlur={(event) => {
               if (!event.currentTarget.contains(event.relatedTarget)) setFocusedTab(null);
             }}
-            className="flex min-w-max gap-1 border-b border-card-border pb-2"
+            className="flex min-w-max gap-1 border-b border-card-border"
           >
             {MARKET_TABS.map((t, index) => (
               <button
@@ -356,7 +357,11 @@ export function MarketHub({ previews }: { previews?: MarketOverviewPreviews | nu
                 }}
                 onKeyDown={(event) => handleTabKeyDown(event, index)}
                 onClick={() => setTab(t.key)}
-                className={`h-8 whitespace-nowrap px-3 text-body-sm font-medium sm:text-body focus-visible:outline-2 focus-visible:-outline-offset-2 ${pillClass(tab === t.key)}`}
+                className={`whitespace-nowrap border-b-2 px-3.5 py-2.5 text-body-sm font-medium transition-colors sm:text-body focus-visible:outline-2 focus-visible:-outline-offset-2 ${
+                  tab === t.key
+                    ? "border-primary text-foreground"
+                    : "border-transparent text-muted hover:border-card-border hover:text-foreground"
+                }`}
               >
                 {t.key === "sub-groups" ? groupT("tab") : t.label}
               </button>

@@ -23,6 +23,7 @@ import { CorpLedgerProvider } from "@/components/corporation/ledger/LedgerContex
 import { getLegalStructureForCorp } from "@/lib/corporations/legalStructure";
 
 import { SuperTabNav } from "@/components/nav/SuperTabNav";
+import { isCeoTabId } from "@/components/corporation/CorporationPageTypes";
 import {
   CORP_LEGACY_TAB_MAP,
   corpTabIdFor,
@@ -271,7 +272,8 @@ export function renderCorporationDetailPageView(
             ceoIsInactive={ceoIsInactive}
             onRefresh={fetchCorporation}
             onTrade={canTrade ? openTrade : undefined}
-            showBanner
+            showBanner={activeTab === "overview"}
+            compact={activeTab !== "overview"}
             hideNotices
           />
 
@@ -311,37 +313,6 @@ export function renderCorporationDetailPageView(
               onRefresh={fetchCorporation}
             />
           )}
-
-          {corporation.isPrivate &&
-            corporation.countryId &&
-            (() => {
-              // Surface the private-share invitation flow for close-corp legal
-              // structures (e.g. S-Corp, capped at 100). Hidden for CEO-only
-              // private structures and for public corps.
-              const legalStructure = getLegalStructureForCorp({
-                countryId:
-                  corporation.countryId as import("@/lib/constants/countriesCore").CountryId,
-                legalStructure: corporation.legalStructure as
-                  import("@/lib/constants/legalStructures").LegalStructureId | undefined,
-                isPrivate: corporation.isPrivate === true,
-              });
-              const cap = legalStructure.maxShareholders ?? 1;
-              if (cap <= 1) return null;
-              const currentCount = (corporation.shareholders ?? []).filter(
-                (sh) => (sh.shares ?? 0) > 0
-              ).length;
-              return (
-                <ManagePrivateShareholdersPanel
-                  corporationId={corporation._id}
-                  corporationName={corporation.name}
-                  isCeo={isCeo}
-                  maxShareholders={cap}
-                  currentShareholderCount={currentCount}
-                  viewerCharacterId={myCharacterId}
-                  onChange={() => fetchCorporation()}
-                />
-              );
-            })()}
 
           {/* Private-sale listings, buyer view. The shares tab is hidden from
             non-CEO viewers of a private corp (tab guards above), so without
@@ -585,7 +556,7 @@ export function renderCorporationDetailPageView(
                           key={id}
                           corpId={id}
                           section="flows"
-                          onOpenPolicy={() => setTab("ceo")}
+                          onOpenPolicy={() => setTab("ceo-policies")}
                         />
                       )}
                       <CommoditiesTab corpId={id} isCeo={isCeo} modViewEnabled={modViewEnabled} />
@@ -669,9 +640,7 @@ export function renderCorporationDetailPageView(
 
                       const panels = (
                         isCeo
-                          ? bondInfo?.sbaLine
-                            ? [bankLoansPanel, bondsPanel, creditPanel]
-                            : [bondsPanel, bankLoansPanel, creditPanel]
+                          ? [bankLoansPanel, bondsPanel, creditPanel]
                           : [creditPanel, bankLoansPanel, bondsPanel]
                       ).filter(Boolean);
 
@@ -765,38 +734,72 @@ export function renderCorporationDetailPageView(
                     </div>
                   )}
 
-                  {tab === "ceo" && isCeo && financials && (
-                    <div className="space-y-6">
-                      <IndexCommitteePanel
-                        corpId={id}
-                        liquidCurrencyCode={corporation.liquidCurrencyCode}
-                        countryId={corporation.countryId}
-                      />
-                      <SponsoredFundPanel
-                        corpId={id}
-                        liquidCurrencyCode={corporation.liquidCurrencyCode}
-                        countryId={corporation.countryId}
-                      />
-                      <CeoOfficeTab
-                        corporation={corporation}
-                        financials={financials}
-                        sectors={sectors}
-                        corpId={id}
-                        currentTurn={corporation.currentTurn ?? 0}
-                        onRefresh={fetchCorporation}
-                        myCashOnHand={myCashOnHand}
-                        myCurrencyBalances={myCurrencyBalances}
-                        onTabChange={setTab}
-                        myCharacterId={myCharacterId}
-                        onOpenBoard={(sub) => {
-                          const p = new URLSearchParams(searchParams.toString());
-                          p.set("tab", "governance");
-                          p.delete("sub");
-                          p.set("board", sub);
-                          router.replace(`${pathname}?${p.toString()}`, { scroll: false });
-                        }}
-                      />
-                    </div>
+                  {isCeoTabId(tab) && isCeo && financials && (
+                    <CeoOfficeTab
+                      key={id}
+                      activeSection={tab}
+                      corporation={corporation}
+                      financials={financials}
+                      sectors={sectors}
+                      corpId={id}
+                      currentTurn={corporation.currentTurn ?? 0}
+                      onRefresh={fetchCorporation}
+                      myCashOnHand={myCashOnHand}
+                      myCurrencyBalances={myCurrencyBalances}
+                      onTabChange={setTab}
+                      myCharacterId={myCharacterId}
+                      onOpenBoard={(sub) => {
+                        const p = new URLSearchParams(searchParams.toString());
+                        p.set("tab", "governance");
+                        p.delete("sub");
+                        p.set("board", sub);
+                        router.replace(`${pathname}?${p.toString()}`, { scroll: false });
+                      }}
+                      privateShareholderActions={
+                        corporation.isPrivate && corporation.countryId
+                          ? (() => {
+                              const legalStructure = getLegalStructureForCorp({
+                                countryId:
+                                  corporation.countryId as import("@/lib/constants/countriesCore").CountryId,
+                                legalStructure: corporation.legalStructure as
+                                  | import("@/lib/constants/legalStructures").LegalStructureId
+                                  | undefined,
+                                isPrivate: true,
+                              });
+                              const cap = legalStructure.maxShareholders ?? 1;
+                              if (cap <= 1) return undefined;
+                              const currentCount = (corporation.shareholders ?? []).filter(
+                                (sh) => (sh.shares ?? 0) > 0
+                              ).length;
+                              return (
+                                <ManagePrivateShareholdersPanel
+                                  corporationId={corporation._id}
+                                  corporationName={corporation.name}
+                                  isCeo={isCeo}
+                                  maxShareholders={cap}
+                                  currentShareholderCount={currentCount}
+                                  viewerCharacterId={myCharacterId}
+                                  onChange={() => fetchCorporation()}
+                                />
+                              );
+                            })()
+                          : undefined
+                      }
+                      treasuryExtras={
+                        <>
+                          <IndexCommitteePanel
+                            corpId={id}
+                            liquidCurrencyCode={corporation.liquidCurrencyCode}
+                            countryId={corporation.countryId}
+                          />
+                          <SponsoredFundPanel
+                            corpId={id}
+                            liquidCurrencyCode={corporation.liquidCurrencyCode}
+                            countryId={corporation.countryId}
+                          />
+                        </>
+                      }
+                    />
                   )}
                 </div>
               );

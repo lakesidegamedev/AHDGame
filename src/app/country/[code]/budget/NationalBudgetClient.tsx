@@ -8,6 +8,8 @@ import { useGameEvents } from "@/hooks/useGameEvents";
 import { TreasuryMasthead, type BudgetLens } from "@/components/budget/treasury/TreasuryMasthead";
 import { TreasurySettlement } from "@/components/budget/treasury/TreasurySettlement";
 import { FiscalStatStrip } from "@/components/budget/treasury/FiscalStatStrip";
+import { AdvisoryStrip } from "@/components/country/AdvisoryStrip";
+import { buildBudgetAdvisories } from "./budgetAdvisories";
 import { displayRevenueEntries } from "@/components/budget/treasury/displayRevenue";
 import { explainSovereignRate } from "@/lib/budget/rules/sovereignRate";
 import { SovereignRatePanel } from "@/components/budget/treasury/SovereignRatePanel";
@@ -256,7 +258,7 @@ export function NationalBudgetClient({
           </CardSkeleton>
 
           {/* Revenue + spending breakdown panels */}
-          <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
+          <div id="budget-breakdown" className="scroll-mt-4 grid grid-cols-1 gap-6 xl:grid-cols-2">
             {[0, 1].map((i) => (
               <CardSkeleton key={i} className="min-h-[320px]">
                 <Skeleton className="h-4 w-44 mb-4" />
@@ -268,7 +270,7 @@ export function NationalBudgetClient({
           </div>
 
           {/* Debt & credit + economic indicators */}
-          <div className="grid gap-6 lg:grid-cols-2">
+          <div id="budget-debt" className="scroll-mt-4 grid gap-6 lg:grid-cols-2">
             {[0, 1].map((i) => (
               <CardSkeleton key={i} className="min-h-[220px]">
                 <Skeleton className="h-4 w-40 mb-4" />
@@ -683,10 +685,24 @@ export function NationalBudgetClient({
   // which never authorizes it) is always forced back to the Public lens. Derived
   // rather than reset via effect so toggling stays a pure render.
   const effectiveLens: BudgetLens = (data.isFinanceMinister ?? false) ? lens : "public";
+  const budgetAdvisories = buildBudgetAdvisories({
+    countryId,
+    isLive,
+    isFinanceMinister: effectiveLens === "minister",
+    useVotingDocket,
+    revenueTotal: budget.revenue.total,
+    spendingTotal: budget.spending.total,
+    ratioGdp: resolveRatioGdp(budget),
+    debtPrincipal: budget.debt.principal,
+    debtCeiling: budget.debt.ceiling,
+    ceilingLabel: labels.ceilingLabel,
+    treasuryCashLedgerEnabled: isLive && data.treasuryCashLedgerEnabled === true,
+    treasuryCashLocal: budget.treasuryCashLocal ?? 0,
+  });
 
   return (
     <main className="min-h-screen bg-background pb-16">
-      <div className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6">
+      <div className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6 lg:px-8">
         <TreasuryMasthead
           countryId={countryId}
           identity={treasuryIdentity}
@@ -732,12 +748,38 @@ export function NationalBudgetClient({
           }
         />
 
-        <p className="text-body text-muted-foreground">
-          <Link href="/frontier-races" className="underline">
-            Frontier programme races
+        <nav
+          aria-label="Budget sections"
+          className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-card-border pb-2.5 text-body-sm"
+        >
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-muted">
+            <a href="#budget-breakdown" className="hover:text-foreground">
+              Revenue &amp; spending
+            </a>
+            <a href="#budget-debt" className="hover:text-foreground">
+              Debt &amp; credit
+            </a>
+            <a href="#budget-projections" className="hover:text-foreground">
+              Projections
+            </a>
+            {isLive &&
+              ((!useVotingDocket && countryId === ("UK" as CountryId)) ||
+                isAnnualAppropriationCountry(countryId)) && (
+                <a href="#budget-authoring" className="hover:text-foreground">
+                  Authoring
+                </a>
+              )}
+          </div>
+          <Link href="/frontier-races" className="font-medium text-primary hover:underline">
+            Frontier programme races →
           </Link>
-          : fund a 2040s programme for the nation from the treasury.
-        </p>
+        </nav>
+
+        <AdvisoryStrip
+          items={budgetAdvisories}
+          title="Fiscal signals"
+          subtitle="Detected from live treasury state — optional if running deliberate policy"
+        />
 
         {isLive && data.lastSettlement && budget.treasuryCashLocal != null && (
           <TreasurySettlement
@@ -747,38 +789,49 @@ export function NationalBudgetClient({
           />
         )}
 
-        <FiscalMechanicsNote
-          sym={moneyPrefix}
-          debtPrincipal={budget.debt.principal}
-          rawGdp={budget.gdp}
-          smoothedGdp={budget.gdpSmoothed}
-          revenue={budget.revenue.total}
-          spending={budget.spending.total}
-          debtInterest={budget.spending.debtInterest ?? 0}
-        />
+        <details className="rounded-xl border border-card-border bg-card">
+          <summary className="cursor-pointer px-4 py-2.5 text-body-sm font-medium text-muted hover:text-foreground">
+            Fiscal mechanics{isLive && data.defenseFunding ? " & defense funding notes" : " notes"}
+          </summary>
+          <div className="space-y-4 border-t border-card-border/70 p-4">
+            <FiscalMechanicsNote
+              sym={moneyPrefix}
+              debtPrincipal={budget.debt.principal}
+              rawGdp={budget.gdp}
+              smoothedGdp={budget.gdpSmoothed}
+              revenue={budget.revenue.total}
+              spending={budget.spending.total}
+              debtInterest={budget.spending.debtInterest ?? 0}
+            />
 
-        {isLive && data.defenseFunding ? (
-          <DefenseFundingNote
-            sym={moneyPrefix}
-            funding={data.defenseFunding}
-            soeNetPerTurn={data.stateEnterpriseNet ?? null}
-            organizationContributions={data.organizationContributions ?? null}
-            budgetBalancePerTurn={(budget.revenue.total - budget.spending.total) / TURNS_PER_YEAR}
-          />
-        ) : null}
+            {isLive && data.defenseFunding ? (
+              <DefenseFundingNote
+                sym={moneyPrefix}
+                funding={data.defenseFunding}
+                soeNetPerTurn={data.stateEnterpriseNet ?? null}
+                organizationContributions={data.organizationContributions ?? null}
+                budgetBalancePerTurn={
+                  (budget.revenue.total - budget.spending.total) / TURNS_PER_YEAR
+                }
+              />
+            ) : null}
+          </div>
+        </details>
 
-        {isLive && !useVotingDocket && countryId === ("UK" as CountryId) ? (
-          <BudgetAuthoringPanel countryCode="uk" />
-        ) : null}
-        {isLive && isAnnualAppropriationCountry(countryId) ? (
-          <AnnualAppropriationsPanel
-            readOnly={useVotingDocket}
-            key={countryId}
-            countryId={countryId}
-            reloadNonce={reloadNonce}
-            formatMoney={formatUnitMoney}
-          />
-        ) : null}
+        <div id="budget-authoring" className="scroll-mt-4 space-y-6">
+          {isLive && !useVotingDocket && countryId === ("UK" as CountryId) ? (
+            <BudgetAuthoringPanel countryCode="uk" />
+          ) : null}
+          {isLive && isAnnualAppropriationCountry(countryId) ? (
+            <AnnualAppropriationsPanel
+              readOnly={useVotingDocket}
+              key={countryId}
+              countryId={countryId}
+              reloadNonce={reloadNonce}
+              formatMoney={formatUnitMoney}
+            />
+          ) : null}
+        </div>
 
         {!isLive && (
           <div className="flex items-center gap-2.5 rounded-xl border border-warning/30 bg-warning/[0.06] px-4 py-3">
@@ -832,7 +885,7 @@ export function NationalBudgetClient({
           accent={treasuryIdentity.accent}
         />
 
-        <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
+        <div id="budget-breakdown" className="scroll-mt-4 grid grid-cols-1 gap-6 xl:grid-cols-2">
           <BudgetBreakdownPanel
             kind="revenue"
             title={labels.revenueTitle}
@@ -853,7 +906,7 @@ export function NationalBudgetClient({
           />
         </div>
 
-        <div className="grid gap-6 lg:grid-cols-2">
+        <div id="budget-debt" className="scroll-mt-4 grid gap-6 lg:grid-cols-2">
           <DebtCreditPanel
             sym={moneyPrefix}
             principal={budget.debt.principal}
@@ -893,20 +946,22 @@ export function NationalBudgetClient({
           previous={sovereignInputsFromFiscalClose(prevFyPoint)}
         />
 
-        {data.maturityLadder && data.maturityLadder.totalPrincipal > 0 && (
-          <MaturityLadderPanel ladder={data.maturityLadder} sym={moneyPrefix} />
-        )}
+        <div id="budget-projections" className="scroll-mt-4 space-y-6">
+          {data.maturityLadder && data.maturityLadder.totalPrincipal > 0 && (
+            <MaturityLadderPanel ladder={data.maturityLadder} sym={moneyPrefix} />
+          )}
 
-        {resolveRatioGdp(budget) > 0 && (
-          <DebtPathChart
-            inputs={sovereignInputs}
-            countryId={countryId}
-            debtPrincipal={budget.debt.principal}
-            gdp={resolveRatioGdp(budget)}
-            storedCeiling={budget.debt.ceiling}
-            fiscalYear={budget.fiscalYear}
-          />
-        )}
+          {resolveRatioGdp(budget) > 0 && (
+            <DebtPathChart
+              inputs={sovereignInputs}
+              countryId={countryId}
+              debtPrincipal={budget.debt.principal}
+              gdp={resolveRatioGdp(budget)}
+              storedCeiling={budget.debt.ceiling}
+              fiscalYear={budget.fiscalYear}
+            />
+          )}
+        </div>
 
         <PlannedEconomyPanel
           countryId={countryId}
@@ -915,7 +970,7 @@ export function NationalBudgetClient({
           factors={budget.economicFactors}
         />
 
-        <div className="grid gap-6 lg:grid-cols-2">
+        <div id="budget-debt" className="scroll-mt-4 grid gap-6 lg:grid-cols-2">
           {isLive && data.sovereign && (
             <SovereignHealthPanel sym={moneyPrefix} sovereign={data.sovereign} />
           )}
