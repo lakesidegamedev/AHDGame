@@ -172,6 +172,7 @@ export function BankingHubClient() {
     data.privateBanks.find((b) => b.countryId === data.primaryCountryId)?.countryName ??
     data.primaryCountryId;
   const resolvedTab: HubTab = data.privateBankingEnabled ? activeTab : "central";
+  const arrearsLoans = (data.loans ?? []).filter((l) => (l.arrearsTurns ?? 0) > 0);
   const visibleTabs: Array<{ id: HubTab; label: string; icon: typeof Landmark; count?: number }> = [
     ...(data.privateBankingEnabled
       ? [
@@ -233,6 +234,35 @@ export function BankingHubClient() {
           onChanged={load}
           showToast={showToast}
         />
+      )}
+      {data.privateBankingEnabled && arrearsLoans.length > 0 && resolvedTab !== "accounts" && (
+        <section
+          aria-label="Loans in arrears"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-error/40 bg-error/5 px-4 py-3 shadow-card"
+        >
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="rounded-full bg-error/15 px-2 py-0.5 text-body-sm font-bold uppercase tracking-wide text-error">
+                Overdue
+              </span>
+              <p className="text-body font-semibold text-foreground">
+                {arrearsLoans.length === 1
+                  ? `1 loan is in arrears (${arrearsLoans[0].bankName})`
+                  : `${arrearsLoans.length} loans are in arrears`}
+              </p>
+            </div>
+            <p className="mt-0.5 text-body-sm text-muted">
+              Review overdue balances under Your accounts to catch up before penalties compound.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setActiveTab("accounts")}
+            className="shrink-0 rounded-lg bg-primary px-3.5 py-1.5 text-body-sm font-semibold text-primary-foreground hover:opacity-90"
+          >
+            Open accounts
+          </button>
+        </section>
       )}
       <HubTabs tabs={visibleTabs} activeTab={resolvedTab} onChange={setActiveTab} />
 
@@ -360,7 +390,7 @@ function HubTabs({
     <div
       role="tablist"
       aria-label="Banking sections"
-      className="flex gap-1 overflow-x-auto rounded-2xl border border-card-border bg-card p-1.5 shadow-card"
+      className="flex gap-1 overflow-x-auto border-b border-card-border"
     >
       {tabs.map((tab) => {
         const Icon = tab.icon;
@@ -375,18 +405,18 @@ function HubTabs({
             aria-controls={`banking-panel-${tab.id}`}
             tabIndex={active ? 0 : -1}
             onClick={() => onChange(tab.id)}
-            className={`flex min-w-max flex-1 items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-body font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+            className={`inline-flex shrink-0 items-center gap-2 whitespace-nowrap border-b-2 px-3.5 py-2.5 text-body font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
               active
-                ? "bg-primary text-primary-foreground shadow-sm"
-                : "text-muted hover:bg-card-elevated hover:text-foreground"
+                ? "border-primary text-foreground"
+                : "border-transparent text-muted hover:border-card-border hover:text-foreground"
             }`}
           >
             <Icon className="h-4 w-4" aria-hidden />
-            {tab.label}
+            <span>{tab.label}</span>
             {typeof tab.count === "number" && (
               <span
-                className={`rounded-full px-1.5 py-0.5 font-mono text-body-sm ${
-                  active ? "bg-white/15 text-white" : "bg-card-elevated text-muted"
+                className={`rounded-full px-1.5 py-px font-mono text-body-sm tabular-nums ${
+                  active ? "bg-primary/15 text-primary" : "bg-card-muted text-muted"
                 }`}
               >
                 {tab.count}

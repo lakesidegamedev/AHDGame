@@ -63,7 +63,7 @@ export function RaceDetailTabs({
         <div
           role="tablist"
           aria-label={title}
-          className="mb-3 flex flex-wrap items-center gap-1.5 rounded-lg border border-card-border bg-card p-1"
+          className="mb-3 flex gap-1 overflow-x-auto border-b border-card-border"
         >
           {panes.map((p) => (
             <button
@@ -72,10 +72,10 @@ export function RaceDetailTabs({
               role="tab"
               aria-selected={p.id === active.id}
               onClick={() => setActiveId(p.id)}
-              className={`rounded-md px-3 py-1.5 text-body-sm font-medium transition-colors ${
+              className={`shrink-0 whitespace-nowrap border-b-2 px-3.5 py-2.5 text-body-sm font-medium transition-colors ${
                 p.id === active.id
-                  ? "bg-primary text-primary-foreground"
-                  : "text-muted hover:bg-background hover:text-foreground"
+                  ? "border-primary text-foreground"
+                  : "border-transparent text-muted hover:border-card-border hover:text-foreground"
               }`}
             >
               {p.label}
