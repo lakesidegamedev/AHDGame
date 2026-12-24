@@ -4,6 +4,7 @@ import { apiErrorText } from "@/lib/errors/catalog";
 import { useState } from "react";
 import GovernmentVotePanel from "@/components/uk/GovernmentVotePanel";
 import AppointPMModal from "@/components/uk/AppointPMModal";
+import { Badge } from "@/components/ui/Badge";
 import type {
   AppointmentVotePayload,
   NoConfidenceVotePayload,
@@ -157,39 +158,52 @@ export function ParliamentaryGovernmentActions({
         </div>
       )}
 
-      {/* No-confidence button when government is formed and viewer is an MP */}
+      {/* No-confidence control when government is formed and viewer is an MP.
+          Rendered as a quiet single-line row with a gravity badge rather than a
+          full warning banner above Executive leadership. */}
       {governmentStatus === "formed" && viewerIsCommonsMp && !activeNoConfidenceVote && (
-        <div className="flex items-center justify-between rounded-xl border border-warning/20 bg-warning/5 px-4 py-3">
-          <div>
-            <p className="text-body font-medium text-foreground">Propose a no-confidence motion</p>
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-card-border bg-card px-4 py-2.5">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="text-body-sm font-semibold text-foreground">No-confidence motion</p>
+              {noConfidenceCooldownTurns && noConfidenceCooldownTurns > 0 ? (
+                <Badge color="default" variant="subtle" className="text-body-sm">
+                  Cooldown
+                </Badge>
+              ) : (
+                <Badge color="warning" variant="subtle" className="text-body-sm">
+                  Major
+                </Badge>
+              )}
+            </div>
             <p className="text-body-sm text-muted">
               {noConfidenceCooldownTurns && noConfidenceCooldownTurns > 0
-                ? `Cooldown: ${noConfidenceCooldownTurns} turn${noConfidenceCooldownTurns === 1 ? "" : "s"} remaining`
+                ? `${noConfidenceCooldownTurns} turn${noConfidenceCooldownTurns === 1 ? "" : "s"} remaining before another motion may be filed.`
                 : `As an elected ${memberLabel} you may challenge the sitting ${executiveTitle}.`}
             </p>
-            {proposeError && <p className="text-body-sm text-destructive mt-1">{proposeError}</p>}
+            {proposeError && <p className="mt-1 text-body-sm text-error">{proposeError}</p>}
           </div>
           {noConfidenceCooldownTurns && noConfidenceCooldownTurns > 0 ? (
             <button
               disabled
               title={`No-confidence cooldown: ${noConfidenceCooldownTurns} turn${noConfidenceCooldownTurns === 1 ? "" : "s"} remaining`}
-              className="shrink-0 rounded-lg border border-warning/20 bg-warning/5 px-4 py-2 text-body font-semibold text-warning/40 cursor-not-allowed opacity-50"
+              className="shrink-0 cursor-not-allowed rounded-md border border-card-border bg-card-elevated/40 px-3 py-1.5 text-body-sm font-medium text-muted opacity-70"
             >
               Propose no-confidence
             </button>
           ) : noConfirmOpen ? (
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex shrink-0 items-center gap-2">
               <span className="text-body-sm text-warning">Are you sure?</span>
               <button
                 onClick={handleProposeNoConfidence}
                 disabled={proposing || !viewerMayProposeNoConfidence}
-                className="rounded-lg bg-warning px-3 py-1.5 text-body-sm font-semibold text-black hover:bg-warning/90 disabled:opacity-50 transition-colors"
+                className="rounded-md border border-warning/50 bg-warning/15 px-3 py-1.5 text-body-sm font-semibold text-warning transition-colors hover:bg-warning/25 disabled:opacity-50"
               >
                 {proposing ? "Proposing…" : "Confirm"}
               </button>
               <button
                 onClick={() => setNoConfirmOpen(false)}
-                className="rounded-lg border border-card-border px-3 py-1.5 text-body-sm text-muted hover:text-foreground transition-colors"
+                className="rounded-md border border-card-border px-3 py-1.5 text-body-sm text-muted transition-colors hover:text-foreground"
               >
                 Cancel
               </button>
@@ -198,7 +212,7 @@ export function ParliamentaryGovernmentActions({
             <button
               onClick={() => setNoConfirmOpen(true)}
               disabled={!viewerMayProposeNoConfidence}
-              className="shrink-0 rounded-lg border border-warning/40 bg-warning/10 px-4 py-2 text-body font-semibold text-warning hover:bg-warning/20 disabled:opacity-50 transition-colors"
+              className="shrink-0 rounded-md border border-warning/40 bg-warning/10 px-3 py-1.5 text-body-sm font-semibold text-warning transition-colors hover:bg-warning/20 disabled:opacity-50"
             >
               Propose no-confidence
             </button>
