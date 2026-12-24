@@ -64,6 +64,12 @@ export function sovereignCouponClaimStore(db: Db) {
       { settledTurn: 1, budgetId: 1, "claim.dueTurn": 1, "claim.amountLocal": 1 },
       { name: "sovereignCouponClaims_open_queue", background: true }
     ),
+    // Serves the per-holder arrears read (Financials tab, bank console): open
+    // claims naming one corporation, including its bank prop book.
+    store.createIndex(
+      { "claim.holders.id": 1, settledTurn: 1 },
+      { name: "sovereignCouponClaims_holder_settled", background: true }
+    ),
   ]).catch((error) => {
     claimIndexReady = null;
     throw error;
