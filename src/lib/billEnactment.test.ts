@@ -1760,8 +1760,8 @@ describe("onBillEnacted", () => {
     );
 
     // Abstainer must not appear in either Aye or Nay approval write
-    const allTargetedIds = updateManyCalls.flatMap((call) =>
-      (call[0]._id.$in as ObjectId[]).map((id) => id.toHexString())
+    const allTargetedIds = updateManyCalls.flatMap((call: [{ _id: { $in: ObjectId[] } }]) =>
+      call[0]._id.$in.map((id) => id.toHexString())
     );
     expect(allTargetedIds).not.toContain(abstainId.toHexString());
 
