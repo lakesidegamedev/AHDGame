@@ -5,6 +5,8 @@
  * ready.
  */
 
+import { isAnnualAppropriationsDefaultPreset } from "@/lib/appropriations/runtimeScope";
+
 export type PreflightSeverity = "fail" | "warn";
 
 export interface PreflightFinding {
@@ -270,6 +272,18 @@ function flagFindings(input: PreflightInput): PreflightFinding[] {
       check: "fresh-world-only-flags",
       detail: `on in the running world but meant for a fresh world only: ${stray.join(", ")}`,
     });
+  }
+  if (isAnnualAppropriationsDefaultPreset(state.preset)) {
+    const disabledAppropriations = (
+      ["appropriationsEnabled", "annualAppropriationsEnforcementEnabled"] as const
+    ).filter((flag) => state[flag] === false);
+    if (disabledAppropriations.length > 0) {
+      out.push({
+        severity: "warn",
+        check: "annual-appropriations-2027",
+        detail: `2027 world explicitly disabled annual appropriations switch(es): ${disabledAppropriations.join(", ")}`,
+      });
+    }
   }
   return out;
 }

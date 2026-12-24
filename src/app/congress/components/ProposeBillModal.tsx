@@ -57,6 +57,8 @@ import { fetchJson } from "@/lib/observability/fetchJson";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import type { BillProposalAutoFailWarning } from "@/lib/legislature/billAutoFailWarning";
 import { GuidedLegislationModal } from "@/components/legislation/GuidedLegislationModal";
+import { useCountryFiscalBaseline } from "@/components/legislation/useCountryFiscalBaseline";
+import { buildLegacyModalFiscalPreview } from "@/lib/legislature/rules/fiscalImpactPreview";
 
 interface LegislationPolicyOption {
   id: string;
@@ -707,10 +709,23 @@ function useLegacyProposeBillModalContext({
       setLoading(false);
     }
   }
+  const fiscalBaseline = useCountryFiscalBaseline(countryId);
+  const liveFiscalPreview = useMemo(
+    () =>
+      buildLegacyModalFiscalPreview({
+        baseline: fiscalBaseline,
+        rows: provisions,
+        legislationTypes,
+        currentPolicies,
+      }),
+    [fiscalBaseline, provisions, legislationTypes, currentPolicies]
+  );
+
   return {
     kind: "context" as const,
     context: {
       SupplementaryLoadError,
+      liveFiscalPreview,
       actions,
       addProvision,
       adminOverride,

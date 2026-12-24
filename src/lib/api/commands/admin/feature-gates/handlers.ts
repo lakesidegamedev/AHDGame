@@ -29,6 +29,7 @@ import {
 import {
   envAppropriationsStartTurn,
   envUniversalTaxesEnabled,
+  isAnnualAppropriationsDefaultPreset,
 } from "@/lib/appropriations/runtimeScope";
 import { runtimeConfig } from "@/lib/config/runtime";
 import { ensureAppropriationsIndexes } from "@/lib/migrations/startupMigrations";
@@ -131,13 +132,20 @@ async function readState(): Promise<FeatureGatesState> {
     FEATURE_GATE_BOOLEAN_KEYS.map((k) => {
       const raw = (doc as Record<string, unknown> | null)?.[k];
       if (k === "appropriationsEnabled" && raw === undefined) {
-        return [k, envAppropriationsStartTurn() !== null];
+        return [
+          k,
+          envAppropriationsStartTurn() !== null || isAnnualAppropriationsDefaultPreset(doc?.preset),
+        ];
       }
       if (k === "universalTaxesEnabled" && raw === undefined) {
         return [k, envUniversalTaxesEnabled()];
       }
       if (k === "annualAppropriationsEnforcementEnabled" && raw === undefined) {
-        return [k, runtimeConfig.annualAppropriationsEnforcement()];
+        return [
+          k,
+          runtimeConfig.annualAppropriationsEnforcement() ||
+            isAnnualAppropriationsDefaultPreset(doc?.preset),
+        ];
       }
       if (k === "partyPurgeEnabled") {
         return [k, resolvePartyPurgeEnabled(doc)];

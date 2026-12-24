@@ -15,6 +15,7 @@ import { explainSovereignRate } from "@/lib/budget/rules/sovereignRate";
 import { SovereignRatePanel } from "@/components/budget/treasury/SovereignRatePanel";
 import { Button, Skeleton, CardSkeleton, StatGridSkeleton, ListRowSkeleton } from "@/components/ui";
 import { type CountryId } from "@/lib/constants/countriesCore";
+import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencyCodes";
 import {
   ANNUAL_APPROPRIATION_REDUCTION_LABEL,
   ANNUAL_APPROPRIATION_REDUCTION_LINE,
@@ -134,6 +135,14 @@ const AnnualAppropriationsPanel = dynamic(
 const MaturityLadderPanel = dynamic(
   () =>
     import("@/components/budget/treasury/MaturityLadderPanel").then((m) => m.MaturityLadderPanel),
+  { loading: BudgetPanelLoading }
+);
+
+const SovereignBuybackPanel = dynamic(
+  () =>
+    import("@/components/budget/treasury/SovereignBuybackPanel").then(
+      (m) => m.SovereignBuybackPanel
+    ),
   { loading: BudgetPanelLoading }
 );
 
@@ -829,6 +838,14 @@ export function NationalBudgetClient({
               countryId={countryId}
               reloadNonce={reloadNonce}
               formatMoney={formatUnitMoney}
+              currencyCode={COUNTRY_CURRENCY_MAP[countryId]}
+              fiscalBaseline={{
+                gdp: resolveRatioGdp(budget),
+                annualRevenue: budget.revenue.total,
+                annualSpending: budget.spending.total,
+                debtPrincipal: budget.debt.principal,
+                debtCeiling: budget.debt.ceiling,
+              }}
             />
           ) : null}
         </div>
@@ -947,6 +964,15 @@ export function NationalBudgetClient({
         />
 
         <div id="budget-projections" className="scroll-mt-4 space-y-6">
+          {isLive && (
+            <SovereignBuybackPanel
+              countryId={countryId}
+              sym={moneyPrefix}
+              reloadNonce={reloadNonce}
+              onBuybackComplete={() => setReloadNonce((n) => n + 1)}
+            />
+          )}
+
           {data.maturityLadder && data.maturityLadder.totalPrincipal > 0 && (
             <MaturityLadderPanel ladder={data.maturityLadder} sym={moneyPrefix} />
           )}

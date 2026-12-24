@@ -62,6 +62,8 @@ import { useEnabledCountryIds } from "@/lib/hooks/useEnabledCountryIds";
 import type { BillProposalAutoFailWarning } from "@/lib/legislature/billAutoFailWarning";
 import { fetchJson } from "@/lib/observability/fetchJson";
 import { GuidedLegislationModal } from "@/components/legislation/GuidedLegislationModal";
+import { useCountryFiscalBaseline } from "@/components/legislation/useCountryFiscalBaseline";
+import { buildLegacyModalFiscalPreview } from "@/lib/legislature/rules/fiscalImpactPreview";
 import { apiErrorText } from "@/lib/errors/catalog";
 
 interface LegislationTypeOption {
@@ -585,11 +587,24 @@ function useLegacyProposeLegislationModalContext({
       !hasStandaloneProvision &&
       (rows.length === 0 || rows.some((r) => !r.legislationTypeId)));
 
+  const fiscalBaseline = useCountryFiscalBaseline(countryId);
+  const liveFiscalPreview = useMemo(
+    () =>
+      buildLegacyModalFiscalPreview({
+        baseline: fiscalBaseline,
+        rows,
+        legislationTypes,
+        currentPolicies,
+      }),
+    [fiscalBaseline, rows, legislationTypes, currentPolicies]
+  );
+
   const chamberSelectable = chambers.length > 1;
   return {
     kind: "context" as const,
     context: {
       EMPTY_SUBSIDY,
+      liveFiscalPreview,
       addRow,
       adminOverride,
       availableCategories,
