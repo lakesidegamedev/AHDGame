@@ -207,7 +207,19 @@ it("subtracts country-owned debt from book value and preserves alternate equity"
 
 it("projects bond coupon tax on coupons actually received under the treasury cash ledger", async () => {
   const funded = input([0], 0);
-  funded.federalBudgets = [{ countryId: "US", taxRates: { domesticCorporateTax: 30 } }];
+  funded.federalBudgets = [
+    {
+      countryId: "US",
+      taxRates: {
+        incomeTax: 0,
+        domesticCorporateTax: 30,
+        foreignCorporateTax: 0,
+        payrollTax: 0,
+        tariffs: 0,
+        salesTax: 0,
+      },
+    },
+  ];
   funded.treasuryCashLedgerEnabled = true;
   funded.portfolio.dailyCouponIncome = 24_000;
   funded.portfolio.latestCorpIncomeRow = { settledBondCouponIncome: 500, turn: 99 };
