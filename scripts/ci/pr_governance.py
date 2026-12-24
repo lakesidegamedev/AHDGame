@@ -11,7 +11,7 @@ For a PR opened by anyone other than a maintainer account or a bot:
    disclosure and the ordinary checks. Other contributors need independent signoff on CI and governance.
 
 Exemptions and alternatives:
-- Promote PRs (development -> staging, staging -> main) opened from a branch in this same
+- Promote PRs (development -> main) opened from a branch in this same
   repository are exempt: their content passed these checks when it entered development.
   A PR from a fork never qualifies.
 - A maintainer can approve in a PR comment instead of a review: `/approve <sha>` where
@@ -37,7 +37,7 @@ BOTS = {"dependabot[bot]", "github-actions[bot]"}
 # Operator bots can approve another author's economy change on the exact revision.
 # Their approval comments continue to relay maintainer decisions.
 OPERATOR_BOTS = {"keir-bot"}
-PROMOTE_PAIRS = {("development", "staging"), ("staging", "main")}
+PROMOTE_PAIRS = {("development", "main")}
 APPROVE_COMMENT = re.compile(r"\A\s*/approve\s+([0-9a-fA-F]{7,40})(?![0-9a-zA-Z])")
 # Code that moves money, prices, production or turn results for every player.
 ECONOMY = re.compile(
