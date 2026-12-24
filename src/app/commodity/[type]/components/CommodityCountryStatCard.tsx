@@ -131,7 +131,7 @@ export default function CommodityCountryStatCard({
       </div>
 
       {/* Mobile bottom sheet */}
-      <div className="md:hidden fixed inset-0 z-50 flex items-end">
+      <div className="md:hidden fixed inset-0 z-50 flex items-end pb-[var(--native-dock-height,0px)]">
         {/* Backdrop */}
         <button
           type="button"
