@@ -5,7 +5,7 @@ import dynamic from "next/dynamic";
 import { PsStrengthCard } from "@/components/party-hub/PsStrengthCard";
 import { Avatar } from "@/components/Avatar";
 import { StateFlag } from "@/components/StateFlag";
-import { EmptyState, Figure } from "@/components/ui";
+import { EmptyState } from "@/components/ui";
 import { BuildOrgPanel } from "@/components/state/politics/orgActions/BuildOrgPanel";
 import { TabFallback } from "@/components/state/TabFallback";
 
@@ -59,10 +59,7 @@ const StatePartyAnalyticsTab = dynamic(
   () => import("./StatePartyAnalyticsTab").then((m) => ({ default: m.StatePartyAnalyticsTab })),
   { loading: TabFallback }
 );
-import {
-  STATE_PS_CAP_DEFAULT,
-  STATE_PASSIVE_PS_PER_TURN,
-} from "@/lib/politicalStrength/strengthConstants";
+import { STATE_PS_CAP_DEFAULT } from "@/lib/politicalStrength/strengthConstants";
 import { getOfficeLabel } from "@/lib/utils/officeTitle";
 import { regionPartyApiUrl } from "@/lib/urls";
 import { StatePartyLeadershipPanel } from "./StatePartyLeadershipPanel";
@@ -188,7 +185,6 @@ export function StatePartyHubBody({
   if (activeTab === "overview") {
     const ps = stateParty.politicalStrength ?? 0;
     const psCap = stateParty.effectivePsCap ?? STATE_PS_CAP_DEFAULT;
-    const psPct = Math.min(100, Math.max(0, (ps / Math.max(1, psCap)) * 100));
     const vacantRoles = (
       [
         ["Chair", stateParty.chair],
@@ -198,79 +194,15 @@ export function StatePartyHubBody({
     )
       .filter(([, holder]) => holder === null)
       .map(([label]) => label);
-    const filledLeaders = 3 - vacantRoles.length;
     const psFormatted = String(Math.round(ps * 10) / 10);
-    const netHourly = stateParty.netHourlyTreasuryChange ?? 0;
     const showPsReady = canBuildOrg && stateParty.hasPresence && ps >= 1;
     const showVacancyCue = vacantRoles.length > 0;
     const baseHref = `/country/${countryCode.toLowerCase()}/region/${stateParty.stateId.toLowerCase()}/party/${stateParty.partyId}`;
 
     return (
       <div className="space-y-6">
-        {/* 4-tile KPI command strip */}
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <div className="rounded-xl border border-card-border bg-card px-4 py-3.5 shadow-card">
-            <div className="text-body-sm font-medium text-muted">Organization</div>
-            <div className="mt-1 font-mono text-heading font-bold tabular-nums text-foreground">
-              {typeof stateParty.organization === "number" ? (
-                <Figure kind="percent" value={stateParty.organization} digits={1} />
-              ) : (
-                `${stateParty.organization}%`
-              )}
-            </div>
-            <div className="mt-0.5 text-body-sm text-muted">Statewide share</div>
-          </div>
-
-          <div className="rounded-xl border border-card-border bg-card px-4 py-3.5 shadow-card">
-            <div className="flex items-baseline justify-between gap-2">
-              <span className="text-body-sm font-medium text-muted">Political Strength</span>
-              <span className="font-mono text-body-sm text-muted">
-                +{STATE_PASSIVE_PS_PER_TURN}/turn
-              </span>
-            </div>
-            <div className="mt-1 font-mono text-heading font-bold tabular-nums text-foreground">
-              {psFormatted}
-              <span className="ml-1 text-body-sm font-normal text-muted">/ {psCap}</span>
-            </div>
-            <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-card-muted">
-              <div
-                className="h-full rounded-full bg-primary transition-all"
-                style={{ width: `${psPct}%` }}
-              />
-            </div>
-          </div>
-
-          <div className="rounded-xl border border-card-border bg-card px-4 py-3.5 shadow-card">
-            <div className="text-body-sm font-medium text-muted">Treasury</div>
-            <div className="mt-1 font-mono text-heading font-bold tabular-nums text-warning">
-              {fmt(stateParty.treasury, stateParty.countryId)}
-            </div>
-            <div
-              className={`mt-0.5 font-mono text-body-sm tabular-nums ${
-                netHourly > 0 ? "text-success" : netHourly < 0 ? "text-error" : "text-muted"
-              }`}
-            >
-              {netHourly > 0 ? "+" : ""}
-              {fmt(netHourly, stateParty.countryId)}/hr
-            </div>
-          </div>
-
-          <div className="rounded-xl border border-card-border bg-card px-4 py-3.5 shadow-card">
-            <div className="text-body-sm font-medium text-muted">Members &amp; officers</div>
-            <div className="mt-1 font-mono text-heading font-bold tabular-nums text-foreground">
-              {stateParty.memberCount}
-            </div>
-            <div
-              className={`mt-0.5 text-body-sm ${
-                vacantRoles.length > 0 ? "text-warning" : "text-success"
-              }`}
-            >
-              {filledLeaders} / 3 leadership filled
-            </div>
-          </div>
-        </div>
-
-        {/* Non-blocking action cue bar: only shown when real actionable conditions exist */}
+        {/* Non-blocking action cue bar: only shown when real actionable conditions exist.
+            (Summary KPIs already live in PartyHubChrome's statsStrip directly above.) */}
         {(showPsReady || showVacancyCue) && (
           <section
             aria-label="What to do next"

@@ -8,6 +8,7 @@ import { getMessageStyle } from "@/lib/utils/formattersCore";
 import { CardSkeleton, Skeleton } from "@/components/ui";
 import { PartyLogo } from "@/components/PartyLogo";
 import { CountryFlag } from "@/components/CountryFlag";
+import { StateFlag } from "@/components/StateFlag";
 import { Avatar } from "@/components/Avatar";
 import { formatPercent, formatScore } from "@/lib/ui/numbers";
 
@@ -582,17 +583,28 @@ export function StatePartyHub({ scope }: { scope: Extract<PartyHubScope, { kind:
       switcherRegionLabel={regionLabel}
       breadcrumb={
         <div className="mb-6 flex flex-wrap items-center gap-2 text-body text-muted">
-          <Link href={regionUrl(countryCode, regionId)} className="hover:text-foreground">
-            {stateParty.stateName}
+          <Link
+            href={regionUrl(countryCode, regionId)}
+            className="inline-flex items-center gap-1.5 hover:text-foreground hover:underline"
+          >
+            <StateFlag stateId={stateParty.stateId} size="sm" />
+            <span>{stateParty.stateName}</span>
           </Link>
           <svg className="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
           </svg>
           <Link
             href={partyUrl(stateParty.countryId ?? countryCode, stateParty.partyId)}
-            className="hover:text-foreground"
+            className="inline-flex items-center gap-1.5 hover:text-foreground hover:underline"
           >
-            {stateParty.partyName}
+            <PartyLogo
+              partyId={stateParty.partyId}
+              partyColor={stateParty.partyColor}
+              logoUrl={stateParty.partyLogoUrl}
+              size="h-4 w-4"
+              countryId={stateParty.countryId}
+            />
+            <span>{stateParty.partyName}</span>
           </Link>
           <svg className="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />

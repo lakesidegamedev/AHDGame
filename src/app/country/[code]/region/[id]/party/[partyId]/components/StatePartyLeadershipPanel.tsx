@@ -164,10 +164,11 @@ export function StatePartyLeadershipPanel({
         >
           <CountryFlag country={stateParty.countryId ?? DEFAULT_LEGACY_COUNTRY_ID} size="sm" />
           <PartyLogo
+            partyId={stateParty.partyId}
+            partyColor={stateParty.partyColor}
             logoUrl={stateParty.partyLogoUrl}
-            abbreviation={stateParty.partyAbbreviation}
-            color={stateParty.partyColor}
-            size="sm"
+            size="h-4 w-4"
+            countryId={stateParty.countryId ?? DEFAULT_LEGACY_COUNTRY_ID}
           />
           <span>{stateParty.partyName} National →</span>
         </Link>
