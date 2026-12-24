@@ -154,6 +154,8 @@ export interface LoanServiceTransitionInput extends LoanServiceInput {
   /** Count this payment only when its closed-estate claim is in the measured cohort. */
   trackInsuranceRecovery?: boolean;
   bankId: string;
+  /** True when servicing an active bank charter (auto-blacklists defaulters). */
+  autoBlacklist?: boolean;
   decision?: LoanServiceDecision;
 }
 
@@ -231,7 +233,11 @@ export function loanServiceTransition(input: LoanServiceTransitionInput): {
     },
   ];
 
-  if (decision.outcome === "defaulted" && borrowerId) {
+  if (
+    decision.outcome === "defaulted" &&
+    borrowerId &&
+    (loan.borrowerType === "character" || loan.borrowerType === "corporation")
+  ) {
     // Cross-bank default penalty mirrors bondDefaultCreditPenaltyUntilTurn so
     // borrowers cannot walk away from defaults and borrow again immediately.
     projections.push({
@@ -248,8 +254,9 @@ export function loanServiceTransition(input: LoanServiceTransitionInput): {
       note: "stamp cross-bank loan default credit penalty on borrower",
     });
 
-    // Auto-blacklist the defaulting borrower at the lending bank.
+    // Auto-blacklist the defaulting borrower only at an active lending bank.
     if (
+      input.autoBlacklist === true &&
       input.creditTarget.collection === "corporations" &&
       input.creditTarget.path === "bankCharter.cashReserves"
     ) {

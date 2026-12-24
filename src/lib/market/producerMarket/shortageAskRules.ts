@@ -118,3 +118,45 @@ export function shortageAsk(input: ShortageAskInput): number {
   if (clearing >= ceiling) return clearing;
   return Math.min(ceiling, clearing * (1 + step));
 }
+
+/**
+ * Flags `${stateId}|${commodity}` keys where local state supply exceeds
+ * demand * LOCAL_OVERSUPPLY_RATIO for energy and state-scoped commodities.
+ */
+export function buildLocalOversuppliedMap(
+  stateBalances: ReadonlyMap<string, ReadonlyMap<string, { supply: number; demand: number }>>,
+  isLocalScoped: (commodity: string) => boolean
+): Record<string, boolean> | undefined {
+  const map: Record<string, boolean> = {};
+  let found = false;
+  for (const [stateId, commodities] of stateBalances) {
+    for (const [commodity, bal] of commodities) {
+      if (!isLocalScoped(commodity)) continue;
+      if (bal.demand > 0 && bal.supply > bal.demand * LOCAL_OVERSUPPLY_RATIO) {
+        map[`${stateId}|${commodity}`] = true;
+        found = true;
+      }
+    }
+  }
+  return found ? map : undefined;
+}
+
+/** Builds the producer-market `shortageAsk` config block for a turn. */
+export function buildShortageAskConfig(input: {
+  pressureByLane: Readonly<Record<string, number>>;
+  stateBalances: ReadonlyMap<string, ReadonlyMap<string, { supply: number; demand: number }>>;
+  isLocalScoped: (commodity: string) => boolean;
+  maxStep?: number | null;
+  maxMultiplier?: number | null;
+}) {
+  return {
+    pressureByLane: input.pressureByLane,
+    advertisingFromClearing: true,
+    localOversuppliedByStateCommodity: buildLocalOversuppliedMap(
+      input.stateBalances,
+      input.isLocalScoped
+    ),
+    ...(input.maxStep != null ? { maxStep: input.maxStep } : {}),
+    ...(input.maxMultiplier != null ? { maxMultiplier: input.maxMultiplier } : {}),
+  };
+}

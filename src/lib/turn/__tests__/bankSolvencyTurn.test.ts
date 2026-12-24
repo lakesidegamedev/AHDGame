@@ -521,7 +521,7 @@ describe("processBankSolvencyTurn", () => {
     expect(live.bankCharter!.insolventSinceTurn).toBe(TURN);
     expect(notices.docs).toHaveLength(1);
     expect(notices.docs[0]).toMatchObject({ type: "bank_supervision_breach", read: false });
-    expect(notices.docs[0].message).toContain(`turn ${TURN + 3}`);
+    expect(notices.docs[0].message).toContain(`turn ${TURN + 12}`);
     expect(notices.docs[0].message).not.toMatch(/[\u2013\u2014]/);
 
     // Still short on the next turn: same clock, no second notice.
@@ -530,7 +530,7 @@ describe("processBankSolvencyTurn", () => {
     expect(live.bankCharter!.insolventSinceTurn).toBe(TURN);
     expect(notices.docs).toHaveLength(1);
 
-    const deadline = await processBankSolvencyTurn(db as unknown as Db, TURN + 3);
+    const deadline = await processBankSolvencyTurn(db as unknown as Db, TURN + 12);
     expect(deadline.failures).toBe(1);
     expect(live.bankCharter!.status).toBe("failed");
   });
@@ -894,9 +894,14 @@ describe("processBankSolvencyTurn", () => {
         interbank[method].bind(interbank) as never
       );
 
-    const summary = await processBankSolvencyTurn(db as unknown as Db, TURN);
-    expect(summary.failures).toBe(1);
+    const opened = await processBankSolvencyTurn(db as unknown as Db, TURN);
+    expect(opened.failures).toBe(0);
     const live = liveCorps.get(ib._id.toString())!;
+    expect(live.bankCharter!.status).toBe("active");
+    expect(live.bankCharter!.insolventSinceTurn).toBe(TURN);
+
+    const summary = await processBankSolvencyTurn(db as unknown as Db, TURN + 12);
+    expect(summary.failures).toBe(1);
     expect(live.bankCharter!.status).toBe("failed");
     expect(live.bankCharter!.interbankDebt).toBe(0);
     expect(live.bankCharter!.cbMarginDebt).toBe(0);

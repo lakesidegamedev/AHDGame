@@ -173,7 +173,7 @@ export async function runPreflight2027(
     getNppsCollection(db),
     getStatesCollection(db),
     getFederalBudgetCollection(db),
-    gameConfigCollection<Document>(db).findOne({ _id: "default" }),
+    gameConfigCollection(db).findOne({ _id: "default" }),
   ]);
   const gameState = await gameStates.findOne({ _id: "current" });
   const states = (
