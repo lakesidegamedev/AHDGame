@@ -165,7 +165,7 @@ export async function writeFundedTurnBatches<T extends Document>(
   collection: Collection<T>,
   ops: AnyBulkWriteOperation<T>[]
 ): Promise<void> {
-  const batchCount = Math.ceil(ops.length / 500);
+  const batchCount = Math.ceil(ops.length / 1_000);
   if (batchCount === 0) return;
   const batches = batchCount > 1 ? partitionBulkOpsById(ops, batchCount) : null;
   if (!batches) {

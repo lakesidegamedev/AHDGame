@@ -1290,7 +1290,7 @@ export async function settleProducerTurn(
       // Targets have distinct sector _ids, so split large cohorts into bounded
       // concurrent bulk writes to overlap server and network time.
       const targets = frozen.targets;
-      const SECTOR_WRITE_BATCH = 500;
+      const SECTOR_WRITE_BATCH = 1_000;
       const starts: number[] = [];
       for (let i = 0; i < targets.length; i += SECTOR_WRITE_BATCH) starts.push(i);
       const producerCapacityObj = { worldEpoch: frozen.worldEpoch, turn };
