@@ -268,7 +268,9 @@ export async function attachMergerRemedy(
 }
 
 /**
- * Turn phase: fine every corporation sitting on an overdue divestiture.
+ * Turn phase: reconcile every standing divestiture order, clearing compliant
+ * groups (before OR after their deadline) and fining only groups that remain
+ * non-compliant past `dueTurn`.
  *
  * The fine is a fraction of the ₳ revenue the corp still earns in the industry
  * it was ordered to leave, so ignoring the order costs more the more valuable
@@ -282,7 +284,7 @@ export async function fineOverdueDivestitures(
 ): Promise<{ fined: number; cleared: number; totalAnchor: number }> {
   const corps = await corporationsCollection(db)
     .find(
-      { "pendingDivestiture.dueTurn": { $lt: currentTurn } },
+      { pendingDivestiture: { $exists: true } },
       {
         projection: {
           pendingDivestiture: 1,
@@ -331,6 +333,9 @@ export async function fineOverdueDivestitures(
         cleared += 1;
         continue;
       }
+      // Orders that are not yet overdue are reconciled above so compliance
+      // clears immediately, but no fine is levied until after `dueTurn`.
+      if (obligation.dueTurn >= currentTurn) continue;
       if (!basis) continue;
 
       let groupRevenueAnchor = 0;

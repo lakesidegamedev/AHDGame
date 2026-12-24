@@ -10,6 +10,7 @@ import { requireBasicAuth } from "@/lib/api/requireAuth";
 import { parseJsonBody } from "@/lib/api/validate";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { resolveCorporation, requireCeo } from "@/lib/api/corporations/resolveQuery";
+import { canActOnCorporationAsParent } from "@/lib/corporations/subsidiaries/authorization";
 import { getGameState } from "@/lib/gameState";
 import { closeCeoTenure } from "@/lib/corporations/ceoHistory";
 import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
@@ -90,6 +91,14 @@ class RelocationUnderwritingLeaseConflict extends Error {}
  * denomination fixed at issuance).
  */
 export async function relocateHeadquarters(request: Request, { params }: RouteParams) {
+  return runHeadquartersRelocation(request, { params });
+}
+
+export async function runHeadquartersRelocation(
+  request: Request,
+  { params }: RouteParams,
+  options?: { requireParentControl?: boolean }
+) {
   try {
     const auth = await requireBasicAuth();
     if (!auth.ok) return auth.response;
@@ -137,8 +146,24 @@ export async function relocateHeadquarters(request: Request, { params }: RoutePa
       );
     }
 
-    const ceoCheck = requireCeo(corporation, auth.user);
-    if (ceoCheck) return ceoCheck;
+    let actingAsParent = false;
+    if (options?.requireParentControl) {
+      const authorizedAsParent = await canActOnCorporationAsParent(db, auth.user, corporation);
+      if (!authorizedAsParent) {
+        return errorResponse(
+          403,
+          "Only the controlling parent corporation's CEO can relocate this subsidiary's headquarters."
+        );
+      }
+      actingAsParent = true;
+    } else {
+      const ceoCheck = requireCeo(corporation, auth.user);
+      if (ceoCheck) {
+        const authorizedAsParent = await canActOnCorporationAsParent(db, auth.user, corporation);
+        if (!authorizedAsParent) return ceoCheck;
+        actingAsParent = true;
+      }
+    }
 
     const resolvedTargetCountryId = (targetCountryId ??
       corporation.countryId) as typeof corporation.countryId;
@@ -153,7 +178,7 @@ export async function relocateHeadquarters(request: Request, { params }: RoutePa
       return errorResponse(400, "Corporation is already headquartered in this state");
     }
 
-    if (!corporation.isPrivate && targetState.countryId) {
+    if (!corporation.isPrivate && !actingAsParent && targetState.countryId) {
       const passedVote = await corporationVotesCollection<Document>(db).findOne({
         corporationId: corporation._id,
         type: "relocation",
@@ -238,24 +263,43 @@ export async function relocateHeadquarters(request: Request, { params }: RoutePa
     }
 
     const isImperialCeo = corporation.ceoType === "imperial";
-    const ceoChar = isImperialCeo
-      ? await imperialCharactersCollection(db).findOne(
-          { _id: corporation.ceoId },
-          { projection: { userId: 1, homeState: 1 } }
-        )
-      : await charactersCollection(db).findOne(
-          { _id: corporation.ceoId },
-          { projection: { userId: 1, homeState: 1 } }
-        );
-    if (!ceoChar) {
-      return errorResponse(400, "CEO record not found");
+    const isNppOrVacantCeo = corporation.ceoType === "npp" || corporation.ceoVacant === true;
+    let ceoVacated = existingBondLease?.ceoVacated ?? false;
+    if (!actingAsParent) {
+      const ceoChar = isImperialCeo
+        ? await imperialCharactersCollection(db).findOne(
+            { _id: corporation.ceoId },
+            { projection: { userId: 1, homeState: 1 } }
+          )
+        : await charactersCollection(db).findOne(
+            { _id: corporation.ceoId },
+            { projection: { userId: 1, homeState: 1 } }
+          );
+      if (!ceoChar) {
+        return errorResponse(400, "CEO record not found");
+      }
+      if (ceoChar.userId.toString() !== auth.user.userId) {
+        return errorResponse(403, "Only the CEO can perform this action");
+      }
+      ceoVacated =
+        existingBondLease?.ceoVacated ??
+        !doesCeoResideAtHeadquarters(ceoChar.homeState, normalizedTarget);
+    } else if (!isNppOrVacantCeo && corporation.ceoId) {
+      const ceoChar = isImperialCeo
+        ? await imperialCharactersCollection(db).findOne(
+            { _id: corporation.ceoId },
+            { projection: { homeState: 1 } }
+          )
+        : await charactersCollection(db).findOne(
+            { _id: corporation.ceoId },
+            { projection: { homeState: 1 } }
+          );
+      if (ceoChar) {
+        ceoVacated =
+          existingBondLease?.ceoVacated ??
+          !doesCeoResideAtHeadquarters(ceoChar.homeState, normalizedTarget);
+      }
     }
-    if (ceoChar.userId.toString() !== auth.user.userId) {
-      return errorResponse(403, "Only the CEO can perform this action");
-    }
-    const ceoVacated =
-      existingBondLease?.ceoVacated ??
-      !doesCeoResideAtHeadquarters(ceoChar.homeState, normalizedTarget);
 
     const gameState = await getGameState();
     const currentTurn = existingBondLease?.turn ?? gameState?.currentTurn ?? 1;

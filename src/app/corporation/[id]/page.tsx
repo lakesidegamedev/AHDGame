@@ -50,6 +50,7 @@ import {
   filterPrivateCorpBaseTabs,
   getPrivateCorpTabAccess,
 } from "@/components/corporation/privateCorpTabAccess";
+import { shouldShowBoardOfDirectors } from "@/lib/corporations/board/visibility";
 import dynamic from "next/dynamic";
 
 // Section bodies that only mount on a non-default tab are code-split: the
@@ -989,11 +990,12 @@ function useCorporationDetailPageContext() {
     !!corporation.parentCorporation ||
     (corporation.subsidiaries?.length ?? 0) > 0;
 
+  const showBoardTab = shouldShowBoardOfDirectors(corporation);
   const visibleTabs = [
     ...gatedTabs,
     ...(isCeo && !isNationalCorp && corporation.canManageAcquisitions ? [DEALS_TAB] : []),
     ...(showStructureTab ? [STRUCTURE_TAB] : []),
-    ...(!isNationalCorp ? [BOARD_TAB] : []),
+    ...(showBoardTab ? [BOARD_TAB] : []),
     ...(isCeo && !isNationalCorp ? CEO_TABS : []),
   ];
   const autopilotProposalCount = corporation.autopilot

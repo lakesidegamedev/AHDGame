@@ -524,6 +524,7 @@ export interface CorporationDetail {
     decadeId: string;
     decadeLabel: string;
     lane: "generic" | "sector";
+    sectorType?: string;
     minimumAnchor: number;
   }[];
   /**

@@ -21,6 +21,11 @@ import type { CurrencyCode } from "@/lib/constants/currencies";
 import { quoteLoanOrigination } from "@/lib/banking/rules/loanFees";
 import { sbaRates, type SbaOffer } from "@/lib/banking/rules/sba";
 import { corporateLoanSpreadPp } from "@/lib/banking/rules/corporateUnderwriting";
+import {
+  applyRiskTierTerms,
+  type BorrowerCreditTier,
+  type RiskTierLendingPolicy,
+} from "@/lib/banking/rules/riskTierPolicy";
 
 export type PrivateLoanBank = {
   corporationId: string;
@@ -32,6 +37,7 @@ export type PrivateLoanBank = {
   cashReserves: number;
   lendableHeadroom: number;
   requireApproval?: boolean;
+  riskTierPolicy?: RiskTierLendingPolicy;
   charterType?: BankCharterType;
 };
 
@@ -42,6 +48,7 @@ export type PrivateLoanCorporation = {
   incomePerTurn: number;
   currency: CurrencyCode;
   creditRating?: string | null;
+  creditTier?: BorrowerCreditTier;
   otherDebtServicePerTurn?: number;
   sba?: SbaOffer;
   equityCap?: number;
@@ -73,6 +80,7 @@ export interface PrivateLoanModalProps {
   currentTurn: number;
   loans: PrivateLoanRecord[];
   hasCharacter: boolean;
+  characterCreditTier?: BorrowerCreditTier;
   initialBankId?: string;
   initialCorporationId?: string;
   onClose: () => void;
@@ -91,6 +99,7 @@ export function PrivateLoanModal({
   currentTurn,
   loans,
   hasCharacter,
+  characterCreditTier = "clean",
   initialBankId,
   initialCorporationId,
   onClose,
@@ -146,7 +155,18 @@ export function PrivateLoanModal({
       ? selectedCorporation?.sba
       : undefined;
   const terms = sba?.relief ? sbaRates(sba.benchmark, sba.relief, grossRate) : null;
-  const quotedRatePercent = terms?.borrower ?? grossRate;
+  const baseQuotedRatePercent = terms?.borrower ?? grossRate;
+  const activeBorrowerTier: BorrowerCreditTier =
+    borrowerType === "corporation"
+      ? (selectedCorporation?.creditTier ?? "clean")
+      : characterCreditTier;
+  const tierRateQuote = applyRiskTierTerms({
+    baseRatePercent: baseQuotedRatePercent,
+    baseIncomeCap: 0,
+    tier: activeBorrowerTier,
+    policy: selectedBank?.riskTierPolicy,
+  });
+  const quotedRatePercent = tierRateQuote.adjustedRatePercent;
   const multiplier = sba?.multiplier ?? 1;
   const incomePerTurn =
     borrowerType === "corporation"
@@ -181,18 +201,27 @@ export function PrivateLoanModal({
   const committedPaymentPerTurn =
     namedLoanCommittedPerTurn +
     (borrowerType === "corporation" ? (selectedCorporation?.otherDebtServicePerTurn ?? 0) : 0);
-  const incomeCap = maxPrincipalFromIncome({
+  const rawIncomeCap = maxPrincipalFromIncome({
     incomePerTurn,
     ratePercent: quotedRatePercent,
     termTurns: validTerm ? term : 12,
     committedPaymentPerTurn,
   });
+  const tierAdjustedCaps = applyRiskTierTerms({
+    baseRatePercent: baseQuotedRatePercent,
+    baseIncomeCap: rawIncomeCap * multiplier,
+    ...(borrowerType === "corporation" && selectedCorporation?.equityCap !== undefined
+      ? { baseEquityCap: selectedCorporation.equityCap * multiplier }
+      : {}),
+    tier: activeBorrowerTier,
+    policy: selectedBank?.riskTierPolicy,
+  });
   const capInput = {
     bankCashReserves: selectedBank?.cashReserves ?? 0,
     lendableHeadroom: selectedBank?.lendableHeadroom ?? 0,
-    incomeCap: incomeCap * multiplier,
-    ...(borrowerType === "corporation" && selectedCorporation?.equityCap !== undefined
-      ? { equityCap: selectedCorporation.equityCap * multiplier }
+    incomeCap: tierAdjustedCaps.adjustedIncomeCap,
+    ...(tierAdjustedCaps.adjustedEquityCap !== undefined
+      ? { equityCap: tierAdjustedCaps.adjustedEquityCap }
       : {}),
   };
   const maxPrincipal = namedLoanPrincipalCap(capInput);
