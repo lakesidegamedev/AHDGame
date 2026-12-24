@@ -28,8 +28,8 @@ Which route? Formalize when you already hold the votes and want the powers and t
 | --- | --- |
 | Voting power needed | more than 50% |
 | Minimum time formalized before you may release | 24 turns |
-| Capital injection cap | 25% of the parent's liquid capital per injection |
-| Wait between injections to the same subsidiary | 24 turns |
+| Capital injection cap | 75% of the parent's liquid capital per injection |
+| Wait between injections to the same subsidiary | None (one injection per turn) |
 | Dividend floor range | 0% to 25% |
 | Spin-off cost | ₳500,000 plus ₳100,000 per sector moved |
 | Wait between spin-offs by the same parent | 168 turns |
@@ -46,7 +46,7 @@ A game year is 48 turns, so 24 turns is half a year and 168 turns is three and a
 
 All parent actions need you to be the parent's CEO.
 
-- **Inject capital.** Send cash straight into the subsidiary's treasury, converted by exchange rate if needed. One injection is capped at 25% of your liquid capital, with a 24-turn wait per subsidiary. Use it to prop up a struggling subsidiary or fund growth without the stock market. With ₳8,000,000 of liquid capital, you can inject up to ₳2,000,000 now, and again after 24 turns.
+- **Inject capital.** Send cash straight into the subsidiary's treasury, converted by exchange rate if needed. One injection is capped at 75% of your liquid capital, with no wait between turns. Use it to prop up a struggling subsidiary or fund growth without the stock market. With ₳8,000,000 of liquid capital, you can inject up to ₳6,000,000 per injection.
 - **Set a dividend floor.** Choose a minimum dividend rate from 0% to 25% that the subsidiary must pay, which its own CEO cannot undercut (they can pay more). The dividends go to its shareholders, including you. Lose control and the floor stops at once.
 - **Appoint the CEO.** Reseat the CEO with a computer-run caretaker (the previous human stays attached and can reclaim later) or with a different human. If the seat is vacant you can appoint an eligible computer-run official. A reclaim is refused if that human already runs another of your subsidiaries.
 - **Change branding.** Open the subsidiary's corporation page. If it is formalized, your corporation controls more than 50% of its votes, and its CEO is computer-run or vacant, the parent management panel lets you rename it, change its logo or banner, and remove the banner. A sitting player CEO controls their own company's branding. Your authority follows the current parent CEO and controlling corporation.

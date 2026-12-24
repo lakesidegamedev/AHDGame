@@ -81,10 +81,20 @@ describe("journaled subsidiary contributions", () => {
     const db = memory as unknown as Db;
     await capitalInjection(db, input());
     expect((await capitalInjection(db, input(1500))).ok).toBe(false);
-    expect((await capitalInjection(db, input(1000, 101))).ok).toBe(false);
     expect(balances(memory)).toEqual([9000, 1000]);
   });
-  it.each([0, -1, 0.5, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1, 2501])(
+  it("allows up to 75% of parent liquid and another injection on the next turn", async () => {
+    const memory = world();
+    const db = memory as unknown as Db;
+    expect((await capitalInjection(db, input(7500))).ok).toBe(true);
+    expect(balances(memory)[0]).toBe(2500);
+    expect(balances(memory)[1]).toBeCloseTo(7500, 3);
+    memory.collection("corporations").docs[0].liquidCapital = 10_000;
+    expect((await capitalInjection(db, input(2500, 101))).ok).toBe(true);
+    expect(balances(memory)[0]).toBe(7500);
+    expect(balances(memory)[1]).toBeCloseTo(10000, 3);
+  });
+  it.each([0, -1, 0.5, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1, 7501])(
     "rejects invalid or oversized amount %s before writes",
     async (amount) => {
       const memory = world();
