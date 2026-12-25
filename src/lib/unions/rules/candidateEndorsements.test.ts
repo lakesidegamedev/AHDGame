@@ -1,10 +1,13 @@
 import { describe, it, expect } from "vitest";
 import {
+  UNION_ENDORSEMENT_APPROVAL_SCALE_MAX,
+  UNION_ENDORSEMENT_APPROVAL_SCALE_MIN,
   UNION_ENDORSEMENT_MAX_MULTIPLIER,
   UNION_ENDORSEMENT_MIN_MULTIPLIER,
   computeUnionEndorsementUnitMultiplier,
   computeUnionMembershipStrength,
   scoreUnionCandidateEndorsement,
+  unionApprovalMobilizationMultiplier,
 } from "./candidateEndorsements";
 
 describe("union candidate endorsement rules", () => {
@@ -76,5 +79,15 @@ describe("union candidate endorsement rules", () => {
     });
     expect(high).toBeGreaterThan(low);
     expect(high).toBeLessThanOrEqual(100);
+  });
+
+  it("scales endorsement mobilization with union approval within [0.85, 1.15] and defaults to 1.0", () => {
+    expect(unionApprovalMobilizationMultiplier(undefined)).toBe(1);
+    expect(unionApprovalMobilizationMultiplier(Number.NaN)).toBe(1);
+    expect(unionApprovalMobilizationMultiplier(50)).toBeCloseTo(1, 6);
+    expect(unionApprovalMobilizationMultiplier(0)).toBe(UNION_ENDORSEMENT_APPROVAL_SCALE_MIN);
+    expect(unionApprovalMobilizationMultiplier(100)).toBe(UNION_ENDORSEMENT_APPROVAL_SCALE_MAX);
+    expect(unionApprovalMobilizationMultiplier(75)).toBeCloseTo(1.075, 6);
+    expect(unionApprovalMobilizationMultiplier(25)).toBeCloseTo(0.925, 6);
   });
 });

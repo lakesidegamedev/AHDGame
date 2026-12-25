@@ -84,6 +84,8 @@ export interface CandidateDetail {
     unionName: string;
     effectDelta: number;
     isBackfire: boolean;
+    status?: "active" | "withdrawn";
+    betrayedBillTitle?: string;
   }>;
 }
 

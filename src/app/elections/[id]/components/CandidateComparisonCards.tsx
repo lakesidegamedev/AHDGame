@@ -76,20 +76,34 @@ export function CandidateComparisonCards({
                 )}
                 {c.unionEndorsements && c.unionEndorsements.length > 0 && (
                   <div className="mt-1.5 flex flex-wrap gap-1.5">
-                    {c.unionEndorsements.map((ue) => (
-                      <Link
-                        key={ue.unionId}
-                        href={`/unions/${ue.unionId}`}
-                        className={`inline-flex items-center rounded-md border px-2 py-0.5 text-caption font-medium ${
-                          ue.isBackfire
-                            ? "border-warning/40 bg-warning/10 text-warning"
-                            : "border-success/40 bg-success/10 text-success"
-                        }`}
-                      >
-                        {ue.isBackfire ? "Union Backlash: " : "Union Endorsed: "}
-                        {ue.unionName}
-                      </Link>
-                    ))}
+                    {c.unionEndorsements.map((ue) => {
+                      const isWithdrawn = ue.status === "withdrawn";
+                      return (
+                        <Link
+                          key={ue.unionId}
+                          href={`/unions/${ue.unionId}`}
+                          title={
+                            isWithdrawn && ue.betrayedBillTitle
+                              ? `Withdrawn after vote on "${ue.betrayedBillTitle}"`
+                              : undefined
+                          }
+                          className={`inline-flex items-center rounded-md border px-2 py-0.5 text-caption font-medium ${
+                            isWithdrawn
+                              ? "border-error/40 bg-error/10 text-error line-through"
+                              : ue.isBackfire
+                                ? "border-warning/40 bg-warning/10 text-warning"
+                                : "border-success/40 bg-success/10 text-success"
+                          }`}
+                        >
+                          {isWithdrawn
+                            ? "Withdrawn: "
+                            : ue.isBackfire
+                              ? "Union Backlash: "
+                              : "Union Endorsed: "}
+                          {ue.unionName}
+                        </Link>
+                      );
+                    })}
                   </div>
                 )}
               </div>

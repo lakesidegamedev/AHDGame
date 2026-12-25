@@ -252,7 +252,14 @@ async function prepare_enrichElection(
 
   const unionEndorsementsByCandidate = new Map<
     string,
-    Array<{ unionId: string; unionName: string; effectDelta: number; isBackfire: boolean }>
+    Array<{
+      unionId: string;
+      unionName: string;
+      effectDelta: number;
+      isBackfire: boolean;
+      status?: "active" | "withdrawn";
+      betrayedBillTitle?: string;
+    }>
   >();
   for (const ue of unionEndorsements) {
     const key = ue.candidateId.toString();
@@ -262,6 +269,8 @@ async function prepare_enrichElection(
       unionName: ue.unionName,
       effectDelta: ue.effectDelta,
       isBackfire: ue.isBackfire,
+      ...(ue.status ? { status: ue.status } : {}),
+      ...(ue.betrayedBillTitle ? { betrayedBillTitle: ue.betrayedBillTitle } : {}),
     });
     unionEndorsementsByCandidate.set(key, list);
   }

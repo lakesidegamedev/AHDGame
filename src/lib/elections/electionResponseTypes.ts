@@ -359,6 +359,8 @@ export interface ElectionResponse {
     candidateName: string;
     effectDelta: number;
     isBackfire: boolean;
+    status?: "active" | "withdrawn";
+    betrayedBillTitle?: string;
   }>;
 
   /**

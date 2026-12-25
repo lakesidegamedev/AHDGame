@@ -586,6 +586,8 @@ async function processCorporationTurnWithProducts(
       collectiveAgreementEffects?.packageLaborCostMultiplierBySectorId,
     collectiveAgreementPackageProductivityMultiplierBySectorId:
       collectiveAgreementEffects?.packageProductivityMultiplierBySectorId,
+    collectiveAgreementPackageMoraleDeltaBySectorId:
+      collectiveAgreementEffects?.packageMoraleDeltaBySectorId,
     noStrikeProtectedSectorIds: collectiveAgreementEffects?.noStrikeProtectedSectorIds,
     industrialActionOutputFactorBySectorId,
   };

@@ -310,6 +310,77 @@ describe("resolveSectorLabourEconomics", () => {
     expect(higher.sectorLaborCost).toBeGreaterThan(base.sectorLaborCost);
     expect(lower.sectorLaborCost).toBeLessThan(base.sectorLaborCost);
     expect(disabled.sectorLaborCost).toBe(baseUnionsDisabled.sectorLaborCost);
+  it("softens strike risk for positive package morale and increases it for negative package morale", () => {
+    const id = new ObjectId("64b000000000000000000001");
+    // Choose expectation/wage so raw gap = 0.13 (just above base threshold 0.12)
+    // and unionization = 80 (above threshold 55).
+    const baseSector = {
+      _id: id,
+      stateId: "NY",
+      sectorType: "manufacturing",
+      wageLevel: 0.87,
+      unionization: 80,
+      workerExpectationIndex: 1.02, // trends down to 1.00 -> gap = 0.13
+    } as CorporateSector;
+
+    const runWithMorale = (morale?: number) => {
+      const events: Array<{ event: string }> = [];
+      resolveSectorLabourEconomics({
+        labour: labour({
+          ...(morale !== undefined && {
+            collectiveAgreementPackageMoraleDeltaBySectorId: new Map([[id.toString(), morale]]),
+          }),
+        }),
+        sector: baseSector,
+        sectorCountryId: "US",
+        currentTurn: 120,
+        hourlyRevenue: 1000,
+        grossMaintenance: 600,
+        computedWorkers: 500,
+        techLaborCostMultiplier: 1,
+        wageIndexByState: new Map(),
+        automationIndexByState: new Map(),
+        pendingStrikeEvents: events as never,
+      });
+      return events;
+    };
+
+    // Neutral (absent) triggers strike at gap = 0.13 > 0.12
+    expect(runWithMorale(undefined)).toHaveLength(1);
+    expect(runWithMorale(0)).toHaveLength(1);
+    // Positive morale (+10 => softening 0.10) damps gap to 0.117 <= 0.12 => no strike
+    expect(runWithMorale(10)).toHaveLength(0);
+
+    // Now place raw gap = 0.115 (just below base threshold 0.12)
+    const borderlineSector = {
+      ...baseSector,
+      wageLevel: 0.885,
+    } as CorporateSector;
+    const runBorderlineWithMorale = (morale?: number) => {
+      const events: Array<{ event: string }> = [];
+      resolveSectorLabourEconomics({
+        labour: labour({
+          ...(morale !== undefined && {
+            collectiveAgreementPackageMoraleDeltaBySectorId: new Map([[id.toString(), morale]]),
+          }),
+        }),
+        sector: borderlineSector,
+        sectorCountryId: "US",
+        currentTurn: 120,
+        hourlyRevenue: 1000,
+        grossMaintenance: 600,
+        computedWorkers: 500,
+        techLaborCostMultiplier: 1,
+        wageIndexByState: new Map(),
+        automationIndexByState: new Map(),
+        pendingStrikeEvents: events as never,
+      });
+      return events;
+    };
+
+    expect(runBorderlineWithMorale(undefined)).toHaveLength(0);
+    // Negative morale (-10 => threshold lowered from 0.12 to 0.12 / 1.10 ≈ 0.109) => triggers strike
+    expect(runBorderlineWithMorale(-10)).toHaveLength(1);
   });
 });
 
