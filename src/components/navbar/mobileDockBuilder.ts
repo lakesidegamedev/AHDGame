@@ -106,6 +106,8 @@ export interface MobileDockInput {
   /** Characters on this account when multi-profile switching or creation is available. */
   characters?: MobileDockCharacter[];
   canCreateSecondProfile?: boolean;
+  /** Web dock: switch to another character with a POST on tap. */
+  onSwitchCharacter?: (characterId: string) => void;
   /** The navbar's menus, already in the player's saved order. */
   menus: Partial<Record<MenuKey, DesktopNavMenu>>;
 }
@@ -173,6 +175,7 @@ export function buildMobileDock({
   switchableCountries,
   characters,
   canCreateSecondProfile = false,
+  onSwitchCharacter,
   menus,
 }: MobileDockInput): MobileDockSpec {
   const link = makeDesktopLink(t);
@@ -308,21 +311,27 @@ export function buildMobileDock({
   const showProfilesSection = !singleplayer && (profileList.length > 1 || canCreateSecondProfile);
   const profileSectionLinks: DesktopNavLink[] = showProfilesSection
     ? [
-        ...profileList.map((char) =>
-          char.isActive && !isImperialMode
-            ? link(
+        ...profileList.flatMap((char): DesktopNavLink[] => {
+          if (char.isActive && !isImperialMode) {
+            return [
+              link(
                 `active-char:${char.id}`,
                 `${char.name} (${char.countryId}) · ${t("common.active")}`,
                 "/profile",
                 { icon: "people" }
-              )
-            : link(
-                `switch-char:${char.id}`,
-                `${char.name} (${char.countryId})`,
-                `/api/auth/active-character?switch=${encodeURIComponent(char.id)}`,
-                { icon: "flag" }
-              )
-        ),
+              ),
+            ];
+          }
+          // Switching is a POST on tap, never an href: a GET link (or a
+          // Next.js prefetch of it) changed character without a tap.
+          if (!onSwitchCharacter) return [];
+          return [
+            link(`switch-char:${char.id}`, `${char.name} (${char.countryId})`, undefined, {
+              icon: "flag",
+              onSelect: () => onSwitchCharacter(char.id),
+            }),
+          ];
+        }),
         ...(canCreateSecondProfile
           ? [
               link("create-second-profile", "+ Create second profile", "/create-character", {

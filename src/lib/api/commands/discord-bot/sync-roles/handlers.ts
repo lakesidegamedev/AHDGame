@@ -15,6 +15,7 @@ import {
   loadFxRatesByCurrency,
 } from "@/lib/currency/corporationCapital";
 import { buildSyncRoleTokens } from "@/lib/api/commands/discord-bot/sync-roles/buildSyncRoles";
+import { selectDiscordRoleCharacter } from "@/lib/api/commands/discord-bot/sync-roles/selectRoleCharacter";
 import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { charactersCollection } from "@/lib/db/repositories/characters";
@@ -53,8 +54,9 @@ export async function GET(request: Request) {
       return NextResponse.json({ found: false, roles: [] });
     }
 
-    // Find character
-    const character = await charactersCollection(db).findOne({ userId: user._id });
+    // Default to the user's first (oldest) character unless they selected one in settings.
+    const userCharacters = await charactersCollection(db).find({ userId: user._id }).toArray();
+    const character = selectDiscordRoleCharacter(userCharacters, user.discordRoleCharacterId);
     if (!character) {
       return NextResponse.json({ found: false, roles: [] });
     }
@@ -218,9 +220,14 @@ export async function POST(request: Request) {
     // Find all users with Discord linked
     const linkedUsers = await usersCollection(db)
       .find({ discordId: { $exists: true, $ne: "" } })
-      .project<{ _id: import("mongodb").ObjectId; discordId: string }>({
+      .project<{
+        _id: import("mongodb").ObjectId;
+        discordId: string;
+        discordRoleCharacterId?: import("mongodb").ObjectId;
+      }>({
         _id: 1,
         discordId: 1,
+        discordRoleCharacterId: 1,
       })
       .toArray();
 
@@ -230,11 +237,28 @@ export async function POST(request: Request) {
 
     const userIds = linkedUsers.map((u) => u._id);
     const discordIdMap = new Map(linkedUsers.map((u) => [u._id.toString(), u.discordId]));
+    const preferredRoleCharByUser = new Map(
+      linkedUsers.map((u) => [u._id.toString(), u.discordRoleCharacterId ?? null])
+    );
 
-    // Fetch all characters for linked users
-    const characters = await charactersCollection(db)
+    // Fetch all characters for linked users, then pick one character per user
+    // (explicit settings preference, else first/oldest profile) so multi-profile
+    // accounts never emit conflicting Discord role entries.
+    const allCharacters = await charactersCollection(db)
       .find({ userId: { $in: userIds } })
       .toArray();
+    const charactersByUser = new Map<string, typeof allCharacters>();
+    for (const char of allCharacters) {
+      const uid = char.userId.toString();
+      const list = charactersByUser.get(uid) ?? [];
+      list.push(char);
+      charactersByUser.set(uid, list);
+    }
+    const characters: typeof allCharacters = [];
+    for (const [uid, list] of charactersByUser) {
+      const selected = selectDiscordRoleCharacter(list, preferredRoleCharByUser.get(uid));
+      if (selected) characters.push(selected);
+    }
 
     // Fetch all corporations (for CEO and investor checks) + FX rates for
     // anchor-normalized cross-corp wealth summation (v0.2.6).

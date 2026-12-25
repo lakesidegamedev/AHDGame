@@ -168,7 +168,9 @@ export default function CorporationPortfolioView({
     const last = data.history[data.history.length - 1];
     const prev = data.history[data.history.length - 2];
     const pct = (cur: number | undefined, old: number | undefined) => {
-      if (cur == null || old == null || old === 0) return null;
+      // A percentage change off a non-positive base reads backwards (cash swinging
+      // from -$148B to +$18B would render as -112%), so omit the delta chip instead.
+      if (cur == null || old == null || old <= 0) return null;
       return ((cur - old) / old) * 100;
     };
     return {

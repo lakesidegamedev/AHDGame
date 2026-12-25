@@ -430,9 +430,11 @@ export const Navbar = React.memo(function Navbar({
                     charactersLabel={t("userMenu.characters")}
                     imperialLabel={t("common.imperial")}
                     activeLabel={t("common.active")}
-                    characterSwitchHref={(id) =>
-                      `/api/auth/active-character?switch=${encodeURIComponent(id)}`
-                    }
+                    switchingCharacter={switchingCharacter}
+                    onSelectCharacter={(id) => {
+                      dispatch({ type: "CLOSE_DROPDOWN", key: "profile" });
+                      void handleSwitchCharacter(id);
+                    }}
                     imperialHref={
                       imperialCharacter ? `/imperial/${imperialCharacter.id}` : undefined
                     }

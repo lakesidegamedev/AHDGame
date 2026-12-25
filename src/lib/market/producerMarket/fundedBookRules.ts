@@ -76,6 +76,21 @@ export function fundedBookFirstChoiceDemand(
   return requested - spillover;
 }
 
+/**
+ * First-choice funded buyer demand for one country-book row: `funded` less
+ * same-turn household spillover, capped at first-choice requested demand.
+ * Falls back to `fundedBookFirstChoiceDemand` when `funded` is absent.
+ */
+export function fundedBookFirstChoiceFundedDemand(
+  row: Pick<FundedCountryBookRow, "demand" | "requested" | "funded" | "spilloverRequested">
+): number {
+  const firstChoice = fundedBookFirstChoiceDemand(row);
+  if (typeof row.funded !== "number" || !Number.isFinite(row.funded)) return firstChoice;
+  const funded = positiveFinite(row.funded);
+  const spillover = Math.min(funded, positiveFinite(row.spilloverRequested));
+  return Math.min(firstChoice, funded - spillover);
+}
+
 /** Deterministic order so a persisted book and its digest do not depend on Map insertion. */
 export function sortFundedCountryBookRows(
   rows: readonly FundedCountryBookRow[]

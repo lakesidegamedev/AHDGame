@@ -13,7 +13,7 @@ import {
 import { computeHouseholdExpectationShift } from "@/lib/budget/rules/inflationExpectations";
 
 const EXTRACTABLE_SET: ReadonlySet<string> = new Set(EXTRACTABLE_RESOURCES);
-import { fundedBookFirstChoiceDemand } from "../fundedBookRules";
+import { fundedBookFirstChoiceFundedDemand } from "../fundedBookRules";
 import { HOUSEHOLD_SPENDING_POWER_SHARE } from "../householdSpendingPowerRules";
 import type { PurchaseOrder } from "../producerQuotes";
 
@@ -671,6 +671,7 @@ interface CountryBookSample {
   supply: number;
   demand: number;
   requested?: number;
+  funded?: number;
   spilloverRequested?: number;
   filled?: number;
 }
@@ -733,7 +734,9 @@ export function buildCountryRampTelemetry(input: CountryTelemetryInputs): Demand
   let worstExtFill = 1;
   for (const row of input.priorBookRows ?? []) {
     const sup = Math.max(0, finiteOr(row.supply, 0));
-    const dem = fundedBookFirstChoiceDemand(row);
+    // Measure shortages and fill against funded first-choice demand so an
+    // insolvent buyer's unfunded orders cannot trigger a physical supply wall.
+    const dem = fundedBookFirstChoiceFundedDemand(row);
     if (sup <= 0 && dem <= 0) continue;
     activeGoods += 1;
     if (dem > sup * 1.1) shortCount += 1;

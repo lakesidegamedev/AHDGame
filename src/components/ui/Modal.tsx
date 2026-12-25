@@ -189,8 +189,8 @@ export function Modal({
   // edge to edge (viewport-fit=cover); env() resolves to 0 everywhere else.
   const layoutClass =
     scrollable && variant !== "panel"
-      ? "items-start overflow-y-auto pt-[max(2rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))]"
-      : "items-center pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))]";
+      ? "items-start overflow-y-auto pt-[max(2rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom),var(--native-dock-height,0px))]"
+      : "items-center pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom),var(--native-dock-height,0px))]";
 
   const renderedBodyClass = bodyClassName ?? "px-5 pb-5";
 
