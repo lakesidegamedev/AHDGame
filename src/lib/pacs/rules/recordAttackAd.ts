@@ -1,5 +1,5 @@
 /**
- * Pure rules for vote-record attack ads (#512 tie-in).
+ * Pure rules for vote-record attack ads.
  *
  * When a political group buys an "oppose" campaign ad citing a passed bill
  * where the target candidate recorded a "for" (Yea) or "against" (Nay) vote,
@@ -23,10 +23,10 @@ export type RecordAttackVoteChoice = "for" | "against";
 export interface RecordAttackBillLike {
   status: string;
   title: string;
-  votes?: Record<string, string>;
-  otherChamberVotes?: Record<string, string>;
-  vetoOverrideVotes?: Record<string, string>;
-  overrideVotes?: Record<string, string>;
+  votes?: Readonly<Record<string, string>>;
+  otherChamberVotes?: Readonly<Record<string, string>>;
+  vetoOverrideVotes?: Readonly<Record<string, string>>;
+  overrideVotes?: Readonly<Record<string, string>>;
 }
 
 export type RecordAttackAdEvaluation =

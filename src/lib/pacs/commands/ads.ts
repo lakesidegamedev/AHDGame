@@ -30,11 +30,7 @@ import {
 } from "@/lib/campaignTargeting/rules";
 import { quoteAdAudience } from "@/lib/campaignTargeting/adQuote";
 import { AUDIT_FINE_MAX_ANCHOR, evaluateAuditScandal } from "../rules/auditScandal";
-import {
-  applyRecordAttackAdMultiplier,
-  evaluateRecordAttackAd,
-  type RecordAttackBillLike,
-} from "../rules/recordAttackAd";
+import { applyRecordAttackAdMultiplier, evaluateRecordAttackAd } from "../rules/recordAttackAd";
 import { canSpendActionBudget, canSpendWithinCap } from "../rules/spending";
 import { isRestrictedAtTurn, scrutinyAppearanceAfterAction } from "../rules/scrutiny";
 import { isPresidentialElectionType, raceSpendSummary } from "../rules/view";
@@ -278,7 +274,14 @@ export async function purchasePacAd(
         : (context.candidate.characterId?.toHexString() ?? "");
     const evaluated = evaluateRecordAttackAd({
       direction: input.direction,
-      bill: citedBill as unknown as RecordAttackBillLike,
+      bill: {
+        status: citedBill.status,
+        title: citedBill.title,
+        votes: citedBill.votes,
+        otherChamberVotes: citedBill.otherChamberVotes,
+        vetoOverrideVotes: citedBill.vetoOverrideVotes,
+        overrideVotes: citedBill.overrideVotes,
+      },
       voterKey,
       groupName: group.name,
       targetName: context.ownerName,
