@@ -57,6 +57,7 @@ interface PacLeaderDeskTabProps {
     bucket: string;
     count: number;
     direction: "support" | "oppose";
+    citedBillId?: string;
   }) => Promise<void>;
 }
 
@@ -190,6 +191,7 @@ export function PacLeaderDeskTab({
   const [adCandidateId, setAdCandidateId] = useState("");
   const [adStateId, setAdStateId] = useState("");
   const [adDirection, setAdDirection] = useState<"support" | "oppose">("support");
+  const [adCitedBillId, setAdCitedBillId] = useState("");
   const [adCountInput, setAdCountInput] = useState("1");
   const [adQuoteState, setAdQuoteState] = useState<{
     key: string;
@@ -566,6 +568,21 @@ export function PacLeaderDeskTab({
               />
             </label>
 
+            {adDirection === "oppose" && (
+              <label htmlFor="ad-cited-bill-id" className="block text-muted">
+                Cited passed bill ID (optional · +20% if candidate voted Yea/Nay)
+                <input
+                  id="ad-cited-bill-id"
+                  type="text"
+                  value={adCitedBillId}
+                  disabled={busy}
+                  placeholder="24-char bill ID"
+                  onChange={(event) => setAdCitedBillId(event.target.value)}
+                  className={`${PAC_INPUT_CLASS} mt-1 font-mono`}
+                />
+              </label>
+            )}
+
             <div className="space-y-1 rounded-lg border border-card-border bg-background px-3 py-2 font-mono tabular-nums">
               <div className="flex justify-between gap-2">
                 <span className="text-muted">Cost</span>
@@ -740,6 +757,21 @@ export function PacLeaderDeskTab({
               )}
             </div>
 
+            {adDirection === "oppose" && (
+              <label htmlFor="ad-cited-bill-id" className="block text-muted">
+                Cited passed bill ID (optional · +20% if candidate voted Yea/Nay)
+                <input
+                  id="ad-cited-bill-id"
+                  type="text"
+                  value={adCitedBillId}
+                  disabled={busy}
+                  placeholder="24-char bill ID"
+                  onChange={(event) => setAdCitedBillId(event.target.value)}
+                  className={`${PAC_INPUT_CLASS} mt-1 font-mono`}
+                />
+              </label>
+            )}
+
             <div className="space-y-1 rounded-lg border border-card-border bg-background px-3 py-2 font-mono tabular-nums">
               <div className="flex justify-between gap-2">
                 <span className="text-muted">Total ad cost</span>
@@ -780,6 +812,7 @@ export function PacLeaderDeskTab({
               disabled={busy || adDisabledReason !== null}
               onClick={() => {
                 if (!selectedCandidate || !selectedAdTarget) return;
+                const trimmedCited = adCitedBillId.trim();
                 void onPurchaseAds({
                   candidateId: selectedCandidate.candidateId,
                   stateId: effectiveAdStateId,
@@ -787,6 +820,9 @@ export function PacLeaderDeskTab({
                   bucket: selectedAdTarget.bucket,
                   count: parsedAdCount,
                   direction: adDirection,
+                  ...(adDirection === "oppose" && trimmedCited
+                    ? { citedBillId: trimmedCited }
+                    : {}),
                 }).then(() => setQuoteRefreshTick((tick) => tick + 1));
               }}
               className={`${PAC_BTN_PRIMARY} w-full`}

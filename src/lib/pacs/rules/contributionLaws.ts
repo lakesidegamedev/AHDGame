@@ -12,6 +12,8 @@ export const PAC_CONTRIBUTION_ANCHOR_MAX = 5_000_000;
 export const DEFAULT_PAC_MIN_CONTRIBUTION_ANCHOR = 100;
 export const DEFAULT_PAC_MAX_CONTRIBUTION_ANCHOR = 250_000;
 export const PAC_CONTRIBUTION_CYCLE_TURNS = 96;
+export const PAC_COOLING_OFF_TURNS_MIN = 0;
+export const PAC_COOLING_OFF_TURNS_MAX = 96;
 
 export const PAC_CONTRIBUTION_LAW_BILL_CATEGORIES = new Set(["social", "economy", "custom"]);
 
@@ -23,6 +25,8 @@ export interface PacContributionLawSettings {
   allowPersonalPacContributions: boolean;
   allowCampaignFundPacContributions: boolean;
   allowCorporatePacContributions: boolean;
+  /** Optional revolving-door cooling-off turns (0..96) after leaving office; null means none. */
+  coolingOffTurns?: number | null;
 }
 
 export type PacContributionLawOverride = Partial<PacContributionLawSettings>;
@@ -35,6 +39,7 @@ export interface PacContributionLawProvisionInput {
   allowPersonalPacContributions?: boolean;
   allowCampaignFundPacContributions?: boolean;
   allowCorporatePacContributions?: boolean;
+  coolingOffTurns?: number | null;
 }
 
 export const DEFAULT_PAC_CONTRIBUTION_LAW: PacContributionLawSettings = {
@@ -44,6 +49,7 @@ export const DEFAULT_PAC_CONTRIBUTION_LAW: PacContributionLawSettings = {
   allowPersonalPacContributions: true,
   allowCampaignFundPacContributions: true,
   allowCorporatePacContributions: true,
+  coolingOffTurns: null,
 };
 
 const COUNTRY_DEFAULT_OVERRIDES: Record<string, PacContributionLawOverride> = {};
@@ -104,6 +110,14 @@ export function resolvePacContributionLaw(
     effectiveMaxContributionAnchor
   );
 
+  let coolingOffTurns: number | null = null;
+  if (typeof merged.coolingOffTurns === "number" && Number.isFinite(merged.coolingOffTurns)) {
+    coolingOffTurns = Math.max(
+      PAC_COOLING_OFF_TURNS_MIN,
+      Math.min(PAC_COOLING_OFF_TURNS_MAX, Math.round(merged.coolingOffTurns))
+    );
+  }
+
   return {
     minContributionAnchor: effectiveMinContributionAnchor,
     maxContributionAnchor: effectiveMaxContributionAnchor,
@@ -111,6 +125,7 @@ export function resolvePacContributionLaw(
     allowPersonalPacContributions: Boolean(merged.allowPersonalPacContributions),
     allowCampaignFundPacContributions: Boolean(merged.allowCampaignFundPacContributions),
     allowCorporatePacContributions: Boolean(merged.allowCorporatePacContributions),
+    coolingOffTurns,
   };
 }
 
@@ -203,6 +218,27 @@ export function validatePacContributionLawProvision(
     }
   }
 
+  if (input.coolingOffTurns !== undefined) {
+    if (input.coolingOffTurns === null) {
+      provision.coolingOffTurns = null;
+      fieldCount += 1;
+    } else if (
+      typeof input.coolingOffTurns === "number" &&
+      Number.isFinite(input.coolingOffTurns) &&
+      Number.isInteger(input.coolingOffTurns) &&
+      input.coolingOffTurns >= PAC_COOLING_OFF_TURNS_MIN &&
+      input.coolingOffTurns <= PAC_COOLING_OFF_TURNS_MAX
+    ) {
+      provision.coolingOffTurns = input.coolingOffTurns;
+      fieldCount += 1;
+    } else {
+      return {
+        ok: false,
+        error: `Cooling-off period must be null or a whole number of turns between ${PAC_COOLING_OFF_TURNS_MIN} and ${PAC_COOLING_OFF_TURNS_MAX}.`,
+      };
+    }
+  }
+
   if (fieldCount === 0) {
     return {
       ok: false,
@@ -261,6 +297,13 @@ export function describePacContributionLawProvision(
   if (provision.allowCorporatePacContributions !== undefined) {
     parts.push(
       `corporate giving ${provision.allowCorporatePacContributions ? "allowed" : "banned"}`
+    );
+  }
+  if (provision.coolingOffTurns === null || provision.coolingOffTurns === 0) {
+    parts.push("no cooling-off period");
+  } else if (typeof provision.coolingOffTurns === "number") {
+    parts.push(
+      `cooling-off ${provision.coolingOffTurns} turn${provision.coolingOffTurns === 1 ? "" : "s"} after leaving office`
     );
   }
   return parts.length > 0 ? parts.join(", ") : "PAC contribution rules";

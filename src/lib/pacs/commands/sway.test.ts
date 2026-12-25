@@ -21,6 +21,7 @@ vi.mock("@/lib/db/runWithOptionalTransaction", () => ({
 }));
 
 import {
+  createSwayOffer,
   listGroupSwayOffers,
   listOpenBillsForCountry,
   resolveBillSwayTargets,
@@ -462,5 +463,106 @@ describe("PAC sway commands", () => {
     } | null;
     expect(groupAfter?.treasury).toBe(10000);
     expect(offerAfter?.status).toBe("pending");
+  });
+
+  it("triggers a regulatory audit fine, approval hit, and wire post when a sway offer crosses scrutiny threshold", async () => {
+    const memory = createInMemoryDb();
+    const now = new Date("2026-01-01T00:00:00Z");
+    const groupId = new ObjectId();
+    const headId = new ObjectId();
+    const nppId = new ObjectId();
+    const billId = new ObjectId();
+
+    memory.seed("gameState", [{ _id: "current", currentTurn: 100, preset: "2019-default" }]);
+    memory.seed("politicalGroups", [
+      {
+        _id: groupId,
+        sourceKey: "player:audit-sway",
+        name: "Lobby Watch PAC",
+        countryId: "US",
+        kind: "player",
+        policyArea: "business",
+        headCharacterId: headId,
+        treasury: 10000,
+        actionBudget: 10,
+        disbursementPct: 0,
+        scrutiny: 55,
+        restrictedUntilTurn: null,
+        unallocatedReceipts: 0,
+        createdAt: now,
+        updatedAt: now,
+      },
+    ]);
+    memory.seed("characters", [{ _id: headId, name: "PAC Head", favorability: 60 }]);
+    memory.seed("npps", [{ _id: nppId, name: "NPP Sen", party: "Democratic" }]);
+    memory.seed("electedOfficials", [
+      {
+        _id: new ObjectId(),
+        countryId: "US",
+        nppId,
+        isNPP: true,
+        officeType: "senate",
+        party: "Democratic",
+        seatsHeld: 1,
+      },
+    ]);
+    memory.seed("bills", [
+      {
+        _id: billId,
+        countryId: "US",
+        stateId: "federal",
+        title: "Trade Reform Act",
+        status: "active",
+        currentChamber: "senate",
+        votingEndsOnTurn: 120,
+        votes: {},
+        updatedAt: now,
+      },
+    ]);
+
+    const { offer, duplicate } = await createSwayOffer(
+      memory as unknown as Db,
+      { _id: headId, name: "PAC Head" } as never,
+      groupId,
+      {
+        billId: billId.toHexString(),
+        targetKind: "npp",
+        targetId: nppId.toHexString(),
+        direction: "for",
+        mode: "conditional",
+        amount: 2000,
+      }
+    );
+    expect(duplicate).toBe(false);
+    expect(offer.status).toBe("active");
+
+    // 10000 - 2000 offer = 8000 -> 10% fine = 800 -> remaining treasury = 7200
+    const groupAfter = (await memory.collection("politicalGroups").findOne({ _id: groupId })) as {
+      treasury?: number;
+      scrutiny?: number;
+      restrictedUntilTurn?: number | null;
+    } | null;
+    expect(groupAfter?.treasury).toBe(7200);
+    expect(groupAfter?.scrutiny).toBe(65);
+    expect(groupAfter?.restrictedUntilTurn).toBe(124);
+
+    // 65 vs threshold 60 (excess 5) -> -3 approval penalty
+    const headAfter = (await memory.collection("characters").findOne({ _id: headId })) as {
+      favorability?: number;
+    } | null;
+    expect(headAfter?.favorability).toBe(57);
+
+    const ledgerEntries = (await memory
+      .collection("politicalGroupLedger")
+      .find({})
+      .toArray()) as Array<{ type?: string; amount?: number }>;
+    expect(ledgerEntries.some((entry) => entry.type === "audit_fine" && entry.amount === 800)).toBe(
+      true
+    );
+
+    const news = (await memory.collection("newsPosts").find({}).toArray()) as Array<{
+      content?: string;
+    }>;
+    expect(news.some((post) => post.content?.includes("Lobby Watch PAC"))).toBe(true);
   });
 });
