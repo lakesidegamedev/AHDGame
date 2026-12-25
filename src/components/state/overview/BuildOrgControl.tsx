@@ -313,10 +313,6 @@ export function BuildOrgControl({
               Partly funded: the party treasury covers {Math.round(estimate.fundedFraction * 100)}%
               of this build.
             </span>
-          ) : estimate?.ok === false && estimate.message && (openingDelayed || earlyCapped) ? (
-            <p className="rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-body-sm text-warning">
-              {estimate.message}
-            </p>
           ) : null}
         </div>
       ) : estimate?.ok === false && estimate.message && (openingDelayed || earlyCapped) ? (
