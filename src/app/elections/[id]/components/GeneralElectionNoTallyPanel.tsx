@@ -134,7 +134,7 @@ export function GeneralElectionNoTallyPanel({
                                   </span>
                                 )}
                                 {c.isNPP && (
-                                  <span className="rounded-full bg-purple-500/20 border border-purple-500/40 px-1.5 py-0.5 text-body-sm text-purple-400 shrink-0">
+                                  <span className="rounded-full bg-secondary/15 border border-secondary/40 px-1.5 py-0.5 text-body-sm text-secondary shrink-0">
                                     <NppAbbr />
                                   </span>
                                 )}

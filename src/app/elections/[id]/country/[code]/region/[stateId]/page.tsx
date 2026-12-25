@@ -413,8 +413,8 @@ export default function StateElectionResultsPage({
     return (
       <div className="min-h-screen bg-background p-6">
         <div className="mx-auto max-w-5xl">
-          <div className="rounded-lg border border-red-500/50 bg-red-500/10 p-4">
-            <p className="text-red-500">{error || "Election not found"}</p>
+          <div className="rounded-lg border border-error/50 bg-error/10 p-4">
+            <p className="text-error">{error || "Election not found"}</p>
           </div>
           <Link
             href={`/elections/${id}`}

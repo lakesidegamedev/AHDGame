@@ -13,10 +13,10 @@ import { raceHref } from "@/lib/campaignManager/links";
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 const STATUS_STYLES: Record<string, string> = {
-  upcoming: "bg-blue-500/15 text-blue-400 border-blue-500/30",
-  active: "bg-green-500/15 text-green-400 border-green-500/30",
+  upcoming: "bg-info/15 text-info border-info/30",
+  active: "bg-success/15 text-success border-success/30",
   completed: "bg-muted/15 text-muted border-muted/30",
-  cancelled: "bg-red-500/15 text-red-400 border-red-500/30",
+  cancelled: "bg-error/15 text-error border-error/30",
 };
 
 const STATUS_LABELS: Record<string, string> = {
@@ -71,7 +71,7 @@ function EventLine({
           style={{ backgroundColor: color ?? dotColor }}
         />
       )}
-      <span className={isWin ? "text-green-400" : isLoss ? "text-red-400/80" : "text-muted"}>
+      <span className={isWin ? "text-success" : isLoss ? "text-error/80" : "text-muted"}>
         {text}
       </span>
     </div>
@@ -119,7 +119,7 @@ function PrimaryBlock({ result }: { result: ElectionLogEntry["primaryResults"][0
           />
           <span className="text-body-sm font-medium truncate">{result.partyName}</span>
           {isContested ? (
-            <span className="rounded-full bg-yellow-500/15 border border-yellow-500/30 px-1.5 py-0.5 text-body-sm text-yellow-400">
+            <span className="rounded-full bg-warning/15 border border-warning/30 px-1.5 py-0.5 text-body-sm text-warning">
               contested
             </span>
           ) : (
@@ -208,7 +208,7 @@ function GeneralBlock({
       >
         <div className="flex items-center gap-2">
           <span
-            className={`h-1.5 w-1.5 rounded-full ${result.finalized ? "bg-green-400" : "bg-blue-400"}`}
+            className={`h-1.5 w-1.5 rounded-full ${result.finalized ? "bg-success" : "bg-info"}`}
           />
           <span className="text-body-sm font-medium">
             {result.finalized ? "Final results" : "Live tally"}
@@ -258,7 +258,7 @@ function GeneralBlock({
                         countryId={c.countryId}
                       />
                       {c.won && result.finalized && (
-                        <span className="rounded-full bg-yellow-500/15 border border-yellow-500/30 px-1.5 py-0.5 text-body-sm text-yellow-400">
+                        <span className="rounded-full bg-warning/15 border border-warning/30 px-1.5 py-0.5 text-body-sm text-warning">
                           ✓ won
                         </span>
                       )}
