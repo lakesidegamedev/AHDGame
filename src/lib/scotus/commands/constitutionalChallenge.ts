@@ -1,5 +1,6 @@
 import { ObjectId, type Db } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
+import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import type {
   ChallengeStandingRole,
   ConstitutionalChallenge,
@@ -87,7 +88,7 @@ export async function resolveCharacterChallengeStanding(
   countryId: string
 ): Promise<ChallengeStandingRole | null> {
   const cc = countryId.toUpperCase();
-  if (cc !== "US") return null;
+  if (!countryHasFeature("supremeCourtDocket", cc)) return null;
 
   const [partyChair, governor, congressLeader, pacHead] = await Promise.all([
     politicalPartiesCollection(db).findOne(
@@ -136,7 +137,7 @@ export async function fileConstitutionalChallenge(
   countryId: CountryId = "US"
 ): Promise<ChallengeCommandResult<{ challenge: ConstitutionalChallenge }>> {
   const cc = countryId.toUpperCase();
-  if (cc !== "US") {
+  if (!countryHasFeature("supremeCourtDocket", cc)) {
     return { ok: false, status: 400, error: "Constitutional review is currently US-only." };
   }
 
@@ -453,7 +454,7 @@ export async function listConstitutionalChallenges(
   limit = 25
 ): Promise<ConstitutionalChallenge[]> {
   const cc = countryId.toUpperCase();
-  if (cc !== "US") return [];
+  if (!countryHasFeature("supremeCourtDocket", cc)) return [];
   const rows = await constitutionalChallengesCollection(db)
     .find({ countryId: "US" })
     .sort({ filedAtTurn: -1, createdAt: -1 })
@@ -473,7 +474,7 @@ export async function listChallengeableTargets(
   countryId: string,
   existingChallenges: readonly ConstitutionalChallenge[]
 ): Promise<ChallengeableTargetOption[]> {
-  if (countryId.toUpperCase() !== "US") return [];
+  if (!countryHasFeature("supremeCourtDocket", countryId.toUpperCase())) return [];
 
   const pendingKeys = new Set(
     existingChallenges

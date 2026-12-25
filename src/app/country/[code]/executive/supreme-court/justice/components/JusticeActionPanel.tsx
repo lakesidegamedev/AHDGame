@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui";
 import type { JusticeActionDef } from "@/lib/constants/justiceActions";
+import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import { apiErrorText } from "@/lib/errors/catalog";
 import type { OfficePoolTopUpStatus } from "@/lib/actions/officePoolTopUpRules";
 import { OfficePoolTopUpButton } from "@/components/officials/OfficePoolTopUpButton";
@@ -59,7 +60,7 @@ export function JusticeActionPanel({
   const [challengeRevision, setChallengeRevision] = useState(0);
   const [challengeLoadError, setChallengeLoadError] = useState<string | null>(null);
 
-  const isUS = countryCode.toUpperCase() === "US";
+  const isUS = countryHasFeature("supremeCourtDocket", countryCode.toUpperCase());
   const canSpend = canAct && seatNumber != null && actionsRemaining > 0;
 
   useEffect(() => {

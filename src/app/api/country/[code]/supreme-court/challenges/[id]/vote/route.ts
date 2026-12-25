@@ -30,7 +30,7 @@ export async function POST(request: Request, context: RouteContext) {
     if (!COUNTRY_CONFIGS[countryId]) {
       return errorResponse(404, "Country not found");
     }
-    if (countryId !== "US" || !countryHasFeature("supremeCourtDocket", countryId)) {
+    if (!countryHasFeature("supremeCourtDocket", countryId)) {
       return errorResponse(400, "Constitutional review is currently US-only.");
     }
 

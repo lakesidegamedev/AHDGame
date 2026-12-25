@@ -1,3 +1,4 @@
+import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import { tallyBench, type CaseAxis, type SeatedJusticeLean } from "@/lib/courts/benchTally";
 import type { LeadershipRole } from "@/lib/db/types/leadership";
 import type {
@@ -56,7 +57,7 @@ export interface ChallengeStandingContext {
 export function resolveChallengeStandingRole(
   ctx: ChallengeStandingContext
 ): ChallengeStandingRole | null {
-  if (ctx.countryId.toUpperCase() !== "US") return null;
+  if (!countryHasFeature("supremeCourtDocket", ctx.countryId.toUpperCase())) return null;
   if (ctx.isCongressionalLeader) return "congressional_leader";
   if (ctx.isSittingGovernor) return "governor";
   if (ctx.isPartyChair) return "party_chair";
