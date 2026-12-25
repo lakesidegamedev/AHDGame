@@ -41,7 +41,13 @@ export type {
 } from "./marketEndpoints";
 import { formatCount } from "@/lib/ui/numbers";
 
-export function StocksPanel({ exchange = "global" }: { exchange?: string }) {
+export function StocksPanel({
+  exchange = "global",
+  initialData,
+}: {
+  exchange?: string;
+  initialData?: ExchangeData | null;
+}) {
   const [prevExchange, setPrevExchange] = useState(exchange);
   const [page, setPage] = useState(1);
   const [sortField, setSortField] = useState<SortField>("marketCap");
@@ -64,18 +70,35 @@ export function StocksPanel({ exchange = "global" }: { exchange?: string }) {
     return () => window.clearTimeout(handle);
   }, [searchInput]);
 
-  const { data, error, loading } = useMarketJson<ExchangeData>(
-    stocksUrl(exchange, {
-      page,
-      pageSize: STOCKS_PAGE_SIZE,
-      sort: sortField,
-      sortDir,
-      timeframe: "24h",
-      search: debouncedSearch,
-      includeNpp: showNpp,
-    }),
+  const canUseInitial =
+    initialData != null &&
+    page === 1 &&
+    sortField === "marketCap" &&
+    sortDir === "desc" &&
+    debouncedSearch === "" &&
+    !showNpp &&
+    (!initialData.exchange || initialData.exchange.toLowerCase() === exchange.toLowerCase());
+
+  const {
+    data: fetchedData,
+    error,
+    loading,
+  } = useMarketJson<ExchangeData>(
+    canUseInitial
+      ? null
+      : stocksUrl(exchange, {
+          page,
+          pageSize: STOCKS_PAGE_SIZE,
+          sort: sortField,
+          sortDir,
+          timeframe: "24h",
+          search: debouncedSearch,
+          includeNpp: showNpp,
+        }),
     { keepPreviousData: true }
   );
+
+  const data = canUseInitial ? initialData : fetchedData;
 
   const matchingData =
     data && (!data.exchange || data.exchange.toLowerCase() === exchange.toLowerCase())

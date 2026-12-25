@@ -700,23 +700,30 @@ export async function getPoliticalGroupDetail(
   let viewerRemainingCycleCap: number | null = perCycleCapLocal;
   if (viewerCharacterId) {
     const homeCurrency = COUNTRY_CURRENCY_MAP[group.countryId as CountryId] ?? "USD";
-    const [viewerChar, recentViewerContributions] = await Promise.all([
+    const [viewerChar, usedCycleAgg] = await Promise.all([
       charactersCollection(db).findOne(
         { _id: viewerCharacterId },
         { projection: { funds: 1, cashOnHand: 1, currencyBalances: 1 } }
       ),
       perCycleCapLocal != null
         ? politicalGroupLedgerCollection(db)
-            .find(
+            .aggregate<{ _id: null; used: number }>([
               {
-                countryId: group.countryId,
-                type: "contribution",
-                actorKind: "character",
-                actorId: viewerCharacterId,
-                turn: { $gte: Math.max(0, currentTurn - PAC_CONTRIBUTION_CYCLE_TURNS + 1) },
+                $match: {
+                  countryId: group.countryId,
+                  type: "contribution",
+                  actorKind: "character",
+                  actorId: viewerCharacterId,
+                  turn: { $gte: Math.max(0, currentTurn - PAC_CONTRIBUTION_CYCLE_TURNS + 1) },
+                },
               },
-              { projection: { amount: 1 } }
-            )
+              {
+                $group: {
+                  _id: null,
+                  used: { $sum: { $ifNull: ["$amount", 0] } },
+                },
+              },
+            ])
             .toArray()
         : Promise.resolve([]),
     ]);
@@ -727,7 +734,7 @@ export async function getPoliticalGroupDetail(
         : (viewerChar.cashOnHand ?? 0);
     }
     if (perCycleCapLocal != null) {
-      const used = recentViewerContributions.reduce((sum, row) => sum + (row.amount ?? 0), 0);
+      const used = usedCycleAgg[0]?.used ?? 0;
       viewerRemainingCycleCap = Math.max(0, perCycleCapLocal - used);
     }
   }

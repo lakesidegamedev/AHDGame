@@ -37,35 +37,45 @@ export async function GET(req: NextRequest) {
     // returned every union in the world instead of that country's.
     const countryParam = req.nextUrl.searchParams.get("country")?.toUpperCase() ?? null;
 
-    // Countries that actually have unions, the switcher's options.
-    const availableCountries = (await unionsCollection(db).distinct("countryId"))
+    const countryFilter =
+      countryParam && countryParam in COUNTRY_CONFIGS
+        ? { countryId: countryParam as CountryId }
+        : {};
+    const [availableCountryIds, bannedBudgets, unions, forexEnabled, preset] = await Promise.all([
+      unionsCollection(db).distinct("countryId"),
+      federalBudgetCollection(db)
+        .find({ unionsBanned: true }, { projection: { countryId: 1 } })
+        .toArray(),
+      unionsCollection(db)
+        .find(countryFilter, {
+          projection: {
+            _id: 1,
+            name: 1,
+            logoUrl: 1,
+            countryId: 1,
+            sectorType: 1,
+            ownerId: 1,
+            ownerType: 1,
+            approval: 1,
+            treasury: 1,
+            demandedWageLevel: 1,
+            suspended: 1,
+          },
+        })
+        .toArray(),
+      isForexEnabled(),
+      getGameStatePresetOrDefault(db),
+    ]);
+    const availableCountries = availableCountryIds
       .map((cid) => ({ countryId: cid, countryName: COUNTRY_CONFIGS[cid]?.name ?? cid }))
       .sort((a, b) => a.countryName.localeCompare(b.countryName));
-
-    // Union ban (player suggestion #93): countries with an enacted ban, so
-    // the /unions page can render its banned-state banner and mark suspended
-    // rows. federalBudget is small (one doc per country), a full scan with a
-    // tight projection is cheap.
-    const bannedBudgets = await federalBudgetCollection(db)
-      .find({ unionsBanned: true }, { projection: { countryId: 1 } })
-      .toArray();
     const bannedCountryIds = new Set(
       bannedBudgets.map((b) => b.countryId).filter((c): c is NonNullable<typeof c> => !!c)
     );
     const bannedCountries = [...bannedCountryIds].map((countryId) => ({
       countryId,
-      // FederalBudget.countryId is a plain string, the safe cast mirrors
-      // how COUNTRY_CONFIGS lookups handle it elsewhere (fallback = raw id).
       countryName: COUNTRY_CONFIGS[countryId as keyof typeof COUNTRY_CONFIGS]?.name ?? countryId,
     }));
-
-    const countryFilter =
-      countryParam && countryParam in COUNTRY_CONFIGS
-        ? { countryId: countryParam as CountryId }
-        : {};
-    // Sort is applied in JS below, once `members` (real headcount) is known,
-    // it isn't a stored field, it's derived from represented sectors.
-    const unions = await unionsCollection(db).find(countryFilter).toArray();
 
     // NPP-run unions store `ownerId` against `npps`, not `characters`. Looking
     // only at characters left every NPP presidency labelled "Unknown".
@@ -134,13 +144,6 @@ export async function GET(req: NextRequest) {
         (a, b) => b.members - a.members || b.treasury - a.treasury || a.name.localeCompare(b.name)
       );
 
-    // What founding costs, resolved server-side so the modal quotes the same
-    // fixed campaign-currency figure the command will actually charge. Scoped
-    // to the requested country when there is one, since the fee is per country.
-    const [forexEnabled, preset] = await Promise.all([
-      isForexEnabled(),
-      getGameStatePresetOrDefault(db),
-    ]);
     const campaignRates = forexEnabled ? await loadCampaignCurrencyRates(db) : undefined;
     const founding = {
       actionCost: UNION_FOUNDING_ACTION_COST,

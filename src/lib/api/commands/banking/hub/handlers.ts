@@ -134,7 +134,8 @@ async function handleGET() {
     if (!auth.ok) return auth.response;
 
     const db = await getDb();
-    const [policy, registered, gameState, banks] = await Promise.all([
+    // Runtime renames and pricing adjustments are independent of the bank list.
+    const [policy, registered, gameState, banks, nameOverrides] = await Promise.all([
       loadBankingPolicy(db),
       getRegisteredCountryIds(db),
       getGameState(db),
@@ -160,11 +161,8 @@ async function handleGET() {
           bankReserveRequirement: 1,
         })
         .toArray(),
+      loadCountryNameOverrides(db),
     ]);
-
-    // Runtime renames, so the hub does not list a country under the name of a
-    // state that has since been absorbed.
-    const nameOverrides = await loadCountryNameOverrides(db);
     const currentTurn = gameState?.currentTurn ?? 1;
     const centralBankPricing = await loadCentralBankPricingAdjustment(db, currentTurn);
     const countryName = (id: CountryId) =>

@@ -922,13 +922,41 @@ export async function fetchDepsForElection(
           .then((rows) => oneRowPerTurn(rows).slice(0, 72))
       : Promise.resolve([] as PrimarySnapshot[]),
     isFull && isPresident
-      ? statePartyOrgCollection(db).find({}).toArray()
+      ? statePartyOrgCollection(db)
+          .find(
+            { countryId },
+            {
+              projection: {
+                stateId: 1,
+                partyId: 1,
+                countryId: 1,
+                organization: 1,
+                registration: 1,
+                primarySurge: 1,
+                primaryAllocation: 1,
+              },
+            }
+          )
+          .toArray()
       : isFull && election.state
         ? statePartyOrgCollection(db)
-            .find({
-              stateId: election.state,
-              ...(countryId === COUNTRY_CONFIGS.US.id ? {} : { countryId }),
-            })
+            .find(
+              {
+                stateId: election.state,
+                ...(countryId === COUNTRY_CONFIGS.US.id ? {} : { countryId }),
+              },
+              {
+                projection: {
+                  stateId: 1,
+                  partyId: 1,
+                  countryId: 1,
+                  organization: 1,
+                  registration: 1,
+                  primarySurge: 1,
+                  primaryAllocation: 1,
+                },
+              }
+            )
             .toArray()
         : Promise.resolve([] as StatePartyOrg[]),
     isFull
