@@ -91,7 +91,7 @@ describe("StateEconomy", () => {
       json: async () => ({ ...payload, stateGdp: 2_000_000 }),
     } as Response);
     await act(async () => tick.callback?.());
-    await waitFor(() => expect(screen.getByText("$2.00T")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("$2.00T")).toBeTruthy(), { timeout: 3500 });
     expect(
       (screen.getByRole("combobox", { name: /select sector/i }) as HTMLSelectElement).value
     ).toBe("financial");

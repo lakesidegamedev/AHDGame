@@ -16,8 +16,8 @@ import type { StateMetrics } from "@/lib/db/types/stateMetrics";
 import type { User } from "@/lib/db/types/user";
 import {
   corpLiquidCapitalToAnchor,
+  fxRateForCorpFromMap,
   fxRateForSectorHostFromMap,
-  getCorpFxRate,
   loadValuationFxRates,
   resolveSectorHostCurrencyCode,
 } from "@/lib/currency/corporationCapital";
@@ -100,19 +100,106 @@ export async function buildRegionEconomyResponse({
 }: RegionEconomyArgs) {
   const db = await getDb();
 
-  // Optionally get current user's corporation for UI hints
-  let userCorporationId: string | null = null;
-  let userCorporationSectorType: OperatingSectorType | null = null;
-  let userMarketingStrength = 0;
-  let userLiquidCapitalAnchor = 0;
-  let userSplitEscalation = 0;
-
   // Private corps hide marketingStrength/revenue/workers unless viewer is owner, admin, or moderator with ?modView=1.
   const viewerUserId = user?.userId;
   const viewerIsAdmin = user?.isAdmin === true;
   const modViewEnabled = !user?.isAdmin && user?.isModerator === true && modViewRequested;
 
-  if (user) {
+  // Wave 1: all independent single-state, macro, config, FX, sector, and viewer-user reads.
+  const [
+    state,
+    stateMetricsDoc,
+    stateCapDoc,
+    regionGrowthDoc,
+    growthGameState,
+    attackCfg,
+    fxByCurrency,
+    sectors,
+    userDoc,
+    plantsMode,
+  ] = await Promise.all([
+    statesCollection(db).findOne(
+      { _id: stateId, countryId },
+      { projection: { _id: 1, countryId: 1, name: 1, gdp: 1, sectorSpecializations: 1 } }
+    ),
+    // SP5: workforce skill spans both pipelines: shared loader.
+    loadWorkforceSkillByState(db, [stateId]).then((m) => {
+      const value = m.get(stateId);
+      return value == null ? null : ({ education: { workforceSkill: { value } } } as StateMetrics);
+    }),
+    stateResourceCapacityCollection<Document>(db).findOne(
+      { stateId },
+      { projection: { stateId: 1, resources: 1 } }
+    ),
+    macroMetricsCollection(db).findOne(
+      { _id: stateId },
+      { projection: { "economic.gdpGrowth.value": 1 } }
+    ),
+    gameStateCollection(db).findOne(
+      { _id: "current" },
+      { projection: { currentYear: 1, currentTurn: 1, worldEpochId: 1 } }
+    ),
+    // NPP corps are individually attackable unless an admin explicitly disabled it.
+    gameConfigCollection<Document>(db).findOne({ _id: "default" } as Record<string, unknown>, {
+      projection: { nppCorpsAttackable: 1 },
+    }),
+    loadValuationFxRates(db),
+    corporateSectorsCollection(db)
+      .find(
+        { stateId },
+        {
+          projection: {
+            _id: 1,
+            corporationId: 1,
+            stateId: 1,
+            countryId: 1,
+            sectorType: 1,
+            displayName: 1,
+            revenue: 1,
+            plantCount: 1,
+            capacityBookAnchor: 1,
+            targetGrowthRate: 1,
+            currentGrowthRate: 1,
+            growthRate: 1,
+            productionPolicyLevel: 1,
+            forSale: 1,
+            strategyId: 1,
+            transitionFromStrategyId: 1,
+            transitionStartTurn: 1,
+            buildQueue: 1,
+          },
+        }
+      )
+      .toArray(),
+    user
+      ? usersCollection(db).findOne(
+          { _id: new ObjectId(user.userId) },
+          { projection: { activeCharacterType: 1, activeImperialCharacterId: 1 } }
+        )
+      : Promise.resolve(null),
+    getMarketSystemModeForDb(db).then((mode) => marketAtLeast(mode, "plants")),
+  ]);
+
+  if (!state) {
+    return errorResponse(404, "State not found");
+  }
+
+  const workforceSkill = stateMetricsDoc?.education?.workforceSkill?.value ?? null;
+  const regionGrowthValue = regionGrowthDoc?.economic?.gdpGrowth?.value;
+  const stateGdpGrowth =
+    typeof regionGrowthValue === "number" && Number.isFinite(regionGrowthValue)
+      ? regionGrowthValue
+      : null;
+
+  const laneOf = (row: Pick<CorporateSector, "sectorType">) => row.sectorType;
+  const hostCountryId = state.countryId ?? countryId;
+  const buildQueueTurn = growthGameState?.currentTurn ?? 0;
+  const corpIds = [...new Set(sectors.map((s) => s.corporationId))];
+
+  // Wave 2: dependent lookups (corp rows chained directly into CEO rows, viewer corp,
+  // national GDP growth, crisis effects, scoped build room, queued units, national mix).
+  const loadViewerCorp = async (): Promise<Corporation | null> => {
+    if (!user) return null;
     const corpProjection = {
       projection: {
         _id: 1,
@@ -124,131 +211,148 @@ export async function buildRegionEconomyResponse({
         countryId: 1,
       },
     };
-
-    // Check imperial mode first, then fall back to regular character
-    const userDoc = await usersCollection(db).findOne({ _id: new ObjectId(user.userId) });
-    let corp: Corporation | null = null;
-
     if (userDoc?.activeCharacterType === "imperial" && userDoc.activeImperialCharacterId) {
-      const imperial = await imperialCharactersCollection(db).findOne({
-        _id: userDoc.activeImperialCharacterId,
-        userId: new ObjectId(user.userId),
-      });
-      if (imperial) {
-        corp = await corporationsCollection(db).findOne(
-          { ceoId: imperial._id, ceoType: "imperial", ceoVacant: { $ne: true } },
-          corpProjection
-        );
-      }
-    } else {
-      const character = await charactersCollection(db).findOne({
-        userId: new ObjectId(user.userId),
-      });
-      if (character) {
-        corp = await corporationsCollection(db).findOne(
-          { ceoId: character._id, ceoVacant: { $ne: true } },
-          corpProjection
-        );
-      }
-    }
-
-    if (corp) {
-      userCorporationId = corp._id.toString();
-      userCorporationSectorType = corp.type;
-      userMarketingStrength = corp.marketingStrength ?? 0;
-      userLiquidCapitalAnchor = corpLiquidCapitalToAnchor(
-        corp.liquidCapital ?? 0,
-        corp,
-        await getCorpFxRate(db, corp)
+      const imperial = await imperialCharactersCollection(db).findOne(
+        {
+          _id: userDoc.activeImperialCharacterId,
+          userId: new ObjectId(user.userId),
+        },
+        { projection: { _id: 1 } }
       );
-      userSplitEscalation = corp.splitEscalation ?? 0;
+      if (!imperial) return null;
+      return corporationsCollection(db).findOne(
+        { ceoId: imperial._id, ceoType: "imperial", ceoVacant: { $ne: true } },
+        corpProjection
+      );
     }
-  }
+    const character = await charactersCollection(db).findOne(
+      { userId: new ObjectId(user.userId) },
+      { projection: { _id: 1 } }
+    );
+    if (!character) return null;
+    return corporationsCollection(db).findOne(
+      { ceoId: character._id, ceoVacant: { $ne: true } },
+      corpProjection
+    );
+  };
 
-  const [state, stateMetricsDoc, stateCapDoc] = await Promise.all([
-    statesCollection(db).findOne({ _id: stateId, countryId }),
-    // SP5: workforce skill spans both pipelines: shared loader.
-    loadWorkforceSkillByState(db, [stateId]).then((m) => {
-      const value = m.get(stateId);
-      return value == null ? null : ({ education: { workforceSkill: { value } } } as StateMetrics);
+  const ceoProjection = { _id: 1, name: 1, sequentialId: 1, countryId: 1 };
+  const corpsWithCeosPromise = (async () => {
+    const corporations =
+      corpIds.length > 0
+        ? await corporationsCollection(db)
+            .find({ _id: { $in: corpIds } })
+            .project<RegionCorporationRow>({
+              _id: 1,
+              name: 1,
+              ceoId: 1,
+              ceoType: 1,
+              ceoVacant: 1,
+              sequentialId: 1,
+              brandColor: 1,
+              logoUrl: 1,
+              marketingStrength: 1,
+              countryOwnerId: 1,
+              countryId: 1,
+              liquidCurrencyCode: 1,
+              isPrivate: 1,
+              userId: 1,
+              caretakerCeo: 1,
+            })
+            .toArray()
+        : [];
+    const regularCeoIds: import("mongodb").ObjectId[] = [];
+    const imperialCeoIds: import("mongodb").ObjectId[] = [];
+    for (const c of corporations) {
+      if (!c.ceoId) continue;
+      if ((c as Corporation).ceoType === "imperial") {
+        imperialCeoIds.push(c.ceoId);
+      } else {
+        regularCeoIds.push(c.ceoId);
+      }
+    }
+    // Wave 3: CEO name lookup overlaps with remaining Wave 2 queries.
+    const [regularCeos, imperialCeos] = await Promise.all([
+      regularCeoIds.length > 0
+        ? charactersCollection(db)
+            .find({ _id: { $in: regularCeoIds } })
+            .project<{
+              _id: import("mongodb").ObjectId;
+              name: string;
+              sequentialId?: number;
+              countryId?: string;
+            }>(ceoProjection)
+            .toArray()
+        : [],
+      imperialCeoIds.length > 0
+        ? imperialCharactersCollection(db)
+            .find({ _id: { $in: imperialCeoIds } })
+            .project<{
+              _id: import("mongodb").ObjectId;
+              name: string;
+              sequentialId?: number;
+              countryId?: string;
+            }>(ceoProjection)
+            .toArray()
+        : [],
+    ]);
+    return { corporations, regularCeos, imperialCeos };
+  })();
+
+  const [
+    { corporations, regularCeos, imperialCeos },
+    viewerCorp,
+    nationalGdpGrowth,
+    crisisEffectsFor,
+    buildRoom,
+    countryQueuedByLane,
+    nationalMix,
+  ] = await Promise.all([
+    corpsWithCeosPromise,
+    loadViewerCorp(),
+    // The NATIONAL figure is the canonical one, NOT a population-weighted mean of
+    // the regions. See lib/country/nationalGdpGrowth.
+    loadNationalGdpGrowth(db, countryId, growthGameState?.currentYear),
+    loadSectorCrisisEffects(db, buildQueueTurn),
+    plantsMode
+      ? loadBuildRoomContext(db, undefined, {
+          countryId: hostCountryId,
+          world: growthGameState,
+        })
+      : Promise.resolve(null),
+    plantsMode
+      ? loadCountryQueuedUnitsByLane(db, hostCountryId, buildQueueTurn)
+      : Promise.resolve(new Map<OperatingSectorType, number>()),
+    // National effective-market totals per sector (₳) for the cross-link line.
+    aggregateCountrySectorMix(db, countryId, {
+      fxByCurrency,
+      currentTurn: growthGameState?.currentTurn,
+      worldEpochId: growthGameState?.worldEpochId,
     }),
-    stateResourceCapacityCollection<Document>(db).findOne(
-      { stateId },
-      { projection: { stateId: 1, resources: 1 } }
-    ),
   ]);
-  if (!state) {
-    return errorResponse(404, "State not found");
+
+  let userCorporationId: string | null = null;
+  let userCorporationSectorType: OperatingSectorType | null = null;
+  let userMarketingStrength = 0;
+  let userLiquidCapitalAnchor = 0;
+  let userSplitEscalation = 0;
+  if (viewerCorp) {
+    userCorporationId = viewerCorp._id.toString();
+    userCorporationSectorType = viewerCorp.type;
+    userMarketingStrength = viewerCorp.marketingStrength ?? 0;
+    userLiquidCapitalAnchor = corpLiquidCapitalToAnchor(
+      viewerCorp.liquidCapital ?? 0,
+      viewerCorp,
+      fxRateForCorpFromMap(viewerCorp, fxByCurrency)
+    );
+    userSplitEscalation = viewerCorp.splitEscalation ?? 0;
   }
-  const workforceSkill = stateMetricsDoc?.education?.workforceSkill?.value ?? null;
 
-  // Macro header context. Null-safe throughout: missing metrics degrade the
-  // header, they never fail the route.
-  //
-  // This region's own rate comes from its own metrics document.
-  const regionGrowthDoc = await macroMetricsCollection(db).findOne(
-    { _id: stateId },
-    { projection: { "economic.gdpGrowth.value": 1 } }
-  );
-  const regionGrowthValue = regionGrowthDoc?.economic?.gdpGrowth?.value;
-  const stateGdpGrowth =
-    typeof regionGrowthValue === "number" && Number.isFinite(regionGrowthValue)
-      ? regionGrowthValue
-      : null;
-
-  // The NATIONAL figure is the canonical one, NOT a population-weighted mean of
-  // the regions. This page reported 6.56% for RU where the Economy and Central
-  // Bank pages both said 5.14%, because population is the wrong weight: the
-  // engine compounds each region's GDP by that region's own rate, so only a
-  // GDP-weighted aggregate is consistent, and the national doc already is one.
-  // See lib/country/nationalGdpGrowth.
-  const growthGameState = await gameStateCollection(db).findOne(
-    { _id: "current" },
-    { projection: { currentYear: 1, currentTurn: 1 } }
-  );
-  const nationalGdpGrowth = await loadNationalGdpGrowth(
-    db,
-    countryId,
-    growthGameState?.currentYear
-  );
-
-  // Get all corporate sectors in this state
-  const sectors = await corporateSectorsCollection(db).find({ stateId }).toArray();
-
-  const laneOf = (row: Pick<CorporateSector, "sectorType">) => row.sectorType;
-  const plantsMode = marketAtLeast(await getMarketSystemModeForDb(db), "plants");
-
-  // Get corporation details for each sector
-  const corpIds = [...new Set(sectors.map((s) => s.corporationId))];
-  const corporations =
-    corpIds.length > 0
-      ? await corporationsCollection(db)
-          .find({ _id: { $in: corpIds } })
-          .project<RegionCorporationRow>({
-            _id: 1,
-            name: 1,
-            ceoId: 1,
-            ceoType: 1,
-            ceoVacant: 1,
-            sequentialId: 1,
-            brandColor: 1,
-            logoUrl: 1,
-            marketingStrength: 1,
-            countryOwnerId: 1,
-            countryId: 1,
-            liquidCurrencyCode: 1,
-            isPrivate: 1,
-            userId: 1,
-            caretakerCeo: 1,
-          })
-          .toArray()
-      : [];
   const corpMap = new Map(corporations.map((c) => [c._id.toString(), c]));
 
   // Sector economic fields are stored in the HOST market's currency, not
   // the owner's home currency. Normalize host -> ₳ before aggregating mixed
   // domestic/foreign ownership in this regional market.
-  const fxByCurrency = await loadValuationFxRates(db);
   const sectorRevenueAnchorById = new Map<string, number>();
   for (const s of sectors) {
     const owner = corpMap.get(s.corporationId.toString());
@@ -260,51 +364,11 @@ export async function buildRegionEconomyResponse({
     );
   }
 
-  // Get CEO names for display: query both characters and imperialCharacters
-  const regularCeoIds: import("mongodb").ObjectId[] = [];
-  const imperialCeoIds: import("mongodb").ObjectId[] = [];
-  for (const c of corporations) {
-    if (!c.ceoId) continue;
-    if ((c as Corporation).ceoType === "imperial") {
-      imperialCeoIds.push(c.ceoId);
-    } else {
-      regularCeoIds.push(c.ceoId);
-    }
-  }
-
-  const ceoProjection = { _id: 1, name: 1, sequentialId: 1, countryId: 1 };
-  const [regularCeos, imperialCeos] = await Promise.all([
-    regularCeoIds.length > 0
-      ? charactersCollection(db)
-          .find({ _id: { $in: regularCeoIds } })
-          .project<{
-            _id: import("mongodb").ObjectId;
-            name: string;
-            sequentialId?: number;
-            countryId?: string;
-          }>(ceoProjection)
-          .toArray()
-      : [],
-    imperialCeoIds.length > 0
-      ? imperialCharactersCollection(db)
-          .find({ _id: { $in: imperialCeoIds } })
-          .project<{
-            _id: import("mongodb").ObjectId;
-            name: string;
-            sequentialId?: number;
-            countryId?: string;
-          }>(ceoProjection)
-          .toArray()
-      : [],
-  ]);
   const ceoMap = new Map([...regularCeos, ...imperialCeos].map((c) => [c._id.toString(), c]));
 
   // Drop orphan sectors (corporationId points to a deleted corp). These show up
   // as "Unknown" defenders in the UI and any Attack Sector click against them
-  // dies at the defender lookup in /attack-sector. Filtering here removes them
-  // from the owners list so they no longer surface as attackable rows; the
-  // empty slot simply drops out. A separate
-  // migration sweeps the stale rows out of `corporateSectors`.
+  // dies at the defender lookup in /attack-sector.
   const liveSectors = sectors.filter((s) => corpMap.has(s.corporationId.toString()));
 
   // Group sectors by type
@@ -316,20 +380,6 @@ export async function buildRegionEconomyResponse({
     sectorsByType.set(lane, list);
   }
 
-  // Build response for each sector type. Revenue aggregation + market-share
-  // ratio both run on ₳-normalized values via sectorRevenueAnchorById so
-  // mixed-currency corps in the same state (cross-border ownership) don't
-  // distort the totals. Per-row `revenue` stays ₳ too: UI layer formats
-  // via wallet preference (no native corp-currency stamped per row because
-  // rows can be from different-currency corps).
-  const buildRoom = plantsMode ? await loadBuildRoomContext(db) : null;
-  const buildQueueTurn = growthGameState?.currentTurn ?? 0;
-  // Lanes whose outputs all sell into the national book have ONE room to
-  // build for the whole country, so it nets off plants under construction
-  // anywhere in the country. The expansion picker reads it the same way.
-  const countryQueuedByLane = buildRoom
-    ? await loadCountryQueuedUnitsByLane(db, state.countryId ?? countryId, buildQueueTurn)
-    : new Map<OperatingSectorType, number>();
   // What the plants here actually run, not the sector type's default recipe.
   const plantMixes = (
     rows: typeof sectors,
@@ -355,7 +405,6 @@ export async function buildRegionEconomyResponse({
       ),
     };
   };
-  const crisisEffectsFor = await loadSectorCrisisEffects(db, growthGameState?.currentTurn ?? 0);
   const economySectors = OPERATING_SECTOR_TYPES.map((sectorType) => {
     const typeSectors = sectorsByType.get(sectorType) ?? [];
     const ownedRevenue = typeSectors.reduce(
@@ -548,20 +597,8 @@ export async function buildRegionEconomyResponse({
     };
   });
 
-  // National effective-market totals per sector (₳) for the "X holds ≈Y% of
-  // the national market" cross-link line. Same aggregation the national
-  // Economic Outlook page renders, so the two surfaces can never disagree.
-  const nationalMix = await aggregateCountrySectorMix(db, countryId);
   const nationalSectorTotals = Object.fromEntries(
     nationalMix.map((entry) => [entry.type, entry.totalMarketAnchor])
-  );
-
-  // NPP corps are individually attackable unless an admin explicitly disabled it.
-  const attackCfg = await gameConfigCollection<Document>(db).findOne(
-    { _id: "default" } as Record<string, unknown>,
-    {
-      projection: { nppCorpsAttackable: 1 },
-    }
   );
   const nppAttackable =
     (attackCfg as { nppCorpsAttackable?: boolean } | null)?.nppCorpsAttackable !== false;

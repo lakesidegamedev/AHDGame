@@ -34,16 +34,32 @@ const MAX_REG_ROWS_PER_TURN = 16;
  * `orgRegLedger`. Returns an honest unseeded result (no fabricated numbers)
  * when no party in the state has a defined `registration` value.
  */
+export interface StateRegLedgerPreloaded {
+  rows?: StatePartyOrg[];
+  parties?: PoliticalParty[];
+}
+
 export async function getStateRegLedger(
   db: Db,
-  args: { countryId: CountryId; stateId: string; lookbackTurns?: number }
+  args: { countryId: CountryId; stateId: string; lookbackTurns?: number },
+  preloaded?: StateRegLedgerPreloaded
 ): Promise<StateRegLedgerResult> {
   const { countryId, stateId } = args;
   const lookback = args.lookbackTurns ?? REG_LEDGER_LOOKBACK_TURNS;
 
   const [rows, parties] = await Promise.all([
-    statePartyOrgCollection(db).find({ countryId, stateId }).toArray(),
-    politicalPartiesCollection(db).find({ countryId }).toArray(),
+    preloaded?.rows !== undefined
+      ? Promise.resolve(preloaded.rows)
+      : statePartyOrgCollection(db)
+          .find({ countryId, stateId })
+          .project<StatePartyOrg>({ partyId: 1, registration: 1 })
+          .toArray(),
+    preloaded?.parties !== undefined
+      ? Promise.resolve(preloaded.parties)
+      : politicalPartiesCollection(db)
+          .find({ countryId })
+          .project<PoliticalParty>({ sequentialId: 1, abbreviation: 1, color: 1, isDefunct: 1 })
+          .toArray(),
   ]);
 
   const partyBySeq = new Map(parties.map((p) => [String(p.sequentialId), p]));
@@ -84,6 +100,7 @@ export async function getStateRegLedger(
   // within-turn ordering is resolved here rather than by a blocking sort.
   const ledgerRows = await orgRegLedgerCollection(db)
     .find({ countryId, stateId, partyId: top.partyId, metric: "reg" })
+    .project<Pick<OrgRegLedger, "_id" | "turn" | "value">>({ _id: 1, turn: 1, value: 1 })
     .sort({ turn: -1 })
     .limit(lookback * MAX_REG_ROWS_PER_TURN)
     .toArray();

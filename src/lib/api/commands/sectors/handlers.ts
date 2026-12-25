@@ -30,7 +30,9 @@ import { loadWorldPreset } from "@/lib/currency/gdpAnchorRate";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
-import type { Document } from "mongodb";
+import { registerSectorCacheInvalidator } from "@/lib/corporations/sectorSnapshotCache";
+import type { Db } from "mongodb";
+import type { CurrencyCode } from "@/lib/constants/currencies";
 
 export type SectorView = "unowned" | "owned" | "forSale";
 export type SectorSort = "revenue" | "type" | "state" | "country" | "margin" | "growth";
@@ -58,9 +60,214 @@ type SectorRow = {
   forSalePrice: number | null;
 };
 
-const PAGE_SIZE = 50;
+type CachedCorpInfo = {
+  _id: ObjectId;
+  name: string;
+  sequentialId?: number;
+  logoUrl?: string;
+} & CorpCapitalCurrencyInfo &
+  Pick<Corporation, "isPrivate" | "userId" | "ceoId" | "ceoType" | "ceoVacant" | "caretakerCeo">;
 
-// GET /api/sectors — Global sector listing with filters
+type CachedSectorEntry = {
+  id: string;
+  sectorType: OperatingSectorType;
+  sectorTypeLabel: string;
+  stateId: string;
+  stateName: string;
+  hostCountryId: CountryId;
+  countryName: string;
+  countryFlag: string;
+  corporationId: string;
+  corp: CachedCorpInfo | undefined;
+  rawRevenue: number;
+  rawRevenueAnchor: number;
+  margin: number | null;
+  growthRate: number | null;
+  forSale: boolean;
+  forSalePrice: number | null;
+};
+
+type PublicSectorsSnapshot = {
+  allEntries: CachedSectorEntry[];
+  forSaleEntries: CachedSectorEntry[];
+  totalOwnedCount: number;
+  totalForSaleCount: number;
+  ownedCountByCountry: Map<CountryId, number>;
+  forSaleCountByCountry: Map<CountryId, number>;
+  countries: { value: CountryId; label: string; flag: string }[];
+  sectorTypes: { value: OperatingSectorType; label: string }[];
+};
+
+const PAGE_SIZE = 50;
+const SECTORS_SNAPSHOT_TTL_MS = 30_000;
+
+const sectorsSnapshotCache = new WeakMap<
+  Db,
+  Map<string, { expiresAt: number; promise: Promise<PublicSectorsSnapshot> }>
+>();
+
+registerSectorCacheInvalidator((db) => {
+  sectorsSnapshotCache.delete(db);
+});
+
+export function resetSectorsSnapshotCacheForTests(db?: Db): void {
+  if (db) sectorsSnapshotCache.delete(db);
+}
+
+async function loadPublicSectorsSnapshot(db: Db): Promise<PublicSectorsSnapshot> {
+  const [states, preset, overrides, fxByCurrency, ownedSectors] = await Promise.all([
+    statesCollection(db)
+      .find({})
+      .project<{ _id: string; name: string; countryId: CountryId }>({
+        _id: 1,
+        name: 1,
+        countryId: 1,
+      })
+      .toArray(),
+    loadWorldPreset(db),
+    loadCountryPresentationOverrides(db),
+    loadValuationFxRates(db),
+    corporateSectorsCollection(db)
+      .find(
+        {},
+        {
+          projection: {
+            sectorType: 1,
+            stateId: 1,
+            countryId: 1,
+            corporationId: 1,
+            revenue: 1,
+            effectiveProfitMargin: 1,
+            currentGrowthRate: 1,
+            growthRate: 1,
+            forSale: 1,
+          },
+        }
+      )
+      .toArray(),
+  ]);
+
+  const stateMap = new Map(states.map((s) => [s._id, s]));
+  const countriesWithStates = new Set(states.map((s) => s.countryId));
+  const countryNameOf = (id: CountryId): string =>
+    overrides[id]?.name ?? getCountryDisplayName(id, preset);
+  const countryFlagOf = (id: CountryId): string =>
+    overrides[id]?.flagEmoji ?? COUNTRY_CONFIGS[id]?.flagEmoji ?? "";
+  const hostCountryOf = (stateId: string, ...fallbacks: (string | null | undefined)[]): CountryId =>
+    (stateMap.get(stateId)?.countryId ?? fallbacks.find(Boolean)) as CountryId;
+
+  const corpIds = [...new Set(ownedSectors.map((s) => s.corporationId.toString()))];
+  const corpObjectIds = corpIds.filter((id) => ObjectId.isValid(id)).map((id) => new ObjectId(id));
+  const corporations =
+    corpObjectIds.length > 0
+      ? await corporationsCollection(db)
+          .find({ _id: { $in: corpObjectIds } })
+          .project<CachedCorpInfo>({
+            _id: 1,
+            name: 1,
+            sequentialId: 1,
+            logoUrl: 1,
+            countryId: 1,
+            liquidCurrencyCode: 1,
+            isPrivate: 1,
+            userId: 1,
+            ceoId: 1,
+            ceoType: 1,
+            ceoVacant: 1,
+            caretakerCeo: 1,
+          })
+          .toArray()
+      : [];
+  const corpMap = new Map(corporations.map((c) => [c._id.toString(), c]));
+
+  const allEntries: CachedSectorEntry[] = [];
+  const forSaleEntries: CachedSectorEntry[] = [];
+  const ownedCountByCountry = new Map<CountryId, number>();
+  const forSaleCountByCountry = new Map<CountryId, number>();
+  for (const s of ownedSectors) {
+    const st = stateMap.get(s.stateId);
+    const corp = corpMap.get(s.corporationId.toString());
+    const hostCountryId = hostCountryOf(s.stateId, s.countryId, corp?.countryId);
+    const rawRevenue = Math.round(s.revenue);
+    const rawRevenueAnchor = Math.round(
+      readCorpEconomicAnchor(
+        s.revenue,
+        resolveSectorHostCurrencyCode({ countryId: hostCountryId }, corp),
+        fxRateForSectorHostFromMap(
+          { countryId: hostCountryId },
+          corp,
+          fxByCurrency as ReadonlyMap<CurrencyCode, number>
+        )
+      )
+    );
+    const entry: CachedSectorEntry = {
+      id: s._id.toString(),
+      sectorType: s.sectorType,
+      sectorTypeLabel: OPERATING_SECTOR_TYPE_LABELS[s.sectorType],
+      stateId: s.stateId,
+      stateName: st?.name ?? s.stateId,
+      hostCountryId,
+      countryName: countryNameOf(hostCountryId),
+      countryFlag: countryFlagOf(hostCountryId),
+      corporationId: s.corporationId.toString(),
+      corp,
+      rawRevenue,
+      rawRevenueAnchor,
+      margin: s.effectiveProfitMargin ?? null,
+      growthRate: s.currentGrowthRate ?? s.growthRate ?? null,
+      forSale: !!s.forSale,
+      forSalePrice: s.forSale?.priceAnchor ?? null,
+    };
+    allEntries.push(entry);
+    ownedCountByCountry.set(hostCountryId, (ownedCountByCountry.get(hostCountryId) ?? 0) + 1);
+    if (entry.forSale) {
+      forSaleEntries.push(entry);
+      forSaleCountByCountry.set(hostCountryId, (forSaleCountByCountry.get(hostCountryId) ?? 0) + 1);
+    }
+  }
+
+  return {
+    allEntries,
+    forSaleEntries,
+    totalOwnedCount: allEntries.length,
+    totalForSaleCount: forSaleEntries.length,
+    ownedCountByCountry,
+    forSaleCountByCountry,
+    sectorTypes: OPERATING_SECTOR_TYPES.map((t) => ({
+      value: t,
+      label: OPERATING_SECTOR_TYPE_LABELS[t],
+    })),
+    countries: COUNTRY_ORDER.filter((id) => countriesWithStates.has(id)).map((id) => ({
+      value: id,
+      label: countryNameOf(id),
+      flag: countryFlagOf(id),
+    })),
+  };
+}
+
+function getPublicSectorsSnapshot(db: Db): Promise<PublicSectorsSnapshot> {
+  const now = Date.now();
+  const key = db.databaseName ?? "";
+  let dbCache = sectorsSnapshotCache.get(db);
+  if (!dbCache) {
+    dbCache = new Map();
+    sectorsSnapshotCache.set(db, dbCache);
+  }
+  const cached = dbCache.get(key);
+  if (cached && cached.expiresAt > now) {
+    return cached.promise;
+  }
+  const promise = loadPublicSectorsSnapshot(db).catch((err) => {
+    if (sectorsSnapshotCache.get(db)?.get(key)?.promise === promise) {
+      sectorsSnapshotCache.get(db)?.delete(key);
+    }
+    throw err;
+  });
+  dbCache.set(key, { expiresAt: now + SECTORS_SNAPSHOT_TTL_MS, promise });
+  return promise;
+}
+
+// GET /api/sectors: global sector listing with filters
 // Query params:
 //   view=owned|forSale (default: owned). view=unowned is accepted and returns an empty list.
 //   type=<OperatingSectorType> (optional filter)
@@ -68,6 +275,7 @@ const PAGE_SIZE = 50;
 //   sort=revenue|type|state|country|margin|growth (default: revenue)
 //   dir=asc|desc (default: desc)
 //   page=1
+//   limit=1..50 (optional; preview is an alias)
 async function handleGET(request: Request) {
   try {
     const url = new URL(request.url);
@@ -82,212 +290,72 @@ async function handleGET(request: Request) {
     const requestedType = sp.get("type");
     const sectorTypeFilter = isOperatingSectorType(requestedType) ? requestedType : null;
     const countryFilter = sp.get("country") as CountryId | null;
+    const validCountryFilter =
+      countryFilter && countryFilter in COUNTRY_CONFIGS ? countryFilter : null;
     const sort: SectorSort = (sp.get("sort") as SectorSort) ?? "revenue";
     const dir = sp.get("dir") === "asc" ? "asc" : "desc";
-    const page = Math.max(1, parseInt(sp.get("page") ?? "1", 10));
+    const parsedPage = parseInt(sp.get("page") ?? "1", 10);
+    const page = Number.isFinite(parsedPage) && parsedPage > 0 ? parsedPage : 1;
+    const rawLimit = sp.get("limit") ?? sp.get("preview");
+    const parsedLimit = rawLimit != null ? parseInt(rawLimit, 10) : NaN;
+    const pageSize =
+      Number.isFinite(parsedLimit) && parsedLimit > 0
+        ? Math.min(PAGE_SIZE, Math.max(1, parsedLimit))
+        : PAGE_SIZE;
 
     const db = await getDb();
-
-    // Load states for name resolution
-    const states = await statesCollection(db)
-      .find({})
-      .project<{ _id: string; name: string; countryId: CountryId }>({
-        _id: 1,
-        name: 1,
-        countryId: 1,
-      })
-      .toArray();
-    const stateMap = new Map(states.map((s) => [s._id, s]));
-
-    // A renamed country must be listed and labelled under the name it goes by.
-    // Reunified Germany keeps `DD` as its id and carries the new name in
-    // `countryState.displayNameOverride`, so reading the compiled config alone
-    // showed sectors under "East Germany" while a stale "Germany" filter could
-    // never match a row. `COUNTRY_ORDER` is the compiled roster, so narrow it to
-    // countries that still hold territory.
-    //
-    // Three corrections: the runtime rename override, the era name (e.g. "Soviet
-    // Union" for RU in 1953), and the flag override, which travels with the rename.
-    //
-    // Use `loadCountryPresentationOverrides` rather than
-    // `resolveCountryIdentities`: the latter reads through `getCountryState`,
-    // which self-heals a missing row, and this public listing endpoint must not
-    // insert documents as a side effect.
-    const [preset, overrides] = await Promise.all([
-      loadWorldPreset(db),
-      loadCountryPresentationOverrides(db),
+    const [viewer, snapshot] = await Promise.all([
+      getAuthUser().catch(() => null),
+      getPublicSectorsSnapshot(db),
     ]);
-    const countriesWithStates = new Set(states.map((s) => s.countryId));
 
-    // WHICH COUNTRY A SECTOR IS IN IS DECIDED BY ITS STATE, in one place, and the
-    // row labels, the country filter and the tab badges all use it. They have to
-    // agree: labelling a row from its state while filtering on its stored
-    // `countryId` means a row whose stored value went stale when its region
-    // changed hands is shown under one country and findable under another, or
-    // under none at all once the filter list is narrowed to countries that hold
-    // territory. Expressing the filter as `stateId in (that country's states)`
-    // IS the state-first rule, and it stays a database query.
-    const stateIdsByCountry = new Map<CountryId, string[]>();
-    for (const s of states) {
-      const list = stateIdsByCountry.get(s.countryId);
-      if (list) list.push(s._id);
-      else stateIdsByCountry.set(s.countryId, [s._id]);
-    }
-    const filteredStateIds =
-      countryFilter && countryFilter in COUNTRY_CONFIGS
-        ? (stateIdsByCountry.get(countryFilter) ?? [])
-        : null;
-    /** The country a row is in: its state's, then whatever it stored. */
-    const hostCountryOf = (
-      stateId: string,
-      ...fallbacks: (string | null | undefined)[]
-    ): CountryId => (stateMap.get(stateId)?.countryId ?? fallbacks.find(Boolean)) as CountryId;
-
-    /**
-     * The country filter, as a query. Used by the rows AND by the badge counts,
-     * so the two cannot disagree.
-     *
-     * The second leg catches rows whose state was deleted but whose stored country
-     * still labels them: without it they would be visible unfiltered but vanish
-     * when filtered by the country they name.
-     */
-    const allStateIds = states.map((st) => st._id);
-    const countryScopedFilter: Record<string, unknown> = filteredStateIds
-      ? {
-          $or: [
-            { stateId: { $in: filteredStateIds } },
-            { stateId: { $nin: allStateIds }, countryId: countryFilter },
-          ],
-        }
-      : {};
-    const countryNameOf = (id: CountryId): string =>
-      overrides[id]?.name ?? getCountryDisplayName(id, preset);
-    const countryFlagOf = (id: CountryId): string =>
-      overrides[id]?.flagEmoji ?? COUNTRY_CONFIGS[id]?.flagEmoji ?? "";
-
-    // Load FX rates for anchor normalization
-    const fxByCurrency = await loadValuationFxRates(db);
-
+    // Filter counts match the state-first country rule used by rows.
+    const ownedCount = validCountryFilter
+      ? (snapshot.ownedCountByCountry.get(validCountryFilter) ?? 0)
+      : snapshot.totalOwnedCount;
+    const forSaleCount = validCountryFilter
+      ? (snapshot.forSaleCountByCountry.get(validCountryFilter) ?? 0)
+      : snapshot.totalForSaleCount;
     const rows: SectorRow[] = [];
 
-    if (view === "unowned") {
-      // Retired view: no rows.
-    } else {
-      // Owned or forSale — query corporateSectors
-      const corpFilter: Record<string, unknown> = {};
-      if (sectorTypeFilter) Object.assign(corpFilter, { sectorType: sectorTypeFilter });
-      Object.assign(corpFilter, countryScopedFilter);
-      if (view === "forSale") {
-        corpFilter.forSale = { $ne: null };
-      }
+    if (view !== "unowned") {
+      const sourceEntries = view === "forSale" ? snapshot.forSaleEntries : snapshot.allEntries;
+      for (const entry of sourceEntries) {
+        if (validCountryFilter && entry.hostCountryId !== validCountryFilter) continue;
+        if (sectorTypeFilter && entry.sectorType !== sectorTypeFilter) continue;
 
-      const ownedSectors = await corporateSectorsCollection(db)
-        .find(corpFilter, {
-          projection: {
-            sectorType: 1,
-            stateId: 1,
-            countryId: 1,
-            corporationId: 1,
-            revenue: 1,
-            effectiveProfitMargin: 1,
-            currentGrowthRate: 1,
-            growthRate: 1,
-            forSale: 1,
-          },
-        })
-        .toArray();
-
-      // Resolve corporations for name + currency
-      const corpIds = [...new Set(ownedSectors.map((s) => s.corporationId.toString()))];
-      const corpObjectIds = corpIds
-        .filter((id) => ObjectId.isValid(id))
-        .map((id) => new ObjectId(id));
-
-      const viewer = await getAuthUser().catch(() => null);
-      const corporations =
-        corpObjectIds.length > 0
-          ? await corporationsCollection(db)
-              .find({ _id: { $in: corpObjectIds } })
-              .project<
-                {
-                  _id: ObjectId;
-                  name: string;
-                  sequentialId?: number;
-                  logoUrl?: string;
-                } & CorpCapitalCurrencyInfo &
-                  Pick<
-                    Corporation,
-                    "isPrivate" | "userId" | "ceoId" | "ceoType" | "ceoVacant" | "caretakerCeo"
-                  >
-              >({
-                _id: 1,
-                name: 1,
-                sequentialId: 1,
-                logoUrl: 1,
-                countryId: 1,
-                liquidCurrencyCode: 1,
-                isPrivate: 1,
-                userId: 1,
-                ceoId: 1,
-                ceoType: 1,
-                ceoVacant: 1,
-                caretakerCeo: 1,
-              })
-              .toArray()
-          : [];
-
-      const corpMap = new Map(corporations.map((c) => [c._id.toString(), c]));
-
-      for (const s of ownedSectors) {
-        const st = stateMap.get(s.stateId);
-        const corp = corpMap.get(s.corporationId.toString());
-        // STATE FIRST, matching `getSectorOperatingCountryId`, which is the
-        // codebase's answer to this question everywhere else (hostile takeover,
-        // the duplicate-sector repair). A sector row whose stored `countryId` is
-        // stale after its region changed hands would otherwise be labelled under
-        // a country that no longer holds it, and after the filter narrowing above
-        // that country is not even offered as an option to find it under.
-        const hostCountryId = hostCountryOf(s.stateId, s.countryId, corp?.countryId);
+        // Redaction is always evaluated per caller, never cached across users.
         const hideRevenue =
-          !corp ||
+          !entry.corp ||
           shouldRedactCorporation(
-            corp,
+            entry.corp,
             viewer?.userId,
             viewer?.isAdmin === true,
             false,
             viewer?.activeCharacterId
           );
-        const revenueAnchor = hideRevenue
-          ? 0
-          : readCorpEconomicAnchor(
-              s.revenue,
-              resolveSectorHostCurrencyCode({ countryId: hostCountryId }, corp),
-              fxRateForSectorHostFromMap({ countryId: hostCountryId }, corp, fxByCurrency)
-            );
 
         rows.push({
-          id: s._id.toString(),
-          sectorType: s.sectorType,
-          sectorTypeLabel: OPERATING_SECTOR_TYPE_LABELS[s.sectorType],
-          stateId: s.stateId,
-          stateName: st?.name ?? s.stateId,
-          countryId: hostCountryId,
-          countryName: countryNameOf(hostCountryId),
-          countryFlag: countryFlagOf(hostCountryId),
+          id: entry.id,
+          sectorType: entry.sectorType,
+          sectorTypeLabel: entry.sectorTypeLabel,
+          stateId: entry.stateId,
+          stateName: entry.stateName,
+          countryId: entry.hostCountryId,
+          countryName: entry.countryName,
+          countryFlag: entry.countryFlag,
           owned: true,
-          corporationId: s.corporationId.toString(),
-          corporationName: corp?.name ?? "Unknown",
-          corporationSequentialId: corp?.sequentialId ?? null,
-          corporationLogoUrl: corp?.logoUrl ?? null,
-          revenue: hideRevenue ? 0 : Math.round(s.revenue),
-          revenueAnchor: Math.round(revenueAnchor),
-          // The margin the last turn settled at, the figure the sector page shows.
-          // The seeded base margin is a constant and would read the same everywhere.
-          margin: s.effectiveProfitMargin ?? null,
-          growthRate: s.currentGrowthRate ?? s.growthRate ?? null,
+          corporationId: entry.corporationId,
+          corporationName: entry.corp?.name ?? "Unknown",
+          corporationSequentialId: entry.corp?.sequentialId ?? null,
+          corporationLogoUrl: entry.corp?.logoUrl ?? null,
+          revenue: hideRevenue ? 0 : entry.rawRevenue,
+          revenueAnchor: hideRevenue ? 0 : entry.rawRevenueAnchor,
+          margin: entry.margin,
+          growthRate: entry.growthRate,
           workers: null,
-          forSale: !!s.forSale,
-          forSalePrice: s.forSale?.priceAnchor ?? null,
+          forSale: entry.forSale,
+          forSalePrice: entry.forSalePrice,
         });
       }
     }
@@ -314,21 +382,10 @@ async function handleGET(request: Request) {
 
     // Paginate
     const totalItems = rows.length;
-    const totalPages = Math.max(1, Math.ceil(totalItems / PAGE_SIZE));
+    const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
     const clampedPage = Math.min(page, totalPages);
-    const start = (clampedPage - 1) * PAGE_SIZE;
-    const pageItems = rows.slice(start, start + PAGE_SIZE);
-
-    // Summary counts for tab badges, on the same state-first basis the rows use.
-    const corpCountFilter = { ...countryScopedFilter };
-
-    const [ownedCount, forSaleCount] = await Promise.all([
-      corporateSectorsCollection<Document>(db).countDocuments(corpCountFilter),
-      corporateSectorsCollection<Document>(db).countDocuments({
-        forSale: { $ne: null },
-        ...corpCountFilter,
-      }),
-    ]);
+    const start = (clampedPage - 1) * pageSize;
+    const pageItems = rows.slice(start, start + pageSize);
 
     return NextResponse.json({
       view,
@@ -350,17 +407,8 @@ async function handleGET(request: Request) {
         forSale: forSaleCount,
       },
       filters: {
-        sectorTypes: OPERATING_SECTOR_TYPES.map((t) => ({
-          value: t,
-          label: OPERATING_SECTOR_TYPE_LABELS[t],
-        })),
-        // Curated order preserved: COUNTRY_ORDER is hand-ordered, not
-        // alphabetical, so this filters and relabels without resequencing.
-        countries: COUNTRY_ORDER.filter((id) => countriesWithStates.has(id)).map((id) => ({
-          value: id,
-          label: countryNameOf(id),
-          flag: countryFlagOf(id),
-        })),
+        sectorTypes: snapshot.sectorTypes,
+        countries: snapshot.countries,
       },
     });
   } catch (error) {

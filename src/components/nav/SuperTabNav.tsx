@@ -1,7 +1,7 @@
 "use client";
 
 import { Fragment, useCallback, useEffect, useRef } from "react";
-import { useSearchParams, useRouter, usePathname } from "next/navigation";
+import { useSearchParams, usePathname } from "next/navigation";
 import { Tooltip } from "@/components/Tooltip";
 import { PILL_IDLE, PILL_SELECTED, PILL_SHAPE, pillClass } from "@/components/ui/selectedState";
 
@@ -155,11 +155,10 @@ export function SuperTabNav({
   sticky = false,
 }: SuperTabNavProps) {
   const searchParams = useSearchParams();
-  const router = useRouter();
   const pathname = usePathname();
 
-  // Derive the active pair straight from the URL — a parallel useState can
-  // desync from the URL after router.replace and swallow sub-tab clicks.
+  // Derive the active pair straight from the URL: a parallel useState can
+  // desync from the URL after replaceState and swallow sub-tab clicks.
   const tabParam = searchParams.get("tab");
   const subParam = searchParams.get("sub");
   const resolved = resolve
@@ -178,9 +177,12 @@ export function SuperTabNav({
       } else {
         params.delete("sub");
       }
-      router.replace(`${pathname}?${params.toString()}`, { scroll: false });
+      if (typeof window !== "undefined") {
+        // Avoid triggering an RSC round trip on every client-side tab switch.
+        window.history.replaceState(null, "", `${pathname}?${params.toString()}`);
+      }
     },
-    [searchParams, router, pathname, onNavigate]
+    [searchParams, pathname, onNavigate]
   );
 
   const setSuperTab = (id: string) => {

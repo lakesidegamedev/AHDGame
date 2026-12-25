@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import Link from "next/link";
 import type { OperatingSectorType } from "@/lib/constants/corporationsClient";
 import { type CountryId } from "@/lib/constants/countriesCore";
@@ -75,7 +75,7 @@ function formatNumber(n: number): string {
 }
 
 export default function SectorsClient() {
-  const { navData } = useAuthMe();
+  const { navData, loading: authLoading } = useAuthMe();
   const [data, setData] = useState<SectorsResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -87,23 +87,27 @@ export default function SectorsClient() {
   const [countryFilter, setCountryFilter] = useState<string>("");
   const [page, setPage] = useState(1);
 
-  // Default filters from user's corporation / character once on initial load
+  // Wait for auth bootstrap once before the initial fetch so user defaults
+  // apply on the first request instead of triggering mount double/triple fetches.
   const [defaultsApplied, setDefaultsApplied] = useState(false);
+  const abortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
-    if (defaultsApplied || !navData) return;
-    const corpType = navData.myCorporationType;
-    const corpCountry = navData.myCorporationCountryId;
-    const charCountry = navData.characterCountryId;
-    if (corpType && OPERATING_SECTOR_TYPES.includes(corpType as OperatingSectorType)) {
-      setTypeFilter(corpType);
-    }
-    const country = corpCountry || charCountry;
-    if (country && COUNTRY_IDS.has(country)) {
-      setCountryFilter(country);
+    if (defaultsApplied || authLoading) return;
+    if (navData) {
+      const corpType = navData.myCorporationType;
+      const corpCountry = navData.myCorporationCountryId;
+      const charCountry = navData.characterCountryId;
+      if (corpType && OPERATING_SECTOR_TYPES.includes(corpType as OperatingSectorType)) {
+        setTypeFilter(corpType);
+      }
+      const country = corpCountry || charCountry;
+      if (country && COUNTRY_IDS.has(country)) {
+        setCountryFilter(country);
+      }
     }
     setDefaultsApplied(true);
-  }, [navData, defaultsApplied]);
+  }, [navData, authLoading, defaultsApplied]);
 
   // Clear a default filter when its country is absent from the returned options.
   const availableCountries = data?.filters.countries;
@@ -111,10 +115,15 @@ export default function SectorsClient() {
     if (!availableCountries || !countryFilter) return;
     if (!availableCountries.some((c) => c.value === countryFilter)) {
       setCountryFilter("");
+      setPage(1);
     }
   }, [availableCountries, countryFilter]);
 
   const load = useCallback(async () => {
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+
     setLoading(true);
     setError("");
     try {
@@ -126,33 +135,38 @@ export default function SectorsClient() {
       if (typeFilter) params.set("type", typeFilter);
       if (countryFilter) params.set("country", countryFilter);
 
-      const res = await fetch(`/api/sectors?${params.toString()}`);
+      const res = await fetch(`/api/sectors?${params.toString()}`, {
+        signal: controller.signal,
+      });
+      if (controller.signal.aborted) return;
       if (!res.ok) {
         setError("Failed to load sectors");
         return;
       }
       const json = (await res.json()) as SectorsResponse;
+      if (controller.signal.aborted) return;
       setData(json);
-    } catch {
+    } catch (err) {
+      if (controller.signal.aborted || (err instanceof Error && err.name === "AbortError")) return;
       setError("Network error");
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) setLoading(false);
     }
   }, [view, sort, dir, page, typeFilter, countryFilter]);
 
   useEffect(() => {
+    if (!defaultsApplied) return;
     void load();
-  }, [load]);
-
-  // Reset page when filters change
-  useEffect(() => {
-    setPage(1);
-  }, [view, sort, dir, typeFilter, countryFilter]);
+    return () => {
+      abortRef.current?.abort();
+    };
+  }, [defaultsApplied, load]);
 
   const handleViewChange = (v: SectorView) => {
     setView(v);
     setSort("revenue");
     setDir("desc");
+    setPage(1);
   };
 
   return (
@@ -197,7 +211,10 @@ export default function SectorsClient() {
       <div className="mb-6 flex flex-wrap items-center gap-3">
         <select
           value={typeFilter}
-          onChange={(e) => setTypeFilter(e.target.value)}
+          onChange={(e) => {
+            setTypeFilter(e.target.value);
+            setPage(1);
+          }}
           className="rounded-lg border border-card-border bg-card px-3 py-2 text-body text-foreground"
         >
           <option value="">All sector types</option>
@@ -210,7 +227,10 @@ export default function SectorsClient() {
 
         <select
           value={countryFilter}
-          onChange={(e) => setCountryFilter(e.target.value)}
+          onChange={(e) => {
+            setCountryFilter(e.target.value);
+            setPage(1);
+          }}
           className="rounded-lg border border-card-border bg-card px-3 py-2 text-body text-foreground"
         >
           <option value="">All countries</option>
@@ -224,7 +244,10 @@ export default function SectorsClient() {
         <div className="ml-auto flex items-center gap-2">
           <select
             value={sort}
-            onChange={(e) => setSort(e.target.value as SectorSort)}
+            onChange={(e) => {
+              setSort(e.target.value as SectorSort);
+              setPage(1);
+            }}
             className="rounded-lg border border-card-border bg-card px-3 py-2 text-body text-foreground"
           >
             {SORT_OPTIONS.map((o) => (
@@ -235,7 +258,10 @@ export default function SectorsClient() {
           </select>
           <button
             type="button"
-            onClick={() => setDir(dir === "asc" ? "desc" : "asc")}
+            onClick={() => {
+              setDir(dir === "asc" ? "desc" : "asc");
+              setPage(1);
+            }}
             className="rounded-lg border border-card-border bg-card px-3 py-2 text-body text-muted transition-colors hover:text-foreground"
             title={dir === "asc" ? "Ascending" : "Descending"}
           >

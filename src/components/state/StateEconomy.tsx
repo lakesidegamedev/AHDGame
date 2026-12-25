@@ -5,7 +5,7 @@ import { renderStateEconomyView } from "./StateEconomy.view";
 import { useGameEvents } from "@/hooks/useGameEvents";
 
 import { apiErrorText } from "@/lib/errors/catalog";
-import { useState, useEffect, useCallback, useRef, type ReactNode } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef, type ReactNode } from "react";
 
 import { useSearchParams } from "next/navigation";
 import { Skeleton } from "@/components/ui";
@@ -161,6 +161,8 @@ function useStateEconomyContext({ stateId, countryId }: { stateId: string; count
   const [adjustMsg, setAdjustMsg] = useState("");
   const [adjustError, setAdjustError] = useState("");
   const [participantsExpanded, setParticipantsExpanded] = useState(false);
+  const [pieExpanded, setPieExpanded] = useState(false);
+  const tickTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const fetchEconomy = useCallback(
     (_background = false) => {
@@ -199,8 +201,23 @@ function useStateEconomyContext({ stateId, countryId }: { stateId: string; count
 
   useEffect(() => {
     fetchEconomy();
+    return () => {
+      if (tickTimerRef.current !== null) {
+        clearTimeout(tickTimerRef.current);
+        tickTimerRef.current = null;
+      }
+    };
   }, [fetchEconomy]);
-  useGameEvents(() => void fetchEconomy(true), ["turn_complete", "market_tick"]);
+  useGameEvents(() => {
+    if (typeof document !== "undefined" && document.hidden) return;
+    if (tickTimerRef.current !== null) return;
+    const jitterMs = 500 + Math.floor(Math.random() * 2000);
+    tickTimerRef.current = setTimeout(() => {
+      tickTimerRef.current = null;
+      if (typeof document !== "undefined" && document.hidden) return;
+      void fetchEconomy(true);
+    }, jitterMs);
+  }, ["turn_complete", "market_tick"]);
 
   async function handleAttackSector(sectorId: string) {
     setAttackingId(sectorId);
@@ -251,6 +268,78 @@ function useStateEconomyContext({ stateId, countryId }: { stateId: string; count
     }
   }
 
+  const sector = useMemo(
+    () => data?.sectors.find((s) => s.type === selectedType) ?? null,
+    [data, selectedType]
+  );
+
+  const nppAttackable = (data as { nppAttackable?: boolean } | null)?.nppAttackable !== false;
+  const { pieOwners, playerOwners } = useMemo(() => {
+    if (!sector) return { pieOwners: [] as SectorOwner[], playerOwners: [] as SectorOwner[] };
+    return nppAttackable
+      ? { pieOwners: sector.owners, playerOwners: sector.owners }
+      : splitNppOwners(sector.owners);
+  }, [sector, nppAttackable]);
+
+  const cappedPieOwners = useMemo(() => capPieOwners(pieOwners), [pieOwners]);
+  const displayedPieOwners = pieExpanded ? pieOwners : cappedPieOwners;
+  const hasMorePieOwners = pieOwners.length > MAX_PIE_OWNERS;
+
+  const sortedSectors = useMemo(
+    () => (data ? [...data.sectors].sort((a, b) => b.totalMarket - a.totalMarket) : []),
+    [data]
+  );
+  const { totalMarketAll, playerCorpCount, activeSectorCount, topSector } = useMemo(() => {
+    if (!data) {
+      return {
+        totalMarketAll: 0,
+        playerCorpCount: 0,
+        activeSectorCount: 0,
+        topSector: null as EconomySector | null,
+      };
+    }
+    let total = 0;
+    let corps = 0;
+    let active = 0;
+    let top: EconomySector | null = null;
+    for (const s of data.sectors) {
+      total += s.totalMarket;
+      if (s.owners.length > 0) active += 1;
+      for (const o of s.owners) {
+        if (!o.isNpp && !o.isNatcorp) corps += 1;
+      }
+      if (top == null || s.totalMarket > top.totalMarket) top = s;
+    }
+    return {
+      totalMarketAll: total,
+      playerCorpCount: corps,
+      activeSectorCount: active,
+      topSector: top,
+    };
+  }, [data]);
+  const sortedPlayerOwners = useMemo(
+    () => [...playerOwners].sort((a, b) => b.marketShare - a.marketShare),
+    [playerOwners]
+  );
+
+  const boardTiles = useMemo<SectorBoardTile[]>(() => {
+    if (!data) return [];
+    return data.sectors.map((s) => ({
+      type: s.type,
+      label: s.label,
+      totalMarket: s.totalMarket,
+      ownedPercent: largestSharePercent(s.owners) ?? 0,
+      star:
+        data.sectorSpecializations?.primary === s.type
+          ? { rank: "primary", bonus: data.sectorSpecializations.primaryBonus }
+          : data.sectorSpecializations?.secondary === s.type
+            ? { rank: "secondary", bonus: data.sectorSpecializations.secondaryBonus }
+            : null,
+      // Mean of the member corps' current (realized) growth rate.
+      avgGrowth: meanGrowth(s.owners.map((o) => o.currentGrowthRate)),
+    }));
+  }, [data]);
+
   if (loading) {
     return {
       kind: "render" as const,
@@ -274,17 +363,7 @@ function useStateEconomyContext({ stateId, countryId }: { stateId: string; count
     };
   }
 
-  const sector = data.sectors.find((s) => s.type === selectedType);
   if (!sector) return { kind: "render" as const, node: null };
-
-  // NPP corps are individually attackable unless an admin disabled it. When
-  // attackable (default), render every NPP corp as its own navigable row so a
-  // player can reach the sector page and attack it; otherwise fall back to the
-  // legacy single aggregate slice.
-  const nppAttackable = (data as { nppAttackable?: boolean }).nppAttackable !== false;
-  const { pieOwners, playerOwners } = nppAttackable
-    ? { pieOwners: sector.owners, playerOwners: sector.owners }
-    : splitNppOwners(sector.owners);
 
   const ownedPercent = largestSharePercent(sector.owners);
   const specializationBonus =
@@ -294,27 +373,9 @@ function useStateEconomyContext({ stateId, countryId }: { stateId: string; count
         ? data.sectorSpecializations.secondaryBonus
         : 0;
 
-  const boardTiles: SectorBoardTile[] = data.sectors.map((s) => ({
-    type: s.type,
-    label: s.label,
-    totalMarket: s.totalMarket,
-    ownedPercent: largestSharePercent(s.owners) ?? 0,
-    star:
-      data.sectorSpecializations?.primary === s.type
-        ? { rank: "primary", bonus: data.sectorSpecializations.primaryBonus }
-        : data.sectorSpecializations?.secondary === s.type
-          ? { rank: "secondary", bonus: data.sectorSpecializations.secondaryBonus }
-          : null,
-    // Mean of the member corps' current (realized) growth rate.
-    avgGrowth: meanGrowth(s.owners.map((o) => o.currentGrowthRate)),
-  }));
-  const topSector = data.sectors.reduce<EconomySector | null>(
-    (top, s) => (top == null || s.totalMarket > top.totalMarket ? s : top),
-    null
-  );
-
   const selectSector = (type: OperatingSectorType) => {
     setSelectedType(type);
+    setPieExpanded(false);
     setAttackMsg("");
     setAttackError("");
     setAdjustMsg("");
@@ -327,6 +388,8 @@ function useStateEconomyContext({ stateId, countryId }: { stateId: string; count
       DEFAULT_CORP_COLORS,
       MarketSharePie,
       NPP_AGGREGATE_ID,
+      OTHER_AGGREGATE_ID,
+      activeSectorCount,
       adjustError,
       adjustMsg,
       adjustingId,
@@ -336,16 +399,20 @@ function useStateEconomyContext({ stateId, countryId }: { stateId: string; count
       boardTiles,
       countryId,
       data,
+      displayedPieOwners,
       fmtMarket,
       fmtMarketChip,
       formatAmount,
       handleAdjustGrowth,
       handleAttackSector,
+      hasMorePieOwners,
       marketCurrencyNote,
       ownedPercent,
       participantsExpanded,
+      pieExpanded,
       pieOwners,
       plannedSplitTarget,
+      playerCorpCount,
       playerOwners,
       preset,
       roomToBuildNote,
@@ -355,10 +422,14 @@ function useStateEconomyContext({ stateId, countryId }: { stateId: string; count
       setAttackError,
       setAttackMsg,
       setParticipantsExpanded,
+      setPieExpanded,
       setPlannedSplitTarget,
+      sortedPlayerOwners,
+      sortedSectors,
       specializationBonus,
       stateId,
       topSector,
+      totalMarketAll,
     },
   };
 }
@@ -381,14 +452,24 @@ function StateEconomyBody(...args: Parameters<typeof useStateEconomyContext>) {
 function CollapsibleSection({
   title,
   subtitle,
+  lazy = true,
   children,
 }: {
   title: string;
   subtitle?: string;
+  lazy?: boolean;
   children: ReactNode;
 }) {
+  const [hasOpened, setHasOpened] = useState(!lazy);
   return (
-    <details className="group space-y-2.5">
+    <details
+      className="group space-y-2.5"
+      onToggle={(e) => {
+        if ((e.currentTarget as HTMLDetailsElement).open && !hasOpened) {
+          setHasOpened(true);
+        }
+      }}
+    >
       <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-xl border border-card-border bg-card px-4 py-3 transition-colors hover:border-foreground/30 [&::-webkit-details-marker]:hidden">
         <span className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
           <span className="text-body font-bold text-foreground">{title}</span>
@@ -411,7 +492,7 @@ function CollapsibleSection({
           </svg>
         </span>
       </summary>
-      <div>{children}</div>
+      <div>{hasOpened ? children : null}</div>
     </details>
   );
 }
@@ -420,6 +501,33 @@ function CollapsibleSection({
 /** Violet slice used for the aggregated NPP-corporations entry. */
 const NPP_AGGREGATE_COLOR = "#8b5cf6";
 const NPP_AGGREGATE_ID = "__npp_aggregate__";
+const OTHER_AGGREGATE_COLOR = "#64748b";
+const OTHER_AGGREGATE_ID = "__other_aggregate__";
+const MAX_PIE_OWNERS = 8;
+
+/** Keep the top 8 owners and collapse the tail into a single Other (N) slice. */
+function capPieOwners(owners: SectorOwner[]): SectorOwner[] {
+  if (owners.length <= MAX_PIE_OWNERS) return owners;
+  const top = owners.slice(0, MAX_PIE_OWNERS);
+  const rest = owners.slice(MAX_PIE_OWNERS);
+  const otherShare = Math.round(rest.reduce((s, o) => s + o.marketShare, 0) * 100) / 100;
+  if (otherShare <= 0) return top;
+  return [
+    ...top,
+    {
+      sectorId: OTHER_AGGREGATE_ID,
+      corporationId: OTHER_AGGREGATE_ID,
+      corporationName: `Other (${rest.length})`,
+      brandColor: OTHER_AGGREGATE_COLOR,
+      ceoName: "",
+      revenue: null,
+      marketShare: otherShare,
+      workers: null,
+      targetGrowthRate: 0,
+      currentGrowthRate: 0,
+    },
+  ];
+}
 
 /**
  * Split a sector's owners for display (t834). NPP-run corps collapse into a

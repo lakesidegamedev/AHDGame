@@ -120,22 +120,69 @@ describe("GET /api/sectors country identity (ticket #1271)", () => {
   it("filters on the same country it labels rows with", async () => {
     // Labelling a row from its state while filtering on its stored `countryId`
     // means a row whose stored value went stale is shown under one country and
-    // findable under another, or under none at all once the filter list is
-    // narrowed to countries that hold territory. The filter is expressed as the
-    // country's STATES so the two can never disagree.
-    const { GET } = await import("./route");
-    await GET(makeRequest("view=owned&country=DD"));
+    // findable under another. Verify state-first filtering AND deleted-state
+    // fallback both match the country badge count.
+    const corpId = new ObjectId();
+    const staleStoredId = new ObjectId();
+    const deletedStateId = new ObjectId();
+    const otherCountryId = new ObjectId();
+    db.collectionMocks.exchangeRates.find.mockReturnValue({
+      project: vi.fn().mockReturnThis(),
+      toArray: vi.fn().mockResolvedValue([{ currencyCode: "USD", rate: 1 }]),
+    });
+    db.collectionMocks.corporateSectors.find.mockReturnValue({
+      toArray: vi.fn().mockResolvedValue([
+        {
+          _id: staleStoredId,
+          corporationId: corpId,
+          stateId: "NW",
+          countryId: "DE",
+          sectorType: "extraction",
+          revenue: 1000,
+        },
+        {
+          _id: deletedStateId,
+          corporationId: corpId,
+          stateId: "GONE",
+          countryId: "DD",
+          sectorType: "manufacturing",
+          revenue: 2000,
+        },
+        {
+          _id: otherCountryId,
+          corporationId: corpId,
+          stateId: "CA",
+          countryId: "US",
+          sectorType: "retail",
+          revenue: 3000,
+        },
+      ]),
+    });
+    db.collectionMocks.corporations.find.mockReturnValue({
+      project: vi.fn().mockReturnThis(),
+      toArray: vi.fn().mockResolvedValue([
+        {
+          _id: corpId,
+          name: "Test Corp",
+          sequentialId: 900316,
+          countryId: "DD",
+          liquidCurrencyCode: "USD",
+        },
+      ]),
+    });
 
-    const corpFilter = db.collectionMocks.corporateSectors.find.mock.calls[0][0];
-    // The country's own states, plus a leg for a row whose state no longer
-    // exists: those are still LABELLED from their stored country, so they have
-    // to be findable under it rather than shown under a name whose filter can
-    // never return them.
-    expect(corpFilter.$or[0]).toEqual({ stateId: { $in: ["NW"] } });
-    expect(corpFilter.$or[1]).toMatchObject({ countryId: "DD" });
-    expect(corpFilter).not.toHaveProperty("countryId");
-    // ...and the badge is counted on exactly the same basis as the list.
-    expect(db.collectionMocks.corporateSectors.countDocuments).toHaveBeenCalledWith(corpFilter);
+    const { GET } = await import("./route");
+    const data = await (await GET(makeRequest("view=owned&country=DD"))).json();
+
+    const returnedIds = (data.sectors as { id: string }[]).map((s) => s.id);
+    expect(returnedIds).toContain(staleStoredId.toString());
+    expect(returnedIds).toContain(deletedStateId.toString());
+    expect(returnedIds).not.toContain(otherCountryId.toString());
+    expect(data.counts.owned).toBe(2);
+    for (const row of data.sectors as { countryId: string; countryName: string }[]) {
+      expect(row.countryId).toBe("DD");
+      expect(row.countryName).toBe("Germany");
+    }
   });
 
   it("labels sector rows with the override too, not the compiled name", async () => {
