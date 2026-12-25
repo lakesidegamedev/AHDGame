@@ -424,4 +424,136 @@ describe("secured construction borrower transfer", () => {
     expect(await settleConstructionBorrowerTransfers(w.db, prepared.plan)).toEqual({ moved: 0 });
     expect(String((await w.loanDoc()).borrowerId)).toBe(String(w.sellerId));
   });
+
+  const makePending = async (w: ReturnType<typeof securedSiteWorld>) => {
+    await w.db.collection("corporateSectors").updateOne(
+      { _id: w.sectorId },
+      {
+        $set: {
+          "constructionFinancing.status": "awaiting_approval",
+          "constructionFinancing.escrowLocal": 0,
+          "constructionFinancing.loanFunded": false,
+          "constructionFinancing.borrowerContributionPaid": false,
+          buildQueue: [],
+        },
+      }
+    );
+    await w.db
+      .collection("bankLoans")
+      .updateOne({ _id: w.loanId }, { $set: { status: "pending" } });
+  };
+
+  it("withdraws an unfunded request awaiting the lender instead of refusing the transfer", async () => {
+    const w = securedSiteWorld();
+    await makePending(w);
+    const prepared = await prepareConstructionBorrowerTransfers(w.db, {
+      sectors: [await w.sector()],
+      toId: w.buyerId,
+      toCurrency: "USD",
+      operationKey: "merge:pending",
+    });
+    if (!prepared.ok) throw new Error(prepared.error);
+    expect(prepared.plan.transfers).toHaveLength(0);
+    expect(await w.sector()).toMatchObject({
+      constructionFinancing: { status: "cancelled", escrowLocal: 0 },
+    });
+    expect(await w.loanDoc()).toMatchObject({ status: "rejected" });
+    expect((await w.moveTitle(prepared)).matchedCount).toBe(1);
+    expect(
+      String(
+        (await w.db.collection("corporateSectors").findOne({ _id: w.sectorId }))!.corporationId
+      )
+    ).toBe(String(w.buyerId));
+  });
+
+  it("keeps refusing a request the lender is already funding", async () => {
+    const w = securedSiteWorld();
+    await w.db
+      .collection("corporateSectors")
+      .updateOne({ _id: w.sectorId }, { $set: { "constructionFinancing.status": "funding" } });
+    const prepared = await prepareConstructionBorrowerTransfers(w.db, {
+      sectors: [await w.sector()],
+      toId: w.buyerId,
+      toCurrency: "USD",
+      operationKey: "merge:funding",
+    });
+    expect(prepared).toMatchObject({
+      ok: false,
+      error: expect.stringMatching(/waiting on the bank/),
+    });
+    expect(await w.sector()).toMatchObject({ constructionFinancing: { status: "funding" } });
+  });
+
+  it("withdraws a pending request on the new owner's site before folding into it", async () => {
+    const w = securedSiteWorld();
+    const survivorId = new ObjectId();
+    const survivorLoanId = new ObjectId();
+    await w.db.collection("corporateSectors").insertOne({
+      _id: survivorId,
+      corporationId: w.buyerId,
+      stateId: "CA",
+      sectorType: "manufacturing",
+      constructionFinancing: {
+        ...w.claim,
+        claimId: "survivor-pledge",
+        loanId: String(survivorLoanId),
+        borrowerId: String(w.buyerId),
+        status: "awaiting_approval",
+        escrowLocal: 0,
+        borrowerContributionPaid: false,
+        loanFunded: false,
+      },
+    });
+    await w.db.collection("bankLoans").insertOne({
+      _id: survivorLoanId,
+      bankCorporationId: w.bankId,
+      charteredTurn: 2,
+      currency: "USD",
+      borrowerType: "corporation",
+      borrowerId: w.buyerId,
+      principal: 75_000,
+      outstanding: 75_000,
+      ratePercent: 5,
+      originatedTurn: 10,
+      termTurns: 48,
+      status: "pending",
+      constructionCollateral: {
+        claimId: "survivor-pledge",
+        sectorId: survivorId,
+        quotedCostLocal: 100_000,
+        constructionCostLocal: 100_000,
+      },
+    });
+    const prepared = await prepareConstructionBorrowerTransfers(w.db, {
+      sectors: [await w.sector()],
+      toId: w.buyerId,
+      toCurrency: "USD",
+      operationKey: "merge:survivor-pending",
+    });
+    if (!prepared.ok) throw new Error(prepared.error);
+    expect(prepared.plan.mergedIntoFor(w.sectorId)).toEqual(survivorId);
+    expect(
+      (await w.db.collection("corporateSectors").findOne({ _id: survivorId }))!
+        .constructionFinancing
+    ).toMatchObject({ status: "cancelled" });
+    expect((await w.db.collection("bankLoans").findOne({ _id: survivorLoanId }))!.status).toBe(
+      "rejected"
+    );
+  });
+
+  it("withdraws pending requests on either site instead of refusing a secured merge", async () => {
+    const w = securedSiteWorld();
+    await makePending(w);
+    const survivorId = new ObjectId();
+    await w.db.collection("corporateSectors").insertOne({
+      _id: survivorId,
+      corporationId: w.buyerId,
+      stateId: "CA",
+      sectorType: "manufacturing",
+    });
+    expect(await securedSiteMergeRefusal(w.db, [await w.sector()], w.buyerId)).toBeNull();
+    expect(await w.sector()).toMatchObject({
+      constructionFinancing: { status: "cancelled" },
+    });
+  });
 });

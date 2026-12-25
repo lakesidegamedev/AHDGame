@@ -13,6 +13,7 @@ import {
   transferableConstructionClaimFilter,
 } from "./rules/constructionBorrowerTransfer";
 import { acquireConstructionLoanLock } from "./constructionLoanLock";
+import { withdrawUnfundedConstructionRequest } from "./constructionFinance";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
 import { bankLoansCollection } from "@/lib/db/repositories/bankLoans";
 
@@ -64,6 +65,9 @@ export interface ConstructionBorrowerTransferPlan {
 
 type PrepareResult =
   { ok: true; plan: ConstructionBorrowerTransferPlan } | { ok: false; error: string };
+
+/** Why a pending request is withdrawn when its site changes owner. */
+const PENDING_REQUEST_WITHDRAWN = "Withdrawn because the site changed owner";
 
 function planFor(transfers: ConstructionBorrowerTransfer[]): ConstructionBorrowerTransferPlan {
   const bySector = new Map(transfers.map((t) => [t.sectorId.toHexString(), t]));
@@ -134,7 +138,24 @@ export async function prepareConstructionBorrowerTransfers(
           "A site in this transfer is in the middle of another ownership change. Try again shortly.",
       };
   }
-  const claimed = sectors.filter(
+  // An unfunded request awaiting the lender has moved no money and queued no
+  // capacity, so it is withdrawn instead of refusing the ownership change. A
+  // funded claim still moves with its site.
+  const moving: TransferSector[] = [];
+  for (const sector of sectors) {
+    if (sector.corporationId.equals(toId)) {
+      moving.push(sector);
+      continue;
+    }
+    const pending = await withdrawUnfundedConstructionRequest(
+      db,
+      sector,
+      PENDING_REQUEST_WITHDRAWN
+    );
+    if (!pending.ok) return { ok: false, error: pending.error };
+    moving.push({ ...sector, constructionFinancing: pending.claim });
+  }
+  const claimed = moving.filter(
     (sector) => hasProtectedConstructionClaim(sector) && !sector.corporationId.equals(toId)
   );
   if (claimed.length === 0) return { ok: true, plan: planFor([]) };
@@ -162,6 +183,16 @@ export async function prepareConstructionBorrowerTransfers(
   const survivorByMarket = new Map(
     survivorRows.map((survivor) => [`${survivor.stateId}|${survivor.sectorType}`, survivor])
   );
+  for (const [market, survivor] of [...survivorByMarket]) {
+    const pending = await withdrawUnfundedConstructionRequest(
+      db,
+      survivor,
+      PENDING_REQUEST_WITHDRAWN
+    );
+    if (!pending.ok) return { ok: false, error: pending.error };
+    if (pending.claim !== survivor.constructionFinancing)
+      survivorByMarket.set(market, { ...survivor, constructionFinancing: pending.claim });
+  }
 
   const loanIds = claimed.flatMap((sector) => {
     const loanId = sector.constructionFinancing?.loanId;
@@ -358,9 +389,25 @@ export async function securedSiteMergeRefusal(
   const lane = mergeKey;
   const survivorByLane = new Map(survivors.map((sector) => [lane(sector), sector]));
   for (const donor of moving) {
-    const survivor = survivorByLane.get(lane(donor));
-    if (!survivor || survivor._id.equals(donor._id)) continue;
-    if (hasProtectedConstructionClaim(donor)) {
+    const loadedSurvivor = survivorByLane.get(lane(donor));
+    if (!loadedSurvivor || loadedSurvivor._id.equals(donor._id)) continue;
+    // An unfunded request awaiting the lender is withdrawn on either side
+    // rather than refusing the transfer; funded claims still refuse.
+    const donorPending = await withdrawUnfundedConstructionRequest(
+      db,
+      donor,
+      PENDING_REQUEST_WITHDRAWN
+    );
+    if (!donorPending.ok) return donorPending.error;
+    const survivorPending = await withdrawUnfundedConstructionRequest(
+      db,
+      loadedSurvivor,
+      PENDING_REQUEST_WITHDRAWN
+    );
+    if (!survivorPending.ok) return survivorPending.error;
+    const survivor = { ...loadedSurvivor, constructionFinancing: survivorPending.claim };
+    const effectiveDonor = { ...donor, constructionFinancing: donorPending.claim };
+    if (hasProtectedConstructionClaim(effectiveDonor)) {
       if (!options.allowFinancedDonorFold)
         return "A site in this transfer carries a construction loan, and the new owner already runs that market there. The two sites cannot be merged until the loan is repaid or the site is sold.";
       if (hasProtectedConstructionClaim(survivor))
