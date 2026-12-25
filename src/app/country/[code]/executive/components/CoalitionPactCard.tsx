@@ -1,8 +1,10 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { Badge, SectionLabel } from "@/components/ui";
 import { apiErrorText } from "@/lib/errors/catalog";
+import { partyUrl } from "@/lib/urls";
 import type { CoalitionPact } from "@/lib/db/types/governmentFormation";
 import { evaluateCabinetQuotaCompliance } from "@/lib/coalitions/rules/pact";
 
@@ -107,18 +109,26 @@ export function CoalitionPactCard({
             const current = Math.max(0, Math.floor(currentCabinetSeatsByParty[partyId] ?? 0));
             const deficit = deficitByParty.get(partyId);
             return (
-              <div key={partyId} className="flex items-center justify-between gap-3 px-3 py-2">
+              <div
+                key={partyId}
+                className={`flex items-center justify-between gap-3 px-3 py-2 ${
+                  deficit ? "bg-warning/5" : ""
+                }`}
+              >
                 <div className="flex min-w-0 items-center gap-2">
                   <span
                     className="h-2.5 w-2.5 shrink-0 rounded-full"
                     style={{ backgroundColor: label?.color ?? "#64748b" }}
                   />
-                  <span className="truncate text-body-sm text-foreground">
+                  <Link
+                    href={partyUrl(countryCode, partyId)}
+                    className="truncate text-body-sm font-medium text-foreground transition-colors hover:text-primary hover:underline"
+                  >
                     {label ? `${label.name} (${label.abbreviation})` : `Party #${partyId}`}
-                  </span>
+                  </Link>
                 </div>
                 <span
-                  className={`shrink-0 text-body-sm tabular-nums ${
+                  className={`shrink-0 font-mono text-body-sm tabular-nums ${
                     deficit ? "font-semibold text-warning" : "text-muted"
                   }`}
                 >
