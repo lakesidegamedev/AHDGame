@@ -22,6 +22,7 @@ import {
 import { ScotusVoteRow, type ScotusNominationRow } from "./components/ScotusVoteRow";
 import { CountryFlag } from "@/components/CountryFlag";
 import { DocketExplainer, DocketHistoryTab } from "./components/DocketHistoryTab";
+import { ConstitutionalChallengesPanel } from "./components/ConstitutionalChallengesPanel";
 
 interface ScotusResponse {
   seats: SeatCardData[];
@@ -38,7 +39,7 @@ interface PartyOption {
   color: string;
 }
 
-type TabKey = "bench" | "docket";
+type TabKey = "bench" | "docket" | "challenges";
 
 /** Hero banner (public-domain U.S. Supreme Court building). Uses next/image
  *  `unoptimized` because the external host is not in next.config remotePatterns;
@@ -441,6 +442,17 @@ export default function SupremeCourtClient({ countryId }: { countryId: CountryId
             >
               Docket
             </button>
+            <button
+              onClick={() => setActiveTab("challenges")}
+              className={`shrink-0 whitespace-nowrap border-b-2 px-4 py-2.5 text-body font-medium transition-colors ${
+                activeTab === "challenges"
+                  ? "border-primary text-foreground"
+                  : "border-transparent text-muted hover:border-card-border hover:text-foreground"
+              }`}
+              aria-current={activeTab === "challenges" ? "page" : undefined}
+            >
+              Constitutional Challenges
+            </button>
           </nav>
 
           {activeTab === "bench" && (
@@ -513,6 +525,8 @@ export default function SupremeCourtClient({ countryId }: { countryId: CountryId
           )}
 
           {activeTab === "docket" && <DocketHistoryTab countryCode={code} />}
+
+          {activeTab === "challenges" && <ConstitutionalChallengesPanel countryCode={code} />}
         </main>
       </div>
 
