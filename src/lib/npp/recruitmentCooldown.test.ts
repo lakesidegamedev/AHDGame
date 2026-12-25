@@ -58,7 +58,7 @@ describe("recruitmentCooldownRemainingTurns — Date fallback", () => {
 describe("recruitmentCooldownSet", () => {
   it("writes both the end turn and the projected end Date", () => {
     const set = recruitmentCooldownSet(100, realNow);
-    expect(set.nppRecruitmentCooldownUntilTurn).toBe(124);
+    expect(set.nppRecruitmentCooldownUntilTurn).toBe(112);
     expect(set.nppRecruitmentCooldownUntil.getTime()).toBe(
       realNow + RECRUITMENT_COOLDOWN_TURNS * MS_PER_TURN
     );

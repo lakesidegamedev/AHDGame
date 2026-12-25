@@ -26,7 +26,7 @@ interface AdminCharacter {
  * Admin tab body shared by every cabinet page (US Senate-confirmation flow
  * and the parliamentary direct-appointment flow). Posts to
  * /api/admin/country/[code]/cabinet — appoint bypasses the normal flow,
- * remove carries no cooldown, resetCooldown clears the 24-turn appointment cooldown.
+ * remove carries no cooldown, resetCooldown clears the 12-turn appointment cooldown.
  */
 export function CabinetAdminTab({
   countryId,
@@ -161,7 +161,7 @@ export function CabinetAdminTab({
       <section className="rounded-xl border border-card-border bg-card p-4 shadow-card">
         <h2 className="text-body font-semibold text-muted">Seats (admin)</h2>
         <p className="mt-1 text-body text-muted">
-          Admin removal carries no cooldown. Reset Cooldown clears the 24-turn appointment cooldown
+          Admin removal carries no cooldown. Reset Cooldown clears the 12-turn appointment cooldown
           on a seat so it can be filled again immediately.
         </p>
         <ul className="mt-3 divide-y divide-card-border">

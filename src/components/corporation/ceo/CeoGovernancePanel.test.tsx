@@ -59,12 +59,12 @@ describe("CeoGovernancePanel", () => {
         onRefresh={vi.fn()}
       />
     );
-    vi.setSystemTime(new Date("2026-12-15T11:57:30.000Z"));
+    vi.setSystemTime(new Date("2026-12-15T05:57:30.000Z"));
     const serverHtml = renderToString(panel);
     expect(serverHtml).toContain("Last sent");
     expect(serverHtml).not.toContain("Next in");
 
-    vi.setSystemTime(new Date("2026-12-15T11:58:30.000Z"));
+    vi.setSystemTime(new Date("2026-12-15T05:58:30.000Z"));
     expect(renderToString(panel)).toBe(serverHtml);
     const container = document.createElement("div");
     container.innerHTML = serverHtml;

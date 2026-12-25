@@ -192,7 +192,7 @@ export function SpinOffModal({
             ? `Spin-off is on cooldown for ${cooldownTurnsRemaining} more turn${
                 cooldownTurnsRemaining === 1 ? "" : "s"
               }.`
-            : `A spin-off starts a ${SPIN_OFF_COOLDOWN_TURNS} turn cooldown (1 game day) before you can spin off again.`}
+            : `A spin-off starts a ${SPIN_OFF_COOLDOWN_TURNS} turn cooldown before you can spin off again.`}
         </p>
 
         {subsidiaries.length > 0 && (
