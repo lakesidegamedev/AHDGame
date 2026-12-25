@@ -191,23 +191,31 @@ export async function processCampaignTurn(turnNumber: number): Promise<CampaignT
           oppoShieldByCharacterId.set(key, Math.max(oppoShieldByCharacterId.get(key) ?? 0, shield));
         }
 
-        // Opposition research only lands on someone still standing in the race.
-        // A target who withdrew (or was eliminated) keeps their electionCandidates
-        // row with status "withdrawn", and loadOppositionTargets no longer offers
-        // them; without this gate the drain would keep hitting a private citizen
-        // every turn after they left the ballot (ticket #2050).
+        // Opposition research only lands on a target still standing in the race.
+        // A candidate off the ballot keeps an inactive electionCandidates row,
+        // the same rule loadOppositionTargets offers in the picker, so the drain
+        // must not keep hitting someone who is no longer standing.
         const activeOppoTargetKeys = new Set<string>();
-        const oppoTargetingCampaigns = campaigns.filter((c) => !!c.oppositionTargetId);
-        if (oppoTargetingCampaigns.length > 0) {
+        const oppoTargetPairs: Array<{ electionId: ObjectId; characterId: ObjectId }> = [];
+        for (const c of campaigns) {
+          if (c.oppositionTargetId) {
+            oppoTargetPairs.push({
+              electionId: c.electionId,
+              characterId: c.oppositionTargetId,
+            });
+          }
+        }
+        if (oppoTargetPairs.length > 0) {
           const activeTargetRows = await electionCandidatesCollection(db)
             .find({
-              $or: oppoTargetingCampaigns.map((c) => ({
-                electionId: c.electionId,
-                characterId: c.oppositionTargetId,
+              $or: oppoTargetPairs.map((p) => ({
+                electionId: p.electionId,
+                characterId: p.characterId,
                 status: "active",
               })),
             })
-            .project<{ electionId: ObjectId; characterId: ObjectId }>({
+            .project<{ _id: ObjectId; electionId: ObjectId; characterId: ObjectId }>({
+              _id: 1,
               electionId: 1,
               characterId: 1,
             })
@@ -650,9 +658,8 @@ export async function processCampaignTurn(turnNumber: number): Promise<CampaignT
               campaignsAutoDowngraded++;
             }
 
-            // A withdrawn or eliminated target is no longer a legal opposition
-            // target, so the stale link is cleared from the campaign rather than
-            // left for the player to retarget (ticket #2050).
+            // Clear a stale opposition link so the campaign record self-heals once
+            // the target is no longer active in this election.
             const oppoTargetKey = campaign.oppositionTargetId
               ? `${campaign.electionId.toString()}:${campaign.oppositionTargetId.toString()}`
               : null;
