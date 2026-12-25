@@ -12,6 +12,7 @@ vi.mock("@/contexts/CurrencyContext", () => ({
 
 vi.mock("@/contexts/RegisteredCountriesContext", () => ({
   useCountryDisplayName: () => (id: string) => (id === "US" ? "United States" : "United Kingdom"),
+  useActivePreset: () => "modern",
 }));
 
 const defaultCommodityFields = {
@@ -110,7 +111,7 @@ describe("RegionalShortagesClient", () => {
     expect(screen.getByText("80 t")).toBeTruthy();
     expect(screen.getByText("+20 t")).toBeTruthy();
 
-    fireEvent.change(screen.getByLabelText("Show"), { target: { value: "shortages" } });
+    fireEvent.click(screen.getByRole("tab", { name: /Shortages only/i }));
     expect(screen.queryByText("Steel")).toBeNull();
     expect(screen.getByText("Coal")).toBeTruthy();
   });
