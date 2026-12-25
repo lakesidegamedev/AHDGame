@@ -7,7 +7,6 @@ import type { LegislationTypeOption } from "@/lib/legislature/dto/stateLegislatu
 import { PolicyEffectIndicators } from "@/components/legislation/PolicyEffectIndicators";
 import { LawProvisionComparison } from "@/components/bills/LawProvisionComparison";
 import { PositionBadges } from "@/components/PositionBadges";
-import { TaxLeanBadges } from "@/components/legislation/LegislationLeanBadges";
 import {
   EXEC_ORDER_AP_COST_PER_STEP,
   EXEC_ORDER_DURATION_TURNS,
@@ -478,13 +477,10 @@ export function IssueOrderModal({
                   selectedType?.taxSlider &&
                   selectedType.taxSliderEstimate && (
                     <div className="pt-2 border-t border-card-border/50">
-                      <TaxLeanBadges
-                        estimate={{
-                          ...selectedType.taxSlider,
-                          currentRate: selectedType.taxSliderEstimate.currentRate,
-                        }}
-                        rate={taxShiftResult.afterRate}
+                      <PositionBadges
+                        economic={ideologicalLean?.economic ?? null}
                         countryId={upperCountryId}
+                        align="items-start"
                       />
                     </div>
                   )}
