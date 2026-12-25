@@ -73,6 +73,31 @@ describe("commodity demand calibration", () => {
     }
   });
 
+  it("brings each 2027 corrected commodity into a mild-scarcity band (no glut, no runaway)", () => {
+    // Raw D/S measured on clean 50-turn 2027-default worldsim (PR #10138).
+    const measuredDs: Record<string, number> = {
+      advertising: 7.41,
+      healthcare_services: 5.66,
+      pharmaceuticals: 5.02,
+      energy: 3.4,
+      electronics: 3.12,
+      software: 3.11,
+      consulting_services: 3.02,
+      network_services: 2.76,
+      real_estate_services: 2.58,
+      natural_gas: 2.36,
+      freight: 2.36,
+      financial_services: 2.33,
+    };
+    for (const [commodity, ds] of Object.entries(measuredDs)) {
+      const mult = COMMODITY_DEMAND_CALIBRATION["2027"][commodity as never] as number;
+      const correctedDs = ds * mult;
+      // Mild scarcity (D/S > 1.2) keeps real price inflation active without pinning at 3x.
+      expect(correctedDs, `${commodity} corrected D/S`).toBeGreaterThan(1.2);
+      expect(correctedDs, `${commodity} corrected D/S`).toBeLessThan(1.65);
+    }
+  });
+
   it("references only real commodities", () => {
     for (const table of Object.values(COMMODITY_DEMAND_CALIBRATION)) {
       for (const commodity of Object.keys(table)) {
