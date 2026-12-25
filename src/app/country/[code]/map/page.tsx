@@ -31,9 +31,13 @@ export default async function CountryMapPage({ params }: Props) {
   const countryId = code.toUpperCase() as CountryId;
   if (!Object.hasOwn(COUNTRY_CONFIGS, countryId)) notFound();
   const config = getCountryClientConfig(countryId);
-  const initialMapData = await getDb()
-    .then((db) => loadMapOverview(db, countryId))
-    .catch(() => null);
+  let initialMapData: Awaited<ReturnType<typeof loadMapOverview>> | null = null;
+  try {
+    const db = await getDb();
+    initialMapData = db ? await loadMapOverview(db, countryId) : null;
+  } catch {
+    initialMapData = null;
+  }
   return (
     <CountryMapClient
       countryId={countryId}
