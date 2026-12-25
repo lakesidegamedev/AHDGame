@@ -34,6 +34,7 @@ import { resolveOrgBuildSizeMultiplier } from "@/lib/politicalStrength/orgBuildS
 import { computeBuildOrgPreview } from "@/lib/turn/politicalStrength/computeBuildOrgPreview";
 import { buildOrganizationBucket } from "@/lib/parties/commands/buildOrganizationBucket";
 import { organizationOpeningRefusal } from "@/lib/parties/rules/organizationOpening";
+import { checkEarlyNationalOrgCap } from "@/lib/parties/checkEarlyOrgCap";
 import { ORG_BUILD_UNITS_PER_CLICK } from "@/lib/constants/partyOrg";
 import { partyStrengthPressureCollection } from "@/lib/db/repositories/partyStrengthPressure";
 import { orgRegLedgerCollection } from "@/lib/db/repositories/orgRegLedger";
@@ -187,6 +188,13 @@ async function buildOnce(
     const preferred =
       psPool === "national" ? "national-targeted" : psPool === "state" ? "state" : undefined;
     const scope = resolveBuildOrgScope(spenderParty, spenderRow, authUser, preferred);
+    const earlyCapRefusal = await checkEarlyNationalOrgCap(db, {
+      countryId,
+      partyId: ownId,
+      scope,
+      currentTurn,
+    });
+    if (earlyCapRefusal) return errorResponse(409, earlyCapRefusal);
     const proxySpend =
       psPool === "state" &&
       canProxyVacantStateBuildOrg(spenderParty, spenderRow, authUser) &&

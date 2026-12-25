@@ -51,6 +51,7 @@ import { GovernorOfficeClient } from "./GovernorOfficeClient";
 import { ADDRESS_COOLDOWN_TURNS } from "@/lib/constants/governorOffice";
 import { formatElectionTypeLabel } from "@/lib/utils/electionLabels";
 import { buildPartyIdResolver } from "@/lib/parties/partyMatch";
+import { taxSliderRateLabel } from "@/lib/politicalLegislation/taxSlider";
 import { officePoolTopUpStatus } from "@/lib/actions/officePoolTopUpRules";
 import { resolveRegionOfficeBannerImage } from "@/lib/constants/regionBanner";
 import { charactersCollection } from "@/lib/db/repositories/characters";
@@ -214,7 +215,6 @@ export default async function GovernorOfficePage({ params }: Props) {
     legislationTypesCollection(db)
       .find({
         nationalOnly: { $ne: true },
-        taxRateChange: { $exists: false },
         $or: [{ countryScope: legTypeCountryScope }, { countryScope: { $exists: false } }],
       })
       .project<{ _id: string; name: string; policyOptions?: { id: string; name: string }[] }>({
@@ -628,8 +628,14 @@ export default async function GovernorOfficePage({ params }: Props) {
             effectDirection: o.effectDirection,
             policyOptionIndexBefore: o.policyOptionIndexBefore,
             policyOptionIndexAfter: o.policyOptionIndexAfter,
-            policyOptionNameBefore: type?.policyOptions?.[o.policyOptionIndexBefore]?.name ?? null,
-            policyOptionNameAfter: type?.policyOptions?.[o.policyOptionIndexAfter]?.name ?? null,
+            policyOptionNameBefore:
+              o.taxRateBefore !== undefined
+                ? taxSliderRateLabel(o.taxRateBefore)
+                : (type?.policyOptions?.[o.policyOptionIndexBefore]?.name ?? null),
+            policyOptionNameAfter:
+              o.taxRateAfter !== undefined
+                ? taxSliderRateLabel(o.taxRateAfter)
+                : (type?.policyOptions?.[o.policyOptionIndexAfter]?.name ?? null),
             expiresAtTurn: o.expiresAtTurn,
             issuedByName: o.issuedByName,
           };
@@ -641,8 +647,14 @@ export default async function GovernorOfficePage({ params }: Props) {
             legislationTypeId: o.legislationTypeId,
             legislationTypeName: type?.name ?? o.legislationTypeId,
             effectDirection: o.effectDirection,
-            policyOptionNameBefore: type?.policyOptions?.[o.policyOptionIndexBefore]?.name ?? null,
-            policyOptionNameAfter: type?.policyOptions?.[o.policyOptionIndexAfter]?.name ?? null,
+            policyOptionNameBefore:
+              o.taxRateBefore !== undefined
+                ? taxSliderRateLabel(o.taxRateBefore)
+                : (type?.policyOptions?.[o.policyOptionIndexBefore]?.name ?? null),
+            policyOptionNameAfter:
+              o.taxRateAfter !== undefined
+                ? taxSliderRateLabel(o.taxRateAfter)
+                : (type?.policyOptions?.[o.policyOptionIndexAfter]?.name ?? null),
             status: o.status as "expired" | "rescinded" | "superseded",
             issuedAtTurn: o.issuedAtTurn,
             expiresAtTurn: o.expiresAtTurn,

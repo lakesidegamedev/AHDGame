@@ -2,6 +2,7 @@ import type { GovernorExecutiveOrder } from "@/lib/db/types/governorExecutiveOrd
 import type { LegislationPolicyOption, LegislationType } from "@/lib/db/types/legislation";
 import type { StatePolicy } from "@/lib/db/types/statePolicy";
 import { effectDirectionAtIndex } from "@/lib/legislature/optionIntensity";
+import { taxSliderPolicyOptionId } from "@/lib/politicalLegislation/taxSlider";
 
 type RevertPolicyFields = Pick<
   StatePolicy,
@@ -34,9 +35,26 @@ export function policyFieldsFromOption(
  */
 export function buildOrderRevertPolicyFields(
   order: GovernorExecutiveOrder,
-  legislationType: Pick<LegislationType, "policyOptions"> | null,
+  legislationType: Pick<LegislationType, "policyOptions" | "taxSlider"> | null,
   currentTurn: number
 ): RevertPolicyFields {
+  // Temporary tax-slider orders do not sit on an option ladder; restore their
+  // prior rate-encoded option id and axis snapshot directly.
+  if (
+    order.taxRateBefore != null &&
+    (legislationType?.taxSlider != null || !(legislationType?.policyOptions?.length ?? 0))
+  ) {
+    return {
+      policyOptionIndex: order.policyOptionIndexBefore,
+      policyOptionId: order.policyOptionIdBefore ?? taxSliderPolicyOptionId(order.taxRateBefore),
+      economic: order.economicBefore ?? 0,
+      social: order.socialBefore ?? 0,
+      effectDirection: 0,
+      enactedTurn: currentTurn,
+      enactedBy: { kind: "expiry", id: order._id! },
+    };
+  }
+
   const indexedOption = legislationType?.policyOptions?.[order.policyOptionIndexBefore];
   const snapshottedOptionIndex = order.policyOptionIdBefore
     ? legislationType?.policyOptions?.findIndex(
