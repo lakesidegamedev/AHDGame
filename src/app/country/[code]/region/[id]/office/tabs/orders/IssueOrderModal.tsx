@@ -6,7 +6,6 @@ import { useEffect, useState } from "react";
 import type { LegislationTypeOption } from "@/lib/legislature/dto/stateLegislature";
 import { PolicyEffectIndicators } from "@/components/legislation/PolicyEffectIndicators";
 import { LawProvisionComparison } from "@/components/bills/LawProvisionComparison";
-import { PositionBadges } from "@/components/PositionBadges";
 import {
   EXEC_ORDER_AP_COST_PER_STEP,
   EXEC_ORDER_DURATION_TURNS,
@@ -72,6 +71,81 @@ function leanBadgeClass(lean: OrderIdeologicalLean["lean"]): string {
   if (lean === "left") return "border-info/40 bg-info/15 text-info";
   if (lean === "right") return "border-error/40 bg-error/15 text-error";
   return "border-card-border bg-card-elevated text-muted";
+}
+
+const ECON_LABELS = [
+  "Far Left",
+  "Strong Left",
+  "Left",
+  "Lean Left",
+  "Center-Left",
+  "Centrist",
+  "Center-Right",
+  "Lean Right",
+  "Right",
+  "Strong Right",
+  "Far Right",
+] as const;
+
+const SOCIAL_LABELS = [
+  "Far Liberal",
+  "Strong Liberal",
+  "Liberal",
+  "Lean Liberal",
+  "Center-Liberal",
+  "Moderate",
+  "Center-Trad",
+  "Lean Trad",
+  "Traditional",
+  "Strong Trad",
+  "Far Traditional",
+] as const;
+
+function positionBucket(value: number): number {
+  const rounded = Math.sign(value) * Math.round(Math.abs(value));
+  return clamp(rounded, -5, 5);
+}
+
+function OrderAxisBadges({
+  economic,
+  social,
+}: {
+  economic?: number | null;
+  social?: number | null;
+}) {
+  if (economic == null && social == null) return null;
+  const econBucket = economic != null ? positionBucket(economic) : 0;
+  const socialBucket = social != null ? positionBucket(social) : 0;
+  const econClass =
+    econBucket < 0
+      ? leanBadgeClass("left")
+      : econBucket > 0
+        ? leanBadgeClass("right")
+        : leanBadgeClass("centrist");
+  const socialClass =
+    socialBucket < 0
+      ? "border-teal-500/40 bg-teal-500/15 text-teal-500"
+      : socialBucket > 0
+        ? "border-amber-500/40 bg-amber-500/15 text-amber-500"
+        : "border-card-border bg-card-elevated text-muted";
+  const badgeBase =
+    "inline-flex min-h-[1.5rem] items-center justify-center rounded border px-1.5 py-0.5 text-center text-body-sm font-semibold leading-tight";
+  return (
+    <div className="flex flex-col items-start gap-1.5">
+      {economic != null && (
+        <div className="grid grid-cols-[4.75rem_minmax(4.5rem,max-content)] items-center gap-x-2">
+          <span className="text-body-sm font-medium text-muted">Economic</span>
+          <span className={`${badgeBase} ${econClass}`}>{ECON_LABELS[econBucket + 5]}</span>
+        </div>
+      )}
+      {social != null && (
+        <div className="grid grid-cols-[4.75rem_minmax(4.5rem,max-content)] items-center gap-x-2">
+          <span className="text-body-sm font-medium text-muted">Social</span>
+          <span className={`${badgeBase} ${socialClass}`}>{SOCIAL_LABELS[socialBucket + 5]}</span>
+        </div>
+      )}
+    </div>
+  );
 }
 
 function isOrderEligibleType(t: LegislationTypeOption, scope: "state" | "national"): boolean {
@@ -477,11 +551,7 @@ export function IssueOrderModal({
                   selectedType?.taxSlider &&
                   selectedType.taxSliderEstimate && (
                     <div className="pt-2 border-t border-card-border/50">
-                      <PositionBadges
-                        economic={ideologicalLean?.economic ?? null}
-                        countryId={upperCountryId}
-                        align="items-start"
-                      />
+                      <OrderAxisBadges economic={ideologicalLean?.economic ?? null} />
                     </div>
                   )}
               </div>
@@ -523,11 +593,9 @@ export function IssueOrderModal({
                 {ideologicalLean &&
                   (ideologicalLean.economic != null || ideologicalLean.social != null) && (
                     <div className="pt-2 border-t border-card-border/50">
-                      <PositionBadges
+                      <OrderAxisBadges
                         economic={ideologicalLean.economic}
                         social={ideologicalLean.social}
-                        countryId={upperCountryId}
-                        align="items-start"
                       />
                     </div>
                   )}
