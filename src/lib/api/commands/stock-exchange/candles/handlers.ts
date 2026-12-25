@@ -153,37 +153,39 @@ export async function GET(request: Request) {
         { $lte: ["$totalAnchor", Number.MAX_VALUE] },
       ],
     };
-    const turnover = await shareTradeHistoryCollection(db)
-      .aggregate<{ _id: number; volume: number; invalidTrades: number }>([
-        {
-          $match: {
-            turn: { $gte: firstTurn, $lte: lastTurn },
-            kind: { $in: TURNOVER_KINDS },
-            shares: { $gt: 0 },
-            ...(corps ? { corporationId: { $in: corps.map((c) => c._id) } } : {}),
+    const [turnover, actions] = await Promise.all([
+      shareTradeHistoryCollection(db)
+        .aggregate<{ _id: number; volume: number; invalidTrades: number }>([
+          {
+            $match: {
+              turn: { $gte: firstTurn, $lte: lastTurn },
+              kind: { $in: TURNOVER_KINDS },
+              shares: { $gt: 0 },
+              ...(corps ? { corporationId: { $in: corps.map((c) => c._id) } } : {}),
+            },
           },
-        },
-        {
-          $group: {
-            _id: "$turn",
-            volume: { $sum: { $cond: [finiteTotal, "$totalAnchor", 0] } },
-            invalidTrades: { $sum: { $cond: [finiteTotal, 0, 1] } },
+          {
+            $group: {
+              _id: "$turn",
+              volume: { $sum: { $cond: [finiteTotal, "$totalAnchor", 0] } },
+              invalidTrades: { $sum: { $cond: [finiteTotal, 0, 1] } },
+            },
           },
-        },
-      ])
-      .toArray();
-    const actions = await shareTradeHistoryCollection(db)
-      .aggregate<{ _id: { turn: number; kind: string }; count: number }>([
-        {
-          $match: {
-            turn: { $gte: firstTurn, $lte: lastTurn },
-            kind: { $in: ["stock_split", "reverse_split"] },
-            ...(corps ? { corporationId: { $in: corps.map((c) => c._id) } } : {}),
+        ])
+        .toArray(),
+      shareTradeHistoryCollection(db)
+        .aggregate<{ _id: { turn: number; kind: string }; count: number }>([
+          {
+            $match: {
+              turn: { $gte: firstTurn, $lte: lastTurn },
+              kind: { $in: ["stock_split", "reverse_split"] },
+              ...(corps ? { corporationId: { $in: corps.map((c) => c._id) } } : {}),
+            },
           },
-        },
-        { $group: { _id: { turn: "$turn", kind: "$kind" }, count: { $sum: 1 } } },
-      ])
-      .toArray();
+          { $group: { _id: { turn: "$turn", kind: "$kind" }, count: { $sum: 1 } } },
+        ])
+        .toArray(),
+    ]);
     const actionsByTurn = new Map<number, string[]>();
     for (const action of actions) {
       const notes = actionsByTurn.get(action._id.turn) ?? [];

@@ -67,7 +67,7 @@ describe("SubsidiaryManagementCard group", () => {
     expect(screen.getByText("Spin off modal")).toBeTruthy();
   });
 
-  it("renders minority buyout and HQ relocation actions for a controlled subsidiary", () => {
+  it("renders minority buyout and HQ relocation actions for a controlled subsidiary", async () => {
     render(
       <SubsidiaryManagementCard
         corporation={corp({
@@ -82,7 +82,7 @@ describe("SubsidiaryManagementCard group", () => {
         onChanged={vi.fn()}
       />
     );
-    expect(screen.getByRole("button", { name: "Buy out minority (100%)" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Relocate subsidiary HQ" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Buy out minority (100%)" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Relocate subsidiary HQ" })).toBeTruthy();
   });
 });

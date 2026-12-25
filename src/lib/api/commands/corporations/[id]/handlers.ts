@@ -130,6 +130,15 @@ export const GET = withNoStore(async function GET(request: Request, { params }: 
       viewerUserId: authUser?.userId ?? null,
       viewerCharacterId: authUser?.activeCharacterId ?? null,
     })) as Record<string, unknown>;
+    const hasFinancialSector =
+      Array.isArray(detail.sectors) &&
+      (detail.sectors as Array<{ sectorType?: string }>).some(
+        (sector) => sector.sectorType === "financial"
+      );
+    // Matches GET /api/banking/corporation/[id] (requires auth, then financial sector or active charter).
+    const showBankTab =
+      !!authUser && (hasFinancialSector || corporation.bankCharter?.status === "active");
+    (detail.corporation as Record<string, unknown>).showBankTab = showBankTab;
     const hasMediaSector =
       corporation.type === "media" ||
       corporation.secondaryType === "media" ||
@@ -145,13 +154,6 @@ export const GET = withNoStore(async function GET(request: Request, { params }: 
         (sector) => sector.sectorType === "media"
       );
     (detail.corporation as Record<string, unknown>).canEditEditorialStance = canEditEditorialStance;
-    if (mediaEditorialEnabled && hasMediaSector) {
-      const editorial = await corporationsCollection(db).findOne(
-        { _id: corporation._id },
-        { projection: { editorialStance: 1 } }
-      );
-      if (editorial?.editorialStance) corporation.editorialStance = editorial.editorialStance;
-    }
 
     const viewerManagesCorporateOfficers =
       !!authUser &&
@@ -168,34 +170,57 @@ export const GET = withNoStore(async function GET(request: Request, { params }: 
       viewerManagesCorporateOfficers;
     (detail.corporation as Record<string, unknown>).officers = corporateOfficerSummaries;
 
-    // Surface any open privatization vote so the corp page can mount the panel.
-    // Must be nested inside `corporation` — the page sets state from data.corporation,
-    // so a top-level openPrivatizationVoteId would be silently ignored.
-    const openVote = await corporationPrivatizationVotesCollection(db).findOne(
-      { corporationId: corporation._id, status: "open" },
-      { projection: { _id: 1 } }
+    const wikiSlug =
+      corporation.sequentialId != null ? corporationWikiSlug(corporation.sequentialId) : null;
+    const parentInfo = (detail.corporation as Record<string, unknown>).parentCorporation as
+      { _id: string } | null | undefined;
+    const needsParentCheck = Boolean(
+      authUser?.userId && parentInfo?._id && ObjectId.isValid(parentInfo._id)
     );
+
+    const [editorial, openVote, wikiDoc, nationalizationThreat, parentCorp, viewerIsShareholder] =
+      await Promise.all([
+        mediaEditorialEnabled && hasMediaSector
+          ? corporationsCollection(db).findOne(
+              { _id: corporation._id },
+              { projection: { editorialStance: 1 } }
+            )
+          : Promise.resolve(null),
+        // Surface any open privatization vote so the corp page can mount the panel.
+        corporationPrivatizationVotesCollection(db).findOne(
+          { corporationId: corporation._id, status: "open" },
+          { projection: { _id: 1 } }
+        ),
+        // The hero links to `/wiki/corp-<sequentialId>`, which only renders published, non-private pages.
+        wikiSlug
+          ? wikiPagesCollection(db).findOne(
+              { slug: wikiSlug, status: "published", private: { $ne: true } },
+              { projection: { _id: 1 } }
+            )
+          : Promise.resolve(null),
+        // Public legislative-nationalization threat (non-state corps).
+        corporation.countryOwnerId
+          ? Promise.resolve(null)
+          : buildCorpNationalizationThreat(db, corporation, currentTurn),
+        needsParentCheck
+          ? corporationsCollection(db).findOne(
+              { _id: new ObjectId(parentInfo!._id) },
+              { projection: { userId: 1, ceoId: 1, ceoType: 1, caretakerCeo: 1, ceoVacant: 1 } }
+            )
+          : Promise.resolve(null),
+        viewerHoldsShares(db, corporation, authUser?.userId),
+      ]);
+
+    if (editorial?.editorialStance) corporation.editorialStance = editorial.editorialStance;
 
     const openPrivatizationVoteId = openVote?._id?.toString() ?? null;
     (detail.corporation as Record<string, unknown>).openPrivatizationVoteId =
       openPrivatizationVoteId;
 
-    // The hero links to `/wiki/corp-<sequentialId>`, but that page only renders
-    // PUBLISHED, non-private pages. Surface availability so the hero can hide
-    // the link or offer a create flow instead of linking into a 404.
-    const wikiSlug =
-      corporation.sequentialId != null ? corporationWikiSlug(corporation.sequentialId) : null;
-    const wikiPagePublished = wikiSlug
-      ? (await wikiPagesCollection(db).findOne(
-          { slug: wikiSlug, status: "published", private: { $ne: true } },
-          { projection: { _id: 1 } }
-        )) != null
-      : false;
+    const wikiPagePublished = wikiDoc != null;
     (detail.corporation as Record<string, unknown>).wikiPagePublished = wikiPagePublished;
 
-    // Public nationalization-risk surface (player corps only). Derived from the
-    // financial-distress clock; intentionally NOT redacted/fogged so the at-risk
-    // badge is visible to every viewer on public and private corps alike.
+    // Public nationalization-risk surface (player corps only).
     const sinceTurn = corporation.financialDistressSinceTurn;
     const nationalizationRisk =
       sinceTurn != null && corporation.userId != null && !corporation.countryOwnerId
@@ -208,13 +233,6 @@ export const GET = withNoStore(async function GET(request: Request, { params }: 
           }
         : null;
     (detail.corporation as Record<string, unknown>).nationalizationRisk = nationalizationRisk;
-
-    // Public legislative-nationalization threat (non-state corps): pending takings
-    // and/or bills in voting that target the corp or its sectors. Like the risk
-    // surface above, NOT redacted/fogged — it is public legislative information.
-    const nationalizationThreat = corporation.countryOwnerId
-      ? null
-      : await buildCorpNationalizationThreat(db, corporation, currentTurn);
     (detail.corporation as Record<string, unknown>).nationalizationThreat = nationalizationThreat;
     (detail.corporation as Record<string, unknown>).techTreesEnabled = techTreesEnabled;
     (detail.corporation as Record<string, unknown>).supplyAgreementsEnabled =
@@ -242,23 +260,13 @@ export const GET = withNoStore(async function GET(request: Request, { params }: 
       authUser?.activeCharacterId ?? null
     );
 
-    let viewerIsControllingParentCeo = false;
-    const parentInfo = (detail.corporation as Record<string, unknown>).parentCorporation as
-      { _id: string } | null | undefined;
-    if (authUser?.userId && parentInfo?._id && ObjectId.isValid(parentInfo._id)) {
-      const parentCorp = await corporationsCollection(db).findOne(
-        { _id: new ObjectId(parentInfo._id) },
-        { projection: { userId: 1, ceoId: 1, ceoType: 1, caretakerCeo: 1, ceoVacant: 1 } }
-      );
-      viewerIsControllingParentCeo = parentCorp != null && isCeoActor(parentCorp, authUser);
-    }
+    const viewerIsControllingParentCeo =
+      parentCorp != null && authUser != null && isCeoActor(parentCorp, authUser);
 
     if (redact && viewerIsControllingParentCeo) {
       redact = false;
     }
 
-    // A direct shareholder (e.g. via a private deal) may see the company they own.
-    const viewerIsShareholder = await viewerHoldsShares(db, corporation, authUser?.userId);
     if (redact && viewerIsShareholder) {
       redact = false;
     }
@@ -286,6 +294,7 @@ export const GET = withNoStore(async function GET(request: Request, { params }: 
           viewerIsShareholder,
           canManageAcquisitions: false,
           canEditEditorialStance: false,
+          showBankTab,
           showCorporateOfficers: viewerManagesCorporateOfficers,
           officers: corporateOfficerSummaries,
           openPrivatizationVoteId,
@@ -344,7 +353,31 @@ export const GET = withNoStore(async function GET(request: Request, { params }: 
           fogSourceTurn > 0
             ? await corporationHistoryCollection(db).findOne(
                 { corporationId: corporation._id, turn: { $lte: fogSourceTurn } },
-                { sort: { turn: -1 } }
+                {
+                  sort: { turn: -1 },
+                  projection: {
+                    turn: 1,
+                    revenue: 1,
+                    income: 1,
+                    totalCosts: 1,
+                    liquidCapital: 1,
+                    marketingStrength: 1,
+                    logisticsStrength: 1,
+                    currencyCode: 1,
+                    perTurnBondCouponIncome: 1,
+                    perTurnBondInterestExpense: 1,
+                    perTurnBondDragOnNetIncome: 1,
+                    dividendIncomeReceived: 1,
+                    dividendPaidPerTurn: 1,
+                    bondCouponFxFees: 1,
+                    settledBondCouponIncome: 1,
+                    settledBondInterestPaid: 1,
+                    settledBankLoanInterestPaid: 1,
+                    settledImfInterestPaid: 1,
+                    settledImfInterestReceived: 1,
+                    imfSettlementUnavailable: 1,
+                  },
+                }
               )
             : null;
 

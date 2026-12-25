@@ -331,7 +331,7 @@ export default function WorldMapSVG(...args: Parameters<typeof useWorldMapState>
         {
           const vn = await fetchMapJson<FeatureCollection<Geometry>>(
             VIETNAM_GEO_URL,
-            { cache: "no-store" },
+            undefined,
             "world-vietnam"
           );
           if (vn?.features?.length) {
@@ -392,7 +392,7 @@ export default function WorldMapSVG(...args: Parameters<typeof useWorldMapState>
           ? []
           : await Promise.all(
               overlayShards.map((s) =>
-                fetchMapJson<RegionOverlayShard>(s.url, { cache: "no-store" }, "world-shard")
+                fetchMapJson<RegionOverlayShard>(s.url, undefined, "world-shard")
               )
             );
         const sources: Pick<RegionOverlayShard, "features">[] = shardGeos;
@@ -487,7 +487,7 @@ export default function WorldMapSVG(...args: Parameters<typeof useWorldMapState>
         {
           const hist = await fetchMapJson<FeatureCollection<Geometry>>(
             HISTORICAL_GEO_URL,
-            { cache: "no-store" },
+            undefined,
             "world-historical"
           );
           for (const f of hist?.features ?? []) {
@@ -546,6 +546,22 @@ export default function WorldMapSVG(...args: Parameters<typeof useWorldMapState>
     if (!isLoaded) return;
     const card = cardRef.current;
 
+    // Disable automatic SVG d3.geoPath reprojection on mobile, Low-RAM, or
+    // reduced-motion devices until the user interacts with the globe.
+    const lowCostDevice =
+      window.innerWidth < 768 ||
+      document.documentElement.dataset.lowRam === "true" ||
+      (typeof window.matchMedia === "function" &&
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+    let userInteracted = !lowCostDevice;
+    const markInteracted = () => {
+      userInteracted = true;
+    };
+    if (lowCostDevice && card) {
+      card.addEventListener("pointerdown", markInteracted, { once: true, passive: true });
+      card.addEventListener("touchstart", markInteracted, { once: true, passive: true });
+    }
+
     // The loop reprojects every frame, so skip it when the globe is off
     // screen or the tab is backgrounded.
     let onScreen = true;
@@ -567,6 +583,7 @@ export default function WorldMapSVG(...args: Parameters<typeof useWorldMapState>
     let lastSpinAt = 0;
     const spin = (now: number) => {
       if (
+        userInteracted &&
         onScreen &&
         !document.hidden &&
         viewModeRef.current === "globe" &&
@@ -587,6 +604,10 @@ export default function WorldMapSVG(...args: Parameters<typeof useWorldMapState>
     autoRotateRef.current = requestAnimationFrame(spin);
     return () => {
       observer?.disconnect();
+      if (lowCostDevice && card) {
+        card.removeEventListener("pointerdown", markInteracted);
+        card.removeEventListener("touchstart", markInteracted);
+      }
       if (autoRotateRef.current) cancelAnimationFrame(autoRotateRef.current);
     };
   }, [isLoaded, imperativeUpdate, cardRef]);

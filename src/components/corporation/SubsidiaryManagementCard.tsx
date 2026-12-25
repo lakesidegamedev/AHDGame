@@ -2,15 +2,20 @@
 
 import { apiErrorText } from "@/lib/errors/catalog";
 import { useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { MAX_DIVIDEND_RATE } from "@/lib/constants/corporationsClient";
 import type { CorporationDetail, SectorDetail } from "./CorporationPageTypes";
 import { AppointSubsidiaryCeoModal } from "./AppointSubsidiaryCeoModal";
 import { FormalizeSubsidiaryModal } from "./FormalizeSubsidiaryModal";
 import { SpinOffModal } from "./SpinOffModal";
-import { SubsidiaryOwnerTools } from "./SubsidiaryOwnerTools";
 import { KVList, KVRow } from "./dense/DenseKit";
 import { GroupChart } from "./structure/GroupChart";
+
+const SubsidiaryOwnerTools = dynamic(
+  () => import("./SubsidiaryOwnerTools").then((m) => m.SubsidiaryOwnerTools),
+  { ssr: false }
+);
 
 interface SubsidiaryManagementCardProps {
   corporation: CorporationDetail;

@@ -24,6 +24,7 @@ import { getExchangeForCountry } from "@/lib/stockExchange/rules/exchangeRegistr
 import { MONEY_PERIODS, type MoneyPeriod } from "@/lib/constants/moneyTimescale";
 
 import { useCorporationPageData } from "./useCorporationPageData";
+import { shouldShowBankTab } from "./bank/showBankTab";
 
 import { useSiteNavbarHeight } from "@/components/corporation/ledger/useSiteNavbarHeight";
 
@@ -106,7 +107,6 @@ import type {
   CorporationDefenceView,
   FinancialFogMeta,
 } from "@/components/corporation/CorporationPageTypes";
-import { shouldShowBankTab } from "./bank/showBankTab";
 
 type CorporationResponseError = Error & {
   code: "CLIENT_ERROR";
@@ -195,7 +195,6 @@ function useCorporationDetailPageContext() {
   const [bondInfoFailed, setBondInfoFailed] = useState(false);
   const bondInfoLoadedRef = useRef(false);
   const bondInfoPromiseRef = useRef<Promise<void> | null>(null);
-  const [showBankTab, setShowBankTab] = useState(false);
 
   // Sectors state
   const [abandoningSectorId, setAbandoningSectorId] = useState<string | null>(null);
@@ -403,25 +402,6 @@ function useCorporationDetailPageContext() {
   useEffect(() => {
     fetchCorporation();
   }, [fetchCorporation]);
-
-  useEffect(() => {
-    let cancelled = false;
-    void fetch(`/api/banking/corporation/${id}`)
-      .then(async (res) => {
-        const json = (await res.json().catch(() => ({}))) as {
-          visible?: boolean;
-          charter?: unknown;
-          canIssueCharter?: boolean;
-        };
-        if (!cancelled) setShowBankTab(shouldShowBankTab(json));
-      })
-      .catch(() => {
-        if (!cancelled) setShowBankTab(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [id]);
 
   const fetchViewerContext = useCallback(async () => {
     return Promise.all([fetch("/api/character/me"), fetch("/api/auth/me")])
@@ -1003,7 +983,7 @@ function useCorporationDetailPageContext() {
     : 0;
   const autopilotAdvisoryCount = corporation.autopilot?.advisories?.length ?? 0;
   const ceoPoliciesAttentionCount = isCeo ? autopilotProposalCount + autopilotAdvisoryCount : 0;
-  const bankVisible = showBankTab;
+  const bankVisible = shouldShowBankTab({ visible: corporation.showBankTab === true });
   const navTabs = [
     ...buildCorpNavTabs(visibleTabs, {
       badges: {

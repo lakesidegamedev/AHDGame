@@ -314,10 +314,45 @@ export async function resolveElections(
           .toArray()
       : Promise.resolve([] as NPP[]),
     politicalPartiesCollection(db)
-      .find({ countryId: { $in: uniqueCountryIds } })
+      .find(
+        { countryId: { $in: uniqueCountryIds } },
+        {
+          projection: {
+            _id: 1,
+            sequentialId: 1,
+            countryId: 1,
+            name: 1,
+            abbreviation: 1,
+            color: 1,
+            economicPosition: 1,
+            socialPosition: 1,
+            isMinor: 1,
+            dissolvedAt: 1,
+          },
+        }
+      )
       .toArray(),
     electionVoteTalliesCollection(db)
-      .find({ electionId: { $in: electionIds } })
+      .find(
+        { electionId: { $in: electionIds } },
+        isFull
+          ? undefined
+          : {
+              projection: {
+                _id: 1,
+                electionId: 1,
+                totalVotes: 1,
+                primaryVotes: 1,
+                candidateNames: 1,
+                candidateParties: 1,
+                seatsEstimate: 1,
+                countingMethod: 1,
+                finalized: 1,
+                primaryResults: 1,
+                updatedAt: 1,
+              },
+            }
+      )
       .toArray(),
     hasSingleSeat
       ? charactersCollection(db)
@@ -567,11 +602,41 @@ export async function resolveElections(
   const [sharedApportionment, localRegionStates, houseDistricts] = await Promise.all([
     loadApportionment(db, gameState?.preset, gameState?.currentYear),
     regionFilters.length
-      ? statesCollection(db).find({ $or: regionFilters }).toArray()
+      ? statesCollection(db)
+          .find(
+            { $or: regionFilters },
+            {
+              projection: {
+                _id: 1,
+                name: 1,
+                countryId: 1,
+                population: 1,
+                cachedEconomicLean: 1,
+                cachedSocialLean: 1,
+              },
+            }
+          )
+          .toArray()
       : Promise.resolve([] as State[]),
     shouldBatchHouseDistricts && houseStates.length
       ? congressionalDistrictsCollection(db)
-          .find({ countryId: "US", stateId: { $in: houseStates } })
+          .find(
+            { countryId: "US", stateId: { $in: houseStates } },
+            {
+              projection: {
+                _id: 1,
+                countryId: 1,
+                stateId: 1,
+                index: 1,
+                squares: 1,
+                netLean: 1,
+                greyShare: 1,
+                holderCharacterId: 1,
+                holderNppId: 1,
+                holderParty: 1,
+              },
+            }
+          )
           .toArray()
       : Promise.resolve(undefined),
   ]);

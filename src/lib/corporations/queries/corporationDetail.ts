@@ -26,12 +26,14 @@ import {
 } from "@/lib/constants/corporations";
 import {
   corporationWithReservedHoldings,
+  loadReservedPositionsPlacedBy,
   reservedCorporatePositions,
 } from "@/lib/corporations/reservedCorporateHoldings";
 import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencies";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
 import {
+  loadValuationFxRates,
   resolveCorpLiquidCurrencyCode,
   withAuthoredEraRates,
 } from "@/lib/currency/corporationCapital";
@@ -184,25 +186,29 @@ export async function loadCorporationDetailView(args: {
   const [
     shareholderCtx,
     stateCtx,
-    subsidiary,
+    sharedValuationFx,
+    sharedReservedPlaced,
     { plantsMode, commandEconomyEnabled, realizedGrowthRate, ownTruckTeuByState },
     crisisEffectsFor,
     lastTurnReconciliation,
   ] = await Promise.all([
     loadShareholderContext(db, corporationForControl),
     loadStateViewContext(db, corporation, sectors, allStates),
-    loadSubsidiaryContext(
-      db,
-      corporationForControl,
-      corporation,
-      viewerUserId,
-      currentTurn,
-      viewerCharacterId
-    ),
+    loadValuationFxRates(db),
+    loadReservedPositionsPlacedBy(db, corporation._id),
     loadSectorModeFlags(db, corporation),
     loadSectorCrisisEffects(db, currentTurn),
     showPrivateFinancials ? loadLastTurnReconciliation(db, corporation) : undefined,
   ]);
+  const subsidiary = await loadSubsidiaryContext(
+    db,
+    corporationForControl,
+    corporation,
+    viewerUserId,
+    currentTurn,
+    viewerCharacterId,
+    { valuationFxByCurrency: sharedValuationFx, reservedPlaced: sharedReservedPlaced }
+  );
   const { isImperialCeo, isNppCeo, ceo, corpBorderMap } = shareholderCtx;
   const { states, stateNameMap, stateCountryMap, uniqueStateIds, federalBudgets, gameState } =
     stateCtx;
@@ -272,7 +278,10 @@ export async function loadCorporationDetailView(args: {
       commodityPrices,
     }),
     computeRevenueRealizationRatio(db, corporation, sectors, sectorFieldToCorpCcy),
-    loadPortfolioHoldings(db, corporation, currentTurn, fxByCurrency),
+    loadPortfolioHoldings(db, corporation, currentTurn, fxByCurrency, {
+      valuationFxByCurrency: sharedValuationFx,
+      reservedPlaced: sharedReservedPlaced,
+    }),
   ]);
 
   const { sectorDetails, totals, wageBillAnchorPerTurnBySectorId, physicalRollups } =

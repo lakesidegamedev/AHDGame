@@ -55,16 +55,32 @@ export async function GET() {
 
     const db = await getDb();
 
-    // Rates are public — no auth required
-    const rates = await exchangeRatesCollection(db).find({}).toArray();
-
-    // Top reserve currencies by FX reserve volume held across every central bank
-    // (the spread-fee reserve bucket; home lending reserves are excluded),
-    // valued in ₳ for ranking. The #1 is the "leading exchange currency" and
-    // carries the volatility buff.
-    const banks = await centralBanksCollection(db)
-      .find({}, { projection: { spreadFeeReserveBalances: 1 } })
-      .toArray();
+    // Rates, reserve holdings, and gameState are independent - read in one batch.
+    const [rates, banks, gs] = await Promise.all([
+      exchangeRatesCollection(db)
+        .find(
+          {},
+          {
+            projection: {
+              countryId: 1,
+              currencyCode: 1,
+              rate: 1,
+              baseRate: 1,
+              macroTarget: 1,
+              buyVolume24: 1,
+              sellVolume24: 1,
+              rateHistory: 1,
+              interventionPolicy: 1,
+              interventionState: 1,
+            },
+          }
+        )
+        .toArray(),
+      centralBanksCollection(db)
+        .find({}, { projection: { spreadFeeReserveBalances: 1 } })
+        .toArray(),
+      gameStateCollection(db).findOne({ _id: "current" }, { projection: { currentTurn: 1 } }),
+    ]);
     const rateMap = Object.fromEntries(rates.map((r) => [r.currencyCode, r.rate])) as Partial<
       Record<CurrencyCode, number>
     >;
@@ -74,19 +90,33 @@ export async function GET() {
       units: entry.units,
       internalValue: entry.internalValue,
       isLeading: entry.rank === 1,
-      // Rank-based volatility buff (#1 −50%, #2 −25%, #3 −12.5%, rest 0).
+      // Rank-based volatility buff (#1 -50%, #2 -25%, #3 -12.5%, rest 0).
       volatilityReduction: 1 - reserveCurrencyVolatilityMultiplier(entry.rank),
     }));
 
     // Public order book: open limit orders only (no direct requests), excluding expired
-    const gs = await gameStateCollection(db).findOne({ _id: "current" });
     const currentTurn = gs?.currentTurn ?? 0;
     const openOrders = await currencyOrdersCollection(db)
-      .find({
-        status: { $in: ["open", "partial"] },
-        type: "limit",
-        $or: [{ expiresAtTurn: { $exists: false } }, { expiresAtTurn: { $gt: currentTurn } }],
-      })
+      .find(
+        {
+          status: { $in: ["open", "partial"] },
+          type: "limit",
+          $or: [{ expiresAtTurn: { $exists: false } }, { expiresAtTurn: { $gt: currentTurn } }],
+        },
+        {
+          projection: {
+            characterName: 1,
+            type: 1,
+            fromCurrency: 1,
+            toCurrency: 1,
+            amount: 1,
+            filledAmount: 1,
+            limitRate: 1,
+            status: 1,
+            createdAt: 1,
+          },
+        }
+      )
       .sort({ createdAt: 1 })
       .limit(100)
       .toArray();

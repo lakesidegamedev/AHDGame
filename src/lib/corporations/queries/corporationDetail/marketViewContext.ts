@@ -105,7 +105,21 @@ export async function loadMarketViewContext(
       : null;
 
   const siblingSectors = bucketFilter
-    ? await corporateSectorsCollection(db).find(bucketFilter).toArray()
+    ? await corporateSectorsCollection(db)
+        .find(bucketFilter, {
+          projection: {
+            _id: 1,
+            stateId: 1,
+            sectorType: 1,
+            countryId: 1,
+            corporationId: 1,
+            revenue: 1,
+            realizedRevenue: 1,
+            capitalStock: 1,
+            plantCount: 1,
+          },
+        })
+        .toArray()
     : ([] as CorporateSector[]);
 
   const siblingCorpIds = [...new Set(siblingSectors.map((s) => s.corporationId.toString()))];

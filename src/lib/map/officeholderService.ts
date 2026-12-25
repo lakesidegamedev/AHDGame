@@ -27,35 +27,53 @@ export interface MapOfficeholder {
 export async function computeMapOfficeholders(
   db: Db,
   countryId: CountryId,
-  regionIds: readonly string[]
+  regionIds: readonly string[],
+  preloaded?: {
+    parties?: Pick<PoliticalParty, "sequentialId" | "name" | "color">[];
+    officials?: ElectedOfficial[];
+  }
 ): Promise<Record<string, MapOfficeholder[]>> {
+  const regionSet = new Set(regionIds);
   const [officials, parties] = await Promise.all([
-    electedOfficialsCollection(db)
-      .find(
-        {
-          officeType: { $in: ["senate", "house", "governor"] },
-          state: { $in: [...regionIds] },
-          ...(countryId === COUNTRY_CONFIGS.US.id
-            ? { $or: [{ countryId }, { countryId: { $exists: false } }] }
-            : { countryId }),
-        },
-        {
-          projection: {
-            _id: 1,
-            state: 1,
-            officeType: 1,
-            characterId: 1,
-            nppId: 1,
-            characterName: 1,
-            party: 1,
-            seatsHeld: 1,
-          },
-        }
-      )
-      .toArray(),
-    politicalPartiesCollection(db)
-      .find({ countryId }, { projection: { sequentialId: 1, name: 1, color: 1 } })
-      .toArray(),
+    preloaded?.officials
+      ? Promise.resolve(
+          preloaded.officials.filter(
+            (o) =>
+              (o.officeType === "senate" ||
+                o.officeType === "house" ||
+                o.officeType === "governor") &&
+              o.state != null &&
+              regionSet.has(o.state)
+          )
+        )
+      : electedOfficialsCollection(db)
+          .find(
+            {
+              officeType: { $in: ["senate", "house", "governor"] },
+              state: { $in: [...regionIds] },
+              ...(countryId === COUNTRY_CONFIGS.US.id
+                ? { $or: [{ countryId }, { countryId: { $exists: false } }] }
+                : { countryId }),
+            },
+            {
+              projection: {
+                _id: 1,
+                state: 1,
+                officeType: 1,
+                characterId: 1,
+                nppId: 1,
+                characterName: 1,
+                party: 1,
+                seatsHeld: 1,
+              },
+            }
+          )
+          .toArray(),
+    preloaded?.parties
+      ? Promise.resolve(preloaded.parties)
+      : politicalPartiesCollection(db)
+          .find({ countryId }, { projection: { sequentialId: 1, name: 1, color: 1 } })
+          .toArray(),
   ]);
   const filled = officials.filter((o) => o.characterId || o.nppId);
   const characterIds = filled.flatMap((o) => (o.characterId ? [o.characterId] : []));

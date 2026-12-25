@@ -170,7 +170,43 @@ function popWeighted(
   };
 }
 
+const ECONOMY_OUTLOOK_TTL_MS = 30_000;
+const outlookCache = new Map<string, { expiresAt: number; data: CountryEconomyOutlook }>();
+const outlookInflight = new Map<string, Promise<CountryEconomyOutlook>>();
+
+/** Test / admin seam: drop cached country economy outlook snapshots. */
+export function invalidateCountryEconomyOutlookCache(): void {
+  outlookCache.clear();
+  outlookInflight.clear();
+}
+
 export async function buildCountryEconomyOutlook(
+  db: Db,
+  countryId: CountryId
+): Promise<CountryEconomyOutlook> {
+  // Skip process-local caching when db has no database name (e.g. partial test mocks).
+  if (typeof db.databaseName !== "string" || db.databaseName.length === 0) {
+    return computeCountryEconomyOutlook(db, countryId);
+  }
+  const key = `${db.databaseName}:${countryId}`;
+  const now = Date.now();
+  const cached = outlookCache.get(key);
+  if (cached && now < cached.expiresAt) return cached.data;
+  const inflight = outlookInflight.get(key);
+  if (inflight) return inflight;
+  const promise = computeCountryEconomyOutlook(db, countryId)
+    .then((data) => {
+      outlookCache.set(key, { expiresAt: Date.now() + ECONOMY_OUTLOOK_TTL_MS, data });
+      return data;
+    })
+    .finally(() => {
+      outlookInflight.delete(key);
+    });
+  outlookInflight.set(key, promise);
+  return promise;
+}
+
+async function computeCountryEconomyOutlook(
   db: Db,
   countryId: CountryId
 ): Promise<CountryEconomyOutlook> {
@@ -179,10 +215,43 @@ export async function buildCountryEconomyOutlook(
 
   const [bank, budget, states, gameState, exchangeRate, snapshot, sectorMix, gameConfig] =
     await Promise.all([
-      centralBanksCollection(db).findOne({ _id: bankId }),
-      federalBudgetCollection(db).findOne({ _id: getNationalBudgetId(countryId) } as {
-        _id: "federal";
-      }),
+      centralBanksCollection(db).findOne(
+        { _id: bankId },
+        {
+          projection: {
+            primeRate: 1,
+            lastRateChangeTurn: 1,
+            chairCharacterName: 1,
+            gdpGrowthHistory: 1,
+            inflationHistory: 1,
+            interestRateHistory: 1,
+          },
+        }
+      ),
+      federalBudgetCollection(db).findOne(
+        { _id: getNationalBudgetId(countryId) } as { _id: "federal" },
+        {
+          projection: {
+            gdp: 1,
+            gdpSmoothed: 1,
+            revenue: 1,
+            spending: 1,
+            debt: 1,
+            creditRating: 1,
+            debtToGdpRatio: 1,
+            treasuryBalance: 1,
+            investorConfidence: 1,
+            imfSovereignBailoutActive: 1,
+            sovereignRiskAnchor: 1,
+            sovereignCrisisState: 1,
+            crisisChoice: 1,
+            lastDefaultTurn: 1,
+            economicFactors: 1,
+            stateOwnershipConcentration: 1,
+            countryId: 1,
+          },
+        }
+      ),
       statesCollection(db)
         .find({ countryId })
         .project<Pick<State, "_id" | "name" | "gdp" | "population">>({
@@ -192,9 +261,12 @@ export async function buildCountryEconomyOutlook(
         })
         .toArray(),
       getGameState(db),
-      exchangeRatesCollection(db).findOne({ _id: countryId }),
+      exchangeRatesCollection(db).findOne({ _id: countryId }, { projection: { rate: 1 } }),
       exchangeApiKey
-        ? stockExchangeSnapshotsCollection(db).findOne({ _id: exchangeApiKey })
+        ? stockExchangeSnapshotsCollection(db).findOne(
+            { _id: exchangeApiKey },
+            { projection: { exchangeName: 1, listings: 1 } }
+          )
         : Promise.resolve(null),
       aggregateCountrySectorMix(db, countryId),
       gameConfigCollection(db).findOne(

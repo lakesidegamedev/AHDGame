@@ -78,64 +78,70 @@ export async function GET(request: Request) {
     const targetTurn = Math.max(1, currentTurn - TURNS_PER_YEAR);
     const target24hTurn = Math.max(1, currentTurn - 24);
 
-    const [rawPrices, priorPrices, annualHistory, oldest, history24h] = await Promise.all([
-      commodityPricesCollection(db).find({}).toArray(),
-      commodityPriceHistoryCollection(db)
-        .find({ commodity: { $in: COMMODITY_TYPES }, turn: currentTurn - 1 })
-        .project<Pick<CommodityPriceHistory, "commodity" | "globalPrice" | "turn">>({
-          commodity: 1,
-          globalPrice: 1,
-          turn: 1,
-          _id: 0,
-        })
-        .toArray(),
-      commodityPriceHistoryCollection(db)
-        .aggregate<{ _id: string; turn: number; globalPrice: number }>([
-          { $match: { turn: { $lte: targetTurn } } },
-          { $sort: { commodity: 1, turn: -1 } },
-          {
-            $group: {
-              _id: "$commodity",
-              turn: { $first: "$turn" },
-              globalPrice: { $first: "$globalPrice" },
+    const [rawPrices, priorPrices, annualHistory, oldest, history24h, ceilingConfig, allStates] =
+      await Promise.all([
+        commodityPricesCollection(db).find({}).toArray(),
+        commodityPriceHistoryCollection(db)
+          .find({ commodity: { $in: COMMODITY_TYPES }, turn: currentTurn - 1 })
+          .project<Pick<CommodityPriceHistory, "commodity" | "globalPrice" | "turn">>({
+            commodity: 1,
+            globalPrice: 1,
+            turn: 1,
+            _id: 0,
+          })
+          .toArray(),
+        commodityPriceHistoryCollection(db)
+          .aggregate<{ _id: string; turn: number; globalPrice: number }>([
+            { $match: { turn: { $lte: targetTurn } } },
+            { $project: { _id: 0, commodity: 1, turn: 1, globalPrice: 1 } },
+            { $sort: { commodity: 1, turn: -1 } },
+            {
+              $group: {
+                _id: "$commodity",
+                turn: { $first: "$turn" },
+                globalPrice: { $first: "$globalPrice" },
+              },
             },
-          },
-        ])
-        .toArray(),
-      commodityPriceHistoryCollection(db)
-        .aggregate<{ _id: string; turn: number; globalPrice: number }>([
-          { $match: { turn: { $lte: currentTurn } } },
-          { $sort: { commodity: 1, turn: 1 } },
-          {
-            $group: {
-              _id: "$commodity",
-              turn: { $first: "$turn" },
-              globalPrice: { $first: "$globalPrice" },
+          ])
+          .toArray(),
+        commodityPriceHistoryCollection(db)
+          .aggregate<{ _id: string; turn: number; globalPrice: number }>([
+            { $match: { turn: { $lte: currentTurn } } },
+            { $project: { _id: 0, commodity: 1, turn: 1, globalPrice: 1 } },
+            { $sort: { commodity: 1, turn: 1 } },
+            {
+              $group: {
+                _id: "$commodity",
+                turn: { $first: "$turn" },
+                globalPrice: { $first: "$globalPrice" },
+              },
             },
-          },
-        ])
-        .toArray(),
-      commodityPriceHistoryCollection(db)
-        .aggregate<{ _id: string; turn: number; globalPrice: number }>([
-          { $match: { turn: { $lte: target24hTurn } } },
-          { $sort: { commodity: 1, turn: -1 } },
-          {
-            $group: {
-              _id: "$commodity",
-              turn: { $first: "$turn" },
-              globalPrice: { $first: "$globalPrice" },
+          ])
+          .toArray(),
+        commodityPriceHistoryCollection(db)
+          .aggregate<{ _id: string; turn: number; globalPrice: number }>([
+            { $match: { turn: { $lte: target24hTurn } } },
+            { $project: { _id: 0, commodity: 1, turn: 1, globalPrice: 1 } },
+            { $sort: { commodity: 1, turn: -1 } },
+            {
+              $group: {
+                _id: "$commodity",
+                turn: { $first: "$turn" },
+                globalPrice: { $first: "$globalPrice" },
+              },
             },
-          },
-        ])
-        .toArray(),
-    ]);
-
-    // The funded price ceiling is a multiple of each good's base price; rows
-    // that sit on it all read the same "vs base", so the page names it.
-    const ceilingConfig = await gameConfigCollection(db).findOne(
-      { _id: "default" } as Record<string, unknown>,
-      { projection: { producerPriceMaxMultiplier: 1, commodityNominalPriceIndex: 1 } }
-    );
+          ])
+          .toArray(),
+        // The funded price ceiling is a multiple of each good's base price.
+        gameConfigCollection(db).findOne({ _id: "default" } as Record<string, unknown>, {
+          projection: { producerPriceMaxMultiplier: 1, commodityNominalPriceIndex: 1 },
+        }),
+        // Build state -> countryId lookup for exchange filtering.
+        statesCollection(db)
+          .find({})
+          .project<{ _id: string; countryId: string }>({ _id: 1, countryId: 1 })
+          .toArray(),
+      ]);
     const configuredCeiling = ceilingConfig?.producerPriceMaxMultiplier;
     // The turn clamps against base x the shared nominal price index, not the
     // bare base, so the reported ceiling carries the same index.
@@ -173,11 +179,6 @@ export async function GET(request: Request) {
       history24h.map((h) => [h._id, { turn: h.turn, globalPrice: h.globalPrice }])
     );
 
-    // Build state → countryId lookup for exchange filtering
-    const allStates = await statesCollection(db)
-      .find({})
-      .project<{ _id: string; countryId: string }>({ _id: 1, countryId: 1 })
-      .toArray();
     const stateCountryMap = new Map(allStates.map((s) => [s._id, s.countryId]));
 
     const isRelevantState = (stateId: string) => {
@@ -200,21 +201,12 @@ export async function GET(request: Request) {
           : null;
       let stateSupplyTotal = 0;
       let stateDemandTotal = 0;
-      const relevantStatePrices: Record<string, number> = {};
-      const relevantStateSupply: Record<string, number> = {};
 
-      if (data) {
+      if (data && !exchangeBalance) {
         for (const stateId of Object.keys(data.stateSupply)) {
           if (isRelevantState(stateId)) {
-            const supply = data.stateSupply[stateId] ?? 0;
-            if (!exchangeBalance) {
-              stateSupplyTotal += supply;
-              stateDemandTotal += data.stateDemand[stateId] ?? 0;
-            }
-            if (data.statePrices[stateId]) {
-              relevantStatePrices[stateId] = data.statePrices[stateId];
-              relevantStateSupply[stateId] = supply;
-            }
+            stateSupplyTotal += data.stateSupply[stateId] ?? 0;
+            stateDemandTotal += data.stateDemand[stateId] ?? 0;
           }
         }
       }
@@ -248,8 +240,6 @@ export async function GET(request: Request) {
         exchangeSupply: exchangeBalance?.supply ?? stateSupplyTotal,
         exchangeDemand: exchangeBalance?.demand ?? stateDemandTotal,
         nationalBalanceSource: data?.nationalBalanceSource ?? "modelled",
-        statePrices: relevantStatePrices,
-        stateSupply: relevantStateSupply,
         // Goods sold only inside each state: how many of those states are short.
         // The world figure above can read deeply short while most states are full.
         ...(isStateScopedCommodity(commodity) && data

@@ -3,7 +3,6 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useState, useEffect, useCallback, useMemo } from "react";
-import { fetchJson } from "@/lib/observability/fetchJson";
 import { type CountryId } from "@/lib/constants/countriesCore";
 import { useParams, useSearchParams, useRouter } from "next/navigation";
 import { Button, EmptyState, Skeleton } from "@/components/ui";
@@ -14,7 +13,7 @@ import { partiesApiUrl, coalitionsApiUrl } from "@/lib/urls";
 import { PartiesHeader } from "./components/PartiesHeader";
 import { PartyCard } from "./components/PartyCard";
 import { useAuthMe } from "@/contexts/AuthDataContext";
-import { useCountryDisplayName } from "@/contexts/RegisteredCountriesContext";
+import { useEnabledCountries, useCountryDisplayName } from "@/contexts/RegisteredCountriesContext";
 import { PARTY_SECTION_HEADING_CLASS } from "@/components/party/partyPageStyles";
 import { apiErrorText } from "@/lib/errors/catalog";
 
@@ -35,6 +34,7 @@ const CreateCoalitionModal = dynamic(
 
 export default function PartiesClient() {
   const countryName = useCountryDisplayName();
+  const registeredEnabledCountries = useEnabledCountries();
   const { showToast } = useToast();
   const { code } = useParams<{ code: string }>();
   const searchParams = useSearchParams();
@@ -94,25 +94,14 @@ export default function PartiesClient() {
     };
   }, [authUser, navData]);
 
-  // Fetch enabled countries for the tab selector
-  const [enabledCountries, setEnabledCountries] = useState<{ id: string; name: string }[]>([]);
-  useEffect(() => {
-    fetchJson<{
-      countries?: { id: string; name?: string; enabledForPlayers?: boolean }[];
-    }>("/api/countries", { feature: "parties-enabled-countries" })
-      .then((data) => {
-        setEnabledCountries(
-          (data.countries ?? [])
-            .filter((entry: { enabledForPlayers?: boolean }) => entry.enabledForPlayers)
-            .map((entry: { id: string; name?: string }) => ({
-              id: entry.id.toLowerCase(),
-              name: entry.name ?? countryName(entry.id as CountryId),
-            }))
-        );
-      })
-      .catch(() => {});
-    // `countryName` is a stable callback, so this still runs once per mount.
-  }, [countryName]);
+  const enabledCountries = useMemo(
+    () =>
+      registeredEnabledCountries.map((id) => ({
+        id: id.toLowerCase(),
+        name: countryName(id as CountryId),
+      })),
+    [registeredEnabledCountries, countryName]
+  );
 
   const fetchParties = useCallback(async () => {
     setLoading(true);

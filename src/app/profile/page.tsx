@@ -151,7 +151,30 @@ async function getCharacterData(firstStepsRequested: boolean) {
   const db = await getDb();
 
   // Resolve character by activeCharacterId if set (admin multi-character), fallback to userId
-  const userDoc = await usersCollection(db).findOne({ _id: new ObjectId(user.userId) });
+  const userDoc = await usersCollection(db).findOne(
+    { _id: new ObjectId(user.userId) },
+    {
+      projection: {
+        activeCharacterType: 1,
+        activeImperialCharacterId: 1,
+        activeCharacterId: 1,
+        patreonTier: 1,
+        patreonExpiresAt: 1,
+        patreonHighlightColor: 1,
+        patreonSince: 1,
+        patreonProfileBorder: 1,
+        supporterProvider: 1,
+        discordId: 1,
+        discordUsername: 1,
+        discordAvatar: 1,
+        avatarUrl: 1,
+        lastActivity: 1,
+        createdAt: 1,
+        role: 1,
+        isAdmin: 1,
+      },
+    }
+  );
 
   // Redirect to imperial profile when in imperial mode
   if (userDoc?.activeCharacterType === "imperial" && userDoc.activeImperialCharacterId) {
@@ -188,20 +211,56 @@ async function getCharacterData(firstStepsRequested: boolean) {
     gameState,
     partyHistoryEvents,
   ] = await Promise.all([
-    statesCollection(db).findOne({ _id: character.homeState, countryId: character.countryId }),
+    statesCollection(db).findOne(
+      { _id: character.homeState, countryId: character.countryId },
+      {
+        projection: {
+          _id: 1,
+          name: 1,
+          population: 1,
+          gdp: 1,
+          cachedEconomicLean: 1,
+          cachedSocialLean: 1,
+        },
+      }
+    ),
     gameConfigCollection(db).findOne({ _id: "default" }),
     hasParty
       ? (async () => {
           const partySeqId = parseInt(character.party as string, 10);
           if (isNaN(partySeqId)) return null;
           const charCountry = character.countryId ?? "US";
-          return politicalPartiesCollection(db).findOne({
-            sequentialId: partySeqId,
-            countryId: charCountry,
-          });
+          return politicalPartiesCollection(db).findOne(
+            {
+              sequentialId: partySeqId,
+              countryId: charCountry,
+            },
+            {
+              projection: {
+                _id: 1,
+                sequentialId: 1,
+                name: 1,
+                abbreviation: 1,
+                color: 1,
+                economicPosition: 1,
+                socialPosition: 1,
+                nationalTaxRate: 1,
+                chairId: 1,
+                viceChairId: 1,
+                whipId: 1,
+                leaders: 1,
+                leadership: 1,
+              },
+            }
+          );
         })()
       : Promise.resolve(null),
-    hasParty ? statePartyOrgCollection(db).findOne({ _id: statePartyKey }) : Promise.resolve(null),
+    hasParty
+      ? statePartyOrgCollection(db).findOne(
+          { _id: statePartyKey },
+          { projection: { _id: 1, stateTaxRate: 1 } }
+        )
+      : Promise.resolve(null),
     corporationsCollection(db).findOne(
       {
         ceoId: character._id,
@@ -220,7 +279,23 @@ async function getCharacterData(firstStepsRequested: boolean) {
       }
     ),
     isForexEnabled(),
-    gameStateCollection(db).findOne({ _id: "current" }),
+    gameStateCollection(db).findOne(
+      { _id: "current" },
+      {
+        projection: {
+          preset: 1,
+          currentTurn: 1,
+          currentYear: 1,
+          startingYear: 1,
+          createdAt: 1,
+          singleplayerConfig: 1,
+          manuallyEnabledSeats: 1,
+          iteration: 1,
+          nextScheduledTurn: 1,
+          turnsPerDay: 1,
+        },
+      }
+    ),
     fetchPartyHistory(db, character._id),
   ]);
 
@@ -497,11 +572,82 @@ export default async function ProfilePage({
   }
 
   const db = await getDb();
-  const [financialData, unionContribution, campaignRates, campaignPriceLevel] = await Promise.all([
-    getFinancialData(data.character._id),
-    unionContributionIncomePerTurn(db, data.character._id),
+  const character = data.character;
+  const charCountry = character.countryId ?? "US";
+  const hasPartyAndDoc = data.hasParty && data.party != null;
+  const needsElectedSeat = Boolean(
+    character.currentOffice && CABINET_OFFICE_TYPES.has(character.currentOffice.type)
+  );
+  const [
+    financialData,
+    unionContribution,
+    campaignRates,
+    campaignPriceLevel,
+    chairBankRow,
+    cabinetSeats,
+    congressLeadershipRows,
+    justiceSeat,
+    electedSeat,
+    leadershipBonusOptions,
+    partyPoolAgg,
+  ] = await Promise.all([
+    getFinancialData(character._id),
+    unionContributionIncomePerTurn(db, character._id),
     loadCampaignCurrencyRates(db),
     loadCampaignPriceLevel(db),
+    centralBanksCollection(db).findOne(
+      { chairCharacterId: character._id },
+      { projection: { _id: 1 } }
+    ),
+    getCabinetMembersCollection(db)
+      .find(
+        { characterId: character._id },
+        { projection: { countryId: 1, positionId: 1, acting: 1 } }
+      )
+      .toArray(),
+    congressLeadersCollection(db)
+      .find({ characterId: character._id }, { projection: { role: 1 } })
+      .toArray(),
+    supremeCourtSeatsCollection(db).findOne(
+      { justiceCharacterId: character._id },
+      { projection: { _id: 1 } }
+    ),
+    needsElectedSeat
+      ? electedOfficialsCollection(db).findOne(
+          { characterId: character._id },
+          {
+            projection: {
+              officeType: 1,
+              state: 1,
+              seatsHeld: 1,
+              senateClass: 1,
+              constituency: 1,
+              constituencyId: 1,
+            },
+          }
+        )
+      : Promise.resolve(null),
+    hasPartyAndDoc ? loadLeadershipBonusOptions(db, character._id) : Promise.resolve(undefined),
+    hasPartyAndDoc
+      ? charactersCollection(db)
+          .aggregate<{ totalInfluence: number; memberCount: number }>([
+            {
+              $match: {
+                party: character.party,
+                countryId: charCountry,
+                isBanned: { $ne: true },
+              },
+            },
+            {
+              $group: {
+                _id: null,
+                totalInfluence: { $sum: "$partyInfluence" },
+                memberCount: { $sum: 1 },
+              },
+            },
+          ])
+          .toArray()
+      : Promise.resolve([]),
   ]);
   const {
     corporation,
@@ -512,7 +658,6 @@ export default async function ProfilePage({
   } = financialData;
 
   const {
-    character,
     homeState,
     party,
     hasParty,
@@ -594,50 +739,7 @@ export default async function ProfilePage({
     gameConfig?.baseActionsPerTurn ?? 0,
     MIN_BASE_ACTIONS_PER_TURN
   );
-  /*
-   * Chair role lives on centralBanks.chairCharacterId and cabinet membership in
-   * the unified cabinetMembers collection — neither on currentOffice. Both
-   * bonuses stack on the elected seat; cabinet appointment overwrites
-   * currentOffice with a cabinet key, so the seat is recovered from
-   * electedOfficials. Mirrors actionRefresh so the displayed number matches.
-   */
-  const apDb = await getDb();
-  const [chairBankRow, cabinetSeats, congressLeadershipRows, justiceSeat] = await Promise.all([
-    centralBanksCollection(apDb).findOne(
-      { chairCharacterId: character._id },
-      { projection: { _id: 1 } }
-    ),
-    getCabinetMembersCollection(apDb)
-      .find(
-        { characterId: character._id },
-        { projection: { countryId: 1, positionId: 1, acting: 1 } }
-      )
-      .toArray(),
-    congressLeadersCollection(apDb)
-      .find({ characterId: character._id }, { projection: { role: 1 } })
-      .toArray(),
-    supremeCourtSeatsCollection(apDb).findOne(
-      { justiceCharacterId: character._id },
-      { projection: { _id: 1 } }
-    ),
-  ]);
   const cabinetSeat = cabinetSeats[0] ?? null;
-  const electedSeat =
-    character.currentOffice && CABINET_OFFICE_TYPES.has(character.currentOffice.type)
-      ? await electedOfficialsCollection(apDb).findOne(
-          { characterId: character._id },
-          {
-            projection: {
-              officeType: 1,
-              state: 1,
-              seatsHeld: 1,
-              senateClass: 1,
-              constituency: 1,
-              constituencyId: 1,
-            },
-          }
-        )
-      : null;
   const officeActionBonus = resolveOfficeActionBonus({
     currentOfficeType: character.currentOffice?.type,
     electedSeatOfficeType: electedSeat?.officeType,
@@ -649,7 +751,7 @@ export default async function ProfilePage({
     countryId: (character.countryId ?? "US") as CountryId,
   });
   const chairActionBonus = chairBankRow ? (gameConfig?.chairActionBonus ?? 3) : 0;
-  const roleBonuses = await loadCharacterRoleBonuses(apDb, {
+  const roleBonuses = await loadCharacterRoleBonuses(db, {
     character,
     congressLeadershipRoles: congressLeadershipRows.map((row) => row.role),
     isSeatedJustice: justiceSeat != null,
@@ -742,11 +844,7 @@ export default async function ProfilePage({
       party.economicPosition,
       party.socialPosition
     );
-    const lBonus = computeLeadershipBonus(
-      character._id,
-      party,
-      await loadLeadershipBonusOptions(await getDb(), character._id)
-    );
+    const lBonus = computeLeadershipBonus(character._id, party, leadershipBonusOptions);
     const piMaxPenalty = gameConfig?.partyInfluenceMaxPenalty ?? 4;
     const piPenalty = computeInfamyPenalty(infamy, piMaxPenalty);
     const piBaseRate = gameConfig?.partyInfluenceBaseRate ?? 3;
@@ -760,28 +858,8 @@ export default async function ProfilePage({
       decay: (character.partyInfluence ?? 0) * decayRate,
     };
 
-    const charCountry = character.countryId ?? "US";
-    const piDb = await getDb();
-    const poolAgg = await charactersCollection(piDb)
-      .aggregate<{ totalInfluence: number; memberCount: number }>([
-        {
-          $match: {
-            party: character.party,
-            countryId: charCountry,
-            isBanned: { $ne: true },
-          },
-        },
-        {
-          $group: {
-            _id: null,
-            totalInfluence: { $sum: "$partyInfluence" },
-            memberCount: { $sum: 1 },
-          },
-        },
-      ])
-      .toArray();
-    const totalInfluence = poolAgg[0]?.totalInfluence ?? 0;
-    const memberCount = poolAgg[0]?.memberCount ?? 1;
+    const totalInfluence = partyPoolAgg[0]?.totalInfluence ?? 0;
+    const memberCount = partyPoolAgg[0]?.memberCount ?? 1;
     const poolMultiplier = Math.max(
       gameConfig?.partyInfluencePoolMultiplier ?? 0,
       DEFAULT_PARTY_INFLUENCE_POOL_MULTIPLIER

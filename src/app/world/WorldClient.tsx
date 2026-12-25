@@ -16,7 +16,13 @@ import dynamic from "next/dynamic";
 // chunk lets the nation tables, headings and filters paint first instead of
 // waiting on the map's module graph.
 const WorldMapSVG = dynamic(() => import("./components/WorldMapSVG"), {
-  loading: () => <div className="aspect-[2/1] w-full animate-pulse rounded-xl bg-card" />,
+  loading: () => (
+    <div className="space-y-3" aria-hidden="true">
+      <div className="h-10 w-full animate-pulse rounded-lg bg-muted/40" />
+      <div className="aspect-[800/460] w-full animate-pulse rounded-xl bg-muted/30" />
+      <div className="h-20 w-full animate-pulse rounded-lg bg-muted/30" />
+    </div>
+  ),
 });
 import { NationsTable, PlannedNationsTable, type NationRow } from "./components/NationsTable";
 import type { WorldRoadmapCountry } from "@/lib/worldCountryRegistry";

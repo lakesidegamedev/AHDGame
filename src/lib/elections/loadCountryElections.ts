@@ -31,7 +31,41 @@ export async function loadCountryElections(
     query.countryId = countryId;
   }
   const elections = await electionsCollection(db)
-    .find(query)
+    .find(query, {
+      projection: {
+        _id: 1,
+        seatId: 1,
+        countryId: 1,
+        state: 1,
+        electionType: 1,
+        senateClass: 1,
+        chamberClass: 1,
+        cycle: 1,
+        status: 1,
+        totalSeats: 1,
+        allocationMethod: 1,
+        startTime: 1,
+        primaryEndTime: 1,
+        endTime: 1,
+        startTurn: 1,
+        primaryEndTurn: 1,
+        endTurn: 1,
+        primaryWinners: 1,
+        specialElection: 1,
+        specialPresidentRound: 1,
+        snapElection: 1,
+        snapReason: 1,
+        snapTriggerBillId: 1,
+        campaignRulesVersion: 1,
+        bulgarianFoundingRound: 1,
+        hungarianAssemblyRound: 1,
+        hungarianModernByElection: 1,
+        hungarianModernAssembly: 1,
+        russianAssembly: 1,
+        russianPresident: 1,
+        runoff: 1,
+      },
+    })
     .sort({ state: 1, electionType: 1, senateClass: 1 })
     .toArray();
   const resolved = await resolveElections(db, elections, {

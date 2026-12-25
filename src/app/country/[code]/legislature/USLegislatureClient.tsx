@@ -6,13 +6,15 @@ import { LegislatureSkeleton } from "./LegislatureSkeleton";
 
 const USCongressPage = dynamic(
   () => import("@/app/congress/CongressClient").then((module) => module.USCongressPage),
-  { ssr: false }
+  { ssr: false, loading: () => <LegislatureSkeleton /> }
 );
 
 export function USLegislatureClient() {
   return (
-    <Suspense fallback={<LegislatureSkeleton />}>
-      <USCongressPage countryId="US" />
-    </Suspense>
+    <div className="min-h-[720px]">
+      <Suspense fallback={<LegislatureSkeleton />}>
+        <USCongressPage countryId="US" />
+      </Suspense>
+    </div>
   );
 }

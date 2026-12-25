@@ -513,6 +513,7 @@ export interface CorporationDetail {
   canManageAsParent?: boolean;
   /** Viewer is the controlling parent's CEO of this AI-run subsidiary: may retool and set the logo. */
   canDirectAsParent?: boolean;
+  showBankTab?: boolean;
   showCorporateOfficers?: boolean;
   officers?: CorporateOfficerSummary[];
   /** Viewer is CEO of this (parent-eligible) corp and may spin off a sector into a new subsidiary. */
