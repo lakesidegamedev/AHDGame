@@ -1153,4 +1153,60 @@ describe("regime-change snaps", () => {
     const inserted = db.collectionMocks["elections"]!.insertMany.mock.calls[0]?.[0];
     expect(inserted[0].snapLegitimacy).toEqual(result.snapLegitimacy);
   });
+
+  it("threads gov.coalitionPact into snap legitimacy scoring on trigger", async () => {
+    setupMocks({
+      currentTurn: 180,
+      govDoc: {
+        _id: "UK",
+        countryId: "UK",
+        status: "formed",
+        pmCharacterId: new ObjectId(),
+        snapElectionsUsed: 0,
+        lastSnapElectionTurn: null,
+        formedTurn: 80,
+        governingPartyId: "1",
+        coalitionPartyIds: ["1", "2"],
+        seatsByParty: { "1": 290, "2": 60, "3": 300 },
+        lostMajority: false,
+        totalSeatsSupporting: 350,
+        totalSeats: 650,
+        majorityThreshold: 326,
+        coalitionPact: {
+          id: "pact-1",
+          partnerPartyIds: ["2"],
+          kind: "coalition",
+          promisedCabinetSeatsByParty: { "2": 2 },
+          redLineDomains: ["healthcare"],
+          signedAtTurn: 80,
+          status: "broken",
+          brokenBy: "partner",
+          breaches: [],
+        },
+      } as Parameters<typeof setupMocks>[0]["govDoc"],
+      regions: [{ _id: "ENG" }],
+      seats: [{ state: "ENG", totalSeats: 500 }],
+      priorElections: [
+        { state: "ENG", electionType: "commons", cycle: 2, endTurn: 10 } as {
+          state: string;
+          electionType: string;
+          cycle: number;
+        },
+      ],
+    });
+    db.collectionMocks["governmentApprovals"] = {
+      ...db.collection("governmentApprovals"),
+      findOne: vi.fn().mockResolvedValue({ _id: "UK", approvalRating: 50 }),
+    } as MockDb["collectionMocks"][string];
+
+    const result = await triggerSnapElection(db as unknown as Db, "UK", new Date(), {
+      reason: "pm-trigger",
+      actorName: "PM Starmer",
+    });
+
+    expect(
+      result.snapLegitimacy?.factors.some((f) => f.code === "pact_broken_by_partner")
+    ).toBe(true);
+    expect(result.snapLegitimacy?.callingPartyModifier).toBeCloseTo(1.03, 4);
+  });
 });

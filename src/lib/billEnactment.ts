@@ -95,6 +95,7 @@ import {
   separationPolicyFromOptionId,
 } from "@/lib/banking/separationBill";
 import { applyResetLawBillEnactment } from "@/lib/resetLegislation/enactBill";
+import { processCoalitionPactBillBreach } from "@/lib/coalitions/commands/coalitionPact";
 
 import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
@@ -600,6 +601,11 @@ export async function onBillEnacted(
   // only); this covers the spending side for all national bills.
   if (isNationalBill && nationalScopeCountry && !supplyBill) {
     await syncFederalBudgetSpending(db, nationalScopeCountry);
+  }
+
+  // Binding coalition pact red-line breach detection (best-effort, non-throwing)
+  if (isNationalBill) {
+    await processCoalitionPactBillBreach(db, bill, resolvedCountry ?? undefined, currentTurn);
   }
 
   // Record policy reactions for all provisions

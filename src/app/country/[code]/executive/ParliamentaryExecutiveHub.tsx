@@ -30,6 +30,7 @@ import { getLowerChamberOfficeType } from "@/lib/legislature/chamberOfficeType";
 import { getGameStatePreset } from "@/lib/db/collections/gameState";
 import { getLiveLowerChamberSeats } from "@/lib/legislature/lowerChamberSeats";
 import { ParliamentaryGovernmentActions } from "./components/ParliamentaryGovernmentActions";
+import { CoalitionPactCard } from "./components/CoalitionPactCard";
 import { ReferendumConsentSection } from "@/components/uk/ReferendumConsentSection";
 import { ExecutiveTabsClient } from "./ExecutiveTabsClient";
 import { isCaretakerActive } from "@/lib/elections/rules/caretaker";
@@ -256,6 +257,7 @@ export async function ParliamentaryExecutiveHub({ countryId }: { countryId: Coun
     noConfidence,
     partyDocs,
     noConfidenceCooldownTurns,
+    pactCabinetMembers,
   ] = await Promise.all([
     govFormation?.pmNppId
       ? nppsCollection(db).findOne(
@@ -280,6 +282,11 @@ export async function ParliamentaryExecutiveHub({ countryId }: { countryId: Coun
       .find({ countryId, sequentialId: { $in: partySeqNums } })
       .toArray(),
     loadNoConfidenceCooldown(),
+    govFormation?.coalitionPact
+      ? getCabinetMembersCollection(db)
+          .find({ countryId }, { projection: { party: 1 } })
+          .toArray()
+      : Promise.resolve([]),
   ]);
 
   // --- Government formation: active votes and viewer permissions ---
@@ -330,6 +337,40 @@ export async function ParliamentaryExecutiveHub({ countryId }: { countryId: Coun
       : null;
 
   const partyBySeq = new Map(partyDocs.map((p) => [String(p.sequentialId), p]));
+
+  const pactCabinetSeatsByParty: Record<string, number> = {};
+  for (const member of pactCabinetMembers) {
+    if (!member.party) continue;
+    const key = String(member.party);
+    pactCabinetSeatsByParty[key] = (pactCabinetSeatsByParty[key] ?? 0) + 1;
+  }
+  const pactPartyLabels: Record<
+    string,
+    { partyId: string; name: string; abbreviation: string; color: string }
+  > = {};
+  for (const partyDoc of partyDocs) {
+    const key = String(partyDoc.sequentialId);
+    pactPartyLabels[key] = {
+      partyId: key,
+      name: partyDoc.name,
+      abbreviation: partyDoc.abbreviation,
+      color: partyDoc.color,
+    };
+  }
+  const viewerCanWithdrawPact = Boolean(
+    viewerCharacterId &&
+      govFormation?.coalitionPact &&
+      govFormation.coalitionPact.status !== "broken" &&
+      ((govFormation.pmCharacterId && govFormation.pmCharacterId.equals(viewerCharacterId)) ||
+        govFormation.coalitionPact.partnerPartyIds.some((partyId) => {
+          const party = partyBySeq.get(partyId);
+          return Boolean(
+            (party?.chairId && party.chairId.equals(viewerCharacterId)) ||
+              (party?.interimChair?.characterId &&
+                party.interimChair.characterId.equals(viewerCharacterId))
+          );
+        }))
+  );
 
   const partyRows: PartyRowMeta[] = sortedParties.map(([seqKey, seats]) => ({
     seqKey,
@@ -664,6 +705,16 @@ export async function ParliamentaryExecutiveHub({ countryId }: { countryId: Coun
               </p>
             )}
           </div>
+
+          {govFormation?.coalitionPact && (
+            <CoalitionPactCard
+              countryCode={countryId.toLowerCase()}
+              pact={govFormation.coalitionPact}
+              currentCabinetSeatsByParty={pactCabinetSeatsByParty}
+              partyLabels={pactPartyLabels}
+              canWithdraw={viewerCanWithdrawPact}
+            />
+          )}
         </div>
 
         <div className="space-y-6">
