@@ -147,10 +147,7 @@ export function evaluateEndorsementBetrayal(
  * Convert a positive betrayal penalty magnitude into signed negative
  * demographic-bucket approval deltas matching each country's bucket keys.
  */
-export function betrayalBucketImpacts(
-  penalty: number,
-  countryId?: string
-): Record<string, number> {
+export function betrayalBucketImpacts(penalty: number, countryId?: string): Record<string, number> {
   if (!Number.isFinite(penalty) || penalty <= 0) return {};
   const primary = -roundTo2(Math.min(ENDORSEMENT_BETRAYAL_MAX_LEGISLATOR_PENALTY, penalty));
   const secondary = -roundTo2(Math.abs(primary) * 0.7);

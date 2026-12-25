@@ -81,10 +81,7 @@ export async function processUnionEndorsementBetrayals(
       ...new Map(activeEndorsements.map((e) => [e.candidateId.toString(), e.candidateId])).values(),
     ];
     const candidateDocs = await electionCandidatesCollection(db)
-      .find(
-        { _id: { $in: candidateIds } },
-        { projection: { _id: 1, characterId: 1, nppId: 1 } }
-      )
+      .find({ _id: { $in: candidateIds } }, { projection: { _id: 1, characterId: 1, nppId: 1 } })
       .toArray();
     const legislatorIdByCandidateId = new Map<string, string>();
     for (const cand of candidateDocs) {

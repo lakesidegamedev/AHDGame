@@ -196,9 +196,7 @@ export async function settleVoteTurn(context: AccumulateVoteTurnStageContext): P
               .toArray()
               .catch(() => [])
           : [];
-      const approvalByUnionId = new Map(
-        unionDocs.map((u) => [u._id.toString(), u.approval])
-      );
+      const approvalByUnionId = new Map(unionDocs.map((u) => [u._id.toString(), u.approval]));
       unionEndorsementsByCandidate = new Map();
       for (const row of unionEndorsementRows) {
         const key = row.candidateId.toString();
