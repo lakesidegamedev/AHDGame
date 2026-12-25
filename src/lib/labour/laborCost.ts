@@ -60,6 +60,10 @@ export interface LabourContext {
    * uses the highest active floor when defensive legacy data overlaps.
    */
   collectiveAgreementWageFloorBySectorId?: ReadonlyMap<string, number>;
+  /** Non-wage collective agreement labor-cost multiplier per covered sector (1.0 standard). */
+  collectiveAgreementPackageLaborCostMultiplierBySectorId?: ReadonlyMap<string, number>;
+  /** Non-wage collective agreement productivity multiplier per covered sector (1.0 standard). */
+  collectiveAgreementPackageProductivityMultiplierBySectorId?: ReadonlyMap<string, number>;
   /** CorporateSector ids covered by an active no-strike term this turn. */
   noStrikeProtectedSectorIds?: ReadonlySet<string>;
   /** Output factors from active employer-scoped industrial action. */

@@ -94,10 +94,18 @@ export function resolveSectorLabourProductionEffects(
   const rawIndustrialActionFactor = unionsEnabled
     ? labour.industrialActionOutputFactorBySectorId?.get(sectorId)
     : undefined;
+  const rawPackageProductivity = labour.unionsEnabled
+    ? labour.collectiveAgreementPackageProductivityMultiplierBySectorId?.get(sectorId)
+    : undefined;
+  const packageProductivityFactor =
+    typeof rawPackageProductivity === "number" && Number.isFinite(rawPackageProductivity)
+      ? Math.max(0.5, Math.min(1.5, rawPackageProductivity))
+      : 1;
   const priorStaffing = sector.labourStaffingFactor;
   if (
     !strikeActive &&
     (rawIndustrialActionFactor === undefined || rawIndustrialActionFactor === 1) &&
+    packageProductivityFactor === 1 &&
     !(banned && labour.fullEnabled) &&
     (stateLabourTightness == null ||
       !Number.isFinite(stateLabourTightness) ||
@@ -144,6 +152,7 @@ export function resolveSectorLabourProductionEffects(
     outputFactor:
       strikeFactor *
       industrialActionFactor *
+      packageProductivityFactor *
       staffingFactor *
       undergroundOutputFactor(undergroundStrength),
     strikeMarginModifier: strikeActive ? STRIKE_MARGIN_PENALTY_PP : 0,
@@ -426,11 +435,18 @@ export function resolveSectorPayroll(
     labour.unionsEnabled && !unionsBanned && sector.unionization
       ? unionPremium(sector.unionization)
       : 0;
+  const packageLaborCostMultiplier =
+    labour.unionsEnabled === true
+      ? (labour.collectiveAgreementPackageLaborCostMultiplierBySectorId?.get(
+          input.sectorId ?? sector._id.toHexString()
+        ) ?? 1)
+      : 1;
   const wageMultiplier =
     wageLevel *
     floorMultiplier *
     techLaborCostMultiplier *
     employerWageCostMultiplier *
+    packageLaborCostMultiplier *
     (1 + unionPremiumPercent / 100);
 
   let wageAccumulator = wageIndexByState.get(sector.stateId);
