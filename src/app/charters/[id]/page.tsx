@@ -60,13 +60,11 @@ export default async function CharterDetailPage({ params }: PageParams) {
         name: string;
         sequentialId?: number | null;
         avatarUrl?: string | null;
-        profilePicture?: string | null;
         userId: ObjectId | null | undefined;
       }>({
         name: 1,
         sequentialId: 1,
         avatarUrl: 1,
-        profilePicture: 1,
         userId: 1,
       })
       .toArray(),
@@ -85,8 +83,6 @@ export default async function CharterDetailPage({ params }: PageParams) {
         name: c.name,
         sequentialId: c.sequentialId ?? null,
         avatarUrl: resolveCharacterAvatarUrl({
-          _id: c._id,
-          profilePicture: c.profilePicture ?? null,
           avatarUrl: c.avatarUrl ?? null,
         }),
         userId: c.userId ?? null,
