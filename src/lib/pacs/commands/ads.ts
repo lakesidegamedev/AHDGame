@@ -280,7 +280,6 @@ export async function purchasePacAd(
         votes: citedBill.votes,
         otherChamberVotes: citedBill.otherChamberVotes,
         vetoOverrideVotes: citedBill.vetoOverrideVotes,
-        overrideVotes: citedBill.overrideVotes,
       },
       voterKey,
       groupName: group.name,
