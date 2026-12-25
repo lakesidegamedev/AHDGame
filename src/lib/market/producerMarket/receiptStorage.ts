@@ -1122,10 +1122,6 @@ export async function encodeReceiptAsync(
         stores?.stores,
         fills,
       ]);
-      for (const rows of direct) if (Array.isArray(rows) && rows !== fills) await directRows(rows);
-      if (root.sectorTailFields && typeof root.sectorTailFields === "object")
-        await prepareObject(root.sectorTailFields as Record<string, unknown>);
-      clock.lap("receiptDirectRowsMs");
       for (const container of containers) {
         if (!container) continue;
         for (const [name, candidate] of Object.entries(container)) {
@@ -1242,8 +1238,15 @@ export async function encodeReceiptAsync(
           await setImmediate();
         }
       }
+      clock.lap("receiptTablesMs");
+      for (const rows of direct) if (Array.isArray(rows) && rows !== fills) await directRows(rows);
+      if (root.sectorTailFields && typeof root.sectorTailFields === "object")
+        await prepareObject(root.sectorTailFields as Record<string, unknown>);
+      clock.lap("receiptDirectRowsMs");
+    } else {
+      clock.lap("receiptTablesMs");
+      clock.lap("receiptDirectRowsMs");
     }
-    clock.lap("receiptTablesMs");
     if (options?.trustedPlain && Array.isArray(fills)) {
       const ids = (await nativeFills) ?? preencode((onChunk) => encodeBinaryFills(fills, onChunk));
       preencodedBinary = ids ? { $producerReceiptArray: ids, count: fills.length } : null;

@@ -247,7 +247,10 @@ async function processNppCorporationDecisionsFrozen(
   now: Date,
   techTreesEnabled = false,
   preloaded?: NppCorporationDecisionPreload,
-  subhour?: Pick<NppCorporationDecisionPreload, "cohortParity" | "settledBudgetBasisByCorpId">
+  subhour?: Pick<
+    NppCorporationDecisionPreload,
+    "cohortParity" | "settledBudgetBasisByCorpId" | "batchRelocationCredit"
+  >
 ): Promise<Omit<Awaited<ReturnType<typeof processNppCorporationDecisions>>, "relocationBonds">> {
   if (!preloaded?.batchRelocationCredit && !subhour)
     return processNppCorporationDecisions(db, turn, now, techTreesEnabled, preloaded, subhour);
@@ -272,7 +275,10 @@ async function processNppCorporationDecisions(
   now: Date,
   techTreesEnabled: boolean = false,
   preloaded?: NppCorporationDecisionPreload,
-  subhour?: Pick<NppCorporationDecisionPreload, "cohortParity" | "settledBudgetBasisByCorpId">
+  subhour?: Pick<
+    NppCorporationDecisionPreload,
+    "cohortParity" | "settledBudgetBasisByCorpId" | "batchRelocationCredit"
+  >
 ): Promise<{
   relocationBonds?: import("@/lib/db/types").Bond[];
   corpUpdates: NppCorpUpdateOp[];
@@ -1002,17 +1008,18 @@ async function processNppCorporationDecisions(
 
   // v2: one cohort bundle for the relocation-bond credit fan. Absent on v1,
   // where `resolveNppMarketEntryCredit` reads per corporation.
-  const relocationCreditBatch = preloaded?.batchRelocationCredit
-    ? createRelocationCreditBatch({
-        db,
-        corporations: nppCorps,
-        sectorsByCorp,
-        heldBondsByCorpId,
-        fxByCurrency: fxByCurrency as ReadonlyMap<CurrencyCode, number>,
-        bankRates,
-        writeReason: setNppMarketEntryReason,
-      })
-    : null;
+  const relocationCreditBatch =
+    preloaded?.batchRelocationCredit || subhour?.batchRelocationCredit
+      ? createRelocationCreditBatch({
+          db,
+          corporations: nppCorps,
+          sectorsByCorp,
+          heldBondsByCorpId,
+          fxByCurrency: fxByCurrency as ReadonlyMap<CurrencyCode, number>,
+          bankRates,
+          writeReason: setNppMarketEntryReason,
+        })
+      : null;
 
   const orderedCorps =
     conversionPaceShare > 0

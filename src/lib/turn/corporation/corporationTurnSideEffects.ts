@@ -103,6 +103,37 @@ import type { TreasuryCashContext } from "@/lib/nationalization/treasuryLedger";
 
 const nppSubhourJournalTurn = (targetTurn: number) => targetTurn + 0.5;
 
+type NppBudgetBasisRow = readonly [
+  corporationId: string,
+  revenue: number,
+  incomePreDividends: number,
+];
+
+/** Keep the compact NPP decision inputs beside the settled producer receipt for the next sub-hour tick. */
+async function persistNppDecisionBudgetBasis(
+  db: Db,
+  worldEpoch: string,
+  turn: number,
+  corpSnapshots: readonly Pick<CorpSnapshot, "corpId" | "revenue" | "incomePreDividends">[]
+): Promise<void> {
+  if (corpSnapshots.length === 0) return;
+  const rows: NppBudgetBasisRow[] = corpSnapshots.map(({ corpId, revenue, incomePreDividends }) => [
+    corpId.toHexString(),
+    revenue,
+    incomePreDividends,
+  ]);
+  const key = JSON.stringify([worldEpoch, turn]);
+  const result = await producerEconomyTurnsCollection<{ _id: string; status: string }>(
+    db
+  ).updateOne({ _id: key, status: "settled" }, { $set: { nppBudgetBasis: rows } });
+  if (result.matchedCount !== 1)
+    logger.warn(
+      "corporationTurn",
+      "NPP decision budget basis was not stored on the settled producer receipt",
+      { turn, key }
+    );
+}
+
 export async function nppDecisionsHandledSubhour(
   db: Db,
   journal: JournalContext,
@@ -170,47 +201,65 @@ export async function runNppCorporationDecisionsSubhour(
     liveFromTurn: config?.producerMarketLiveFromTurn,
   });
   const previousTurn = targetTurn - 1;
+  let settledBudgetBasisByCorpId:
+    Map<string, { revenue: number; incomePreDividends: number }> | undefined;
   if (path === "funded") {
-    const settled = await producerEconomyTurnsCollection<{ _id: string; status: string }>(
-      db
-    ).findOne(
-      { worldEpoch, turn: previousTurn, status: "settled" },
-      { projection: { _id: 1, status: 1 } }
-    );
-    if (!settled) return { completed: false, corporations: 0, sectors: 0 };
-  }
-  const history =
-    path === "funded"
-      ? await corporationHistoryCollection(db)
-          .find(
-            { turn: previousTurn },
-            {
-              projection: {
-                corporationId: 1,
-                revenue: 1,
-                incomePreDividends: 1,
-                currencyCode: 1,
-                fxRateAtWrite: 1,
-              },
-            }
+    const settledTurns = producerEconomyTurnsCollection<{
+      _id: string;
+      status: string;
+      nppBudgetBasis?: readonly NppBudgetBasisRow[];
+    }>(db);
+    const settledProjection = { projection: { _id: 1, status: 1, nppBudgetBasis: 1 } };
+    const settled =
+      (worldEpoch
+        ? await settledTurns.findOne(
+            { _id: JSON.stringify([worldEpoch, previousTurn]), status: "settled" },
+            settledProjection
           )
-          .toArray()
-      : [];
-  if (path === "funded" && history.length === 0)
-    return { completed: false, corporations: 0, sectors: 0 };
-  const settledBudgetBasisByCorpId = new Map(
-    history.map((row) => [
-      row.corporationId.toString(),
-      {
-        revenue: readCorpEconomicAnchor(row.revenue, row.currencyCode, row.fxRateAtWrite ?? 1),
-        incomePreDividends: readCorpEconomicAnchor(
-          row.incomePreDividends ?? 0,
-          row.currencyCode,
-          row.fxRateAtWrite ?? 1
-        ),
-      },
-    ])
-  );
+        : null) ??
+      (await settledTurns.findOne(
+        { worldEpoch, turn: previousTurn, status: "settled" },
+        settledProjection
+      ));
+    if (!settled) return { completed: false, corporations: 0, sectors: 0 };
+    if (settled.nppBudgetBasis?.length) {
+      settledBudgetBasisByCorpId = new Map(
+        settled.nppBudgetBasis.map(([corporationId, revenue, incomePreDividends]) => [
+          corporationId,
+          { revenue, incomePreDividends },
+        ])
+      );
+    } else {
+      const history = await corporationHistoryCollection(db)
+        .find(
+          { turn: previousTurn },
+          {
+            projection: {
+              corporationId: 1,
+              revenue: 1,
+              incomePreDividends: 1,
+              currencyCode: 1,
+              fxRateAtWrite: 1,
+            },
+          }
+        )
+        .toArray();
+      if (history.length === 0) return { completed: false, corporations: 0, sectors: 0 };
+      settledBudgetBasisByCorpId = new Map(
+        history.map((row) => [
+          row.corporationId.toString(),
+          {
+            revenue: readCorpEconomicAnchor(row.revenue, row.currencyCode, row.fxRateAtWrite ?? 1),
+            incomePreDividends: readCorpEconomicAnchor(
+              row.incomePreDividends ?? 0,
+              row.currencyCode,
+              row.fxRateAtWrite ?? 1
+            ),
+          },
+        ])
+      );
+    }
+  }
   // The half-turn key survives the hourly journal clear and its age pruning.
   const journal: JournalContext = {
     db,
@@ -231,7 +280,8 @@ export async function runNppCorporationDecisionsSubhour(
           modulus: nppCorporations >= 16 ? 4 : 2,
           remainder: targetTurn % (nppCorporations >= 16 ? 4 : 2),
         },
-        ...(path === "funded" ? { settledBudgetBasisByCorpId } : {}),
+        batchRelocationCredit: true,
+        ...(settledBudgetBasisByCorpId ? { settledBudgetBasisByCorpId } : {}),
       })
   );
   await runJournaledStep(journal, "nppManufacturingProjects", "refuse", () =>
@@ -536,6 +586,18 @@ async function runCorporationTurnSideEffectsWork(
     turn: typeof turn === "number" ? turn : (gameState?.currentTurn ?? 0),
     worldEpoch: gameState?.worldEpochId,
   };
+  if (funded && typeof turn === "number" && gameState?.worldEpochId && corpSnapshots.length > 0) {
+    sideEffects.push(
+      persistNppDecisionBudgetBasis(db, gameState.worldEpochId, turn, corpSnapshots).catch(
+        (error: unknown) => {
+          logger.warn("corporationTurn", "Could not persist NPP decision budget basis", {
+            turn,
+            error: error instanceof Error ? error.message : String(error),
+          });
+        }
+      )
+    );
+  }
   await drainDeferredTurnWork();
   const dividendFundIds = new Map<string, ObjectId>();
   if (workerConfig.batchFundDividends() !== "off") {
@@ -778,7 +840,7 @@ async function runCorporationTurnSideEffectsWork(
         await partitionedBulkWrite(
           corporateSectorsCollection<Document>(db),
           chunk,
-          journal.stage >= 2 ? 1 : 4
+          journal.stage >= 2 ? 1 : 8
         );
       },
       { parallelById: true }
@@ -844,7 +906,7 @@ async function runCorporationTurnSideEffectsWork(
                 plan,
                 async (chunk) => {
                   await waitForSectorPlan();
-                  await partitionedBulkWrite(corporationsCollection<Document>(db), chunk, 4);
+                  await partitionedBulkWrite(corporationsCollection<Document>(db), chunk, 8);
                 },
                 { parallelById: true }
               )
