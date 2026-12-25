@@ -13,7 +13,7 @@ describe("conditionalJson", () => {
     expect(res.status).toBe(200);
     const etag = res.headers.get("etag");
     expect(etag).toMatch(/^"[a-f0-9]{40}"$/); // sha1 hex, quoted
-    expect(res.headers.get("cache-control")).toBe("private, no-cache, no-transform");
+    expect(res.headers.get("cache-control")).toBe("private, no-cache");
     expect(await res.json()).toEqual({ a: 1, b: [2, 3] });
   });
 

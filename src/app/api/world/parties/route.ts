@@ -68,10 +68,7 @@ export async function GET() {
 
     if (Object.keys(dominantPartyIds).length === 0) {
       const response = NextResponse.json({});
-      response.headers.set(
-        "Cache-Control",
-        "public, s-maxage=120, stale-while-revalidate=300, no-transform"
-      );
+      response.headers.set("Cache-Control", "public, s-maxage=120, stale-while-revalidate=300");
       return response;
     }
 
@@ -114,10 +111,7 @@ export async function GET() {
     }
 
     const response = NextResponse.json(result);
-    response.headers.set(
-      "Cache-Control",
-      "public, s-maxage=120, stale-while-revalidate=300, no-transform"
-    );
+    response.headers.set("Cache-Control", "public, s-maxage=120, stale-while-revalidate=300");
     return response;
   } catch (error) {
     return handleRouteError(error);

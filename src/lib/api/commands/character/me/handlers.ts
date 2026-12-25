@@ -35,7 +35,7 @@ import { usersCollection } from "@/lib/db/repositories/users";
 // (corporation: null) response to the post-founding refetch, making a newly
 // founded corp "disappear" until a hard refresh. no-store keeps it fresh.
 const ME_CACHE_HEADERS = {
-  "Cache-Control": "no-store, no-transform",
+  "Cache-Control": "no-store",
 };
 
 // GET /api/character/me — Returns the authenticated user's character data and their current CEO corporation if any.

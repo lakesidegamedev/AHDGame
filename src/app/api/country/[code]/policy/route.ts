@@ -40,7 +40,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ code
 
     if (scope === "national") {
       return NextResponse.json(await loadNationalPolicyRecords(countryId), {
-        headers: { "Cache-Control": "no-store, max-age=0, no-transform" },
+        headers: { "Cache-Control": "no-store, max-age=0" },
       });
     }
 
@@ -83,7 +83,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ code
       const subsidyOut = subsidies.map((subsidy) => buildSubsidyResponse(subsidy));
       const resetLawOut = await loadResetLawPolicyRecords(db, countryId, "regional", stateId);
       return NextResponse.json([...out, ...resetLawOut, ...subsidyOut], {
-        headers: { "Cache-Control": "no-store, max-age=0, no-transform" },
+        headers: { "Cache-Control": "no-store, max-age=0" },
       });
     }
 

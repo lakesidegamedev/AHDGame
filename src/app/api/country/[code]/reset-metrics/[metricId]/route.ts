@@ -35,7 +35,7 @@ export async function GET(
       });
     }
     return NextResponse.json(detail, {
-      headers: { "Cache-Control": "no-store, no-transform" },
+      headers: { "Cache-Control": "no-store" },
     });
   } catch (error) {
     return handleRouteError(error);

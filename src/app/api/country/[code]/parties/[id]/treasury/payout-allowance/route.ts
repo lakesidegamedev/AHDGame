@@ -127,6 +127,6 @@ async function handleGET(request: Request, { params }: RouteParams) {
 
 export const GET = withNoStore(async (request: Request, context: RouteParams) => {
   const response = await handleGET(request, context);
-  response.headers.set("Cache-Control", "private, no-store, no-transform");
+  response.headers.set("Cache-Control", "private, no-store");
   return response;
 });

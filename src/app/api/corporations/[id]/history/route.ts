@@ -89,8 +89,8 @@ export async function GET(request: Request, { params }: RouteParams) {
         {
           headers: {
             "Cache-Control": corporation.isPrivate
-              ? "private, no-store, no-transform"
-              : "public, s-maxage=120, stale-while-revalidate=300, no-transform",
+              ? "private, no-store"
+              : "public, s-maxage=120, stale-while-revalidate=300",
           },
         }
       );
@@ -110,8 +110,8 @@ export async function GET(request: Request, { params }: RouteParams) {
     const MAX_CHART_POINTS = 500;
     const SPARKLINE_POINTS = 20;
     const historyCacheControl = corporation.isPrivate
-      ? "private, no-store, no-transform"
-      : "public, s-maxage=120, stale-while-revalidate=300, no-transform";
+      ? "private, no-store"
+      : "public, s-maxage=120, stale-while-revalidate=300";
 
     if (sparkline) {
       const sparkPoints = await corporationHistoryCollection(db)

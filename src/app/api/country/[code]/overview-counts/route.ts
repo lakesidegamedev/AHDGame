@@ -318,7 +318,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ cod
       }
     }
     return NextResponse.json(counts, {
-      headers: { "Cache-Control": "no-store, max-age=0, no-transform" },
+      headers: { "Cache-Control": "no-store, max-age=0" },
     });
   } catch (error) {
     return handleRouteError(error);

@@ -18,7 +18,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ cod
     if (!response) {
       return errorResponse(404, "No political metrics data available");
     }
-    return NextResponse.json(response, { headers: { "Cache-Control": "no-store, no-transform" } });
+    return NextResponse.json(response, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     return handleRouteError(error);
   }

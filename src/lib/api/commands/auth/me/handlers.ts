@@ -504,7 +504,7 @@ export const GET = withNoStore(async () => {
           // no-store, not a positive max-age: /api/auth/me carries per-user
           // unread counts and character-gate state that a CDN/browser must
           // never serve stale or cross-user (matches /api/character/me).
-          "Cache-Control": "no-store, no-transform",
+          "Cache-Control": "no-store",
         },
       }
     );

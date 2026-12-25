@@ -34,11 +34,9 @@ export const COMMODITY_DEMAND_CALIBRATION: Record<
     oil: 0.55,
     energy: 0.55,
   },
-  // Measured on clean 50-turn 2027-default worldsim (PR #10138, turn 51):
-  // every commodity remained demand-heavy (max advertising D/S 7.41x,
-  // healthcare_services 5.66x, pharmaceuticals 5.02x at t47). Scaled to keep
-  // mild scarcity (~1.1-1.5x D/S) so real price inflation stays active without
-  // pinning services at the 3x ceiling.
+  // Scaled from a clean 50-turn 2027-default worldsim to keep mild scarcity
+  // (~1.1-1.5x D/S) so price inflation stays active without pinning services
+  // at the 3x ceiling.
   "2027": {
     advertising: 0.2,
     healthcare_services: 0.28,

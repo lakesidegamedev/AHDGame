@@ -13,7 +13,7 @@ const POINTS = 40;
 // cache policy: game-state: public game numbers, no per-user data, short CDN TTL
 function publicJson(body: unknown) {
   return NextResponse.json(body, {
-    headers: { "Cache-Control": "public, s-maxage=60, stale-while-revalidate=120, no-transform" },
+    headers: { "Cache-Control": "public, s-maxage=60, stale-while-revalidate=120" },
   });
 }
 

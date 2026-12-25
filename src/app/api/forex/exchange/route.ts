@@ -164,7 +164,7 @@ export async function GET() {
         // it's safe to edge-cache. Short TTL because the order book reacts to
         // trades — 15s keeps N-user polling off the origin without a stale feel.
         headers: {
-          "Cache-Control": "public, s-maxage=15, stale-while-revalidate=30, no-transform",
+          "Cache-Control": "public, s-maxage=15, stale-while-revalidate=30",
         },
       }
     );

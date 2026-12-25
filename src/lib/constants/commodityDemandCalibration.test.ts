@@ -74,7 +74,7 @@ describe("commodity demand calibration", () => {
   });
 
   it("brings each 2027 corrected commodity into a mild-scarcity band (no glut, no runaway)", () => {
-    // Raw D/S measured on clean 50-turn 2027-default worldsim (PR #10138).
+    // Raw D/S measured on a clean 50-turn 2027-default worldsim.
     const measuredDs: Record<string, number> = {
       advertising: 7.41,
       healthcare_services: 5.66,

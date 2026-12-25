@@ -214,7 +214,7 @@ export async function GET() {
           pendingCharterCount: 0,
           pendingSeasonRecapId: null,
         },
-        { headers: { "Cache-Control": "private, max-age=5, no-transform" } }
+        { headers: { "Cache-Control": "private, max-age=5" } }
       );
     }
 
@@ -314,7 +314,7 @@ export async function GET() {
           pendingCharterCount: 0,
           pendingSeasonRecapId: null,
         },
-        { headers: { "Cache-Control": "private, max-age=5, no-transform" } }
+        { headers: { "Cache-Control": "private, max-age=5" } }
       );
     }
 
@@ -919,7 +919,7 @@ export async function GET() {
         crisisActionCount,
       },
       // Per-user and changes the moment a crisis moves: never stored anywhere.
-      { headers: { "Cache-Control": "private, no-store, no-transform" } }
+      { headers: { "Cache-Control": "private, no-store" } }
     );
     // Mirror the opt-in onto the cookie the root template reads. Running here,
     // on every app load, is what carries a toggle made on another device to

@@ -22,7 +22,7 @@ describe("live stock quote snapshots", () => {
 
   it("revalidates snapshots rather than serving stale shared quotes", async () => {
     const first = await GET(request());
-    expect(first.headers.get("cache-control")).toBe("private, no-cache, no-transform");
+    expect(first.headers.get("cache-control")).toBe("private, no-cache");
     expect(await first.json()).toMatchObject({
       exchange: "NYSE",
       turn: 100,
