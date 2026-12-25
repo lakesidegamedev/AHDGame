@@ -3,7 +3,9 @@ import Link from "next/link";
 import { ObjectId } from "mongodb";
 import { getAuthUserWithCharacter } from "@/lib/auth";
 import { getDb } from "@/lib/mongodb";
+import { CountryFlag } from "@/components/CountryFlag";
 import { Badge } from "@/components/ui";
+import { getCountryConfig } from "@/lib/constants/countries";
 import type { PartyCharter, PartyCharterStatus } from "@/lib/db/types/partyCharter";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { partyChartersCollection } from "@/lib/db/repositories/partyCharters";
@@ -86,7 +88,7 @@ export default async function ChartersListPage() {
               <li key={charter._id.toString()}>
                 <Link
                   href={`/charters/${charter._id.toString()}`}
-                  className="block rounded-lg border border-card-border bg-card p-4 transition-colors hover:border-primary/40"
+                  className="block rounded-xl border border-card-border bg-card p-4 shadow-card transition-colors hover:border-primary/40"
                 >
                   <div className="flex items-start justify-between gap-4">
                     <div className="min-w-0">
@@ -94,13 +96,23 @@ export default async function ChartersListPage() {
                         {charter.proposedName}{" "}
                         <span className="font-normal text-muted">({charter.proposedAbbr})</span>
                       </h2>
-                      <p className="mt-1 text-body-sm text-muted">
-                        {charter.countryId} ·{" "}
-                        {charter.status === "pending-signatures"
-                          ? `${signedCount}/${requiredCount} signed`
-                          : charter.status === "founder-replacement"
-                            ? `awaiting replacement founder`
-                            : null}
+                      <p className="mt-1 flex items-center gap-1.5 text-body-sm text-muted">
+                        <CountryFlag country={charter.countryId} size="sm" />
+                        <span>{getCountryConfig(charter.countryId)?.name ?? charter.countryId}</span>
+                        {charter.status === "pending-signatures" && (
+                          <>
+                            <span>·</span>
+                            <span className="font-mono tabular-nums">
+                              {signedCount}/{requiredCount} signed
+                            </span>
+                          </>
+                        )}
+                        {charter.status === "founder-replacement" && (
+                          <>
+                            <span>·</span>
+                            <span>awaiting replacement founder</span>
+                          </>
+                        )}
                       </p>
                     </div>
                     <div className="flex flex-col items-end gap-1">

@@ -1,7 +1,6 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { pillClass } from "@/components/ui/selectedState";
 import type { ResultsCandidate, ResultsUnit } from "@/lib/elections/liveResults/types";
 import styles from "./ResultsTable.module.css";
 import { formatVotes } from "./resultsFormat";
@@ -62,9 +61,11 @@ export function ResultsTable({ units, candidatesById, unitLabel, title }: Result
       type="button"
       aria-pressed={sortKey === key}
       onClick={() => setSortKey(key)}
-      className={`px-2 py-1 text-body-sm font-semibold uppercase tracking-wider ${pillClass(
+      className={`border-b-2 pb-1 text-body-sm font-semibold uppercase tracking-wider transition-colors ${
         sortKey === key
-      )} ${alignRight ? "text-right" : "text-left"}`}
+          ? "border-primary text-foreground"
+          : "border-transparent text-muted hover:text-foreground"
+      } ${alignRight ? "text-right" : "text-left"}`}
     >
       {label}
       {sortKey === key && <span aria-hidden="true">{key === "reporting" ? " ↓" : " ↑"}</span>}
@@ -72,7 +73,7 @@ export function ResultsTable({ units, candidatesById, unitLabel, title }: Result
   );
 
   return (
-    <div className="min-w-0 rounded-xl border border-card-border bg-card p-3 sm:p-5">
+    <div className="min-w-0 rounded-xl border border-card-border bg-card p-3 shadow-card sm:p-5">
       <h3 className="mb-3 text-body-lg font-semibold">{title}</h3>
       <div className={styles.frame}>
         <table aria-label={title} className={`${styles.results} w-full text-body`}>

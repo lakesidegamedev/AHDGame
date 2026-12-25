@@ -4,7 +4,10 @@ import { ObjectId } from "mongodb";
 import { getAuthUserWithCharacter } from "@/lib/auth";
 import { getDb } from "@/lib/mongodb";
 import { getGameClock } from "@/lib/time/gameClock.server";
+import { Avatar } from "@/components/Avatar";
+import { CountryFlag } from "@/components/CountryFlag";
 import { Badge } from "@/components/ui";
+import { resolveCharacterAvatarUrl } from "@/lib/character/avatarUrl";
 import { PlatformSliders } from "@/components/charters/PlatformSliders";
 import { CharterActions } from "@/components/charters/CharterActions";
 import { FounderSlotReplace } from "@/components/charters/FounderSlotReplace";
@@ -52,8 +55,18 @@ export default async function CharterDetailPage({ params }: PageParams) {
   const [founderCharacters, ratifiedParty, countryIdentity] = await Promise.all([
     charactersCollection(db)
       .find({ _id: { $in: charter.foundersCharacterIds } })
-      .project<{ _id: ObjectId; name: string; userId: ObjectId | null | undefined }>({
+      .project<{
+        _id: ObjectId;
+        name: string;
+        sequentialId?: number | null;
+        avatarUrl?: string | null;
+        profilePicture?: string | null;
+        userId: ObjectId | null | undefined;
+      }>({
         name: 1,
+        sequentialId: 1,
+        avatarUrl: 1,
+        profilePicture: 1,
         userId: 1,
       })
       .toArray(),
@@ -66,7 +79,19 @@ export default async function CharterDetailPage({ params }: PageParams) {
     resolveCountryIdentity(db, charter.countryId),
   ]);
   const characterById = new Map(
-    founderCharacters.map((c) => [c._id.toString(), { name: c.name, userId: c.userId ?? null }])
+    founderCharacters.map((c) => [
+      c._id.toString(),
+      {
+        name: c.name,
+        sequentialId: c.sequentialId ?? null,
+        avatarUrl: resolveCharacterAvatarUrl({
+          _id: c._id,
+          profilePicture: c.profilePicture ?? null,
+          avatarUrl: c.avatarUrl ?? null,
+        }),
+        userId: c.userId ?? null,
+      },
+    ])
   );
 
   // The viewer's "my signatures" surface includes any slot owned by the
@@ -112,9 +137,11 @@ export default async function CharterDetailPage({ params }: PageParams) {
             {charter.status}
           </Badge>
         </div>
-        <p className="mt-1 text-body-sm text-muted">
+        <p className="mt-1 flex flex-wrap items-center gap-1.5 text-body-sm text-muted">
           {/* wall-clock by design: charter.createdAt is an immutable history timestamp */}
-          {charter.countryId} · created {charter.createdAt.toLocaleString()}
+          <CountryFlag country={charter.countryId} size="sm" />
+          <span>{countryName}</span>
+          <span>· created {charter.createdAt.toLocaleString()}</span>
           {charter.expiresAt
             ? ` · expires ${clock.formatAbsoluteDeadline(
                 // Project from the turn so the displayed deadline stays put across
@@ -129,15 +156,15 @@ export default async function CharterDetailPage({ params }: PageParams) {
       </div>
 
       {isBannedAtCreation && (
-        <section className="mb-6 rounded-lg border border-rose-500/40 bg-rose-500/10 p-5">
-          <h2 className="mb-2 text-body font-bold text-rose-300">
+        <section className="mb-6 rounded-xl border border-error/40 bg-error/10 p-5 shadow-card">
+          <h2 className="mb-2 text-body font-bold text-error">
             Party created — but banned in {countryName}
           </h2>
           <p className="mb-3 text-body text-foreground">
             <strong>{charter.proposedName}</strong> was successfully ratified, but {countryName} is
             a one-party state. New parties are automatically banned at creation by the regime.
           </p>
-          <p className="mb-2 text-body-sm font-semibold uppercase tracking-wide text-rose-300">
+          <p className="mb-2 text-body-sm font-semibold uppercase tracking-wide text-error">
             What this means
           </p>
           <ul className="mb-3 list-disc space-y-1 pl-5 text-body text-foreground">
@@ -199,15 +226,23 @@ export default async function CharterDetailPage({ params }: PageParams) {
                 key={cid.toString()}
                 className="flex flex-col gap-2 rounded-md border border-card-border bg-background/50 px-3 py-2"
               >
-                <div className="flex items-center justify-between">
-                  <span className="flex items-baseline gap-2">
-                    <span className="text-body-sm font-medium text-muted">{role}</span>
-                    <span className="font-medium">
-                      {characterName}
-                      {isMine && (
-                        <span className="ml-2 text-body-sm font-medium text-primary">yours</span>
-                      )}
-                    </span>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="flex min-w-0 items-center gap-2.5">
+                    <span className="shrink-0 text-body-sm font-medium text-muted">{role}</span>
+                    {meta ? (
+                      <Link
+                        href={`/character/${meta.sequentialId ?? cid.toString()}`}
+                        className="inline-flex min-w-0 items-center gap-2 font-medium text-foreground transition-colors hover:text-primary"
+                      >
+                        <Avatar url={meta.avatarUrl} name={characterName} size="h-6 w-6" />
+                        <span className="truncate">{characterName}</span>
+                      </Link>
+                    ) : (
+                      <span className="truncate font-medium">{characterName}</span>
+                    )}
+                    {isMine && (
+                      <span className="shrink-0 text-body-sm font-medium text-primary">yours</span>
+                    )}
                   </span>
                   <Badge color={status.color}>{status.label}</Badge>
                 </div>

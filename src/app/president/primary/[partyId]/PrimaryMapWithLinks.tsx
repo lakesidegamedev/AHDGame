@@ -3,7 +3,6 @@
 import { useState } from "react";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import { PrimaryElectoralMap, type PrimaryStateData } from "@/components/PrimaryElectoralMap";
-import { pillClass } from "@/components/ui/selectedState";
 
 interface PrimaryMapWithLinksProps {
   partyId: string;
@@ -50,20 +49,30 @@ export function PrimaryMapWithLinks({
   const [mapMode, setMapMode] = useState<"leader" | "delegates">(defaultMapMode);
 
   const modeToggle = (
-    <div className="flex items-center gap-2">
+    <div role="tablist" aria-label="Primary map view" className="flex items-center gap-5 border-b border-card-border">
       <button
         type="button"
+        role="tab"
+        aria-selected={mapMode === "leader"}
         onClick={() => setMapMode("leader")}
-        className={`px-2.5 py-1 text-body-sm ${pillClass(mapMode === "leader")}`}
-        aria-pressed={mapMode === "leader"}
+        className={`-mb-px border-b-2 pb-1.5 text-body-sm font-medium transition-colors ${
+          mapMode === "leader"
+            ? "border-primary text-foreground"
+            : "border-transparent text-muted hover:text-foreground"
+        }`}
       >
         Leader
       </button>
       <button
         type="button"
+        role="tab"
+        aria-selected={mapMode === "delegates"}
         onClick={() => setMapMode("delegates")}
-        className={`px-2.5 py-1 text-body-sm ${pillClass(mapMode === "delegates")}`}
-        aria-pressed={mapMode === "delegates"}
+        className={`-mb-px border-b-2 pb-1.5 text-body-sm font-medium transition-colors ${
+          mapMode === "delegates"
+            ? "border-primary text-foreground"
+            : "border-transparent text-muted hover:text-foreground"
+        }`}
       >
         Delegates
       </button>

@@ -33,8 +33,7 @@ export function ParticipationLedgerCard({ data }: { data?: ParticipationSummary 
         </div>
         {ROWS.map((row) => {
           const value = data[row.key] as number;
-          const tone =
-            value < -0.05 ? "text-red-500" : value > 0.05 ? "text-emerald-500" : "text-muted";
+          const tone = value < -0.05 ? "text-error" : value > 0.05 ? "text-success" : "text-muted";
           return (
             <div key={row.key} className="flex justify-between gap-3">
               <span className="text-muted">{row.label}</span>
