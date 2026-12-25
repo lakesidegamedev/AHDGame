@@ -337,8 +337,19 @@ export async function loadCountryQueuedUnitsByLane(
   countryId: string,
   turn: number
 ): Promise<Map<OperatingSectorType, number>> {
+  const dbName = db.databaseName;
+  if (typeof dbName !== "string" || dbName.length === 0) {
+    const result = new Map<OperatingSectorType, number>();
+    for (const { sector } of await loadBuildingSectors(db, [countryId], null)) {
+      const queued = queuedUndeliveredUnits(sector.buildQueue, turn);
+      if (queued <= 0) continue;
+      const lane = sector.sectorType;
+      result.set(lane, (result.get(lane) ?? 0) + queued);
+    }
+    return result;
+  }
   const now = Date.now();
-  const key = `${db.databaseName ?? ""}:${countryId}:${turn}`;
+  const key = `${dbName}:${countryId}:${turn}`;
   let dbCache = queuedByLaneCache.get(db);
   if (!dbCache) {
     dbCache = new Map();
