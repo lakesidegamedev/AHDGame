@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { logger } from "@/lib/observability/logger";
 import type { Db } from "mongodb";
 import { getDb } from "@/lib/mongodb";
@@ -70,33 +71,93 @@ export const REGION_DEMOGRAPHIC_CATEGORY_IDS: Partial<Record<CountryId, string[]
 
 // ── Shared data-fetching helpers ──
 
-export async function getRegionState(stateId: string, countryId: CountryId): Promise<State | null> {
+export const REGION_STATE_PROJECTION = {
+  sectorOutputSnapshots: 0,
+  sectorRevenueSnapshots: 0,
+  conflictCapacityApplied: 0,
+  subhourBase: 0,
+} as const;
+
+export const getRegionState = cache(
+  async (stateId: string, countryId: CountryId): Promise<State | null> => {
+    try {
+      const db = await getDb();
+      return statesCollection(db).findOne(
+        { _id: stateId, countryId },
+        { projection: REGION_STATE_PROJECTION }
+      );
+    } catch (error) {
+      logger.error("regionData", "Error fetching region state:", error);
+      return null;
+    }
+  }
+);
+
+export const getCountryParties = cache(async (countryId: CountryId): Promise<PoliticalParty[]> => {
   try {
     const db = await getDb();
-    return statesCollection(db).findOne({ _id: stateId, countryId });
+    return politicalPartiesCollection(db)
+      .find(
+        { countryId },
+        {
+          projection: {
+            sequentialId: 1,
+            name: 1,
+            abbreviation: 1,
+            color: 1,
+            economicPosition: 1,
+            socialPosition: 1,
+            isDefault: 1,
+            isDefunct: 1,
+          },
+        }
+      )
+      .sort({ sequentialId: 1 })
+      .toArray();
   } catch (error) {
-    logger.error("regionData", "Error fetching region state:", error);
-    return null;
+    logger.error("regionData", "Error fetching country parties:", error);
+    return [];
   }
-}
+});
+
+export const getRegionStatePartyOrgRows = cache(
+  async (stateId: string, countryId: CountryId): Promise<StatePartyOrg[]> => {
+    try {
+      const db = await getDb();
+      return statePartyOrgCollection(db)
+        .find(
+          { countryId, stateId },
+          {
+            projection: {
+              _id: 1,
+              stateId: 1,
+              partyId: 1,
+              countryId: 1,
+              organization: 1,
+              registration: 1,
+              politicalStrength: 1,
+              chairId: 1,
+              viceChairId: 1,
+              treasurerId: 1,
+              createdAt: 1,
+              updatedAt: 1,
+            },
+          }
+        )
+        .toArray();
+    } catch (error) {
+      logger.error("regionData", "Error fetching statePartyOrg rows:", error);
+      return [];
+    }
+  }
+);
 
 export async function getUserData() {
   const authData = await getAuthUserWithCharacter();
   if (!authData) return null;
 
-  let homeStateName: string | undefined;
-  if (authData.character?.homeState && authData.character.countryId) {
-    const db = await getDb();
-    const homeState = await statesCollection(db).findOne({
-      _id: authData.character.homeState,
-      countryId: authData.character.countryId,
-    });
-    homeStateName = homeState?.name;
-  }
-
   return {
     ...authData,
-    homeStateName,
     isAdmin: authData.isAdmin ?? false,
   };
 }
@@ -108,9 +169,23 @@ export async function getCurrentPartyNav(
         countryId?: CountryId | null;
       }
     | null
-    | undefined
+    | undefined,
+  preloadedParties?: readonly Pick<PoliticalParty, "sequentialId" | "name" | "countryId">[]
 ) {
   if (!character?.party || !character.countryId || !Number.isFinite(Number(character.party))) {
+    return null;
+  }
+
+  if (preloadedParties && character.countryId) {
+    const seqId = Number(character.party);
+    const match = preloadedParties.find((p) => p.sequentialId === seqId);
+    if (match) {
+      return {
+        id: character.party,
+        name: match.name,
+        countryId: match.countryId ?? character.countryId,
+      };
+    }
     return null;
   }
 
@@ -199,6 +274,31 @@ export async function getStatePartyBudgets(
   }
 }
 
+export function electorateProjectionPartiesFromDocs(
+  parties: readonly Pick<
+    PoliticalParty,
+    | "sequentialId"
+    | "name"
+    | "abbreviation"
+    | "color"
+    | "economicPosition"
+    | "socialPosition"
+    | "isDefunct"
+  >[]
+): RegionPartyPosition[] {
+  return [...parties]
+    .filter((party) => party.isDefunct !== true)
+    .sort((a, b) => a.sequentialId - b.sequentialId)
+    .map((party) => ({
+      partyId: String(party.sequentialId),
+      name: party.name,
+      abbreviation: party.abbreviation ?? String(party.sequentialId),
+      color: party.color ?? "#888888",
+      economicPosition: party.economicPosition ?? 0,
+      socialPosition: party.socialPosition ?? 0,
+    }));
+}
+
 export async function getElectorateProjectionParties(
   db: Db,
   countryId: CountryId
@@ -221,35 +321,36 @@ export async function getElectorateProjectionParties(
     .sort({ sequentialId: 1 })
     .toArray();
 
-  return parties.map((party) => ({
-    partyId: String(party.sequentialId),
-    name: party.name,
-    abbreviation: party.abbreviation ?? String(party.sequentialId),
-    color: party.color ?? "#888888",
-    economicPosition: party.economicPosition ?? 0,
-    socialPosition: party.socialPosition ?? 0,
-  }));
+  return electorateProjectionPartiesFromDocs(parties);
 }
 
-export async function getRegionPartyOrg(stateId: string, countryId: CountryId) {
+export async function getRegionPartyOrg(
+  stateId: string,
+  countryId: CountryId,
+  preloaded?: { rows?: StatePartyOrg[]; parties?: PoliticalParty[] }
+) {
   try {
     const db = await getDb();
-    const partyOrg = await statePartyOrgCollection(db).find({ countryId, stateId }).toArray();
+    const partyOrg =
+      preloaded?.rows ?? (await statePartyOrgCollection(db).find({ countryId, stateId }).toArray());
 
     const partyIds = [...new Set(partyOrg.map((po) => po.partyId))];
     const partySeqIds = partyIds.map(Number).filter(Boolean);
-    const parties = partySeqIds.length
-      ? await politicalPartiesCollection(db)
-          .find({
-            sequentialId: { $in: partySeqIds },
-            countryId,
-            // A merge keeps the absorbed party as a tombstone for history.
-            // Legacy worlds can still carry its pre-cleanup state rows, but
-            // those rows are not an active regional party organization.
-            isDefunct: { $ne: true },
-          })
-          .toArray()
-      : [];
+    const partySeqSet = new Set(partySeqIds);
+    const parties = preloaded?.parties
+      ? preloaded.parties.filter((p) => partySeqSet.has(p.sequentialId) && p.isDefunct !== true)
+      : partySeqIds.length
+        ? await politicalPartiesCollection(db)
+            .find({
+              sequentialId: { $in: partySeqIds },
+              countryId,
+              // A merge keeps the absorbed party as a tombstone for history.
+              // Legacy worlds can still carry its pre-cleanup state rows, but
+              // those rows are not an active regional party organization.
+              isDefunct: { $ne: true },
+            })
+            .toArray()
+        : [];
     const partyMap = new Map(parties.map((p) => [String(p.sequentialId), p]));
 
     // Batch-fetch chair characters so each state-party card can surface its
@@ -432,7 +533,11 @@ export async function getRegionPlayers(stateId: string) {
   }
 }
 
-export async function getRegionNPPs(stateId: string, countryId: CountryId) {
+export async function getRegionNPPs(
+  stateId: string,
+  countryId: CountryId,
+  preloadedParties?: readonly PoliticalParty[]
+) {
   try {
     const db = await getDb();
     const npps = await nppsCollection(db)
@@ -467,11 +572,13 @@ export async function getRegionNPPs(stateId: string, countryId: CountryId) {
 
     const partyIds = [...new Set(npps.map((n) => n.party).filter(Boolean))];
     const partySeqIds = partyIds.map(Number).filter(Boolean);
-    const parties = partySeqIds.length
-      ? await politicalPartiesCollection(db)
-          .find({ sequentialId: { $in: partySeqIds }, countryId })
-          .toArray()
-      : [];
+    const parties = preloadedParties
+      ? preloadedParties
+      : partySeqIds.length
+        ? await politicalPartiesCollection(db)
+            .find({ sequentialId: { $in: partySeqIds }, countryId })
+            .toArray()
+        : [];
     const partyMap = new Map(
       parties.map((p) => [String(p.sequentialId), { name: p.name, color: p.color }])
     );
@@ -487,13 +594,44 @@ export async function getRegionNPPs(stateId: string, countryId: CountryId) {
   }
 }
 
-export async function getRegionOfficials(stateId: string, countryId: CountryId) {
+export async function getRegionOfficials(
+  stateId: string,
+  countryId: CountryId,
+  preloadedParties?: readonly PoliticalParty[]
+) {
   try {
     const db = await getDb();
     const officials = await electedOfficialsCollection(db)
       // Region ids are not globally unique across countries, so scope the
       // lookup by country as well as by state (ticket-1107).
-      .find({ state: stateId.toUpperCase(), countryId })
+      .find(
+        { state: stateId.toUpperCase(), countryId },
+        {
+          projection: {
+            _id: 1,
+            countryId: 1,
+            state: 1,
+            officeType: 1,
+            senateClass: 1,
+            chamberClass: 1,
+            district: 1,
+            constituency: 1,
+            constituencyId: 1,
+            seatsHeld: 1,
+            characterId: 1,
+            characterName: 1,
+            party: 1,
+            isNPP: 1,
+            nppId: 1,
+            electedAt: 1,
+            termEnds: 1,
+            isAppointment: 1,
+            isActing: 1,
+            seatSource: 1,
+            whipWithdrawn: 1,
+          },
+        }
+      )
       .sort({ officeType: 1, senateClass: 1, seatsHeld: -1 })
       .toArray();
 
@@ -524,11 +662,13 @@ export async function getRegionOfficials(stateId: string, countryId: CountryId) 
           sequentialId: 1,
         })
         .toArray(),
-      partySeqIds.length
-        ? politicalPartiesCollection(db)
-            .find({ sequentialId: { $in: partySeqIds }, countryId })
-            .toArray()
-        : Promise.resolve([] as PoliticalParty[]),
+      preloadedParties
+        ? Promise.resolve(preloadedParties as PoliticalParty[])
+        : partySeqIds.length
+          ? politicalPartiesCollection(db)
+              .find({ sequentialId: { $in: partySeqIds }, countryId })
+              .toArray()
+          : Promise.resolve([] as PoliticalParty[]),
     ]);
     const userIds = characters.map((c) => c.userId);
     const users = await usersCollection(db)
@@ -577,6 +717,7 @@ export async function getRegionOfficials(stateId: string, countryId: CountryId) 
           tintColor: null,
           partyAbbreviation: undefined,
           partyColor: undefined,
+          partyName: undefined,
           characterSequentialId: undefined,
           nppSequentialId: undefined,
         };

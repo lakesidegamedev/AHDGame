@@ -72,9 +72,10 @@ function filterProducerPayload(
 
 async function loadBuildDemandProducersUncached(
   db: Db,
-  types?: (typeof OPERATING_SECTOR_TYPES)[number][]
+  types?: (typeof OPERATING_SECTOR_TYPES)[number][],
+  countryId?: string
 ) {
-  const [state, candidates, regions] = await Promise.all([
+  const [state, regions] = await Promise.all([
     (await getGameStateCollection(db)).findOne(
       { _id: "current" },
       {
@@ -87,8 +88,23 @@ async function loadBuildDemandProducersUncached(
         },
       }
     ),
+    (await getStatesCollection(db))
+      .find(countryId ? { countryId: countryId as never } : {}, {
+        projection: { _id: 1, countryId: 1 },
+      })
+      .toArray(),
+  ]);
+  const preset = resolvePresetIdFromGameState(state);
+  if (countryId && regions.length === 0) {
+    return buildProducerPayload({ state, preset, producers: [] });
+  }
+  const byRegion = new Map(regions.map((region) => [region._id, region.countryId]));
+  const sectorFilter: Record<string, unknown> = {};
+  if (types) sectorFilter.sectorType = { $in: types };
+  if (countryId) sectorFilter.stateId = { $in: regions.map((region) => region._id) };
+  const [candidates, legacyTech] = await Promise.all([
     (await getCorporateSectorsCollection(db))
-      .find(types ? { sectorType: { $in: types } } : {}, {
+      .find(sectorFilter, {
         projection: {
           corporationId: 1,
           stateId: 1,
@@ -104,16 +120,20 @@ async function loadBuildDemandProducersUncached(
         },
       })
       .toArray(),
-    (await getStatesCollection(db)).find({}, { projection: { _id: 1, countryId: 1 } }).toArray(),
+    loadLegacyTechContext(db, {
+      startingYear: state?.startingYear,
+    }),
   ]);
-  const byRegion = new Map(regions.map((region) => [region._id, region.countryId]));
+  const ownerIds = [
+    ...new Map(candidates.map((s) => [s.corporationId.toString(), s.corporationId])).values(),
+  ];
   const owners =
-    state?.sectorTechTreesEnabled && candidates.length > 0
+    state?.sectorTechTreesEnabled && ownerIds.length > 0
       ? await (
           await getCorporationsCollection(db)
         )
           .find(
-            { _id: { $in: candidates.map((s) => s.corporationId) } },
+            { _id: { $in: ownerIds } },
             {
               projection: {
                 type: 1,
@@ -125,10 +145,6 @@ async function loadBuildDemandProducersUncached(
           .toArray()
       : [];
   const byOwner = new Map(owners.map((owner) => [owner._id.toString(), owner]));
-  const preset = resolvePresetIdFromGameState(state);
-  const legacyTech = await loadLegacyTechContext(db, {
-    startingYear: state?.startingYear,
-  });
   const producers = candidates.map((sector) =>
     buildDemandProducer({
       sector,
@@ -144,7 +160,11 @@ async function loadBuildDemandProducersUncached(
   return buildProducerPayload({ state, preset, producers });
 }
 
-export async function loadBuildDemandProducers(db: Db, scope?: BuildDemandScope) {
+export async function loadBuildDemandProducers(
+  db: Db,
+  scope?: BuildDemandScope,
+  countryId?: string
+) {
   const now = Date.now();
   let dbCache = producerCache.get(db);
   if (!dbCache) {
@@ -153,7 +173,7 @@ export async function loadBuildDemandProducers(db: Db, scope?: BuildDemandScope)
   }
   // Cache by producer sector-type set (not narrow state/country filter) so
   // toggling country chips or ownership filters reuses the same snapshot.
-  // Include alternate recipes and both sides of any retool in every industry.
+  // Single-country callers pass countryId to avoid scanning the whole world.
   const types = scope
     ? OPERATING_SECTOR_TYPES.filter((type) =>
         getSectorStrategies(type, true).some((strategy) =>
@@ -161,13 +181,13 @@ export async function loadBuildDemandProducers(db: Db, scope?: BuildDemandScope)
         )
       )
     : undefined;
-  const typesKey = types ? types.join(",") : "*";
+  const typesKey = `${countryId ? `country:${countryId}:` : ""}${types ? types.join(",") : "*"}`;
   const cached = dbCache.get(typesKey);
   if (cached && cached.expiresAt > now) {
     return filterProducerPayload(await cached.promise, scope);
   }
 
-  const promise = loadBuildDemandProducersUncached(db, types).catch((err) => {
+  const promise = loadBuildDemandProducersUncached(db, types, countryId).catch((err) => {
     if (producerCache.get(db)?.get(typesKey)?.promise === promise) {
       producerCache.get(db)?.delete(typesKey);
     }
