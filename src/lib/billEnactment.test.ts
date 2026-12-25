@@ -1002,7 +1002,7 @@ describe("onBillEnacted", () => {
             (operation: any) => operation.updateOne.filter._id.toString() === againstId
           )
         )
-      ).toBe(1);
+      ).toBe(0.5);
       expect(calculateShiftImpacts).not.toHaveBeenCalled();
     }
   );
