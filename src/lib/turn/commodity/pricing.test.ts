@@ -883,4 +883,69 @@ describe("decoupled funded price pace, smoothing and attribution reconciliation"
     expect(out.nationalPrices?.US).toBeGreaterThan(732.44);
     expect(out.nationalPrices?.CA).toBeLessThan(7106.76);
   });
+
+  it("ignores stale low country clearing asks during an active domestic shortage", () => {
+    const before = commodityPrice({
+      commodity: "real_estate_services",
+      turn: 894,
+      globalPrice: 21_804.29,
+      scarcityMult: 3.865,
+      nationalPrices: { US: 2_671.9 },
+      scarcityMultByCountry: { US: 0.47 },
+      reachablePrices: { US: 2_671.9 },
+      statePrices: { s_us: 2_671.9 },
+    });
+    const global: GlobalLedger = new Map([
+      ["real_estate_services", { supply: 154_362_130, demand: 172_568_685 }],
+    ]);
+    const byCountry: CountryLedger = new Map([
+      ["US", new Map([["real_estate_services", { supply: 150_548_745, demand: 167_508_081 }]])],
+    ]);
+    const byState: StateLedger = new Map([
+      ["s_us", new Map([["real_estate_services", { supply: 150_548_745, demand: 167_508_081 }]])],
+    ]);
+    const ctx = pricingContext(
+      { supply: 154_362_130, demand: 172_568_685 },
+      {
+        turn: 895,
+        ledgerBasePrices: {
+          ...Object.fromEntries(COMMODITY_TYPES.map((c) => [c, 100])),
+          real_estate_services: 2_200,
+        } as Record<CommodityType, number>,
+        commodityNominalPriceIndex: 2.54,
+        scarcityDriftEnabled: true,
+        fundedPricing: true,
+        fundedPricePace: { maxMove: 0.04, scarcityMaxMove: 0.025, maxMultiplier: 4 },
+        laneClearingPrices: { "real_estate_services|country:US": 2_671.9 },
+        existingPriceMap: new Map([["real_estate_services", before]]),
+        global,
+        byCountry,
+        byState,
+        allStates: [{ _id: "s_us" }],
+        stateToCountry: new Map([["s_us", "US"]]),
+      }
+    );
+    ctx.reachableBooks.set(
+      "US",
+      new Map([
+        [
+          "real_estate_services",
+          {
+            supply: 150_548_745,
+            demand: 167_508_081,
+            domesticDemand: 167_508_081,
+            imports: 0,
+            exports: 0,
+            blockedSupply: 0,
+            untradedSupply: 0,
+          },
+        ],
+      ])
+    );
+
+    const out = priceCommodity(ctx, "real_estate_services", new Set()).priceOp.updateOne.update
+      .$set;
+    expect(out.nationalPrices?.US).toBeGreaterThan(2_671.9);
+    expect(out.scarcityMultByCountry?.US).toBeGreaterThan(0.47);
+  });
 });

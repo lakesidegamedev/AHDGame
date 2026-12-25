@@ -25,8 +25,12 @@ import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
 import { producerEconomyAccountsCollection } from "@/lib/db/repositories/producerEconomyAccounts";
 
-/** Stop on convergence, with a bounded fallback for difficult live markets. */
-export const LIVE_PLANNING_PASSES = 6;
+/**
+ * Stop on convergence, with a bounded fallback for difficult live markets.
+ * Turns 891-895 ran 6 passes in ~11-17 s total (~2-3 s/pass), leaving ~70 s of
+ * LIVE_PLANNING_BUDGET_MS unused while 45-203 sites were still converging.
+ */
+export const LIVE_PLANNING_PASSES = 24;
 export const LIVE_PLANNING_RELATIVE_TOLERANCE = 0.005;
 /**
  * Cooperative budget includes market preparation (~20 s live); final clearing
