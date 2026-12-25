@@ -67,6 +67,14 @@ export function ProposalBallotCard({
           : "unanimous consent required"
         : `${needed} needed`;
 
+  const effectiveWindow =
+    typeof legislation.proposedOnTurn === "number" &&
+    typeof legislation.closesOnTurn === "number" &&
+    legislation.closesOnTurn > legislation.proposedOnTurn
+      ? legislation.closesOnTurn - legislation.proposedOnTurn
+      : votingWindowTurns;
+  const elapsedTurns = Math.max(0, Math.min(effectiveWindow, effectiveWindow - turnsLeft));
+
   return (
     <article className="rounded-xl border border-card-border bg-card p-5 shadow-card">
       <div className="mb-2 flex flex-wrap items-start justify-between gap-3">
@@ -82,7 +90,7 @@ export function ProposalBallotCard({
             favour, {requirement}
           </span>
           <span className="tabular-nums">
-            {votingWindowTurns - turnsLeft}/{votingWindowTurns} turns
+            {elapsedTurns}/{effectiveWindow} turns
           </span>
         </div>
         <div className="h-2 w-full overflow-hidden rounded-full bg-background">
