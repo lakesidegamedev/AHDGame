@@ -13,9 +13,9 @@ export function FeedbackSuccess({
 }: FeedbackSuccessProps) {
   return (
     <div className="flex flex-col items-center justify-center py-12 text-center">
-      <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-green-500/20">
+      <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-success/15">
         <svg
-          className="h-8 w-8 text-green-500"
+          className="h-8 w-8 text-success"
           fill="none"
           viewBox="0 0 24 24"
           stroke="currentColor"
