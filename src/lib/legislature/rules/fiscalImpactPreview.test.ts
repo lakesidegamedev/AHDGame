@@ -147,4 +147,19 @@ describe("calculateLiveFiscalImpactPreview", () => {
     expect(preview.projectedSurplus).toBeNull();
     expect(preview.debtCeilingStatus).toBe("none");
   });
+
+  it("includes regional earmark riders in spending delta and net surplus delta", () => {
+    const preview = calculateLiveFiscalImpactPreview({
+      baseline: BASELINE,
+      earmarkRiders: [
+        { amountLocal: 100_000_000_000 },
+        { amountLocal: 50_000_000_000 },
+      ],
+    });
+    expect(preview.hasChanges).toBe(true);
+    expect(preview.earmarkTotalLocal).toBe(150_000_000_000);
+    expect(preview.annualSpendingDelta).toBe(150_000_000_000);
+    expect(preview.netSurplusDelta).toBe(-150_000_000_000);
+    expect(preview.projectedSurplus).toBe(-650_000_000_000);
+  });
 });

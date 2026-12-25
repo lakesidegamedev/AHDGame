@@ -12,6 +12,7 @@ import { COST_INCOME_ANCHORS } from "@/lib/politicalLegislation/costAnchors";
 import { countryFiscalBase, regionFiscalBase } from "@/lib/politicalLegislation/fiscalBase";
 import type { Bill } from "@/lib/db/types/legislation";
 import { isPolicyProvision } from "@/lib/db/types/legislation";
+import { earmarkTotalLocal } from "@/lib/appropriations/rules/earmarkRiders";
 import {
   COUNTRY_CONFIGS,
   getCountryConfig,
@@ -82,16 +83,17 @@ async function getCountryPopulation(db: Db, countryId: CountryId): Promise<numbe
 
 async function calculateBillAnnualCost(
   db: Db,
-  bill: Pick<Bill, "legislationTypeId" | "effectDirection" | "provisions">,
+  bill: Pick<Bill, "legislationTypeId" | "effectDirection" | "provisions" | "earmarkRiders">,
   context: BudgetCostContext
 ): Promise<number> {
+  const earmarkDelta = earmarkTotalLocal(bill.earmarkRiders);
   const resetLawDelta = (bill.provisions ?? []).reduce(
     (sum, provision) =>
       provision.type === "reset_law" ? sum + provision.annualAllocationDeltaSnapshot : sum,
     0
   );
   const selections = getBillSelections(bill);
-  if (selections.length === 0) return resetLawDelta;
+  if (selections.length === 0) return resetLawDelta + earmarkDelta;
 
   const legislationTypeIds = [
     ...new Set(selections.map((selection) => selection.legislationTypeId)),
@@ -105,6 +107,7 @@ async function calculateBillAnnualCost(
 
   return (
     resetLawDelta +
+    earmarkDelta +
     selections.reduce((total, selection) => {
       const legislationType = legislationTypeMap.get(selection.legislationTypeId);
       if (!legislationType) return total;
@@ -124,7 +127,7 @@ async function calculateBillAnnualCost(
 
 export async function validateFederalBudgetImpact(
   db: Db,
-  bill: Pick<Bill, "legislationTypeId" | "effectDirection" | "provisions">,
+  bill: Pick<Bill, "legislationTypeId" | "effectDirection" | "provisions" | "earmarkRiders">,
   budgetId: string = "federal"
 ): Promise<BudgetValidationResult> {
   const federalBudget = await federalBudgetCollection(db).findOne({ _id: budgetId });
@@ -191,7 +194,7 @@ export async function validateStateBudgetImpact(
   db: Db,
   stateId: string,
   countryId: CountryId,
-  bill: Pick<Bill, "legislationTypeId" | "effectDirection" | "provisions">
+  bill: Pick<Bill, "legislationTypeId" | "effectDirection" | "provisions" | "earmarkRiders">
 ): Promise<BudgetValidationResult> {
   // Parliamentary regions fund bills from regionalBudgets. Reading the old
   // stateBudgets row here can reject a bill while the region page shows ample

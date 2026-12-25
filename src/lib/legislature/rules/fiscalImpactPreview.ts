@@ -1,3 +1,8 @@
+import {
+  earmarkTotalLocal,
+  type BillEarmarkRider,
+} from "@/lib/appropriations/rules/earmarkRiders";
+
 export type TaxBurdenCategory = "household" | "corporate" | "mixed" | "trade";
 
 export interface CountryFiscalBaseline {
@@ -31,6 +36,7 @@ export interface LiveFiscalImpactInput {
   baseline?: CountryFiscalBaseline | null;
   taxProposals?: readonly TaxRateProposalInput[];
   spendingProposals?: readonly SpendingChangeProposalInput[];
+  earmarkRiders?: ReadonlyArray<Pick<BillEarmarkRider, "amountLocal">>;
 }
 
 export interface EffectiveTaxRateChange {
@@ -49,6 +55,7 @@ export interface LiveFiscalImpactPreview {
   hasChanges: boolean;
   annualRevenueDelta: number;
   annualSpendingDelta: number;
+  earmarkTotalLocal: number;
   netSurplusDelta: number;
   currentSurplus: number | null;
   projectedSurplus: number | null;
@@ -165,11 +172,15 @@ export function calculateLiveFiscalImpactPreview(
     policyRevenueDelta += revDelta;
   }
 
+  const earmarkSpending = earmarkTotalLocal(input.earmarkRiders);
+  annualSpendingDelta += earmarkSpending;
+
   const annualRevenueDelta = taxRevenueDelta + policyRevenueDelta;
   const netSurplusDelta = annualRevenueDelta - annualSpendingDelta;
   const hasChanges =
     effectiveRateChanges.length > 0 ||
     hasSpendingChange ||
+    earmarkSpending > 0 ||
     Math.abs(annualRevenueDelta) >= 1e-6 ||
     Math.abs(annualSpendingDelta) >= 1e-6;
 
@@ -221,6 +232,7 @@ export function calculateLiveFiscalImpactPreview(
     hasChanges,
     annualRevenueDelta,
     annualSpendingDelta,
+    earmarkTotalLocal: earmarkSpending,
     netSurplusDelta,
     currentSurplus,
     projectedSurplus,
