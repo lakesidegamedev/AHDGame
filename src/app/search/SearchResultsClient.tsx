@@ -95,8 +95,7 @@ export function SearchResultsClient({ initialQuery }: { initialQuery: string }) 
   }, [results]);
 
   const resultTypes = useMemo(() => Array.from(typeCounts.keys()), [typeCounts]);
-  const activeType =
-    selectedType === "all" || typeCounts.has(selectedType) ? selectedType : "all";
+  const activeType = selectedType === "all" || typeCounts.has(selectedType) ? selectedType : "all";
   const filteredResults = useMemo(
     () => (activeType === "all" ? results : results.filter((r) => r.type === activeType)),
     [results, activeType]

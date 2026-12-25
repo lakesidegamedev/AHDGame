@@ -118,11 +118,21 @@ describe("SearchResultsClient", () => {
       })
     );
     renderPage("steel");
-    expect(await screen.findByRole("link", { name: /Steelworks Corp/ })).toBeTruthy();
-    fireEvent.click(screen.getByRole("tab", { name: /Commodity/i }));
-    expect(screen.getByRole("link", { name: /^Steel\b/ })).toBeTruthy();
-    expect(screen.queryByRole("link", { name: /Steelworks Corp/ })).toBeNull();
-    fireEvent.click(screen.getByRole("tab", { name: /All/i }));
-    expect(screen.getByRole("link", { name: /Steelworks Corp/ })).toBeTruthy();
+    expect(
+      await screen.findByRole("link", { name: (text) => text.includes("Steelworks Corp") })
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole("tab", { name: (text) => text.startsWith("Commodity") }));
+    expect(
+      screen.getByRole("link", {
+        name: (text) => text.startsWith("Steel ") && !text.includes("Steelworks Corp"),
+      })
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole("link", { name: (text) => text.includes("Steelworks Corp") })
+    ).toBeNull();
+    fireEvent.click(screen.getByRole("tab", { name: (text) => text.startsWith("All") }));
+    expect(
+      screen.getByRole("link", { name: (text) => text.includes("Steelworks Corp") })
+    ).toBeTruthy();
   });
 });

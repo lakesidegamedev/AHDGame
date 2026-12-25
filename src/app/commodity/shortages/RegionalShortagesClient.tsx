@@ -139,10 +139,7 @@ export default function RegionalShortagesClient({
       ? computeRegionalShortages(commodities, countryId, stateId, true, stateCountryMap)
       : [];
   }, [commodities, countryId, stateId, states]);
-  const activeShortageCount = useMemo(
-    () => allRows.filter((row) => row.gap > 0).length,
-    [allRows]
-  );
+  const activeShortageCount = useMemo(() => allRows.filter((row) => row.gap > 0).length, [allRows]);
   const peakVsBasePct = useMemo(() => {
     let peak: number | null = null;
     for (const row of allRows) {

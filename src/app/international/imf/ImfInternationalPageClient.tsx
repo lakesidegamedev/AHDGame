@@ -266,7 +266,7 @@ function ImfHero({ data }: { data: OverviewResponse | null }) {
                   href={`/character/${b.sequentialId ?? b.characterId}`}
                   className="inline-flex items-center gap-1.5 rounded-full border border-card-border bg-card-elevated px-2.5 py-0.5 text-body-sm font-medium text-foreground transition-colors hover:border-primary/50 hover:bg-primary/10 hover:text-primary"
                 >
-                  <Avatar name={b.name} size="h-4 w-4" initialClassName="text-[10px]" />
+                  <Avatar name={b.name} size="h-4 w-4" />
                   <span>{b.name}</span>
                 </Link>
               ))}

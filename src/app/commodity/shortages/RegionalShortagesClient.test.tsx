@@ -111,7 +111,7 @@ describe("RegionalShortagesClient", () => {
     expect(screen.getByText("80 t")).toBeTruthy();
     expect(screen.getByText("+20 t")).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("tab", { name: /Shortages only/i }));
+    fireEvent.click(screen.getByRole("tab", { name: (text) => text.startsWith("Shortages only") }));
     expect(screen.queryByText("Steel")).toBeNull();
     expect(screen.getByText("Coal")).toBeTruthy();
   });

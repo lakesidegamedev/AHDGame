@@ -98,7 +98,9 @@ export default async function ChartersListPage() {
                       </h2>
                       <p className="mt-1 flex items-center gap-1.5 text-body-sm text-muted">
                         <CountryFlag country={charter.countryId} size="sm" />
-                        <span>{getCountryConfig(charter.countryId)?.name ?? charter.countryId}</span>
+                        <span>
+                          {getCountryConfig(charter.countryId)?.name ?? charter.countryId}
+                        </span>
                         {charter.status === "pending-signatures" && (
                           <>
                             <span>·</span>

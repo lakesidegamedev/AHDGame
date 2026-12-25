@@ -49,7 +49,11 @@ export function PrimaryMapWithLinks({
   const [mapMode, setMapMode] = useState<"leader" | "delegates">(defaultMapMode);
 
   const modeToggle = (
-    <div role="tablist" aria-label="Primary map view" className="flex items-center gap-5 border-b border-card-border">
+    <div
+      role="tablist"
+      aria-label="Primary map view"
+      className="flex items-center gap-5 border-b border-card-border"
+    >
       <button
         type="button"
         role="tab"

@@ -26,9 +26,7 @@ export function EndorsementBadges({ endorsements }: { endorsements: EndorsementC
               ? `/character/${e.characterId}`
               : null;
         const tone =
-          e.type === "npp"
-            ? "text-warning hover:text-warning/80"
-            : "text-info hover:text-info/80";
+          e.type === "npp" ? "text-warning hover:text-warning/80" : "text-info hover:text-info/80";
         const inner = (
           <>
             <svg className="h-2.5 w-2.5 shrink-0" fill="currentColor" viewBox="0 0 24 24">
