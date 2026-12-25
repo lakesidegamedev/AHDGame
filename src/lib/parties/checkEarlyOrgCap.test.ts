@@ -64,4 +64,65 @@ describe("checkEarlyNationalOrgCap", () => {
     });
     expect(refusal).toContain("Early-iteration fairness cap");
   });
+
+  it("excludes state-pool ledger notes from the early national org cap while counting national and legacy notes", async () => {
+    const db = createMockDb() as unknown as MockDb;
+    db.collection("politicalParties").find.mockReturnValue({
+      toArray: vi.fn().mockResolvedValue([]),
+    });
+
+    const ledgerRows = [
+      { countryId: "US", turn: 55, partyId: "5", metric: "org", source: "action", note: "action:build-org:state" },
+      { countryId: "US", turn: 55, partyId: "5", metric: "org", source: "action", note: "action:build-org:state" },
+      { countryId: "US", turn: 55, partyId: "5", metric: "org", source: "action", note: "action:build-org:state" },
+      { countryId: "US", turn: 55, partyId: "5", metric: "org", source: "action", note: "action:build-org:national" },
+      { countryId: "US", turn: 55, partyId: "5", metric: "org", source: "action", note: "action:build-org" },
+    ];
+
+    db.collection("orgRegLedger").countDocuments.mockImplementation(
+      async (filter: { note?: string | { $in?: string[] } }) => {
+        const noteFilter = filter.note;
+        return ledgerRows.filter((row) => {
+          if (typeof noteFilter === "string") return row.note === noteFilter;
+          if (noteFilter && Array.isArray(noteFilter.$in)) return noteFilter.$in.includes(row.note);
+          return false;
+        }).length;
+      }
+    );
+
+    expect(
+      await checkEarlyNationalOrgCap(db as never, {
+        countryId: "US",
+        partyId: "5",
+        scope: "national-targeted",
+        currentTurn: 55,
+      })
+    ).toBeUndefined();
+
+    expect(db.collectionMocks.orgRegLedger.countDocuments).toHaveBeenCalledWith({
+      countryId: "US",
+      turn: 55,
+      partyId: "5",
+      metric: "org",
+      source: "action",
+      note: { $in: ["action:build-org:national", "action:build-org"] },
+    });
+
+    ledgerRows.push({
+      countryId: "US",
+      turn: 55,
+      partyId: "5",
+      metric: "org",
+      source: "action",
+      note: "action:build-org:national",
+    });
+
+    const refusal = await checkEarlyNationalOrgCap(db as never, {
+      countryId: "US",
+      partyId: "5",
+      scope: "national-targeted",
+      currentTurn: 55,
+    });
+    expect(refusal).toContain("Early-iteration fairness cap");
+  });
 });

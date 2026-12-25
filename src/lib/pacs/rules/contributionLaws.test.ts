@@ -31,6 +31,27 @@ describe("PAC contribution law rules", () => {
     expect(resolved.allowCampaignFundPacContributions).toBe(true);
   });
 
+  it("clamps maxContributionAnchor and minContributionAnchor down when perCycleContributionCapAnchor is lower", () => {
+    const lowerThanDefaultMax = resolvePacContributionLaw("US", {
+      US: {
+        perCycleContributionCapAnchor: 50_000,
+      },
+    });
+    expect(lowerThanDefaultMax.perCycleContributionCapAnchor).toBe(50_000);
+    expect(lowerThanDefaultMax.maxContributionAnchor).toBe(50_000);
+    expect(lowerThanDefaultMax.minContributionAnchor).toBe(100);
+
+    const lowerThanMin = resolvePacContributionLaw("US", {
+      US: {
+        minContributionAnchor: 500,
+        perCycleContributionCapAnchor: 200,
+      },
+    });
+    expect(lowerThanMin.perCycleContributionCapAnchor).toBe(200);
+    expect(lowerThanMin.maxContributionAnchor).toBe(200);
+    expect(lowerThanMin.minContributionAnchor).toBe(200);
+  });
+
   it("validates bill provisions and rejects contradictory or empty bounds", () => {
     expect(validatePacContributionLawProvision({ type: "pac_contribution_law" }, "social").ok).toBe(
       false
