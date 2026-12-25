@@ -229,7 +229,7 @@ export async function GET() {
       {
         headers: {
           // Response includes viewer-specific playerCorp and isPlayerCorp flags.
-          "Cache-Control": "private, no-store, no-transform",
+          "Cache-Control": "private, no-store",
         },
       }
     );

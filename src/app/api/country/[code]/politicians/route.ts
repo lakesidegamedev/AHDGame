@@ -26,7 +26,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ code
       playerCount,
       nppCount,
     });
-    response.headers.set("Cache-Control", "s-maxage=120, stale-while-revalidate=300, no-transform");
+    response.headers.set("Cache-Control", "s-maxage=120, stale-while-revalidate=300");
     return response;
   } catch (error) {
     return handleRouteError(error);

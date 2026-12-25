@@ -45,14 +45,14 @@ export async function GET(_request: Request, { params }: { params: Promise<{ pat
       ext === ".svg"
         ? {
             "Content-Type": contentType,
-            "Cache-Control": "public, max-age=31536000, immutable, no-transform",
+            "Cache-Control": "public, max-age=31536000, immutable",
             "Content-Disposition": "attachment",
             "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox",
             "X-Content-Type-Options": "nosniff",
           }
         : {
             "Content-Type": contentType,
-            "Cache-Control": "public, max-age=31536000, immutable, no-transform",
+            "Cache-Control": "public, max-age=31536000, immutable",
           };
 
     return new NextResponse(buffer, { status: 200, headers });

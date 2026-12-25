@@ -18,7 +18,7 @@ export async function GET() {
       user?.hasCharacter && user.character ? await viewerFromCharacter(db, user.character) : null;
     const board = await loadCrisisBoard(db, viewer);
     return NextResponse.json(board, {
-      headers: { "Cache-Control": "private, no-store, no-transform" },
+      headers: { "Cache-Control": "private, no-store" },
     });
   } catch (error) {
     return handleRouteError(error, { route: "GET /api/crises/board" });

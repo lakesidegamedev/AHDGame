@@ -15,7 +15,7 @@ export async function GET() {
     return NextResponse.json(policies, {
       headers: {
         // cache policy: reference — policy definitions seeded at deploy; long CDN cache OK
-        "Cache-Control": "public, max-age=3600, stale-while-revalidate=86400, no-transform",
+        "Cache-Control": "public, max-age=3600, stale-while-revalidate=86400",
       },
     });
   } catch (error) {

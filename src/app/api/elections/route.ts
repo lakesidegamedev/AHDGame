@@ -162,7 +162,7 @@ async function handleGet(request: Request) {
     if (viewParam === "campaign") {
       return NextResponse.json(
         { elections: resolved.map(raceIndexResponse), total, page },
-        { headers: { "Cache-Control": "no-store, no-transform" } }
+        { headers: { "Cache-Control": "no-store" } }
       );
     }
     return NextResponse.json({ elections: resolved, total, page });

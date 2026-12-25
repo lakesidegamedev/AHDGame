@@ -388,7 +388,7 @@ export async function GET(request: Request) {
     const countryId = rawCountryId as CountryId;
     if (searchParams.get("mode") === "momentum") {
       return NextResponse.json(await computeMomentumMap(db, countryId), {
-        headers: { "Cache-Control": "no-store, no-transform" },
+        headers: { "Cache-Control": "no-store" },
       });
     }
 

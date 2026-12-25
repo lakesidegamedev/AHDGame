@@ -36,6 +36,6 @@ export async function GET(_req: Request, { params }: RouteParams) {
 
   return NextResponse.json(
     { socialAxisPosition },
-    { headers: { "Cache-Control": "no-store, max-age=0, no-transform" } }
+    { headers: { "Cache-Control": "no-store, max-age=0" } }
   );
 }

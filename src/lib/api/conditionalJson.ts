@@ -25,13 +25,9 @@ export function conditionalJson(
 ): NextResponse {
   const body = JSON.stringify(data);
   const etag = `"${createHash("sha1").update(body).digest("hex")}"`;
-  // `no-transform` keeps Cloudflare from re-compressing the body with zstd,
-  // whose Content-Encoding some Android WebView builds fail to decode (client
-  // fetch() then throws a "Network error"). It does not affect cacheability or
-  // the ETag/304 revalidation this helper exists for. It does, however, suppress
-  // origin and edge compression as well, so a body that
-  // needs encoding must be compressed in the handler — see jsonCompression.ts.
-  const cacheControl = `${init.cacheControl ?? "private, no-cache"}, no-transform`;
+  // Omit no-transform so Cloudflare compresses JSON with gzip/Brotli; the edge
+  // compression rule excludes zstd for Android WebView compatibility.
+  const cacheControl = init.cacheControl ?? "private, no-cache";
 
   const ifNoneMatch = request.headers.get("if-none-match");
   if (ifNoneMatch && ifNoneMatch === etag) {

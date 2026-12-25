@@ -292,7 +292,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
       // cache policy: game-state — election results update during active turns; short CDN TTL
       {
         headers: {
-          "Cache-Control": "public, s-maxage=60, stale-while-revalidate=120, no-transform",
+          "Cache-Control": "public, s-maxage=60, stale-while-revalidate=120",
         },
       }
     );

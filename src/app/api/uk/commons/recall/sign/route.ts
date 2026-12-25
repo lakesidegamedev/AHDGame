@@ -12,7 +12,7 @@ import { addRecallSignature } from "@/lib/countries/uk/elections/recallPetitionS
 import { getCurrentTurn } from "@/lib/turn/currentTurn";
 import { RECALL_SIGNATURES_REQUIRED } from "@/lib/countries/uk/elections/commonsRecallRules";
 
-const NO_STORE = { "Cache-Control": "no-store, no-transform" };
+const NO_STORE = { "Cache-Control": "no-store" };
 
 const signSchema = z.object({ petitionId: z.string().min(1).max(64) }).strict();
 

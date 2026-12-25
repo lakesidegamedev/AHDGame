@@ -29,8 +29,7 @@ export async function GET() {
         },
         {
           headers: {
-            "Cache-Control":
-              "public, max-age=10, s-maxage=10, stale-while-revalidate=10, no-transform",
+            "Cache-Control": "public, max-age=10, s-maxage=10, stale-while-revalidate=10",
           },
         }
       );
@@ -60,8 +59,7 @@ export async function GET() {
       },
       {
         headers: {
-          "Cache-Control":
-            "public, max-age=10, s-maxage=10, stale-while-revalidate=10, no-transform",
+          "Cache-Control": "public, max-age=10, s-maxage=10, stale-while-revalidate=10",
         },
       }
     );

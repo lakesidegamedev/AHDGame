@@ -23,7 +23,7 @@ export async function GET() {
       { templates },
       {
         headers: {
-          "Cache-Control": "public, s-maxage=300, stale-while-revalidate=600, no-transform",
+          "Cache-Control": "public, s-maxage=300, stale-while-revalidate=600",
         },
       }
     );
