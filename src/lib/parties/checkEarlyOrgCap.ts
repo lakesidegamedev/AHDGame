@@ -42,7 +42,7 @@ export async function checkEarlyNationalOrgCap(
         countryId: input.countryId,
         partyId: { $in: unseatedIds },
         role: "chair",
-        status: { $in: ["filing", "voting"] },
+        status: "voting",
       },
       { limit: 1 }
     );
