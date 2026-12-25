@@ -17,6 +17,21 @@ import { getCurrentTurn } from "@/lib/turn/currentTurn";
 import { generateOrderNews } from "@/lib/news";
 import { ladderBounds } from "@/lib/legislature/policyLadder";
 import { regionalDefaultLevel } from "@/lib/politicalLegislation/regionalDefaults";
+import { isLegacyIncomeTax } from "@/lib/budget/incomeTaxCatalog";
+import { getNationalBudgetId } from "@/lib/bonds/sovereign";
+import {
+  currentTaxSliderRate,
+  taxSliderNpcEconomic,
+  taxSliderPolicyOptionId,
+  taxSliderRateLabel,
+} from "@/lib/politicalLegislation/taxSlider";
+import { applyTaxRateChange } from "@/lib/legislation/enactTaxRate";
+import {
+  computeTaxOrderTargetRate,
+  parseRateFromPolicyOptionId,
+} from "@/lib/governorOffice/orders/rules/orderPreview";
+import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
+import { stateBudgetsCollection } from "@/lib/db/repositories/stateBudgets";
 import { legislationTypesCollection } from "@/lib/db/repositories/legislationTypes";
 import { statePoliciesCollection } from "@/lib/db/repositories/statePolicies";
 import { governorExecutiveOrdersCollection } from "@/lib/db/repositories/governorExecutiveOrders";
@@ -50,6 +65,7 @@ export interface IssueOrderResult {
     orderId?: string;
     error?: string;
     policyOptionIndexAfter?: number;
+    taxRateAfter?: number;
     expiresAtTurn?: number;
   };
 }
@@ -104,44 +120,122 @@ async function issueOrderInTransaction(db: Db, input: IssueOrderInput): Promise<
   // fixed the same class of bug on the bill path; this is the order path.
   // A type with no options ladder keeps the legacy 0–6 behaviour.
   const legType = await legislationTypesCollection(db).findOne({ _id: legislationTypeId });
-  const { maxIndex, centerIndex } = ladderBounds(legType?.policyOptions?.length);
-  // A region with no row for a new-generation `both` law sits at level 0, which
-  // is what getEnactedLevel reports to the engine and what
-  // /api/game/current-policies now reports to IssueOrderModal. Falling straight
-  // through to the ladder centre made this write a level the region never had —
-  // and disagree with the step the player was shown before they confirmed.
-  // National scope keeps the centre: those rows ARE seeded, so a missing one
-  // means something else is wrong and must not be quietly rewritten to 0.
-  const regionalDefault = scope === "state" ? regionalDefaultLevel(legislationTypeId) : undefined;
-  const before = clamp(
-    priorPolicy?.policyOptionIndex ?? regionalDefault ?? centerIndex,
-    0,
-    maxIndex
-  );
-  const desired = before + effectDirection * steps;
-  const after = clamp(desired, 0, maxIndex);
-  if (after === before) {
+  if (legType && isLegacyIncomeTax(legType)) {
     return {
       status: 400,
-      body: { error: "Order would have no effect (clamped at policy boundary)." },
-    };
-  }
-  if (after !== desired) {
-    return {
-      status: 400,
-      body: {
-        error: `Order would clamp at policy boundary — pick ${Math.abs(after - before)} step(s) instead.`,
-      },
+      body: { error: "Choose a separate low, medium, or high income-tax policy." },
     };
   }
 
-  // The real policyOption at the new index, so the upsert writes a valid id and
-  // axis values rather than sentinels. Falls back to the prior values if the
-  // LegislationType row is missing policy options.
-  const newOption = legType?.policyOptions?.[after];
-  const resolvedPolicyOptionId = newOption?.id ?? priorPolicy?.policyOptionId ?? "order-shift";
-  const resolvedEconomic = newOption?.economic ?? priorPolicy?.economic ?? 0;
-  const resolvedSocial = newOption?.social ?? priorPolicy?.social ?? 0;
+  let before = 0;
+  let after = 0;
+  let resolvedPolicyOptionId = priorPolicy?.policyOptionId ?? "order-shift";
+  let resolvedEconomic = priorPolicy?.economic ?? 0;
+  let resolvedSocial = priorPolicy?.social ?? 0;
+  let taxRateBefore: number | undefined;
+  let taxRateAfter: number | undefined;
+  let policyOptionIdBefore = priorPolicy?.policyOptionId;
+  let newsNameBefore: string | null = null;
+  let newsNameAfter: string | null = null;
+
+  if (legType?.taxSlider) {
+    const slider = legType.taxSlider;
+    const expectedSliderScope = scope === "national" ? "federal" : "state";
+    if (slider.scope !== expectedSliderScope) {
+      return {
+        status: 400,
+        body: { error: "This tax policy cannot be changed by an order at this scope." },
+      };
+    }
+
+    let liveRate: number;
+    if (slider.scope === "state") {
+      const stateBudget = await stateBudgetsCollection(db).findOne(
+        { _id: stateId, countryId: countryId.toUpperCase() as CountryId },
+        { projection: { taxRates: 1 } }
+      );
+      if (stateBudget?.taxRates) {
+        liveRate = currentTaxSliderRate(slider, stateBudget.taxRates);
+      } else {
+        liveRate = parseRateFromPolicyOptionId(priorPolicy?.policyOptionId) ?? slider.baselineRate;
+      }
+    } else {
+      const budget = await federalBudgetCollection(db).findOne(
+        { _id: getNationalBudgetId(countryId) },
+        { projection: { taxRates: 1 } }
+      );
+      liveRate = currentTaxSliderRate(slider, budget?.taxRates);
+    }
+
+    const computed = computeTaxOrderTargetRate(slider, liveRate, effectDirection, steps);
+    if (computed.noOp) {
+      return {
+        status: 400,
+        body: { error: "Order would have no effect (clamped at tax rate boundary)." },
+      };
+    }
+    if (computed.clamped) {
+      return {
+        status: 400,
+        body: {
+          error: "Order would clamp at tax rate boundary — pick 1 step instead.",
+        },
+      };
+    }
+
+    taxRateBefore = computed.beforeRate;
+    taxRateAfter = computed.afterRate;
+    policyOptionIdBefore = priorPolicy?.policyOptionId ?? taxSliderPolicyOptionId(taxRateBefore);
+    resolvedPolicyOptionId = taxSliderPolicyOptionId(taxRateAfter);
+    resolvedEconomic = taxSliderNpcEconomic(slider, taxRateBefore, taxRateAfter);
+    resolvedSocial = 0;
+    before = priorPolicy?.policyOptionIndex ?? 0;
+    after = before;
+    newsNameBefore = taxSliderRateLabel(taxRateBefore);
+    newsNameAfter = taxSliderRateLabel(taxRateAfter);
+  } else {
+    const { maxIndex, centerIndex } = ladderBounds(legType?.policyOptions?.length);
+    // A region with no row for a new-generation `both` law sits at level 0, which
+    // is what getEnactedLevel reports to the engine and what
+    // /api/game/current-policies now reports to IssueOrderModal. Falling straight
+    // through to the ladder centre made this write a level the region never had —
+    // and disagree with the step the player was shown before they confirmed.
+    // National scope keeps the centre: those rows ARE seeded, so a missing one
+    // means something else is wrong and must not be quietly rewritten to 0.
+    const regionalDefault = scope === "state" ? regionalDefaultLevel(legislationTypeId) : undefined;
+    before = clamp(priorPolicy?.policyOptionIndex ?? regionalDefault ?? centerIndex, 0, maxIndex);
+    const desired = before + effectDirection * steps;
+    after = clamp(desired, 0, maxIndex);
+    if (after === before) {
+      return {
+        status: 400,
+        body: { error: "Order would have no effect (clamped at policy boundary)." },
+      };
+    }
+    if (after !== desired) {
+      return {
+        status: 400,
+        body: {
+          error: `Order would clamp at policy boundary — pick ${Math.abs(after - before)} step(s) instead.`,
+        },
+      };
+    }
+
+    // The real policyOption at the new index, so the upsert writes a valid id and
+    // axis values rather than sentinels. Falls back to the prior values if the
+    // LegislationType row is missing policy options.
+    const priorOption = legType?.policyOptions?.[before];
+    const newOption = legType?.policyOptions?.[after];
+    resolvedPolicyOptionId = newOption?.id ?? priorPolicy?.policyOptionId ?? "order-shift";
+    resolvedEconomic = newOption?.economic ?? priorPolicy?.economic ?? 0;
+    resolvedSocial = newOption?.social ?? priorPolicy?.social ?? 0;
+    newsNameBefore = priorOption?.name ?? null;
+    newsNameAfter = newOption?.name ?? null;
+    if (legType?.taxRateChange && newOption?.rate !== undefined) {
+      taxRateBefore = priorOption?.rate;
+      taxRateAfter = newOption.rate;
+    }
+  }
 
   const orderId = new MongoObjectId();
   const order: GovernorExecutiveOrder = {
@@ -155,7 +249,9 @@ async function issueOrderInTransaction(db: Db, input: IssueOrderInput): Promise<
     steps,
     policyOptionIndexBefore: before,
     policyOptionIndexAfter: after,
-    ...(priorPolicy?.policyOptionId ? { policyOptionIdBefore: priorPolicy.policyOptionId } : {}),
+    ...(taxRateBefore !== undefined ? { taxRateBefore } : {}),
+    ...(taxRateAfter !== undefined ? { taxRateAfter } : {}),
+    ...(policyOptionIdBefore ? { policyOptionIdBefore } : {}),
     economicBefore: priorPolicy?.economic ?? 0,
     socialBefore: priorPolicy?.social ?? 0,
     issuedAtTurn: currentTurn,
@@ -192,6 +288,10 @@ async function issueOrderInTransaction(db: Db, input: IssueOrderInput): Promise<
     { upsert: true }
   );
 
+  if (legType && taxRateAfter !== undefined && (legType.taxSlider || legType.taxRateChange)) {
+    await applyTaxRateChange(db, legType, taxRateAfter, stateId, 0, countryId);
+  }
+
   if (!adminOverride) {
     const spent = await governorOfficeStateCollection(db).updateOne(
       { countryId, stateId, gubernatorialActions: { $gte: apCost } },
@@ -217,8 +317,8 @@ async function issueOrderInTransaction(db: Db, input: IssueOrderInput): Promise<
         scope: isNational ? "national" : "state",
         orderName: getExecutiveOrderName(countryId),
         legislationTypeName: legType?.name ?? legislationTypeId,
-        policyOptionNameBefore: legType?.policyOptions?.[before]?.name ?? null,
-        policyOptionNameAfter: legType?.policyOptions?.[after]?.name ?? null,
+        policyOptionNameBefore: newsNameBefore,
+        policyOptionNameAfter: newsNameAfter,
         issuedByName: characterName,
         countryId,
         ...(isNational ? {} : { state: stateId }),
@@ -232,6 +332,7 @@ async function issueOrderInTransaction(db: Db, input: IssueOrderInput): Promise<
     body: {
       orderId: orderId.toString(),
       policyOptionIndexAfter: after,
+      ...(taxRateAfter !== undefined ? { taxRateAfter } : {}),
       expiresAtTurn: order.expiresAtTurn,
     },
   };

@@ -6,6 +6,8 @@ import { useEffect, useState } from "react";
 import type { LegislationTypeOption } from "@/lib/legislature/dto/stateLegislature";
 import { PolicyEffectIndicators } from "@/components/legislation/PolicyEffectIndicators";
 import { LawProvisionComparison } from "@/components/bills/LawProvisionComparison";
+import { PositionBadges } from "@/components/PositionBadges";
+import { TaxLeanBadges } from "@/components/legislation/LegislationLeanBadges";
 import {
   EXEC_ORDER_AP_COST_PER_STEP,
   EXEC_ORDER_DURATION_TURNS,
@@ -15,6 +17,16 @@ import { ladderBounds } from "@/lib/legislature/policyLadder";
 import { BILL_CATEGORIES, STATE_BILL_CATEGORIES } from "@shared/constants/legislation";
 import { type CountryId } from "@/lib/constants/countriesCore";
 import { getExecutiveOrderName } from "@/lib/constants/countryClientConfig";
+import { getCurrencyPrefix } from "@/lib/utils/budgetCalculations";
+import { formatCurrencyCompactChip } from "@/lib/utils/formattersCore";
+import {
+  classifyPolicyShiftLean,
+  classifyTaxOrderLean,
+  computeTaxOrderTargetRate,
+  formatOrderTaxRate,
+  resolveOrderDescription,
+  type OrderIdeologicalLean,
+} from "@/lib/governorOffice/orders/rules/orderPreview";
 
 interface Props {
   open: boolean;
@@ -50,12 +62,27 @@ function clamp(value: number, min: number, max: number): number {
 /** Signed shift value — negative loosens, positive tightens. ±1 or ±2. */
 type Shift = -2 | -1 | 1 | 2;
 
-const SHIFT_BUTTONS: { shift: Shift; arrows: string; label: string }[] = [
-  { shift: -2, arrows: "▼▼", label: "Loosen 2 steps" },
-  { shift: -1, arrows: "▼", label: "Loosen 1 step" },
-  { shift: 1, arrows: "▲", label: "Tighten 1 step" },
-  { shift: 2, arrows: "▲▲", label: "Tighten 2 steps" },
+const SHIFT_BUTTONS: { shift: Shift; arrows: string; label: string; taxLabel: string }[] = [
+  { shift: -2, arrows: "▼▼", label: "Loosen 2 steps", taxLabel: "Cut 2 steps" },
+  { shift: -1, arrows: "▼", label: "Loosen 1 step", taxLabel: "Cut 1 step" },
+  { shift: 1, arrows: "▲", label: "Tighten 1 step", taxLabel: "Raise 1 step" },
+  { shift: 2, arrows: "▲▲", label: "Tighten 2 steps", taxLabel: "Raise 2 steps" },
 ];
+
+function leanBadgeClass(lean: OrderIdeologicalLean["lean"]): string {
+  if (lean === "left") return "border-info/40 bg-info/15 text-info";
+  if (lean === "right") return "border-error/40 bg-error/15 text-error";
+  return "border-card-border bg-card-elevated text-muted";
+}
+
+function isOrderEligibleType(t: LegislationTypeOption, scope: "state" | "national"): boolean {
+  if ((t.policyOptions?.length ?? 0) > 0) return true;
+  if (t.taxSlider && t.taxSliderEstimate) {
+    const expectedScope = scope === "national" ? "federal" : "state";
+    return t.taxSlider.scope === expectedScope;
+  }
+  return false;
+}
 
 export function IssueOrderModal({
   open,
@@ -98,9 +125,9 @@ export function IssueOrderModal({
     )
       .then((r) => (r.ok ? r.json() : []))
       .then((list: LegislationTypeOption[]) => {
-        // Orders can only modify policy-option-based types — tariff/subsidy
-        // categories surface no usable rows here.
-        setTypesForCategory(list.filter((t) => (t.policyOptions?.length ?? 0) > 0));
+        // Orders support policy-option ladders and bounded tax-slider laws at
+        // the matching scope; tariff/subsidy categories remain bill-only.
+        setTypesForCategory(list.filter((t) => isOrderEligibleType(t, scope)));
       })
       .catch(() => setTypesForCategory([]));
   }, [open, countryId, scope, category, stateId]);
@@ -124,6 +151,7 @@ export function IssueOrderModal({
   const selectedType: LegislationTypeOption | undefined = legId
     ? typesForCategory.find((t) => t._id === legId)
     : undefined;
+  const isTaxSliderOrder = Boolean(selectedType?.taxSlider && selectedType?.taxSliderEstimate);
   const policyOptions = selectedType?.policyOptions ?? [];
   // Ladder bounds follow the selected type's own option count — the same helper
   // the order route uses, so a button is never offered for a step the route
@@ -140,10 +168,47 @@ export function IssueOrderModal({
   );
   const proposedIndex = clamp(currentIndex + shift, 0, maxIndex);
   const actualSteps = Math.abs(proposedIndex - currentIndex);
-  const wouldClamp = proposedIndex !== currentIndex + shift;
-  const wouldNoOp = proposedIndex === currentIndex;
   const currentOption = policyOptions[currentIndex];
   const proposedOption = policyOptions[proposedIndex];
+
+  const taxShiftResult =
+    isTaxSliderOrder && selectedType?.taxSlider && selectedType.taxSliderEstimate
+      ? computeTaxOrderTargetRate(
+          selectedType.taxSlider,
+          selectedType.taxSliderEstimate.currentRate,
+          shift > 0 ? 1 : -1,
+          Math.abs(shift) as 1 | 2
+        )
+      : null;
+
+  const wouldClamp = isTaxSliderOrder
+    ? Boolean(taxShiftResult?.clamped)
+    : proposedIndex !== currentIndex + shift;
+  const wouldNoOp = isTaxSliderOrder
+    ? Boolean(taxShiftResult?.noOp)
+    : proposedIndex === currentIndex;
+
+  const upperCountryId = countryId.toUpperCase() as CountryId;
+  const { policyDescription, optionDescription } = resolveOrderDescription(
+    selectedType,
+    isTaxSliderOrder ? undefined : proposedOption
+  );
+  const ideologicalLean: OrderIdeologicalLean | null =
+    !legId || wouldNoOp || wouldClamp
+      ? null
+      : isTaxSliderOrder && selectedType?.taxSlider && taxShiftResult
+        ? classifyTaxOrderLean(
+            selectedType.taxSlider,
+            taxShiftResult.beforeRate,
+            taxShiftResult.afterRate
+          )
+        : classifyPolicyShiftLean(currentOption, proposedOption);
+
+  const taxRevenueDelta =
+    isTaxSliderOrder && selectedType?.taxSliderEstimate && taxShiftResult
+      ? selectedType.taxSliderEstimate.revenueDeltaPerPoint *
+        (taxShiftResult.afterRate - taxShiftResult.beforeRate)
+      : null;
 
   const apCost = adminOverride ? 0 : Math.abs(shift) * EXEC_ORDER_AP_COST_PER_STEP;
   const canAffordAp = adminOverride || gubernatorialActions >= apCost;
@@ -156,6 +221,17 @@ export function IssueOrderModal({
     // Snap shift to a viable side if the picked type sits at a boundary.
     if (!newId) return;
     const newType = typesForCategory.find((t) => t._id === newId);
+    if (newType?.taxSlider && newType.taxSliderEstimate) {
+      const up = computeTaxOrderTargetRate(
+        newType.taxSlider,
+        newType.taxSliderEstimate.currentRate,
+        1,
+        1
+      );
+      if (up.noOp) setShift(-1);
+      else setShift(1);
+      return;
+    }
     const bounds = ladderBounds(newType?.policyOptions?.length);
     const curIdx = currentPolicies[newId] ?? bounds.centerIndex;
     if (curIdx <= 0) setShift(1);
@@ -166,6 +242,15 @@ export function IssueOrderModal({
    *  current type/index, so the modal can disable those buttons up front. */
   function shiftWouldClamp(s: Shift): boolean {
     if (!legId) return false;
+    if (isTaxSliderOrder && selectedType?.taxSlider && selectedType.taxSliderEstimate) {
+      const res = computeTaxOrderTargetRate(
+        selectedType.taxSlider,
+        selectedType.taxSliderEstimate.currentRate,
+        s > 0 ? 1 : -1,
+        Math.abs(s) as 1 | 2
+      );
+      return res.noOp || res.clamped;
+    }
     const target = currentIndex + s;
     return target < 0 || target > maxIndex;
   }
@@ -214,7 +299,7 @@ export function IssueOrderModal({
           {adminOverride ? `Issue ${orderName} (Admin)` : `Issue ${orderName}`}
         </h2>
         <p className="text-body-sm text-muted mb-4">
-          {`An ${orderName} nudges a ${scope === "national" ? "national" : "state"} policy by up to ${EXEC_ORDER_MAX_STEPS} steps for ${EXEC_ORDER_DURATION_TURNS} turns, or until rescinded or superseded by legislation.`}
+          {`An ${orderName} nudges a ${scope === "national" ? "national" : "state"} policy or tax rate by up to ${EXEC_ORDER_MAX_STEPS} steps for ${EXEC_ORDER_DURATION_TURNS} turns (~${EXEC_ORDER_DURATION_TURNS} hours), or until rescinded or superseded by legislation.`}
           {adminOverride
             ? " Admin override bypasses AP cost."
             : ` Costs ${EXEC_ORDER_AP_COST_PER_STEP} office AP per step.`}
@@ -258,13 +343,44 @@ export function IssueOrderModal({
 
         {legId && (
           <>
+            {policyDescription && (
+              <p
+                data-testid="order-policy-description"
+                className="mb-3 rounded-lg border border-card-border/70 bg-background/40 px-3 py-2 text-body-sm text-muted"
+              >
+                {policyDescription}
+              </p>
+            )}
+
             <label className="block text-body-sm text-muted mb-1">Shift</label>
             <div className="grid grid-cols-2 gap-2 mb-3 sm:grid-cols-4">
               {SHIFT_BUTTONS.map((b) => {
                 const clamped = shiftWouldClamp(b.shift);
-                const destIdx = clamp(currentIndex + b.shift, 0, maxIndex);
-                const destName = policyOptions[destIdx]?.name;
                 const cost = Math.abs(b.shift);
+                let destLabel: string | null = null;
+                let buttonLean: OrderIdeologicalLean | null = null;
+                if (isTaxSliderOrder && selectedType?.taxSlider && selectedType.taxSliderEstimate) {
+                  const preview = computeTaxOrderTargetRate(
+                    selectedType.taxSlider,
+                    selectedType.taxSliderEstimate.currentRate,
+                    b.shift > 0 ? 1 : -1,
+                    cost as 1 | 2
+                  );
+                  if (!preview.noOp && !preview.clamped) {
+                    destLabel = formatOrderTaxRate(preview.afterRate);
+                    buttonLean = classifyTaxOrderLean(
+                      selectedType.taxSlider,
+                      preview.beforeRate,
+                      preview.afterRate
+                    );
+                  }
+                } else {
+                  const destIdx = clamp(currentIndex + b.shift, 0, maxIndex);
+                  destLabel = policyOptions[destIdx]?.name ?? null;
+                  if (!clamped && destIdx !== currentIndex) {
+                    buttonLean = classifyPolicyShiftLean(currentOption, policyOptions[destIdx]);
+                  }
+                }
                 return (
                   <button
                     key={b.shift}
@@ -278,14 +394,25 @@ export function IssueOrderModal({
                     }`}
                     title={clamped ? "Would clamp at policy boundary" : ""}
                   >
-                    <div className="font-semibold text-body">
-                      {b.arrows} {cost} AP
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="font-semibold text-body">
+                        {b.arrows} {cost} AP
+                      </span>
+                      {buttonLean && (
+                        <span
+                          className={`rounded border px-1.5 py-0.5 text-caption font-semibold ${leanBadgeClass(buttonLean.lean)}`}
+                        >
+                          {buttonLean.shortLabel}
+                        </span>
+                      )}
                     </div>
                     <div className="text-body-sm mt-0.5">
-                      {destName ? (
+                      {destLabel ? (
                         <>
-                          Toward <span className="font-medium">{destName}</span>
+                          Toward <span className="font-medium">{destLabel}</span>
                         </>
+                      ) : isTaxSliderOrder ? (
+                        b.taxLabel
                       ) : (
                         b.label
                       )}
@@ -295,40 +422,131 @@ export function IssueOrderModal({
               })}
             </div>
 
-            {policyOptions.length > 0 ? (
-              <div className="mb-3 rounded-lg border border-card-border bg-background/40 p-3 text-body-sm">
-                <div className="flex flex-col gap-1">
-                  <div>
-                    <span className="text-muted">Current law: </span>
-                    <span className="font-medium">
-                      {currentOption?.name ?? `index ${currentIndex}`}
+            {isTaxSliderOrder && taxShiftResult ? (
+              <div className="mb-3 rounded-lg border border-card-border bg-background/40 p-3 text-body-sm space-y-2">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div className="flex flex-col gap-1">
+                    <div>
+                      <span className="text-muted">Current rate: </span>
+                      <span className="font-medium font-mono tabular-nums">
+                        {formatOrderTaxRate(taxShiftResult.beforeRate)}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-muted">After order: </span>
+                      {wouldNoOp ? (
+                        <span className="text-error">Would no-op — already at rate boundary</span>
+                      ) : wouldClamp ? (
+                        <span className="text-error">
+                          Would clamp at rate boundary — pick 1 step instead
+                        </span>
+                      ) : (
+                        <span className="font-medium font-mono tabular-nums text-primary">
+                          {formatOrderTaxRate(taxShiftResult.afterRate)}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                  {ideologicalLean && (
+                    <span
+                      data-testid="order-ideological-lean"
+                      className={`inline-flex items-center rounded border px-2 py-0.5 text-body-sm font-semibold ${leanBadgeClass(ideologicalLean.lean)}`}
+                    >
+                      {ideologicalLean.label}
+                    </span>
+                  )}
+                </div>
+                {!wouldNoOp && !wouldClamp && taxRevenueDelta != null && taxRevenueDelta !== 0 && (
+                  <div className="text-body-sm text-muted">
+                    Est. annual revenue impact:{" "}
+                    <span
+                      className={`font-mono font-semibold tabular-nums ${
+                        taxRevenueDelta > 0 ? "text-success" : "text-warning"
+                      }`}
+                    >
+                      {taxRevenueDelta > 0 ? "+" : "−"}
+                      {formatCurrencyCompactChip(
+                        Math.abs(taxRevenueDelta),
+                        getCurrencyPrefix(upperCountryId)
+                      )}
+                      /yr
                     </span>
                   </div>
-                  <div>
-                    <span className="text-muted">After order: </span>
-                    {wouldNoOp ? (
-                      <span className="text-error">Would no-op — already at this level</span>
-                    ) : wouldClamp ? (
-                      <span className="text-error">
-                        Would clamp at boundary — pick {actualSteps} step
-                        {actualSteps === 1 ? "" : "s"} instead
+                )}
+                {!wouldNoOp &&
+                  !wouldClamp &&
+                  selectedType?.taxSlider &&
+                  selectedType.taxSliderEstimate && (
+                    <div className="pt-2 border-t border-card-border/50">
+                      <TaxLeanBadges
+                        estimate={{
+                          ...selectedType.taxSlider,
+                          currentRate: selectedType.taxSliderEstimate.currentRate,
+                        }}
+                        rate={taxShiftResult.afterRate}
+                        countryId={upperCountryId}
+                      />
+                    </div>
+                  )}
+              </div>
+            ) : policyOptions.length > 0 ? (
+              <div className="mb-3 rounded-lg border border-card-border bg-background/40 p-3 text-body-sm space-y-2">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div className="flex flex-col gap-1">
+                    <div>
+                      <span className="text-muted">Current law: </span>
+                      <span className="font-medium">
+                        {currentOption?.name ?? `index ${currentIndex}`}
                       </span>
-                    ) : (
-                      <span className="font-medium text-primary">
-                        {proposedOption?.name ?? `index ${proposedIndex}`}
-                      </span>
-                    )}
+                    </div>
+                    <div>
+                      <span className="text-muted">After order: </span>
+                      {wouldNoOp ? (
+                        <span className="text-error">Would no-op — already at this level</span>
+                      ) : wouldClamp ? (
+                        <span className="text-error">
+                          Would clamp at boundary — pick {actualSteps} step
+                          {actualSteps === 1 ? "" : "s"} instead
+                        </span>
+                      ) : (
+                        <span className="font-medium text-primary">
+                          {proposedOption?.name ?? `index ${proposedIndex}`}
+                        </span>
+                      )}
+                    </div>
                   </div>
+                  {ideologicalLean && (
+                    <span
+                      data-testid="order-ideological-lean"
+                      className={`inline-flex items-center rounded border px-2 py-0.5 text-body-sm font-semibold ${leanBadgeClass(ideologicalLean.lean)}`}
+                    >
+                      {ideologicalLean.label}
+                    </span>
+                  )}
                 </div>
-                {proposedOption?.explanation && !wouldNoOp && !wouldClamp && (
-                  <p className="mt-2 pt-2 border-t border-card-border/50 text-muted/80 italic">
-                    {proposedOption.explanation}
+                {ideologicalLean &&
+                  (ideologicalLean.economic != null || ideologicalLean.social != null) && (
+                    <div className="pt-2 border-t border-card-border/50">
+                      <PositionBadges
+                        economic={ideologicalLean.economic}
+                        social={ideologicalLean.social}
+                        countryId={upperCountryId}
+                        align="items-start"
+                      />
+                    </div>
+                  )}
+                {optionDescription && !wouldNoOp && !wouldClamp && (
+                  <p
+                    data-testid="order-option-description"
+                    className="pt-2 border-t border-card-border/50 text-muted/80 italic"
+                  >
+                    {optionDescription}
                   </p>
                 )}
               </div>
             ) : null}
 
-            {!wouldNoOp && !wouldClamp && proposedOption && (
+            {!isTaxSliderOrder && !wouldNoOp && !wouldClamp && proposedOption && (
               <div className="mb-3 space-y-2">
                 {selectedType && (
                   <LawProvisionComparison
@@ -345,7 +563,7 @@ export function IssueOrderModal({
                   policyDomain={selectedType?.policyDomain}
                   currentPolicyIndex={currentIndex}
                   proposedPolicyIndex={proposedIndex}
-                  billCountry={countryId.toUpperCase()}
+                  billCountry={upperCountryId}
                   policyOptions={selectedType?.policyOptions}
                 />
               </div>
@@ -355,11 +573,15 @@ export function IssueOrderModal({
 
         <div className="rounded-lg border border-card-border bg-card/50 px-3 py-2 text-body-sm text-muted mb-3">
           {adminOverride ? (
-            <span>Cost waived (admin override) · Duration: {EXEC_ORDER_DURATION_TURNS} turns</span>
+            <span>
+              Cost waived (admin override) · Duration: {EXEC_ORDER_DURATION_TURNS} turns (~
+              {EXEC_ORDER_DURATION_TURNS} hours)
+            </span>
           ) : (
             <>
               <span>
-                Cost: {apCost} office AP · Duration: {EXEC_ORDER_DURATION_TURNS} turns
+                Cost: {apCost} office AP · Duration: {EXEC_ORDER_DURATION_TURNS} turns (~
+                {EXEC_ORDER_DURATION_TURNS} hours)
               </span>
               <span className="block mt-0.5">Balance: {gubernatorialActions} office AP</span>
               {!canAffordAp && (
