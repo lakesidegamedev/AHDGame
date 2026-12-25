@@ -827,7 +827,7 @@ function LaneTree({
     <div
       className={`min-w-0 overflow-hidden rounded-[var(--corp-rad,6px)] border border-card-border ${dimmed ? "opacity-60" : ""}`}
     >
-      <div className="relative h-16 overflow-hidden bg-gray-900">
+      <div className="relative h-16 overflow-hidden bg-card-elevated">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src={nodes[0]?.image}

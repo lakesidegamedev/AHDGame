@@ -184,7 +184,7 @@ export function OverviewSubtab({ detail }: { detail: CaucusDetail }) {
                 <span
                   className={`shrink-0 rounded-full border px-2 py-0.5 text-body-sm font-semibold ${
                     position.weight === "core"
-                      ? "border-red-500/40 bg-red-500/10 text-red-300"
+                      ? "border-error/40 bg-error/10 text-error"
                       : "border-card-border text-muted"
                   }`}
                 >
