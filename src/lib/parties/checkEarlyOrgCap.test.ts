@@ -72,11 +72,46 @@ describe("checkEarlyNationalOrgCap", () => {
     });
 
     const ledgerRows = [
-      { countryId: "US", turn: 55, partyId: "5", metric: "org", source: "action", note: "action:build-org:state" },
-      { countryId: "US", turn: 55, partyId: "5", metric: "org", source: "action", note: "action:build-org:state" },
-      { countryId: "US", turn: 55, partyId: "5", metric: "org", source: "action", note: "action:build-org:state" },
-      { countryId: "US", turn: 55, partyId: "5", metric: "org", source: "action", note: "action:build-org:national" },
-      { countryId: "US", turn: 55, partyId: "5", metric: "org", source: "action", note: "action:build-org" },
+      {
+        countryId: "US",
+        turn: 55,
+        partyId: "5",
+        metric: "org",
+        source: "action",
+        note: "action:build-org:state",
+      },
+      {
+        countryId: "US",
+        turn: 55,
+        partyId: "5",
+        metric: "org",
+        source: "action",
+        note: "action:build-org:state",
+      },
+      {
+        countryId: "US",
+        turn: 55,
+        partyId: "5",
+        metric: "org",
+        source: "action",
+        note: "action:build-org:state",
+      },
+      {
+        countryId: "US",
+        turn: 55,
+        partyId: "5",
+        metric: "org",
+        source: "action",
+        note: "action:build-org:national",
+      },
+      {
+        countryId: "US",
+        turn: 55,
+        partyId: "5",
+        metric: "org",
+        source: "action",
+        note: "action:build-org",
+      },
     ];
 
     db.collection("orgRegLedger").countDocuments.mockImplementation(

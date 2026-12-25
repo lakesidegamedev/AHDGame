@@ -36,10 +36,7 @@ import { campaignFundsField } from "./access";
 import { makePoliticalLedgerEntry } from "./ledger";
 import { makePacContributionTx } from "./financialTx";
 import { anchorToLocalAmount, pacRulesForCountry } from "./rules/config";
-import {
-  PAC_CONTRIBUTION_CYCLE_TURNS,
-  resolvePacContributionLaw,
-} from "./rules/contributionLaws";
+import { PAC_CONTRIBUTION_CYCLE_TURNS, resolvePacContributionLaw } from "./rules/contributionLaws";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import {
   clampDisbursementPct,
