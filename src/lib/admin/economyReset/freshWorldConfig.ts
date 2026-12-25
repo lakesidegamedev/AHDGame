@@ -17,6 +17,7 @@ import {
   STALE_PER_WORLD_GAME_CONFIG_UNSET,
 } from "@/lib/admin/seed/coreGameConfigUpdate";
 import { FRESH_WORLD_GAME_CONFIG_FLAGS } from "@/lib/seeds/reference/featureFlagDefaults";
+import { FRESH_PLANTS_SETTINGS } from "@/lib/seeds/reference/freshPlantsSettings";
 
 /** Staged knobs that only ever steered the economy the reset deletes. */
 export const FRESH_PLANTS_CONFIG_UNSET: Readonly<Record<string, "">> = Object.freeze({
@@ -213,21 +214,6 @@ const FRESH_PLANTS_INTERVENTIONS_OFF = Object.freeze({
   nppFragileMarketSupplyEnabled: false,
   // No transition package: a rebuilt economy has no over-built class to land.
   producerTransitionPackageEnabled: false,
-} as const satisfies Partial<GameConfig>);
-
-/**
- * Funded-market settings a rebuilt economy starts with. A seeded world
- * starts far short of real demand: short plants build in a quarter of the
- * time, published prices move at most 4% a turn up to 3x while scarcity memory
- * moves at most 2.5% a turn, and the governor ramp finishes in one turn.
- * Unsetting the ramp falls back to a 240-turn default.
- */
-const FRESH_PLANTS_SETTINGS = Object.freeze({
-  producerShortageBuildFactor: 0.25,
-  producerPriceMaxMove: 0.04,
-  producerScarcityMaxMove: 0.025,
-  producerPriceMaxMultiplier: 3,
-  marketGovernorRampTurns: 1,
 } as const satisfies Partial<GameConfig>);
 
 /**
