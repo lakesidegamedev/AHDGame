@@ -127,7 +127,7 @@ export function ChairCard({
                 <span className="break-words text-body font-semibold text-foreground">
                   {chair.name}
                 </span>
-                <span className="rounded border border-card-border bg-card-elevated px-1.5 py-px text-caption font-semibold uppercase tracking-wide text-muted">
+                <span className="rounded border border-card-border bg-card-elevated px-1.5 py-px text-body-sm font-semibold uppercase tracking-wide text-muted">
                   NPP
                 </span>
               </div>

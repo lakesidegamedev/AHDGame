@@ -430,7 +430,7 @@ export function PolicyEffectIndicators({
           <span className="text-body-sm font-medium text-muted w-full mb-0.5">
             Voter group approvals
           </span>
-          <span className="text-caption text-muted w-full mb-0.5">
+          <span className="text-body-sm text-muted w-full mb-0.5">
             Aye votes take full impact on passage; Nay votes take the inverse at 50% weight
             (Abstain: no change).
           </span>

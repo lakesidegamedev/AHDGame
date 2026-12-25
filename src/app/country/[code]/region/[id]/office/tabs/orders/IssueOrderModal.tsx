@@ -473,7 +473,7 @@ export function IssueOrderModal({
                       </span>
                       {buttonLean && (
                         <span
-                          className={`rounded border px-1.5 py-0.5 text-caption font-semibold ${leanBadgeClass(buttonLean.lean)}`}
+                          className={`rounded border px-1.5 py-0.5 text-body-sm font-semibold ${leanBadgeClass(buttonLean.lean)}`}
                         >
                           {buttonLean.shortLabel}
                         </span>

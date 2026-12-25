@@ -67,7 +67,7 @@ export function ColdWarLedgerClient({ view }: { view: WorldAlignmentView }) {
       <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-card-border bg-card-border shadow-card sm:grid-cols-4">
         {view.poles.map((pole) => (
           <div key={pole.id} className="bg-card p-4">
-            <div className="text-caption font-medium uppercase tracking-[0.06em] text-muted">
+            <div className="text-body-sm font-medium uppercase tracking-[0.06em] text-muted">
               {pole.label}
             </div>
             <div
@@ -76,22 +76,22 @@ export function ColdWarLedgerClient({ view }: { view: WorldAlignmentView }) {
             >
               {tallies.byPole.get(pole.id) ?? 0}
             </div>
-            <div className="mt-0.5 text-caption text-muted">countries where this center leads</div>
+            <div className="mt-0.5 text-body-sm text-muted">countries where this center leads</div>
           </div>
         ))}
         <div className="bg-card p-4">
-          <div className="text-caption font-medium uppercase tracking-[0.06em] text-muted">
+          <div className="text-body-sm font-medium uppercase tracking-[0.06em] text-muted">
             Non-aligned
           </div>
           <div className="mt-1 font-mono text-heading font-bold tabular-nums text-muted">
             {tallies.undecided}
           </div>
-          <div className="mt-0.5 text-caption text-muted">
+          <div className="mt-0.5 text-body-sm text-muted">
             lead of {ALIGNMENT_GATES.nonAligned} points or less
           </div>
         </div>
         <div className="bg-card p-4">
-          <div className="text-caption font-medium uppercase tracking-[0.06em] text-muted">
+          <div className="text-body-sm font-medium uppercase tracking-[0.06em] text-muted">
             Contested or non-aligned
           </div>
           <div className="mt-1 font-mono text-heading font-bold tabular-nums text-warning">
@@ -215,7 +215,7 @@ function Th({
   return (
     <th
       scope="col"
-      className={`px-2 py-2 text-caption font-medium uppercase tracking-[0.06em] text-muted sm:px-3 ${
+      className={`px-2 py-2 text-body-sm font-medium uppercase tracking-[0.06em] text-muted sm:px-3 ${
         numeric ? "text-right" : "text-left"
       } ${className ?? ""}`}
     >

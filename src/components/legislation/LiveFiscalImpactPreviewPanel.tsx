@@ -41,7 +41,7 @@ export function LiveFiscalImpactPreviewPanel({
       className="space-y-3 rounded-xl border border-card-border bg-card-muted/40 p-3.5"
     >
       <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-card-border pb-2">
-        <h3 className="text-section font-semibold uppercase tracking-wide text-foreground">
+        <h3 className="text-body-lg font-semibold uppercase tracking-wide text-foreground">
           {title}
         </h3>
         <span

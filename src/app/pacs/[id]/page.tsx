@@ -282,7 +282,7 @@ export default function PacDetailPage({ params }: { params: Promise<{ id: string
                 size="lg"
               />
               <div className="min-w-0">
-                <h1 className="break-words text-heading font-semibold tracking-tight text-foreground sm:text-title">
+                <h1 className="break-words text-heading font-semibold tracking-tight text-foreground sm:text-display">
                   {group.name}
                 </h1>
                 <div className="mt-1 flex flex-wrap items-center gap-1.5 text-body-sm text-muted">
@@ -431,7 +431,7 @@ export default function PacDetailPage({ params }: { params: Promise<{ id: string
 
         <div className="grid grid-cols-2 gap-px border-t border-card-border bg-card-border lg:grid-cols-4">
           <div className="bg-card p-4">
-            <div className="text-caption uppercase tracking-[0.06em] text-muted">Controlled by</div>
+            <div className="text-body-sm uppercase tracking-[0.06em] text-muted">Controlled by</div>
             <div className="mt-1.5 flex min-w-0 items-center gap-2">
               {headHref ? (
                 <>
@@ -454,7 +454,7 @@ export default function PacDetailPage({ params }: { params: Promise<{ id: string
                 <span className="text-body-lg font-semibold text-foreground">No leader yet</span>
               )}
             </div>
-            <div className="mt-0.5 truncate text-caption text-muted">
+            <div className="mt-0.5 truncate text-body-sm text-muted">
               {group.sponsored && group.sponsor ? (
                 <>
                   Set by{" "}
@@ -472,31 +472,31 @@ export default function PacDetailPage({ params }: { params: Promise<{ id: string
           </div>
 
           <div className="bg-card p-4">
-            <div className="text-caption uppercase tracking-[0.06em] text-muted">Cash on hand</div>
+            <div className="text-body-sm uppercase tracking-[0.06em] text-muted">Cash on hand</div>
             <div className="mt-1.5 font-mono text-body-lg font-semibold tabular-nums text-foreground">
               {formatPacMoney(group.treasury, countryId, { compact: true })}
             </div>
-            <div className="mt-0.5 font-mono text-caption tabular-nums text-muted">
+            <div className="mt-0.5 font-mono text-body-sm tabular-nums text-muted">
               {formatPacMoney(moneySummary.totalRaised, countryId, { compact: true })} raised total
             </div>
           </div>
 
           <div className="bg-card p-4">
-            <div className="text-caption uppercase tracking-[0.06em] text-muted">Money spent</div>
+            <div className="text-body-sm uppercase tracking-[0.06em] text-muted">Money spent</div>
             <div className="mt-1.5 font-mono text-body-lg font-semibold tabular-nums text-foreground">
               {formatPacMoney(moneySummary.totalSpent, countryId, { compact: true })}
             </div>
-            <div className="mt-0.5 truncate text-caption tabular-nums text-muted">
+            <div className="mt-0.5 truncate text-body-sm tabular-nums text-muted">
               {spentParts.length > 0 ? spentParts.join(" · ") : "No money spent yet"}
             </div>
           </div>
 
           <div className="bg-card p-4">
-            <div className="text-caption uppercase tracking-[0.06em] text-muted">Member payout</div>
+            <div className="text-body-sm uppercase tracking-[0.06em] text-muted">Member payout</div>
             <div className="mt-1.5 font-mono text-body-lg font-semibold tabular-nums text-foreground">
               {formatPercent(group.disbursementPct * 100, 0)} of new funds
             </div>
-            <div className="mt-0.5 text-caption tabular-nums text-muted">
+            <div className="mt-0.5 text-body-sm tabular-nums text-muted">
               {detail.members.length} member{detail.members.length === 1 ? "" : "s"} ·{" "}
               {detail.contributions.length} donor{detail.contributions.length === 1 ? "" : "s"}
             </div>
@@ -532,7 +532,7 @@ export default function PacDetailPage({ params }: { params: Promise<{ id: string
           options={tabOptions}
           flush={false}
         />
-        <span className="pb-2 text-caption text-muted">
+        <span className="pb-2 text-body-sm text-muted">
           All donations, ads, and lobby offers are public.
         </span>
       </div>

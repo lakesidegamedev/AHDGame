@@ -121,11 +121,11 @@ export function ScotusSeatCard({
       }`}
     >
       <div className="flex items-start justify-between gap-2">
-        <span className="font-mono text-caption font-semibold uppercase tracking-[0.06em] text-muted">
+        <span className="font-mono text-body-sm font-semibold uppercase tracking-[0.06em] text-muted">
           Seat #{seat.seatNumber}
         </span>
         {seat.vacant ? (
-          <span className="rounded-full border border-warning/40 bg-warning/10 px-2 py-0.5 text-caption font-semibold uppercase tracking-wide text-warning">
+          <span className="rounded-full border border-warning/40 bg-warning/10 px-2 py-0.5 text-body-sm font-semibold uppercase tracking-wide text-warning">
             Open
           </span>
         ) : (

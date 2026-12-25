@@ -115,7 +115,7 @@ export function BankingHero({
             {primary && <span>/</span>}
             <span>Financial system</span>
           </div>
-          <h1 className="mt-1 text-title font-semibold tracking-tight text-foreground sm:text-display">
+          <h1 className="mt-1 text-heading font-semibold tracking-tight text-foreground sm:text-display">
             Banking &amp; Credit
           </h1>
           <p className="mt-1 max-w-2xl text-body-sm text-muted">
@@ -200,14 +200,14 @@ export function BankingHero({
               }`}
             >
               <div className="min-w-0">
-                <p className="text-caption font-medium uppercase tracking-[0.06em] text-muted">
+                <p className="text-body-sm font-medium uppercase tracking-[0.06em] text-muted">
                   Primary central bank
                 </p>
                 <div className="mt-1 flex items-center gap-2">
                   <CountryFlag country={primary.countryId} size="md" title={primary.countryName} />
                   <span className="truncate font-semibold text-foreground">{primary.bankName}</span>
                 </div>
-                <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-caption tabular-nums text-muted">
+                <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-body-sm tabular-nums text-muted">
                   <span>
                     Prime{" "}
                     <strong className="font-mono text-foreground">
@@ -256,11 +256,11 @@ export function HeroRate({
     <div
       className={`min-w-[125px] px-4 py-3 sm:px-5 ${divided ? "border-l border-card-border" : ""}`}
     >
-      <p className="text-caption font-medium uppercase tracking-[0.06em] text-muted">{label}</p>
+      <p className="text-body-sm font-medium uppercase tracking-[0.06em] text-muted">{label}</p>
       <p className="mt-1 font-mono text-heading font-semibold tabular-nums text-foreground">
         {formatRatePercent(value)}
       </p>
-      {hint && <p className="mt-0.5 text-caption leading-tight text-muted">{hint}</p>}
+      {hint && <p className="mt-0.5 text-body-sm leading-tight text-muted">{hint}</p>}
     </div>
   );
 }
@@ -348,7 +348,7 @@ export function FundsStat({
 }) {
   return (
     <div className="bg-card px-4 py-3.5 sm:px-5">
-      <div className="flex items-center gap-1.5 text-caption font-medium uppercase tracking-[0.06em] text-muted">
+      <div className="flex items-center gap-1.5 text-body-sm font-medium uppercase tracking-[0.06em] text-muted">
         <Icon className="h-3.5 w-3.5" aria-hidden />
         {label}
       </div>
@@ -358,13 +358,13 @@ export function FundsStat({
       {entries.length > 0 ? (
         <div className="mt-1 flex flex-wrap gap-x-2.5 gap-y-0.5">
           {entries.map(([code, amount]) => (
-            <span key={code} className="font-mono text-caption tabular-nums text-muted">
+            <span key={code} className="font-mono text-body-sm tabular-nums text-muted">
               {formatBankMoney(amount, code)} {code}
             </span>
           ))}
         </div>
       ) : (
-        <p className="mt-1 text-caption text-muted">No balance yet</p>
+        <p className="mt-1 text-body-sm text-muted">No balance yet</p>
       )}
     </div>
   );
@@ -403,7 +403,7 @@ export function PrivateBankRow({
             <span className="block truncate font-semibold text-foreground transition-colors group-hover:text-primary">
               {bank.name}
             </span>
-            <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-caption text-muted">
+            <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-body-sm text-muted">
               <span aria-hidden="true" className="inline-flex shrink-0">
                 <CountryFlag country={bank.countryId} size="sm" title={bank.countryName} />
               </span>
@@ -411,7 +411,7 @@ export function PrivateBankRow({
                 {bank.countryName} · <span className="font-mono">{bank.currency}</span>
               </span>
             </span>
-            <span className="mt-1 flex min-w-0 items-center gap-1.5 text-caption text-muted">
+            <span className="mt-1 flex min-w-0 items-center gap-1.5 text-body-sm text-muted">
               <Avatar
                 url={bank.ceoAvatarUrl}
                 name={bank.ceoName ?? "CEO"}
@@ -475,7 +475,7 @@ export function PrivateBankRow({
           <BankHealthCell band={bank.warningBand} confidence={bank.confidence} />
           {bank.solvencyRunway && bank.solvencyRunway.status !== "healthy" && (
             <span
-              className={`inline-block rounded-full border px-1.5 py-px font-mono text-caption font-medium ${
+              className={`inline-block rounded-full border px-1.5 py-px font-mono text-body-sm font-medium ${
                 bank.solvencyRunway.status === "cure_countdown"
                   ? "border-error/45 bg-error/10 text-error"
                   : "border-warning/40 bg-warning/10 text-warning"
@@ -759,7 +759,7 @@ export function AccountCardHeader({
       <Icon className="h-4 w-4 shrink-0 text-muted" aria-hidden />
       <div>
         <h3 className="text-body-lg font-semibold text-foreground">{title}</h3>
-        <p className="mt-0.5 text-caption text-muted">{description}</p>
+        <p className="mt-0.5 text-body-sm text-muted">{description}</p>
       </div>
     </div>
   );

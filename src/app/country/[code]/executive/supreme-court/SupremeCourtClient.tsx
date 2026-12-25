@@ -357,7 +357,7 @@ export default function SupremeCourtClient({ countryId }: { countryId: CountryId
             </div>
             <div className="grid grid-cols-3 gap-px border-t border-card-border bg-card-border">
               <div className="bg-card px-5 py-3.5">
-                <span className="text-caption font-medium uppercase tracking-[0.06em] text-muted">
+                <span className="text-body-sm font-medium uppercase tracking-[0.06em] text-muted">
                   Seated
                 </span>
                 <p className="mt-0.5 font-mono text-body-lg font-bold tabular-nums text-foreground">
@@ -366,7 +366,7 @@ export default function SupremeCourtClient({ countryId }: { countryId: CountryId
                 </p>
               </div>
               <div className="bg-card px-5 py-3.5">
-                <span className="text-caption font-medium uppercase tracking-[0.06em] text-muted">
+                <span className="text-body-sm font-medium uppercase tracking-[0.06em] text-muted">
                   Vacant
                 </span>
                 <p
@@ -378,7 +378,7 @@ export default function SupremeCourtClient({ countryId }: { countryId: CountryId
                 </p>
               </div>
               <div className="bg-card px-5 py-3.5">
-                <span className="text-caption font-medium uppercase tracking-[0.06em] text-muted">
+                <span className="text-body-sm font-medium uppercase tracking-[0.06em] text-muted">
                   Pending votes
                 </span>
                 <p

@@ -25,7 +25,7 @@ export function SeatSwitcher({ view, mode, onModeChange }: SeatSwitcherProps) {
 
   return (
     <div className="flex flex-wrap items-center gap-3 rounded-xl border border-card-border bg-card px-4 py-3 shadow-card">
-      <span className="w-20 shrink-0 font-mono text-caption font-semibold uppercase tracking-[0.08em] text-muted">
+      <span className="w-20 shrink-0 font-mono text-body-sm font-semibold uppercase tracking-[0.08em] text-muted">
         ACTING AS
       </span>
 
@@ -42,7 +42,7 @@ export function SeatSwitcher({ view, mode, onModeChange }: SeatSwitcherProps) {
             }`}
           >
             <span className="text-body-sm font-semibold">{seat.name}</span>
-            <span className="font-mono text-caption tracking-wider">
+            <span className="font-mono text-body-sm tracking-wider">
               {seat.tier} · {seat.multiplier} · {seat.actionsRemaining}/{seat.actionsBankCap} AP
             </span>
           </button>
@@ -58,7 +58,7 @@ export function SeatSwitcher({ view, mode, onModeChange }: SeatSwitcherProps) {
             }`}
           >
             <span className="text-body-sm font-semibold">Yourself</span>
-            <span className="font-mono text-caption tracking-wider">
+            <span className="font-mono text-body-sm tracking-wider">
               PERSONAL · 0.25× · {view.viewer.personalActions} AP
             </span>
           </button>

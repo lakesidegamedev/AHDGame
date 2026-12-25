@@ -47,7 +47,7 @@ function ControlSummary({ group }: { group: PacGroupCard }) {
           >
             {group.headName ?? "Player"}
           </Link>
-          <div className="truncate text-caption text-muted">
+          <div className="truncate text-body-sm text-muted">
             {group.sponsor ? (
               <>
                 Set by{" "}
@@ -70,14 +70,14 @@ function ControlSummary({ group }: { group: PacGroupCard }) {
     <div className="min-w-0 text-body-sm text-muted">
       <div>No leader yet</div>
       {group.sponsor ? (
-        <div className="truncate text-caption">
+        <div className="truncate text-body-sm">
           Set by{" "}
           <Link href={group.sponsor.href} className="text-muted hover:text-primary hover:underline">
             {group.sponsor.name}
           </Link>
         </div>
       ) : (
-        <div className="text-caption">Open for donor vote</div>
+        <div className="text-body-sm">Open for donor vote</div>
       )}
     </div>
   );
@@ -265,7 +265,7 @@ export default function PacsPage() {
               <span>/</span>
               <span>Political finance</span>
             </div>
-            <h1 className="text-title font-semibold tracking-tight text-foreground">
+            <h1 className="text-display font-semibold tracking-tight text-foreground">
               PACs and interest groups
             </h1>
             <p className="max-w-2xl text-body-sm text-muted">
@@ -293,35 +293,35 @@ export default function PacsPage() {
 
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <div className="rounded-xl border border-card-border bg-card px-4 py-3 shadow-card">
-            <div className="text-caption font-medium uppercase tracking-[0.06em] text-muted">
+            <div className="text-body-sm font-medium uppercase tracking-[0.06em] text-muted">
               Active groups
             </div>
             <div className="mt-1 font-mono text-heading font-semibold tabular-nums text-foreground">
               {groups.length}
             </div>
-            <div className="mt-0.5 text-caption text-muted">{kindCounts.player} member-founded</div>
+            <div className="mt-0.5 text-body-sm text-muted">{kindCounts.player} member-founded</div>
           </div>
 
           <div className="rounded-xl border border-card-border bg-card px-4 py-3 shadow-card">
-            <div className="text-caption font-medium uppercase tracking-[0.06em] text-muted">
+            <div className="text-body-sm font-medium uppercase tracking-[0.06em] text-muted">
               Treasury pool
             </div>
             <div className="mt-1 font-mono text-heading font-semibold tabular-nums text-foreground">
               {formatPacMoney(totalTreasury, countryId, { compact: true })}
             </div>
-            <div className="mt-0.5 text-caption tabular-nums text-muted">
+            <div className="mt-0.5 text-body-sm tabular-nums text-muted">
               {formatPacMoney(totalTreasury, countryId, { compact: true })} cash on hand
             </div>
           </div>
 
           <div className="rounded-xl border border-card-border bg-card px-4 py-3 shadow-card">
-            <div className="text-caption font-medium uppercase tracking-[0.06em] text-muted">
+            <div className="text-body-sm font-medium uppercase tracking-[0.06em] text-muted">
               Disclosed spend
             </div>
             <div className="mt-1 font-mono text-heading font-semibold tabular-nums text-foreground">
               {formatPacMoney(totalSpent, countryId, { compact: true })}
             </div>
-            <div className="mt-0.5 text-caption text-muted">Ads, lobbying, and payouts</div>
+            <div className="mt-0.5 text-body-sm text-muted">Ads, lobbying, and payouts</div>
           </div>
 
           <div
@@ -329,7 +329,7 @@ export default function PacsPage() {
               restrictedCount > 0 ? "border-error/40 bg-error/5" : "border-card-border bg-card"
             }`}
           >
-            <div className="text-caption font-medium uppercase tracking-[0.06em] text-muted">
+            <div className="text-body-sm font-medium uppercase tracking-[0.06em] text-muted">
               Under restriction
             </div>
             <div
@@ -339,7 +339,7 @@ export default function PacsPage() {
             >
               {restrictedCount}
             </div>
-            <div className="mt-0.5 text-caption text-muted">
+            <div className="mt-0.5 text-body-sm text-muted">
               {restrictedCount > 0 ? "Blocked by high scrutiny" : "All groups eligible to spend"}
             </div>
           </div>
@@ -382,7 +382,7 @@ export default function PacsPage() {
             />
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-caption font-medium uppercase tracking-[0.06em] text-muted">
+                <span className="text-body-sm font-medium uppercase tracking-[0.06em] text-muted">
                   Your group
                 </span>
                 <Badge color={viewerCurrentGroup.isHead ? "info" : "default"}>
@@ -397,7 +397,7 @@ export default function PacsPage() {
               <div className="truncate font-semibold text-foreground">
                 {viewerCurrentGroup.name}
               </div>
-              <div className="text-caption tabular-nums text-muted">
+              <div className="text-body-sm tabular-nums text-muted">
                 {formatPacMoney(viewerCurrentGroup.treasury, countryId, { compact: true })} treasury
                 · {viewerCurrentGroup.actionBudget} AP available · Scrutiny{" "}
                 {viewerCurrentGroup.scrutiny}/{data?.rules.scrutinyThreshold ?? 60}
@@ -628,7 +628,7 @@ export default function PacsPage() {
                             </Badge>
                           )}
                         </div>
-                        <div className="mt-0.5 text-caption text-muted">
+                        <div className="mt-0.5 text-body-sm text-muted">
                           {politicalGroupKindLabel(group.kind)} ·{" "}
                           {policyAreaLabel(group.policyArea)}
                         </div>
@@ -637,25 +637,25 @@ export default function PacsPage() {
                         <div className="font-mono font-semibold tabular-nums text-foreground">
                           {formatPacMoney(group.treasury, group.countryId, { compact: true })}
                         </div>
-                        <div className="text-caption text-muted">cash</div>
+                        <div className="text-body-sm text-muted">cash</div>
                       </div>
                     </div>
 
                     <div className="grid grid-cols-2 gap-3 border-t border-card-border/60 pt-2.5 text-body-sm">
                       <div className="min-w-0">
-                        <div className="text-caption text-muted">Controlled by</div>
+                        <div className="text-body-sm text-muted">Controlled by</div>
                         <div className="mt-1">
                           <ControlSummary group={group} />
                         </div>
                       </div>
                       <div className="min-w-0 text-right">
-                        <div className="text-caption text-muted">Backers</div>
+                        <div className="text-body-sm text-muted">Backers</div>
                         <div className="mt-1 tabular-nums text-foreground">
                           {group.donorCount} donor{group.donorCount === 1 ? "" : "s"} ·{" "}
                           {group.memberCount} member{group.memberCount === 1 ? "" : "s"}
                         </div>
                         {group.topDonor && (
-                          <div className="truncate text-caption text-muted">
+                          <div className="truncate text-body-sm text-muted">
                             Top:{" "}
                             <PacEntityLink
                               kind={group.topDonor.kind}
@@ -668,7 +668,7 @@ export default function PacsPage() {
                       </div>
                     </div>
 
-                    <div className="space-y-1 border-t border-card-border/60 pt-2.5 text-caption">
+                    <div className="space-y-1 border-t border-card-border/60 pt-2.5 text-body-sm">
                       <div className="flex items-baseline justify-between gap-2">
                         <span className="text-muted">Disclosed spend</span>
                         {spent > 0 ? (
@@ -715,7 +715,7 @@ export default function PacsPage() {
                   <col className="w-[18%]" />
                 </colgroup>
                 <thead>
-                  <tr className="border-b border-card-border bg-card-elevated/40 text-caption uppercase tracking-[0.06em] text-muted">
+                  <tr className="border-b border-card-border bg-card-elevated/40 text-body-sm uppercase tracking-[0.06em] text-muted">
                     <th className="py-2.5 pl-4 pr-3 text-left font-medium">Group</th>
                     <th className="px-3 py-2.5 text-left font-medium">Controlled by</th>
                     <th className="px-3 py-2.5 text-right font-medium">Cash</th>
@@ -758,7 +758,7 @@ export default function PacsPage() {
                                   </Badge>
                                 )}
                               </div>
-                              <div className="text-caption text-muted">
+                              <div className="text-body-sm text-muted">
                                 {politicalGroupKindLabel(group.kind)} ·{" "}
                                 {policyAreaLabel(group.policyArea)}
                               </div>
@@ -773,7 +773,7 @@ export default function PacsPage() {
                             {formatPacMoney(group.treasury, group.countryId, { compact: true })}
                           </div>
                           {group.disbursementPct > 0 && (
-                            <div className="text-caption text-muted">
+                            <div className="text-body-sm text-muted">
                               {Math.round(group.disbursementPct * 100)}% to members
                             </div>
                           )}
@@ -785,7 +785,7 @@ export default function PacsPage() {
                                 <span className="font-mono font-medium tabular-nums text-foreground">
                                   {formatPacMoney(spent, group.countryId, { compact: true })} spent
                                 </span>
-                                <span className="font-mono text-caption tabular-nums text-muted">
+                                <span className="font-mono text-body-sm tabular-nums text-muted">
                                   {spendShare}% of raised
                                 </span>
                               </div>
@@ -796,7 +796,7 @@ export default function PacsPage() {
                                 />
                               </div>
                               {group.topRecipient && (
-                                <div className="truncate text-caption text-muted">
+                                <div className="truncate text-body-sm text-muted">
                                   Top:{" "}
                                   <PacEntityLink
                                     kind={group.topRecipient.kind}
@@ -826,7 +826,7 @@ export default function PacsPage() {
                             {group.memberCount} member{group.memberCount === 1 ? "" : "s"}
                           </div>
                           {group.topDonor && (
-                            <div className="truncate text-caption">
+                            <div className="truncate text-body-sm">
                               <PacEntityLink
                                 kind={group.topDonor.kind}
                                 id={group.topDonor.id}

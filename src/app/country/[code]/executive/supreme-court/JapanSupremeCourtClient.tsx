@@ -70,7 +70,7 @@ export default function JapanSupremeCourtClient({ countryId }: { countryId: stri
   return (
     <main className="mx-auto max-w-5xl space-y-6 p-4 md:p-8">
       <header className="space-y-2">
-        <h1 className="text-title font-bold">Supreme Court of Japan</h1>
+        <h1 className="text-display font-bold">Supreme Court of Japan</h1>
         <p className="text-body text-muted">
           Constitutional cases on national laws and administrative review of government orders.
         </p>

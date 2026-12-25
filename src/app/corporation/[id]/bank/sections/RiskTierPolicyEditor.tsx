@@ -119,7 +119,7 @@ export function RiskTierPolicyEditor({
                     <div className="font-medium text-foreground">
                       {BORROWER_CREDIT_TIER_LABELS[tier]}
                     </div>
-                    <div className="text-caption text-muted">{TIER_DESCRIPTION[tier]}</div>
+                    <div className="text-body-sm text-muted">{TIER_DESCRIPTION[tier]}</div>
                   </Td>
                   <Td align="right">
                     <input

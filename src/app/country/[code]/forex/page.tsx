@@ -443,7 +443,7 @@ function ForexPageInner({ params }: { params: Promise<{ code: string }> }) {
                     <span>{tab.label}</span>
                     {tab.count !== undefined && (
                       <span
-                        className={`font-mono text-caption tabular-nums ${
+                        className={`font-mono text-body-sm tabular-nums ${
                           active ? "text-primary" : "text-muted"
                         }`}
                       >

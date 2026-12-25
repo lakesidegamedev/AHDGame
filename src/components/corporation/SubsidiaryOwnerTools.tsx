@@ -210,7 +210,7 @@ export function SubsidiaryOwnerTools({ corporation, onChanged }: SubsidiaryOwner
               <h4 className="text-body-sm font-semibold text-foreground">
                 Minority squeeze-out (100% buyout)
               </h4>
-              <p className="text-caption text-muted">
+              <p className="text-body-sm text-muted">
                 Buy out remaining minority shares and float at the statutory buyout price to make{" "}
                 {corporation.name} wholly owned and private.
               </p>
@@ -294,7 +294,7 @@ export function SubsidiaryOwnerTools({ corporation, onChanged }: SubsidiaryOwner
               <h4 className="text-body-sm font-semibold text-foreground">
                 Relocate subsidiary headquarters
               </h4>
-              <p className="text-caption text-muted">
+              <p className="text-body-sm text-muted">
                 Move this subsidiary&apos;s HQ country or region under parent control (7% of market
                 cap in-country, 14% cross-country).
               </p>
@@ -312,7 +312,7 @@ export function SubsidiaryOwnerTools({ corporation, onChanged }: SubsidiaryOwner
             <div className="space-y-2.5 rounded-lg border border-card-border bg-card-elevated/50 p-3 text-body-sm">
               <div className="grid gap-2 sm:grid-cols-3">
                 <label className="flex flex-col gap-1">
-                  <span className="text-caption text-muted">Destination country</span>
+                  <span className="text-body-sm text-muted">Destination country</span>
                   <select
                     aria-label="Destination country"
                     value={targetCountry}
@@ -328,7 +328,7 @@ export function SubsidiaryOwnerTools({ corporation, onChanged }: SubsidiaryOwner
                 </label>
 
                 <label className="flex flex-col gap-1">
-                  <span className="text-caption text-muted">Destination region</span>
+                  <span className="text-body-sm text-muted">Destination region</span>
                   <select
                     aria-label="Destination region"
                     value={targetStateId}
@@ -351,7 +351,7 @@ export function SubsidiaryOwnerTools({ corporation, onChanged }: SubsidiaryOwner
                 </label>
 
                 <label className="flex flex-col gap-1">
-                  <span className="text-caption text-muted">Funding method</span>
+                  <span className="text-body-sm text-muted">Funding method</span>
                   <select
                     aria-label="Funding method"
                     value={paymentMethod}
@@ -363,7 +363,7 @@ export function SubsidiaryOwnerTools({ corporation, onChanged }: SubsidiaryOwner
                   </select>
                 </label>
               </div>
-              <p className="text-caption text-muted">
+              <p className="text-body-sm text-muted">
                 Estimated fee:{" "}
                 <span className="font-mono font-medium text-foreground">
                   {formatCount(estRelocationCost)} {corporation.liquidCurrencyCode ?? "USD"}

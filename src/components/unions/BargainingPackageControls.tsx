@@ -61,7 +61,7 @@ export function BargainingPackageControls({
     <div className="space-y-2.5 rounded-lg border border-card-border/80 bg-background/50 p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-body-sm font-medium text-foreground">Non-wage workplace package</span>
-        <span className="font-mono text-caption tabular-nums text-muted">
+        <span className="font-mono text-body-sm tabular-nums text-muted">
           Total package index: {formatScore(evalResult.totalPackageValueIndex, 2)}x
         </span>
       </div>
@@ -89,7 +89,7 @@ export function BargainingPackageControls({
                       severanceWeeks,
                     })
                   }
-                  className={`flex-1 px-2 py-1.5 text-caption font-medium capitalize transition-colors ${
+                  className={`flex-1 px-2 py-1.5 text-body-sm font-medium capitalize transition-colors ${
                     selected
                       ? "bg-primary text-primary-foreground"
                       : "text-muted hover:bg-card-elevated hover:text-foreground"
@@ -144,7 +144,7 @@ export function BargainingPackageControls({
         </label>
       </div>
 
-      <div className="flex flex-wrap gap-x-4 gap-y-1 border-t border-card-border/60 pt-2 text-caption">
+      <div className="flex flex-wrap gap-x-4 gap-y-1 border-t border-card-border/60 pt-2 text-body-sm">
         <span className="text-muted">
           Labor cost:{" "}
           <strong className="font-mono tabular-nums text-foreground">
@@ -196,7 +196,7 @@ export function BargainingPackageBadges({
     (severanceWeeks !== undefined && severanceWeeks !== DEFAULT_SEVERANCE_WEEKS);
   if (!hasCustom) return null;
   return (
-    <div className="mt-1 flex flex-wrap gap-1.5 text-caption text-muted">
+    <div className="mt-1 flex flex-wrap gap-1.5 text-body-sm text-muted">
       {benefitsTier && (
         <span className="rounded border border-card-border bg-background/70 px-1.5 py-0.5">
           {benefitsTierLabel(benefitsTier)}

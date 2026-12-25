@@ -25,7 +25,7 @@ export function NhsQualityTile({
   return (
     <div className="rounded-2xl border border-card-border bg-card p-6 shadow-card">
       <div className="flex items-baseline justify-between">
-        <h3 className="text-caption font-semibold text-muted">National health service</h3>
+        <h3 className="text-body-sm font-semibold text-muted">National health service</h3>
         <span className="text-body-sm font-medium" style={{ color: band.color }}>
           {band.label}
         </span>
@@ -47,7 +47,7 @@ export function NhsQualityTile({
           style={{ width: `${clamped}%`, backgroundColor: band.color }}
         />
       </div>
-      <p className="mt-2 text-caption text-muted">
+      <p className="mt-2 text-body-sm text-muted">
         {typeof healthcareShare === "number"
           ? `Healthcare is ${Math.round(healthcareShare)}% of the Budget. `
           : ""}

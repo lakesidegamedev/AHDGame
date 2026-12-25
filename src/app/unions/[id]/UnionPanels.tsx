@@ -131,7 +131,7 @@ export function UnionAtAGlance({
         <h2 className="text-body-sm font-semibold uppercase tracking-[0.08em] text-muted">
           Shops at a glance
         </h2>
-        <span className="font-mono text-caption tabular-nums text-muted">
+        <span className="font-mono text-body-sm tabular-nums text-muted">
           {total} {total === 1 ? "shop" : "shops"}
         </span>
       </div>
@@ -163,7 +163,7 @@ export function UnionAtAGlance({
             />
           )}
         </div>
-        <div className="flex flex-wrap gap-x-4 gap-y-1 text-caption text-muted">
+        <div className="flex flex-wrap gap-x-4 gap-y-1 text-body-sm text-muted">
           <span className="inline-flex items-center gap-1.5">
             <span className="h-2 w-2 rounded-full bg-primary" />
             Ours: <strong className="font-mono text-foreground">{held}</strong>
@@ -434,14 +434,14 @@ export function StatCell({
     // Tooltip rather than a title attribute: native tooltips never fire on
     // touch, which is where these stats were being misread.
     <div className="flex min-w-0 flex-col bg-card px-4 py-3 sm:px-5">
-      <span className="inline-flex items-center gap-1 text-caption font-medium uppercase leading-tight tracking-[0.06em] text-muted">
+      <span className="inline-flex items-center gap-1 text-body-sm font-medium uppercase leading-tight tracking-[0.06em] text-muted">
         <span>{label}</span>
         {hint && <Tooltip content={hint} label={`What ${label} means`} />}
       </span>
       <span className="mt-0.5 font-mono text-body-lg font-bold tabular-nums text-foreground">
         {value}
       </span>
-      {sub && <span className={`text-caption font-medium ${sub.toneClass}`}>{sub.label}</span>}
+      {sub && <span className={`text-body-sm font-medium ${sub.toneClass}`}>{sub.label}</span>}
     </div>
   );
 }

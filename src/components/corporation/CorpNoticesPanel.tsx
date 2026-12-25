@@ -584,7 +584,7 @@ export function CorpNoticesPanel({
           </div>
           {prog && (
             <div className="space-y-1">
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 font-mono text-caption text-muted">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 font-mono text-body-sm text-muted">
                 <span>
                   Current share:{" "}
                   <strong className="text-foreground">

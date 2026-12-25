@@ -548,7 +548,7 @@ export function StockList({
                 (listing.liquidCurrencyCode as CurrencyCode | undefined) ?? undefined
               )}
           {listing.income != null && (
-            <div className="text-caption text-muted">
+            <div className="text-body-sm text-muted">
               {listing.incomeBasis === "settled" ? `Turn ${listing.incomeTurn}` : "Estimate"}
             </div>
           )}

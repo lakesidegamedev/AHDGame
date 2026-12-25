@@ -365,7 +365,7 @@ export function UnionsClient() {
                   >
                     <span>{item.label}</span>
                     <span
-                      className={`font-mono text-caption tabular-nums ${
+                      className={`font-mono text-body-sm tabular-nums ${
                         selected ? "text-primary" : "text-muted"
                       }`}
                     >
@@ -456,7 +456,7 @@ export function UnionsClient() {
           ) : (
             <table className="w-full text-body-sm">
               <thead>
-                <tr className="border-b border-card-border bg-card-elevated/40 text-left text-caption uppercase tracking-[0.06em] text-muted">
+                <tr className="border-b border-card-border bg-card-elevated/40 text-left text-body-sm uppercase tracking-[0.06em] text-muted">
                   <th className="hidden w-10 px-4 py-2.5 font-medium sm:table-cell">#</th>
                   <th className="px-4 py-2.5 font-medium">Union</th>
                   <th className="hidden px-4 py-2.5 font-medium md:table-cell">
@@ -509,7 +509,7 @@ export function UnionsClient() {
                     : null;
                   return (
                     <tr key={r.unionId} className="transition-colors hover:bg-card-elevated/40">
-                      <td className="hidden px-4 py-3 font-mono text-caption font-semibold tabular-nums text-muted sm:table-cell">
+                      <td className="hidden px-4 py-3 font-mono text-body-sm font-semibold tabular-nums text-muted sm:table-cell">
                         {i + 1}
                       </td>
                       <td className="px-4 py-3">
@@ -529,13 +529,13 @@ export function UnionsClient() {
                                 {r.name}
                               </Link>
                               {abbreviation && (
-                                <span className="rounded border border-card-border bg-card-elevated px-1.5 py-0.5 text-caption font-semibold tracking-wide text-muted">
+                                <span className="rounded border border-card-border bg-card-elevated px-1.5 py-0.5 text-body-sm font-semibold tracking-wide text-muted">
                                   {abbreviation}
                                 </span>
                               )}
                             </div>
-                            <p className="text-caption text-muted">{r.sectorLabel}</p>
-                            <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-caption text-muted sm:hidden">
+                            <p className="text-body-sm text-muted">{r.sectorLabel}</p>
+                            <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-body-sm text-muted sm:hidden">
                               <span
                                 className={`font-mono font-semibold tabular-nums ${approvalTone}`}
                               >
@@ -636,7 +636,7 @@ function StatCell({
 }) {
   return (
     <div className="flex min-w-0 flex-col bg-card px-4 py-3 sm:px-5">
-      <span className="inline-flex items-center gap-1 text-caption font-medium uppercase leading-tight tracking-[0.06em] text-muted sm:whitespace-nowrap">
+      <span className="inline-flex items-center gap-1 text-body-sm font-medium uppercase leading-tight tracking-[0.06em] text-muted sm:whitespace-nowrap">
         <span>{label}</span>
         {hint && <Tooltip content={hint} />}
       </span>

@@ -107,7 +107,7 @@ export function NotifDetail({ item, sourceHref, onArchive, onSnooze }: NotifDeta
           >
             {item.meta.map(([label, value]) => (
               <div key={label} className="min-w-0 bg-card-elevated/50 px-3.5 py-3">
-                <dt className="truncate text-caption font-medium uppercase tracking-[0.05em] text-muted">
+                <dt className="truncate text-body-sm font-medium uppercase tracking-[0.05em] text-muted">
                   {label}
                 </dt>
                 <dd className="mt-1 truncate text-body font-semibold text-foreground" title={value}>
