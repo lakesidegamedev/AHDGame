@@ -92,7 +92,8 @@ export function LiveFiscalImpactPreviewPanel({
             )}
             {hasEarmarks && (
               <div className="mt-1 text-body-sm tabular-nums text-warning">
-                Includes regional earmarks: +{formatLocalAmount(preview.earmarkTotalLocal, currencyCode)}
+                Includes regional earmarks: +
+                {formatLocalAmount(preview.earmarkTotalLocal, currencyCode)}
               </div>
             )}
           </div>

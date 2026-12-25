@@ -67,7 +67,11 @@ export function earmarkTotalLocal(
   if (!riders || riders.length === 0) return 0;
   let total = 0;
   for (const rider of riders) {
-    if (typeof rider.amountLocal === "number" && Number.isFinite(rider.amountLocal) && rider.amountLocal > 0) {
+    if (
+      typeof rider.amountLocal === "number" &&
+      Number.isFinite(rider.amountLocal) &&
+      rider.amountLocal > 0
+    ) {
       total += rider.amountLocal;
     }
   }
@@ -137,7 +141,9 @@ export function validateEarmarkRiderAddition(
   }
 
   const candidateStateKey = normalizeKey(normalizedStateId);
-  const hasDuplicateState = existing.some((rider) => normalizeKey(rider.stateId) === candidateStateKey);
+  const hasDuplicateState = existing.some(
+    (rider) => normalizeKey(rider.stateId) === candidateStateKey
+  );
   if (hasDuplicateState) {
     return {
       ok: false,

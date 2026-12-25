@@ -1,7 +1,4 @@
-import {
-  earmarkTotalLocal,
-  type BillEarmarkRider,
-} from "@/lib/appropriations/rules/earmarkRiders";
+import { earmarkTotalLocal, type BillEarmarkRider } from "@/lib/appropriations/rules/earmarkRiders";
 
 export type TaxBurdenCategory = "household" | "corporate" | "mixed" | "trade";
 

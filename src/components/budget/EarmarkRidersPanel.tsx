@@ -36,11 +36,7 @@ interface EarmarkRidersPanelProps {
 const controlClass =
   "rounded-lg border border-card-border bg-background px-3 py-1.5 text-body-sm text-foreground focus:border-primary focus:outline-none";
 
-export function EarmarkRidersPanel({
-  billId,
-  currencyCode,
-  onUpdated,
-}: EarmarkRidersPanelProps) {
+export function EarmarkRidersPanel({ billId, currencyCode, onUpdated }: EarmarkRidersPanelProps) {
   const [data, setData] = useState<EarmarkRidersResponse | null>(null);
   const [stateId, setStateId] = useState("");
   const [category, setCategory] = useState<string>(EARMARK_ALLOWED_CATEGORIES[0]);

@@ -140,8 +140,7 @@ export async function addEarmarkRider({
     return {
       status: 409,
       body: {
-        error:
-          "This bill does not have a priced spending basis to enforce the 5% earmark cap.",
+        error: "This bill does not have a priced spending basis to enforce the 5% earmark cap.",
       },
     };
   }
