@@ -132,11 +132,7 @@ export function MetricCard({
             <div className="absolute left-1/2 top-0 h-full w-0.5 bg-muted -translate-x-1/2 z-10" />
             <div
               className={`h-full rounded-full transition-all ${
-                isPositiveComparison
-                  ? "bg-success"
-                  : isNeutralComparison
-                    ? "bg-muted"
-                    : "bg-error"
+                isPositiveComparison ? "bg-success" : isNeutralComparison ? "bg-muted" : "bg-error"
               }`}
               style={{ width: `${getProgressWidth()}%` }}
             />
