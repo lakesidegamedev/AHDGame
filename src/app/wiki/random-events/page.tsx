@@ -22,9 +22,9 @@ interface EventDef {
 
 const ELIGIBILITY_STYLES: Record<string, string> = {
   all: "bg-primary/15 text-primary",
-  politician: "bg-blue-500/15 text-blue-400",
-  ceo: "bg-amber-500/15 text-amber-400",
-  inElection: "bg-green-500/15 text-green-400",
+  politician: "bg-info/15 text-info",
+  ceo: "bg-warning/15 text-warning",
+  inElection: "bg-success/15 text-success",
 };
 
 async function getApprovedEvents(): Promise<EventDef[]> {

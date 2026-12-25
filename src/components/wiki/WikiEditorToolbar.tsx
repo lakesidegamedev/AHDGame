@@ -144,7 +144,7 @@ export function WikiEditorToolbar({ onInsert, onInsertImage }: WikiEditorToolbar
         )}
       </div>
       {uploadError && (
-        <p className="text-body-sm text-red-500">Image upload failed: {uploadError}</p>
+        <p className="text-body-sm text-error">Image upload failed: {uploadError}</p>
       )}
     </div>
   );
