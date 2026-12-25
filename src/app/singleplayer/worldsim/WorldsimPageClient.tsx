@@ -168,7 +168,7 @@ export function WorldsimPageClient() {
             ))}
           </dl>
         ) : null}
-        {error ? <p className="mt-4 text-body text-red-400">{error}</p> : null}
+        {error ? <p className="mt-4 text-body text-error">{error}</p> : null}
       </section>
 
       <section className="mt-6 rounded border border-card-border bg-card-muted p-5">

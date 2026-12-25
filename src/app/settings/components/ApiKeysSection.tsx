@@ -85,9 +85,9 @@ export function ApiKeysSection() {
   const scopeColor = (scope: string) => {
     switch (scope) {
       case "private":
-        return "text-yellow-300";
+        return "text-warning";
       case "public":
-        return "text-green-400";
+        return "text-success";
       default:
         return "text-muted";
     }
@@ -108,7 +108,7 @@ export function ApiKeysSection() {
       </p>
 
       {error && (
-        <div className="rounded-lg border border-red-500/40 bg-red-500/10 p-3 text-body-sm text-red-300">
+        <div className="rounded-lg border border-error/40 bg-error/10 p-3 text-body-sm text-error">
           {error}
         </div>
       )}
@@ -164,7 +164,7 @@ export function ApiKeysSection() {
                 </div>
               </div>
               <button
-                className="rounded border border-red-500/40 px-2 py-1 text-body-sm text-red-300"
+                className="rounded border border-error/40 px-2 py-1 text-body-sm text-error"
                 onClick={() => revokeUserKey(k._id)}
               >
                 {t("apiKeys.revoke")}
