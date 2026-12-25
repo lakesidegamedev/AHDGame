@@ -95,4 +95,34 @@ describe("SearchResultsClient", () => {
     expect(screen.getByText("Search terms can be up to 200 characters.")).toBeTruthy();
     expect(fetchMock).not.toHaveBeenCalled();
   });
+
+  it("filters rendered results by category underline tabs", async () => {
+    fetchMock.mockResolvedValue(
+      Response.json({
+        results: [
+          {
+            type: "commodity",
+            id: "steel",
+            title: "Steel",
+            subtitle: "Market & price data",
+            href: "/commodity/steel",
+          },
+          {
+            type: "corporation",
+            id: "42",
+            title: "Steelworks Corp",
+            subtitle: "US Corporation",
+            href: "/corporation/42",
+          },
+        ],
+      })
+    );
+    renderPage("steel");
+    expect(await screen.findByRole("link", { name: /Steelworks Corp/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole("tab", { name: /Commodity/i }));
+    expect(screen.getByRole("link", { name: /^Steel\b/ })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: /Steelworks Corp/ })).toBeNull();
+    fireEvent.click(screen.getByRole("tab", { name: /All/i }));
+    expect(screen.getByRole("link", { name: /Steelworks Corp/ })).toBeTruthy();
+  });
 });

@@ -133,67 +133,165 @@ export function PlayerTimelineClient({ initial }: { initial?: PlayerTimelineResp
     );
   }
 
+  const baseScopedItems = filterTimelineItems(data.items, {
+    role,
+    category: "all",
+    corporationId,
+    status: "all",
+  });
+  const categoryScopedItems = filterTimelineItems(data.items, {
+    role,
+    category,
+    corporationId,
+    status: "all",
+  });
   const visibleItems = filterTimelineItems(data.items, {
     role,
     category,
     corporationId,
     status,
   });
-  const counts = summarizeTimelineCounts(visibleItems);
+  const kpiCounts = summarizeTimelineCounts(categoryScopedItems);
+  const categoryTabs: Array<{ key: TimelineCategory | "all"; label: string; count: number }> = [
+    { key: "all", label: t("allCategories"), count: baseScopedItems.length },
+    {
+      key: "politics",
+      label: t("categories.politics"),
+      count: baseScopedItems.filter((item) => item.category === "politics").length,
+    },
+    {
+      key: "markets",
+      label: t("categories.markets"),
+      count: baseScopedItems.filter((item) => item.category === "markets").length,
+    },
+    {
+      key: "construction",
+      label: t("categories.construction"),
+      count: baseScopedItems.filter((item) => item.category === "construction").length,
+    },
+    {
+      key: "government",
+      label: t("categories.government"),
+      count: baseScopedItems.filter((item) => item.category === "government").length,
+    },
+  ];
+  const statusTiles: Array<{
+    key: Exclude<TimelineStatus, "waiting">;
+    label: string;
+    count: number;
+    tone: "warning" | "action" | "over-limit" | "gain";
+    accentBorder: string;
+  }> = [
+    {
+      key: "action_required",
+      label: t("summaryActionRequired"),
+      count: kpiCounts.actionRequired,
+      tone: "warning",
+      accentBorder: "border-t-warning",
+    },
+    {
+      key: "in_progress",
+      label: t("summaryInProgress"),
+      count: kpiCounts.inProgress,
+      tone: "action",
+      accentBorder: "border-t-info",
+    },
+    {
+      key: "stalled",
+      label: t("summaryStalled"),
+      count: kpiCounts.stalled,
+      tone: "over-limit",
+      accentBorder: "border-t-error",
+    },
+    {
+      key: "completed",
+      label: t("summaryCompleted"),
+      count: kpiCounts.completed,
+      tone: "gain",
+      accentBorder: "border-t-success",
+    },
+  ];
 
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-title font-bold tracking-tight text-foreground">{t("title")}</h1>
+          <h1 className="text-display font-bold tracking-tight text-foreground">{t("title")}</h1>
           <p className="mt-1 text-body text-muted">{t("subtitle", { turn: data.currentTurn })}</p>
         </div>
         <button
           type="button"
           onClick={() => void handleRefresh()}
           disabled={refreshing}
-          className="rounded-lg border border-card-border bg-card px-3.5 py-2 text-body-sm font-medium text-foreground transition-colors hover:bg-surface disabled:opacity-50"
+          className="rounded-lg border border-card-border bg-card px-3.5 py-2 text-body-sm font-medium text-foreground shadow-card transition-colors hover:bg-card-elevated disabled:opacity-50"
         >
           {refreshing ? t("refreshing") : t("refresh")}
         </button>
       </div>
 
-      {/* Summary counts */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-        <div className="rounded-xl border border-card-border bg-card p-3.5">
-          <div className="text-body-sm text-muted">{t("summaryTotal")}</div>
-          <div className="mt-1 text-heading font-bold tabular-nums text-foreground">
-            {formatCount(counts.total)}
-          </div>
-        </div>
-        <div className="rounded-xl border border-card-border bg-card p-3.5">
-          <div className="text-body-sm text-muted">{t("summaryActionRequired")}</div>
-          <div className={`mt-1 text-heading font-bold tabular-nums ${toneText("warning")}`}>
-            {formatCount(counts.actionRequired)}
-          </div>
-        </div>
-        <div className="rounded-xl border border-card-border bg-card p-3.5">
-          <div className="text-body-sm text-muted">{t("summaryInProgress")}</div>
-          <div className={`mt-1 text-heading font-bold tabular-nums ${toneText("action")}`}>
-            {formatCount(counts.inProgress)}
-          </div>
-        </div>
-        <div className="rounded-xl border border-card-border bg-card p-3.5">
-          <div className="text-body-sm text-muted">{t("summaryStalled")}</div>
-          <div className={`mt-1 text-heading font-bold tabular-nums ${toneText("over-limit")}`}>
-            {formatCount(counts.stalled)}
-          </div>
-        </div>
-        <div className="rounded-xl border border-card-border bg-card p-3.5">
-          <div className="text-body-sm text-muted">{t("summaryCompleted")}</div>
-          <div className={`mt-1 text-heading font-bold tabular-nums ${toneText("gain")}`}>
-            {formatCount(counts.completed)}
-          </div>
-        </div>
+      {/* Interactive KPI summary strip */}
+      <div
+        role="group"
+        aria-label={t("filterStatus")}
+        className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-card-border bg-card-border shadow-card sm:grid-cols-4"
+      >
+        {statusTiles.map((tile) => {
+          const active = status === tile.key;
+          return (
+            <button
+              key={tile.key}
+              type="button"
+              aria-pressed={active}
+              onClick={() => setStatus((prev) => (prev === tile.key ? "all" : tile.key))}
+              className={`border-t-2 px-4 py-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary ${
+                active
+                  ? `${tile.accentBorder} bg-primary/5`
+                  : "border-t-transparent bg-card hover:bg-card-elevated/60"
+              }`}
+            >
+              <div className="text-body-sm text-muted">{tile.label}</div>
+              <div
+                className={`mt-1 font-mono text-heading font-bold tabular-nums ${toneText(tile.tone)}`}
+              >
+                {formatCount(tile.count)}
+              </div>
+            </button>
+          );
+        })}
       </div>
 
-      {/* Filters */}
-      <div className="flex flex-wrap items-center gap-3 rounded-xl border border-card-border bg-card p-4">
+      {/* Category underline tabs */}
+      <div
+        role="tablist"
+        aria-label={t("filterCategory")}
+        className="flex flex-wrap gap-x-6 gap-y-2 border-b border-card-border"
+      >
+        {categoryTabs.map((tab) => {
+          const isActive = category === tab.key;
+          return (
+            <button
+              key={tab.key}
+              type="button"
+              role="tab"
+              aria-selected={isActive}
+              onClick={() => setCategory(tab.key)}
+              className={`-mb-px inline-flex items-center gap-2 border-b-2 pb-2.5 text-body font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+                isActive
+                  ? "border-primary text-foreground"
+                  : "border-transparent text-muted hover:text-foreground"
+              }`}
+            >
+              <span>{tab.label}</span>
+              <span className="font-mono text-body-sm tabular-nums text-muted">
+                {formatCount(tab.count)}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Secondary filters */}
+      <div className="flex flex-wrap items-end gap-3 rounded-xl border border-card-border bg-card p-4 shadow-card">
         <label className="flex flex-col gap-1 text-body-sm text-muted">
           <span>{t("filterRole")}</span>
           <select
@@ -205,21 +303,6 @@ export function PlayerTimelineClient({ initial }: { initial?: PlayerTimelineResp
             <option value="personal">{t("roles.personal")}</option>
             <option value="office">{t("roles.office")}</option>
             <option value="corporation">{t("roles.corporation")}</option>
-          </select>
-        </label>
-
-        <label className="flex flex-col gap-1 text-body-sm text-muted">
-          <span>{t("filterCategory")}</span>
-          <select
-            value={category}
-            onChange={(e) => setCategory(e.target.value as TimelineCategory | "all")}
-            className="rounded-lg border border-card-border bg-surface px-2.5 py-1.5 text-body-sm text-foreground"
-          >
-            <option value="all">{t("allCategories")}</option>
-            <option value="politics">{t("categories.politics")}</option>
-            <option value="markets">{t("categories.markets")}</option>
-            <option value="construction">{t("categories.construction")}</option>
-            <option value="government">{t("categories.government")}</option>
           </select>
         </label>
 
@@ -256,21 +339,31 @@ export function PlayerTimelineClient({ initial }: { initial?: PlayerTimelineResp
             </select>
           </label>
         )}
+
+        <span className="ml-auto font-mono text-body-sm tabular-nums text-muted">
+          {formatCount(visibleItems.length)} / {formatCount(kpiCounts.total)}
+        </span>
       </div>
 
       {/* Items */}
       {visibleItems.length === 0 ? (
-        <div className="rounded-xl border border-card-border bg-card p-6 text-center text-body text-muted">
+        <div className="rounded-xl border border-card-border bg-card p-6 text-center text-body text-muted shadow-card">
           {t("empty")}
         </div>
       ) : (
         <div className="space-y-3">
           {visibleItems.map((item) => {
             const tone = statusTone(item.status);
+            const urgencyRail =
+              item.status === "action_required"
+                ? "border-l-2 border-l-warning"
+                : item.status === "stalled"
+                  ? "border-l-2 border-l-error"
+                  : "";
             return (
               <div
                 key={item.id}
-                className="rounded-xl border border-card-border bg-card p-4 transition-colors hover:border-primary/40"
+                className={`rounded-xl border border-card-border bg-card p-4 shadow-card transition-colors hover:border-primary/40 ${urgencyRail}`}
               >
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0 flex-1">
@@ -300,7 +393,7 @@ export function PlayerTimelineClient({ initial }: { initial?: PlayerTimelineResp
                   </div>
 
                   <div className="flex shrink-0 flex-col items-end gap-2">
-                    <span className="rounded-lg border border-card-border bg-surface px-2.5 py-1 text-body-sm font-medium tabular-nums text-foreground">
+                    <span className="rounded-lg border border-card-border bg-surface px-2.5 py-1 font-mono text-body-sm font-medium tabular-nums text-foreground">
                       {item.milestoneLabel}
                     </span>
                     <Link
