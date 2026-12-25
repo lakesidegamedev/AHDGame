@@ -249,7 +249,7 @@ export function ConstitutionalChallengesPanel({ countryCode }: { countryCode: st
           pending.map((challenge) => {
             const myVote =
               data.mySeatNumber != null
-                ? challenge.votes[String(data.mySeatNumber)]?.vote ?? null
+                ? (challenge.votes[String(data.mySeatNumber)]?.vote ?? null)
                 : null;
             return (
               <div
@@ -264,7 +264,8 @@ export function ConstitutionalChallengesPanel({ countryCode }: { countryCode: st
                     <p className="mt-0.5 text-body-sm text-muted">{challenge.targetSummary}</p>
                     <p className="mt-1 text-caption text-muted">
                       Filed by {challenge.filedByName} ({roleLabel(challenge.filedByRole)}) on turn{" "}
-                      {challenge.filedAtTurn} · {challenge.axis === "economic" ? "Economic" : "Social"} axis
+                      {challenge.filedAtTurn} ·{" "}
+                      {challenge.axis === "economic" ? "Economic" : "Social"} axis
                     </p>
                   </div>
                   <span

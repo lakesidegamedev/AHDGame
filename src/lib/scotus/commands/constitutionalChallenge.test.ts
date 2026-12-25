@@ -32,7 +32,12 @@ function matchesFilter(doc: Record<string, unknown>, filter: Record<string, unkn
       continue;
     }
     const docValue = doc[key];
-    if (value && typeof value === "object" && !Array.isArray(value) && !(value instanceof ObjectId)) {
+    if (
+      value &&
+      typeof value === "object" &&
+      !Array.isArray(value) &&
+      !(value instanceof ObjectId)
+    ) {
       const op = value as Record<string, unknown>;
       if ("$in" in op && Array.isArray(op.$in)) {
         if (!op.$in.includes(docValue)) return false;
@@ -76,14 +81,16 @@ function unsetByPath(target: Record<string, unknown>, path: string) {
 
 function makeCol(getRows: () => Record<string, unknown>[]) {
   return {
-    findOne: vi.fn(async (filter: Record<string, unknown>, opts?: { sort?: Record<string, number> }) => {
-      const hits = getRows().filter((r) => matchesFilter(r, filter));
-      if (opts?.sort && hits.length > 1) {
-        const [field, dir] = Object.entries(opts.sort)[0]!;
-        hits.sort((a, b) => (Number(a[field] ?? 0) - Number(b[field] ?? 0)) * dir);
+    findOne: vi.fn(
+      async (filter: Record<string, unknown>, opts?: { sort?: Record<string, number> }) => {
+        const hits = getRows().filter((r) => matchesFilter(r, filter));
+        if (opts?.sort && hits.length > 1) {
+          const [field, dir] = Object.entries(opts.sort)[0]!;
+          hits.sort((a, b) => (Number(a[field] ?? 0) - Number(b[field] ?? 0)) * dir);
+        }
+        return hits[0] ?? null;
       }
-      return hits[0] ?? null;
-    }),
+    ),
     find: vi.fn((filter: Record<string, unknown> = {}) => {
       let rows = getRows().filter((r) => matchesFilter(r, filter));
       const chain = {
@@ -91,8 +98,10 @@ function makeCol(getRows: () => Record<string, unknown>[]) {
           const entries = Object.entries(spec);
           rows = [...rows].sort((a, b) => {
             for (const [field, dir] of entries) {
-              const av = a[field] instanceof Date ? (a[field] as Date).getTime() : Number(a[field] ?? 0);
-              const bv = b[field] instanceof Date ? (b[field] as Date).getTime() : Number(b[field] ?? 0);
+              const av =
+                a[field] instanceof Date ? (a[field] as Date).getTime() : Number(a[field] ?? 0);
+              const bv =
+                b[field] instanceof Date ? (b[field] as Date).getTime() : Number(b[field] ?? 0);
               if (av !== bv) return (av - bv) * dir;
             }
             return 0;

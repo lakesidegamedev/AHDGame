@@ -93,8 +93,20 @@ describe("constitutionalChallenge rules", () => {
     it("settles as struck_down once a strict majority votes to strike down", () => {
       const result = tallyConstitutionalChallengeVotes(
         [
-          { seatNumber: 1, automated: false, economicLean: 0, socialLean: 0, playerVote: "strike_down" },
-          { seatNumber: 2, automated: false, economicLean: 0, socialLean: 0, playerVote: "strike_down" },
+          {
+            seatNumber: 1,
+            automated: false,
+            economicLean: 0,
+            socialLean: 0,
+            playerVote: "strike_down",
+          },
+          {
+            seatNumber: 2,
+            automated: false,
+            economicLean: 0,
+            socialLean: 0,
+            playerVote: "strike_down",
+          },
           { seatNumber: 3, automated: false, economicLean: 0, socialLean: 0, playerVote: "uphold" },
         ],
         { axis: "economic", targetLean: -2 }
@@ -108,7 +120,13 @@ describe("constitutionalChallenge rules", () => {
     it("stays pending when neither side has a majority and player seats remain unvoted", () => {
       const result = tallyConstitutionalChallengeVotes(
         [
-          { seatNumber: 1, automated: false, economicLean: 0, socialLean: 0, playerVote: "strike_down" },
+          {
+            seatNumber: 1,
+            automated: false,
+            economicLean: 0,
+            socialLean: 0,
+            playerVote: "strike_down",
+          },
           { seatNumber: 2, automated: false, economicLean: 0, socialLean: 0 },
           { seatNumber: 3, automated: true, economicLean: -3, socialLean: 0 },
         ],
@@ -123,7 +141,13 @@ describe("constitutionalChallenge rules", () => {
     it("breaks exact ties toward upheld once all seated justices have resolved", () => {
       const result = tallyConstitutionalChallengeVotes(
         [
-          { seatNumber: 1, automated: false, economicLean: 0, socialLean: 0, playerVote: "strike_down" },
+          {
+            seatNumber: 1,
+            automated: false,
+            economicLean: 0,
+            socialLean: 0,
+            playerVote: "strike_down",
+          },
           { seatNumber: 2, automated: false, economicLean: 0, socialLean: 0, playerVote: "uphold" },
         ],
         { axis: "economic", targetLean: -2 }

@@ -241,7 +241,7 @@ export function JusticeActionPanel({
           <div className="mt-3 space-y-3">
             {pendingChallenges.map((challenge) => {
               const myVote =
-                seatNumber != null ? challenge.votes[String(seatNumber)]?.vote ?? null : null;
+                seatNumber != null ? (challenge.votes[String(seatNumber)]?.vote ?? null) : null;
               const isVotingThis = votingChallengeId === challenge.id;
               const voteMsg = challengeFeedback?.id === challenge.id ? challengeFeedback : null;
               return (

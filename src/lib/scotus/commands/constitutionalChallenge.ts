@@ -48,8 +48,7 @@ export interface FileConstitutionalChallengeInput {
 }
 
 export type ChallengeCommandResult<T = Record<string, never>> =
-  | ({ ok: true } & T)
-  | { ok: false; status: 400 | 403 | 404 | 409; error: string };
+  ({ ok: true } & T) | { ok: false; status: 400 | 403 | 404 | 409; error: string };
 
 export interface ChallengeableTargetOption {
   targetType: ConstitutionalChallengeTargetType;
@@ -321,7 +320,8 @@ export async function castConstitutionalChallengeVote(
   const now = new Date();
   const seatKey = String(seat.seatNumber);
   const tenureId = seat.seatedAt.toISOString();
-  const justiceName = seat.justiceName?.trim() || character.name?.trim() || `Seat #${seat.seatNumber}`;
+  const justiceName =
+    seat.justiceName?.trim() || character.name?.trim() || `Seat #${seat.seatNumber}`;
 
   const ballotUpdate = await challengesCol.updateOne(
     { _id: challengeOid, countryId: "US", status: "pending" },
@@ -438,7 +438,10 @@ export async function castConstitutionalChallengeVote(
   }
 
   const settled = await challengesCol.findOne({ _id: challengeOid, countryId: "US" });
-  return { ok: true, challenge: settled ?? { ...updated, status: result.outcome, tally: result.tally } };
+  return {
+    ok: true,
+    challenge: settled ?? { ...updated, status: result.outcome, tally: result.tally },
+  };
 }
 
 /**

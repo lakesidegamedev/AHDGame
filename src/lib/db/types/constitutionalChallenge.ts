@@ -2,19 +2,14 @@ import type { ObjectId } from "mongodb";
 import type { CountryId } from "@/lib/constants/countriesCoreTables";
 import type { CaseAxis } from "@/lib/courts/benchTally";
 
-export type ConstitutionalChallengeTargetType =
-  | "governor_executive_order"
-  | "pac_contribution_law";
+export type ConstitutionalChallengeTargetType = "governor_executive_order" | "pac_contribution_law";
 
 export type ConstitutionalChallengeStatus = "pending" | "stayed" | "upheld" | "struck_down";
 
 export type ConstitutionalChallengeVoteChoice = "uphold" | "strike_down";
 
 export type ChallengeStandingRole =
-  | "party_chair"
-  | "governor"
-  | "congressional_leader"
-  | "pac_head";
+  "party_chair" | "governor" | "congressional_leader" | "pac_head";
 
 export interface ConstitutionalChallengeBallot {
   seatNumber: number;
