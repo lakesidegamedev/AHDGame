@@ -57,8 +57,6 @@ export interface Bond {
   issuedAtTurn: number;
   /** Turn number when the bond matures (issuedAtTurn + maturityTurns) */
   maturityTurn: number;
-  /** Original scheduled maturity when a sovereign bond was called early. */
-  originalMaturityTurn?: number;
   /** Turn the sovereign issuer called this bond early for par redemption. */
   earlyCalledAtTurn?: number;
   /** Current market price as a fraction of face value (e.g. 1.0 = par, 0.95 = 95 cents on the dollar) */
