@@ -3,8 +3,10 @@
 // Auth: requireAuth (GET), requireAuthWithCharacter (POST)
 // Error codes: 400, 401, 403, 404
 import { NextResponse } from "next/server";
+import { z } from "zod";
 import { getDb } from "@/lib/mongodb";
-import { badRequest, handleRouteError } from "@/lib/api/errors";
+import { badRequest, errorResponse, handleRouteError } from "@/lib/api/errors";
+import { parseJsonBody } from "@/lib/api/validate";
 import { requireAuth, requireAuthWithCharacter } from "@/lib/api/requireAuth";
 import { getParliamentaryCountryId } from "@/lib/government/parliamentaryCountry";
 import {
@@ -36,10 +38,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ cod
     const auth = await requireAuthWithCharacter();
     if (!auth.ok) return auth.response;
 
-    const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
-    if (!body || typeof body !== "object") {
-      throw badRequest("Request body must be a JSON object");
+    const parsed = await parseJsonBody(request, z.record(z.string(), z.unknown()));
+    if (!parsed.success) {
+      return errorResponse(parsed.status, parsed.error);
     }
+    const body = parsed.data;
 
     const db = await getDb();
     if (body.action === "sign") {
