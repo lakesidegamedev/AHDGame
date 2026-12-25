@@ -6,8 +6,7 @@ import { getJointSittingOfficeTypes } from "@/lib/legislature/chamberOfficeType"
 import { notifyBillsVoteOpen } from "@/lib/turn/billLifecycle/lifecycleHelpers";
 import { warGoalLabel } from "@/lib/military/warGoals";
 import { billsCollection } from "@/lib/db/repositories/bills";
-
-const WAR_DECLARATION_VOTE_HOURS = 24;
+import { ORG_MILITARY_INTERVENTION_VOTING_TURNS } from "@/lib/constants/internationalOrganizations";
 
 export interface OrganizationWarDeclarationSponsor {
   countryId: CountryId;
@@ -20,7 +19,7 @@ export interface OrganizationWarDeclarationSponsor {
 /**
  * File one organization-backed declaration in every eligible player legislature.
  * Documents are inserted together so a large bloc does not add one write round trip
- * per member. Each bill opens every voting chamber on the same 24-turn clock.
+ * per member. Each bill opens every voting chamber on the same expedited war clock.
  */
 export async function buildOrganizationWarDeclarationBills(params: {
   db: Db;
@@ -62,8 +61,8 @@ export async function buildOrganizationWarDeclarationBills(params: {
   }
 
   const now = new Date();
-  const endsAt = new Date(now.getTime() + WAR_DECLARATION_VOTE_HOURS * 60 * 60 * 1000);
-  const endsOnTurn = currentTurn + WAR_DECLARATION_VOTE_HOURS;
+  const endsAt = new Date(now.getTime() + ORG_MILITARY_INTERVENTION_VOTING_TURNS * 60 * 60 * 1000);
+  const endsOnTurn = currentTurn + ORG_MILITARY_INTERVENTION_VOTING_TURNS;
   const newBills: Bill[] = [];
 
   for (const sponsor of sponsors) {
