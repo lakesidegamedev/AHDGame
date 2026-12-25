@@ -166,7 +166,13 @@ async function checkUpfrontLoanAndSiteTransfer(
   });
   if (mergeRefusal) return mergeRefusal;
 
-  const claimed = fromSectors.filter((sector) => hasProtectedConstructionClaim(sector));
+  // An unfunded request awaiting the lender is withdrawn when the merge
+  // executes, so only claims that move with their site refuse it here.
+  const claimed = fromSectors.filter(
+    (sector) =>
+      hasProtectedConstructionClaim(sector) &&
+      sector.constructionFinancing?.status !== "awaiting_approval"
+  );
   if (claimed.length === 0) return null;
 
   const loanIds = claimed.flatMap((sector) => {
