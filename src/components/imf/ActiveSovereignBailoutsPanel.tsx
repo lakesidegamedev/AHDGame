@@ -1,3 +1,11 @@
+"use client";
+
+import Link from "next/link";
+import { CountryFlag } from "@/components/CountryFlag";
+import { useCountryDisplayName } from "@/contexts/RegisteredCountriesContext";
+import type { CountryId } from "@/lib/constants/countriesCore";
+import { countryUrl } from "@/lib/urls";
+
 interface Bailout {
   countryCode: string;
   principalOutstanding: number;
@@ -22,39 +30,53 @@ function formatBig(value: number): string {
 }
 
 export function ActiveSovereignBailoutsPanel({ bailouts }: Props) {
+  const countryName = useCountryDisplayName();
+
   return (
-    <div className="rounded-lg border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
-      <h2 className="text-body font-semibold">Active sovereign bailouts</h2>
+    <div className="rounded-xl border border-card-border bg-card p-4 shadow-card">
+      <h2 className="text-body font-semibold text-foreground">Active sovereign bailouts</h2>
       {bailouts.length === 0 ? (
-        <p className="mt-2 text-body-sm text-zinc-500">No active sovereign IMF facilities.</p>
+        <p className="mt-2 text-body-sm text-muted">No active sovereign IMF facilities.</p>
       ) : (
         <div className="mt-3 overflow-x-auto">
           <table className="w-full text-body-sm">
-            <thead className="border-b border-zinc-200 dark:border-zinc-700">
-              <tr className="text-left text-zinc-500">
-                <th className="py-1">Country</th>
-                <th className="py-1 text-right">Principal</th>
-                <th className="py-1 text-right">Rate</th>
-                <th className="py-1 text-right">Income share</th>
-                <th className="py-1 text-right">Paid to date</th>
-                <th className="py-1 text-right">Turns left</th>
+            <thead className="border-b border-card-border">
+              <tr className="text-left text-muted">
+                <th className="py-2 pr-3 font-medium">Country</th>
+                <th className="py-2 px-3 text-right font-medium">Principal</th>
+                <th className="py-2 px-3 text-right font-medium">Rate</th>
+                <th className="py-2 px-3 text-right font-medium">Income share</th>
+                <th className="py-2 px-3 text-right font-medium">Paid to date</th>
+                <th className="py-2 pl-3 text-right font-medium">Turns left</th>
               </tr>
             </thead>
-            <tbody>
+            <tbody className="divide-y divide-card-border/60">
               {bailouts.map((b) => (
-                <tr key={b.countryCode} className="border-t border-zinc-100 dark:border-zinc-800">
-                  <td className="py-1 font-medium">{b.countryCode}</td>
-                  <td className="py-1 text-right tabular-nums">
+                <tr key={b.countryCode}>
+                  <td className="py-2 pr-3 font-medium text-foreground">
+                    <Link
+                      href={countryUrl(b.countryCode)}
+                      className="inline-flex items-center gap-2 transition-colors hover:text-primary"
+                    >
+                      <CountryFlag country={b.countryCode} size="sm" />
+                      <span>{countryName(b.countryCode as CountryId)}</span>
+                    </Link>
+                  </td>
+                  <td className="py-2 px-3 text-right font-mono tabular-nums text-foreground">
                     {formatBig(b.principalOutstanding)}
                   </td>
-                  <td className="py-1 text-right tabular-nums">{b.annualRate.toFixed(1)}%</td>
-                  <td className="py-1 text-right tabular-nums">
+                  <td className="py-2 px-3 text-right font-mono tabular-nums text-foreground">
+                    {b.annualRate.toFixed(1)}%
+                  </td>
+                  <td className="py-2 px-3 text-right font-mono tabular-nums text-foreground">
                     {(b.incomeCaptureFraction * 100).toFixed(0)}%
                   </td>
-                  <td className="py-1 text-right tabular-nums">
+                  <td className="py-2 px-3 text-right font-mono tabular-nums text-foreground">
                     {formatBig(b.cumulativePaidAnchor)}
                   </td>
-                  <td className="py-1 text-right tabular-nums">{b.amortizationTurnsRemaining}</td>
+                  <td className="py-2 pl-3 text-right font-mono tabular-nums text-muted">
+                    {b.amortizationTurnsRemaining}
+                  </td>
                 </tr>
               ))}
             </tbody>
