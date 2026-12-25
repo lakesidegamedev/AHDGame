@@ -310,6 +310,8 @@ describe("resolveSectorLabourEconomics", () => {
     expect(higher.sectorLaborCost).toBeGreaterThan(base.sectorLaborCost);
     expect(lower.sectorLaborCost).toBeLessThan(base.sectorLaborCost);
     expect(disabled.sectorLaborCost).toBe(baseUnionsDisabled.sectorLaborCost);
+  });
+
   it("softens strike risk for positive package morale and increases it for negative package morale", () => {
     const id = new ObjectId("64b000000000000000000001");
     // Choose expectation/wage so raw gap = 0.13 (just above base threshold 0.12)
