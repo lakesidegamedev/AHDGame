@@ -70,12 +70,15 @@ const DEFAULT_FLAGS: WorldFlags = {
 // Module-level store: the flags are world-global, so one fetch serves every
 // consumer (currency provider, every metric card, ...) instead of one request
 // per mounted hook.
+const FOCUS_REFRESH_COOLDOWN_MS = 60_000;
 let currentFlags: WorldFlags = DEFAULT_FLAGS;
 let inFlight: Promise<void> | null = null;
+let lastFetchStartedMs = 0;
 const listeners = new Set<() => void>();
 
 function refreshFlags(): Promise<void> {
   if (inFlight) return inFlight;
+  lastFetchStartedMs = Date.now();
   inFlight = fetch("/api/world/flags", { cache: "no-store" })
     .then((response) => {
       if (!response.ok) throw new Error("World flags unavailable");
@@ -105,7 +108,13 @@ function refreshFlags(): Promise<void> {
   return inFlight;
 }
 
+function onGameEvent() {
+  void refreshFlags();
+}
+
 function onFocus() {
+  // Throttle focus refreshes so rapid tab switching does not refetch flags.
+  if (Date.now() - lastFetchStartedMs < FOCUS_REFRESH_COOLDOWN_MS) return;
   void refreshFlags();
 }
 
@@ -132,6 +141,6 @@ function getServerSnapshot(): WorldFlags {
 
 /** Shared world flags refresh after turns, enacted bills and window focus. */
 export function useWorldFlags(): WorldFlags {
-  useGameEvents(onFocus, ["turn_complete", "bill_enacted"]);
+  useGameEvents(onGameEvent, ["turn_complete", "bill_enacted"]);
   return useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
 }

@@ -35,12 +35,13 @@ import { getRegisteredCountryIds } from "@/lib/country/registeredCountries";
 import { loadCountryNameOverrides } from "@/lib/country/countryIdentity";
 import { buildCurrencyBaselineRates } from "@/lib/currency/baselineRates";
 import { getGameStatePreset } from "@/lib/db/collections/gameState";
-import { getEnabledCountryIds } from "@/lib/countryAccess";
+import { getEnabledCountryIdsFromDb } from "@/lib/countryAccess";
 import { getDb } from "@/lib/mongodb";
 import { COUNTRY_ORDER, type CountryId } from "@/lib/constants/countries";
 import { isSingleplayer } from "@/lib/singleplayer";
 import { CookieConsentBanner } from "@/components/CookieConsent";
 import { COOKIE_CONSENT_KEY } from "@/lib/analytics/storageKeys";
+import { BROWSER_PREFERENCES_STORAGE_KEY } from "@/lib/browserPreferences";
 import { GA_MEASUREMENT_ID, shouldRenderGoogleAnalytics } from "@/lib/googleAnalytics";
 import { buildGoogleAnalyticsBootstrapScript } from "@/lib/googleAnalyticsBootstrap";
 import { DeferredAnalytics } from "@/components/DeferredAnalytics";
@@ -245,7 +246,7 @@ export default async function RootLayout({
     // (turn-phase map, census deltas, audit metadata) on every page load.
     const [registered, enabled, preset, nameOverrides] = await Promise.all([
       getRegisteredCountryIds(db),
-      getEnabledCountryIds(),
+      getEnabledCountryIdsFromDb(db),
       getGameStatePreset(db),
       loadCountryNameOverrides(db),
     ]);
@@ -297,9 +298,12 @@ export default async function RootLayout({
     pathname,
     search: requestHeaders.get("x-search"),
   });
-  // Root layout does not re-render on client navigation, so it ships only
-  // what its own client tree renders; app/template.tsx adds the rest per route.
-  const clientMessages = pickClientNamespaces(intlMessages, SHELL_CLIENT_NAMESPACES);
+  // Root layout does not re-render on client navigation. Signed-in players
+  // receive the full catalog once here so app/template.tsx skips sending it
+  // again on every navigation; signed-out visits keep the lean shell subset.
+  const clientMessages = hasSessionCookie
+    ? intlMessages
+    : pickClientNamespaces(intlMessages, SHELL_CLIENT_NAMESPACES);
   // Server component, so this is a plain call. Throws on a deployment
   // that sets SINGLEPLAYER, by design: see @/lib/singleplayer.
   const singleplayer = isSingleplayer();
@@ -374,6 +378,15 @@ export default async function RootLayout({
           strategy="beforeInteractive"
           dangerouslySetInnerHTML={{
             __html: `try{var c=localStorage.getItem(${JSON.stringify(COOKIE_CONSENT_KEY)});if(c==="accepted"||c==="rejected"){document.documentElement.dataset.cookieConsent=c;}}catch(e){}`,
+          }}
+        />
+        {/* Applied before first paint so low-RAM devices and opt-ins skip
+            heavy blurs and continuous animations on the very first frame. */}
+        <Script
+          id="low-ram-mode"
+          strategy="beforeInteractive"
+          dangerouslySetInnerHTML={{
+            __html: `try{var p=JSON.parse(localStorage.getItem(${JSON.stringify(BROWSER_PREFERENCES_STORAGE_KEY)})||"{}");var m=p&&p.lowRamMode;var n=navigator;var c=n&&n.connection;var low=m==="on"||(m!=="off"&&((typeof n.deviceMemory==="number"&&n.deviceMemory<=2)||(c&&c.saveData===true)));if(low){document.documentElement.dataset.lowRam="true";}}catch(e){}`,
           }}
         />
         <a

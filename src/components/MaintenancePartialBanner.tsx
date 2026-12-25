@@ -29,6 +29,7 @@ export function MaintenancePartialBanner() {
   useEffect(() => {
     let cancelled = false;
     async function load() {
+      if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
       try {
         const res = await fetch("/api/maintenance");
         if (!res.ok) return;
@@ -38,11 +39,16 @@ export function MaintenancePartialBanner() {
         // ignore — banner is best-effort
       }
     }
+    const handleVisibility = () => {
+      if (document.visibilityState === "visible") void load();
+    };
     void load();
     const handle = setInterval(load, POLL_INTERVAL_MS);
+    document.addEventListener("visibilitychange", handleVisibility);
     return () => {
       cancelled = true;
       clearInterval(handle);
+      document.removeEventListener("visibilitychange", handleVisibility);
     };
   }, []);
 

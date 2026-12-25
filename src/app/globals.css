@@ -944,19 +944,20 @@ html {
   width: 100%;
 }
 
-/* Bell halo — soft breathing crimson glow when the player owes input.
-   Intentionally subtle (not a radar ping). Paired with reduced-motion override. */
+/* Bell halo: composited opacity pulse when the player owes input.
+   Avoids repainting box-shadow on every frame. Paired with reduced-motion override. */
 @keyframes ahdHalo {
   0%,
   100% {
-    box-shadow: 0 0 0 0 rgba(220, 38, 38, 0);
+    opacity: 0.72;
   }
   50% {
-    box-shadow: 0 0 9px 2px rgba(220, 38, 38, 0.4);
+    opacity: 1;
   }
 }
 
 .ahd-bell-pulse {
+  box-shadow: 0 0 8px 1px rgba(220, 38, 38, 0.35);
   animation: ahdHalo 2.4s ease-in-out infinite;
   border-radius: 0.5rem;
 }
@@ -1859,8 +1860,16 @@ html[data-store-app="true"][data-store-os="ios"] .corporation-dialog {
   }
 }
 
+/* Opt-in offscreen rendering deferral for heavy list/card sections. */
+.ahd-cv-auto {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 240px;
+}
+
 /* KitKat-style Low-RAM mode: drop non-essential animations, marquees, and blur overlays. */
 html[data-low-ram="true"] .ahd-bell-pulse,
+html[data-low-ram="true"] .ahd-holiday-bulb,
+html[data-low-ram="true"] .ahd-snow-flake,
 html[data-low-ram="true"] .ahd-navbar-enter,
 html[data-low-ram="true"] .ahd-wire-marquee-track,
 html[data-low-ram="true"] .ahd-crt-panel,
@@ -1875,6 +1884,34 @@ html[data-low-ram="true"] .ask-shimmer {
   transition: none !important;
 }
 
-html[data-low-ram="true"] .corporation-dialog {
-  backdrop-filter: none;
+html[data-low-ram="true"] .ahd-snow-flake {
+  display: none !important;
+}
+
+html[data-low-ram="true"] .corporation-dialog,
+html[data-low-ram="true"] .backdrop-blur-xl,
+html[data-low-ram="true"] .backdrop-blur-md,
+html[data-low-ram="true"] .glass-card {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+/* Skip costly backdrop blurs and continuous decorative animations on narrow mobile GPUs. */
+@media (max-width: 640px) {
+  .backdrop-blur-xl,
+  .backdrop-blur-md,
+  .glass-card {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+
+  .ahd-snow-flake {
+    display: none !important;
+    animation: none !important;
+  }
+
+  .ahd-holiday-bulb,
+  .ahd-bell-pulse {
+    animation: none !important;
+  }
 }
