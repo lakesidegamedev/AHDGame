@@ -44,7 +44,7 @@ export const ConfidenceGaugeReadout = memo(function ConfidenceGaugeReadout({
     <div className="space-y-4">
       <div className="rounded-2xl border border-card-border bg-card p-6 shadow-card">
         <div className="flex items-baseline justify-between">
-          <h3 className="text-body-sm font-semibold text-muted">{t("title")}</h3>
+          <h3 className="text-body-lg font-semibold text-muted">{t("title")}</h3>
           <span className="text-body-sm font-medium" style={{ color: band.color }}>
             {t(`bands.${band.label.toLowerCase()}`)}
           </span>

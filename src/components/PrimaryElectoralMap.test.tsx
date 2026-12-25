@@ -97,8 +97,8 @@ describe("PrimaryMapWithLinks delegate toggle", () => {
         }}
       />
     );
-    expect(screen.getByRole("button", { name: "Leader" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Delegates" })).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "Leader" })).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "Delegates" })).toBeTruthy();
   });
 
   it("switches to delegate mode when the Delegates button is clicked", () => {
@@ -116,7 +116,7 @@ describe("PrimaryMapWithLinks delegate toggle", () => {
         }}
       />
     );
-    fireEvent.click(screen.getByRole("button", { name: "Delegates" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Delegates" }));
     expect(screen.getByTestId("label-CA").textContent).toBe("55");
     expect(screen.getByTestId("tooltip-CA").textContent).toBe("55 delegates");
   });

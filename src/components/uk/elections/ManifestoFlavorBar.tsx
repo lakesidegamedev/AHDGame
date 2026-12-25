@@ -105,7 +105,7 @@ export function ManifestoFlavorBar({
     if (data.published && !publishedPledges) return null;
     return (
       <div className="rounded-2xl border border-card-border bg-card p-5 shadow-card">
-        <h3 className="text-body-sm font-semibold text-muted">Election manifesto</h3>
+        <h3 className="text-body-lg font-semibold text-muted">Election manifesto</h3>
         <div className="mt-2">
           {publishedPledges ?? (
             <p className="text-body-sm text-muted">
@@ -120,7 +120,7 @@ export function ManifestoFlavorBar({
   return (
     <div className="rounded-2xl border border-card-border bg-card p-5 shadow-card space-y-4">
       <div className="flex items-baseline justify-between gap-2">
-        <h3 className="text-body-sm font-semibold text-muted">Election manifesto</h3>
+        <h3 className="text-body-lg font-semibold text-muted">Election manifesto</h3>
         {data.party?.name ? (
           <span className="text-body-sm font-medium text-foreground">{data.party.name}</span>
         ) : null}
