@@ -259,7 +259,7 @@ export function BillDiscussionPanel({
                       type="button"
                       onClick={() => remove(post)}
                       title="Remove post"
-                      className="shrink-0 rounded-md border border-red-500/30 px-1.5 text-body-sm text-red-400 hover:bg-red-500/10"
+                      className="shrink-0 rounded-md border border-error/30 px-1.5 text-body-sm text-error hover:bg-error/10"
                     >
                       ✕
                     </button>
@@ -277,8 +277,8 @@ export function BillDiscussionPanel({
                     title="Agree"
                     className={`flex items-center gap-1.5 transition-colors ${
                       post.viewerReaction === "agree"
-                        ? "text-green-500"
-                        : "text-muted hover:text-green-500"
+                        ? "text-success"
+                        : "text-muted hover:text-success"
                     }`}
                   >
                     <svg
@@ -302,8 +302,8 @@ export function BillDiscussionPanel({
                     title="Disagree"
                     className={`flex items-center gap-1.5 transition-colors ${
                       post.viewerReaction === "disagree"
-                        ? "text-red-500"
-                        : "text-muted hover:text-red-500"
+                        ? "text-error"
+                        : "text-muted hover:text-error"
                     }`}
                   >
                     <svg

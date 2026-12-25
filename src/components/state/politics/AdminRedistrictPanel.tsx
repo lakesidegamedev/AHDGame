@@ -43,10 +43,10 @@ export function AdminRedistrictPanel({
   }
 
   return (
-    <div className="rounded-xl border border-red-500/30 bg-red-500/10 p-4">
+    <div className="rounded-xl border border-error/30 bg-error/10 p-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h3 className="text-body-lg font-semibold text-red-400">Admin — Redistricting</h3>
+          <h3 className="text-body-lg font-semibold text-error">Admin — Redistricting</h3>
           <p className="mt-1 text-body-sm text-muted">
             Reset this state&apos;s district map to a neutral baseline, then open the map editor.
             Normal governor, trifecta, and census-year gates are bypassed for admins.
@@ -56,7 +56,7 @@ export function AdminRedistrictPanel({
           type="button"
           onClick={() => void handleTrigger()}
           disabled={triggering}
-          className="shrink-0 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2 text-body font-medium text-red-400 transition-colors hover:bg-red-500/20 disabled:opacity-50"
+          className="shrink-0 rounded-lg border border-error/30 bg-error/10 px-4 py-2 text-body font-medium text-error transition-colors hover:bg-error/20 disabled:opacity-50"
         >
           {triggering ? "Preparing map…" : "Redistrict map →"}
         </button>

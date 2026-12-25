@@ -473,7 +473,7 @@ export function renderStateEconomyView(context: StateEconomyViewContext): ReactN
                               {owner.displayName ?? owner.corporationName}
                             </Link>
                             {owner.isNatcorp && (
-                              <span className="px-1.5 py-0.5 rounded-md bg-amber-500/15 border border-amber-500/30 text-amber-400 uppercase text-body-sm tracking-wide font-semibold">
+                              <span className="px-1.5 py-0.5 rounded-md bg-warning/15 border border-warning/30 text-warning uppercase text-body-sm tracking-wide font-semibold">
                                 State-Owned
                               </span>
                             )}

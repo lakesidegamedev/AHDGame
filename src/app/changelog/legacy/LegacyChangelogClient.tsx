@@ -54,7 +54,7 @@ export function LegacyChangelogClient({ entries }: { entries: ChangelogEntry[] }
         </HeroStatsStrip>
       </header>
 
-      <div className="mb-6 rounded-lg border border-amber-500/25 bg-amber-500/10 px-4 py-3 text-body text-amber-100/90">
+      <div className="mb-6 rounded-lg border border-warning/30 bg-warning/10 px-4 py-3 text-body text-foreground">
         This archive covers releases before v0.4.0.{" "}
         <Link href="/changelog" className="font-medium text-primary hover:underline">
           Return to the current feed

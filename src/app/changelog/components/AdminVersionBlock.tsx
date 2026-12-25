@@ -44,7 +44,7 @@ export function AdminVersionBlock({
         <div className="flex items-center gap-3">
           <span
             className={`rounded px-2.5 py-1 font-mono text-body-lg font-bold ${
-              isLatest ? "bg-primary/20 text-primary" : "bg-zinc-500/15 text-foreground"
+              isLatest ? "bg-primary/20 text-primary" : "bg-card-elevated text-foreground"
             }`}
           >
             {block.version === "Unreleased" ? "Unreleased" : `v${block.version}`}
@@ -127,7 +127,7 @@ export function AdminVersionBlock({
                   <span className={`text-body-sm font-bold uppercase tracking-wider ${color.text}`}>
                     {section.heading}
                   </span>
-                  <span className="text-body-sm text-zinc-600">
+                  <span className="text-body-sm text-muted">
                     {classified.filter((i) => i.indent === 0).length}
                   </span>
                 </div>
@@ -140,12 +140,12 @@ export function AdminVersionBlock({
                         <div className="mb-1 mt-2 flex items-center gap-2 first:mt-0">
                           <span
                             className={`text-body-sm font-bold uppercase tracking-widest ${
-                              group.label === "Major" ? "text-zinc-400" : "text-zinc-600"
+                              group.label === "Major" ? "text-foreground" : "text-muted"
                             }`}
                           >
                             {group.label}
                           </span>
-                          <span className="h-px flex-1 bg-zinc-800" />
+                          <span className="h-px flex-1 bg-card-border" />
                         </div>
                       )}
                       {group.items.map((item, j) => {
@@ -154,10 +154,10 @@ export function AdminVersionBlock({
                           <div key={j} className="group">
                             <div
                               className={`flex items-start gap-1.5 py-0.5 ${
-                                item.importance === "minor" ? "text-zinc-500" : "text-zinc-300"
+                                item.importance === "minor" ? "text-muted" : "text-foreground"
                               }`}
                             >
-                              <span className="mt-px shrink-0 select-none text-zinc-600">
+                              <span className="mt-px shrink-0 select-none text-muted">
                                 {item.importance === "major" ? "●" : "○"}
                               </span>
                               <span className="flex-1">{renderMarkdownText(item.text)}</span>
@@ -184,7 +184,7 @@ export function AdminVersionBlock({
                               .map((sub, k) => (
                                 <div
                                   key={k}
-                                  className="flex items-start gap-1.5 py-0.5 pl-4 text-zinc-600"
+                                  className="flex items-start gap-1.5 py-0.5 pl-4 text-muted"
                                 >
                                   <span className="mt-px shrink-0 select-none">└</span>
                                   <span className="flex-1">{renderMarkdownText(sub.text)}</span>
