@@ -152,9 +152,38 @@ export async function loadCountryPresentationOverrides(
  * Only non-empty strings count: a null or "" override means "no override" and
  * must fall through to the compiled name rather than blanking the country.
  */
+const COUNTRY_NAME_OVERRIDES_CACHE_TTL_MS = 30_000;
+const countryNameOverridesCache = new Map<
+  string,
+  { overrides: Partial<Record<CountryId, string>>; expiresAt: number }
+>();
+
+function getIdentityCacheDbName(db: Db): string | null {
+  const name = (db as { databaseName?: unknown }).databaseName;
+  return typeof name === "string" && name.length > 0 ? name : null;
+}
+
+/** Invalidate cached runtime country name overrides for one database or all. */
+export function invalidateCountryNameOverridesCache(dbName?: string): void {
+  if (dbName) {
+    countryNameOverridesCache.delete(dbName);
+    return;
+  }
+  countryNameOverridesCache.clear();
+}
+
 export async function loadCountryNameOverrides(
   db: Db
 ): Promise<Partial<Record<CountryId, string>>> {
+  const dbName = getIdentityCacheDbName(db);
+  const now = Date.now();
+  if (dbName) {
+    const cached = countryNameOverridesCache.get(dbName);
+    if (cached && cached.expiresAt > now) {
+      return cached.overrides;
+    }
+  }
+
   // FAILS SOFT, deliberately. Callers are page renders; the worst case of an
   // empty map is a country shown under its compiled name. A 500 from a cosmetic
   // lookup would be worse, and MockDbs in page tests rely on this guard.
@@ -173,6 +202,12 @@ export async function loadCountryNameOverrides(
       if (typeof row.displayNameOverride === "string" && row.displayNameOverride.length > 0) {
         out[row._id] = row.displayNameOverride;
       }
+    }
+    if (dbName) {
+      countryNameOverridesCache.set(dbName, {
+        overrides: out,
+        expiresAt: now + COUNTRY_NAME_OVERRIDES_CACHE_TTL_MS,
+      });
     }
     return out;
   } catch {

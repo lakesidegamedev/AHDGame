@@ -50,15 +50,17 @@ describe("startup sector type diagnostics", () => {
 });
 
 describe("unknown persisted sector types", () => {
-  it("uses empty rates and reports the type only once across repeated turn reads", () => {
+  it("uses empty rates and reports the type only once across repeated turn reads", async () => {
     vi.mocked(Sentry.captureMessage).mockClear();
     const rates = getEffectiveStrategyRates("retired_sector", "legacy", null, null, 1065);
     expect(rates).toEqual({ supply: {}, demand: {}, isTransitioning: false });
     expect(getEffectiveStrategyRates("retired_sector", "legacy", null, null, 1066)).toEqual(rates);
-    expect(Sentry.captureMessage).toHaveBeenCalledExactlyOnceWith(
-      "Unknown persisted sector type: using inert strategy",
-      { level: "error", extra: { sectorType: "retired_sector" } }
-    );
+    await vi.waitFor(() => {
+      expect(Sentry.captureMessage).toHaveBeenCalledExactlyOnceWith(
+        "Unknown persisted sector type: using inert strategy",
+        { level: "error", extra: { sectorType: "retired_sector" } }
+      );
+    });
   });
 
   it("handles unknown types during an active strategy transition", () => {

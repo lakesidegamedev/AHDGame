@@ -59,11 +59,22 @@ describe("shared world flags", () => {
     });
     await waitFor(() => expect(a.result.current.euroMemberCurrencies).toContain("GBP"));
     expect(fetch).toHaveBeenCalledTimes(2);
+    // Focus within the 60s cooldown does not refetch.
+    const nowSpy = vi.spyOn(Date, "now");
+    const baseNow = Date.now();
+    nowSpy.mockReturnValue(baseNow + 10_000);
+    act(() => {
+      window.dispatchEvent(new Event("focus"));
+    });
+    expect(fetch).toHaveBeenCalledTimes(2);
+    // Focus after the 60s cooldown refreshes and preserves last good state on failure.
+    nowSpy.mockReturnValue(baseNow + 65_000);
     fetch.mockResolvedValueOnce({ ok: false });
     act(() => {
       window.dispatchEvent(new Event("focus"));
     });
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(3));
+    nowSpy.mockRestore();
     expect(b.result.current.euroMemberCurrencies).toContain("GBP");
     await waitFor(() => expect(b.result.current.failed).toBe(true));
     expect(fetch).toHaveBeenLastCalledWith("/api/world/flags", { cache: "no-store" });

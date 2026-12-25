@@ -96,6 +96,7 @@ const nextConfig: NextConfig = {
   // host by default; high-RAM dedicated builders can opt into NEXT_BUILD_CPUS.
   experimental: {
     cpus: buildCpus,
+    optimizePackageImports: ["lucide-react", "recharts", "d3-geo", "topojson-client"],
     // CI does not upload maps and the production image discards them after upload.
     ...(omitServerSourceMaps ? { serverSourceMaps: false } : {}),
   },
@@ -119,6 +120,7 @@ const nextConfig: NextConfig = {
           // workflow's measurements.
           preloadEntriesOnStart: process.env.SINGLEPLAYER_PRELOAD_ENTRIES === "1",
           cpus: buildCpus,
+          optimizePackageImports: ["lucide-react", "recharts", "d3-geo", "topojson-client"],
         },
       }
     : {}),
