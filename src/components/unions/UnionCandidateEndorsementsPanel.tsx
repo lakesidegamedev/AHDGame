@@ -16,6 +16,10 @@ export interface UnionCandidateEndorsementRow {
   effectDelta: number;
   isBackfire: boolean;
   endorsedTurn: number;
+  status?: "active" | "withdrawn";
+  betrayedAtTurn?: number;
+  betrayedBillId?: string;
+  betrayedBillTitle?: string;
 }
 
 export interface EndorsableElectionOption {
@@ -207,6 +211,7 @@ export function UnionCandidateEndorsementsPanel({
         <ul className="divide-y divide-card-border rounded-lg border border-card-border">
           {endorsements.map((row) => {
             const pct = Math.round(row.effectDelta * 1000) / 10;
+            const isWithdrawn = row.status === "withdrawn";
             return (
               <li
                 key={row.id}
@@ -220,10 +225,19 @@ export function UnionCandidateEndorsementsPanel({
                     {row.candidateName}
                   </Link>
                   <span className="ml-2 text-caption text-muted">{row.electionLabel}</span>
+                  {isWithdrawn && row.betrayedBillTitle && (
+                    <span className="ml-2 text-caption text-error">
+                      Betrayal vote: &ldquo;{row.betrayedBillTitle}&rdquo;
+                    </span>
+                  )}
                 </div>
-                <Badge color={row.isBackfire ? "warning" : "success"}>
-                  {row.isBackfire ? "Backfire" : "Endorsed"} {formatPercentDelta(pct, 1)}
-                </Badge>
+                {isWithdrawn ? (
+                  <Badge color="error">Withdrawn</Badge>
+                ) : (
+                  <Badge color={row.isBackfire ? "warning" : "success"}>
+                    {row.isBackfire ? "Backfire" : "Endorsed"} {formatPercentDelta(pct, 1)}
+                  </Badge>
+                )}
               </li>
             );
           })}

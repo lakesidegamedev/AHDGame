@@ -100,6 +100,8 @@ export interface EnrichedCandidate {
     unionName: string;
     effectDelta: number;
     isBackfire: boolean;
+    status?: "active" | "withdrawn";
+    betrayedBillTitle?: string;
   }>;
 }
 

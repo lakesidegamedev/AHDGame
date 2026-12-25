@@ -130,6 +130,10 @@ export interface UnionCandidateEndorsementView {
   effectDelta: number;
   isBackfire: boolean;
   endorsedTurn: number;
+  status?: "active" | "withdrawn";
+  betrayedAtTurn?: number;
+  betrayedBillId?: string;
+  betrayedBillTitle?: string;
 }
 
 export interface EndorsableElectionView {

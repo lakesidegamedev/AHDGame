@@ -95,6 +95,7 @@ import {
   separationPolicyFromOptionId,
 } from "@/lib/banking/separationBill";
 import { applyResetLawBillEnactment } from "@/lib/resetLegislation/enactBill";
+import { processUnionEndorsementBetrayals } from "@/lib/unions/endorsementBetrayal";
 
 import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
@@ -603,6 +604,9 @@ export async function onBillEnacted(
   }
 
   // Record policy reactions for all provisions
+
+  // Union endorsement betrayal backlash (non-throwing, isolated helper).
+  await processUnionEndorsementBetrayals(db, bill, billCountryId, currentTurn);
 
   // Refund proposal costs to the sponsor (capped at action cap; NPI has no hard cap)
   const proposalPayerId =

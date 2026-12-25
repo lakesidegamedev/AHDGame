@@ -844,6 +844,8 @@ export async function enrichElectionResults(
             candidateName: ue.candidateName,
             effectDelta: ue.effectDelta,
             isBackfire: ue.isBackfire,
+            ...(ue.status ? { status: ue.status } : {}),
+            ...(ue.betrayedBillTitle ? { betrayedBillTitle: ue.betrayedBillTitle } : {}),
           })),
         }
       : {}),

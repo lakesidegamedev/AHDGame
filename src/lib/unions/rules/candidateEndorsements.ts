@@ -13,6 +13,8 @@ export const UNION_ENDORSEMENT_MAX_BOOST = 0.09;
 export const UNION_ENDORSEMENT_MAX_BACKFIRE = -0.07;
 export const UNION_ENDORSEMENT_MIN_MULTIPLIER = 0.9;
 export const UNION_ENDORSEMENT_MAX_MULTIPLIER = 1.12;
+export const UNION_ENDORSEMENT_APPROVAL_SCALE_MIN = 0.85;
+export const UNION_ENDORSEMENT_APPROVAL_SCALE_MAX = 1.15;
 export const UNION_ENDORSEMENT_BACKFIRE_ECONOMIC_THRESHOLD = 2.5;
 
 const WORKING_CLASS_UNIT_TOKENS = [
@@ -150,6 +152,18 @@ export function scoreUnionCandidateEndorsement(
 export function isWorkingClassUnitId(unitId: string): boolean {
   const lower = unitId.toLowerCase();
   return WORKING_CLASS_UNIT_TOKENS.some((token) => lower.includes(token));
+}
+
+/**
+ * Scale a union endorsement's mobilization delta by the endorsing union's live
+ * member approval (0..100). Centered at 50 (neutral 1.0x), bounded to
+ * [0.85, 1.15]. Returns 1.0 when approval is absent or non-finite.
+ */
+export function unionApprovalMobilizationMultiplier(approval?: number): number {
+  if (typeof approval !== "number" || !Number.isFinite(approval)) return 1;
+  const clamped = Math.max(0, Math.min(100, approval));
+  const mult = 1 + ((clamped - 50) / 50) * 0.15;
+  return clamp(mult, UNION_ENDORSEMENT_APPROVAL_SCALE_MIN, UNION_ENDORSEMENT_APPROVAL_SCALE_MAX);
 }
 
 /**

@@ -40,8 +40,12 @@ import {
 import { computeUnfairMapBacklash } from "@/lib/elections/engine/unfairMapBacklash";
 import { buildSnapLegitimacyModifierByParty } from "@/lib/elections/rules/snapLegitimacy";
 import { unionEndorsementsCollection } from "@/lib/db/repositories/unionEndorsements";
+import { unionsCollection } from "@/lib/db/repositories/unions";
 import type { UnionCandidateEndorsement } from "@/lib/db/types/union";
-import type { UnionEndorsementEffectInput } from "@/lib/unions/rules/candidateEndorsements";
+import {
+  unionApprovalMobilizationMultiplier,
+  type UnionEndorsementEffectInput,
+} from "@/lib/unions/rules/candidateEndorsements";
 import { applyReferendumShift } from "@/lib/elections/engine/economicReferendum";
 
 import {
@@ -172,17 +176,37 @@ export async function settleVoteTurn(context: AccumulateVoteTurnStageContext): P
       context.db
     )
       .find(
-        { electionId: context.electionId, kind: "candidate" },
-        { projection: { candidateId: 1, effectDelta: 1, isBackfire: 1 } }
+        { electionId: context.electionId, kind: "candidate", status: { $ne: "withdrawn" } },
+        { projection: { unionId: 1, candidateId: 1, effectDelta: 1, isBackfire: 1 } }
       )
       .toArray()
       .catch(() => []);
     if (unionEndorsementRows.length > 0) {
+      const unionIds = [
+        ...new Map(
+          unionEndorsementRows
+            .filter((row) => row.unionId != null)
+            .map((row) => [row.unionId.toString(), row.unionId])
+        ).values(),
+      ];
+      const unionDocs =
+        unionIds.length > 0
+          ? await unionsCollection(context.db)
+              .find({ _id: { $in: unionIds } }, { projection: { _id: 1, approval: 1 } })
+              .toArray()
+              .catch(() => [])
+          : [];
+      const approvalByUnionId = new Map(unionDocs.map((u) => [u._id.toString(), u.approval]));
       unionEndorsementsByCandidate = new Map();
       for (const row of unionEndorsementRows) {
         const key = row.candidateId.toString();
+        const approval = row.unionId ? approvalByUnionId.get(row.unionId.toString()) : undefined;
+        const mobilizationMult = unionApprovalMobilizationMultiplier(approval);
         const list = unionEndorsementsByCandidate.get(key) ?? [];
-        list.push({ effectDelta: row.effectDelta, isBackfire: row.isBackfire });
+        list.push({
+          effectDelta: row.effectDelta * mobilizationMult,
+          isBackfire: row.isBackfire,
+        });
         unionEndorsementsByCandidate.set(key, list);
       }
     }

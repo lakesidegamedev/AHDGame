@@ -712,6 +712,10 @@ async function buildUnionCandidateEndorsementPayload(
       effectDelta: row.effectDelta,
       isBackfire: row.isBackfire,
       endorsedTurn: row.endorsedTurn,
+      ...(row.status ? { status: row.status } : {}),
+      ...(row.betrayedAtTurn !== undefined ? { betrayedAtTurn: row.betrayedAtTurn } : {}),
+      ...(row.betrayedBillId ? { betrayedBillId: row.betrayedBillId } : {}),
+      ...(row.betrayedBillTitle ? { betrayedBillTitle: row.betrayedBillTitle } : {}),
     })),
     endorsableElections: activeElections.map((election) => ({
       electionId: election._id.toString(),

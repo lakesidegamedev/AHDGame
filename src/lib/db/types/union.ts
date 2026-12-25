@@ -196,6 +196,11 @@ export interface UnionCandidateEndorsement {
   effectDelta: number;
   isBackfire: boolean;
   endorsedTurn: number;
+  /** Absent on pre-betrayal documents, which read as `"active"`. */
+  status?: "active" | "withdrawn";
+  betrayedAtTurn?: number;
+  betrayedBillId?: string;
+  betrayedBillTitle?: string;
   createdAt: Date;
   updatedAt: Date;
 }
