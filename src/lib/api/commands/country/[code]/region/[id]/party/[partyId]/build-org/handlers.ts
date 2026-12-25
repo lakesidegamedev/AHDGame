@@ -342,7 +342,9 @@ async function buildOnce(
             source: isSpender ? ("action" as const) : ("passive" as const),
             actorId: isSpender ? authUser.character._id : null,
             note: isSpender
-              ? "action:build-org"
+              ? scope === "national-targeted"
+                ? "action:build-org:national"
+                : "action:build-org:state"
               : `dilution:build-org:by:${spenderParty.sequentialId}`,
             createdAt: now,
           } satisfies OrgRegLedger;

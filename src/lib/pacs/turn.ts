@@ -558,7 +558,10 @@ async function settlePoliticalGroupsTurn(
       amount: target.amount,
       percent: target.percent,
       percentCap: rules.corpTargetPercentCap,
-      maxLocal: anchorToLocalAmount(rules.corpTargetMaxAnchor, localPerAnchor),
+      maxLocal: anchorToLocalAmount(
+        Math.min(rules.corpTargetMaxAnchor, contributionLaw.maxContributionAnchor),
+        localPerAnchor
+      ),
     });
     if (amount <= 0) continue;
     addCorpDelta(corp._id, -amount);
@@ -602,9 +605,14 @@ async function settlePoliticalGroupsTurn(
         if (remainingCash <= 0) break;
         const groupState = groupStates.get(group._id.toString());
         if (!groupState) continue;
+        const contributionLaw = resolvePacContributionLaw(group.countryId, pacLawsByCountry);
+        if (!contributionLaw.allowCorporatePacContributions) continue;
         const rules = pacRulesForCountry(group.countryId);
         const localPerAnchor = pacLocalPerAnchor(pricing, group.countryId);
-        const requested = anchorToLocalAmount(rules.alignedNppIncomeAnchor, localPerAnchor);
+        const requested = anchorToLocalAmount(
+          Math.min(rules.alignedNppIncomeAnchor, contributionLaw.maxContributionAnchor),
+          localPerAnchor
+        );
         const amount = Math.max(0, Math.min(requested, Math.floor(remainingCash)));
         if (amount <= 0) continue;
         remainingCash -= amount;

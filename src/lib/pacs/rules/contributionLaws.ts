@@ -90,15 +90,23 @@ export function resolvePacContributionLaw(
     Number.isFinite(merged.perCycleContributionCapAnchor) &&
     merged.perCycleContributionCapAnchor > 0
   ) {
-    perCycleContributionCapAnchor = Math.max(
-      maxContributionAnchor,
-      clampAnchor(merged.perCycleContributionCapAnchor, maxContributionAnchor)
+    perCycleContributionCapAnchor = clampAnchor(
+      merged.perCycleContributionCapAnchor,
+      maxContributionAnchor
     );
   }
+  const effectiveMaxContributionAnchor =
+    perCycleContributionCapAnchor !== null
+      ? Math.min(maxContributionAnchor, perCycleContributionCapAnchor)
+      : maxContributionAnchor;
+  const effectiveMinContributionAnchor = Math.min(
+    minContributionAnchor,
+    effectiveMaxContributionAnchor
+  );
 
   return {
-    minContributionAnchor,
-    maxContributionAnchor,
+    minContributionAnchor: effectiveMinContributionAnchor,
+    maxContributionAnchor: effectiveMaxContributionAnchor,
     perCycleContributionCapAnchor,
     allowPersonalPacContributions: Boolean(merged.allowPersonalPacContributions),
     allowCampaignFundPacContributions: Boolean(merged.allowCampaignFundPacContributions),

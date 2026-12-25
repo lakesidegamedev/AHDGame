@@ -57,7 +57,7 @@ export async function checkEarlyNationalOrgCap(
         partyId: input.partyId,
         metric: "org",
         source: "action",
-        note: "action:build-org",
+        note: { $in: ["action:build-org:national", "action:build-org"] },
       });
 
   return organizationEarlyNationalCapRefusal({

@@ -4,6 +4,7 @@ import { createMockDb } from "@/lib/test-utils/mockDb";
 import type { ResetLawProvision } from "@/lib/db/types/legislation";
 import { applyV2VoterReactions } from "./voterReactions";
 import { v2EnactmentApproval } from "./rules/voterReactions";
+import { NAY_VOTE_APPROVAL_WEIGHT } from "@/lib/legislature/rules/nayVoteApproval";
 const char = "000000000000000000000001",
   npp = "000000000000000000000002";
 const session = {} as ClientSession;
@@ -41,7 +42,9 @@ describe("v2 voter reaction persistence", () => {
       for (const [bucket, amount] of Object.entries(impacts)) {
         const field = `bucketApprovals.${bucket}`;
         expect(plus.update[0].$set[field].$min[1].$max[1].$add[1]).toBe(amount);
-        expect(minus.update[0].$set[field].$min[1].$max[1].$add[1]).toBe(-amount);
+        expect(minus.update[0].$set[field].$min[1].$max[1].$add[1]).toBe(
+          -NAY_VOTE_APPROVAL_WEIGHT * amount
+        );
       }
     }
   );
