@@ -83,4 +83,36 @@ describe("dissolution creditor protection", () => {
     expect(result.filter((r) => r.status === "fulfilled")).toHaveLength(1);
     expect(await f.db.collection("corporations").countDocuments({ _id: id })).toBe(0);
   });
+
+  it.each([
+    { bankCharter: { status: "failed", failedTurn: 389, depositorsResolvedTurn: 389 } },
+    { bankCharter: { status: "revoked", revokedTurn: 400 } },
+    {
+      bankCharter: { status: "failed", failedTurn: 389, depositorsResolvedTurn: 389 },
+      bankTreasuryEscrows: { "bank-1:cur": { amountLocal: 0 } },
+      bankSovereignEscrows: { "bank-1:coupon": { amountLocal: 0 } },
+    },
+  ])("allows a wind-down over a settled charter and empty escrow residue: %j", async (residue) => {
+    const f = createTransactionalMemoryDb(),
+      id = new ObjectId();
+    f.memory.seed("corporations", [{ _id: id, liquidCapital: 100, ...residue }]);
+    await expect(
+      withSessionDb(f.db, (db) => assertDissolutionClaimsSettled(db, { _id: id } as Corporation))
+    ).resolves.toMatchObject({ _id: id, liquidCapital: 100 });
+  });
+  it.each([
+    { bankCharter: { status: "failed", failedTurn: 389 } },
+    { bankCharter: { status: "active", resolutionClaimedTurn: 500 } },
+    {
+      bankCharter: { status: "revoked", revokedTurn: 400 },
+      bankSovereignEscrows: { "bank-1:coupon": { amountLocal: 20 } },
+    },
+  ])("still blocks an unsettled banking estate: %j", async (claim) => {
+    const f = createTransactionalMemoryDb(),
+      id = new ObjectId();
+    f.memory.seed("corporations", [{ _id: id, liquidCapital: 100, ...claim }]);
+    await expect(
+      withSessionDb(f.db, (db) => assertDissolutionClaimsSettled(db, { _id: id } as Corporation))
+    ).rejects.toThrow(/Resolve banking operations and escrows/);
+  });
 });
