@@ -242,7 +242,7 @@ export function ExperimentalUserMenu({
                       className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-body-sm text-muted transition-colors hover:bg-white/5 disabled:opacity-50"
                     >
                       <span>{imperialCharacter.name}</span>
-                      <span className="text-body-sm text-amber-400/70">{t("common.imperial")}</span>
+                      <span className="text-body-sm text-warning/80">{t("common.imperial")}</span>
                     </button>
                   )}
                 </>
