@@ -19,16 +19,20 @@ function makeMockDb({
   billStances,
   candidateEndorsements,
   electionCandidates,
-  findOneAndUpdateResult,
+  updateManyModifiedCount,
 }: {
   billStances: Array<Record<string, unknown>>;
   candidateEndorsements: Array<Record<string, unknown>>;
   electionCandidates: Array<Record<string, unknown>>;
-  findOneAndUpdateResult?: Record<string, unknown> | null;
+  updateManyModifiedCount?: number;
 }) {
-  const findOneAndUpdate = vi.fn().mockImplementation(async (filter: { _id: ObjectId }) => {
-    if (findOneAndUpdateResult !== undefined) return findOneAndUpdateResult;
-    return candidateEndorsements.find((e) => e._id === filter._id) ?? null;
+  const updateMany = vi.fn().mockImplementation(async (filter: { _id: { $in: ObjectId[] } }) => {
+    const matchedIds = filter._id.$in.filter((id) =>
+      candidateEndorsements.some((e) => e._id === id)
+    );
+    const modifiedCount =
+      updateManyModifiedCount !== undefined ? updateManyModifiedCount : matchedIds.length;
+    return { matchedCount: matchedIds.length, modifiedCount };
   });
   const unionEndorsementsFind = vi.fn().mockImplementation((filter: Record<string, unknown>) => ({
     toArray: async () => (filter.kind === "candidate" ? candidateEndorsements : billStances),
@@ -40,7 +44,7 @@ function makeMockDb({
   const db = {
     collection: (name: string) => {
       if (name === "unionEndorsements") {
-        return { find: unionEndorsementsFind, findOneAndUpdate };
+        return { find: unionEndorsementsFind, updateMany };
       }
       if (name === "electionCandidates") {
         return { find: electionCandidatesFind };
@@ -49,7 +53,7 @@ function makeMockDb({
     },
   } as unknown as Db;
 
-  return { db, findOneAndUpdate, unionEndorsementsFind };
+  return { db, updateMany, unionEndorsementsFind };
 }
 
 describe("processUnionEndorsementBetrayals", () => {
@@ -65,7 +69,7 @@ describe("processUnionEndorsementBetrayals", () => {
     const characterId = new ObjectId();
     const endorsementId = new ObjectId();
 
-    const { db, findOneAndUpdate, unionEndorsementsFind } = makeMockDb({
+    const { db, updateMany, unionEndorsementsFind } = makeMockDb({
       billStances: [{ unionId, billId, stance: "endorse" }],
       candidateEndorsements: [
         {
@@ -99,8 +103,9 @@ describe("processUnionEndorsementBetrayals", () => {
       { billId, kind: { $ne: "candidate" } },
       expect.anything()
     );
-    expect(findOneAndUpdate).toHaveBeenCalledWith(
-      { _id: endorsementId, kind: "candidate", status: { $ne: "withdrawn" } },
+    expect(updateMany).toHaveBeenCalledTimes(1);
+    expect(updateMany).toHaveBeenCalledWith(
+      { _id: { $in: [endorsementId] }, kind: "candidate", status: { $ne: "withdrawn" } },
       {
         $set: expect.objectContaining({
           status: "withdrawn",
@@ -108,8 +113,7 @@ describe("processUnionEndorsementBetrayals", () => {
           betrayedBillId: billId.toString(),
           betrayedBillTitle: "Clean Factory Act",
         }),
-      },
-      { returnDocument: "after" }
+      }
     );
     expect(applyBucketImpactsToVotersMock).toHaveBeenCalledWith(
       db,
@@ -170,7 +174,82 @@ describe("processUnionEndorsementBetrayals", () => {
     );
   });
 
-  it("skips already-withdrawn endorsements returned null from atomic guard", async () => {
+  it("batches multiple betrayed endorsements into a single updateMany call", async () => {
+    const unionId = new ObjectId();
+    const billId = new ObjectId();
+    const candidateDocIdA = new ObjectId();
+    const candidateDocIdB = new ObjectId();
+    const characterIdA = new ObjectId();
+    const characterIdB = new ObjectId();
+    const endorsementIdA = new ObjectId();
+    const endorsementIdB = new ObjectId();
+
+    const { db, updateMany } = makeMockDb({
+      billStances: [{ unionId, billId, stance: "endorse" }],
+      candidateEndorsements: [
+        {
+          _id: endorsementIdA,
+          kind: "candidate",
+          unionId,
+          unionName: "United Workers",
+          candidateId: candidateDocIdA,
+          candidateName: "Jane Doe",
+          membershipStrength: 80,
+          status: "active",
+        },
+        {
+          _id: endorsementIdB,
+          kind: "candidate",
+          unionId,
+          unionName: "United Workers",
+          candidateId: candidateDocIdB,
+          candidateName: "John Roe",
+          membershipStrength: 60,
+          status: "active",
+        },
+      ],
+      electionCandidates: [
+        { _id: candidateDocIdA, characterId: characterIdA },
+        { _id: candidateDocIdB, characterId: characterIdB },
+      ],
+    });
+
+    const result = await processUnionEndorsementBetrayals(
+      db,
+      {
+        _id: billId,
+        title: "Clean Factory Act",
+        votes: {
+          [characterIdA.toString()]: "against",
+          [characterIdB.toString()]: "against",
+        },
+      },
+      "US",
+      155
+    );
+
+    expect(result).toEqual({ withdrawnCount: 2, penalizedLegislatorCount: 2 });
+    expect(updateMany).toHaveBeenCalledTimes(1);
+    expect(updateMany).toHaveBeenCalledWith(
+      {
+        _id: { $in: [endorsementIdA, endorsementIdB] },
+        kind: "candidate",
+        status: { $ne: "withdrawn" },
+      },
+      expect.objectContaining({
+        $set: expect.objectContaining({
+          status: "withdrawn",
+          betrayedAtTurn: 155,
+          betrayedBillId: billId.toString(),
+          betrayedBillTitle: "Clean Factory Act",
+        }),
+      })
+    );
+    expect(applyBucketImpactsToVotersMock).toHaveBeenCalledTimes(2);
+    expect(createSystemNewsPostMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("skips penalties and news when batched updateMany modifies zero documents", async () => {
     const unionId = new ObjectId();
     const billId = new ObjectId();
     const candidateDocId = new ObjectId();
@@ -190,7 +269,7 @@ describe("processUnionEndorsementBetrayals", () => {
         },
       ],
       electionCandidates: [{ _id: candidateDocId, characterId }],
-      findOneAndUpdateResult: null,
+      updateManyModifiedCount: 0,
     });
 
     const result = await processUnionEndorsementBetrayals(

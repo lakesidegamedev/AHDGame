@@ -10,8 +10,18 @@ import {
   betrayalBucketImpacts,
   buildFinalBillVoteMap,
   evaluateEndorsementBetrayal,
+  type BetrayalReason,
   type BillVoteMaps,
+  type UnionBillStance,
 } from "@/lib/unions/rules/endorsementBetrayal";
+
+interface BetrayedEndorsement {
+  endorsement: UnionCandidateEndorsement;
+  stance: UnionBillStance;
+  legislatorId: string;
+  reason: BetrayalReason;
+  legislatorApprovalPenalty: number;
+}
 
 export interface EndorsementBetrayalBill extends BillVoteMaps {
   _id: ObjectId;
@@ -91,10 +101,7 @@ export async function processUnionEndorsementBetrayals(
       }
     }
 
-    const now = new Date();
-    let withdrawnCount = 0;
-    let penalizedLegislatorCount = 0;
-
+    const betrayed: BetrayedEndorsement[] = [];
     for (const endorsement of activeEndorsements) {
       const stance = stanceByUnionId.get(endorsement.unionId.toString());
       if (!stance) continue;
@@ -109,37 +116,62 @@ export async function processUnionEndorsementBetrayals(
         membershipStrength: endorsement.membershipStrength,
         endorsementStatus: endorsement.status,
       });
-      if (!evaluation.isBetrayal) continue;
+      if (!evaluation.isBetrayal || !evaluation.reason) continue;
 
-      // Guard against concurrent/repeated enactment runs double-withdrawing or double-penalizing.
-      const updated = await unionEndorsementsCollection<UnionCandidateEndorsement>(
-        db
-      ).findOneAndUpdate(
-        { _id: endorsement._id, kind: "candidate", status: { $ne: "withdrawn" } },
-        {
-          $set: {
-            status: "withdrawn",
-            betrayedAtTurn: currentTurn,
-            betrayedBillId: bill._id.toString(),
-            betrayedBillTitle: bill.title,
-            updatedAt: now,
-          },
+      betrayed.push({
+        endorsement,
+        stance,
+        legislatorId,
+        reason: evaluation.reason,
+        legislatorApprovalPenalty: evaluation.legislatorApprovalPenalty,
+      });
+    }
+
+    if (betrayed.length === 0) {
+      return { withdrawnCount: 0, penalizedLegislatorCount: 0 };
+    }
+
+    const now = new Date();
+    const betrayedIds = betrayed.map((item) => item.endorsement._id);
+
+    // Batch-withdraw in a single updateMany so turn processing avoids per-row Mongo writes.
+    // The `status: { $ne: "withdrawn" }` filter prevents re-withdrawing docs already marked
+    // withdrawn. If a concurrent run withdrew all rows between the initial find and this
+    // update (`modifiedCount === 0`), skip penalties and news; if only a subset raced in
+    // between (`0 < modifiedCount < betrayed.length`), `updateMany` still avoids rewriting
+    // already-withdrawn docs, though penalties/news follow the snapshotted `betrayed` list.
+    const updateResult = await unionEndorsementsCollection<UnionCandidateEndorsement>(
+      db
+    ).updateMany(
+      { _id: { $in: betrayedIds }, kind: "candidate", status: { $ne: "withdrawn" } },
+      {
+        $set: {
+          status: "withdrawn",
+          betrayedAtTurn: currentTurn,
+          betrayedBillId: bill._id.toString(),
+          betrayedBillTitle: bill.title,
+          updatedAt: now,
         },
-        { returnDocument: "after" }
-      );
-      if (!updated) continue;
-      withdrawnCount++;
+      }
+    );
 
-      const impacts = betrayalBucketImpacts(evaluation.legislatorApprovalPenalty, countryId);
+    if (updateResult.modifiedCount === 0) {
+      return { withdrawnCount: 0, penalizedLegislatorCount: 0 };
+    }
+
+    const withdrawnCount = updateResult.modifiedCount;
+    let penalizedLegislatorCount = 0;
+
+    for (const item of betrayed) {
+      const impacts = betrayalBucketImpacts(item.legislatorApprovalPenalty, countryId);
       if (Object.keys(impacts).length > 0) {
-        await applyBucketImpactsToVoters(db, [legislatorId], impacts);
+        await applyBucketImpactsToVoters(db, [item.legislatorId], impacts);
         penalizedLegislatorCount++;
       }
 
-      const verb =
-        evaluation.reason === "voted_against_endorsed_bill" ? "voted against" : "voted for";
-      const stancePhrase = stance === "endorse" ? "backed" : "opposed";
-      const headline = `${endorsement.unionName} withdrew its endorsement of ${endorsement.candidateName} after they ${verb} "${bill.title}", which the union ${stancePhrase}.`;
+      const verb = item.reason === "voted_against_endorsed_bill" ? "voted against" : "voted for";
+      const stancePhrase = item.stance === "endorse" ? "backed" : "opposed";
+      const headline = `${item.endorsement.unionName} withdrew its endorsement of ${item.endorsement.candidateName} after they ${verb} "${bill.title}", which the union ${stancePhrase}.`;
       await afterCommit(db, () => createSystemNewsPost(headline, "election")).catch(() => {});
     }
 
