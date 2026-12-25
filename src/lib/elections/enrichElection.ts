@@ -116,6 +116,8 @@ import { statePartyOrgCollection } from "@/lib/db/repositories/statePartyOrg";
 
 import { playerEndorsementsCollection } from "@/lib/db/repositories/playerEndorsements";
 import { nppEndorsementsCollection } from "@/lib/db/repositories/nppEndorsements";
+import { unionEndorsementsCollection } from "@/lib/db/repositories/unionEndorsements";
+import type { UnionCandidateEndorsement } from "@/lib/db/types/union";
 
 import { congressionalDistrictsCollection } from "@/lib/db/repositories/congressionalDistricts";
 import { primarySnapshotsCollection } from "@/lib/db/repositories/primarySnapshots";
@@ -138,6 +140,7 @@ async function prepare_enrichElection(
     parties,
     nppEndorsements,
     playerEndorsements,
+    unionEndorsements = [],
     snapshots,
     statePartyOrgs,
     campaigns,
@@ -247,19 +250,39 @@ async function prepare_enrichElection(
     myCharId = activeCharacterId;
   }
 
+  const unionEndorsementsByCandidate = new Map<
+    string,
+    Array<{ unionId: string; unionName: string; effectDelta: number; isBackfire: boolean }>
+  >();
+  for (const ue of unionEndorsements) {
+    const key = ue.candidateId.toString();
+    const list = unionEndorsementsByCandidate.get(key) ?? [];
+    list.push({
+      unionId: ue.unionId.toString(),
+      unionName: ue.unionName,
+      effectDelta: ue.effectDelta,
+      isBackfire: ue.isBackfire,
+    });
+    unionEndorsementsByCandidate.set(key, list);
+  }
+
   // Re-mark isYou after myCharId is resolved
-  const enrichedWithIsYou: EnrichedCandidate[] = enrichedCandidates.map((c) => ({
-    ...c,
-    isYou:
-      !c.isNPP && c.characterId != null && myCharId != null
-        ? // characterId in enriched candidates is already sequentialId; we need ObjectId match
-          // Re-check using original candidates array for accuracy
-          candidates.some(
-            (raw) =>
-              raw._id.toString() === c.id && !raw.isNPP && raw.characterId.toString() === myCharId
-          )
-        : false,
-  }));
+  const enrichedWithIsYou: EnrichedCandidate[] = enrichedCandidates.map((c) => {
+    const candUnionEndorsements = unionEndorsementsByCandidate.get(c.id);
+    return {
+      ...c,
+      ...(candUnionEndorsements ? { unionEndorsements: candUnionEndorsements } : {}),
+      isYou:
+        !c.isNPP && c.characterId != null && myCharId != null
+          ? // characterId in enriched candidates is already sequentialId; we need ObjectId match
+            // Re-check using original candidates array for accuracy
+            candidates.some(
+              (raw) =>
+                raw._id.toString() === c.id && !raw.isNPP && raw.characterId.toString() === myCharId
+            )
+          : false,
+    };
+  });
 
   // Phase B fog-of-war: strip `support` from candidate rows unless the
   // viewer is admin or has a candidate in this race. The PersuasionDrivers
@@ -761,6 +784,7 @@ async function prepare_enrichElection(
       parties,
       partyMap,
       playerEndorsements,
+      unionEndorsements,
       get prevElectionId() {
         return prevElectionId;
       },
@@ -851,6 +875,7 @@ export async function fetchDepsForElection(
     parties,
     nppEndorsements,
     playerEndorsements,
+    unionEndorsements,
     snapshots,
     statePartyOrgs,
     campaigns,
@@ -881,6 +906,12 @@ export async function fetchDepsForElection(
     isFull
       ? playerEndorsementsCollection(db).find({ electionId: electionOid, isActive: true }).toArray()
       : Promise.resolve([] as PlayerEndorsement[]),
+    isFull
+      ? unionEndorsementsCollection<UnionCandidateEndorsement>(db)
+          .find({ electionId: electionOid, kind: "candidate" })
+          .toArray()
+          .catch(() => [] as UnionCandidateEndorsement[])
+      : Promise.resolve([] as UnionCandidateEndorsement[]),
     isFull
       ? primarySnapshotsCollection(db)
           .find({ electionId: electionOid })
@@ -992,6 +1023,7 @@ export async function fetchDepsForElection(
     parties,
     nppEndorsements,
     playerEndorsements,
+    unionEndorsements,
     snapshots,
     statePartyOrgs,
     campaigns,

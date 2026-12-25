@@ -17,6 +17,7 @@ import { CentralBankProvisionEditor } from "@/components/bills/CentralBankProvis
 import { ConstitutionalReformEditor } from "@/components/bills/ConstitutionalReformEditor";
 import { EconomicSystemReformEditor } from "@/components/bills/EconomicSystemReformEditor";
 import { StimulusChecksEditor } from "@/components/bills/StimulusChecksEditor";
+import { PacContributionLawEditor } from "@/components/bills/PacContributionLawEditor";
 
 import { NationalizationProvisionEditor } from "@/components/bills/NationalizationProvisionEditor";
 import { BillAutoFailWarningBanner } from "@/components/bills/BillAutoFailWarning";
@@ -30,6 +31,7 @@ import {
 import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencyCodes";
 
 import { TaxRateSliderControl } from "@/components/legislation/TaxRateSliderControl";
+import { LiveFiscalImpactPreviewPanel } from "@/components/legislation/LiveFiscalImpactPreviewPanel";
 
 import MinimumWageFloorNote from "@/components/legislation/MinimumWageFloorNote";
 import { pillClass } from "@/components/ui/selectedState";
@@ -80,6 +82,7 @@ export function renderLegacyProposeLegislationModalView(
     isSubsidyCat,
     isTradeCat,
     legislationTypes,
+    liveFiscalPreview,
     maxPolicyRows,
     natRows,
     npiCost,
@@ -100,6 +103,7 @@ export function renderLegacyProposeLegislationModalView(
     setIncludeUnionLaw,
     setNatRows,
     setStimulusChecks,
+    setPacContributionLaw,
     setSubsidyProvisions,
     setSummary,
     setTariffRows,
@@ -109,6 +113,8 @@ export function renderLegacyProposeLegislationModalView(
     setUnionLawAction,
     setUnionLawBias,
     stimulusChecks,
+    pacContributionLaw,
+    isPacContributionLawCat,
     submitBlockedByActiveBill,
     submitDisabled,
     submitting,
@@ -683,6 +689,10 @@ export function renderLegacyProposeLegislationModalView(
                   };
                 })}
               />
+              <LiveFiscalImpactPreviewPanel
+                preview={liveFiscalPreview}
+                currencyCode={COUNTRY_CURRENCY_MAP[countryId]}
+              />
             </div>
           )}
           {canProposeEuro && (
@@ -722,6 +732,9 @@ export function renderLegacyProposeLegislationModalView(
               gdpLocal={legislationTypes.find((lt) => (lt.estimatesGdp ?? 0) > 0)?.estimatesGdp}
               currencyCode={COUNTRY_CURRENCY_MAP[countryId]}
             />
+          )}
+          {isPacContributionLawCat && (
+            <PacContributionLawEditor value={pacContributionLaw} onChange={setPacContributionLaw} />
           )}
           {/* Electoral law — social bills only. Each axis is opt-in on its own:
               a bill touching the franchise must not silently reset the

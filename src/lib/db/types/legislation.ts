@@ -433,6 +433,9 @@ export interface StimulusChecksProvision {
   durationTurns: number;
 }
 
+export type PacContributionLawProvision =
+  import("@/lib/pacs/rules/contributionLaws").PacContributionLawProvisionInput;
+
 export type BillProvision =
   | PolicyProvision
   | TariffProvision
@@ -455,6 +458,7 @@ export type BillProvision =
   | EconomicSystemReformProvision
   | ConstitutionalReformProvision
   | StimulusChecksProvision
+  | PacContributionLawProvision
   | DeclareWarProvision
   | JoinConflictProvision;
 
@@ -487,7 +491,8 @@ export function isPolicyProvision(p: BillProvision): p is PolicyProvision {
     p.type !== "reset_law" &&
     p.type !== "economic_system_reform" &&
     p.type !== "constitutional_reform" &&
-    p.type !== "stimulus_checks"
+    p.type !== "stimulus_checks" &&
+    p.type !== "pac_contribution_law"
   );
 }
 

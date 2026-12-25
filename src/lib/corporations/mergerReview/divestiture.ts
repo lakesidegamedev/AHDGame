@@ -19,10 +19,15 @@ import { ObjectId, type Db } from "mongodb";
 import type { Corporation } from "@/lib/db/types/corporation";
 import type { CorporationType } from "@/lib/constants/corporations";
 import type { CountryId } from "@/lib/constants/countries";
+import { createNotification } from "@/lib/notifications";
 import { getControllingCorporateParent } from "../corporateOwnership";
 import { computeMarketSharePercent } from "../marketShare";
 import { loadIndustryBasis, type IndustryBasis } from "../corpMarketShare";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
+import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
+import { evaluateDivestitureCompliance } from "./rules/divestitureCompliance";
+
+const SYSTEM_USER_ID = "000000000000000000000000";
 
 /** Read settled voting control once for all roots in a sweep. */
 export async function loadControlChildren(db: Db) {
@@ -82,45 +87,214 @@ function controlledShare(basis: IndustryBasis | undefined, group: ReadonlySet<st
   return Math.round(computeMarketSharePercent(groupBasis, basis.basisMarket) * 100) / 100;
 }
 
+function groupHasActiveBasis(
+  basis: IndustryBasis | undefined,
+  group: ReadonlySet<string>
+): boolean {
+  if (!basis) return false;
+  for (const [corpId, value] of basis.basisByCorp) {
+    if (group.has(corpId) && value > 0) return true;
+  }
+  return false;
+}
+
+/**
+ * Send an inbox compliance receipt once an antitrust divestiture order is
+ * cleared. Best-effort: never blocks or throws.
+ */
+export async function sendDivestitureComplianceReceipt(
+  corporation: Pick<Corporation, "_id"> & { name?: string; userId?: ObjectId | null },
+  obligation: NonNullable<Corporation["pendingDivestiture"]>,
+  evaluation: { reason: string; sharePercent: number; thresholdPercent: number }
+): Promise<void> {
+  if (!corporation.userId || corporation.userId.toString() === SYSTEM_USER_ID) return;
+  const corpName = corporation.name ?? "Your corporation";
+  const sectorLabel = obligation.sectorType.split("_").join(" ");
+  const reasonCopy =
+    evaluation.reason === "no_sectors_held"
+      ? `${corpName}'s group no longer holds any active ${sectorLabel} sectors in ${obligation.countryId}`
+      : `${corpName}'s group share of ${sectorLabel} in ${obligation.countryId} is now ${evaluation.sharePercent}% (below the ${evaluation.thresholdPercent}% limit)`;
+  try {
+    await createNotification({
+      userId: corporation.userId,
+      type: "merger_review_decided",
+      title: "Divestiture order satisfied",
+      message: `${reasonCopy}. The antitrust divestiture order has been cleared and acquisitions are unblocked.`,
+      metadata: {
+        corporationId: corporation._id.toHexString(),
+        mergerReviewId: obligation.reviewId.toHexString(),
+        countryId: obligation.countryId,
+        sectorType: obligation.sectorType,
+      },
+    });
+  } catch {
+    // Best-effort receipt: never fail reconciliation on notification error.
+  }
+}
+
 /**
  * Discharge the acquirer's divestiture order if its group has fallen back below
- * the threshold the review measured it against. Safe to call opportunistically
- * (after a spin-off, a share sale, a sector sale) and from the turn sweep.
+ * the threshold the review measured it against or no longer holds sectors of
+ * that type in the ordered country. Safe to call opportunistically (after a
+ * spin-off, a share sale, a sector sale, or sector abandonment) and from the
+ * turn sweep.
  *
  * Returns true when the order was discharged by this call.
  */
 export async function settleDivestitureIfSatisfied(
   db: Db,
-  corporation: Pick<Corporation, "_id" | "pendingDivestiture">,
-  measurement?: { basis: IndustryBasis | undefined; group: ReadonlySet<string> }
+  corporation: Pick<Corporation, "_id" | "pendingDivestiture"> & {
+    name?: string;
+    userId?: ObjectId | null;
+  },
+  measurement?: {
+    basis: IndustryBasis | undefined;
+    group: ReadonlySet<string>;
+    groupSectorCount?: number;
+  }
 ): Promise<boolean> {
   const obligation = corporation.pendingDivestiture;
   if (!obligation) return false;
 
-  const share = measurement
-    ? controlledShare(measurement.basis, measurement.group)
-    : await groupIndustrySharePercent(
-        db,
-        corporation._id,
-        obligation.countryId as CountryId,
-        obligation.sectorType,
-        false
-      );
-  if (
-    !obligation.countryId ||
-    !Number.isFinite(obligation.thresholdPercent) ||
-    share >= obligation.thresholdPercent
-  ) {
+  let share: number;
+  let hasIndustryBasis: boolean;
+  let groupSectorCount: number | undefined = measurement?.groupSectorCount;
+
+  if (measurement) {
+    share = controlledShare(measurement.basis, measurement.group);
+    hasIndustryBasis = Boolean(measurement.basis && measurement.basis.basisMarket > 0);
+    if (
+      groupSectorCount === undefined &&
+      !groupHasActiveBasis(measurement.basis, measurement.group)
+    ) {
+      groupSectorCount = 0;
+    }
+  } else {
+    share = await groupIndustrySharePercent(
+      db,
+      corporation._id,
+      obligation.countryId as CountryId,
+      obligation.sectorType,
+      false
+    );
+    hasIndustryBasis = share > 0;
+  }
+
+  const evaluation = evaluateDivestitureCompliance({
+    countryId: obligation.countryId,
+    thresholdPercent: obligation.thresholdPercent,
+    sharePercent: share,
+    groupSectorCount,
+    hasIndustryBasis,
+  });
+  if (!evaluation.satisfied) {
     return false;
   }
 
-  await corporationsCollection(db).updateOne(
+  const updateRes = await corporationsCollection(db).updateOne(
     { _id: corporation._id },
     { $unset: { pendingDivestiture: "" }, $set: { updatedAt: new Date() } }
   );
+  if (updateRes.modifiedCount !== 0) {
+    void sendDivestitureComplianceReceipt(corporation, obligation, evaluation);
+  }
   logger.info(
     "mergerReview",
-    `cleared satisfied divestiture order for corp ${corporation._id.toString()} (${obligation.countryId} ${obligation.sectorType}: ${share}% < ${obligation.thresholdPercent}%)`
+    `cleared satisfied divestiture order for corp ${corporation._id.toString()} (${obligation.countryId} ${obligation.sectorType}: ${evaluation.sharePercent}% < ${obligation.thresholdPercent}%, reason=${evaluation.reason})`
   );
   return true;
+}
+
+/**
+ * Count active (non-mothballed) sectors held by `group` in `countryId` for `sectorType`.
+ */
+export async function countGroupActiveSectors(
+  db: Db,
+  group: ReadonlySet<string>,
+  countryId: CountryId,
+  sectorType: CorporationType
+): Promise<number> {
+  const groupIds = [...group].filter((id) => ObjectId.isValid(id)).map((id) => new ObjectId(id));
+  if (groupIds.length === 0) return 0;
+  return corporateSectorsCollection(db).countDocuments({
+    corporationId: { $in: groupIds },
+    countryId,
+    sectorType,
+    mothballed: { $ne: true },
+  });
+}
+
+/**
+ * On-demand reconciliation hook: walk `corporationId` and any controlling
+ * parent chain above it; for every corporation carrying a `pendingDivestiture`,
+ * re-measure and clear it immediately if satisfied.
+ */
+export async function reconcileGroupDivestitureForCorporation(
+  db: Db,
+  corporationId: ObjectId
+): Promise<number> {
+  const allCorps = (await corporationsCollection(db)
+    .find(
+      {},
+      {
+        projection: {
+          name: 1,
+          userId: 1,
+          pendingDivestiture: 1,
+          shareholders: 1,
+          totalShares: 1,
+          superShareMultiplier: 1,
+        },
+      }
+    )
+    .toArray()) as Corporation[];
+
+  const byId = new Map<string, Corporation>();
+  const children = new Map<string, string[]>();
+  for (const corp of allCorps) {
+    byId.set(corp._id.toString(), corp);
+    const parent = getControllingCorporateParent(corp);
+    if (!parent) continue;
+    const parentHex = parent.corporationId.toString();
+    let list = children.get(parentHex);
+    if (!list) children.set(parentHex, (list = []));
+    list.push(corp._id.toString());
+  }
+
+  const visited = new Set<string>();
+  let currentHex: string | null = corporationId.toString();
+  let cleared = 0;
+
+  for (let depth = 0; depth < 8 && currentHex; depth++) {
+    if (visited.has(currentHex)) break;
+    visited.add(currentHex);
+
+    const corp = byId.get(currentHex);
+    if (!corp) break;
+    if (corp.pendingDivestiture) {
+      const group = await controlledGroupIds(db, corp._id, children);
+      const [byType, groupSectorCount] = await Promise.all([
+        loadIndustryBasis(
+          db,
+          corp.pendingDivestiture.countryId as CountryId,
+          [corp.pendingDivestiture.sectorType],
+          false
+        ),
+        countGroupActiveSectors(
+          db,
+          group,
+          corp.pendingDivestiture.countryId as CountryId,
+          corp.pendingDivestiture.sectorType
+        ),
+      ]);
+      const basis = byType.get(corp.pendingDivestiture.sectorType);
+      if (await settleDivestitureIfSatisfied(db, corp, { basis, group, groupSectorCount })) {
+        cleared += 1;
+      }
+    }
+    const parent = getControllingCorporateParent(corp);
+    currentHex = parent ? parent.corporationId.toString() : null;
+  }
+
+  return cleared;
 }

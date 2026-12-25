@@ -394,6 +394,70 @@ describe("named loan origination", () => {
       decide({ type: "originate_named_loan", loanId: LOAN, borrower, principal: 1, termTurns: 3 })
     ).toMatchObject({ refusal: { code: "state", detail: "term" } });
   });
+
+  it("enforces bank risk-tier spread add-ons and tighter coverage/collateral caps", () => {
+    const riskTierPolicy = {
+      clean: { spreadAddOnPp: 0, minCoverageMultiplier: 1, collateralCapFactor: 1 },
+      priorDefault: { spreadAddOnPp: 3.5, minCoverageMultiplier: 2, collateralCapFactor: 0.5 },
+      activePenalty: { spreadAddOnPp: 8, minCoverageMultiplier: 3, collateralCapFactor: 0.25 },
+    };
+    const priorDefaultBorrower = {
+      type: "corporation" as const,
+      id: OTHER,
+      blocked: false,
+      incomePerTurn: 100_000,
+      committedPaymentPerTurn: 0,
+      currencyMatches: true,
+      equityCap: 100_000,
+      creditTier: "priorDefault" as const,
+    };
+
+    const baseline = decide(
+      {
+        type: "originate_named_loan",
+        loanId: LOAN,
+        borrower: priorDefaultBorrower,
+        principal: 40_000,
+        termTurns: 24,
+      },
+      snapshot()
+    );
+    expect(baseline.allowed).toBe(true);
+    const baseRate = baseline.allowed
+      ? (baseline.transition.projections[0] as { insert?: { ratePercent?: number } }).insert
+          ?.ratePercent
+      : undefined;
+
+    const tieredAllowed = decide(
+      {
+        type: "originate_named_loan",
+        loanId: LOAN,
+        borrower: priorDefaultBorrower,
+        principal: 40_000,
+        termTurns: 24,
+      },
+      snapshot({ charter: retail({ riskTierPolicy }) })
+    );
+    expect(tieredAllowed.allowed).toBe(true);
+    const tieredRate = tieredAllowed.allowed
+      ? (tieredAllowed.transition.projections[0] as { insert?: { ratePercent?: number } }).insert
+          ?.ratePercent
+      : undefined;
+    expect(tieredRate).toBeCloseTo((baseRate ?? 0) + 3.5, 2);
+
+    // 50% collateral cap on 100,000 equityCap limits principal to 50,000
+    const tieredBlocked = decide(
+      {
+        type: "originate_named_loan",
+        loanId: LOAN,
+        borrower: priorDefaultBorrower,
+        principal: 60_000,
+        termTurns: 24,
+      },
+      snapshot({ charter: retail({ riskTierPolicy }) })
+    );
+    expect(tieredBlocked.allowed).toBe(false);
+  });
 });
 
 describe("pending loan decisions", () => {

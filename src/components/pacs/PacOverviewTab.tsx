@@ -14,21 +14,14 @@ import {
 } from "@/lib/pacs/labels";
 import { formatPacMoney } from "@/lib/pacs/rules/view";
 import { formatPercent } from "@/lib/ui/numbers";
-import { CorpControls } from "./CorpControls";
-import {
-  PAC_BTN_PRIMARY,
-  PAC_INPUT_CLASS,
-  PAC_SELECT_CLASS,
-  PacEntityLink,
-  PacKVRow,
-  PacSectionHeader,
-} from "./PacUi";
+import { PacContributionSection } from "./PacContributionSection";
+import { PAC_BTN_PRIMARY, PAC_SELECT_CLASS, PacEntityLink, PacKVRow } from "./PacUi";
 import type { PacGroupDetail } from "./types";
 
 interface PacOverviewTabProps {
   detail: PacGroupDetail;
   busy: boolean;
-  onContribute: (amount: number) => Promise<void>;
+  onContribute: (amount: number, fundingSource: "campaign" | "personal") => Promise<void>;
   onCastHeadVote: (payload: {
     voter: "character" | "corporation";
     corporationId?: string;
@@ -37,21 +30,6 @@ interface PacOverviewTabProps {
   }) => Promise<void>;
   onRefresh: () => Promise<void>;
   onOpenLedger: () => void;
-}
-
-function buildContributionPresets(min: number, max: number): number[] {
-  const candidates = [
-    Math.min(max, Math.max(min, min * 5)),
-    Math.min(max, Math.max(min, min * 10)),
-    Math.min(max, Math.max(min, Math.round(max / 2))),
-  ];
-  const unique: number[] = [];
-  for (const value of candidates) {
-    if (value >= min && value <= max && !unique.includes(value)) {
-      unique.push(value);
-    }
-  }
-  return unique;
 }
 
 function recipientBadgeColor(
@@ -79,14 +57,6 @@ export function PacOverviewTab({
 }: PacOverviewTabProps) {
   const { group, rules, viewer, headVotes } = detail;
   const countryId = group.countryId;
-  const presets = useMemo(
-    () => buildContributionPresets(rules.minContribution, rules.maxContribution),
-    [rules.minContribution, rules.maxContribution]
-  );
-  const [contributionAmount, setContributionAmount] = useState(() =>
-    String(presets[1] ?? rules.minContribution)
-  );
-  const myCorps = viewer?.corporations ?? [];
   const totalDonated = detail.contributions.reduce((sum, entry) => sum + entry.amount, 0);
 
   const moneySummary = detail.moneySummary ?? {
@@ -756,123 +726,12 @@ export function PacOverviewTab({
         </div>
       </div>
 
-      <Card className="shadow-card" title={viewer ? "Contribute funds" : "Participate"}>
-        {!viewer ? (
-          <div className="space-y-3 text-body-sm text-muted">
-            <p>
-              Sign in with a character to join this group, contribute campaign funds, configure
-              corporate giving, or vote for leadership.
-            </p>
-            <Link href="/login" className={PAC_BTN_PRIMARY}>
-              Sign in
-            </Link>
-          </div>
-        ) : !rules.enabled ? (
-          <p className="text-body-sm text-muted">
-            Political groups are currently disabled in this country.
-          </p>
-        ) : (
-          <div className="space-y-4">
-            {viewer.isMember ? (
-              <div className="space-y-2.5">
-                <div className="flex flex-wrap items-baseline justify-between gap-2 text-body-sm">
-                  <span className="text-muted">Your cumulative gifts</span>
-                  <span className="font-mono font-semibold tabular-nums text-foreground">
-                    {formatPacMoney(viewer.contribution.amount, countryId)} (
-                    {formatPercent(viewer.contribution.share * 100, 1)} control share)
-                  </span>
-                </div>
-                <div className="flex flex-wrap items-end gap-2">
-                  <label
-                    htmlFor="pac-contribution-amount"
-                    className="min-w-[11rem] flex-1 text-body-sm text-muted"
-                  >
-                    Give campaign funds ({formatPacMoney(rules.minContribution, countryId)} to{" "}
-                    {formatPacMoney(rules.maxContribution, countryId)})
-                    <input
-                      id="pac-contribution-amount"
-                      type="number"
-                      inputMode="numeric"
-                      min={rules.minContribution}
-                      max={rules.maxContribution}
-                      value={contributionAmount}
-                      disabled={busy}
-                      onChange={(event) => setContributionAmount(event.target.value)}
-                      className={`${PAC_INPUT_CLASS} mt-1 font-mono tabular-nums`}
-                    />
-                  </label>
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {presets.map((preset) => (
-                      <button
-                        key={preset}
-                        type="button"
-                        disabled={busy}
-                        onClick={() => setContributionAmount(String(preset))}
-                        className="h-8 rounded-md border border-card-border bg-background px-2 font-mono text-body-sm tabular-nums text-muted transition-colors hover:bg-card-elevated hover:text-foreground disabled:opacity-45"
-                      >
-                        {formatPacMoney(preset, countryId, { compact: true })}
-                      </button>
-                    ))}
-                    <button
-                      type="button"
-                      disabled={busy || !contributionAmount}
-                      onClick={() => {
-                        const parsed = Math.round(Number(contributionAmount));
-                        if (Number.isFinite(parsed) && parsed > 0) {
-                          void onContribute(parsed);
-                        }
-                      }}
-                      className={PAC_BTN_PRIMARY}
-                    >
-                      Contribute
-                    </button>
-                  </div>
-                </div>
-              </div>
-            ) : viewer.memberOfOtherGroup ? (
-              <p className="text-body-sm text-muted">
-                You currently belong to{" "}
-                <Link
-                  href={`/pacs/${viewer.memberOfOtherGroup.id}`}
-                  className="font-medium text-primary hover:underline"
-                >
-                  {viewer.memberOfOtherGroup.name}
-                </Link>
-                . You can belong to one group at a time. Domestic companies you run can still
-                contribute below without joining.
-              </p>
-            ) : (
-              <p className="text-body-sm text-muted">
-                Join this group in the header to contribute personal campaign funds, vote for the
-                leader, and receive member payouts. Domestic companies you run can still contribute
-                below without joining.
-              </p>
-            )}
-
-            {myCorps.length > 0 && (
-              <div className="space-y-1 border-t border-card-border pt-4">
-                <PacSectionHeader
-                  title="Companies you run"
-                  meta={String(myCorps.length)}
-                  help={`Domestic companies can make a one-time gift or set a recurring target up to ${Math.round(rules.corpTargetPercentCap * 10000) / 100}% of cash or ${formatPacMoney(rules.corpTargetMax, countryId)}/turn. Companies do not receive member payouts.`}
-                />
-                <div className="divide-y divide-card-border/60">
-                  {myCorps.map((corp) => (
-                    <CorpControls
-                      key={`${corp.corporationId}:${corp.targetForGroup?.mode ?? "none"}:${corp.targetForGroup?.amount ?? 0}:${corp.targetForGroup?.percent ?? 0}`}
-                      groupId={group.id}
-                      countryId={countryId}
-                      corp={corp}
-                      rules={rules}
-                      onDone={onRefresh}
-                    />
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-      </Card>
+      <PacContributionSection
+        detail={detail}
+        busy={busy}
+        onContribute={onContribute}
+        onRefresh={onRefresh}
+      />
 
       <details className="rounded-xl border border-card-border bg-card px-4 py-3 text-body-sm">
         <summary className="cursor-pointer font-medium text-foreground">

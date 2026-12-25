@@ -13,12 +13,16 @@ import { charactersCollection } from "@/lib/db/repositories/characters";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { isForexEnabled } from "@/lib/currency/featureFlag";
 import { localCampaignBalance } from "@/lib/currency/campaignBalance";
+import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencies";
+import type { CountryId } from "@/lib/constants/countriesCoreTables";
 import { runWithOptionalTransaction } from "@/lib/db/runWithOptionalTransaction";
 import { getGameTime } from "@/lib/time/gameTime";
 import { campaignFundsField, findPoliticalGroup, isPoliticalGroupHead } from "../access";
+import { loadCountryPacContributionLaw } from "../contributionLaws";
 import { makePoliticalLedgerEntry } from "../ledger";
 import { loadPacPriceContext, pacLocalPerAnchor } from "../pricing";
 import { anchorToLocalAmount, pacRulesForCountry } from "../rules/config";
+import { PAC_CONTRIBUTION_CYCLE_TURNS } from "../rules/contributionLaws";
 import {
   clampDisbursementPct,
   distributeProRata,
@@ -38,6 +42,8 @@ export interface CreatePoliticalGroupInput {
 
 export interface ContributeInput {
   contributor: "character" | "corporation";
+  /** For character contributions: campaign funds (default) or personal wealth. */
+  fundingSource?: "campaign" | "personal";
   corporationId?: string;
   amount: number;
   idempotencyKey?: string;
@@ -335,10 +341,32 @@ export async function contributeToPoliticalGroup(
   const group = await findPoliticalGroup(db, groupId);
   const rules = pacRulesForCountry(group.countryId);
   if (!rules.enabled) throw forbidden("Political groups are not enabled in this country.");
+  const contributionLaw = await loadCountryPacContributionLaw(db, group.countryId);
+  const fundingSource = input.fundingSource ?? "campaign";
+  if (input.contributor === "character") {
+    if (fundingSource === "personal" && !contributionLaw.allowPersonalPacContributions) {
+      throw forbidden(
+        "Personal-wealth contributions to political groups are prohibited under current national law."
+      );
+    }
+    if (fundingSource === "campaign" && !contributionLaw.allowCampaignFundPacContributions) {
+      throw forbidden(
+        "Campaign-fund contributions to political groups are prohibited under current national law."
+      );
+    }
+  } else if (!contributionLaw.allowCorporatePacContributions) {
+    throw forbidden(
+      "Corporate contributions to political groups are prohibited under current national law."
+    );
+  }
   const pricing = await loadPacPriceContext(db);
   const localPerAnchor = pacLocalPerAnchor(pricing, group.countryId);
-  const minLocal = anchorToLocalAmount(rules.minContributionAnchor, localPerAnchor);
-  const maxLocal = anchorToLocalAmount(rules.maxContributionAnchor, localPerAnchor);
+  const minLocal = anchorToLocalAmount(contributionLaw.minContributionAnchor, localPerAnchor);
+  const maxLocal = anchorToLocalAmount(contributionLaw.maxContributionAnchor, localPerAnchor);
+  const cycleCapLocal =
+    contributionLaw.perCycleContributionCapAnchor != null
+      ? anchorToLocalAmount(contributionLaw.perCycleContributionCapAnchor, localPerAnchor)
+      : null;
   if (!Number.isInteger(input.amount) || input.amount <= 0) {
     throw badRequest("Contribution amount must be a whole positive number.");
   }
@@ -360,7 +388,13 @@ export async function contributeToPoliticalGroup(
     }
   }
   const forex = await isForexEnabled();
-  const fundsField = campaignFundsField(forex);
+  const homeCurrency = COUNTRY_CURRENCY_MAP[group.countryId as CountryId] ?? "USD";
+  const fundsField =
+    fundingSource === "personal"
+      ? forex
+        ? `currencyBalances.personal.${homeCurrency}`
+        : "cashOnHand"
+      : campaignFundsField(forex);
   const memberships = politicalGroupMembershipsCollection(db);
   const contributions = politicalGroupContributionsCollection(db);
   const ledger = politicalGroupLedgerCollection(db);
@@ -379,30 +413,67 @@ export async function contributeToPoliticalGroup(
         opts
       );
       if (!member) throw forbidden("Join this political group before contributing as a player.");
+    } else {
+      if (!input.corporationId || !ObjectId.isValid(input.corporationId)) {
+        throw badRequest("corporationId is required for a corporate contribution.");
+      }
+      contributorId = new ObjectId(input.corporationId);
+    }
+
+    if (cycleCapLocal != null) {
+      const windowStart = Math.max(0, time.currentTurn - PAC_CONTRIBUTION_CYCLE_TURNS + 1);
+      const recentEntries = await ledger
+        .find(
+          {
+            countryId: group.countryId,
+            type: "contribution",
+            actorKind: contributorKind,
+            actorId: contributorId,
+            turn: { $gte: windowStart },
+          },
+          { ...opts, projection: { amount: 1 } }
+        )
+        .toArray();
+      const cycleTotal = recentEntries.reduce((sum, entry) => sum + (entry.amount ?? 0), 0);
+      const remaining = Math.max(0, cycleCapLocal - cycleTotal);
+      if (input.amount > remaining) {
+        throw badRequest(
+          `Per-cycle contribution cap exceeded (${remaining} remaining of ${cycleCapLocal} legal limit).`
+        );
+      }
+    }
+
+    if (input.contributor === "character") {
       const fresh = await requireOwnCharacter(db, character._id, session);
-      if (localCampaignBalance(fresh, forex) < input.amount) {
-        throw conflict("You do not have enough campaign funds.");
+      const available =
+        fundingSource === "personal"
+          ? forex
+            ? (fresh.currencyBalances?.personal?.[homeCurrency] ?? 0)
+            : (fresh.cashOnHand ?? 0)
+          : localCampaignBalance(fresh, forex);
+      if (available < input.amount) {
+        throw conflict(
+          fundingSource === "personal"
+            ? "You do not have enough personal funds."
+            : "You do not have enough campaign funds."
+        );
       }
       const debit = await charactersCollection(db).updateOne(
         {
           _id: character._id,
-          ...(forex
-            ? { "currencyBalances.campaign": { $gte: input.amount } }
-            : { funds: { $gte: input.amount } }),
+          [fundsField]: { $gte: input.amount },
         },
         { $inc: { [fundsField]: -input.amount }, $set: { updatedAt: now } },
         opts
       );
       if (debit.modifiedCount === 0)
-        throw conflict("Your campaign funds changed before the contribution.");
+        throw conflict(
+          fundingSource === "personal"
+            ? "Your personal funds changed before the contribution."
+            : "Your campaign funds changed before the contribution."
+        );
     } else {
-      if (!input.corporationId || !ObjectId.isValid(input.corporationId)) {
-        throw badRequest("corporationId is required for a corporate contribution.");
-      }
-      const corp = await corporationsCollection(db).findOne(
-        { _id: new ObjectId(input.corporationId) },
-        opts
-      );
+      const corp = await corporationsCollection(db).findOne({ _id: contributorId }, opts);
       if (!corp) throw notFound("Corporation not found");
       if ((corp.ceoType ?? "character") !== "character" || !corp.ceoId.equals(character._id)) {
         throw forbidden("Only the corporation's player CEO can contribute on its behalf.");
@@ -462,7 +533,9 @@ export async function contributeToPoliticalGroup(
         idempotencyKey: input.idempotencyKey,
         memo:
           input.contributor === "character"
-            ? "Player lobby contribution"
+            ? fundingSource === "personal"
+              ? "Personal wealth lobby contribution"
+              : "Player lobby contribution"
             : "Corporate lobby contribution",
       }),
       opts

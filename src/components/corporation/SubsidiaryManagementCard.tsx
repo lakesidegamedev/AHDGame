@@ -8,6 +8,7 @@ import type { CorporationDetail, SectorDetail } from "./CorporationPageTypes";
 import { AppointSubsidiaryCeoModal } from "./AppointSubsidiaryCeoModal";
 import { FormalizeSubsidiaryModal } from "./FormalizeSubsidiaryModal";
 import { SpinOffModal } from "./SpinOffModal";
+import { SubsidiaryOwnerTools } from "./SubsidiaryOwnerTools";
 import { KVList, KVRow } from "./dense/DenseKit";
 import { GroupChart } from "./structure/GroupChart";
 
@@ -211,6 +212,8 @@ export function SubsidiaryManagementCard({
           </div>
         </div>
       )}
+
+      <SubsidiaryOwnerTools corporation={corporation} onChanged={onChanged} />
 
       {err && <p className="text-body-sm text-error">{err}</p>}
 

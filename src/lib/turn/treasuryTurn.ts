@@ -32,7 +32,12 @@ import {
 } from "@/lib/bonds/sovereignCouponBook";
 import { sovereignStockAnnualService } from "@/lib/budget/rules/sovereignDebtService";
 import { ensureFederalBudgets } from "@/lib/turn/ensureFederalBudget";
-import { getBankId, getCentralBankScope } from "@/lib/centralBank/helpers";
+import {
+  getBankId,
+  getCentralBankScope,
+  getConfiguredSharedBankMemberCountries,
+} from "@/lib/centralBank/helpers";
+import { getNationalBudgetId } from "@/lib/bonds/sovereign";
 import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
 import { getRegisteredCountryIdSet } from "@/lib/country/registeredCountries";
 import { enforcementTreasuryCostPerTurn } from "@/lib/unions/enforcementCosts";
@@ -170,43 +175,6 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
   // Self-heal: a country with a live central bank but no federalBudget doc
   // (e.g. a world bootstrapped via a partial seed path) would otherwise never
   // appear in the query below and would silently never accrue fiscal history.
-  const ensureBudgets = async () => {
-    const [banks, gameStateDoc] = await Promise.all([
-      centralBanksCollection(db)
-        .find({}, { projection: { countryId: 1 } })
-        .toArray(),
-      gameStateCollection(db).findOne(
-        { _id: "current" },
-        {
-          projection: {
-            preset: 1,
-            resetWorldId: 1,
-            metricsSystemVersion: 1,
-            cabinetSystemVersion: 1,
-            resetVersionSeeds: 1,
-            worldEpochId: 1,
-          },
-        }
-      ),
-    ]);
-    const countriesByScope = new Map<string, CountryId>();
-    for (const bank of banks) {
-      const country = bank.countryId as CountryId;
-      const intorg = COUNTRY_CLIENT_CONFIGS[country]?.centralBank.centralBankIntorgId;
-      countriesByScope.set(intorg ? `${intorg}:${getBankId(country)}` : country, country);
-    }
-    const memberScopes = await Promise.all(
-      [...countriesByScope.values()].map((country) => getCentralBankScope(db, country))
-    );
-    await ensureFederalBudgets(
-      db,
-      memberScopes.flatMap((scope) => scope.memberCountries),
-      gameStateDoc?.preset ?? DEFAULT_SEED_PRESET
-    );
-    return gameStateDoc;
-  };
-
-  const budgetSeed = ensureBudgets();
   const configRead = gameConfigCollection(db).findOne(
     { _id: "default" },
     {
@@ -219,6 +187,76 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
         sovereignCouponGroupedAccrualEnabled: 1,
       },
     }
+  );
+  const readTreasuryBudgets = async () => {
+    const config = await configRead;
+    return federalBudgetCollection(db)
+      .find(
+        {},
+        {
+          projection: treasuryBudgetProjection(
+            config?.treasuryCashLedgerEnabled === true,
+            normalizeFiscalScaleStage(config?.fiscalScaleStage)
+          ),
+          batchSize: 500,
+        }
+      )
+      .toArray();
+  };
+  const budgetSeed = Promise.all([
+    centralBanksCollection(db)
+      .find({}, { projection: { countryId: 1 } })
+      .toArray(),
+    gameStateCollection(db).findOne(
+      { _id: "current" },
+      {
+        projection: {
+          preset: 1,
+          resetWorldId: 1,
+          metricsSystemVersion: 1,
+          cabinetSystemVersion: 1,
+          resetVersionSeeds: 1,
+          worldEpochId: 1,
+        },
+      }
+    ),
+    readTreasuryBudgets(),
+  ]).then(async ([banks, gameStateDoc, storedBudgets]) => {
+    const countriesByScope = new Map<string, CountryId>();
+    const possibleCountries = new Set<CountryId>();
+    for (const bank of banks) {
+      const country = bank.countryId as CountryId;
+      const bankId = getBankId(country);
+      const intorg = COUNTRY_CLIENT_CONFIGS[country]?.centralBank.centralBankIntorgId;
+      countriesByScope.set(intorg ? `${intorg}:${bankId}` : country, country);
+      possibleCountries.add(country);
+      if (intorg) {
+        for (const member of getConfiguredSharedBankMemberCountries(bankId, intorg)) {
+          possibleCountries.add(member);
+        }
+      }
+    }
+    const budgetIds = [...possibleCountries].map((country) => getNationalBudgetId(country));
+    const presentIds = new Set(storedBudgets.map((budget) => String(budget._id)));
+    if (budgetIds.length === 0 || budgetIds.every((id) => presentIds.has(id)))
+      return { gameStateDoc, storedBudgets };
+    const memberScopes = await Promise.all(
+      [...countriesByScope.values()].map((country) => getCentralBankScope(db, country))
+    );
+    await ensureFederalBudgets(
+      db,
+      memberScopes.flatMap((scope) => scope.memberCountries),
+      gameStateDoc?.preset ?? DEFAULT_SEED_PRESET
+    );
+    return { gameStateDoc, storedBudgets: await readTreasuryBudgets() };
+  });
+  const budgetRead = budgetSeed.then(({ storedBudgets }) => storedBudgets);
+  const resetTreasuryTargetsRead = budgetSeed.then(({ gameStateDoc, storedBudgets }) =>
+    loadResetTreasuryCashTargetsFromGameState(
+      db,
+      gameStateDoc,
+      storedBudgets.map((b) => String(b.countryId ?? b._id))
+    )
   );
   const ratesRead = exchangeRatesCollection<{ currencyCode: string; rate: number }>(db)
     .find({}, { projection: { currencyCode: 1, rate: 1 }, batchSize: 500 })
@@ -255,20 +293,6 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
       )
       .toArray()
   );
-  const budgetRead = Promise.all([configRead, budgetSeed]).then(([config]) =>
-    federalBudgetCollection(db)
-      .find(
-        {},
-        {
-          projection: treasuryBudgetProjection(
-            config?.treasuryCashLedgerEnabled === true,
-            normalizeFiscalScaleStage(config?.fiscalScaleStage)
-          ),
-          batchSize: 500,
-        }
-      )
-      .toArray()
-  );
   // The queue is unchanged by fiscal measurement and tax collection. Read
   // its bounds alongside the bond book. Cash must still come from the
   // post-tax budget or reset treasury when settlement is prepared below.
@@ -290,6 +314,7 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
       couponReads,
       budgetRead,
       bondsRead,
+      resetTreasuryTargetsRead,
     ]),
     budgetSeed,
   ]);
@@ -303,9 +328,10 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
     couponInputs,
     storedBudgets,
     sovereignBonds,
+    resetTreasuryTargets,
   ] = reads.value;
   const allBudgets = storedBudgets.map(withNationalBudgetCountry);
-  const gameStateDoc = seed.value;
+  const gameStateDoc = seed.value.gameStateDoc;
   const preset = gameStateDoc?.preset ?? DEFAULT_SEED_PRESET;
   const ledgerShadow = config?.ledgerShadow === true;
   const bankTreasury = config?.privateBankingEnabled === true;
@@ -315,11 +341,6 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
     demandScaleRampStage: config?.producerDemandScaleRampStage,
   });
   const groupedCouponAccrual = config?.sovereignCouponGroupedAccrualEnabled === true;
-  const resetTreasuryTargets = await loadResetTreasuryCashTargetsFromGameState(
-    db,
-    gameStateDoc,
-    allBudgets.map((b) => String(b.countryId ?? b._id))
-  );
   const resetTargetForBudget = (b: Pick<FederalBudget, "_id" | "countryId">) =>
     resetTreasuryTargets.get(String(b.countryId ?? b._id));
   const liveCashForBudget = (b: Pick<FederalBudget, "_id" | "countryId" | "treasuryCashLocal">) => {

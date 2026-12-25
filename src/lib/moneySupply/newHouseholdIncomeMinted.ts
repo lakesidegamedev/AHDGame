@@ -79,6 +79,79 @@ export function householdSpendingPowerMinted(
   return newHouseholdIncomeMinted(db, turn, HOUSEHOLD_SPENDING_POWER_KIND);
 }
 
+/** Both household mint series in one bank-money-moves index scan. */
+export async function householdMintedByCurrency(
+  db: Db,
+  turn: number
+): Promise<{
+  newHouseholdIncome: Map<string, MintedByCurrency>;
+  spendingPower: Map<string, MintedByCurrency>;
+}> {
+  const rows = await bankMoneyMovesCollection(db)
+    .aggregate<{
+      _id: { kind: string; currencyCode: string };
+      lifetime: number;
+      turn: number;
+      turnAnchor: number;
+    }>([
+      {
+        $match: {
+          kind: { $in: [NEW_HOUSEHOLD_INCOME_KIND, HOUSEHOLD_SPENDING_POWER_KIND] },
+          status: "applied",
+        },
+      },
+      {
+        $project: {
+          _id: 0,
+          kind: 1,
+          turn: 1,
+          legs: {
+            $filter: {
+              input: { $cond: [{ $isArray: "$legs" }, "$legs", ["$legs"]] },
+              as: "leg",
+              cond: { $eq: ["$$leg.kind", "mint"] },
+            },
+          },
+        },
+      },
+      { $unwind: "$legs" },
+      {
+        $group: {
+          _id: { kind: "$kind", currencyCode: "$legs.valuation.currencyCode" },
+          lifetime: { $sum: "$legs.amount" },
+          turn: { $sum: { $cond: [{ $eq: ["$turn", turn] }, "$legs.amount", 0] } },
+          turnAnchor: {
+            $sum: {
+              $cond: [
+                { $eq: ["$turn", turn] },
+                { $divide: ["$legs.amount", { $ifNull: ["$legs.valuation.localPerAnchor", 1] }] },
+                0,
+              ],
+            },
+          },
+        },
+      },
+    ])
+    .toArray();
+  const newHouseholdIncome = new Map<string, MintedByCurrency>();
+  const spendingPower = new Map<string, MintedByCurrency>();
+  for (const row of rows) {
+    const target =
+      row._id.kind === NEW_HOUSEHOLD_INCOME_KIND
+        ? newHouseholdIncome
+        : row._id.kind === HOUSEHOLD_SPENDING_POWER_KIND
+          ? spendingPower
+          : undefined;
+    if (!target) continue;
+    target.set(row._id.currencyCode, {
+      turn: row.turn,
+      lifetime: row.lifetime,
+      turnAnchor: row.turnAnchor,
+    });
+  }
+  return { newHouseholdIncome, spendingPower };
+}
+
 /**
  * Single-turn slice of `newHouseholdIncomeMinted` for turn-time audits that
  * only need this turn's minted anchor total (avoids scanning every prior turn).

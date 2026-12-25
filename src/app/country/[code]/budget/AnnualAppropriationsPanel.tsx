@@ -4,17 +4,27 @@ import Link from "next/link";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import type { readNationalAnnualBudget } from "@/lib/budget/nationalAnnualBudget";
 import type { AnnualAppropriationCountry } from "@/lib/budget/rules/annualAppropriations";
+import type { CurrencyCode } from "@/lib/constants/currencies";
+import {
+  calculateLiveFiscalImpactPreview,
+  type CountryFiscalBaseline,
+} from "@/lib/legislature/rules/fiscalImpactPreview";
+import { LiveFiscalImpactPreviewPanel } from "@/components/legislation/LiveFiscalImpactPreviewPanel";
 
 export function AnnualAppropriationsPanel({
   countryId,
   reloadNonce,
   formatMoney,
   readOnly = false,
+  currencyCode,
+  fiscalBaseline,
 }: {
   readOnly?: boolean;
   countryId: AnnualAppropriationCountry;
   reloadNonce: number;
   formatMoney: (amount: number) => string;
+  currencyCode?: CurrencyCode;
+  fiscalBaseline?: CountryFiscalBaseline | null;
 }) {
   const endpoint = `/api/country/${countryId.toLowerCase()}/budget`;
   const [budget, setBudget] = useState<Awaited<ReturnType<typeof readNationalAnnualBudget>>>(null);
@@ -104,15 +114,24 @@ export function AnnualAppropriationsPanel({
     ({ departmentId, discretionaryDemand }) =>
       discretionaryDemand > 0 || approved.has(departmentId) || proposed.has(departmentId)
   );
-  const draftEntries = departments.flatMap(({ departmentId, discretionaryDemand }) => {
+  const draftEntries = departments.flatMap(({ departmentId, name, discretionaryDemand }) => {
     const raw = inputs[departmentId]?.trim();
     if (!raw) return [];
     const value = Number(raw);
     if (!Number.isSafeInteger(value) || value < 0) return [];
-    return [{ value, demand: discretionaryDemand }];
+    return [{ departmentId, name, value, demand: discretionaryDemand }];
   });
   const draftTotal = draftEntries.reduce((sum, entry) => sum + entry.value, 0);
   const draftDemandTotal = draftEntries.reduce((sum, entry) => sum + entry.demand, 0);
+  const fiscalPreview = calculateLiveFiscalImpactPreview({
+    baseline: fiscalBaseline ?? null,
+    spendingProposals: draftEntries.map((entry) => ({
+      id: entry.departmentId,
+      label: entry.name,
+      currentAnnualCost: entry.demand,
+      proposedAnnualCost: Math.min(entry.demand, entry.value),
+    })),
+  });
 
   return (
     <section className="space-y-4 rounded-xl border border-card-border bg-card p-5">
@@ -202,12 +221,21 @@ export function AnnualAppropriationsPanel({
           </table>
         </div>
         {canTable && draftEntries.length > 0 && (
-          <p className="rounded-lg border border-card-border bg-card-elevated/30 px-3 py-2 text-body-sm tabular-nums text-foreground">
-            Proposed total across {draftEntries.length}{" "}
-            {draftEntries.length === 1 ? "department" : "departments"}:{" "}
-            <strong>{formatMoney(draftTotal)}</strong>{" "}
-            <span className="text-muted">(demand: {formatMoney(draftDemandTotal)})</span>
-          </p>
+          <div className="space-y-3">
+            <p className="rounded-lg border border-card-border bg-card-elevated/30 px-3 py-2 text-body-sm tabular-nums text-foreground">
+              Proposed total across {draftEntries.length}{" "}
+              {draftEntries.length === 1 ? "department" : "departments"}:{" "}
+              <strong>{formatMoney(draftTotal)}</strong>{" "}
+              <span className="text-muted">(demand: {formatMoney(draftDemandTotal)})</span>
+            </p>
+            {currencyCode && (
+              <LiveFiscalImpactPreviewPanel
+                preview={fiscalPreview}
+                currencyCode={currencyCode}
+                title="Live appropriations fiscal preview"
+              />
+            )}
+          </div>
         )}
         {canTable && (
           <button

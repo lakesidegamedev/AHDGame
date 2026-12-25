@@ -349,6 +349,18 @@ export interface ElectionResponse {
     rulingPartyColor?: string;
   };
 
+  /** Parliamentary snap election opportunism / deadlock-relief modifier & factor breakdown. */
+  snapLegitimacy?: import("@/lib/elections/rules/snapLegitimacy").ElectionSnapLegitimacy;
+  /** Formal union candidate endorsements issued for candidates in this race. */
+  unionEndorsements?: Array<{
+    unionId: string;
+    unionName: string;
+    candidateId: string;
+    candidateName: string;
+    effectDelta: number;
+    isBackfire: boolean;
+  }>;
+
   /**
    * President only: the descriptive factor ledger read straight off the vote
    * tally (`ElectionVoteTally.factorLedger`), never recomputed here. Feeds the
@@ -445,6 +457,7 @@ export interface ElectionDeps {
   // Full-view only (empty arrays / null in summary mode)
   nppEndorsements: NPPEndorsement[];
   playerEndorsements: PlayerEndorsement[];
+  unionEndorsements?: import("@/lib/db/types/union").UnionCandidateEndorsement[];
   snapshots: PrimarySnapshot[];
   statePartyOrgs: StatePartyOrg[];
   campaigns: Campaign[];

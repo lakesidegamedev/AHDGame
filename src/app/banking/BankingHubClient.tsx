@@ -33,6 +33,8 @@ import { namedLoanInstalment } from "@/lib/banking/rules/loans";
 import { formatCurrencyFaceAmount } from "@/lib/currency/formatCurrencyFaceAmount";
 import { floorSavingsAmount, roundSavingsAmount } from "@/lib/currency/rules/savingsInterest";
 import { SbaOfferCard } from "@/components/banking/SbaOfferCard";
+import { SolvencyRunwayStrip } from "@/components/banking/SolvencyRunwayStrip";
+import type { BorrowerCreditTier } from "@/lib/banking/rules/riskTierPolicy";
 import type { SbaQuote } from "@/lib/banking/sbaLine";
 import type { SbaOffer } from "@/lib/banking/rules/sba";
 import { PrivateLoanModal } from "@/app/banking/PrivateLoanModal";
@@ -61,6 +63,7 @@ type HubCeoCorporation = {
   incomePerTurn: number;
   currency: CurrencyCode;
   creditRating?: string | null;
+  creditTier?: BorrowerCreditTier;
   otherDebtServicePerTurn?: number;
   equityCap?: number;
   netBookEquity?: number;
@@ -92,6 +95,7 @@ type HubPayload = {
   privateBankingEnabled: boolean;
   isAdmin: boolean;
   characterId: string | null;
+  characterCreditTier?: BorrowerCreditTier;
   primaryCountryId: CountryId;
   primaryCurrency: CurrencyCode;
   centralBanks: HubCentralBank[];
@@ -307,11 +311,15 @@ export function BankingHubClient() {
           currentTurn={data.currentTurn}
           loans={data.loans ?? []}
           hasCharacter={false}
+          characterCreditTier={data.characterCreditTier}
           initialCorporationId={target.id}
           onClose={() => setSbaCompanyId(null)}
           onChanged={load}
           showToast={showToast}
         />
+      )}
+      {data.privateBankingEnabled && data.privateBanks.length > 0 && (
+        <SolvencyRunwayStrip banks={data.privateBanks} />
       )}
       {data.privateBankingEnabled && arrearsLoans.length > 0 && resolvedTab !== "accounts" && (
         <section
@@ -450,6 +458,7 @@ export function BankingHubClient() {
           currentTurn={data.currentTurn ?? 1}
           loans={data.loans ?? []}
           hasCharacter
+          characterCreditTier={data.characterCreditTier}
           initialBankId={loanBankId}
           onClose={() => setLoanBankId(null)}
           onChanged={load}

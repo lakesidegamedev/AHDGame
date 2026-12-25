@@ -487,6 +487,26 @@ describe("fineOverdueDivestitures", () => {
     expect(r).toEqual({ fined: 0, cleared: 1, totalAnchor: 0 });
     expect(vi.mocked(atomicallyDebitCorpLiquidCapital)).not.toHaveBeenCalled();
   });
+
+  it("auto-clears a compliant non-overdue order before its deadline without levying a fine", async () => {
+    const compliantNotDue = {
+      ...overdueCorp,
+      _id: new ObjectId(),
+      pendingDivestiture: { ...overdueCorp.pendingDivestiture, dueTurn: 210 },
+    };
+    const nonCompliantNotDue = {
+      ...overdueCorp,
+      _id: new ObjectId(),
+      pendingDivestiture: { ...overdueCorp.pendingDivestiture, dueTurn: 210 },
+    };
+    vi.mocked(settleDivestitureIfSatisfied)
+      .mockResolvedValueOnce(true)
+      .mockResolvedValueOnce(false);
+    const { db } = makeDb({ overdue: [compliantNotDue, nonCompliantNotDue] });
+    const r = await fineOverdueDivestitures(db, 200);
+    expect(r).toEqual({ fined: 0, cleared: 1, totalAnchor: 0 });
+    expect(vi.mocked(atomicallyDebitCorpLiquidCapital)).not.toHaveBeenCalled();
+  });
 });
 
 it("requires a player ruling on a share stake and leaves merger offers alone", async () => {

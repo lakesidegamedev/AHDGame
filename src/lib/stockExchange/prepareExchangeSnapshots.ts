@@ -19,7 +19,7 @@ export async function prepareExchangeSnapshots(currentTurn: number, db?: Db) {
   // Repairs public corporations left with hiddenFromExchange set by a
   // late IPO that cleared isPrivate but not the auction marker, which
   // hides them from every exchange. New IPOs clear it in goPublic.
-  await corporationsHandle.updateMany(
+  const repair = corporationsHandle.updateMany(
     {
       isPrivate: { $ne: true },
       hiddenFromExchange: true,
@@ -27,43 +27,48 @@ export async function prepareExchangeSnapshots(currentTurn: number, db?: Db) {
     },
     { $set: { hiddenFromExchange: false } }
   );
-  const corporations = await corporationsHandle
-    .find<Buffer>(
-      { hiddenFromExchange: { $ne: true }, isPrivate: { $ne: true } },
-      {
-        batchSize: 4_000,
-        raw: true,
-        // The snapshot quotes name/ticker/price/share count and the
-        // currency needed to restate them. It never reads a balance sheet,
-        // portfolio or settlement history, and this is every public corp.
-        projection: {
-          name: 1,
-          sequentialId: 1,
-          tickerSymbol: 1,
-          type: 1,
-          secondaryType: 1,
-          headquartersState: 1,
-          logoUrl: 1,
-          brandColor: 1,
-          dividendRate: 1,
-          ceoId: 1,
-          ceoType: 1,
-          ceoVacant: 1,
-          countryId: 1,
-          countryOwnerId: 1,
-          liquidCurrencyCode: 1,
-          sharePrice: 1,
-          totalShares: 1,
-          publicFloat: 1,
-          typeSwitchTurn: 1,
-          logisticsStrength: 1,
-          imfBailoutActive: 1,
-        },
-      }
-    )
-    .sort({ createdAt: -1 })
-    .toArray()
-    .then(decodeCorporationSnapshots);
+  const readPublicCorporations = () =>
+    corporationsHandle
+      .find<Buffer>(
+        { hiddenFromExchange: { $ne: true }, isPrivate: { $ne: true } },
+        {
+          batchSize: 4_000,
+          raw: true,
+          // The snapshot quotes name/ticker/price/share count and the
+          // currency needed to restate them. It never reads a balance sheet,
+          // portfolio or settlement history, and this is every public corp.
+          projection: {
+            name: 1,
+            sequentialId: 1,
+            tickerSymbol: 1,
+            type: 1,
+            secondaryType: 1,
+            headquartersState: 1,
+            logoUrl: 1,
+            brandColor: 1,
+            dividendRate: 1,
+            ceoId: 1,
+            ceoType: 1,
+            ceoVacant: 1,
+            countryId: 1,
+            countryOwnerId: 1,
+            liquidCurrencyCode: 1,
+            sharePrice: 1,
+            totalShares: 1,
+            publicFloat: 1,
+            typeSwitchTurn: 1,
+            logisticsStrength: 1,
+            imfBailoutActive: 1,
+          },
+        }
+      )
+      .sort({ createdAt: -1 })
+      .toArray()
+      .then(decodeCorporationSnapshots);
+  const readPublic = readPublicCorporations();
+  const [repaired, initialCorporations] = await Promise.all([repair, readPublic]);
+  const corporations =
+    repaired.modifiedCount > 0 ? await readPublicCorporations() : initialCorporations;
 
   if (corporations.length === 0) return { kind: "early" as const, value: undefined };
 
