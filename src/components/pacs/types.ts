@@ -36,6 +36,8 @@ export interface PacLedgerRow {
   targetId: string | null;
   targetName: string | null;
   billId: string | null;
+  citedBillId?: string | null;
+  citedBillTitle?: string | null;
   electionId?: string | null;
   candidateId?: string | null;
   memo: string | null;
@@ -70,6 +72,7 @@ export interface PacGroupRules {
   allowPersonalPacContributions?: boolean;
   allowCampaignFundPacContributions?: boolean;
   allowCorporatePacContributions?: boolean;
+  coolingOffTurns?: number | null;
   perRaceSpendCap: number;
   minSwayOffer: number;
   maxSwayOffer: number;

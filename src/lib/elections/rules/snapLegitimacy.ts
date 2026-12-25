@@ -2,6 +2,9 @@
  * Constitutional formation guardrails and snap-election legitimacy scoring.
  */
 
+import type { CoalitionPact } from "@/lib/db/types/governmentFormation";
+import { pactSnapLegitimacyModifier } from "@/lib/coalitions/rules/pact";
+
 export const POST_ELECTION_FORMATION_WINDOW_TURNS = 48;
 export const DEFAULT_PARLIAMENTARY_TERM_TURNS = 208;
 
@@ -153,6 +156,7 @@ export interface SnapLegitimacyInput {
   governmentApproval: number;
   seatShare: number;
   majorityShare?: number;
+  coalitionPact?: CoalitionPact | null;
 }
 
 function clamp(value: number, min: number, max: number): number {
@@ -318,8 +322,29 @@ export function evaluateSnapLegitimacy(input: SnapLegitimacyInput): SnapLegitima
     rawModifier = 1 - (0.07 + ((25 - finalScore) / 25) * 0.05);
   }
 
+  const pactMod = pactSnapLegitimacyModifier(input.coalitionPact);
+  if (pactMod > 0) {
+    factors.push({
+      code: "pact_broken_by_partner",
+      label: "Coalition partner withdrew from binding pact",
+      delta: Math.round(pactMod * 500),
+    });
+  } else if (pactMod <= -0.05) {
+    factors.push({
+      code: "pact_broken_by_pm",
+      label: "Prime Minister broke binding coalition pact",
+      delta: Math.round(pactMod * 500),
+    });
+  } else if (pactMod < 0) {
+    factors.push({
+      code: "pact_strained",
+      label: "Binding coalition pact is strained by breaches",
+      delta: Math.round(pactMod * 500),
+    });
+  }
+
   const callingPartyModifier = roundModifier(
-    clamp(rawModifier, SNAP_BACKLASH_FLOOR, SNAP_RELIEF_CEILING)
+    clamp(rawModifier + pactMod, SNAP_BACKLASH_FLOOR, SNAP_RELIEF_CEILING)
   );
   const modifierPct = Math.round((callingPartyModifier - 1) * 1000) / 10;
 
@@ -330,7 +355,9 @@ export function evaluateSnapLegitimacy(input: SnapLegitimacyInput): SnapLegitima
         ? `Voters see this snap election as opportunistic (${modifierPct.toFixed(1)}% campaign backlash on the governing bloc).`
         : verdict === "deadlock_relief"
           ? `Voters accept this dissolution as legitimate deadlock relief (${modifierPct >= 0 ? `+${modifierPct.toFixed(1)}` : modifierPct.toFixed(1)}% campaign boost for the governing bloc).`
-          : "Voters view this snap election as constitutionally routine (neutral campaign impact).";
+          : pactMod !== 0
+            ? `Voters weigh the coalition pact record in this snap election (${modifierPct >= 0 ? `+${modifierPct.toFixed(1)}` : modifierPct.toFixed(1)}% governing bloc impact).`
+            : "Voters view this snap election as constitutionally routine (neutral campaign impact).";
 
   return {
     score: finalScore,

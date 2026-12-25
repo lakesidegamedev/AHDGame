@@ -50,6 +50,8 @@ export async function applyPacContributionLawProvision(
       provision.allowCampaignFundPacContributions ?? current.allowCampaignFundPacContributions,
     allowCorporatePacContributions:
       provision.allowCorporatePacContributions ?? current.allowCorporatePacContributions,
+    coolingOffTurns:
+      provision.coolingOffTurns !== undefined ? provision.coolingOffTurns : current.coolingOffTurns,
   };
   const resolved = resolvePacContributionLaw(cc, { [cc]: nextPatch });
 

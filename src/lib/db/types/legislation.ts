@@ -3,6 +3,7 @@ import type {
   ChamberApprovedRevision,
   OmnibusAmendmentRecord,
 } from "@/lib/appropriations/rules/amendments";
+import type { BillEarmarkRider } from "@/lib/appropriations/rules/earmarkRiders";
 import type { ObjectId } from "mongodb";
 import type {
   StateRatificationVote,
@@ -541,6 +542,8 @@ export interface Bill {
   lastChamberBounceAt?: Date;
   /** History of Majority Leader floor spending amendments applied to this omnibus bill. */
   supplyAmendments?: OmnibusAmendmentRecord[];
+  /** Regional earmark riders attached by chamber leadership or bill sponsor (capped at 3 / 5%). */
+  earmarkRiders?: BillEarmarkRider[];
   confidenceDesignation?: {
     pmCharacterId: ObjectId;
     formedAt: Date;

@@ -30,6 +30,7 @@ export function LiveFiscalImpactPreviewPanel({
 
   const hasRevenue = Math.abs(preview.annualRevenueDelta) >= 1e-6;
   const hasSpending = Math.abs(preview.annualSpendingDelta) >= 1e-6;
+  const hasEarmarks = preview.earmarkTotalLocal > 0;
   const hasBurdenSplit =
     Math.abs(preview.householdTaxBurdenDelta) >= 1e-6 ||
     Math.abs(preview.corporateTaxBurdenDelta) >= 1e-6;
@@ -87,6 +88,12 @@ export function LiveFiscalImpactPreviewPanel({
             {preview.spendingDeltaPctOfGdp !== null && (
               <div className="text-body-sm tabular-nums text-muted">
                 {formatPercentDelta(preview.spendingDeltaPctOfGdp, 2)} of GDP
+              </div>
+            )}
+            {hasEarmarks && (
+              <div className="mt-1 text-body-sm tabular-nums text-warning">
+                Includes regional earmarks: +
+                {formatLocalAmount(preview.earmarkTotalLocal, currencyCode)}
               </div>
             )}
           </div>

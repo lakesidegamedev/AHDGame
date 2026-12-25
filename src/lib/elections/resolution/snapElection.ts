@@ -249,6 +249,7 @@ export async function previewSnapElection(
     governmentApproval: approvalDoc?.approvalRating ?? BASE_APPROVAL,
     seatShare,
     majorityShare,
+    coalitionPact: gov?.coalitionPact ?? null,
   });
 
   return {
@@ -597,6 +598,7 @@ async function triggerSnapElectionInTransaction(
     governmentApproval: approvalDoc?.approvalRating ?? BASE_APPROVAL,
     seatShare,
     majorityShare,
+    coalitionPact: gov.coalitionPact ?? null,
   });
   const snapLegitimacy: ElectionSnapLegitimacy = {
     ...legitimacyAssessment,

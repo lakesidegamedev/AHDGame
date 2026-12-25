@@ -146,4 +146,66 @@ describe("evaluateSnapLegitimacy", () => {
     expect(map?.get("1")).toBe(0.92);
     expect(map?.get("2")).toBe(0.92);
   });
+
+  it("applies coalition pact legitimacy modifiers when provided", () => {
+    const base = {
+      reason: "pm-trigger" as const,
+      turnsSinceLastElection: 170,
+      termLengthTurns: 208,
+      lostMajorityOrConfidence: false,
+      governmentApproval: 50,
+      seatShare: 0.52,
+      majorityShare: 0.5,
+    };
+    const partnerBroken = evaluateSnapLegitimacy({
+      ...base,
+      coalitionPact: {
+        id: "p1",
+        partnerPartyIds: ["2"],
+        kind: "coalition",
+        promisedCabinetSeatsByParty: {},
+        redLineDomains: [],
+        signedAtTurn: 50,
+        status: "broken",
+        brokenBy: "partner",
+        breaches: [],
+      },
+    });
+    expect(partnerBroken.callingPartyModifier).toBeCloseTo(1.03, 4);
+    expect(partnerBroken.factors.some((f) => f.code === "pact_broken_by_partner")).toBe(true);
+
+    const pmBroken = evaluateSnapLegitimacy({
+      ...base,
+      coalitionPact: {
+        id: "p2",
+        partnerPartyIds: ["2"],
+        kind: "coalition",
+        promisedCabinetSeatsByParty: {},
+        redLineDomains: [],
+        signedAtTurn: 50,
+        status: "broken",
+        brokenBy: "pm",
+        breaches: [],
+      },
+    });
+    expect(pmBroken.callingPartyModifier).toBeCloseTo(0.94, 4);
+    expect(pmBroken.factors.some((f) => f.code === "pact_broken_by_pm")).toBe(true);
+
+    const strained = evaluateSnapLegitimacy({
+      ...base,
+      coalitionPact: {
+        id: "p3",
+        partnerPartyIds: ["2"],
+        kind: "confidence_and_supply",
+        promisedCabinetSeatsByParty: {},
+        redLineDomains: [],
+        signedAtTurn: 50,
+        status: "strained",
+        brokenBy: null,
+        breaches: [],
+      },
+    });
+    expect(strained.callingPartyModifier).toBeCloseTo(0.98, 4);
+    expect(strained.factors.some((f) => f.code === "pact_strained")).toBe(true);
+  });
 });
