@@ -1204,9 +1204,9 @@ describe("regime-change snaps", () => {
       actorName: "PM Starmer",
     });
 
-    expect(
-      result.snapLegitimacy?.factors.some((f) => f.code === "pact_broken_by_partner")
-    ).toBe(true);
+    expect(result.snapLegitimacy?.factors.some((f) => f.code === "pact_broken_by_partner")).toBe(
+      true
+    );
     expect(result.snapLegitimacy?.callingPartyModifier).toBeCloseTo(1.03, 4);
   });
 });

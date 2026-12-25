@@ -100,7 +100,10 @@ export function CoalitionPactCard({
         <div className="divide-y divide-card-border rounded-lg border border-card-border">
           {pact.partnerPartyIds.map((partyId) => {
             const label = partyLabels[partyId];
-            const promised = Math.max(0, Math.floor(pact.promisedCabinetSeatsByParty[partyId] ?? 0));
+            const promised = Math.max(
+              0,
+              Math.floor(pact.promisedCabinetSeatsByParty[partyId] ?? 0)
+            );
             const current = Math.max(0, Math.floor(currentCabinetSeatsByParty[partyId] ?? 0));
             const deficit = deficitByParty.get(partyId);
             return (

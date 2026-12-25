@@ -160,7 +160,9 @@ function normalizePromisedCabinetSeats(
       throw badRequest(`Cabinet seats can only be promised to partner parties (got ${partyId})`);
     }
     if (typeof value !== "number" || !Number.isFinite(value) || value < 0) {
-      throw badRequest(`Promised cabinet seats for party ${partyId} must be a non-negative integer`);
+      throw badRequest(
+        `Promised cabinet seats for party ${partyId} must be a non-negative integer`
+      );
     }
     result[partyId] = Math.floor(value);
   }
@@ -190,9 +192,7 @@ async function loadPartyInfoMap(
 ): Promise<Record<string, CoalitionPactPartyInfo>> {
   const seqIds = [
     ...new Set(
-      partyIds
-        .map((id) => Number.parseInt(id, 10))
-        .filter((num) => Number.isFinite(num) && num > 0)
+      partyIds.map((id) => Number.parseInt(id, 10)).filter((num) => Number.isFinite(num) && num > 0)
     ),
   ];
   if (seqIds.length === 0) return {};
@@ -269,7 +269,10 @@ async function persistConfidencePoint(
  * Load the country's active/recent coalition pact alongside current cabinet
  * seat counts and quota compliance.
  */
-export async function getCoalitionPactView(db: Db, countryId: CountryId): Promise<CoalitionPactView> {
+export async function getCoalitionPactView(
+  db: Db,
+  countryId: CountryId
+): Promise<CoalitionPactView> {
   const [gov, currentCabinetSeatsByParty] = await Promise.all([
     getGovernmentFormationsCollection(db).findOne({ _id: countryId }),
     countCabinetSeatsByParty(db, countryId),
@@ -546,7 +549,9 @@ async function computePartyVotesForBill(
   db: Db,
   votes: Record<string, "for" | "against" | "abstain">
 ): Promise<Record<string, "for" | "against" | "abstain">> {
-  const voterIds = Object.keys(votes).filter(isHexObjectId).map((id) => new ObjectId(id));
+  const voterIds = Object.keys(votes)
+    .filter(isHexObjectId)
+    .map((id) => new ObjectId(id));
   if (voterIds.length === 0) return {};
 
   const [characters, npps] = await Promise.all([

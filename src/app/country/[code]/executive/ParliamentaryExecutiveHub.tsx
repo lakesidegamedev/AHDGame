@@ -359,17 +359,17 @@ export async function ParliamentaryExecutiveHub({ countryId }: { countryId: Coun
   }
   const viewerCanWithdrawPact = Boolean(
     viewerCharacterId &&
-      govFormation?.coalitionPact &&
-      govFormation.coalitionPact.status !== "broken" &&
-      ((govFormation.pmCharacterId && govFormation.pmCharacterId.equals(viewerCharacterId)) ||
-        govFormation.coalitionPact.partnerPartyIds.some((partyId) => {
-          const party = partyBySeq.get(partyId);
-          return Boolean(
-            (party?.chairId && party.chairId.equals(viewerCharacterId)) ||
-              (party?.interimChair?.characterId &&
-                party.interimChair.characterId.equals(viewerCharacterId))
-          );
-        }))
+    govFormation?.coalitionPact &&
+    govFormation.coalitionPact.status !== "broken" &&
+    ((govFormation.pmCharacterId && govFormation.pmCharacterId.equals(viewerCharacterId)) ||
+      govFormation.coalitionPact.partnerPartyIds.some((partyId) => {
+        const party = partyBySeq.get(partyId);
+        return Boolean(
+          (party?.chairId && party.chairId.equals(viewerCharacterId)) ||
+          (party?.interimChair?.characterId &&
+            party.interimChair.characterId.equals(viewerCharacterId))
+        );
+      }))
   );
 
   const partyRows: PartyRowMeta[] = sortedParties.map(([seqKey, seats]) => ({
