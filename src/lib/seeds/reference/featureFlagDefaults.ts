@@ -114,6 +114,7 @@ export const FRESH_WORLD_GAME_CONFIG_FLAGS = {
   treasuryCashLedgerEnabled: true,
   sovereignIssuanceConsolidationEnabled: true,
   sovereignRolloverConsolidationEnabled: true,
+  sovereignEarlyCallEnabled: true,
   sovereignCouponGroupedAccrualEnabled: true,
   domesticSovereignBondCoverageEnabled: true,
   prospectingEnabled: true,

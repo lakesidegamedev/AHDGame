@@ -56,6 +56,7 @@ import {
   issueScheduledSovereignBondSeries,
 } from "@/lib/bonds/sovereign";
 import { settleSovereignBondMaturityBond } from "@/lib/bonds/sovereignMaturityBond";
+import { callExcessCashSovereignBonds } from "@/lib/bonds/sovereignEarlyCall";
 import {
   settleFundedSovereignMaturityWaves,
   settleSovereignMaturityWaves,
@@ -183,6 +184,7 @@ type BondTurnConfig = Pick<
   | "treasuryCashLedgerEnabled"
   | "fiscalScaleStage"
   | "sovereignRolloverConsolidationEnabled"
+  | "sovereignEarlyCallEnabled"
   | "consumerInflationExpectationsEnabled"
   | "bondPoolDepositAllocationEnabled"
 > & {
@@ -332,6 +334,9 @@ async function processBondTurnInScope(
   if (actions.crisis) await processCrisisAutoActions(db, Date.now(), turn);
   steps.mark("crisisAutoActions");
   if (actions.legislative) await processSovereignLegislativeTurn(db, Date.now(), turn);
+  if (config?.treasuryCashLedgerEnabled === true && config?.sovereignEarlyCallEnabled === true) {
+    await callExcessCashSovereignBonds(db, turn, resetTreasuryTargets);
+  }
   invalidateSovereignPricingSnapshot();
   steps.mark("sovereignLegislative");
 
