@@ -36,7 +36,7 @@ import { campaignFundsField } from "./access";
 import { makePoliticalLedgerEntry } from "./ledger";
 import { makePacContributionTx } from "./financialTx";
 import { anchorToLocalAmount, pacRulesForCountry } from "./rules/config";
-import { resolvePacContributionLaw } from "./rules/contributionLaws";
+import { PAC_CONTRIBUTION_CYCLE_TURNS, resolvePacContributionLaw } from "./rules/contributionLaws";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import {
   clampDisbursementPct,
@@ -540,6 +540,39 @@ async function settlePoliticalGroupsTurn(
     .catch(() => null);
   const pacLawsByCountry = pacLawState?.pacContributionLawsByCountry ?? null;
 
+  const corpCycleCapCountries = new Set<PoliticalGroup["countryId"]>();
+  const corpCycleCapActorIds = new Set<string>();
+  for (const target of corporationTargets as PoliticalCorporationTarget[]) {
+    const groupState = groupStates.get(target.groupId.toString());
+    const corp = corporationsById.get(target.corporationId.toString());
+    if (!groupState || !corp) continue;
+    const law = resolvePacContributionLaw(groupState.group.countryId, pacLawsByCountry);
+    if (law.allowCorporatePacContributions && law.perCycleContributionCapAnchor != null) {
+      corpCycleCapCountries.add(groupState.group.countryId);
+      corpCycleCapActorIds.add(corp._id.toString());
+    }
+  }
+  const corpCycleUsedByKey = new Map<string, number>();
+  if (corpCycleCapCountries.size > 0 && corpCycleCapActorIds.size > 0) {
+    const recentCorpContributions = await politicalGroupLedgerCollection(db)
+      .find(
+        {
+          countryId: { $in: [...corpCycleCapCountries] },
+          type: "contribution",
+          actorKind: "corporation",
+          actorId: { $in: [...corpCycleCapActorIds].map((id) => new ObjectId(id)) },
+          turn: { $gte: Math.max(0, currentTurn - PAC_CONTRIBUTION_CYCLE_TURNS + 1) },
+        },
+        { projection: { countryId: 1, actorId: 1, amount: 1 } }
+      )
+      .toArray();
+    for (const row of recentCorpContributions) {
+      if (!row.actorId || !row.countryId) continue;
+      const key = `${row.countryId}:${row.actorId.toString()}`;
+      corpCycleUsedByKey.set(key, (corpCycleUsedByKey.get(key) ?? 0) + (row.amount ?? 0));
+    }
+  }
+
   for (const target of corporationTargets as PoliticalCorporationTarget[]) {
     const groupState = groupStates.get(target.groupId.toString());
     const corp = corporationsById.get(target.corporationId.toString());
@@ -552,15 +585,31 @@ async function settlePoliticalGroupsTurn(
       groupState.group.countryId
     );
     const remainingCash = Math.max(0, corp.liquidCapital ?? 0);
+    let maxLocal = anchorToLocalAmount(
+      Math.min(rules.corpTargetMaxAnchor, contributionLaw.maxContributionAnchor),
+      localPerAnchor
+    );
+    const cycleKey = `${groupState.group.countryId}:${corp._id.toString()}`;
+    if (contributionLaw.perCycleContributionCapAnchor != null) {
+      const cycleCapLocal = anchorToLocalAmount(
+        contributionLaw.perCycleContributionCapAnchor,
+        localPerAnchor
+      );
+      const usedLocal = corpCycleUsedByKey.get(cycleKey) ?? 0;
+      maxLocal = Math.min(maxLocal, Math.max(0, cycleCapLocal - usedLocal));
+    }
     const amount = corporateTargetDonation({
       liquidCapital: remainingCash,
       mode: target.mode,
       amount: target.amount,
       percent: target.percent,
       percentCap: rules.corpTargetPercentCap,
-      maxLocal: anchorToLocalAmount(rules.corpTargetMaxAnchor, localPerAnchor),
+      maxLocal,
     });
     if (amount <= 0) continue;
+    if (contributionLaw.perCycleContributionCapAnchor != null) {
+      corpCycleUsedByKey.set(cycleKey, (corpCycleUsedByKey.get(cycleKey) ?? 0) + amount);
+    }
     addCorpDelta(corp._id, -amount);
     corp.liquidCapital = remainingCash - amount;
     groupState.treasury += amount;
@@ -602,9 +651,14 @@ async function settlePoliticalGroupsTurn(
         if (remainingCash <= 0) break;
         const groupState = groupStates.get(group._id.toString());
         if (!groupState) continue;
+        const contributionLaw = resolvePacContributionLaw(group.countryId, pacLawsByCountry);
+        if (!contributionLaw.allowCorporatePacContributions) continue;
         const rules = pacRulesForCountry(group.countryId);
         const localPerAnchor = pacLocalPerAnchor(pricing, group.countryId);
-        const requested = anchorToLocalAmount(rules.alignedNppIncomeAnchor, localPerAnchor);
+        const requested = anchorToLocalAmount(
+          Math.min(rules.alignedNppIncomeAnchor, contributionLaw.maxContributionAnchor),
+          localPerAnchor
+        );
         const amount = Math.max(0, Math.min(requested, Math.floor(remainingCash)));
         if (amount <= 0) continue;
         remainingCash -= amount;

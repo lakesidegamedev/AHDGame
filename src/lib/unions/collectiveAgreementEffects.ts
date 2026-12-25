@@ -60,17 +60,24 @@ export async function loadCollectiveAgreementEffects(
     for (const sectorId of agreement.sectorIds) {
       const key = sectorId.toString();
       wageFloorBySectorId.set(key, Math.max(wageFloorBySectorId.get(key) ?? 0, wageFloor));
+      const prevCostMult = packageLaborCostMultiplierBySectorId.get(key);
       packageLaborCostMultiplierBySectorId.set(
         key,
-        Math.max(packageLaborCostMultiplierBySectorId.get(key) ?? 1, pkg.laborCostMultiplier)
+        prevCostMult === undefined
+          ? pkg.laborCostMultiplier
+          : Math.max(prevCostMult, pkg.laborCostMultiplier)
       );
+      const prevProdMult = packageProductivityMultiplierBySectorId.get(key);
       packageProductivityMultiplierBySectorId.set(
         key,
-        Math.max(packageProductivityMultiplierBySectorId.get(key) ?? 1, pkg.productivityMultiplier)
+        prevProdMult === undefined
+          ? pkg.productivityMultiplier
+          : Math.max(prevProdMult, pkg.productivityMultiplier)
       );
+      const prevMorale = packageMoraleDeltaBySectorId.get(key);
       packageMoraleDeltaBySectorId.set(
         key,
-        Math.max(packageMoraleDeltaBySectorId.get(key) ?? 0, pkg.moraleDelta)
+        prevMorale === undefined ? pkg.moraleDelta : Math.max(prevMorale, pkg.moraleDelta)
       );
       if (currentTurn < agreement.noStrikeUntilTurn) noStrikeProtectedSectorIds.add(key);
     }

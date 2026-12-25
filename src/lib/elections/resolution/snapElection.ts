@@ -172,11 +172,14 @@ export async function previewSnapElection(
       gameStateCollection(db).findOne({ _id: "current" }),
       governmentApprovalsCollection(db).findOne({ _id: countryId }),
       (await getElectionsCollection(db))
-        .find({
-          countryId,
-          electionType: { $in: [lowerChamberKey, snapElectionType] },
-          status: { $in: ["completed", "resolved"] },
-        })
+        .find(
+          {
+            countryId,
+            electionType: { $in: [lowerChamberKey, snapElectionType] },
+            status: { $in: ["completed", "resolved"] },
+          },
+          { projection: { state: 1, endTurn: 1, cycle: 1 } }
+        )
         .sort({ updatedAt: -1 })
         .toArray(),
       getNoConfidenceVotesCollection(db).findOne({ countryId, status: "active" }),
@@ -497,11 +500,14 @@ async function triggerSnapElectionInTransaction(
   const lastElections = await (
     await getElectionsCollection(db)
   )
-    .find({
-      countryId,
-      electionType: { $in: [lowerChamberKey, snapElectionType] },
-      status: { $in: ["completed", "resolved"] },
-    })
+    .find(
+      {
+        countryId,
+        electionType: { $in: [lowerChamberKey, snapElectionType] },
+        status: { $in: ["completed", "resolved"] },
+      },
+      { projection: { state: 1, endTurn: 1, cycle: 1 } }
+    )
     .sort({ updatedAt: -1 })
     .toArray();
   const lastElectionResolvedTurn = resolveLastElectionResolvedTurn(lastElections);

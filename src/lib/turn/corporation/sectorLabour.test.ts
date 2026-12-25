@@ -115,6 +115,26 @@ describe("resolveSectorLabourProductionEffects", () => {
     expect(factor(2)).toBe(1);
     expect(factor(Number.NaN)).toBe(1);
   });
+
+  it("applies collective agreement package productivity multipliers clamped to [0.5, 1.5]", () => {
+    const target = sector();
+    const factor = (value: number, unionsEnabled = true) =>
+      resolveSectorLabourProductionEffects(
+        labour({
+          unionsEnabled,
+          collectiveAgreementPackageProductivityMultiplierBySectorId: new Map([
+            [target._id.toString(), value],
+          ]),
+        }),
+        target
+      ).outputFactor;
+
+    expect(factor(0.92)).toBeCloseTo(0.92, 10);
+    expect(factor(1.08)).toBeCloseTo(1.08, 10);
+    expect(factor(0.2)).toBe(0.5);
+    expect(factor(2.4)).toBe(1.5);
+    expect(factor(0.92, false)).toBe(1);
+  });
 });
 
 describe("resolveSectorLabourEconomics", () => {
@@ -256,6 +276,40 @@ describe("resolveSectorLabourEconomics", () => {
     const floored = resolveSectorLabourEconomics(economicsInput(1.3));
 
     expect(floored).not.toHaveProperty("negotiatedWageLevelToPersist");
+  });
+
+  it("applies collective agreement package labor cost multiplier to payroll when unions are enabled", () => {
+    const baseInput = economicsInput();
+    const sectorId = baseInput.sector._id.toString();
+    const base = resolveSectorLabourEconomics(baseInput);
+
+    const higher = resolveSectorLabourEconomics({
+      ...economicsInput(),
+      labour: labour({
+        collectiveAgreementPackageLaborCostMultiplierBySectorId: new Map([[sectorId, 1.15]]),
+      }),
+    });
+    const lower = resolveSectorLabourEconomics({
+      ...economicsInput(),
+      labour: labour({
+        collectiveAgreementPackageLaborCostMultiplierBySectorId: new Map([[sectorId, 0.9]]),
+      }),
+    });
+    const disabled = resolveSectorLabourEconomics({
+      ...economicsInput(),
+      labour: labour({
+        unionsEnabled: false,
+        collectiveAgreementPackageLaborCostMultiplierBySectorId: new Map([[sectorId, 1.15]]),
+      }),
+    });
+    const baseUnionsDisabled = resolveSectorLabourEconomics({
+      ...economicsInput(),
+      labour: labour({ unionsEnabled: false }),
+    });
+
+    expect(higher.sectorLaborCost).toBeGreaterThan(base.sectorLaborCost);
+    expect(lower.sectorLaborCost).toBeLessThan(base.sectorLaborCost);
+    expect(disabled.sectorLaborCost).toBe(baseUnionsDisabled.sectorLaborCost);
   });
 });
 

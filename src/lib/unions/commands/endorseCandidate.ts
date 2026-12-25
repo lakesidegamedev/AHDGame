@@ -220,7 +220,18 @@ export async function endorseElectionCandidate(
     updatedAt: now,
   };
 
-  await unionEndorsementsCollection<Document>(db).insertOne(doc);
+  const existingEndorsement = await unionEndorsementsCollection<Document>(db).findOneAndUpdate(
+    { kind: "candidate", unionId: union._id, electionId: electionOid },
+    { $setOnInsert: doc },
+    { upsert: true, returnDocument: "before" }
+  );
+  if (existingEndorsement) {
+    return {
+      ok: false,
+      status: 409,
+      error: "This union has already endorsed a candidate in this election.",
+    };
+  }
 
   if (score.isBackfire && score.unionApprovalPenalty > 0) {
     const nextApproval = Math.max(

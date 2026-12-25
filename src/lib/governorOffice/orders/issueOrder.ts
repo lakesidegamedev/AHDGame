@@ -232,7 +232,13 @@ async function issueOrderInTransaction(db: Db, input: IssueOrderInput): Promise<
     newsNameBefore = priorOption?.name ?? null;
     newsNameAfter = newOption?.name ?? null;
     if (legType?.taxRateChange && newOption?.rate !== undefined) {
-      taxRateBefore = priorOption?.rate;
+      if (priorOption?.rate === undefined) {
+        return {
+          status: 400,
+          body: { error: "Cannot issue temporary tax order without a prior rate snapshot." },
+        };
+      }
+      taxRateBefore = priorOption.rate;
       taxRateAfter = newOption.rate;
     }
   }
