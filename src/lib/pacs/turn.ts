@@ -540,7 +540,7 @@ async function settlePoliticalGroupsTurn(
     .catch(() => null);
   const pacLawsByCountry = pacLawState?.pacContributionLawsByCountry ?? null;
 
-  const corpCycleCapCountries = new Set<string>();
+  const corpCycleCapCountries = new Set<PoliticalGroup["countryId"]>();
   const corpCycleCapActorIds = new Set<string>();
   for (const target of corporationTargets as PoliticalCorporationTarget[]) {
     const groupState = groupStates.get(target.groupId.toString());
