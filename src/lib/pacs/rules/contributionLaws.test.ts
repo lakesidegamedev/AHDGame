@@ -132,4 +132,55 @@ describe("PAC contribution law rules", () => {
       })
     ).toBe(100);
   });
+
+  it("validates, resolves, and describes revolving-door coolingOffTurns", () => {
+    expect(
+      validatePacContributionLawProvision(
+        { type: "pac_contribution_law", coolingOffTurns: -1 },
+        "social"
+      ).ok
+    ).toBe(false);
+    expect(
+      validatePacContributionLawProvision(
+        { type: "pac_contribution_law", coolingOffTurns: 97 },
+        "social"
+      ).ok
+    ).toBe(false);
+    expect(
+      validatePacContributionLawProvision(
+        { type: "pac_contribution_law", coolingOffTurns: 12.5 },
+        "social"
+      ).ok
+    ).toBe(false);
+
+    const withCooling = validatePacContributionLawProvision(
+      { type: "pac_contribution_law", coolingOffTurns: 24 },
+      "social"
+    );
+    expect(withCooling.ok).toBe(true);
+    if (withCooling.ok) {
+      expect(withCooling.provision.coolingOffTurns).toBe(24);
+      expect(describePacContributionLawProvision(withCooling.provision)).toContain(
+        "cooling-off 24 turns after leaving office"
+      );
+    }
+
+    const withNone = validatePacContributionLawProvision(
+      { type: "pac_contribution_law", coolingOffTurns: null },
+      "social"
+    );
+    expect(withNone.ok).toBe(true);
+    if (withNone.ok) {
+      expect(describePacContributionLawProvision(withNone.provision)).toContain(
+        "no cooling-off period"
+      );
+    }
+
+    const resolved = resolvePacContributionLaw("US", { US: { coolingOffTurns: 18 } });
+    expect(resolved.coolingOffTurns).toBe(18);
+    expect(resolvePacContributionLaw("US", { US: { coolingOffTurns: 0 } }).coolingOffTurns).toBe(0);
+    expect(
+      resolvePacContributionLaw("US", { US: { coolingOffTurns: null } }).coolingOffTurns
+    ).toBeNull();
+  });
 });

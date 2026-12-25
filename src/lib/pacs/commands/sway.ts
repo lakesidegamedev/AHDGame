@@ -28,6 +28,8 @@ import {
   resolveNppBillVoterOffices,
 } from "@/lib/turn/npp/rules/billVoterOffices";
 import { runWithOptionalTransaction } from "@/lib/db/runWithOptionalTransaction";
+import { afterCommit } from "@/lib/db/sessionDb";
+import { createSystemNewsPost } from "@/lib/news";
 import { isForexEnabled } from "@/lib/currency/featureFlag";
 import { emitTxBulk, loadTxThresholds } from "@/lib/financialTxLog/emit";
 import { campaignFundsField, findPoliticalGroup, isPoliticalGroupHead } from "../access";
@@ -35,6 +37,7 @@ import { makePacContributionTx } from "../financialTx";
 import { makePoliticalLedgerEntry } from "../ledger";
 import { loadPacPriceContext, pacLocalPerAnchor } from "../pricing";
 import { anchorToLocalAmount, localToAnchorAmount, pacRulesForCountry } from "../rules/config";
+import { AUDIT_FINE_MAX_ANCHOR, evaluateAuditScandal } from "../rules/auditScandal";
 import { canSpendActionBudget } from "../rules/spending";
 import { isRestrictedAtTurn, scrutinyAppearanceAfterAction } from "../rules/scrutiny";
 import {
@@ -510,6 +513,7 @@ export async function createSwayOffer(
     maxForce: rules.maxSwayForce,
     relationshipScore,
   });
+  const wasAlreadyRestricted = isRestrictedAtTurn(group.restrictedUntilTurn, time.currentTurn);
   const scrutiny = scrutinyAppearanceAfterAction(
     group.scrutiny,
     rules.scrutinyPerSwayOffer,
@@ -518,6 +522,18 @@ export async function createSwayOffer(
     rules.scrutinyRestrictionTurns
   );
   const autoActive = input.targetKind === "npp";
+  const moveTreasury = autoActive || false;
+  const auditScandal = evaluateAuditScandal({
+    groupName: group.name,
+    wasAlreadyRestricted,
+    restrictedUntilTurn: scrutiny.restrictedUntilTurn,
+    currentTurn: time.currentTurn,
+    treasuryAfterSpend: moveTreasury ? group.treasury - input.amount : group.treasury,
+    maxFineLocal: anchorToLocalAmount(AUDIT_FINE_MAX_ANCHOR, localPerAnchor),
+    scrutinyAfterAction: scrutiny.scrutiny,
+    scrutinyThreshold: rules.scrutinyThreshold,
+  });
+  const totalTreasuryDebit = (moveTreasury ? input.amount : 0) + (auditScandal?.fineAmount ?? 0);
   const offer: BillSwayOffer = {
     _id: new ObjectId(),
     groupId: group._id,
@@ -546,7 +562,6 @@ export async function createSwayOffer(
   };
   const forex = await isForexEnabled();
   const ledger = politicalGroupLedgerCollection(db);
-  const moveTreasury = autoActive || false;
   const groupSet: Record<string, unknown> = {
     scrutiny: scrutiny.scrutiny,
     updatedAt: now,
@@ -557,66 +572,101 @@ export async function createSwayOffer(
   const groupUpdate: Record<string, unknown> = {
     $inc: {
       actionBudget: -rules.swayActionCost,
-      ...(moveTreasury ? { treasury: -input.amount } : {}),
+      ...(totalTreasuryDebit > 0 ? { treasury: -totalTreasuryDebit } : {}),
     },
     $set: groupSet,
   };
   const groupFilter: Record<string, unknown> = {
     _id: group._id,
     actionBudget: { $gte: rules.swayActionCost },
-    ...(moveTreasury ? { treasury: { $gte: input.amount } } : {}),
+    ...(totalTreasuryDebit > 0 ? { treasury: { $gte: totalTreasuryDebit } } : {}),
   };
 
   const run = async (session?: ClientSession) => {
     const opts = session ? { session } : undefined;
     const updated = await politicalGroupsCollection(db).updateOne(groupFilter, groupUpdate, opts);
     if (updated.modifiedCount === 0) throw conflict("Group funds changed before the offer.");
+    let offerInserted = false;
+    let swayLedgerId: ObjectId | null = null;
+    let auditLedgerId: ObjectId | null = null;
+    let headFavBackup: { id: ObjectId; prev: number } | null = null;
     try {
       await billSwayOffersCollection(db).insertOne(offer, opts);
+      offerInserted = true;
       if (autoActive) {
         if (input.mode === "upfront") {
           await creditSwayTarget(db, offer, input.amount, forex, session);
-          await ledger.insertOne(
-            makePoliticalLedgerEntry({
-              groupId: group._id,
-              countryId: group.countryId,
-              turn: time.currentTurn,
-              createdAt: now,
-              type: "sway_payment",
-              direction: "debit",
-              amount: input.amount,
-              actorKind: "character",
-              actorId: character._id,
-              actorName: character.name,
-              targetKind: "npp",
-              targetId,
-              targetName: target.name,
-              billId: bill._id,
-              memo: `Upfront lobby payment to ${input.direction === "for" ? "vote for" : "vote against"}`,
-            }),
-            opts
-          );
+          const swayEntry = makePoliticalLedgerEntry({
+            groupId: group._id,
+            countryId: group.countryId,
+            turn: time.currentTurn,
+            createdAt: now,
+            type: "sway_payment",
+            direction: "debit",
+            amount: input.amount,
+            actorKind: "character",
+            actorId: character._id,
+            actorName: character.name,
+            targetKind: "npp",
+            targetId,
+            targetName: target.name,
+            billId: bill._id,
+            memo: `Upfront lobby payment to ${input.direction === "for" ? "vote for" : "vote against"}`,
+          });
+          await ledger.insertOne(swayEntry, opts);
+          swayLedgerId = swayEntry._id;
         } else {
-          await ledger.insertOne(
-            makePoliticalLedgerEntry({
-              groupId: group._id,
-              countryId: group.countryId,
-              turn: time.currentTurn,
-              createdAt: now,
-              type: "sway_escrow",
-              direction: "debit",
-              amount: input.amount,
-              actorKind: "character",
-              actorId: character._id,
-              actorName: character.name,
-              targetKind: "npp",
-              targetId,
-              targetName: target.name,
-              billId: bill._id,
-              memo: `Conditional lobby offer to ${input.direction === "for" ? "vote for" : "vote against"}`,
-            }),
+          const swayEntry = makePoliticalLedgerEntry({
+            groupId: group._id,
+            countryId: group.countryId,
+            turn: time.currentTurn,
+            createdAt: now,
+            type: "sway_escrow",
+            direction: "debit",
+            amount: input.amount,
+            actorKind: "character",
+            actorId: character._id,
+            actorName: character.name,
+            targetKind: "npp",
+            targetId,
+            targetName: target.name,
+            billId: bill._id,
+            memo: `Conditional lobby offer to ${input.direction === "for" ? "vote for" : "vote against"}`,
+          });
+          await ledger.insertOne(swayEntry, opts);
+          swayLedgerId = swayEntry._id;
+        }
+      }
+      if (auditScandal && auditScandal.fineAmount > 0) {
+        const fineEntry = makePoliticalLedgerEntry({
+          groupId: group._id,
+          countryId: group.countryId,
+          turn: time.currentTurn,
+          createdAt: now,
+          type: "audit_fine",
+          direction: "debit",
+          amount: auditScandal.fineAmount,
+          actorKind: "system",
+          actorName: "Campaign Finance Regulators",
+          memo: auditScandal.memo,
+        });
+        await ledger.insertOne(fineEntry, opts);
+        auditLedgerId = fineEntry._id;
+      }
+      if (auditScandal && group.headCharacterId) {
+        const headChar = await charactersCollection(db).findOne(
+          { _id: group.headCharacterId },
+          { ...(opts ?? {}), projection: { favorability: 1 } }
+        );
+        if (headChar) {
+          const prev = typeof headChar.favorability === "number" ? headChar.favorability : 0;
+          const next = Math.max(0, Math.min(100, prev + auditScandal.approvalPenalty));
+          await charactersCollection(db).updateOne(
+            { _id: group.headCharacterId },
+            { $set: { favorability: next, updatedAt: now } },
             opts
           );
+          headFavBackup = { id: group.headCharacterId, prev };
         }
       }
       await politicalGroupRelationshipsCollection(db).updateOne(
@@ -629,12 +679,21 @@ export async function createSwayOffer(
       );
     } catch (error) {
       if (!session) {
+        if (headFavBackup) {
+          await charactersCollection(db).updateOne(
+            { _id: headFavBackup.id },
+            { $set: { favorability: headFavBackup.prev, updatedAt: new Date() } }
+          );
+        }
+        if (auditLedgerId) await ledger.deleteOne({ _id: auditLedgerId });
+        if (swayLedgerId) await ledger.deleteOne({ _id: swayLedgerId });
+        if (offerInserted) await billSwayOffersCollection(db).deleteOne({ _id: offer._id });
         await politicalGroupsCollection(db).updateOne(
           { _id: group._id },
           {
             $inc: {
               actionBudget: rules.swayActionCost,
-              ...(moveTreasury ? { treasury: input.amount } : {}),
+              ...(totalTreasuryDebit > 0 ? { treasury: totalTreasuryDebit } : {}),
             },
             $set: {
               scrutiny: group.scrutiny,
@@ -658,6 +717,11 @@ export async function createSwayOffer(
       if (existing) return { offer: existing, duplicate: true };
     }
     throw error;
+  }
+  if (auditScandal) {
+    await afterCommit(db, () =>
+      createSystemNewsPost(auditScandal.headline, "election", { db })
+    ).catch(() => {});
   }
   return { offer, duplicate: false };
 }

@@ -80,6 +80,12 @@ export function PacContributionSection({
           <Badge color={allowCorporate ? "success" : "error"}>
             Corporations: {allowCorporate ? "Allowed" : "Banned"}
           </Badge>
+          {rules.coolingOffTurns != null && rules.coolingOffTurns > 0 && (
+            <Badge color="warning">
+              Cooling-off: {rules.coolingOffTurns} turn{rules.coolingOffTurns === 1 ? "" : "s"}{" "}
+              after office
+            </Badge>
+          )}
         </div>
       </div>
 
