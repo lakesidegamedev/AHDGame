@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Children, isValidElement, type ReactNode } from "react";
+import Image from "next/image";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { expandWikiTags } from "@/lib/wiki/rules/embedTags";
@@ -232,13 +233,17 @@ export function WikiMarkdownView({ content }: { content: string; headings?: TocH
             return <WikiGuideScreenshot name={guideStem} alt={alt ?? ""} />;
           }
           return (
-            /* eslint-disable-next-line @next/next/no-img-element -- wiki images have unknown dimensions; preserve the intrinsic size and aspect ratio */
-            <img
+            <Image
               src={srcStr}
               alt={alt ?? ""}
               title={title}
+              width={0}
+              height={0}
+              sizes="100vw"
+              unoptimized
               loading="lazy"
-              className="my-4 h-auto max-w-full rounded-md"
+              style={{ width: "auto", height: "auto" }}
+              className="my-4 max-w-full rounded-md"
             />
           );
         },
