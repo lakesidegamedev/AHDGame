@@ -61,6 +61,28 @@ import { parseActorsField } from "./simJobArgs";
 import { assertSimSourceShape } from "./simSource";
 import { pickSovereignDemandExperimentFlags } from "./sovereignDemandExperimentFlags";
 import { readExperimentReportSummary } from "./experimentReportStorage";
+import { runPoliticalLawRoiAudit } from "@/lib/econometrics/rules/catalogAudit";
+import { testHypothesis, type HypothesisMethod } from "@/lib/econometrics/rules/hypothesisEngine";
+import {
+  SPENDING_CHANNELS,
+  generateSyntheticEconometricPanel,
+  runSpendingElasticityAudit,
+  type SpendingChannelName,
+} from "@/lib/econometrics/rules/spendingElasticity";
+import type { LawCountryId } from "@/lib/politicalLegislation/types";
+import type { PoliticalMetricCategoryId } from "@/lib/politicalMetrics/types";
+import { loadSeedFiscalBases } from "./econometrics/seedFiscalBases";
+import { collectSandboxPanel, compareCounterfactualDbs } from "./econometrics/panelCollector";
+import {
+  runAppropriationsDeliveryAudit,
+  runCorporateMarginShockAudit,
+  runVoterApprovalRoiAudit,
+} from "@/lib/econometrics/rules/approvalAndMarginsAudit";
+import {
+  runComparativeEffectiveness,
+  runEconomistSuite,
+} from "@/lib/econometrics/rules/comparativeEffectiveness";
+import { runTaxLafferAudit } from "@/lib/econometrics/rules/taxLafferAudit";
 
 const SIM_CONTROL_URI = process.env.SIM_CONTROL_URI || "mongodb://127.0.0.1:27018";
 const SIM_CONTROL_DB = process.env.SIM_CONTROL_DB || "sim_control";
@@ -707,6 +729,220 @@ const TOOLS: ToolDef[] = [
             : running.length
               ? "A run is in progress. The worker runs ONE job at a time, so anything else stays queued until it finishes."
               : "Queue idle.",
+      };
+    },
+  },
+  {
+    name: "sim_law_balance_audit",
+    description:
+      "Run the fast pure-TS Law ROI and Metric-Engine Spending Elasticity audit (no MongoDB required). Joins computeLawCost to lawTargets/driftStep and sweeps fundingResponse spending channels to flag dead levers, saturation, rounding plateaus, and cross-country skew.",
+    inputSchema: schema({
+      year: int("Anchor year (1953, 1991, or 2027). Defaults to 2027.", 1953, 2050),
+      countries: str("Comma-separated country codes, e.g. US,UK,JP."),
+      category: str("Optional political metric category filter, e.g. health, education."),
+      turns: int("Horizon turns for spending elasticity sweep (default 240).", 12, 600),
+    }),
+    handler: async (args) => {
+      const year = typeof args.year === "number" ? args.year : 2027;
+      const turns = typeof args.turns === "number" ? args.turns : 240;
+      const countryFilter =
+        typeof args.countries === "string" && args.countries.trim()
+          ? (args.countries.split(",").map((c) => c.trim().toUpperCase()) as LawCountryId[])
+          : undefined;
+      const category =
+        typeof args.category === "string" && args.category.trim()
+          ? (args.category.trim() as PoliticalMetricCategoryId)
+          : undefined;
+
+      const loaded = loadSeedFiscalBases(year, countryFilter);
+      const lawReport = runPoliticalLawRoiAudit({
+        countries: loaded.map((c) => ({ countryId: c.countryId, base: c.base })),
+        year,
+        category,
+      });
+      const channelFilter = category
+        ? SPENDING_CHANNELS.filter(
+            (ch) =>
+              ch === category ||
+              (category === "health" && ch === "healthcare") ||
+              (category === "order" && ch === "publicSafety") ||
+              (category === "society" && ch === "social")
+          )
+        : undefined;
+      const spendReport = runSpendingElasticityAudit({
+        channels: channelFilter?.length ? (channelFilter as SpendingChannelName[]) : undefined,
+        turns,
+      });
+      const flags = [...lawReport.flags, ...spendReport.flags];
+      return {
+        summary: {
+          year,
+          turns,
+          countriesAudited: lawReport.countriesAudited,
+          lawsAudited: lawReport.lawsAudited,
+          stepsAudited: lawReport.steps.length,
+          flagCounts: {
+            total: flags.length,
+            critical: flags.filter((f) => f.severity === "critical").length,
+            warn: flags.filter((f) => f.severity === "warn").length,
+          },
+        },
+        countrySummaries: lawReport.countrySummaries,
+        worstMarginalRoi: lawReport.worstMarginalRoi.slice(0, 10),
+        crossCountrySkew: lawReport.crossCountrySkew.slice(0, 10),
+        spendingChannels: spendReport.channels.map((ch) => ({
+          channel: ch.channel,
+          halfSat: ch.halfSat,
+          baselinePerCapita: ch.baselinePerCapita,
+          baselineSaturation: ch.baselineSaturation,
+          tiers: ch.tiers.map((t) => ({
+            multiplier: t.multiplier,
+            saturation: t.saturation,
+            mortalityModifier: t.mortalityModifier,
+            mortalityModifierDeltaPct: t.mortalityModifierDeltaPct,
+            outcomes: t.outcomes.slice(0, 4).map((o) => ({
+              nodeId: o.nodeId,
+              deltaFromBaseline: o.deltaFromBaseline,
+              deltaPerPctGdp: o.deltaPerPctGdp,
+              efficiencyRatioVsBaseline: o.efficiencyRatioVsBaseline,
+            })),
+          })),
+        })),
+        topFlags: flags.slice(0, 25),
+      };
+    },
+  },
+  {
+    name: "sim_hypothesis_test",
+    description:
+      "Run an econometric hypothesis test (ols, panel_fe, did, dose_response) on either the pure-TS Metric-Engine DAG panel (default) or local sandbox MongoDB world(s) via seed / controlSeed+treatmentSeed.",
+    inputSchema: schema(
+      {
+        x: str("Predictor metric key, e.g. spending.healthcare.pctGdp."),
+        y: str("Outcome metric key, e.g. healthcare.preventableMortality."),
+        controls: str("Comma-separated control variable keys."),
+        method: {
+          type: "string",
+          enum: ["ols", "panel_fe", "did", "dose_response"],
+          description: "Estimator method (default dose_response).",
+        },
+        lag: int("Outcome lag in turns (default 0).", 0, 240),
+        seed: str("Optional sandbox db seed (reads ahd_sim_<seed> from SIM_MONGODB_URI)."),
+        controlSeed: str("Optional control sandbox db seed for twin-world comparison."),
+        treatmentSeed: str("Optional treatment sandbox db seed for twin-world comparison."),
+        expectedDirection: {
+          type: "string",
+          enum: ["positive", "negative", "any"],
+          description: "Expected causal sign for verdict classification.",
+        },
+      },
+      ["x", "y"]
+    ),
+    handler: async (args) => {
+      const x = String(args.x);
+      const y = String(args.y);
+      const controls =
+        typeof args.controls === "string" && args.controls.trim()
+          ? args.controls
+              .split(",")
+              .map((c) => c.trim())
+              .filter(Boolean)
+          : [];
+      const method = (
+        typeof args.method === "string" ? args.method : "dose_response"
+      ) as HypothesisMethod;
+      const lag = typeof args.lag === "number" ? args.lag : 0;
+      const expectedDirection = (
+        typeof args.expectedDirection === "string" ? args.expectedDirection : "any"
+      ) as "positive" | "negative" | "any";
+      const simUri = process.env.SIM_MONGODB_URI || "mongodb://127.0.0.1:27018";
+
+      if (args.controlSeed && args.treatmentSeed) {
+        const cName = `ahd_sim_${safe(args.controlSeed, "controlSeed")}`;
+        const tName = `ahd_sim_${safe(args.treatmentSeed, "treatmentSeed")}`;
+        const simClient = new MongoClient(simUri);
+        await simClient.connect();
+        try {
+          return await compareCounterfactualDbs(simClient.db(cName), simClient.db(tName), {
+            spendMetric: x,
+            outcomeMetric: y,
+          });
+        } finally {
+          await simClient.close();
+        }
+      }
+
+      if (args.seed) {
+        const dbName = `ahd_sim_${safe(args.seed, "seed")}`;
+        const simClient = new MongoClient(simUri);
+        await simClient.connect();
+        try {
+          const rows = await collectSandboxPanel(simClient.db(dbName));
+          return testHypothesis(rows, { x, y, controls, method, lag, expectedDirection });
+        } finally {
+          await simClient.close();
+        }
+      }
+
+      const rows = generateSyntheticEconometricPanel();
+      return testHypothesis(rows, { x, y, controls, method, lag, expectedDirection });
+    },
+  },
+  {
+    name: "sim_economist_suite",
+    description:
+      "Run the full 12-question whole-economy Economist's Report Card (Law ROI, Spending Elasticity, Tax/Laffer/Tariff Drag, Voter Approval ROI & Deficit Traps, Corporate Margin Shockwaves, Appropriations Delivery, and Cross-Channel Comparative Effectiveness).",
+    inputSchema: schema({
+      year: int("Anchor year (1953, 1991, or 2027). Defaults to 2027.", 1953, 2050),
+      countries: str("Comma-separated country codes, e.g. US,UK,JP."),
+      turns: int("Horizon turns for spending elasticity sweep (default 240).", 12, 600),
+    }),
+    handler: async (args) => {
+      const year = typeof args.year === "number" ? args.year : 2027;
+      const turns = typeof args.turns === "number" ? args.turns : 240;
+      const countryFilter =
+        typeof args.countries === "string" && args.countries.trim()
+          ? (args.countries.split(",").map((c) => c.trim().toUpperCase()) as LawCountryId[])
+          : undefined;
+      const loaded = loadSeedFiscalBases(year, countryFilter);
+      const countries = loaded.map((c) => ({ countryId: c.countryId, base: c.base }));
+      const countryIds = loaded.map((c) => c.countryId);
+
+      const lawReport = runPoliticalLawRoiAudit({ countries, year });
+      const spendReport = runSpendingElasticityAudit({ turns });
+      const taxReport = runTaxLafferAudit({ countries: countryIds, year });
+      const approvalReport = runVoterApprovalRoiAudit(countries, year);
+      const marginReport = runCorporateMarginShockAudit(year);
+      const deliveryReport = runAppropriationsDeliveryAudit();
+      const comparativeReport = runComparativeEffectiveness(spendReport);
+      const suiteReport = runEconomistSuite({
+        lawReport,
+        spendReport,
+        taxReport,
+        approvalReport,
+        marginReport,
+        deliveryReport,
+        comparativeReport,
+      });
+
+      return {
+        year,
+        turns,
+        counts: suiteReport.counts,
+        scorecard: suiteReport.scorecard,
+        taxSummary: {
+          taxSlidersAudited: taxReport.taxSlidersAudited,
+          tariffNegativeAtPct: taxReport.tariffNegativeAtPct,
+        },
+        topApprovalRoi: approvalReport.topApprovalRoi.slice(0, 8),
+        deficitTrapLaws: approvalReport.deficitTrapLaws.slice(0, 10),
+        marginHighlights: marginReport.categories.map((c) => ({
+          category: c.category,
+          topSector: c.topSector,
+          topDeltaPp: c.topDeltaPp,
+        })),
+        deliveryBottlenecks: deliveryReport.bottlenecks,
+        showdowns: comparativeReport.showdowns.slice(0, 10),
       };
     },
   },
