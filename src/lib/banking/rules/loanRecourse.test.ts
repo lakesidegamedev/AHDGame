@@ -75,12 +75,25 @@ describe("loanRecourse rules", () => {
       "restructure",
       40
     );
-    expect(resDefaulted).toMatchObject({
+    expect(resDefaulted.ok).toBe(false);
+
+    const resCapped = decideLoanAction(
+      {
+        status: "arrears",
+        outstanding: 5_000,
+        termTurns: 110,
+        originatedTurn: 10,
+        borrowerType: "corporation",
+      },
+      "restructure",
+      20
+    );
+    expect(resCapped).toMatchObject({
       ok: true,
       nextStatus: "current",
-      totalLoansDelta: 5_000,
-      checkPenaltyClear: true,
-      set: { termTurns: 30 + LOAN_RESTRUCTURE_EXTRA_TURNS },
+      set: { termTurns: 120 },
+      totalLoansDelta: 0,
+      checkPenaltyClear: false,
     });
   });
 

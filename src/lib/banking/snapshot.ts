@@ -112,6 +112,8 @@ export async function loadBankingSnapshot(
       currency,
       charter: charterSnapshotFrom(charter),
       corporationLiquidCapital: Math.max(0, corporation.liquidCapital ?? 0),
+      corporationLiquidCurrency: (resolveCorpLiquidCurrencyCode(corporation) ??
+        currency) as CurrencyCode,
       reserveRatio,
       playerDepositsAreLiabilities: savingsReadsAuthoritative(policy, currency),
       primeRate,
