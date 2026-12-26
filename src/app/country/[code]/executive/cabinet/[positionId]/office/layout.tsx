@@ -10,6 +10,7 @@ import {
 import { isCountryEnabledForPlayers } from "@/lib/countryAccess";
 import { getDb } from "@/lib/mongodb";
 import { cabinetIdentityVars } from "@/lib/constants/cabinetIdentity";
+import { CorporationsIntlBoundary } from "@/i18n/CorporationsIntlBoundary";
 import "./cabinetDossier.css";
 
 interface LayoutProps {
@@ -57,7 +58,7 @@ export default async function CabinetOfficeLayout({ children, params }: LayoutPr
 
   return (
     <div data-cabinet-dossier style={cabinetIdentityVars(countryId)}>
-      {children}
+      <CorporationsIntlBoundary>{children}</CorporationsIntlBoundary>
     </div>
   );
 }
