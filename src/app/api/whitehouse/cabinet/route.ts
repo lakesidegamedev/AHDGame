@@ -15,7 +15,7 @@ import { getManuallyEnabledSeats } from "@/lib/cabinet/liveGameYear";
 import { getLiveGameYear } from "@/lib/cabinet/liveGameYear";
 import { getPartyHex } from "@/lib/utils/politics";
 import { resolvePresidentialCountry } from "@/lib/executive/presidentialCountry";
-import { getGameState } from "@/lib/gameState";
+import { getCachedGameStateCore } from "@/lib/gameState";
 import { actingAppointmentsEnabled } from "@/lib/cabinet/actingEligibility";
 import { ACTING_TENURE_TURNS } from "@/lib/cabinet/actingScope";
 import { getActingChargesCollection } from "@/lib/db/collections/actingAppointmentCharges";
@@ -128,7 +128,7 @@ export async function GET(request: Request) {
 
     // Which seats this President has already spent their acting appointment
     // on, this presidency. Only loaded where the mechanic applies at all.
-    const gameState = await getGameState();
+    const gameState = await getCachedGameStateCore(db);
     const currentTurn = gameState?.currentTurn ?? 1;
     const spentChargePositions = new Set<string>();
     if (actingAppointmentsEnabled(countryId) && presidentOfficial?.characterId) {
