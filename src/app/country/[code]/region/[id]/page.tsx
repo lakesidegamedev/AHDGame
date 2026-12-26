@@ -54,6 +54,7 @@ import {
   getRegionPartyOrg,
   getRegionGovernmentApproval,
   getRegionPlayers,
+  getRegionPlayerCount,
   serializeRegionPlayers,
   getRegionNPPs,
   getRegionOfficials,
@@ -121,7 +122,7 @@ async function renderUKRegion(regionCode: string) {
   ] = await Promise.all([
     getRegionState(stateId, "UK"),
     getAuthUserWithCharacter(),
-    getRegionPlayers(stateId),
+    getRegionPlayers(stateId, "UK"),
     getRegionDemographics(stateId, "UK"),
     getRegionGovernmentApproval(stateId, "UK"),
     getRegionTurnout(stateId, "UK"),
@@ -334,6 +335,7 @@ async function renderGenericRegion(countryId: CountryId, regionCode: string) {
     userData,
     approvalData,
     players,
+    playerCount,
     demographicsData,
     turnoutData,
     partyBudgetsByPartyId,
@@ -348,7 +350,8 @@ async function renderGenericRegion(countryId: CountryId, regionCode: string) {
     getRegionState(stateId, countryId),
     getUserData(),
     getRegionGovernmentApproval(stateId, countryId),
-    getRegionPlayers(stateId),
+    getRegionPlayers(stateId, countryId),
+    getRegionPlayerCount(stateId, countryId),
     getRegionDemographics(stateId, countryId),
     getRegionTurnout(stateId, countryId),
     getStatePartyBudgets(db, countryId, stateId),
@@ -694,6 +697,7 @@ async function renderGenericRegion(countryId: CountryId, regionCode: string) {
             state={serializedState}
             officials={serializedOfficials}
             players={serializedPlayers}
+            playerCount={playerCount}
             npps={serializedNPPs}
             demographics={serializedDemographics}
             censusData={getRegionCensusData(countryId, state._id, activePreset)}

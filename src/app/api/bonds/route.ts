@@ -10,7 +10,8 @@ import { getAuthUser } from "@/lib/auth";
 import { getEnabledCountryIds } from "@/lib/countryAccess";
 import type { CountryId } from "@/lib/constants/countries";
 import { getCountryForExchange } from "@/lib/stockExchange/rules/exchangeRegistry";
-import { ObjectId } from "mongodb";
+import { createHash } from "node:crypto";
+import { ObjectId, type Db } from "mongodb";
 import {
   getBondCountryId,
   getBondIssuerDisplayName,
@@ -31,6 +32,270 @@ import {
 } from "@/lib/bonds/listing";
 import { bondsCollection } from "@/lib/db/repositories/bonds";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
+
+const BONDS_CACHE_TTL_MS = 30_000;
+const BONDS_CACHE_CONTROL = "private, no-cache";
+
+interface MemoizedJsonResponse {
+  body: string;
+  etag: string;
+}
+
+interface BondListingOutputRow {
+  _id: string;
+  issuerType: string;
+  sovereignRisk: ReturnType<typeof loadSovereignRiskDisclosures> extends Promise<
+    Map<string, infer V>
+  >
+    ? V | null
+    : never;
+  countryId: CountryId | undefined;
+  currencyCode: CurrencyCode | null;
+  corporationId: string;
+  corporationName: string;
+  corporationSequentialId: number | undefined;
+  logoUrl: string | undefined;
+  brandColor: string | undefined;
+  corporationType: string | undefined;
+  pricePerUnit: number;
+  couponRate: number;
+  maturityLabel: string;
+  maturityTurns: number;
+  issuedAtTurn: number;
+  maturityTurn: number;
+  turnsRemaining: number;
+  marketPrice: number;
+  totalIssued: number;
+  publicFloat: number;
+  totalUnits: number;
+  totalUnitsHeld: number;
+  defaulted: boolean;
+  holders: number;
+  yieldToMaturity: number;
+}
+
+interface CachedBondExchangeBook {
+  bondListings: BondListingOutputRow[];
+  totalOutstandingAnchor: number;
+  counts: ReturnType<typeof countBonds>;
+  previewByRows: Map<number, MemoizedJsonResponse>;
+}
+
+const bondsBookCache = new WeakMap<
+  Db,
+  Map<string, { expiresAt: number; promise: Promise<CachedBondExchangeBook> }>
+>();
+
+export function resetBondsCacheForTests(db?: Db): void {
+  if (db) bondsBookCache.delete(db);
+}
+
+function memoizeJson(payload: unknown): MemoizedJsonResponse {
+  const body = JSON.stringify(payload);
+  const etag = `"${createHash("sha1").update(body).digest("hex")}"`;
+  return { body, etag };
+}
+
+function sendMemoizedJson(request: Request, entry: MemoizedJsonResponse): NextResponse {
+  const ifNoneMatch = request.headers.get("if-none-match");
+  if (ifNoneMatch && ifNoneMatch === entry.etag) {
+    return new NextResponse(null, {
+      status: 304,
+      headers: { ETag: entry.etag, "Cache-Control": BONDS_CACHE_CONTROL },
+    });
+  }
+  return new NextResponse(entry.body, {
+    status: 200,
+    headers: {
+      "Content-Type": "application/json",
+      ETag: entry.etag,
+      "Cache-Control": BONDS_CACHE_CONTROL,
+    },
+  });
+}
+
+async function loadBondExchangeBook(db: Db, exchange: string): Promise<CachedBondExchangeBook> {
+  const gameState = await getGameState();
+  const currentTurn = gameState?.currentTurn ?? 1;
+
+  // Get all non-matured bonds + FX rates (needed to anchor-normalize the
+  // cross-currency `totalOutstanding` summary).
+  const [bonds, fxByCurrency] = await Promise.all([
+    bondsCollection(db)
+      .find(
+        { matured: false },
+        {
+          // Listing fields only; holders trimmed to units (the map needs the
+          // count and the units sum, not full holder entries).
+          projection: {
+            issuerType: 1,
+            countryId: 1,
+            currencyCode: 1,
+            corporationId: 1,
+            issuerName: 1,
+            couponRate: 1,
+            maturityTurns: 1,
+            issuedAtTurn: 1,
+            maturityTurn: 1,
+            marketPrice: 1,
+            totalIssued: 1,
+            publicFloat: 1,
+            defaulted: 1,
+            createdAt: 1,
+            "holders.units": 1,
+          },
+        }
+      )
+      .sort({ createdAt: -1 })
+      .toArray(),
+    loadFxRatesByCurrency(db),
+  ]);
+
+  if (bonds.length === 0) {
+    return {
+      bondListings: [],
+      totalOutstandingAnchor: 0,
+      counts: { corpActive: 0, corpDefaulted: 0, sovActive: 0, sovDefaulted: 0 },
+      previewByRows: new Map(),
+    };
+  }
+
+  const corpIds = [
+    ...new Set(bonds.filter(isCorporateBond).map((bond) => bond.corporationId.toString())),
+  ];
+  interface CorpProjection {
+    _id: Corporation["_id"];
+    name: string;
+    sequentialId?: number;
+    logoUrl?: string;
+    brandColor?: string;
+    headquartersState: string;
+    countryId: CountryId;
+    type: string;
+  }
+  const corporations =
+    corpIds.length > 0
+      ? await corporationsCollection(db)
+          .find({ _id: { $in: corpIds.map((id) => new ObjectId(id)) } })
+          .project<CorpProjection>({
+            _id: 1,
+            name: 1,
+            sequentialId: 1,
+            logoUrl: 1,
+            brandColor: 1,
+            headquartersState: 1,
+            countryId: 1,
+            type: 1,
+          })
+          .toArray()
+      : [];
+  const corpMap = new Map(corporations.map((c) => [c._id.toString(), c]));
+
+  const filteredBonds = bonds.filter((bond) => {
+    if (exchange === "global") return true;
+    const targetCountry = getCountryForExchange(exchange);
+    if (!targetCountry) return true;
+    if (isSovereignBond(bond)) {
+      const countryId = getBondCountryId(bond);
+      return countryId === targetCountry;
+    }
+    const corp = corpMap.get(bond.corporationId.toString());
+    if (!corp) return false;
+    return corp.countryId === targetCountry;
+  });
+
+  let totalOutstandingAnchor = 0;
+
+  const sovereignRisks = await loadSovereignRiskDisclosures(
+    db,
+    filteredBonds.filter(isSovereignBond).map((b) => getBondCountryId(b))
+  );
+  const bondListings = filteredBonds.map((bond) => {
+    const corp = corpMap.get(bond.corporationId.toString());
+    const turnsRemaining = Math.max(0, bond.maturityTurn - currentTurn);
+    const totalUnitsHeld = bond.holders.reduce((sum, h) => sum + h.units, 0);
+    const totalUnits = Math.floor(bond.totalIssued / BOND_UNIT_FACE_VALUE);
+
+    const bondCcy = (bond.currencyCode ??
+      (bond.countryId && bond.countryId in COUNTRY_CURRENCY_MAP
+        ? COUNTRY_CURRENCY_MAP[bond.countryId as keyof typeof COUNTRY_CURRENCY_MAP]
+        : undefined)) as CurrencyCode | undefined;
+    const bondFxRate = bondCcy ? (fxByCurrency.get(bondCcy) ?? 1) : 1;
+    totalOutstandingAnchor += corpCapitalToAnchor(bond.totalIssued, bondCcy, bondFxRate);
+
+    const countryId = isCorporateBond(bond) ? corp?.countryId : bond.countryId;
+
+    return {
+      _id: bond._id.toString(),
+      issuerType: bond.issuerType ?? "corporation",
+      sovereignRisk:
+        bond.issuerType === "sovereign" ? (sovereignRisks.get(bond.countryId ?? "") ?? null) : null,
+      countryId,
+      currencyCode: bondCcy ?? null,
+      corporationId: bond.corporationId.toString(),
+      corporationName: getBondIssuerDisplayName(bond, corp?.name),
+      corporationSequentialId: corp?.sequentialId,
+      logoUrl: corp?.logoUrl,
+      brandColor: corp?.brandColor,
+      corporationType: corp?.type,
+      pricePerUnit: Math.round(BOND_UNIT_FACE_VALUE * bond.marketPrice * 100) / 100,
+      couponRate: bond.couponRate,
+      maturityLabel:
+        BOND_MATURITY_LABELS[bond.maturityTurns as BondMaturityTurns] ??
+        `${bond.maturityTurns} turns`,
+      maturityTurns: bond.maturityTurns,
+      issuedAtTurn: bond.issuedAtTurn,
+      maturityTurn: bond.maturityTurn,
+      turnsRemaining,
+      marketPrice: bond.marketPrice,
+      totalIssued: bond.totalIssued,
+      publicFloat: bond.publicFloat,
+      totalUnits,
+      totalUnitsHeld,
+      defaulted: bond.defaulted,
+      holders: bond.holders.length,
+      yieldToMaturity: calculateBondYieldToMaturityPercent(
+        bond.couponRate,
+        bond.marketPrice,
+        turnsRemaining
+      ),
+    };
+  });
+
+  const counts = countBonds(bondListings);
+  return {
+    bondListings,
+    totalOutstandingAnchor,
+    counts,
+    previewByRows: new Map(),
+  };
+}
+
+function getCachedBondExchangeBook(db: Db, exchange: string): Promise<CachedBondExchangeBook> {
+  const dbName = typeof db.databaseName === "string" ? db.databaseName : "";
+  if (dbName.length === 0) {
+    // Skip caching unnamed mock DB instances used by tests.
+    return loadBondExchangeBook(db, exchange);
+  }
+  const key = `${dbName}:${exchange}`;
+  const now = Date.now();
+  let dbCache = bondsBookCache.get(db);
+  if (!dbCache) {
+    dbCache = new Map();
+    bondsBookCache.set(db, dbCache);
+  }
+  const cached = dbCache.get(key);
+  if (cached && cached.expiresAt > now) {
+    return cached.promise;
+  }
+  const promise = loadBondExchangeBook(db, exchange).catch((err) => {
+    const cur = bondsBookCache.get(db);
+    if (cur?.get(key)?.promise === promise) cur.delete(key);
+    throw err;
+  });
+  dbCache.set(key, { expiresAt: now + BONDS_CACHE_TTL_MS, promise });
+  return promise;
+}
 
 /** An empty listing in the shape the bonds tab expects. */
 function emptyListing() {
@@ -67,183 +332,37 @@ export async function GET(request: Request) {
       }
     }
 
-    const gameState = await getGameState();
-    const currentTurn = gameState?.currentTurn ?? 1;
-
-    // Get all non-matured bonds + FX rates (needed to anchor-normalize the
-    // cross-currency `totalOutstanding` summary — A24).
-    const [bonds, fxByCurrency] = await Promise.all([
-      bondsCollection(db)
-        .find(
-          { matured: false },
-          {
-            // Listing fields only; holders trimmed to units (the map needs the
-            // count and the units sum, not full holder entries).
-            projection: {
-              issuerType: 1,
-              countryId: 1,
-              currencyCode: 1,
-              corporationId: 1,
-              issuerName: 1,
-              couponRate: 1,
-              maturityTurns: 1,
-              issuedAtTurn: 1,
-              maturityTurn: 1,
-              marketPrice: 1,
-              totalIssued: 1,
-              publicFloat: 1,
-              defaulted: 1,
-              createdAt: 1,
-              "holders.units": 1,
-            },
-          }
-        )
-        .sort({ createdAt: -1 })
-        .toArray(),
-      loadFxRatesByCurrency(db),
-    ]);
-
-    if (bonds.length === 0) {
-      return NextResponse.json(emptyListing());
-    }
-
-    // Get all issuing corporations
-    const corpIds = [
-      ...new Set(bonds.filter(isCorporateBond).map((bond) => bond.corporationId.toString())),
-    ];
-    interface CorpProjection {
-      _id: Corporation["_id"];
-      name: string;
-      sequentialId?: number;
-      logoUrl?: string;
-      brandColor?: string;
-      headquartersState: string;
-      countryId: CountryId;
-      type: string;
-    }
-    const corporations = await corporationsCollection(db)
-      .find({ _id: { $in: corpIds.map((id) => new ObjectId(id)) } })
-      .project<CorpProjection>({
-        _id: 1,
-        name: 1,
-        sequentialId: 1,
-        logoUrl: 1,
-        brandColor: 1,
-        headquartersState: 1,
-        countryId: 1,
-        type: 1,
-      })
-      .toArray();
-    const corpMap = new Map(corporations.map((c) => [c._id.toString(), c]));
-
-    // Filter by exchange if specified
-    const filteredBonds = bonds.filter((bond) => {
-      if (exchange === "global") return true;
-      const targetCountry = getCountryForExchange(exchange);
-      if (!targetCountry) return true;
-      if (isSovereignBond(bond)) {
-        const countryId = getBondCountryId(bond);
-        return countryId === targetCountry;
-      }
-      const corp = corpMap.get(bond.corporationId.toString());
-      if (!corp) return false;
-      // Filter corporate bonds by corporation's countryId
-      return corp.countryId === targetCountry;
-    });
-
-    // `bond.totalIssued` is LOCAL in `bond.currencyCode` (Task-18B); a raw
-    // cross-bond sum would mix currencies (USD + GBP + JPY). Anchor-normalize
-    // each bond's contribution so the exchange-wide total is in ₳ and the
-    // BondTable listing ships an explicit `currencyCode` per row so the UI
-    // can format per-bond correctly. (A24 + supports B10)
-    let totalOutstandingAnchor = 0;
-
-    const sovereignRisks = await loadSovereignRiskDisclosures(
-      db,
-      filteredBonds.filter(isSovereignBond).map((b) => getBondCountryId(b))
-    );
-    const bondListings = filteredBonds.map((bond) => {
-      const corp = corpMap.get(bond.corporationId.toString());
-      const turnsRemaining = Math.max(0, bond.maturityTurn - currentTurn);
-      const totalUnitsHeld = bond.holders.reduce((sum, h) => sum + h.units, 0);
-      const totalUnits = Math.floor(bond.totalIssued / BOND_UNIT_FACE_VALUE);
-
-      const bondCcy = (bond.currencyCode ??
-        (bond.countryId && bond.countryId in COUNTRY_CURRENCY_MAP
-          ? COUNTRY_CURRENCY_MAP[bond.countryId as keyof typeof COUNTRY_CURRENCY_MAP]
-          : undefined)) as CurrencyCode | undefined;
-      const bondFxRate = bondCcy ? (fxByCurrency.get(bondCcy) ?? 1) : 1;
-      totalOutstandingAnchor += corpCapitalToAnchor(bond.totalIssued, bondCcy, bondFxRate);
-
-      // For corporate bonds, use the corporation's countryId (flag / logo only)
-      const countryId = isCorporateBond(bond) ? corp?.countryId : bond.countryId;
-
-      return {
-        _id: bond._id.toString(),
-        issuerType: bond.issuerType ?? "corporation",
-        sovereignRisk:
-          bond.issuerType === "sovereign"
-            ? (sovereignRisks.get(bond.countryId ?? "") ?? null)
-            : null,
-        countryId,
-        currencyCode: bondCcy ?? null,
-        corporationId: bond.corporationId.toString(),
-        corporationName: getBondIssuerDisplayName(bond, corp?.name),
-        corporationSequentialId: corp?.sequentialId,
-        logoUrl: corp?.logoUrl,
-        brandColor: corp?.brandColor,
-        corporationType: corp?.type,
-        pricePerUnit: Math.round(BOND_UNIT_FACE_VALUE * bond.marketPrice * 100) / 100,
-        couponRate: bond.couponRate,
-        maturityLabel:
-          BOND_MATURITY_LABELS[bond.maturityTurns as BondMaturityTurns] ??
-          `${bond.maturityTurns} turns`,
-        maturityTurns: bond.maturityTurns,
-        issuedAtTurn: bond.issuedAtTurn,
-        maturityTurn: bond.maturityTurn,
-        turnsRemaining,
-        marketPrice: bond.marketPrice,
-        totalIssued: bond.totalIssued,
-        publicFloat: bond.publicFloat,
-        totalUnits,
-        totalUnitsHeld,
-        defaulted: bond.defaulted,
-        holders: bond.holders.length,
-        yieldToMaturity: calculateBondYieldToMaturityPercent(
-          bond.couponRate,
-          bond.marketPrice,
-          turnsRemaining
-        ),
-      };
-    });
-
-    // One page of rows, never the whole book: the browser gets the payload
-    // unencoded (`no-transform` blocks edge compression), so a full listing of
-    // thousands of issues is what stalls the bonds tab on mobile.
-    const counts = countBonds(bondListings);
+    // Country access gate runs before the cache lookup so unauthorized viewers
+    // never read or poison cached exchange books.
+    const book = await getCachedBondExchangeBook(db, exchange);
     const previewRows = parsePreviewRows(url.searchParams.get("preview"));
-    const selected = selectBondPage(bondListings, parseBondListingQuery(url.searchParams));
-    const page =
-      previewRows !== null
-        ? {
-            bonds: topBondsForPreview(bondListings, previewRows),
-            totalCount: Math.min(bondListings.length, previewRows),
-            page: 1,
-            pageSize: previewRows,
-            totalPages: 1,
-          }
-        : selected;
+    if (previewRows !== null) {
+      let memo = book.previewByRows.get(previewRows);
+      if (!memo) {
+        memo = memoizeJson({
+          bonds: topBondsForPreview(book.bondListings, previewRows),
+          totalOutstanding: book.totalOutstandingAnchor,
+          totalCount: Math.min(book.bondListings.length, previewRows),
+          page: 1,
+          pageSize: previewRows,
+          totalPages: 1,
+          counts: book.counts,
+        });
+        book.previewByRows.set(previewRows, memo);
+      }
+      return sendMemoizedJson(request, memo);
+    }
 
-    // Per-user (enabled-country filtered) — ETag/304 saves egress on unchanged
-    // polls; not shared-cached to avoid cross-country-access leakage.
+    // Ship one page of rows instead of the whole bond book to keep mobile payloads small.
+    const page = selectBondPage(book.bondListings, parseBondListingQuery(url.searchParams));
     return conditionalJson(request, {
       bonds: page.bonds,
-      totalOutstanding: totalOutstandingAnchor,
+      totalOutstanding: book.totalOutstandingAnchor,
       totalCount: page.totalCount,
       page: page.page,
       pageSize: page.pageSize,
       totalPages: page.totalPages,
-      counts,
+      counts: book.counts,
     });
   } catch (error) {
     return handleRouteError(error, { request, route: "/api/bonds" });
