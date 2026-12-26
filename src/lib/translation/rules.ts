@@ -426,24 +426,29 @@ function isLatinLetter(code: number): boolean {
   return isAsciiLetter(code) || isLatinExtendedLetter(code);
 }
 
+const NON_LATIN_SCRIPT_RANGES: readonly (readonly [number, number])[] = [
+  [0x0370, 0x03ff],
+  [0x0400, 0x052f],
+  [0x0590, 0x05ff],
+  [0x0600, 0x06ff],
+  [0x0750, 0x077f],
+  [0x08a0, 0x08ff],
+  [0x0900, 0x097f],
+  [0x0e00, 0x0e7f],
+  [0x1100, 0x11ff],
+  [0x3040, 0x309f],
+  [0x30a0, 0x30ff],
+  [0x3130, 0x318f],
+  [0x3400, 0x4dbf],
+  [0x4e00, 0x9fff],
+  [0xac00, 0xd7af],
+];
+
 function isNonLatinScriptCodePoint(code: number): boolean {
-  return (
-    (code >= 0x0370 && code <= 0x03ff) || // Greek
-    (code >= 0x0400 && code <= 0x052f) || // Cyrillic
-    (code >= 0x0590 && code <= 0x05ff) || // Hebrew
-    (code >= 0x0600 && code <= 0x06ff) || // Arabic
-    (code >= 0x0750 && code <= 0x077f) || // Arabic Supplement
-    (code >= 0x08a0 && code <= 0x08ff) || // Arabic Extended-A
-    (code >= 0x0900 && code <= 0x097f) || // Devanagari
-    (code >= 0x0e00 && code <= 0x0e7f) || // Thai
-    (code >= 0x1100 && code <= 0x11ff) || // Hangul Jamo
-    (code >= 0x3040 && code <= 0x309f) || // Hiragana
-    (code >= 0x30a0 && code <= 0x30ff) || // Katakana
-    (code >= 0x3130 && code <= 0x318f) || // Hangul Compatibility Jamo
-    (code >= 0x3400 && code <= 0x4dbf) || // CJK Unified Extension A
-    (code >= 0x4e00 && code <= 0x9fff) || // CJK Unified Ideographs
-    (code >= 0xac00 && code <= 0xd7af) // Hangul Syllables
-  );
+  for (const [start, end] of NON_LATIN_SCRIPT_RANGES) {
+    if (code >= start && code <= end) return true;
+  }
+  return false;
 }
 
 function isUrlOrEmailToken(token: string): boolean {
