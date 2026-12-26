@@ -20,6 +20,10 @@ import { processNppActions } from "@/lib/turn/nppActionProcessing";
 import { processNPPTurn } from "@/lib/turn/nppBehavior";
 import { runNppCorporateAttacks } from "@/lib/turn/nppCorporateAttacks";
 import { TURN_LOCK_HEARTBEAT_MS } from "@/lib/turn/processingLock";
+import {
+  beginActiveTurnDrainScope,
+  isTurnShutdownDrainRequested,
+} from "@/lib/turn/turnShutdownDrain";
 import { processNppUnionBehavior } from "@/lib/turn/unions/nppUnionBehavior";
 import { calendarTurn } from "@/lib/utils/gameDate";
 import type { TurnExecutionContext, TurnPhaseRuntime } from "@/simulation/engine/types";
@@ -190,6 +194,7 @@ export async function runNppSubhourTick(
         (phase !== "nppCorporateAttacks" || !state.corporationActionsPaused)
     );
   if (!phases.length && !hasCatchup) return null;
+  if (isTurnShutdownDrainRequested()) return null;
 
   const generation = {
     _id: "current" as const,
@@ -245,6 +250,7 @@ export async function runNppSubhourTick(
     });
   }, TURN_LOCK_HEARTBEAT_MS).unref();
 
+  const releaseDrainScope = beginActiveTurnDrainScope();
   const steps: Record<string, object> = {};
   try {
     const gameNow = computeGameNow(state.lastTurnProcessed, now.getTime());
@@ -410,14 +416,18 @@ export async function runNppSubhourTick(
     return { turn, steps, ms: Date.now() - started };
   } finally {
     clearInterval(heartbeat);
-    await collection.updateOne(owned, {
-      $set: {
-        isProcessing: false,
-        processingKind: null,
-        processingHolderId: null,
-        processingStartedAt: null,
-        processingHeartbeatAt: null,
-      },
-    });
+    try {
+      await collection.updateOne(owned, {
+        $set: {
+          isProcessing: false,
+          processingKind: null,
+          processingHolderId: null,
+          processingStartedAt: null,
+          processingHeartbeatAt: null,
+        },
+      });
+    } finally {
+      releaseDrainScope();
+    }
   }
 }

@@ -18,6 +18,7 @@ import { bondHistoryCollection } from "@/lib/db/repositories/bondHistory";
 import { withTurnValueSettlement } from "./withTurnValueSettlement";
 import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
 import { deferAfterTurn } from "./deferredTurnWork";
+import { runWithLedgerTurn } from "@/lib/ledger/ledgerTurn";
 
 // Tx log entry accumulators (resolved to names + emitted after all phases).
 // `charId` carries the holder id in string form for batched name lookup;
@@ -438,29 +439,30 @@ export async function flushTurnFinancialLog(
       db,
       "deferred-financial-log",
       first.turn,
-      async (tx) => {
-        const removed = await bankMoneyMovesCollection<PendingFinancialLog>(tx).deleteMany({
-          _id: { $in: ids },
-        });
-        if (removed.deletedCount === 0) return false;
-        if (removed.deletedCount !== ids.length)
-          throw new Error("Deferred financial log group changed");
-        const financialDocs = chunks.flatMap((row) => row.financialDocs ?? []);
-        const auditDocs = chunks.flatMap((row) => row.auditDocs ?? []);
-        if (financialDocs.length)
-          await financialTxLogCollection<Document>(tx).insertMany(financialDocs);
-        if (auditDocs.length) await actionAuditLogCollection<Document>(tx).insertMany(auditDocs);
-        await emitTxBulk(
-          tx,
-          chunks.flatMap((row) => row.entries),
-          first.thresholds,
-          {
-            ratesByCurrency: first.rates ? new Map(first.rates) : undefined,
-            turnLengthMinutes: first.turnLengthMinutes,
-          }
-        );
-        return true;
-      },
+      async (tx) =>
+        runWithLedgerTurn(first.turn, async () => {
+          const removed = await bankMoneyMovesCollection<PendingFinancialLog>(tx).deleteMany({
+            _id: { $in: ids },
+          });
+          if (removed.deletedCount === 0) return false;
+          if (removed.deletedCount !== ids.length)
+            throw new Error("Deferred financial log group changed");
+          const financialDocs = chunks.flatMap((row) => row.financialDocs ?? []);
+          const auditDocs = chunks.flatMap((row) => row.auditDocs ?? []);
+          if (financialDocs.length)
+            await financialTxLogCollection<Document>(tx).insertMany(financialDocs);
+          if (auditDocs.length) await actionAuditLogCollection<Document>(tx).insertMany(auditDocs);
+          await emitTxBulk(
+            tx,
+            chunks.flatMap((row) => row.entries),
+            first.thresholds,
+            {
+              ratesByCurrency: first.rates ? new Map(first.rates) : undefined,
+              turnLengthMinutes: first.turnLengthMinutes,
+            }
+          );
+          return true;
+        }),
       { sourceKey }
     );
   }
