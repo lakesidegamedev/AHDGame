@@ -12,7 +12,7 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/api/requireAuth", () => ({ requireBasicAuth: mocks.auth }));
 vi.mock("@/lib/mongodb", () => ({ getDb: mocks.db }));
-vi.mock("@/lib/gameState", () => ({ getGameState: mocks.game }));
+vi.mock("@/lib/gameState", () => ({ getCachedGameStateCore: mocks.game }));
 vi.mock("@/lib/db/characterLookup", () => ({ getCharacterByUserId: mocks.character }));
 vi.mock("@/lib/api/rateLimit", () => ({
   checkRateLimit: mocks.limit,
