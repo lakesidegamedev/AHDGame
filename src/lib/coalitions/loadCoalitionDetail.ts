@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
+import { getAuthUserWithCharacter } from "@/lib/auth";
 import { handleRouteError, notFound, badRequest, errorResponse } from "@/lib/api/errors";
 import type { Coalition } from "@/lib/db/types/coalition";
 import type { PoliticalParty } from "@/lib/db/types/party";
@@ -23,12 +24,12 @@ export async function loadCoalitionDetailResponse(
       return errorResponse(400, "Invalid country code");
     }
 
-    const sequentialId = parseInt(id, 10);
-    if (isNaN(sequentialId)) {
+    const sequentialId = Number(id);
+    if (!Number.isInteger(sequentialId) || sequentialId <= 0 || String(sequentialId) !== id) {
       throw badRequest("Coalition ID must be a number.");
     }
 
-    const db = await getDb();
+    const [db, viewer] = await Promise.all([getDb(), getAuthUserWithCharacter().catch(() => null)]);
 
     const coalition = await coalitionsCollection(db).findOne({ sequentialId, countryId });
 
@@ -127,7 +128,7 @@ export async function loadCoalitionDetailResponse(
 
     // Build members list sorted by seniority (joinedAt ascending)
     const sortedMembers = [...coalition.members].sort(
-      (a, b) => a.joinedAt.getTime() - b.joinedAt.getTime()
+      (a, b) => (a.joinedAt?.getTime?.() ?? 0) - (b.joinedAt?.getTime?.() ?? 0)
     );
 
     // `chairPartyId` is typed non-null, but production coalitions can carry a
@@ -215,32 +216,47 @@ export async function loadCoalitionDetailResponse(
       : undefined;
     const chairPartySequentialId = chairParty?.sequentialId ?? null;
 
+    const viewerCharacter = viewer?.character ?? null;
+    const memberPartySeqIds = new Set(membersResult.map((m) => m.partyId));
+    const viewerIsChair = Boolean(
+      viewerCharacter &&
+      coalition.chairCharacterId &&
+      coalition.chairCharacterId.toString() === viewerCharacter._id.toString()
+    );
+    const viewerCanSeeInternal =
+      viewer?.isAdmin === true ||
+      viewerIsChair ||
+      (viewerCharacter?.partyId !== undefined && memberPartySeqIds.has(viewerCharacter.partyId));
+
     const totalMembers = membersResult.reduce((sum, m) => sum + m.memberCount, 0);
 
-    return NextResponse.json({
-      id: String(coalition.sequentialId),
-      sequentialId: coalition.sequentialId,
-      countryId: coalition.countryId,
-      name: coalition.name,
-      abbreviation: coalition.abbreviation,
-      color: coalition.color,
-      logoUrl: coalition.logoUrl ?? null,
-      discordInviteUrl: coalition.discordInviteUrl ?? null,
-      chairPartySequentialId,
-      chairCharacterId: coalition.chairCharacterId?.toString() ?? null,
-      chairName: coalition.chairCharacterId
-        ? (characterMap.get(coalition.chairCharacterId.toString()) ?? "Unknown")
-        : "Vacant",
-      economicPosition,
-      socialPosition,
-      members: membersResult,
-      pendingInvites,
-      joinRequests,
-      disbandVote,
-      partyCount: coalition.members.length,
-      totalMembers,
-      createdAt: coalition.createdAt,
-    });
+    return NextResponse.json(
+      {
+        id: String(coalition.sequentialId),
+        sequentialId: coalition.sequentialId,
+        countryId: coalition.countryId,
+        name: coalition.name,
+        abbreviation: coalition.abbreviation,
+        color: coalition.color,
+        logoUrl: coalition.logoUrl ?? null,
+        discordInviteUrl: coalition.discordInviteUrl ?? null,
+        chairPartySequentialId,
+        chairCharacterId: coalition.chairCharacterId?.toString() ?? null,
+        chairName: coalition.chairCharacterId
+          ? (characterMap.get(coalition.chairCharacterId.toString()) ?? "Unknown")
+          : "Vacant",
+        economicPosition,
+        socialPosition,
+        members: membersResult,
+        pendingInvites: viewerCanSeeInternal ? pendingInvites : [],
+        joinRequests: viewerCanSeeInternal ? joinRequests : [],
+        disbandVote: viewerCanSeeInternal ? disbandVote : null,
+        partyCount: coalition.members.length,
+        totalMembers,
+        createdAt: coalition.createdAt,
+      },
+      { headers: { "Cache-Control": "private, no-store" } }
+    );
   } catch (error) {
     return handleRouteError(error);
   }

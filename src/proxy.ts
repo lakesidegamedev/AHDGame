@@ -505,8 +505,48 @@ export async function proxy(request: NextRequest) {
     return withAcquisitionCookie(request, rewritten, host);
   }
 
+  // Enforce publicViewingMode on the 1.24 SSR detail/list pages that hydrate
+  // game payloads directly on the server.
+  if (!singleplayer && isPrivateViewingSsrPath(pathname)) {
+    let publicViewing = true;
+    try {
+      publicViewing = await getCachedPublicViewingMode();
+    } catch (err) {
+      logger.warn("proxy", "Public-viewing lookup failed for SSR page. Allowing read.", {
+        error: err,
+      });
+    }
+    if (!publicViewing) {
+      try {
+        if (!(await getSessionUser(request, verifiedPayload))) {
+          const loginUrl = new URL("/login", request.url);
+          loginUrl.searchParams.set("next", pathname);
+          return privateAuthResponse(NextResponse.redirect(loginUrl));
+        }
+      } catch {
+        logger.warn("proxy", "Session lookup failed for SSR page. Denying request.");
+        return errorResponse(503, "Authentication service unavailable. Try again.", {
+          headers: { "Cache-Control": "private, no-store" },
+        });
+      }
+    }
+  }
+
   const response = passthrough(request);
   return finalize(singleplayer ? response : withAcquisitionCookie(request, response, host));
+}
+
+function isPrivateViewingSsrPath(pathname: string): boolean {
+  if (
+    pathname === "/pacs" ||
+    pathname.startsWith("/pacs/") ||
+    pathname.startsWith("/unions/") ||
+    pathname.startsWith("/corporation/")
+  ) {
+    return true;
+  }
+  const parts = pathname.split("/");
+  return parts.length >= 4 && parts[1] === "country" && parts[3] === "coalitions";
 }
 
 /**
