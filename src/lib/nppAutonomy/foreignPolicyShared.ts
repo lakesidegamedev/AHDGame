@@ -136,6 +136,9 @@ export interface PersistedForeignPolicyDecision {
   executed?: boolean;
   guardrailBlockReason?: string | null;
   antagonistActionKind?: string;
+  targetCountryId?: CountryId;
+  conflictId?: string;
+  organizationId?: string;
   evilKeirAuditTrail?: Array<{
     actionKind: string;
     executed: boolean;

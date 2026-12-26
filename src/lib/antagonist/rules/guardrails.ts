@@ -249,7 +249,7 @@ export function evaluateAntagonistGuardrails(
       if (decision.source !== "evil-keir" || !decision.acted) continue;
       if (actionCooldownFamily(decision.actionKind) !== family) continue;
       if (decision.targetCountryId !== input.targetCountryId) continue;
-      if (decision.conflictId !== input.conflictId) continue;
+      if (family !== "aid" && decision.conflictId !== input.conflictId) continue;
       if (decision.organizationId !== input.organizationId) continue;
       const elapsed = input.currentTurn - decision.turn;
       if (elapsed >= 0 && elapsed < cooldown) {
@@ -271,7 +271,7 @@ export function evaluateAntagonistGuardrails(
   if (WAR_ESCALATION_ACTIONS.has(input.actionKind)) {
     const profile = AGGRESSION_PROFILE_RULES[input.config.aggression];
     if (
-      input.militaryReadiness !== undefined &&
+      input.militaryReadiness === undefined ||
       input.militaryReadiness < profile.warMinReadiness
     ) {
       return {
@@ -283,7 +283,7 @@ export function evaluateAntagonistGuardrails(
         cooldownRemainingTurns: 0,
       };
     }
-    if (input.debtToGdpRatio !== undefined && input.debtToGdpRatio > profile.warMaxDebtToGdp) {
+    if (input.debtToGdpRatio === undefined || input.debtToGdpRatio > profile.warMaxDebtToGdp) {
       return {
         allowed: false,
         reason: "war_debt_above_threshold",
@@ -293,7 +293,7 @@ export function evaluateAntagonistGuardrails(
         cooldownRemainingTurns: 0,
       };
     }
-    if (input.approvalRating !== undefined && input.approvalRating < profile.warMinApproval) {
+    if (input.approvalRating === undefined || input.approvalRating < profile.warMinApproval) {
       return {
         allowed: false,
         reason: "war_approval_below_threshold",

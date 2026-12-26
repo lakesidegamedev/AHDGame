@@ -168,7 +168,9 @@ async function executeOrganizationProposal(
           note: `Tabled organization legislation ${result.legislationId}.`,
         };
       },
-      { sourceKey: `${currentTurn}:${countryId}:${head._id.toHexString()}` }
+      {
+        sourceKey: `${currentTurn}:${countryId}:${head._id.toHexString()}:${choice.type}:${organizationId}:${targetCountryId}:${choice.conflictId ?? ""}`,
+      }
     );
     return replay;
   });
