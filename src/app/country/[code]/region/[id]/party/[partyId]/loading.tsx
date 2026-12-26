@@ -1,4 +1,4 @@
-import { Skeleton } from "@/components/ui";
+import { Skeleton } from "@/components/ui/Skeleton";
 
 // Regional party branch page (large client page: branch header, local roster,
 // regional standings). The skeleton keeps the shell visible during segment load.

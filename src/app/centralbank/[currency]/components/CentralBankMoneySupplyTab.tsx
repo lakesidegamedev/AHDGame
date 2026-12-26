@@ -8,7 +8,7 @@ import { currentMoneyGrowth } from "@/lib/moneySupply/rules/growthSignal";
 import { MONEY_ACCOUNTING_VERSION } from "@/lib/moneySupply/rules/calculate";
 import { useRef, useState, type FormEvent } from "react";
 import type { CountryId } from "@/lib/constants/countriesCore";
-import { Button } from "@/components/ui";
+import { Button } from "@/components/ui/Button";
 import { ProportionBar } from "@/components/corporation/ledger/ProportionBar";
 import { formatPercent, formatPercentDelta } from "@/lib/ui/numbers";
 import { formatNativeCurrency } from "./centralBankUtils";

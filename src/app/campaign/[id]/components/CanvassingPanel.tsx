@@ -3,7 +3,7 @@
 import { CampaignReview } from "./CampaignReview";
 import { useTranslations } from "next-intl";
 import { useState, useEffect, useCallback } from "react";
-import { Skeleton } from "@/components/ui";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { formatCurrencyFaceAmount } from "@/lib/currency/formatCurrencyFaceAmount";
 import type { CurrencyCode } from "@/lib/constants/currencyCodes";
 import type { CountryId } from "@/lib/constants/countriesCore";

@@ -1,4 +1,4 @@
-import { Skeleton } from "@/components/ui";
+import { Skeleton } from "@/components/ui/Skeleton";
 
 // /portfolio is a large client page that fetches /api/character/portfolio +
 // /api/character/me on mount. This skeleton shows during the segment load so

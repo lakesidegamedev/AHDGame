@@ -1,7 +1,7 @@
 import { type CountryId } from "@/lib/constants/countriesCore";
 import { COUNTRY_CLIENT_CONFIGS } from "@/lib/constants/countryClientConfig";
 import BackButton from "@/components/BackButton";
-import { Skeleton } from "@/components/ui";
+import { Skeleton } from "@/components/ui/Skeleton";
 
 /**
  * Mirrors CentralBankClient's first paint: the header band with its photo,

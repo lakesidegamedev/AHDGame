@@ -2,7 +2,7 @@
 
 import { apiErrorText } from "@/lib/errors/catalog";
 import { useState } from "react";
-import { Modal } from "@/components/ui";
+import { Modal } from "@/components/ui/Modal";
 import { GameMonthTime } from "@/components/time/GameMonthTime";
 import { BLEND, FONT } from "@/components/blend/tokens";
 import {

@@ -24,7 +24,11 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { ArrowRight, Building2, HandCoins, Landmark, WalletCards } from "lucide-react";
 import { CountryFlag } from "@/components/CountryFlag";
-import { Badge, Button, EmptyState, Input, Skeleton } from "@/components/ui";
+import { Badge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { Input } from "@/components/ui/Input";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { useToast } from "@/contexts/ToastContext";
 import { useEconomicIntent } from "@/hooks/useEconomicIntent";
 
