@@ -1,4 +1,13 @@
-### Political economy and small-region fairness
+---
+date: 2026-12-26
+title: Pension support-loss guard, Service Funding view, and size-weighted sprawl
+summary: Adds the pensionSupportGuardEnabled safeguard, single-applied appropriations and shutdown duration tracking behind politicalEconomyV2Enabled, the Service Funding budget panel in six locales, and size-weighted sprawl behind sprawlSizeWeightedEnabled.
+tags: [economy, budget, corporations]
+badges: [minor]
+areas: [fullstack, backend]
+---
+
+## What changed
 
 - Added the `pensionSupportGuardEnabled` safeguard (enabled by default for new worlds) so automatic household spending-support reductions from private pension payouts never leave low-tax households worse off than before receiving their pension.
 - Added opt-in `politicalEconomyV2Enabled` and `sprawlSizeWeightedEnabled` configuration switches (both default `false`, leaving `retailV2Enabled` `false`).

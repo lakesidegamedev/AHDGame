@@ -888,7 +888,7 @@ async function snapshotApprovalHistoryInSession(
           label: shutdownMod.label,
           effect: shutdownMod.effect,
           marginEffect: 0,
-          source: "policy" as const,
+          source: "fiscal" as const,
         });
       }
     }
