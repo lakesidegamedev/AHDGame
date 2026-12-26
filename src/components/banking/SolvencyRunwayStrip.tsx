@@ -1,5 +1,3 @@
-"use client";
-
 import Link from "next/link";
 import type { SolvencyRunway } from "@/lib/banking/rules/solvencyRunway";
 import type { CurrencyCode } from "@/lib/constants/currencies";

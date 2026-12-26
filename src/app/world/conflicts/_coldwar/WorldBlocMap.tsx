@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useEffectEvent, useRef, type ReactNode } from "react";
-import { MAP_SVG } from "./mapSvg";
 import type { BlocId } from "./blocs";
 import { REGION_SHARDS, SOVIET_REPUBLIC_LOOKUP_SHARD } from "@/lib/maps/regionManifest";
 import { computeRegionBlobs } from "@/lib/maps/regionOverlay";
@@ -74,18 +73,29 @@ export function WorldBlocMap({
   useEffect(() => {
     const root = mapRef.current;
     if (!root) return;
-    root.innerHTML = MAP_SVG;
-
     // Best-effort live region-ownership overlay: inject one blob per owner so geometry reflects territory transfers, and hide the base country an overlay draws. No splits means the static map is untouched.
     let cancelled = false;
     (async () => {
       try {
-        const [pcMod, ownResp, ...shardGeos] = await Promise.all([
+        const svgPromise = fetch("/geo/world-bloc-map.svg")
+          .then((r) => {
+            if (!r.ok) throw new Error("Failed to load world bloc map");
+            return r.text();
+          })
+          .then((svgText) => {
+            if (cancelled || !mapRef.current) return false;
+            root.innerHTML = svgText;
+            paint();
+            return true;
+          });
+
+        const [svgReady, pcMod, ownResp, ...shardGeos] = await Promise.all([
+          svgPromise,
           import("polygon-clipping"),
           fetch("/api/maps/region-ownership", { cache: "no-store" }).then((r) => r.json()),
           ...REGION_SHARDS.map((s) => fetch(s.url, { cache: "no-store" }).then((r) => r.json())),
         ]);
-        if (cancelled || !mapRef.current) return;
+        if (!svgReady || cancelled || !mapRef.current) return;
         const ownership: Record<string, string> = ownResp?.ownership ?? {};
 
         const pcRaw = pcMod.default ?? pcMod;

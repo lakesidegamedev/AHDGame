@@ -1,3 +1,4 @@
+import { isValidElement, cloneElement, type ReactElement, type ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -178,9 +179,36 @@ describe("successor-country profile server rendering", () => {
         })
       );
 
+      async function resolveAsyncComponents(node: ReactNode): Promise<ReactNode> {
+        if (Array.isArray(node)) {
+          return Promise.all(node.map(resolveAsyncComponents));
+        }
+        if (!isValidElement<{ children?: ReactNode }>(node)) {
+          return node;
+        }
+        if (typeof node.type === "function" && node.type.constructor.name === "AsyncFunction") {
+          const fn = node.type as (props: Record<string, unknown>) => Promise<ReactNode>;
+          const resolved = await fn(node.props);
+          return resolveAsyncComponents(resolved);
+        }
+        const nextProps: Record<string, unknown> = {};
+        for (const [key, value] of Object.entries(node.props)) {
+          if (key === "children") {
+            nextProps.children = await resolveAsyncComponents(value as ReactNode);
+          } else if (isValidElement(value)) {
+            nextProps[key] = await resolveAsyncComponents(value);
+          } else {
+            nextProps[key] = value;
+          }
+        }
+        return cloneElement(node as ReactElement<Record<string, unknown>>, nextProps);
+      }
+
       const reopenFirstSteps = countryId === "SCO" && !officeHolder;
-      const page = await ProfilePage(
-        reopenFirstSteps ? { searchParams: Promise.resolve({ firstSteps: "1" }) } : undefined
+      const page = await resolveAsyncComponents(
+        await ProfilePage(
+          reopenFirstSteps ? { searchParams: Promise.resolve({ firstSteps: "1" }) } : undefined
+        )
       );
       const html = renderToStaticMarkup(
         <NextIntlClientProvider

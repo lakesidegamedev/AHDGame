@@ -74,7 +74,7 @@ export function BoardCard({
   return (
     <div
       id={`crisis-${crisis.id}`}
-      className={`overflow-hidden rounded-xl border bg-card text-body shadow-card ${BAND_ROW_CLASS[band]} ${
+      className={`ahd-cv-auto overflow-hidden rounded-xl border bg-card text-body shadow-card ${BAND_ROW_CLASS[band]} ${
         selected ? "border-primary" : "border-card-border"
       } ${resolved ? "opacity-70" : ""}`}
     >

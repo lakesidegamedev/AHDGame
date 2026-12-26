@@ -168,6 +168,9 @@ export function SelectedCaucus({
               <img
                 src={caucus.logoUrl}
                 alt={`${caucus.name} logo`}
+                width={80}
+                height={80}
+                loading="lazy"
                 className="order-last h-20 w-20 shrink-0 rounded-lg object-contain sm:h-28 sm:w-28"
               />
             )}

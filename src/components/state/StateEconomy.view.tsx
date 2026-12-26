@@ -447,7 +447,7 @@ export function renderStateEconomyView(context: StateEconomyViewContext): ReactN
                 return (
                   <div
                     key={owner.sectorId}
-                    className="rounded-xl border border-card-border bg-card overflow-hidden"
+                    className="ahd-cv-auto rounded-xl border border-card-border bg-card overflow-hidden"
                   >
                     {/* Header: name + badges + market share */}
                     <div className="flex items-start justify-between px-4 pt-4 pb-3">

@@ -376,7 +376,7 @@ function SectorCard({ sector, view }: { sector: SectorRow; view: SectorView }) {
     : regionUrl(sector.countryId, sector.stateId);
 
   return (
-    <div className="rounded-xl border border-card-border bg-card overflow-hidden shadow-card transition-colors hover:bg-card-elevated/30">
+    <div className="ahd-cv-auto rounded-xl border border-card-border bg-card overflow-hidden shadow-card transition-colors hover:bg-card-elevated/30">
       <div className="px-4 pt-4 pb-3">
         <div className="flex items-start justify-between">
           <div className="min-w-0">

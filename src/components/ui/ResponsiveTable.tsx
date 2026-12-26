@@ -86,7 +86,7 @@ export function ResponsiveTable<T>({
           <div className="px-4 py-8 text-center text-muted">{emptyMessage}</div>
         ) : (
           data.map((row) => (
-            <div key={keyExtractor(row)} className={`p-4 space-y-3 ${cardClassName}`}>
+            <div key={keyExtractor(row)} className={`ahd-cv-auto p-4 space-y-3 ${cardClassName}`}>
               {visibleColumns.map((col) => (
                 <div key={col.key} className="flex flex-col gap-0.5">
                   <span className="text-body-sm font-medium text-muted">

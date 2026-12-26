@@ -324,6 +324,143 @@ export async function getElectorateProjectionParties(
   return electorateProjectionPartiesFromDocs(parties);
 }
 
+const REGION_CACHE_TTL_MS = 30_000;
+const REGION_PLAYERS_SSR_LIMIT = 100;
+
+type RegionPartyOrgEntry = Awaited<ReturnType<typeof loadRegionPartyOrg>>;
+type RegionPlayerEntry = Awaited<ReturnType<typeof loadRegionPlayers>>;
+type RegionNppEntry = Awaited<ReturnType<typeof loadRegionNPPs>>;
+
+const regionPartyOrgCache = new WeakMap<
+  Db,
+  Map<string, { expiresAt: number; promise: Promise<RegionPartyOrgEntry> }>
+>();
+const regionPlayersCache = new WeakMap<
+  Db,
+  Map<string, { expiresAt: number; promise: Promise<RegionPlayerEntry> }>
+>();
+const regionPlayerCountCache = new WeakMap<
+  Db,
+  Map<string, { expiresAt: number; promise: Promise<number> }>
+>();
+const regionNppsCache = new WeakMap<
+  Db,
+  Map<string, { expiresAt: number; promise: Promise<RegionNppEntry> }>
+>();
+
+function withRegionTtlCache<T>(
+  cacheMap: WeakMap<Db, Map<string, { expiresAt: number; promise: Promise<T> }>>,
+  db: Db,
+  key: string,
+  loader: () => Promise<T>
+): Promise<T> {
+  const dbName = typeof db.databaseName === "string" ? db.databaseName : "";
+  if (dbName.length === 0) {
+    // Skip caching unnamed mock DB instances used by tests.
+    return loader();
+  }
+  const fullKey = `${dbName}:${key}`;
+  const now = Date.now();
+  let dbCache = cacheMap.get(db);
+  if (!dbCache) {
+    dbCache = new Map();
+    cacheMap.set(db, dbCache);
+  }
+  const cached = dbCache.get(fullKey);
+  if (cached && cached.expiresAt > now) {
+    return cached.promise;
+  }
+  const promise = loader().catch((err) => {
+    const cur = cacheMap.get(db);
+    if (cur?.get(fullKey)?.promise === promise) cur.delete(fullKey);
+    throw err;
+  });
+  dbCache.set(fullKey, { expiresAt: now + REGION_CACHE_TTL_MS, promise });
+  return promise;
+}
+
+export function resetRegionPartyOrgCacheForTests(db?: Db): void {
+  if (db) regionPartyOrgCache.delete(db);
+}
+
+export function resetRegionPlayersCacheForTests(db?: Db): void {
+  if (db) regionPlayersCache.delete(db);
+}
+
+export function resetRegionPlayerCountCacheForTests(db?: Db): void {
+  if (db) regionPlayerCountCache.delete(db);
+}
+
+export function resetRegionNPPsCacheForTests(db?: Db): void {
+  if (db) regionNppsCache.delete(db);
+}
+
+async function loadRegionPartyOrg(
+  db: Db,
+  stateId: string,
+  countryId: CountryId,
+  preloaded?: { rows?: StatePartyOrg[]; parties?: PoliticalParty[] }
+) {
+  const partyOrg =
+    preloaded?.rows ?? (await statePartyOrgCollection(db).find({ countryId, stateId }).toArray());
+
+  const partyIds = [...new Set(partyOrg.map((po) => po.partyId))];
+  const partySeqIds = partyIds.map(Number).filter(Boolean);
+  const partySeqSet = new Set(partySeqIds);
+  const parties = preloaded?.parties
+    ? preloaded.parties.filter((p) => partySeqSet.has(p.sequentialId) && p.isDefunct !== true)
+    : partySeqIds.length
+      ? await politicalPartiesCollection(db)
+          .find({
+            sequentialId: { $in: partySeqIds },
+            countryId,
+            // A merge keeps the absorbed party as a tombstone for history.
+            // Legacy worlds can still carry its pre-cleanup state rows, but
+            // those rows are not an active regional party organization.
+            isDefunct: { $ne: true },
+          })
+          .toArray()
+      : [];
+  const partyMap = new Map(parties.map((p) => [String(p.sequentialId), p]));
+
+  // Batch-fetch chair characters so each state-party card can surface its
+  // chair's name without an N+1 query per party.
+  const chairIds = partyOrg
+    .map((po) => po.chairId)
+    .filter((id): id is NonNullable<typeof id> => id != null);
+  const chairs = chairIds.length
+    ? await charactersCollection(db)
+        .find({ _id: { $in: chairIds } })
+        .project<{ _id: (typeof chairIds)[number]; name: string; sequentialId?: number }>({
+          _id: 1,
+          name: 1,
+          sequentialId: 1,
+        })
+        .toArray()
+    : [];
+  const chairById = new Map(
+    chairs.map((c) => [c._id.toString(), { name: c.name, seqId: c.sequentialId }] as const)
+  );
+
+  return partyOrg
+    .filter((po) => partyMap.has(po.partyId))
+    .map((po) => {
+      const party = partyMap.get(po.partyId);
+      const chairIdStr = po.chairId?.toString();
+      const chair = chairIdStr ? chairById.get(chairIdStr) : undefined;
+      return {
+        ...po,
+        countryId,
+        partyName: party?.name || po.partyId,
+        partyAbbreviation: party?.abbreviation || "???",
+        partyColor: party?.color || "#888888",
+        isDefault: party?.isDefault ?? false,
+        chairName: chair?.name,
+        chairCharacterId: chair?.seqId ? String(chair.seqId) : chairIdStr,
+      };
+    });
+}
+
 export async function getRegionPartyOrg(
   stateId: string,
   countryId: CountryId,
@@ -331,64 +468,9 @@ export async function getRegionPartyOrg(
 ) {
   try {
     const db = await getDb();
-    const partyOrg =
-      preloaded?.rows ?? (await statePartyOrgCollection(db).find({ countryId, stateId }).toArray());
-
-    const partyIds = [...new Set(partyOrg.map((po) => po.partyId))];
-    const partySeqIds = partyIds.map(Number).filter(Boolean);
-    const partySeqSet = new Set(partySeqIds);
-    const parties = preloaded?.parties
-      ? preloaded.parties.filter((p) => partySeqSet.has(p.sequentialId) && p.isDefunct !== true)
-      : partySeqIds.length
-        ? await politicalPartiesCollection(db)
-            .find({
-              sequentialId: { $in: partySeqIds },
-              countryId,
-              // A merge keeps the absorbed party as a tombstone for history.
-              // Legacy worlds can still carry its pre-cleanup state rows, but
-              // those rows are not an active regional party organization.
-              isDefunct: { $ne: true },
-            })
-            .toArray()
-        : [];
-    const partyMap = new Map(parties.map((p) => [String(p.sequentialId), p]));
-
-    // Batch-fetch chair characters so each state-party card can surface its
-    // chair's name without an N+1 query per party.
-    const chairIds = partyOrg
-      .map((po) => po.chairId)
-      .filter((id): id is NonNullable<typeof id> => id != null);
-    const chairs = chairIds.length
-      ? await charactersCollection(db)
-          .find({ _id: { $in: chairIds } })
-          .project<{ _id: (typeof chairIds)[number]; name: string; sequentialId?: number }>({
-            _id: 1,
-            name: 1,
-            sequentialId: 1,
-          })
-          .toArray()
-      : [];
-    const chairById = new Map(
-      chairs.map((c) => [c._id.toString(), { name: c.name, seqId: c.sequentialId }] as const)
+    return await withRegionTtlCache(regionPartyOrgCache, db, `${countryId}:${stateId}`, () =>
+      loadRegionPartyOrg(db, stateId, countryId, preloaded)
     );
-
-    return partyOrg
-      .filter((po) => partyMap.has(po.partyId))
-      .map((po) => {
-        const party = partyMap.get(po.partyId);
-        const chairIdStr = po.chairId?.toString();
-        const chair = chairIdStr ? chairById.get(chairIdStr) : undefined;
-        return {
-          ...po,
-          countryId,
-          partyName: party?.name || po.partyId,
-          partyAbbreviation: party?.abbreviation || "???",
-          partyColor: party?.color || "#888888",
-          isDefault: party?.isDefault ?? false,
-          chairName: chair?.name,
-          chairCharacterId: chair?.seqId ? String(chair.seqId) : chairIdStr,
-        };
-      });
   } catch (error) {
     logger.error("regionData", "Error fetching region party org:", error);
     return [];
@@ -461,17 +543,20 @@ export function serializeRegionPlayers(players: Awaited<ReturnType<typeof getReg
     }));
 }
 
-export async function getRegionPlayers(stateId: string) {
-  try {
-    const db = await getDb();
-    const players = await charactersCollection(db)
-      .find({ homeState: stateId })
-      .project<RegionPlayerRow>(REGION_PLAYER_PROJECTION)
-      .sort({ name: 1 })
-      .toArray();
+async function loadRegionPlayers(db: Db, stateId: string, countryId?: CountryId) {
+  const filter = countryId ? { countryId, homeState: stateId } : { homeState: stateId };
+  const players = await charactersCollection(db)
+    .find(filter)
+    .project<RegionPlayerRow>(REGION_PLAYER_PROJECTION)
+    .sort({ politicalInfluence: -1, name: 1 })
+    .limit(REGION_PLAYERS_SSR_LIMIT)
+    .toArray();
 
-    const userIds = players.map((p) => p.userId);
-    const users = await usersCollection(db)
+  const userIds = players.map((p) => p.userId);
+  if (userIds.length === 0) return [];
+
+  const [users, borderMap] = await Promise.all([
+    usersCollection(db)
       .find({ _id: { $in: userIds } })
       .project<
         Pick<
@@ -495,42 +580,126 @@ export async function getRegionPlayers(stateId: string) {
         discordId: 1,
         discordAvatar: 1,
       })
-      .toArray();
-    const bannedUserIds = new Set(users.filter((u) => u.isBanned).map((u) => u._id.toString()));
-    const borderMap = await fetchBordersByUserIds(db, userIds);
-    const userDataMap = new Map(
-      users.map((u) => {
-        const border = borderMap.get(u._id.toString());
-        return [
-          u._id.toString(),
-          {
-            borderKey: border?.borderKey ?? null,
-            tintColor: border?.tintColor ?? null,
-            discordId: u.discordId ?? null,
-            discordAvatar: u.discordAvatar ?? null,
-            isAdmin: u.isAdmin === true || u.role === "admin",
-            isModerator: u.role === "moderator" || u.role === "admin" || u.isAdmin === true,
-          },
-        ];
-      })
-    );
+      .toArray(),
+    fetchBordersByUserIds(db, userIds),
+  ]);
+  const bannedUserIds = new Set(users.filter((u) => u.isBanned).map((u) => u._id.toString()));
+  const userDataMap = new Map(
+    users.map((u) => {
+      const border = borderMap.get(u._id.toString());
+      return [
+        u._id.toString(),
+        {
+          borderKey: border?.borderKey ?? null,
+          tintColor: border?.tintColor ?? null,
+          discordId: u.discordId ?? null,
+          discordAvatar: u.discordAvatar ?? null,
+          isAdmin: u.isAdmin === true || u.role === "admin",
+          isModerator: u.role === "moderator" || u.role === "admin" || u.isAdmin === true,
+        },
+      ];
+    })
+  );
 
-    return players
-      .filter((p) => !bannedUserIds.has(p.userId.toString()))
-      .map((p) => {
-        const userData = userDataMap.get(p.userId.toString());
-        return Object.assign(p, {
-          avatarUrl: resolveCharacterAvatarUrl(p, userData) ?? p.avatarUrl,
-          borderKey: userData?.borderKey ?? null,
-          tintColor: userData?.tintColor ?? null,
-          isAdmin: userData?.isAdmin ?? false,
-          isModerator: userData?.isModerator ?? false,
-        });
+  return players
+    .filter((p) => !bannedUserIds.has(p.userId.toString()))
+    .map((p) => {
+      const userData = userDataMap.get(p.userId.toString());
+      return Object.assign(p, {
+        avatarUrl: resolveCharacterAvatarUrl(p, userData) ?? p.avatarUrl,
+        borderKey: userData?.borderKey ?? null,
+        tintColor: userData?.tintColor ?? null,
+        isAdmin: userData?.isAdmin ?? false,
+        isModerator: userData?.isModerator ?? false,
       });
+    });
+}
+
+export async function getRegionPlayers(stateId: string, countryId?: CountryId) {
+  try {
+    const db = await getDb();
+    return await withRegionTtlCache(regionPlayersCache, db, `${countryId ?? "*"}:${stateId}`, () =>
+      loadRegionPlayers(db, stateId, countryId)
+    );
   } catch (error) {
     logger.error("regionData", "Error fetching region players:", error);
     return [];
   }
+}
+
+export async function getRegionPlayerCount(
+  stateId: string,
+  countryId?: CountryId
+): Promise<number> {
+  try {
+    const db = await getDb();
+    const filter = countryId ? { countryId, homeState: stateId } : { homeState: stateId };
+    return await withRegionTtlCache(
+      regionPlayerCountCache,
+      db,
+      `${countryId ?? "*"}:${stateId}`,
+      () => charactersCollection(db).countDocuments(filter)
+    );
+  } catch (error) {
+    logger.error("regionData", "Error counting region players:", error);
+    return 0;
+  }
+}
+
+async function loadRegionNPPs(
+  db: Db,
+  stateId: string,
+  countryId: CountryId,
+  preloadedParties?: readonly PoliticalParty[]
+) {
+  const npps = await nppsCollection(db)
+    .find({ homeState: stateId, retiredAt: null })
+    .project<
+      Pick<
+        NPP,
+        | "_id"
+        | "name"
+        | "party"
+        | "homeState"
+        | "politicalInfluence"
+        | "currentOffice"
+        | "avatarUrl"
+        | "borderKey"
+        | "tintColor"
+        | "sequentialId"
+      >
+    >({
+      name: 1,
+      party: 1,
+      homeState: 1,
+      politicalInfluence: 1,
+      currentOffice: 1,
+      avatarUrl: 1,
+      borderKey: 1,
+      tintColor: 1,
+      sequentialId: 1,
+    })
+    .sort({ name: 1 })
+    .toArray();
+
+  const partyIds = [...new Set(npps.map((n) => n.party).filter(Boolean))];
+  const partySeqIds = partyIds.map(Number).filter(Boolean);
+  const parties = preloadedParties
+    ? preloadedParties
+    : partySeqIds.length
+      ? await politicalPartiesCollection(db)
+          .find({ sequentialId: { $in: partySeqIds }, countryId })
+          .toArray()
+      : [];
+  const partyMap = new Map(
+    parties.map((p) => [String(p.sequentialId), { name: p.name, color: p.color }])
+  );
+
+  return npps.map((npp) => ({
+    ...npp,
+    partyName: npp.party ? partyMap.get(npp.party)?.name : undefined,
+    partyColor: npp.party ? partyMap.get(npp.party)?.color : undefined,
+  }));
 }
 
 export async function getRegionNPPs(
@@ -540,54 +709,9 @@ export async function getRegionNPPs(
 ) {
   try {
     const db = await getDb();
-    const npps = await nppsCollection(db)
-      .find({ homeState: stateId, retiredAt: null })
-      .project<
-        Pick<
-          NPP,
-          | "_id"
-          | "name"
-          | "party"
-          | "homeState"
-          | "politicalInfluence"
-          | "currentOffice"
-          | "avatarUrl"
-          | "borderKey"
-          | "tintColor"
-          | "sequentialId"
-        >
-      >({
-        name: 1,
-        party: 1,
-        homeState: 1,
-        politicalInfluence: 1,
-        currentOffice: 1,
-        avatarUrl: 1,
-        borderKey: 1,
-        tintColor: 1,
-        sequentialId: 1,
-      })
-      .sort({ name: 1 })
-      .toArray();
-
-    const partyIds = [...new Set(npps.map((n) => n.party).filter(Boolean))];
-    const partySeqIds = partyIds.map(Number).filter(Boolean);
-    const parties = preloadedParties
-      ? preloadedParties
-      : partySeqIds.length
-        ? await politicalPartiesCollection(db)
-            .find({ sequentialId: { $in: partySeqIds }, countryId })
-            .toArray()
-        : [];
-    const partyMap = new Map(
-      parties.map((p) => [String(p.sequentialId), { name: p.name, color: p.color }])
+    return await withRegionTtlCache(regionNppsCache, db, `${countryId}:${stateId}`, () =>
+      loadRegionNPPs(db, stateId, countryId, preloadedParties)
     );
-
-    return npps.map((npp) => ({
-      ...npp,
-      partyName: npp.party ? partyMap.get(npp.party)?.name : undefined,
-      partyColor: npp.party ? partyMap.get(npp.party)?.color : undefined,
-    }));
   } catch (error) {
     logger.error("regionData", "Error fetching region NPPs:", error);
     return [];

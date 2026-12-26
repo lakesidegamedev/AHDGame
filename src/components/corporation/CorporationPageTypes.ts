@@ -229,6 +229,14 @@ export interface CorporationDetail {
    * Absent on stale payloads; treat as unknown.
    */
   wikiPagePublished?: boolean;
+  /** Lightweight summaries folded into the detail payload so Overview avoids extra fetches. */
+  openVotesCount?: number;
+  hasNationalizationStatus?: boolean;
+  bondSummary?: {
+    activeCount: number;
+    hasDefaulted: boolean;
+    soonestMaturityTurn: number | null;
+  };
   /**
    * CEO self-acquisition window status — present only for the corp's own CEO.
    * Drives the buy-modal live status + countdown for the 10%/120-turn cap.

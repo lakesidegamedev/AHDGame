@@ -86,7 +86,47 @@ export interface StateOverviewPreloaded {
   gameStateDoc?: { _id: string; currentTurn?: number } | null;
 }
 
+const STATE_OVERVIEW_CACHE_TTL_MS = 30_000;
+const stateOverviewCache = new WeakMap<
+  Db,
+  Map<string, { expiresAt: number; promise: Promise<StateOverviewResult> }>
+>();
+
+export function resetStateOverviewCacheForTests(db?: Db): void {
+  if (db) stateOverviewCache.delete(db);
+}
+
 export async function getStateOverview(
+  db: Db,
+  args: { countryId: CountryId; stateId: string },
+  preloaded?: StateOverviewPreloaded
+): Promise<StateOverviewResult> {
+  const dbName = typeof db.databaseName === "string" ? db.databaseName : "";
+  if (dbName.length === 0) {
+    // Skip caching unnamed mock DB instances used by tests.
+    return loadStateOverview(db, args, preloaded);
+  }
+  const key = `${dbName}:${args.countryId}:${args.stateId}`;
+  const now = Date.now();
+  let dbCache = stateOverviewCache.get(db);
+  if (!dbCache) {
+    dbCache = new Map();
+    stateOverviewCache.set(db, dbCache);
+  }
+  const cached = dbCache.get(key);
+  if (cached && cached.expiresAt > now) {
+    return cached.promise;
+  }
+  const promise = loadStateOverview(db, args, preloaded).catch((err) => {
+    const cur = stateOverviewCache.get(db);
+    if (cur?.get(key)?.promise === promise) cur.delete(key);
+    throw err;
+  });
+  dbCache.set(key, { expiresAt: now + STATE_OVERVIEW_CACHE_TTL_MS, promise });
+  return promise;
+}
+
+async function loadStateOverview(
   db: Db,
   args: { countryId: CountryId; stateId: string },
   preloaded?: StateOverviewPreloaded

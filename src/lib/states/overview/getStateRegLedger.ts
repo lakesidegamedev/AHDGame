@@ -39,13 +39,54 @@ export interface StateRegLedgerPreloaded {
   parties?: PoliticalParty[];
 }
 
+const STATE_REG_LEDGER_CACHE_TTL_MS = 30_000;
+const stateRegLedgerCache = new WeakMap<
+  Db,
+  Map<string, { expiresAt: number; promise: Promise<StateRegLedgerResult> }>
+>();
+
+export function resetStateRegLedgerCacheForTests(db?: Db): void {
+  if (db) stateRegLedgerCache.delete(db);
+}
+
 export async function getStateRegLedger(
   db: Db,
   args: { countryId: CountryId; stateId: string; lookbackTurns?: number },
   preloaded?: StateRegLedgerPreloaded
 ): Promise<StateRegLedgerResult> {
-  const { countryId, stateId } = args;
   const lookback = args.lookbackTurns ?? REG_LEDGER_LOOKBACK_TURNS;
+  const dbName = typeof db.databaseName === "string" ? db.databaseName : "";
+  if (dbName.length === 0) {
+    // Skip caching unnamed mock DB instances used by tests.
+    return loadStateRegLedger(db, args, lookback, preloaded);
+  }
+  const key = `${dbName}:${args.countryId}:${args.stateId}:${lookback}`;
+  const now = Date.now();
+  let dbCache = stateRegLedgerCache.get(db);
+  if (!dbCache) {
+    dbCache = new Map();
+    stateRegLedgerCache.set(db, dbCache);
+  }
+  const cached = dbCache.get(key);
+  if (cached && cached.expiresAt > now) {
+    return cached.promise;
+  }
+  const promise = loadStateRegLedger(db, args, lookback, preloaded).catch((err) => {
+    const cur = stateRegLedgerCache.get(db);
+    if (cur?.get(key)?.promise === promise) cur.delete(key);
+    throw err;
+  });
+  dbCache.set(key, { expiresAt: now + STATE_REG_LEDGER_CACHE_TTL_MS, promise });
+  return promise;
+}
+
+async function loadStateRegLedger(
+  db: Db,
+  args: { countryId: CountryId; stateId: string; lookbackTurns?: number },
+  lookback: number,
+  preloaded?: StateRegLedgerPreloaded
+): Promise<StateRegLedgerResult> {
+  const { countryId, stateId } = args;
 
   const [rows, parties] = await Promise.all([
     preloaded?.rows !== undefined

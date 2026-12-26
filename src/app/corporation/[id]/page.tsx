@@ -20,6 +20,7 @@ import { BadgeCount, Skeleton } from "@/components/ui";
 import { ErrorRef } from "@/components/ui/ErrorRef";
 import BackButton from "@/components/BackButton";
 import { useToast } from "@/contexts/ToastContext";
+import { useOptionalAuthMe } from "@/contexts/AuthDataContext";
 import { getExchangeForCountry } from "@/lib/stockExchange/rules/exchangeRegistry";
 import { MONEY_PERIODS, type MoneyPeriod } from "@/lib/constants/moneyTimescale";
 
@@ -143,6 +144,7 @@ function useCorporationDetailPageContext() {
   const searchParams = useSearchParams();
   const pathname = usePathname();
   const { showToast } = useToast();
+  const authCtx = useOptionalAuthMe();
   const id = params.id as string;
 
   const [corporation, setCorporation] = useState<CorporationDetail | null>(null);
@@ -157,15 +159,20 @@ function useCorporationDetailPageContext() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [errorRef, setErrorRef] = useState<string | null>(null);
-  const [isModerator, setIsModerator] = useState(false);
-  const [isAdmin, setIsAdmin] = useState(false);
+  const isAdmin = Boolean(authCtx?.user?.isAdmin);
+  const isModerator = Boolean(authCtx?.user?.isModerator) && !isAdmin;
+  const hasSession = authCtx ? authCtx.hasSession : true;
   const [modViewEnabled, setModViewEnabled] = useState(false);
   const [modViewLoading, setModViewLoading] = useState(false);
-  const [myCharacterId, setMyCharacterId] = useState<string | null>(null);
+  const [myCharacterId, setMyCharacterId] = useState<string | null>(
+    authCtx?.user?.character?.id ?? null
+  );
   const [myCashOnHand, setMyCashOnHand] = useState<number>(0);
   const [myCurrencyBalances, setMyCurrencyBalances] = useState<Partial<Record<string, number>>>({});
   const [myHomeCurrency, setMyHomeCurrency] = useState<string>("USD");
-  const [myAutoConvertEnabled, setMyAutoConvertEnabled] = useState(true);
+  const [myAutoConvertEnabled, setMyAutoConvertEnabled] = useState(
+    authCtx?.user?.character?.autoConvertEnabled ?? true
+  );
   const [myCorporation, setMyCorporation] = useState<{
     id: string;
     name: string;
@@ -229,10 +236,14 @@ function useCorporationDetailPageContext() {
   const commoditiesTabDiscovery = useFeatureSeen(CORP_PAGE_FEATURE_KEYS.commoditiesTab);
   const { isNew: commoditiesTabIsNew, markSeen: markCommoditiesTabSeen } = commoditiesTabDiscovery;
 
-  // Started here, with the first paint, rather than in the components that render
-  // the answers: those only mount after the corporation payload lands, which put
-  // both behind a second round trip on the highest-traffic page in the game.
-  const { nationalizationStatus, openVotes } = useCorporationPageData(id, activeTab === "overview");
+  // Gated by lightweight summary hints from GET /api/corporations/[id] so
+  // corporations without nationalization status or open votes skip both fetches.
+  const { nationalizationStatus, openVotes } = useCorporationPageData(
+    id,
+    activeTab === "overview",
+    corporation?.hasNationalizationStatus,
+    corporation?.openVotesCount
+  );
 
   const corpIsPrivate = !!corporation?.isPrivate;
 
@@ -404,84 +415,73 @@ function useCorporationDetailPageContext() {
   }, [fetchCorporation]);
 
   const fetchViewerContext = useCallback(async () => {
-    return Promise.all([fetch("/api/character/me"), fetch("/api/auth/me")])
-      .then(async ([characterRes, authRes]) => {
+    if (!hasSession) {
+      resetViewerContext();
+      return;
+    }
+    return fetch("/api/character/me")
+      .then(async (characterRes) => {
         if (!characterRes.ok) {
           if (characterRes.status === 401) {
             resetViewerContext();
           }
-        } else {
-          const data = (await characterRes.json()) as {
-            character?: {
-              _id: string;
-              cashOnHand?: number;
-              currencyBalances?: { personal?: Partial<Record<string, number>> };
-              homeCurrency?: string;
-              autoConvertEnabled?: boolean;
-            } | null;
-            corporation?: {
-              _id: string;
-              name: string;
-              liquidCapital?: number;
-              liquidCurrencyCode?: string;
-              bankCashReserves?: number;
-              bankCurrency?: string;
-              isInvestmentBank?: boolean;
-              isNationalCorp?: boolean;
-            } | null;
-          };
-          if (!data.character) {
-            resetViewerContext();
-          } else {
-            setMyCharacterId(data.character._id);
-            // Post-Phase-8: prefer the per-currency personal balance in the
-            // character's home currency; fall back to the legacy cashOnHand field
-            // for any pre-migration clients.
-            const homeCurrency = data.character.homeCurrency ?? "USD";
-            setMyCashOnHand(
-              data.character.currencyBalances?.personal?.[homeCurrency] ??
-                data.character.cashOnHand ??
-                0
-            );
-            setMyCurrencyBalances(data.character.currencyBalances?.personal ?? {});
-            setMyHomeCurrency(homeCurrency);
-            setMyAutoConvertEnabled(data.character.autoConvertEnabled ?? true);
-
-            if (
-              data.corporation &&
-              data.corporation._id !== id &&
-              !data.corporation.isNationalCorp
-            ) {
-              setMyCorporation({
-                id: data.corporation._id,
-                name: data.corporation.name,
-                liquidCapital: data.corporation.liquidCapital ?? 0,
-                liquidCurrencyCode: data.corporation.liquidCurrencyCode,
-                bankCashReserves: data.corporation.bankCashReserves,
-                bankCurrency: data.corporation.bankCurrency,
-                isInvestmentBank: data.corporation.isInvestmentBank,
-              });
-            } else {
-              setMyCorporation(null);
-            }
-          }
+          return;
         }
-        if (authRes.ok) {
-          const authData = (await authRes.json()) as {
-            user?: { isModerator?: boolean; isAdmin?: boolean } | null;
-          };
-          const admin = Boolean(authData.user?.isAdmin);
-          setIsAdmin(admin);
-          setIsModerator(Boolean(authData.user?.isModerator) && !admin);
+        const data = (await characterRes.json()) as {
+          character?: {
+            _id: string;
+            cashOnHand?: number;
+            currencyBalances?: { personal?: Partial<Record<string, number>> };
+            homeCurrency?: string;
+            autoConvertEnabled?: boolean;
+          } | null;
+          corporation?: {
+            _id: string;
+            name: string;
+            liquidCapital?: number;
+            liquidCurrencyCode?: string;
+            bankCashReserves?: number;
+            bankCurrency?: string;
+            isInvestmentBank?: boolean;
+            isNationalCorp?: boolean;
+          } | null;
+        };
+        if (!data.character) {
+          resetViewerContext();
+          return;
+        }
+        setMyCharacterId(data.character._id);
+        // Post-Phase-8: prefer the per-currency personal balance in the
+        // character's home currency; fall back to the legacy cashOnHand field
+        // for any pre-migration clients.
+        const homeCurrency = data.character.homeCurrency ?? "USD";
+        setMyCashOnHand(
+          data.character.currencyBalances?.personal?.[homeCurrency] ??
+            data.character.cashOnHand ??
+            0
+        );
+        setMyCurrencyBalances(data.character.currencyBalances?.personal ?? {});
+        setMyHomeCurrency(homeCurrency);
+        setMyAutoConvertEnabled(data.character.autoConvertEnabled ?? true);
+
+        if (data.corporation && data.corporation._id !== id && !data.corporation.isNationalCorp) {
+          setMyCorporation({
+            id: data.corporation._id,
+            name: data.corporation.name,
+            liquidCapital: data.corporation.liquidCapital ?? 0,
+            liquidCurrencyCode: data.corporation.liquidCurrencyCode,
+            bankCashReserves: data.corporation.bankCashReserves,
+            bankCurrency: data.corporation.bankCurrency,
+            isInvestmentBank: data.corporation.isInvestmentBank,
+          });
         } else {
-          setIsModerator(false);
-          setIsAdmin(false);
+          setMyCorporation(null);
         }
       })
       .catch(async () => {
         // Preserve the current viewer state on transient failures.
       });
-  }, [id, resetViewerContext]);
+  }, [hasSession, id, resetViewerContext]);
   const enableModView = useCallback(async () => {
     if (!corporation) return;
     setModViewLoading(true);
@@ -523,9 +523,16 @@ function useCorporationDetailPageContext() {
     router.replace(`/portfolio/corporation/${pathSeg}`);
   }, [searchParams, corporation, router]);
 
-  // CEO bond-default crisis modal (non-national corps only)
+  // CEO bond-default crisis modal (non-national corps with a defaulted bond only)
   useEffect(() => {
-    if (!isCeo || !corporation || corporation.countryOwnerId) return;
+    if (
+      !isCeo ||
+      !corporation ||
+      corporation.countryOwnerId ||
+      corporation.bondSummary?.hasDefaulted !== true
+    ) {
+      return;
+    }
     async function checkBondDefault() {
       try {
         const res = await fetch(`/api/corporations/${id}/bond-default`);
@@ -580,16 +587,21 @@ function useCorporationDetailPageContext() {
   }, ["turn_complete", "market_tick"]);
 
   useEffect(() => {
-    if (activeTab === "overview" || activeTab === "credit" || activeTab === "financials") {
+    if (
+      activeTab === "credit" ||
+      activeTab === "financials" ||
+      corporation?.bondSummary?.hasDefaulted === true
+    ) {
       void fetchBondInfo();
     }
-  }, [activeTab, fetchBondInfo]);
+  }, [activeTab, corporation?.bondSummary?.hasDefaulted, fetchBondInfo]);
 
   useEffect(() => {
     if (
       corporation &&
       (isCeo || corporation.viewerIsControllingParentCeo) &&
-      !corporation.countryOwnerId
+      !corporation.countryOwnerId &&
+      (corporation.bondSummary?.activeCount ?? 0) > 0
     ) {
       void fetchBondInfo();
     }

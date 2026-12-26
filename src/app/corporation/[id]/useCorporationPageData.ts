@@ -6,20 +6,23 @@ import type { NationalizationStatus } from "@/components/corporation/Nationaliza
 import type { OpenVote } from "@/components/corporation/overview/VoteDocket";
 
 /**
- * Data the corporation page body needs from its own endpoints.
+ * Secondary data the corporation page body needs from its own endpoints.
  *
- * The page knows the corporation id from the route, so it issues both requests
- * at mount, in parallel with the payload, and hands the answers down instead of
- * letting late-mounting children fetch them a round trip behind the page.
+ * Driven by summary hints folded into GET /api/corporations/[id] so most
+ * visits skip /nationalization-status and /votes?status=open altogether.
+ * `openVotes` stays initialized to `[]` (never `undefined`) so OverviewTab
+ * does not run its fallback fetch when openVotesCount is 0.
  */
 export function useCorporationPageData(
   corpId: string,
   /** Only the Overview tab draws the docket; every tab draws the status strip. */
-  wantsOpenVotes: boolean
+  wantsOpenVotes: boolean,
+  hasNationalizationStatus?: boolean,
+  openVotesCount?: number
 ): {
-  /** Null until the answer lands; the page always owns this request. */
+  /** Null until the answer lands or when the corporation has no nationalization status. */
   nationalizationStatus: NationalizationStatus | null;
-  /** Empty until the answer lands. */
+  /** Empty until the answer lands or when there are no open votes. */
   openVotes: OpenVote[];
 } {
   const [nationalizationStatus, setNationalizationStatus] = useState<NationalizationStatus | null>(
@@ -28,6 +31,7 @@ export function useCorporationPageData(
   const [openVotes, setOpenVotes] = useState<OpenVote[]>([]);
 
   useEffect(() => {
+    if (hasNationalizationStatus !== true) return;
     let cancelled = false;
     fetchJson<NationalizationStatus>(`/api/corporations/${corpId}/nationalization-status`, {
       feature: "nationalization-status",
@@ -40,10 +44,10 @@ export function useCorporationPageData(
     return () => {
       cancelled = true;
     };
-  }, [corpId]);
+  }, [corpId, hasNationalizationStatus]);
 
   useEffect(() => {
-    if (!wantsOpenVotes) return;
+    if (!wantsOpenVotes || (openVotesCount ?? 0) <= 0) return;
     let cancelled = false;
     fetchJson<unknown>(`/api/corporations/${corpId}/votes?status=open`, {
       feature: "corp-open-votes",
@@ -56,7 +60,7 @@ export function useCorporationPageData(
     return () => {
       cancelled = true;
     };
-  }, [corpId, wantsOpenVotes]);
+  }, [corpId, wantsOpenVotes, openVotesCount]);
 
   return { nationalizationStatus, openVotes };
 }

@@ -1,5 +1,3 @@
-"use client";
-
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import type { LiveFiscalImpactPreview } from "@/lib/legislature/rules/fiscalImpactPreview";
 import { formatPercent, formatPercentDelta, formatPercentagePoints } from "@/lib/ui/numbers";

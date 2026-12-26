@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { ObjectId, type Db } from "mongodb";
 import { planGameStateRebuild } from "@/lib/admin/resetContract/rules/gameStateRebuild";
 import { diffSwitches, formatSwitchChange } from "@/lib/admin/resetContract/rules/switchChanges";
+import { FRESH_PLANTS_CONFIG_UNSET } from "@/lib/admin/economyReset/freshWorldConfig";
 import {
   STALE_MARKET_MODE_STAMP_UNSET,
   STALE_PER_WORLD_GAME_CONFIG_UNSET,
@@ -13,6 +14,7 @@ import {
   FRESH_WORLD_GAME_CONFIG_FLAGS,
   NON_GAMEPLAY_GAME_STATE_FIELDS,
 } from "@/lib/seeds/reference/featureFlagDefaults";
+import { FRESH_PLANTS_SETTINGS } from "@/lib/seeds/reference/freshPlantsSettings";
 import { GAME_STATE_RESET_PRESERVED_FIELD_REASONS } from "./rules/gameStateFields";
 import { planFreshGameState, type FreshGameStateInputs } from "./rules/planFreshGameState";
 
@@ -43,10 +45,11 @@ export async function resetGameConfig(db: Db) {
   await gameConfigCollection(db).updateOne(
     { _id: "default" },
     {
-      $set: { ...FRESH_WORLD_GAME_CONFIG_FLAGS },
+      $set: { ...FRESH_WORLD_GAME_CONFIG_FLAGS, ...FRESH_PLANTS_SETTINGS },
       $unset: {
         ...STALE_PER_WORLD_GAME_CONFIG_UNSET,
         ...STALE_MARKET_MODE_STAMP_UNSET,
+        ...FRESH_PLANTS_CONFIG_UNSET,
         // A scheduled pause references the outgoing world's turn counter.
         economyPauseUntilTurn: "",
       },
