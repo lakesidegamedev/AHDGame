@@ -29,7 +29,6 @@ export function CorpCashStatusChip({
   // preference instead of forcing home currency.
   const anchorCash = toInternalFrom(corp.liquidCapital, corpCurrency);
   const cashDisplay = formatAmount(anchorCash, corpCurrency);
-  const cashBreakdownValue = formatFull(anchorCash, corpCurrency);
   return (
     <InfoTooltip
       className="cursor-pointer"
@@ -56,18 +55,25 @@ export function CorpCashStatusChip({
           {cashDisplay}
         </button>
       }
-    >
-      <p className="font-semibold text-foreground mb-2">{corp.name}</p>
-      <BreakdownRow label="Cash on hand" value={cashBreakdownValue} valueClass="text-info" />
-      {cashHistory.length >= 2 && (
-        <div className="mt-2 mb-1">
-          <p className="text-body-sm text-muted mb-1">
-            Corp cash (last {cashHistory.length} turns)
-          </p>
-          <Sparkline data={cashHistory} color="#38bdf8" width={188} height={30} />
-        </div>
+      renderTooltip={() => (
+        <>
+          <p className="font-semibold text-foreground mb-2">{corp.name}</p>
+          <BreakdownRow
+            label="Cash on hand"
+            value={formatFull(anchorCash, corpCurrency)}
+            valueClass="text-info"
+          />
+          {cashHistory.length >= 2 && (
+            <div className="mt-2 mb-1">
+              <p className="text-body-sm text-muted mb-1">
+                Corp cash (last {cashHistory.length} turns)
+              </p>
+              <Sparkline data={cashHistory} color="#38bdf8" width={188} height={30} />
+            </div>
+          )}
+          <TooltipLink href={`/corporation/${corp.sequentialId}`}>View corporation</TooltipLink>
+        </>
       )}
-      <TooltipLink href={`/corporation/${corp.sequentialId}`}>View corporation</TooltipLink>
-    </InfoTooltip>
+    />
   );
 }

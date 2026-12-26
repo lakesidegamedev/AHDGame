@@ -19,7 +19,7 @@ import {
 import { getCabinetWhipChamber } from "@/lib/partyWhips/constraints";
 import { getOfficeTypeForChamber } from "@/lib/legislature/chamberOfficeType";
 import { isVotingDeadlinePassed } from "@/lib/legislature/billVotingWindow";
-import { getGameState } from "@/lib/gameState";
+import { getCachedGameStateCore } from "@/lib/gameState";
 import { impeachmentStageChamberKey } from "@/lib/impeachment/impeachmentTally";
 import type { Impeachment } from "@/lib/db/types/impeachment";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
@@ -91,7 +91,7 @@ export async function GET(_request: Request, { params }: RouteParams) {
     const cabinetChamber = getCabinetWhipChamber(countryId);
     const subNationalChamber = getSubNationalLegislatureKey(countryId);
     const now = new Date();
-    const gameStateForLeadership = await getGameState(db);
+    const gameStateForLeadership = await getCachedGameStateCore(db);
     const currentTurnForLeadership = gameStateForLeadership?.currentTurn ?? 0;
 
     // Two different chambers matter here, so they are counted separately: a

@@ -162,6 +162,10 @@ export interface ClientNavBootstrap {
   pendingSeasonRecapId?: string | null;
   /** Crises where the viewer has an action available now. Drives the Crises nav badge. */
   crisisActionCount?: number;
+  /** True only when the viewer holds a blocking bank seat and has an open cabinet offer. */
+  hasPendingNominationChoice?: boolean;
+  /** True when the tutorial welcome flow or fresh-character coach needs to mount. */
+  tutorialEligible?: boolean;
 }
 
 type AuthMeResult =

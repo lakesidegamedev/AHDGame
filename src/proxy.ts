@@ -70,13 +70,15 @@ const WIKI_PASSTHROUGH_PATHS = new Set([
  */
 async function getSessionUser(
   request: NextRequest,
-  _verifiedPayload?: UserPayload | null
+  verifiedPayload?: UserPayload | null
 ): Promise<AuthUser | null> {
   const token = request.cookies.get(AUTH_COOKIE_NAME)?.value;
   if (!token) return null;
-  // getAuthUserFromToken lives outside this file and still owns the DB account
-  // lookup (and existing proxy session tests stub it directly with raw strings).
-  return getAuthUserFromToken(token);
+  // Pass the already-verified payload when present so real sessions skip a
+  // second JWT verification, while unsigned test stubs keep the 1-arg call.
+  return verifiedPayload
+    ? getAuthUserFromToken(token, verifiedPayload)
+    : getAuthUserFromToken(token);
 }
 
 async function requestIsAdmin(

@@ -49,6 +49,7 @@ vi.mock("@/lib/api/requireAuth", () => ({
 vi.mock("@/lib/gameState", () => ({
   getGameState: vi.fn().mockResolvedValue({ _id: "current", currentTurn: 100 }),
   getGameStateCore: vi.fn().mockResolvedValue({ _id: "current", currentTurn: 100 }),
+  getCachedGameStateCore: vi.fn().mockResolvedValue({ _id: "current", currentTurn: 100 }),
 }));
 vi.mock("@/lib/discordWebhooks", () => ({
   sendMultiCountryGameEvent: vi.fn().mockResolvedValue(undefined),

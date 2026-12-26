@@ -4,6 +4,10 @@ vi.mock("@/lib/countryAccess", () => ({
   getAllCountryAccess: vi.fn(),
 }));
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn().mockResolvedValue({}) }));
+vi.mock("@/lib/db/collections/gameState", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/db/collections/gameState")>()),
+  getGameStatePreset: vi.fn().mockResolvedValue(undefined),
+}));
 vi.mock("@/lib/gameState", () => ({
   getGameState: vi.fn().mockResolvedValue({ preset: undefined }),
 }));
