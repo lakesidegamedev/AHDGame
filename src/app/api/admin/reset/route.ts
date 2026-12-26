@@ -147,6 +147,13 @@ async function handleStreamingReset(
   const encoder = new TextEncoder();
 
   const auth = await requireAdmin();
+  if (!auth.ok) {
+    return new Response(`data: ${JSON.stringify({ type: "error", message: "Unauthorized" })}\n\n`, {
+      status: 401,
+      headers: { "Content-Type": "text/event-stream" },
+    });
+  }
+
   const parsed = await parseJsonBody(request, resetSchema);
   if (!parsed.success) {
     return new Response(`data: ${JSON.stringify({ type: "error", message: parsed.error })}\n\n`, {
@@ -165,13 +172,6 @@ async function handleStreamingReset(
   const iteration = body.iteration;
   const startDate = body.startDate;
   const preIteration = resolvePreIterationOption(body, searchParams);
-
-  if (!auth.ok) {
-    return new Response(`data: ${JSON.stringify({ type: "error", message: "Unauthorized" })}\n\n`, {
-      status: 401,
-      headers: { "Content-Type": "text/event-stream" },
-    });
-  }
 
   if (!isKnownPreset(preset)) {
     return new Response(

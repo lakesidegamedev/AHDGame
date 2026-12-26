@@ -195,11 +195,35 @@ export async function sendDiscordWebhook(url: string, embed: DiscordEmbed): Prom
   await sendDiscordWebhookMultiple(url, [embed]);
 }
 
+const ALLOWED_DISCORD_WEBHOOK_HOSTS = new Set([
+  "discord.com",
+  "discordapp.com",
+  "ptb.discord.com",
+  "canary.discord.com",
+]);
+
+/** Restrict Discord webhook URLs to HTTPS on official Discord webhook endpoints. */
+export function isAllowedDiscordWebhookUrl(raw: string): boolean {
+  try {
+    const parsed = new URL(raw);
+    return (
+      parsed.protocol === "https:" &&
+      ALLOWED_DISCORD_WEBHOOK_HOSTS.has(parsed.hostname.toLowerCase()) &&
+      parsed.pathname.startsWith("/api/webhooks/")
+    );
+  } catch {
+    return false;
+  }
+}
+
 /** Send multiple embeds in a single webhook call (Discord allows up to 10) */
 export async function sendDiscordWebhookMultiple(
   url: string,
   embeds: DiscordEmbed[]
 ): Promise<void> {
+  if (!isAllowedDiscordWebhookUrl(url)) {
+    throw new Error("Discord webhook rejected: disallowed webhook URL");
+  }
   const payload = {
     embeds: embeds.map((embed) => {
       const { cardVoteSplit: _cardVoteSplit, ...postable } = embed;
@@ -212,11 +236,11 @@ export async function sendDiscordWebhookMultiple(
   const res = await fetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
+    redirect: "error",
     body: JSON.stringify(payload),
   });
   if (!res.ok) {
-    const text = await res.text().catch(() => "");
-    throw new Error(`Discord webhook failed: ${res.status} ${text}`);
+    throw new Error(`Discord webhook failed: HTTP ${res.status}`);
   }
 }
 
@@ -228,6 +252,9 @@ async function sendDiscordWebhookForId(
   url: string,
   embeds: DiscordEmbed[]
 ): Promise<string | undefined> {
+  if (!isAllowedDiscordWebhookUrl(url)) {
+    throw new Error("Discord webhook rejected: disallowed webhook URL");
+  }
   const waitUrl = new URL(url);
   waitUrl.searchParams.set("wait", "true");
   const payload = {
@@ -242,11 +269,11 @@ async function sendDiscordWebhookForId(
   const res = await fetch(waitUrl.toString(), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
+    redirect: "error",
     body: JSON.stringify(payload),
   });
   if (!res.ok) {
-    const text = await res.text().catch(() => "");
-    throw new Error(`Discord webhook failed: ${res.status} ${text}`);
+    throw new Error(`Discord webhook failed: HTTP ${res.status}`);
   }
   const data = (await res.json().catch(() => null)) as { id?: string } | null;
   return typeof data?.id === "string" ? data.id : undefined;
@@ -432,12 +459,14 @@ export async function sendNewsEvent(embed: DiscordEmbed): Promise<string | undef
 export async function editNewsEvent(messageId: string, embed: DiscordEmbed): Promise<boolean> {
   try {
     const { news } = await getWebhookUrls();
-    if (!news || !messageId) return false;
+    if (!news || !messageId || !isAllowedDiscordWebhookUrl(news)) return false;
     const { cardVoteSplit: _cardVoteSplit, ...postable } = embed;
-    const url = `${news.replace(/\/$/, "")}/messages/${messageId}`;
+    const normalizedNews = news.endsWith("/") ? news.slice(0, -1) : news;
+    const url = `${normalizedNews}/messages/${messageId}`;
     const res = await fetch(url, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
+      redirect: "error",
       body: JSON.stringify({
         embeds: [
           {
@@ -448,8 +477,7 @@ export async function editNewsEvent(messageId: string, embed: DiscordEmbed): Pro
       }),
     });
     if (!res.ok) {
-      const text = await res.text().catch(() => "");
-      logger.error("Discord", `News edit failed: ${res.status} ${text}`);
+      logger.error("Discord", `News edit failed: HTTP ${res.status}`);
       return false;
     }
     return true;

@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mockInsertOne = vi.fn();
-let mockGameConfig: Record<string, unknown> = { discordNewsWebhookUrl: "http://hook/news" };
+let mockGameConfig: Record<string, unknown> = {
+  discordNewsWebhookUrl: "https://discord.com/api/webhooks/1/news",
+};
 const mockGetDb = vi.fn(async () => ({
   collection: (name: string) => {
     if (name === "gameConfig") {
@@ -50,7 +52,7 @@ describe("sendNewsEvent dedup (#1208)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.stubGlobal("fetch", fetchMock);
-    mockGameConfig = { discordNewsWebhookUrl: "http://hook/news" };
+    mockGameConfig = { discordNewsWebhookUrl: "https://discord.com/api/webhooks/1/news" };
   });
 
   const embed = {
@@ -93,14 +95,14 @@ describe("editNewsEvent", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.stubGlobal("fetch", fetchMock);
-    mockGameConfig = { discordNewsWebhookUrl: "http://hook/news" };
+    mockGameConfig = { discordNewsWebhookUrl: "https://discord.com/api/webhooks/1/news" };
   });
 
   it("PATCHes the stored message URL with the edited embed", async () => {
     await expect(editNewsEvent("1583253610568089662", embed)).resolves.toBe(true);
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [url, init] = fetchMock.mock.calls[0]!;
-    expect(url).toBe("http://hook/news/messages/1583253610568089662");
+    expect(url).toBe("https://discord.com/api/webhooks/1/news/messages/1583253610568089662");
     expect(init.method).toBe("PATCH");
     expect(JSON.parse(init.body!).embeds[0]).toMatchObject({
       title: "Election results",
@@ -151,7 +153,7 @@ describe("webhook deployment guard (#1208)", () => {
   it("posts when the running service owns the configured webhooks", async () => {
     process.env.AHD_SERVICE_NAME = "Main Site";
     mockGameConfig = {
-      discordNewsWebhookUrl: "http://hook/news",
+      discordNewsWebhookUrl: "https://discord.com/api/webhooks/1/news",
       discordWebhookOwnerService: "main-site",
     };
     await sendNewsEvent(embed);
@@ -161,7 +163,7 @@ describe("webhook deployment guard (#1208)", () => {
   it("suppresses the send when another deployment owns the webhooks", async () => {
     process.env.AHD_SERVICE_NAME = "Sandbox Staging";
     mockGameConfig = {
-      discordNewsWebhookUrl: "http://hook/news",
+      discordNewsWebhookUrl: "https://discord.com/api/webhooks/1/news",
       discordWebhookOwnerService: "main-site",
     };
     await sendNewsEvent(embed);
@@ -170,7 +172,7 @@ describe("webhook deployment guard (#1208)", () => {
 
   it("suppresses a restored database run without a service identity (local dev cron)", async () => {
     mockGameConfig = {
-      discordNewsWebhookUrl: "http://hook/news",
+      discordNewsWebhookUrl: "https://discord.com/api/webhooks/1/news",
       discordWebhookOwnerService: "main-site",
     };
     await sendNewsEvent(embed);
@@ -179,7 +181,7 @@ describe("webhook deployment guard (#1208)", () => {
 
   it("posts when no owner is stamped, so an existing world is never silenced", async () => {
     process.env.AHD_SERVICE_NAME = "Anything At All";
-    mockGameConfig = { discordNewsWebhookUrl: "http://hook/news" };
+    mockGameConfig = { discordNewsWebhookUrl: "https://discord.com/api/webhooks/1/news" };
     await sendNewsEvent(embed);
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
@@ -246,7 +248,7 @@ describe("buildBillVetoedDiscordEmbed", () => {
       status: 200,
     }));
     vi.stubGlobal("fetch", fetchMock);
-    await sendDiscordWebhookMultiple("http://hook/game", [embed]);
+    await sendDiscordWebhookMultiple("https://discord.com/api/webhooks/1/game", [embed]);
     const call = fetchMock.mock.calls[0];
     if (!call) throw new Error("fetch was not called");
     const body = call[1].body;
@@ -278,7 +280,9 @@ describe("player suggestion branded card", () => {
   });
 
   it("falls back to the plain embed when the card has no fetchable URL", async () => {
-    mockGameConfig = { discordSuggestionsWebhookUrl: "http://hook/suggestions" };
+    mockGameConfig = {
+      discordSuggestionsWebhookUrl: "https://discord.com/api/webhooks/1/suggestions",
+    };
     const fetchMock = vi.fn(async (_url: string, _init: { body: string }) => ({
       ok: true,
       status: 200,
@@ -296,7 +300,9 @@ describe("player suggestion branded card", () => {
   });
 
   it("posts the card image and drops the fields the card already shows", async () => {
-    mockGameConfig = { discordSuggestionsWebhookUrl: "http://hook/suggestions" };
+    mockGameConfig = {
+      discordSuggestionsWebhookUrl: "https://discord.com/api/webhooks/1/suggestions",
+    };
     mockCardUrl.value = "https://cdn.example/charts/event-suggestion-371.png";
     const fetchMock = vi.fn(async (_url: string, _init: { body: string }) => ({
       ok: true,
