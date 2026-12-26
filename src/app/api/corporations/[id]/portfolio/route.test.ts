@@ -4,7 +4,7 @@ import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 vi.mock("@/lib/gameState", () => ({
-  getGameState: vi.fn().mockResolvedValue({ currentTurn: 100 }),
+  getCachedGameStateCore: vi.fn().mockResolvedValue({ currentTurn: 100 }),
 }));
 vi.mock("@/lib/api/corporations/resolveQuery", () => ({
   resolveCorporation: vi.fn(),
@@ -21,9 +21,9 @@ let db: MockDb;
 beforeEach(async () => {
   db = createMockDb();
   vi.clearAllMocks();
-  // Re-apply getGameState after clearAllMocks resets it
-  const { getGameState } = await import("@/lib/gameState");
-  vi.mocked(getGameState).mockResolvedValue({ currentTurn: 100 } as any);
+  // Re-apply getCachedGameStateCore after clearAllMocks resets it
+  const { getCachedGameStateCore } = await import("@/lib/gameState");
+  vi.mocked(getCachedGameStateCore).mockResolvedValue({ currentTurn: 100 } as any);
   // Pre-initialize collections so collectionMocks entries exist
   db.collection("corporations");
   db.collection("bonds");

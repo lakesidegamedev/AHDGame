@@ -35,7 +35,7 @@ vi.mock("@/lib/country/registeredCountries", () => ({
   getRegisteredCountryIds: vi.fn().mockResolvedValue(["US", "UK"]),
 }));
 vi.mock("@/lib/gameState", () => ({
-  getGameState: vi.fn().mockResolvedValue({ currentTurn: 5 }),
+  getCachedGameStateCore: vi.fn().mockResolvedValue({ currentTurn: 5 }),
 }));
 vi.mock("@/lib/country/countryIdentity", () => ({
   loadCountryNameOverrides: vi.fn().mockResolvedValue({}),

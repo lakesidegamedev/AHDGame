@@ -12,7 +12,7 @@ import type { Election } from "@/lib/db/types/election";
 import { getCharacterByUserId } from "@/lib/db/characterLookup";
 import { findBlockingActiveCandidacy } from "@/lib/elections/activeCandidacy";
 import { foundingCooldownTurnsRemaining } from "@/lib/corporations/foundingCooldown";
-import { getGameState } from "@/lib/gameState";
+import { getCachedGameStateCore } from "@/lib/gameState";
 import { fetchBordersByUserIds } from "@/lib/db/patreonBorders";
 import { getAuthUser } from "@/lib/auth";
 import { isForexEnabled } from "@/lib/currency/featureFlag";
@@ -105,7 +105,7 @@ export async function GET(request?: Request) {
               incomeTax: await loadPlayerIncomeTaxSummary(
                 db,
                 imperial,
-                (await getGameState())?.currentTurn ?? 0,
+                (await getCachedGameStateCore(db))?.currentTurn ?? 0,
                 "imperialCharacters"
               ),
               ...(forexEnabled && imperial.currencyBalances
@@ -212,7 +212,7 @@ export async function GET(request?: Request) {
     // Bug #0728: turns remaining before this user may refound after their last
     // corporation ended.
     // userDoc is fetched above for every request; 0 means "may found now".
-    const gameState = await getGameState();
+    const gameState = await getCachedGameStateCore(db);
     const foundingCooldownRemaining = foundingCooldownTurnsRemaining(
       userDoc?.lastCorporationFoundedTurn,
       gameState?.currentTurn ?? 0
