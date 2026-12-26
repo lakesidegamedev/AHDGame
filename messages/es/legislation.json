@@ -1,0 +1,8 @@
+{
+  "legislation": {
+    "minimumWageFloor": {
+      "sets": "Suelo salarial: fija el salario mínimo nacional en el {percent}% del salario mediano. Las empresas de sectores que pagan menos deben subir sus salarios hasta este nivel.",
+      "none": "Suelo salarial: no fija un salario mínimo nacional, por lo que ninguna industria debe subir sus salarios por ley."
+    }
+  }
+}
