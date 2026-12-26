@@ -6,6 +6,10 @@ import { useParams } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
 import type { CountryId } from "@/lib/constants/countriesCore";
+import { CountryFlag } from "@/components/CountryFlag";
+import { StateFlag } from "@/components/StateFlag";
+import { countryUrl } from "@/lib/urls";
+import { useCountryDisplayName } from "@/contexts/RegisteredCountriesContext";
 import { getOfficeLabel } from "@/lib/utils/officeTitle";
 import { formatGameMonth, type GameDateAnchor } from "@/lib/utils/gameDate";
 import { bypassNextImageOptimization } from "@/lib/images/bypassImageOptimization";
@@ -112,6 +116,7 @@ function getDemographicLabel(key: string, value: string): string {
 }
 
 export default function RetiredCharacterProfilePage() {
+  const resolveCountryName = useCountryDisplayName();
   const params = useParams();
   const id = params.id as string;
 
@@ -120,6 +125,7 @@ export default function RetiredCharacterProfilePage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [showRecap, setShowRecap] = useState(false);
+  const [careerFilter, setCareerFilter] = useState<"all" | "elections" | "offices">("all");
 
   useEffect(() => {
     fetch(`/api/settings/retired-characters/${id}`)
@@ -175,9 +181,37 @@ export default function RetiredCharacterProfilePage() {
 
   const snap = data.snapshot;
   const countryId = snap.countryId as CountryId;
+  const countryName = resolveCountryName(countryId);
   const reasonInfo = REASON_LABELS[data.reason] ?? REASON_LABELS.player_deleted;
   const econ = snap.policies?.economic ?? 0;
   const social = snap.policies?.social ?? 0;
+  const careerEvents = snap.careerHistory ?? [];
+  const electionEvents = careerEvents.filter(
+    (e) => e.type === "elected" || e.type === "lost_election"
+  );
+  const officeEvents = careerEvents.filter(
+    (e) =>
+      e.type === "appointed" ||
+      e.type === "resigned" ||
+      e.type === "removed" ||
+      e.type === "took_post" ||
+      e.type === "left_post" ||
+      e.type === "left_office"
+  );
+  const visibleCareerEvents =
+    careerFilter === "elections"
+      ? electionEvents
+      : careerFilter === "offices"
+        ? officeEvents
+        : careerEvents;
+
+  const eventRailClass = (type: string) => {
+    if (type === "elected") return "border-l-2 border-l-success";
+    if (type === "lost_election" || type === "removed") return "border-l-2 border-l-error";
+    if (type === "resigned") return "border-l-2 border-l-warning";
+    if (type === "appointed" || type === "took_post") return "border-l-2 border-l-primary";
+    return "border-l-2 border-l-card-border";
+  };
 
   return (
     <div className="min-h-screen bg-background">
@@ -210,9 +244,26 @@ export default function RetiredCharacterProfilePage() {
                   {reasonInfo.label}
                 </span>
               </div>
-              <p className="text-heading text-muted">
-                {getOfficeLabel(snap.currentOffice, countryId)} · {snap.partyName}
-                {snap.homeState && ` · ${snap.homeState}, ${snap.countryId}`}
+              <p className="flex flex-wrap items-center gap-2 text-heading text-muted">
+                <span>{getOfficeLabel(snap.currentOffice, countryId)}</span>
+                <span aria-hidden>·</span>
+                <span>{snap.partyName}</span>
+                {snap.homeState && (
+                  <>
+                    <span aria-hidden>·</span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <StateFlag stateId={snap.homeState} size="sm" />
+                      <span>{displayCanadianRegionCode(snap.homeState)}</span>
+                    </span>
+                  </>
+                )}
+                <Link
+                  href={countryUrl(countryId)}
+                  className="inline-flex items-center gap-1.5 transition-colors hover:text-foreground hover:underline"
+                >
+                  <CountryFlag country={countryId} size="sm" />
+                  <span>{countryName}</span>
+                </Link>
               </p>
               <p className="text-body text-muted mt-1">
                 Active: <GameMonthTime value={snap.createdAt} /> &mdash;{" "}
@@ -228,6 +279,33 @@ export default function RetiredCharacterProfilePage() {
                 </button>
               )}
             </header>
+
+            <div className="mb-8 grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-card-border bg-card-border sm:grid-cols-4">
+              <div className="bg-card px-4 py-3">
+                <div className="text-body-sm text-muted">Favorability</div>
+                <div className="mt-0.5 font-mono text-heading font-semibold tabular-nums text-foreground">
+                  {snap.stats.favorability.toFixed(1)}%
+                </div>
+              </div>
+              <div className="bg-card px-4 py-3">
+                <div className="text-body-sm text-muted">Political influence</div>
+                <div className="mt-0.5 font-mono text-heading font-semibold tabular-nums text-foreground">
+                  {snap.stats.politicalInfluence.toFixed(1)}%
+                </div>
+              </div>
+              <div className="bg-card px-4 py-3">
+                <div className="text-body-sm text-muted">Achievements</div>
+                <div className="mt-0.5 font-mono text-heading font-semibold tabular-nums text-foreground">
+                  {snap.achievementCount}
+                </div>
+              </div>
+              <div className="bg-card px-4 py-3">
+                <div className="text-body-sm text-muted">Career events</div>
+                <div className="mt-0.5 font-mono text-heading font-semibold tabular-nums text-foreground">
+                  {careerEvents.length}
+                </div>
+              </div>
+            </div>
 
             {/* Bio */}
             {snap.bio && (
@@ -247,22 +325,61 @@ export default function RetiredCharacterProfilePage() {
             )}
 
             {/* Career History */}
-            {snap.careerHistory && snap.careerHistory.length > 0 && (
+            {careerEvents.length > 0 && (
               <section className="mb-8">
-                <h2 className="text-heading font-semibold text-foreground mb-4 pb-2 border-b border-card-border">
-                  Career history
-                </h2>
-                <div className="space-y-3">
-                  {snap.careerHistory.map((event, idx) => {
-                    const eventInfo = CAREER_EVENT_LABELS[event.type] ?? {
-                      label: event.type,
-                      color: "text-muted",
-                    };
-                    return (
-                      <div
-                        key={idx}
-                        className="flex items-start gap-3 rounded-lg border border-card-border/50 bg-card/40 px-4 py-3"
-                      >
+                <div className="mb-4 flex flex-wrap items-end justify-between gap-3 border-b border-card-border pb-2">
+                  <h2 className="text-heading font-semibold text-foreground">Career history</h2>
+                  <div
+                    role="tablist"
+                    aria-label="Filter career events"
+                    className="flex gap-4 overflow-x-auto"
+                  >
+                    {(
+                      [
+                        { id: "all", label: "All", count: careerEvents.length },
+                        { id: "elections", label: "Elections", count: electionEvents.length },
+                        { id: "offices", label: "Offices", count: officeEvents.length },
+                      ] as const
+                    ).map((tab) => {
+                      const active = careerFilter === tab.id;
+                      return (
+                        <button
+                          key={tab.id}
+                          type="button"
+                          role="tab"
+                          aria-selected={active}
+                          onClick={() => setCareerFilter(tab.id)}
+                          className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-1 pb-1.5 pt-0.5 text-body-sm font-medium transition-colors ${
+                            active
+                              ? "border-primary text-foreground"
+                              : "border-transparent text-muted hover:text-foreground"
+                          }`}
+                        >
+                          <span>{tab.label}</span>
+                          <span className="font-mono text-body-sm tabular-nums text-muted">
+                            {tab.count}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+                {visibleCareerEvents.length === 0 ? (
+                  <p className="rounded-lg border border-card-border bg-card/40 px-4 py-5 text-center text-body-sm text-muted">
+                    No events match this filter.
+                  </p>
+                ) : (
+                  <div className="space-y-3">
+                    {visibleCareerEvents.map((event, idx) => {
+                      const eventInfo = CAREER_EVENT_LABELS[event.type] ?? {
+                        label: event.type,
+                        color: "text-muted",
+                      };
+                      return (
+                        <div
+                          key={idx}
+                          className={`flex items-start gap-3 rounded-lg border border-card-border/50 bg-card/40 px-4 py-3 ${eventRailClass(event.type)}`}
+                        >
                         <div className="shrink-0 mt-0.5">
                           <span className={`text-body-sm font-semibold ${eventInfo.color}`}>
                             {eventInfo.label}
@@ -293,7 +410,8 @@ export default function RetiredCharacterProfilePage() {
                       </div>
                     );
                   })}
-                </div>
+                  </div>
+                )}
               </section>
             )}
 
@@ -310,7 +428,7 @@ export default function RetiredCharacterProfilePage() {
                       <span className="text-muted">Economic</span>
                       <span className="font-medium text-foreground">{getPolicyLabel(econ)}</span>
                     </div>
-                    <div className="relative h-2 rounded-full bg-card-border">
+                    <div className="relative h-2 rounded-full bg-track">
                       <div
                         className="absolute top-0 h-full rounded-full bg-primary"
                         style={{
@@ -332,7 +450,7 @@ export default function RetiredCharacterProfilePage() {
                       <span className="text-muted">Social</span>
                       <span className="font-medium text-foreground">{getPolicyLabel(social)}</span>
                     </div>
-                    <div className="relative h-2 rounded-full bg-card-border">
+                    <div className="relative h-2 rounded-full bg-track">
                       <div
                         className="absolute top-0 h-full rounded-full bg-primary"
                         style={{
@@ -374,19 +492,20 @@ export default function RetiredCharacterProfilePage() {
                       </div>
                     );
                   })}
-                </div>
+                  </div>
+                )}
               </section>
             )}
           </article>
 
           {/* Infobox sidebar */}
           <aside className="lg:w-72 shrink-0">
-            <div className="lg:sticky lg:top-24 rounded-lg border border-card-border bg-card/60 overflow-hidden opacity-90">
+            <div className="lg:sticky lg:top-24 overflow-hidden rounded-lg border border-card-border bg-card/60 opacity-90 shadow-card">
               <div className="h-1 w-full bg-muted/40" />
               <div className="p-4">
                 {/* Avatar */}
                 <div className="flex justify-center mb-4">
-                  <div className="relative h-32 w-32 rounded-lg overflow-hidden bg-gradient-to-br from-zinc-700 to-zinc-900 text-display font-bold flex items-center justify-center">
+                  <div className="relative flex h-32 w-32 items-center justify-center overflow-hidden rounded-lg border border-card-border bg-card-elevated text-display font-bold">
                     {snap.avatarUrl ? (
                       <Image
                         src={snap.avatarUrl}
@@ -417,19 +536,24 @@ export default function RetiredCharacterProfilePage() {
                       <tr>
                         <td className="py-1.5 pr-2 align-top text-muted font-medium">State</td>
                         <td className="py-1.5 text-foreground">
-                          {displayCanadianRegionCode(snap.homeState)}, {snap.countryId}
+                          <span className="inline-flex flex-wrap items-center gap-1.5">
+                            <StateFlag stateId={snap.homeState} size="sm" />
+                            <span>{displayCanadianRegionCode(snap.homeState)},</span>
+                            <CountryFlag country={countryId} size="sm" />
+                            <span>{countryName}</span>
+                          </span>
                         </td>
                       </tr>
                       <tr>
                         <td className="py-1.5 pr-2 align-top text-muted font-medium">Influence</td>
-                        <td className="py-1.5 text-foreground">
+                        <td className="py-1.5 font-mono tabular-nums text-foreground">
                           {snap.stats.politicalInfluence.toFixed(1)}%
                         </td>
                       </tr>
                       {snap.stats.nationalInfluence != null && (
                         <tr>
                           <td className="py-1.5 pr-2 align-top text-muted font-medium">National</td>
-                          <td className="py-1.5 text-foreground">
+                          <td className="py-1.5 font-mono tabular-nums text-foreground">
                             {snap.stats.nationalInfluence.toFixed(1)}%
                           </td>
                         </tr>
@@ -438,24 +562,26 @@ export default function RetiredCharacterProfilePage() {
                         <td className="py-1.5 pr-2 align-top text-muted font-medium">
                           Favorability
                         </td>
-                        <td className="py-1.5 text-foreground">
+                        <td className="py-1.5 font-mono tabular-nums text-foreground">
                           {snap.stats.favorability.toFixed(1)}%
                         </td>
                       </tr>
                       <tr>
                         <td className="py-1.5 pr-2 align-top text-muted font-medium">Infamy</td>
-                        <td className="py-1.5 text-foreground">{snap.stats.infamy.toFixed(1)}%</td>
+                        <td className="py-1.5 font-mono tabular-nums text-foreground">
+                          {snap.stats.infamy.toFixed(1)}%
+                        </td>
                       </tr>
                       <tr>
                         <td className="py-1.5 pr-2 align-top text-muted font-medium">Funds</td>
-                        <td className="py-1.5 text-foreground">
+                        <td className="py-1.5 font-mono tabular-nums text-foreground">
                           ${snap.stats.funds.toLocaleString("en-US")}
                         </td>
                       </tr>
                       {snap.stats.cashOnHand != null && (
                         <tr>
                           <td className="py-1.5 pr-2 align-top text-muted font-medium">Cash</td>
-                          <td className="py-1.5 text-foreground">
+                          <td className="py-1.5 font-mono tabular-nums text-foreground">
                             ${snap.stats.cashOnHand.toLocaleString("en-US")}
                           </td>
                         </tr>
@@ -464,7 +590,9 @@ export default function RetiredCharacterProfilePage() {
                         <td className="py-1.5 pr-2 align-top text-muted font-medium">
                           Achievements
                         </td>
-                        <td className="py-1.5 text-foreground">{snap.achievementCount}</td>
+                        <td className="py-1.5 font-mono tabular-nums text-foreground">
+                          {snap.achievementCount}
+                        </td>
                       </tr>
                     </tbody>
                   </table>
