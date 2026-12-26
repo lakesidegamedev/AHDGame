@@ -2,10 +2,12 @@
 
 import { InlineError } from "@/components/ui/InlineError";
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { Button } from "@/components/ui";
 
 import { CountryFlag } from "@/components/CountryFlag";
 import type { CountryId } from "@/lib/constants/countriesCore";
+import { countryUrl } from "@/lib/urls";
 import { actingCountryOf, type OrgSummary, type OrgViewerInfo } from "./orgTypes";
 import { VoteButtons } from "./VoteButtons";
 import { VoteRoster } from "./VoteRoster";
@@ -132,11 +134,25 @@ export function LeadershipPanel({ org, viewer, currentTurn, votingWindowTurns, o
             <div className="min-w-0 flex-1">
               <p className="text-body-sm font-medium text-muted">Currently held by</p>
               <p className="text-body-lg font-semibold text-foreground">
-                {leader.holderCharacterName}
+                {leader.holderCharacterId ? (
+                  <Link
+                    href={`/character/${String(leader.holderCharacterId)}`}
+                    className="transition-colors hover:text-primary hover:underline"
+                  >
+                    {leader.holderCharacterName}
+                  </Link>
+                ) : (
+                  leader.holderCharacterName
+                )}
               </p>
               {leader.holderCountryId && (
                 <p className="text-body-sm text-muted">
-                  {entityName(leader.holderCountryId as CountryId)}
+                  <Link
+                    href={countryUrl(leader.holderCountryId as CountryId)}
+                    className="transition-colors hover:text-foreground hover:underline"
+                  >
+                    {entityName(leader.holderCountryId as CountryId)}
+                  </Link>
                 </p>
               )}
               {isPermanent ? (
@@ -146,7 +162,7 @@ export function LeadershipPanel({ org, viewer, currentTurn, votingWindowTurns, o
                 </p>
               ) : (
                 seatHeldUntilTurn != null && (
-                  <p className="mt-1 text-body-sm text-muted">
+                  <p className="mt-1 font-mono text-body-sm tabular-nums text-muted">
                     Term ends turn {seatHeldUntilTurn}
                     {seatStillFilled
                       ? ` (in ${seatHeldUntilTurn - currentTurn} turn${

@@ -37,18 +37,73 @@ export function GlobalResolutionsFeed({
   currentTurn: number;
 }) {
   const feed = buildResolutionFeed(orgs);
+  const [statusFilter, setStatusFilter] = useState<"all" | "pending" | "active">("all");
   const [page, setPage] = useState(0);
 
-  const pageCount = Math.max(1, Math.ceil(feed.length / PAGE_SIZE));
+  const pendingCount = feed.filter((item) => item.status === "pending").length;
+  const activeCount = feed.filter((item) => item.status !== "pending").length;
+  const filteredFeed =
+    statusFilter === "all"
+      ? feed
+      : statusFilter === "pending"
+        ? feed.filter((item) => item.status === "pending")
+        : feed.filter((item) => item.status !== "pending");
+
+  const pageCount = Math.max(1, Math.ceil(filteredFeed.length / PAGE_SIZE));
   const safePage = Math.min(page, pageCount - 1);
-  const visible = feed.slice(safePage * PAGE_SIZE, safePage * PAGE_SIZE + PAGE_SIZE);
+  const visible = filteredFeed.slice(safePage * PAGE_SIZE, safePage * PAGE_SIZE + PAGE_SIZE);
 
   return (
     <section className="space-y-3">
-      <h3 className="text-body-lg font-semibold text-muted">Across all organizations</h3>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <h3 className="text-body-lg font-semibold text-muted">Across all organizations</h3>
+        {feed.length > 0 && (
+          <div
+            role="tablist"
+            aria-label="Filter resolutions by status"
+            className="flex gap-4 overflow-x-auto border-b border-card-border"
+          >
+            {(
+              [
+                { id: "all", label: "All", count: feed.length },
+                { id: "pending", label: "Voting", count: pendingCount },
+                { id: "active", label: "In force", count: activeCount },
+              ] as const
+            ).map((tab) => {
+              const active = statusFilter === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => {
+                    setStatusFilter(tab.id);
+                    setPage(0);
+                  }}
+                  className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-1 pb-2 pt-1 text-body-sm font-medium transition-colors ${
+                    active
+                      ? "border-primary text-foreground"
+                      : "border-transparent text-muted hover:text-foreground"
+                  }`}
+                >
+                  <span>{tab.label}</span>
+                  <span className="font-mono text-body-sm tabular-nums text-muted">
+                    {tab.count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
       {feed.length === 0 ? (
         <div className="rounded-xl border border-card-border bg-card p-5">
           <p className="text-body text-muted">No resolutions across organizations.</p>
+        </div>
+      ) : visible.length === 0 ? (
+        <div className="rounded-xl border border-card-border bg-card p-5">
+          <p className="text-body text-muted">No resolutions match this filter.</p>
         </div>
       ) : (
         <div className="space-y-2">
@@ -59,7 +114,9 @@ export function GlobalResolutionsFeed({
               <Link
                 key={item._id}
                 href={orgHref({ id: item.orgId })}
-                className="card-hover flex flex-wrap items-center justify-between gap-2 rounded-lg border border-card-border bg-card p-3"
+                className={`card-hover flex flex-wrap items-center justify-between gap-2 rounded-lg border border-card-border border-l-2 bg-card p-3 ${
+                  item.status === "pending" ? "border-l-warning" : "border-l-success"
+                }`}
               >
                 <div className="min-w-0">
                   <div className="truncate text-body font-medium text-foreground">{item.title}</div>
@@ -68,7 +125,7 @@ export function GlobalResolutionsFeed({
                   </div>
                 </div>
                 {item.status === "pending" ? (
-                  <span className="shrink-0 rounded-full border border-warning/30 bg-warning/10 px-2 py-0.5 text-body-sm font-medium text-warning">
+                  <span className="shrink-0 rounded-full border border-warning/30 bg-warning/10 px-2 py-0.5 font-mono text-body-sm font-medium tabular-nums text-warning">
                     Voting{turnsLeft != null ? ` · ${turnsLeft}t left` : ""}
                   </span>
                 ) : (
@@ -82,8 +139,9 @@ export function GlobalResolutionsFeed({
 
           {pageCount > 1 && (
             <div className="flex items-center justify-between pt-1 text-body-sm text-muted">
-              <span>
-                {safePage * PAGE_SIZE + 1}–{safePage * PAGE_SIZE + visible.length} of {feed.length}
+              <span className="font-mono tabular-nums">
+                {safePage * PAGE_SIZE + 1}–{safePage * PAGE_SIZE + visible.length} of{" "}
+                {filteredFeed.length}
               </span>
               <div className="flex items-center gap-2">
                 <button
@@ -94,7 +152,7 @@ export function GlobalResolutionsFeed({
                 >
                   Previous
                 </button>
-                <span className="tabular-nums">
+                <span className="font-mono tabular-nums">
                   Page {safePage + 1} / {pageCount}
                 </span>
                 <button
