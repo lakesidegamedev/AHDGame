@@ -1,6 +1,6 @@
 "use client";
 
-import { Tooltip } from "@/components/ui";
+import { Tooltip } from "@/components/ui/Tooltip";
 import { useTranslations } from "next-intl";
 import { formatBankMoney } from "@/components/banking/formatBankMoney";
 import {
