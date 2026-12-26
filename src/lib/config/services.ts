@@ -24,6 +24,7 @@ export const servicesConfig = {
 
   patreonCreatorToken: () => process.env.PATREON_CREATOR_TOKEN,
   patreonCampaignId: () => process.env.PATREON_CAMPAIGN_ID,
+  appleIapAllowSandbox: () => process.env.APPLE_IAP_ALLOW_SANDBOX === "1",
 
   resendApiKey: () => process.env.RESEND_API_KEY,
   emailFrom: () => process.env.EMAIL_FROM,

@@ -4,6 +4,7 @@ import {
   APPLE_IAP_BUNDLE_ID,
   APPLE_PRODUCT_TO_TIER,
   appleAppAccountTokenForUserId,
+  isAppleIapEnvironmentAllowed,
   validateAppleNotificationBundleId,
   verifyAppleSignedTransaction,
 } from "./appleIap";
@@ -194,7 +195,7 @@ describe("verifyAppleSignedTransaction", () => {
     });
   });
 
-  it("rejects forged self-signed chains even when the root subject claims Apple Root CA - G3", () => {
+  it("rejects 2-cert chains when pinned Apple verification is required", () => {
     const { jws, now } = makeSignedJws(
       {
         bundleId: APPLE_IAP_BUNDLE_ID,
@@ -202,13 +203,95 @@ describe("verifyAppleSignedTransaction", () => {
         transactionId: "1001",
         originalTransactionId: "1000",
         expiresDate: Date.parse("2099-01-01T00:00:00.000Z"),
+        environment: "Production",
       },
       true
     );
     expect(verifyAppleSignedTransaction(jws, { now })).toEqual({
       ok: false,
-      reason: "untrusted_root",
+      reason: "invalid_chain",
     });
+  });
+
+  it("rejects 3-cert chains whose intermediate is not a CA certificate", () => {
+    const root = crypto.generateKeyPairSync("ec", { namedCurve: "prime256v1" });
+    const inter = crypto.generateKeyPairSync("ec", { namedCurve: "prime256v1" });
+    const leaf = crypto.generateKeyPairSync("ec", { namedCurve: "prime256v1" });
+    const now = new Date("2026-12-23T00:00:00.000Z");
+    const notBefore = new Date("2026-01-01T00:00:00.000Z");
+    const notAfter = new Date("2028-01-01T00:00:00.000Z");
+    const rootName = makeName("Apple Root CA - G3", "Apple Inc.");
+    const interName = makeName("Non-CA Dev Cert", "Example Org");
+    const leafName = makeName("Forged Child", "Example Org");
+    const rootB64 = makeEcCert(
+      rootName,
+      rootName,
+      root.publicKey,
+      root.privateKey,
+      1,
+      notBefore,
+      notAfter
+    );
+    const interB64 = makeEcCert(
+      interName,
+      rootName,
+      inter.publicKey,
+      root.privateKey,
+      2,
+      notBefore,
+      notAfter
+    );
+    const leafB64 = makeEcCert(
+      leafName,
+      interName,
+      leaf.publicKey,
+      inter.privateKey,
+      3,
+      notBefore,
+      notAfter
+    );
+    const headerPart = Buffer.from(
+      JSON.stringify({ alg: "ES256", x5c: [leafB64, interB64, rootB64] })
+    ).toString("base64url");
+    const payloadPart = Buffer.from(
+      JSON.stringify({
+        bundleId: APPLE_IAP_BUNDLE_ID,
+        productId: "net.lakesidegames.ahdclient.champion.monthly",
+        transactionId: "1002",
+        originalTransactionId: "1002",
+        environment: "Production",
+      })
+    ).toString("base64url");
+    const sig = crypto.sign("sha256", Buffer.from(`${headerPart}.${payloadPart}`, "utf8"), {
+      key: leaf.privateKey,
+      dsaEncoding: "ieee-p1363",
+    });
+    const jws = `${headerPart}.${payloadPart}.${sig.toString("base64url")}`;
+    expect(verifyAppleSignedTransaction(jws, { now })).toEqual({
+      ok: false,
+      reason: "chain_verification_failed",
+    });
+  });
+
+  it("rejects non-Production environments in production unless explicitly allowed", () => {
+    const prevEnv = process.env.SENTRY_ENVIRONMENT;
+    const prevAllow = process.env.APPLE_IAP_ALLOW_SANDBOX;
+    try {
+      process.env.SENTRY_ENVIRONMENT = "production";
+      delete process.env.APPLE_IAP_ALLOW_SANDBOX;
+      expect(isAppleIapEnvironmentAllowed("Production")).toBe(true);
+      expect(isAppleIapEnvironmentAllowed("Sandbox")).toBe(false);
+      expect(isAppleIapEnvironmentAllowed("Xcode")).toBe(false);
+      expect(isAppleIapEnvironmentAllowed("Unknown")).toBe(false);
+
+      process.env.APPLE_IAP_ALLOW_SANDBOX = "1";
+      expect(isAppleIapEnvironmentAllowed("Sandbox")).toBe(true);
+    } finally {
+      if (prevEnv === undefined) delete process.env.SENTRY_ENVIRONMENT;
+      else process.env.SENTRY_ENVIRONMENT = prevEnv;
+      if (prevAllow === undefined) delete process.env.APPLE_IAP_ALLOW_SANDBOX;
+      else process.env.APPLE_IAP_ALLOW_SANDBOX = prevAllow;
+    }
   });
 
   it("extracts signedDate, environment, and normalized appAccountToken for a valid chain", () => {
