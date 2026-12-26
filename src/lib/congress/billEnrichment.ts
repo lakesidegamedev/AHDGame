@@ -14,6 +14,7 @@ import { resolveCountryCurrencyCode } from "@/lib/currency/govBudgetFields";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { stimulusCheckProgramsCollection } from "@/lib/db/repositories/stimulusCheckPrograms";
 import {
+  billHasAbsoluteMonarchyReform,
   billHasConstitutionalReform,
   billHasDeclareWar,
   billHasNatPrivProvision,
@@ -840,7 +841,8 @@ export function billToDetail(
       COUNTRY_CONFIGS[resolvedCountryId]?.governmentType,
       billHasNatPrivProvision(bill.provisions),
       billHasDeclareWar(bill.provisions),
-      Boolean(bill.usPresidentialAmendment) || billHasConstitutionalReform(bill.provisions)
+      Boolean(bill.usPresidentialAmendment) || billHasConstitutionalReform(bill.provisions),
+      billHasAbsoluteMonarchyReform(bill.provisions)
     ),
     title: bill.title,
     summary: bill.summary,

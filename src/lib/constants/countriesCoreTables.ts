@@ -53,7 +53,13 @@ export type CountryId =
  * Mirrors the inline union on CountryConfig.governmentType.
  */
 export type GovernmentType =
-  "presidential" | "parliamentaryMonarchy" | "parliamentaryRepublic" | "onePartyState";
+  | "presidential"
+  | "semiPresidential"
+  | "parliamentaryMonarchy"
+  | "semiConstitutionalMonarchy"
+  | "absoluteMonarchy"
+  | "parliamentaryRepublic"
+  | "onePartyState";
 
 export type CountryStatus = "active" | "beta" | "coming-soon";
 
@@ -174,7 +180,10 @@ export type ElectionPosition =
  */
 export const PRIMARY_WINNERS_BY_GOVERNMENT_TYPE: Record<GovernmentType, number> = {
   presidential: 1,
+  semiPresidential: 2,
   parliamentaryMonarchy: 3,
+  semiConstitutionalMonarchy: 3,
+  absoluteMonarchy: 1,
   parliamentaryRepublic: 3,
   onePartyState: 7,
 };
@@ -216,7 +225,10 @@ export const EXECUTIVE_FORMATION_BY_GOVERNMENT_TYPE: Record<
   "direct_election" | "confidence_of_legislature"
 > = {
   presidential: "direct_election",
+  semiPresidential: "direct_election",
   parliamentaryMonarchy: "confidence_of_legislature",
+  semiConstitutionalMonarchy: "confidence_of_legislature",
+  absoluteMonarchy: "confidence_of_legislature",
   parliamentaryRepublic: "confidence_of_legislature",
   onePartyState: "confidence_of_legislature",
 };
@@ -226,7 +238,10 @@ export type ExecutiveFormation = (typeof EXECUTIVE_FORMATION_BY_GOVERNMENT_TYPE)
 /** Whether the executive can make acting (unconfirmed) cabinet appointments. */
 export const SUPPORTS_ACTING_APPOINTMENTS_BY_GOVERNMENT_TYPE: Record<GovernmentType, boolean> = {
   presidential: true,
+  semiPresidential: true,
   parliamentaryMonarchy: false,
+  semiConstitutionalMonarchy: true,
+  absoluteMonarchy: true,
   parliamentaryRepublic: false,
   onePartyState: false,
 };
@@ -237,7 +252,10 @@ export const APPROVAL_SOURCE_BY_GOVERNMENT_TYPE: Record<
   "president_favorability" | "pm_favorability"
 > = {
   presidential: "president_favorability",
+  semiPresidential: "president_favorability",
   parliamentaryMonarchy: "pm_favorability",
+  semiConstitutionalMonarchy: "pm_favorability",
+  absoluteMonarchy: "pm_favorability",
   parliamentaryRepublic: "pm_favorability",
   onePartyState: "pm_favorability",
 };
@@ -253,7 +271,10 @@ export const CONFIDENCE_VOTE_MECHANISM_DEFAULTS_BY_GOVERNMENT_TYPE: Record<
   boolean
 > = {
   presidential: false,
+  semiPresidential: true,
   parliamentaryMonarchy: true,
+  semiConstitutionalMonarchy: true,
+  absoluteMonarchy: false,
   parliamentaryRepublic: true,
   onePartyState: false,
 };
@@ -264,7 +285,10 @@ export const CONFIDENCE_VOTE_MECHANISM_DEFAULTS_BY_GOVERNMENT_TYPE: Record<
  */
 export const SNAP_ELECTIONS_ALLOWED_DEFAULTS_BY_GOVERNMENT_TYPE: Record<GovernmentType, boolean> = {
   presidential: false,
+  semiPresidential: true,
   parliamentaryMonarchy: true,
+  semiConstitutionalMonarchy: true,
+  absoluteMonarchy: false,
   parliamentaryRepublic: true,
   onePartyState: false,
 };
@@ -275,7 +299,10 @@ export const SNAP_ELECTIONS_ALLOWED_DEFAULTS_BY_GOVERNMENT_TYPE: Record<Governme
  */
 export const HAS_IMPERIAL_ROLE_DEFAULTS_BY_GOVERNMENT_TYPE: Record<GovernmentType, boolean> = {
   presidential: false,
+  semiPresidential: false,
   parliamentaryMonarchy: true,
+  semiConstitutionalMonarchy: true,
+  absoluteMonarchy: true,
   parliamentaryRepublic: false,
   onePartyState: false,
 };
@@ -286,7 +313,10 @@ export const HAS_IMPERIAL_ROLE_DEFAULTS_BY_GOVERNMENT_TYPE: Record<GovernmentTyp
  */
 export const HEAD_OF_STATE_TITLE_DEFAULTS_BY_GOVERNMENT_TYPE: Record<GovernmentType, string> = {
   presidential: "President",
+  semiPresidential: "President",
   parliamentaryMonarchy: "Monarch",
+  semiConstitutionalMonarchy: "Monarch",
+  absoluteMonarchy: "Monarch",
   parliamentaryRepublic: "President",
   onePartyState: "President",
 };
