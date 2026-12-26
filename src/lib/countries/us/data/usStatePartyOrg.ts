@@ -7,6 +7,7 @@ import { ELECTION_1980_MARGIN } from "@/lib/data/1980ElectionResults";
 import { ELECTION_2000_MARGIN } from "@/lib/data/2000ElectionResults";
 import { ELECTION_2008_MARGIN } from "@/lib/data/2008ElectionResults";
 import { ELECTION_2024_MARGIN } from "@/lib/data/2024ElectionResults";
+import { OPENING_2027_MARGIN } from "@/lib/data/2027OpeningMargins";
 import { ELECTION_1952_MARGIN } from "@/lib/data/1952ElectionResults";
 
 /**
@@ -28,7 +29,7 @@ const PRESET_MARGINS: Record<string, Record<string, number>> = {
   "2007-default": ELECTION_2008_MARGIN,
   "2019-default": ELECTION_2020_MARGIN,
   "2023-default": ELECTION_2024_MARGIN,
-  "2027-default": ELECTION_2024_MARGIN,
+  "2027-default": OPENING_2027_MARGIN,
 };
 
 /**

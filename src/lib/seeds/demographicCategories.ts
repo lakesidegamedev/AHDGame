@@ -170,20 +170,20 @@ export const ERA_TURNOUT_RATES: Record<EraId, DemographicTurnoutRates> = {
       gunowners: 68,
     },
   },
-  // 2027 retains the observed 2024 turnout calibration until the 2026 CPS
-  // voting supplement is released. This is an explicit modern-cycle anchor.
+  // 2027 reflects a moderate post-2026 midterm turnout shift: higher-propensity
+  // college and suburban voters up slightly, non-college down slightly.
   "2027": {
-    race: { white: 62, black: 58, hispanic: 47, asian: 51, other: 51 },
-    age: { young: 40, mid: 56, mature: 65, senior: 74 },
-    education: { no_college: 51, college: 65, graduate: 73 },
-    wealth: { low: 43, middle: 59, high: 73 },
+    race: { white: 63, black: 60, hispanic: 48, asian: 53, other: 51 },
+    age: { young: 42, mid: 57, mature: 66, senior: 75 },
+    education: { no_college: 49, college: 68, graduate: 76 },
+    wealth: { low: 43, middle: 60, high: 75 },
     ideology: {
-      evangelicals: 77,
-      environmentalists: 65,
+      evangelicals: 76,
+      environmentalists: 68,
       libertarians: 64,
-      progressives: 63,
-      patriots: 70,
-      gunowners: 68,
+      progressives: 67,
+      patriots: 68,
+      gunowners: 66,
     },
   },
 };
@@ -1161,46 +1161,46 @@ export const ERA_COMPOSITIONS: Record<EraId, EraComposition> = {
       },
     },
     turnoutRates: {
-      race: { white: 65, black: 60, hispanic: 50, asian: 56, other: 54 },
-      age: { young: 45, mid: 58, mature: 66, senior: 76 }, // post-2020 youth surge persists
-      education: { no_college: 53, college: 68, graduate: 76 },
-      wealth: { low: 46, middle: 61, high: 75 },
+      race: { white: 65, black: 61, hispanic: 51, asian: 57, other: 54 },
+      age: { young: 46, mid: 59, mature: 67, senior: 76 },
+      education: { no_college: 51, college: 70, graduate: 78 },
+      wealth: { low: 46, middle: 62, high: 76 },
       ideology: {
-        evangelicals: 78,
-        environmentalists: 68,
+        evangelicals: 76,
+        environmentalists: 70,
         libertarians: 65,
-        progressives: 68, // anger-driven mobilization both poles
-        patriots: 71,
-        gunowners: 68,
+        progressives: 70,
+        patriots: 69,
+        gunowners: 66,
       },
     },
     defaultLeans: {
       young_renters: { economicLean: -4.5, socialLean: -4.5 },
       evangelicals: { economicLean: 4.5, socialLean: 5 },
       rural_traditionalists: { economicLean: 4.5, socialLean: 4.5 },
-      union_trades: { economicLean: -2.5, socialLean: 0.5 }, // continued working-class right drift
-      soccer_moms: { economicLean: -1.5, socialLean: -1 }, // suburban realignment post-2016
+      union_trades: { economicLean: -2.7, socialLean: 0.3 },
+      soccer_moms: { economicLean: -1.8, socialLean: -1.3 },
       college_liberals: { economicLean: -5, socialLean: -5 },
       small_business: { economicLean: 4, socialLean: 2.5 },
       public_sector: { economicLean: -3, socialLean: -3.5 },
-      retirees: { economicLean: 1.5, socialLean: 2 },
+      retirees: { economicLean: 1.2, socialLean: 1.8 },
       libertarians: { economicLean: 5, socialLean: 1 },
-      new_immigrants: { economicLean: -2.5, socialLean: -1.5 }, // hispanic right drift
+      new_immigrants: { economicLean: -2.8, socialLean: -1.6 },
       secular_professionals: { economicLean: -3, socialLean: -5 },
     },
     defaultTurnouts: {
-      young_renters: 50,
-      evangelicals: 74,
-      rural_traditionalists: 72,
+      young_renters: 51,
+      evangelicals: 72,
+      rural_traditionalists: 70,
       union_trades: 63,
-      soccer_moms: 62,
-      college_liberals: 70,
+      soccer_moms: 64,
+      college_liberals: 72,
       small_business: 73,
-      public_sector: 68,
+      public_sector: 70,
       retirees: 78,
       libertarians: 69,
-      new_immigrants: 45,
-      secular_professionals: 70,
+      new_immigrants: 46,
+      secular_professionals: 72,
     },
   },
   // January 2027 uses the post-2024 electorate composition. The weights are
@@ -1303,46 +1303,46 @@ export const ERA_COMPOSITIONS: Record<EraId, EraComposition> = {
       },
     },
     turnoutRates: {
-      race: { white: 65, black: 60, hispanic: 50, asian: 56, other: 54 },
-      age: { young: 45, mid: 58, mature: 66, senior: 76 }, // post-2020 youth surge persists
-      education: { no_college: 53, college: 68, graduate: 76 },
-      wealth: { low: 46, middle: 61, high: 75 },
+      race: { white: 65, black: 61, hispanic: 51, asian: 57, other: 54 },
+      age: { young: 46, mid: 59, mature: 67, senior: 76 },
+      education: { no_college: 51, college: 70, graduate: 78 },
+      wealth: { low: 46, middle: 62, high: 76 },
       ideology: {
-        evangelicals: 78,
-        environmentalists: 68,
+        evangelicals: 76,
+        environmentalists: 70,
         libertarians: 65,
-        progressives: 68, // anger-driven mobilization both poles
-        patriots: 71,
-        gunowners: 68,
+        progressives: 70,
+        patriots: 69,
+        gunowners: 66,
       },
     },
     defaultLeans: {
       young_renters: { economicLean: -4.5, socialLean: -4.5 },
       evangelicals: { economicLean: 4.5, socialLean: 5 },
       rural_traditionalists: { economicLean: 4.5, socialLean: 4.5 },
-      union_trades: { economicLean: -2.5, socialLean: 0.5 }, // continued working-class right drift
-      soccer_moms: { economicLean: -1.5, socialLean: -1 }, // suburban realignment post-2016
+      union_trades: { economicLean: -2.7, socialLean: 0.3 },
+      soccer_moms: { economicLean: -1.8, socialLean: -1.3 },
       college_liberals: { economicLean: -5, socialLean: -5 },
       small_business: { economicLean: 4, socialLean: 2.5 },
       public_sector: { economicLean: -3, socialLean: -3.5 },
-      retirees: { economicLean: 1.5, socialLean: 2 },
+      retirees: { economicLean: 1.2, socialLean: 1.8 },
       libertarians: { economicLean: 5, socialLean: 1 },
-      new_immigrants: { economicLean: -2.5, socialLean: -1.5 }, // hispanic right drift
+      new_immigrants: { economicLean: -2.8, socialLean: -1.6 },
       secular_professionals: { economicLean: -3, socialLean: -5 },
     },
     defaultTurnouts: {
-      young_renters: 50,
-      evangelicals: 74,
-      rural_traditionalists: 72,
+      young_renters: 51,
+      evangelicals: 72,
+      rural_traditionalists: 70,
       union_trades: 63,
-      soccer_moms: 62,
-      college_liberals: 70,
+      soccer_moms: 64,
+      college_liberals: 72,
       small_business: 73,
-      public_sector: 68,
+      public_sector: 70,
       retirees: 78,
       libertarians: 69,
-      new_immigrants: 45,
-      secular_professionals: 70,
+      new_immigrants: 46,
+      secular_professionals: 72,
     },
   },
 };
@@ -1579,10 +1579,20 @@ const ERA_POSITION_OVERRIDES: Partial<
     ["age", "young", -4, -4],
     ["race", "white", 1.2, 1.2],
   ],
+  // Moderate post-2026 midterm adjustment on top of the 2023 base positions.
+  "2027": [
+    ["education", "no_college", 1.2, 2.2],
+    ["education", "graduate", -4.1, -5],
+    ["education", "college", -2.2, -2.7],
+    ["race", "hispanic", -2.3, -1.2],
+    ["age", "young", -4.1, -4.1],
+    ["race", "white", 1.0, 1.1],
+    ["wealth", "middle", -0.2, 0],
+  ],
 };
 
 // Build each non-2019 era from the 2019 base + its overrides.
-for (const era of ["1953", "1979", "1991", "1999", "2007", "2023"] as const) {
+for (const era of ["1953", "1979", "1991", "1999", "2007", "2023", "2027"] as const) {
   if (Object.keys(DEMOGRAPHIC_POSITIONS[era]).length === 0) {
     DEMOGRAPHIC_POSITIONS[era] = JSON.parse(JSON.stringify(DEMOGRAPHIC_POSITIONS["2019"]));
   }
@@ -1590,11 +1600,6 @@ for (const era of ["1953", "1979", "1991", "1999", "2007", "2023"] as const) {
     DEMOGRAPHIC_POSITIONS[era][dim][key] = { economicLean: econ, socialLean: social };
   }
 }
-
-// The 2027 projection carries the latest observed position calibration
-// forward. Its census and turnout substrates are authored separately above;
-// new post-2024 position estimates can replace this copy when available.
-DEMOGRAPHIC_POSITIONS["2027"] = JSON.parse(JSON.stringify(DEMOGRAPHIC_POSITIONS["2023"]));
 
 export function getEraPositions(
   era: EraId,
