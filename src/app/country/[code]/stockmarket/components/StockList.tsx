@@ -748,10 +748,10 @@ export function StockList({
             <button
               key={opt.field}
               onClick={() => handleSort(opt.field)}
-              className={`px-3 py-1.5 rounded-md text-body-sm font-medium transition-colors whitespace-nowrap ${
+              className={`px-3 py-1.5 rounded-md border text-body-sm font-medium transition-colors whitespace-nowrap ${
                 sortField === opt.field
-                  ? "border bg-primary text-primary-foreground border-transparent"
-                  : "bg-card border border-card-border text-muted hover:text-foreground hover:bg-card-elevated"
+                  ? "border-primary bg-primary/10 text-primary"
+                  : "bg-card border-card-border text-muted hover:text-foreground hover:bg-card-elevated"
               }`}
             >
               {opt.label} {sortField === opt.field && (sortDir === "desc" ? "↓" : "↑")}

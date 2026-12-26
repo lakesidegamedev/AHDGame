@@ -472,9 +472,9 @@ export default function LegacyLeaderboardClient({
           </header>
         )}
 
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-6 border-b border-card-border">
           <div
-            className="inline-flex rounded-lg border border-card-border bg-card p-1"
+            className="flex gap-4 overflow-x-auto"
             role="tablist"
             aria-label="Leaderboard ranking"
           >
@@ -491,10 +491,10 @@ export default function LegacyLeaderboardClient({
                 aria-selected={rankBy === opt.value}
                 disabled={loading}
                 onClick={() => changeRankBy(opt.value)}
-                className={`rounded-md px-3 py-1.5 text-body font-medium transition-colors disabled:opacity-50 ${
+                className={`whitespace-nowrap border-b-2 px-1 pb-2.5 pt-1 text-body font-medium transition-colors disabled:opacity-50 ${
                   rankBy === opt.value
-                    ? "bg-primary text-primary-foreground"
-                    : "text-muted hover:bg-card-elevated hover:text-foreground"
+                    ? "border-primary text-foreground"
+                    : "border-transparent text-muted hover:text-foreground"
                 }`}
               >
                 {opt.label}
@@ -503,7 +503,7 @@ export default function LegacyLeaderboardClient({
           </div>
 
           <div
-            className="inline-flex rounded-lg border border-card-border bg-card p-1"
+            className="flex gap-4 overflow-x-auto"
             role="tablist"
             aria-label="Leaderboard scope"
           >
@@ -520,10 +520,10 @@ export default function LegacyLeaderboardClient({
                 aria-selected={scope === opt.value}
                 disabled={loading}
                 onClick={() => changeScope(opt.value)}
-                className={`rounded-md px-3 py-1.5 text-body font-medium transition-colors disabled:opacity-50 ${
+                className={`whitespace-nowrap border-b-2 px-1 pb-2.5 pt-1 text-body font-medium transition-colors disabled:opacity-50 ${
                   scope === opt.value
-                    ? "bg-primary text-primary-foreground"
-                    : "text-muted hover:bg-card-elevated hover:text-foreground"
+                    ? "border-primary text-foreground"
+                    : "border-transparent text-muted hover:text-foreground"
                 }`}
               >
                 {opt.label}

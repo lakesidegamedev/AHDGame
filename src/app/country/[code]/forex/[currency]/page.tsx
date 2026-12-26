@@ -314,9 +314,9 @@ function CurrencyDetailInner({ params }: { params: Promise<{ code: string; curre
                     <div
                       className={`text-body font-medium tabular-nums ${
                         strengthVsBase > 0
-                          ? "text-green-400"
+                          ? "text-success"
                           : strengthVsBase < 0
-                            ? "text-red-400"
+                            ? "text-error"
                             : "text-white/60"
                       }`}
                     >
@@ -373,26 +373,36 @@ function CurrencyDetailInner({ params }: { params: Promise<{ code: string; curre
 
         {/* Tab nav */}
         <div className="border-b border-card-border">
-          <nav className="-mb-px flex gap-6 overflow-x-auto" aria-label="Tabs">
+          <nav
+            role="tablist"
+            className="-mb-px flex gap-6 overflow-x-auto"
+            aria-label="Tabs"
+          >
             {(
               [
                 { key: "market", label: "Market" },
                 { key: "holders", label: "Holders" },
                 { key: "history", label: "Transactions" },
               ] as const
-            ).map((t) => (
-              <button
-                key={t.key}
-                onClick={() => setActiveTab(t.key)}
-                className={`rounded-full whitespace-nowrap px-3 py-1.5 text-body font-medium transition-colors ${
-                  activeTab === t.key
-                    ? "bg-primary text-primary-foreground"
-                    : "text-muted hover:text-foreground hover:bg-card-elevated"
-                }`}
-              >
-                {t.label}
-              </button>
-            ))}
+            ).map((t) => {
+              const active = activeTab === t.key;
+              return (
+                <button
+                  key={t.key}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setActiveTab(t.key)}
+                  className={`whitespace-nowrap border-b-2 px-1 pb-2.5 pt-1 text-body font-medium transition-colors ${
+                    active
+                      ? "border-primary text-foreground"
+                      : "border-transparent text-muted hover:text-foreground"
+                  }`}
+                >
+                  {t.label}
+                </button>
+              );
+            })}
           </nav>
         </div>
 
