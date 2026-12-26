@@ -1,5 +1,3 @@
-"use client";
-
 import type { PMRegistryData } from "./registryTypes";
 import { CategoryCard } from "./CategoryCard";
 import { GovernanceStyleCard } from "./GovernanceStyleCard";

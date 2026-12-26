@@ -108,6 +108,7 @@ const nextConfig: NextConfig = {
             "src/lib/countries/*/data/*LawCatalog.json",
             "src/lib/countries/us/data/countyPopulationHistory.json",
             "src/lib/resetLegislation/openingLawReferences.json",
+            "src/assets/fonts/Geist-*.ttf",
           ],
         },
         experimental: {

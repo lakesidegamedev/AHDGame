@@ -1,5 +1,3 @@
-"use client";
-
 import Image from "next/image";
 import { STATE_FLAGS } from "@/lib/constants/flags";
 import { bypassNextImageOptimization } from "@/lib/images/bypassImageOptimization";

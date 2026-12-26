@@ -152,6 +152,7 @@ export function PlayerBannerAdsTab() {
                   <img
                     src={ad.imageUrl}
                     alt={ad.altText ?? `Ad by ${ad.characterName}`}
+                    loading="lazy"
                     className="rounded border border-card-border object-contain bg-background/50"
                     style={{ width: 200, height: 56, objectFit: "contain" }}
                   />

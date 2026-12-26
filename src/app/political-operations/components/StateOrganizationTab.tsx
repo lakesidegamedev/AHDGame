@@ -6,7 +6,26 @@ import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { useGameClock } from "@/contexts/useGameClock";
 import { trackAction } from "@/lib/observability/actionBreadcrumb";
-import { PrimaryElectoralMap, type PrimaryStateData } from "@/components/PrimaryElectoralMap";
+import dynamic from "next/dynamic";
+import type { PrimaryStateData } from "@/components/PrimaryElectoralMap";
+
+const PrimaryElectoralMap = dynamic(
+  () =>
+    import("@/components/PrimaryElectoralMap").then((m) => ({
+      default: m.PrimaryElectoralMap,
+    })),
+  {
+    loading: () => (
+      <div className="rounded-xl border border-card-border bg-card p-3 sm:p-6 overflow-hidden shadow-panel">
+        <div
+          className="w-full max-w-full rounded-lg bg-background p-2 sm:p-4 min-h-[280px] sm:min-h-[320px] animate-pulse"
+          style={{ aspectRatio: "960/600" }}
+          aria-hidden
+        />
+      </div>
+    ),
+  }
+);
 import { US_STATE_ID_NAME_PAIRS } from "@/lib/countries/us/data/usStateNames";
 import {
   MAX_STATE_ORG_BONUS_GENERAL,

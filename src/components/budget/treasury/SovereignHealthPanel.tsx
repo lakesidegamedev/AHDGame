@@ -1,5 +1,3 @@
-"use client";
-
 import { Fragment } from "react";
 import type { SovereignProjection } from "@/lib/publicFinance/queries/federalBudgetDetail";
 import type { SovereignCrisisState } from "@/lib/db/types/budget";

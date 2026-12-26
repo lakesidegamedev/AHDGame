@@ -202,6 +202,9 @@ export function CaucusesTab({
                         <img
                           src={caucus.logoUrl}
                           alt=""
+                          width={32}
+                          height={32}
+                          loading="lazy"
                           className="h-8 w-8 rounded object-contain"
                         />
                       )}

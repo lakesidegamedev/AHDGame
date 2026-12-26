@@ -23,7 +23,25 @@ import { TicketCards, TicketsTable } from "./GeneralTicketsTable";
 import { DemocraticHealthBlock } from "./DemocraticHealthBlock";
 import { PresidentialMap } from "./presMap/PresidentialMap";
 import { StateSquares } from "./presMap/StateSquares";
-import { BattlegroundMap } from "@/components/elections/general/BattlegroundMap";
+import dynamic from "next/dynamic";
+
+const BattlegroundMap = dynamic(
+  () =>
+    import("@/components/elections/general/BattlegroundMap").then((m) => ({
+      default: m.BattlegroundMap,
+    })),
+  {
+    loading: () => (
+      <div className="rounded-xl border border-card-border bg-card p-3 sm:p-6 overflow-hidden shadow-panel">
+        <div
+          className="w-full max-w-full rounded-lg bg-background p-2 sm:p-4 min-h-[240px] sm:min-h-[300px] animate-pulse"
+          style={{ aspectRatio: "960/600" }}
+          aria-hidden
+        />
+      </div>
+    ),
+  }
+);
 import { CollegeSnake } from "./presMap/CollegeSnake";
 import { useRaceMapCampaign } from "./raceMode/useRaceMapCampaign";
 import { PresidentialStage, presidentialTitle } from "./PresidentialStage";
