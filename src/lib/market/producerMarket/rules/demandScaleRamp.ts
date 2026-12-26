@@ -51,6 +51,8 @@ const CAPACITY_DEEP_STARVED_MAX_RISE = 0.05;
 const CAPACITY_CALM_CATCHUP_MAX_RISE = 0.12;
 const CAPACITY_CALM_CATCHUP_MIN_CAP_SHARE = 0.05;
 const CAPACITY_DEEP_STARVED_MIN_FILL = 0.85;
+/** Sub-tripwire brakeHeat tolerance for plateau green turns and calm catch-up (tripwire fires at 0.50). */
+const PLATEAU_GREEN_MAX_BRAKE_HEAT = 0.15;
 /** Default glide blend toward active plateau ceiling when brakes are green (0 = strictly capacity-tethered). */
 const DEFAULT_DEMAND_SCALE_GLIDE_SHARE = 0;
 /** Slow EMA smoothing factor for rolling price and shortage baselines (half-life ~5.5 turns). */
@@ -565,10 +567,12 @@ export function stepDemandScaleRamp(
       (CAPACITY_DEEP_STARVED_MAX_RISE - CAPACITY_UNDERUTILIZED_MAX_RISE) * deepStarvedTaper
   );
   const deepStarvedMaxUp = Math.min(deepStarvedCeiling, prevScale * (1 + deepStarvedRise));
-  // Brake-free mature economies far below installed corporate capacity catch up faster than the
+  // Calm mature economies far below installed corporate capacity catch up faster than the
   // default global glide cap without accelerating fresh-world startups or overheating economies.
   const allowCalmCapacityCatchUp =
-    allowDeepStarvedRecovery && brakeHeat === 0 && capShare >= CAPACITY_CALM_CATCHUP_MIN_CAP_SHARE;
+    allowDeepStarvedRecovery &&
+    brakeHeat <= PLATEAU_GREEN_MAX_BRAKE_HEAT &&
+    capShare >= CAPACITY_CALM_CATCHUP_MIN_CAP_SHARE;
   const calmCatchUpFloorRise = Math.max(config.maxRisePerTurn, CAPACITY_DEEP_STARVED_MAX_RISE);
   const calmCatchUpRise =
     calmCatchUpFloorRise +
@@ -605,9 +609,7 @@ export function stepDemandScaleRamp(
     greenStreak = 0;
   } else if (hasPlateaus && plateauIndex < plateaus.length - 1) {
     const nearPlateau = capShare >= activeCeiling * 0.82 || nextScale >= activeCeiling * 0.95;
-    // Fill-rate-gated extraction and labor walls are enforced via brakeHeat === 0.
-    const allGatesGreen =
-      brakeHeat === 0 &&
+    const nonHeatGatesGreen =
       medianPriceDrift <= 0.04 &&
       (p90PriceDrift <= 0.08 || (broadDisinflation && p90PriceDrift <= 0.15)) &&
       (maxPrice <= 2.8 || maxPriceDrift <= 0.15) &&
@@ -616,6 +618,9 @@ export function stepDemandScaleRamp(
       walletTurns <= 2.7 &&
       laborCoverageComplete &&
       laborTightness <= 0.92;
+    // Allow minor sub-0.15 trace brakeHeat so a single resource dipping just under 95% fill
+    // cannot stall plateau unlocks indefinitely; tripwire heat (>= 0.50) still resets to zero.
+    const allGatesGreen = brakeHeat <= PLATEAU_GREEN_MAX_BRAKE_HEAT && nonHeatGatesGreen;
 
     if (nearPlateau && allGatesGreen) {
       greenStreak += 1;
@@ -623,6 +628,8 @@ export function stepDemandScaleRamp(
         plateauIndex += 1;
         greenStreak = 0;
       }
+    } else if (nearPlateau && nonHeatGatesGreen && brakeHeat < tripwireHeatThreshold) {
+      greenStreak = Math.max(0, greenStreak - 1);
     } else {
       greenStreak = 0;
     }
