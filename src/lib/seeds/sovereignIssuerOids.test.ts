@@ -35,6 +35,12 @@ import {
   NG_PUBLIC_USER_OID,
   NG_PUBLIC_SEQUENTIAL_ID,
 } from "@/lib/countries/ng/data/ngCorporations";
+import {
+  RU_PUBLIC_CORPORATION_OID,
+  RU_PUBLIC_CEO_OID,
+  RU_PUBLIC_USER_OID,
+  RU_PUBLIC_SEQUENTIAL_ID,
+} from "@/lib/countries/ru/data/ruCorporations";
 
 // One spec per seeded sovereign issuer. Each country's corporation/CEO/user
 // ObjectIds and reserved sequentialId must be globally unique — a duplicate
@@ -83,6 +89,13 @@ const SOVEREIGN_ISSUERS = [
     ceo: NG_PUBLIC_CEO_OID,
     user: NG_PUBLIC_USER_OID,
     seq: NG_PUBLIC_SEQUENTIAL_ID,
+  },
+  {
+    countryId: "RU",
+    corp: RU_PUBLIC_CORPORATION_OID,
+    ceo: RU_PUBLIC_CEO_OID,
+    user: RU_PUBLIC_USER_OID,
+    seq: RU_PUBLIC_SEQUENTIAL_ID,
   },
 ];
 

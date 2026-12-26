@@ -42,6 +42,7 @@ import {
   sphereMacroEntry,
 } from "./registry/decolonization1953";
 import { isShippingPreset, tierFor } from "./eraRoster";
+import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import { expandManifestWithBackgroundCountries } from "./backgroundCountryRoster";
 import { COUNTRY_REGIONS, COUNTRY_UN_MEMBER_SINCE } from "./countryWorldFacts";
 
@@ -927,6 +928,21 @@ function classify1991SeededCountries(
   );
 }
 
+/** Russia runs as a full-autonomous market simulation in 2027-default. */
+function classify2027SeededCountries(
+  entries: readonly WorldEntityManifestEntry[]
+): WorldEntityManifestEntry[] {
+  return entries.map((entry) =>
+    countryHasFeature("ruAdmin", entry.entityId)
+      ? {
+          ...entry,
+          simulationTier: "full-autonomous" as const,
+          readiness: readinessForAccess("economy-preview"),
+        }
+      : entry
+  );
+}
+
 export const WORLD_ENTITY_MANIFESTS: Readonly<Record<string, WorldEntityPresetManifest>> =
   Object.freeze({
     "1953-default": defineRosterManifest(
@@ -1008,10 +1024,12 @@ export const WORLD_ENTITY_MANIFESTS: Readonly<Record<string, WorldEntityPresetMa
     ),
     "2027-default": defineRosterManifest(
       "2027-default",
-      expandManifestWithBackgroundCountries({
-        presetId: "2027-default",
-        entries: configFallbackEntries("2027-default"),
-      })
+      classify2027SeededCountries(
+        expandManifestWithBackgroundCountries({
+          presetId: "2027-default",
+          entries: configFallbackEntries("2027-default"),
+        })
+      )
     ),
   });
 

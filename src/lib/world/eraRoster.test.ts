@@ -13,16 +13,21 @@ import {
 const ALL = Object.keys(COUNTRY_CONFIGS) as CountryId[];
 
 describe("S1 — era roster totality", () => {
-  it("runs the 2027 world as two player, four NPP-run and sixteen background countries", () => {
+  it("runs the 2027 world as two player, five NPP-run and fifteen background countries", () => {
     expect(countriesByTier("2027-default", "player")).toEqual(["US", "CA"]);
-    expect([...countriesByTier("2027-default", "npp")].sort()).toEqual(["CN", "DE", "JP", "UK"]);
+    expect([...countriesByTier("2027-default", "npp")].sort()).toEqual([
+      "CN",
+      "DE",
+      "JP",
+      "RU",
+      "UK",
+    ]);
     expect(countriesByTier("2027-default", "econ")).toEqual([]);
     expect([...countriesByTier("2027-default", "background")].sort()).toEqual(
       [
         "IE",
         "BR",
         "NG",
-        "RU",
         "PL",
         "HU",
         "RO",
@@ -39,8 +44,9 @@ describe("S1 — era roster totality", () => {
     );
     expect(isRegisteredTier("background")).toBe(true);
     expect(isBackgroundInPreset("2027-default", "FR")).toBe(true);
+    expect(isBackgroundInPreset("2027-default", "RU")).toBe(false);
     expect(isBackgroundInPreset("2027-default", "UK")).toBe(false);
-    expect(backgroundCountriesFor("2027-default")).toHaveLength(16);
+    expect(backgroundCountriesFor("2027-default")).toHaveLength(15);
   });
 
   it("leaves every other preset without background countries", () => {

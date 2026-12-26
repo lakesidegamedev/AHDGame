@@ -131,6 +131,12 @@ export const SLUG_TO_NAME: Record<string, string> = {
   ie_pd: "Progressive Democrats",
   // ── 1953/1979 Cold-War one-party states (single National Front lists) ───────
   su_cpsu: "Communist Party of the Soviet Union",
+  // ── 2027 Russian Federation State Duma parties ────────────────────────────
+  ru_er: "United Russia",
+  ru_kprf: "Communist Party of the Russian Federation",
+  ru_ldpr: "Liberal Democratic Party of Russia",
+  ru_srzp: "A Just Russia - For Truth",
+  ru_np: "New People",
   dd_sed: "Sozialistische Einheitspartei Deutschlands",
   dd_cdu: "Christlich-Demokratische Union (Ost)",
   dd_ldpd: "Liberal-Demokratische Partei Deutschlands",
@@ -376,6 +382,8 @@ export function buildOfficeType(seat: HistoricalSeat): OfficeType | null {
       };
     case "president":
       return { type: "president" };
+    case "primeMinister":
+      return { type: "primeMinister" };
     case "vicePresident":
       // National executive — no sub-national state (seat.state carries the country code).
       return { type: "vicePresident" };
@@ -439,6 +447,8 @@ export function buildOfficeType(seat: HistoricalSeat): OfficeType | null {
     case "member":
     case "procurador":
     case "caCommons":
+    case "dumaDeputy":
+    case "federationCouncilMember":
       // Beta-parliament office-type keys (FR/IT/ES/SE/TR + ES 1953 Cortes).
       // Multi-seat regional PR; seatsHeld varies per region.
       return { type: seat.officeType, state: seat.state, seatsHeld: seat.seatsHeld ?? 1 };
@@ -811,7 +821,10 @@ export async function seedFromSeats(
       seat.officeType === "member" ||
       seat.officeType === "procurador" ||
       // Canada's Commons blocs hold every seat a party won in a province.
-      seat.officeType === "caCommons"
+      seat.officeType === "caCommons" ||
+      // Russian Federation State Duma and Federation Council multi-seat blocs.
+      seat.officeType === "dumaDeputy" ||
+      seat.officeType === "federationCouncilMember"
     ) {
       official.seatsHeld = seat.seatsHeld ?? 1;
     }
