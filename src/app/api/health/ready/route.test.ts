@@ -6,7 +6,9 @@ const { getDb, getGameState, getLatestCompletedTurnRealTime } = vi.hoisted(() =>
   getLatestCompletedTurnRealTime: vi.fn(),
 }));
 vi.mock("@/lib/mongodb", () => ({ getDb }));
-vi.mock("@/lib/gameState", () => ({ getGameState }));
+vi.mock("@/lib/db/repositories/gameState", () => ({
+  gameStateCollection: () => ({ findOne: getGameState }),
+}));
 vi.mock("@/lib/turn/turnLogQueries", () => ({ getLatestCompletedTurnRealTime }));
 import { GET } from "./route";
 

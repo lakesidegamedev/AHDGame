@@ -13,7 +13,6 @@ import { createMockDb } from "@/lib/test-utils/mockDb";
 import { makeCharacter } from "@/lib/test-utils/factories";
 import { getDb } from "@/lib/mongodb";
 import { requireBasicAuth } from "@/lib/api/requireAuth";
-import { getGameState } from "@/lib/gameState";
 import { isForexEnabled } from "@/lib/currency/featureFlag";
 import { getGameTime } from "@/lib/time/gameTime";
 import type { PollTier } from "@/lib/actions/rules";
@@ -21,7 +20,6 @@ import { GET } from "./route";
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 vi.mock("@/lib/api/requireAuth", () => ({ requireBasicAuth: vi.fn() }));
-vi.mock("@/lib/gameState", () => ({ getGameState: vi.fn() }));
 vi.mock("@/lib/currency/featureFlag", () => ({ isForexEnabled: vi.fn() }));
 vi.mock("@/lib/time/gameTime", () => ({ getGameTime: vi.fn() }));
 
@@ -49,7 +47,7 @@ describe("turn dashboard poll action costs", () => {
       ok: true,
       user: { userId: character.userId.toString() },
     } as never);
-    vi.mocked(getGameState).mockResolvedValue({
+    db.collection("gameState").findOne.mockResolvedValue({
       currentTurn: 10,
       currentYear: 2026,
       isActive: true,
