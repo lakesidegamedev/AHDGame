@@ -20,9 +20,7 @@ import {
   emitAcquisitionLegLedger,
   markAcquisitionApplied,
 } from "@/lib/corporations/commands/acquisitions/acquisitionSettlement";
-import {
-  cleanupShareMarketActivityForCorporationTargets,
-} from "@/lib/corporations/cleanupShareMarketActivity";
+import { cleanupShareMarketActivityForCorporationTargets } from "@/lib/corporations/cleanupShareMarketActivity";
 import { assertMergerClearance } from "@/lib/corporations/mergerReview/gate";
 import { corporateCashEncumbered } from "@/lib/corporations/rules/discretionaryCash";
 import { wouldHoldingsTransferCreateControlCycle } from "@/lib/corporations/rules/investmentHoldingsTransfer";

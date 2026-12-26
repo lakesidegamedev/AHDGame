@@ -223,7 +223,12 @@ export async function complyWithAntitrustOrder(
   let industryTotalRevenue = 0;
   let groupRevenue = 0;
   const groupSectors: Array<
-    ExcessSectorRow & { oid: ObjectId; stateId: string; ownerId: string; nationalizationSiteKey?: string }
+    ExcessSectorRow & {
+      oid: ObjectId;
+      stateId: string;
+      ownerId: string;
+      nationalizationSiteKey?: string;
+    }
   > = [];
 
   for (const s of marketSectors) {
