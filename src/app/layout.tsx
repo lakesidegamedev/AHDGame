@@ -64,7 +64,12 @@ import {
   isMaintenanceBypassPath,
   type MaintenanceStatusSnapshot,
 } from "@/lib/maintenanceStatus";
-import { pickClientNamespaces, SHELL_CLIENT_NAMESPACES } from "@/i18n/clientCatalog";
+import {
+  DEFERRED_CORP_CLIENT_NAMESPACES,
+  omitClientNamespaces,
+  pickClientNamespaces,
+  SHELL_CLIENT_NAMESPACES,
+} from "@/i18n/clientCatalog";
 import { resolveNavbarPageCountry } from "@/lib/navigation/resolveNavbarPageCountry";
 import "./globals.css";
 import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
@@ -354,10 +359,10 @@ export default async function RootLayout({
     search: requestHeaders.get("x-search"),
   });
   // Root layout does not re-render on client navigation. Signed-in players
-  // receive the full catalog once here so app/template.tsx skips sending it
-  // again on every navigation; signed-out visits keep the lean shell subset.
+  // receive the non-corporation catalog once here while nested layouts provide
+  // `corporations`; signed-out visits keep the lean shell subset.
   const clientMessages = hasSessionCookie
-    ? intlMessages
+    ? omitClientNamespaces(intlMessages, DEFERRED_CORP_CLIENT_NAMESPACES)
     : pickClientNamespaces(intlMessages, SHELL_CLIENT_NAMESPACES);
   // Loaded only when the shell is full, so the anonymous landing and sign-in
   // bundles do not carry the signed-in overlays.
