@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mockInsertOne = vi.fn();
-let mockGameConfig: Record<string, unknown> = { discordNewsWebhookUrl: "https://discord.com/api/webhooks/1/news" };
+let mockGameConfig: Record<string, unknown> = {
+  discordNewsWebhookUrl: "https://discord.com/api/webhooks/1/news",
+};
 const mockGetDb = vi.fn(async () => ({
   collection: (name: string) => {
     if (name === "gameConfig") {
@@ -278,7 +280,9 @@ describe("player suggestion branded card", () => {
   });
 
   it("falls back to the plain embed when the card has no fetchable URL", async () => {
-    mockGameConfig = { discordSuggestionsWebhookUrl: "https://discord.com/api/webhooks/1/suggestions" };
+    mockGameConfig = {
+      discordSuggestionsWebhookUrl: "https://discord.com/api/webhooks/1/suggestions",
+    };
     const fetchMock = vi.fn(async (_url: string, _init: { body: string }) => ({
       ok: true,
       status: 200,
@@ -296,7 +300,9 @@ describe("player suggestion branded card", () => {
   });
 
   it("posts the card image and drops the fields the card already shows", async () => {
-    mockGameConfig = { discordSuggestionsWebhookUrl: "https://discord.com/api/webhooks/1/suggestions" };
+    mockGameConfig = {
+      discordSuggestionsWebhookUrl: "https://discord.com/api/webhooks/1/suggestions",
+    };
     mockCardUrl.value = "https://cdn.example/charts/event-suggestion-371.png";
     const fetchMock = vi.fn(async (_url: string, _init: { body: string }) => ({
       ok: true,
