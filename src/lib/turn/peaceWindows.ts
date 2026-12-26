@@ -38,6 +38,32 @@ export async function resolvePeaceWindows(
   });
 }
 
+async function claimExpiredPeaceWindow(
+  db: Db,
+  conflict: ConflictDoc,
+  currentTurn: number
+): Promise<boolean> {
+  const settlement = {
+    term: { kind: "indemnity" as const, amount: 0, payer: conflict.termsWindow!.target },
+    path: "dictated" as const,
+    imposedBy: conflict.termsWindow!.imposer,
+    target: conflict.termsWindow!.target,
+    turn: currentTurn,
+  };
+  const claimed = await getConflictsCollection(db).updateOne(
+    { _id: conflict._id, status: "terms_pending" },
+    {
+      $set: {
+        status: "resolved" as const,
+        settlement,
+      },
+    }
+  );
+  if (claimed.modifiedCount !== 1) return false;
+  conflict.settlement = settlement;
+  return true;
+}
+
 async function settlePeaceWindows(
   db: Db,
   currentTurn: number,
@@ -51,27 +77,9 @@ async function settlePeaceWindows(
       (conflict.termsWindow.victor === "A" || conflict.termsWindow.victor === "B")
   );
   if (!valid.length) return { resolved: 0 };
-  await getConflictsCollection(db).bulkWrite(
-    valid.map((conflict) => ({
-      updateOne: {
-        filter: { _id: conflict._id, status: "terms_pending" },
-        update: {
-          $set: {
-            status: "resolved" as const,
-            settlement: {
-              term: { kind: "indemnity" as const, amount: 0, payer: conflict.termsWindow!.target },
-              path: "dictated" as const,
-              imposedBy: conflict.termsWindow!.imposer,
-              target: conflict.termsWindow!.target,
-              turn: currentTurn,
-            },
-          },
-        },
-      },
-    }))
-  );
   let resolved = 0;
   for (const conflict of valid) {
+    if (!(await claimExpiredPeaceWindow(db, conflict, currentTurn))) continue;
     await resolveConflict(db, conflict, conflict.termsWindow!.victor, currentTurn, {
       endingType: "expiry",
     });

@@ -51,9 +51,12 @@ beforeEach(async () => {
   db = createMockDb();
   vi.clearAllMocks();
   acceptSpy.mockResolvedValue({ applied: true, resolved: false });
-  for (const c of ["gameState", "conflicts", "peaceOffers"]) db.collection(c);
+  for (const c of ["gameState", "conflicts", "peaceOffers", "federalBudget"]) db.collection(c);
   db.collectionMocks.gameState.findOne.mockResolvedValue({
     currentTurn: 40,
+  });
+  db.collectionMocks.federalBudget.findOne.mockResolvedValue({
+    gdp: 1000,
   });
   db.collectionMocks.conflicts.findOne.mockResolvedValue(conflict);
   db.collectionMocks.peaceOffers.findOne.mockResolvedValue(baseOffer);

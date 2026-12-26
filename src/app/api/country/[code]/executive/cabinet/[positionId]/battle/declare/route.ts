@@ -21,6 +21,7 @@ import { canEnterTheatre } from "@/lib/military/rosterGate";
 import { sideOf } from "@/lib/military/occupation";
 import { loadMilitaryBlocs } from "@/lib/military/blocLookup";
 import { getConflict } from "@/lib/db/collections/conflicts";
+import { isConflictConcluded } from "@/lib/military/conflictLifecycle";
 
 const declareSchema = z.object({ theaterId: z.string(), targetCountry: z.string() });
 
@@ -45,6 +46,9 @@ export async function POST(request: Request, { params }: RouteParams) {
     const conflict = await getConflict(db, theaterId);
     if (!conflict) {
       return errorResponse(400, "No such conflict");
+    }
+    if (isConflictConcluded(conflict.status)) {
+      return errorResponse(409, "That conflict has already concluded.");
     }
     const denied = await canActAtTheater(db, countryId, theaterId, {
       characterId,
