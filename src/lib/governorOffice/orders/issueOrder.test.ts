@@ -284,4 +284,44 @@ describe("issueOrder — taxRateChange missing prior rate guard", () => {
     expect(db.collectionMocks.statePolicies.updateOne).not.toHaveBeenCalled();
     expect(db.collectionMocks.governorExecutiveOrders.insertOne).not.toHaveBeenCalled();
   });
+
+  it("refuses unknown, wrong-country, and wrong-scope legislation types", async () => {
+    const unknownDb = setup();
+    unknownDb.collection("legislationTypes").findOne.mockResolvedValue(null);
+    const unknownRes = await issueOrder(unknownDb as never, {
+      ...INPUT,
+      legislationTypeId: "nonexistent_law",
+      effectDirection: 1,
+      steps: 1,
+    });
+    expect(unknownRes.status).toBe(400);
+    expect(unknownRes.body.error).toBe("Unknown legislation type.");
+
+    const foreignDb = setup();
+    foreignDb.collection("legislationTypes").findOne.mockResolvedValue({
+      ...THREE_OPTION_TYPE,
+      countryScope: "de",
+    });
+    const foreignRes = await issueOrder(foreignDb as never, {
+      ...INPUT,
+      effectDirection: 1,
+      steps: 1,
+    });
+    expect(foreignRes.status).toBe(400);
+    expect(foreignRes.body.error).toBe("This policy does not apply to this country.");
+
+    const scopeDb = setup();
+    scopeDb.collection("legislationTypes").findOne.mockResolvedValue({
+      ...THREE_OPTION_TYPE,
+      allowedScope: "national",
+    });
+    const scopeRes = await issueOrder(scopeDb as never, {
+      ...INPUT,
+      scope: "state",
+      effectDirection: 1,
+      steps: 1,
+    });
+    expect(scopeRes.status).toBe(400);
+    expect(scopeRes.body.error).toBe("This policy cannot be ordered at this scope.");
+  });
 });
