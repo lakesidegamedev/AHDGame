@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { type CountryId } from "@/lib/constants/countriesCore";
 import { useParams, useSearchParams, useRouter } from "next/navigation";
 import { Button, EmptyState, Skeleton } from "@/components/ui";
@@ -32,7 +32,15 @@ const CreateCoalitionModal = dynamic(
   { ssr: false }
 );
 
-export default function PartiesClient() {
+interface PartiesClientProps {
+  initialParties?: Party[];
+  initialOrgParties?: OrgParty[];
+}
+
+export default function PartiesClient({
+  initialParties,
+  initialOrgParties,
+}: PartiesClientProps = {}) {
   const countryName = useCountryDisplayName();
   const registeredEnabledCountries = useEnabledCountries();
   const { showToast } = useToast();
@@ -41,11 +49,12 @@ export default function PartiesClient() {
   const router = useRouter();
   const { user: authUser, navData } = useAuthMe();
 
-  const [parties, setParties] = useState<Party[]>([]);
-  const [orgParties, setOrgParties] = useState<OrgParty[]>([]);
+  const [parties, setParties] = useState<Party[]>(initialParties ?? []);
+  const [orgParties, setOrgParties] = useState<OrgParty[]>(initialOrgParties ?? []);
   const [partyHistory, setPartyHistory] = useState<PartyTrendPoint[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(initialParties === undefined);
   const [error, setError] = useState<string | null>(null);
+  const skipInitialPartiesFetchRef = useRef(initialParties !== undefined);
 
   // Initialize the tab from the URL.
   const tabParam = searchParams.get("tab");
@@ -146,9 +155,26 @@ export default function PartiesClient() {
     }
   }, [effectiveCountry]);
 
+  const fetchHistory = useCallback(async () => {
+    try {
+      const historyRes = await fetch(`${partiesApiUrl(effectiveCountry)}/history`);
+      if (historyRes.ok) {
+        const data = await historyRes.json();
+        setPartyHistory(data.history || []);
+      }
+    } catch {
+      /* silent */
+    }
+  }, [effectiveCountry]);
+
   useEffect(() => {
-    fetchParties();
-  }, [fetchParties]);
+    if (skipInitialPartiesFetchRef.current) {
+      skipInitialPartiesFetchRef.current = false;
+      void fetchHistory();
+      return;
+    }
+    void fetchParties();
+  }, [fetchParties, fetchHistory]);
 
   // Fetch coalitions when tab is active or country changes
   useEffect(() => {
