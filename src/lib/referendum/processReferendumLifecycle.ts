@@ -20,7 +20,7 @@ import { GG_TURNOUT_MOD_CAP } from "@/lib/constants/referendum";
  * just-updated desire value. Vote math lives in pure helpers in
  * `@/lib/constants/referendum`.
  */
-import type { Db, Filter, ObjectId } from "mongodb";
+import type { AnyBulkWriteOperation, Db, Filter, ObjectId } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
 import type { Referendum, ReferendumStatus } from "@/lib/db/types/referendum";
 import type { StateDemographics } from "@/lib/db/types/demographics";
@@ -215,6 +215,7 @@ export async function processReferendumLifecycle(
   const officeByCountry = new Map(nationalOffices.map((doc) => [doc.countryId, doc]));
   const transitions: ReferendumLifecycleResult["transitions"] = [];
   const failures: NonNullable<ReferendumLifecycleResult["failures"]> = [];
+  const statusWrites: AnyBulkWriteOperation<Referendum>[] = [];
   const actuate = async (ref: Referendum, from: string) => {
     try {
       // Each actuation owns a transaction. A failed conversion rolls back its
@@ -406,23 +407,25 @@ export async function processReferendumLifecycle(
         ref.exitNegotiation?.deadlineTurn != null &&
         currentTurn >= ref.exitNegotiation.deadlineTurn
       ) {
-        await refs.updateOne(
-          { _id: ref._id, status: "negotiating" },
-          {
-            $set: {
-              status: "crisis",
-              "exitNegotiation.status": "deadlocked",
-              sovereigntyCrisis: {
-                trigger: "negotiation_deadlock",
-                openedTurn: currentTurn,
-                deadlineTurn: currentTurn + SOVEREIGNTY_CRISIS_WINDOW_TURNS,
-                escalationLevel: 45,
-                responses: [],
+        statusWrites.push({
+          updateOne: {
+            filter: { _id: ref._id, status: "negotiating" },
+            update: {
+              $set: {
+                status: "crisis",
+                "exitNegotiation.status": "deadlocked",
+                sovereigntyCrisis: {
+                  trigger: "negotiation_deadlock",
+                  openedTurn: currentTurn,
+                  deadlineTurn: currentTurn + SOVEREIGNTY_CRISIS_WINDOW_TURNS,
+                  escalationLevel: 45,
+                  responses: [],
+                },
+                updatedAt: now,
               },
-              updatedAt: now,
             },
-          }
-        );
+          },
+        });
         transitions.push({ referendumId: id, from, to: "crisis" });
       }
       continue;
@@ -433,10 +436,12 @@ export async function processReferendumLifecycle(
         ref.sovereigntyCrisis?.deadlineTurn != null &&
         currentTurn >= ref.sovereigntyCrisis.deadlineTurn
       ) {
-        await refs.updateOne(
-          { _id: ref._id, status: "crisis" },
-          { $set: { status: "cancelled", updatedAt: now } }
-        );
+        statusWrites.push({
+          updateOne: {
+            filter: { _id: ref._id, status: "crisis" },
+            update: { $set: { status: "cancelled", updatedAt: now } },
+          },
+        });
         transitions.push({ referendumId: id, from, to: "cancelled" });
       }
       continue;
@@ -549,22 +554,24 @@ export async function processReferendumLifecycle(
           await actuate(ref, from);
         } else if (billFailed(westminster)) {
           if (ref.negotiationEnabled === true) {
-            await refs.updateOne(
-              { _id: ref._id, status: "actuating" },
-              {
-                $set: {
-                  status: "crisis",
-                  sovereigntyCrisis: {
-                    trigger: "consent_bill_rejected",
-                    openedTurn: currentTurn,
-                    deadlineTurn: currentTurn + SOVEREIGNTY_CRISIS_WINDOW_TURNS,
-                    escalationLevel: 40,
-                    responses: [],
+            statusWrites.push({
+              updateOne: {
+                filter: { _id: ref._id, status: "actuating" },
+                update: {
+                  $set: {
+                    status: "crisis",
+                    sovereigntyCrisis: {
+                      trigger: "consent_bill_rejected",
+                      openedTurn: currentTurn,
+                      deadlineTurn: currentTurn + SOVEREIGNTY_CRISIS_WINDOW_TURNS,
+                      escalationLevel: 40,
+                      responses: [],
+                    },
+                    updatedAt: now,
                   },
-                  updatedAt: now,
                 },
-              }
-            );
+              },
+            });
             transitions.push({ referendumId: id, from, to: "crisis" });
           } else if (await cancelReferendum(db, ref, currentTurn, { cooldown: false })) {
             transitions.push({ referendumId: id, from, to: "cancelled" });
@@ -575,6 +582,9 @@ export async function processReferendumLifecycle(
     }
   }
 
+  if (statusWrites.length > 0) {
+    await refs.bulkWrite(statusWrites, { ordered: false });
+  }
   for (const snapshot of await commitCampaignSnapshots(db, snapshots)) {
     if (snapshot.to)
       transitions.push({ referendumId: String(snapshot.id), from: snapshot.from, to: snapshot.to });

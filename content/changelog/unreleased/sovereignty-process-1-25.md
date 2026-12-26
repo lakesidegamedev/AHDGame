@@ -1,9 +1,13 @@
 ---
-category: feature
-area: politics
+date: 2026-12-26
+title: Sovereignty concessions, exit negotiations, and post-rejection crisis
+summary: Adds pre-ballot government concessions, high-mandate decline stakes, bilateral Articles of Separation negotiations, post-rejection sovereignty crisis responses, and New England bloc mutual exclusivity.
+tags: [referendum, sovereignty, devolution]
+badges: [minor]
+areas: [fullstack, backend]
 ---
 
-Expanded the sovereignty referendum lifecycle and government response playbook:
+## What changed
 
 - **Pre-ballot and campaign concessions**: national leaders can grant fiscal transfer boosts, regional revenue retention, devolved authority compacts, or infrastructure compacts to lower separation desire (with double rebound desire if revoked early).
 - **High-mandate decline stakes and statutory thresholds**: repeatedly declining requests or rejecting high desire bids (>= 75%) raises desire backlash and standoff unrest unless paired with an active concession compact. Heads of government can also attach bounded supermajority (50% to 60%) or turnout (up to 65%) thresholds when granting a ballot.
