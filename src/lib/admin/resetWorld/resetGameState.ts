@@ -9,6 +9,7 @@ import {
 } from "@/lib/admin/seed/coreGameConfigUpdate";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
+import { invalidateGameStatePresetCache } from "@/lib/db/collections/gameState";
 import {
   DEFAULT_GAME_STATE_FLAGS,
   FRESH_WORLD_GAME_CONFIG_FLAGS,
@@ -85,6 +86,7 @@ export async function resetGameState(
     rebuild.unset.length > 0 ? { $set: plan.set, $unset: rebuildUnset } : { $set: plan.set },
     { upsert: true }
   );
+  invalidateGameStatePresetCache(db.databaseName);
 
   const switchChanges = [
     ...diffSwitches(
