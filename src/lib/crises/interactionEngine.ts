@@ -475,10 +475,21 @@ export async function submitCrisisDecision(
   }
 
   const crisis = await crisesCollection(db).findOne({ _id: interaction.crisisId });
+  if (crisis && crisis.status !== undefined && crisis.status !== "active") {
+    throw conflict("Crisis is no longer active");
+  }
   if (crisis && decisionAnsweredByLever(crisis, interaction.decisionTree, currentNode, optionId)) {
     throw conflict("This crisis is answered through its levers");
   }
-  if (crisis && !canRespondToCrisis(crisis, currentNode, countryId, regionId)) {
+  if (
+    crisis &&
+    !canRespondToCrisis(
+      crisis,
+      currentNode.type === "aid" ? { ...currentNode, type: "choice" } : currentNode,
+      countryId,
+      regionId
+    )
+  ) {
     throw forbidden("You are not authorized to make this decision for this country or region");
   }
 
@@ -816,6 +827,14 @@ async function answerChoiceNodeInTransaction(context: DecisionContext): Promise<
         countryId,
         option.requiredBudget,
         `crisis-budget:${interactionId.toString()}:${countryId}:${optionId}`
+      );
+    }
+    if (!budgetPaid && (option.treasuryCostPctGdp ?? 0) > 0) {
+      await spendGlobalResponseCost(
+        db,
+        countryId,
+        option,
+        `crisis-pct-gdp:${interactionId.toString()}:${countryId}:${optionId}`
       );
     }
 

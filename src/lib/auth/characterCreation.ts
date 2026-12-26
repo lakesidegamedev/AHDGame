@@ -73,6 +73,9 @@ import { usersCollection } from "@/lib/db/repositories/users";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 import { adminLogsCollection } from "@/lib/db/repositories/adminLogs";
 import { MIN_STARTING_DONOR_BASE_LEVEL } from "@/lib/constants/startingDonorLevel";
+import { invalidateCachedUser } from "@/lib/auth/userDocCache";
+
+const RETIRE_TO_CREATE_COOLDOWN_MS = 24 * 60 * 60 * 1000;
 
 async function repairLegacyCharacterUserIdIndex(db: Db): Promise<boolean> {
   const collection = charactersCollection<Document>(db);
@@ -189,6 +192,20 @@ export async function createCharacterForAccount(userId: string, data: CreateChar
   const isTestMode = !!gameConfig?.testMode;
   const secondProfileEnabled = gameConfig?.secondProfileEnabled === true;
   const characterLimit = resolveCharacterLimit({ isAdmin, isTestMode, secondProfileEnabled });
+
+  if (!isAdmin && !isTestMode && userDoc?.lastRetiredAt instanceof Date) {
+    const elapsedMs = Date.now() - userDoc.lastRetiredAt.getTime();
+    if (elapsedMs >= 0 && elapsedMs < RETIRE_TO_CREATE_COOLDOWN_MS) {
+      const remainingHours = Math.max(
+        1,
+        Math.ceil((RETIRE_TO_CREATE_COOLDOWN_MS - elapsedMs) / 3_600_000)
+      );
+      return errorResponse(
+        429,
+        `You must wait ${remainingHours} hour(s) after retiring a character before creating a new one.`
+      );
+    }
+  }
 
   if (!isAdmin && Number.isFinite(characterLimit) && activeCount >= characterLimit) {
     const limitMessage = isTestMode
@@ -468,9 +485,22 @@ export async function createCharacterForAccount(userId: string, data: CreateChar
           }
         }
 
-        // Reserve the character slot atomically before inserting. The read-time
-        // check above is only a fast path: two concurrent requests could
-        // otherwise both pass it and leave an uncounted second character.
+        // Reserve the character slot atomically before inserting. Verify actual
+        // live document count inside the transaction so drifted counters can
+        // never grant extra profiles.
+        if (!isAdmin && Number.isFinite(characterLimit)) {
+          const liveCharCount = await charactersCollection(db).countDocuments({
+            userId: new ObjectId(userId),
+          });
+          if (liveCharCount >= characterLimit) {
+            return errorResponse(
+              409,
+              secondProfileEnabled
+                ? `Accounts may hold up to ${characterLimit} characters while second profile mode is active`
+                : "You already have a character"
+            );
+          }
+        }
         const slotFilter: Record<string, unknown> = { _id: new ObjectId(userId) };
         if (!isAdmin && Number.isFinite(characterLimit)) {
           slotFilter.$or = [
@@ -638,6 +668,7 @@ export async function createCharacterForAccount(userId: string, data: CreateChar
           // Clear the character-creation hint cookie now that the player has a
           // character, so the post-create redirect to /dashboard is not bounced back
           // to /create-character by the middleware on a stale hint.
+          invalidateCachedUser(userId);
           await setCharacterGateCookie(await cookies(), false);
         });
 

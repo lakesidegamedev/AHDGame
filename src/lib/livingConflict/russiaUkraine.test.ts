@@ -453,6 +453,23 @@ describe("Russia-Ukraine security crisis", () => {
     expect(afterPartition.status).toBe("ceasefire");
     expect(afterPartition.tracks?.territorialControl).toBe(15);
     expect(afterPartition.tracks?.escalationRisk).toBe(77);
+    expect(
+      evaluateConflictTransitions(RUSSIA_UKRAINE_DEF, afterPartition, 2029).appliedTransitionKey
+    ).not.toBe("renewed_war");
+
+    const highEscalationPartitionState = stateAt("broad_war", {
+      westernAid: 20,
+      allianceCohesion: 25,
+      coercivePressure: 78,
+      territorialControl: 30,
+      settlementMomentum: 50,
+      warWeariness: 80,
+      escalationRisk: 75,
+    });
+    expect(
+      evaluateConflictTransitions(RUSSIA_UKRAINE_DEF, highEscalationPartitionState, 2029)
+        .appliedTransitionKey
+    ).not.toBe("coerced_partition");
 
     // 5. frozen_contact_line pauses fighting while retaining partial sanctions.
     const frozenState = stateAt("broad_war", {

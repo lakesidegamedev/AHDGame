@@ -128,7 +128,7 @@ export async function executeRoutedOpenMarketOperation(
 
   for (let i = 0; i < plan.legs.length; i++) {
     const leg = plan.legs[i];
-    const legOpId = plan.legs.length === 1 ? baseId : `${baseId}_l${i}`.slice(0, 128);
+    const legOpId = plan.legs.length === 1 ? baseId : `${baseId.slice(0, 120)}_l${i}`;
     const result = await executeJournaledMonetaryOperation(
       db,
       {

@@ -515,7 +515,11 @@ function countDiacritics(text: string, set: ReadonlySet<string>): number {
  * Heuristic check to avoid unnecessary translation API calls when player text
  * is too short, purely numeric/URL/symbol, or already likely in targetLocale.
  */
-export function likelyMatchesTargetLocale(text: string, targetLocale: string): boolean {
+export function likelyMatchesTargetLocale(
+  text: string,
+  targetLocale: string,
+  options?: { requireStopwordMatch?: boolean }
+): boolean {
   const normalized = normalizeTranslationInput(text);
   if (!normalized) return true;
 
@@ -558,6 +562,7 @@ export function likelyMatchesTargetLocale(text: string, targetLocale: string): b
     if (nonEnDiacritics === 1 && (enScore === 0 || foreignScore >= 1)) return false;
     if (foreignScore >= 2 && foreignScore >= enScore) return false;
     if (foreignScore >= 1 && enScore === 0) return false;
+    if (options?.requireStopwordMatch && enScore === 0 && words.length >= 2) return false;
     return true;
   }
 
@@ -573,9 +578,14 @@ export function likelyMatchesTargetLocale(text: string, targetLocale: string): b
     if (target === "de" && deDiacritics === 0 && (esDiacritics > 1 || frDiacritics > 1)) {
       return false;
     }
+    if (options?.requireStopwordMatch && targetScore === 0 && words.length >= 2) return false;
     return true;
   }
 
+  // Non-Latin target locale: if the text is predominantly Latin script, translate it.
+  if (latin >= 2 && (totalLetters === 0 || nonLatin / totalLetters < 0.5)) {
+    return false;
+  }
   return true;
 }
 

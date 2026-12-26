@@ -622,18 +622,21 @@ export async function processNppCapitalActions(
           ) {
             const debited = await atomicallyDebitCorpLiquidCapital(db, corp._id, buyerCostLocal);
             if (debited.ok) {
+              const claimedSector = await claimListedSectorForNpp(
+                db,
+                sectorDoc._id,
+                seller._id,
+                corp._id,
+                now
+              );
+              if (!claimedSector) {
+                await refundCorpLiquidCapital(db, corp._id, buyerCostLocal, now);
+                continue;
+              }
               const sellerProceedsLocal = Math.round(
                 anchorToCorpCapital(pick.priceAnchor, sellerCurrency, rateOf(sellerCurrency))
               );
               claimedListingIds.add(pick.sectorId);
-              sectorBulkOps.push({
-                updateOne: {
-                  filter: { _id: sectorDoc._id, corporationId: seller._id, forSale: { $ne: null } },
-                  update: {
-                    $set: { corporationId: corp._id, forSale: null, updatedAt: now },
-                  },
-                },
-              });
               corpBulkOps.push({
                 updateOne: {
                   filter: { _id: seller._id },
@@ -706,15 +709,11 @@ export async function processNppCapitalActions(
       if (buyback) {
         const debited = await atomicallyDebitCorpLiquidCapital(db, corp._id, buyback.costLocal);
         if (debited.ok) {
-          corpBulkOps.push({
-            updateOne: {
-              filter: { _id: corp._id, publicFloat: { $gte: buyback.shares } },
-              update: {
-                $inc: { publicFloat: -buyback.shares, totalShares: -buyback.shares },
-                $set: { updatedAt: now },
-              },
-            },
-          });
+          const shareUpdated = await claimNppShareBuyback(db, corp._id, buyback.shares, now);
+          if (!shareUpdated) {
+            await refundCorpLiquidCapital(db, corp._id, buyback.costLocal, now);
+            continue;
+          }
           equityPoolCredits.push({
             currency: equityPoolCurrency(corp),
             amountLocal: buyback.costLocal,
@@ -781,19 +780,11 @@ export async function processNppCapitalActions(
         if (placement.poolActive && placement.placedShares > 0 && placement.paidLocal > 0) {
           const placedShares = placement.placedShares;
           const paidLocal = placement.paidLocal;
-          corpBulkOps.push({
-            updateOne: {
-              filter: { _id: corp._id, subsidiaryFormalizedAtTurn: { $exists: false } },
-              update: {
-                $inc: {
-                  totalShares: placedShares,
-                  publicFloat: placedShares,
-                  liquidCapital: paidLocal,
-                },
-                $set: { lastShareIssuance: now, updatedAt: now },
-              },
-            },
-          });
+          const issued = await applyNppShareIssuance(db, corp._id, placedShares, paidLocal, now);
+          if (!issued) {
+            await refundPreparedEquityPlacement(db, placement, now);
+            continue;
+          }
           cashLocal += paidLocal;
           equityPoolCash.set(eqCurrency, Math.max(0, poolCash - paidLocal));
           txEntries.push({
@@ -841,6 +832,73 @@ export async function processNppCapitalActions(
   }
 
   return result;
+}
+
+async function refundCorpLiquidCapital(
+  db: Db,
+  corpId: ObjectId,
+  amountLocal: number,
+  now: Date
+): Promise<void> {
+  await corporationsCollection(db).updateOne(
+    { _id: corpId },
+    { $inc: { liquidCapital: amountLocal }, $set: { updatedAt: now } }
+  );
+}
+
+async function claimNppShareBuyback(
+  db: Db,
+  corpId: ObjectId,
+  shares: number,
+  now: Date
+): Promise<boolean> {
+  const res = await corporationsCollection(db).updateOne(
+    { _id: corpId, publicFloat: { $gte: shares } },
+    { $inc: { publicFloat: -shares, totalShares: -shares }, $set: { updatedAt: now } }
+  );
+  return res.matchedCount === 1;
+}
+
+async function applyNppShareIssuance(
+  db: Db,
+  corpId: ObjectId,
+  placedShares: number,
+  paidLocal: number,
+  now: Date
+): Promise<boolean> {
+  const res = await corporationsCollection(db).updateOne(
+    { _id: corpId, subsidiaryFormalizedAtTurn: { $exists: false } },
+    {
+      $inc: {
+        totalShares: placedShares,
+        publicFloat: placedShares,
+        liquidCapital: paidLocal,
+      },
+      $set: { lastShareIssuance: now, updatedAt: now },
+    }
+  );
+  return res.matchedCount === 1;
+}
+
+async function claimListedSectorForNpp(
+  db: Db,
+  sectorId: ObjectId,
+  sellerId: ObjectId,
+  buyerId: ObjectId,
+  now: Date
+): Promise<boolean> {
+  const claimed = await corporateSectorsCollection(db).findOneAndUpdate(
+    {
+      _id: sectorId,
+      corporationId: sellerId,
+      forSale: { $ne: null },
+      constructionPropertyTransition: { $exists: false },
+      "constructionFinancing.foreclosure": { $exists: false },
+    },
+    { $set: { corporationId: buyerId, forSale: null, updatedAt: now } },
+    { returnDocument: "after", projection: { _id: 1 } }
+  );
+  return claimed !== null;
 }
 
 function maxCorporateHolderFraction(corp: Corporation, totalShares: number): number {

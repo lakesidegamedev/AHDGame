@@ -49,6 +49,11 @@ function makeMockDb({
       if (name === "electionCandidates") {
         return { find: electionCandidatesFind };
       }
+      if (name === "unions") {
+        return {
+          bulkWrite: vi.fn().mockResolvedValue({ matchedCount: 1, modifiedCount: 1 }),
+        };
+      }
       throw new Error(`unexpected collection ${name}`);
     },
   } as unknown as Db;

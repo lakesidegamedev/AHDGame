@@ -194,7 +194,10 @@ export class GuardResolver {
         const name = local && (info.imports.get(local)?.name ?? local);
         if (name && GUARD_CALLEES.has(name)) {
           const outcome = AUTH_OUTCOMES.get(name);
-          if (!outcome || authOutcomeEnforced(child, outcome, ASYNC_GUARDS.has(name)))
+          if (
+            name === "parseAndVerifyPatreonWebhook" ||
+            (outcome && authOutcomeEnforced(child, outcome, ASYNC_GUARDS.has(name)))
+          )
             direct = name;
         } else if (name && SOFT_GUARD_CALLEES.has(name)) {
           if (authOutcomeEnforced(child, "present", true)) direct = name;

@@ -364,7 +364,7 @@ export async function loadCorporationDetailPayload(
           canEditEditorialStance: false,
           showBankTab,
           showCorporateOfficers: viewerManagesCorporateOfficers,
-          officers: corporateOfficerSummaries,
+          officers: viewerManagesCorporateOfficers ? corporateOfficerSummaries : [],
           openPrivatizationVoteId,
           openVotesCount,
           hasNationalizationStatus,

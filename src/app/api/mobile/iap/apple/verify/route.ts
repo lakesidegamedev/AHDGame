@@ -5,7 +5,11 @@ import { getDb } from "@/lib/mongodb";
 import { requireBasicAuth } from "@/lib/api/requireAuth";
 import { parseJsonBody } from "@/lib/api/validate";
 import { errorResponse, handleRouteError } from "@/lib/api/errors";
-import { appleAppAccountTokenForUserId, verifyAppleSignedTransaction } from "@/lib/appleIap";
+import {
+  appleAppAccountTokenForUserId,
+  isAppleIapEnvironmentAllowed,
+  verifyAppleSignedTransaction,
+} from "@/lib/appleIap";
 import { applyPatreonStatus } from "@/lib/patreon/service";
 import { isPatreonActive } from "@/lib/db/types/patreon";
 import { usersCollection } from "@/lib/db/repositories/users";
@@ -41,7 +45,7 @@ export async function GET() {
     }
 
     const expectedToken = appleAppAccountTokenForUserId(auth.user.userId);
-    if (user.appleAppAccountToken !== expectedToken) {
+    if (!auth.user.readOnlyPreview && user.appleAppAccountToken !== expectedToken) {
       await usersCollection(db).updateOne(
         { _id: userId },
         { $set: { appleAppAccountToken: expectedToken } }
@@ -86,6 +90,11 @@ export async function POST(request: Request) {
     }
 
     const tx = verified.transaction;
+    if (!isAppleIapEnvironmentAllowed(tx.environment)) {
+      return errorResponse(400, "Sandbox transactions are not accepted in production", {
+        extra: { ok: false, reason: "sandbox_not_allowed" },
+      });
+    }
     const expectedToken = appleAppAccountTokenForUserId(auth.user.userId);
     if (tx.appAccountToken && tx.appAccountToken !== expectedToken) {
       return errorResponse(403, "Transaction belongs to another account", {

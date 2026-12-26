@@ -29,6 +29,7 @@ import { logWireEvent } from "@/lib/wireEvent";
 import { formatFundsCompact } from "@/lib/utils/formatters";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { getCountryAccess } from "@/lib/countryAccess";
+import { lifecycleStage, stageAllows } from "@/lib/banking/rules/lifecycle";
 import {
   anchorToCorpLiquidCapital,
   corpLiquidCapitalToAnchor,
@@ -227,6 +228,17 @@ export async function runHeadquartersRelocation(
     );
     if (commandEconomyBlock) {
       return errorResponse(400, commandEconomyBlock);
+    }
+
+    if (
+      corporation.bankCharter &&
+      targetState.countryId !== corpCountryId &&
+      !stageAllows(lifecycleStage(corporation.bankCharter), "windDownEstate")
+    ) {
+      return errorResponse(
+        409,
+        "Corporations with an active or unresolved bank charter cannot relocate headquarters to another country."
+      );
     }
 
     // Load FX rates once — used for cost math and any currency conversion.

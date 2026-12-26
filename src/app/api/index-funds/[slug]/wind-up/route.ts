@@ -12,6 +12,7 @@ import { resolveFundBySlugOrId } from "@/lib/indexFunds/fundQueries";
 import { getCurrentTurn } from "@/lib/turn/currentTurn";
 import { beginWindUp } from "@/lib/indexFunds/sponsorship/windUp";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
+import { isCeoActor } from "@/lib/corporations/ceoActor";
 
 interface RouteParams {
   params: Promise<{ slug: string }>;
@@ -39,9 +40,9 @@ export async function POST(_request: Request, { params }: RouteParams) {
 
     const sponsor = await corporationsCollection(db).findOne(
       { _id: fund.sponsorCorporationId },
-      { projection: { userId: 1 } }
+      { projection: { userId: 1, ceoId: 1, ceoType: 1, ceoVacant: 1, caretakerCeo: 1 } }
     );
-    if (!sponsor || !sponsor.userId || sponsor.userId.toString() !== auth.user.userId)
+    if (!sponsor || !isCeoActor(sponsor, auth.user))
       return errorResponse(403, "Only the sponsoring corporation's CEO can wind up this fund.");
 
     const result = await beginWindUp(db, fund, await getCurrentTurn(db));

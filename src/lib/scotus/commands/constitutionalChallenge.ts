@@ -89,6 +89,7 @@ export async function resolveCharacterChallengeStanding(
 ): Promise<ChallengeStandingRole | null> {
   const cc = countryId.toUpperCase();
   if (!countryHasFeature("supremeCourtDocket", cc)) return null;
+  if (character.countryId && character.countryId.toUpperCase() !== cc) return null;
 
   const [partyChair, governor, congressLeader, pacHead] = await Promise.all([
     politicalPartiesCollection(db).findOne(
@@ -106,7 +107,6 @@ export async function resolveCharacterChallengeStanding(
     congressLeadersCollection(db).findOne(
       {
         characterId: character._id,
-        countryId: "US",
         role: { $in: [...US_CONGRESSIONAL_LEADERSHIP_STANDING_ROLES] },
       },
       { projection: { _id: 1 } }
@@ -407,18 +407,33 @@ export async function castConstitutionalChallengeVote(
     }
   );
 
+  let enforcementFailedNote = "";
   if (settle.matchedCount === 1) {
     if (result.outcome === "struck_down") {
       if (updated.targetType === "governor_executive_order" && updated.stateId) {
-        await rescindOrder(db, {
-          orderId: new ObjectId(updated.targetId),
-          countryId: "US",
-          stateId: updated.stateId,
-          rescindedByCharacterId: character._id,
-        }).catch(() => {});
+        try {
+          const rescindRes = await rescindOrder(db, {
+            orderId: new ObjectId(updated.targetId),
+            countryId: "US",
+            stateId: updated.stateId,
+            rescindedByCharacterId: character._id,
+          });
+          if (rescindRes.status >= 400) {
+            enforcementFailedNote = " (Order reversion requires administrative review.)";
+          }
+        } catch {
+          enforcementFailedNote = " (Order reversion requires administrative review.)";
+        }
       } else if (updated.targetType === "pac_contribution_law") {
+        // Only clear the override if it was already in effect when this challenge was filed.
         await gameStateCollection(db).updateOne(
-          { _id: "current" },
+          {
+            _id: "current",
+            $or: [
+              { "pacContributionLawsByCountry.US.enactedAtTurn": { $lte: updated.filedAtTurn } },
+              { "pacContributionLawsByCountry.US.enactedAtTurn": { $exists: false } },
+            ],
+          },
           { $unset: { "pacContributionLawsByCountry.US": "" } }
         );
       }
@@ -428,7 +443,9 @@ export async function castConstitutionalChallengeVote(
     const enforcementText =
       result.outcome === "struck_down"
         ? updated.targetType === "governor_executive_order"
-          ? "The executive order has been rescinded and prior state policy reverted."
+          ? enforcementFailedNote
+            ? `The executive order was ruled unconstitutional.${enforcementFailedNote}`
+            : "The executive order has been rescinded and prior state policy reverted."
           : "The federal PAC contribution law override has been invalidated, restoring constitutional defaults."
         : "The challenged measure remains in force.";
     const wireTitle = `SCOTUS Ruling (${rulingLabel}): ${updated.targetTitle}`;

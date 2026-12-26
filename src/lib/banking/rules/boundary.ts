@@ -70,6 +70,8 @@ export interface BankingSnapshot {
   charter: BankCharterSnapshot | null;
   /** The holding company's own treasury, outside the ring fence. */
   corporationLiquidCapital: number;
+  /** Denomination of the holding company's liquid treasury when known. */
+  corporationLiquidCurrency?: CurrencyCode;
   /** Reserve requirement for the currency, 0..1. */
   reserveRatio: number;
   /**

@@ -20,7 +20,7 @@ import {
   emitAcquisitionLegLedger,
   markAcquisitionApplied,
 } from "@/lib/corporations/commands/acquisitions/acquisitionSettlement";
-import { cleanupShareMarketActivityForCorporations } from "@/lib/corporations/cleanupShareMarketActivity";
+import { cleanupShareMarketActivityForCorporationTargets } from "@/lib/corporations/cleanupShareMarketActivity";
 import { assertMergerClearance } from "@/lib/corporations/mergerReview/gate";
 import { corporateCashEncumbered } from "@/lib/corporations/rules/discretionaryCash";
 import { wouldHoldingsTransferCreateControlCycle } from "@/lib/corporations/rules/investmentHoldingsTransfer";
@@ -413,6 +413,16 @@ export async function executeMinorityFreezeOutBuyout(
 ): Promise<SubsidiaryCommandResult<{ paidAnchor: number }>> {
   if (!(buyoutAnchor > 0)) return { ok: true, paidAnchor: 0 };
 
+  // Cancel open market activity targeting this subsidiary FIRST so escrowed
+  // sell orders and listings return to shareholders before the cap table is read.
+  const cleanupForexEnabled = await isForexEnabled();
+  await cleanupShareMarketActivityForCorporationTargets(db, [target._id], now, cleanupForexEnabled);
+  const refreshedTarget = await corporationsCollection(db).findOne({ _id: target._id });
+  if (!refreshedTarget) {
+    return fail("Target subsidiary was not found during buyout.", 404);
+  }
+  target = refreshedTarget;
+
   const parentShares = (target.shareholders ?? [])
     .filter((h) => h.corporationId?.equals(parent._id))
     .reduce((s, h) => s + Math.max(0, h.shares), 0);
@@ -603,8 +613,6 @@ export async function executeMinorityFreezeOutBuyout(
     bankCharterTransferred: false,
     outcome: "subsidiary",
   });
-
-  await cleanupShareMarketActivityForCorporations(db, [target._id], now, forexEnabled);
 
   const nextTotal = Math.max(1, target.totalShares || parentShares + minorityShares);
   await corporationsCollection(db).updateOne(

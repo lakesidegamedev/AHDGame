@@ -19,31 +19,35 @@ export const ANTAGONIST_ACTION_SCHEMA_SPEC: Readonly<Record<AntagonistActionKind
       'pendingItemId (string), pendingKind ("membership"|"legislation"|"leadership"), optional organizationId, targetCountryId',
     vote_org_no:
       'pendingItemId (string), pendingKind ("membership"|"legislation"|"leadership"), optional organizationId, targetCountryId',
-    propose_fta: "organizationId (string), targetCountryId (2-3 letter code), optional conflictId",
+    propose_fta:
+      'organizationId (string), targetCountryId (2-3 letter code), optional conflictId, conflictSide ("A"|"B")',
     propose_sanctions:
-      "organizationId (string), targetCountryId (2-3 letter code), optional conflictId",
-    propose_aid: "organizationId (string), targetCountryId (2-3 letter code), optional conflictId",
+      'organizationId (string), targetCountryId (2-3 letter code), optional conflictId, conflictSide ("A"|"B")',
+    propose_aid:
+      'organizationId (string), targetCountryId (2-3 letter code), optional conflictId, conflictSide ("A"|"B")',
     endorse_country:
-      "organizationId (string), targetCountryId (2-3 letter code), optional conflictId",
+      'organizationId (string), targetCountryId (2-3 letter code), optional conflictId, conflictSide ("A"|"B")',
     condemn_country:
-      "organizationId (string), targetCountryId (2-3 letter code), optional conflictId",
-    support_war: "organizationId (string), targetCountryId (2-3 letter code), optional conflictId",
-    join_war: "organizationId (string), targetCountryId (2-3 letter code), optional conflictId",
+      'organizationId (string), targetCountryId (2-3 letter code), optional conflictId, conflictSide ("A"|"B")',
+    support_war:
+      'organizationId (string), targetCountryId (2-3 letter code), optional conflictId, conflictSide ("A"|"B")',
+    join_war:
+      'organizationId (string), targetCountryId (2-3 letter code), optional conflictId, conflictSide ("A"|"B")',
     raise_tariff: "targetCountryId (2-3 letter code)",
     lower_tariff: "targetCountryId (2-3 letter code)",
     impose_embargo:
-      'targetCountryId (2-3 letter code), optional commodity, direction ("export"|"import"|"both"), durationTurns (int)',
+      'targetCountryId (2-3 letter code), optional commodity (valid commodity id or "all"), direction ("export"|"import"|"both"), durationTurns (int)',
     lift_embargo: "targetCountryId (2-3 letter code)",
     conduct_war: "conflictId (string), optional targetCountryId",
     seek_peace: "conflictId (string), optional targetCountryId",
     cyber_op: "no additional fields",
     crisis_lever: "interactionId (string), optionId (string)",
     peace_offer_create:
-      'conflictId (string), targetCountryId (2-3 letter code), optional termKind ("white_peace"|"indemnity"|"demilitarisation"), indemnityAmount, indemnityPayer, demilitarisationTurns, justification',
+      'conflictId (string), targetCountryId (2-3 letter code), optional termKind ("white_peace"|"indemnity"|"demilitarisation"), indemnityAmount (bounded by payer GDP cap), indemnityPayer, demilitarisationTurns, justification',
     peace_offer_accept: "offerId (string)",
     peace_offer_reject: "offerId (string)",
     peace_offer_counter:
-      'offerId (string), optional termKind ("white_peace"|"indemnity"|"demilitarisation"), indemnityAmount, indemnityPayer, demilitarisationTurns, justification',
+      'offerId (string), optional termKind ("white_peace"|"indemnity"|"demilitarisation"), indemnityAmount (bounded by payer GDP cap), indemnityPayer, demilitarisationTurns, justification',
     state_announcement: "title (string <=120 chars), message (string <=1200 chars)",
     wire_communique: "headline (string <=180 chars), optional body (string <=1200 chars)",
     nuclear_strike: "optional targetCountryId",

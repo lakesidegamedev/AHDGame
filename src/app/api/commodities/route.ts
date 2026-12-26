@@ -389,7 +389,11 @@ export async function GET(request: Request) {
     // Country access gate runs before the cache lookup so unauthorized viewers
     // never read or poison cached exchange data.
     const entry = await getCachedCommoditiesPayload(db, exchange, scopeFull);
-    return sendMemoizedJson(request, entry, COMMODITIES_CACHE_CONTROL);
+    const cacheControl =
+      isAdmin || (exchange && getCountryForExchange(exchange))
+        ? "private, no-cache"
+        : COMMODITIES_CACHE_CONTROL;
+    return sendMemoizedJson(request, entry, cacheControl);
   } catch (error) {
     return handleRouteError(error);
   }

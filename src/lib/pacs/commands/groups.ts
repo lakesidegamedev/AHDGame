@@ -17,6 +17,10 @@ import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencies";
 import type { CountryId } from "@/lib/constants/countriesCoreTables";
 import { runWithOptionalTransaction } from "@/lib/db/runWithOptionalTransaction";
 import { getGameTime } from "@/lib/time/gameTime";
+import {
+  getNewCharacterTransferBarrier,
+  NEW_CHARACTER_TRANSFER_BARRIER_TURNS,
+} from "@/lib/character/rules/newCharacterTransferBarrier";
 import { campaignFundsField, findPoliticalGroup, isPoliticalGroupHead } from "../access";
 import { loadCountryPacContributionLaw } from "../contributionLaws";
 import { makePoliticalLedgerEntry } from "../ledger";
@@ -375,9 +379,12 @@ export async function contributeToPoliticalGroup(
       `Contributions must be between ${minLocal} and ${maxLocal} in local currency.`
     );
   }
-  if (input.idempotencyKey) {
+  const scopedIdempotencyKey = input.idempotencyKey
+    ? `${group._id.toHexString()}:${character._id.toHexString()}:${input.idempotencyKey}`
+    : undefined;
+  if (scopedIdempotencyKey) {
     const existing = await politicalGroupLedgerCollection(db).findOne({
-      idempotencyKey: input.idempotencyKey,
+      idempotencyKey: scopedIdempotencyKey,
     });
     if (existing) {
       return {
@@ -445,6 +452,16 @@ export async function contributeToPoliticalGroup(
 
     if (input.contributor === "character") {
       const fresh = await requireOwnCharacter(db, character._id, session);
+      const barrier = getNewCharacterTransferBarrier(
+        fresh,
+        time.currentTurn,
+        time.effectiveNow.getTime()
+      );
+      if (barrier.blocked) {
+        throw forbidden(
+          `New characters cannot contribute to political groups for their first ${NEW_CHARACTER_TRANSFER_BARRIER_TURNS} turns (${barrier.remainingTurns} remaining).`
+        );
+      }
       const available =
         fundingSource === "personal"
           ? forex
@@ -530,7 +547,7 @@ export async function contributeToPoliticalGroup(
         actorKind: contributorKind,
         actorId: contributorId,
         actorName: contributorName,
-        idempotencyKey: input.idempotencyKey,
+        idempotencyKey: scopedIdempotencyKey,
         memo:
           input.contributor === "character"
             ? fundingSource === "personal"

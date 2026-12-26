@@ -17,6 +17,7 @@ import { getClientIp } from "@/lib/utils/network";
 import { createHash } from "crypto";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { usersCollection } from "@/lib/db/repositories/users";
+import { invalidateCachedUser } from "@/lib/auth/userDocCache";
 import type { Document } from "mongodb";
 
 const schema = z.object({
@@ -80,6 +81,7 @@ async function handlePATCH(request: Request) {
       { _id: userId },
       { $set: { activeCharacterId: characterId, activeCharacterType: "character" } }
     );
+    invalidateCachedUser(auth.user.userId);
 
     recordAudit({
       source: "api",

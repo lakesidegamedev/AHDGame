@@ -8,6 +8,7 @@ import type { CurrencyCode } from "@/lib/constants/currencies";
 import { getMarketSystemModeForDb, marketAtLeast } from "@/lib/market/featureFlag";
 import * as Sentry from "@sentry/nextjs";
 import { resolveCorpLiquidCurrencyCode } from "@/lib/currency/corporationCapital";
+import { lifecycleStage, stageAllows } from "@/lib/banking/rules/lifecycle";
 import { cancelShareOrderAndRefund } from "@/lib/corporations/cancelShareOrder";
 import { cancelShareListingAndRefund } from "@/lib/corporations/cancelShareListing";
 import {
@@ -117,7 +118,8 @@ export async function convertCorpCurrency(
   fxByCurrency: ReadonlyMap<CurrencyCode, number>,
   now: Date,
   forexEnabled: boolean,
-  sectorSnapshot?: CorporateSector[]
+  sectorSnapshot?: CorporateSector[],
+  options?: { allowBankCharterRedenomination?: boolean }
 ): Promise<ConvertCorpCurrencyResult> {
   try {
     return await withSessionDb(db, async (transactionDb) => {
@@ -128,7 +130,8 @@ export async function convertCorpCurrency(
         fxByCurrency,
         now,
         forexEnabled,
-        sectorSnapshot
+        sectorSnapshot,
+        options
       );
       if (!result.ok) throw new CurrencyMoveRejected(result);
       return result;
@@ -161,7 +164,8 @@ async function convertInTransaction(
   fxByCurrency: ReadonlyMap<CurrencyCode, number>,
   now: Date,
   forexEnabled: boolean,
-  sectorSnapshot?: CorporateSector[]
+  sectorSnapshot?: CorporateSector[],
+  options?: { allowBankCharterRedenomination?: boolean }
 ): Promise<ConvertCorpCurrencyResult> {
   if (
     corp.primaryUnderwritingIncomingFunding ||
@@ -249,6 +253,19 @@ async function convertInTransaction(
       ok: false,
       error:
         "A site of this corporation carries a construction loan repaid from its cash in its current currency. Sell the site or wait until the loan is repaid before changing currency.",
+    };
+  }
+  if (
+    !options?.allowBankCharterRedenomination &&
+    corp.bankCharter &&
+    !stageAllows(lifecycleStage(corp.bankCharter), "windDownEstate")
+  ) {
+    return {
+      ok: false,
+      debtCurrencyRetained: true,
+      retainedCurrency: fromCurrency,
+      error:
+        "Corporations with an active or unresolved bank charter cannot change treasury currency.",
     };
   }
   const loan = await bankLoansCollection(db).findOne(

@@ -2,6 +2,7 @@ import type { Db, ObjectId } from "mongodb";
 import type { UnionCandidateEndorsement, UnionEndorsement } from "@/lib/db/types/union";
 import { electionCandidatesCollection } from "@/lib/db/repositories/electionCandidates";
 import { unionEndorsementsCollection } from "@/lib/db/repositories/unionEndorsements";
+import { unionsCollection } from "@/lib/db/repositories/unions";
 import { afterCommit } from "@/lib/db/sessionDb";
 import { applyBucketImpactsToVoters } from "@/lib/legislation/enactTaxRate";
 import { createSystemNewsPost } from "@/lib/news";
@@ -21,6 +22,7 @@ interface BetrayedEndorsement {
   legislatorId: string;
   reason: BetrayalReason;
   legislatorApprovalPenalty: number;
+  unionApprovalPenalty: number;
 }
 
 export interface EndorsementBetrayalBill extends BillVoteMaps {
@@ -81,6 +83,7 @@ export async function processUnionEndorsementBetrayals(
         kind: "candidate",
         unionId: { $in: unionIds },
         status: { $ne: "withdrawn" },
+        isBackfire: { $ne: true },
       })
       .toArray();
     if (activeEndorsements.length === 0) {
@@ -124,6 +127,7 @@ export async function processUnionEndorsementBetrayals(
         legislatorId,
         reason: evaluation.reason,
         legislatorApprovalPenalty: evaluation.legislatorApprovalPenalty,
+        unionApprovalPenalty: evaluation.unionApprovalPenalty,
       });
     }
 
@@ -161,6 +165,21 @@ export async function processUnionEndorsementBetrayals(
 
     const withdrawnCount = updateResult.modifiedCount;
     let penalizedLegislatorCount = 0;
+
+    const unionPenaltyOps = betrayed
+      .filter((item) => item.unionApprovalPenalty > 0)
+      .map((item) => ({
+        updateOne: {
+          filter: { _id: item.endorsement.unionId },
+          update: {
+            $inc: { approval: -item.unionApprovalPenalty },
+            $set: { updatedAt: now },
+          },
+        },
+      }));
+    if (unionPenaltyOps.length > 0) {
+      await unionsCollection(db).bulkWrite(unionPenaltyOps, { ordered: false });
+    }
 
     for (const item of betrayed) {
       const impacts = betrayalBucketImpacts(item.legislatorApprovalPenalty, countryId);

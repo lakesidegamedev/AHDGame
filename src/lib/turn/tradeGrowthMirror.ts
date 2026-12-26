@@ -17,6 +17,7 @@ import { COUNTRY_CONFIGS } from "@/lib/constants/countries";
 import { getPresetMonetaryScope } from "@/lib/monetaryPolicy/presetMonetaryScope";
 import { getGameStatePresetOrDefault } from "@/lib/db/collections/gameState";
 import { getNationalBudgetId } from "@/lib/bonds/sovereign";
+import { getBankId } from "@/lib/centralBank/helpers";
 import { getFederalBudgetCollection } from "@/lib/db/collections/federalBudget";
 import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
 
@@ -74,7 +75,7 @@ export async function mirrorTradeGrowth(db: Db): Promise<TradeGrowthMirrorResult
 
     bulkOps.push({
       updateOne: {
-        filter: { _id: countryId },
+        filter: { _id: getBankId(countryId) },
         update: { $set: { tradeGrowth, updatedAt: new Date() } },
       },
     });

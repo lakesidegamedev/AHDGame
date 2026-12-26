@@ -51,7 +51,10 @@ export function crisisEconomicExposure(
       region.countryId === origin ||
       region._id.startsWith(`${origin}_`) ||
       current.representedActors?.some(
-        (actor) => actor.regionIds.includes(region._id) || actor.countryId === region.countryId
+        (actor) =>
+          actor.regionIds.includes(region._id) ||
+          (actor.countryId === region.countryId &&
+            (!actor.representsCountryId || actor.representsCountryId === actor.countryId))
       );
     // Yugoslav reception uses actual transferred residents and service obligations.
     // Fixed host penalties would charge a country even when its leader closed the border.

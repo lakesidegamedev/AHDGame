@@ -16,6 +16,8 @@ import {
 import { resolveCountryOfficeLayout } from "@/lib/countries/rules/officeLayout";
 import { assertTreasuryAuthority } from "@/lib/nationalization/authority";
 import { bondPoolCurrency } from "@/lib/bonds/marketPool";
+import { freeTreasuryCash } from "@/lib/bonds/rules/sovereignCash";
+import { markBankTreasury } from "@/lib/banking/bankTreasuryReceipt";
 import { applySovereignDebtAdjustment } from "@/lib/bonds/sovereignDebtHelpers";
 import { sovereignMaturityCentralBankId } from "@/lib/bonds/sovereignMaturityPayoutTargets";
 import {
@@ -116,6 +118,13 @@ export interface SovereignBuybackReceipt {
 export type SovereignBuybackExecutionResult =
   { ok: true; receipt: SovereignBuybackReceipt } | { ok: false; status: number; error: string };
 
+class SovereignBuybackConflictError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "SovereignBuybackConflictError";
+  }
+}
+
 /**
  * Authorize sovereign debt buybacks for the country's seated Finance Minister /
  * Treasury Secretary, sitting Head of Government (President / Prime Minister),
@@ -170,17 +179,26 @@ function resolveSpendableCash(
   cashLocal: number;
 } {
   if (treasuryCashLedgerEnabled && target?.isResetTreasury) {
-    return { ledgerKind: "resetNationalTreasuries", cashLocal: target.cashLocal };
+    return {
+      ledgerKind: "resetNationalTreasuries",
+      cashLocal: freeTreasuryCash(target.cashLocal, budget.bankSovereignClaims),
+    };
   }
   if (treasuryCashLedgerEnabled) {
     return {
       ledgerKind: "federalBudget.treasuryCashLocal",
-      cashLocal: target?.cashLocal ?? Math.max(0, budget.treasuryCashLocal ?? 0),
+      cashLocal: freeTreasuryCash(
+        target?.cashLocal ?? Math.max(0, budget.treasuryCashLocal ?? 0),
+        budget.bankSovereignClaims
+      ),
     };
   }
   return {
     ledgerKind: "treasuryBalance",
-    cashLocal: Math.max(0, budget.treasuryBalance ?? 0),
+    cashLocal: freeTreasuryCash(
+      Math.max(0, budget.treasuryBalance ?? 0),
+      budget.bankSovereignClaims
+    ),
   };
 }
 
@@ -347,7 +365,30 @@ async function runSovereignBuybackInSession(
     return { result: { ok: false, status: 404, error: "Sovereign bond tranche not found." } };
   }
 
+  if (
+    budget.imfSovereignBailoutActive === true ||
+    budget.sovereignCrisisState === "crisisPending" ||
+    budget.sovereignCrisisState === "crisisResolving"
+  ) {
+    return {
+      result: {
+        ok: false,
+        status: 409,
+        error: "Sovereign debt buybacks are suspended during an active debt crisis or IMF bailout.",
+      },
+    };
+  }
+
   const currentTurn = state?.currentTurn ?? 0;
+  if (bond.maturityTurn <= currentTurn) {
+    return {
+      result: {
+        ok: false,
+        status: 409,
+        error: "Bonds that have reached maturity must settle through scheduled redemption.",
+      },
+    };
+  }
   const treasuryCashLedgerEnabled = config?.treasuryCashLedgerEnabled === true;
   const cashTarget = treasuryCashLedgerEnabled
     ? await resolveCanonicalTreasuryCashTarget(db, state, input.countryId, budgetId)
@@ -419,8 +460,52 @@ async function runSovereignBuybackInSession(
   const allocations = allocateProportionalBuybackUnits(buckets, quote.unitsToRetire);
   const allocById = new Map(allocations.map((entry) => [entry.id, entry]));
 
+  // Refuse buybacks against holder lots reserved for open bank trades or sale intents.
+  const nextHolders: BondHolder[] = [];
+  let hasReservedHolder = false;
+  for (let index = 0; index < holders.length; index += 1) {
+    const holder = holders[index]!;
+    const alloc = allocById.get(`holder:${index}`);
+    const retiredUnits = alloc?.retiredUnits ?? 0;
+    const holderAny = holder as BondHolder & {
+      bankTreasuryTradeId?: unknown;
+      saleIntentId?: unknown;
+    };
+    if (holderAny.bankTreasuryTradeId != null || holderAny.saleIntentId != null) {
+      hasReservedHolder = true;
+      if (retiredUnits > 0) {
+        return {
+          result: {
+            ok: false,
+            status: 409,
+            error: "One or more allocated bondholder lots are reserved in an active trade.",
+          },
+        };
+      }
+    }
+    const remainingUnits = Math.max(0, holder.units - retiredUnits);
+    if (remainingUnits > 0) {
+      nextHolders.push({ ...holder, units: remainingUnits });
+    }
+  }
+
+  const floatAlloc = allocById.get("publicFloat");
+  const cbAlloc = allocById.get("centralBank");
+  const nextPublicFloat = Math.max(0, bond.publicFloat - (floatAlloc?.retiredUnits ?? 0));
+  const nextCentralBankHoldings = Math.max(
+    0,
+    (bond.centralBankHoldings ?? 0) - (cbAlloc?.retiredUnits ?? 0)
+  );
+  const remainingUnits = totalSovereignBondUnits({
+    publicFloat: nextPublicFloat,
+    centralBankHoldings: nextCentralBankHoldings,
+    holders: nextHolders,
+  });
+  const nextTotalIssued = Math.max(0, remainingUnits * BOND_UNIT_FACE_VALUE);
+
   // 1) Debit canonical Treasury cash atomically with cash-floor protection.
   const minCashRequired = quote.totalCashCostLocal + quote.cashFloorLocal;
+  const now = new Date();
   if (ledgerKind === "resetNationalTreasuries" && cashTarget?.isResetTreasury) {
     const debited = await resetNationalTreasuriesCollection<ResetNationalTreasurySnapshot>(
       db
@@ -434,13 +519,9 @@ async function runSovereignBuybackInSession(
       }
     );
     if (debited.matchedCount !== 1) {
-      return {
-        result: {
-          ok: false,
-          status: 409,
-          error: "Treasury cash changed or cannot maintain the mandatory reserve floor.",
-        },
-      };
+      throw new SovereignBuybackConflictError(
+        "Treasury cash changed or cannot maintain the mandatory reserve floor."
+      );
     }
   } else if (ledgerKind === "federalBudget.treasuryCashLocal") {
     const debited = await federalBudgetCollection(db).updateOne(
@@ -448,35 +529,65 @@ async function runSovereignBuybackInSession(
       { $inc: { treasuryCashLocal: -quote.totalCashCostLocal } }
     );
     if (debited.matchedCount !== 1) {
-      return {
-        result: {
-          ok: false,
-          status: 409,
-          error: "Treasury cash changed or cannot maintain the mandatory reserve floor.",
-        },
-      };
+      throw new SovereignBuybackConflictError(
+        "Treasury cash changed or cannot maintain the mandatory reserve floor."
+      );
     }
   } else {
-    if ((budget.treasuryBalance ?? 0) < minCashRequired) {
-      return {
-        result: {
-          ok: false,
-          status: 400,
-          error: "Insufficient Treasury balance above the mandatory 4-turn reserve floor.",
-        },
-      };
+    const debited = await federalBudgetCollection(db).updateOne(
+      { _id: budgetId, treasuryBalance: { $gte: minCashRequired } },
+      { $set: { updatedAt: now } }
+    );
+    if (debited.matchedCount !== 1) {
+      throw new SovereignBuybackConflictError(
+        "Insufficient Treasury balance above the mandatory 4-turn reserve floor."
+      );
     }
   }
 
-  // 2) Preload corporate/bank holders so currency conversions match maturity payout rules.
+  // 2) Claim the bond tranche BEFORE paying out any holder, central bank, or pool.
+  const bondClaimFilter: Record<string, unknown> = {
+    _id: bond._id,
+    matured: false,
+    defaulted: false,
+    totalIssued: bond.totalIssued,
+    publicFloat: bond.publicFloat,
+    ...(hasReservedHolder
+      ? {}
+      : {
+          "holders.bankTreasuryTradeId": { $exists: false },
+          "holders.saleIntentId": { $exists: false },
+        }),
+  };
+  const bondWrite = await bondsCollection(db).updateOne(bondClaimFilter, {
+    $set: {
+      publicFloat: nextPublicFloat,
+      centralBankHoldings: nextCentralBankHoldings,
+      holders: nextHolders,
+      totalIssued: nextTotalIssued,
+      ...(remainingUnits === 0
+        ? { matured: true, redeemedAtTurn: currentTurn, marketPrice: 1.0 }
+        : {}),
+      updatedAt: now,
+    },
+  });
+  if (bondWrite.matchedCount !== 1) {
+    throw new SovereignBuybackConflictError(
+      "Bond ownership changed concurrently. Refresh and retry."
+    );
+  }
+
+  // 3) Preload corporate/bank and fund holders for currency-accurate payouts.
   const corpIds: ObjectId[] = [];
+  const fundIds: ObjectId[] = [];
   for (const holder of holders) {
     if (holder.corporationId) corpIds.push(holder.corporationId);
     if (holder.bankId) corpIds.push(holder.bankId);
+    if (holder.fundId) fundIds.push(holder.fundId);
   }
-  const corpRows =
+  const [corpRows, fundRows] = await Promise.all([
     corpIds.length > 0
-      ? await corporationsCollection<Corporation>(db)
+      ? corporationsCollection<Corporation>(db)
           .find(
             { _id: { $in: corpIds } },
             {
@@ -490,21 +601,34 @@ async function runSovereignBuybackInSession(
             }
           )
           .toArray()
-      : [];
+      : Promise.resolve([]),
+    fundIds.length > 0
+      ? indexFundsCollection(db)
+          .find({ _id: { $in: fundIds } }, { projection: { _id: 1, name: 1, currencyCode: 1 } })
+          .toArray()
+      : Promise.resolve([]),
+  ]);
   const corpMap = new Map(corpRows.map((corp) => [corp._id.toHexString(), corp]));
+  const fundMap = new Map(
+    fundRows.map((fund) => [
+      fund._id.toHexString(),
+      fund as { _id: ObjectId; name?: string; currencyCode?: CurrencyCode },
+    ])
+  );
 
-  const now = new Date();
   let poolCreditLocal = 0;
   let holderPayoutsCount = 0;
   const txRows: TxInput[] = [];
+  const paidBanksToMark = new Map<
+    string,
+    { bankId: ObjectId; charter: NonNullable<Corporation["bankCharter"]> }
+  >();
 
-  const floatAlloc = allocById.get("publicFloat");
   if (floatAlloc && floatAlloc.retiredUnits > 0) {
     poolCreditLocal += roundMoney(floatAlloc.retiredUnits * quote.pricePerUnit);
     holderPayoutsCount += 1;
   }
 
-  const cbAlloc = allocById.get("centralBank");
   if (cbAlloc && cbAlloc.retiredUnits > 0) {
     const cbPayoutLocal = roundMoney(cbAlloc.retiredUnits * quote.pricePerUnit);
     const bankId = sovereignMaturityCentralBankId(input.countryId);
@@ -519,15 +643,10 @@ async function runSovereignBuybackInSession(
     }
   }
 
-  const nextHolders: BondHolder[] = [];
   for (let index = 0; index < holders.length; index += 1) {
     const holder = holders[index]!;
     const alloc = allocById.get(`holder:${index}`);
     const retiredUnits = alloc?.retiredUnits ?? 0;
-    const remainingUnits = Math.max(0, holder.units - retiredUnits);
-    if (remainingUnits > 0) {
-      nextHolders.push({ ...holder, units: remainingUnits });
-    }
     if (retiredUnits <= 0) continue;
 
     const payoutLocal = roundMoney(retiredUnits * quote.pricePerUnit);
@@ -594,6 +713,15 @@ async function runSovereignBuybackInSession(
         );
         if (credited.matchedCount === 1) {
           holderPayoutsCount += 1;
+          if (bankCorp.bankCharter) {
+            paidBanksToMark.set(holder.bankId.toHexString(), {
+              bankId: holder.bankId,
+              charter: {
+                ...bankCorp.bankCharter,
+                cashReserves: (bankCorp.bankCharter.cashReserves ?? 0) + localCredit,
+              },
+            });
+          }
           txRows.push({
             type: "bond_buyback",
             turn: currentTurn,
@@ -672,6 +800,8 @@ async function runSovereignBuybackInSession(
         poolCreditLocal += payoutLocal;
       }
     } else if (holder.fundId) {
+      const fundDoc = fundMap.get(holder.fundId.toHexString());
+      const fundCurrency: CurrencyCode = fundDoc?.currencyCode ?? bondCurrency;
       const credited = await indexFundsCollection(db).updateOne(
         { _id: holder.fundId },
         { $inc: { cashAnchor: payoutAnchor }, $set: { updatedAt: now } }
@@ -684,10 +814,10 @@ async function runSovereignBuybackInSession(
           createdAt: now,
           subjectType: "fund",
           subjectId: holder.fundId,
-          subjectName: "Index Fund",
+          subjectName: fundDoc?.name ?? "Index Fund",
           amount: payoutAnchor,
           anchorAmount: payoutAnchor,
-          currencyCode: "USD",
+          currencyCode: fundCurrency,
           counterpartyType: "government",
           counterpartyName: `${input.countryId} Treasury`,
           meta: {
@@ -725,48 +855,10 @@ async function runSovereignBuybackInSession(
     );
   }
 
-  // 3) Update the bond tranche atomically with optimistic concurrency guard.
-  const nextPublicFloat = Math.max(0, bond.publicFloat - (floatAlloc?.retiredUnits ?? 0));
-  const nextCentralBankHoldings = Math.max(
-    0,
-    (bond.centralBankHoldings ?? 0) - (cbAlloc?.retiredUnits ?? 0)
-  );
-  const remainingUnits = totalSovereignBondUnits({
-    publicFloat: nextPublicFloat,
-    centralBankHoldings: nextCentralBankHoldings,
-    holders: nextHolders,
-  });
-  const nextTotalIssued = Math.max(0, remainingUnits * BOND_UNIT_FACE_VALUE);
-
-  const bondWrite = await bondsCollection(db).updateOne(
-    {
-      _id: bond._id,
-      matured: false,
-      defaulted: false,
-      totalIssued: bond.totalIssued,
-      publicFloat: bond.publicFloat,
-    },
-    {
-      $set: {
-        publicFloat: nextPublicFloat,
-        centralBankHoldings: nextCentralBankHoldings,
-        holders: nextHolders,
-        totalIssued: nextTotalIssued,
-        ...(remainingUnits === 0
-          ? { matured: true, redeemedAtTurn: currentTurn, marketPrice: 1.0 }
-          : {}),
-        updatedAt: now,
-      },
-    }
-  );
-  if (bondWrite.matchedCount !== 1) {
-    return {
-      result: {
-        ok: false,
-        status: 409,
-        error: "Bond ownership changed concurrently. Refresh and retry.",
-      },
-    };
+  // Re-mark bank sovereign treasury holdings immediately so retired bond value
+  // and paid cash reserves are not double-counted in bank equity.
+  for (const paidBank of paidBanksToMark.values()) {
+    await markBankTreasury(db, paidBank.bankId, paidBank.charter, currentTurn);
   }
 
   // 4) Update national budget debt stock, debt service, and per-turn retirement cap.
@@ -863,9 +955,17 @@ export async function executeSovereignBondBuyback(
   db: Db,
   input: SovereignBuybackExecutionInput
 ): Promise<SovereignBuybackExecutionResult> {
-  const outcome = boundSession(db)
-    ? await runSovereignBuybackInSession(db, input)
-    : await withSessionDb(db, (txDb) => runSovereignBuybackInSession(txDb, input));
+  let outcome: { result: SovereignBuybackExecutionResult; newsLine?: string };
+  try {
+    outcome = boundSession(db)
+      ? await runSovereignBuybackInSession(db, input)
+      : await withSessionDb(db, (txDb) => runSovereignBuybackInSession(txDb, input));
+  } catch (error) {
+    if (error instanceof SovereignBuybackConflictError && !boundSession(db)) {
+      return { ok: false, status: 409, error: error.message };
+    }
+    throw error;
+  }
 
   if (outcome.result.ok && outcome.newsLine) {
     try {

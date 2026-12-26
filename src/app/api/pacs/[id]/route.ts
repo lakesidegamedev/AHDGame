@@ -16,7 +16,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
       new ObjectId(id),
       viewer?.character?._id ?? null
     );
-    return NextResponse.json(detail);
+    return NextResponse.json(detail, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     return handleRouteError(error);
   }

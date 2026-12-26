@@ -51,6 +51,14 @@ async function submitCrisisAidPledgeInTransaction(
   if (!interaction) throw notFound("Crisis interaction not found");
   if (interaction.resolvedAt) throw conflict("Crisis already resolved");
 
+  const activeCrisis = await crisesCollection<{ _id: ObjectId; status?: string }>(db).findOne(
+    { _id: interaction.crisisId },
+    { projection: { status: 1 } }
+  );
+  if (!activeCrisis || (activeCrisis.status !== undefined && activeCrisis.status !== "active")) {
+    throw conflict("Crisis is no longer active");
+  }
+
   const node = interaction.decisionTree.find((n) => n.nodeId === input.nodeId);
   if (!node || node.type !== "aid") throw badRequest("Node is not an aid node");
   if (node.nodeId !== interaction.currentNodeId) throw badRequest("Aid node is not active");
