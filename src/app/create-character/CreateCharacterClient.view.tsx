@@ -189,7 +189,7 @@ export function renderCreateCharacterClientView(
                     </span>
                   </span>
                   <span
-                    className="inline-flex shrink-0 items-center gap-1 rounded-full border border-card-border bg-card-muted/50 px-2.5 py-0.5 font-mono text-body-xs font-medium text-muted"
+                    className="inline-flex shrink-0 items-center gap-1 rounded-full border border-card-border bg-card-muted/50 px-2.5 py-0.5 font-mono text-body-sm font-medium text-muted"
                     title={`${option.playerCount} registered players`}
                   >
                     <Users className="h-3 w-3" aria-hidden />
@@ -616,7 +616,7 @@ export function renderCreateCharacterClientView(
                   key={item.label}
                   className="rounded-xl border border-card-border/70 bg-card-muted/50 p-3"
                 >
-                  <span className="block font-mono text-body-xs uppercase tracking-[0.12em] text-muted">
+                  <span className="block font-mono text-body-sm uppercase tracking-[0.12em] text-muted">
                     {item.label}
                   </span>
                   <span className="mt-1 block text-body-sm font-semibold text-foreground">
@@ -683,7 +683,7 @@ export function renderCreateCharacterClientView(
         <div className="mx-auto max-w-7xl px-4 py-4 sm:px-6">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
-              <h1 className="text-heading-lg font-bold tracking-tight text-foreground">
+              <h1 className="text-heading font-bold tracking-tight text-foreground">
                 New candidate
               </h1>
               {creationInfo ? (
