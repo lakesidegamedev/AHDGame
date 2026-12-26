@@ -8,7 +8,10 @@ import { processScotusNominationLifecycle } from "./scotusNominationLifecycle";
 import { createNotifications } from "@/lib/notifications";
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
-vi.mock("@/lib/gameState", () => ({ getGameState: vi.fn(async () => ({ currentTurn: 10 })) }));
+vi.mock("@/lib/gameState", () => ({
+  getGameState: vi.fn(async () => ({ currentTurn: 10 })),
+  getCachedGameStateCore: vi.fn(async () => ({ currentTurn: 10 })),
+}));
 vi.mock("@/lib/notifications", () => ({ createNotifications: vi.fn(async () => {}) }));
 vi.mock("@/lib/discordWebhooks", () => ({
   sendCountryGameEvent: vi.fn(async () => {}),
