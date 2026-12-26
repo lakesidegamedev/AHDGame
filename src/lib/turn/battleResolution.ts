@@ -5,7 +5,7 @@
 // The winner then pushes the conflict's front line toward the loser's pole; a front
 // driven all the way ends the war. An unopposed offensive walks forward unopposed.
 // Deterministic — seeded by declaration id + turn.
-import type { ClientSession, Db } from "mongodb";
+import type { AnyBulkWriteOperation, ClientSession, Db } from "mongodb";
 import { getMilitaryUnitsCollection } from "@/lib/db/collections/militaryUnits";
 import { getCharacterGeneralsCollection } from "@/lib/db/collections/characterGenerals";
 import { levelGeneral } from "@/lib/military/generals";
@@ -444,6 +444,8 @@ export async function resolveBattleDeclarations(
     byTheater.set(d.theaterId, list);
   }
 
+  const occupationWrites: AnyBulkWriteOperation<ConflictDoc>[] = [];
+
   for (const [theaterId, decls] of byTheater) {
     // The conflict must still be live. `getConflict` returns concluded documents
     // too, so without the status check a stale declaration would keep fighting a war
@@ -552,15 +554,17 @@ export async function resolveBattleDeclarations(
         (p) => p.expiresTurn > currentTurn
       );
       conflict.activeStrategicPenalties = prunedPenalties;
-      await getConflictsCollection(db).updateOne(
-        { _id: conflict._id },
-        {
-          $set: {
-            occupationState: activeResistanceStep.nextState,
-            activeStrategicPenalties: prunedPenalties,
+      occupationWrites.push({
+        updateOne: {
+          filter: { _id: conflict._id },
+          update: {
+            $set: {
+              occupationState: activeResistanceStep.nextState,
+              activeStrategicPenalties: prunedPenalties,
+            },
           },
-        }
-      );
+        },
+      });
     }
 
     // Set once an offensive drives the front to a pole and ends the war, which can
@@ -943,6 +947,10 @@ export async function resolveBattleDeclarations(
       );
       resolved++;
     }
+  }
+
+  if (occupationWrites.length > 0) {
+    await getConflictsCollection(db).bulkWrite(occupationWrites, { ordered: false });
   }
 
   return { resolved, fizzled };
