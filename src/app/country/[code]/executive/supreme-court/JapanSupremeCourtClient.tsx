@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Button } from "@/components/ui";
+import { Button } from "@/components/ui/Button";
 import { apiErrorText } from "@/lib/errors/catalog";
 import type { JapanCourtView } from "@/lib/countries/jp/supremeCourt/view";
 

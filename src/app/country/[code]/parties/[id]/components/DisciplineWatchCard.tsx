@@ -3,7 +3,7 @@
 import { InlineError } from "@/components/ui/InlineError";
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Skeleton } from "@/components/ui";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { PARTY_SECTION_HEADING_CLASS } from "@/components/party/partyPageStyles";
 import { apiErrorText } from "@/lib/errors/catalog";
 

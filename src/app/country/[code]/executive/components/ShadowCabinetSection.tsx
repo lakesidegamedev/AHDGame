@@ -6,7 +6,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { Avatar } from "@/components/Avatar";
 import { PartyChip } from "@/app/congress/components/CongressShared";
-import { SectionLabel } from "@/components/ui";
+import { SectionLabel } from "@/components/ui/SectionLabel";
 import type { CountryId } from "@/lib/constants/countriesCore";
 
 interface ShadowCabinetPosition {

@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback } from "react";
 import { fetchJson } from "@/lib/observability/fetchJson";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { SectionLabel } from "@/components/ui";
+import { SectionLabel } from "@/components/ui/SectionLabel";
 import type { MetricCategoryId } from "@/lib/db/types/stateMetrics";
 import { ApprovalChart } from "@/components/charts/ApprovalChart";
 import type { TurnSnapshot } from "@/lib/db/types/centralBank";

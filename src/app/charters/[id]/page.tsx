@@ -6,7 +6,7 @@ import { getDb } from "@/lib/mongodb";
 import { getGameClock } from "@/lib/time/gameClock.server";
 import { Avatar } from "@/components/Avatar";
 import { CountryFlag } from "@/components/CountryFlag";
-import { Badge } from "@/components/ui";
+import { Badge } from "@/components/ui/Badge";
 import { resolveCharacterAvatarUrl } from "@/lib/character/avatarUrl";
 import { PlatformSliders } from "@/components/charters/PlatformSliders";
 import { CharterActions } from "@/components/charters/CharterActions";

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Slider } from "@/components/ui";
+import { Slider } from "@/components/ui/Slider";
 import {
   COUNTRY_CURRENCY_MAP,
   CURRENCY_SYMBOLS,

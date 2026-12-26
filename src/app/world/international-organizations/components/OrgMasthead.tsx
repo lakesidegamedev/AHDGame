@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Badge } from "@/components/ui";
+import { Badge } from "@/components/ui/Badge";
 import type { CountryId } from "@/lib/constants/countriesCore";
 import { ORGANIZATION_CATEGORY_META } from "@/lib/constants/orgCategory";
 import { homeCountryOf, type OrgSummary, type OrgViewerInfo } from "../orgTypes";

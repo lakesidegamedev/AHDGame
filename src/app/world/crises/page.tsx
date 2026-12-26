@@ -4,7 +4,7 @@ import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { fetchJson } from "@/lib/observability/fetchJson";
-import { Skeleton } from "@/components/ui";
+import { Skeleton } from "@/components/ui/Skeleton";
 import type { CrisisBoard, BoardCrisis } from "@/lib/crises/queries/crisisBoard";
 import { SovereignDebtWatchPanel } from "@/components/world/SovereignDebtWatchPanel";
 import type { Conflict } from "@/app/world/conflicts/_coldwar/conflicts";

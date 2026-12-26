@@ -50,7 +50,7 @@ import {
   signTone,
   useCorpMoney,
 } from "./dense/DenseKit";
-import { Toolbar, ToolbarButton, ToolbarSelect } from "@/components/ui";
+import { Toolbar, ToolbarButton, ToolbarSelect } from "@/components/ui/Toolbar";
 import { Meter } from "./dense/InlineViz";
 import { TransitionReviewCard } from "./TransitionReviewCard";
 import { SectorHealthAlert } from "./overview/SectorHealthAlert";

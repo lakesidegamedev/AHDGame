@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { EmptyState, Skeleton } from "@/components/ui";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { LocalTime } from "@/components/time/LocalTime";
 import { coalitionApiUrl } from "@/lib/urls";
 import type {

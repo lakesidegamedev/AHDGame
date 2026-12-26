@@ -1,4 +1,4 @@
-import { Slider } from "@/components/ui";
+import { Slider } from "@/components/ui/Slider";
 import {
   DOLLARS_PER_TURNOUT_POINT,
   calculateAlignmentMultiplier,

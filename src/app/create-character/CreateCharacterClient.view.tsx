@@ -6,7 +6,9 @@ import Link from "next/link";
 
 import Image from "next/image";
 
-import { Input, Skeleton, Modal } from "@/components/ui";
+import { Input } from "@/components/ui/Input";
+import { Skeleton } from "@/components/ui/Skeleton";
+import { Modal } from "@/components/ui/Modal";
 
 import { bypassNextImageOptimization } from "@/lib/images/bypassImageOptimization";
 

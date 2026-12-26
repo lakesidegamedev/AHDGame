@@ -1,4 +1,5 @@
-import { Skeleton, TabRowSkeleton } from "@/components/ui";
+import { Skeleton } from "@/components/ui/Skeleton";
+import { TabRowSkeleton } from "@/components/ui/loading-skeletons";
 
 /**
  * Tabs + tab-content skeleton for the region page. Shared by the full-page

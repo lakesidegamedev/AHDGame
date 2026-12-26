@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { EmptyState } from "@/components/ui";
+import { EmptyState } from "@/components/ui/EmptyState";
 import { OPERATING_SECTOR_TYPE_LABELS } from "@/lib/constants/corporationsClient";
 import {
   SOE_PRICE_CONTROL_PENALTY,

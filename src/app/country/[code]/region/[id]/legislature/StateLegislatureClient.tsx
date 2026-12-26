@@ -27,7 +27,8 @@ import type {
 } from "../../../../../../lib/legislature/dto/stateLegislature";
 import { BillsTab } from "./components/BillsTab";
 import { TabFallback } from "@/components/state/TabFallback";
-import { CardSkeleton, ListRowSkeleton, Skeleton } from "@/components/ui";
+import { CardSkeleton, ListRowSkeleton } from "@/components/ui/loading-skeletons";
+import { Skeleton } from "@/components/ui/Skeleton";
 import type { LegislatureCompositionData, LegislatureMember } from "@/components/legislature/types";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 

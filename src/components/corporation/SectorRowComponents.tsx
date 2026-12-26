@@ -8,7 +8,7 @@ import {
 } from "@/lib/constants/corporationsClient";
 import { getCountryFlagUrl, STATE_FLAGS } from "@/lib/constants/flags";
 import { InfoTooltip } from "@/components/InfoTooltip";
-import { Slider } from "@/components/ui";
+import { Slider } from "@/components/ui/Slider";
 import { getStrategy } from "@/lib/constants/sectorStrategies";
 import type { SectorStrategy } from "@/lib/constants/sectorStrategies";
 import type { SectorDetail } from "./CorporationPageTypes";

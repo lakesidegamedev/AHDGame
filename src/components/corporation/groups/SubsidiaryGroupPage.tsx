@@ -4,7 +4,7 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { Building2, ChartNoAxesCombined, Compass, Network, Pencil } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { Skeleton } from "@/components/ui";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { PILL_TRACK, pillClass } from "@/components/ui/selectedState";
 import { DenseSection, SmallButton } from "../dense/DenseKit";
 import { CorpLedgerProvider } from "../ledger/LedgerContext";

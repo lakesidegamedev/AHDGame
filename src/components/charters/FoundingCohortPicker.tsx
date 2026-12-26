@@ -1,7 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Label, Slider } from "@/components/ui";
+import { Label } from "@/components/ui/Label";
+import { Slider } from "@/components/ui/Slider";
 import { adjacentStates } from "@/lib/constants/stateAdjacency";
 import type { CountryId } from "@/lib/constants/countriesCore";
 import type { FoundingCohortPick } from "@/lib/db/types/partyCharter";

@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { Modal } from "@/components/ui";
+import { Modal } from "@/components/ui/Modal";
 import { apiErrorText } from "@/lib/errors/catalog";
 
 interface Candidate {

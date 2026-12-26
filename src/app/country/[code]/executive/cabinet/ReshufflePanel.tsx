@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Button } from "@/components/ui";
+import { Button } from "@/components/ui/Button";
 import { useToast } from "@/contexts/ToastContext";
 import { executiveApiUrl } from "@/lib/urls";
 import { apiErrorText } from "@/lib/errors/catalog";

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Input } from "@/components/ui";
+import { Input } from "@/components/ui/Input";
 import { TreasuryPlanningCard } from "@/components/party/TreasuryPlanningCard";
 import { TreasuryOverrideHistoryCard } from "@/components/party/TreasuryOverrideHistoryCard";
 import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencyCodes";

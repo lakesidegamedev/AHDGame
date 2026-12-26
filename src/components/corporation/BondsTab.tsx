@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Skeleton } from "@/components/ui";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { useCurrency } from "@/contexts/CurrencyContext";
 import { ANCHOR_RULE_RATE_NOTE, anchorRuleText } from "@/lib/bonds/anchorRuleText";
 import { bondIssueIncomePreview } from "@/lib/bonds/bondIssueIncomePreview";

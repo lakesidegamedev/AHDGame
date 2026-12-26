@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { HeroImage } from "@/components/HeroImage";
 import { Tooltip } from "@/components/Tooltip";
-import { Button } from "@/components/ui";
+import { Button } from "@/components/ui/Button";
 import {
   PARTY_LABEL_CLASS,
   PARTY_PAGE_TITLE_CLASS,

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Button } from "@/components/ui";
+import { Button } from "@/components/ui/Button";
 import { StateFlag } from "@/components/StateFlag";
 import { natMoney } from "@/components/national/natMoney";
 import { type CountryId } from "@/lib/constants/countriesCore";

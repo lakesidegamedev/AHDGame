@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Skeleton } from "@/components/ui";
+import { Skeleton } from "@/components/ui/Skeleton";
 import type { SovereignDemandResult, SovereignDemandSnapshot } from "@/lib/sovereignDefault/types";
 import type { DsaResult } from "@/lib/sovereignDefault/debtSustainability";
 import type { SovereignCrisisState } from "@/lib/db/types/federalBudget";

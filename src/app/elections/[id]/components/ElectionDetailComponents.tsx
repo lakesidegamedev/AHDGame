@@ -8,7 +8,7 @@ import {
 } from "@/lib/elections/rules/primaryEstimateNote";
 import { Avatar } from "@/components/Avatar";
 import { PartyLogo } from "@/components/PartyLogo";
-import { Card, CardSubLabel } from "@/components/ui";
+import { Card, CardSubLabel } from "@/components/ui/Card";
 import { PrimaryLineGraph } from "./ElectionDetailCharts";
 import { buildCandidateColorMap } from "@/lib/campaigns/candidateColor";
 import type { PartyGroup, SnapshotPoint } from "./ElectionDetailTypes";

@@ -1,4 +1,5 @@
-import { CardSkeleton, Skeleton } from "@/components/ui";
+import { CardSkeleton } from "@/components/ui/loading-skeletons";
+import { Skeleton } from "@/components/ui/Skeleton";
 
 /** Layout-matching skeleton for the live results page (no spinners). */
 export function ElectionResultsSkeleton() {

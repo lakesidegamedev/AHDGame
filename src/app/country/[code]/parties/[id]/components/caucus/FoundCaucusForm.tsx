@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Slider } from "@/components/ui";
+import { Slider } from "@/components/ui/Slider";
 import { apiBase } from "./caucusUtils";
 import { apiErrorText } from "@/lib/errors/catalog";
 

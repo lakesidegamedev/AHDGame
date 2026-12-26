@@ -1,4 +1,4 @@
-import { Slider } from "@/components/ui";
+import { Slider } from "@/components/ui/Slider";
 import { useTranslations } from "next-intl";
 import { REG_DRIVE_MAX_BOOST_PER_STATE } from "@/lib/parties/registrationDrive";
 import type { PartyData } from "../../../../../../lib/parties/dto/partyView";

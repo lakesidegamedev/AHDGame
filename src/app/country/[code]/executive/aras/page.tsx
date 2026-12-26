@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { OfficeholderPortrait } from "@/components/OfficeholderPortrait";
-import { SectionLabel } from "@/components/ui";
+import { SectionLabel } from "@/components/ui/SectionLabel";
 import { PartyChip } from "@/app/congress/components/CongressShared";
 import { getDb } from "@/lib/mongodb";
 import { type CountryId } from "@/lib/constants/countries";

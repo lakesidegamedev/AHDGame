@@ -11,7 +11,7 @@ import { RegionalMetricsHeader } from "@/components/metrics/RegionalMetricsHeade
 import { RegionalStatBoards } from "@/components/metrics/RegionalStatBoards";
 import { ApprovalTooltip } from "@/components/ApprovalTooltip";
 import { ApprovalChart } from "@/components/charts/ApprovalChart";
-import { SectionLabel } from "@/components/ui";
+import { SectionLabel } from "@/components/ui/SectionLabel";
 import type { ActiveModifier } from "@/lib/utils/approvalModifiers";
 
 interface ApprovalHistoryPoint {

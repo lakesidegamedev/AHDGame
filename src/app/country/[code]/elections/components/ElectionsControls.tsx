@@ -9,7 +9,7 @@
  * left FR, IT, ES, SE, TR, RU and DD with no office filter at all.
  */
 
-import { MobileSelect } from "@/components/ui";
+import { MobileSelect } from "@/components/ui/MobileSelect";
 import { type CountryId } from "@/lib/constants/countriesCore";
 import { COUNTRY_OFFICES } from "@/lib/constants/countryOfficesClient";
 import { listCountryOffices } from "@/lib/elections/officeResolution";

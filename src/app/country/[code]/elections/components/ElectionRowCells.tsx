@@ -13,7 +13,7 @@ import Link from "next/link";
 import { Avatar } from "@/components/Avatar";
 import { StateFlag } from "@/components/StateFlag";
 import { PartyLogo } from "@/components/PartyLogo";
-import { Badge } from "@/components/ui";
+import { Badge } from "@/components/ui/Badge";
 import { useGameClock } from "@/contexts/useGameClock";
 import type { CountryId } from "@/lib/constants/countriesCore";
 import { partyUrl, regionUrl } from "@/lib/urls";

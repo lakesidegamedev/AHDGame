@@ -5,7 +5,7 @@ import { useState, useEffect, useCallback, useMemo, Fragment } from "react";
 import Link from "next/link";
 import { useCurrency } from "@/contexts/CurrencyContext";
 import { CountryFlag } from "@/components/CountryFlag";
-import { Skeleton } from "@/components/ui";
+import { Skeleton } from "@/components/ui/Skeleton";
 import type { CountryId } from "@/lib/constants/countriesCore";
 import { FundSparkline } from "@/components/indexFunds/FundSparkline";
 import { NavChangeBadge } from "@/components/indexFunds/NavChangeBadge";

@@ -15,7 +15,7 @@ import { COUNTRY_CLIENT_CONFIGS } from "@/lib/constants/countryClientConfig";
 import type { BillProposalAutoFailWarning } from "@/lib/legislature/billAutoFailWarning";
 import { BillCard } from "@/components/bills/BillCard";
 import { BillListItem, BillListStack } from "@/components/bills/BillListItem";
-import { ListRowSkeleton } from "@/components/ui";
+import { ListRowSkeleton } from "@/components/ui/loading-skeletons";
 import { BillListControls, type BillVoteFilter } from "@/components/bills/BillListControls";
 import { LegislatureSeal } from "@/components/legislature/LegislatureSeal";
 import { NominationCard, type NominationDisplay } from "./NominationCard";

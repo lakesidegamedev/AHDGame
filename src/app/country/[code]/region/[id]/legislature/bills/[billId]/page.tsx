@@ -30,7 +30,8 @@ import { useGameClock } from "@/contexts/useGameClock";
 import { isVotingDeadlinePassed } from "@/lib/legislature/billVotingWindow";
 import { VetoMessageModal } from "@/app/country/[code]/region/[id]/office/tabs/legislation/VetoMessageModal";
 import { VoteSeatingChart } from "@/components/legislature/dispatch/VoteSeatingChart";
-import { CardSkeleton, Skeleton } from "@/components/ui";
+import { CardSkeleton } from "@/components/ui/loading-skeletons";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { GameMonthTime } from "@/components/time/GameMonthTime";
 import { GovernorOutreachForm, GovernorOutreachResult } from "./GovernorOutreach";
 

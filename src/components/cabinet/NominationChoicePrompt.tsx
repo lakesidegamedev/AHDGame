@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useOptionalAuthMe } from "@/contexts/AuthDataContext";
 import { fetchJson, HttpError } from "@/lib/observability/fetchJson";
-import { Button } from "@/components/ui";
+import { Button } from "@/components/ui/Button";
 
 interface SeatOffer {
   nominationId: string;

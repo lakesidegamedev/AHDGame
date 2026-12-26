@@ -5,7 +5,7 @@ import { aggregateExchangeTotals } from "@/lib/stockExchange/aggregate";
 import { Fragment, useMemo, useState } from "react";
 import Link from "next/link";
 import { useCurrency } from "@/contexts/CurrencyContext";
-import { Tooltip } from "@/components/ui";
+import { Tooltip } from "@/components/ui/Tooltip";
 import { CorporationLogo } from "@/components/corporation/CorporationLogo";
 import { type CountryId } from "@/lib/constants/countriesCore";
 

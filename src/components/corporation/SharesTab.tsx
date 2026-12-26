@@ -4,7 +4,7 @@ import { OperatingReserveConfirmDialog } from "@/components/corporation/shares/O
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Toast } from "@/components/ui";
+import { Toast } from "@/components/ui/Toast";
 import type { ToastVariant } from "@/components/ui/Toast";
 import { useCurrency } from "@/contexts/CurrencyContext";
 import type { CurrencyCode } from "@/lib/constants/currencies";

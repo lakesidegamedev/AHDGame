@@ -20,7 +20,7 @@ import { formatCurrencyFaceAmount } from "@/lib/currency/formatCurrencyFaceAmoun
 import { CountryFlag } from "@/components/CountryFlag";
 import { CURRENCY_FLAG_CODE } from "@/components/forex/currencyDisplay";
 import { requestCharacterStatsRefetch } from "@/lib/characterStatsSync";
-import { useDialogA11y } from "@/components/ui";
+import { useDialogA11y } from "@/components/ui/useDialogA11y";
 import { formatLimitRate } from "./formatters";
 
 type TradeMethod = "market" | "limit";

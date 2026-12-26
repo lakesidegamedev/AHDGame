@@ -3,7 +3,7 @@
 import { useState, useMemo, useEffect } from "react";
 import Link from "next/link";
 import BackButton from "@/components/BackButton";
-import { SectionLabel } from "@/components/ui";
+import { SectionLabel } from "@/components/ui/SectionLabel";
 import type { CountryMapViewConfig } from "../mapViewConfig";
 import { useCountryDisplayName } from "@/contexts/RegisteredCountriesContext";
 import { COMMODITY_LABELS, EXTRACTABLE_RESOURCES } from "@/lib/constants/commoditiesCore";

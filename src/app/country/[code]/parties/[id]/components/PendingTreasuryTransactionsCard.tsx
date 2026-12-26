@@ -6,7 +6,7 @@ import type { CountryId } from "@/lib/constants/countriesCore";
 import { InlineError } from "@/components/ui/InlineError";
 import { apiErrorText } from "@/lib/errors/catalog";
 import { useCallback, useEffect, useState } from "react";
-import { Skeleton } from "@/components/ui";
+import { Skeleton } from "@/components/ui/Skeleton";
 
 /**
  * "Pending Transactions" list above the Treasury Transaction Log.

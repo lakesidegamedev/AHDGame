@@ -1,6 +1,8 @@
 "use client";
 
-import { Input, Label, Button } from "@/components/ui";
+import { Input } from "@/components/ui/Input";
+import { Label } from "@/components/ui/Label";
+import { Button } from "@/components/ui/Button";
 import type { BugCategory } from "@/lib/db/types/feedback";
 import { inputBase, BUG_CATEGORY_LABELS } from "./constants";
 import { ScreenshotUploader } from "./ScreenshotUploader";

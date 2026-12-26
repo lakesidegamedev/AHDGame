@@ -3,7 +3,7 @@
 import Link from "next/link";
 import type { CountryId } from "@/lib/constants/countriesCore";
 import { PartyLogo } from "@/components/PartyLogo";
-import { EmptyState as UIEmptyState } from "@/components/ui";
+import { EmptyState as UIEmptyState } from "@/components/ui/EmptyState";
 import { partyUrl } from "@/lib/urls";
 import { ensureReadableOnDark } from "@/lib/utils/politics";
 

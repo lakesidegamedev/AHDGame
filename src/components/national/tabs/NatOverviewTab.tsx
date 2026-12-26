@@ -8,7 +8,7 @@ import {
   Activity,
   ArrowRight,
 } from "lucide-react";
-import { SectionLabel } from "@/components/ui";
+import { SectionLabel } from "@/components/ui/SectionLabel";
 import { assumedDebtSummary } from "@/lib/nationalization/rules/assumedDebtSummary";
 import type { NationalCorporationViewModel } from "@/lib/nationalization/nationalCorporationView";
 import type { NatOfficialActions } from "../NationalCorporationView";

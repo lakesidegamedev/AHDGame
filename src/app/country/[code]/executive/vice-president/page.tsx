@@ -6,7 +6,7 @@ import { CountryFlag } from "@/components/CountryFlag";
 import { AdvisoryStrip, type CountryAdvisoryItem } from "@/components/country/AdvisoryStrip";
 import { OfficeholderPortrait } from "@/components/OfficeholderPortrait";
 import { PartyChip } from "@/app/congress/components/CongressShared";
-import { Skeleton } from "@/components/ui";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { type CountryId } from "@/lib/constants/countriesCore";
 import { countryUrl } from "@/lib/urls";
 import { useVicePresidentOffice, type VpOfficeHolder } from "./useVicePresidentOffice";
