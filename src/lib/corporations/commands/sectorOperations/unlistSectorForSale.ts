@@ -74,10 +74,7 @@ export async function unlistSectorForSale(_request: Request, { params }: RoutePa
         }
       );
       if (unlisted.matchedCount === 0)
-        return errorResponse(
-          409,
-          "The listing belongs to a secured recovery or owner transition."
-        );
+        return errorResponse(409, "The listing belongs to a secured recovery or owner transition.");
 
       return NextResponse.json({ success: true });
     });
