@@ -1043,7 +1043,8 @@ async function processNppCorporationDecisions(
       const effectiveCeoLevel = corp.ceoPay?.level ?? ceoLevel(lane ? nppTrack?.[lane] : undefined);
       const groupRootIdForCorp = groupMembership?.rootByCorpId.get(corp._id.toString());
       const groupDirectionEligible =
-        groupMembership?.eligibleManagementRoots?.has(groupRootIdForCorp ?? "") === true;
+        groupMembership?.eligibleManagementRoots?.has(groupRootIdForCorp ?? "") === true &&
+        (!corp.groupDirection?.rootId || corp.groupDirection.rootId === groupRootIdForCorp);
       const decisionContext: NppCorpDecisionContext = {
         corp,
         ceoLevel: effectiveCeoLevel,
@@ -1064,7 +1065,9 @@ async function processNppCorporationDecisions(
         groupDirection: groupDirectionEligible ? corp.groupDirection : undefined,
         groupRootId: groupRootIdForCorp,
         groupSupplyNeeds:
-          groupDirectionEligible && corp.groupDirection?.objective === "supply"
+          groupDirectionEligible &&
+          !corp.caretakerCeo &&
+          corp.groupDirection?.objective === "supply"
             ? groupSupplyNeedsByRoot.get(groupRootIdForCorp ?? "")
             : undefined,
         sectors,

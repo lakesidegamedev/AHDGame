@@ -240,7 +240,7 @@ export async function GET(_request: Request, { params }: RouteParams) {
             .find({ campaignId: { $in: ratifyingCampaignIds } })
             .toArray()
         : Promise.resolve([]),
-      getAuthUserWithCharacter(),
+      getAuthUserWithCharacter().catch(() => null),
     ]);
     const viewerCharacterId = viewer?.character?._id ?? null;
     // Public union detail cannot reveal a cell's strength or exposure.
