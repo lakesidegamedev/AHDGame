@@ -35,9 +35,9 @@ export default function PresidentialCabinetClient({ countryId }: { countryId: Co
   if (loading && !data) {
     return (
       <div className="min-h-screen bg-background pb-16">
-        <main className="mx-auto max-w-7xl px-4 py-10 sm:px-6">
+        <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6">
           <Skeleton className="h-64 rounded-2xl" />
-        </main>
+        </div>
       </div>
     );
   }
@@ -45,14 +45,14 @@ export default function PresidentialCabinetClient({ countryId }: { countryId: Co
   if (error || !data) {
     return (
       <div className="min-h-screen bg-background pb-16">
-        <main className="mx-auto max-w-7xl px-4 py-10 sm:px-6">
+        <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6">
           <div className="rounded-xl border border-card-border bg-card p-8 text-center">
             <p className="mb-4 text-muted">{error ?? "Failed to load cabinet data."}</p>
             <Button variant="primary" onClick={fetchData}>
               Retry
             </Button>
           </div>
-        </main>
+        </div>
       </div>
     );
   }
@@ -65,7 +65,7 @@ export default function PresidentialCabinetClient({ countryId }: { countryId: Co
 
   return (
     <div className="min-h-screen bg-background pb-16">
-      <main className="mx-auto max-w-7xl space-y-6 overflow-x-hidden px-4 py-6 sm:px-6 sm:py-8">
+      <div className="mx-auto max-w-7xl space-y-6 overflow-x-hidden px-4 py-6 sm:px-6 sm:py-8">
         <nav className="flex flex-wrap items-center gap-2 text-body">
           <Link
             href={`/country/${code}/executive`}
@@ -202,7 +202,7 @@ export default function PresidentialCabinetClient({ countryId }: { countryId: Co
             />
           </>
         )}
-      </main>
+      </div>
     </div>
   );
 }

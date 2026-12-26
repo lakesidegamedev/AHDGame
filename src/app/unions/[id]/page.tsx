@@ -399,7 +399,7 @@ function UnionDashboard({ id }: { id: string }) {
     (wageDemandNumber < WAGE_LEVEL_MIN || wageDemandNumber > WAGE_LEVEL_MAX);
   if (loading) {
     return (
-      <main className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-8 space-y-8">
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-8 space-y-8">
         {/* Hero card + stats strip */}
         <header className="overflow-hidden rounded-2xl border border-card-border bg-card shadow-lg">
           <div className="flex h-[120px] w-full flex-col justify-between bg-card-elevated px-5 py-4 sm:h-[140px] sm:px-6 sm:py-5">
@@ -437,26 +437,26 @@ function UnionDashboard({ id }: { id: string }) {
             ))}
           </div>
         </section>
-      </main>
+      </div>
     );
   }
   if (loadError && !union) {
     return (
-      <main className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-8">
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-8">
         <EmptyState title="Couldn't load this union" description={loadError} />
-      </main>
+      </div>
     );
   }
   if (notFound || !union) {
     return (
-      <main className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-8">
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-8">
         <EmptyState
           title="Union not found"
           description="This union doesn't exist or is no longer available."
           actionLabel="All unions"
           actionHref="/unions"
         />
-      </main>
+      </div>
     );
   }
 
@@ -502,7 +502,7 @@ function UnionDashboard({ id }: { id: string }) {
     : null;
 
   return (
-    <main className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-8 space-y-8">
+    <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-8 space-y-8">
       {/* Hero Card + Stats Strip */}
       <header className="relative overflow-hidden rounded-2xl border border-card-border bg-card shadow-lg">
         <div className="relative h-[120px] w-full sm:h-[140px]">
@@ -1459,6 +1459,6 @@ function UnionDashboard({ id }: { id: string }) {
           </div>
         )}
       </section>
-    </main>
+    </div>
   );
 }

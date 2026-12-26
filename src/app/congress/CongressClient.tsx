@@ -382,7 +382,7 @@ export function USCongressPage({
 
   return (
     <div className="min-h-screen bg-background">
-      <main className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-6 sm:py-8 overflow-x-hidden">
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-6 sm:py-8 overflow-x-hidden">
         <h1 className="sr-only">
           {legislature.name} — Membership, legislation, and chamber leadership
         </h1>
@@ -618,7 +618,7 @@ export function USCongressPage({
             ← Back to dashboard
           </Link>
         </div>
-      </main>
+      </div>
     </div>
   );
 }

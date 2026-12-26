@@ -60,7 +60,7 @@ export function ColdWarLedgerClient({ view }: { view: WorldAlignmentView }) {
   ];
 
   return (
-    <main className="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">
+    <div className="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">
       <Header view={view} />
 
       {/* Summary tiles - one per pole, then the uncommitted and the contested. */}
@@ -183,7 +183,7 @@ export function ColdWarLedgerClient({ view }: { view: WorldAlignmentView }) {
           </p>
         )}
       </div>
-    </main>
+    </div>
   );
 }
 

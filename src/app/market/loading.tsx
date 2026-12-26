@@ -2,7 +2,7 @@
 export default function MarketLoading() {
   return (
     <div className="min-h-screen bg-background pb-16" aria-busy="true">
-      <main className="mx-auto max-w-7xl space-y-4 px-4 py-6 sm:px-6">
+      <div className="mx-auto max-w-7xl space-y-4 px-4 py-6 sm:px-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="h-8 w-36 animate-pulse rounded-md bg-muted" aria-hidden="true" />
           <div className="h-9 w-36 animate-pulse rounded-lg bg-muted" aria-hidden="true" />
@@ -51,7 +51,7 @@ export default function MarketLoading() {
             />
           ))}
         </div>
-      </main>
+      </div>
     </div>
   );
 }

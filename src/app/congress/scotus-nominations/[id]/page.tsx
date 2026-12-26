@@ -121,7 +121,7 @@ function ScotusNominationDetailContent() {
 
   return (
     <div className="min-h-screen bg-background">
-      <main className="mx-auto max-w-4xl px-4 sm:px-6 py-8 space-y-6">
+      <div className="mx-auto max-w-4xl px-4 sm:px-6 py-8 space-y-6">
         <Link
           href="/congress?chamber=senate&tab=bills"
           className="text-body text-muted hover:text-foreground transition-colors"
@@ -293,7 +293,7 @@ function ScotusNominationDetailContent() {
         <Link href={scotusHref} className="inline-block text-body text-primary hover:underline">
           View Supreme Court →
         </Link>
-      </main>
+      </div>
     </div>
   );
 }

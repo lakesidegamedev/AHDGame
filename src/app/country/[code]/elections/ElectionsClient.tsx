@@ -357,7 +357,7 @@ export default function ElectionsClient({ code, initialElections }: ElectionsCli
   return (
     <div className="min-h-screen bg-background pb-16">
       {confirmDialog}
-      <main className="mx-auto min-w-0 max-w-7xl space-y-6 overflow-x-hidden px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
+      <div className="mx-auto min-w-0 max-w-7xl space-y-6 overflow-x-hidden px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
         {loading ? (
           <ElectionsSkeleton />
         ) : (
@@ -542,7 +542,7 @@ export default function ElectionsClient({ code, initialElections }: ElectionsCli
             </div>
           </>
         )}
-      </main>
+      </div>
     </div>
   );
 }

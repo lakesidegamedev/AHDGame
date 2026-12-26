@@ -231,7 +231,7 @@ export default function UnionsLeaderboardClient({
   ];
 
   return (
-    <main className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6 lg:px-8">
+    <div className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6 lg:px-8">
       <header className="relative overflow-hidden rounded-2xl border border-card-border bg-card shadow-card">
         <div className="relative h-[165px] w-full sm:h-[200px]">
           <HeroImage
@@ -725,7 +725,7 @@ export default function UnionsLeaderboardClient({
           foundingActionCost={founding?.actionCost}
         />
       )}
-    </main>
+    </div>
   );
 }
 

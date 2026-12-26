@@ -9,7 +9,7 @@ export default function CommodityOffersClient({ commodity }: { commodity: Commod
 
   return (
     <div className="min-h-screen bg-background pb-16">
-      <main className="mx-auto max-w-6xl space-y-4 px-4 py-8 sm:px-6">
+      <div className="mx-auto max-w-6xl space-y-4 px-4 py-8 sm:px-6">
         <nav className="flex items-center gap-1.5 text-body text-muted" aria-label="Breadcrumb">
           <Link
             href="/country/us/stockmarket?tab=commodities"
@@ -55,7 +55,7 @@ export default function CommodityOffersClient({ commodity }: { commodity: Commod
           </div>
         </div>
         <SupplyDealsPanel commodity={commodity} />
-      </main>
+      </div>
     </div>
   );
 }

@@ -300,7 +300,7 @@ function ForexPageInner({ params }: { params: Promise<{ code: string }> }) {
   if (enabled === false) {
     return (
       <div className="min-h-screen bg-background pb-16">
-        <main className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-8">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-8">
           <BackButton iconOnly fallbackLabel="Back" fallbackHref="/dashboard" />
           <div className="mt-8 rounded-xl border border-card-border bg-card p-12 text-center shadow-sm">
             <div className="text-display mb-4 font-bold text-muted">¤</div>
@@ -310,7 +310,7 @@ function ForexPageInner({ params }: { params: Promise<{ code: string }> }) {
               in a future update.
             </p>
           </div>
-        </main>
+        </div>
       </div>
     );
   }
@@ -330,7 +330,7 @@ function ForexPageInner({ params }: { params: Promise<{ code: string }> }) {
 
   return (
     <div className="min-h-screen bg-background pb-16">
-      <main className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-8 space-y-8">
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-8 space-y-8">
         {/* Hero Card */}
         <header className="relative overflow-hidden rounded-2xl border border-card-border bg-card shadow-lg">
           <div className="relative h-[175px] w-full sm:h-[220px]">
@@ -519,7 +519,7 @@ function ForexPageInner({ params }: { params: Promise<{ code: string }> }) {
             )}
           </div>
         </div>
-      </main>
+      </div>
 
       <CurrencyTradeModal
         open={tradeOpen}

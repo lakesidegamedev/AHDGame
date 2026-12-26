@@ -144,7 +144,7 @@ export default function RetiredCharacterProfilePage() {
   if (loading) {
     return (
       <div className="min-h-screen bg-background">
-        <main className="mx-auto max-w-5xl px-4 sm:px-6 py-8">
+        <div className="mx-auto max-w-5xl px-4 sm:px-6 py-8">
           <div className="min-h-96">
             <Skeleton className="mb-6 h-4 w-40" />
             <Skeleton className="mb-6 h-11 w-full rounded-lg" />
@@ -159,7 +159,7 @@ export default function RetiredCharacterProfilePage() {
               <Skeleton className="h-4 w-2/3" />
             </div>
           </div>
-        </main>
+        </div>
       </div>
     );
   }
@@ -167,14 +167,14 @@ export default function RetiredCharacterProfilePage() {
   if (error || !data) {
     return (
       <div className="min-h-screen bg-background">
-        <main className="mx-auto max-w-5xl px-4 sm:px-6 py-8">
+        <div className="mx-auto max-w-5xl px-4 sm:px-6 py-8">
           <Link href="/settings" className="text-body text-primary hover:underline">
             &larr; Back to Settings
           </Link>
           <div className="mt-8 rounded-xl border border-card-border bg-card-elevated/50 p-8 text-center">
             <p className="text-muted">{error ?? "Character not found"}</p>
           </div>
-        </main>
+        </div>
       </div>
     );
   }
@@ -215,7 +215,7 @@ export default function RetiredCharacterProfilePage() {
 
   return (
     <div className="min-h-screen bg-background">
-      <main className="mx-auto max-w-5xl px-4 sm:px-6 py-8 overflow-x-hidden">
+      <div className="mx-auto max-w-5xl px-4 sm:px-6 py-8 overflow-x-hidden">
         {/* Navigation */}
         <nav className="mb-6 flex items-center gap-2 text-body text-muted">
           <Link href="/settings" className="hover:text-foreground">
@@ -600,7 +600,7 @@ export default function RetiredCharacterProfilePage() {
             </div>
           </aside>
         </div>
-      </main>
+      </div>
       {showRecap && data.recap && (
         <SeasonRecapStory recap={data.recap} onClose={() => setShowRecap(false)} />
       )}

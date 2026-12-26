@@ -98,7 +98,7 @@ export function WorldsimPageClient() {
 
   const headline = stats?.headline;
   return (
-    <main className="mx-auto min-h-screen w-full max-w-5xl px-4 py-12 sm:px-6">
+    <div className="mx-auto min-h-screen w-full max-w-5xl px-4 py-12 sm:px-6">
       <header className="mb-8">
         <p className="text-body-sm font-medium text-primary">
           Worldsim{" "}
@@ -197,6 +197,6 @@ export function WorldsimPageClient() {
           </table>
         </div>
       </section>
-    </main>
+    </div>
   );
 }

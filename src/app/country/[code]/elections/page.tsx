@@ -67,9 +67,9 @@ export default async function ElectionsPage({ params }: { params: Promise<{ code
     <Suspense
       fallback={
         <div className="min-h-screen bg-background pb-16">
-          <main className="mx-auto min-w-0 max-w-7xl space-y-8 overflow-x-hidden px-4 py-8 sm:px-6 sm:py-12">
+          <div className="mx-auto min-w-0 max-w-7xl space-y-8 overflow-x-hidden px-4 py-8 sm:px-6 sm:py-12">
             <ElectionsSkeleton />
-          </main>
+          </div>
         </div>
       }
     >

@@ -162,7 +162,7 @@ function NominationDetailContent() {
 
   return (
     <div className="min-h-screen bg-background">
-      <main className="mx-auto max-w-4xl px-4 sm:px-6 py-8 space-y-6">
+      <div className="mx-auto max-w-4xl px-4 sm:px-6 py-8 space-y-6">
         <Link
           href="/congress?chamber=senate&tab=bills"
           className="text-body text-muted hover:text-foreground transition-colors"
@@ -373,7 +373,7 @@ function NominationDetailContent() {
         >
           {isFomc ? "View Federal Reserve Committee →" : "View full Cabinet →"}
         </Link>
-      </main>
+      </div>
     </div>
   );
 }

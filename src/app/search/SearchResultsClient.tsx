@@ -102,7 +102,7 @@ export function SearchResultsClient({ initialQuery }: { initialQuery: string }) 
   );
 
   return (
-    <main className="min-h-screen bg-background pb-16">
+    <div className="min-h-screen bg-background pb-16">
       <div className="mx-auto max-w-5xl space-y-6 px-4 py-6 sm:px-6 sm:py-9">
         <header className="relative isolate overflow-hidden rounded-2xl border border-card-border bg-card shadow-panel">
           <div className="relative px-5 py-7 sm:px-8 sm:py-9">
@@ -282,7 +282,7 @@ export function SearchResultsClient({ initialQuery }: { initialQuery: string }) 
           )}
         </section>
       </div>
-    </main>
+    </div>
   );
 }
 

@@ -85,7 +85,7 @@ export default async function ArasPage({ params }: PageProps) {
 
   return (
     <div className="min-h-screen bg-background">
-      <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:px-8 space-y-8">
+      <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:px-8 space-y-8">
         {/* Hero */}
         <div className="relative overflow-hidden rounded-2xl border border-card-border bg-card">
           <div className="absolute inset-0 opacity-30">
@@ -178,7 +178,7 @@ export default async function ArasPage({ params }: PageProps) {
             gated on a cross-country judiciary subsystem.
           </p>
         </section>
-      </main>
+      </div>
     </div>
   );
 }

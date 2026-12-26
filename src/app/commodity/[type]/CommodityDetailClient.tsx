@@ -171,7 +171,7 @@ export default function CommodityDetailClient({ initialData }: CommodityDetailCl
 
   return (
     <div className="min-h-screen bg-background pb-16">
-      <main className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-8">
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-8">
         <nav
           className="mb-4 flex items-center gap-1.5 text-body text-muted"
           aria-label="Breadcrumb"
@@ -424,7 +424,7 @@ export default function CommodityDetailClient({ initialData }: CommodityDetailCl
         ) : (
           <Skeleton className="mb-6 h-[220px] w-full rounded-xl" />
         )}
-      </main>
+      </div>
     </div>
   );
 }

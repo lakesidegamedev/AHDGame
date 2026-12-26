@@ -68,7 +68,7 @@ export default function JapanSupremeCourtClient({ countryId }: { countryId: stri
   const selected = court?.targets.find((item) => `${item.kind}:${item.id}` === target);
 
   return (
-    <main className="mx-auto max-w-5xl space-y-6 p-4 md:p-8">
+    <div className="mx-auto max-w-5xl space-y-6 p-4 md:p-8">
       <header className="space-y-2">
         <h1 className="text-display font-bold">Supreme Court of Japan</h1>
         <p className="text-body text-muted">
@@ -275,6 +275,6 @@ export default function JapanSupremeCourtClient({ countryId }: { countryId: stri
           </section>
         </div>
       )}
-    </main>
+    </div>
   );
 }

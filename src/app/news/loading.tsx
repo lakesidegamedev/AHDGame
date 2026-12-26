@@ -7,7 +7,7 @@ import { CardSkeleton } from "@/components/ui/loading-skeletons";
  */
 export default function NewsLoading() {
   return (
-    <main className="mx-auto max-w-7xl space-y-6 overflow-hidden px-4 pb-8 pt-4 sm:px-6 lg:px-8">
+    <div className="mx-auto max-w-7xl space-y-6 overflow-hidden px-4 pb-8 pt-4 sm:px-6 lg:px-8">
       <div className="space-y-2">
         <Skeleton className="h-8 w-48" />
         <Skeleton className="h-4 w-72" />
@@ -32,6 +32,6 @@ export default function NewsLoading() {
           </CardSkeleton>
         ))}
       </div>
-    </main>
+    </div>
   );
 }

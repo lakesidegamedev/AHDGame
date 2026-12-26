@@ -230,7 +230,7 @@ export function StateLegislatureClient({
 
   return (
     <div className="min-h-screen bg-background">
-      <main className="mx-auto max-w-7xl px-4 py-8">
+      <div className="mx-auto max-w-7xl px-4 py-8">
         {/* Hero */}
         <div className="mb-6 overflow-hidden rounded-2xl border border-card-border bg-card shadow-card">
           <div className="p-6">
@@ -416,7 +416,7 @@ export function StateLegislatureClient({
             billChamber={billChamber}
           />
         )}
-      </main>
+      </div>
     </div>
   );
 }

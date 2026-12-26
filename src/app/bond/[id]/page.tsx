@@ -93,7 +93,7 @@ export default function BondDetailPage({ params }: { params: Promise<{ id: strin
 
   return (
     <div className="min-h-screen bg-background pb-16">
-      <main className="mx-auto max-w-5xl px-4 sm:px-6 py-8 space-y-6">
+      <div className="mx-auto max-w-5xl px-4 sm:px-6 py-8 space-y-6">
         {/* ─── Breadcrumb ──────────────────────────────────────────────── */}
         <nav className="flex items-center gap-1.5 text-body text-muted" aria-label="Breadcrumb">
           <Link
@@ -230,7 +230,7 @@ export default function BondDetailPage({ params }: { params: Promise<{ id: strin
         {isCeo && bond.publicFloat > 0 && !bond.matured && (
           <BondBuybackPanel bond={bond} bondId={id} onSuccess={fetchBondDetail} />
         )}
-      </main>
+      </div>
 
       {/* ─── Trade Modal ─────────────────────────────────────────────────── */}
       {showTradeModal && bond && userContext && (

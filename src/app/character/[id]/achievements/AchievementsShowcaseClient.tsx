@@ -147,7 +147,7 @@ export function AchievementsShowcaseClient({
 
   if (loading) {
     return (
-      <main className="mx-auto max-w-7xl space-y-8 px-4 py-8 sm:px-6">
+      <div className="mx-auto max-w-7xl space-y-8 px-4 py-8 sm:px-6">
         <div className="rounded-2xl border border-card-border bg-card p-6 sm:p-8">
           <div className="flex flex-col gap-6 sm:flex-row sm:items-center">
             <Skeleton className="h-24 w-24 rounded-full" />
@@ -166,7 +166,7 @@ export function AchievementsShowcaseClient({
             </CardSkeleton>
           ))}
         </div>
-      </main>
+      </div>
     );
   }
 
@@ -174,7 +174,7 @@ export function AchievementsShowcaseClient({
     activeCategory === "all" ? CATEGORIES : CATEGORIES.filter((cat) => cat === activeCategory);
 
   return (
-    <main className="mx-auto max-w-7xl space-y-10 px-4 py-8 sm:px-6">
+    <div className="mx-auto max-w-7xl space-y-10 px-4 py-8 sm:px-6">
       <section className="overflow-hidden rounded-2xl border border-card-border bg-card shadow-panel">
         <div className="flex flex-col gap-6 p-6 sm:flex-row sm:items-center sm:p-8">
           <Avatar
@@ -417,6 +417,6 @@ export function AchievementsShowcaseClient({
           </div>
         )}
       </Modal>
-    </main>
+    </div>
   );
 }

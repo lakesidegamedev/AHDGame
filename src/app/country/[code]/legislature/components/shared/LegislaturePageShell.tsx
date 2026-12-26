@@ -14,7 +14,7 @@ interface ShellProps {
 export function LegislaturePageShell({ loading, error, onRetry, header, children }: ShellProps) {
   return (
     <div className="min-h-screen bg-background">
-      <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
         {loading ? <div className="mb-5 h-[220px] rounded-xl bg-card/60 animate-pulse" /> : header}
         {!loading && error && (
           <div className="mb-4 flex items-center justify-between rounded-xl border border-warning/30 bg-warning/10 px-4 py-3 text-body text-warning">
@@ -28,7 +28,7 @@ export function LegislaturePageShell({ loading, error, onRetry, header, children
           </div>
         )}
         {children}
-      </main>
+      </div>
     </div>
   );
 }

@@ -92,7 +92,7 @@ export function SingleplayerHome({ status }: Props) {
   const running = phase === "running";
 
   return (
-    <main className="flex min-h-screen items-start justify-center bg-background px-4 py-16">
+    <div className="flex min-h-screen items-start justify-center bg-background px-4 py-16">
       <div className="w-full max-w-2xl">
         <header className="mb-10">
           <p className="mb-2 text-body-sm font-medium text-primary">Singleplayer</p>
@@ -304,6 +304,6 @@ export function SingleplayerHome({ status }: Props) {
           ) : null}
         </section>
       </div>
-    </main>
+    </div>
   );
 }

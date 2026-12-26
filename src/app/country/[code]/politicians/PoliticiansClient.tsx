@@ -279,7 +279,7 @@ export default function PoliticiansClient({ initialPoliticians, initialStats }: 
 
   return (
     <div className="min-h-screen bg-background pb-16">
-      <main className="mx-auto max-w-7xl px-4 sm:px-6 py-6 sm:py-8 overflow-x-hidden">
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 py-6 sm:py-8 overflow-x-hidden">
         <nav className="mb-3 flex flex-wrap items-center gap-2 text-body-sm text-muted">
           <Link
             href={countryUrl(effectiveCountry)}
@@ -678,7 +678,7 @@ export default function PoliticiansClient({ initialPoliticians, initialStats }: 
             )}
           </>
         )}
-      </main>
+      </div>
     </div>
   );
 }

@@ -125,7 +125,7 @@ function StateBillDetailContent() {
   if (!billId || loading) {
     return (
       <div className="min-h-screen bg-background">
-        <main className="mx-auto max-w-4xl px-6 py-8 space-y-6">
+        <div className="mx-auto max-w-4xl px-6 py-8 space-y-6">
           <Skeleton className="h-4 w-40" />
           <CardSkeleton className="space-y-4 shadow-panel p-6">
             <div className="flex items-center gap-2">
@@ -146,7 +146,7 @@ function StateBillDetailContent() {
             <Skeleton className="h-4 w-full" />
             <Skeleton className="h-4 w-2/3" />
           </CardSkeleton>
-        </main>
+        </div>
       </div>
     );
   }
@@ -197,7 +197,7 @@ function StateBillDetailContent() {
 
   return (
     <div className="min-h-screen bg-background">
-      <main className="mx-auto max-w-4xl px-6 py-8 space-y-6">
+      <div className="mx-auto max-w-4xl px-6 py-8 space-y-6">
         <Link
           href={backHref}
           className="text-body text-muted hover:text-foreground transition-colors"
@@ -510,7 +510,7 @@ function StateBillDetailContent() {
             "legislature"
           }
         />
-      </main>
+      </div>
     </div>
   );
 }

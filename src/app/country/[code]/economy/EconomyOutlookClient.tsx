@@ -102,7 +102,7 @@ export function EconomyOutlookClient({
 
   return (
     <div className="min-h-screen bg-background pb-16">
-      <main className="mx-auto max-w-7xl min-w-0 space-y-6 px-4 py-6 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-7xl min-w-0 space-y-6 px-4 py-6 sm:px-6 lg:px-8">
         <BackButton />
 
         {loading ? (
@@ -219,7 +219,7 @@ export function EconomyOutlookClient({
             <NationalHistoryPanel countryId={countryId} />
           </>
         )}
-      </main>
+      </div>
     </div>
   );
 }

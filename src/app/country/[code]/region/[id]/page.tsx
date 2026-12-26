@@ -610,7 +610,7 @@ async function renderGenericRegion(countryId: CountryId, regionCode: string) {
 
   return (
     <div className="min-h-screen bg-background">
-      <main className="mx-auto max-w-7xl min-w-0 overflow-x-hidden px-4 sm:px-8 lg:px-12 py-8 sm:py-12 space-y-10">
+      <div className="mx-auto max-w-7xl min-w-0 overflow-x-hidden px-4 sm:px-8 lg:px-12 py-8 sm:py-12 space-y-10">
         <RegionHeader
           regionId={state._id}
           regionName={state.name}
@@ -718,7 +718,7 @@ async function renderGenericRegion(countryId: CountryId, regionCode: string) {
             regionApprovalBase={approvalBaseScore}
           />
         </Suspense>
-      </main>
+      </div>
     </div>
   );
 }

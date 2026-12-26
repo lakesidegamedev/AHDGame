@@ -73,7 +73,7 @@ export function NewsPageClient({
 
   return (
     <>
-      <main className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 pb-8 pt-4 space-y-6 overflow-hidden">
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 pb-8 pt-4 space-y-6 overflow-hidden">
         <header className="relative overflow-hidden rounded-2xl border border-card-border bg-card shadow-lg">
           <div className="relative h-[175px] w-full sm:h-[220px]">
             <HeroImage
@@ -177,7 +177,7 @@ export function NewsPageClient({
           activeFeed={effectiveFeed}
           onActiveFeedChange={setActiveFeed}
         />
-      </main>
+      </div>
 
       {composerFeedType && currentUser && (
         <div

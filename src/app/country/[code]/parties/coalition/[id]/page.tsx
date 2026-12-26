@@ -85,7 +85,7 @@ const getPartyListItemKey = (party: PartyListItem, index: number) => `${party.id
 function CoalitionPageSkeleton() {
   return (
     <div className="min-h-screen bg-background">
-      <main className="mx-auto max-w-5xl px-6 py-8 space-y-6 overflow-x-hidden">
+      <div className="mx-auto max-w-5xl px-6 py-8 space-y-6 overflow-x-hidden">
         {/* Back link */}
         <Skeleton className="h-4 w-24" />
 
@@ -128,7 +128,7 @@ function CoalitionPageSkeleton() {
             </div>
           ))}
         </div>
-      </main>
+      </div>
     </div>
   );
 }
@@ -504,7 +504,7 @@ function CoalitionDetailContent({ params }: { params: Promise<{ code: string; id
 
   return (
     <div className="min-h-screen bg-background">
-      <main className="mx-auto max-w-5xl px-6 py-8 overflow-x-hidden">
+      <div className="mx-auto max-w-5xl px-6 py-8 overflow-x-hidden">
         {loadError ? (
           <div className="mb-4 rounded-lg border border-error/40 bg-error/10 p-3 text-body-sm text-error">
             {loadError}
@@ -1250,7 +1250,7 @@ function CoalitionDetailContent({ params }: { params: Promise<{ code: string; id
             </div>
           </div>
         )}
-      </main>
+      </div>
       {confirmDialogNode}
     </div>
   );

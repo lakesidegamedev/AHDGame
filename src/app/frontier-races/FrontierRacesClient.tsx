@@ -339,7 +339,7 @@ export function FrontierRacesClient() {
 
   return (
     <div className="min-h-screen bg-background pb-16">
-      <main className="mx-auto max-w-5xl space-y-6 px-4 py-8 sm:px-6">
+      <div className="mx-auto max-w-5xl space-y-6 px-4 py-8 sm:px-6">
         <header className="space-y-2">
           <nav
             className="flex items-center gap-1.5 text-body-sm text-muted"
@@ -463,7 +463,7 @@ export function FrontierRacesClient() {
             ))}
           </div>
         )}
-      </main>
+      </div>
     </div>
   );
 }

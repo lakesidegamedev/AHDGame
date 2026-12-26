@@ -56,10 +56,10 @@ export default function VicePresidentOfficePage() {
   if (loading) {
     return (
       <div className="min-h-screen bg-background pb-16">
-        <main className="mx-auto max-w-3xl space-y-4 px-4 py-8 sm:px-6">
+        <div className="mx-auto max-w-3xl space-y-4 px-4 py-8 sm:px-6">
           <Skeleton className="h-[180px] w-full rounded-2xl" />
           <Skeleton className="h-64 w-full rounded-xl" />
-        </main>
+        </div>
       </div>
     );
   }
@@ -67,11 +67,11 @@ export default function VicePresidentOfficePage() {
   if (error || !data) {
     return (
       <div className="min-h-screen bg-background pb-16">
-        <main className="mx-auto max-w-3xl px-4 py-8 sm:px-6">
+        <div className="mx-auto max-w-3xl px-4 py-8 sm:px-6">
           <div className="rounded-xl border border-error/30 bg-error/10 p-6 text-center">
             <h2 className="text-heading font-semibold text-error">{error ?? "Failed to load"}</h2>
           </div>
-        </main>
+        </div>
       </div>
     );
   }
@@ -95,7 +95,7 @@ export default function VicePresidentOfficePage() {
 
   return (
     <div className="min-h-screen bg-background pb-16">
-      <main className="mx-auto max-w-3xl space-y-6 px-4 py-8 sm:px-6">
+      <div className="mx-auto max-w-3xl space-y-6 px-4 py-8 sm:px-6">
         <header className="overflow-hidden rounded-2xl border border-card-border bg-card shadow-card">
           <div className="p-6">
             <nav
@@ -165,7 +165,7 @@ export default function VicePresidentOfficePage() {
           countryCode={countryCode}
           onUpdate={refetch}
         />
-      </main>
+      </div>
     </div>
   );
 }

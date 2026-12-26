@@ -115,7 +115,7 @@ export default function CharacterPortfolioPage() {
   if (error) {
     return (
       <div className="min-h-screen bg-background pb-16" data-replay-block>
-        <main className="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8 py-8">
+        <div className="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8 py-8">
           <BackButton fallbackHref={`/character/${characterId}`} fallbackLabel="Profile" />
           <div className="mt-8 rounded-xl border border-card-border bg-card p-8 text-center">
             <p className="text-error">{error}</p>
@@ -126,14 +126,14 @@ export default function CharacterPortfolioPage() {
               Back to profile
             </Link>
           </div>
-        </main>
+        </div>
       </div>
     );
   }
 
   return (
     <div className="min-h-screen bg-background pb-16" data-replay-block>
-      <main className="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8 py-8 space-y-8">
+      <div className="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8 py-8 space-y-8">
         <div className="space-y-4">
           <BackButton fallbackHref={`/character/${characterId}`} fallbackLabel="Profile" />
           <div className="rounded-xl border border-card-border bg-card shadow-sm overflow-hidden">
@@ -378,7 +378,7 @@ export default function CharacterPortfolioPage() {
             )}
           </div>
         </div>
-      </main>
+      </div>
     </div>
   );
 }

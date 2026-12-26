@@ -240,17 +240,17 @@ export default function PacsPage() {
 
   if (loading && !data) {
     return (
-      <main className="mx-auto max-w-6xl space-y-4 px-4 py-6 sm:px-6">
+      <div className="mx-auto max-w-6xl space-y-4 px-4 py-6 sm:px-6">
         <h1 className="text-heading font-semibold text-foreground">PACs and interest groups</h1>
         <p className="text-body-sm text-muted">Loading political groups...</p>
-      </main>
+      </div>
     );
   }
 
   const canFound = Boolean(data?.viewerCharacterId && data.rules.enabled);
 
   return (
-    <main className="mx-auto max-w-6xl space-y-5 px-4 py-6 sm:px-6">
+    <div className="mx-auto max-w-6xl space-y-5 px-4 py-6 sm:px-6">
       <header className="space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0 space-y-1">
@@ -850,6 +850,6 @@ export default function PacsPage() {
           </Card>
         )}
       </div>
-    </main>
+    </div>
   );
 }

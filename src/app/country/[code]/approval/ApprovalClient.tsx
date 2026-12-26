@@ -213,7 +213,7 @@ export default function ApprovalClient({ initialMetrics, initialApproval }: Appr
 
   return (
     <div className="min-h-screen bg-background pb-16">
-      <main className="mx-auto max-w-7xl overflow-x-hidden px-4 py-6 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-7xl overflow-x-hidden px-4 py-6 sm:px-6 lg:px-8">
         {/* Breadcrumb */}
         <div className="flex items-center gap-2 mb-4 text-body-sm text-muted">
           <Link
@@ -617,7 +617,7 @@ export default function ApprovalClient({ initialMetrics, initialApproval }: Appr
             </Link>
           )}
         </div>
-      </main>
+      </div>
     </div>
   );
 }

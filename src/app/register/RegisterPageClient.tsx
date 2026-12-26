@@ -326,7 +326,7 @@ export default function RegisterPageClient({
       </section>
 
       {/* Main Content */}
-      <main className="relative mx-auto max-w-3xl px-4 py-6 sm:px-6 sm:py-10">
+      <div className="relative mx-auto max-w-3xl px-4 py-6 sm:px-6 sm:py-10">
         {testMode && (
           <div
             role="status"
@@ -457,7 +457,7 @@ export default function RegisterPageClient({
             </div>
           </div>
         </form>
-      </main>
+      </div>
 
       {/* Footer */}
       <footer className="mt-8 border-t border-card-border bg-card-muted/50">

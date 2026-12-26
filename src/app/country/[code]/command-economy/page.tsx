@@ -36,7 +36,7 @@ export default async function CommandEconomyPage({ params }: PageProps) {
 
   return (
     <div className="min-h-screen bg-background pb-16">
-      <main className="mx-auto max-w-4xl px-6 py-10 sm:px-8">
+      <div className="mx-auto max-w-4xl px-6 py-10 sm:px-8">
         <div className="mb-6">
           <nav
             className="mb-2 flex items-center gap-1.5 text-body-sm text-muted"
@@ -60,7 +60,7 @@ export default async function CommandEconomyPage({ params }: PageProps) {
           </p>
         </div>
         <CommandEconomyDashboardView countryId={countryId} />
-      </main>
+      </div>
     </div>
   );
 }

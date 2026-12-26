@@ -153,7 +153,7 @@ export default function RegionalShortagesClient({
 
   return (
     <div className="min-h-screen bg-background pb-16">
-      <main className="mx-auto max-w-6xl space-y-5 px-4 py-8 sm:px-6">
+      <div className="mx-auto max-w-6xl space-y-5 px-4 py-8 sm:px-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <nav
@@ -450,7 +450,7 @@ export default function RegionalShortagesClient({
             </table>
           </div>
         )}
-      </main>
+      </div>
     </div>
   );
 }

@@ -180,23 +180,23 @@ export default function PacDetailPage({ params }: { params: Promise<{ id: string
 
   if (loading && !detail) {
     return (
-      <main className="mx-auto max-w-6xl space-y-4 px-4 py-6 sm:px-6">
+      <div className="mx-auto max-w-6xl space-y-4 px-4 py-6 sm:px-6">
         <h1 className="text-heading font-semibold text-foreground">Political group</h1>
         <p className="text-body-sm text-muted">Loading political group...</p>
-      </main>
+      </div>
     );
   }
 
   if (error || !detail) {
     return (
-      <main className="mx-auto max-w-6xl space-y-4 px-4 py-6 sm:px-6">
+      <div className="mx-auto max-w-6xl space-y-4 px-4 py-6 sm:px-6">
         <Link href="/pacs" className="text-body-sm font-medium text-primary hover:underline">
           All political groups
         </Link>
         <p role="alert" className="text-body-sm text-error">
           {error ?? "Political group not found."}
         </p>
-      </main>
+      </div>
     );
   }
 
@@ -247,7 +247,7 @@ export default function PacDetailPage({ params }: { params: Promise<{ id: string
     group.actionBudget >= rules.swayActionCost;
 
   return (
-    <main className="mx-auto max-w-6xl space-y-5 px-4 py-6 sm:px-6">
+    <div className="mx-auto max-w-6xl space-y-5 px-4 py-6 sm:px-6">
       <div className="flex flex-wrap items-center justify-between gap-2 text-body-sm text-muted">
         <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1.5">
           <Link href="/pacs" className="font-medium text-primary hover:underline">
@@ -594,6 +594,6 @@ export default function PacDetailPage({ params }: { params: Promise<{ id: string
       )}
 
       {effectiveTab === "ledger" && <PacLedgerTab countryId={countryId} ledger={detail.ledger} />}
-    </main>
+    </div>
   );
 }

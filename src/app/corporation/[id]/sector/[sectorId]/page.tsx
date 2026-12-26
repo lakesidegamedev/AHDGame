@@ -748,13 +748,13 @@ export default function SectorDetailPage() {
   if (loading) {
     return (
       <div className="min-h-screen bg-background pb-16">
-        <main className="mx-auto max-w-5xl px-4 sm:px-6 py-8 space-y-4">
+        <div className="mx-auto max-w-5xl px-4 sm:px-6 py-8 space-y-4">
           <Skeleton className="h-8 w-1/3" />
           <Skeleton className="h-4 w-1/4" />
           <Skeleton className="h-32 w-full rounded-2xl" />
           <Skeleton className="h-48 w-full rounded-xl" />
           <Skeleton className="h-48 w-full rounded-xl" />
-        </main>
+        </div>
       </div>
     );
   }
@@ -762,12 +762,12 @@ export default function SectorDetailPage() {
   if (error || !sector || !corporation || !market) {
     return (
       <div className="min-h-screen bg-background pb-16">
-        <main className="mx-auto max-w-5xl px-4 sm:px-6 py-8">
+        <div className="mx-auto max-w-5xl px-4 sm:px-6 py-8">
           <div className="rounded-xl border border-error/30 bg-error/10 p-6 text-center">
             <h2 className="text-heading font-semibold text-error">{error || "Sector not found"}</h2>
             <BackButton />
           </div>
-        </main>
+        </div>
       </div>
     );
   }
@@ -796,7 +796,7 @@ export default function SectorDetailPage() {
 
   return (
     <div className="min-h-screen bg-background pb-16">
-      <main className="mx-auto max-w-5xl px-3 py-5 sm:px-6 sm:py-8">
+      <div className="mx-auto max-w-5xl px-3 py-5 sm:px-6 sm:py-8">
         <nav
           className="mb-4 flex flex-wrap items-center justify-between gap-3"
           aria-label="Sector navigation"
@@ -1456,7 +1456,7 @@ export default function SectorDetailPage() {
             }
           />
         )}
-      </main>
+      </div>
     </div>
   );
 }
