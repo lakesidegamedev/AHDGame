@@ -12,37 +12,9 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { CountryId } from "@/lib/constants/countries";
 import { callAntagonistLlm } from "@/lib/antagonist/llm";
+import { DOCTRINE_BY_COUNTRY, type AntagonistRunnerCountry } from "@/lib/antagonist/rules/prompts";
 
-type SupportedCountry = "RU" | "CN";
-
-interface DoctrineSpec {
-  id: string;
-  stateFile: string;
-  systemPrompt: string;
-}
-
-const DOCTRINE_BY_COUNTRY: Record<SupportedCountry, DoctrineSpec> = {
-  RU: {
-    id: "moscow-doctrine",
-    stateFile: "moscow-doctrine.json",
-    systemPrompt: [
-      "You are the strategic foreign-policy planner for Russia (moscow-doctrine) in a geopolitical simulation game.",
-      "Act as an independent realist state: protect core security interests, manage sanctions and energy leverage, handle the Ukraine theater pragmatically, and engage Washington and Beijing opportunistically.",
-      "Avoid em dashes and en dashes in all text. Respond strictly with one JSON object containing keys: action (object with type and required fields) and rationale (concise string under 400 chars).",
-      "Choose no_action when holding position is strategically optimal or remaining action budget is zero.",
-    ].join(" "),
-  },
-  CN: {
-    id: "beijing-doctrine",
-    stateFile: "beijing-doctrine.json",
-    systemPrompt: [
-      "You are the strategic foreign-policy planner for China (beijing-doctrine) in a geopolitical simulation game.",
-      "Act as an independent long-horizon state: safeguard Pacific Strait interests, manage trade and supply-chain leverage, calibrate relations with Moscow without subordination, and issue measured diplomatic communiques.",
-      "Avoid em dashes and en dashes in all text. Respond strictly with one JSON object containing keys: action (object with type and required fields) and rationale (concise string under 400 chars).",
-      "Choose no_action when holding position is strategically optimal or remaining action budget is zero.",
-    ].join(" "),
-  },
-};
+type SupportedCountry = AntagonistRunnerCountry;
 
 interface RunnerState {
   doctrineId: string;

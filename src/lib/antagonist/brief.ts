@@ -35,7 +35,6 @@ import { livingConflictsCollection } from "@/lib/db/repositories/livingConflicts
 import { militaryUnitsCollection } from "@/lib/db/repositories/militaryUnits";
 import { newsPostsCollection } from "@/lib/db/repositories/newsPosts";
 import { nppForeignPolicyDecisionsCollection } from "@/lib/db/repositories/nppForeignPolicyDecisions";
-import { nppsCollection } from "@/lib/db/repositories/npps";
 import { organizationLeadershipElectionsCollection } from "@/lib/db/repositories/organizationLeadershipElections";
 import { organizationLegislationCollection } from "@/lib/db/repositories/organizationLegislation";
 import { organizationMembershipProposalsCollection } from "@/lib/db/repositories/organizationMembershipProposals";
@@ -44,6 +43,7 @@ import { peaceOffersCollection } from "@/lib/db/repositories/peaceOffers";
 import { tariffsCollection } from "@/lib/db/repositories/tariffs";
 import { tradeEmbargoesCollection } from "@/lib/db/repositories/tradeEmbargoes";
 import { tradeFlowSnapshotsCollection } from "@/lib/db/repositories/tradeFlowSnapshots";
+import { resolveAntagonistHead } from "./resolveHead";
 import {
   isEvilKeirActiveForCountry,
   isEvilKeirTargetedCountry,
@@ -274,7 +274,7 @@ export async function buildAntagonistBrief(db: Db, countryId: CountryId): Promis
     ),
     governmentFormationsCollection(db).findOne(
       { _id: countryId },
-      { projection: { status: 1, presidentNppId: 1, pmNppId: 1 } }
+      { projection: { status: 1, presidentNppId: 1, pmNppId: 1, hosNppId: 1 } }
     ),
     governmentApprovalsCollection(db).findOne(
       { _id: countryId },
@@ -389,13 +389,10 @@ export async function buildAntagonistBrief(db: Db, countryId: CountryId): Promis
       .toArray(),
   ]);
 
-  const headNppId = government?.presidentNppId ?? government?.pmNppId ?? null;
-  const head = headNppId
-    ? await nppsCollection<{ _id: typeof headNppId; name?: string }>(db).findOne(
-        { _id: headNppId },
-        { projection: { name: 1 } }
-      )
-    : null;
+  const resolvedHead = await resolveAntagonistHead(db, countryId, government, {
+    preset: gameState?.preset,
+    requireFormedForFormationHead: false,
+  });
 
   const externalController = countryState?.externalForeignPolicyController ?? null;
   const readyReserves = units.filter(
@@ -480,8 +477,8 @@ export async function buildAntagonistBrief(db: Db, countryId: CountryId): Promis
     },
     government: {
       formed: government?.status === "formed",
-      headNppId: headNppId ? headNppId.toString() : null,
-      headNppName: head?.name ?? null,
+      headNppId: resolvedHead ? resolvedHead.npp._id.toString() : null,
+      headNppName: resolvedHead?.npp.name ?? null,
       approvalRating: approval?.approvalRating ?? null,
     },
     macro: {

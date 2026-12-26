@@ -1,0 +1,233 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ObjectId, type Db } from "mongodb";
+import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
+
+const { createSystemNewsPostMock, logWireEventMock } = vi.hoisted(() => ({
+  createSystemNewsPostMock: vi.fn(),
+  logWireEventMock: vi.fn(),
+}));
+
+vi.mock("@/lib/news", () => ({
+  createSystemNewsPost: (...args: unknown[]) => createSystemNewsPostMock(...args),
+}));
+vi.mock("@/lib/wireEvent", () => ({
+  logWireEvent: (...args: unknown[]) => logWireEventMock(...args),
+}));
+
+import { executeAntagonistAction } from "./act";
+import { buildAntagonistBrief } from "./brief";
+
+function seedPendingCnWorld(db: MockDb, evilKeirConfig: Record<string, unknown>) {
+  db.collection("gameState").findOne.mockResolvedValue({
+    _id: "current",
+    currentTurn: 1,
+    currentYear: 2027,
+    preset: "2027-default",
+    nppForeignPolicyStage: "war",
+    evilKeirConfig,
+  });
+  db.collection("countryGameStates").findOne.mockResolvedValue(null);
+  db.collection("governmentFormations").findOne.mockResolvedValue({
+    _id: "CN",
+    countryId: "CN",
+    status: "pending",
+    presidentNppId: null,
+    pmNppId: null,
+    hosNppId: null,
+  });
+  db.collection("federalBudget").findOne.mockResolvedValue({
+    gdp: 18_000_000,
+    debtToGdpRatio: 80,
+    surplus: 0,
+    debt: { total: 14_400_000 },
+    revenue: { income: 4_000 },
+    spending: { defense: 4_000 },
+  });
+  db.collection("governmentApprovals").findOne.mockResolvedValue({ approvalRating: 58 });
+  db.collection("tradeFlowSnapshots").findOne.mockResolvedValue({ commodities: {} });
+  db.collection("politicalParties").findOne.mockResolvedValue(null);
+  db.collection("electedOfficials").findOne.mockResolvedValue(null);
+  db.collection("npps").findOne.mockResolvedValue(null);
+
+  for (const name of [
+    "militaryUnits",
+    "conflicts",
+    "livingConflicts",
+    "crisisInteractions",
+    "tradeEmbargoes",
+    "tariffs",
+    "bills",
+    "peaceOffers",
+    "organizationMemberships",
+    "organizationLegislation",
+    "organizationMembershipProposals",
+    "organizationLeadershipElections",
+    "newsPosts",
+    "nppForeignPolicyDecisions",
+    "electedOfficials",
+  ]) {
+    const mockFind = db.collection(name).find();
+    mockFind.sort = vi.fn().mockReturnValue(mockFind);
+    mockFind.limit = vi.fn().mockReturnValue(mockFind);
+    mockFind.toArray.mockResolvedValue([]);
+  }
+  db.collection("nppForeignPolicyDecisions").insertOne.mockResolvedValue({
+    insertedId: new ObjectId(),
+  });
+}
+
+describe("antagonist CN pending-government head resolution", () => {
+  let db: MockDb;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    db = createMockDb();
+  });
+
+  it("logs shadow-mode audit cleanly when CN formation is pending with no seated head", async () => {
+    seedPendingCnWorld(db, {
+      enabled: true,
+      mode: "shadow",
+      aggression: "opportunistic",
+      countries: ["CN", "RU"],
+      dailyActionCap: 4,
+      nukeLockoutTurn: 48,
+    });
+
+    const outcome = await executeAntagonistAction(db as unknown as Db, "CN", {
+      action: { type: "wire_communique", headline: "Stability and Dialogue" },
+      rationale: "Turn 1 calibrated posture.",
+      modelUsed: "muse-spark-open",
+      fallbackUsed: false,
+      dryRun: true,
+    });
+
+    expect(outcome.status).toBe(200);
+    expect(outcome.body).toMatchObject({
+      ok: true,
+      executed: false,
+      shadow: true,
+      mode: "shadow",
+    });
+    expect(db.collection("nppForeignPolicyDecisions").insertOne).toHaveBeenCalledWith(
+      expect.objectContaining({
+        countryId: "CN",
+        source: "evil-keir",
+        executionStatus: "planned",
+        executed: false,
+        headNppName: "China Pending Executive",
+      })
+    );
+    expect(createSystemNewsPostMock).not.toHaveBeenCalled();
+    expect(logWireEventMock).not.toHaveBeenCalled();
+  });
+
+  it("resolves seated executive official in electedOfficials when CN formation is pending (active)", async () => {
+    seedPendingCnWorld(db, {
+      enabled: true,
+      mode: "active",
+      aggression: "opportunistic",
+      countries: ["CN", "RU"],
+      dailyActionCap: 4,
+      nukeLockoutTurn: 48,
+    });
+    const seatedHeadId = new ObjectId();
+    db.collection("electedOfficials")
+      .find()
+      .toArray.mockResolvedValue([{ officeType: "president", nppId: seatedHeadId }]);
+    db.collection("npps").findOne.mockResolvedValue({
+      _id: seatedHeadId,
+      name: "Seated CN President",
+      party: "1",
+      personality: { ambition: 60 },
+      policies: { economic: 0, domainPositions: { trade: 0, defense: 0 } },
+    });
+
+    const brief = await buildAntagonistBrief(db as unknown as Db, "CN");
+    expect(brief.government.formed).toBe(false);
+    expect(brief.government.headNppId).toBe(seatedHeadId.toString());
+    expect(brief.government.headNppName).toBe("Seated CN President");
+
+    const outcome = await executeAntagonistAction(db as unknown as Db, "CN", {
+      action: { type: "wire_communique", headline: "China Reaffirms Dialogue" },
+      rationale: "Active turn with seated head fallback.",
+      modelUsed: "muse-spark-open",
+    });
+
+    expect(outcome.status).toBe(200);
+    expect(outcome.body).toMatchObject({ ok: true, executed: true, mode: "active" });
+    expect(logWireEventMock).toHaveBeenCalledTimes(1);
+    expect(db.collection("nppForeignPolicyDecisions").insertOne).toHaveBeenCalledWith(
+      expect.objectContaining({
+        countryId: "CN",
+        headNppId: seatedHeadId,
+        headNppName: "Seated CN President",
+        executed: true,
+      })
+    );
+  });
+
+  it("falls back to ruling party chairId NPP when no executive official is seated (active)", async () => {
+    seedPendingCnWorld(db, {
+      enabled: true,
+      mode: "active",
+      aggression: "opportunistic",
+      countries: ["CN", "RU"],
+      dailyActionCap: 4,
+      nukeLockoutTurn: 48,
+    });
+    const chairNppId = new ObjectId();
+    db.collection("politicalParties").findOne.mockResolvedValue({
+      chairId: chairNppId,
+      sequentialId: 1,
+    });
+    db.collection("npps").findOne.mockResolvedValue({
+      _id: chairNppId,
+      name: "Ruling Party Chair",
+      party: "1",
+      personality: { ambition: 55 },
+      policies: { economic: 0, domainPositions: { trade: 0, defense: 0 } },
+    });
+
+    const brief = await buildAntagonistBrief(db as unknown as Db, "CN");
+    expect(brief.government.headNppId).toBe(chairNppId.toString());
+    expect(brief.government.headNppName).toBe("Ruling Party Chair");
+
+    const outcome = await executeAntagonistAction(db as unknown as Db, "CN", {
+      action: { type: "no_action" },
+      rationale: "Hold position on Turn 1.",
+      modelUsed: "muse-spark-open",
+    });
+
+    expect(outcome.status).toBe(200);
+    expect(outcome.body).toMatchObject({ ok: true, executed: false, mode: "active" });
+    expect(db.collection("nppForeignPolicyDecisions").insertOne).toHaveBeenCalledWith(
+      expect.objectContaining({
+        countryId: "CN",
+        headNppId: chairNppId,
+        headNppName: "Ruling Party Chair",
+      })
+    );
+  });
+
+  it("fails closed with 409 in active mode when pending CN has no seated head anywhere", async () => {
+    seedPendingCnWorld(db, {
+      enabled: true,
+      mode: "active",
+      aggression: "opportunistic",
+      countries: ["CN", "RU"],
+      dailyActionCap: 4,
+      nukeLockoutTurn: 48,
+    });
+
+    const outcome = await executeAntagonistAction(db as unknown as Db, "CN", {
+      action: { type: "wire_communique", headline: "Should Block" },
+      rationale: "No seated head in active mode.",
+      modelUsed: "muse-spark-open",
+    });
+
+    expect(outcome.status).toBe(409);
+    expect(outcome.body).toMatchObject({ ok: false });
+    expect(logWireEventMock).not.toHaveBeenCalled();
+  });
+});

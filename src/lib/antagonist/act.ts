@@ -16,8 +16,8 @@ import { governmentApprovalsCollection } from "@/lib/db/repositories/governmentA
 import { governmentFormationsCollection } from "@/lib/db/repositories/governmentFormations";
 import { militaryUnitsCollection } from "@/lib/db/repositories/militaryUnits";
 import { nppForeignPolicyDecisionsCollection } from "@/lib/db/repositories/nppForeignPolicyDecisions";
-import { nppsCollection } from "@/lib/db/repositories/npps";
 import { tradeEmbargoesCollection } from "@/lib/db/repositories/tradeEmbargoes";
+import { createShadowPlaceholderHead, resolveAntagonistHead } from "./resolveHead";
 import { submitCrisisDecision } from "@/lib/crises/interactionEngine";
 import { acceptPeace } from "@/lib/military/acceptPeace";
 import { isOfferLive, validatePeaceOffer } from "@/lib/military/peaceOffer";
@@ -56,7 +56,7 @@ const peaceTermInputSchema = z.object({
   justification: z.string().trim().min(1).max(1000).optional(),
 });
 
-const antagonistActionSchema = z.discriminatedUnion("type", [
+export const antagonistActionSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.enum(["vote_org_yes", "vote_org_no"]),
     pendingItemId: z.string().trim().min(1),
@@ -326,11 +326,12 @@ export async function executeAntagonistAction(
     gameStateCollection<{
       _id: string;
       currentTurn?: number;
+      preset?: string;
       nppForeignPolicyStage?: string;
       evilKeirConfig?: Partial<EvilKeirConfig>;
     }>(db).findOne(
       { _id: "current" },
-      { projection: { currentTurn: 1, nppForeignPolicyStage: 1, evilKeirConfig: 1 } }
+      { projection: { currentTurn: 1, preset: 1, nppForeignPolicyStage: 1, evilKeirConfig: 1 } }
     ),
     countryGameStatesCollection(db).findOne(
       { _id: countryId },
@@ -338,7 +339,7 @@ export async function executeAntagonistAction(
     ),
     governmentFormationsCollection(db).findOne(
       { _id: countryId },
-      { projection: { status: 1, presidentNppId: 1, pmNppId: 1 } }
+      { projection: { status: 1, presidentNppId: 1, pmNppId: 1, hosNppId: 1 } }
     ),
     federalBudgetCollection<{ debtToGdpRatio?: number }>(db).findOne(
       { countryId },
@@ -377,35 +378,19 @@ export async function executeAntagonistAction(
     };
   }
 
-  const headNppId =
-    government?.status === "formed"
-      ? (government.presidentNppId ?? government.pmNppId ?? null)
-      : null;
-  if (!headNppId) {
+  const isShadowRun = config.mode === "shadow" || input.dryRun === true;
+  const resolvedHead = await resolveAntagonistHead(db, countryId, government, {
+    preset: gameState?.preset,
+    requireFormedForFormationHead: true,
+  });
+  if (!resolvedHead && !isShadowRun) {
     return {
       status: 409,
       body: { ok: false, error: "Country has no formed government head NPP." },
     };
   }
-  const head = await nppsCollection<NPP>(db).findOne(
-    { _id: headNppId },
-    {
-      projection: {
-        name: 1,
-        party: 1,
-        personality: 1,
-        "policies.economic": 1,
-        "policies.domainPositions.trade": 1,
-        "policies.domainPositions.defense": 1,
-      },
-    }
-  );
-  if (!head) {
-    return {
-      status: 409,
-      body: { ok: false, error: "Government head NPP record was not found." },
-    };
-  }
+  const auditHead: Pick<NPP, "_id" | "name"> =
+    resolvedHead?.npp ?? createShadowPlaceholderHead(countryId);
 
   const recentDecisions = await nppForeignPolicyDecisionsCollection<PersistedForeignPolicyDecision>(
     db
@@ -453,7 +438,7 @@ export async function executeAntagonistAction(
       turn: currentTurn,
       mode: config.mode,
       stage,
-      head,
+      head: auditHead,
       actionKind: input.action.type,
       selected: null,
       acted: false,
@@ -495,7 +480,7 @@ export async function executeAntagonistAction(
         turn: currentTurn,
         mode: config.mode,
         stage,
-        head,
+        head: auditHead,
         actionKind: input.action.type,
         selected: null,
         acted: false,
@@ -534,7 +519,7 @@ export async function executeAntagonistAction(
         turn: currentTurn,
         mode: config.mode,
         stage,
-        head,
+        head: auditHead,
         actionKind: input.action.type,
         selected: null,
         acted: false,
@@ -574,7 +559,7 @@ export async function executeAntagonistAction(
           turn: currentTurn,
           mode: config.mode,
           stage,
-          head,
+          head: auditHead,
           actionKind: input.action.type,
           selected: null,
           acted: false,
@@ -639,7 +624,7 @@ export async function executeAntagonistAction(
       turn: currentTurn,
       mode: config.mode,
       stage,
-      head,
+      head: auditHead,
       actionKind: input.action.type,
       selected: selectedChoice,
       acted: false,
@@ -664,14 +649,14 @@ export async function executeAntagonistAction(
     };
   }
 
-  if (config.mode === "shadow" || input.dryRun === true) {
+  if (isShadowRun) {
     const decisionId = await recordEvilKeirDecision({
       db,
       countryId,
       turn: currentTurn,
       mode: "shadow",
       stage,
-      head,
+      head: auditHead,
       actionKind: input.action.type,
       selected: selectedChoice,
       acted: false,
@@ -693,6 +678,14 @@ export async function executeAntagonistAction(
         mode: config.mode,
         decisionId,
       },
+    };
+  }
+
+  const head = resolvedHead?.npp;
+  if (!head) {
+    return {
+      status: 409,
+      body: { ok: false, error: "Country has no formed government head NPP." },
     };
   }
 
