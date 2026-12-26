@@ -14,10 +14,13 @@ import type { PoliticalMetricsDoc } from "@/lib/db/types/politicalMetrics";
 import { applyBoardDelta } from "@/lib/politicalLegislation/boardWrite";
 import { applyTensionEvent } from "@/lib/coldwar/tension";
 import { createSystemNewsPost } from "@/lib/news";
-import { getNuclearProgram, putNuclearProgram } from "@/lib/db/collections/nuclearPrograms";
+import {
+  getNuclearProgram,
+  getNuclearProgramsCollection,
+} from "@/lib/db/collections/nuclearPrograms";
 import {
   getCovertNuclearProgram,
-  putCovertNuclearProgram,
+  getCovertNuclearProgramsCollection,
 } from "@/lib/db/collections/covertNuclearPrograms";
 import {
   BREAKOUT_DETERRENCE_SHOCK,
@@ -48,15 +51,34 @@ export async function POST(request: Request, { params }: NuclearRouteParams) {
 
     const turn = gs?.currentTurn ?? 0;
 
+    // Atomically claim the one-shot breakout before modifying overt state or emitting shocks.
+    const claimed = await getCovertNuclearProgramsCollection(db).updateOne(
+      {
+        _id: countryId,
+        completed: true,
+        $or: [{ brokenOutTurn: null }, { brokenOutTurn: { $exists: false } }],
+      },
+      { $set: { brokenOutTurn: turn, updatedAt: new Date() } }
+    );
+    if (claimed.modifiedCount !== 1) {
+      return errorResponse(409, "The breakout test has already been conducted.");
+    }
+
     // Open the overt programme: the fission device adopts as if tested, and
     // any warheads a prior programme somehow held are kept, not clobbered.
     const overt = await getNuclearProgram(db, countryId);
-    await putNuclearProgram(db, {
-      ...overt,
-      adopted: { ...overt.adopted, "device-fission": turn },
-      lastTestTurn: turn,
-    });
-    await putCovertNuclearProgram(db, { ...covert, brokenOutTurn: turn });
+    await getNuclearProgramsCollection(db).updateOne(
+      { _id: countryId },
+      {
+        $set: {
+          "adopted.device-fission": turn,
+          lastTestTurn: turn,
+          updatedAt: new Date(),
+        },
+        $setOnInsert: { warheads: 0, productionRate: 0 },
+      },
+      { upsert: true }
+    );
 
     const countryName = COUNTRY_CONFIGS[countryId].name;
     const tension = await applyTensionEvent(

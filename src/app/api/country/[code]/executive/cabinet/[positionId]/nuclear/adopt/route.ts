@@ -14,7 +14,10 @@ import { parseJsonBody } from "@/lib/api/validate";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import type { PoliticalMetricsDoc } from "@/lib/db/types/politicalMetrics";
 import { applyBoardDelta } from "@/lib/politicalLegislation/boardWrite";
-import { getNuclearProgram, putNuclearProgram } from "@/lib/db/collections/nuclearPrograms";
+import {
+  getNuclearProgram,
+  getNuclearProgramsCollection,
+} from "@/lib/db/collections/nuclearPrograms";
 import {
   creditAppropriation,
   debitAppropriation,
@@ -63,12 +66,31 @@ export async function POST(request: Request, { params }: NuclearRouteParams) {
 
     const turn = gate.currentTurn;
     try {
-      await putNuclearProgram(db, {
-        ...program,
-        adopted: { ...program.adopted, [node.key]: turn },
-      });
+      const updated = await getNuclearProgramsCollection(db).updateOne(
+        { _id: countryId, [`adopted.${node.key}`]: { $exists: false } } as never,
+        {
+          $set: {
+            [`adopted.${node.key}`]: turn,
+            updatedAt: new Date(),
+          },
+          $setOnInsert: { warheads: 0, productionRate: 0 },
+        } as never,
+        { upsert: true }
+      );
+      if (updated.modifiedCount === 0 && updated.upsertedCount === 0) {
+        await creditAppropriation(db, countryId, node.cost);
+        return errorResponse(409, "Node was already adopted.");
+      }
     } catch (error) {
       await creditAppropriation(db, countryId, node.cost);
+      if (
+        typeof error === "object" &&
+        error !== null &&
+        "code" in error &&
+        (error as { code?: number }).code === 11000
+      ) {
+        return errorResponse(409, "Node was already adopted.");
+      }
       throw error;
     }
 

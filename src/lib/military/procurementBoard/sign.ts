@@ -218,13 +218,25 @@ export async function signBoardOffer(
     };
   }
 
+  let bondDebited = false;
   try {
     // Deduct the bond from the corporation's cash at signing.
     if (bondAmount > 0) {
-      await corporationsCollection(db).updateOne(
-        { _id: corp._id },
+      const debited = await corporationsCollection(db).updateOne(
+        { _id: corp._id, liquidCapital: { $gte: bondAmount } },
         { $inc: { liquidCapital: -bondAmount } }
       );
+      if (debited.modifiedCount !== 1) {
+        await releaseEncumbrance(db, offer.countryId, value);
+        await releaseDefenceContractLots(db, window.id, corp._id.toHexString(), value);
+        await reopenBoardOffer(db, offerObjectId);
+        return {
+          ok: false,
+          status: 409,
+          error: "This corporation does not have enough cash to post the bond for this order.",
+        };
+      }
+      bondDebited = true;
     }
 
     const contract = await awardContract(db, {
@@ -249,6 +261,12 @@ export async function signBoardOffer(
     await attachBoardOfferContract(db, offer._id, contract._id);
     return { ok: true, contractId: contract._id.toHexString() };
   } catch (error) {
+    if (bondDebited) {
+      await corporationsCollection(db).updateOne(
+        { _id: corp._id },
+        { $inc: { liquidCapital: bondAmount } }
+      );
+    }
     await releaseEncumbrance(db, offer.countryId, value);
     await releaseDefenceContractLots(db, window.id, corp._id.toHexString(), value);
     await reopenBoardOffer(db, offerObjectId);
