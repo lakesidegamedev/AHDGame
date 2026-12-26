@@ -25,6 +25,15 @@ export interface CountryState {
   governmentType: GovernmentType;
 
   /**
+   * True when a former monarchy has enacted constitutional abolition and moved
+   * to a republican charter. Cleared when a monarchy is restored.
+   */
+  monarchyAbolished?: boolean;
+
+  /** Explicit runtime head-of-state mode after constitutional reform. */
+  headOfStateMode?: "monarchical" | "republican";
+
+  /**
    * Sequential ID of the currently ruling party. For one-party states this
    * is enforced; for other systems it tracks the seat-holding government
    * party (informational). Mutated by the admin regime-status flip

@@ -99,7 +99,10 @@ describe("constitutional reform passage", () => {
   it("requires a two-thirds supermajority across every government type", () => {
     for (const gt of [
       "presidential",
+      "semiPresidential",
       "parliamentaryMonarchy",
+      "semiConstitutionalMonarchy",
+      "absoluteMonarchy",
       "parliamentaryRepublic",
       "onePartyState",
     ] as const) {
@@ -107,5 +110,15 @@ describe("constitutional reform passage", () => {
     }
     expect(billHasConstitutionalReform([{ type: "constitutional_reform" }])).toBe(true);
     expect(billHasConstitutionalReform([{ type: "electoral_law" }])).toBe(false);
+  });
+
+  it("requires a three-fourths supermajority for adopting an absolute monarchy", () => {
+    expect(getBillPassRule("parliamentaryMonarchy", false, false, true, true)).toEqual({
+      rule: "threeFourths",
+      label: "three-fourths supermajority",
+    });
+    expect(meetsBillPassRule(74, 26, "threeFourths")).toBe(false);
+    expect(meetsBillPassRule(75, 25, "threeFourths")).toBe(true);
+    expect(meetsBillPassRule(0, 0, "threeFourths")).toBe(false);
   });
 });

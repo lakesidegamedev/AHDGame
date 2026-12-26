@@ -16,6 +16,8 @@ export type CountryStatePatch = Partial<
   Pick<
     CountryState,
     | "governmentType"
+    | "monarchyAbolished"
+    | "headOfStateMode"
     | "rulingPartyId"
     | "opsVoteMultipliers"
     | "hasLeaderConfidenceModel"

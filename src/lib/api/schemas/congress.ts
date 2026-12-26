@@ -268,7 +268,14 @@ const economicSystemReformProvisionSchema = z.object({
 
 const constitutionalReformProvisionSchema = z.object({
   type: z.literal("constitutional_reform"),
-  targetGovernmentType: z.enum(["parliamentaryRepublic", "parliamentaryMonarchy", "presidential"]),
+  targetGovernmentType: z.enum([
+    "parliamentaryRepublic",
+    "parliamentaryMonarchy",
+    "semiConstitutionalMonarchy",
+    "absoluteMonarchy",
+    "presidential",
+    "semiPresidential",
+  ]),
 });
 
 const stimulusChecksProvisionSchema = z.object({

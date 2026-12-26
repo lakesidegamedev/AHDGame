@@ -408,7 +408,12 @@ export interface EconomicSystemReformProvision {
 export type EconomicSystemTarget = "command" | "dual_track" | "market";
 
 export type ConstitutionalReformTarget =
-  "parliamentaryRepublic" | "parliamentaryMonarchy" | "presidential";
+  | "parliamentaryRepublic"
+  | "parliamentaryMonarchy"
+  | "semiConstitutionalMonarchy"
+  | "absoluteMonarchy"
+  | "presidential"
+  | "semiPresidential";
 
 /**
  * Legislative constitutional reform targeting a country's system of
