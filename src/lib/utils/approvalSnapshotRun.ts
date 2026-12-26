@@ -53,7 +53,10 @@ import {
 import type { CongressionalDistrict } from "@/lib/db/types";
 import { governmentApprovalsCollection } from "@/lib/db/repositories/governmentApprovals";
 import { cabinetMembersCollection } from "@/lib/db/repositories/cabinetMembers";
-import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
+import {
+  federalBudgetCollection,
+  withNationalBudgetCountry,
+} from "@/lib/db/repositories/federalBudget";
 import { stateApprovalHistoryCollection } from "@/lib/db/repositories/stateApprovalHistory";
 import { organizationLegislationCollection } from "@/lib/db/repositories/organizationLegislation";
 import { stimulusCheckProgramsCollection } from "@/lib/db/repositories/stimulusCheckPrograms";
@@ -94,7 +97,8 @@ export async function snapshotApprovalsForTurn(
   telemetryCtx?: LongHorizonContext,
   bankFailurePolitics = false,
   marketAdjustmentStage = 0,
-  consumerInflationExpectationsEnabled = false
+  consumerInflationExpectationsEnabled = false,
+  politicalEconomyV2Enabled = false
 ): Promise<ApprovalSnapshotRun> {
   const activeIds = COUNTRY_ORDER.filter((id) => COUNTRY_CONFIGS[id].status === "active");
   const approvals = governmentApprovalsCollection(db);
@@ -230,6 +234,7 @@ export async function snapshotApprovalsForTurn(
             countryId: 1,
             unionsBanned: 1,
             unionEnforcementPosture: 1,
+            legislativeSupply: 1,
             lastDefaultTurn: 1,
             crisisChoice: 1,
             "economicFactors.inflationRate": 1,
@@ -406,13 +411,14 @@ export async function snapshotApprovalsForTurn(
     formationsByCountry,
     approvalsByCountry: new Map(documentedDocs.map((doc) => [doc._id, doc])),
     cabinetsByCountry: groupByCountry(cabinetMembers),
-    unionBudgetsByCountry: groupByCountry(budgets),
+    unionBudgetsByCountry: groupByCountry(budgets.map(withNationalBudgetCountry)),
     regionalHistoryByCountry: groupByCountry(regionalHistory),
     orgStatementModifiersByCountry,
     politicalMetricsByCountry: groupByCountry(politicalMetrics),
     fairnessByCountry,
     presidentElectedAtByKey,
     consumerInflationExpectationsEnabled,
+    politicalEconomyV2Enabled,
   };
 
   const known = (id: unknown): id is CountryId => typeof id === "string" && id in COUNTRY_CONFIGS;

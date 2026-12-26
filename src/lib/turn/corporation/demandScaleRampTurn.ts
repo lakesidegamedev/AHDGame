@@ -8,6 +8,10 @@ import type { CountryId } from "@/lib/constants/countriesCore";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
 import { getBankId } from "@/lib/centralBank/helpers";
+import {
+  BASELINE_NEUTRAL_HOUSEHOLD_TAX_RATE,
+  scaleSpendingPowerTopUpForTaxes,
+} from "@/lib/politicalEconomy/rules/householdIncidence";
 import { gdpToAnchor } from "@/lib/currency/gdpAnchorRate";
 import { resolveCountryCurrencyCode } from "@/lib/currency/govBudgetFields";
 import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
@@ -589,6 +593,8 @@ export function applyHouseholdSpendingPowerAndRamp(input: {
   newHouseholdIncomeRows: readonly NewHouseholdIncomeRow[];
   availableBroadMoneyAnchorByCountry?: ReadonlyMap<string, number>;
   householdOpening: Map<string, number>;
+  effectiveTaxRateByWallet?: ReadonlyMap<string, number>;
+  pensionTransfers?: readonly { walletId: string; amount: number }[];
 }) {
   const localPerAnchorForPower = new Map(
     [...input.budgetCurrencyByCountry].flatMap(([countryId, code]) => {
@@ -607,6 +613,30 @@ export function applyHouseholdSpendingPowerAndRamp(input: {
       },
     ])
   );
+  const guard = input.env.pensionSupportGuardEnabled === true;
+  const v2Enabled = input.lookups.politicalEconomyV2Enabled === true;
+  const pensions = new Map<string, number>();
+  if (guard) {
+    for (const row of input.pensionTransfers ?? []) {
+      pensions.set(row.walletId, (pensions.get(row.walletId) ?? 0) + row.amount);
+    }
+  }
+  const adjustments =
+    v2Enabled || guard
+      ? new Map(
+          Array.from(input.householdWallets.values(), ({ accountId }) => {
+            const rate =
+              input.effectiveTaxRateByWallet?.get(accountId) ?? BASELINE_NEUTRAL_HOUSEHOLD_TAX_RATE;
+            return [
+              accountId,
+              {
+                multiplier: v2Enabled ? scaleSpendingPowerTopUpForTaxes(1, rate) : 1,
+                protectedPension: guard ? (pensions.get(accountId) ?? 0) : undefined,
+              },
+            ] as const;
+          })
+        )
+      : undefined;
   const rawSpendingPowerRows =
     householdSpendingPowerOn(input.env) || input.plan?.active === true
       ? spendingPowerTopUps({
@@ -616,6 +646,7 @@ export function applyHouseholdSpendingPowerAndRamp(input: {
           plantsByState: input.spendingPowerPlants,
           incomeByWallet: input.householdIncome,
           cashByWallet: input.householdOpening,
+          adjustments,
           turn: input.turn,
           startTurn: input.env.householdSpendingPowerStartTurn ?? input.turn,
           rampTurns: input.plan?.active ? 0 : input.env.householdSpendingPowerRampTurns,

@@ -34,6 +34,9 @@ import type { GameState } from "@/lib/db/types/gameState";
 
 import { enforcementApprovalModifier } from "@/lib/unions/enforcementCosts";
 import { computePriceStabilityApprovalModifier } from "@/lib/country/rules/priceStabilityApproval";
+import { appropriationsStartTurn } from "@/lib/appropriations/config";
+import { supplyStatus } from "@/lib/appropriations/rules";
+import { computeShutdownApprovalModifier } from "@/lib/politicalEconomy/rules/politicalAccountability";
 import { getInflationTarget } from "@/lib/budget/inflation";
 import type { StateApprovalHistory } from "@/lib/db/types/stateApproval";
 import {
@@ -521,7 +524,10 @@ export interface ApprovalSnapshotWorldReads {
   cabinetsByCountry?: ReadonlyMap<string, { acting?: boolean; positionId?: string }[]>;
   unionBudgetsByCountry?: ReadonlyMap<
     string,
-    Pick<FederalBudget, "unionsBanned" | "unionEnforcementPosture" | "economicFactors">[]
+    Pick<
+      FederalBudget,
+      "unionsBanned" | "unionEnforcementPosture" | "economicFactors" | "legislativeSupply"
+    >[]
   >;
   regionalHistoryByCountry?: ReadonlyMap<string, StateApprovalHistory[]>;
   orgStatementModifiersByCountry?: ReadonlyMap<string, ActiveModifier[]>;
@@ -530,6 +536,7 @@ export interface ApprovalSnapshotWorldReads {
   headRefByCountry?: ReadonlyMap<CountryId, LeaderReference | null>;
   presidentElectedAtByKey?: ReadonlyMap<string, Date | undefined>;
   consumerInflationExpectationsEnabled?: boolean;
+  politicalEconomyV2Enabled?: boolean;
 }
 
 async function snapshotApprovalHistoryInSession(
@@ -841,6 +848,51 @@ async function snapshotApprovalHistoryInSession(
         })
       : null;
   const pledgeDeliveryMod = await manifestoDeliveryApproval(db, countryId, turn, tenure.key);
+  const politicalEconomyMods: ActiveModifier[] = [];
+  if (world?.politicalEconomyV2Enabled === true) {
+    const supplyStart = appropriationsStartTurn();
+    if (unionBudget && supplyStart !== null && turn >= supplyStart) {
+      const statusInfo = supplyStatus(
+        unionBudget.legislativeSupply,
+        turn,
+        supplyStart,
+        countryConfig.fiscalYearStartTurnInYear
+      );
+      const previous =
+        approvalDoc?.lastSnapshotTurn === turn - 1
+          ? approvalDoc.activeNationalModifiers?.find(
+              (m) =>
+                m.id ===
+                (statusInfo.status === "shutdown"
+                  ? "appropriations_shutdown"
+                  : "appropriations_partial_lapse")
+            )
+          : undefined;
+      // Do not infer the length of a lapse from the fiscal calendar or a missing snapshot.
+      const priorStart = previous?.sinceTurn;
+      const sinceTurn =
+        priorStart !== undefined &&
+        Number.isSafeInteger(priorStart) &&
+        priorStart >= supplyStart &&
+        priorStart < turn
+          ? priorStart
+          : turn;
+      const shutdownMod = computeShutdownApprovalModifier({
+        supplyStatus: statusInfo.status,
+        turnsInLapse: turn - sinceTurn + 1,
+      });
+      if (shutdownMod) {
+        politicalEconomyMods.push({
+          id: shutdownMod.id,
+          sinceTurn,
+          label: shutdownMod.label,
+          effect: shutdownMod.effect,
+          marginEffect: 0,
+          source: "policy" as const,
+        });
+      }
+    }
+  }
 
   // The war block now contributes one modifier per term rather than one netted
   // total, so its positive terms compete for POSITIVE_MODIFIER_NET_CAP alongside
@@ -859,6 +911,7 @@ async function snapshotApprovalHistoryInSession(
     ...(unionEnforcementMod ? [unionEnforcementMod] : []),
     ...(priceStabilityMod ? [priceStabilityMod] : []),
     ...(pledgeDeliveryMod ? [pledgeDeliveryMod] : []),
+    ...politicalEconomyMods,
   ];
   const crisisApproval = nationalCrisisApprovalSnapshot(
     approvalDoc?.nationalCrisisApproval,

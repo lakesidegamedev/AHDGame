@@ -72,6 +72,13 @@
       "newProgramsSlice": "New programs",
       "subsidiesSlice": "Subsidies",
       "segments": {
+        "welfare": "Welfare",
+        "social": "Social services",
+        "publicSafety": "Public safety",
+        "transport": "Transport",
+        "housing": "Housing",
+        "other": "Other",
+        "sectorSubsidies": "Industry subsidies",
         "healthcare": "Healthcare",
         "defense": "Defense",
         "economy": "Economy",
@@ -476,6 +483,13 @@
       "collectedFromCorpCashNote": "Collected directly from corporate cash each turn",
       "backgroundEconomyNetted": "Background economy (netted)",
       "residualGdpBaseNote": "Residual GDP base after subtracting covered real corporate base"
+    },
+    "serviceFunding": {
+      "title": "Public services on turn {turn}",
+      "note": "Compare the annual plan with what each service can spend under current law. The treasury statement shows actual payments.",
+      "service": "Service",
+      "planned": "Annual plan",
+      "available": "Allowed now"
     }
   }
 }
