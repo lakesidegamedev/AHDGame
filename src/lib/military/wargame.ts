@@ -279,9 +279,12 @@ export function runWargameExercise(args: {
     })),
   };
 
+  // Use a real non-player CountryId placeholder so CombatUnit stays strictly typed
+  // without casts; exerciseId isolates the dry-run theater and never touches Mongo.
+  const opforCountryId = args.countryId === "CN" ? "US" : "CN";
   const opforUnits: CombatUnit[] = tpl.units.map((u) => ({
     _id: new ObjectId(),
-    countryId: "OPFOR",
+    countryId: opforCountryId,
     branchId: u.branchId,
     domain: u.domain,
     name: u.name,
@@ -303,7 +306,7 @@ export function runWargameExercise(args: {
   }));
 
   const opforSide: BattleSide = {
-    country: "OPFOR",
+    country: opforCountryId,
     side: "B",
     units: opforUnits,
     assignments: [],
