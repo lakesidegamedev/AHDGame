@@ -1,6 +1,6 @@
 import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
-import { getGameState } from "@/lib/gameState";
+import { getCachedGameStateCore } from "@/lib/gameState";
 import { generateRecommendations, type ActionRecommendation } from "@/lib/actions/recommendations";
 import { hasVotedOnAnyBill } from "@/lib/onboarding/checklist";
 import { isForexEnabled } from "@/lib/currency/featureFlag";
@@ -198,7 +198,7 @@ export async function loadRecommendationsForUser(
   userId: string
 ): Promise<{ recommendations: ActionRecommendation[]; currentTurn: number }> {
   const [gameState, character, forexEnabled] = await Promise.all([
-    getGameState(),
+    getCachedGameStateCore(),
     getCharacterByUserId(db, userId),
     isForexEnabled(),
   ]);

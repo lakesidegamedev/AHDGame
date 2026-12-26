@@ -21,7 +21,7 @@ import {
   type NominationTurnPreload,
 } from "@/lib/congress/nominationTurnPreload";
 import { getOfficeLabel } from "@/lib/utils/officeTitle";
-import { getGameState } from "@/lib/gameState";
+import { getCachedGameStateCore } from "@/lib/gameState";
 import { getCabinetSettingsCollection } from "@/lib/db/collections/cabinetSettings";
 import { CABINET_SETTING_COOLDOWN_UNSET } from "@/lib/cabinet/settingCooldowns";
 import { getExecutiveOfficialFilter } from "@/lib/elections/executiveOfficeFilters";
@@ -259,7 +259,7 @@ export async function processCabinetNominationLifecycle(
   now: Date
 ): Promise<CabinetNominationLifecycleResult> {
   const db = await getDb();
-  const gameState = await getGameState();
+  const gameState = await getCachedGameStateCore();
   const currentTurn = gameState?.currentTurn ?? 1;
 
   // Offers the nominee did not answer return the seat to the President. Run
