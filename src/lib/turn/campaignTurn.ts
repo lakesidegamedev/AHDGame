@@ -191,6 +191,40 @@ export async function processCampaignTurn(turnNumber: number): Promise<CampaignT
           oppoShieldByCharacterId.set(key, Math.max(oppoShieldByCharacterId.get(key) ?? 0, shield));
         }
 
+        // Opposition research only lands on a target still standing in the race.
+        // A candidate off the ballot keeps an inactive electionCandidates row,
+        // the same rule loadOppositionTargets offers in the picker, so the drain
+        // must not keep hitting someone who is no longer standing.
+        const activeOppoTargetKeys = new Set<string>();
+        const oppoTargetPairs: Array<{ electionId: ObjectId; characterId: ObjectId }> = [];
+        for (const c of campaigns) {
+          if (c.oppositionTargetId) {
+            oppoTargetPairs.push({
+              electionId: c.electionId,
+              characterId: c.oppositionTargetId,
+            });
+          }
+        }
+        if (oppoTargetPairs.length > 0) {
+          const activeTargetRows = await electionCandidatesCollection(db)
+            .find({
+              $or: oppoTargetPairs.map((p) => ({
+                electionId: p.electionId,
+                characterId: p.characterId,
+                status: "active",
+              })),
+            })
+            .project<{ _id: ObjectId; electionId: ObjectId; characterId: ObjectId }>({
+              _id: 1,
+              electionId: 1,
+              characterId: 1,
+            })
+            .toArray();
+          for (const row of activeTargetRows) {
+            activeOppoTargetKeys.add(`${row.electionId.toString()}:${row.characterId.toString()}`);
+          }
+        }
+
         // Batch-fetch travel + primary-campaign state from ElectionCandidate for all campaigns.
         // travelState is used during general-phase travel presence bonus; primaryCampaignState
         // and primaryCampaignTicks drive the primary-phase in-state bonus.
@@ -624,6 +658,14 @@ export async function processCampaignTurn(turnNumber: number): Promise<CampaignT
               campaignsAutoDowngraded++;
             }
 
+            // Clear a stale opposition link so the campaign record self-heals once
+            // the target is no longer active in this election.
+            const oppoTargetKey = campaign.oppositionTargetId
+              ? `${campaign.electionId.toString()}:${campaign.oppositionTargetId.toString()}`
+              : null;
+            const oppoTargetIsActive =
+              oppoTargetKey !== null && activeOppoTargetKeys.has(oppoTargetKey);
+
             const campaignUpdate: UpdateFilter<Campaign> = {
               $inc: {
                 funds: incomeLocal - maintenanceLocal + deferredMediaMaintenanceLocal,
@@ -641,6 +683,12 @@ export async function processCampaignTurn(turnNumber: number): Promise<CampaignT
               },
               $set: campaignSet,
             };
+            if (campaign.oppositionTargetId && !oppoTargetIsActive) {
+              campaignUpdate.$unset = {
+                oppositionTargetId: "",
+                oppositionTargetName: "",
+              };
+            }
             const campaignStrengthPullback =
               campaignStrengthPullbacks.get(campaign._id.toString()) ?? 0;
             if (campaignStrengthPullback > 0) {
@@ -789,7 +837,12 @@ export async function processCampaignTurn(turnNumber: number): Promise<CampaignT
             // (starter + Dossier, amplified by Counter-Intel), reduced by the
             // target's Rapid Response shield (cross-campaign, precomputed above).
             const oppoDrainPerTurn = getOppoDrainPerTurn(campaign);
-            if (applyCampaignPassives && oppoDrainPerTurn > 0 && campaign.oppositionTargetId) {
+            if (
+              applyCampaignPassives &&
+              oppoDrainPerTurn > 0 &&
+              campaign.oppositionTargetId &&
+              oppoTargetIsActive
+            ) {
               const key = campaign.oppositionTargetId.toString();
               const shield = oppoShieldByCharacterId.get(key) ?? 0;
               const favorabilityDebuff = -oppoDrainPerTurn * (1 - shield) * seasonMultiplier;
