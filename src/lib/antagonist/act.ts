@@ -1,7 +1,9 @@
 import { ObjectId, type Db } from "mongodb";
 import { z } from "zod";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
-import type { CommodityType } from "@/lib/constants/commodities";
+import { COMMODITY_BASE_PRICES, type CommodityType } from "@/lib/constants/commodities";
+import { withSessionDb } from "@/lib/db/sessionDb";
+import { rejectDuringTurn } from "@/lib/api/rejectDuringTurn";
 import type { EvilKeirConfig } from "@/lib/db/types/gameState";
 import type { NPP } from "@/lib/db/types/npp";
 import { PEACE_OFFER_DURATION_TURNS, type PeaceOfferDoc } from "@/lib/db/types/peaceOffer";
@@ -20,7 +22,7 @@ import { nppsCollection } from "@/lib/db/repositories/npps";
 import { tradeEmbargoesCollection } from "@/lib/db/repositories/tradeEmbargoes";
 import { submitCrisisDecision } from "@/lib/crises/interactionEngine";
 import { acceptPeace } from "@/lib/military/acceptPeace";
-import { isOfferLive, validatePeaceOffer } from "@/lib/military/peaceOffer";
+import { isOfferLive, maxIndemnityForGdp, validatePeaceOffer } from "@/lib/military/peaceOffer";
 import { createSystemNewsPost } from "@/lib/news";
 import { processAutonomousCyber } from "@/lib/nppAutonomy/autonomousCyber";
 import { executeForeignPolicyChoice } from "@/lib/nppAutonomy/foreignPolicyActions";
@@ -77,6 +79,7 @@ const antagonistActionSchema = z.discriminatedUnion("type", [
     organizationId: z.string().trim().min(1),
     targetCountryId: countryCodeSchema,
     conflictId: z.string().trim().min(1).optional(),
+    conflictSide: z.enum(["A", "B"]).optional(),
   }),
   z.object({
     type: z.enum(["raise_tariff", "lower_tariff"]),
@@ -232,6 +235,9 @@ function buildForeignPolicyChoice(action: AntagonistActInput["action"]): Foreign
       : {}),
     ...(typeof rec.organizationId === "string" ? { organizationId: rec.organizationId } : {}),
     ...(typeof rec.conflictId === "string" ? { conflictId: rec.conflictId } : {}),
+    ...(rec.conflictSide === "A" || rec.conflictSide === "B"
+      ? { conflictSide: rec.conflictSide }
+      : {}),
     ...(typeof rec.pendingItemId === "string" ? { pendingItemId: rec.pendingItemId } : {}),
     ...(rec.pendingKind === "membership" ||
     rec.pendingKind === "legislation" ||
@@ -251,6 +257,9 @@ interface RecordAuditInput {
   head: Pick<NPP, "_id" | "name">;
   actionKind: AntagonistActionKind;
   selected: ForeignPolicyChoice | null;
+  targetCountryId?: string;
+  conflictId?: string;
+  organizationId?: string;
   acted: boolean;
   executed: boolean;
   executionStatus: PersistedForeignPolicyDecision["executionStatus"];
@@ -284,6 +293,9 @@ async function recordEvilKeirDecision(input: RecordAuditInput): Promise<string> 
     executed: input.executed,
     guardrailBlockReason: input.guardrailBlockReason,
     antagonistActionKind: input.actionKind,
+    ...(isValidCountry(input.targetCountryId) ? { targetCountryId: input.targetCountryId } : {}),
+    ...(input.conflictId ? { conflictId: input.conflictId } : {}),
+    ...(input.organizationId ? { organizationId: input.organizationId } : {}),
     createdAt: input.now,
   };
 
@@ -422,6 +434,9 @@ export async function executeAntagonistAction(
           source: 1,
           acted: 1,
           antagonistActionKind: 1,
+          targetCountryId: 1,
+          conflictId: 1,
+          organizationId: 1,
           selected: 1,
         },
       }
@@ -433,9 +448,9 @@ export async function executeAntagonistAction(
   const history: AntagonistDecisionHistoryEntry[] = recentDecisions.map((d) => ({
     turn: d.turn,
     actionKind: d.antagonistActionKind ?? d.selected?.type ?? "no_action",
-    targetCountryId: d.selected?.targetCountryId,
-    conflictId: d.selected?.conflictId,
-    organizationId: d.selected?.organizationId,
+    targetCountryId: d.targetCountryId ?? d.selected?.targetCountryId,
+    conflictId: d.conflictId ?? d.selected?.conflictId,
+    organizationId: d.organizationId ?? d.selected?.organizationId,
     acted: d.acted,
     source: d.source,
   }));
@@ -696,6 +711,17 @@ export async function executeAntagonistAction(
     };
   }
 
+  if (input.action.type !== "no_action") {
+    const refusal = await rejectDuringTurn(db);
+    if (refusal) {
+      const errBody = (await refusal.json().catch(() => null)) as { error?: string } | null;
+      return {
+        status: refusal.status,
+        body: { ok: false, error: errBody?.error ?? "Turn is currently processing." },
+      };
+    }
+  }
+
   const countryName = COUNTRY_CONFIGS[countryId]?.name ?? countryId;
   let acted = false;
   let note = "No action taken.";
@@ -719,14 +745,21 @@ export async function executeAntagonistAction(
     note = result.note;
     executionStatus = acted ? "executed" : "rejected";
   } else if (action.type === "impose_embargo") {
+    const commodity = action.commodity ?? "all";
     if (!isValidCountry(action.targetCountryId)) {
       note = "Invalid embargo target country.";
+      executionStatus = "rejected";
+    } else if (
+      commodity !== "all" &&
+      !Object.prototype.hasOwnProperty.call(COMMODITY_BASE_PRICES, commodity)
+    ) {
+      note = "Invalid embargo commodity.";
       executionStatus = "rejected";
     } else {
       const result = await imposeEmbargo(db, {
         sourceCountry: countryId,
         targetCountry: action.targetCountryId,
-        commodity: (action.commodity ?? "all") as CommodityType | "all",
+        commodity: commodity as CommodityType | "all",
         direction: action.direction ?? "both",
         mode: "block",
         durationTurns: action.durationTurns ?? 24,
@@ -774,7 +807,7 @@ export async function executeAntagonistAction(
           action.optionId,
           head._id,
           countryId,
-          ["head_of_government", "president", "prime_minister", "foreign_minister", "any"]
+          ["headOfState", "cabinet", "any"]
         );
         acted = true;
         note = `Submitted crisis lever option ${action.optionId}.`;
@@ -798,13 +831,30 @@ export async function executeAntagonistAction(
         note = termResult.error;
         executionStatus = "rejected";
       } else {
-        const check = validatePeaceOffer(
-          conflict,
-          countryId,
-          action.targetCountryId,
-          termResult.term,
-          countryId
-        );
+        let maxAmount: number | undefined;
+        let gdpUnavailable = false;
+        if (termResult.term.kind === "indemnity") {
+          const payerBudget = await federalBudgetCollection<{ gdp?: number }>(db).findOne(
+            { countryId: termResult.term.payer },
+            { projection: { gdp: 1 } }
+          );
+          const cap = maxIndemnityForGdp(payerBudget?.gdp);
+          if (cap === null) {
+            gdpUnavailable = true;
+          } else {
+            maxAmount = cap;
+          }
+        }
+        const check = gdpUnavailable
+          ? { ok: false as const, error: "Payer GDP is unavailable to bound indemnity." }
+          : validatePeaceOffer(
+              conflict,
+              countryId,
+              action.targetCountryId,
+              termResult.term,
+              countryId,
+              maxAmount
+            );
         if (!check.ok) {
           note = check.error;
           executionStatus = "rejected";
@@ -897,45 +947,72 @@ export async function executeAntagonistAction(
           note = termResult.error;
           executionStatus = "rejected";
         } else {
-          const check = validatePeaceOffer(
-            conflict,
-            countryId,
-            existing.fromCountry,
-            termResult.term,
-            countryId
-          );
+          let maxAmount: number | undefined;
+          let gdpUnavailable = false;
+          if (termResult.term.kind === "indemnity") {
+            const payerBudget = await federalBudgetCollection<{ gdp?: number }>(db).findOne(
+              { countryId: termResult.term.payer },
+              { projection: { gdp: 1 } }
+            );
+            const cap = maxIndemnityForGdp(payerBudget?.gdp);
+            if (cap === null) {
+              gdpUnavailable = true;
+            } else {
+              maxAmount = cap;
+            }
+          }
+          const check = gdpUnavailable
+            ? { ok: false as const, error: "Payer GDP is unavailable to bound indemnity." }
+            : validatePeaceOffer(
+                conflict,
+                countryId,
+                existing.fromCountry,
+                termResult.term,
+                countryId,
+                maxAmount
+              );
           if (!check.ok) {
             note = check.error;
             executionStatus = "rejected";
           } else {
-            await getPeaceOffersCollection(db).updateOne(
-              { _id: existing._id, status: "pending" },
-              {
-                $set: {
-                  status: "rejected",
-                  resolvedBy: head._id.toString(),
-                  resolvedTurn: currentTurn,
-                },
-              }
-            );
-            const counterOffer: Omit<PeaceOfferDoc, "_id"> = {
-              conflictId: conflict._id,
-              fromCountry: countryId,
-              toCountry: existing.fromCountry,
-              leaver: countryId,
-              term: termResult.term,
-              ...(sanitizedJustification ? { justification: sanitizedJustification } : {}),
-              status: "pending",
-              offeredTurn: currentTurn,
-              expiresTurn: currentTurn + PEACE_OFFER_DURATION_TURNS,
-              offeredBy: head._id.toString(),
-            };
-            const inserted = await getPeaceOffersCollection(db).insertOne(
-              counterOffer as PeaceOfferDoc
-            );
-            acted = true;
-            note = `Countered peace offer ${existing._id.toString()} with ${inserted.insertedId.toString()}.`;
-            executionStatus = "executed";
+            const counterResult = await withSessionDb(db, async (txDb) => {
+              const updated = await getPeaceOffersCollection(txDb).updateOne(
+                { _id: existing._id, status: "pending" },
+                {
+                  $set: {
+                    status: "rejected",
+                    resolvedBy: head._id.toString(),
+                    resolvedTurn: currentTurn,
+                  },
+                }
+              );
+              if (updated.modifiedCount !== 1) return null;
+              const counterOffer: Omit<PeaceOfferDoc, "_id"> = {
+                conflictId: conflict._id,
+                fromCountry: countryId,
+                toCountry: existing.fromCountry,
+                leaver: countryId,
+                term: termResult.term,
+                ...(sanitizedJustification ? { justification: sanitizedJustification } : {}),
+                status: "pending",
+                offeredTurn: currentTurn,
+                expiresTurn: currentTurn + PEACE_OFFER_DURATION_TURNS,
+                offeredBy: head._id.toString(),
+              };
+              const inserted = await getPeaceOffersCollection(txDb).insertOne(
+                counterOffer as PeaceOfferDoc
+              );
+              return inserted.insertedId.toString();
+            });
+            if (!counterResult) {
+              acted = false;
+              note = "Peace offer was already resolved before the counter could be placed.";
+              executionStatus = "rejected";
+            } else {
+              acted = true;
+              note = `Countered peace offer ${existing._id.toString()} with ${counterResult}.`;
+              executionStatus = "executed";
+            }
           }
         }
       }
@@ -969,6 +1046,9 @@ export async function executeAntagonistAction(
     head,
     actionKind: action.type,
     selected: selectedChoice,
+    targetCountryId: targets.targetCountryId,
+    conflictId: targets.conflictId,
+    organizationId: targets.organizationId,
     acted,
     executed: acted,
     executionStatus,

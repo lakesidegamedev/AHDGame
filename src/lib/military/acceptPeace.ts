@@ -4,7 +4,8 @@ import type { PeaceOfferDoc } from "@/lib/db/types/peaceOffer";
 import { getConflict, getConflictsCollection } from "@/lib/db/collections/conflicts";
 import { withSessionDb } from "@/lib/db/sessionDb";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
-import { checkRegionCessionWar } from "./peaceOffer";
+import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
+import { checkRegionCessionWar, maxIndemnityForGdp } from "./peaceOffer";
 import { RegionCessionRejected } from "./rules/regionCession";
 import { getPeaceOffersCollection } from "@/lib/db/collections/peaceOffers";
 import { standDownCountry } from "./leaveConflict";
@@ -82,6 +83,16 @@ async function applyPeaceOffer(
 ): Promise<AcceptPeaceResult> {
   let application = offer.application;
   if (offer.status === "pending") {
+    if (offer.term.kind === "indemnity" && offer.term.amount > 0) {
+      const payerBudget = await federalBudgetCollection<{ gdp?: number }>(db).findOne(
+        { countryId: offer.term.payer },
+        { projection: { gdp: 1 } }
+      );
+      const maxAmount = maxIndemnityForGdp(payerBudget?.gdp);
+      if (maxAmount !== null && offer.term.amount > maxAmount) {
+        return { applied: false, resolved: false };
+      }
+    }
     application = buildPeaceApplicationPlan(offer, conflict, currentTurn, acceptedBy);
     const claim = await getPeaceOffersCollection(db).updateOne(
       { _id: offer._id, status: "pending" },
