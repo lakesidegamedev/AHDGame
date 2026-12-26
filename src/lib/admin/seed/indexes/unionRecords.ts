@@ -12,6 +12,15 @@ const UNION_RECORDS_INDEXES: readonly {
     key: { unionId: 1, createdAt: -1 },
     options: { name: "unionEndorsements_unionId_createdAt" },
   },
+  {
+    collection: "unionEndorsements",
+    key: { unionId: 1, electionId: 1, kind: 1 },
+    options: {
+      name: "unique_union_candidate_endorsement_per_election",
+      unique: true,
+      partialFilterExpression: { kind: "candidate" },
+    },
+  },
   // Vote counts load the union roster; the existing guard allows one vote per organizer.
   {
     collection: "unionLeaderVotes",

@@ -2,6 +2,7 @@ import type { Db, ObjectId } from "mongodb";
 import type { UnionCandidateEndorsement, UnionEndorsement } from "@/lib/db/types/union";
 import { electionCandidatesCollection } from "@/lib/db/repositories/electionCandidates";
 import { unionEndorsementsCollection } from "@/lib/db/repositories/unionEndorsements";
+import { unionsCollection } from "@/lib/db/repositories/unions";
 import { afterCommit } from "@/lib/db/sessionDb";
 import { applyBucketImpactsToVoters } from "@/lib/legislation/enactTaxRate";
 import { createSystemNewsPost } from "@/lib/news";
@@ -21,6 +22,7 @@ interface BetrayedEndorsement {
   legislatorId: string;
   reason: BetrayalReason;
   legislatorApprovalPenalty: number;
+  unionApprovalPenalty: number;
 }
 
 export interface EndorsementBetrayalBill extends BillVoteMaps {
@@ -81,6 +83,7 @@ export async function processUnionEndorsementBetrayals(
         kind: "candidate",
         unionId: { $in: unionIds },
         status: { $ne: "withdrawn" },
+        isBackfire: { $ne: true },
       })
       .toArray();
     if (activeEndorsements.length === 0) {
@@ -124,6 +127,7 @@ export async function processUnionEndorsementBetrayals(
         legislatorId,
         reason: evaluation.reason,
         legislatorApprovalPenalty: evaluation.legislatorApprovalPenalty,
+        unionApprovalPenalty: evaluation.unionApprovalPenalty,
       });
     }
 
@@ -167,6 +171,15 @@ export async function processUnionEndorsementBetrayals(
       if (Object.keys(impacts).length > 0) {
         await applyBucketImpactsToVoters(db, [item.legislatorId], impacts);
         penalizedLegislatorCount++;
+      }
+      if (item.unionApprovalPenalty > 0) {
+        await unionsCollection(db).updateOne(
+          { _id: item.endorsement.unionId },
+          {
+            $inc: { approval: -item.unionApprovalPenalty },
+            $set: { updatedAt: now },
+          }
+        );
       }
 
       const verb = item.reason === "voted_against_endorsed_bill" ? "voted against" : "voted for";

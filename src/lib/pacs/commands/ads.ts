@@ -188,9 +188,12 @@ export async function purchasePacAd(
   if (input.direction !== "support" && input.direction !== "oppose") {
     throw badRequest("direction must be support or oppose.");
   }
-  if (input.idempotencyKey) {
+  const scopedIdempotencyKey = input.idempotencyKey
+    ? `${group._id.toHexString()}:${character._id.toHexString()}:${input.idempotencyKey}`
+    : undefined;
+  if (scopedIdempotencyKey) {
     const existing = await politicalGroupLedgerCollection(db).findOne({
-      idempotencyKey: input.idempotencyKey,
+      idempotencyKey: scopedIdempotencyKey,
     });
     if (existing) {
       return {
@@ -341,6 +344,9 @@ export async function purchasePacAd(
     _id: group._id,
     treasury: { $gte: totalTreasuryDebit },
     actionBudget: { $gte: actions },
+    scrutiny: group.scrutiny === undefined ? { $exists: false } : group.scrutiny,
+    restrictedUntilTurn:
+      group.restrictedUntilTurn === undefined ? { $exists: false } : group.restrictedUntilTurn,
   };
   if (currentRaceSpend === undefined) {
     groupFilter[`raceSpend.${context.election._id}`] = { $exists: false };
@@ -406,7 +412,7 @@ export async function purchasePacAd(
         memo: recordAttack
           ? `Oppose campaign ad citing ${recordAttack.voteLabel} vote on "${recordAttack.billTitle}"`
           : `${input.direction === "support" ? "Support" : "Oppose"} campaign ad`,
-        idempotencyKey: input.idempotencyKey,
+        idempotencyKey: scopedIdempotencyKey,
       });
       await ledger.insertOne(adEntry, opts);
       adLedgerId = adEntry._id;
