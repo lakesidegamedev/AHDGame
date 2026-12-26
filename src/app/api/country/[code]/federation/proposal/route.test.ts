@@ -9,13 +9,13 @@ import { processFederationRatifications } from "@/lib/turn/federationRatificatio
 
 const mocks = vi.hoisted(() => ({
   getDb: vi.fn(),
-  getGameState: vi.fn(),
+  getCachedGameStateCore: vi.fn(),
   requireBasicAuth: vi.fn(),
   getCharacterByUserId: vi.fn(),
   checkLegislationFreeze: vi.fn(),
 }));
 vi.mock("@/lib/mongodb", () => ({ getDb: mocks.getDb }));
-vi.mock("@/lib/gameState", () => ({ getGameState: mocks.getGameState }));
+vi.mock("@/lib/gameState", () => ({ getCachedGameStateCore: mocks.getCachedGameStateCore }));
 vi.mock("@/lib/api/requireAuth", () => ({ requireBasicAuth: mocks.requireBasicAuth }));
 vi.mock("@/lib/db/characterLookup", () => ({ getCharacterByUserId: mocks.getCharacterByUserId }));
 vi.mock("@/lib/api/parliamentaryFreeze", () => ({
@@ -44,7 +44,7 @@ describe("federation proposal action", () => {
     ]);
     mem.seed("states", csRegions1991 as unknown as Record<string, unknown>[]);
     mocks.getDb.mockResolvedValue(mem as unknown as Db);
-    mocks.getGameState.mockResolvedValue({
+    mocks.getCachedGameStateCore.mockResolvedValue({
       preset: "1991-default",
       currentYear: 1992,
       currentTurn: 96,

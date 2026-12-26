@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getDb } from "@/lib/mongodb";
-import { getGameState } from "@/lib/gameState";
+import { getCachedGameStateCore } from "@/lib/gameState";
 import { getCountryConfig } from "@/lib/constants/countries";
 import { requireBasicAuth } from "@/lib/api/requireAuth";
 import { parseJsonBody } from "@/lib/api/validate";
@@ -51,7 +51,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ cod
     const sourceCountryId = sourceForCode((await params).code);
     if (!sourceCountryId) return errorResponse(404, "No federation decision here");
     const db = await getDb();
-    const state = await getGameState(db);
+    const state = await getCachedGameStateCore(db);
     const year = earliestFederationDecisionYear(state?.preset ?? "", sourceCountryId);
     if (year === null)
       return NextResponse.json({
@@ -128,7 +128,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ cod
     const parsed = await parseJsonBody(request, bodySchema);
     if (!parsed.success) return errorResponse(parsed.status, parsed.error);
     const db = await getDb();
-    const state = await getGameState(db);
+    const state = await getCachedGameStateCore(db);
     const year = earliestFederationDecisionYear(state?.preset ?? "", sourceCountryId);
     const currentYear = state?.currentYear;
     if (year === null || typeof currentYear !== "number" || currentYear < year)

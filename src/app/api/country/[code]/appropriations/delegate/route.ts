@@ -9,7 +9,7 @@ import {
 } from "@/lib/appropriations/delegation";
 import { usesNationalOmnibus } from "@/lib/appropriations/rules/countryBudgetProfile";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
-import { getGameState } from "@/lib/gameState";
+import { getCachedGameStateCore } from "@/lib/gameState";
 import { getDb } from "@/lib/mongodb";
 
 const delegateBodySchema = z.strictObject({
@@ -28,7 +28,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ code
     if (!auth.ok) return auth.response;
     const query = new URL(request.url).searchParams.get("q") ?? undefined;
     const db = await getDb();
-    const world = await getGameState(db);
+    const world = await getCachedGameStateCore(db);
     const result = await listNationalDelegateCandidates(
       db,
       countryId,
@@ -58,7 +58,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ cod
     const parsed = await parseJsonBody(request, delegateBodySchema);
     if (!parsed.success) return errorResponse(parsed.status, parsed.error);
     const db = await getDb();
-    const world = await getGameState(db);
+    const world = await getCachedGameStateCore(db);
     if (!world) return errorResponse(404, "World not found");
     const result = await setNationalOmnibusDelegate(
       db,

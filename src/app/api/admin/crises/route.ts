@@ -6,7 +6,8 @@ import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { parseJsonBody } from "@/lib/api/validate";
 import { ALL_CRISIS_TEMPLATES, getTemplateDuration } from "@/lib/crises/templates";
 import type { Crisis } from "@/lib/db/types/crisis";
-import { getGameState } from "@/lib/gameState";
+import { getCachedGameStateCore } from "@/lib/gameState";
+import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { STARTING_YEAR } from "@/lib/constants/turnTime";
 import { createCrisisInteraction } from "@/lib/crises/createCrisisInteraction";
 import { announceCrisisStart } from "@/lib/turn/crisisTurn";
@@ -68,7 +69,20 @@ export async function GET() {
     // Surface the game's starting year so the admin client labels start dates
     // against the active preset's calendar (e.g. 1991-default) rather than the
     // 2019 fallback baked into turnToLarpDate.
-    const gameState = await getGameState(db);
+    const gameState = await gameStateCollection(db).findOne(
+      { _id: "current" },
+      {
+        projection: {
+          _id: 1,
+          currentTurn: 1,
+          startingYear: 1,
+          autoDisastersEnabled: 1,
+          autoCrisisPaused: 1,
+          preIterationTurns: 1,
+          preIteration: 1,
+        },
+      }
+    );
     const startingYear = gameState?.startingYear ?? STARTING_YEAR;
     // Surface the auto-disaster master flag so the admin client can render its
     // On/Off toggle with the correct current state.
@@ -231,6 +245,6 @@ async function getCurrentTurn(
   // guaranteed to hold exactly one doc (a `debt_ceiling_crisis` squatter was
   // found live), so an unfiltered read can pick the wrong document and fall
   // back to turn 1 — dating every admin-created crisis to the start of time.
-  const gameState = await getGameState(db);
+  const gameState = await getCachedGameStateCore(db);
   return gameState?.currentTurn ?? 1;
 }

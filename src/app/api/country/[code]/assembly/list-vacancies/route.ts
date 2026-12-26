@@ -5,7 +5,7 @@ import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { parseJsonBody } from "@/lib/api/validate";
 import { handleRouteError, errorResponse, statusResponse } from "@/lib/api/errors";
 import { getDb } from "@/lib/mongodb";
-import { getGameState } from "@/lib/gameState";
+import { getCachedGameStateCore } from "@/lib/gameState";
 import { getCharacterByUserId } from "@/lib/db/characterLookup";
 import {
   designateHu1991ListDeputy,
@@ -31,7 +31,7 @@ export async function GET(_request: Request, { params }: Context) {
     if (!countryHasFeature("huApi", (await params).code.toUpperCase()))
       return errorResponse(404, "No Hungarian list mandate here");
     const db = await getDb();
-    const game = await getGameState(db);
+    const game = await getCachedGameStateCore(db);
     return NextResponse.json(
       {
         history: game?.preset === "1991-default" ? await loadHu1991ListReplacementHistory(db) : [],
@@ -58,7 +58,7 @@ export async function POST(request: Request, { params }: Context) {
     const parsed = await parseJsonBody(request, schema);
     if (!parsed.success) return errorResponse(parsed.status, parsed.error);
     const db = await getDb();
-    const game = await getGameState(db);
+    const game = await getCachedGameStateCore(db);
     if (game?.preset !== "1991-default")
       return errorResponse(409, "No original Hungarian party list in this world");
     const character = await getCharacterByUserId(db, auth.user.userId);
