@@ -124,6 +124,7 @@ export async function syncCampaignCrises(
           "belligerent",
           "backer_a",
           "backer_b",
+          "strategic_partner",
           "neighbor",
         ]),
         regionIds: [],

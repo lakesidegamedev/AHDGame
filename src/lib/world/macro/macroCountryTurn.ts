@@ -3,6 +3,7 @@ import type { LivingConflictState } from "@/lib/livingConflict/types";
 import {
   crisisEconomicExposure,
   crisisMacroOutputMultiplier,
+  russiaUkraineMacroMultiplier,
 } from "@/lib/livingConflict/rules/economicExposure";
 import type { Db } from "mongodb";
 import { getMacroCountriesCollection } from "@/lib/db/collections/macroCountries";
@@ -91,6 +92,7 @@ export async function processMacroCountryTurn(
               defKey: 1,
               hasOpened: 1,
               status: 1,
+              phaseLevel: 1,
               tracks: 1,
               representedActors: 1,
               arabRegional: 1,
@@ -143,7 +145,8 @@ export async function processMacroCountryTurn(
           arabTradeMultiplier(
             crisis?.find((state) => state.defKey === "arab_uprisings"),
             country.entityId
-          );
+          ) *
+          russiaUkraineMacroMultiplier(crisis, country.entityId);
         // Annual trend growth since the last tick (2027 background countries;
         // documents without a trend return null and keep their sectors).
         const trendSectors = advanceMacroGrowth({

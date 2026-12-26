@@ -1,6 +1,7 @@
 import type { GlobalResponseOutcome } from "@/lib/db/types/crisis";
 import { choiceNode, responseOpt } from "../authoring";
 import { cfx } from "../effects";
+import { russiaUkraineResolutionTransitions } from "../rules/russiaUkraineOutcome";
 import type {
   ConflictEvent,
   ConflictRole,
@@ -19,12 +20,47 @@ function role(ctx: RoleContext): ConflictRole {
   if (ctx.belligerents.includes(ctx.countryId)) return "belligerent";
   if (ctx.countryId === ctx.backerA) return "backer_a";
   if (ctx.countryId === ctx.backerB) return "backer_b";
+  if (ctx.strategicPartners?.includes(ctx.countryId)) return "strategic_partner";
   if (ctx.neighbors.includes(ctx.countryId)) return "neighbor";
   if (ctx.blocMembers.includes(ctx.countryId)) return "bloc";
   return "bystander";
 }
 
-function trees(key: string): RoleDecisionTrees {
+function chinaStrategicNode(key: string) {
+  return choiceNode(
+    `${key}_china`,
+    "Beijing weighs Moscow leverage and Pacific exposure",
+    "China can cushion Moscow from sanctions, broker a settlement, or hedge for Indo-Pacific leverage.",
+    [
+      responseOpt(
+        "cn_moscow_lifeline",
+        "Supply dual-use and economic lifeline",
+        "Offset Russian sanctions pressure and sustain Moscow endurance at the cost of higher Western tension.",
+        { chinaLifeline: 5, sanctionsOffset: 4, coercion: 2 },
+        [],
+        0.002,
+        {
+          campaignCommitment: { kind: "covert", side: "a", scale: 8, covertExposureRisk: 30 },
+          responseVisibility: "covert",
+        }
+      ),
+      responseOpt(
+        "cn_beijing_settlement",
+        "Broker a Beijing peace framework",
+        "Press Moscow toward reciprocal limits and a diplomatic off-ramp backed by Chinese mediation.",
+        { chinaMediation: 5, diplomacy: 4, restraint: 2, reciprocalConsent: 1 }
+      ),
+      responseOpt(
+        "cn_pacific_hedge",
+        "Hedge non-aligned for Pacific leverage",
+        "Limit European exposure, avoid sanctions entanglement, and preserve diplomatic leverage elsewhere.",
+        { pacificHedge: 5, neutrality: 3, restraint: 2 }
+      ),
+    ]
+  );
+}
+
+function historicalTrees(key: string): RoleDecisionTrees {
   return {
     belligerent: choiceNode(
       `${key}_ukraine`,
@@ -135,6 +171,7 @@ function trees(key: string): RoleDecisionTrees {
         ),
       ]
     ),
+    strategic_partner: chinaStrategicNode(key),
     neighbor: choiceNode(
       `${key}_neighbor`,
       "War risk reaches the frontier",
@@ -231,7 +268,435 @@ function trees(key: string): RoleDecisionTrees {
   };
 }
 
-const outcomes: GlobalResponseOutcome[] = [
+function broadWarTrees(key: string): RoleDecisionTrees {
+  return {
+    belligerent: choiceNode(
+      `${key}_ukraine_2027`,
+      "Kyiv balances attrition defense and diplomacy",
+      "Sustained front-line defense, deep strikes, and ceasefire guarantee talks pull readiness and public endurance in opposing directions.",
+      [
+        responseOpt(
+          "uk_attrition_defense",
+          "Preserve reserves and hold the line",
+          "Rotate brigades, harden air defense, and trade short-term territory for force preservation.",
+          { deterrence: 4, legitimacy: 3, militaryAid: 2 },
+          [],
+          0.008,
+          {
+            campaignRequirement: { minMilitaryReadiness: 25, minLogistics: 25 },
+            campaignCommitment: { kind: "military", side: "b", scale: 10, warWearinessDelta: 2 },
+          }
+        ),
+        responseOpt(
+          "uk_deep_strikes",
+          "Expand deep infrastructure strikes",
+          "Target fuel depots, rail hubs, and defense factories to raise Moscow costs at higher escalation risk.",
+          { cyberStrike: 4, deterrence: 3, attritionPressure: 3, escalation: 4 },
+          [],
+          0.012,
+          {
+            campaignRequirement: { minMilitaryReadiness: 35, minLogistics: 30 },
+            campaignCommitment: { kind: "military", side: "b", scale: 14, warWearinessDelta: 4 },
+          }
+        ),
+        responseOpt(
+          "uk_guarantee_ceasefire",
+          "Table ceasefire and guarantee terms",
+          "Seek a monitored pause tied to binding defense guarantees and future reconstruction pledges.",
+          { diplomacy: 5, restraint: 2, sovereignConsent: 1 }
+        ),
+      ]
+    ),
+    backer_a: choiceNode(
+      `${key}_russia_2027`,
+      "Moscow chooses between attrition, escalation, and terms",
+      "The Kremlin balances mobilization strain, energy and cyber leverage, and ceasefire conditions.",
+      [
+        responseOpt(
+          "ru_attrition_mobilization",
+          "Press attrition mobilization",
+          "Expand manpower and wartime output to grind down Ukrainian reserves despite mounting weariness.",
+          { coercion: 5, russianMobilization: 5, attritionPressure: 5, escalation: 3 },
+          [],
+          0.014,
+          {
+            campaignRequirement: {
+              minMilitaryReadiness: 35,
+              minLogistics: 30,
+              minDomesticSupport: 30,
+            },
+            campaignCommitment: { kind: "military", side: "a", scale: 18, warWearinessDelta: 6 },
+          }
+        ),
+        responseOpt(
+          "ru_energy_cyber_warfare",
+          "Weaponize energy exports and cyber strikes",
+          "Disrupt power grids, maritime cables, and fuel markets to break European and Ukrainian resolve.",
+          { energyWeaponization: 5, cyberStrike: 4, coercion: 4, escalation: 5 },
+          [],
+          0.008,
+          {
+            campaignRequirement: { minMilitaryReadiness: 30, minLogistics: 25 },
+            campaignCommitment: { kind: "covert", side: "a", scale: 12, warWearinessDelta: 3 },
+            responseVisibility: "covert",
+          }
+        ),
+        responseOpt(
+          "ru_ceasefire_terms",
+          "Propose conditional ceasefire terms",
+          "Offer an operational pause tied to territorial recognition and staged sanctions relief.",
+          { diplomacy: 4, restraint: 3, reciprocalConsent: 1 },
+          [],
+          undefined,
+          { campaignCommitment: { kind: "military", scale: -16, warWearinessDelta: -3 } }
+        ),
+      ]
+    ),
+    backer_b: choiceNode(
+      `${key}_us_2027`,
+      "Washington calibrates aid, sanctions, and diplomacy",
+      "The United States decides whether to surge munitions, tighten financial enforcement, or back an off-ramp.",
+      [
+        responseOpt(
+          "us_aid_surge",
+          "Surge air defense and munitions aid",
+          "Approve a multi-quarter defense package to stabilize the front and sustain deterrence.",
+          { militaryAid: 6, deterrence: 4, cohesion: 3 },
+          [],
+          0.007,
+          {
+            campaignRequirement: { minMilitaryReadiness: 35, minLogistics: 35 },
+            campaignCommitment: { kind: "military", side: "b", scale: 10, warWearinessDelta: 2 },
+          }
+        ),
+        responseOpt(
+          "us_sanctions_tighten",
+          "Tighten secondary sanctions and evasion crackdowns",
+          "Target shadow fleets, dual-use brokers, and wartime clearing channels.",
+          { sanctions: 6, cohesion: 3, deterrence: 2 },
+          [cfx("tick", "metric", "economy", "gdpGrowth", -0.001, "Sanctions enforcement")]
+        ),
+        responseOpt(
+          "us_diplomatic_offramp",
+          "Back a ceasefire and guarantee off-ramp",
+          "Test reciprocal de-escalation channels while maintaining baseline deterrence.",
+          { diplomacy: 5, restraint: 2, westernFatigue: 1 }
+        ),
+      ]
+    ),
+    strategic_partner: chinaStrategicNode(key),
+    neighbor: choiceNode(
+      `${key}_neighbor_2027`,
+      "Frontline states absorb war strain",
+      "Bordering governments manage air-defense corridors, refugee support, and ceasefire mediation.",
+      [
+        responseOpt(
+          "neighbor_air_defense_corridor",
+          "Expand transit and air-defense corridor",
+          "Keep rail hubs open for Western materiel while guarding border airspace.",
+          { militaryAid: 3, deterrence: 3, cohesion: 2 },
+          [],
+          0.004,
+          {
+            campaignRequirement: { minMilitaryReadiness: 25, minLogistics: 30 },
+            campaignCommitment: { kind: "military", side: "b", scale: 6, warWearinessDelta: 1 },
+          }
+        ),
+        responseOpt(
+          "neighbor_refugee_relief",
+          "Reinforce refugee and grid relief",
+          "Sustain shelter, winterization aid, and cross-border power links.",
+          { aid: 5, cohesion: 2 },
+          [cfx("tick", "metric", "economy", "gdpGrowth", -0.002, "Frontline relief")],
+          0.003,
+          {
+            campaignCommitment: {
+              kind: "humanitarian",
+              scale: 12,
+              consequences: { civilianStrain: -3 },
+            },
+          }
+        ),
+        responseOpt(
+          "neighbor_ceasefire_broker",
+          "Broker prisoner and ceasefire talks",
+          "Use regional channels to widen negotiations and curb spillover.",
+          { diplomacy: 4, restraint: 2 }
+        ),
+      ]
+    ),
+    bloc: choiceNode(
+      `${key}_europe_2027`,
+      "Europe weighs war fatigue against resolve",
+      "Allied capitals balance sanctions enforcement, binding security guarantees, and rising domestic costs.",
+      [
+        responseOpt(
+          "eu_sanctions_enforcement",
+          "Enforce energy caps and evasion controls",
+          "Close transit loopholes and fund European defense manufacturing despite economic drag.",
+          { sanctions: 5, cohesion: 4, deterrence: 2 },
+          [cfx("tick", "metric", "economy", "gdpGrowth", -0.002, "War sanctions drag")]
+        ),
+        responseOpt(
+          "eu_security_guarantees",
+          "Commit long-term security guarantees",
+          "Tie bilateral defense compacts to a credible ceasefire and reconstruction track.",
+          { diplomacy: 4, deterrence: 3, cohesion: 3 },
+          [],
+          0.003
+        ),
+        responseOpt(
+          "eu_domestic_fatigue",
+          "Scale back aid under domestic pressure",
+          "Slow new outlays and push for rapid war termination to ease household and fiscal strain.",
+          { westernFatigue: 5, restraint: 3, cohesion: -3 }
+        ),
+      ]
+    ),
+    bystander: choiceNode(
+      `${key}_world_2027`,
+      "Global capitals respond to protracted war",
+      "Non-allied states balance humanitarian relief, diplomatic mediation, and trade exposure.",
+      [
+        responseOpt(
+          "un_ceasefire_push",
+          "Back multilateral ceasefire monitoring",
+          "Press for an immediate pause and UN-backed inspection protocols.",
+          { diplomacy: 4, restraint: 2 }
+        ),
+        responseOpt(
+          "humanitarian_grid_aid",
+          "Fund civilian grid and displacement relief",
+          "Supply transformers, medicine, and emergency shelter funds.",
+          { aid: 4 },
+          [],
+          0.001
+        ),
+        responseOpt(
+          "trade_nonaligned",
+          "Preserve non-aligned trade posture",
+          "Keep energy and grain channels open while refusing military commitments.",
+          { neutrality: 3, pacificHedge: 1 }
+        ),
+      ]
+    ),
+  };
+}
+
+function armisticeReconstructionTrees(key: string): RoleDecisionTrees {
+  return {
+    belligerent: choiceNode(
+      `${key}_ukraine_postwar`,
+      "Ukraine secures recovery and deterrence",
+      "Kyiv must lock in external guarantees, monitor the contact line, or brace for renewed aggression.",
+      [
+        responseOpt(
+          "uk_rebuild_guarantees",
+          "Prioritize reconstruction and guarantees",
+          "Direct recovery funds into energy, rail, and housing backed by allied defense pledges.",
+          { reconstruction: 5, diplomacy: 3, deterrence: 2, sovereignConsent: 1 },
+          [],
+          0.005
+        ),
+        responseOpt(
+          "uk_ceasefire_monitoring",
+          "Expand ceasefire monitoring",
+          "Support joint verification missions and buffer-zone transparency to deter violations.",
+          { diplomacy: 4, restraint: 3, deterrence: 2 }
+        ),
+        responseOpt(
+          "uk_rearm_relapse",
+          "Fortify lines and prepare contingency strikes",
+          "Prioritize rapid rearmament over normalization, risking renewed escalation along the line.",
+          { deterrence: 5, escalation: 4, relapsePressure: 3 },
+          [],
+          0.01,
+          {
+            campaignRequirement: { minMilitaryReadiness: 25, minLogistics: 25 },
+            campaignCommitment: { kind: "military", side: "b", scale: 10, warWearinessDelta: 2 },
+          }
+        ),
+      ]
+    ),
+    backer_a: choiceNode(
+      `${key}_russia_postwar`,
+      "Moscow weighs settlement compliance or relapse",
+      "Russia decides whether to trade compliance for sanctions relief, hold frozen leverage, or test the ceasefire.",
+      [
+        responseOpt(
+          "ru_abide_sanctions_unwind",
+          "Comply to unlock staged sanctions unwind",
+          "Respect monitoring lines and negotiate phased restoration of export access.",
+          { diplomacy: 4, sanctionsUnwind: 5, restraint: 3, reciprocalConsent: 1 }
+        ),
+        responseOpt(
+          "ru_frozen_leverage",
+          "Hold frozen line for long-term leverage",
+          "Avoid major attacks while keeping reserves staged and rejecting final border terms.",
+          { coercion: 2, restraint: 2, escalation: 2 }
+        ),
+        responseOpt(
+          "ru_relapse_pressure",
+          "Test ceasefire with gray-zone pressure",
+          "Stage probes, cyber intrusions, and troop build-ups to exploit allied fatigue.",
+          { relapsePressure: 5, coercion: 4, escalation: 5 },
+          [],
+          0.008,
+          {
+            campaignRequirement: { minMilitaryReadiness: 30, minLogistics: 25 },
+            campaignCommitment: { kind: "covert", side: "a", scale: 10, warWearinessDelta: 3 },
+            responseVisibility: "covert",
+          }
+        ),
+      ]
+    ),
+    backer_b: choiceNode(
+      `${key}_us_postwar`,
+      "Washington manages postwar guarantees and sanctions",
+      "The United States chooses between binding enforcement, conditional sanctions unwind, or durable containment.",
+      [
+        responseOpt(
+          "us_enforce_guarantees",
+          "Enforce binding security guarantees",
+          "Anchor postwar deterrence with rotational readiness, air defense, and monitoring tech.",
+          { deterrence: 5, cohesion: 3, reconstruction: 3 },
+          [],
+          0.004
+        ),
+        responseOpt(
+          "us_conditional_unwind",
+          "Offer conditional sanctions unwind",
+          "Exchange phased trade easing for verified Russian withdrawals and demilitarized zones.",
+          { sanctionsUnwind: 5, diplomacy: 4, restraint: 2 }
+        ),
+        responseOpt(
+          "us_maintain_containment",
+          "Maintain long-term sanctions containment",
+          "Keep financial and technology restrictions locked in until full sovereignty restoration.",
+          { sanctions: 5, deterrence: 3, cohesion: 2 }
+        ),
+      ]
+    ),
+    strategic_partner: choiceNode(
+      `${key}_china_postwar`,
+      "Beijing positions for postwar Eurasia",
+      "China can finance reconstruction, cushion Russian rearmament, or pivot attention back to the Pacific.",
+      [
+        responseOpt(
+          "cn_reconstruction_finance",
+          "Co-finance infrastructure reconstruction",
+          "Offer commercial credit and transit agreements tied to stable rail and port corridors.",
+          { reconstruction: 4, chinaMediation: 4, diplomacy: 3 },
+          [],
+          0.002
+        ),
+        responseOpt(
+          "cn_moscow_rearm_cushion",
+          "Keep dual-use lifeline open for Moscow",
+          "Protect strategic depth with Russia while eroding Western sanctions leverage.",
+          { chinaLifeline: 4, sanctionsOffset: 4, relapsePressure: 2 },
+          [],
+          0.002,
+          {
+            campaignCommitment: { kind: "covert", side: "a", scale: 6, covertExposureRisk: 25 },
+            responseVisibility: "covert",
+          }
+        ),
+        responseOpt(
+          "cn_pivot_pacific",
+          "Pivot diplomatic capital to the Pacific",
+          "Scale back European entanglement while locking in energy discounts and strategic autonomy.",
+          { pacificHedge: 5, neutrality: 3, restraint: 2 }
+        ),
+      ]
+    ),
+    neighbor: choiceNode(
+      `${key}_neighbor_postwar`,
+      "Neighbors oversee return and border security",
+      "Frontier capitals coordinate displaced returns, border deterrence, and monitoring hubs.",
+      [
+        responseOpt(
+          "neighbor_return_corridors",
+          "Open voluntary return corridors",
+          "Invest in customs, rail links, and housing support for returning families.",
+          { reconstruction: 4, aid: 4, diplomacy: 2 },
+          [],
+          0.002
+        ),
+        responseOpt(
+          "neighbor_border_deterrence",
+          "Reinforce eastern border deterrence",
+          "Maintain hardened defenses and munitions depots to deter a sudden relapse.",
+          { deterrence: 4, cohesion: 2 },
+          [],
+          0.003
+        ),
+        responseOpt(
+          "neighbor_monitoring_hub",
+          "Host ceasefire verification headquarters",
+          "Provide neutral logistics for aerial and ground observers along the line.",
+          { diplomacy: 4, restraint: 2 }
+        ),
+      ]
+    ),
+    bloc: choiceNode(
+      `${key}_europe_postwar`,
+      "Europe funds recovery and sanctions posture",
+      "Allied governments debate reconstruction bonds, holding sanctions leverage, or gradual normalization.",
+      [
+        responseOpt(
+          "eu_reconstruction_facility",
+          "Fund European reconstruction facility",
+          "Mobilize long-term capital for power, housing, and industrial integration.",
+          { reconstruction: 5, cohesion: 3, diplomacy: 2 },
+          [],
+          0.004
+        ),
+        responseOpt(
+          "eu_sanctions_hold",
+          "Hold sanctions until compliance is verified",
+          "Preserve economic leverage and back joint European deterrence.",
+          { sanctions: 4, deterrence: 3, cohesion: 3 }
+        ),
+        responseOpt(
+          "eu_gradual_normalize",
+          "Begin gradual commercial normalization",
+          "Ease selected trade barriers to lower European energy and industrial costs.",
+          { sanctionsUnwind: 4, diplomacy: 2, westernFatigue: 2 }
+        ),
+      ]
+    ),
+    bystander: choiceNode(
+      `${key}_world_postwar`,
+      "International partners sustain fragile peace",
+      "Global capitals support monitoring, civilian return, or renewed non-aligned commerce.",
+      [
+        responseOpt(
+          "un_peace_monitors",
+          "Support UN peace monitors",
+          "Contribute observers and technical verification funding.",
+          { diplomacy: 4, restraint: 2 }
+        ),
+        responseOpt(
+          "relief_return",
+          "Fund demining and recovery relief",
+          "Finance clearance, hospitals, and municipal restoration.",
+          { aid: 4, reconstruction: 3 },
+          [],
+          0.001
+        ),
+        responseOpt(
+          "postwar_nonaligned",
+          "Resume non-aligned trade",
+          "Expand commercial ties with all sides without security obligations.",
+          { neutrality: 3 }
+        ),
+      ]
+    ),
+  };
+}
+
+const historicalOutcomes: GlobalResponseOutcome[] = [
   {
     outcomeId: "negotiated_neutrality",
     label: "Guaranteed accommodation",
@@ -387,36 +852,341 @@ const outcomes: GlobalResponseOutcome[] = [
   },
 ];
 
+const broadWarOutcomes: GlobalResponseOutcome[] = [
+  {
+    outcomeId: "ceasefire_framework",
+    label: "Ceasefire framework",
+    description:
+      "Reciprocal consent and diplomatic pressure build momentum toward a monitored pause.",
+    priority: 85,
+    conditions: [
+      { axis: "diplomacy", min: 8 },
+      { axis: "sovereignConsent", min: 1 },
+      { axis: "reciprocalConsent", min: 1 },
+    ],
+    intensityDelta: -10,
+    trackDeltas: {
+      settlementMomentum: 20,
+      escalationRisk: -14,
+      coercivePressure: -10,
+      warWeariness: -4,
+    },
+    campaignDelta: { settlementMomentum: 16, civilianStrain: -5 },
+    tensionDelta: -6,
+    wireMessage: "Talks produce a draft ceasefire framework with monitoring conditions.",
+  },
+  {
+    outcomeId: "coalition_attrition_hold",
+    label: "Coalition attrition hold",
+    description:
+      "Sustained Western aid and tighter sanctions squeeze Moscow's economy and hold the front.",
+    priority: 75,
+    conditions: [
+      { axis: "militaryAid", min: 6 },
+      { axis: "sanctions", min: 5 },
+    ],
+    intensityDelta: 2,
+    trackDeltas: {
+      westernAid: 10,
+      sanctionsPressure: 12,
+      deterrence: 10,
+      warWeariness: 6,
+      russianEconomicStrain: 8,
+      coercivePressure: -6,
+    },
+    campaignDelta: { regionalSpillover: 2 },
+    tensionDelta: 3,
+    wireMessage: "Allied aid and tighter sanctions deepen attrition pressure on Moscow.",
+  },
+  {
+    outcomeId: "energy_cyber_escalation",
+    label: "Energy and cyber escalation",
+    description: "Asymmetric strikes against grids, fuel, and cables widen escalation danger.",
+    priority: 70,
+    conditions: [{ axis: "energyWeaponization", min: 4 }],
+    intensityDelta: 12,
+    trackDeltas: {
+      infrastructureDamage: 12,
+      escalationRisk: 14,
+      coercivePressure: 8,
+      warWeariness: 6,
+      displacement: 6,
+    },
+    nextConflictStatus: "active",
+    campaignDelta: { infrastructureDamage: 12, civilianStrain: 10, regionalSpillover: 6 },
+    tensionDelta: 7,
+    wireMessage: "Energy and cyber strikes widen the war's strain across critical infrastructure.",
+  },
+  {
+    outcomeId: "cyber_retaliation_escalation",
+    label: "Critical infrastructure strike exchange",
+    description: "Deep cyber and logistics strikes intensify attrition and red-line risks.",
+    priority: 69,
+    conditions: [{ axis: "cyberStrike", min: 4 }],
+    intensityDelta: 10,
+    trackDeltas: {
+      infrastructureDamage: 10,
+      escalationRisk: 12,
+      coercivePressure: 6,
+      warWeariness: 5,
+    },
+    nextConflictStatus: "active",
+    campaignDelta: { infrastructureDamage: 10, civilianStrain: 8, regionalSpillover: 5 },
+    tensionDelta: 6,
+    wireMessage:
+      "Deep strikes on logistics and infrastructure sharpen escalation risk along the front.",
+  },
+  {
+    outcomeId: "attrition_offensive",
+    label: "Attrition offensive",
+    description: "Expanded mobilization pushes the front at steep human and economic cost.",
+    priority: 65,
+    conditions: [
+      { axis: "coercion", min: 5 },
+      { axis: "russianMobilization", min: 4 },
+    ],
+    intensityDelta: 10,
+    trackDeltas: {
+      coercivePressure: 10,
+      warWeariness: 9,
+      displacement: 8,
+      territorialControl: -6,
+      escalationRisk: 8,
+      russianEconomicStrain: 6,
+    },
+    nextConflictStatus: "active",
+    campaignDelta: { casualties: 10, refugees: 8, civilianStrain: 8 },
+    tensionDelta: 6,
+    wireMessage: "A renewed mobilization offensive grinds along the contact line.",
+  },
+  {
+    outcomeId: "western_fatigue_drift",
+    label: "Western fatigue drift",
+    description: "Waning allied appetite erodes aid and cohesion, emboldening coercive leverage.",
+    priority: 55,
+    conditions: [{ axis: "westernFatigue", min: 4 }],
+    intensityDelta: 2,
+    trackDeltas: {
+      westernAid: -12,
+      allianceCohesion: -10,
+      deterrence: -8,
+      coercivePressure: 8,
+      settlementMomentum: 4,
+    },
+    campaignDelta: { regionalSpillover: 4 },
+    tensionDelta: 4,
+    wireMessage: "Growing domestic fatigue slows Western support packages for Ukraine.",
+  },
+  {
+    outcomeId: "protracted_stalemate",
+    label: "Protracted stalemate",
+    description: "Neither side achieves a decisive break while weariness and damage accumulate.",
+    priority: 0,
+    conditions: [],
+    intensityDelta: 3,
+    trackDeltas: {
+      warWeariness: 5,
+      displacement: 3,
+      infrastructureDamage: 3,
+      escalationRisk: 2,
+    },
+    campaignDelta: { casualties: 4, civilianStrain: 4 },
+    tensionDelta: 1,
+    wireMessage: "Heavy fighting holds in a costly stalemate across Ukraine.",
+  },
+];
+
+const armisticeReconstructionOutcomes: GlobalResponseOutcome[] = [
+  {
+    outcomeId: "guaranteed_reconstruction",
+    label: "Guaranteed reconstruction",
+    description: "Security pledges and joint financing accelerate recovery and ease tension.",
+    priority: 85,
+    conditions: [
+      { axis: "reconstruction", min: 7 },
+      { axis: "diplomacy", min: 6 },
+    ],
+    intensityDelta: -10,
+    trackDeltas: {
+      reconstruction: 16,
+      displacement: -10,
+      infrastructureDamage: -8,
+      sanctionsPressure: -8,
+      escalationRisk: -10,
+      settlementMomentum: 10,
+    },
+    campaignDelta: { settlementMomentum: 14, civilianStrain: -8, regionalSpillover: -6 },
+    tensionDelta: -5,
+    wireMessage: "Security guarantees unlock a major reconstruction push across Ukraine.",
+  },
+  {
+    outcomeId: "staged_sanctions_unwind",
+    label: "Staged sanctions unwind",
+    description: "Verified compliance opens phased trade relief while keeping monitoring intact.",
+    priority: 75,
+    conditions: [
+      { axis: "sanctionsUnwind", min: 6 },
+      { axis: "diplomacy", min: 4 },
+    ],
+    intensityDelta: -8,
+    trackDeltas: {
+      sanctionsPressure: -18,
+      reconstruction: 10,
+      settlementMomentum: 12,
+      escalationRisk: -8,
+      warWeariness: -6,
+    },
+    campaignDelta: { settlementMomentum: 10, civilianStrain: -5 },
+    tensionDelta: -4,
+    wireMessage: "Governments agree to staged sanctions relief tied to ceasefire verification.",
+  },
+  {
+    outcomeId: "ceasefire_relapse_crisis",
+    label: "Ceasefire relapse crisis",
+    description: "Violations and gray-zone probes push the fragile armistice toward renewed war.",
+    priority: 70,
+    conditions: [
+      { axis: "relapsePressure", min: 4 },
+      { axis: "escalation", min: 4 },
+    ],
+    intensityDelta: 14,
+    trackDeltas: {
+      escalationRisk: 18,
+      coercivePressure: 12,
+      settlementMomentum: -12,
+      warWeariness: 5,
+    },
+    campaignDelta: { regionalSpillover: 10, civilianStrain: 6 },
+    tensionDelta: 8,
+    wireMessage: "Ceasefire violations and troop movements threaten a relapse into open war.",
+  },
+  {
+    outcomeId: "armed_containment",
+    label: "Armed containment",
+    description: "Deterrence and standing sanctions preserve the pause without normalization.",
+    priority: 60,
+    conditions: [
+      { axis: "deterrence", min: 6 },
+      { axis: "sanctions", min: 4 },
+    ],
+    intensityDelta: -2,
+    trackDeltas: {
+      deterrence: 10,
+      sanctionsPressure: 6,
+      allianceCohesion: 8,
+      escalationRisk: -3,
+    },
+    campaignDelta: { regionalSpillover: -2 },
+    tensionDelta: 1,
+    wireMessage: "Allies sustain deterrence and sanctions to hold the postwar contact line.",
+  },
+  {
+    outcomeId: "fragile_freeze",
+    label: "Fragile freeze",
+    description: "Recovery inches forward while unresolved terms keep relapse risk alive.",
+    priority: 0,
+    conditions: [],
+    intensityDelta: 0,
+    trackDeltas: {
+      reconstruction: 4,
+      escalationRisk: 2,
+      warWeariness: -2,
+    },
+    campaignDelta: { civilianStrain: -1 },
+    tensionDelta: 0,
+    wireMessage: "The armistice holds uneasily as reconstruction proceeds in fits and starts.",
+  },
+];
+
+function withTradeSanction(outcomes: GlobalResponseOutcome[]): GlobalResponseOutcome[] {
+  // A country's chosen trade restriction survives another country's winning
+  // military or diplomatic outcome. The shell requires actual consent and
+  // creates expiring embargoes; unsubmitted defaults cannot impose sanctions.
+  return outcomes.map((outcome): GlobalResponseOutcome => ({
+    ...outcome,
+    tradeSanction: {
+      targetRole: "backer_a",
+      participationAxis: "sanctions",
+      commodity: "oil",
+      durationTurns: 24,
+    },
+  }));
+}
+
 function event(phase: string): ConflictEvent {
+  if (phase === "broad_war") {
+    const response: EventResponseDefinition = {
+      windowTurns: 24,
+      decisionTrees: broadWarTrees(phase),
+      defaultOptionIdByRole: {
+        belligerent: "uk_attrition_defense",
+        backer_a: "ru_ceasefire_terms",
+        backer_b: "us_diplomatic_offramp",
+        strategic_partner: "cn_pacific_hedge",
+        neighbor: "neighbor_ceasefire_broker",
+        bloc: "eu_security_guarantees",
+        bystander: "trade_nonaligned",
+      },
+      outcomes: withTradeSanction(broadWarOutcomes),
+      defaultOutcomeId: "protracted_stalemate",
+    };
+    return {
+      key: `${phase}_response`,
+      kind: "authored",
+      severity: "critical",
+      affects: "all",
+      trigger: { onPhaseEnter: true, everyTurns: 24 },
+      headline: "Attrition and diplomacy contest the Russia-Ukraine war",
+      body: "Mobilization strain, energy and cyber strikes, sanctions, aid fatigue, and Beijing's posture determine how the war ends or widens.",
+      response,
+    };
+  }
+  if (phase === "armistice_reconstruction") {
+    const response: EventResponseDefinition = {
+      windowTurns: 24,
+      decisionTrees: armisticeReconstructionTrees(phase),
+      defaultOptionIdByRole: {
+        belligerent: "uk_ceasefire_monitoring",
+        backer_a: "ru_abide_sanctions_unwind",
+        backer_b: "us_conditional_unwind",
+        strategic_partner: "cn_pivot_pacific",
+        neighbor: "neighbor_monitoring_hub",
+        bloc: "eu_reconstruction_facility",
+        bystander: "postwar_nonaligned",
+      },
+      outcomes: withTradeSanction(armisticeReconstructionOutcomes),
+      defaultOutcomeId: "fragile_freeze",
+    };
+    return {
+      key: `${phase}_response`,
+      kind: "authored",
+      severity: "major",
+      affects: "all",
+      trigger: { onPhaseEnter: true, everyTurns: 24 },
+      headline: "Postwar guarantees and recovery face relapse pressure",
+      body: "Security guarantees, sanctions leverage, reconstruction financing, and border monitoring shape whether peace endures or breaks down.",
+      response,
+    };
+  }
   const response: EventResponseDefinition = {
     windowTurns: 24,
-    decisionTrees: trees(phase),
+    decisionTrees: historicalTrees(phase),
     defaultOptionIdByRole: {
       belligerent: "uk_reform",
       backer_a: "ru_bargain",
       backer_b: "us_talks",
+      strategic_partner: "cn_pacific_hedge",
       neighbor: "mediate",
       bloc: "eu_guarantees",
       bystander: "nonaligned",
     },
-    // A country's chosen trade restriction survives another country's winning
-    // military or diplomatic outcome. The shell requires actual consent and
-    // creates expiring embargoes; unsubmitted defaults cannot impose sanctions.
-    outcomes: outcomes.map((outcome): GlobalResponseOutcome => ({
-      ...outcome,
-      tradeSanction: {
-        targetRole: "backer_a",
-        participationAxis: "sanctions",
-        commodity: "oil",
-        durationTurns: 24,
-      },
-    })),
+    outcomes: withTradeSanction(historicalOutcomes),
     defaultOutcomeId: "fragmented_response",
   };
   return {
     key: `${phase}_response`,
     kind: "authored",
-    severity: phase === "broad_war" ? "critical" : "major",
+    severity: "major",
     affects: "all",
     trigger: { onPhaseEnter: true, everyTurns: 24 },
     headline: "European security hangs on the Russia-Ukraine crisis",
@@ -440,9 +1210,10 @@ export const RUSSIA_UKRAINE_DEF: LivingConflictDef = {
     belligerents: ["UKR"],
     backerA: "RU",
     backerB: "US",
+    strategicPartners: ["CN"],
     neighbors: ["PL", "RO", "HU", "TR"],
     blocMembers: ["UK", "DE", "FR", "IT"],
-    bystanders: ["CN", "IN", "BR", "NG", "JP", "IE", "SE", "FI"],
+    bystanders: ["IN", "BR", "NG", "JP", "IE", "SE", "FI"],
   },
   participantFallbacks: { UKR: ["RU", "PL", "RO"], RU: ["CN"], US: ["UK", "FR"], PL: ["DE", "RO"] },
   roleResolver: role,
@@ -462,6 +1233,8 @@ export const RUSSIA_UKRAINE_DEF: LivingConflictDef = {
     warWeariness: { initial: 0 },
     settlementMomentum: { initial: 12 },
     reconstruction: { initial: 0 },
+    russianEconomicStrain: { initial: 0 },
+    natoSpillover: { initial: 0 },
   },
   scheduledPressures: [
     {
@@ -589,16 +1362,7 @@ export const RUSSIA_UKRAINE_DEF: LivingConflictDef = {
         { track: "allianceCohesion", min: 60 },
       ],
     },
-    {
-      key: "armistice",
-      fromPhase: "broad_war",
-      toPhase: "armistice_reconstruction",
-      toStatus: "settled",
-      conditions: [
-        { track: "settlementMomentum", min: 72 },
-        { track: "warWeariness", min: 55 },
-      ],
-    },
+    ...russiaUkraineResolutionTransitions(),
     {
       key: "renewed_war",
       fromPhase: "armistice_reconstruction",

@@ -1,5 +1,10 @@
 import { advanceArabRegionalTurn, reconcileArabTerrorismSpillover } from "./arabRegional";
 import { advancePandemicState, pandemicOpeningYear, PANDEMIC_KEY } from "./rules/pandemic";
+import {
+  applyRussiaUkraineResolution,
+  findRussiaUkraineResolution,
+} from "./rules/russiaUkraineOutcome";
+import { advanceRussiaUkraineCouplingTurn } from "./warEconomyLoader";
 import type { Db } from "mongodb";
 import { hasRequiredBelligerents } from "./rules/participants";
 import { openingWindowOpen } from "./rules/openingWindow";
@@ -64,6 +69,7 @@ export interface ConflictParticipants {
   belligerents: string[];
   backerA?: string;
   backerB?: string;
+  strategicPartners?: string[];
   neighbors: string[];
   blocMembers: string[];
   bystanders?: string[];
@@ -74,6 +80,7 @@ export interface ConflictParticipants {
 export function allParticipants(p: ConflictParticipants): string[] {
   const set = new Set<string>([
     ...p.belligerents,
+    ...(p.strategicPartners ?? []),
     ...p.neighbors,
     ...p.blocMembers,
     ...(p.bystanders ?? []),
@@ -89,6 +96,7 @@ export function nationsForRoles(p: ConflictParticipants, roles: ConflictRole[] |
   const out = new Set<string>();
   for (const role of roles) {
     if (role === "belligerent") p.belligerents.forEach((n) => out.add(n));
+    else if (role === "strategic_partner") (p.strategicPartners ?? []).forEach((n) => out.add(n));
     else if (role === "neighbor") p.neighbors.forEach((n) => out.add(n));
     else if (role === "bloc") p.blocMembers.forEach((n) => out.add(n));
     else if (role === "bystander") (p.bystanders ?? []).forEach((n) => out.add(n));
@@ -131,9 +139,17 @@ export interface DrivenEvent {
   affectedNations: string[];
 }
 
+export interface ConflictResolutionEffect {
+  key: string;
+  label: string;
+  tensionDelta: number;
+  wireMessage: string;
+}
+
 export interface DriveResult {
   state: LivingConflictState;
   events: DrivenEvent[];
+  resolutionEffect?: ConflictResolutionEffect;
 }
 
 /**
@@ -259,12 +275,30 @@ export async function driveConflictTurn(
       pandemicOriginCountryId: state.pandemicOriginCountryId ?? participants.belligerents[0],
     });
   }
+  state = await advanceRussiaUkraineCouplingTurn(db, def, state, participants, turn);
+  let resolutionEffect: ConflictResolutionEffect | undefined;
   if (def.key !== "arab_uprisings" || !state.arabRegional) {
-    state = evaluateConflictTransitions(
+    const transition = evaluateConflictTransitions(
       def,
       state,
       typeof year === "number" ? year : undefined
-    ).state;
+    );
+    state = transition.state;
+    if (def.key === "russia_ukraine_security") {
+      const resolution = findRussiaUkraineResolution(transition.appliedTransitionKey);
+      if (resolution) {
+        state = {
+          ...applyRussiaUkraineResolution(def, state, resolution, turn),
+          updatedAt: new Date(),
+        };
+        resolutionEffect = {
+          key: resolution.key,
+          label: resolution.label,
+          tensionDelta: resolution.tensionDelta,
+          wireMessage: resolution.wireMessage,
+        };
+      }
+    }
   }
 
   if (def.minimumOpeningPressure !== undefined && state.hasOpened) {
@@ -289,5 +323,5 @@ export async function driveConflictTurn(
 
   state = { ...state, lastProcessedTurn: turn };
   if (persist) await saveConflictState(db, state);
-  return { state, events };
+  return resolutionEffect ? { state, events, resolutionEffect } : { state, events };
 }
