@@ -1519,4 +1519,53 @@ describe("bilateral sequential peace decisions", () => {
     expect(ie.interaction.currentNodeId).toBe("unionist_position");
     expect(ie.interaction.resolutionPath).toEqual(["uk_backchannel", "ie_coordinate"]);
   });
+
+  it("refuses decisions on non-active crises even when resolvedAt is null", async () => {
+    const interaction = makeInteraction();
+    const crisis = { ...makeCrisis(), status: "resolved" as const };
+    db.collection("crisisInteractions").findOne.mockResolvedValue(interaction);
+    db.collection("crises").findOne.mockResolvedValue(crisis);
+    await expect(
+      submitCrisisDecision(mdb(), interaction._id, "opt_a", new ObjectId(), "US", ["headOfState"])
+    ).rejects.toMatchObject({ status: 409 });
+  });
+
+  it("refuses foreign heads of state declining another country's aid node", async () => {
+    const aidTree: CrisisDecisionNode[] = [
+      {
+        nodeId: "aid_node",
+        type: "aid",
+        title: "Aid Appeal",
+        description: "Aid",
+        requiredRoles: ["headOfState"],
+        timeLimitMinutes: null,
+        options: [
+          {
+            optionId: "decline",
+            label: "Decline",
+            description: "Close",
+            nextNodeId: "terminal",
+            effects: [],
+          },
+        ],
+      },
+      {
+        nodeId: "terminal",
+        type: "terminal",
+        title: "Done",
+        description: "Done",
+        outcomeEffects: [],
+        outcomeMessage: "Done",
+        requiredRoles: ["any"],
+        timeLimitMinutes: null,
+      },
+    ];
+    const interaction = makeInteraction({ decisionTree: aidTree, currentNodeId: "aid_node" });
+    const crisis = { ...makeCrisis(), scope: "country" as const, countryIds: ["US"] };
+    db.collection("crisisInteractions").findOne.mockResolvedValue(interaction);
+    db.collection("crises").findOne.mockResolvedValue(crisis);
+    await expect(
+      submitCrisisDecision(mdb(), interaction._id, "decline", new ObjectId(), "DE", ["headOfState"])
+    ).rejects.toMatchObject({ status: 403 });
+  });
 });
