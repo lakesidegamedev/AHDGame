@@ -414,8 +414,8 @@ export function ElectionLog() {
           setTotal(data.total ?? 0);
           setPages(data.pages ?? 1);
         }
-      } catch (err) {
-        console.error("Failed to load election log:", err);
+      } catch {
+        // Leave existing log state intact on transient failure.
       } finally {
         setLoading(false);
       }

@@ -3,6 +3,7 @@
 import { apiErrorText } from "@/lib/errors/catalog";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useHasSession } from "@/contexts/AuthDataContext";
 import { HeroImage } from "@/components/HeroImage";
 import BackButton from "@/components/BackButton";
 import { CountryFlag } from "@/components/CountryFlag";
@@ -84,6 +85,7 @@ export default function UnionsLeaderboardClient({
   initialNotEnabled = false,
 }: UnionsLeaderboardClientProps = {}) {
   const isSeeded = initialRows !== undefined || initialNotEnabled;
+  const hasSession = useHasSession();
   const [rows, setRows] = useState<LeaderboardRow[]>(initialRows ?? []);
   const [bannedCountries, setBannedCountries] = useState<BannedCountry[]>(
     initialBannedCountries ?? []
@@ -139,14 +141,16 @@ export default function UnionsLeaderboardClient({
     let cancelled = false;
     (async () => {
       let country: string | null = null;
-      try {
-        const meRes = await fetch("/api/character/me");
-        if (meRes.ok) {
-          const me = await meRes.json();
-          country = me?.character?.countryId ?? me?.countryId ?? null;
+      if (hasSession) {
+        try {
+          const meRes = await fetch("/api/character/me");
+          if (meRes.ok) {
+            const me = await meRes.json();
+            country = me?.character?.countryId ?? me?.countryId ?? null;
+          }
+        } catch {
+          // no session / character, show all unions
         }
-      } catch {
-        // no session / character, show all unions
       }
       if (cancelled) return;
       setSelectedCountry(country);
@@ -155,7 +159,7 @@ export default function UnionsLeaderboardClient({
     return () => {
       cancelled = true;
     };
-  }, [isSeeded]);
+  }, [isSeeded, hasSession]);
 
   function handleCountryChange(value: string) {
     const next = value === "__all__" ? null : value;

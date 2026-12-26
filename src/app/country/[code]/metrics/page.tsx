@@ -295,8 +295,7 @@ export default function MetricsPage() {
           inflationHistory: cbData.inflationHistory ?? [],
         });
       }
-    } catch (err) {
-      console.error("Error fetching national metrics:", err);
+    } catch {
       setError("Failed to load national metrics");
       setLoading(false);
     }

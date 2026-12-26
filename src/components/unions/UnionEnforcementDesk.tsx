@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useSignedIn } from "@/contexts/AuthDataContext";
 import { apiErrorText } from "@/lib/errors/catalog";
 
 interface TargetUnion {
@@ -23,6 +24,7 @@ export function UnionEnforcementDesk({
   countryId: string;
   unions: TargetUnion[];
 }) {
+  const signedIn = useSignedIn();
   const [authorized, setAuthorized] = useState(false);
   const [posture, setPosture] = useState<Posture>("normal");
   const [canChange, setCanChange] = useState(false);
@@ -37,6 +39,7 @@ export function UnionEnforcementDesk({
   const path = `/api/country/${countryId.toLowerCase()}/union-enforcement`;
 
   useEffect(() => {
+    if (!signedIn) return;
     let cancelled = false;
     fetch(path)
       .then(async (response) => {
@@ -53,13 +56,13 @@ export function UnionEnforcementDesk({
         setCrackdownCostPerTurn(data.crackdownCostPerTurn ?? 0);
         setCrackdownApprovalPenalty(data.crackdownApprovalPenalty ?? 2);
       })
-      .catch((error) => {
-        console.error("Failed to load union enforcement posture", error);
+      .catch(() => {
+        // Leave enforcement desk hidden on transient network failure.
       });
     return () => {
       cancelled = true;
     };
-  }, [path]);
+  }, [path, signedIn]);
 
   if (!authorized) return null;
 

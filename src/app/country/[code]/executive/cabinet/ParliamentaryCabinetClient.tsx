@@ -174,8 +174,7 @@ export default function ParliamentaryCabinetClient({ config }: Props) {
       } else {
         setError("Failed to load cabinet data. Please try again.");
       }
-    } catch (error) {
-      console.error("Failed to fetch cabinet data:", error);
+    } catch {
       setError("Network error - could not reach the server.");
     } finally {
       dispatch({ type: "SET_LOADING", payload: false });
@@ -199,8 +198,7 @@ export default function ParliamentaryCabinetClient({ config }: Props) {
       } else {
         dispatch({ type: "SET_CHARACTERS", payload: [] });
       }
-    } catch (error) {
-      console.error("Failed to fetch eligible characters:", error);
+    } catch {
       dispatch({ type: "SET_CHARACTERS", payload: [] });
     }
   };

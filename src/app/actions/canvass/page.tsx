@@ -21,8 +21,8 @@ export default function CanvassingActionPage() {
       if (!res.ok) return;
       const data = await res.json();
       setCharacter(data);
-    } catch (error) {
-      console.error("Failed to fetch character:", error);
+    } catch {
+      // Transient fetch failure; keep loading/empty fallback.
     } finally {
       setLoading(false);
     }

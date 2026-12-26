@@ -182,8 +182,7 @@ export function StateElections({
           )
         );
       }
-    } catch (err) {
-      console.error("Error fetching data:", err);
+    } catch {
       setError(true);
     } finally {
       setLoading(false);

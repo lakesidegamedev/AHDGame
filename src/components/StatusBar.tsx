@@ -228,8 +228,8 @@ export function StatusBar({
         const data = await res.json();
         setOnlineStatus(data);
       }
-    } catch (error) {
-      console.error("Failed to fetch online status:", error);
+    } catch {
+      // Background poll: ignore transient network or timeout errors.
     }
   }, []);
 

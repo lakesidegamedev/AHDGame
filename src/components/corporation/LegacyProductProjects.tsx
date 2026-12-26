@@ -43,10 +43,7 @@ export function LegacyProductProjects({
     const found: LegacyProject[] = [];
     const media = await fetch(`/api/corporations/${corporationId}/media-products`, {
       cache: "no-store",
-    }).catch((error: unknown) => {
-      console.error("[LegacyProductProjects] media projects failed to load", error);
-      return null;
-    });
+    }).catch(() => null);
     if (media?.ok) {
       const data = (await media.json()) as {
         enabled?: boolean;
@@ -73,10 +70,7 @@ export function LegacyProductProjects({
     }
     const manufacturing = await fetch(`/api/corporations/${corporationId}/products`, {
       cache: "no-store",
-    }).catch((error: unknown) => {
-      console.error("[LegacyProductProjects] product projects failed to load", error);
-      return null;
-    });
+    }).catch(() => null);
     if (manufacturing?.ok) {
       const data = (await manufacturing.json()) as {
         activeProject?: {

@@ -124,7 +124,6 @@ export function UniversalSearch({ open, onNavigate }: UniversalSearchProps = {})
         setFocusedIndex(-1);
       } catch (error) {
         if ((error as { name?: string })?.name === "AbortError") return;
-        console.error("Search failed:", error);
         setResults([]);
       } finally {
         if (!controller.signal.aborted) setLoading(false);

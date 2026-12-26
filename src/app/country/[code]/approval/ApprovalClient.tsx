@@ -116,8 +116,7 @@ export default function ApprovalClient({ initialMetrics, initialApproval }: Appr
       if (!metricsRes && !approvalRes) {
         setError("Failed to load data.");
       }
-    } catch (err) {
-      console.error("Error loading approval data:", err);
+    } catch {
       setError("Failed to load data.");
     } finally {
       setLoading(false);

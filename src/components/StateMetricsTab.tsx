@@ -330,7 +330,6 @@ export function StateMetricsTab({ stateId, countryId }: StateMetricsTabProps) {
       if (budgetJson?.budget) setBudgetData(budgetJson.budget);
     } catch (err) {
       if (signal.aborted || (err instanceof Error && err.name === "AbortError")) return;
-      console.error("Error fetching metrics:", err);
       setError("Failed to load metrics data");
     } finally {
       if (!signal.aborted) setLoading(false);
