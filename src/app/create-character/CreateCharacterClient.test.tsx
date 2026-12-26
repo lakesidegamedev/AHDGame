@@ -41,6 +41,13 @@ vi.mock("@/components/ui", () => ({
   },
 }));
 vi.mock("@/components/PartyLogo", () => ({ PartyLogo: () => null }));
+vi.mock("./HomeStateMap", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./HomeStateMap")>();
+  return {
+    ...actual,
+    HomeStateMap: () => null,
+  };
+});
 vi.mock("./DiscordLinkSection", () => ({
   DiscordLinkSection: ({ onLinked }: { onLinked?: () => void }) => (
     <button type="button" onClick={onLinked}>
@@ -150,6 +157,31 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+async function openAllSteps() {
+  fireEvent.click(await screen.findByRole("button", { name: "Show all steps" }));
+}
+
+describe("Default guided wizard flow", () => {
+  it("opens in wizard mode with live Candidate dossier and advances via Continue", async () => {
+    render(<CreateCharacterPage />);
+    expect(await screen.findByText(/Step 1 of/)).toBeTruthy();
+    expect(screen.getByText("Candidate dossier")).toBeTruthy();
+    const continueBtn = screen.getByRole("button", { name: "Continue" }) as HTMLButtonElement;
+    expect(continueBtn.disabled).toBe(true);
+
+    fireEvent.click(screen.getByRole("button", { name: /United States/ }));
+    expect(continueBtn.disabled).toBe(false);
+    fireEvent.click(continueBtn);
+
+    expect(screen.getByRole("heading", { name: "The politician" })).toBeTruthy();
+    expect(screen.getByText("Candidate dossier")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Show all steps" }));
+    expect(screen.getByRole("region", { name: /Country/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Guided wizard" })).toBeTruthy();
+  });
+});
+
 describe("No Parties character creation", () => {
   it("filters remote and approval-only parties and clears a selection when home changes", async () => {
     const base = {
@@ -173,6 +205,7 @@ describe("No Parties character creation", () => {
       { ...base, id: "4", name: "Empty Party", frontierRegions: null },
     ];
     render(<CreateCharacterPage />);
+    await openAllSteps();
     fireEvent.click(await screen.findByRole("button", { name: /United States/ }));
     fireEvent.click(await screen.findByRole("radio", { name: /California/ }));
     const panel = screen.getByRole("region", { name: "Party" });
@@ -187,6 +220,7 @@ describe("No Parties character creation", () => {
   });
   it.each(countries)("hides party selection when $name has no founded parties", async (country) => {
     render(<CreateCharacterPage />);
+    await openAllSteps();
     fireEvent.click(await screen.findByRole("button", { name: new RegExp(country.name) }));
     await waitFor(() =>
       expect(fetch).toHaveBeenCalledWith(
@@ -194,7 +228,7 @@ describe("No Parties character creation", () => {
       )
     );
     await waitFor(() => expect(screen.queryByRole("region", { name: "Party" })).toBeNull());
-    fireEvent.click(screen.getByRole("button", { name: "Try guided chat" }));
+    fireEvent.click(screen.getByRole("button", { name: "Guided wizard" }));
     expect(
       within(screen.getByRole("list", { name: "Creation steps" })).queryByText("Party")
     ).toBeNull();
@@ -203,11 +237,12 @@ describe("No Parties character creation", () => {
 
   it("submits as Independent without a party choice when no parties exist", async () => {
     render(<CreateCharacterPage />);
+    await openAllSteps();
     fireEvent.click(await screen.findByRole("button", { name: /United States/ }));
     fireEvent.change(screen.getByPlaceholderText("e.g. Eleanor Vance"), {
       target: { value: "Synthetic Independent" },
     });
-    for (const label of ["Gender", "Race", "Education", "Wealth"])
+    for (const label of ["Wealth"])
       fireEvent.click(
         within(screen.getByRole("group", { name: new RegExp(`^${label}`) })).getAllByRole(
           "button"
@@ -248,6 +283,7 @@ describe("No Parties character creation", () => {
       },
     ];
     render(<CreateCharacterPage />);
+    await openAllSteps();
     fireEvent.click(await screen.findByRole("button", { name: /United States/ }));
     const panel = screen.getByRole("region", { name: "Party" });
     fireEvent.click(await screen.findByRole("radio", { name: /California/ }));
@@ -322,12 +358,14 @@ describe("Creation resilience", () => {
       })
     );
     render(<CreateCharacterPage />);
+    await openAllSteps();
     const name = (await screen.findByPlaceholderText("e.g. Eleanor Vance")) as HTMLInputElement;
     await waitFor(() => expect(name.value).toBe("Draft Candidate"));
   });
 
   it("saves progress as the player types", async () => {
     render(<CreateCharacterPage />);
+    await openAllSteps();
     fireEvent.click(await screen.findByRole("button", { name: /United States/ }));
     fireEvent.change(screen.getByPlaceholderText("e.g. Eleanor Vance"), {
       target: { value: "Typed Candidate" },
@@ -346,11 +384,12 @@ describe("Creation resilience", () => {
       body: { error: "Character creation is disabled during maintenance. Please try again later." },
     };
     render(<CreateCharacterPage />);
+    await openAllSteps();
     fireEvent.click(await screen.findByRole("button", { name: /United States/ }));
     fireEvent.change(screen.getByPlaceholderText("e.g. Eleanor Vance"), {
       target: { value: "Paused Candidate" },
     });
-    for (const label of ["Gender", "Race", "Education", "Wealth"])
+    for (const label of ["Wealth"])
       fireEvent.click(
         within(screen.getByRole("group", { name: new RegExp(`^${label}`) })).getAllByRole(
           "button"
@@ -376,11 +415,12 @@ describe("Creation resilience", () => {
       body: { error: "Your signed-in account changed.", code: "ACCOUNT_CHANGED" },
     };
     render(<CreateCharacterPage />);
+    await openAllSteps();
     fireEvent.click(await screen.findByRole("button", { name: /United States/ }));
     fireEvent.change(screen.getByPlaceholderText("e.g. Eleanor Vance"), {
       target: { value: "Switched Candidate" },
     });
-    for (const label of ["Gender", "Race", "Education", "Wealth"])
+    for (const label of ["Wealth"])
       fireEvent.click(
         within(screen.getByRole("group", { name: new RegExp(`^${label}`) })).getAllByRole(
           "button"

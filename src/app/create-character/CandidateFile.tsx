@@ -1,15 +1,12 @@
 "use client";
 
 import Image from "next/image";
+import { CheckCircle2, Camera, X } from "lucide-react";
 import { Button } from "@/components/ui";
 import { bypassNextImageOptimization } from "@/lib/images/bypassImageOptimization";
 import { getEconomicPositionName, getSocialPositionName } from "@/lib/utils/politics";
-import { getDisplayLean, getLeanLabel, getSocialLeanLabel } from "@/lib/utils/demographics";
-import {
-  mainPartiesFor,
-  regionLeanLabel,
-  type PartyLabelSource,
-} from "@/lib/regionLean/partyLabel";
+import { medianVoterLeanLabel } from "@/lib/regionLean/medianVoterLean";
+import type { PartyLabelSource } from "@/lib/regionLean/partyLabel";
 import {
   ALIGNMENT_META,
   alignmentBand,
@@ -19,7 +16,6 @@ import {
 } from "@/lib/registration/alignment";
 import { PartyLogo } from "@/components/PartyLogo";
 import type { CountryId } from "@/lib/constants/countriesCore";
-import { EDUCATION_OPTIONS, GENDER_OPTIONS, RACE_OPTIONS, labelFor } from "./creatorOptions";
 import { ALLOWED_IMAGE_TYPES, type PickedImage } from "./useImagePick";
 
 export interface CandidateFileRequirement {
@@ -45,21 +41,23 @@ interface CandidateFileProps {
   partyCountryId: CountryId | null;
   partyPoint: CompassPoint | null;
   position: CompassPoint;
-  demographics: { race: string; gender: string; education: string; wealth: string };
+  demographics?: { race: string; gender: string; education: string; wealth: string };
   startingCapital: string | null;
   requirements: CandidateFileRequirement[];
   isSubmitting: boolean;
   /** Optional portrait and header the player chose; uploaded after creation. */
   portrait: PickedImage;
   header: PickedImage;
-  /** The country's parties; the two main ones set the scale for the electoral lean label. */
+  /** Fallback hero banner when no custom header image has been chosen. */
+  defaultBannerUrl?: string | null;
+  /** The country's parties; retained on props for caller compatibility. */
   parties?: readonly PartyLabelSource[];
 }
 
 /**
- * The live candidate record. Every choice on the left writes into this panel
- * immediately, so the player sees the politician they are assembling — and the
- * policy distances that will decide their first election — before submitting.
+ * The live candidate dossier. Every choice on the left writes into this panel
+ * immediately, so the player sees the politician they are assembling, and the
+ * policy distances that will decide their first election, before submitting.
  */
 export function CandidateFile({
   name,
@@ -74,89 +72,103 @@ export function CandidateFile({
   partyCountryId,
   partyPoint,
   position,
-  demographics,
   startingCapital,
   requirements,
   isSubmitting,
   portrait,
   header,
-  parties = [],
+  defaultBannerUrl,
 }: CandidateFileProps) {
-  const mainParties = mainPartiesFor(parties);
-  const accent = partyColor ?? "var(--color-muted)";
+  const accent = partyColor ?? "var(--color-primary)";
+  const hasPartyColor = Boolean(partyColor);
   const outstanding = requirements.filter((r) => !r.met);
+  const metCount = requirements.length - outstanding.length;
 
   const partyDistance = partyPoint ? compassDistance(position, partyPoint) : null;
-  const electorateDistance = electorate ? compassDistance(position, electorate) : null;
 
   return (
-    <div className="overflow-hidden rounded-lg border border-card-border bg-card shadow-panel">
-      <div className="flex items-center justify-between gap-2 border-b border-card-border px-4 py-2">
-        <span className="font-mono text-body-sm uppercase tracking-[0.18em] text-muted">
-          Candidate file
-        </span>
-        {countryFlagUrl && countryName && (
-          <span className="relative h-4 w-6 overflow-hidden rounded-sm">
-            <Image
-              src={countryFlagUrl}
-              alt={countryName}
-              fill
-              sizes="24px"
-              className="object-cover"
-              unoptimized={bypassNextImageOptimization(countryFlagUrl)}
-            />
-          </span>
-        )}
+    <div className="overflow-hidden rounded-xl border border-card-border bg-card">
+      {/* Top dossier header */}
+      <div className="flex items-center justify-between gap-2 border-b border-card-border/80 bg-card-muted/50 px-4 py-2.5">
+        <span className="text-body-sm font-semibold text-muted">Candidate dossier</span>
+        <div className="flex items-center gap-2">
+          {requirements.length > 0 && (
+            <span
+              className={`rounded-full border px-2 py-0.5 font-mono text-body-xs font-semibold ${
+                outstanding.length === 0
+                  ? "border-success/40 bg-success/10 text-success"
+                  : "border-card-border bg-card text-muted"
+              }`}
+            >
+              {metCount}/{requirements.length}
+            </span>
+          )}
+          {countryFlagUrl && countryName && (
+            <span className="relative h-4 w-6 overflow-hidden rounded-sm ring-1 ring-card-border">
+              <Image
+                src={countryFlagUrl}
+                alt={countryName}
+                fill
+                sizes="24px"
+                className="object-cover"
+                unoptimized={bypassNextImageOptimization(countryFlagUrl)}
+              />
+            </span>
+          )}
+        </div>
       </div>
 
-      {/* Header band, tinted by the party until a photo is chosen. `accent` is
-          either a stored party hex or a CSS var, so tints go through color-mix
-          rather than hex-alpha concatenation. */}
-      <div
-        className="relative h-20 w-full"
-        style={{ backgroundColor: `color-mix(in srgb, ${accent} 13%, transparent)` }}
-      >
+      {/* Banner band using the player's header upload or the country hero fallback. */}
+      <div className="relative h-24 w-full overflow-hidden bg-card-muted">
         {header.previewUrl ? (
           <Image
             src={header.previewUrl}
             alt=""
             aria-hidden
             fill
-            sizes="21rem"
+            sizes="22rem"
             unoptimized
             className="object-cover"
           />
         ) : (
-          <div
-            aria-hidden
-            className="absolute inset-0"
-            style={{
-              background: `linear-gradient(135deg, color-mix(in srgb, ${accent} 20%, transparent) 0%, transparent 65%)`,
-            }}
-          />
+          <>
+            <Image
+              src={defaultBannerUrl ?? "/static/actions/2027/hero.webp"}
+              alt=""
+              aria-hidden
+              fill
+              sizes="22rem"
+              unoptimized
+              className="object-cover"
+            />
+            <div aria-hidden className="absolute inset-0 bg-black/30" />
+          </>
         )}
-        <ImagePickButton image={header} label="header image" className="absolute right-2 top-2" />
+        <ImagePickButton
+          image={header}
+          label="header image"
+          className="absolute right-2.5 top-2.5"
+        />
       </div>
 
-      <div className="px-4 pb-3">
-        {/* Portrait overlaps the header band, as on the profile page. The pick
-            control sits clear of the frame so it never masks the photo. */}
-        <div className="-mt-9 mb-2 flex items-end gap-2">
+      {/* Portrait & identity */}
+      <div className="px-4 pb-4">
+        <div className="-mt-10 mb-2.5 flex items-end gap-2.5">
           <div
-            className="relative z-10 h-[4.5rem] w-[4.5rem] shrink-0 overflow-hidden rounded-lg border-2 bg-card-muted shadow-card"
-            style={{ borderColor: accent }}
+            className="relative z-10 h-20 w-20 shrink-0 overflow-hidden rounded-xl border-2 bg-card-muted"
+            style={{ borderColor: hasPartyColor ? accent : "var(--color-card-border)" }}
           >
             {portrait.previewUrl ? (
               <Image
                 src={portrait.previewUrl}
                 alt=""
                 fill
-                sizes="72px"
+                sizes="80px"
                 unoptimized
                 className="object-cover"
               />
             ) : (
-              <span className="flex h-full w-full items-center justify-center text-heading text-muted/70">
+              <span className="flex h-full w-full items-center justify-center text-heading-lg font-bold text-muted/70">
                 {name.trim().charAt(0).toUpperCase() || "?"}
               </span>
             )}
@@ -165,33 +177,33 @@ export function CandidateFile({
         </div>
 
         {(portrait.error || header.error) && (
-          <p role="alert" className="mb-1.5 text-body-sm text-error">
+          <p role="alert" className="mb-2 text-body-sm text-error">
             {portrait.error ?? header.error}
           </p>
         )}
 
         <p
-          className={`text-heading leading-tight ${
-            name ? "text-foreground" : "text-muted/60 italic"
+          className={`text-heading font-bold leading-tight tracking-tight ${
+            name ? "text-foreground" : "italic text-muted/65"
           }`}
         >
           {name || "Unnamed candidate"}
         </p>
-        <p className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-body-sm text-muted">
+
+        {/* Div rather than p so PartyLogo's div never triggers a hydration mismatch. */}
+        <div className="mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-body-sm text-muted">
           {partyName ? (
-            // Logo and name share one flex item so the logo never orphans onto
-            // its own line when a long party name wraps.
-            <span className="inline-flex min-w-0 items-baseline gap-1.5">
+            <span className="inline-flex min-w-0 items-center gap-1.5">
               {partyId && partyCountryId && (
                 <PartyLogo
                   partyId={partyId}
                   partyColor={accent}
                   countryId={partyCountryId}
                   size="h-4 w-4"
-                  className="shrink-0 self-center"
+                  className="shrink-0"
                 />
               )}
-              <span className="font-medium" style={{ color: accent }}>
+              <span className="font-semibold" style={{ color: hasPartyColor ? accent : undefined }}>
                 {partyName}
               </span>
             </span>
@@ -204,35 +216,46 @@ export function CandidateFile({
               <span>{regionName}</span>
             </>
           )}
-        </p>
+        </div>
       </div>
 
-      <dl className="divide-y divide-card-border/60 border-y border-card-border/60">
-        <FileRow label="Ideology">{ideologyLabel(position)}</FileRow>
-        <FileRow label="Economic">
-          {getEconomicPositionName(position.economic)}{" "}
-          <span className="text-muted">({signed(position.economic)})</span>
-        </FileRow>
-        <FileRow label="Social">
-          {getSocialPositionName(position.social)}{" "}
-          <span className="text-muted">({signed(position.social)})</span>
-        </FileRow>
-        <FileRow label="Background">
-          {demographics.race || demographics.gender || demographics.education
-            ? [
-                labelFor(GENDER_OPTIONS, demographics.gender),
-                labelFor(RACE_OPTIONS, demographics.race),
-                labelFor(EDUCATION_OPTIONS, demographics.education),
-              ]
-                .filter((v) => v !== "—")
-                .join(" · ")
-            : "—"}
-        </FileRow>
-        <FileRow label="Starting capital">{startingCapital ?? "—"}</FileRow>
-      </dl>
+      {/* Snapshot stat tiles */}
+      <div className="space-y-3 border-t border-card-border/70 px-4 py-3.5">
+        <div className="grid grid-cols-2 gap-2">
+          <div className="rounded-xl border border-card-border/70 bg-card-muted/50 p-2.5">
+            <span className="block text-body-xs font-medium text-muted">Ideology</span>
+            <span className="mt-1 block text-body-sm font-semibold text-foreground">
+              {ideologyLabel(position)}
+            </span>
+          </div>
+          <div className="rounded-xl border border-card-border/70 bg-card-muted/50 p-2.5">
+            <span className="block text-body-xs font-medium text-muted">Starting capital</span>
+            <span className="mt-1 block font-mono text-body-sm font-semibold text-foreground">
+              {startingCapital ?? "Not set"}
+            </span>
+          </div>
+        </div>
 
-      {(partyDistance != null || electorateDistance != null) && (
-        <div className="space-y-1.5 border-b border-card-border/60 px-4 py-3">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="rounded-md border border-card-border/70 bg-card-muted/40 px-2 py-0.5 text-body-xs text-muted">
+            Econ:{" "}
+            <span className="font-medium text-foreground">
+              {getEconomicPositionName(position.economic)} ({signed(position.economic)})
+            </span>
+          </span>
+          <span className="rounded-md border border-card-border/70 bg-card-muted/40 px-2 py-0.5 text-body-xs text-muted">
+            Social:{" "}
+            <span className="font-medium text-foreground">
+              {getSocialPositionName(position.social)} ({signed(position.social)})
+            </span>
+          </span>
+        </div>
+      </div>
+
+      {/* Electoral fit */}
+      {(partyDistance != null || (electorate != null && regionName != null)) && (
+        <div className="space-y-2 border-t border-card-border/70 px-4 py-3.5">
+          <span className="block text-body-xs font-medium text-muted">Electoral fit</span>
           {partyDistance != null && partyName && (
             <VerdictLine
               label={`Distance to ${partyAbbreviation ?? partyName}`}
@@ -240,28 +263,23 @@ export function CandidateFile({
               detail="Primaries punish candidates who run against their own platform."
             />
           )}
-          {electorateDistance != null && regionName && (
-            <VerdictLine
-              label={`Distance to ${regionName} voters`}
-              distance={electorateDistance}
-              detail={
-                electorate
-                  ? `Electoral lean: ${regionLeanLabel(
-                      getDisplayLean(electorate.economic, electorate.social),
-                      mainParties
-                    )}. Economic: ${getLeanLabel(electorate.economic)}. Social: ${getSocialLeanLabel(
-                      electorate.social
-                    )}.`
-                  : undefined
-              }
-            />
+          {electorate != null && regionName && (
+            <div className="rounded-xl border border-card-border/60 bg-card-muted/40 p-2.5">
+              <span className="block text-body-sm font-medium text-foreground/90">
+                {regionName} voters
+              </span>
+              <p className="mt-1 text-body-sm leading-snug text-muted">
+                Median Voter Lean: {medianVoterLeanLabel(electorate.economic, electorate.social)}
+              </p>
+            </div>
           )}
         </div>
       )}
 
-      <div className="px-4 py-3">
+      {/* Checklist & Submit */}
+      <div className="border-t border-card-border/70 bg-card-muted/30 px-4 py-3.5">
         {outstanding.length > 0 ? (
-          <ul className="mb-3 space-y-1">
+          <ul className="mb-3 space-y-1.5">
             {outstanding.map((r) => (
               <li key={r.key} className="flex items-center gap-2 text-body-sm text-muted">
                 <span
@@ -273,17 +291,21 @@ export function CandidateFile({
             ))}
           </ul>
         ) : (
-          <p className="mb-3 text-body-sm text-success">File complete.</p>
+          <p className="mb-3 flex items-center gap-1.5 text-body-sm font-medium text-success">
+            <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden />
+            File complete.
+          </p>
         )}
 
         <Button
           type="submit"
           variant="primary"
+          size="lg"
           isLoading={isSubmitting}
           disabled={outstanding.length > 0}
           className="w-full"
         >
-          {isSubmitting ? "Filing…" : "Enter the arena"}
+          {isSubmitting ? "Filing..." : "Enter the arena"}
         </Button>
       </div>
     </div>
@@ -311,23 +333,10 @@ function ImagePickButton({
   return (
     <span className={`flex items-center gap-1 ${className}`}>
       <label
-        className="flex h-6 cursor-pointer items-center gap-1 rounded border border-card-border bg-background/90 px-1.5 text-body-sm text-muted transition-colors hover:border-primary/50 hover:text-foreground"
+        className="flex h-7 cursor-pointer items-center gap-1 rounded-lg border border-card-border bg-background/90 px-2 text-body-xs font-medium text-muted backdrop-blur-sm transition-colors hover:border-primary/50 hover:text-foreground"
         title={`Add a ${label} (optional)`}
       >
-        <svg
-          className="h-3 w-3"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth={2}
-        >
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"
-          />
-          <circle cx="12" cy="13" r="3" />
-        </svg>
+        <Camera className="h-3.5 w-3.5" aria-hidden />
         <span className="sr-only">{`Add a ${label}`}</span>
         <input
           type="file"
@@ -341,24 +350,13 @@ function ImagePickButton({
           type="button"
           onClick={image.clear}
           title={`Remove ${label}`}
-          className="flex h-6 w-6 items-center justify-center rounded border border-card-border bg-background/90 text-body-sm text-muted transition-colors hover:border-error/50 hover:text-error"
+          className="flex h-7 w-7 items-center justify-center rounded-lg border border-card-border bg-background/90 text-muted backdrop-blur-sm transition-colors hover:border-error/50 hover:text-error"
         >
-          <span aria-hidden>×</span>
+          <X className="h-3.5 w-3.5" aria-hidden />
           <span className="sr-only">{`Remove ${label}`}</span>
         </button>
       )}
     </span>
-  );
-}
-
-function FileRow({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div className="flex items-baseline justify-between gap-3 px-4 py-1.5">
-      <dt className="shrink-0 font-mono text-body-sm uppercase tracking-[0.12em] text-muted">
-        {label}
-      </dt>
-      <dd className="min-w-0 text-right text-body-sm">{children}</dd>
-    </div>
   );
 }
 
@@ -373,16 +371,16 @@ function VerdictLine({
 }) {
   const meta = ALIGNMENT_META[alignmentBand(distance)];
   return (
-    <div>
+    <div className="rounded-xl border border-card-border/60 bg-card-muted/40 p-2.5">
       <div className="flex items-start justify-between gap-2">
-        <span className="min-w-0 text-body-sm text-muted">{label}</span>
+        <span className="min-w-0 text-body-sm font-medium text-foreground/90">{label}</span>
         <span
-          className={`shrink-0 rounded border px-1.5 py-0.5 font-mono text-body-sm font-semibold ${meta.toneClass}`}
+          className={`shrink-0 rounded-full border px-2 py-0.5 font-mono text-body-xs font-semibold ${meta.toneClass}`}
         >
           {meta.label} {distance.toFixed(1)}
         </span>
       </div>
-      {detail && <p className="mt-0.5 text-body-sm leading-snug text-muted/70">{detail}</p>}
+      {detail && <p className="mt-1 text-body-sm leading-snug text-muted">{detail}</p>}
     </div>
   );
 }

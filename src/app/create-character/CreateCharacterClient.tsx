@@ -38,8 +38,8 @@ import { type CompassParty } from "./CompassPicker";
 
 import { type CandidateFileRequirement } from "./CandidateFile";
 
+import type { CountryId } from "@/lib/constants/countriesCore";
 import { useImagePick, uploadCharacterImage, settleWithin } from "./useImagePick";
-import { EDUCATION_OPTIONS, GENDER_OPTIONS, RACE_OPTIONS } from "./creatorOptions";
 
 import { useStartingPartyOptions } from "./useStartingPartyOptions";
 import { isStartingPartyEligible } from "@/lib/registration/rules/startingParty";
@@ -234,9 +234,9 @@ function useCreateCharacterClientContext() {
       social: 0,
     },
     demographics: {
-      race: "",
-      gender: "",
-      education: "",
+      race: "other",
+      gender: "nonbinary",
+      education: "college",
       wealth: "",
     },
   });
@@ -295,7 +295,16 @@ function useCreateCharacterClientContext() {
     const draft = readCreateCharacterDraft(accountId, defaultStatBuild());
     if (!draft) return;
     setCountry(draft.country);
-    setFormData({ ...draft.formData, party: "independent" });
+    setFormData({
+      ...draft.formData,
+      party: "independent",
+      demographics: {
+        race: draft.formData.demographics.race || "other",
+        gender: draft.formData.demographics.gender || "nonbinary",
+        education: draft.formData.demographics.education || "college",
+        wealth: draft.formData.demographics.wealth || "",
+      },
+    });
     if (draft.stats) setStats(draft.stats);
     setCompassTouched(draft.compassTouched);
     if (draft.formData.party !== "independent") {
@@ -528,9 +537,9 @@ function useCreateCharacterClientContext() {
         social: randomSocial,
       },
       demographics: {
-        race: pick(RACE_OPTIONS).value,
-        gender: generated?.gender ?? pick(GENDER_OPTIONS).value,
-        education: pick(EDUCATION_OPTIONS).value,
+        race: "other",
+        gender: "nonbinary",
+        education: "college",
         wealth: pick(WEALTH_LEVELS).value,
       },
     });
@@ -580,13 +589,8 @@ function useCreateCharacterClientContext() {
       return;
     }
 
-    if (
-      !formData.demographics.race ||
-      !formData.demographics.gender ||
-      !formData.demographics.education ||
-      !formData.demographics.wealth
-    ) {
-      setError("Please select all background options for your character");
+    if (!formData.demographics.wealth) {
+      setError("Please select a wealth level for your character");
       setIsLoading(false);
       return;
     }
@@ -708,12 +712,13 @@ function useCreateCharacterClientContext() {
                 name: p.name,
                 abbreviation: p.abbreviation,
                 color: p.color,
+                countryId: country ? (country.toUpperCase() as CountryId) : null,
                 economic: p.economicPosition,
                 social: p.socialPosition,
               },
             ]
       ),
-    [parties]
+    [parties, country]
   );
 
   const isOnePartyState = selectedCountry?.governmentType === "onePartyState";
@@ -757,12 +762,7 @@ function useCreateCharacterClientContext() {
       )
     : null;
 
-  const backgroundComplete = Boolean(
-    formData.demographics.race &&
-    formData.demographics.gender &&
-    formData.demographics.education &&
-    formData.demographics.wealth
-  );
+  const backgroundComplete = Boolean(formData.demographics.wealth);
 
   const noPartiesAvailable =
     Boolean(country) && partyOptionsLoadedFor === country && parties.length === 0;
@@ -775,7 +775,7 @@ function useCreateCharacterClientContext() {
       : []),
     { key: "country", label: "Choose a country", met: Boolean(country) },
     { key: "name", label: "Name your politician", met: formData.characterName.trim().length >= 2 },
-    { key: "background", label: "Complete the background", met: backgroundComplete },
+    { key: "background", label: "Choose starting wealth", met: backgroundComplete },
     { key: "region", label: `Choose a home ${regionNoun}`, met: Boolean(formData.homeState) },
     // When parties exist, Independent is the opening value, so require a
     // deliberate choice. An empty list is already an implicit Independent
@@ -805,7 +805,7 @@ function useCreateCharacterClientContext() {
     <div
       ref={errorRef}
       role="alert"
-      className="rounded border border-error/30 bg-error/10 px-3 py-2 text-body-sm text-error"
+      className="rounded-xl border border-error/30 bg-error/10 px-4 py-3 text-body-sm text-error"
     >
       {error}
     </div>
@@ -899,21 +899,27 @@ function AxisStepper({
   leftLabel,
   rightLabel,
   value,
+  valueLabel,
   onChange,
 }: {
   label: string;
   leftLabel: string;
   rightLabel: string;
   value: number;
+  valueLabel?: string;
   onChange: (v: number) => void;
 }) {
+  const signedValue = value > 0 ? `+${value}` : String(value);
   return (
-    <div>
-      <div className="mb-1 flex items-baseline justify-between">
-        <span className="text-body-sm font-medium text-muted">{label}</span>
-        <span className="font-mono text-body-sm tabular-nums">
-          {value > 0 ? `+${value}` : value}
-        </span>
+    <div className="rounded-xl border border-card-border bg-card-muted/60 p-3.5">
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <span className="text-body-sm font-semibold text-foreground">{label}</span>
+        <div className="flex items-center gap-2">
+          {valueLabel && <span className="text-body-sm text-muted">{valueLabel}</span>}
+          <span className="rounded-md border border-card-border bg-card px-2 py-0.5 font-mono text-body-sm font-semibold tabular-nums text-foreground">
+            {signedValue}
+          </span>
+        </div>
       </div>
       {/* The `policy-slider` rule styles the thumb only, so the track is drawn
           behind the transparent input. */}
@@ -929,7 +935,7 @@ function AxisStepper({
         </div>
         <div
           aria-hidden
-          className="pointer-events-none absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 rounded-full bg-track"
+          className="pointer-events-none absolute inset-x-0 top-1/2 h-1.5 -translate-y-1/2 rounded-full bg-track"
         />
         <input
           type="range"
@@ -942,7 +948,7 @@ function AxisStepper({
           className="policy-slider relative h-4 w-full cursor-pointer appearance-none bg-transparent"
         />
       </div>
-      <div className="flex justify-between text-body-sm text-muted">
+      <div className="mt-1 flex justify-between text-body-sm text-muted">
         <span>{leftLabel}</span>
         <span>{rightLabel}</span>
       </div>
@@ -954,11 +960,11 @@ const subscribeCreatorFlow = (notify: () => void) => {
   window.addEventListener("storage", notify);
   return () => window.removeEventListener("storage", notify);
 };
-const defaultCreatorFlow = () => false;
+const defaultCreatorFlow = () => true;
 function readCreatorFlow() {
   try {
-    return window.localStorage.getItem("ahd-creator-flow") === "chat";
+    return window.localStorage.getItem("ahd-creator-flow") !== "steps";
   } catch {
-    return false;
+    return true;
   }
 }

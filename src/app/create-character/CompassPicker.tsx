@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useRef } from "react";
+import { PartyLogo } from "@/components/PartyLogo";
+import type { CountryId } from "@/lib/constants/countriesCore";
 import { POLICY_INTEGER_AXIS_RANGE } from "@/lib/utils/politics";
 import type { CompassPoint } from "@/lib/registration/alignment";
 
@@ -18,6 +20,8 @@ export interface CompassParty extends CompassPoint {
   name: string;
   abbreviation: string;
   color: string;
+  countryId?: CountryId | null;
+  logoUrl?: string | null;
 }
 
 export interface CompassElectorate extends CompassPoint {
@@ -41,7 +45,7 @@ interface CompassPickerProps {
   value: CompassPoint;
   onChange: (next: CompassPoint) => void;
   parties: CompassParty[];
-  electorate: CompassElectorate | null;
+  electorate?: CompassElectorate | null;
   /** Party the player has joined — drawn larger than the rest. */
   selectedPartyId?: string;
   /** Closest party by policy distance — also drawn larger. */
@@ -129,9 +133,46 @@ export function CompassPicker({
       onPointerMove={handlePointerMove}
       onPointerUp={endDrag}
       onPointerCancel={endDrag}
-      className="relative aspect-square w-full touch-none select-none overflow-hidden rounded-md border border-card-border bg-card-muted"
+      className="relative aspect-square w-full touch-none select-none overflow-hidden rounded-xl border border-card-border bg-card-muted shadow-card"
     >
       <svg viewBox="0 0 100 100" className="absolute inset-0 h-full w-full" aria-hidden>
+        {/* Subtle semantic quadrant washes to orient the plane quickly. */}
+        <rect
+          x={PAD}
+          y={PAD}
+          width={(100 - PAD * 2) / 2}
+          height={(100 - PAD * 2) / 2}
+          fill="currentColor"
+          className="text-error"
+          opacity="0.045"
+        />
+        <rect
+          x={50}
+          y={PAD}
+          width={(100 - PAD * 2) / 2}
+          height={(100 - PAD * 2) / 2}
+          fill="currentColor"
+          className="text-primary"
+          opacity="0.045"
+        />
+        <rect
+          x={PAD}
+          y={50}
+          width={(100 - PAD * 2) / 2}
+          height={(100 - PAD * 2) / 2}
+          fill="currentColor"
+          className="text-success"
+          opacity="0.045"
+        />
+        <rect
+          x={50}
+          y={50}
+          width={(100 - PAD * 2) / 2}
+          height={(100 - PAD * 2) / 2}
+          fill="currentColor"
+          className="text-warning"
+          opacity="0.045"
+        />
         {/* Grid: one line per policy step, heavier on the two centre axes. */}
         {Array.from({ length: RANGE * 2 + 1 }, (_, i) => {
           const p = PAD + (i / (RANGE * 2)) * (100 - PAD * 2);
@@ -204,32 +245,6 @@ export function CompassPicker({
             <title>{electorate.label}</title>
           </g>
         )}
-
-        {/* Party platforms. Stored party colours are arbitrary hexes and some
-            sit on top of the theme background (the CDU is #000000), so every
-            dot carries a foreground-tinted ring to stay visible in all themes. */}
-        {parties.map((p) => {
-          const r = p.id === selectedPartyId || p.id === highlightPartyId ? 2.5 : 1.8;
-          return (
-            <g key={p.id}>
-              <circle
-                cx={toX(p.economic)}
-                cy={toY(p.social)}
-                r={r + 0.7}
-                fill="none"
-                stroke="currentColor"
-                className="text-foreground"
-                strokeWidth="0.6"
-                opacity="0.55"
-              />
-              <circle cx={toX(p.economic)} cy={toY(p.social)} r={r} fill={p.color}>
-                <title>
-                  {p.name} — economic {p.economic}, social {p.social}
-                </title>
-              </circle>
-            </g>
-          );
-        })}
       </svg>
 
       {/* Axis captions, sitting in the reserved padding. */}
@@ -247,12 +262,40 @@ export function CompassPicker({
         <span className="absolute bottom-1 left-1/2 -translate-x-1/2">Liberal</span>
       </div>
 
+      {/* Party-logo markers positioned on the same percentage plane as the SVG grid. */}
+      {parties.map((p) => {
+        const emphasized = p.id === selectedPartyId || p.id === highlightPartyId;
+        return (
+          <div
+            key={p.id}
+            aria-hidden
+            title={`${p.name}: economic ${p.economic}, social ${p.social}`}
+            className={`pointer-events-none absolute z-10 flex -translate-x-1/2 -translate-y-1/2 items-center justify-center overflow-hidden rounded-full border-2 bg-card shadow-sm ${
+              emphasized ? "h-7 w-7" : "h-6 w-6"
+            }`}
+            style={{
+              left: `${toX(p.economic)}%`,
+              top: `${toY(p.social)}%`,
+              borderColor: p.color,
+            }}
+          >
+            <PartyLogo
+              partyId={p.id}
+              partyColor={p.color}
+              countryId={p.countryId}
+              logoUrl={p.logoUrl}
+              size="h-4 w-4"
+            />
+          </div>
+        );
+      })}
+
       {/* The candidate pin. Focusable and arrow-key driven. */}
       <button
         type="button"
         onKeyDown={handleKeyDown}
         aria-label={`Your policy position: economic ${value.economic}, social ${value.social}. Use arrow keys to adjust.`}
-        className="absolute z-10 h-6 w-6 -translate-x-1/2 -translate-y-1/2 cursor-grab rounded-full border-2 border-background shadow-panel outline-none ring-1 ring-foreground/60 focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-card-muted active:cursor-grabbing"
+        className="absolute z-20 h-6 w-6 -translate-x-1/2 -translate-y-1/2 cursor-grab rounded-full border-2 border-background shadow-panel outline-none ring-1 ring-foreground/60 focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-card-muted active:cursor-grabbing"
         style={{ left: `${px}%`, top: `${py}%`, backgroundColor: accent }}
       />
     </div>
