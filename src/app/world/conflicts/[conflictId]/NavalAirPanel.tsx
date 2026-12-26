@@ -12,7 +12,7 @@
 import type { NavalAirPanel as NavalAirPanelData } from "./conflictRecordView";
 import { formatCount, formatPercent } from "@/lib/ui/numbers";
 import { toneText } from "@/lib/ui/tone";
-import { Card } from "@/components/ui";
+import { Card } from "@/components/ui/Card";
 
 export function NavalAirPanel({ data }: { data: NavalAirPanelData }) {
   return (

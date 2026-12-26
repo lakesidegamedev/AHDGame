@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useAuthMe } from "@/contexts/AuthDataContext";
 import { fetchJson } from "@/lib/observability/fetchJson";
-import { Button } from "@/components/ui";
+import { Button } from "@/components/ui/Button";
 import { apiErrorText } from "@/lib/errors/catalog";
 import { formatLocalAmountFull } from "@/lib/utils/formattersCore";
 import type { WealthLevel } from "@/lib/constants/characterWealth";

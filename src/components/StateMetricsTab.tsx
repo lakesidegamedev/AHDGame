@@ -15,7 +15,7 @@ import { GdpDecompositionCard } from "@/components/metrics/GdpDecompositionCard"
 import { CategoryHealthOverview } from "@/components/metrics/CategoryHealthOverview";
 import { ApprovalTooltip } from "@/components/ApprovalTooltip";
 import { ApprovalChart } from "@/components/charts/ApprovalChart";
-import { SectionLabel } from "@/components/ui";
+import { SectionLabel } from "@/components/ui/SectionLabel";
 import type { ActiveModifier } from "@/lib/utils/approvalModifiers";
 import { toRollupShape } from "@/components/metrics/toRollupShape";
 import { POLITICAL_METRIC_COUNTRY_IDS } from "@/lib/politicalMetrics/types";

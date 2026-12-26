@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { Badge, SectionLabel } from "@/components/ui";
+import { Badge } from "@/components/ui/Badge";
+import { SectionLabel } from "@/components/ui/SectionLabel";
 import { apiErrorText } from "@/lib/errors/catalog";
 import { partyUrl } from "@/lib/urls";
 import type { CoalitionPact } from "@/lib/db/types/governmentFormation";

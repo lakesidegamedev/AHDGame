@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { formatCurrencyFaceAmount } from "@/lib/currency/formatCurrencyFaceAmount";
-import { Skeleton } from "@/components/ui";
+import { Skeleton } from "@/components/ui/Skeleton";
 
 type HolderType = "user" | "corp" | "reserve";
 

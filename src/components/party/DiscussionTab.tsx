@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { CardSkeleton, Skeleton } from "@/components/ui";
+import { CardSkeleton } from "@/components/ui/loading-skeletons";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { LocalTime } from "@/components/time/LocalTime";
 import { AutoTranslatedText } from "@/components/translation/AutoTranslatedText";
 import ReactMarkdown from "react-markdown";

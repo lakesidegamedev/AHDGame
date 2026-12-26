@@ -3,7 +3,8 @@
 import { useCurrency } from "@/contexts/CurrencyContext";
 import { Fragment, useState } from "react";
 import Link from "next/link";
-import { ListRowSkeleton, Skeleton } from "@/components/ui";
+import { ListRowSkeleton } from "@/components/ui/loading-skeletons";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { LocalTime } from "@/components/time/LocalTime";
 import {
   useShareHistory,

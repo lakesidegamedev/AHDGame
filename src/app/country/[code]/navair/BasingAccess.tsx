@@ -4,7 +4,8 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { apiErrorText } from "@/lib/errors/catalog";
 import type { BasingAgreement, BaseDomain } from "@/lib/navair/rules/supply";
-import { Button, Card } from "@/components/ui";
+import { Button } from "@/components/ui/Button";
+import { Card } from "@/components/ui/Card";
 
 const SELECT_CLASS =
   "ml-2 rounded-lg border border-card-border bg-background px-2.5 py-1.5 text-body-sm text-foreground focus:border-primary/60 focus:outline-none";

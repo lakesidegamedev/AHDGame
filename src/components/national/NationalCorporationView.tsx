@@ -4,7 +4,7 @@ import { apiErrorText } from "@/lib/errors/catalog";
 import { useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { Skeleton } from "@/components/ui";
+import { Skeleton } from "@/components/ui/Skeleton";
 import BackButton from "@/components/BackButton";
 import type { CountryId } from "@/lib/constants/countriesCore";
 import type { NationalCorporationViewModel } from "@/lib/nationalization/nationalCorporationView";

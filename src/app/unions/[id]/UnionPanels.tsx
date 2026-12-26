@@ -1,6 +1,6 @@
 "use client";
 
-import { Tooltip } from "@/components/ui";
+import { Tooltip } from "@/components/ui/Tooltip";
 import type { SectorRow, UnionDetail } from "./unionTypes";
 import {
   SECTOR_STATUS_FILTER_LABEL,

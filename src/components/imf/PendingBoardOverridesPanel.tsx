@@ -4,7 +4,7 @@ import Link from "next/link";
 import { apiErrorText } from "@/lib/errors/catalog";
 import { useState } from "react";
 import { CountryFlag } from "@/components/CountryFlag";
-import { Slider } from "@/components/ui";
+import { Slider } from "@/components/ui/Slider";
 import { useCountryDisplayName } from "@/contexts/RegisteredCountriesContext";
 import type { CountryId } from "@/lib/constants/countriesCore";
 import { countryUrl } from "@/lib/urls";

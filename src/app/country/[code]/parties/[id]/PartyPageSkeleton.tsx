@@ -1,4 +1,4 @@
-import { Skeleton } from "@/components/ui";
+import { Skeleton } from "@/components/ui/Skeleton";
 
 /**
  * Shared skeleton for the party detail route — rendered by both the segment

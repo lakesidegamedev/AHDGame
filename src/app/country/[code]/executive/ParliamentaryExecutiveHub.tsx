@@ -14,7 +14,7 @@ import type {
 } from "@/types/parliamentaryGovernment";
 import { UKGovernmentLayout } from "@/components/uk/UKGovernmentLayout";
 import { PartyChip } from "@/app/congress/components/CongressShared";
-import { SectionLabel } from "@/components/ui";
+import { SectionLabel } from "@/components/ui/SectionLabel";
 import { OfficePlaques, type OfficePlaque } from "./components/OfficePlaques";
 import { getExecutiveIdentity } from "@/lib/constants/institutionIdentity";
 import type { Character } from "@/lib/db/types/character";

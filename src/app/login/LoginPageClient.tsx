@@ -23,7 +23,9 @@ import {
   READINESS_CLIENT_TIMEOUT_MS,
   chooseHopNavigation,
 } from "@/lib/auth/centralLogin/hopRules";
-import { Input, Label, Button } from "@/components/ui";
+import { Input } from "@/components/ui/Input";
+import { Label } from "@/components/ui/Label";
+import { Button } from "@/components/ui/Button";
 import { apiErrorText } from "@/lib/errors/catalog";
 import { readJsonObject } from "@/lib/api/readJsonObject";
 

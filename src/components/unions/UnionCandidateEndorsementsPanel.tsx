@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Badge, Button } from "@/components/ui";
+import { Badge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
 import { apiErrorText } from "@/lib/errors/catalog";
 import { formatPercentDelta, formatScore } from "@/lib/ui/numbers";
 import { scoreUnionCandidateEndorsement } from "@/lib/unions/rules/candidateEndorsements";

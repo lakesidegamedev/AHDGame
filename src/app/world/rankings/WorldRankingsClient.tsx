@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { CountryFlag } from "@/components/CountryFlag";
-import { Skeleton } from "@/components/ui";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { countryUrl } from "@/lib/urls";
 import { COUNTRY_CLIENT_CONFIGS } from "@/lib/constants/countryClientConfig";
 import { metricCategories, type MetricDefinition } from "@/lib/constants/metricDefinitions";

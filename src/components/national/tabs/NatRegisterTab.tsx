@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { EmptyState } from "@/components/ui";
+import { EmptyState } from "@/components/ui/EmptyState";
 import type { NationalCorporationViewModel } from "@/lib/nationalization/nationalCorporationView";
 import type { RegisterRow } from "@/lib/nationalization/registerView";
 import { TAKING_KIND_LABEL } from "@/lib/nationalization/labels";

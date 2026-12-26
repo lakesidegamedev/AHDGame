@@ -2,7 +2,8 @@
 
 import { useState, useMemo } from "react";
 import { Avatar } from "@/components/Avatar";
-import { Button, Input } from "@/components/ui";
+import { Button } from "@/components/ui/Button";
+import { Input } from "@/components/ui/Input";
 
 interface EligibleCharacter {
   _id: string;

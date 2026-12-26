@@ -53,7 +53,7 @@ import { SectorTypeDossier } from "./SectorTypeDossier";
 import { SectorStrategyPanel } from "./SectorStrategyPanel";
 import type { SectorTypeMetricContext } from "./sectorTypeMetrics";
 import { DenseSection, InlineStatus, Segmented, signTone } from "./dense/DenseKit";
-import { Toolbar, ToolbarButton, ToolbarInput, ToolbarSelect } from "@/components/ui";
+import { Toolbar, ToolbarButton, ToolbarInput, ToolbarSelect } from "@/components/ui/Toolbar";
 
 interface SectorsTabProps {
   sectors: SectorDetail[];

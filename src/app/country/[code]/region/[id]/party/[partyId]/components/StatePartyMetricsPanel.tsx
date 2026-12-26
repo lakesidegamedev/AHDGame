@@ -1,4 +1,4 @@
-import { Tooltip } from "@/components/ui";
+import { Tooltip } from "@/components/ui/Tooltip";
 import type { StatePartyData } from "./types";
 import { getOrgLabel, getOrgBarColor, getOrgFlavorText } from "./helpers";
 

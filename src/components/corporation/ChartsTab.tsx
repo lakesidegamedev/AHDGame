@@ -5,7 +5,7 @@ import { realizedNetIncomePerTurn } from "@/lib/corporations/rules/historyFinanc
 import { totalCostsPerTurnFromParts } from "@/lib/corporations/rules/historyFinancials";
 import { useEffect, useState, type ReactNode } from "react";
 import { CorpHistoryPoint } from "./CorporationPageTypes";
-import { Skeleton } from "@/components/ui";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { useCurrency } from "@/contexts/CurrencyContext";
 import { useFeatureSeen } from "@/hooks/useFeatureSeen";
 import { CORP_PAGE_FEATURE_KEYS } from "@/lib/ui/corpPageFeatureKeys";

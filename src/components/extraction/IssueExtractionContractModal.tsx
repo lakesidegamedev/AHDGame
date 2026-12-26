@@ -1,7 +1,7 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Modal } from "@/components/ui";
+import { Modal } from "@/components/ui/Modal";
 import { useTranslations } from "next-intl";
 import {
   PublishTenderForm,

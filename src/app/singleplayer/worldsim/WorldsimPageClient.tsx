@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import dynamic from "next/dynamic";
-import { Skeleton } from "@/components/ui";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { apiErrorText } from "@/lib/errors/catalog";
 
 // The globe is a browser-only canvas that pulls the map registry, the metric

@@ -9,7 +9,7 @@
  */
 
 import { HeroImage } from "@/components/HeroImage";
-import { HeroStatsStrip } from "@/components/ui";
+import { HeroStatsStrip } from "@/components/ui/HeroStatsStrip";
 import { useGameClock } from "@/contexts/useGameClock";
 import type { ElectionsSummary } from "../electionsSelectors";
 

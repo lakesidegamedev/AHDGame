@@ -6,7 +6,7 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCurrency } from "@/contexts/CurrencyContext";
-import { Skeleton } from "@/components/ui";
+import { Skeleton } from "@/components/ui/Skeleton";
 import BackButton from "@/components/BackButton";
 import { PortfolioChart } from "@/components/charts/PortfolioChart";
 import { toneForDelta, toneText } from "@/lib/ui/tone";

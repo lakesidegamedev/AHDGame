@@ -8,7 +8,7 @@ import { apiErrorText } from "@/lib/errors/catalog";
 import { useCallback, useEffect, useState } from "react";
 import { availableHoldingShares, type HoldingTerm } from "@/lib/corporations/rules/holdingTerms";
 
-import { useDialogA11y } from "@/components/ui";
+import { useDialogA11y } from "@/components/ui/useDialogA11y";
 import type { CorporationDetail, MarketOrder, MyShareOrder } from "../CorporationPageTypes";
 
 import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencyCodes";

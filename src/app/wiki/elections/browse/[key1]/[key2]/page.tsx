@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, use } from "react";
 import Link from "next/link";
-import { Skeleton } from "@/components/ui";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { formatElectionTypeLabel } from "@/lib/utils/electionLabels";
 
 interface WikiElectionSummary {

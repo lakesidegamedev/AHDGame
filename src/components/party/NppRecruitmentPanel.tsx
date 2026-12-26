@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback } from "react";
 import { useToast } from "@/contexts/ToastContext";
-import { Skeleton } from "@/components/ui";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { useGameClock } from "@/contexts/useGameClock";
 import { regionApiSubUrl, partyApiUrl } from "@/lib/urls";
 import { NppRecruitSegment } from "@/components/influence/NppRecruitSegment";

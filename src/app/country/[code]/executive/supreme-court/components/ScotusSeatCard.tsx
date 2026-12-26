@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Image from "next/image";
-import { Button } from "@/components/ui";
+import { Button } from "@/components/ui/Button";
 import { InfoTooltip } from "@/components/InfoTooltip";
 import { PartyChip } from "@/app/congress/components/CongressShared";
 import { getJusticePortrait, DEFAULT_JUSTICE_AVATAR } from "@/lib/scotus/justiceImages";

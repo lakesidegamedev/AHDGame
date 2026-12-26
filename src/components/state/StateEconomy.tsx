@@ -8,7 +8,7 @@ import { apiErrorText } from "@/lib/errors/catalog";
 import { useState, useEffect, useCallback, useMemo, useRef, type ReactNode } from "react";
 
 import { useSearchParams } from "next/navigation";
-import { Skeleton } from "@/components/ui";
+import { Skeleton } from "@/components/ui/Skeleton";
 
 import { useCurrency } from "@/contexts/CurrencyContext";
 import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencyCodes";

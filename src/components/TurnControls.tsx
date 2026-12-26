@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { formatDate, getMessageStyle, rawTurnToLarpDate } from "@/lib/utils/formattersCore";
-import { Skeleton } from "@/components/ui";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { apiErrorText } from "@/lib/errors/catalog";
 
 interface GameState {

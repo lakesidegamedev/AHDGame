@@ -22,7 +22,8 @@ import { needsInboxAction, type InboxItem } from "@/lib/inbox/inboxItem";
 import { useOptionalAuthMe } from "@/contexts/AuthDataContext";
 import { bulkMarkRead } from "./bulkMarkRead";
 import { defaultInboxSegment } from "@/lib/inbox/badgeLabel";
-import { Skeleton, ListRowSkeleton } from "@/components/ui";
+import { Skeleton } from "@/components/ui/Skeleton";
+import { ListRowSkeleton } from "@/components/ui/loading-skeletons";
 import type { InboxCategory } from "@/lib/inbox/categories";
 import { CATEGORY_VISUALS } from "./inboxVisuals";
 

@@ -27,7 +27,7 @@ import { getCountryRegionLabels } from "@/lib/country/countryRegionLabels";
 import { getMessageStyle } from "@/lib/utils/formattersCore";
 import type { CharacterBasic, ElectionDisplay, GameStateDisplay } from "@/lib/db/types/display";
 import type { CompositionResponse } from "@/lib/elections/electionResponseTypes";
-import { EmptyState } from "@/components/ui";
+import { EmptyState } from "@/components/ui/EmptyState";
 import { CountryFlag } from "@/components/CountryFlag";
 import { isMapAvailable, selectElectionGroups } from "@/app/elections/components/electionsMapModel";
 import { useHasSession } from "@/contexts/AuthDataContext";

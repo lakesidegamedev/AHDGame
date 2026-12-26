@@ -4,7 +4,7 @@ import { useState } from "react";
 import dynamic from "next/dynamic";
 import { BlendScopeInline } from "@/components/blend/BlendScope";
 import { BLEND } from "@/components/blend/tokens";
-import { Skeleton } from "@/components/ui";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { CollapsibleSection } from "./CollapsibleSection";
 import { StatePresencePanel } from "@/app/campaign/[id]/components/StatePresencePanel";
 import { StateOperationsHere } from "@/app/campaign/[id]/components/StateOperationsSection";

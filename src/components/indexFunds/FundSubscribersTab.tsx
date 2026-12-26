@@ -2,7 +2,7 @@
 import { FundPagination, FUND_PAGE_SIZE } from "./FundPagination";
 
 import { useEffect, useState } from "react";
-import { Skeleton } from "@/components/ui";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { useCurrency } from "@/contexts/CurrencyContext";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 

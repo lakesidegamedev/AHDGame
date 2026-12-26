@@ -4,7 +4,7 @@ import { Metadata } from "next";
 import { NPP_CHANGELOG_PATH } from "@/lib/changelog/paths";
 import { NPP_ENGINE_LEVEL, NPP_ENGINE_VERSION } from "@/lib/nppAutonomy/engineVersion";
 import { publicPageMetadata } from "@/lib/siteMetadata";
-import { HeroStatsStrip } from "@/components/ui";
+import { HeroStatsStrip } from "@/components/ui/HeroStatsStrip";
 import { ChangelogMarkdown } from "../components/ChangelogMarkdown";
 
 export const metadata: Metadata = {

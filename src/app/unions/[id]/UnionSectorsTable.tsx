@@ -4,7 +4,8 @@ import { displayCanadianRegionCode } from "@/lib/countries/ca/regionCodes";
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { StateFlag } from "@/components/StateFlag";
-import { EmptyState, Tooltip } from "@/components/ui";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { Tooltip } from "@/components/ui/Tooltip";
 import {
   ORGANIZE_SECTORS_BATCH_MAX,
   RAID_APPROVAL_EDGE_REQUIRED,

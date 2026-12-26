@@ -15,7 +15,7 @@ import {
 import type { SupplyDocketView, SupplySponsor } from "@/lib/appropriations/docketView";
 import type { PreviousOmnibusPreset } from "@/lib/appropriations/rules/fiscalPackage";
 import { PILL_TRACK, pillClass } from "@/components/ui/selectedState";
-import { TOOLBAR_FIELD_CLASS, ToolbarButton } from "@/components/ui";
+import { TOOLBAR_FIELD_CLASS, ToolbarButton } from "@/components/ui/Toolbar";
 import { BILL_PROPOSE_ACTION_COST } from "@shared/constants/legislation";
 import { formatPercent } from "@/lib/ui/numbers";
 

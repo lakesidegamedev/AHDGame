@@ -5,7 +5,7 @@ import dynamic from "next/dynamic";
 import { PsStrengthCard } from "@/components/party-hub/PsStrengthCard";
 import { Avatar } from "@/components/Avatar";
 import { StateFlag } from "@/components/StateFlag";
-import { EmptyState } from "@/components/ui";
+import { EmptyState } from "@/components/ui/EmptyState";
 import { BuildOrgPanel } from "@/components/state/politics/orgActions/BuildOrgPanel";
 import { TabFallback } from "@/components/state/TabFallback";
 

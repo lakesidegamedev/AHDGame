@@ -8,8 +8,8 @@ import type { PartyTenure } from "@/lib/parties/historyQuery";
 import { getOfficeCountry } from "@/lib/utils/politics";
 import { formatGameMonth, type GameDateAnchor } from "@/lib/utils/gameDate";
 import { formatStableUtc } from "@/lib/time/localTime";
-import { EmptyState } from "@/components/ui";
-import { Modal } from "@/components/ui";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { Modal } from "@/components/ui/Modal";
 import { SectionHeader } from "./ProfileMeters";
 import { PROFILE_LINK_CLASS } from "./profileStyles";
 

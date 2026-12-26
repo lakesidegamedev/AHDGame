@@ -12,7 +12,7 @@ import { useMemo, useState } from "react";
 
 const INITIAL_VISIBLE_ROWS = 30;
 import { useGameClock } from "@/contexts/useGameClock";
-import { ResponsiveTable, type ResponsiveTableColumn } from "@/components/ui";
+import { ResponsiveTable, type ResponsiveTableColumn } from "@/components/ui/ResponsiveTable";
 import type { CharacterBasic, ElectionDisplay } from "@/lib/db/types/display";
 import { buildElectionHref } from "@/app/elections/electionsHelpers";
 import { resolveEntryAction } from "@/lib/elections/entryEligibility";

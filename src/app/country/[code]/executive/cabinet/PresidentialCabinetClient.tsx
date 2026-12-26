@@ -3,7 +3,8 @@
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import Link from "next/link";
 import { HeroImage } from "@/components/HeroImage";
-import { Button, Skeleton } from "@/components/ui";
+import { Button } from "@/components/ui/Button";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { CABINET_HERO } from "@/app/whitehouse/cabinet/CabinetConstants";
 import { type CountryId } from "@/lib/constants/countriesCore";
 import { COUNTRY_CLIENT_CONFIGS } from "@/lib/constants/countryClientConfig";

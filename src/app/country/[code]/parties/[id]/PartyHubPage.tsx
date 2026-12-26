@@ -11,7 +11,9 @@ import { useSearchParams } from "next/navigation";
 import { useOptionalAuthMe } from "@/contexts/AuthDataContext";
 import { useGameTurnStatus } from "@/hooks/useGameEvents";
 
-import { Button, CardSkeleton, Skeleton } from "@/components/ui";
+import { Button } from "@/components/ui/Button";
+import { CardSkeleton } from "@/components/ui/loading-skeletons";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { CountryFlag } from "@/components/CountryFlag";
 
 import { NationalPartyCommitteeRoster } from "./components/NationalPartyCommitteeRoster";

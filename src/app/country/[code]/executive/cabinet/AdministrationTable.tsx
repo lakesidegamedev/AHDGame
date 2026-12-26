@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { OfficeholderPortrait } from "@/components/OfficeholderPortrait";
-import { Badge } from "@/components/ui";
+import { Badge } from "@/components/ui/Badge";
 import { PartyChip } from "@/app/congress/components/CongressShared";
 import { CabinetVoteRow } from "@/app/whitehouse/cabinet/components/CabinetVoteRow";
 import { CabinetNominateModal } from "@/app/whitehouse/cabinet/components/CabinetNominateModal";

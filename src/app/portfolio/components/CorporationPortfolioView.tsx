@@ -9,7 +9,7 @@ import { useSearchParams, useRouter, usePathname } from "next/navigation";
 import { useCurrency } from "@/contexts/CurrencyContext";
 import { formatSignedPercent } from "@/lib/utils/formattersCore";
 import { formatCount, formatPercent } from "@/lib/ui/numbers";
-import { Skeleton } from "@/components/ui";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { CorporationLogo } from "@/components/corporation/CorporationLogo";
 import { PortfolioChart } from "@/components/charts/PortfolioChart";
 import { PortfolioBreakdownChart } from "@/components/charts/PortfolioBreakdownChart";

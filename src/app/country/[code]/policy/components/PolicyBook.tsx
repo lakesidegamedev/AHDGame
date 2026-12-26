@@ -12,7 +12,7 @@ import type { CountryId } from "@/lib/constants/countriesCore";
 import type { PolicyRecordResponse } from "@/lib/policy/types";
 import type { StateTaxRates } from "@/lib/db/types/budget";
 import { computeDomainAxes, computeNationalAxes, isLawRecord } from "@/lib/policy/nationalAxes";
-import { Skeleton } from "@/components/ui";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { PolicyMasthead, type PolicyView } from "./PolicyMasthead";
 import { TitlesRail } from "./TitlesRail";
 import { StatuteBook } from "./StatuteBook";

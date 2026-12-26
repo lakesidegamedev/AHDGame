@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Input } from "@/components/ui";
+import { Input } from "@/components/ui/Input";
 import type { PartyData, PartyMember } from "../../../../../../lib/parties/dto/partyView";
 import { type CountryId } from "@/lib/constants/countriesCore";
 import { getCountryClientConfig } from "@/lib/constants/countryClientConfig";
