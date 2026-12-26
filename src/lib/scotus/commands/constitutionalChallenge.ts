@@ -89,7 +89,7 @@ export async function resolveCharacterChallengeStanding(
 ): Promise<ChallengeStandingRole | null> {
   const cc = countryId.toUpperCase();
   if (!countryHasFeature("supremeCourtDocket", cc)) return null;
-  if (character.countryId && character.countryId.toUpperCase() !== "US") return null;
+  if (character.countryId && character.countryId.toUpperCase() !== cc) return null;
 
   const [partyChair, governor, congressLeader, pacHead] = await Promise.all([
     politicalPartiesCollection(db).findOne(
