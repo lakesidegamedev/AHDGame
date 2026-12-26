@@ -260,6 +260,12 @@ export interface CorporationLookups {
     string,
     import("@/lib/stores/rules/stock/conglomerateScope").ConglomerateScopeEffect
   >;
+  /** gameConfig.politicalEconomyV2Enabled: applies appropriations once and enables V2 tax demand scaling. */
+  politicalEconomyV2Enabled?: boolean;
+  /** gameConfig.sprawlSizeWeightedEnabled: weights sprawl slots by relative site scale (floor 0.20). */
+  sprawlSizeWeightedEnabled?: boolean;
+  /** Size-weighted sector sprawl slot total per corporation id when sprawlSizeWeightedEnabled is true. */
+  corpSectorSprawlWeightByCorpId?: Map<string, number>;
   /** gameConfig.fundedOverheadStage; absent = on (1), 0 = off. */
   fundedOverheadStage?: number;
   /** gameConfig.fundedHeadcountStage; absent = off. */

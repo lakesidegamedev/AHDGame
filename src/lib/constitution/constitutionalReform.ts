@@ -12,7 +12,11 @@ import { recordCountryEvent } from "@/lib/turn/history/recordCountryEvent";
 import { createSystemNewsPost } from "@/lib/news";
 import { logger } from "@/lib/observability/logger";
 import type { ConstitutionalReformProvision } from "@/lib/db/types/legislation";
-import { CONSTITUTIONAL_REFORM_LABELS } from "./constitutionalReformRules";
+import {
+  CONSTITUTIONAL_REFORM_LABELS,
+  isMonarchySystem,
+  isRepublicanSystem,
+} from "./constitutionalReformRules";
 
 const TRANSITION_ELECTION_DELAY_TURNS = 12;
 
@@ -37,6 +41,15 @@ export async function applyConstitutionalReformProvision(
 
   const previousSystem = state.governmentType;
   const electionAtTurn = currentTurn + TRANSITION_ELECTION_DELAY_TURNS;
+  const targetIsMonarchy = isMonarchySystem(provision.targetGovernmentType);
+  const abolishedMonarchy =
+    isMonarchySystem(previousSystem) && isRepublicanSystem(provision.targetGovernmentType);
+  const headOfStateMode = targetIsMonarchy ? "monarchical" : "republican";
+  const monarchyAbolished = targetIsMonarchy
+    ? false
+    : abolishedMonarchy
+      ? true
+      : state.monarchyAbolished === true;
 
   if (previousSystem === "onePartyState") {
     await triggerSystemConversion(db, countryId, currentTurn, {
@@ -45,9 +58,15 @@ export async function applyConstitutionalReformProvision(
       path: "voluntary",
       electionAtTurn,
     });
+    await updateCountryState(db, countryId, {
+      monarchyAbolished,
+      headOfStateMode,
+    });
   } else {
     await updateCountryState(db, countryId, {
       governmentType: provision.targetGovernmentType,
+      monarchyAbolished,
+      headOfStateMode,
       hasLeaderConfidenceModel: false,
       pendingPostConversionElection: {
         atTurn: electionAtTurn,
@@ -61,11 +80,15 @@ export async function applyConstitutionalReformProvision(
       countryId,
       turn: currentTurn,
       eventType: "regime_escalation",
-      title: `${countryName} adopts a ${targetLabel} via legislative constitutional reform`,
+      title: abolishedMonarchy
+        ? `${countryName} abolishes its monarchy and adopts a ${targetLabel}`
+        : `${countryName} adopts a ${targetLabel} via legislative constitutional reform`,
       details: {
         subtype: "constitutional_reform",
         fromSystem: previousSystem,
         targetSystem: provision.targetGovernmentType,
+        monarchyAbolished,
+        headOfStateMode,
         electionAtTurn,
         ...(billId ? { billId } : {}),
       },
@@ -74,8 +97,10 @@ export async function applyConstitutionalReformProvision(
     );
   }
 
-  await createSystemNewsPost(
-    `${countryName} enacted a constitutional reform transitioning to a ${targetLabel}, scheduling transition elections in ${TRANSITION_ELECTION_DELAY_TURNS} turns.`,
-    "legislation"
-  ).catch((err) => logger.error("constitutionalReform", "News post failed", err, { countryId }));
+  const newsCopy = abolishedMonarchy
+    ? `${countryName} abolished its monarchy and enacted a ${targetLabel}, scheduling transition elections in ${TRANSITION_ELECTION_DELAY_TURNS} turns.`
+    : `${countryName} enacted a constitutional reform transitioning to a ${targetLabel}, scheduling transition elections in ${TRANSITION_ELECTION_DELAY_TURNS} turns.`;
+  await createSystemNewsPost(newsCopy, "legislation").catch((err) =>
+    logger.error("constitutionalReform", "News post failed", err, { countryId })
+  );
 }

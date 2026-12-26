@@ -66,6 +66,10 @@ export interface BattleContext extends GeneralBinding {
    * it is worth depends on the demand it covers (see `supplyState`).
    */
   logisticsCoverageByRegion?: Record<string, number>;
+  /** Active partisan resistance supply drain fraction in [0, 0.25]. */
+  resistanceDrainPct?: number;
+  /** Front general order supply multiplier (default 1.0). */
+  frontOrderSupplyMult?: number;
 }
 
 export /**
@@ -212,11 +216,20 @@ export function supplyState(
   }
   demand = Math.max(1, Math.round(demand));
   throughput = Math.round(throughput);
-  // Interdiction cuts what actually arrives, not what the front asks for. Applied here,
-  // after every source of throughput is summed and before anything derives from it, so a
-  // strangled front reads as short of supply through the SAME path as a front with poor
-  // infrastructure, rather than through a second mechanism nobody would think to check.
-  throughput *= 1 - Math.max(0, Math.min(1, interdiction));
+  const orderSupplyMult = ctxs.find((c) => c.frontOrderSupplyMult != null)?.frontOrderSupplyMult;
+  if (orderSupplyMult != null && Number.isFinite(orderSupplyMult)) {
+    throughput *= Math.max(0.5, Math.min(1.5, orderSupplyMult));
+  }
+  const resDrain = ctxs.find((c) => c.resistanceDrainPct != null)?.resistanceDrainPct;
+  const combinedInterdiction = Math.max(
+    0,
+    Math.min(
+      0.6,
+      Math.max(0, Math.min(1, interdiction)) + Math.max(0, Math.min(0.25, resDrain ?? 0))
+    )
+  );
+  // Interdiction and resistance drain cut what actually arrives, not demand.
+  throughput *= 1 - combinedInterdiction;
 
   const level = Math.max(0, Math.min(100, Math.round((throughput / demand) * 100)));
   const state =

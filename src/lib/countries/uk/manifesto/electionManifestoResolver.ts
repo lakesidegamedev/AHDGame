@@ -4,9 +4,11 @@ import type { ObjectId } from "mongodb";
 import { listManifestosForElection } from "@/lib/db/collections/manifestos";
 import { getPledgeCatalogEntry } from "@/lib/countries/uk/manifesto/pledgeCatalog";
 import {
+  brokenPledgeElectionMultiplier,
   buildManifestoMultipliers,
   type GroupLeanWithId,
 } from "@/lib/countries/uk/manifesto/manifestoPopularity";
+import type { ManifestoDeliveryResult } from "@/lib/db/types/manifesto";
 import { runtimeConfig } from "@/lib/config/runtime";
 import type { ElectorateUnit } from "@/lib/demographics/electorateUnit";
 import type { Election } from "@/lib/db/types/election";
@@ -52,6 +54,7 @@ export async function resolveElectionManifestoMultipliers(
     election?: Pick<Election, "_id" | "electionType" | "endTime" | "endTurn">;
     isGeneralElection: boolean;
     groups: GroupLeanWithId[];
+    priorDeliveryByParty?: Record<string, Pick<ManifestoDeliveryResult, "total" | "broken">>;
   }
 ): Promise<Record<string, Record<string, number>> | undefined> {
   if (!args.isGeneralElection || !supportsManifestos(args.countryId)) return undefined;
@@ -75,8 +78,18 @@ export async function resolveElectionManifestoMultipliers(
   }
   if (Object.keys(pledgesByParty).length === 0) return undefined;
 
-  return buildManifestoMultipliers(
+  const multipliers = buildManifestoMultipliers(
     pledgesByParty as Record<string, NonNullable<ReturnType<typeof getPledgeCatalogEntry>>[]>,
     args.groups
   );
+  if (args.priorDeliveryByParty) {
+    for (const [party, byGroup] of Object.entries(multipliers)) {
+      const penalty = brokenPledgeElectionMultiplier(args.priorDeliveryByParty[party]);
+      if (penalty === 1) continue;
+      for (const groupId of Object.keys(byGroup)) {
+        byGroup[groupId] = Math.round(byGroup[groupId] * penalty * 10000) / 10000;
+      }
+    }
+  }
+  return multipliers;
 }

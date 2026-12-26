@@ -233,7 +233,8 @@ function BillDetailContent({ initialBill }: { initialBill: BillDetail | null }) 
 
   // Nationalize/privatize bills need a two-thirds supermajority in free
   // legislatures (spec 2026-06-05) — surfaced in words, not a raw percentage.
-  const supermajority = bill.passRule?.rule === "twoThirds";
+  const supermajority =
+    bill.passRule?.rule === "twoThirds" || bill.passRule?.rule === "threeFourths";
   const supermajorityPct = supermajority ? 67 : undefined;
   const supermajorityLabel = supermajority ? "Two-thirds supermajority to pass" : undefined;
 

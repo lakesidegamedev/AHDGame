@@ -37,6 +37,7 @@ import { conflictTier, belligerentSideOf } from "@/lib/military/conflictVisibili
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { archiveOpensTurn, isConflictConcluded } from "@/lib/military/conflictLifecycle";
 import { hostSideOf, partisanResistance } from "@/lib/military/occupation";
+import { summarizeSignedFront, toSignedControl } from "@/lib/military/rules/signedOccupation";
 import { requirePeaceNegotiator } from "@/lib/api/requirePeaceNegotiator";
 import { treatyEntryOrganizationName } from "@/lib/military/treatyEntryNotice";
 import type { MilitaryUnit } from "@/lib/db/types/militaryUnit";
@@ -715,6 +716,26 @@ export default async function ConflictRecordPage({
       })),
     control: doc.control,
     controlStart,
+    signedFrontSummary:
+      doc.occupationScale === "signed_100" || doc.signedControl != null
+        ? summarizeSignedFront(
+            toSignedControl({
+              occupationScale: doc.occupationScale,
+              signedControl: doc.signedControl,
+              control: doc.control,
+              hostSide: hostSideOf(doc.hostCountry, doc.sideA, doc.sideB),
+            })
+          ).label
+        : undefined,
+    activeResistanceLevel: doc.occupationState?.resistanceLevel,
+    occupierPosture: doc.occupationState?.occupierPosture,
+    theaterFronts: doc.fronts?.map((f) => ({
+      id: f.id,
+      name: f.name,
+      regionIds: f.regionIds,
+      weight: f.weight,
+      control: f.control,
+    })),
     hostEntities,
     hostRegionCodes,
     hasMap,

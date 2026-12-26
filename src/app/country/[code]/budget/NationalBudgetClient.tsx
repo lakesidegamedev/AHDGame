@@ -7,6 +7,7 @@ import { useTranslations } from "next-intl";
 import { useGameEvents } from "@/hooks/useGameEvents";
 import { TreasuryMasthead, type BudgetLens } from "@/components/budget/treasury/TreasuryMasthead";
 import { TreasurySettlement } from "@/components/budget/treasury/TreasurySettlement";
+import { ServiceFunding } from "@/components/budget/treasury/ServiceFunding";
 import { FiscalStatStrip } from "@/components/budget/treasury/FiscalStatStrip";
 import { AdvisoryStrip } from "@/components/country/AdvisoryStrip";
 import { buildBudgetAdvisories } from "./budgetAdvisories";
@@ -797,6 +798,16 @@ export function NationalBudgetClient({
             receipt={data.lastSettlement}
             cash={budget.treasuryCashLocal}
             sym={moneyPrefix}
+          />
+        )}
+
+        {isLive && data.serviceFunding && (
+          <ServiceFunding
+            funding={data.serviceFunding}
+            sym={moneyPrefix}
+            label={(key) =>
+              labels.spendingLabels[key as keyof typeof labels.spendingLabels] ?? humanizeKey(key)
+            }
           />
         )}
 
