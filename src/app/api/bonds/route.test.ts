@@ -9,9 +9,10 @@ import { getEnabledCountryIds } from "@/lib/countryAccess";
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 vi.mock("@/lib/auth", () => ({ getAuthUser: vi.fn().mockResolvedValue({ isAdmin: true }) }));
 vi.mock("@/lib/countryAccess", () => ({ getEnabledCountryIds: vi.fn().mockResolvedValue([]) }));
-vi.mock("@/lib/gameState", () => ({
-  getGameState: vi.fn().mockResolvedValue({ currentTurn: 12 }),
-}));
+vi.mock("@/lib/gameState", () => {
+  const getGameState = vi.fn().mockResolvedValue({ currentTurn: 12 });
+  return { getGameState, getCachedGameStateCore: getGameState };
+});
 vi.mock("@/lib/currency/corporationCapital", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/currency/corporationCapital")>()),
   loadFxRatesByCurrency: vi.fn().mockResolvedValue(new Map([["JPY", 100]])),
