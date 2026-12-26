@@ -87,7 +87,7 @@ export async function fenceEconomicTurn(
   );
   if (
     !state ||
-    isTurnProcessingNow(state) ||
+    (state.isProcessing && (state.processingKind !== "subhour" || isTurnProcessingNow(state))) ||
     state.resetAdmissionId != null ||
     state.processingKind === "economyReset" ||
     state.processingKind === "stockTaxMigration"

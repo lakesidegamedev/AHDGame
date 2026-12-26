@@ -93,7 +93,12 @@ export function pickBestNppTechNode(
 
 /** One corp bulkWrite entry for the NPP sector-tech-tree auto-unlock. */
 export interface NppTechCorpUpdate {
-  filter: { _id: ObjectId; unlockedTechNodeIds?: { $ne: string } };
+  filter: {
+    _id: ObjectId;
+    unlockedTechNodeIds?: { $ne: string };
+    rdScore?: { $gte: number };
+    liquidCapital?: { $gte: number };
+  };
   update: {
     $set?: Record<string, unknown>;
     $inc?: Record<string, number>;
