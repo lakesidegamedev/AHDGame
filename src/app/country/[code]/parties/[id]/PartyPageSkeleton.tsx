@@ -1,4 +1,4 @@
-import { Skeleton } from "@/components/ui";
+import { Skeleton } from "@/components/ui/Skeleton";
 
 /**
  * Shared skeleton for the party detail route — rendered by both the segment
@@ -10,7 +10,7 @@ import { Skeleton } from "@/components/ui";
 export function PartyPageSkeleton() {
   return (
     <div className="min-h-screen bg-background pb-16">
-      <main className="mx-auto max-w-7xl overflow-x-hidden px-4 py-6 sm:px-6 sm:py-8">
+      <div className="mx-auto max-w-7xl overflow-x-hidden px-4 py-6 sm:px-6 sm:py-8">
         <Skeleton className="mb-4 h-5 w-28" />
 
         <div className="mb-10 overflow-hidden rounded-xl border border-card-border bg-card">
@@ -79,7 +79,7 @@ export function PartyPageSkeleton() {
             </div>
           </section>
         </div>
-      </main>
+      </div>
     </div>
   );
 }

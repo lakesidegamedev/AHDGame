@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback } from "react";
 import { useToast } from "@/contexts/ToastContext";
-import { Skeleton } from "@/components/ui";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { useGameClock } from "@/contexts/useGameClock";
 import { regionApiSubUrl, partyApiUrl } from "@/lib/urls";
 import { NppRecruitSegment } from "@/components/influence/NppRecruitSegment";
@@ -341,7 +341,7 @@ export function NppRecruitmentPanel({
           </div>
           <div className="flex justify-between">
             <span className="text-muted">Funds</span>
-            <span className="text-green-400">
+            <span className="text-success">
               {formatLocalFunds(status.fundCost ?? 0, currencyCode)}
             </span>
           </div>

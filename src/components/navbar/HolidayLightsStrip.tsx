@@ -1,6 +1,7 @@
 "use client";
 
-import type { CSSProperties } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
+import { useBrowserPreferences } from "@/contexts/BrowserPreferencesContext";
 import { useHolidayEffectsActive } from "@/lib/ui/holidaySeason";
 
 const MULTICOLOR_BULBS = [
@@ -50,29 +51,47 @@ function buildStrandGeometry(bulbCount: number, viewBoxWidth: number) {
   return { wirePath, bulbs };
 }
 
+function useMediaQuery(query: string): boolean {
+  const [matches, setMatches] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
+    const mql = window.matchMedia(query);
+    setMatches(mql.matches);
+    const onChange = (event: MediaQueryListEvent) => setMatches(event.matches);
+    mql.addEventListener("change", onChange);
+    return () => mql.removeEventListener("change", onChange);
+  }, [query]);
+
+  return matches;
+}
+
 function LightStrandSvg({
   bulbCount,
   viewBoxWidth,
-  className,
+  animate,
 }: {
   bulbCount: number;
   viewBoxWidth: number;
-  className?: string;
+  animate: boolean;
 }) {
   const { wirePath, bulbs } = buildStrandGeometry(bulbCount, viewBoxWidth);
+  const bulbClass = animate ? "ahd-holiday-bulb" : undefined;
 
   return (
     <svg
       viewBox={`0 0 ${viewBoxWidth} 20`}
       preserveAspectRatio="none"
-      className={`h-5 w-full overflow-visible ${className ?? ""}`}
+      className="block h-5 w-full overflow-visible"
     >
       <path d={wirePath} fill="none" stroke="rgba(160, 174, 165, 0.34)" strokeWidth="1.15" />
       {bulbs.map((b) => {
-        const twinkleStyle = {
-          "--ahd-twinkle-dur": `${b.durationSec}s`,
-          "--ahd-twinkle-delay": `${b.delaySec}s`,
-        } as CSSProperties;
+        const twinkleStyle = animate
+          ? ({
+              "--ahd-twinkle-dur": `${b.durationSec}s`,
+              "--ahd-twinkle-delay": `${b.delaySec}s`,
+            } as CSSProperties)
+          : undefined;
 
         return (
           <g key={b.id}>
@@ -84,17 +103,27 @@ function LightStrandSvg({
               rx="0.8"
               fill="#2c3531"
             />
+            {/* Concentric low-opacity halos avoid expensive live SVG blur filters on mobile GPUs. */}
             <circle
-              className="ahd-holiday-bulb"
+              className={bulbClass}
               cx={b.xMid}
               cy={b.sag + 3.8}
-              r="7.2"
+              r="7.4"
               fill={b.glow}
-              opacity="0.28"
-              style={{ ...twinkleStyle, filter: "blur(3px)" }}
+              opacity="0.10"
+              style={twinkleStyle}
+            />
+            <circle
+              className={bulbClass}
+              cx={b.xMid}
+              cy={b.sag + 3.8}
+              r="4.8"
+              fill={b.glow}
+              opacity="0.22"
+              style={twinkleStyle}
             />
             <ellipse
-              className="ahd-holiday-bulb"
+              className={bulbClass}
               cx={b.xMid}
               cy={b.sag + 3.8}
               rx="2.5"
@@ -127,11 +156,16 @@ export function HolidayLightsStrip({
   holidayActive,
 }: HolidayLightsStripProps) {
   const seasonalActive = useHolidayEffectsActive();
+  const { lowRam } = useBrowserPreferences();
+  const isWide = useMediaQuery(variant === "navbar" ? "(min-width: 1024px)" : "(min-width: 640px)");
+  const prefersReducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
   const isHoliday = holidayActive ?? seasonalActive;
 
   if (!isHoliday) return null;
 
   const positionClass = position === "top" ? "top-0" : "top-[calc(100%-2px)]";
+  const bulbCount = variant === "navbar" ? (isWide ? 26 : 10) : isWide ? 20 : 9;
+  const viewBoxWidth = isWide ? 1280 : 420;
 
   return (
     <div
@@ -139,17 +173,11 @@ export function HolidayLightsStrip({
       aria-hidden="true"
       data-holiday-lights={variant}
     >
-      {variant === "navbar" ? (
-        <>
-          <LightStrandSvg bulbCount={26} viewBoxWidth={1280} className="hidden lg:block" />
-          <LightStrandSvg bulbCount={10} viewBoxWidth={420} className="block lg:hidden" />
-        </>
-      ) : (
-        <>
-          <LightStrandSvg bulbCount={20} viewBoxWidth={1280} className="hidden sm:block" />
-          <LightStrandSvg bulbCount={9} viewBoxWidth={420} className="block sm:hidden" />
-        </>
-      )}
+      <LightStrandSvg
+        bulbCount={bulbCount}
+        viewBoxWidth={viewBoxWidth}
+        animate={!lowRam && !prefersReducedMotion}
+      />
     </div>
   );
 }

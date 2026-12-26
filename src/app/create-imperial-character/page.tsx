@@ -3,7 +3,7 @@
 import { apiErrorText } from "@/lib/errors/catalog";
 import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
-import { Button } from "@/components/ui";
+import { Button } from "@/components/ui/Button";
 import type { State } from "@/lib/db/types/state";
 
 interface EligibleCountry {
@@ -82,8 +82,8 @@ export default function CreateImperialCharacterPage() {
           setEligibleCountries(data.countries ?? []);
         }
         if (statesRes.ok) setStates(await statesRes.json());
-      } catch (err) {
-        console.error("Failed to fetch initial data:", err);
+      } catch {
+        // Leave initial option lists empty on transient network failure.
       }
     };
     fetchData();

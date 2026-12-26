@@ -10,9 +10,15 @@
  */
 
 import Link from "next/link";
+import { Avatar } from "@/components/Avatar";
+import { StateFlag } from "@/components/StateFlag";
+import { PartyLogo } from "@/components/PartyLogo";
+import { Badge } from "@/components/ui/Badge";
 import { useGameClock } from "@/contexts/useGameClock";
+import type { CountryId } from "@/lib/constants/countriesCore";
+import { partyUrl, regionUrl } from "@/lib/urls";
 import { getTimerUrgencyStyle } from "@/lib/utils/formattersCore";
-import type { ElectionDisplay } from "@/lib/db/types/display";
+import type { CandidateDisplay, ElectionDisplay } from "@/lib/db/types/display";
 import { ELECTION_STATE_NAMES, isCompetitiveElection } from "@/app/elections/electionsHelpers";
 import type { EntryAction } from "@/lib/elections/entryEligibility";
 import { isByElectionType } from "@/lib/utils/electionLabels";
@@ -30,10 +36,21 @@ export function RegionCell({ election }: { election: ElectionDisplay }) {
   const regionName = ELECTION_STATE_NAMES[election.state] ?? election.state;
   const cls = election.senateClass ?? election.chamberClass ?? null;
   const seats = election.totalSeats && election.totalSeats > 1 ? election.totalSeats : null;
+  const isNational = election.state.toUpperCase() === election.countryId.toUpperCase();
 
   return (
     <div className="min-w-0">
-      <span className="font-medium text-foreground">{regionName}</span>
+      {isNational ? (
+        <span className="font-medium text-foreground">{regionName}</span>
+      ) : (
+        <Link
+          href={regionUrl(election.countryId, election.state)}
+          className="inline-flex items-center gap-1.5 font-medium text-foreground hover:text-primary hover:underline"
+        >
+          <StateFlag stateId={election.state} size="sm" />
+          <span>{regionName}</span>
+        </Link>
+      )}
       {isByElectionType(election.electionType) && (
         <span className="ml-2">
           <Chip tone="info">By-election</Chip>
@@ -148,10 +165,17 @@ function IncumbentNote({ election }: { election: ElectionDisplay }) {
   );
 }
 
+function candidateHref(cand: CandidateDisplay | undefined): string | null {
+  if (!cand) return null;
+  if (cand.isNPP) return cand.nppId ? `/politicians/npp/${cand.nppId}` : null;
+  return cand.characterId ? `/character/${cand.characterId}` : null;
+}
+
 function FieldCellBody({ election }: { election: ElectionDisplay }) {
   const count = election.candidates.length;
   const polling = election.polling;
   const primaryLeaders = polling?.source === "primary" ? (polling.primaryLeaders ?? []) : [];
+  const candidateById = new Map(election.candidates.map((c) => [c.id, c]));
 
   if (count === 0) {
     return <span className="text-body text-muted">Nobody yet</span>;
@@ -161,21 +185,53 @@ function FieldCellBody({ election }: { election: ElectionDisplay }) {
     const shown = primaryLeaders.slice(0, MAX_PRIMARY_LEADERS_SHOWN);
     const hidden = primaryLeaders.length - shown.length;
     return (
-      <div className="flex min-w-0 flex-col gap-0.5">
-        {shown.map((l) => (
-          <div key={l.partyId} className="flex min-w-0 items-center gap-2">
-            <span
-              className="h-2.5 w-2.5 shrink-0 rounded-full"
-              style={{ backgroundColor: l.partyColor }}
-              aria-hidden
-            />
-            <span className="truncate text-body text-foreground">{l.name}</span>
-            <span className="shrink-0 text-body-sm text-muted">
-              {l.fieldSize === 1 ? "Uncontested" : `${l.sharePct.toFixed(0)}%`} in {l.partyName}{" "}
-              primary
-            </span>
-          </div>
-        ))}
+      <div className="flex min-w-0 flex-col gap-1">
+        {shown.map((l) => {
+          const cand = candidateById.get(l.candidateId);
+          const href = candidateHref(cand);
+          return (
+            <div key={l.partyId} className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
+              {cand ? (
+                <Avatar
+                  url={cand.avatarUrl}
+                  name={l.name}
+                  size="h-5 w-5"
+                  borderKey={cand.borderKey}
+                  tintColor={cand.tintColor}
+                />
+              ) : (
+                <PartyLogo
+                  partyId={l.partyId}
+                  partyColor={l.partyColor}
+                  countryId={election.countryId as CountryId}
+                  size="h-3 w-3"
+                />
+              )}
+              {href ? (
+                <Link
+                  href={href}
+                  className="truncate text-body font-medium text-foreground hover:text-primary hover:underline"
+                >
+                  {l.name}
+                </Link>
+              ) : (
+                <span className="truncate text-body text-foreground">{l.name}</span>
+              )}
+              {cand?.isNPP && (
+                <Badge color="default" variant="tag">
+                  NPP
+                </Badge>
+              )}
+              <Link
+                href={partyUrl(election.countryId, l.partyId)}
+                className="shrink-0 text-body-sm text-muted hover:text-foreground hover:underline"
+              >
+                {l.fieldSize === 1 ? "Uncontested" : `${l.sharePct.toFixed(0)}%`} in {l.partyName}{" "}
+                primary
+              </Link>
+            </div>
+          );
+        })}
         {hidden > 0 && <span className="text-body-sm text-muted">+{hidden} more parties</span>}
         {primaryLeaders.length === 1 && (
           // Without this line a one-party race looked like a row missing its
@@ -190,16 +246,57 @@ function FieldCellBody({ election }: { election: ElectionDisplay }) {
   if (leaderId) {
     const share = polling?.sharesPct?.[leaderId];
     const color = polling?.candidatePartyColors?.[leaderId] ?? "var(--muted)";
+    const cand = candidateById.get(leaderId);
+    const href = candidateHref(cand);
+    const leaderPartyId = polling?.leaderParty ?? cand?.party;
     return (
       <div className="flex min-w-0 items-center gap-2">
-        <span
-          className="h-2.5 w-2.5 shrink-0 rounded-full"
-          style={{ backgroundColor: color }}
-          aria-hidden
-        />
-        <span className="truncate text-body text-foreground">
-          {polling?.leaderName ?? "Leading"}
-        </span>
+        {cand ? (
+          <Avatar
+            url={cand.avatarUrl}
+            name={polling?.leaderName ?? cand.characterName}
+            size="h-5 w-5"
+            borderKey={cand.borderKey}
+            tintColor={cand.tintColor}
+          />
+        ) : (
+          <span
+            className="h-2.5 w-2.5 shrink-0 rounded-full"
+            style={{ backgroundColor: color }}
+            aria-hidden
+          />
+        )}
+        {href ? (
+          <Link
+            href={href}
+            className="truncate text-body font-medium text-foreground hover:text-primary hover:underline"
+          >
+            {polling?.leaderName ?? "Leading"}
+          </Link>
+        ) : (
+          <span className="truncate text-body text-foreground">
+            {polling?.leaderName ?? "Leading"}
+          </span>
+        )}
+        {cand?.isNPP && (
+          <Badge color="default" variant="tag">
+            NPP
+          </Badge>
+        )}
+        {leaderPartyId && leaderPartyId !== "independent" && (
+          <Link
+            href={partyUrl(election.countryId, leaderPartyId)}
+            className="shrink-0"
+            title={polling?.candidatePartyNames?.[leaderId] ?? leaderPartyId}
+          >
+            <PartyLogo
+              partyId={leaderPartyId}
+              partyColor={color}
+              countryId={election.countryId as CountryId}
+              size="h-3 w-3"
+            />
+          </Link>
+        )}
         {count === 1 ? (
           <span className="shrink-0 text-body-sm text-muted">Uncontested</span>
         ) : (

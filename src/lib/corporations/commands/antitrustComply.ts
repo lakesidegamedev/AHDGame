@@ -23,7 +23,10 @@ import {
   type OperatingSectorType,
 } from "@/lib/constants/corporations";
 import { isCeoActor } from "@/lib/corporations/ceoActor";
-import { controlledGroupIds } from "@/lib/corporations/mergerReview/divestiture";
+import {
+  controlledGroupIds,
+  sendDivestitureComplianceReceipt,
+} from "@/lib/corporations/mergerReview/divestiture";
 import { ensurePrimaryNationalCorporation } from "@/lib/nationalization/nationalCorporation";
 import { getNextSequentialId } from "@/lib/db/sequentialId";
 import { getGameState } from "@/lib/gameState";
@@ -234,6 +237,14 @@ export async function complyWithAntitrustOrder(
       { _id: corporation._id },
       { $unset: { pendingDivestiture: "" } }
     );
+    void sendDivestitureComplianceReceipt(corporation, order, {
+      reason: groupSectors.length === 0 ? "no_sectors_held" : "below_threshold",
+      sharePercent:
+        industryTotalRevenue > 0
+          ? Math.round((groupRevenue / industryTotalRevenue) * 10000) / 100
+          : 0,
+      thresholdPercent: order.thresholdPercent,
+    });
     return { ok: true, mode, affectedCount: 0, cleared: true };
   }
 
@@ -274,6 +285,11 @@ export async function complyWithAntitrustOrder(
         { _id: corporation._id },
         { $unset: { pendingDivestiture: "" } }
       );
+      void sendDivestitureComplianceReceipt(corporation, order, {
+        reason: selected.length >= groupSectors.length ? "no_sectors_held" : "below_threshold",
+        sharePercent: 0,
+        thresholdPercent: order.thresholdPercent,
+      });
     }
     return {
       ok: true,
@@ -390,6 +406,11 @@ export async function complyWithAntitrustOrder(
       { _id: corporation._id },
       { $unset: { pendingDivestiture: "" } }
     );
+    void sendDivestitureComplianceReceipt(corporation, order, {
+      reason: selected.length >= groupSectors.length ? "no_sectors_held" : "below_threshold",
+      sharePercent: 0,
+      thresholdPercent: order.thresholdPercent,
+    });
   }
 
   return {

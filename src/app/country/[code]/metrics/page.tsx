@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback } from "react";
 import { fetchJson } from "@/lib/observability/fetchJson";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { SectionLabel } from "@/components/ui";
+import { SectionLabel } from "@/components/ui/SectionLabel";
 import type { MetricCategoryId } from "@/lib/db/types/stateMetrics";
 import { ApprovalChart } from "@/components/charts/ApprovalChart";
 import type { TurnSnapshot } from "@/lib/db/types/centralBank";
@@ -295,8 +295,7 @@ export default function MetricsPage() {
           inflationHistory: cbData.inflationHistory ?? [],
         });
       }
-    } catch (err) {
-      console.error("Error fetching national metrics:", err);
+    } catch {
       setError("Failed to load national metrics");
       setLoading(false);
     }
@@ -415,7 +414,7 @@ export default function MetricsPage() {
 
   return (
     <div className="min-h-screen bg-background pb-16">
-      <main className="mx-auto max-w-7xl overflow-x-hidden px-4 py-8 sm:px-6">
+      <div className="mx-auto max-w-7xl overflow-x-hidden px-4 py-8 sm:px-6">
         {/* Breadcrumb */}
         {runtimeGovType !== "presidential" && (
           <nav className="mb-3 flex items-center gap-2 text-body-sm text-muted">
@@ -438,8 +437,8 @@ export default function MetricsPage() {
         )}
 
         {error && (
-          <div className="rounded-xl border border-red-500/30 bg-red-500/5 p-12 text-center">
-            <p className="text-red-400">{error}</p>
+          <div className="rounded-xl border border-error/30 bg-error/5 p-12 text-center">
+            <p className="text-error">{error}</p>
             <button
               onClick={fetchMetrics}
               className="mt-4 rounded-lg bg-primary px-4 py-2 text-body font-medium text-primary-foreground hover:bg-primary/90"
@@ -609,7 +608,7 @@ export default function MetricsPage() {
             </Link>
           </div>
         )}
-      </main>
+      </div>
     </div>
   );
 }

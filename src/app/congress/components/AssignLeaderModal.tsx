@@ -1,7 +1,7 @@
 "use client";
 
 import { useId } from "react";
-import { Modal } from "@/components/ui";
+import { Modal } from "@/components/ui/Modal";
 import { formatPartyState } from "./CongressShared";
 
 type ChamberMember = {

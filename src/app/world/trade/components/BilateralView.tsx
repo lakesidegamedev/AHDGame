@@ -1,7 +1,11 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
+import { CountryFlag } from "@/components/CountryFlag";
 import { useCurrency } from "@/contexts/CurrencyContext";
+import type { CountryId } from "@/lib/constants/countriesCore";
+import { countryUrl } from "@/lib/urls";
 import {
   COMMODITY_LABELS,
   COMMODITY_ICONS,
@@ -9,7 +13,6 @@ import {
 } from "@/lib/constants/commoditiesCore";
 import type { WorldTradeLedger } from "@/lib/trade/queries/worldTradeLedger";
 import { directionMark, directionToneClass } from "../lib/ledgerFormat";
-import { pillClass } from "@/components/ui/selectedState";
 
 /**
  * Bilateral settlement between a reporter and a partner: directional export
@@ -61,9 +64,11 @@ export default function BilateralView({ ledger }: { ledger: WorldTradeLedger }) 
         />
       </div>
 
-      <div className="rounded-xl border border-card-border bg-card p-5">
-        <div className="flex items-center gap-4">
-          <Seal code={reporter} name={nameOf(reporter)} hue={hueOf(reporter)} />
+      <div className="rounded-xl border border-card-border bg-card p-5 shadow-card">
+        <div className="flex flex-col items-stretch gap-4 sm:flex-row sm:items-center">
+          <div className="flex justify-center sm:block">
+            <Seal code={reporter} name={nameOf(reporter)} />
+          </div>
           <div className="flex flex-1 flex-col gap-3">
             <FlowBar
               label={`${reporter} → ${partner} exports`}
@@ -81,7 +86,7 @@ export default function BilateralView({ ledger }: { ledger: WorldTradeLedger }) 
               >
                 {directionMark(net)} {formatAmountChip(net)}
               </span>
-              <span className="text-body-sm text-muted">
+              <span className="text-center text-body-sm text-muted">
                 {net === 0
                   ? "balanced trade"
                   : `${nameOf(net > 0 ? reporter : partner)} runs the surplus`}
@@ -95,11 +100,13 @@ export default function BilateralView({ ledger }: { ledger: WorldTradeLedger }) 
               align="right"
             />
           </div>
-          <Seal code={partner} name={nameOf(partner)} hue={hueOf(partner)} />
+          <div className="flex justify-center sm:block">
+            <Seal code={partner} name={nameOf(partner)} />
+          </div>
         </div>
       </div>
 
-      <div className="rounded-xl border border-card-border bg-card p-4 sm:p-5">
+      <div className="rounded-xl border border-card-border bg-card p-4 shadow-card sm:p-5">
         <div className="mb-2 flex items-baseline justify-between gap-2">
           <h3 className="text-body-lg font-bold text-foreground">Balance by commodity</h3>
           <span className="text-body-sm text-muted">
@@ -116,15 +123,24 @@ export default function BilateralView({ ledger }: { ledger: WorldTradeLedger }) 
           return (
             <div
               key={r.key}
-              className="flex items-center gap-3 border-t border-card-border py-2.5 first:border-t-0"
+              className="flex flex-col gap-2 border-t border-card-border py-2.5 first:border-t-0 sm:flex-row sm:items-center sm:gap-3"
             >
-              <span className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-md border border-card-border bg-card-elevated font-mono text-body-sm font-bold text-muted">
-                {COMMODITY_ICONS[r.key]}
-              </span>
-              <span className="w-44 truncate text-body-sm font-semibold text-foreground">
-                {COMMODITY_LABELS[r.key]}
-              </span>
-              <div className="flex min-w-[100px] flex-1 items-center">
+              <div className="flex items-center gap-3 sm:w-52 sm:shrink-0">
+                <span className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-md border border-card-border bg-card-elevated font-mono text-body-sm font-bold text-muted">
+                  {COMMODITY_ICONS[r.key]}
+                </span>
+                <span className="min-w-0 flex-1 truncate text-body-sm font-semibold text-foreground">
+                  {COMMODITY_LABELS[r.key]}
+                </span>
+                <span
+                  className={`shrink-0 text-right font-mono text-body-sm font-bold tabular-nums sm:hidden ${directionToneClass(
+                    r.net
+                  )}`}
+                >
+                  {formatAmountChip(r.net)}
+                </span>
+              </div>
+              <div className="flex min-w-[100px] flex-1 items-center pl-10 sm:pl-0">
                 <div className="flex flex-1 justify-end">
                   <div
                     className="h-3 rounded-l-sm bg-error"
@@ -140,7 +156,7 @@ export default function BilateralView({ ledger }: { ledger: WorldTradeLedger }) 
                 </div>
               </div>
               <span
-                className={`w-20 text-right font-mono text-body-sm font-bold tabular-nums ${directionToneClass(
+                className={`hidden w-20 shrink-0 text-right font-mono text-body-sm font-bold tabular-nums sm:block ${directionToneClass(
                   r.net
                 )}`}
               >
@@ -166,25 +182,27 @@ function Picker({
   countries: Array<{ code: string; name: string; hue: string }>;
 }) {
   return (
-    <div className="rounded-xl border border-card-border bg-card p-3">
-      <div className="mb-2 text-body-sm font-medium text-muted">{label}</div>
+    <div className="rounded-xl border border-card-border bg-card p-3 shadow-card">
+      <div className="mb-2 text-body-sm font-semibold uppercase tracking-[0.06em] text-muted">
+        {label}
+      </div>
       <div className="flex flex-wrap gap-1.5">
         {countries.map((c) => {
           const active = value === c.code;
           return (
             <button
               key={c.code}
+              type="button"
               onClick={() => onPick(c.code)}
               aria-pressed={active}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-body-sm ${pillClass(active)}`}
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-body-sm font-medium transition-colors ${
+                active
+                  ? "border-primary bg-primary/10 text-foreground ring-1 ring-primary/30"
+                  : "border-card-border bg-background text-muted hover:border-foreground/30 hover:text-foreground"
+              }`}
             >
-              <span
-                className="flex h-4 w-4 items-center justify-center rounded-full font-mono text-body-sm"
-                style={{ border: `1.5px solid ${c.hue}`, color: c.hue }}
-              >
-                {c.code}
-              </span>
-              {c.code}
+              <CountryFlag country={c.code as CountryId} size="sm" className="rounded-[2px]" />
+              <span>{c.code}</span>
             </button>
           );
         })}
@@ -193,17 +211,17 @@ function Picker({
   );
 }
 
-function Seal({ code, name, hue }: { code: string; name: string; hue: string }) {
+function Seal({ code, name }: { code: string; name: string }) {
   return (
-    <div className="flex w-20 flex-shrink-0 flex-col items-center gap-1.5">
-      <div
-        className="flex h-14 w-14 items-center justify-center rounded-full font-mono text-body-lg font-bold"
-        style={{ border: `2px solid ${hue}`, color: hue, background: `${hue}24` }}
-      >
-        {code}
+    <Link
+      href={countryUrl(code)}
+      className="flex w-28 flex-shrink-0 flex-col items-center gap-2 rounded-xl border border-card-border bg-card-elevated px-3 py-3 text-center transition-colors hover:border-primary/40"
+    >
+      <CountryFlag country={code as CountryId} size="lg" />
+      <div className="text-body-sm font-semibold text-foreground hover:text-primary hover:underline">
+        {name}
       </div>
-      <div className="text-center text-body-sm font-semibold text-foreground">{name}</div>
-    </div>
+    </Link>
   );
 }
 

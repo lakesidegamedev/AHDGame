@@ -304,7 +304,7 @@ export function CorporateBankLoansPanel({
                   <h4 className="text-body-sm font-medium text-foreground">
                     Pay down {payingLoan.bankName} loan
                   </h4>
-                  <p className="text-caption text-muted">
+                  <p className="text-body-sm text-muted">
                     Balance{" "}
                     <span className="font-mono text-foreground">
                       {formatBankMoney(
@@ -349,7 +349,7 @@ export function CorporateBankLoansPanel({
               </div>
 
               <div className="flex flex-wrap items-end gap-2">
-                <label className="flex flex-col gap-1 text-caption text-muted">
+                <label className="flex flex-col gap-1 text-body-sm text-muted">
                   Amount ({payingLoan.currency})
                   <input
                     value={repayAmount}

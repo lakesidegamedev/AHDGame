@@ -9,7 +9,10 @@ import { isBackgroundInPreset } from "@/lib/world/eraRoster";
 import { isExcludedPreset, type PresetExclusions } from "@/lib/seeds/presetExclusions";
 import type { Db } from "mongodb";
 import type { StateResourceCapacity } from "@/lib/db/types/stateResourceCapacity";
-import { chooseSeedExtractionSite } from "@/lib/extraction/rules/seedPlacement";
+import {
+  chooseSeedExtractionSite,
+  rankSeedExtractionSites,
+} from "@/lib/extraction/rules/seedPlacement";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import type { Corporation } from "@/lib/db/types/corporation";
 import { OPERATING_SECTOR_TYPES } from "@/lib/constants/corporations";
@@ -23,6 +26,21 @@ import { DUAL_TRACK_CEILING } from "@/lib/constants/commandEconomyTables";
 import { batchSpawnNppCorporations, NPP_CAPITAL_STATES } from "@/lib/admin/spawnNppCorporation";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { stateResourceCapacityCollection } from "@/lib/db/repositories/stateResourceCapacity";
+import { statesCollection } from "@/lib/db/repositories/states";
+import { selectContiguousRegions } from "@/lib/admin/seed/rules/contiguousRegions";
+import {
+  nppOpeningSlotProfile2027,
+  selectOpeningAnchorState2027,
+} from "@/lib/admin/seed/rules/nppOpeningProfile";
+
+/** Share of a deposit's supported daily revenue granted to each seeded miner. */
+const SEED_EXTRACTION_DEPOSIT_REVENUE_SHARE = 0.25;
+
+/** Seeded NPP competitors per sector for 2027-default (avoids Turn-0 HHI 10,000). */
+export const NPP_CORPS_PER_SECTOR_2027 = 3;
+
+/** Contiguous matching-type opening sectors per seeded 2027 NPP competitor. */
+export const NPP_CONTIGUOUS_SECTORS_2027 = 6;
 
 export interface NppCorpCountryPlan {
   countryId: CountryId;
@@ -87,7 +105,9 @@ export function nppCorpSpawnPlan(preset: string, startingYear: number): NppCorpC
 
   for (const countryId of countries) {
     let perSectorCount: number;
-    if (countryId === usId) {
+    if (preset === "2027-default") {
+      perSectorCount = NPP_CORPS_PER_SECTOR_2027;
+    } else if (countryId === usId) {
       perSectorCount = 1;
     } else {
       const tier = getPresetEnablementTier(preset, countryId);
@@ -144,31 +164,124 @@ export async function seedNppCorporations(
   });
 
   for (const { countryId, perSectorCount } of plan) {
+    const resourceRows =
+      preset === "2027-default" ||
+      (preset === "1991-default" && ["US", "UK", "JP"].includes(countryId))
+        ? await stateResourceCapacityCollection(db)
+            .find({ countryId })
+            .project<Pick<StateResourceCapacity, "stateId" | "resources">>({
+              stateId: 1,
+              resources: 1,
+            })
+            .toArray()
+        : [];
     const extractionSite =
       preset === "1991-default" && ["US", "UK", "JP"].includes(countryId)
-        ? chooseSeedExtractionSite(
-            await stateResourceCapacityCollection(db).find({ countryId }).toArray()
-          )
+        ? chooseSeedExtractionSite(resourceRows)
         : null;
+    const rankedExtractionSites =
+      preset === "2027-default" ? rankSeedExtractionSites(resourceRows) : [];
     const existing = await corporationsCollection(db)
       .find({ ceoType: "npp", countryId })
       .project<Pick<Corporation, "type">>({
         type: 1,
       })
       .toArray();
+    const countryRegionIds =
+      preset === "2027-default"
+        ? (
+            await statesCollection(db)
+              .find({ countryId })
+              .project<{ _id: string; gdp?: number }>({ gdp: 1 })
+              .toArray()
+          )
+            .sort((a, b) => (b.gdp ?? 0) - (a.gdp ?? 0) || a._id.localeCompare(b._id))
+            .map((s) => s._id)
+        : [];
+    const extractionRegionIds =
+      preset === "2027-default" && rankedExtractionSites.length > 0
+        ? rankedExtractionSites
+            .map((site) => site.stateId)
+            .filter((id) => countryRegionIds.includes(id))
+        : countryRegionIds;
+    const extractionSiteByState = new Map(
+      rankedExtractionSites.map((site) => [site.stateId, site])
+    );
+    const resolvedExtractionRegionIds =
+      extractionRegionIds.length > 0 ? extractionRegionIds : countryRegionIds;
     let countrySpawned = 0;
-    for (const market of sectorMarkets) {
+    for (let marketIndex = 0; marketIndex < sectorMarkets.length; marketIndex++) {
+      const market = sectorMarkets[marketIndex]!;
       const present = existing.filter((corp) => corp.type === market.type).length;
       const missing = Math.max(0, perSectorCount - present);
       if (missing === 0) continue;
+      const isDepositExtraction =
+        preset === "2027-default" &&
+        market.type === "extraction" &&
+        rankedExtractionSites.length > 0;
+      const candidatePool =
+        market.type === "extraction" ? resolvedExtractionRegionIds : countryRegionIds;
+      const headquartersPlans =
+        candidatePool.length > 0
+          ? Array.from({ length: missing }, (_, i) => {
+              const profile = nppOpeningSlotProfile2027(countryId, present + i);
+              if (isDepositExtraction) {
+                const site = rankedExtractionSites[(present + i) % rankedExtractionSites.length]!;
+                const siteStates = selectContiguousRegions({
+                  countryId,
+                  startStateId: site.stateId,
+                  targetCount: profile.sectorCount,
+                  allowedRegionIds: candidatePool,
+                });
+                const maxRevenue =
+                  (site.supportedDailyRevenue / getEraUnitScale(preset)) *
+                  SEED_EXTRACTION_DEPOSIT_REVENUE_SHARE;
+                return {
+                  headquartersState: site.stateId,
+                  additionalSectorStates: siteStates.slice(1).filter((id) => {
+                    const extra = extractionSiteByState.get(id);
+                    return (
+                      extra !== undefined &&
+                      extra.strategyId === site.strategyId &&
+                      extra.supportedDailyRevenue >=
+                        site.supportedDailyRevenue * SEED_EXTRACTION_DEPOSIT_REVENUE_SHARE
+                    );
+                  }),
+                  plantsPerSector: profile.plantsPerSector,
+                  startingCapitalAnchor: profile.startingCapitalAnchor,
+                  priceOpeningEarnings: true,
+                  initialStrategyId: site.strategyId,
+                  maximumStartingRevenue: maxRevenue,
+                };
+              }
+              const anchor =
+                selectOpeningAnchorState2027(candidatePool, marketIndex, perSectorCount, i) ??
+                candidatePool[0]!;
+              const cluster = selectContiguousRegions({
+                countryId,
+                startStateId: anchor,
+                targetCount: profile.sectorCount,
+                allowedRegionIds: candidatePool,
+              });
+              return {
+                headquartersState: cluster[0]!,
+                additionalSectorStates: cluster.slice(1),
+                plantsPerSector: profile.plantsPerSector,
+                startingCapitalAnchor: profile.startingCapitalAnchor,
+                priceOpeningEarnings: true,
+              };
+            })
+          : undefined;
       const extractionCap =
         market.type === "extraction" && extractionSite
-          ? (extractionSite.supportedDailyRevenue / getEraUnitScale(preset)) * 0.25
+          ? (extractionSite.supportedDailyRevenue / getEraUnitScale(preset)) *
+            SEED_EXTRACTION_DEPOSIT_REVENUE_SHARE
           : undefined;
       const maximumStartingRevenue = extractionCap;
       const spawned = await batchSpawnNppCorporations(db, countryId, {
         perSectorCount: missing,
         sectorMarkets: [market],
+        ...(headquartersPlans ? { headquartersPlans } : {}),
         ...(market.type === "extraction" && extractionSite
           ? {
               headquartersState: extractionSite.stateId,

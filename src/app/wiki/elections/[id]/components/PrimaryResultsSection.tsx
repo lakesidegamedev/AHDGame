@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { memo, useState } from "react";
-import { SectionLabel } from "@/components/ui";
+import { SectionLabel } from "@/components/ui/SectionLabel";
 import { formatPct } from "../wikiElectionHelpers";
 import type { PrimaryResult, PrimarySnapshotPoint } from "../wikiElectionTypes";
 

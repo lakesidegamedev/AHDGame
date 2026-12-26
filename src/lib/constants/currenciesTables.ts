@@ -669,8 +669,8 @@ export const MONETARY_BASELINES: Record<CountryId, MonetaryBaseline> = {
  *  pushed real reserve pools into the billions. */
 export const INTERVENTION_AGGRESSIVENESS = 20_000_000;
 
-/** Turns a chair must wait between narrow/cancel actions. Matches prime-rate cadence. */
-export const INTERVENTION_POLICY_COOLDOWN_TURNS = 6;
+/** Turns a chair must wait between narrow/cancel actions. */
+export const INTERVENTION_POLICY_COOLDOWN_TURNS = 3;
 
 /** Infamy penalty for a single breach-cycle failure (reserves depleted or guardrail hit). */
 export const INTERVENTION_FAILURE_INFAMY = 15;

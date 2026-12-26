@@ -323,6 +323,9 @@ describe("union industrial-relations dashboard", () => {
             // nothing, and asking for nothing is sent explicitly rather than
             // omitted, so the employer sees a term that was on the table.
             pensionContributionRate: 0,
+            benefitsTier: "standard",
+            workweekHours: 40,
+            severanceWeeks: 2,
           }),
         })
       );

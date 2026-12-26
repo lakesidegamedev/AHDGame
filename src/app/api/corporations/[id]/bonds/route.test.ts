@@ -35,6 +35,7 @@ vi.mock("@/lib/wireEvent", () => ({
 vi.mock("@/lib/gameState", () => ({
   getGameState: vi.fn().mockResolvedValue({ currentTurn: 500, currentYear: 1960 }),
   getGameStateCore: vi.fn().mockResolvedValue({ currentTurn: 500, currentYear: 1960 }),
+  getCachedGameStateCore: vi.fn().mockResolvedValue({ currentTurn: 500, currentYear: 1960 }),
 }));
 vi.mock("@/lib/currency/gdpAnchorRate", () => ({
   loadWorldEraUnitScale: vi.fn().mockResolvedValue(1),

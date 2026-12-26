@@ -4,8 +4,10 @@ import { useGameEvents } from "@/hooks/useGameEvents";
 
 import { useState, useEffect, use, Suspense, useCallback, useMemo } from "react";
 import dynamic from "next/dynamic";
+import Link from "next/link";
 import { useSearchParams, usePathname, useRouter } from "next/navigation";
-import { Skeleton } from "@/components/ui";
+import { CountryFlag } from "@/components/CountryFlag";
+import { Skeleton } from "@/components/ui/Skeleton";
 import BackButton from "@/components/BackButton";
 import { HeroImage } from "@/components/HeroImage";
 import { ExchangeRatesTable } from "@/components/forex/ExchangeRatesTable";
@@ -298,7 +300,7 @@ function ForexPageInner({ params }: { params: Promise<{ code: string }> }) {
   if (enabled === false) {
     return (
       <div className="min-h-screen bg-background pb-16">
-        <main className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-8">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-8">
           <BackButton iconOnly fallbackLabel="Back" fallbackHref="/dashboard" />
           <div className="mt-8 rounded-xl border border-card-border bg-card p-12 text-center shadow-sm">
             <div className="text-display mb-4 font-bold text-muted">¤</div>
@@ -308,7 +310,7 @@ function ForexPageInner({ params }: { params: Promise<{ code: string }> }) {
               in a future update.
             </p>
           </div>
-        </main>
+        </div>
       </div>
     );
   }
@@ -328,7 +330,7 @@ function ForexPageInner({ params }: { params: Promise<{ code: string }> }) {
 
   return (
     <div className="min-h-screen bg-background pb-16">
-      <main className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-8 space-y-8">
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-8 space-y-8">
         {/* Hero Card */}
         <header className="relative overflow-hidden rounded-2xl border border-card-border bg-card shadow-lg">
           <div className="relative h-[175px] w-full sm:h-[220px]">
@@ -347,16 +349,24 @@ function ForexPageInner({ params }: { params: Promise<{ code: string }> }) {
             <div className="absolute inset-0 flex flex-col justify-between px-5 sm:px-6 py-4 sm:py-5">
               <div className="flex items-center justify-between gap-2">
                 <BackButton iconOnly fallbackLabel="Back" fallbackHref="/dashboard" />
-                {!loading && enabled && (
-                  <button
-                    onClick={() => {
-                      openTradeModal(defaultHomeCurrency, firstActiveCounter);
-                    }}
-                    className="rounded-lg bg-black/60 border border-white/30 px-4 py-1.5 text-body-sm font-semibold text-white hover:bg-black/70 transition-colors"
+                <div className="flex items-center gap-2">
+                  <Link
+                    href="/banking"
+                    className="rounded-md border border-white/25 bg-black/50 px-3 py-1.5 text-body-sm font-medium text-white backdrop-blur-sm transition-colors hover:bg-black/70"
                   >
-                    Trade
-                  </button>
-                )}
+                    Banking &amp; Credit
+                  </Link>
+                  {!loading && enabled && (
+                    <button
+                      onClick={() => {
+                        openTradeModal(defaultHomeCurrency, firstActiveCounter);
+                      }}
+                      className="rounded-md bg-primary px-3.5 py-1.5 text-body-sm font-semibold text-primary-foreground shadow transition-colors hover:bg-primary/90"
+                    >
+                      Convert / Trade
+                    </button>
+                  )}
+                </div>
               </div>
               <div className="flex items-end justify-between gap-4">
                 <div className="min-w-0">
@@ -379,14 +389,15 @@ function ForexPageInner({ params }: { params: Promise<{ code: string }> }) {
                 const sellNative = Math.round((r.sellVolume24 ?? 0) * r.rate);
                 const volNative = buyNative + sellNative;
                 return (
-                  <div key={r.currencyCode} className="flex items-center gap-2 text-body-sm">
+                  <div key={r.currencyCode} className="flex items-center gap-1.5 text-body-sm">
+                    <CountryFlag country={r.countryId} size="sm" />
                     <span className="font-bold text-foreground">{r.currencyCode}</span>
                     <span className="font-mono tabular-nums text-foreground">
                       {r.rate != null
                         ? r.rate >= 10
                           ? r.rate.toFixed(2)
                           : r.rate.toFixed(4)
-                        : "—"}
+                        : "-"}
                     </span>
                     <span
                       className={`tabular-nums font-medium ${r.strengthVsBase > 0 ? "text-success" : r.strengthVsBase < 0 ? "text-error" : "text-muted"}`}
@@ -415,34 +426,33 @@ function ForexPageInner({ params }: { params: Promise<{ code: string }> }) {
         {/* Tabs */}
         <div className="space-y-6">
           <div className="border-b border-card-border">
-            <nav className="-mb-px flex gap-6 overflow-x-auto" aria-label="Tabs">
-              {tabs.map((tab) => (
-                <button
-                  key={tab.key}
-                  onClick={() => setActiveTab(tab.key)}
-                  className={`rounded-full transition-colors 
-                    whitespace-nowrap py-1.5 px-3 text-body font-medium transition-colors
-                    ${
-                      activeTab === tab.key
-                        ? "bg-primary text-primary-foreground"
-                        : "text-muted hover:text-foreground hover:bg-card-elevated"
-                    }
-                  `}
-                >
-                  {tab.label}
-                  {tab.count !== undefined && (
-                    <span
-                      className={`ml-2 rounded-full px-2 py-0.5 text-body-sm ${
-                        activeTab === tab.key
-                          ? "bg-primary-foreground/20 text-primary-foreground"
-                          : "bg-card-elevated text-muted"
-                      }`}
-                    >
-                      {tab.count}
-                    </span>
-                  )}
-                </button>
-              ))}
+            <nav className="flex items-center gap-1 overflow-x-auto" aria-label="Tabs">
+              {tabs.map((tab) => {
+                const active = activeTab === tab.key;
+                return (
+                  <button
+                    key={tab.key}
+                    onClick={() => setActiveTab(tab.key)}
+                    aria-current={active ? "page" : undefined}
+                    className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-3 py-2.5 text-body-sm font-medium transition-colors ${
+                      active
+                        ? "border-primary text-foreground"
+                        : "border-transparent text-muted hover:border-card-border hover:text-foreground"
+                    }`}
+                  >
+                    <span>{tab.label}</span>
+                    {tab.count !== undefined && (
+                      <span
+                        className={`font-mono text-body-sm tabular-nums ${
+                          active ? "text-primary" : "text-muted"
+                        }`}
+                      >
+                        {tab.count}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
             </nav>
           </div>
 
@@ -472,6 +482,8 @@ function ForexPageInner({ params }: { params: Promise<{ code: string }> }) {
                       rates={playerRates.length > 0 ? playerRates : activeRates}
                       otherRates={otherRates}
                       countryCode={_country}
+                      homeCurrency={defaultHomeCurrency}
+                      homeRate={rates.find((r) => r.currencyCode === defaultHomeCurrency)?.rate}
                       onOpenTradeForCurrency={(code) => {
                         const counter =
                           FOREX_ACTIVE_CURRENCIES.find(
@@ -507,7 +519,7 @@ function ForexPageInner({ params }: { params: Promise<{ code: string }> }) {
             )}
           </div>
         </div>
-      </main>
+      </div>
 
       <CurrencyTradeModal
         open={tradeOpen}

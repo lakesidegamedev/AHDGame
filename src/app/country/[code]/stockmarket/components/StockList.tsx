@@ -5,7 +5,7 @@ import { aggregateExchangeTotals } from "@/lib/stockExchange/aggregate";
 import { Fragment, useMemo, useState } from "react";
 import Link from "next/link";
 import { useCurrency } from "@/contexts/CurrencyContext";
-import { Tooltip } from "@/components/ui";
+import { Tooltip } from "@/components/ui/Tooltip";
 import { CorporationLogo } from "@/components/corporation/CorporationLogo";
 import { type CountryId } from "@/lib/constants/countriesCore";
 
@@ -424,7 +424,7 @@ export function StockList({
               )}
               {listing.isSubsidiary && (
                 <span
-                  className="px-1.5 py-0.5 rounded-md bg-muted/40 border border-card-border text-muted-foreground uppercase text-body-sm tracking-wide font-semibold"
+                  className="px-1.5 py-0.5 rounded-md bg-muted/40 border border-card-border text-muted uppercase text-body-sm tracking-wide font-semibold"
                   title={
                     listing.subsidiaryParentName
                       ? `Subsidiary — ${listing.subsidiaryParentName}`
@@ -548,7 +548,7 @@ export function StockList({
                 (listing.liquidCurrencyCode as CurrencyCode | undefined) ?? undefined
               )}
           {listing.income != null && (
-            <div className="text-caption text-muted">
+            <div className="text-body-sm text-muted">
               {listing.incomeBasis === "settled" ? `Turn ${listing.incomeTurn}` : "Estimate"}
             </div>
           )}
@@ -748,10 +748,10 @@ export function StockList({
             <button
               key={opt.field}
               onClick={() => handleSort(opt.field)}
-              className={`px-3 py-1.5 rounded-md text-body-sm font-medium transition-colors whitespace-nowrap ${
+              className={`px-3 py-1.5 rounded-md border text-body-sm font-medium transition-colors whitespace-nowrap ${
                 sortField === opt.field
-                  ? "border bg-primary text-primary-foreground border-transparent"
-                  : "bg-card border border-card-border text-muted hover:text-foreground hover:bg-card-elevated"
+                  ? "border-primary bg-primary/10 text-primary"
+                  : "bg-card border-card-border text-muted hover:text-foreground hover:bg-card-elevated"
               }`}
             >
               {opt.label} {sortField === opt.field && (sortDir === "desc" ? "↓" : "↑")}

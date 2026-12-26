@@ -86,10 +86,10 @@ describe("2027 starting lean: census versus stored voter groups", () => {
   }
 });
 
-describe("2027 US opening lean tracks the 2024 presidential result", () => {
-  // The 2027 surface once inherited a 2023 surface that put Iowa left of
-  // California and the Deep South at the center. Every state must now land on
-  // its 2024 margin, on the right side of zero, and keep the national spread.
+describe("2027 US opening lean tracks the 2026-adjusted opening baseline", () => {
+  // Every state must land on its 2027 opening margin target, on the right side
+  // of zero, keeping the 7 core swing states inside < 5 points and OH/IA/TX in
+  // the Leans R band.
   const rows = Object.keys(stateCensusData2027).map((stateId) => {
     const lean = censusStateLean({ _id: stateId, countryId: "US" } as unknown as CensusGroupView, {
       countryId: "US",
@@ -116,6 +116,18 @@ describe("2027 US opening lean tracks the 2024 presidential result", () => {
         Math.sign(r.lean) !== Math.sign(r.target)
     );
     expect(wrongSide).toEqual([]);
+  });
+
+  it("keeps the 7 core swing states inside 5 points and OH/IA/TX in Leans R (5..10 pts)", () => {
+    const byId = new Map(rows.map((r) => [r.stateId, r.lean / LEAN_PER_MARGIN_POINT]));
+    for (const id of ["AZ", "GA", "MI", "NC", "NV", "PA", "WI"]) {
+      expect(Math.abs(byId.get(id)!), `${id} should be Swing (<5 pts)`).toBeLessThan(5);
+    }
+    for (const id of ["OH", "IA", "TX"]) {
+      const m = byId.get(id)!;
+      expect(m, `${id} should be Leans R (5..10 pts)`).toBeGreaterThanOrEqual(5);
+      expect(m, `${id} should be Leans R (5..10 pts)`).toBeLessThan(10);
+    }
   });
 });
 

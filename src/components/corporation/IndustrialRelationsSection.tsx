@@ -3,7 +3,7 @@
 import { apiErrorText } from "@/lib/errors/catalog";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { Button, LoadingSpinner } from "@/components/ui";
+import { LoadingSpinner } from "@/components/ui/LoadingSpinner";
 import { formatPercent, formatScore } from "@/lib/ui/numbers";
 import { DenseSection, SmallButton } from "./dense/DenseKit";
 
@@ -221,9 +221,7 @@ export default function IndustrialRelationsSection({ corpId }: { corpId: string 
         <p role="alert" className="text-body-sm text-error">
           {loadError}
         </p>
-        <Button variant="secondary" size="sm" onClick={() => void load()}>
-          Try again
-        </Button>
+        <SmallButton onClick={() => void load()}>Try again</SmallButton>
       </section>
     );
   }
@@ -486,24 +484,23 @@ export default function IndustrialRelationsSection({ corpId }: { corpId: string 
                         </div>
                       )}
                       <div className="flex flex-wrap items-center gap-2">
-                        <Button
-                          size="sm"
-                          className="bg-success hover:bg-success-muted"
+                        <SmallButton
+                          tone="primary"
                           disabled={pendingId === campaign.campaignId}
                           onClick={() => void act(campaign.campaignId, "accept")}
                         >
                           Accept offer
-                        </Button>
+                        </SmallButton>
                         {canCounter &&
                           (isCounterOpen ? (
                             <>
-                              <Button
-                                size="sm"
+                              <SmallButton
+                                tone="primary"
                                 disabled={pendingId === campaign.campaignId}
                                 onClick={() => void act(campaign.campaignId, "counter")}
                               >
                                 Send counteroffer
-                              </Button>
+                              </SmallButton>
                               <SmallButton onClick={() => setCounterOpenId(null)}>
                                 Cancel
                               </SmallButton>

@@ -1,0 +1,199 @@
+{
+  "contests": {
+    "title": "Concursos",
+    "intro": "Carreras semanales entre jugadores. Al terminar la semana, los tres primeros de cada concurso se reparten el premio en efectivo 50 / 30 / 20 (aprobación del gobierno es todo para el ganador) y empieza una nueva ronda. Las empresas y personajes nuevos entran al iniciar la siguiente ronda. Solo puntúan resultados positivos; un premio sin entrada positiva no se paga. Los empates se ordenan por orden interno fijo. Un personaje puede ganar varios concursos a la vez y cada premio se paga por separado.",
+    "referralIntro": "Invita a jugadores con tu enlace. Una referencia cuenta cuando el invitado crea un personaje.",
+    "endsAt": "La ronda {round} termina",
+    "entrants": "{count, plural, =0 {Sin participantes aún} one {# participante} other {# participantes}}",
+    "noRound": "La próxima ronda abre tras el siguiente turno.",
+    "updatedAt": "Actualizado",
+    "noLeaders": "Aún nadie tiene ganancia positiva. El primero por encima de cero lidera.",
+    "rank": "#",
+    "entry": "Entrada",
+    "score": "Cambio",
+    "yourStanding": "Vas #{rank} de {count}",
+    "notEntered": "No tienes participación en esta ronda.",
+    "signInToTrack": "Inicia sesión para ver tu posición.",
+    "kinds": {
+      "corp_growth_small": {
+        "title": "Crecimiento de pequeñas empresas",
+        "rules": "Crecimiento porcentual de capitalización para empresas dirigidas por jugadores en la mitad menor. El capital inyectado en la ronda no cuenta."
+      },
+      "corp_growth_large": {
+        "title": "Crecimiento de grandes empresas",
+        "rules": "Crecimiento porcentual de capitalización para empresas dirigidas por jugadores en la mitad mayor. El capital inyectado en la ronda no cuenta."
+      },
+      "influence_gain": {
+        "title": "Influencia Nacional",
+        "rules": "Mayor ganancia de Influencia Nacional durante la ronda."
+      },
+      "approval_gain": {
+        "title": "Aprobación gubernamental",
+        "rules": "Más puntos de aprobación ganados por un gobierno dirigido por un jugador, medidos desde que asumió el líder actual, no desde el inicio de la semana. Un líder que empezó alto y bajó muestra una cifra negativa."
+      },
+      "referrals_weekly": {
+        "title": "Referencias semanales",
+        "rules": "Más jugadores nuevos traídos esta semana."
+      },
+      "referrals_iteration": {
+        "title": "Esta iteración",
+        "rules": "Más jugadores nuevos traídos en esta iteración. El conteo se reinicia al comenzar una nueva."
+      },
+      "legislator_bills": {
+        "title": "Legislador de la semana",
+        "rules": "Más leyes promulgadas patrocinadas por ti durante la ronda, nacionales o estatales."
+      },
+      "wealth_growth": {
+        "title": "Crecimiento de patrimonio personal",
+        "rules": "Crecimiento porcentual de tu patrimonio neto: efectivo, ahorros, acciones, bonos y fondos. Transferencias recibidas y préstamos no cuentan."
+      },
+      "party_growth": {
+        "title": "Crecimiento de partido",
+        "rules": "Más miembros ganados por un partido presidido por un jugador. El mismo presidente debe liderar toda la ronda."
+      },
+      "rookie_influence": {
+        "title": "Novato de la semana",
+        "rules": "Más Influencia Nacional ganada por un jugador cuya cuenta se creó en las dos semanas previas a la ronda. Los personajes recreados por reinicio no cuentan como nuevos."
+      },
+      "backbench_influence": {
+        "title": "Revelación de la semana",
+        "rules": "Más Influencia Nacional ganada por un personaje que empezó la ronda en la mitad inferior."
+      },
+      "favorability_gain": {
+        "title": "Imagen pública",
+        "rules": "Mayor ganancia de favorabilidad para un personaje jugador durante la ronda."
+      },
+      "governor_approval": {
+        "title": "Aprobación estatal",
+        "rules": "Más puntos de aprobación ganados en un estado dirigido por un gobernador jugador. Debe permanecer todo el ciclo."
+      },
+      "kingmaker": {
+        "title": "Hacedor de reyes",
+        "rules": "Más elecciones ganadas por candidatos que respaldaste. El respaldo debe seguir vigente al cerrar y no cuenta apoyarse a uno mismo."
+      },
+      "corp_comeback": {
+        "title": "Remontada de la semana",
+        "rules": "Crecimiento porcentual de capitalización para empresas de jugadores que perdieron al menos 10% en la semana previa. El capital inyectado no cuenta."
+      }
+    },
+    "scores": {
+      "percent": "{value}%",
+      "influence": "{value} IN",
+      "approval": "{value} pts",
+      "referrals": "{count, plural, one {# referencia} other {# referencias}}",
+      "bills": "{count, plural, one {# ley promulgada} other {# leyes promulgadas}}",
+      "members": "{value} miembros",
+      "races": "{count, plural, one {# elección acertada} other {# elecciones acertadas}}"
+    },
+    "referrals": {
+      "since": "Contando desde",
+      "yourCount": "{count, plural, =0 {Aún no tienes referencias en esta iteración.} one {Tienes # referencia en esta iteración.} other {Tienes # referencias en esta iteración.}}",
+      "yourRank": "Vas #{rank}.",
+      "invite": "Tu enlace de invitación",
+      "copy": "Copiar enlace",
+      "copied": "Copiado",
+      "none": "Sin referencias aún. Sé el primero.",
+      "notRunning": "El concurso de referencias empieza tras el próximo turno."
+    },
+    "past": {
+      "title": "Ganadores recientes",
+      "empty": "Aún no ha terminado ninguna ronda.",
+      "round": "Ronda {round}",
+      "prize": "Ganó {prize}",
+      "supporter": "Patrocinador para la próxima iteración",
+      "alreadySupporter": "Ya es patrocinador",
+      "formerPlayer": "Antiguo jugador",
+      "iterationTitle": "Referencias de la iteración"
+    },
+    "referralsHeading": "Referencias",
+    "iterationPrize": "Patrocinador durante toda la próxima iteración",
+    "poolLabel": "Bote de esta semana",
+    "prizeLabel": "Premio",
+    "prizeLabelTop3": "Los 3 primeros ganan",
+    "leading": "Liderando",
+    "youLead": "Vas en cabeza",
+    "gapBehind": "{gap} detrás del líder",
+    "countdown": "La ronda {round} termina en",
+    "timeLeft": "{days}d {hours}h {minutes}m",
+    "settling": "Se liquida tras el próximo turno",
+    "settlesTurn": "Se liquida en turno {turn}",
+    "tiedLead": "empatado con el líder",
+    "split": {
+      "podium": "Top 3 reparten 50 / 30 / 20",
+      "winnerTakesAll": "Todo para el ganador"
+    },
+    "navigation": "Concursos y clasificaciones",
+    "tabs": {
+      "current": "Esta semana",
+      "results": "Tus resultados",
+      "rankings": "Clasificación histórica",
+      "contests": "Concursos"
+    },
+    "career": {
+      "title": "Clasificación de carrera",
+      "intro": "Puntuación equilibrada en política, negocios, leyes promulgadas, concursos y logros. Cada área aporta hasta 1.000 puntos. Tus mejores carreras aportan sus puntos; leyes y victorias suman entre todos tus personajes. Los logros de cuenta cuentan una vez."
+    },
+    "champions": {
+      "title": "Campeones históricos",
+      "intro": "En todas las iteraciones, ordenado por victorias, podios y premios pagados. Una entrada por cuenta y ronda. Tu nombre elegido es común en ambas tablas."
+    },
+    "history": {
+      "title": "Tu historial de concursos",
+      "intro": "Resultados finalizados de todos tus personajes e iteraciones. Nombres y puntuaciones quedan tal como cerraron. Los totales incluyen premios pagados; los premios de Patrocinador se muestran aparte. Las rondas anuladas no cuentan.",
+      "rounds": "Rondas disputadas",
+      "wins": "Victorias",
+      "podiums": "Podios premiados",
+      "prizes": "Efectivo ganado",
+      "contest": "Concurso",
+      "iteration": "Iteración",
+      "allTime": "Histórico por concurso",
+      "bestRank": "Mejor puesto",
+      "allContests": "Todos los concursos",
+      "allIterations": "Todas las iteraciones",
+      "filter": "Aplicar filtros",
+      "empty": "Ningún resultado finalizado coincide con esta selección.",
+      "unknownIteration": "Iteración no registrada",
+      "signIn": "Inicia sesión para ver tus resultados en todas las iteraciones.",
+      "placed": "Puesto premiado",
+      "noPrize": "Sin premio",
+      "pages": "Páginas de resultados",
+      "page": "Página {page} de {pages}",
+      "previous": "Anterior",
+      "next": "Siguiente",
+      "player": "Jugador",
+      "placing": "Terminó #{rank} de {count}"
+    },
+    "contestViews": "Rondas y resultados de concursos",
+    "categories": {
+      "business": {
+        "title": "Negocios",
+        "blurb": "Haz crecer empresas y patrimonio personal."
+      },
+      "politics": {
+        "title": "Política",
+        "blurb": "Influencia, imagen y elecciones que decides."
+      },
+      "government": {
+        "title": "Gobierno",
+        "blurb": "Leyes, aprobación y fuerza partidista."
+      },
+      "referrals": {
+        "title": "Referencias",
+        "blurb": "Trae nuevos jugadores."
+      }
+    },
+    "yours": {
+      "title": "Tu posición",
+      "none": "Aún no tienes entradas esta ronda.",
+      "leading": "Liderando",
+      "rank": "#{rank} de {count}"
+    },
+    "row": {
+      "leader": "Líder",
+      "you": "Tú",
+      "open": "Mostrar clasificación",
+      "noLeader": "Sin líder aún",
+      "contests": "{count, plural, one {# concurso} other {# concursos}}"
+    }
+  }
+}

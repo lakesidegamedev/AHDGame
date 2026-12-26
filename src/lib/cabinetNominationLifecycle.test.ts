@@ -55,7 +55,7 @@ function mockParticipantRead(db: MockDb) {
 }
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
-vi.mock("@/lib/gameState", () => ({ getGameState: vi.fn() }));
+vi.mock("@/lib/gameState", () => ({ getGameState: vi.fn(), getCachedGameStateCore: vi.fn() }));
 vi.mock("@/lib/notifications", () => ({ createNotifications: vi.fn() }));
 vi.mock("@/lib/congress/governmentVoteBreakdown", () => {
   const computeCabinetNominationTally = vi.fn();
@@ -91,7 +91,7 @@ describe("processCabinetNominationLifecycle — holder seating", () => {
     mockParticipantRead(db);
     const { getDb } = await import("@/lib/mongodb");
     vi.mocked(getDb).mockResolvedValue(db as unknown as Db);
-    const { getGameState } = await import("@/lib/gameState");
+    const { getCachedGameStateCore: getGameState } = await import("@/lib/gameState");
     vi.mocked(getGameState).mockResolvedValue({ currentTurn: 100 } as never);
     db.collection("cabinetNominations");
     db.collection("cabinetMembers");
@@ -600,7 +600,7 @@ describe("Fed confirmation cabinet conflict", () => {
       };
       const { getDb } = await import("@/lib/mongodb");
       vi.mocked(getDb).mockResolvedValue(db as never);
-      const { getGameState } = await import("@/lib/gameState");
+      const { getCachedGameStateCore: getGameState } = await import("@/lib/gameState");
       vi.mocked(getGameState).mockResolvedValue({ currentTurn: 100 } as never);
       db.collection("fomcNominations");
       db.collectionMocks.fomcNominations.bulkWrite.mockImplementation(async (ops) => ({
@@ -647,7 +647,7 @@ describe("processCabinetNominationLifecycle — rejection notices", () => {
     mockParticipantRead(db);
     const { getDb } = await import("@/lib/mongodb");
     vi.mocked(getDb).mockResolvedValue(db as unknown as Db);
-    const { getGameState } = await import("@/lib/gameState");
+    const { getCachedGameStateCore: getGameState } = await import("@/lib/gameState");
     vi.mocked(getGameState).mockResolvedValue({ currentTurn: 505 } as never);
     db.collection("cabinetNominations");
     db.collection("cabinetMembers");
@@ -773,7 +773,7 @@ describe("processCabinetNominationLifecycle — vice president seating", () => {
     mockParticipantRead(db);
     const { getDb } = await import("@/lib/mongodb");
     vi.mocked(getDb).mockResolvedValue(db as unknown as Db);
-    const { getGameState } = await import("@/lib/gameState");
+    const { getCachedGameStateCore: getGameState } = await import("@/lib/gameState");
     vi.mocked(getGameState).mockResolvedValue({ currentTurn: 100 } as never);
     for (const name of [
       "cabinetNominations",

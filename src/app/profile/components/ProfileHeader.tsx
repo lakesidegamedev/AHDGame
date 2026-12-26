@@ -16,6 +16,7 @@ import { regionUrl, partyUrl } from "@/lib/urls";
 import { CopyProfileLinkButton } from "./CopyProfileLinkButton";
 import { bypassNextImageOptimization } from "@/lib/images/bypassImageOptimization";
 import { Tooltip } from "@/components/ui/Tooltip";
+import { AutoTranslatedText } from "@/components/translation/AutoTranslatedText";
 import { PROFILE_BUTTON_CLASS, PROFILE_LINK_CLASS } from "./profileStyles";
 
 interface ProfileHeaderProps {
@@ -224,9 +225,10 @@ export function ProfileHeader({
 
           {!bioHidden &&
             (character.bio ? (
-              <p className="max-w-[65ch] text-body-lg leading-relaxed text-foreground/90">
-                {character.bio}
-              </p>
+              <AutoTranslatedText
+                text={character.bio}
+                className="max-w-[65ch] text-body-lg leading-relaxed text-foreground/90"
+              />
             ) : (
               <p className="text-body-lg text-muted">{t("noBio")}</p>
             ))}

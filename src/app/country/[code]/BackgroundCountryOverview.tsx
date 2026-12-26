@@ -14,6 +14,7 @@ import {
 import type { CalendarClock } from "@/lib/utils/gameDate";
 import {
   backgroundCountryLinks,
+  deduplicateBriefActions,
   type BackgroundCountryView,
 } from "@/lib/country/background/rules/backgroundCountryView";
 import { AnchorUnitNote } from "@/components/currency/AnchorUnit";
@@ -77,9 +78,11 @@ export function BackgroundCountryOverview({ view, name, startingYear, clock }: P
       seats: p.seats,
     })) ?? [];
 
+  const briefActions = deduplicateBriefActions(view.briefs);
+
   return (
     <div className="min-h-screen bg-background pb-16">
-      <main className="mx-auto min-w-0 max-w-7xl space-y-6 overflow-x-hidden px-4 py-6 sm:px-6 sm:py-10 lg:px-8">
+      <div className="mx-auto min-w-0 max-w-7xl space-y-6 overflow-x-hidden px-4 py-6 sm:px-6 sm:py-10 lg:px-8">
         <header className="overflow-hidden rounded-xl border border-card-border bg-card">
           <div className="px-5 pt-5 sm:px-6">
             <div className="flex min-w-0 items-center gap-3">
@@ -119,35 +122,42 @@ export function BackgroundCountryOverview({ view, name, startingYear, clock }: P
 
         <Section title="Country briefs" testId="background-briefs">
           {view.briefs.length > 0 ? (
-            <ul className="space-y-4">
-              <li className="text-body-sm text-muted">
+            <div className="space-y-4">
+              <p className="text-body-sm text-muted">
                 Briefs are written every few turns and describe the country on the date shown. The
                 figures in the header above are live, so they can be newer than a brief.
-              </li>
-              {view.briefs.map((brief) => (
-                <li key={brief.id} className="space-y-1 text-body-sm">
-                  <div className="flex flex-wrap items-baseline justify-between gap-2">
-                    <span className="font-semibold text-foreground">{brief.headline}</span>
-                    <span className="text-muted">
-                      Posted {rawTurnToLarpDate(brief.turn, startingYear, clock)}
-                    </span>
-                  </div>
-                  <p className="text-muted">{brief.body}</p>
-                  <ul className="flex flex-wrap gap-2">
-                    {brief.actions.map((action) => (
-                      <li key={action.kind}>
-                        <Link
-                          className="rounded-md border border-card-border px-2 py-1 text-foreground hover:bg-background"
-                          href={action.href}
-                        >
-                          {action.label}
-                        </Link>
-                      </li>
-                    ))}
-                  </ul>
-                </li>
-              ))}
-            </ul>
+              </p>
+              {briefActions.length > 0 && (
+                <ul
+                  data-testid="background-briefs-actions"
+                  className="flex flex-wrap gap-2 text-body-sm"
+                >
+                  {briefActions.map((action) => (
+                    <li key={action.kind}>
+                      <Link
+                        className="inline-block rounded-md border border-card-border px-2 py-1 text-foreground hover:bg-background"
+                        href={action.href}
+                      >
+                        {action.label}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <ul className="space-y-4">
+                {view.briefs.map((brief) => (
+                  <li key={brief.id} className="space-y-1 text-body-sm">
+                    <div className="flex flex-wrap items-baseline justify-between gap-2">
+                      <span className="font-semibold text-foreground">{brief.headline}</span>
+                      <span className="text-muted">
+                        Posted {rawTurnToLarpDate(brief.turn, startingYear, clock)}
+                      </span>
+                    </div>
+                    <p className="text-muted">{brief.body}</p>
+                  </li>
+                ))}
+              </ul>
+            </div>
           ) : (
             <p className="text-body text-muted">
               No briefs yet. The country reports on debt, elections, its currency and its budget as
@@ -418,7 +428,7 @@ export function BackgroundCountryOverview({ view, name, startingYear, clock }: P
             )}
           </Section>
         </div>
-      </main>
+      </div>
     </div>
   );
 }

@@ -4,6 +4,8 @@ import { pillClass } from "@/components/ui/selectedState";
 import { SupplyBillTerms } from "@/components/budget/SupplyBillTerms";
 import { SupplyExpirationBanner } from "@/components/budget/SupplyExpirationBanner";
 import { OmnibusAmendmentPanel } from "@/components/budget/OmnibusAmendmentPanel";
+import { EarmarkRidersPanel } from "@/components/budget/EarmarkRidersPanel";
+import { COUNTRY_CURRENCY_MAP, type CurrencyCode } from "@/lib/constants/currencies";
 
 import { useState, useEffect, useCallback, useRef } from "react";
 import { trackAction } from "@/lib/observability/actionBreadcrumb";
@@ -153,7 +155,7 @@ function BillDetailContent({ initialBill }: { initialBill: BillDetail | null }) 
 
   if (uncertain)
     return (
-      <main className="mx-auto max-w-lg space-y-4 p-6">
+      <div className="mx-auto max-w-lg space-y-4 p-6">
         <h1 className="text-heading font-semibold">Check your vote</h1>
         <p role="alert">
           {message || "We could not confirm the response."} Check the latest voting record before
@@ -176,7 +178,7 @@ function BillDetailContent({ initialBill }: { initialBill: BillDetail | null }) 
             Back to Inbox
           </Link>
         )}
-      </main>
+      </div>
     );
 
   if (error && !bill)
@@ -302,7 +304,7 @@ function BillDetailContent({ initialBill }: { initialBill: BillDetail | null }) 
 
   return (
     <div className="min-h-screen bg-background">
-      <main className="mx-auto max-w-7xl min-w-0 px-4 py-6 sm:px-6 sm:py-8 space-y-6">
+      <div className="mx-auto max-w-7xl min-w-0 px-4 py-6 sm:px-6 sm:py-8 space-y-6">
         {/* Back nav */}
         <Link
           href={backHref}
@@ -622,6 +624,18 @@ function BillDetailContent({ initialBill }: { initialBill: BillDetail | null }) 
                 budgetProfile={bill.budgetProfile}
               />
             )}
+
+            <EarmarkRidersPanel
+              billId={bill.id}
+              currencyCode={
+                (bill.supplyStatement?.currencyCode as CurrencyCode | undefined) ??
+                COUNTRY_CURRENCY_MAP[resolvedCountryId] ??
+                "USD"
+              }
+              onUpdated={async () => {
+                await fetchBill();
+              }}
+            />
             {/* Provisions: what the bill would change, proposed vs current */}
             {(bill.provisions?.length ?? 0) > 0 && (
               <div className="min-w-0 rounded-xl border border-card-border bg-card p-5">
@@ -911,7 +925,7 @@ function BillDetailContent({ initialBill }: { initialBill: BillDetail | null }) 
             />
           </div>
         </div>
-      </main>
+      </div>
 
       <VetoMessageModal
         open={vetoModalOpen}

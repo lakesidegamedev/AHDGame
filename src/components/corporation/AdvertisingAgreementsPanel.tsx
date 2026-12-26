@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Badge, Input } from "@/components/ui";
+import { Badge } from "@/components/ui/Badge";
+import { Input } from "@/components/ui/Input";
 import { DenseSection, InlineStatus, SmallButton, TableScroll, Td, Th } from "./dense/DenseKit";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { useCurrency } from "@/contexts/CurrencyContext";
@@ -26,6 +27,8 @@ interface SupplierOption {
   mediaSectorCount: number;
   stateCount: number;
   models: string[];
+  isSubsidiary?: boolean;
+  hasPlayerCeo?: boolean;
   editorialStance?: { economic: number; social: number };
 }
 
@@ -222,11 +225,21 @@ function AdvertisingAgreementsContent({
         durationTurns: turns,
       }),
     });
-    const data = await response.json();
+    const data = (await response.json()) as {
+      executedIntraGroup?: boolean;
+      agreement?: { status?: string };
+      error?: unknown;
+    };
     if (controller?.signal.aborted) return;
     setNotice(
       response.ok
-        ? { text: "Advertising proposal sent", tone: "success" }
+        ? {
+            text:
+              data.executedIntraGroup || data.agreement?.status === "active"
+                ? "Intra-group advertising agreement activated"
+                : "Advertising proposal sent",
+            tone: "success",
+          }
         : { text: adErrorText(data, "The proposal did not go through."), tone: "error" }
     );
     if (response.ok) await refresh();
@@ -415,15 +428,18 @@ function AdvertisingAgreementsContent({
             {noSuppliers && <option value="">No media corporation to buy from</option>}
             {(suppliers?.suppliers ?? []).map((option) => (
               <option key={option.id} value={option.id}>
+                {option.isSubsidiary ? "[Subsidiary] " : ""}
                 {option.name}
                 {option.ticker ? ` (${option.ticker})` : ""}: {option.mediaSectorCount} media
                 sectors in {option.stateCount} states
+                {option.isSubsidiary && option.hasPlayerCeo === false ? " · NPP CEO" : ""}
               </option>
             ))}
           </select>
           <p className="mt-1 text-body-sm text-muted">
-            Only media corporations with a human CEO and an eligible advertising model are listed.
-            Media sectors using the default count as newspapers.
+            Human-run media corporations and your own media subsidiaries (player or NPP CEO) with an
+            eligible advertising model are listed. Agreements with your own media subsidiaries
+            activate immediately.
             {noSuppliers ? " None are available right now." : ""}
           </p>
           {selected && (
@@ -471,7 +487,11 @@ function AdvertisingAgreementsContent({
             disabled={busy || !!blocker}
             title={blocker ?? undefined}
           >
-            {busy ? "Sending" : "Propose agreement"}
+            {busy
+              ? "Sending"
+              : selected?.isSubsidiary
+                ? "Execute subsidiary agreement"
+                : "Propose agreement"}
           </SmallButton>
           {blocker && <span className="text-body-sm text-muted">{blocker}</span>}
         </div>

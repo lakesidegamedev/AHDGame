@@ -134,7 +134,11 @@ export function WestminsterDevolutionTab() {
   }
   return (
     <div className="space-y-6">
-      <div role="tablist" aria-label={t("regions")} className="flex gap-2 overflow-x-auto">
+      <div
+        role="tablist"
+        aria-label={t("regions")}
+        className="flex gap-1 overflow-x-auto border-b border-card-border"
+      >
         {(["WAL", "SCO", "NIR"] as const).map((id) => (
           <button
             key={id}
@@ -147,7 +151,11 @@ export function WestminsterDevolutionTab() {
             tabIndex={region === id ? 0 : -1}
             onKeyDown={navigateRegion}
             onClick={() => selectRegion(id)}
-            className={`shrink-0 rounded-lg px-4 py-2 text-body ${region === id ? "bg-primary text-white" : "bg-card text-muted"}`}
+            className={`shrink-0 whitespace-nowrap border-b-2 px-3.5 py-2.5 text-body font-medium transition-colors disabled:opacity-50 ${
+              region === id
+                ? "border-primary text-foreground"
+                : "border-transparent text-muted hover:border-card-border hover:text-foreground"
+            }`}
           >
             {t(id)}
           </button>
@@ -169,7 +177,7 @@ export function WestminsterDevolutionTab() {
         </div>
       )}
       {saved && (
-        <p role="status" className="text-body text-emerald-500">
+        <p role="status" className="text-body text-success">
           {t("saved")}
         </p>
       )}

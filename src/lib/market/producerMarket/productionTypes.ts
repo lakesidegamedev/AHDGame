@@ -143,6 +143,8 @@ export type ProducerEconomyInput = {
     maxMultiplier?: number;
     /** Raise advertising asks from clearing even when the seller last asked more. */
     advertisingFromClearing?: boolean;
+    /** `${stateId}|${commodity}` keys where local state supply exceeds demand materially. */
+    localOversuppliedByStateCommodity?: Readonly<Record<string, boolean>>;
   };
   /** Automatic ask tie-break (quoteProducer buyerTieBreak), producerAskBuyerTieStage >= 1. */
   askBuyerTieBreak?: boolean;

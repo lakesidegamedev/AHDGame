@@ -8,8 +8,8 @@ export function ContingentResolutionPendingBanner({
   const isSeating = phase === "seating";
 
   return (
-    <div className="rounded-xl border border-orange-500/30 bg-orange-500/10 px-4 py-3 text-body">
-      <p className="font-semibold text-orange-200">
+    <div className="rounded-xl border border-warning/30 bg-warning/10 px-4 py-3 text-body">
+      <p className="font-semibold text-warning">
         {isSeating ? "Executive seating pending" : "Contingent resolution pending"}
       </p>
       <p className="mt-1 text-muted">

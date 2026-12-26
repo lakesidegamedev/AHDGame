@@ -7,6 +7,7 @@ import { parseJsonBody } from "@/lib/api/validate";
 import { findPartyBySequentialId } from "@/lib/db/partyLookup";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { getGameState } from "@/lib/gameState";
+import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { setNationalAgenda } from "@/lib/parties/commands/setNationalAgenda";
 import { containsDiscordInvite } from "@/lib/parties/rules/agendaText";
 import { getCurrentAgenda } from "@/lib/parties/queries/currentAgenda";
@@ -44,7 +45,11 @@ export async function GET(_request: Request, { params }: RouteParams) {
   const party = await findPartyBySequentialId(db, partyId, countryId);
   if (!party) return errorResponse(404, "Party not found");
 
-  const gameState = await getGameState(db);
+  const gameState = await gameStateCollection<{
+    _id: string;
+    currentTurn?: number;
+    iteration?: { type: string; number: number };
+  }>(db).findOne({ _id: "current" }, { projection: { _id: 1, currentTurn: 1, iteration: 1 } });
   const currentTurn = gameState?.currentTurn ?? 0;
   const iterationId = gameState?.iteration
     ? `${gameState.iteration.type}-${gameState.iteration.number}`

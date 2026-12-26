@@ -1,9 +1,11 @@
 "use client";
 
+import Link from "next/link";
+import { AdvisoryStrip, type CountryAdvisoryItem } from "@/components/country/AdvisoryStrip";
 import { InlineError } from "@/components/ui/InlineError";
 import { apiErrorText } from "@/lib/errors/catalog";
 import { useEffect, useRef, useState } from "react";
-import { Skeleton } from "@/components/ui";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { formatCurrencyCodeAmount as fmt } from "@/lib/currency/formatCurrencyCodeAmount";
 
 interface CostInfo {
@@ -95,10 +97,40 @@ export function PlayerAdsClient() {
     }
   }
 
+  const advisories: CountryAdvisoryItem[] = [];
+  if (info && !info.canSubmit) {
+    const reasons: string[] = [];
+    if (info.turnsUntilEligible && info.turnsUntilEligible > 0) {
+      reasons.push(`cooldown active (${turnLabel(info.turnsUntilEligible)} remaining)`);
+    }
+    if (!info.affordable && !info.isFree) {
+      reasons.push("insufficient balance for the current ad cost");
+    }
+    advisories.push({
+      id: "ad-blocked",
+      tag: "Blocked",
+      tone: "warning",
+      summary:
+        reasons.length > 0
+          ? `Submission is currently unavailable: ${reasons.join(" and ")}.`
+          : "Submission is currently unavailable.",
+    });
+  }
+
   return (
     <div className="min-h-screen bg-background pb-16">
-      <div className="mx-auto max-w-5xl px-4 sm:px-6 py-10">
-        <div className="mb-8">
+      <div className="mx-auto max-w-5xl space-y-6 px-4 py-10 sm:px-6">
+        <div>
+          <nav
+            className="mb-2 flex items-center gap-1.5 text-body-sm text-muted"
+            aria-label="Breadcrumb"
+          >
+            <Link href="/actions" className="transition-colors hover:text-foreground">
+              Actions
+            </Link>
+            <span aria-hidden>/</span>
+            <span className="font-medium text-foreground">Place a banner ad</span>
+          </nav>
           <h1 className="text-display font-bold tracking-tight">Place a banner ad</h1>
           <p className="mt-2 text-body text-muted">
             Promote your party, campaign, or company on public game pages. Approved ads stay in
@@ -106,18 +138,17 @@ export function PlayerAdsClient() {
           </p>
         </div>
 
+        {advisories.length > 0 && <AdvisoryStrip items={advisories} subtitle="" />}
+
         {/* Pricing card */}
-        <div className="rounded-xl border border-card-border bg-card p-5 mb-6 space-y-3">
+        <div className="space-y-3 rounded-xl border border-card-border bg-card p-5 shadow-card">
           <h2 className="text-body-lg font-semibold">Pricing</h2>
           {infoError ? (
             <p className="text-body text-error">{infoError}</p>
           ) : !info ? (
-            <div className="grid min-h-[62px] grid-cols-2 gap-3 sm:grid-cols-3">
+            <div className="grid min-h-[62px] grid-cols-2 gap-px overflow-hidden rounded-xl border border-card-border bg-card-border sm:grid-cols-3">
               {[1, 2, 3].map((i) => (
-                <div
-                  key={i}
-                  className="space-y-1.5 rounded-lg border border-card-border/60 bg-background/50 px-3 py-2"
-                >
+                <div key={i} className="space-y-1.5 bg-card px-4 py-3">
                   <Skeleton className="h-3 w-16" />
                   <Skeleton className="h-4 w-20" />
                 </div>
@@ -126,7 +157,7 @@ export function PlayerAdsClient() {
           ) : (
             <>
               {info.isPatronActive ? (
-                <div className="rounded-lg border border-primary/30 bg-primary/10 px-3 py-2 mb-3">
+                <div className="mb-3 rounded-lg border border-primary/30 bg-primary/10 px-3 py-2">
                   <p className="text-body font-medium text-primary">
                     {info.tier === "supporter-plus-plus"
                       ? "Champion benefits active"
@@ -134,31 +165,31 @@ export function PlayerAdsClient() {
                         ? "Supporter+ benefits active"
                         : "Supporter benefits active"}
                   </p>
-                  <p className="text-body-sm text-muted mt-0.5">
+                  <p className="mt-0.5 text-body-sm text-muted">
                     {info.isFree
                       ? `This ad is free! (${info.freeUsed}/${info.freeLimit} used)`
                       : `All free ads used. Next free ad in ${turnLabel(info.turnsUntilEligible ?? 0)}.`}
                   </p>
                 </div>
               ) : null}
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 text-body">
-                <div className="rounded-lg border border-card-border/60 bg-background/50 px-3 py-2">
-                  <p className="text-body-sm text-muted mb-0.5">Ad cost</p>
-                  <p className="font-semibold text-foreground">
+              <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-card-border bg-card-border text-body sm:grid-cols-3">
+                <div className="bg-card px-4 py-3">
+                  <p className="mb-0.5 text-body-sm text-muted">Ad cost</p>
+                  <p className="font-mono font-semibold tabular-nums text-foreground">
                     {info.isFree ? "Free" : fmt(info.cost, info.currencyCode)}
                   </p>
                 </div>
-                <div className="rounded-lg border border-card-border/60 bg-background/50 px-3 py-2">
-                  <p className="text-body-sm text-muted mb-0.5">Your balance</p>
+                <div className="bg-card px-4 py-3">
+                  <p className="mb-0.5 text-body-sm text-muted">Your balance</p>
                   <p
-                    className={`font-semibold ${info.affordable ? "text-foreground" : "text-error"}`}
+                    className={`font-mono font-semibold tabular-nums ${info.affordable ? "text-foreground" : "text-error"}`}
                   >
                     {fmt(info.balance, info.currencyCode)}
                   </p>
                 </div>
-                <div className="rounded-lg border border-card-border/60 bg-background/50 px-3 py-2">
-                  <p className="text-body-sm text-muted mb-0.5">Next eligible</p>
-                  <p className="font-semibold text-foreground">
+                <div className="bg-card px-4 py-3">
+                  <p className="mb-0.5 text-body-sm text-muted">Next eligible</p>
+                  <p className="font-mono font-semibold tabular-nums text-foreground">
                     {info.turnsUntilEligible && info.turnsUntilEligible > 0
                       ? `In ${turnLabel(info.turnsUntilEligible)}`
                       : "Now"}
@@ -175,8 +206,8 @@ export function PlayerAdsClient() {
 
         {/* Upload form */}
         {submitted ? (
-          <div className="rounded-xl border border-card-border bg-card p-6 text-center">
-            <p className="text-heading font-semibold text-foreground mb-1">Ad submitted!</p>
+          <div className="rounded-xl border border-card-border bg-card p-6 text-center shadow-card">
+            <p className="mb-1 text-heading font-semibold text-foreground">Ad submitted!</p>
             <p className="text-body text-muted">
               Your banner is awaiting admin approval. Once approved, it will rotate across eligible
               pages alongside other ads.
@@ -185,7 +216,7 @@ export function PlayerAdsClient() {
         ) : (
           <form
             onSubmit={(e) => void onSubmit(e)}
-            className="rounded-xl border border-card-border bg-card p-5 sm:p-6 space-y-5"
+            className="space-y-5 rounded-xl border border-card-border bg-card p-5 shadow-card sm:p-6"
           >
             <div>
               <h2 className="text-body-lg font-semibold">Upload your banner</h2>

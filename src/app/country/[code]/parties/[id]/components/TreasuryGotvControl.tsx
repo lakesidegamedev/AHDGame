@@ -1,4 +1,4 @@
-import { Slider } from "@/components/ui";
+import { Slider } from "@/components/ui/Slider";
 import {
   DOLLARS_PER_TURNOUT_POINT,
   calculateAlignmentMultiplier,
@@ -103,6 +103,7 @@ export function TreasuryGotvControl({
 
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <select
+          aria-label="GOTV demographic category"
           value={gotvForm.category}
           onChange={(e) => {
             dispatch({ type: "SET_GOTV", field: "category", value: e.target.value });
@@ -118,6 +119,7 @@ export function TreasuryGotvControl({
           ))}
         </select>
         <select
+          aria-label="GOTV demographic group"
           value={gotvForm.group}
           onChange={(e) => dispatch({ type: "SET_GOTV", field: "group", value: e.target.value })}
           disabled={!gotvForm.category}

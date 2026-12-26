@@ -15,6 +15,7 @@ import type {
   IntlRegionCensus,
 } from "./StatePageTabsTypes";
 import type { RegionLeanDisplay } from "@/lib/regionLean/scale";
+import { medianVoterLeanLabel } from "@/lib/regionLean/medianVoterLean";
 
 interface TurnoutData {
   baseline: number;
@@ -186,15 +187,12 @@ function KpiStrip({
   population,
   economicLean,
   socialLean,
-  leanDisplay,
   avgTurnout,
   mediaPullLine,
 }: {
   population: number | null;
   economicLean: number | null;
   socialLean: number | null;
-  /** Party-lean label and centred tones; absent falls back to raw colouring. */
-  leanDisplay?: RegionLeanDisplay | null;
   avgTurnout: number | null;
   mediaPullLine?: string | null;
 }) {
@@ -202,34 +200,14 @@ function KpiStrip({
     <>
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
         <KpiCell label="Population">
-          {population !== null ? fmtPopulation(population) : "—"}
+          {population !== null ? fmtPopulation(population) : "-"}
         </KpiCell>
-        <KpiCell label="Political lean">
-          {economicLean !== null || socialLean !== null ? (
-            <div className="flex flex-wrap items-center gap-1">
-              {leanDisplay && (
-                <span className="mr-1 text-body font-semibold">{leanDisplay.label}</span>
-              )}
-              {economicLean !== null && (
-                <span
-                  className={`inline-flex items-center rounded-md px-1.5 py-0.5 text-body-sm font-semibold ${leanTextClass(leanDisplay?.economicTone ?? economicLean)}`}
-                >
-                  Econ {fmtLean(economicLean)}
-                </span>
-              )}
-              {socialLean !== null && (
-                <span
-                  className={`inline-flex items-center rounded-md px-1.5 py-0.5 text-body-sm font-semibold ${leanTextClass(leanDisplay?.socialTone ?? socialLean)}`}
-                >
-                  Soc {fmtLean(socialLean)}
-                </span>
-              )}
-            </div>
-          ) : (
-            "—"
-          )}
+        <KpiCell label="Median Voter Lean">
+          {economicLean !== null || socialLean !== null
+            ? medianVoterLeanLabel(economicLean ?? 0, socialLean ?? 0)
+            : "-"}
         </KpiCell>
-        <KpiCell label="Turnout">{avgTurnout !== null ? `${avgTurnout.toFixed(1)}%` : "—"}</KpiCell>
+        <KpiCell label="Turnout">{avgTurnout !== null ? `${avgTurnout.toFixed(1)}%` : "-"}</KpiCell>
       </div>
       {mediaPullLine && <p className="text-body-sm text-muted">{mediaPullLine}</p>}
     </>
@@ -434,24 +412,10 @@ function CensusCard({ title, rows, viewMode }: CensusCardProps) {
 
 // ─── electorate buckets collapsible ──────────────────────────────────────────
 
-function leanBarColor(v: number) {
-  if (v < -0.4) return "#60a5fa";
-  if (v > 0.4) return "#f87171";
-  return "#94a3b8";
-}
-function leanTextClass(v: number) {
-  if (v < -0.4) return "text-info";
-  if (v > 0.4) return "text-error";
-  return "text-secondary";
-}
-function fmtLean(v: number) {
-  return (v >= 0 ? "+" : "") + v.toFixed(1);
-}
-
 /**
  * Per-bucket electorate table — the Layer-1 replacement for the archetype
- * roster. Buckets are what the vote engine counts, so these shares and leans are
- * the ones that decide the result rather than a composite derived from them.
+ * roster. Buckets are what the vote engine counts; shares and turnout stay
+ * visible while leans remain behind polling.
  */
 function ElectorateBucketsSection({ profile }: { profile: BucketProfileSection[] }) {
   const [open, setOpen] = useState(false);
@@ -508,8 +472,7 @@ function ElectorateBucketsSection({ profile }: { profile: BucketProfileSection[]
             <table className="w-full text-left text-body-sm">
               <thead className="bg-card-muted/50 border-b border-card-border uppercase text-muted font-semibold">
                 <tr>
-                  <th className="px-4 py-2 w-1/4">{section.dimLabel}</th>
-                  <th className="px-4 py-2">Lean</th>
+                  <th className="px-4 py-2">{section.dimLabel}</th>
                   <th className="px-4 py-2 text-right">Share</th>
                   <th className="px-4 py-2 text-right">Turnout</th>
                 </tr>
@@ -519,26 +482,6 @@ function ElectorateBucketsSection({ profile }: { profile: BucketProfileSection[]
                   <tr key={b.id} className="hover:bg-card-elevated/30 transition-colors">
                     <td className="px-4 py-2 font-medium text-foreground" title={b.label}>
                       {b.label}
-                    </td>
-                    <td className="px-4 py-2">
-                      <div className="flex items-center gap-2">
-                        <div className="h-1.5 w-16 rounded-full bg-card-border/40 overflow-hidden">
-                          <div
-                            className="h-full rounded-full"
-                            style={{
-                              width: `${Math.min(Math.abs(b.economicLean) / 5, 1) * 100}%`,
-                              backgroundColor: leanBarColor(b.economicLean),
-                              marginLeft: b.economicLean < 0 ? 0 : "auto",
-                              marginRight: b.economicLean > 0 ? 0 : "auto",
-                            }}
-                          />
-                        </div>
-                        <span
-                          className={`text-body-sm font-semibold tabular-nums w-8 text-right ${leanTextClass(b.economicLean)}`}
-                        >
-                          {fmtLean(b.economicLean)}
-                        </span>
-                      </div>
                     </td>
                     <td className="px-4 py-2 text-right tabular-nums text-muted">
                       {b.sharePct.toFixed(1)}%
@@ -584,7 +527,6 @@ export function DemographicsAndTurnoutTab({
   turnoutData,
   countryId,
   regionParties = [],
-  leanDisplay = null,
   bucketProfile = null,
   population = null,
   isAdmin = false,
@@ -607,7 +549,7 @@ export function DemographicsAndTurnoutTab({
   leanDisplay?: RegionLeanDisplay | null;
 }) {
   const [viewMode, setViewMode] = useState<ViewMode>("combined");
-  const kpi = { ...computeKpiProps({ demographics, turnoutData, population }), leanDisplay };
+  const kpi = computeKpiProps({ demographics, turnoutData, population });
   const upperCountryId = countryId?.toUpperCase() as CountryId | undefined;
 
   if (!censusData && !demographics) {

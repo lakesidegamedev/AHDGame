@@ -9,11 +9,13 @@ import { useParams } from "next/navigation";
 import { getPartyLabel } from "@/lib/utils/politics";
 import { ladderWidthPct } from "@/lib/politicians/ladder";
 import { Avatar } from "@/components/Avatar";
-import { Skeleton } from "@/components/ui";
+import { CountryFlag } from "@/components/CountryFlag";
+import { StateFlag } from "@/components/StateFlag";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { formatPartyCountryMoney } from "@/lib/utils/formattersCore";
 import { formatPercent, formatScore } from "@/lib/ui/numbers";
 import { PartyChip } from "@/app/congress/components/CongressShared";
-import { politiciansApiUrl } from "@/lib/urls";
+import { countryUrl, politiciansApiUrl, regionUrl } from "@/lib/urls";
 import type { PoliticianData } from "@/lib/politicians/types";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 
@@ -277,7 +279,22 @@ export default function PoliticiansClient({ initialPoliticians, initialStats }: 
 
   return (
     <div className="min-h-screen bg-background pb-16">
-      <main className="mx-auto max-w-7xl px-4 sm:px-6 py-8 overflow-x-hidden">
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 py-6 sm:py-8 overflow-x-hidden">
+        <nav className="mb-3 flex flex-wrap items-center gap-2 text-body-sm text-muted">
+          <Link
+            href={countryUrl(effectiveCountry)}
+            className="inline-flex items-center gap-1.5 hover:text-foreground hover:underline"
+          >
+            <CountryFlag country={effectiveCountry.toUpperCase()} size="sm" />
+            <span>
+              {COUNTRY_CLIENT_CONFIGS[effectiveCountry.toUpperCase() as CountryId]?.name ??
+                effectiveCountry.toUpperCase()}
+            </span>
+          </Link>
+          <span aria-hidden>/</span>
+          <span className="font-medium text-foreground">Politicians</span>
+        </nav>
+
         <header className="mb-5 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
             <h1 className="text-heading font-extrabold tracking-tight">Politicians</h1>
@@ -485,7 +502,7 @@ export default function PoliticiansClient({ initialPoliticians, initialStats }: 
                 </button>
               </div>
             ) : (
-              <div className="overflow-hidden rounded-xl border border-card-border bg-card">
+              <div className="overflow-hidden rounded-xl border border-card-border bg-card shadow-card">
                 {/* Column headers */}
                 <div className="grid grid-cols-[1.75rem_minmax(0,1fr)_4.5rem] items-center gap-2.5 sm:grid-cols-[2.5rem_minmax(0,1.5fr)_8.5rem_5.5rem] sm:gap-3.5 border-b border-card-border bg-card-muted px-3 py-2 text-body sm:px-4 font-semibold text-foreground lg:grid-cols-[2.75rem_minmax(0,1.5fr)_9rem_minmax(0,1fr)_8.5rem_5.5rem]">
                   <span className="text-right">#</span>
@@ -506,14 +523,13 @@ export default function PoliticiansClient({ initialPoliticians, initialStats }: 
                 </div>
                 {sortedPoliticians.slice(0, visibleCount).map((politician, index) => {
                   const leader = isRankedSort && index === 0;
+                  const profileHref = politician.isNPP
+                    ? `/politicians/npp/${politician.id}`
+                    : `/character/${politician.sequentialId ?? politician.id}`;
                   return (
-                    <Link
+                    <div
                       key={politician.id}
-                      href={
-                        politician.isNPP
-                          ? `/politicians/npp/${politician.id}`
-                          : `/character/${politician.sequentialId ?? politician.id}`
-                      }
+                      data-testid="politician-row"
                       className="grid grid-cols-[1.75rem_minmax(0,1fr)_4.5rem] items-center gap-2.5 sm:grid-cols-[2.5rem_minmax(0,1.5fr)_8.5rem_5.5rem] sm:gap-3.5 border-b border-card-border/50 px-3 py-2.5 transition-colors sm:px-4 last:border-b-0 hover:bg-card-elevated/40 lg:grid-cols-[2.75rem_minmax(0,1.5fr)_9rem_minmax(0,1fr)_8.5rem_5.5rem]"
                     >
                       {/* Rank */}
@@ -526,20 +542,29 @@ export default function PoliticiansClient({ initialPoliticians, initialStats }: 
                       </span>
 
                       {/* Name + badges + location subline (party·office fold in below lg) */}
-                      <span className="flex min-w-0 items-center gap-2.5">
-                        <Avatar
-                          url={politician.avatarUrl}
-                          name={politician.name}
-                          size="h-9 w-9"
-                          className="shrink-0"
-                          borderKey={politician.borderKey}
-                          tintColor={politician.tintColor}
-                        />
-                        <span className="min-w-0">
-                          <span className="flex items-center gap-1.5">
-                            <span className="truncate text-body font-bold text-foreground">
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <Link
+                          href={profileHref}
+                          className="shrink-0 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                          aria-label={politician.name}
+                        >
+                          <Avatar
+                            url={politician.avatarUrl}
+                            name={politician.name}
+                            size="h-9 w-9"
+                            className="shrink-0"
+                            borderKey={politician.borderKey}
+                            tintColor={politician.tintColor}
+                          />
+                        </Link>
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <Link
+                              href={profileHref}
+                              className="truncate text-body font-bold text-foreground hover:text-primary hover:underline"
+                            >
                               {politician.name}
-                            </span>
+                            </Link>
                             {!politician.isNPP ? (
                               <span className="shrink-0 rounded-full border border-gold/40 bg-gold/10 px-1.5 py-px text-body-sm font-bold tracking-wider text-gold">
                                 PLAYER
@@ -559,31 +584,41 @@ export default function PoliticiansClient({ initialPoliticians, initialStats }: 
                                 Moderator
                               </span>
                             )}
-                          </span>
-                          <span className="block truncate text-body-sm text-muted">
-                            {politician.homeStateName}
+                          </div>
+                          <div className="flex flex-wrap items-center gap-x-1.5 text-body-sm text-muted">
+                            {politician.homeState ? (
+                              <Link
+                                href={regionUrl(politician.countryId, politician.homeState)}
+                                className="inline-flex items-center gap-1 hover:text-foreground hover:underline"
+                              >
+                                <StateFlag stateId={politician.homeState} size="sm" />
+                                <span>{politician.homeStateName}</span>
+                              </Link>
+                            ) : (
+                              <span>{politician.homeStateName}</span>
+                            )}
                             <span className="sm:hidden">
-                              {" · NPI "}
+                              {"· NPI "}
                               {formatScore(politician.nationalInfluence, 1)}
                             </span>
                             <span className="lg:hidden">
-                              {" · "}
+                              {"· "}
                               {politician.partyName ?? getPartyLabel(politician.party)}
                               {politician.currentOffice ? ` · ${politician.currentOffice}` : ""}
                             </span>
-                          </span>
-                        </span>
-                      </span>
+                          </div>
+                        </div>
+                      </div>
 
                       {/* Party (own column ≥lg) */}
-                      <span className="hidden min-w-0 lg:block">
+                      <div className="hidden min-w-0 lg:block">
                         <PartyChip
                           partyName={politician.partyName ?? getPartyLabel(politician.party)}
                           partyColor={politician.partyColor ?? "#888888"}
                           partyId={politician.party}
                           countryId={politician.countryId}
                         />
-                      </span>
+                      </div>
 
                       {/* Office (own column ≥lg, from B) */}
                       <span className="hidden truncate text-body-sm font-semibold text-foreground/90 lg:block">
@@ -627,7 +662,7 @@ export default function PoliticiansClient({ initialPoliticians, initialStats }: 
                             : "N/A"
                           : formatPercent(politician.favorability, 0)}
                       </span>
-                    </Link>
+                    </div>
                   );
                 })}
               </div>
@@ -643,7 +678,7 @@ export default function PoliticiansClient({ initialPoliticians, initialStats }: 
             )}
           </>
         )}
-      </main>
+      </div>
     </div>
   );
 }

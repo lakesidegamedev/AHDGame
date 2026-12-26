@@ -229,7 +229,7 @@ describe("atomic acquisition of settled property", () => {
       expect(sites.docs[0]).toMatchObject({
         strategyId: "heavy_metals",
         ...controls,
-        transitionCooldownUntilTurn: 34,
+        transitionCooldownUntilTurn: 22,
         capacityBookAnchor: 6000,
       });
     }

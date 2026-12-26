@@ -1,7 +1,7 @@
 /** @vitest-environment happy-dom */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import CorporationDetailPage from "./page";
+import CorporationDetailPage from "./CorporationDetailClient";
 import { captureClientExceptionWithId } from "@/lib/observability/sentryClientLazy";
 
 const toast = vi.fn();
@@ -69,7 +69,7 @@ beforeEach(() => {
 });
 
 describe("corporation banner", () => {
-  it("shows the uploaded banner on every tab, not only Overview", async () => {
+  it("shows the uploaded banner only on Overview", async () => {
     search = "tab=finance";
     vi.stubGlobal(
       "fetch",
@@ -95,19 +95,70 @@ describe("corporation banner", () => {
     );
     render(<CorporationDetailPage />);
     expect((await screen.findAllByText("Alder Works")).length).toBeGreaterThan(0);
-    expect(screen.getByTestId("masthead").getAttribute("data-show-banner")).toBe("true");
+    expect(screen.getByTestId("masthead").getAttribute("data-show-banner")).toBe("false");
   });
 });
 
 describe("corporation first paint", () => {
-  it("asks for the status strip and the vote docket before the payload resolves", async () => {
-    // The payload never resolves: everything asserted below was issued while the
-    // page was still loading, which is the whole point. Both used to be requested
-    // by components that only mount once `corporation` exists, a round trip later.
-    const fetchMock = vi.fn((input: RequestInfo | URL) => {
-      const url = String(input);
-      if (url === "/api/corporations/bad-id") return new Promise<Response>(() => {});
-      return Promise.resolve(new Response("{}", { status: 200 }));
+  it("skips secondary fetches when the corporation payload reports none", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input) === "/api/corporations/bad-id") {
+        return new Response(
+          JSON.stringify({
+            corporation: {
+              _id: "corp-1",
+              name: "Alder Works",
+              isPrivate: true,
+              type: "manufacturing",
+              hasNationalizationStatus: false,
+              openVotesCount: 0,
+              bondSummary: { activeCount: 0, hasDefaulted: false, soonestMaturityTurn: null },
+            },
+            ceo: null,
+            financials: null,
+            sectors: [],
+            balanceSheet: null,
+          }),
+          { status: 200 }
+        );
+      }
+      return new Response("{}", { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<CorporationDetailPage />);
+    expect((await screen.findAllByText("Alder Works")).length).toBeGreaterThan(0);
+
+    const urls = fetchMock.mock.calls.map(([input]) => String(input));
+    expect(urls).not.toContain("/api/auth/me");
+    expect(urls).not.toContain("/api/corporations/bad-id/nationalization-status");
+    expect(urls).not.toContain("/api/corporations/bad-id/votes?status=open");
+    expect(urls).not.toContain("/api/corporations/bad-id/bonds");
+  });
+
+  it("fetches status strip and vote docket on Overview when hints report them", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input) === "/api/corporations/bad-id") {
+        return new Response(
+          JSON.stringify({
+            corporation: {
+              _id: "corp-1",
+              name: "Alder Works",
+              isPrivate: true,
+              type: "manufacturing",
+              hasNationalizationStatus: true,
+              openVotesCount: 2,
+              bondSummary: { activeCount: 0, hasDefaulted: false, soonestMaturityTurn: null },
+            },
+            ceo: null,
+            financials: null,
+            sectors: [],
+            balanceSheet: null,
+          }),
+          { status: 200 }
+        );
+      }
+      return new Response("[]", { status: 200 });
     });
     vi.stubGlobal("fetch", fetchMock);
 
@@ -118,15 +169,32 @@ describe("corporation first paint", () => {
       expect(urls).toContain("/api/corporations/bad-id/nationalization-status");
       expect(urls).toContain("/api/corporations/bad-id/votes?status=open");
     });
-    // Still on the skeleton: the requests did not wait for the corporation.
-    expect(screen.queryByTestId("masthead")).toBeNull();
   });
 
   it("leaves the vote docket alone on a tab that does not draw it", async () => {
     search = "tab=sectors";
-    const fetchMock = vi.fn(
-      async (_input: RequestInfo | URL) => new Response("{}", { status: 200 })
-    );
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input) === "/api/corporations/bad-id") {
+        return new Response(
+          JSON.stringify({
+            corporation: {
+              _id: "corp-1",
+              name: "Alder Works",
+              isPrivate: true,
+              type: "manufacturing",
+              hasNationalizationStatus: true,
+              openVotesCount: 2,
+            },
+            ceo: null,
+            financials: null,
+            sectors: [],
+            balanceSheet: null,
+          }),
+          { status: 200 }
+        );
+      }
+      return new Response("{}", { status: 200 });
+    });
     vi.stubGlobal("fetch", fetchMock);
 
     render(<CorporationDetailPage />);
@@ -423,5 +491,136 @@ describe("corporation stale responses", () => {
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(screen.queryByText("Stale Works")).toBeNull();
     expect(screen.getAllByText("Fresh Works").length).toBeGreaterThan(0);
+  });
+});
+
+describe("corporation SSR seeding", () => {
+  it("hydrates immediately and skips the initial fetch when initialCorpData matches _id", async () => {
+    const fetchMock = vi.fn(
+      async (_input: RequestInfo | URL) => new Response("{}", { status: 200 })
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(
+      <CorporationDetailPage
+        initialCorpData={{
+          corporation: {
+            _id: "bad-id",
+            name: "Seeded Works",
+            isPrivate: true,
+            type: "manufacturing",
+            hasNationalizationStatus: false,
+            openVotesCount: 0,
+            bondSummary: { activeCount: 0, hasDefaulted: false, soonestMaturityTurn: null },
+          } as never,
+          ceo: null,
+          financials: null,
+          sectors: [],
+          balanceSheet: null,
+        }}
+      />
+    );
+
+    expect(screen.getAllByText("Seeded Works").length).toBeGreaterThan(0);
+    await waitFor(() => {
+      const urls = fetchMock.mock.calls.map(([input]) => String(input));
+      expect(urls).not.toContain("/api/corporations/bad-id");
+      expect(urls).not.toContain("/api/corporations/bad-id/nationalization-status");
+      expect(urls).not.toContain("/api/corporations/bad-id/votes?status=open");
+    });
+  });
+
+  it("refetches when the user clicks Refresh after SSR hydration", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input) === "/api/corporations/bad-id") {
+        return new Response(
+          JSON.stringify({
+            corporation: {
+              _id: "bad-id",
+              name: "Updated Works",
+              isPrivate: true,
+              type: "manufacturing",
+            },
+            ceo: null,
+            financials: null,
+            sectors: [],
+            balanceSheet: null,
+          }),
+          { status: 200 }
+        );
+      }
+      return new Response("{}", { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(
+      <CorporationDetailPage
+        initialCorpData={{
+          corporation: {
+            _id: "bad-id",
+            name: "Seeded Works",
+            isPrivate: true,
+            type: "manufacturing",
+          } as never,
+          ceo: null,
+          financials: null,
+          sectors: [],
+          balanceSheet: null,
+        }}
+      />
+    );
+
+    expect(screen.getAllByText("Seeded Works").length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole("button", { name: "Refresh corporation" }));
+    expect((await screen.findAllByText("Updated Works")).length).toBeGreaterThan(0);
+    const urls = fetchMock.mock.calls.map(([input]) => String(input));
+    expect(urls).toContain("/api/corporations/bad-id");
+  });
+
+  it("ignores mismatched initialCorpData and fetches the active route corporation", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input) === "/api/corporations/bad-id") {
+        return new Response(
+          JSON.stringify({
+            corporation: {
+              _id: "bad-id",
+              name: "Active Route Works",
+              isPrivate: true,
+              type: "manufacturing",
+            },
+            ceo: null,
+            financials: null,
+            sectors: [],
+            balanceSheet: null,
+          }),
+          { status: 200 }
+        );
+      }
+      return new Response("{}", { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(
+      <CorporationDetailPage
+        initialCorpData={{
+          corporation: {
+            _id: "other-corp",
+            sequentialId: 999,
+            name: "Stale Route Works",
+            isPrivate: true,
+            type: "manufacturing",
+          } as never,
+          ceo: null,
+          financials: null,
+          sectors: [],
+          balanceSheet: null,
+        }}
+      />
+    );
+
+    expect(screen.queryByText("Stale Route Works")).toBeNull();
+    expect((await screen.findAllByText("Active Route Works")).length).toBeGreaterThan(0);
+    const urls = fetchMock.mock.calls.map(([input]) => String(input));
+    expect(urls).toContain("/api/corporations/bad-id");
   });
 });

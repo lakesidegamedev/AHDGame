@@ -5,7 +5,6 @@ import { formatShare } from "@/lib/alignment/normalize";
 import { POLE_TEXT, ShareBar } from "@/components/alignment/ShareBar";
 import { alignmentColor } from "@/lib/constants/alignmentColors";
 import type { OrgInfluenceView } from "@/lib/alignment/queries/orgInfluence";
-import { pillClass } from "@/components/ui/selectedState";
 
 type Weighting = "economy" | "nations";
 
@@ -33,22 +32,29 @@ export function BalanceBar({ view }: { view: OrgInfluenceView }) {
   return (
     <section
       data-testid="balance-bar"
-      className="space-y-2 rounded-lg border border-card-border bg-card p-4"
+      className="space-y-3 rounded-xl border border-card-border bg-card p-4 shadow-card"
     >
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h3 className="text-body-lg font-semibold text-foreground">World standing</h3>
-        <div className="flex gap-1">
-          {(["economy", "nations"] as const).map((w) => (
-            <button
-              key={w}
-              type="button"
-              onClick={() => setWeighting(w)}
-              aria-pressed={weighting === w}
-              className={`px-2.5 py-1 text-body-sm ${pillClass(weighting === w)}`}
-            >
-              {w === "economy" ? "by economy" : "by nations"}
-            </button>
-          ))}
+      <div className="flex flex-wrap items-end justify-between gap-2 border-b border-card-border">
+        <h3 className="pb-2 text-body-lg font-semibold text-foreground">World standing</h3>
+        <div className="flex gap-0.5">
+          {(["economy", "nations"] as const).map((w) => {
+            const active = weighting === w;
+            return (
+              <button
+                key={w}
+                type="button"
+                onClick={() => setWeighting(w)}
+                aria-pressed={active}
+                className={`shrink-0 whitespace-nowrap border-b-2 px-3 py-2 text-body-sm font-medium transition-colors ${
+                  active
+                    ? "border-primary text-foreground"
+                    : "border-transparent text-muted hover:border-card-border hover:text-foreground"
+                }`}
+              >
+                {w === "economy" ? "by economy" : "by nations"}
+              </button>
+            );
+          })}
         </div>
       </div>
 

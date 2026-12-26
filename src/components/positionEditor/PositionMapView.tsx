@@ -32,7 +32,7 @@ const RegionMapPaths = dynamic(
   () => import("@/components/RegionMapPaths").then((m) => ({ default: m.RegionMapPaths })),
   { loading: MapFallback }
 );
-import { Button } from "@/components/ui";
+import { Button } from "@/components/ui/Button";
 import { positionBucketHex } from "@/lib/utils/politics";
 import {
   getDisplayLean,

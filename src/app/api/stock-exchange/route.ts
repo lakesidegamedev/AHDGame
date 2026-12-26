@@ -1,3 +1,6 @@
+import { createHash } from "node:crypto";
+import type { Db } from "mongodb";
+import { NextResponse } from "next/server";
 import { conditionalJson } from "@/lib/api/conditionalJson";
 import { parsePreviewRows, topStocksForPreview } from "@/lib/market/overviewPreview";
 import { getDb } from "@/lib/mongodb";
@@ -10,6 +13,96 @@ import {
   queryStockExchangeListings,
 } from "@/lib/stockExchange/queryListings";
 import { stockExchangeSnapshotsCollection } from "@/lib/db/repositories/stockExchangeSnapshots";
+
+const STOCK_EXCHANGE_CACHE_CONTROL = "private, no-cache";
+const MAX_ENTRIES_PER_EXCHANGE = 50;
+
+const SUMMARY_PROJECTION = {
+  _id: 1,
+  exchangeName: 1,
+  turn: 1,
+  createdAt: 1,
+  unlistedPrivateCount: 1,
+  "listings.marketCap": 1,
+  "listings.marketCapAnchor": 1,
+} as const;
+
+const META_PROJECTION = {
+  _id: 1,
+  turn: 1,
+  createdAt: 1,
+} as const;
+
+interface MemoizedSnapshotResponse {
+  versionKey: string;
+  body: string;
+  etag: string;
+}
+
+const stockExchangeCache = new WeakMap<Db, Map<string, Map<string, MemoizedSnapshotResponse>>>();
+
+export function resetStockExchangeCacheForTests(db?: Db): void {
+  if (db) stockExchangeCache.delete(db);
+}
+
+function snapshotVersionKey(turn: number, createdAt: Date | string | null | undefined): string {
+  const ts = createdAt ? new Date(createdAt).getTime() : 0;
+  return `${turn}:${Number.isFinite(ts) ? ts : 0}`;
+}
+
+function memoizeAndSend(
+  request: Request,
+  exchangeBucket: Map<string, MemoizedSnapshotResponse> | null,
+  modeKey: string,
+  versionKey: string,
+  payload: unknown
+): NextResponse {
+  const body = JSON.stringify(payload);
+  const etag = `"${createHash("sha1").update(body).digest("hex")}"`;
+  if (exchangeBucket) {
+    if (exchangeBucket.has(modeKey)) {
+      exchangeBucket.delete(modeKey);
+    } else if (exchangeBucket.size >= MAX_ENTRIES_PER_EXCHANGE) {
+      const oldestKey = exchangeBucket.keys().next().value;
+      if (oldestKey !== undefined) exchangeBucket.delete(oldestKey);
+    }
+    exchangeBucket.set(modeKey, { versionKey, body, etag });
+  }
+  return sendMemoizedResponse(request, { versionKey, body, etag });
+}
+
+function sendMemoizedResponse(request: Request, entry: MemoizedSnapshotResponse): NextResponse {
+  const ifNoneMatch = request.headers.get("if-none-match");
+  if (ifNoneMatch && ifNoneMatch === entry.etag) {
+    return new NextResponse(null, {
+      status: 304,
+      headers: { ETag: entry.etag, "Cache-Control": STOCK_EXCHANGE_CACHE_CONTROL },
+    });
+  }
+  return new NextResponse(entry.body, {
+    status: 200,
+    headers: {
+      "Content-Type": "application/json",
+      ETag: entry.etag,
+      "Cache-Control": STOCK_EXCHANGE_CACHE_CONTROL,
+    },
+  });
+}
+
+function getExchangeBucket(db: Db, dbName: string, exchange: string) {
+  let dbCache = stockExchangeCache.get(db);
+  if (!dbCache) {
+    dbCache = new Map();
+    stockExchangeCache.set(db, dbCache);
+  }
+  const bucketKey = `${dbName}:${exchange}`;
+  let bucket = dbCache.get(bucketKey);
+  if (!bucket) {
+    bucket = new Map();
+    dbCache.set(bucketKey, bucket);
+  }
+  return bucket;
+}
 
 /**
  * GET /api/stock-exchange?exchange=nyse|ftse|nikkei|tsx|dax|global
@@ -36,10 +129,34 @@ export async function GET(request: Request) {
       return errorResponse(400, parsedQuery.error);
     }
 
-    const db = await getDb();
+    const modeKey = previewRows
+      ? `preview:${previewRows}`
+      : parsedQuery?.ok && parsedQuery.mode === "summary"
+        ? "summary"
+        : parsedQuery?.ok && parsedQuery.mode === "paginated"
+          ? `page:${JSON.stringify(parsedQuery.options)}`
+          : "full";
 
-    // Read from pre-computed snapshot (single document read)
-    const snapshot = await stockExchangeSnapshotsCollection(db).findOne({ _id: exchange });
+    const db = await getDb();
+    const dbName = typeof db.databaseName === "string" ? db.databaseName : "";
+    const exchangeBucket = dbName.length > 0 ? getExchangeBucket(db, dbName, exchange) : null;
+    const cachedEntry = exchangeBucket?.get(modeKey);
+
+    const collection = stockExchangeSnapshotsCollection(db);
+
+    // On warm cache hits for full/preview/paginated modes, check only snapshot
+    // version metadata to avoid transferring the entire listings array.
+    if (cachedEntry && modeKey !== "summary") {
+      const meta = await collection.findOne({ _id: exchange }, { projection: META_PROJECTION });
+      if (meta && snapshotVersionKey(meta.turn, meta.createdAt) === cachedEntry.versionKey) {
+        return sendMemoizedResponse(request, cachedEntry);
+      }
+    }
+
+    const snapshot =
+      modeKey === "summary"
+        ? await collection.findOne({ _id: exchange }, { projection: SUMMARY_PROJECTION })
+        : await collection.findOne({ _id: exchange });
 
     if (!snapshot) {
       // Fallback: return empty listings if snapshot doesn't exist yet
@@ -69,8 +186,13 @@ export async function GET(request: Request) {
       });
     }
 
+    const versionKey = snapshotVersionKey(snapshot.turn, snapshot.createdAt);
+    if (cachedEntry && cachedEntry.versionKey === versionKey) {
+      return sendMemoizedResponse(request, cachedEntry);
+    }
+
     if (previewRows) {
-      return conditionalJson(request, {
+      return memoizeAndSend(request, exchangeBucket, modeKey, versionKey, {
         exchange: exchange.toUpperCase(),
         exchangeName: snapshot.exchangeName,
         listings: topStocksForPreview(snapshot.listings, previewRows),
@@ -81,7 +203,7 @@ export async function GET(request: Request) {
     }
 
     if (parsedQuery?.ok && parsedQuery.mode === "summary") {
-      return conditionalJson(request, {
+      return memoizeAndSend(request, exchangeBucket, modeKey, versionKey, {
         exchange: exchange.toUpperCase(),
         exchangeName: snapshot.exchangeName,
         listings: [],
@@ -95,7 +217,7 @@ export async function GET(request: Request) {
 
     if (parsedQuery?.ok && parsedQuery.mode === "paginated") {
       const paged = queryStockExchangeListings(snapshot.listings, parsedQuery.options);
-      return conditionalJson(request, {
+      return memoizeAndSend(request, exchangeBucket, modeKey, versionKey, {
         exchange: exchange.toUpperCase(),
         exchangeName: snapshot.exchangeName,
         listings: paged.listings,
@@ -111,7 +233,7 @@ export async function GET(request: Request) {
       });
     }
 
-    return conditionalJson(request, {
+    return memoizeAndSend(request, exchangeBucket, modeKey, versionKey, {
       exchange: exchange.toUpperCase(),
       exchangeName: snapshot.exchangeName,
       listings: snapshot.listings,

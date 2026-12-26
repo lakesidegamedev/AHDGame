@@ -23,7 +23,9 @@ import {
   READINESS_CLIENT_TIMEOUT_MS,
   chooseHopNavigation,
 } from "@/lib/auth/centralLogin/hopRules";
-import { Input, Label, Button } from "@/components/ui";
+import { Input } from "@/components/ui/Input";
+import { Label } from "@/components/ui/Label";
+import { Button } from "@/components/ui/Button";
 import { apiErrorText } from "@/lib/errors/catalog";
 import { readJsonObject } from "@/lib/api/readJsonObject";
 
@@ -288,7 +290,7 @@ export default function LoginPageClient({
 
   return (
     <div className="flex min-h-screen bg-background">
-      <main
+      <div
         className={`flex w-full flex-col bg-background ${marginOfVictory ? "pt-6 lg:pt-0" : "border-card-border lg:w-[48%] lg:border-l xl:w-[44%]"}`}
       >
         {/* New-player link, desktop only (mobile repeats it under the form). */}
@@ -621,7 +623,7 @@ export default function LoginPageClient({
             </Link>
           </nav>
         </footer>
-      </main>
+      </div>
       {/* The era panel sits on the left on wide screens (order-first) but
           follows the form in the document, so the page H1 comes first and the
           era headline reads as a second-level heading. */}

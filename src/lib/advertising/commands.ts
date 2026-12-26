@@ -34,6 +34,9 @@ import { countAdvertisingMediaSectorModels } from "@/lib/advertising/suppliers";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
 import { advertisingAgreementsCollection } from "@/lib/db/repositories/advertisingAgreements";
+import { getControllingCorporateParent } from "@/lib/corporations/corporateOwnership";
+import { canActOnCorporationAsParent } from "@/lib/corporations/subsidiaries/authorization";
+import { AD_AGREEMENT_BUDGET_BPS } from "@/lib/advertising/types";
 
 function serializeAdvertisingAgreement(agreement: AdvertisingAgreement) {
   return {
@@ -84,7 +87,10 @@ export async function listAdvertisingAgreements(corpId: string) {
     if (!resolved.ok) return resolved.response;
     const corp = resolved.corporation;
     const ceoCheck = requireCeo(corp, auth.user);
-    if (ceoCheck) return ceoCheck;
+    if (ceoCheck) {
+      const isParentCeo = await canActOnCorporationAsParent(db, auth.user, corp);
+      if (!isParentCeo) return ceoCheck;
+    }
     if (!(await isAdvertisingAgreementsEnabled(db))) {
       return errorResponse(403, "Advertising agreements are not enabled in this world");
     }
@@ -204,10 +210,33 @@ export async function proposeAdvertisingAgreement(request: Request, initiatingCo
     if (transferRestriction) return errorResponse(403, transferRestriction);
 
     const now = new Date();
+    const buyerHex = isSupplierInitiated ? counterpartyHex : initiatorHex;
+    const supplierHex = isSupplierInitiated ? initiatorHex : counterpartyHex;
+    const supplierParent =
+      Array.isArray(supplier.shareholders) && typeof supplier.totalShares === "number"
+        ? getControllingCorporateParent(supplier)
+        : null;
+    const isParentToOwnMediaSub =
+      !isSupplierInitiated &&
+      supplierParent?.corporationId.equals(initiator._id) === true &&
+      !initiator.countryOwnerId;
+    const executeIntraGroup =
+      isParentToOwnMediaSub &&
+      (body.executeImmediately !== false ||
+        supplier.ceoType === "npp" ||
+        supplier.ceoVacant === true);
+
+    if (executeIntraGroup) {
+      const committed = await getBuyerCommittedShareBps(db, buyerHex, turn);
+      if (committed + body.allocationShareBps > AD_AGREEMENT_BUDGET_BPS) {
+        return errorResponse(409, "allocation_exceeds_budget");
+      }
+    }
+
     const proposed = await proposeAdvertisingAgreementPersistent(db, {
       enabled: true,
-      buyerCorpId: isSupplierInitiated ? counterpartyHex : initiatorHex,
-      supplierCorpId: isSupplierInitiated ? initiatorHex : counterpartyHex,
+      buyerCorpId: buyerHex,
+      supplierCorpId: supplierHex,
       proposedByCorpId: initiatorHex,
       allocationShareBps: body.allocationShareBps,
       ...(body.durationTurns !== undefined ? { durationTurns: body.durationTurns } : {}),
@@ -218,6 +247,42 @@ export async function proposeAdvertisingAgreement(request: Request, initiatingCo
       const status = proposed.reason === "feature_disabled" ? 403 : 400;
       return errorResponse(status, proposed.reason);
     }
+
+    if (executeIntraGroup) {
+      const agreementId = proposed.agreement._id;
+      if (!agreementId) {
+        return errorResponse(500, "Failed to persist advertising agreement.");
+      }
+      const buyerCommittedShareBps = await getBuyerCommittedShareBps(db, buyerHex, turn);
+      const activated = await updateAdvertisingAgreementPersistent(db, {
+        agreementId,
+        corpId: supplierHex,
+        action: "accept",
+        turn,
+        now,
+        buyerCommittedShareBps,
+      });
+      if (activated.ok) {
+        return NextResponse.json({
+          success: true,
+          agreementId: activated.agreement._id,
+          executedIntraGroup: true,
+          agreement: serializeAdvertisingAgreement(activated.agreement),
+        });
+      }
+      await updateAdvertisingAgreementPersistent(db, {
+        agreementId,
+        corpId: buyerHex,
+        action: "cancel",
+        turn,
+        now,
+      });
+      return errorResponse(
+        activated.reason === "allocation_exceeds_budget" ? 409 : 400,
+        activated.reason
+      );
+    }
+
     return NextResponse.json({
       success: true,
       agreementId: proposed.agreement._id,
@@ -249,7 +314,10 @@ export async function updateAdvertisingAgreement(
     if (!resolved.ok) return resolved.response;
     const corp = resolved.corporation;
     const ceoCheck = requireCeo(corp, auth.user);
-    if (ceoCheck) return ceoCheck;
+    if (ceoCheck) {
+      const isParentCeo = await canActOnCorporationAsParent(db, auth.user, corp);
+      if (!isParentCeo) return ceoCheck;
+    }
 
     if (!(await isAdvertisingAgreementsEnabled(db))) {
       return errorResponse(403, "Advertising agreements are not enabled in this world");

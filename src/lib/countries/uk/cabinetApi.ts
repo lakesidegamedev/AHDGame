@@ -93,9 +93,9 @@ const reshuffleSchema = z.object({
 });
 
 // A cabinet seat can only be (re)appointed once every COOLDOWN_TURNS turns. The
-// lock is set when a minister is APPOINTED and persists through firing — firing
+// lock is set when a minister is APPOINTED and persists through firing; firing
 // itself is unrestricted and imposes no cooldown.
-const COOLDOWN_TURNS = 24;
+const COOLDOWN_TURNS = 12;
 
 // Territorial secretary positions with advocacy toggles, keyed by country
 const TERRITORIAL_POSITIONS_BY_COUNTRY: Partial<Record<CountryId, string[]>> = {
@@ -549,7 +549,7 @@ export async function fireCabinetMemberHandler(request: Request, countryId: Coun
       // Firing is unrestricted and imposes no cooldown of its own. Any existing
       // appointment cooldown on this seat (set when the minister was appointed) is
       // intentionally left in place so the seat stays locked for the remainder of
-      // its 24-turn window.
+      // its 12-turn window.
 
       // Firing a minister dents government confidence, heavier for a Great Office
       // of State. Persists only; no consequence until UK_CONFIDENCE_GAUGE_DISSOLUTION.

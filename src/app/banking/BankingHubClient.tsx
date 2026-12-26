@@ -20,10 +20,15 @@ import {
 
 import { apiErrorText } from "@/lib/errors/catalog";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { ArrowRight, Building2, HandCoins, Landmark, WalletCards } from "lucide-react";
 import { CountryFlag } from "@/components/CountryFlag";
-import { Badge, Button, EmptyState, Input, Skeleton } from "@/components/ui";
+import { Badge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { Input } from "@/components/ui/Input";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { useToast } from "@/contexts/ToastContext";
 import { useEconomicIntent } from "@/hooks/useEconomicIntent";
 
@@ -32,13 +37,25 @@ import { namedLoanInstalment } from "@/lib/banking/rules/loans";
 import { formatCurrencyFaceAmount } from "@/lib/currency/formatCurrencyFaceAmount";
 import { floorSavingsAmount, roundSavingsAmount } from "@/lib/currency/rules/savingsInterest";
 import { SbaOfferCard } from "@/components/banking/SbaOfferCard";
+import { SolvencyRunwayStrip } from "@/components/banking/SolvencyRunwayStrip";
+import type { BorrowerCreditTier } from "@/lib/banking/rules/riskTierPolicy";
 import type { SbaQuote } from "@/lib/banking/sbaLine";
 import type { SbaOffer } from "@/lib/banking/rules/sba";
 import { PrivateLoanModal } from "@/app/banking/PrivateLoanModal";
 import { PrivateDepositModal } from "@/app/banking/PrivateDepositModal";
+import { computeStrengthVsReferencePercent } from "@/lib/forex/rateSemantics";
+import type { ExchangeRateDisplay } from "@/app/country/[code]/forex/types";
 
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import type { CountryId } from "@/lib/constants/countriesCore";
+
+const CurrencyTradeModal = dynamic(
+  () =>
+    import("@/components/forex/CurrencyTradeModal").then((m) => ({
+      default: m.CurrencyTradeModal,
+    })),
+  { ssr: false }
+);
 
 type HubCeoCorporation = {
   sba?: SbaOffer;
@@ -50,6 +67,7 @@ type HubCeoCorporation = {
   incomePerTurn: number;
   currency: CurrencyCode;
   creditRating?: string | null;
+  creditTier?: BorrowerCreditTier;
   otherDebtServicePerTurn?: number;
   equityCap?: number;
   netBookEquity?: number;
@@ -81,6 +99,7 @@ type HubPayload = {
   privateBankingEnabled: boolean;
   isAdmin: boolean;
   characterId: string | null;
+  characterCreditTier?: BorrowerCreditTier;
   primaryCountryId: CountryId;
   primaryCurrency: CurrencyCode;
   centralBanks: HubCentralBank[];
@@ -117,6 +136,68 @@ export function BankingHubClient() {
   const [sbaCompanyId, setSbaCompanyId] = useState<string | null>(null);
   const [loanBankId, setLoanBankId] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<HubTab>("private");
+  const [fxOpen, setFxOpen] = useState(false);
+  const [fxLoading, setFxLoading] = useState(false);
+  const [fxRates, setFxRates] = useState<ExchangeRateDisplay[]>([]);
+  const [fxPair, setFxPair] = useState<{ from?: CurrencyCode; to?: CurrencyCode }>({});
+
+  const openConvert = useCallback(
+    async (from?: CurrencyCode, to?: CurrencyCode) => {
+      setFxPair({ from, to });
+      if (fxRates.length > 0) {
+        setFxOpen(true);
+        return;
+      }
+      if (fxLoading) return;
+      setFxLoading(true);
+      try {
+        const res = await fetch("/api/forex/exchange");
+        if (!res.ok) {
+          showToast(
+            res.status === 403
+              ? "Currency exchange is not enabled in this world."
+              : "Could not load exchange rates.",
+            "error"
+          );
+          return;
+        }
+        const json = (await res.json()) as {
+          rates?: Array<{
+            countryId: CountryId;
+            currencyCode: CurrencyCode;
+            rate: number;
+            baseRate?: number;
+            rateHistory?: Array<{ turn: number; rate: number }>;
+            buyVolume24?: number;
+            sellVolume24?: number;
+            interventionBand?: ExchangeRateDisplay["interventionBand"];
+          }>;
+        };
+        const mapped: ExchangeRateDisplay[] = (json.rates ?? []).map((r) => ({
+          countryId: r.countryId,
+          currencyCode: r.currencyCode,
+          rate: r.rate,
+          baseRate: r.baseRate ?? r.rate,
+          rateHistory: (r.rateHistory ?? []).map((h) => ({ turn: h.turn, value: h.rate })),
+          strengthVsBase: r.baseRate ? computeStrengthVsReferencePercent(r.rate, r.baseRate) : 0,
+          buyVolume24: r.buyVolume24,
+          sellVolume24: r.sellVolume24,
+          interventionBand: r.interventionBand,
+        }));
+        if (mapped.length === 0) {
+          showToast("No exchange rates are available right now.", "info");
+          return;
+        }
+        setFxRates(mapped);
+        setFxOpen(true);
+      } catch {
+        showToast("Could not load exchange rates.", "error");
+      } finally {
+        setFxLoading(false);
+      }
+    },
+    [fxLoading, fxRates.length, showToast]
+  );
 
   const load = useCallback(async () => {
     return fetch("/api/banking/hub")
@@ -172,6 +253,9 @@ export function BankingHubClient() {
     data.privateBanks.find((b) => b.countryId === data.primaryCountryId)?.countryName ??
     data.primaryCountryId;
   const resolvedTab: HubTab = data.privateBankingEnabled ? activeTab : "central";
+  const arrearsLoans = (data.loans ?? []).filter(
+    (l) => (l.arrearsTurns ?? 0) > 0 || l.status === "defaulted"
+  );
   const visibleTabs: Array<{ id: HubTab; label: string; icon: typeof Landmark; count?: number }> = [
     ...(data.privateBankingEnabled
       ? [
@@ -190,7 +274,7 @@ export function BankingHubClient() {
   ];
 
   return (
-    <div className="mx-auto max-w-7xl space-y-6 px-4 py-6 pb-16 sm:px-6 sm:py-8">
+    <div className="mx-auto max-w-6xl space-y-6 px-4 py-6 pb-16 sm:px-6 sm:py-8">
       <BankingHero
         primary={primary}
         privateBankingEnabled={data.privateBankingEnabled}
@@ -200,6 +284,9 @@ export function BankingHubClient() {
         savingsBalances={data.savingsBalances ?? {}}
         displayFxRates={data.displayFxRates ?? {}}
         onNavigate={setActiveTab}
+        onConvert={
+          data.characterId ? () => void openConvert(data.primaryCurrency, undefined) : undefined
+        }
       />
 
       {companies.map((c) => (
@@ -228,11 +315,47 @@ export function BankingHubClient() {
           currentTurn={data.currentTurn}
           loans={data.loans ?? []}
           hasCharacter={false}
+          characterCreditTier={data.characterCreditTier}
           initialCorporationId={target.id}
           onClose={() => setSbaCompanyId(null)}
           onChanged={load}
           showToast={showToast}
         />
+      )}
+      {data.privateBankingEnabled && data.privateBanks.length > 0 && (
+        <SolvencyRunwayStrip banks={data.privateBanks} />
+      )}
+      {data.privateBankingEnabled && arrearsLoans.length > 0 && resolvedTab !== "accounts" && (
+        <section
+          aria-label="Loans in arrears"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-error/40 border-l-4 border-l-error bg-error/5 px-4 py-3 shadow-card"
+        >
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="rounded-full bg-error/15 px-2 py-0.5 text-body-sm font-bold uppercase tracking-wide text-error">
+                Overdue
+              </span>
+              <p className="text-body font-semibold text-foreground">
+                {arrearsLoans.length === 1
+                  ? arrearsLoans[0].status === "defaulted"
+                    ? `1 loan is defaulted (${arrearsLoans[0].bankName})`
+                    : `1 loan is in arrears (${arrearsLoans[0].bankName})`
+                  : `${arrearsLoans.length} loans need attention`}
+              </p>
+            </div>
+            <p className="mt-0.5 text-body-sm text-muted">
+              Review overdue or defaulted balances under Your accounts to catch up or settle
+              defaults before penalties compound.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setActiveTab("accounts")}
+            className="shrink-0 rounded-lg bg-primary px-3.5 py-1.5 text-body-sm font-semibold text-primary-foreground hover:opacity-90"
+          >
+            Open accounts
+          </button>
+        </section>
       )}
       <HubTabs tabs={visibleTabs} activeTab={resolvedTab} onChange={setActiveTab} />
 
@@ -306,8 +429,10 @@ export function BankingHubClient() {
           <YourLoansSection
             loans={data.loans ?? []}
             currentTurn={data.currentTurn}
+            primaryCurrency={data.primaryCurrency}
             personalCash={data.personalCash ?? {}}
             ceoCorporations={data.ceoCorporations ?? []}
+            onConvert={data.characterId ? (from, to) => void openConvert(from, to) : undefined}
             onChanged={load}
             showToast={showToast}
           />
@@ -337,10 +462,26 @@ export function BankingHubClient() {
           currentTurn={data.currentTurn ?? 1}
           loans={data.loans ?? []}
           hasCharacter
+          characterCreditTier={data.characterCreditTier}
           initialBankId={loanBankId}
           onClose={() => setLoanBankId(null)}
           onChanged={load}
           showToast={showToast}
+        />
+      )}
+      {fxOpen && data.characterId && (
+        <CurrencyTradeModal
+          open={fxOpen}
+          onClose={() => setFxOpen(false)}
+          rates={fxRates}
+          wallet={{
+            campaign: 0,
+            personal: data.personalCash ?? {},
+            homeCurrency: data.primaryCurrency,
+          }}
+          initialFrom={fxPair.from}
+          initialTo={fxPair.to}
+          onTradeComplete={() => void load()}
         />
       )}
     </div>
@@ -360,7 +501,7 @@ function HubTabs({
     <div
       role="tablist"
       aria-label="Banking sections"
-      className="flex gap-1 overflow-x-auto rounded-2xl border border-card-border bg-card p-1.5 shadow-card"
+      className="flex gap-1 overflow-x-auto border-b border-card-border"
     >
       {tabs.map((tab) => {
         const Icon = tab.icon;
@@ -375,18 +516,18 @@ function HubTabs({
             aria-controls={`banking-panel-${tab.id}`}
             tabIndex={active ? 0 : -1}
             onClick={() => onChange(tab.id)}
-            className={`flex min-w-max flex-1 items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-body font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+            className={`inline-flex shrink-0 items-center gap-2 whitespace-nowrap border-b-2 px-3.5 py-2.5 text-body font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
               active
-                ? "bg-primary text-primary-foreground shadow-sm"
-                : "text-muted hover:bg-card-elevated hover:text-foreground"
+                ? "border-primary text-foreground"
+                : "border-transparent text-muted hover:border-card-border hover:text-foreground"
             }`}
           >
             <Icon className="h-4 w-4" aria-hidden />
-            {tab.label}
+            <span>{tab.label}</span>
             {typeof tab.count === "number" && (
               <span
-                className={`rounded-full px-1.5 py-0.5 font-mono text-body-sm ${
-                  active ? "bg-white/15 text-white" : "bg-card-elevated text-muted"
+                className={`rounded-full px-1.5 py-px font-mono text-body-sm tabular-nums ${
+                  active ? "bg-primary/15 text-primary" : "bg-card-muted text-muted"
                 }`}
               >
                 {tab.count}
@@ -443,10 +584,10 @@ function CentralBanksTable({ banks }: { banks: HubCentralBank[] }) {
   );
 
   return (
-    <div className="overflow-x-auto rounded-2xl border border-card-border bg-card shadow-card">
-      <table className="w-full min-w-[640px] text-body">
+    <div className="overflow-x-auto rounded-xl border border-card-border bg-card shadow-card">
+      <table className="w-full min-w-[640px] text-body-sm">
         <thead>
-          <tr className="border-b border-card-border bg-card-elevated/45 text-body font-semibold text-foreground">
+          <tr className="border-b border-card-border bg-card-elevated/35 text-body-sm uppercase tracking-[0.06em] text-muted">
             <SortableTh
               label="Bank"
               column="name"
@@ -561,7 +702,7 @@ function GetLoanForm({
 
   if (banks.length === 0) {
     return (
-      <div className="overflow-hidden rounded-2xl border border-card-border bg-card shadow-card">
+      <div className="overflow-hidden rounded-xl border border-card-border bg-card shadow-card">
         <AccountCardHeader
           icon={HandCoins}
           title="New credit"
@@ -577,7 +718,7 @@ function GetLoanForm({
 
   return (
     <>
-      <div className="overflow-hidden rounded-2xl border border-card-border bg-card shadow-card">
+      <div className="overflow-hidden rounded-xl border border-card-border bg-card shadow-card">
         <AccountCardHeader
           icon={HandCoins}
           title="New credit"
@@ -617,15 +758,19 @@ function GetLoanForm({
 function YourLoansSection({
   loans,
   currentTurn,
+  primaryCurrency,
   personalCash,
   ceoCorporations,
+  onConvert,
   onChanged,
   showToast,
 }: {
   loans: HubLoan[];
   currentTurn: number;
+  primaryCurrency: CurrencyCode;
   personalCash: Partial<Record<CurrencyCode, number>>;
   ceoCorporations: HubCeoCorporation[];
+  onConvert?: (from: CurrencyCode, to: CurrencyCode) => void;
   onChanged: () => Promise<void>;
   showToast: (msg: string, type?: "success" | "error" | "info" | "warning") => void;
 }) {
@@ -708,7 +853,7 @@ function YourLoansSection({
   const payingLoan = payingId ? (loans.find((l) => l.id === payingId) ?? null) : null;
 
   return (
-    <div className="overflow-hidden rounded-2xl border border-card-border bg-card shadow-card">
+    <div className="overflow-hidden rounded-xl border border-card-border bg-card shadow-card">
       <AccountCardHeader
         icon={HandCoins}
         title="Your loans"
@@ -738,6 +883,8 @@ function YourLoansSection({
               <tbody className="divide-y divide-card-border">
                 {loans.map((loan) => {
                   const isActive = loan.status === "current" || loan.status === "arrears";
+                  const isDefaulted = loan.status === "defaulted";
+                  const isRepayable = isActive || isDefaulted;
                   const isPending = loan.status === "pending";
                   const inst = isActive
                     ? namedLoanInstalment(
@@ -834,21 +981,27 @@ function YourLoansSection({
                         >
                           {loan.status === "arrears" && loan.arrearsTurns
                             ? `arrears (${loan.arrearsTurns}/8)`
-                            : loan.status}
+                            : loan.status === "written_off"
+                              ? "written off"
+                              : loan.status}
                         </Badge>
                       </td>
                       <td className="px-5 py-3 text-right">
-                        {isActive && (
+                        {isRepayable && (
                           <Button
                             type="button"
                             size="sm"
-                            variant="secondary"
+                            variant={isDefaulted ? "primary" : "secondary"}
                             onClick={() =>
                               payingId === loan.id ? setPayingId(null) : openRepay(loan)
                             }
                             disabled={busy}
                           >
-                            {payingId === loan.id ? "Close" : "Pay down"}
+                            {payingId === loan.id
+                              ? "Close"
+                              : isDefaulted
+                                ? "Settle default"
+                                : "Pay down"}
                           </Button>
                         )}
                         {isPending && (
@@ -874,8 +1027,15 @@ function YourLoansSection({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <p className="text-body font-semibold text-foreground">
-                    Pay down {payingLoan.bankName} loan ({payingLoan.borrowerName})
+                    {payingLoan.status === "defaulted" ? "Settle defaulted" : "Pay down"}{" "}
+                    {payingLoan.bankName} loan ({payingLoan.borrowerName})
                   </p>
+                  {payingLoan.status === "defaulted" && (
+                    <p className="text-body-sm text-warning">
+                      Paying off this defaulted loan clears your cross-bank borrowing penalty once
+                      no other defaults remain.
+                    </p>
+                  )}
                   <p className="text-body-sm text-muted">
                     Payoff:{" "}
                     <span className="font-mono text-foreground">
@@ -920,6 +1080,20 @@ function YourLoansSection({
                   >
                     Pay off in full
                   </Button>
+                  {onConvert &&
+                    payingLoan.borrowerType === "character" &&
+                    payingLoan.currency !== primaryCurrency &&
+                    availableFor(payingLoan) <
+                      payingLoan.outstanding + (payingLoan.unpaidInterest ?? 0) && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => onConvert(primaryCurrency, payingLoan.currency)}
+                      >
+                        Convert {primaryCurrency} to {payingLoan.currency}
+                      </Button>
+                    )}
                 </div>
               </div>
             </div>

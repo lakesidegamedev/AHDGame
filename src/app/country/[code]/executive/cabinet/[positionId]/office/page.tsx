@@ -48,7 +48,8 @@ import { resolveInfraPosition } from "@/lib/cabinet/rules/infra";
 import { resolveFinancePosition } from "@/lib/constants/cabinetMonetary";
 import { getCabinetIdentity } from "@/lib/constants/cabinetIdentity";
 import { TRADE_MINISTER_POSITION_BY_COUNTRY } from "@/lib/constants/internationalOrganizations";
-import { CardSkeleton, Skeleton } from "@/components/ui";
+import { CardSkeleton } from "@/components/ui/loading-skeletons";
+import { Skeleton } from "@/components/ui/Skeleton";
 import type { CountryId } from "@/lib/constants/countriesCore";
 import { COUNTRY_CURRENCY_MAP, CURRENCY_SYMBOLS } from "@/lib/constants/currencyCodes";
 import { useCountryDisplayName } from "@/contexts/RegisteredCountriesContext";
@@ -236,10 +237,10 @@ export default function CabinetOfficePage() {
   if (loading && !data) {
     return (
       <div className="min-h-screen bg-background pb-16">
-        <main className="mx-auto max-w-7xl space-y-4 px-4 py-8 sm:px-6">
+        <div className="mx-auto max-w-7xl space-y-4 px-4 py-8 sm:px-6">
           <Skeleton className="h-[220px] w-full rounded-2xl" />
           <Skeleton className="h-64 w-full rounded-xl" />
-        </main>
+        </div>
       </div>
     );
   }
@@ -247,11 +248,11 @@ export default function CabinetOfficePage() {
   if (error || !data) {
     return (
       <div className="min-h-screen bg-background pb-16">
-        <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
+        <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
           <div className="rounded-xl border border-error/30 bg-error/10 p-6 text-center">
             <h2 className="text-heading font-semibold text-error">{error ?? "Failed to load"}</h2>
           </div>
-        </main>
+        </div>
       </div>
     );
   }
@@ -263,7 +264,7 @@ export default function CabinetOfficePage() {
   if (data.canView === false) {
     return (
       <div className="min-h-screen bg-background pb-16">
-        <main className="mx-auto max-w-7xl space-y-6 px-4 py-8 sm:px-6">
+        <div className="mx-auto max-w-7xl space-y-6 px-4 py-8 sm:px-6">
           <CabinetOfficeLayout
             positionName={data.position?.name ?? positionConfig.name}
             department={data.position?.department ?? mechanics.department}
@@ -289,7 +290,7 @@ export default function CabinetOfficePage() {
             // without a country at all. The server sends the realm phrase.
             countryName={data.restriction?.countryName ?? ""}
           />
-        </main>
+        </div>
       </div>
     );
   }
@@ -330,7 +331,7 @@ export default function CabinetOfficePage() {
     // same restrictions off the same payload the server gated on.
     <ActingLockProvider member={data.member}>
       <div className="min-h-screen bg-background pb-16">
-        <main className="mx-auto max-w-7xl space-y-6 px-4 py-8 sm:px-6">
+        <div className="mx-auto max-w-7xl space-y-6 px-4 py-8 sm:px-6">
           {data.member?.acting && (
             <ActingOfficeNotice
               turnsRemaining={
@@ -431,138 +432,183 @@ export default function CabinetOfficePage() {
               )}
               {activeTab === "overview" && (
                 <>
-                  <DirectivesPanel
-                    countryCode={countryCode}
-                    positionId={positionId}
-                    mechanics={mechanics}
-                    regions={regions}
-                    settingsRevision={JSON.stringify(data.currentSettings)}
-                  />
-                  {mechanics.tierSetting && (
-                    <TierSettingPanel
-                      config={mechanics.tierSetting}
-                      currentValue={
-                        data.currentSettings?.tierSetting ?? mechanics.tierSetting.defaultTier
-                      }
-                      canAct={canAct}
-                      countryCode={countryCode}
-                      positionId={positionId}
-                      onUpdate={refetch}
-                    />
-                  )}
-
-                  {/* Extra portfolio levers (e.g. HEW education + welfare). */}
-                  {mechanics.tierSettings?.map((tierCfg) =>
-                    tierCfg.key ? (
-                      <TierSettingPanel
-                        key={tierCfg.key}
-                        config={tierCfg}
-                        tierKey={tierCfg.key}
-                        currentValue={
-                          data.currentSettings?.tierSettings?.[tierCfg.key] ?? tierCfg.defaultTier
-                        }
-                        canAct={canAct}
+                  {(Boolean(mechanics.tierSetting) ||
+                    Boolean(mechanics.tierSettings?.length) ||
+                    (Boolean(mechanics.allocation) && !isFinance) ||
+                    Boolean(mechanics.regionalTarget) ||
+                    Boolean(mechanics.advocacy)) && (
+                    <section className="space-y-4">
+                      <div className="flex items-center gap-3 border-b border-card-border/70 pb-2">
+                        <h2 className="dossier-label text-muted">
+                          Standing policy &amp; priorities
+                        </h2>
+                        <span className="h-px flex-1 bg-card-border/50" aria-hidden />
+                      </div>
+                      <DirectivesPanel
                         countryCode={countryCode}
                         positionId={positionId}
-                        onUpdate={refetch}
+                        mechanics={mechanics}
+                        regions={regions}
+                        settingsRevision={JSON.stringify(data.currentSettings)}
                       />
-                    ) : null
+                      {mechanics.tierSetting && (
+                        <TierSettingPanel
+                          config={mechanics.tierSetting}
+                          currentValue={
+                            data.currentSettings?.tierSetting ?? mechanics.tierSetting.defaultTier
+                          }
+                          canAct={canAct}
+                          countryCode={countryCode}
+                          positionId={positionId}
+                          onUpdate={refetch}
+                        />
+                      )}
+
+                      {/* Extra portfolio levers (e.g. HEW education + welfare). */}
+                      {mechanics.tierSettings?.map((tierCfg) =>
+                        tierCfg.key ? (
+                          <TierSettingPanel
+                            key={tierCfg.key}
+                            config={tierCfg}
+                            tierKey={tierCfg.key}
+                            currentValue={
+                              data.currentSettings?.tierSettings?.[tierCfg.key] ??
+                              tierCfg.defaultTier
+                            }
+                            canAct={canAct}
+                            countryCode={countryCode}
+                            positionId={positionId}
+                            onUpdate={refetch}
+                          />
+                        ) : null
+                      )}
+
+                      {/* Non-finance seats with a discretionary pool surface allocation on Overview
+                        (finance ministers get it on the Treasury tab). */}
+                      {mechanics.allocation && !isFinance && (
+                        <ChancellorFundingPanel
+                          regionData={data.regionData}
+                          regionalBudgets={data.regionalBudgets}
+                          currentAllocations={data.currentSettings?.allocationPercents ?? null}
+                          canAct={canAct}
+                          countryCode={countryCode}
+                          positionId={positionId}
+                          onUpdate={refetch}
+                        />
+                      )}
+
+                      {mechanics.regionalTarget && (
+                        <RegionalTargetPanel
+                          config={mechanics.regionalTarget}
+                          regionData={data.regionData}
+                          currentRegionId={data.currentSettings?.targetRegionId ?? null}
+                          canAct={canAct}
+                          countryCode={countryCode}
+                          positionId={positionId}
+                          onUpdate={refetch}
+                        />
+                      )}
+
+                      {mechanics.advocacy && (
+                        <AdvocacyTogglePanel
+                          config={mechanics.advocacy}
+                          active={data.currentSettings?.advocacyActive ?? false}
+                          canAct={canAct}
+                          countryCode={countryCode}
+                          positionId={positionId}
+                          onUpdate={refetch}
+                        />
+                      )}
+                    </section>
                   )}
 
-                  {/* Non-finance seats with a discretionary pool surface allocation on Overview
-                    (finance ministers get it on the Treasury tab). */}
-                  {mechanics.allocation && !isFinance && (
-                    <ChancellorFundingPanel
-                      regionData={data.regionData}
-                      regionalBudgets={data.regionalBudgets}
-                      currentAllocations={data.currentSettings?.allocationPercents ?? null}
-                      canAct={canAct}
+                  {!(
+                    Boolean(mechanics.tierSetting) ||
+                    Boolean(mechanics.tierSettings?.length) ||
+                    (Boolean(mechanics.allocation) && !isFinance) ||
+                    Boolean(mechanics.regionalTarget) ||
+                    Boolean(mechanics.advocacy)
+                  ) && (
+                    <DirectivesPanel
                       countryCode={countryCode}
                       positionId={positionId}
-                      onUpdate={refetch}
+                      mechanics={mechanics}
+                      regions={regions}
+                      settingsRevision={JSON.stringify(data.currentSettings)}
                     />
                   )}
 
-                  {mechanics.regionalTarget && (
-                    <RegionalTargetPanel
-                      config={mechanics.regionalTarget}
-                      regionData={data.regionData}
-                      currentRegionId={data.currentSettings?.targetRegionId ?? null}
-                      canAct={canAct}
-                      countryCode={countryCode}
-                      positionId={positionId}
-                      onUpdate={refetch}
-                    />
-                  )}
+                  {(isTrade || Boolean(mechanics.emergency) || data.cabinetVersion !== "v2") && (
+                    <section className="space-y-4">
+                      <div className="flex items-center gap-3 border-b border-card-border/70 pb-2">
+                        <h2 className="dossier-label text-muted">Active orders &amp; powers</h2>
+                        <span className="h-px flex-1 bg-card-border/50" aria-hidden />
+                      </div>
+                      {isTrade && (
+                        <>
+                          <TradeEmbargoPanel
+                            countryId={countryId as CountryId}
+                            canAct={canAct}
+                            actionsRemaining={
+                              data.cabinetVersion === "v2" && data.resetCabinetActions
+                                ? data.resetCabinetActions.charges
+                                : (data.member?.ministerialActions ?? 0)
+                            }
+                          />
+                          <ForeignOperationsPanel
+                            countryId={countryId as CountryId}
+                            canAct={canAct}
+                            onUpdate={refetch}
+                          />
+                        </>
+                      )}
 
-                  {mechanics.advocacy && (
-                    <AdvocacyTogglePanel
-                      config={mechanics.advocacy}
-                      active={data.currentSettings?.advocacyActive ?? false}
-                      canAct={canAct}
-                      countryCode={countryCode}
-                      positionId={positionId}
-                      onUpdate={refetch}
-                    />
-                  )}
+                      {mechanics.emergency && (
+                        <EmergencyMechanicPanel
+                          config={mechanics.emergency}
+                          regionData={data.regionData}
+                          actionsRemaining={
+                            data.cabinetVersion === "v2" && data.resetCabinetActions
+                              ? data.resetCabinetActions.charges
+                              : (data.member?.ministerialActions ?? 0)
+                          }
+                          canAct={canAct}
+                          countryCode={countryCode}
+                          positionId={positionId}
+                          cabinetVersion={data.cabinetVersion}
+                          onUpdate={refetch}
+                        />
+                      )}
 
-                  {isTrade && (
-                    <>
-                      <TradeEmbargoPanel
-                        countryId={countryId as CountryId}
-                        canAct={canAct}
-                        actionsRemaining={
-                          data.cabinetVersion === "v2" && data.resetCabinetActions
-                            ? data.resetCabinetActions.charges
-                            : (data.member?.ministerialActions ?? 0)
-                        }
-                      />
-                      <ForeignOperationsPanel
-                        countryId={countryId as CountryId}
-                        canAct={canAct}
-                        onUpdate={refetch}
-                      />
-                    </>
-                  )}
-
-                  {mechanics.emergency && (
-                    <EmergencyMechanicPanel
-                      config={mechanics.emergency}
-                      regionData={data.regionData}
-                      actionsRemaining={
-                        data.cabinetVersion === "v2" && data.resetCabinetActions
-                          ? data.resetCabinetActions.charges
-                          : (data.member?.ministerialActions ?? 0)
-                      }
-                      canAct={canAct}
-                      countryCode={countryCode}
-                      positionId={positionId}
-                      cabinetVersion={data.cabinetVersion}
-                      onUpdate={refetch}
-                    />
-                  )}
-
-                  {data.cabinetVersion !== "v2" && (
-                    <MinisterialOrderPanel
-                      orders={data.orders}
-                      activeOrders={data.activeOrders}
-                      actionsRemaining={data.member?.ministerialActions ?? 0}
-                      canAct={canAct}
-                      countryCode={countryCode}
-                      positionId={positionId}
-                      singleRegionFocus={mechanics.singleRegionFocus ?? null}
-                      regionData={data.regionData}
-                      topUp={data.ministerialTopUp ?? null}
-                      onUpdate={refetch}
-                    />
+                      {data.cabinetVersion !== "v2" && (
+                        <MinisterialOrderPanel
+                          orders={data.orders}
+                          activeOrders={data.activeOrders}
+                          actionsRemaining={data.member?.ministerialActions ?? 0}
+                          canAct={canAct}
+                          countryCode={countryCode}
+                          positionId={positionId}
+                          singleRegionFocus={mechanics.singleRegionFocus ?? null}
+                          regionData={data.regionData}
+                          topUp={data.ministerialTopUp ?? null}
+                          onUpdate={refetch}
+                        />
+                      )}
+                    </section>
                   )}
 
                   {!mechanics.singleRegionFocus && mechanics.regionalMetrics.length > 0 && (
-                    <RegionalBreakdownTable
-                      metrics={mechanics.regionalMetrics}
-                      regionData={data.regionData}
-                      currencySymbol={currencySymbol}
-                    />
+                    <section className="space-y-3">
+                      <div className="flex items-center gap-3 border-b border-card-border/70 pb-2">
+                        <h2 className="dossier-label text-muted">Regional breakdown</h2>
+                        <span className="h-px flex-1 bg-card-border/50" aria-hidden />
+                      </div>
+                      <RegionalBreakdownTable
+                        metrics={mechanics.regionalMetrics}
+                        regionData={data.regionData}
+                        currencySymbol={currencySymbol}
+                      />
+                    </section>
                   )}
                 </>
               )}
@@ -601,7 +647,7 @@ export default function CabinetOfficePage() {
                 ) : (
                   <p
                     role="status"
-                    className="rounded-xl border border-border bg-card p-5 text-muted"
+                    className="rounded-xl border border-card-border bg-card p-5 text-muted"
                   >
                     {translateActions("unavailable")}
                   </p>
@@ -778,7 +824,7 @@ export default function CabinetOfficePage() {
               )}
             </div>
           </div>
-        </main>
+        </div>
       </div>
     </ActingLockProvider>
   );

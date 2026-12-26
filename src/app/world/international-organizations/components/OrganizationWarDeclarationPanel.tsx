@@ -2,7 +2,7 @@
 
 import { InlineError } from "@/components/ui/InlineError";
 import { useState } from "react";
-import { Button } from "@/components/ui";
+import { Button } from "@/components/ui/Button";
 import { useCountryDisplayName } from "@/contexts/RegisteredCountriesContext";
 import { useEnabledCountryIds } from "@/lib/hooks/useEnabledCountryIds";
 import { WAR_GOALS } from "@/lib/military/warGoals";

@@ -4,11 +4,14 @@ import { Suspense, useState, useEffect, useCallback, use } from "react";
 import Link from "next/link";
 import { CoalitionIdentityForm } from "./CoalitionIdentityForm";
 import { CoalitionLogo } from "@/components/CoalitionLogo";
+import { CountryFlag } from "@/components/CountryFlag";
 import { DiscordInviteButton } from "@/components/DiscordInviteButton";
 import { GameMonthTime } from "@/components/time/GameMonthTime";
 import { PartyLogo } from "@/components/PartyLogo";
 import { PartyRegimeBadge } from "@/components/parties/PartyRegimeBadge";
-import { Button, Skeleton, TabRowSkeleton } from "@/components/ui";
+import { Button } from "@/components/ui/Button";
+import { Skeleton } from "@/components/ui/Skeleton";
+import { TabRowSkeleton } from "@/components/ui/loading-skeletons";
 import { useConfirmDialog } from "@/hooks/useConfirmDialog";
 import { useToast } from "@/contexts/ToastContext";
 import { useGameClock } from "@/contexts/useGameClock";
@@ -16,7 +19,9 @@ import { CoalitionPrioritiesPanel } from "@/app/country/[code]/parties/component
 import { parseCountryParam } from "@/lib/country/parseCountryParam";
 import { getPartyRoleLabel } from "@/lib/parties/partyRoleLabels";
 import type { PartyLeadershipTitles } from "@/lib/db/types/party";
-import { coalitionApiUrl, partiesApiUrl } from "@/lib/urls";
+import { coalitionApiUrl, countryUrl, partiesApiUrl } from "@/lib/urls";
+import type { CountryId } from "@/lib/constants/countriesCore";
+import { useCountryDisplayName } from "@/contexts/RegisteredCountriesContext";
 import { PlainPositionLabel } from "@/components/party/PlainPositionLabel";
 import {
   PARTY_PAGE_TITLE_CLASS,
@@ -82,7 +87,7 @@ const getPartyListItemKey = (party: PartyListItem, index: number) => `${party.id
 function CoalitionPageSkeleton() {
   return (
     <div className="min-h-screen bg-background">
-      <main className="mx-auto max-w-5xl px-6 py-8 space-y-6 overflow-x-hidden">
+      <div className="mx-auto max-w-5xl px-6 py-8 space-y-6 overflow-x-hidden">
         {/* Back link */}
         <Skeleton className="h-4 w-24" />
 
@@ -125,7 +130,7 @@ function CoalitionPageSkeleton() {
             </div>
           ))}
         </div>
-      </main>
+      </div>
     </div>
   );
 }
@@ -143,6 +148,7 @@ export default function CoalitionDetailPage({
 }
 
 function CoalitionDetailContent({ params }: { params: Promise<{ code: string; id: string }> }) {
+  const resolveCountryName = useCountryDisplayName();
   const { code, id } = use(params);
   const requestedCountry = parseCountryParam(code?.toLowerCase() ?? null);
   const { showToast } = useToast();
@@ -268,11 +274,21 @@ function CoalitionDetailContent({ params }: { params: Promise<{ code: string; id
     : (normalizedDiscordInviteUrl ?? "") !== (normalizedCurrentDiscordInviteUrl ?? "");
 
   // Tabs
-  const tabs: { id: TabId; label: string; className?: string }[] = [
+  const pendingChairCount =
+    (coalition?.pendingInvites.length ?? 0) + (coalition?.joinRequests.length ?? 0);
+  const tabs: { id: TabId; label: string; count?: number; className?: string }[] = [
     { id: "overview", label: "Overview" },
-    { id: "parties", label: `Parties (${coalition?.partyCount ?? 0})` },
+    { id: "parties", label: "Parties", count: coalition?.partyCount ?? 0 },
     { id: "priorities", label: "Priorities" },
-    ...(isCoalitionChair ? [{ id: "chair-office" as TabId, label: "Chair's office" }] : []),
+    ...(isCoalitionChair
+      ? [
+          {
+            id: "chair-office" as TabId,
+            label: "Chair's office",
+            count: pendingChairCount > 0 ? pendingChairCount : undefined,
+          },
+        ]
+      : []),
     ...(isAdmin ? [{ id: "admin" as TabId, label: "Admin", className: "text-error" }] : []),
   ];
 
@@ -490,30 +506,37 @@ function CoalitionDetailContent({ params }: { params: Promise<{ code: string; id
 
   return (
     <div className="min-h-screen bg-background">
-      <main className="mx-auto max-w-5xl px-6 py-8 overflow-x-hidden">
+      <div className="mx-auto max-w-5xl px-6 py-8 overflow-x-hidden">
         {loadError ? (
           <div className="mb-4 rounded-lg border border-error/40 bg-error/10 p-3 text-body-sm text-error">
             {loadError}
           </div>
         ) : null}
-        {/* Back link */}
-        <Link
-          href={`/country/${effectiveCountry}/parties`}
-          className="mb-4 inline-flex items-center gap-2 text-body font-medium text-muted hover:text-foreground"
+        {/* Breadcrumb */}
+        <nav
+          className="mb-4 flex flex-wrap items-center gap-1.5 text-body-sm text-muted"
+          aria-label="Breadcrumb"
         >
-          <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth={2}
-              d="M15 19l-7-7 7-7"
-            />
-          </svg>
-          All parties
-        </Link>
+          <Link
+            href={countryUrl(coalition.countryId as CountryId)}
+            className="inline-flex items-center gap-1.5 transition-colors hover:text-foreground"
+          >
+            <CountryFlag country={coalition.countryId as CountryId} size="sm" />
+            <span>{resolveCountryName(coalition.countryId as CountryId)}</span>
+          </Link>
+          <span aria-hidden>/</span>
+          <Link
+            href={`/country/${effectiveCountry}/parties`}
+            className="transition-colors hover:text-foreground"
+          >
+            Parties
+          </Link>
+          <span aria-hidden>/</span>
+          <span className="font-medium text-foreground">{coalition.name}</span>
+        </nav>
 
         {/* Header band: name, figures and the join or leave control */}
-        <header className="mb-10 overflow-hidden rounded-xl border border-card-border bg-card">
+        <header className="mb-10 overflow-hidden rounded-xl border border-card-border bg-card shadow-card">
           <div className="flex flex-col gap-4 px-4 py-6 sm:flex-row sm:items-start sm:justify-between sm:px-7 sm:py-8">
             <div className="flex min-w-0 items-start gap-4">
               <CoalitionLogo
@@ -591,9 +614,18 @@ function CoalitionDetailContent({ params }: { params: Promise<{ code: string; id
               />
             </PartyStat>
             <PartyStat label="Chair">
-              <span className="block truncate text-body-lg font-semibold text-foreground">
-                {coalition.chairName}
-              </span>
+              {coalition.chairCharacterId ? (
+                <Link
+                  href={`/character/${coalition.chairCharacterId}`}
+                  className="block truncate text-body-lg font-semibold text-foreground transition-colors hover:text-primary hover:underline"
+                >
+                  {coalition.chairName}
+                </Link>
+              ) : (
+                <span className="block truncate text-body-lg font-semibold text-foreground">
+                  {coalition.chairName}
+                </span>
+              )}
             </PartyStat>
           </PartyStatsRow>
         </header>
@@ -620,23 +652,38 @@ function CoalitionDetailContent({ params }: { params: Promise<{ code: string; id
 
         {/* Tabs */}
         <div className="border-b border-card-border mb-6">
-          <nav className="-mb-px flex gap-6 overflow-x-auto pb-px">
-            {tabs.map((tab) => (
-              <button
-                key={tab.id}
-                onClick={() => setActiveTab(tab.id)}
-                className={`border-b-2 px-1 py-3 text-body font-medium transition-colors whitespace-nowrap ${
-                  activeTab === tab.id
-                    ? tab.id === "admin"
-                      ? "border-error text-error"
-                      : "border-primary text-primary"
-                    : (tab.className ??
-                      "border-transparent text-muted hover:border-muted hover:text-foreground")
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
+          <nav
+            role="tablist"
+            aria-label="Coalition sections"
+            className="-mb-px flex gap-6 overflow-x-auto pb-px"
+          >
+            {tabs.map((tab) => {
+              const active = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`flex shrink-0 items-center gap-1.5 border-b-2 px-1 py-3 text-body font-medium transition-colors whitespace-nowrap ${
+                    active
+                      ? tab.id === "admin"
+                        ? "border-error text-error"
+                        : "border-primary text-primary"
+                      : (tab.className ??
+                        "border-transparent text-muted hover:border-muted hover:text-foreground")
+                  }`}
+                >
+                  <span>{tab.label}</span>
+                  {tab.count !== undefined && (
+                    <span className="font-mono text-body-sm tabular-nums text-muted">
+                      {tab.count}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
           </nav>
         </div>
 
@@ -682,17 +729,17 @@ function CoalitionDetailContent({ params }: { params: Promise<{ code: string; id
                   </div>
                 )}
 
-                <div className="grid grid-cols-3 gap-3 tabular-nums">
-                  <div className="rounded-lg border border-card-border bg-background/50 px-3 py-2">
-                    <div className="text-body-sm text-muted">Vote Yes</div>
+                <div className="grid grid-cols-3 gap-px overflow-hidden rounded-xl border border-card-border bg-card-border font-mono tabular-nums">
+                  <div className="bg-background/60 px-3 py-2.5">
+                    <div className="font-sans text-body-sm text-muted">Vote Yes</div>
                     <div className="text-heading font-bold text-error">{disbandVote.yesCount}</div>
                   </div>
-                  <div className="rounded-lg border border-card-border bg-background/50 px-3 py-2">
-                    <div className="text-body-sm text-muted">Vote No</div>
+                  <div className="bg-background/60 px-3 py-2.5">
+                    <div className="font-sans text-body-sm text-muted">Vote No</div>
                     <div className="text-heading font-bold text-success">{disbandVote.noCount}</div>
                   </div>
-                  <div className="rounded-lg border border-card-border bg-background/50 px-3 py-2">
-                    <div className="text-body-sm text-muted">Member Parties</div>
+                  <div className="bg-background/60 px-3 py-2.5">
+                    <div className="font-sans text-body-sm text-muted">Member Parties</div>
                     <div className="text-heading font-bold text-foreground">
                       {disbandVote.totalMembers}
                     </div>
@@ -1205,7 +1252,7 @@ function CoalitionDetailContent({ params }: { params: Promise<{ code: string; id
             </div>
           </div>
         )}
-      </main>
+      </div>
       {confirmDialogNode}
     </div>
   );

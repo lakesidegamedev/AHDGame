@@ -4,7 +4,7 @@ import type { PlayerMail, PlayerMailReport } from "@/lib/db/types/playerMail";
 import type { User } from "@/lib/db/types/user";
 import { ObjectId, type Db } from "mongodb";
 import { createNotifications } from "@/lib/notifications";
-import { containsSlur } from "@/lib/moderation";
+import { containsSlurInTextOrTranslation } from "@/lib/translation/moderateNonEnglish";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { usersCollection } from "@/lib/db/repositories/users";
 import { playerMailCollection } from "@/lib/db/repositories/playerMail";
@@ -23,7 +23,7 @@ export async function sendPlayerMail(
     throw badRequest("Cannot send mail to yourself");
   }
   // Same slur filter as news posts and discussions (App Store rule 1.2).
-  if (containsSlur(`${subject} ${body}`)) {
+  if (await containsSlurInTextOrTranslation(db, `${subject} ${body}`)) {
     throw badRequest("Your message contains prohibited language and cannot be sent.");
   }
 

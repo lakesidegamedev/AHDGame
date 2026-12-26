@@ -1,6 +1,7 @@
 "use client";
 
 import BackButton from "@/components/BackButton";
+import { CountryFlag } from "@/components/CountryFlag";
 import type { ElectionResultsResponse } from "@/lib/elections/liveResults/types";
 import { NightBroadcast } from "../../night/NightBroadcast";
 import { useNightHold } from "../../night/useNightBroadcast";
@@ -93,7 +94,7 @@ export function LiveResultsShell({
 
   return (
     <div className="min-h-screen bg-background">
-      <main className="mx-auto max-w-6xl space-y-4 px-4 py-6 sm:px-6 sm:py-8">
+      <div className="mx-auto max-w-6xl space-y-4 px-4 py-6 sm:px-6 sm:py-8">
         <div className="flex items-center gap-2 text-body">
           <BackButton fallbackLabel="Back to Election" fallbackHref={`/elections/${election.id}`} />
           <span className="text-card-border">/</span>
@@ -102,6 +103,7 @@ export function LiveResultsShell({
 
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex flex-wrap items-center gap-3">
+            {election.countryId && <CountryFlag country={election.countryId} size="lg" />}
             <h1 className="text-heading font-bold sm:text-display">{title}</h1>
             <LiveTurnBadge
               status={election.status}
@@ -156,7 +158,7 @@ export function LiveResultsShell({
             <ResultsViewRouter data={data} />
           </>
         )}
-      </main>
+      </div>
     </div>
   );
 }

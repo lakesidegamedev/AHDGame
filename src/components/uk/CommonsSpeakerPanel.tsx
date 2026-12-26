@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Button } from "@/components/ui";
+import { Button } from "@/components/ui/Button";
 import type { CountryId } from "@/lib/constants/countriesCore";
 import type { CommonsSpeakerCandidateResult } from "@/lib/countries/uk/speaker/rules";
 import { apiErrorText } from "@/lib/errors/catalog";

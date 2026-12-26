@@ -19,6 +19,15 @@ import { lifecycleStage } from "@/lib/banking/rules/lifecycle";
 import { effectiveBankRatesFromPrime } from "@/lib/banking/rates";
 import { privateHolderSavingsApyPercent } from "@/lib/banking/rules/rates";
 import { cashBackedDeposits } from "@/lib/banking/bankCash";
+import { bankBalanceSheet } from "@/lib/banking/rules/balanceSheet";
+import { borrowerCreditFlag, type BorrowerPenaltyFields } from "@/lib/banking/rules/loanRecourse";
+import {
+  classifyBorrowerCreditTier,
+  normalizeRiskTierPolicy,
+  type BorrowerCreditTier,
+  type RiskTierLendingPolicy,
+} from "@/lib/banking/rules/riskTierPolicy";
+import { computeBankSolvencyRunway, type SolvencyRunway } from "@/lib/banking/rules/solvencyRunway";
 import { getLendableHeadroom } from "@/lib/banking/reserves";
 import { namedLoanAvailableCash, namedLoanHeadroom } from "@/lib/banking/rules/loans";
 import { quoteSba } from "@/lib/banking/sbaLine";
@@ -42,7 +51,7 @@ import {
   loadValuationFxRates,
   resolveCorpLiquidCurrencyCode,
 } from "@/lib/currency/corporationCapital";
-import { getGameState } from "@/lib/gameState";
+import { getCachedGameStateCore } from "@/lib/gameState";
 import { loadCountryNameOverrides } from "@/lib/country/countryIdentity";
 import { corporationPathIdFromDoc } from "@/lib/api/corporations/resolveQuery";
 import type { CentralBank } from "@/lib/db/types/centralBank";
@@ -96,6 +105,8 @@ type HubPrivateBank = {
   cashReserves: number;
   lendableHeadroom: number;
   requireApproval?: boolean;
+  riskTierPolicy?: RiskTierLendingPolicy;
+  solvencyRunway?: SolvencyRunway;
   logoUrl?: string;
   ceoName: string | null;
   ceoAvatarUrl: string | null;
@@ -123,10 +134,11 @@ async function handleGET() {
     if (!auth.ok) return auth.response;
 
     const db = await getDb();
-    const [policy, registered, gameState, banks] = await Promise.all([
+    // Runtime renames and pricing adjustments are independent of the bank list.
+    const [policy, registered, gameState, banks, nameOverrides] = await Promise.all([
       loadBankingPolicy(db),
       getRegisteredCountryIds(db),
-      getGameState(db),
+      getCachedGameStateCore(db),
       centralBanksCollection(db)
         .find({})
         .project<
@@ -149,11 +161,8 @@ async function handleGET() {
           bankReserveRequirement: 1,
         })
         .toArray(),
+      loadCountryNameOverrides(db),
     ]);
-
-    // Runtime renames, so the hub does not list a country under the name of a
-    // state that has since been absorbed.
-    const nameOverrides = await loadCountryNameOverrides(db);
     const currentTurn = gameState?.currentTurn ?? 1;
     const centralBankPricing = await loadCentralBankPricingAdjustment(db, currentTurn);
     const countryName = (id: CountryId) =>
@@ -396,6 +405,25 @@ async function handleGET() {
         const countryId = (corp.countryId ??
           getCountryIdForCurrency(charter.currency)) as CountryId;
         const reserveRatio = reserveByCurrency.get(charter.currency)!;
+        const playerDepositsAreLiabilities = savingsReadsAuthoritative(policy, charter.currency);
+        const sheet = bankBalanceSheet({
+          charter,
+          reserveRatio,
+          playerDepositsAreLiabilities,
+        });
+        const solvencyRunway = computeBankSolvencyRunway({
+          cashReserves: sheet.cashReserves,
+          liquidSecurities: Math.max(0, charter.sovereignTreasuryMarkValue ?? 0),
+          requiredReserves: sheet.requiredReserves,
+          bookEquity: sheet.bookEquity,
+          npcDeposits: charter.npcDeposits ?? 0,
+          lastBankingIncome: charter.lastBankingIncome ?? 0,
+          warningBand: charter.warningBand ?? "green",
+          confidence: charter.confidence ?? 1,
+          insolventSinceTurn: charter.insolventSinceTurn ?? null,
+          undercapitalizedSinceTurn: charter.undercapitalizedSinceTurn ?? null,
+          currentTurn,
+        });
         return {
           corporationId: corp._id.toString(),
           sequentialId: corp.sequentialId ?? null,
@@ -411,21 +439,23 @@ async function handleGET() {
           lendingRatePercent: rates.lendingRatePercent,
           warningBand: charter.warningBand ?? null,
           confidence: typeof charter.confidence === "number" ? charter.confidence : null,
-          totalDeposits: savingsReadsAuthoritative(policy, charter.currency)
+          totalDeposits: playerDepositsAreLiabilities
             ? cashBackedDeposits(charter, { playerDepositsAreLiabilities: true })
             : (charter.totalDeposits ?? 0),
           cashReserves: namedLoanAvailableCash(charter, reserveRatio, {
-            playerDepositsAreLiabilities: savingsReadsAuthoritative(policy, charter.currency),
+            playerDepositsAreLiabilities,
           }),
           lendableHeadroom:
             charter.type === "investment"
               ? namedLoanHeadroom(charter, reserveRatio, {
-                  playerDepositsAreLiabilities: savingsReadsAuthoritative(policy, charter.currency),
+                  playerDepositsAreLiabilities,
                 })
               : getLendableHeadroom(charter, reserveRatio, {
-                  playerDepositsAreLiabilities: savingsReadsAuthoritative(policy, charter.currency),
+                  playerDepositsAreLiabilities,
                 }),
           requireApproval: charter.requireApproval === true,
+          riskTierPolicy: normalizeRiskTierPolicy(charter.riskTierPolicy),
+          solvencyRunway,
           logoUrl: corp.logoUrl,
           ceoName: corp.ceoVacant ? null : (ceoById.get(corp.ceoId.toString())?.name ?? null),
           ceoAvatarUrl: corp.ceoVacant
@@ -517,6 +547,8 @@ async function handleGET() {
         imfFacilityIncomeCaptureFraction: 1,
         operatingCashArrearsByCurrency: 1,
         federalTaxArrearsAnchorByCountry: 1,
+        loanDefaultCount: 1,
+        loanDefaultCreditPenaltyUntilTurn: 1,
       };
       const rawOwned = await corporationsCollection(db)
         .find({ userId: character.userId })
@@ -588,6 +620,9 @@ async function handleGET() {
           incomePerTurn: incomeByCorpId.get(c._id.toString()) ?? 0,
           currency: (resolveCorpLiquidCurrencyCode(c) ?? "USD") as CurrencyCode,
           creditRating: c.creditRatingSnapshot ?? null,
+          creditTier: classifyBorrowerCreditTier(
+            borrowerCreditFlag(c as BorrowerPenaltyFields, currentTurn)
+          ),
           sba: uw?.sba,
           sbaLine: uw?.sbaLine,
           pathId: corporationPathIdFromDoc(c),
@@ -616,10 +651,17 @@ async function handleGET() {
       );
     }
 
+    const characterCreditTier: BorrowerCreditTier = character
+      ? classifyBorrowerCreditTier(
+          borrowerCreditFlag(character as BorrowerPenaltyFields, currentTurn)
+        )
+      : "clean";
+
     return NextResponse.json({
       privateBankingEnabled: privateEnabled,
       isAdmin,
       characterId: character?._id?.toString() ?? null,
+      characterCreditTier,
       primaryCountryId,
       primaryCurrency,
       centralBanks,

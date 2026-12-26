@@ -8,8 +8,8 @@ import { ObjectId } from "mongodb";
 import { requireAuth } from "@/lib/api/requireAuth";
 import { getDb } from "@/lib/mongodb";
 import { isHexObjectIdString } from "@/lib/utils/objectIdHex";
-import type { GlobalAlert } from "@/lib/db/types/globalAlert";
 import { globalAlertsCollection } from "@/lib/db/repositories/globalAlerts";
+import { invalidateGlobalAlertsCache } from "@/lib/globalAlerts/loadActiveGlobalAlerts";
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -33,5 +33,6 @@ export async function POST(_req: Request, { params }: RouteParams) {
   if (result.matchedCount === 0) {
     return errorResponse(404, "Alert not found");
   }
+  invalidateGlobalAlertsCache(db.databaseName);
   return NextResponse.json({ ok: true });
 }

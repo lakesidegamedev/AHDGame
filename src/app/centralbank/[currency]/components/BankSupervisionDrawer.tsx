@@ -1,8 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Button } from "@/components/ui";
-import { PILL_TRACK, pillClass } from "@/components/ui/selectedState";
+import { Button } from "@/components/ui/Button";
 import { useToast } from "@/contexts/ToastContext";
 import { apiErrorText } from "@/lib/errors/catalog";
 import { formatPercent } from "@/lib/ui/numbers";
@@ -331,16 +330,23 @@ export function BankSupervisionDrawer({
             </label>
             <div className="space-y-1">
               <span className="block text-body-sm text-muted">Lending cap</span>
-              <div className={`${PILL_TRACK} h-7`} role="group" aria-label="Lending cap">
+              <div
+                className="flex gap-1 overflow-x-auto border-b border-card-border"
+                role="group"
+                aria-label="Lending cap"
+              >
                 {LENDING_CAP_CHOICES.map((opt) => (
                   <button
                     key={opt.label}
                     type="button"
                     disabled={busy}
+                    aria-pressed={pca.lendingCap === opt.value}
                     onClick={() => setPca((prev) => ({ ...prev, lendingCap: opt.value }))}
-                    className={`h-6 px-2.5 text-body-sm font-medium ${pillClass(
+                    className={`shrink-0 whitespace-nowrap border-b-2 px-2.5 py-1.5 text-body-sm font-medium transition-colors ${
                       pca.lendingCap === opt.value
-                    )}`}
+                        ? "border-primary text-foreground"
+                        : "border-transparent text-muted hover:border-card-border hover:text-foreground"
+                    }`}
                   >
                     {opt.label}
                   </button>

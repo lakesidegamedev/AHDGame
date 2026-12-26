@@ -52,6 +52,21 @@ export function sectorMoneyInCorpCurrency(
   );
 }
 
+/** Currency facts for every corporation, readable before owner ids are known. */
+export async function loadAllOwnerCurrencyInfo(
+  db: Db
+): Promise<Map<string, CorpCapitalCurrencyInfo>> {
+  const rows = await corporationsCollection(db)
+    .find({}, { projection: { countryId: 1, liquidCurrencyCode: 1 } })
+    .toArray();
+  return new Map(
+    rows.map((r) => [
+      String(r._id),
+      { countryId: r.countryId, liquidCurrencyCode: r.liquidCurrencyCode },
+    ])
+  );
+}
+
 /** Currency facts for each owner, keyed by id string. Owners that no longer exist are absent. */
 export async function loadOwnerCurrencyInfo(
   db: Db,

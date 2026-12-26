@@ -5,12 +5,16 @@ export type { PartyHubScope } from "@/app/country/[code]/parties/[id]/StateParty
 
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useTranslations } from "next-intl";
-import { fetchJson } from "@/lib/observability/fetchJson";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import { useOptionalAuthMe } from "@/contexts/AuthDataContext";
+import { useGameTurnStatus } from "@/hooks/useGameEvents";
 
-import { Button, CardSkeleton, Skeleton } from "@/components/ui";
+import { Button } from "@/components/ui/Button";
+import { CardSkeleton } from "@/components/ui/loading-skeletons";
+import { Skeleton } from "@/components/ui/Skeleton";
+import { CountryFlag } from "@/components/CountryFlag";
 
 import { NationalPartyCommitteeRoster } from "./components/NationalPartyCommitteeRoster";
 import { NationalPartyOfficerRow } from "./components/NationalPartyOfficerRow";
@@ -50,9 +54,21 @@ import { useConfirmDialog } from "@/hooks/useConfirmDialog";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import { isPermanentlyBannedFromParty } from "@/lib/parties/rules/memberExpulsion";
 
-export function PartyHubPage({ scope }: { scope: PartyHubScope }) {
+export function PartyHubPage({
+  scope,
+  initialParty,
+}: {
+  scope: PartyHubScope;
+  initialParty?: PartyData;
+}) {
   if (scope.kind === "national") {
-    return <NationalPartyHub key={`${scope.countryCode}:${scope.partyId}`} scope={scope} />;
+    return (
+      <NationalPartyHub
+        key={`${scope.countryCode}:${scope.partyId}`}
+        scope={scope}
+        initialParty={initialParty}
+      />
+    );
   }
   return <StatePartyHub scope={scope} />;
 }
@@ -227,22 +243,54 @@ type NationalMainTab =
 type ElectionSubTab = "national" | "committee" | "state";
 type NppSubTab = "recruitment" | "management";
 
-function NationalPartyHub({ scope }: { scope: Extract<PartyHubScope, { kind: "national" }> }) {
+function memberHomeStates(data: PartyData | undefined): string[] {
+  if (!data?.members) return [];
+  return [...new Set(data.members.map((m) => m.homeState).filter(Boolean))];
+}
+
+function NationalPartyHub({
+  scope,
+  initialParty,
+}: {
+  scope: Extract<PartyHubScope, { kind: "national" }>;
+  initialParty?: PartyData;
+}) {
   const { countryCode, partyId: id } = scope;
   const searchParams = useSearchParams();
+  const authCtx = useOptionalAuthMe();
+  const turnStatus = useGameTurnStatus();
   const requestedCountry = parseCountryParam(countryCode?.toLowerCase() ?? null);
-  const [user, setUser] = useState<NationalUserData | null>(null);
+  const [fetchedUser, setUser] = useState<NationalUserData | null>(null);
+  const authUser = useMemo<NationalUserData | null>(() => {
+    if (!authCtx?.user) return null;
+    const u = authCtx.user;
+    return {
+      username: u.username,
+      isAdmin: u.isAdmin,
+      isModerator: u.isModerator,
+      hasCharacter: u.hasCharacter ?? u.character != null,
+      character: u.character
+        ? {
+            id: u.character.id,
+            party: u.character.party,
+            homeState: u.character.homeState ?? "",
+            countryId: u.character.countryId,
+          }
+        : undefined,
+    };
+  }, [authCtx?.user]);
+  const user = fetchedUser ?? authUser;
   const [chamberAccess, setChamberAccess] = useState<{ key: string; allowed: boolean } | null>(
     null
   );
-  const [party, setParty] = useState<PartyData | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [party, setParty] = useState<PartyData | null>(initialParty ?? null);
+  const [loading, setLoading] = useState(initialParty === undefined);
   const [electionData, setElectionData] = useState<NationalElectionsState | null>(null);
   const [committeeResult, setCommitteeResult] = useState<CommitteeData | "unavailable" | null>(
     null
   );
   const committeeData = committeeResult === "unavailable" ? null : committeeResult;
-  const [currentTurn, setCurrentTurn] = useState(0);
+  const currentTurn = turnStatus?.currentTurn ?? 0;
   const [mainTabChoice, chooseMainTab] = useState<{ key: string; value: NationalMainTab } | null>(
     null
   );
@@ -252,7 +300,9 @@ function NationalPartyHub({ scope }: { scope: Extract<PartyHubScope, { kind: "na
   } | null>(null);
   const [nppTabChoice, chooseNppTab] = useState<{ key: string; value: NppSubTab } | null>(null);
   const [eligibleStates, setEligibleStates] = useState<Array<{ id: string; name: string }>>([]);
-  const [linkedStateIds, setLinkedStateIds] = useState<string[]>([]);
+  const [linkedStateIds, setLinkedStateIds] = useState<string[]>(() =>
+    memberHomeStates(initialParty)
+  );
   const [analyticsData, setAnalyticsData] = useState<PartyAnalyticsPayload | null>(null);
   const [msg, setMsg] = useState("");
   const [joining, setJoining] = useState(false);
@@ -260,6 +310,12 @@ function NationalPartyHub({ scope }: { scope: Extract<PartyHubScope, { kind: "na
   // Guards the whole confirm-then-POST window, so a double click cannot send
   // a second leave request while the first is in flight.
   const leaveInFlightRef = useRef(false);
+  const analyticsLoadedKeyRef = useRef<string | null>(null);
+  const linkedStatesLoadedRef = useRef(false);
+  const eligibleStatesLoadedRef = useRef(false);
+  const committeeLoadedRef = useRef(false);
+  const electionsLoadedRef = useRef(false);
+  const treasuryFundsLoadedRef = useRef(false);
   const tParties = useTranslations("parties");
   const { confirm: confirmDialog, dialog: confirmDialogNode } = useConfirmDialog();
   const [modViewEnabled, setModViewEnabled] = useState(false);
@@ -295,19 +351,9 @@ function NationalPartyHub({ scope }: { scope: Extract<PartyHubScope, { kind: "na
   });
 
   useEffect(() => {
-    fetchUser();
-    fetchParty();
-    fetchElections();
-    fetchCommittee();
-    fetchJson<{ currentTurn?: number }>("/api/game/turn/status", {
-      credentials: "same-origin",
-      feature: "party-detail-turn-status",
-    })
-      .then((d) => {
-        if (d?.currentTurn) setCurrentTurn(d.currentTurn);
-      })
-      .catch(() => {});
-  }, [id, fetchUser, fetchParty, fetchElections, fetchCommittee]);
+    if (!authCtx) fetchUser();
+    if (initialParty === undefined) fetchParty();
+  }, [authCtx, fetchUser, fetchParty, initialParty]);
 
   const hasCharEarly = !!user?.character?.id;
   const isChairEarly = hasCharEarly && !!party?.chair?.id && user?.character?.id === party.chair.id;
@@ -333,21 +379,15 @@ function NationalPartyHub({ scope }: { scope: Extract<PartyHubScope, { kind: "na
     !!user?.character?.id &&
     !user.isAdmin &&
     !isChairEarly &&
-    !isViceChairEarly;
+    !isViceChairEarly &&
+    !isInPartyEarly;
   const isChamberLeaderForParty =
     needsChamberQuery && chamberAccess?.key === chamberQueryKey && chamberAccess.allowed;
   const canViewExtendedTabsEarly =
     user?.isAdmin || isInPartyEarly || modViewEnabled || isChamberLeaderForParty;
 
   useEffect(() => {
-    if (
-      !party ||
-      !countryHasFeature("usUi", party.countryId) ||
-      !user?.character?.id ||
-      user.isAdmin ||
-      isChairEarly ||
-      isViceChairEarly
-    ) {
+    if (!needsChamberQuery) {
       return;
     }
     let cancelled = false;
@@ -363,29 +403,7 @@ function NationalPartyHub({ scope }: { scope: Extract<PartyHubScope, { kind: "na
     return () => {
       cancelled = true;
     };
-  }, [
-    party,
-    id,
-    requestedCountry,
-    user?.character?.id,
-    user?.isAdmin,
-    isChairEarly,
-    isViceChairEarly,
-    chamberQueryKey,
-  ]);
-
-  useEffect(() => {
-    if (canViewExtendedTabsEarly) {
-      fetchAnalytics();
-      fetchLinkedStates();
-    }
-  }, [canViewExtendedTabsEarly, fetchAnalytics, fetchLinkedStates]);
-
-  useEffect(() => {
-    if (canUsePartyInfluenceEarly) {
-      fetchEligibleStates();
-    }
-  }, [canUsePartyInfluenceEarly, fetchEligibleStates]);
+  }, [needsChamberQuery, id, requestedCountry, chamberQueryKey]);
 
   const routeTabKey = searchParams.toString();
   const tabParam = searchParams.get("tab");
@@ -426,6 +444,63 @@ function NationalPartyHub({ scope }: { scope: Extract<PartyHubScope, { kind: "na
       : activeTab === "actions" && ["recruitment", "management"].includes(subParam ?? "")
         ? (subParam as NppSubTab)
         : "recruitment";
+
+  useEffect(() => {
+    const analyticsKey = modViewEnabled ? "mod" : "std";
+    if (
+      canViewExtendedTabsEarly &&
+      activeTab === "analytics" &&
+      analyticsLoadedKeyRef.current !== analyticsKey
+    ) {
+      analyticsLoadedKeyRef.current = analyticsKey;
+      fetchAnalytics();
+    }
+  }, [canViewExtendedTabsEarly, activeTab, modViewEnabled, fetchAnalytics]);
+
+  useEffect(() => {
+    if (
+      canViewExtendedTabsEarly &&
+      (activeTab === "slate" || (activeTab === "elections" && electionSubTab === "state")) &&
+      !linkedStatesLoadedRef.current
+    ) {
+      linkedStatesLoadedRef.current = true;
+      fetchLinkedStates();
+    }
+  }, [canViewExtendedTabsEarly, activeTab, electionSubTab, fetchLinkedStates]);
+
+  useEffect(() => {
+    if (canUsePartyInfluenceEarly && activeTab === "actions" && !eligibleStatesLoadedRef.current) {
+      eligibleStatesLoadedRef.current = true;
+      fetchEligibleStates();
+    }
+  }, [canUsePartyInfluenceEarly, activeTab, fetchEligibleStates]);
+
+  useEffect(() => {
+    if (
+      (activeTab === "overview" ||
+        activeTab === "committee" ||
+        activeTab === "chair-office" ||
+        (activeTab === "elections" && electionSubTab === "committee")) &&
+      !committeeLoadedRef.current
+    ) {
+      committeeLoadedRef.current = true;
+      fetchCommittee();
+    }
+  }, [activeTab, electionSubTab, fetchCommittee]);
+
+  useEffect(() => {
+    if (activeTab === "elections" && electionSubTab === "national" && !electionsLoadedRef.current) {
+      electionsLoadedRef.current = true;
+      fetchElections();
+    }
+  }, [activeTab, electionSubTab, fetchElections]);
+
+  useEffect(() => {
+    if (activeTab === "treasury" && !treasuryFundsLoadedRef.current && authCtx?.hasSession) {
+      treasuryFundsLoadedRef.current = true;
+      fetchUser();
+    }
+  }, [activeTab, authCtx?.hasSession, fetchUser]);
   const setActiveTab = (value: NationalMainTab) => chooseMainTab({ key: routeTabKey, value });
   const setElectionSubTab = (value: ElectionSubTab) =>
     chooseElectionTab({ key: routeTabKey, value });
@@ -506,7 +581,8 @@ function NationalPartyHub({ scope }: { scope: Extract<PartyHubScope, { kind: "na
           .catch(() => {});
       }
     );
-    fetchUser();
+    if (authCtx) authCtx.refetch();
+    else fetchUser();
     setJoining(false);
   };
   // In-page modal, not window.confirm(): native client webviews deny or never
@@ -525,7 +601,8 @@ function NationalPartyHub({ scope }: { scope: Extract<PartyHubScope, { kind: "na
       if (!confirmed) return;
       setLeaving(true);
       await apiPost(`${partyApiUrl(requestedCountry?.toLowerCase() ?? "us", id)}/leave`, {});
-      fetchUser();
+      if (authCtx) authCtx.refetch();
+      else fetchUser();
     } finally {
       leaveInFlightRef.current = false;
       setLeaving(false);
@@ -642,17 +719,10 @@ function NationalPartyHub({ scope }: { scope: Extract<PartyHubScope, { kind: "na
       backLink={
         <Link
           href={partiesListHref}
-          className="mb-4 inline-flex items-center gap-2 text-body font-medium text-muted transition-colors hover:text-foreground"
+          className="mb-4 inline-flex items-center gap-2 text-body font-medium text-muted transition-colors hover:text-foreground hover:underline"
         >
-          <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth={2}
-              d="M15 19l-7-7 7-7"
-            />
-          </svg>
-          All parties
+          <CountryFlag country={party.countryId} size="sm" />
+          <span>← All parties</span>
         </Link>
       }
       headerContext="National headquarters"

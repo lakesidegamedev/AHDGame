@@ -2,7 +2,8 @@
 
 import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
-import { CardSkeleton, Skeleton } from "@/components/ui";
+import { CardSkeleton } from "@/components/ui/loading-skeletons";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { toolForLegacy, toolPath, type LegacyRef, type ToolDef } from "@/lib/staff/panelRegistry";
 import type { StaffRole } from "@/lib/staff/rules";
 import { useAdminBadgeCounts } from "@/components/admin/nav/useAdminBadgeCounts";

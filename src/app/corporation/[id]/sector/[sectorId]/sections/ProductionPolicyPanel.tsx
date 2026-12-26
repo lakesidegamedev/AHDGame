@@ -1,6 +1,6 @@
 "use client";
 
-import { Slider } from "@/components/ui";
+import { Slider } from "@/components/ui/Slider";
 import { getPolicyEffectInfo } from "@/lib/utils/productionPolicy";
 import type { SectorData } from "../types";
 

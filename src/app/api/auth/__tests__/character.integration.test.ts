@@ -370,7 +370,7 @@ describe("POST /api/auth/character - Character Creation", () => {
     expect(insertedCharacter.incomeTaxStartTurn).toBe(43);
     // Campaign funds come from gameConfig.startingFunds; personal cash from wealth bonus + referral
     expect(insertedCharacter.funds).toBe(50_000);
-    expect(insertedCharacter.cashOnHand).toBe(2_500_000 + 500_000);
+    expect(insertedCharacter.cashOnHand).toBe(12_500_000 + 500_000);
     expect(insertedCharacter.donorBaseLevel).toBe(1);
 
     // Post-forex: referrer reward uses two updateOne calls:

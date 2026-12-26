@@ -86,7 +86,7 @@ async function forward(request: NextRequest, ctx: Ctx): Promise<Response> {
     const contentType = upstream.headers.get("content-type") ?? "application/json";
     const headers: Record<string, string> = {
       "Content-Type": contentType,
-      "Cache-Control": "private, no-store, no-transform",
+      "Cache-Control": "private, no-store",
     };
     if (contentType.includes("text/event-stream")) headers["X-Accel-Buffering"] = "no";
     return new NextResponse(upstream.body, { status: upstream.status, headers });

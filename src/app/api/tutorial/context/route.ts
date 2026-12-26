@@ -9,7 +9,7 @@ import type { StateMetrics } from "@/lib/db/types/stateMetrics";
 import type { Union } from "@/lib/db/types/union";
 import { requireAuthWithCharacter } from "@/lib/api/requireAuth";
 import { handleRouteError } from "@/lib/api/errors";
-import { getGameState } from "@/lib/gameState";
+import { getCachedGameStateCore } from "@/lib/gameState";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { regionNoun } from "@/lib/onboarding/checklist";
 import type { TutorialFacts } from "@/lib/tutorial/facts";
@@ -60,7 +60,7 @@ async function handleGET() {
     const db = await getDb();
     const [gameState, gameConfig, state, metrics, partyCount, openRaces, corps, unions] =
       await Promise.all([
-        getGameState(db),
+        getCachedGameStateCore(db),
         gameConfigCollection(db).findOne(
           { _id: "default" },
           { projection: { turnLengthMinutes: 1 } }

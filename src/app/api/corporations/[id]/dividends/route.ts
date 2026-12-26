@@ -19,11 +19,11 @@ interface RouteParams {
   params: Promise<{ id: string }>;
 }
 
-const DIVIDEND_COOLDOWN_MS = 24 * 60 * 60 * 1000; // 24 hours
+const DIVIDEND_COOLDOWN_MS = 12 * 60 * 60 * 1000; // 12 hours
 
 /**
  * POST /api/corporations/[id]/dividends
- * Set the dividend payout rate (0–100%). Available to the CEO or finance officer. Limited to once per 24 hours.
+ * Set the dividend payout rate (0-100%). Available to the CEO or finance officer. Limited to once per 12 hours.
  */
 export async function POST(request: Request, { params }: RouteParams) {
   try {
@@ -68,14 +68,14 @@ export async function POST(request: Request, { params }: RouteParams) {
           return errorResponse(400, "Dividends are suspended while IMF restructuring is active.");
         }
 
-        // Enforce 24-hour cooldown
+        // Enforce 12-hour cooldown
         if (corporation.lastDividendChange) {
           const elapsed = Date.now() - new Date(corporation.lastDividendChange).getTime();
           if (elapsed < DIVIDEND_COOLDOWN_MS) {
             const remaining = Math.ceil((DIVIDEND_COOLDOWN_MS - elapsed) / 1000 / 60 / 60);
             return errorResponse(
               429,
-              `Dividend rate can only be changed once per 24 hours. Try again in ${remaining}h.`
+              `Dividend rate can only be changed once per 12 hours. Try again in ${remaining}h.`
             );
           }
         }

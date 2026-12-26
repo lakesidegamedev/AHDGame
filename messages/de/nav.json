@@ -69,7 +69,6 @@
         "sectors": "Sektoren",
         "unions": "Gewerkschaften",
         "stockMarket": "Der Markt",
-        "governmentContracts": "Regierungsaufträge",
         "forex": "Devisenmarkt",
         "trade": "Handel",
         "news": "Nachrichten",
@@ -88,7 +87,8 @@
           "browse": "Entdecken",
           "corporate": "Unternehmen"
         },
-        "banking": "Bankwesen"
+        "banking": "Bankwesen",
+        "governmentContracts": "Regierungsaufträge"
       },
       "staff": {
         "localWorld": "Lokale Welt",
@@ -132,7 +132,8 @@
         "scotus": "Oberster Gerichtshof",
         "charterSingle": "Charta: {name}",
         "chartersMultiple": "Parteichartas ({count})",
-        "banking": "Bankwesen"
+        "banking": "Bankwesen",
+        "governmentContracts": "Regierungsaufträge"
       },
       "legislature": {
         "congress": "Kongress",
@@ -257,6 +258,164 @@
         "bond": "Anleihe",
         "admin": "Admin"
       }
+    },
+    "singleplayer": {
+      "endTurn": "Runde beenden",
+      "running": "Runde läuft",
+      "timer": "Timer",
+      "advanceEvery": "Fortschritt alle",
+      "minutes": "Minuten",
+      "startTimer": "Automatische Runden starten",
+      "stopTimer": "Automatische Runden stoppen",
+      "nextTurn": "Die nächste Runde läuft nach {minutes, plural, one {# Minute} other {# Minuten}}.",
+      "needsCharacter": "Erstelle einen Charakter, bevor du eine Runde beendest.",
+      "advanceHint": "Die Welt um eine Runde voranbringen",
+      "failed": "Runde fehlgeschlagen",
+      "failedStatus": "Runde fehlgeschlagen ({status})",
+      "headOfState": "Staatsoberhaupt (Beta)",
+      "worldsim": "Worldsim (Beta)",
+      "progress": {
+        "title": "Verarbeite Runde {turn}",
+        "titleUnknown": "Verarbeite Runde",
+        "dismiss": "Ausblenden",
+        "retry": "Erneut prüfen",
+        "staleTitle": "Runde hängt möglicherweise fest",
+        "staleBody": "Die Welt wird weiterhin als in Verarbeitung markiert. Der Fortschritt bewegt sich nicht.",
+        "offlineTitle": "Verbindung verloren",
+        "offlineBody": "Rundenfortschritt konnte nicht aktualisiert werden.",
+        "errorTitle": "Runde fehlgeschlagen",
+        "activity": {
+          "elections": "Stimmen zählen und Wahlen auswerten",
+          "economy": "Märkte und Wirtschaft aktualisieren",
+          "military": "Konflikte und Militärangelegenheiten klären",
+          "policy": "Gesetze und öffentliche Politik vorantreiben",
+          "parties": "Parteien und öffentliche Meinung aktualisieren",
+          "people": "Bürger und öffentliche Dienste aktualisieren",
+          "preparing": "Nächste Runde vorbereiten",
+          "updating": "Aktualisiere {label}"
+        }
+      },
+      "briefingTitle": "Briefing Runde {turn}",
+      "briefingFunds": "Wahlkampfmittel: {delta, number, ::sign-always}",
+      "briefingActions": "Aktionen: {delta, number, ::sign-always}",
+      "viewCharacter": "Charakter ansehen",
+      "guide": {
+        "title": "Erste Schritte",
+        "progress": "{done} von {total} erledigt",
+        "region": "Leitfaden für den Einstieg",
+        "hide": "Leitfaden ausblenden",
+        "show": "Leitfaden anzeigen",
+        "close": "Leitfaden schließen",
+        "skip": "Leitfaden überspringen",
+        "dismissFailed": "Leitfaden konnte nicht ausgeblendet werden.",
+        "inboxFailed": "Besuch im Posteingang konnte nicht erfasst werden.",
+        "retry": "Erneut versuchen",
+        "allDone": "Das deckt die Grundlagen ab. Ab hier gehören alle Aktionen dir.",
+        "done": "Erledigt",
+        "steps": {
+          "character": {
+            "title": "Erstelle deinen Charakter",
+            "body": "Wähle ein Land und deinen Wohnort und gib deinem Charakter einen Namen. So spielst du während des gesamten Spiels.",
+            "action": "Charakter erstellen"
+          },
+          "campaign": {
+            "title": "Eine Wahlkampfaktion ausführen",
+            "body": "Du hast {funds} und {actions, plural, one {# Aktion} other {# Aktionen}}. Geld bezahlt die meisten Aktionen, und Aktionen begrenzen, wie viel du vor Rundenende tun kannst. Wahlkampf stärkt deinen Einfluss, also führe eine auf der Aktionsseite aus.",
+            "action": "Aktionen öffnen"
+          },
+          "party": {
+            "title": "Einer Partei beitreten",
+            "body": "Eine Partei bietet dir einen gemeinsamen Aktionspool und Unterstützung in Vorwahlen. Wähle eine auf der Parteienseite.",
+            "action": "Parteien öffnen"
+          },
+          "end-turn": {
+            "title": "Erste Runde beenden",
+            "body": "Nichts bewegt sich, bis du die Runde beendest. Nutze die Schaltfläche Runde beenden. Die Welt wird aktualisiert und ein Briefing zeigt, was sich für dich geändert hat."
+          },
+          "inbox": {
+            "title": "Posteingang prüfen",
+            "body": "Ergebnisse, Angebote und Nachrichten aus der Welt kommen nach jeder Runde in deinem Posteingang an.",
+            "action": "Posteingang öffnen"
+          }
+        }
+      }
+    },
+    "devolution": {
+      "tab": "Devolution",
+      "regions": "Devolvierte Nationen",
+      "WAL": "Wales",
+      "SCO": "Schottland",
+      "NIR": "Nordirland",
+      "independenceDesire": "Unabhängigkeitswunsch",
+      "reunificationDesire": "Wiedervereinigungswunsch",
+      "scale": "0 = strikt dagegen · 50 = neutral · 100 = volle Unterstützung",
+      "annualForecast": "Prognostizierte Bewegung über ein Spieljahr: {value}",
+      "thresholdMet": "Wunsch-Schwelle ({threshold}) bereits erreicht.",
+      "thresholdForecast": "Geschätzte Zeit bis {threshold} Wunsch: {turns} Runden (ca. {years} Spieljahre).",
+      "thresholdNotReached": "Der Wunsch erreicht {threshold} unter aktuellen Bedingungen nicht innerhalb von 100 Spieljahren.",
+      "forecastHelp": "Geht von unveränderter Politik, Zustimmung und Inflation ohne Ereignisschocks aus. Referendums-Abklingzeiten und Zustimmung von {consentBody} gelten weiterhin.",
+      "initialChange": "Neue Regierung: Deine erste Änderung in dieser Region umgeht die geerbte Abklingzeit. Die AP-Kosten gelten weiterhin.",
+      "campaignBaselineHelp": "Die Kampagnenunterstützung startet beim Wunschwert zum Zeitpunkt der Zustimmung. Spätere Live-Verschiebungen ändern den Ja-Anteil der Kampagne nicht direkt; Wahlkampfaktivitäten können die Unterstützung weiter bewegen.",
+      "lastTurn": "Letzte Runde: {value}",
+      "westminsterStance": "Haltung Westminsters",
+      "fmStance": "Haltung des First Ministers",
+      "anti": "Anti-Devolution",
+      "pro": "Pro-Devolution",
+      "independence": "Pro-Unabhängigkeit",
+      "reunification": "Irische Wiedervereinigung",
+      "drivers": "Drift-Treiber (pro Runde)",
+      "regionalPolicy": "Politik des First Ministers",
+      "nationalPolicy": "Politik Westminsters",
+      "regionalApproval": "Regionale Zustimmung {value}%",
+      "nationalApproval": "Zustimmung Westminsters {value}%",
+      "inflation": "Inflation {country} {value}%",
+      "recovery": "Rückkehr zur Basis Richtung {value}",
+      "net": "Netto-Drift nächste Runde",
+      "loading": "Lade Devolutionsdaten…",
+      "loadError": "Devolutionsdaten konnten nicht geladen werden.",
+      "retry": "Erneut versuchen",
+      "missing": "Keine Wunschdaten für diese Region verfügbar.",
+      "policyHelp": "Westminster hat den halben direkten Politik- und maximalen Zustimmungseinfluss des First Ministers. Regionale Zustimmung stärkt oder schwächt die Haltung des First Ministers. Eine Zustimmung Westminsters unter 50% erhöht den Unabhängigkeits- oder Wiedervereinigungswunsch; über 50% senkt sie ihn, unabhängig von Westminsters Haltung. Pro-Devolution hat keinen direkten Politikeffekt auf die Abspaltung.",
+      "actions": "AP des nationalen Amts: {value}",
+      "cost": "Das Ändern einer Haltung kostet {cost} AP des nationalen Amts. Jede Region hat ihre eigene Abklingzeit von {turns} Runden. Eine neue Regierung kann ihre erste Änderung in jeder Region sofort vornehmen.",
+      "cooldown": "Wieder verfügbar in {turns} Runden.",
+      "save": "Haltung Westminsters ändern",
+      "saving": "Speichert…",
+      "saveError": "Haltung Westminsters konnte nicht geändert werden.",
+      "confirm": "Haltung Westminsters für {region} für {cost} AP auf {policy} ändern?",
+      "saved": "Haltung Westminsters wurde aktualisiert.",
+      "viewOffice": "Büro des First Ministers ansehen",
+      "readOnly": "Nur der amtierende Premierminister kann die Haltung Westminsters ändern.",
+      "activeCampaign": "Kampagne aktiv",
+      "campaignTitle": "{kind, select, independence {Unabhängigkeitskampagne} reunification {Wiedervereinigungskampagne} peace_agreement {Friedensabkommen-Kampagne} other {Referendumskampagne}}",
+      "campaignLinkHelp": "Siehe aktuelle Unterstützung und Wahlkampfaktivitäten und nimm an der Referendumskampagne teil.",
+      "viewCampaign": "Kampagne ansehen",
+      "campaignYesSupport": "Ja {value}%",
+      "campaignNoSupport": "Nein {value}%",
+      "campaignSupportLabel": "{kind, select, independence {Unabhängigkeitsunterstützung} reunification {Wiedervereinigungsunterstützung} peace_agreement {Friedensabkommen-Unterstützung} other {Referendumsunterstützung}}",
+      "campaignVoteOnTurn": "Die Abstimmung findet in Runde {turn} statt.",
+      "campaignTurnsLeft": "{turns, plural, one {# Runde verbleibend.} other {# Runden verbleibend.}}",
+      "sovereigntyDesire": "Souveränitätswunsch",
+      "sovereigntyNationalStance": "Haltung {national}",
+      "sovereigntyRegionalStance": "Haltung {regional}",
+      "sovereigntyRegionalPolicy": "Politik {regional}",
+      "sovereigntyNationalPolicy": "Politik {national}",
+      "sovereigntyNationalApproval": "Zustimmung {national} {value}%",
+      "federalist": "Föderalistisch",
+      "autonomist": "Autonomistisch",
+      "sovereignty": "Pro-Souveränität",
+      "sovereigntyPolicyHelp": "Souveränität: {national} hat den halben direkten Politik- und maximalen Zustimmungseinfluss von {regional}. Regionale Zustimmung stärkt oder schwächt die Haltung von {regional}. Eine Zustimmung von {national} unter 50% erhöht den Souveränitätswunsch. Über 50% senkt sie ihn, unabhängig von der Haltung von {national}. Die autonomistische Haltung hat keinen direkten Politikeffekt auf die Abspaltung.",
+      "stanceNone": "Keine Unabhängigkeitsbestrebungen sind für eine nationale Haltung offen.",
+      "stanceActions": "AP des nationalen Amts: {value}",
+      "stanceBloc": "{count, plural, one {# Bundesstaat stimmt gemeinsam über diesen Antrag ab.} other {# Bundesstaaten stimmen gemeinsam über diesen Antrag ab.}}",
+      "stanceCurrent": "Haltung {national}: {policy}",
+      "stanceReadOnly": "Nur der amtierende {decisionMaker} kann die Haltung von {national} ändern.",
+      "stanceCost": "Das Ändern einer Haltung kostet {cost} AP des nationalen Amts und gilt für das gesamte Vorhaben. Jedes Vorhaben hat nach einer Änderung seine eigene Abklingzeit.",
+      "stanceLoadError": "Unabhängigkeitsbestrebungen konnten nicht geladen werden.",
+      "stanceSaveError": "Nationale Haltung konnte nicht geändert werden.",
+      "confirmStance": "Haltung von {national} zu {region} für {cost} AP auf {policy} ändern?",
+      "stanceSave": "Haltung von {national} ändern",
+      "stanceSaved": "Haltung von {national} wurde aktualisiert."
     },
     "settingsMenu": {
       "themes": {
@@ -570,12 +729,12 @@
       }
     },
     "campaignMenu": {
-      "label": "Wahlkampf",
+      "label": "Aktionen",
       "actions": "Aktionen",
       "actionsNote": "Wahlkampf, Werbung, Spenden, Umfragen. Steigert deine eigenen Werte",
       "manager": "Wahlkampfzentrale",
       "managerNote": "Jedes Rennen in deinem Land. Unterstütze oder greife jeden Kandidaten an",
-      "menuAria": "Wahlkampf"
+      "menuAria": "Aktionen"
     },
     "gameShare": {
       "share": "Teilen",

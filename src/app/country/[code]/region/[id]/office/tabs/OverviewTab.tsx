@@ -1,6 +1,7 @@
 import { LieutenantGovernorPanel } from "./LieutenantGovernorPanel";
 import { regionUrl } from "@/lib/urls";
 import Link from "next/link";
+import { PartyChip } from "@/app/congress/components/CongressShared";
 import { type CountryId } from "@/lib/constants/countriesCore";
 import {
   EXEC_ORDER_SLOT_CAP,
@@ -44,52 +45,118 @@ export function OverviewTab(props: Props) {
     );
   }
 
+  const onCooldown = props.currentTurn < props.addressAvailableAtTurn;
+  const turnsUntil = Math.max(0, props.addressAvailableAtTurn - props.currentTurn);
+  const apPct = Math.max(
+    0,
+    Math.min(100, (props.gubernatorialActions / GUBERNATORIAL_ACTION_CAP) * 100)
+  );
+  const orderPct = Math.max(
+    0,
+    Math.min(100, (props.activeOrders.length / EXEC_ORDER_SLOT_CAP) * 100)
+  );
+
   return (
-    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-      <Card title="Office action points">
-        <div className="text-heading font-bold tabular-nums">
-          {props.gubernatorialActions} / {GUBERNATORIAL_ACTION_CAP}
-        </div>
-        <div className="text-body-sm text-muted">
-          Regenerates by 1 every {GUBERNATORIAL_ACTION_REGEN_INTERVAL} turns
-        </div>
-      </Card>
-      {props.lieutenantGovernor && (
-        <LieutenantGovernorPanel
-          countryId={props.countryId}
-          stateId={props.stateId}
-          initialName={props.lieutenantGovernor.name}
-          canAppoint={props.lieutenantGovernor.canAppoint}
-        />
-      )}
-      <Card title="Legislation">
-        <LegislationSummary
-          activity={props.legislationActivity}
-          countryId={props.countryId}
-          stateId={props.stateId}
-        />
-      </Card>
-      <Card title={props.ordersLabel}>
-        <ExecutiveOrdersSummary activeOrders={props.activeOrders} currentTurn={props.currentTurn} />
-      </Card>
-      <Card title="State of the state">
-        <AddressSummary
-          mostRecentAddress={props.mostRecentAddress}
-          addressAvailableAtTurn={props.addressAvailableAtTurn}
-          currentTurn={props.currentTurn}
-        />
-      </Card>
-      <Card title="Endorsements">
-        <EndorsementsSummary activeEndorsements={props.activeEndorsements} />
-      </Card>
-      {props.viewerIsAdmin && !props.viewerIsHolder && (
-        <Card title="Admin notice">
-          <div className="text-body text-muted">
-            You are viewing this office page as an admin. Actions remain restricted to the
-            office-holder.
+    <div className="space-y-4">
+      {/* Readiness instrument strip */}
+      <div className="grid grid-cols-1 gap-px overflow-hidden rounded-xl border border-card-border bg-card-border sm:grid-cols-3">
+        <div className="bg-card px-4 py-3.5">
+          <div className="text-body-sm font-medium text-muted">Office action points</div>
+          <div className="mt-1 flex items-baseline gap-2">
+            <span className="font-mono text-heading font-bold tabular-nums text-foreground">
+              {props.gubernatorialActions}
+            </span>
+            <span className="font-mono text-body-sm text-muted">/ {GUBERNATORIAL_ACTION_CAP}</span>
           </div>
-        </Card>
-      )}
+          <div className="mt-2 h-1.5 rounded-full bg-track">
+            <div className="h-1.5 rounded-full bg-primary" style={{ width: `${apPct}%` }} />
+          </div>
+          <div className="mt-1.5 text-body-sm text-muted">
+            +1 every {GUBERNATORIAL_ACTION_REGEN_INTERVAL} turns
+          </div>
+        </div>
+
+        <div className="bg-card px-4 py-3.5">
+          <div className="text-body-sm font-medium text-muted">{props.ordersLabel}</div>
+          <div className="mt-1 flex items-baseline gap-2">
+            <span className="font-mono text-heading font-bold tabular-nums text-foreground">
+              {props.activeOrders.length}
+            </span>
+            <span className="font-mono text-body-sm text-muted">
+              / {EXEC_ORDER_SLOT_CAP} active
+            </span>
+          </div>
+          <div className="mt-2 h-1.5 rounded-full bg-track">
+            <div className="h-1.5 rounded-full bg-gold" style={{ width: `${orderPct}%` }} />
+          </div>
+          <div className="mt-1.5 text-body-sm text-muted">
+            {Math.max(0, EXEC_ORDER_SLOT_CAP - props.activeOrders.length)} open{" "}
+            {EXEC_ORDER_SLOT_CAP - props.activeOrders.length === 1 ? "slot" : "slots"}
+          </div>
+        </div>
+
+        <div className="bg-card px-4 py-3.5">
+          <div className="text-body-sm font-medium text-muted">State of the state</div>
+          <div className="mt-1.5 flex items-center gap-2">
+            <span
+              className={`rounded-full px-2.5 py-0.5 text-body-sm font-semibold uppercase tracking-wider ${
+                onCooldown ? "bg-card-muted text-muted" : "bg-success/15 text-success"
+              }`}
+            >
+              {onCooldown ? `Cooldown ${turnsUntil}t` : "Available"}
+            </span>
+          </div>
+          <div className="mt-2 text-body-sm text-muted">
+            {props.mostRecentAddress
+              ? `Last: ${props.mostRecentAddress.deliveredByName} · T${props.mostRecentAddress.deliveredAtTurn}`
+              : "No address delivered yet."}
+          </div>
+        </div>
+      </div>
+
+      {/* Two-column executive desk */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1.2fr_0.8fr]">
+        <div className="space-y-4">
+          <Card title="Legislation">
+            <LegislationSummary
+              activity={props.legislationActivity}
+              countryId={props.countryId}
+              stateId={props.stateId}
+            />
+          </Card>
+          <Card title={props.ordersLabel}>
+            <ExecutiveOrdersSummary
+              activeOrders={props.activeOrders}
+              currentTurn={props.currentTurn}
+            />
+          </Card>
+        </div>
+
+        <div className="space-y-4">
+          {props.lieutenantGovernor && (
+            <LieutenantGovernorPanel
+              countryId={props.countryId}
+              stateId={props.stateId}
+              initialName={props.lieutenantGovernor.name}
+              canAppoint={props.lieutenantGovernor.canAppoint}
+            />
+          )}
+          <Card title="Endorsements">
+            <EndorsementsSummary
+              activeEndorsements={props.activeEndorsements}
+              countryId={props.countryId}
+            />
+          </Card>
+          {props.viewerIsAdmin && !props.viewerIsHolder && (
+            <Card title="Admin notice">
+              <div className="text-body-sm text-muted">
+                You are viewing this office page as an admin. Actions remain restricted to the
+                office-holder.
+              </div>
+            </Card>
+          )}
+        </div>
+      </div>
     </div>
   );
 }
@@ -202,51 +269,37 @@ function ExecutiveOrdersSummary({
   );
 }
 
-function AddressSummary({
-  mostRecentAddress,
-  addressAvailableAtTurn,
-  currentTurn,
+function EndorsementsSummary({
+  activeEndorsements,
+  countryId,
 }: {
-  mostRecentAddress: MostRecentAddressSummary | null;
-  addressAvailableAtTurn: number;
-  currentTurn: number;
+  activeEndorsements: ActiveEndorsement[];
+  countryId: CountryId;
 }) {
-  const onCooldown = currentTurn < addressAvailableAtTurn;
-  const turnsUntil = Math.max(0, addressAvailableAtTurn - currentTurn);
   return (
-    <div className="space-y-1.5">
-      <div className="flex items-center gap-2">
-        <span
-          className={`rounded-full px-2 py-0.5 text-body-sm font-semibold uppercase tracking-wider ${
-            onCooldown ? "bg-card-border/40 text-muted" : "bg-success/20 text-success"
-          }`}
-        >
-          {onCooldown ? `Cooldown ${turnsUntil}t` : "Available"}
-        </span>
-      </div>
-      {mostRecentAddress ? (
-        <div className="text-body-sm text-muted">
-          Last: {mostRecentAddress.deliveredByName} · T{mostRecentAddress.deliveredAtTurn}
-        </div>
-      ) : (
-        <div className="text-body-sm text-muted">No address delivered yet.</div>
-      )}
-    </div>
-  );
-}
-
-function EndorsementsSummary({ activeEndorsements }: { activeEndorsements: ActiveEndorsement[] }) {
-  return (
-    <div className="space-y-1.5">
+    <div className="space-y-2">
       <div className="text-body font-medium tabular-nums">{activeEndorsements.length} active</div>
       {activeEndorsements.length === 0 ? (
         <div className="text-body-sm text-muted">No active endorsements.</div>
       ) : (
-        <ul className="space-y-1 text-body-sm">
+        <ul className="space-y-2 text-body-sm">
           {activeEndorsements.slice(0, 3).map((e) => (
-            <li key={e._id} className="truncate" title={`${e.candidateName} · ${e.electionTitle}`}>
-              <span className="text-foreground">{e.candidateName}</span>
-              <span className="text-muted"> · {e.electionTitle}</span>
+            <li
+              key={e._id}
+              className="flex flex-wrap items-center gap-x-2 gap-y-1"
+              title={`${e.candidateName} · ${e.electionTitle}`}
+            >
+              <span className="font-semibold text-foreground">{e.candidateName}</span>
+              {e.partyName && e.partyColor && (
+                <PartyChip
+                  partyName={e.partyName}
+                  partyColor={e.partyColor}
+                  partyId={e.partyId}
+                  logoUrl={e.partyLogoUrl}
+                  countryId={countryId}
+                />
+              )}
+              <span className="text-muted">{e.electionTitle}</span>
             </li>
           ))}
           {activeEndorsements.length > 3 && (
@@ -260,8 +313,10 @@ function EndorsementsSummary({ activeEndorsements }: { activeEndorsements: Activ
 
 function Card({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <div className="rounded-xl border border-card-border bg-card p-5">
-      <h3 className="text-body-lg text-muted mb-2">{title}</h3>
+    <div className="rounded-xl border border-card-border bg-card p-5 shadow-card">
+      <h3 className="mb-2.5 text-body-lg font-semibold uppercase tracking-wider text-muted">
+        {title}
+      </h3>
       {children}
     </div>
   );

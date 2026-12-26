@@ -35,15 +35,15 @@ export function PresidentialWinnerBanner({
     : `${winner.characterName} Wins the Presidency`;
 
   return (
-    <div className="rounded-2xl border-2 border-yellow-500/40 bg-gradient-to-br from-yellow-500/10 to-yellow-500/5 p-8">
+    <div className="rounded-2xl border-2 border-warning/40 bg-warning/10 p-8">
       <div className="text-center">
         <div className="mb-2">
-          <span className="text-yellow-400 text-display">★</span>
+          <span className="text-warning text-display">★</span>
         </div>
         <h2 className="text-display font-bold mb-2">{headline}</h2>
         <p className="text-heading text-muted">{subtitle}</p>
         {isContingent && (
-          <p className="mt-2 text-body text-amber-300/90">
+          <p className="mt-2 text-body text-warning">
             No candidate reached 270 electoral votes. The House of Representatives elected the
             President by state delegation.
           </p>

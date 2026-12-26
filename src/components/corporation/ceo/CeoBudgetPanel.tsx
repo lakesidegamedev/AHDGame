@@ -52,6 +52,7 @@ import {
 } from "../financials/financialsModel";
 import {
   DenseSection,
+  InlineStatus,
   Segmented,
   SmallButton,
   StatementGroup,
@@ -110,6 +111,8 @@ interface CeoBudgetPanelProps {
   editRdBudget: string;
   setEditRdBudget: (val: string) => void;
   saving: boolean;
+  budgetError?: string;
+  budgetSuccess?: string;
   onSaveSettings: () => void;
   /** Corporation id for the board chair lookup behind the salary hint. */
   corpId?: string;
@@ -152,6 +155,8 @@ export default function CeoBudgetPanel({
   editRdBudget,
   setEditRdBudget,
   saving,
+  budgetError,
+  budgetSuccess,
   onSaveSettings,
   corpId,
   myCharacterId,
@@ -398,30 +403,37 @@ export default function CeoBudgetPanel({
             Autopilot sets these budgets every turn, so changes you save here are reset on the next
             turn. Turn autopilot off to set them yourself.
           </p>
-          <p data-testid="budget-autopilot-rule">
-            The rule: autopilot sizes each budget as a share of revenue after overhead, by margin.
-            Under {AUTOPILOT_BUDGET_MARGIN_THIN}%: {sharesText("thin")}. From{" "}
-            {AUTOPILOT_BUDGET_MARGIN_THIN}% to {AUTOPILOT_BUDGET_MARGIN_STRONG}%:{" "}
-            {sharesText("healthy")}. {AUTOPILOT_BUDGET_MARGIN_STRONG}% and over:{" "}
-            {sharesText("strong")}. Losing money or short of cash: {sharesText("distress")}.
-            Marketing and R&D are scaled by {AUTOPILOT_MODIFIERS.marketingMult} and{" "}
-            {AUTOPILOT_MODIFIERS.rdMult} for the cautious style.
-          </p>
-          <p>
-            Current targets: marketing {money.fmt(scale(corporation.marketingBudget ?? 0))},
-            logistics {money.fmt(scale(corporation.logisticsBudget ?? 0))}, R&amp;D{" "}
-            {money.fmt(scale(corporation.rdBudget ?? 0))} {suffix}.
-          </p>
-          {AUTOPILOT_LEVERS.map(([lever, label]) => {
-            const change = corporation.autopilot?.budgetChanges?.[lever];
-            if (!change) return null;
-            return (
-              <p key={lever} data-testid={`budget-autopilot-change-${lever}`}>
-                Autopilot set {label} to {money.fmt(scale(change.to))} {suffix} (
-                {(change.pctOfRevenue * 100).toFixed(1)}% of revenue) on turn {change.turn}.
+          <details className="pt-0.5">
+            <summary className="cursor-pointer select-none text-body-sm text-muted hover:text-foreground">
+              Autopilot budget rules &amp; targets
+            </summary>
+            <div className="mt-1 space-y-1 border-l-2 border-card-border pl-3">
+              <p data-testid="budget-autopilot-rule">
+                The rule: autopilot sizes each budget as a share of revenue after overhead, by
+                margin. Under {AUTOPILOT_BUDGET_MARGIN_THIN}%: {sharesText("thin")}. From{" "}
+                {AUTOPILOT_BUDGET_MARGIN_THIN}% to {AUTOPILOT_BUDGET_MARGIN_STRONG}%:{" "}
+                {sharesText("healthy")}. {AUTOPILOT_BUDGET_MARGIN_STRONG}% and over:{" "}
+                {sharesText("strong")}. Losing money or short of cash: {sharesText("distress")}.
+                Marketing and R&D are scaled by {AUTOPILOT_MODIFIERS.marketingMult} and{" "}
+                {AUTOPILOT_MODIFIERS.rdMult} for the cautious style.
               </p>
-            );
-          })}
+              <p>
+                Current targets: marketing {money.fmt(scale(corporation.marketingBudget ?? 0))},
+                logistics {money.fmt(scale(corporation.logisticsBudget ?? 0))}, R&amp;D{" "}
+                {money.fmt(scale(corporation.rdBudget ?? 0))} {suffix}.
+              </p>
+              {AUTOPILOT_LEVERS.map(([lever, label]) => {
+                const change = corporation.autopilot?.budgetChanges?.[lever];
+                if (!change) return null;
+                return (
+                  <p key={lever} data-testid={`budget-autopilot-change-${lever}`}>
+                    Autopilot set {label} to {money.fmt(scale(change.to))} {suffix} (
+                    {(change.pctOfRevenue * 100).toFixed(1)}% of revenue) on turn {change.turn}.
+                  </p>
+                );
+              })}
+            </div>
+          </details>
         </div>
       )}
       <StatementTable>
@@ -621,6 +633,8 @@ export default function CeoBudgetPanel({
         <tr>
           <td colSpan={4} className="border-b border-card-border/60 py-2">
             <div className="flex flex-wrap items-center justify-end gap-2">
+              <InlineStatus message={budgetError} tone="error" />
+              <InlineStatus message={budgetSuccess} tone="success" />
               <SmallButton
                 onClick={reset}
                 disabled={saving || (!dirty && Object.keys(drafts).length === 0)}
@@ -646,11 +660,30 @@ export default function CeoBudgetPanel({
         {costLine("Pension deficit top-up", financials.pensionTopUpCost)}
         <StatementLine
           label="Operating income"
-          amount={money.fmtSigned(scale(financials.operatingIncome))}
-          amountClass={signTone(financials.operatingIncome)}
-          pct={pctOfRevenue(financials.operatingIncome)}
+          amount={money.fmtSigned(
+            scale(
+              dirty
+                ? financials.operatingIncome + (storedCombined - combined)
+                : financials.operatingIncome
+            )
+          )}
+          amountClass={signTone(
+            dirty
+              ? financials.operatingIncome + (storedCombined - combined)
+              : financials.operatingIncome
+          )}
+          pct={pctOfRevenue(
+            dirty
+              ? financials.operatingIncome + (storedCombined - combined)
+              : financials.operatingIncome
+          )}
+          note={dirty ? "Projected with unsaved budget edits" : undefined}
           strong
-          title="Earnings before interest and tax, at the saved budgets."
+          title={
+            dirty
+              ? "Projected earnings before interest and tax with unsaved budget edits."
+              : "Earnings before interest and tax, at the saved budgets."
+          }
         />
         {tax > 0 && passThroughOwnerTax > 0 && (
           <>

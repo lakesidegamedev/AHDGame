@@ -18,7 +18,14 @@ export function Chop({
         style={{ width: size, height: size }}
       >
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={sealImage} alt="Department seal" className="h-full w-full object-contain p-1.5" />
+        <img
+          src={sealImage}
+          alt="Department seal"
+          width={size}
+          height={size}
+          loading="lazy"
+          className="h-full w-full object-contain p-1.5"
+        />
       </div>
     );
   }

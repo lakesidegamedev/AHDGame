@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ReactElement } from "react";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import enMessages from "../../../messages/en/corporations.json";
 import DealsTab from "./DealsTab";
@@ -54,6 +54,7 @@ describe("corporation action visibility", () => {
   it("keeps available acquisition controls", async () => {
     respond({ enabled: true, incoming: [], outgoing: [] });
     renderWithIntl(<DealsTab corpId="1" isCeo />);
+    fireEvent.click(await screen.findByRole("button", { name: "Propose acquisition" }));
     expect(await screen.findByRole("button", { name: "Send offer" })).toBeTruthy();
   });
 

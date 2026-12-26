@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { useTranslations } from "next-intl";
-import { Button, Modal } from "@/components/ui";
+import { Button } from "@/components/ui/Button";
+import { Modal } from "@/components/ui/Modal";
 import { useCurrency } from "@/contexts/CurrencyContext";
 import { plantSizeForSector } from "@/lib/constants/facilityQuantum";
 import { facilityPlural } from "@/lib/constants/facilityVocabulary";

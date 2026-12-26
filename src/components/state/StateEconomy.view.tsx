@@ -57,6 +57,8 @@ export function renderStateEconomyView(context: StateEconomyViewContext): ReactN
     DEFAULT_CORP_COLORS,
     MarketSharePie,
     NPP_AGGREGATE_ID,
+    OTHER_AGGREGATE_ID,
+    activeSectorCount,
     adjustError,
     adjustMsg,
     adjustingId,
@@ -66,16 +68,20 @@ export function renderStateEconomyView(context: StateEconomyViewContext): ReactN
     boardTiles,
     countryId,
     data,
+    displayedPieOwners,
     fmtMarket,
     fmtMarketChip,
     formatAmount,
     handleAdjustGrowth,
     handleAttackSector,
+    hasMorePieOwners,
     marketCurrencyNote,
     ownedPercent,
     participantsExpanded,
+    pieExpanded,
     pieOwners,
     plannedSplitTarget,
+    playerCorpCount,
     playerOwners,
     preset,
     roomToBuildNote,
@@ -85,10 +91,14 @@ export function renderStateEconomyView(context: StateEconomyViewContext): ReactN
     setAttackError,
     setAttackMsg,
     setParticipantsExpanded,
+    setPieExpanded,
     setPlannedSplitTarget,
+    sortedPlayerOwners,
+    sortedSectors,
     specializationBonus,
     stateId,
     topSector,
+    totalMarketAll,
   } = context;
 
   return (
@@ -114,7 +124,7 @@ export function renderStateEconomyView(context: StateEconomyViewContext): ReactN
             </span>
           </Tooltip>
           <span className="mt-0.5 text-body font-bold text-foreground tabular-nums">
-            {fmtMarketChip(data.sectors.reduce((sum, s) => sum + s.totalMarket, 0))}
+            {fmtMarketChip(totalMarketAll)}
             <span className="text-body-sm font-normal text-muted">/day</span>
           </span>
         </div>
@@ -134,10 +144,7 @@ export function renderStateEconomyView(context: StateEconomyViewContext): ReactN
         <div className="flex min-w-max flex-1 flex-col justify-center px-4 py-2.5">
           <span className="block text-body-sm font-medium text-muted">Corporations</span>
           <span className="mt-0.5 text-body font-bold text-foreground tabular-nums">
-            {data.sectors.reduce(
-              (count, s) => count + s.owners.filter((o) => !o.isNpp && !o.isNatcorp).length,
-              0
-            )}
+            {playerCorpCount}
           </span>
         </div>
         {/* Active Sectors — how many of this state's sectors anyone operates in.
@@ -146,7 +153,7 @@ export function renderStateEconomyView(context: StateEconomyViewContext): ReactN
         <div className="flex min-w-max flex-1 flex-col justify-center px-4 py-2.5">
           <span className="block text-body-sm font-medium text-muted">Active sectors</span>
           <span className="mt-0.5 text-body font-bold text-foreground tabular-nums">
-            {data.sectors.filter((s) => s.owners.length > 0).length}
+            {activeSectorCount}
             <span className="text-body-sm font-normal text-muted"> of {data.sectors.length}</span>
           </span>
         </div>
@@ -164,13 +171,11 @@ export function renderStateEconomyView(context: StateEconomyViewContext): ReactN
             onChange={(e) => selectSector(e.target.value as OperatingSectorType)}
             className="w-full cursor-pointer rounded-lg border border-card-border bg-background px-3 py-2 text-body font-medium focus:border-primary/60 focus:outline-none"
           >
-            {[...data.sectors]
-              .sort((a, b) => b.totalMarket - a.totalMarket)
-              .map((s) => (
-                <option key={s.type} value={s.type}>
-                  {s.label} · {fmtMarketChip(s.totalMarket)}/day
-                </option>
-              ))}
+            {sortedSectors.map((s) => (
+              <option key={s.type} value={s.type}>
+                {s.label} · {fmtMarketChip(s.totalMarket)}/day
+              </option>
+            ))}
           </select>
         </div>
         <Link
@@ -300,7 +305,7 @@ export function renderStateEconomyView(context: StateEconomyViewContext): ReactN
         {/* Market share pie chart */}
         <div className="mb-4 flex flex-col sm:flex-row items-center gap-4">
           <div className="shrink-0">
-            <MarketSharePie owners={pieOwners} />
+            <MarketSharePie owners={displayedPieOwners} />
           </div>
           <div className="flex-1 space-y-1.5 text-body-sm w-full">
             <div className="flex justify-between text-muted">
@@ -313,7 +318,7 @@ export function renderStateEconomyView(context: StateEconomyViewContext): ReactN
                 {fmtMarketChip(sector.totalMarket)}/day
               </span>
             </div>
-            {pieOwners.map((owner, i) => (
+            {displayedPieOwners.map((owner, i) => (
               <div key={owner.sectorId} className="flex items-center gap-2">
                 <span
                   className="inline-block h-2.5 w-2.5 rounded-full shrink-0"
@@ -322,8 +327,8 @@ export function renderStateEconomyView(context: StateEconomyViewContext): ReactN
                       owner.brandColor || DEFAULT_CORP_COLORS[i % DEFAULT_CORP_COLORS.length],
                   }}
                 />
-                {owner.isNpp && owner.sectorId === NPP_AGGREGATE_ID ? (
-                  // Legacy non-attackable aggregate slice (flag off).
+                {(owner.isNpp && owner.sectorId === NPP_AGGREGATE_ID) ||
+                owner.sectorId === OTHER_AGGREGATE_ID ? (
                   <span className="text-muted truncate">{owner.corporationName}</span>
                 ) : (
                   <Link
@@ -338,6 +343,15 @@ export function renderStateEconomyView(context: StateEconomyViewContext): ReactN
                 </span>
               </div>
             ))}
+            {hasMorePieOwners && (
+              <button
+                type="button"
+                onClick={() => setPieExpanded((v) => !v)}
+                className="pt-1 text-body-sm font-medium text-primary hover:underline"
+              >
+                {pieExpanded ? "Show top 8 owners" : `Show all ${pieOwners.length} owners`}
+              </button>
+            )}
           </div>
         </div>
 
@@ -413,7 +427,7 @@ export function renderStateEconomyView(context: StateEconomyViewContext): ReactN
 
         {/* Owned sector cards — NPP corps hidden (aggregated into the pie, t834) */}
         {(() => {
-          const sortedOwners = [...playerOwners].sort((a, b) => b.marketShare - a.marketShare);
+          const sortedOwners = sortedPlayerOwners;
           const showToggle = sortedOwners.length > 3;
           const visibleOwners =
             showToggle && !participantsExpanded ? sortedOwners.slice(0, 3) : sortedOwners;
@@ -433,7 +447,7 @@ export function renderStateEconomyView(context: StateEconomyViewContext): ReactN
                 return (
                   <div
                     key={owner.sectorId}
-                    className="rounded-xl border border-card-border bg-card overflow-hidden"
+                    className="ahd-cv-auto rounded-xl border border-card-border bg-card overflow-hidden"
                   >
                     {/* Header: name + badges + market share */}
                     <div className="flex items-start justify-between px-4 pt-4 pb-3">
@@ -459,7 +473,7 @@ export function renderStateEconomyView(context: StateEconomyViewContext): ReactN
                               {owner.displayName ?? owner.corporationName}
                             </Link>
                             {owner.isNatcorp && (
-                              <span className="px-1.5 py-0.5 rounded-md bg-amber-500/15 border border-amber-500/30 text-amber-400 uppercase text-body-sm tracking-wide font-semibold">
+                              <span className="px-1.5 py-0.5 rounded-md bg-warning/15 border border-warning/30 text-warning uppercase text-body-sm tracking-wide font-semibold">
                                 State-Owned
                               </span>
                             )}
@@ -824,7 +838,11 @@ export function renderStateEconomyView(context: StateEconomyViewContext): ReactN
       {/* Secondary detail — collapsed by default so the page stays focused on the
           selected sector. The full sector grid still selects (kept in sync with
           the dropdown above via `selectedType`) once expanded. */}
-      <CollapsibleSection title="State sector breakdown" subtitle="all sectors by market size">
+      <CollapsibleSection
+        title="State sector breakdown"
+        subtitle="all sectors by market size"
+        lazy={false}
+      >
         <SectorBoard
           tiles={boardTiles}
           selectedType={selectedType}

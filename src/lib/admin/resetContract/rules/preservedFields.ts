@@ -353,6 +353,11 @@ export const PRESERVED_COLLECTION_CONTRACT: Readonly<Record<string, PreservedCol
     cronLocks: { kind: "keep-whole", reason: KEEP_OPS },
     ipGeoCache: { kind: "keep-whole", reason: KEEP_OPS },
     vpnIpLists: { kind: "keep-whole", reason: KEEP_OPS },
+    textTranslations: {
+      kind: "keep-whole",
+      reason:
+        "Cached translations expire through their TTL index and are independent of any world.",
+    },
     diagnostics: { kind: "keep-whole", reason: KEEP_OPS },
     clientDiagnostics: { kind: "keep-whole", reason: KEEP_OPS },
     clientSimulationStatistics: { kind: "keep-whole", reason: KEEP_OPS },

@@ -116,7 +116,7 @@ describe("reconcileExtractionRebalanceCapacity", () => {
       _id: ironSector._id,
     })) as CorporateSector;
     expect(updatedIron.capitalStock).toBe(25_000);
-    expect(updatedIron.plantCount).toBe(100);
+    expect(updatedIron.plantCount).toBe(4);
     expect(updatedIron.operatingCapacityUnits).toBe(25_000);
     expect(updatedIron.capacityBookAnchor).toBe(120_000_000);
     expect(updatedIron.otherOpexPerUnitAnchor).toBeCloseTo(48, 9);
@@ -213,8 +213,8 @@ describe("reconcileExtractionRebalanceCapacity", () => {
     const remAfter = (await corporateSectorsCollection(db as unknown as Db).findOne({
       _id: remaining._id,
     })) as CorporateSector;
-    expect(remAfter.capitalStock).toBe(30_000);
-    expect(remAfter.plantCount).toBe(120);
+    expect(remAfter.capitalStock).toBe(25_000);
+    expect(remAfter.plantCount).toBe(4);
   });
 
   it("eliminates Other limits while keeping physical iron output identical and running new mines at 100%", async () => {
@@ -393,9 +393,9 @@ describe("reconcileExtractionRebalanceCapacity", () => {
     const brandNewMine = makeExtractionSector({
       corporationId: corp._id,
       strategyId: "iron_mining",
-      capitalStock: 250,
+      capitalStock: 6_250,
       plantCount: 1,
-      operatingCapacityUnits: 250,
+      operatingCapacityUnits: 6_250,
       extractionRebalanceBasisAppliedTurn: undefined,
     });
     const envWithNew = baseEnv(true);
@@ -410,6 +410,6 @@ describe("reconcileExtractionRebalanceCapacity", () => {
       sector: brandNewMine,
       inputPriceHeadroom: 1.25,
     }).prepared.plan;
-    expect(newMinePlan.capacityUnits * TURNS_PER_DAY).toBeCloseTo(250, 2);
+    expect(newMinePlan.capacityUnits * TURNS_PER_DAY).toBeCloseTo(6_250, 2);
   });
 });

@@ -1,24 +1,22 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { Search, Users } from "lucide-react";
 import type { State } from "@/lib/db/types/state";
 import { formatPopulation } from "@/lib/utils/formattersCore";
-import { getDisplayLean, getLeanLabel, getSocialLeanLabel } from "@/lib/utils/demographics";
-import {
-  mainPartiesFor,
-  regionLeanLabel,
-  type PartyLabelSource,
-} from "@/lib/regionLean/partyLabel";
+import { medianVoterLeanLabel } from "@/lib/regionLean/medianVoterLean";
+import type { PartyLabelSource } from "@/lib/regionLean/partyLabel";
 import { compassDistance, type CompassPoint } from "@/lib/registration/alignment";
 import { playersHereSuffix } from "../register/components/playerCountLabels";
+import { closeStateIds, HomeStateMap } from "./HomeStateMap";
 
 type SortKey = "fit" | "population" | "quiet" | "name";
 
 const SORTS: { value: SortKey; label: string }[] = [
-  { value: "fit", label: "Closest to my politics" },
-  { value: "population", label: "Largest electorate" },
+  { value: "fit", label: "Best fit" },
+  { value: "population", label: "Largest" },
   { value: "quiet", label: "Fewest players" },
-  { value: "name", label: "A–Z" },
+  { value: "name", label: "A-Z" },
 ];
 
 /** Electorate centre of gravity, when the region has derived leans. */
@@ -28,15 +26,16 @@ function electorateOf(state: State): CompassPoint | null {
 }
 
 interface HomeStatePickerProps {
+  countryId?: string;
   states: State[];
   value: string;
   onChange: (stateId: string) => void;
   playerCounts: Record<string, number>;
-  /** Candidate position, used by the "closest to my politics" ordering. */
+  /** Candidate position, used by the "best fit" ordering and close-match highlights. */
   position: CompassPoint;
   /** UK/JP call these regions rather than states. */
   regionNoun: string;
-  /** The country's parties; the two main ones set the scale for each region's lean label. */
+  /** @deprecated Kept optional for caller compatibility; region rows display coarse median voter lean only. */
   parties?: readonly PartyLabelSource[];
 }
 
@@ -46,15 +45,15 @@ interface HomeStatePickerProps {
  * player density belong on screen at the moment of choosing.
  */
 export function HomeStatePicker({
+  countryId,
   states,
   value,
   onChange,
   playerCounts,
   position,
   regionNoun,
-  parties = [],
 }: HomeStatePickerProps) {
-  const mainParties = useMemo(() => mainPartiesFor(parties), [parties]);
+  const closeIds = useMemo(() => closeStateIds(states, position), [states, position]);
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<SortKey>("fit");
 
@@ -95,46 +94,73 @@ export function HomeStatePicker({
   }, [states, query, sort, position, playerCounts]);
 
   return (
-    <div>
-      <div className="mb-2 flex gap-2">
-        <input
-          type="search"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder={`Filter ${states.length} ${regionNoun}s…`}
-          aria-label={`Filter ${regionNoun}s by name`}
-          className="min-w-0 flex-1 rounded border border-card-border bg-background px-3 py-1.5 text-body focus:border-primary focus:outline-none"
+    <div className="space-y-3">
+      {countryId && states.length > 0 && (
+        <HomeStateMap
+          countryId={countryId}
+          states={states}
+          value={value}
+          onSelect={onChange}
+          position={position}
+          playerCounts={playerCounts}
         />
-        <select
-          value={sort}
-          onChange={(e) => setSort(e.target.value as SortKey)}
-          aria-label={`Sort ${regionNoun}s`}
-          className="rounded border border-card-border bg-background px-2 py-1.5 text-body-sm text-muted focus:border-primary focus:outline-none"
-        >
-          {SORTS.map((s) => (
-            <option key={s.value} value={s.value}>
-              {s.label}
-            </option>
-          ))}
-        </select>
+      )}
+
+      <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+        <div className="relative min-w-0 flex-1">
+          <Search
+            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted"
+            aria-hidden
+          />
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder={`Filter ${states.length} ${regionNoun}s...`}
+            aria-label={`Filter ${regionNoun}s by name`}
+            className="w-full rounded-xl border border-card-border bg-card-muted/60 py-2 pl-9 pr-3 text-body text-foreground placeholder:text-muted/70 focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary/30"
+          />
+        </div>
+
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label={`Sort ${regionNoun}s`}>
+          {SORTS.map((s) => {
+            const active = sort === s.value;
+            return (
+              <button
+                key={s.value}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setSort(s.value)}
+                className={`rounded-full border px-3 py-1.5 text-body-sm font-medium transition-colors ${
+                  active
+                    ? "border-primary bg-primary/15 text-foreground"
+                    : "border-card-border bg-card-muted/50 text-muted hover:border-primary/40 hover:text-foreground"
+                }`}
+              >
+                {s.label}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {rows.length === 0 ? (
-        <p className="rounded border border-dashed border-card-border px-3 py-6 text-center text-body-sm text-muted">
+        <p className="rounded-xl border border-dashed border-card-border px-4 py-8 text-center text-body-sm text-muted">
           No {regionNoun}s match &ldquo;{query}&rdquo;.
         </p>
       ) : (
         // A radiogroup rather than a listbox: these are buttons, and exactly
         // one region can be chosen.
         <div
-          className="max-h-80 divide-y divide-card-border/60 overflow-y-auto rounded border border-card-border"
+          className="max-h-96 space-y-2 overflow-y-auto pr-1"
           role="radiogroup"
           aria-label={`Home ${regionNoun}`}
         >
           {rows.map(({ state, electorate, players }) => {
             const selected = value === state._id;
-            const electoralLean = electorate
-              ? regionLeanLabel(getDisplayLean(electorate.economic, electorate.social), mainParties)
+            const isClose = closeIds.has(state._id);
+            const medianLean = electorate
+              ? medianVoterLeanLabel(electorate.economic, electorate.social)
               : null;
             return (
               <div key={state._id}>
@@ -143,37 +169,47 @@ export function HomeStatePicker({
                   role="radio"
                   aria-checked={selected}
                   onClick={() => onChange(state._id)}
-                  className={`flex w-full items-center gap-3 px-3 py-2 text-left transition-colors ${
-                    selected ? "bg-primary/10" : "bg-card hover:bg-card-elevated"
+                  className={`flex w-full items-center gap-3 rounded-xl border p-3 text-left transition-all ${
+                    selected
+                      ? "border-primary bg-primary/10 ring-1 ring-primary/30"
+                      : "border-card-border bg-card-muted/30 hover:border-primary/40 hover:bg-card-elevated"
                   }`}
                 >
                   <span
                     aria-hidden
-                    className={`h-8 w-0.5 shrink-0 rounded-full ${
+                    className={`w-1 self-stretch shrink-0 rounded-full ${
                       selected ? "bg-primary" : "bg-card-border"
                     }`}
                   />
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-body font-medium">{state.name}</span>
-                    {electorate ? (
-                      <>
-                        <span className="block truncate font-mono text-body-sm text-muted">
-                          Electoral lean: {electoralLean}
+                    <span className="flex items-center gap-2">
+                      <span className="truncate text-body font-semibold text-foreground">
+                        {state.name}
+                      </span>
+                      {isClose && (
+                        <span className="shrink-0 rounded-full border border-primary/30 bg-primary/10 px-2 py-0.5 text-body-sm font-medium text-primary">
+                          Close match
                         </span>
-                        <span className="block truncate font-mono text-body-sm text-muted">
-                          Economic: {getLeanLabel(electorate.economic)} · Social:{" "}
-                          {getSocialLeanLabel(electorate.social)}
-                        </span>
-                      </>
+                      )}
+                    </span>
+                    {medianLean ? (
+                      <span className="mt-0.5 block truncate font-mono text-body-sm text-foreground/80">
+                        Median Voter Lean: {medianLean}
+                      </span>
                     ) : (
-                      <span className="block truncate font-mono text-body-sm text-muted">
+                      <span className="mt-0.5 block truncate font-mono text-body-sm text-muted">
                         Lean not yet derived
                       </span>
                     )}
                   </span>
-                  <span className="shrink-0 text-right font-mono text-body-sm text-muted">
-                    <span className="block">{formatPopulation(state.population)}</span>
-                    <span className="block">{playersHereSuffix(players)}</span>
+                  <span className="flex shrink-0 flex-col items-end gap-1 font-mono text-body-sm">
+                    <span className="rounded-md border border-card-border/70 bg-card px-2 py-0.5 font-semibold text-foreground/90">
+                      {formatPopulation(state.population)}
+                    </span>
+                    <span className="inline-flex items-center gap-1 text-muted">
+                      <Users className="h-3 w-3" aria-hidden />
+                      {playersHereSuffix(players)}
+                    </span>
                   </span>
                 </button>
               </div>

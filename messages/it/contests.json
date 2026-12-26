@@ -1,0 +1,199 @@
+{
+  "contests": {
+    "title": "Concorsi",
+    "intro": "Gare settimanali tra giocatori. A fine settimana, i primi tre si dividono il premio in denaro 50 / 30 / 20 (l'approvazione del governo va interamente al vincitore) e inizia un nuovo turno. Solo i punteggi positivi si qualificano. I pareggi seguono un ordine interno fisso. Un personaggio può vincere più concorsi nello stesso turno.",
+    "referralIntro": "Invita giocatori con il tuo link. Un invito conta quando il nuovo giocatore crea un personaggio.",
+    "endsAt": "Il turno {round} termina",
+    "entrants": "{count, plural, =0 {Nessun iscritto} one {# iscritto} other {# iscritti}}",
+    "noRound": "Il prossimo turno apre dopo il turno successivo.",
+    "updatedAt": "Aggiornato",
+    "noLeaders": "Nessuno ha ancora un guadagno positivo. Il primo sopra zero prende la testa.",
+    "rank": "#",
+    "entry": "Voce",
+    "score": "Variazione",
+    "yourStanding": "Sei #{rank} di {count}",
+    "notEntered": "Non hai partecipazioni in questo turno.",
+    "signInToTrack": "Accedi per vedere la tua posizione.",
+    "kinds": {
+      "corp_growth_small": {
+        "title": "Crescita piccole imprese",
+        "rules": "Crescita percentuale della capitalizzazione per aziende di giocatori nella metà minore. Il capitale iniettato non conta."
+      },
+      "corp_growth_large": {
+        "title": "Crescita grandi imprese",
+        "rules": "Crescita percentuale della capitalizzazione per aziende di giocatori nella metà maggiore. Il capitale iniettato non conta."
+      },
+      "influence_gain": {
+        "title": "Influenza Nazionale",
+        "rules": "Maggiore guadagno di Influenza Nazionale nel turno."
+      },
+      "approval_gain": {
+        "title": "Consenso governativo",
+        "rules": "Maggiori punti consenso guadagnati da un governo guidato da un giocatore dall'insediamento del leader attuale."
+      },
+      "referrals_weekly": {
+        "title": "Inviti settimanali",
+        "rules": "Maggior numero di nuovi giocatori portati questa settimana."
+      },
+      "referrals_iteration": {
+        "title": "Questa iterazione",
+        "rules": "Maggior numero di nuovi giocatori portati in questa iterazione."
+      },
+      "legislator_bills": {
+        "title": "Legislatore della settimana",
+        "rules": "Maggior numero di leggi approvate sponsorizzate da te nel turno."
+      },
+      "wealth_growth": {
+        "title": "Crescita patrimonio personale",
+        "rules": "Crescita percentuale del patrimonio netto: contanti, risparmi, azioni, obbligazioni e fondi. Bonifici e prestiti esclusi."
+      },
+      "party_growth": {
+        "title": "Crescita del partito",
+        "rules": "Maggior aumento di iscritti per un partito presieduto da un giocatore per tutto il turno."
+      },
+      "rookie_influence": {
+        "title": "Esordiente della settimana",
+        "rules": "Maggior Influenza Nazionale guadagnata da un account creato nelle due settimane precedenti il turno."
+      },
+      "backbench_influence": {
+        "title": "Rivelazione della settimana",
+        "rules": "Maggior Influenza Nazionale guadagnata da un personaggio partito nella metà inferiore."
+      },
+      "favorability_gain": {
+        "title": "Immagine pubblica",
+        "rules": "Maggiore aumento di gradimento personale nel turno."
+      },
+      "governor_approval": {
+        "title": "Consenso statale",
+        "rules": "Maggiori punti consenso guadagnati in uno stato guidato da un governatore giocatore per tutto il turno."
+      },
+      "kingmaker": {
+        "title": "Kingmaker",
+        "rules": "Maggior numero di gare vinte da candidati da te appoggiati. Sostenere se stessi non conta."
+      },
+      "corp_comeback": {
+        "title": "Rimonta della settimana",
+        "rules": "Crescita percentuale di aziende di giocatori che avevano perso almeno il 10% la settimana prima."
+      }
+    },
+    "scores": {
+      "percent": "{value}%",
+      "influence": "{value} IN",
+      "approval": "{value} pt",
+      "referrals": "{count, plural, one {# invito} other {# inviti}}",
+      "bills": "{count, plural, one {# legge approvata} other {# leggi approvate}}",
+      "members": "{value} membri",
+      "races": "{count, plural, one {# gara vinta} other {# gare vinte}}"
+    },
+    "referrals": {
+      "since": "Conteggio dal",
+      "yourCount": "{count, plural, =0 {Nessun invito in questa iterazione.} one {Hai # invito in questa iterazione.} other {Hai # inviti in questa iterazione.}}",
+      "yourRank": "Sei #{rank}.",
+      "invite": "Il tuo link di invito",
+      "copy": "Copia link",
+      "copied": "Copiato",
+      "none": "Nessun invito ancora. Sii il primo.",
+      "notRunning": "Il concorso inviti inizia dopo il prossimo turno."
+    },
+    "past": {
+      "title": "Vincitori recenti",
+      "empty": "Nessun turno ancora concluso.",
+      "round": "Turno {round}",
+      "prize": "Vinto {prize}",
+      "supporter": "Sostenitore per la prossima iterazione",
+      "alreadySupporter": "Già sostenitore",
+      "formerPlayer": "Ex giocatore",
+      "iterationTitle": "Inviti dell'iterazione"
+    },
+    "referralsHeading": "Inviti",
+    "iterationPrize": "Sostenitore per tutta la prossima iterazione",
+    "poolLabel": "Montepremi della settimana",
+    "prizeLabel": "Premio",
+    "prizeLabelTop3": "I primi 3 vincono",
+    "leading": "In testa",
+    "youLead": "Sei in testa",
+    "gapBehind": "{gap} dietro al leader",
+    "countdown": "Il turno {round} termina tra",
+    "timeLeft": "{days}g {hours}h {minutes}m",
+    "settling": "Chiusura dopo il prossimo turno",
+    "settlesTurn": "Chiude al turno {turn}",
+    "tiedLead": "alla pari con il leader",
+    "split": {
+      "podium": "I primi 3 dividono 50 / 30 / 20",
+      "winnerTakesAll": "Il vincitore prende tutto"
+    },
+    "navigation": "Concorsi e classifiche",
+    "tabs": {
+      "current": "Questa settimana",
+      "results": "I tuoi risultati",
+      "rankings": "Classifica storica",
+      "contests": "Concorsi"
+    },
+    "career": {
+      "title": "Classifica di carriera",
+      "intro": "Punteggio bilanciato tra politica, economia, leggi approvate, concorsi e obiettivi. Ogni area contribuisce fino a 1.000 punti. Gli obiettivi account contano una volta."
+    },
+    "champions": {
+      "title": "Campioni di tutti i tempi",
+      "intro": "In tutte le iterazioni, per vittorie, podi e premi pagati. Una voce per account e turno."
+    },
+    "history": {
+      "title": "Il tuo record nei concorsi",
+      "intro": "Risultati conclusi di tutti i tuoi personaggi e iterazioni. I turni annullati non contano.",
+      "rounds": "Turni disputati",
+      "wins": "Vittorie",
+      "podiums": "Podi premiati",
+      "prizes": "Denaro vinto",
+      "contest": "Concorso",
+      "iteration": "Iterazione",
+      "allTime": "Storico per concorso",
+      "bestRank": "Miglior posizione",
+      "allContests": "Tutti i concorsi",
+      "allIterations": "Tutte le iterazioni",
+      "filter": "Applica filtri",
+      "empty": "Nessun risultato concluso corrisponde a questa selezione.",
+      "unknownIteration": "Iterazione non registrata",
+      "signIn": "Accedi per vedere i risultati in tutte le iterazioni.",
+      "placed": "Piazzamento premiato",
+      "noPrize": "Nessun premio",
+      "pages": "Pagine dei risultati",
+      "page": "Pagina {page} di {pages}",
+      "previous": "Precedente",
+      "next": "Successiva",
+      "player": "Giocatore",
+      "placing": "Terminato #{rank} di {count}"
+    },
+    "contestViews": "Turni e risultati dei concorsi",
+    "categories": {
+      "business": {
+        "title": "Affari",
+        "blurb": "Fai crescere aziende e patrimonio personale."
+      },
+      "politics": {
+        "title": "Politica",
+        "blurb": "Influenza, immagine e gare decise."
+      },
+      "government": {
+        "title": "Governo",
+        "blurb": "Leggi, consenso e forza di partito."
+      },
+      "referrals": {
+        "title": "Inviti",
+        "blurb": "Porta nuovi giocatori."
+      }
+    },
+    "yours": {
+      "title": "La tua posizione",
+      "none": "Non hai ancora partecipazioni in questo turno.",
+      "leading": "In testa",
+      "rank": "#{rank} di {count}"
+    },
+    "row": {
+      "leader": "Leader",
+      "you": "Tu",
+      "open": "Mostra classifica",
+      "noLeader": "Nessun leader ancora",
+      "contests": "{count, plural, one {# concorso} other {# concorsi}}"
+    }
+  }
+}

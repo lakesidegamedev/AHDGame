@@ -1,11 +1,10 @@
-import { TURNS_PER_DAY } from "@/lib/constants/turnTime";
 import { LOC_DEPOSIT_FRACTION } from "@/lib/lineOfCredit/locMath";
 
 /**
- * Once-per-real-day (24 turns) cooldown for chair transfers between
- * forex spread revenue and lending reserves.
+ * 12-turn cooldown for chair transfers between forex spread revenue and
+ * lending reserves.
  */
-export const RESERVE_POOL_TRANSFER_COOLDOWN_TURNS = TURNS_PER_DAY;
+export const RESERVE_POOL_TRANSFER_COOLDOWN_TURNS = 12;
 
 /** Max fraction of the source pool that may move in a single transfer. */
 export const RESERVE_POOL_TRANSFER_MAX_FRACTION = 0.5;

@@ -1,0 +1,8 @@
+{
+  "legislation": {
+    "minimumWageFloor": {
+      "sets": "Soglia salariale: fissa il salario minimo nazionale al {percent}% del salario mediano. Le aziende dei settori che pagano meno devono adeguare i salari a questa soglia.",
+      "none": "Soglia salariale: non fissa alcun salario minimo nazionale, quindi nessun settore deve aumentare i salari per legge."
+    }
+  }
+}

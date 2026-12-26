@@ -33,7 +33,6 @@ import {
 import { plantSizeUnits } from "@/lib/constants/facilityQuantum";
 import { pacedBuildTurns } from "@/lib/corporations/rules/capexPacing";
 import { CAPITAL_DEPRECIATION_PER_TURN } from "@/lib/market/capital";
-import { foundingStarterUnits } from "@/lib/corporations/foundingPlant";
 import type { PlacementSignals } from "@/lib/turn/npp/marketSignals";
 import { getNationalDominanceGrowthCostMultiplier } from "@/lib/constants/corporations";
 
@@ -180,10 +179,8 @@ describe("NPP capacity reinvestment — a selling-out, fully-utilized plant grow
     // Only the growth leg is claimed against the bucket's unmet demand.
     expect(decision.demandClaims).toHaveLength(1);
     expect(decision.demandClaims![0].units).toBeCloseTo(order.unitsOrdered - replacement, 6);
-    // The growth leg is a real chunk of what the plant runs, not a token facility.
-    expect(order.unitsOrdered - replacement).toBeGreaterThanOrEqual(
-      foundingStarterUnits("manufacturing")
-    );
+    // The growth leg is a real chunk of what the plant runs (at least 1x base quantum / 25% of throughput).
+    expect(order.unitsOrdered - replacement).toBeGreaterThanOrEqual(500);
   });
 
   it("prices national dominance into NPP plant builds", () => {

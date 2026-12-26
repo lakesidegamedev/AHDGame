@@ -143,6 +143,11 @@ export interface GameState {
     commandEconomyEnabled: boolean;
   };
   europeanIntegration?: import("@/lib/internationalOrganizations/europeanIntegration/rules").EuropeanIntegrationState;
+  /** Enacted per-country PAC / campaign-finance contribution laws. */
+  pacContributionLawsByCountry?: Record<
+    string,
+    import("@/lib/pacs/rules/contributionLaws").PacContributionLawSettings
+  >;
 
   _id: string;
   /** Setup chosen by the local singleplayer launcher; absent on hosted worlds. */

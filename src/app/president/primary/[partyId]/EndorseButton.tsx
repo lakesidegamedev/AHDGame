@@ -73,7 +73,7 @@ export function EndorseButton({
         style={partyButtonStyle}
         className={`rounded-md border px-2 py-0.5 text-body-sm font-medium transition-colors disabled:opacity-50 ${
           isEndorsed
-            ? "border-yellow-500/50 bg-yellow-500/15 text-yellow-300 hover:bg-yellow-500/25"
+            ? "border-warning/50 bg-warning/15 text-warning hover:bg-warning/25"
             : otherEndorsed
               ? "border-card-border text-muted hover:text-foreground"
               : !partyColor

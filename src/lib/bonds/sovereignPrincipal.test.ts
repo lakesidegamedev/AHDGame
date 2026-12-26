@@ -37,4 +37,19 @@ describe("effectiveSovereignDebtPrincipal and unified sovereignDebtTerms", () =>
     expect(terms.debtToGdpRatio).toBeCloseTo(43_670 / 76_800, 4);
     expect(terms.debtToGdpRatio).toBeGreaterThan(0.55);
   });
+
+  it("still counts negative treasuryBalance overdrafts for non-reset-treasury countries", () => {
+    expect(
+      effectiveSovereignDebtPrincipal(10_000, -50_000, {
+        treasuryCashLedgerEnabled: true,
+        usesResetTreasury: false,
+      })
+    ).toBe(50_000);
+    expect(
+      effectiveSovereignDebtPrincipal(10_000, -50_000, {
+        treasuryCashLedgerEnabled: true,
+        usesResetTreasury: true,
+      })
+    ).toBe(10_000);
+  });
 });

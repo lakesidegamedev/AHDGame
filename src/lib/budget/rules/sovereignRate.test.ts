@@ -3,6 +3,7 @@ import { IMF_SOVEREIGN_DEFAULT_RATE } from "@/lib/sovereignDefault/constants";
 import {
   MAX_SOVEREIGN_RATE,
   calculateInterestRate,
+  capCreditRatingForInflation,
   explainSovereignRate,
   getSovereignConfidencePremium,
 } from "./sovereignRate";
@@ -106,5 +107,23 @@ describe("explainSovereignRate", () => {
       investorConfidence: 80,
     });
     expect(r.effectiveRate).toBeGreaterThanOrEqual(0);
+  });
+});
+
+describe("capCreditRatingForInflation", () => {
+  it("caps AAA down when inflation or deflation signals macro distress", () => {
+    expect(capCreditRatingForInflation("AAA", 2.0)).toBe("AAA");
+    expect(capCreditRatingForInflation("AAA", 7.65)).toBe("A");
+    expect(capCreditRatingForInflation("AAA", -3.06)).toBe("A");
+    expect(capCreditRatingForInflation("AAA", 14.32)).toBe("BBB");
+    expect(capCreditRatingForInflation("AAA", 20.34)).toBe("BB");
+    expect(capCreditRatingForInflation("AAA", 30.0)).toBe("B");
+  });
+
+  it("never upgrades a worse debt-based rating or mutates missing inflation", () => {
+    expect(capCreditRatingForInflation("CCC", 10.0)).toBe("CCC");
+    expect(capCreditRatingForInflation("BB", 8.0)).toBe("BB");
+    expect(capCreditRatingForInflation("AAA", undefined)).toBe("AAA");
+    expect(capCreditRatingForInflation("AAA", null)).toBe("AAA");
   });
 });

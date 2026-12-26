@@ -9,7 +9,7 @@ import {
 } from "@/lib/turn/corporation/sectorTurn/plantsCapacity";
 import { plantChangePipeline, plantCapacityDeltaPipeline } from "@/lib/corporations/plantLedger";
 
-const SIZE = 25; // manufacturing, standard recipe
+const SIZE = 625; // manufacturing, standard recipe (25x quantum)
 
 const advance = (state: ProducerCapacityState, recessionCapacityFactor = 1) =>
   advanceProducerCapacity({

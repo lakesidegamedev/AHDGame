@@ -2,7 +2,7 @@
 
 import { useReducer, useEffect, useCallback, useState } from "react";
 import { useTranslations } from "next-intl";
-import { EmptyState } from "@/components/ui";
+import { EmptyState } from "@/components/ui/EmptyState";
 import { SelectionBar } from "@/components/suggestions/SelectionBar";
 import { SuggestionTimeline } from "@/components/suggestions/SuggestionTimeline";
 import { LocalTime } from "@/components/time/LocalTime";

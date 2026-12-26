@@ -3,7 +3,8 @@
 import { useCurrency } from "@/contexts/CurrencyContext";
 import { Fragment, useState } from "react";
 import Link from "next/link";
-import { ListRowSkeleton, Skeleton } from "@/components/ui";
+import { ListRowSkeleton } from "@/components/ui/loading-skeletons";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { LocalTime } from "@/components/time/LocalTime";
 import {
   useShareHistory,
@@ -33,16 +34,16 @@ const KIND_LABELS: Record<ShareHistoryEntry["kind"], string> = {
 };
 
 const KIND_BADGE_CLASS: Record<ShareHistoryEntry["kind"], string> = {
-  issuance: "bg-blue-500/15 text-blue-300 border-blue-500/30",
-  market_buy: "bg-emerald-500/15 text-emerald-300 border-emerald-500/30",
-  market_sell: "bg-amber-500/15 text-amber-300 border-amber-500/30",
-  limit_fill: "bg-emerald-500/10 text-emerald-200 border-emerald-500/25",
-  peer_fill: "bg-indigo-500/15 text-indigo-300 border-indigo-500/30",
-  listing_fill: "bg-purple-500/15 text-purple-300 border-purple-500/30",
-  takeover_buyout: "bg-rose-500/15 text-rose-300 border-rose-500/30",
-  correction: "bg-slate-500/20 text-slate-300 border-slate-500/40",
-  stock_split: "bg-cyan-500/15 text-cyan-300 border-cyan-500/30",
-  reverse_split: "bg-fuchsia-500/15 text-fuchsia-300 border-fuchsia-500/30",
+  issuance: "bg-info/15 text-info border-info/30",
+  market_buy: "bg-success/15 text-success border-success/30",
+  market_sell: "bg-warning/15 text-warning border-warning/30",
+  limit_fill: "bg-success/10 text-success border-success/25",
+  peer_fill: "bg-secondary/15 text-secondary border-secondary/30",
+  listing_fill: "bg-secondary/15 text-secondary border-secondary/30",
+  takeover_buyout: "bg-error/15 text-error border-error/30",
+  correction: "bg-card-elevated text-muted border-card-border",
+  stock_split: "bg-info/15 text-info border-info/30",
+  reverse_split: "bg-warning/15 text-warning border-warning/30",
 };
 
 function fmtPercent(frac: number): string {

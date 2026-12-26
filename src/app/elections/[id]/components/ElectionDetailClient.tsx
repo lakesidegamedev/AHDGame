@@ -367,7 +367,7 @@ export function ElectionDetailClient({ id, initialElection }: ElectionDetailClie
   if (error || !election)
     return (
       <div className="min-h-screen bg-background">
-        <main className="mx-auto max-w-4xl px-6 py-12">
+        <div className="mx-auto max-w-4xl px-6 py-12">
           <div className="rounded-xl border border-error/30 bg-error/10 p-6 text-center">
             <p className="text-error">{error || "Election not found"}</p>
             <div className="mt-4">
@@ -377,7 +377,7 @@ export function ElectionDetailClient({ id, initialElection }: ElectionDetailClie
               />
             </div>
           </div>
-        </main>
+        </div>
       </div>
     );
 
@@ -677,7 +677,7 @@ export function ElectionDetailClient({ id, initialElection }: ElectionDetailClie
 
   return (
     <div className="min-h-screen bg-background">
-      <main className="mx-auto max-w-6xl overflow-x-hidden px-4 py-6 sm:px-6 sm:py-8">
+      <div className="mx-auto max-w-6xl overflow-x-hidden px-4 py-6 sm:px-6 sm:py-8">
         <ElectionNavigation election={election} />
         <PublicPositions electionId={election.id} />
         {confirmDialogNode}
@@ -821,7 +821,7 @@ export function ElectionDetailClient({ id, initialElection }: ElectionDetailClie
               )}
           </div>
         </div>
-      </main>
+      </div>
     </div>
   );
 }

@@ -15,7 +15,7 @@ import { COUNTRY_CLIENT_CONFIGS } from "@/lib/constants/countryClientConfig";
 import type { BillProposalAutoFailWarning } from "@/lib/legislature/billAutoFailWarning";
 import { BillCard } from "@/components/bills/BillCard";
 import { BillListItem, BillListStack } from "@/components/bills/BillListItem";
-import { ListRowSkeleton } from "@/components/ui";
+import { ListRowSkeleton } from "@/components/ui/loading-skeletons";
 import { BillListControls, type BillVoteFilter } from "@/components/bills/BillListControls";
 import { LegislatureSeal } from "@/components/legislature/LegislatureSeal";
 import { NominationCard, type NominationDisplay } from "./NominationCard";
@@ -201,6 +201,14 @@ export function CongressBillsTab({
   ) as Record<string, number>;
   const openVotes = statusCounts.active;
   statusCounts.confirmations = confirmationNominations.length;
+  const unvotedOpenCount =
+    myChamber === activeTab
+      ? bills.filter(
+          (b) =>
+            matchesCongressBillStatusFilter(b.status, "active") &&
+            getCurrentCongressBillVote(b) == null
+        ).length
+      : 0;
 
   const billMap = new Map(voteFiltered.map((b) => [b.id, b]));
   const nomMap = new Map(filteredNominations.map((n) => [`${n.kind}:${n.id}`, n]));
@@ -252,17 +260,39 @@ export function CongressBillsTab({
             }
           />
         )}
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-3 rounded-xl border border-card-border bg-card px-4 py-3 shadow-card">
+
+        {!loading && unvotedOpenCount > 0 && !confirmationsOnly && voteFilter !== "not_voted" && (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-warning/40 bg-warning/10 px-4 py-3">
+            <div className="flex items-center gap-2 text-body-sm">
+              <span className="h-2 w-2 shrink-0 rounded-full bg-warning" aria-hidden />
+              <span className="font-semibold text-foreground">
+                {unvotedOpenCount} open {unvotedOpenCount === 1 ? "bill needs" : "bills need"} your
+                vote
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setStatusFilter("active");
+                setVoteFilter("not_voted");
+              }}
+              className="rounded-md border border-warning/50 bg-card px-3 py-1 text-body-sm font-semibold text-warning transition-colors hover:bg-warning/15"
+            >
+              Show unvoted
+            </button>
+          </div>
+        )}
+
+        {/* Chamber Command Header: seal, live vote status, and primary Propose CTA in one bar */}
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-3 rounded-xl border border-card-border bg-card px-4 py-3.5 shadow-card">
           <LegislatureSeal
             countryId={countryId}
             chamberKey={chamber?.key}
             chamberName={chamber?.name}
             size={52}
           />
-          <div className="min-w-[9rem] flex-1">
+          <div className="min-w-[10rem] flex-1">
             <h2 className="truncate text-heading font-semibold leading-tight text-foreground">
-              {/* Names the section, not just the chamber: the banner above already
-                  carries the chamber name as its own heading. */}
               {chamber?.name ?? (activeTab === "senate" ? "Senate" : "House")} bills
             </h2>
             <p className="mt-0.5 text-body-sm text-muted">
@@ -271,42 +301,48 @@ export function CongressBillsTab({
                 ? "No open votes"
                 : `${openVotes} open vote${openVotes === 1 ? "" : "s"}`}
             </p>
+            {!canPropose && hasActiveBill && myChamber && (
+              <p className="mt-1 text-body-sm text-muted">
+                Bill in progress - wait for it to resolve before proposing another.
+              </p>
+            )}
           </div>
-          {canPropose && adminOverride && (
-            <button
-              onClick={() => setShowPropose(true)}
-              title="Admin: opens to a vote in this chamber immediately"
-              className="shrink-0 rounded-lg border border-primary/40 bg-primary/10 px-3 py-1.5 text-body font-medium text-primary hover:bg-primary/20 transition-colors"
-            >
-              Propose bill (admin)
-            </button>
-          )}
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            {!adminOverride && (canPropose || (hasActiveBill && myChamber)) && (
+              <button
+                onClick={() => setShowPropose(true)}
+                className="flex shrink-0 items-center gap-1.5 rounded-lg bg-primary px-3.5 py-2 text-body font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
+              >
+                <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth={2}
+                    d="M12 4v16m8-8H4"
+                  />
+                </svg>
+                Propose
+              </button>
+            )}
+            {canPropose && adminOverride && (
+              <button
+                onClick={() => setShowPropose(true)}
+                title="Admin: opens to a vote in this chamber immediately"
+                className="shrink-0 rounded-lg border border-primary/40 bg-primary/10 px-3 py-1.5 text-body font-medium text-primary transition-colors hover:bg-primary/20"
+              >
+                Propose bill (admin)
+              </button>
+            )}
+          </div>
         </div>
 
-        <div className="flex w-full min-w-0 flex-wrap items-center gap-3">
-          {/* Primary CTA stays first at all breakpoints so it is not pushed off-screen by filters. */}
-          {!adminOverride && (canPropose || (hasActiveBill && myChamber)) && (
-            <button
-              onClick={() => setShowPropose(true)}
-              className="flex shrink-0 items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-body font-medium text-primary-foreground hover:bg-primary/90 transition-colors"
-            >
-              <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M12 4v16m8-8H4"
-                />
-              </svg>
-              Propose
-            </button>
-          )}
-          {!canPropose && hasActiveBill && myChamber && (
-            <span className="shrink-0 text-body-sm text-muted">
-              Bill in progress — wait for it to resolve before proposing another.
-            </span>
-          )}
-          <div className="flex min-w-0 max-w-full flex-1 rounded-lg border border-card-border text-body overflow-x-auto">
+        {/* Status filter pills + vote filter */}
+        <div className="flex w-full min-w-0 flex-wrap items-center justify-between gap-2.5">
+          <div
+            className="flex min-w-0 flex-wrap items-center gap-1.5"
+            role="group"
+            aria-label="Filter bills by status"
+          >
             {[
               { key: "all", label: "All" },
               { key: "active", label: "Voting" },
@@ -314,28 +350,26 @@ export function CongressBillsTab({
               { key: "signed", label: "Signed" },
               { key: "failed", label: "Failed" },
               ...(activeTab === "senate" ? [{ key: "confirmations", label: "Confirmations" }] : []),
-            ].map(({ key, label }) => (
-              <button
-                key={key}
-                onClick={() => setStatusFilter(key)}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 font-medium transition-colors whitespace-nowrap ${
-                  statusFilter === key
-                    ? "bg-primary text-primary-foreground border-transparent"
-                    : "bg-card text-muted hover:text-foreground"
-                }`}
-              >
-                {label}
-                {!loading && statusCounts[key] > 0 && (
-                  <span
-                    className={`rounded-full px-1.5 text-body-sm tabular-nums ${
-                      statusFilter === key ? "bg-primary/25" : "bg-muted/15"
-                    }`}
-                  >
-                    {statusCounts[key]}
-                  </span>
-                )}
-              </button>
-            ))}
+            ].map(({ key, label }) => {
+              const active = statusFilter === key;
+              return (
+                <button
+                  key={key}
+                  onClick={() => setStatusFilter(key)}
+                  aria-pressed={active}
+                  className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-1 text-body-sm font-medium transition-colors ${
+                    active
+                      ? "border-primary bg-primary/10 text-primary"
+                      : "border-card-border bg-card text-muted hover:bg-card-elevated hover:text-foreground"
+                  }`}
+                >
+                  {label}
+                  {!loading && statusCounts[key] > 0 && (
+                    <span className="font-mono text-body-sm opacity-80">{statusCounts[key]}</span>
+                  )}
+                </button>
+              );
+            })}
           </div>
         </div>
 

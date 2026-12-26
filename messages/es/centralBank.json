@@ -1,0 +1,118 @@
+{
+  "centralBank": {
+    "execution": {
+      "blocked": "Aprobado, ejecución bloqueada",
+      "reason": {
+        "fx-committed": "El compromiso cambiario impide actualmente un cambio independiente de tipos.",
+        "command-economy": "La economía usa actualmente asignación planificada en lugar de un tipo de política independiente.",
+        "term-cap": "El presupuesto de cambios de tipo para este mandato está agotado.",
+        "cooldown": "Otro cambio de tipo ocurrió demasiado recientemente.",
+        "delta-hike": "La subida propuesta supera el límite de ajuste actual.",
+        "delta-cut": "El recorte propuesto supera el límite de ajuste actual.",
+        "out-of-range": "El tipo propuesto está fuera del rango permitido.",
+        "invalid-rate": "El tipo propuesto no es válido.",
+        "unknown": "La política monetaria actual impide este cambio de tipo."
+      }
+    },
+    "money": {
+      "collecting": "Recopilando 12 turnos de datos comparables",
+      "transition": "El crecimiento necesita un saldo inicial positivo y al menos 12 turnos comparables.",
+      "legacy": "Se excluye la lectura antigua de crecimiento. La próxima instantánea usará saldos comparables de turnos anteriores.",
+      "npcDeposits": "Depósitos bancarios NPC",
+      "bondCash": "Efectivo del mercado de bonos",
+      "equityCash": "Efectivo del mercado de acciones",
+      "estimatedCash": "Efectivo doméstico estimado (fuera de M1/M2)",
+      "estimatedSavings": "Ahorros domésticos estimados (fuera de M1/M2)",
+      "stockExplanation": "M1 cuenta saldos disponibles para gastar. M2 añade ahorros, depósitos bancarios NPC, depósitos externos, efectivo bursátil y saldos de QE aparcados en bonos. El efectivo de liquidación de bonos pasa por el fondo de operadores sin contraparte y se informa aparte fuera de M2. Las estimaciones demográficas se muestran aparte.",
+      "unavailable": "No disponible",
+      "transmission": "La QE crea efectivo en el mercado de bonos y sostiene los precios; la QT lo revierte. La inflación responde con retraso al crecimiento de M2 cuando existen observaciones comparables. El crecimiento real depende del gasto, inversión y producción posteriores y no está garantizado.",
+      "noPreviousOperation": "Sin operación monetaria previa.",
+      "lastOperation": "Última operación: turno {turn}.",
+      "cooldown": "Espera estándar: {turns} turnos entre operaciones monetarias. Los administradores pueden omitirla.",
+      "operationTitle": "Operación monetaria",
+      "operationType": "Tipo de operación",
+      "qe": "Comprar bonos soberanos (QE)",
+      "qt": "Vender bonos soberanos (QT)",
+      "treasuryAdvance": "Prestar directamente al Tesoro",
+      "liquidityInjection": "Prestar más a los bancos",
+      "bondSeries": "Serie de bonos",
+      "chooseBond": "Elegir una serie de bonos",
+      "noBonds": "No hay series de bonos elegibles.",
+      "sovereign": "Soberano",
+      "seriesOption": "{issuer} · {coupon}% · turno {maturity} · Serie {id}",
+      "bondUnits": "Unidades de bono",
+      "amount": "Importe ({currency})",
+      "rationale": "Justificación de política",
+      "bondQuote": "Cotización del bono ({currency})",
+      "availableToBuy": "Unidades disponibles para comprar: {units}",
+      "availableToSell": "Unidades disponibles para vender: {units}",
+      "facePerUnit": "Valor nominal por unidad",
+      "marketPerUnit": "Precio actual de mercado por unidad",
+      "orderFace": "Valor nominal de la orden",
+      "estimatedTotal": "Contravalor total estimado",
+      "indicative": "Estimación orientativa en {currency}. El servidor vuelve a comprobar la cotización y disponibilidad.",
+      "invalidBondQuantity": "Elige una serie disponible e introduce un número entero positivo dentro de la cantidad disponible.",
+      "executing": "Ejecutando…",
+      "execute": "Ejecutar operación"
+    },
+    "monetaryAuthority": "La política monetaria la fija {name}. El gobernador nacional gestiona las reservas y cuentas financieras.",
+    "rateCorridor": {
+      "credibilityNote": "La credibilidad usa el tipo neutral ({neutral}%) con brechas de inflación y PIB; el diferencial mostrado arriba es descriptivo.",
+      "sharedCredibilityNote": "La credibilidad usa el tipo neutral del área monetaria compartida con brechas de inflación y PIB; el diferencial mostrado arriba es descriptivo."
+    },
+    "savings": {
+      "apy": "TAE",
+      "yourBankRate": "Tipo de tu banco",
+      "privateBank": "tu banco privado",
+      "atBank": "En {bank}",
+      "holderUnknown": "No se pudo verificar el titular de los ahorros",
+      "centralRate": "Mitad del tipo real {real}% (preferencial {prime}% menos inflación {inflation}%)",
+      "centralRateWithBonus": "Mitad del tipo real {real}% (preferencial {prime}% menos inflación {inflation}%) + {bonus}% bono del Banco Central"
+    },
+    "layout": {
+      "label": "Diseño",
+      "ariaLabel": "Diseño del banco central",
+      "separated": "Separado",
+      "combined": "Combinado",
+      "allTools": "Todas las herramientas"
+    },
+    "combined": {
+      "jumpNavAria": "Ir a sección del banco central",
+      "jumpTo": "Ir a:",
+      "jump": {
+        "policyCommittee": "Política y {committee}",
+        "policyMandate": "Política y mandato",
+        "money": "Dinero y liquidez",
+        "fx": "Divisas y balance",
+        "supervision": "Supervisión",
+        "macro": "Macro e inflación"
+      },
+      "sections": {
+        "policyCommitteeTitle": "Tipo de política, {committee} y mandato",
+        "policyMandateTitle": "Tipo de política y mandato",
+        "policyDescription": "Fija o vota el tipo preferencial, gestiona el objetivo de inflación y la orientación futura, y revisa el liderazgo.",
+        "moneyTitle": "Dinero y liquidez",
+        "moneyDescription": "Operaciones de mercado abierto (QE/QT), esterilización repo inversa a un día (ON RRP) y composición de M1/M2.",
+        "fxTitle": "Divisas y balance",
+        "fxDescription": "Régimen cambiario, bandas de intervención, colchones de reservas externas y estados financieros del banco central.",
+        "supervisionTitle": "Supervisión bancaria y facilidades",
+        "supervisionDescription": "Seguimiento de bancos autorizados, requisitos de reserva, facilidades permanentes (IORB, ventanilla de descuento, Reg Q) y seguro de depósitos.",
+        "macroTitle": "Perspectiva macro e impulsores de inflación",
+        "macroDescription": "Tendencias históricas, previsión de expectativas, contribuciones al IPC y diferenciales de endeudamiento privado."
+      },
+      "mandateTitle": "Mandato y orientación futura",
+      "mandateMeta": "Objetivo de inflación y postura oficial comunicada a los mercados.",
+      "economicTrendsTitle": "Tendencias económicas",
+      "inflationDriversTitle": "Impulsores de inflación",
+      "inflationDriversMetaV2": "Régimen de Inflación V2 activo: escasez física, expectativas desancladas y traspaso monetario/cambiario convexo conciliado con el IPC actual.",
+      "inflationDriversMeta": "Contribución con signo de cada canal de inflación seguido, conciliada con el IPC actual."
+    },
+    "creditRatingScale": {
+      "title": "Escala de calificación crediticia",
+      "meta": "Lo que paga un prestatario privado con cada calificación sobre el tipo preferencial. Los rendimientos soberanos siguen la escala de deuda en Presupuesto.",
+      "rating": "Calificación",
+      "spread": "Diferencial",
+      "effectiveRate": "Tipo efectivo"
+    }
+  }
+}

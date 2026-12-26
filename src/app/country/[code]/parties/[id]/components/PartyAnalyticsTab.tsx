@@ -3,7 +3,7 @@ import { displayCanadianRegionCode } from "@/lib/countries/ca/regionCodes";
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Badge } from "@/components/ui";
+import { Badge } from "@/components/ui/Badge";
 import { partyApiUrl } from "@/lib/urls";
 import type { CaucusHealthItem } from "@/lib/caucus/caucusHealth";
 import type {

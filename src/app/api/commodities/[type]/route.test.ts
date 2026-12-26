@@ -8,12 +8,8 @@ import { getAllCountryAccess, getEconomyVisibleCountryIds } from "@/lib/countryA
 import { loadFxRatesByCurrency } from "@/lib/currency/corporationCapital";
 import { GET, getCommodityDetailData } from "./route";
 import { buildCommodityMarketScope } from "@/app/commodity/[type]/lib/marketScope";
-import { getGameState } from "@/lib/gameState";
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
-vi.mock("@/lib/gameState", () => ({
-  getGameState: vi.fn().mockResolvedValue({ currentTurn: 91 }),
-}));
 vi.mock("@/lib/auth", () => ({
   getAuthUser: vi.fn().mockResolvedValue({ isAdmin: true }),
 }));
@@ -44,6 +40,7 @@ describe("advertising commodity detail", () => {
       ])
     );
     vi.mocked(getDb).mockResolvedValue(db as unknown as Db);
+    db.collection("gameState").findOne.mockResolvedValue({ _id: "current", currentTurn: 91 });
     db.collection("commodityPrices").findOne.mockResolvedValue({
       basePrice: 100,
       globalPrice: 100,
@@ -429,7 +426,11 @@ describe("advertising commodity detail", () => {
   });
 
   it("shows a country's funded book, public buyers included, when the prices' turn has one", async () => {
-    vi.mocked(getGameState).mockResolvedValue({ currentTurn: 91, worldEpochId: "epoch" } as never);
+    db.collection("gameState").findOne.mockResolvedValue({
+      _id: "current",
+      currentTurn: 91,
+      worldEpochId: "epoch",
+    });
     db.collection("commodityPrices").findOne.mockResolvedValue({
       commodity: "advertising",
       basePrice: 100,
@@ -475,7 +476,11 @@ describe("advertising commodity detail", () => {
   });
 
   it("reads government purchases from the matching epoch and price turn only", async () => {
-    vi.mocked(getGameState).mockResolvedValue({ currentTurn: 91, worldEpochId: "epoch" } as never);
+    db.collection("gameState").findOne.mockResolvedValue({
+      _id: "current",
+      currentTurn: 91,
+      worldEpochId: "epoch",
+    });
     db.collection("commodityPrices").findOne.mockResolvedValue({
       commodity: "healthcare_services",
       basePrice: 100,
@@ -517,7 +522,11 @@ describe("advertising commodity detail", () => {
   });
 
   it("does not expose government purchases for hidden states", async () => {
-    vi.mocked(getGameState).mockResolvedValue({ currentTurn: 91, worldEpochId: "epoch" } as never);
+    db.collection("gameState").findOne.mockResolvedValue({
+      _id: "current",
+      currentTurn: 91,
+      worldEpochId: "epoch",
+    });
     vi.mocked(getAuthUser).mockResolvedValue(null);
     vi.mocked(getEconomyVisibleCountryIds).mockResolvedValue(["US"]);
     db.collection("states")
@@ -559,7 +568,11 @@ describe("advertising commodity detail", () => {
   });
 
   it("keeps the stored national figures when the turn has no funded book", async () => {
-    vi.mocked(getGameState).mockResolvedValue({ currentTurn: 91, worldEpochId: "epoch" } as never);
+    db.collection("gameState").findOne.mockResolvedValue({
+      _id: "current",
+      currentTurn: 91,
+      worldEpochId: "epoch",
+    });
     db.collection("commodityPrices").findOne.mockResolvedValue({
       basePrice: 100,
       globalDemand: 3000,

@@ -20,7 +20,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ cod
     }
     const data = await loadNationalApproval(countryId);
     // cache policy: game-state — approval reflects the latest turn snapshot; no shared cache
-    return NextResponse.json(data, { headers: { "Cache-Control": "no-store, no-transform" } });
+    return NextResponse.json(data, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     return handleRouteError(error);
   }

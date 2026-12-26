@@ -25,6 +25,12 @@ import {
   type SoldShareWorld,
 } from "@/lib/turn/npp/rules/fundedSellThrough";
 import { chooseCostMothballSector } from "@/lib/turn/npp/costMothball";
+import type { GroupSupplyNeeds } from "@/lib/corporations/groups/supplyNeeds";
+import {
+  evaluateGroupSupplySectorStatus,
+  shouldProtectFromGroupSupplyMothball,
+  shouldReopenForGroupSupply,
+} from "@/lib/corporations/groups/rules/supplyFocus";
 import type { SectorProfitInfo } from "@/lib/turn/npp/sectorProfitability";
 import type { NppCorpDecision } from "./corpDecisionTypes";
 
@@ -43,6 +49,8 @@ export function buildNppGlutMothballUpdates(args: {
   fundedWorldEpoch?: string;
   /** Which sold share the glut gate reads; absent reads the legacy `soldFraction`. */
   soldShareWorld?: SoldShareWorld;
+  /** Group input needs for subsidiaries directed to supply their corporate group. */
+  groupSupplyNeeds?: GroupSupplyNeeds;
 }): NppCorpDecision["sectorUpdates"] {
   const {
     corporation: corp,
@@ -55,6 +63,7 @@ export function buildNppGlutMothballUpdates(args: {
     marketSaturationOf,
     fundedWorldEpoch,
     soldShareWorld = { turn },
+    groupSupplyNeeds,
   } = args;
   const sectorUpdates: NppCorpDecision["sectorUpdates"] = [];
 
@@ -73,6 +82,37 @@ export function buildNppGlutMothballUpdates(args: {
   // and run before new mothballs. State-owned corps are exempt.
   if (plantsEnabled && !corp.countryOwnerId && glutStaggerEligible(corp._id.toString(), turn)) {
     let stateChangeBudget = 1;
+
+    // Group-supply restart pass: under the Group Supply objective, reopen cold
+    // plants feeding an active group commodity deficit first, even before open
+    // market prices cross the general restart bar.
+    if (groupSupplyNeeds && groupSupplyNeeds.size > 0 && stateChangeBudget > 0) {
+      let bestDeficit: { sp: SectorProfitInfo; missingUnits: number } | null = null;
+      for (const sp of sectorProfits) {
+        if (sp.sector.mothballed !== true) continue;
+        if (divestedSectorIds.includes(sp.sector._id)) continue;
+        if (sp.sector.sectorType === "extraction" && sp.sector.capacityUtilization === 0) continue;
+        const status = evaluateGroupSupplySectorStatus(sp.sector, groupSupplyNeeds, turn);
+        if (!shouldReopenForGroupSupply(status)) continue;
+        if (bestDeficit == null || status.missingUnits > bestDeficit.missingUnits) {
+          bestDeficit = { sp, missingUnits: status.missingUnits };
+        }
+      }
+      if (bestDeficit) {
+        sectorUpdates.push({
+          filter: { _id: bestDeficit.sp.sector._id },
+          update: {
+            $set: {
+              mothballed: false,
+              pnlLossTurns: 0,
+              ...(fundedWorldEpoch ? { fundedLowSaleTurns: 0 } : {}),
+              updatedAt: now,
+            },
+          },
+        });
+        stateChangeBudget -= 1;
+      }
+    }
 
     // Restart pass first: recovering markets reactivate before anything sheds.
     for (const sp of sectorProfits) {
@@ -116,6 +156,12 @@ export function buildNppGlutMothballUpdates(args: {
     }
 
     if (stateChangeBudget > 0) {
+      const isGroupProtected = (sp: SectorProfitInfo): boolean =>
+        groupSupplyNeeds != null &&
+        shouldProtectFromGroupSupplyMothball(
+          evaluateGroupSupplySectorStatus(sp.sector, groupSupplyNeeds, turn)
+        );
+
       let worst: { sp: SectorProfitInfo; fill: number } | null = null;
       for (const sp of sectorProfits) {
         if (sp.sector.mothballed === true) continue;
@@ -126,6 +172,7 @@ export function buildNppGlutMothballUpdates(args: {
         // fill is ~1 so the gate would never fire) and its output/rationing
         // legs live outside the clearing book this signal reads.
         if (sp.sector.sectorType === "extraction") continue;
+        if (isGroupProtected(sp)) continue;
         const fill = nppSoldShare(sp.sector, soldShareWorld);
         // No reading (never cleared, or no current funded sale) is no
         // evidence of a glut, so the plant is not a candidate.
@@ -150,6 +197,7 @@ export function buildNppGlutMothballUpdates(args: {
           if (divestedSectorIds.includes(sp.sector._id)) continue;
           if (inManualRestartGrace(sp.sector, turn)) continue;
           if (sp.sector.sectorType === "extraction") continue;
+          if (isGroupProtected(sp)) continue;
           if (!isStuckAtThrottleFloor(sp.sector, fundedWorldEpoch)) continue;
           if (
             floorStuck == null ||
@@ -169,12 +217,26 @@ export function buildNppGlutMothballUpdates(args: {
       } else {
         // Filled plants can still lose money. Mothball the longest-running loss;
         // this reversible action shares the budget and follows fill-based sheds.
-        const coldest = chooseCostMothballSector(
-          sectorProfits,
-          divestedSectorIds,
-          COST_MOTHBALL_LOSS_TURNS,
-          turn
-        );
+        // Group-critical plants are shed only after non-group losers and require
+        // double the chronic-loss patience so captive supply isn't cut prematurely.
+        const protectedIds = groupSupplyNeeds
+          ? sectorProfits.filter(isGroupProtected).map((sp) => sp.sector._id)
+          : [];
+        const coldest =
+          chooseCostMothballSector(
+            sectorProfits,
+            protectedIds.length > 0 ? [...divestedSectorIds, ...protectedIds] : divestedSectorIds,
+            COST_MOTHBALL_LOSS_TURNS,
+            turn
+          ) ??
+          (protectedIds.length > 0
+            ? chooseCostMothballSector(
+                sectorProfits,
+                divestedSectorIds,
+                COST_MOTHBALL_LOSS_TURNS * 2,
+                turn
+              )
+            : null);
         if (coldest) {
           sectorUpdates.push({
             filter: { _id: coldest.sector._id },

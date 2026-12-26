@@ -60,7 +60,7 @@ function show(countryId: "RU" | "CS" = "RU", generic = true) {
 }
 
 describe("1991 Russian legislature presentation", () => {
-  it("introduces the legislature before its institutional decisions in a single main landmark", async () => {
+  it("introduces the legislature before its institutional decisions without a nested main landmark", async () => {
     show();
     const decisions = await screen.findByRole("heading", {
       name: "Russian institutional decisions",
@@ -69,7 +69,7 @@ describe("1991 Russian legislature presentation", () => {
     expect(
       heading.compareDocumentPosition(decisions) & Node.DOCUMENT_POSITION_FOLLOWING
     ).toBeTruthy();
-    expect(screen.getAllByRole("main")).toHaveLength(1);
+    expect(screen.queryByRole("main")).toBeNull();
     expect(screen.getByText(/In the 1991 world/)).toBeTruthy();
     expect(screen.getByText(/Only a seated federal legislator or an administrator/)).toBeTruthy();
   });
@@ -98,10 +98,10 @@ describe("1991 Russian legislature presentation", () => {
     expect(fetcher).not.toHaveBeenCalled();
   });
 
-  it("preserves the federation page and one main landmark for other federations", async () => {
+  it("preserves the federation page without adding a nested main landmark", async () => {
     show("CS");
     expect(await screen.findByRole("heading", { level: 1, name: legislatureName })).toBeTruthy();
     expect(screen.queryByText(/In the 1991 world/)).toBeNull();
-    expect(screen.getAllByRole("main")).toHaveLength(1);
+    expect(screen.queryByRole("main")).toBeNull();
   });
 });

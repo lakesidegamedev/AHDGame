@@ -86,13 +86,14 @@ describe("StatusBar turn status link", () => {
     expectLink();
   });
 
-  it("links the processing indicator in multiplayer", () => {
+  it("links the processing indicator in multiplayer", async () => {
     mocks.gameState = baseGameState({ isProcessing: true });
     render(<StatusBar showOnlineStatus={false} turnStatusLink />);
+    await screen.findByText("Turn processing");
     expect(expectLink().textContent).toContain("Turn processing");
   });
 
-  it("renders no link in singleplayer", () => {
+  it("renders no link in singleplayer", async () => {
     mocks.gameState = baseGameState();
     const { unmount } = render(<StatusBar showOnlineStatus={false} turnStatusLink={false} />);
     expect(screen.queryByRole("link", { name: TURN_STATUS_LINK_LABEL })).toBeNull();
@@ -101,6 +102,6 @@ describe("StatusBar turn status link", () => {
     mocks.gameState = baseGameState({ isProcessing: true });
     render(<StatusBar showOnlineStatus={false} turnStatusLink={false} />);
     expect(screen.queryByRole("link", { name: TURN_STATUS_LINK_LABEL })).toBeNull();
-    expect(screen.getByText("Turn processing")).toBeTruthy();
+    expect(await screen.findByText("Turn processing")).toBeTruthy();
   });
 });

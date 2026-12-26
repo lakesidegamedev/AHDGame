@@ -1,4 +1,4 @@
-import { Skeleton } from "@/components/ui";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { CardSkeleton, StatGridSkeleton } from "@/components/ui/loading-skeletons";
 
 /**
@@ -8,7 +8,7 @@ import { CardSkeleton, StatGridSkeleton } from "@/components/ui/loading-skeleton
  */
 export default function BondLoading() {
   return (
-    <main className="mx-auto max-w-5xl space-y-6 px-4 py-8 sm:px-6">
+    <div className="mx-auto max-w-5xl space-y-6 px-4 py-8 sm:px-6">
       <div className="flex items-center gap-2">
         <Skeleton className="h-3 w-16" />
         <Skeleton className="h-3 w-3" />
@@ -33,6 +33,6 @@ export default function BondLoading() {
           </div>
         ))}
       </CardSkeleton>
-    </main>
+    </div>
   );
 }

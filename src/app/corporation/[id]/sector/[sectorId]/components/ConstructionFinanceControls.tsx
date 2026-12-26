@@ -137,7 +137,7 @@ export default function ConstructionFinanceControls({
           <button
             type="button"
             disabled={busy}
-            className="rounded border border-border px-3 py-2 text-body-sm disabled:opacity-50"
+            className="rounded border border-card-border px-3 py-2 text-body-sm disabled:opacity-50"
             onClick={() => onWithdraw(pendingRequest.claimId)}
           >
             Withdraw construction request

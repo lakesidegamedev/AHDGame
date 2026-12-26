@@ -345,8 +345,11 @@ async function resolveUserDoc(db: Db, userId: string, payload: UserPayload): Pro
  * token claims. Returns null for bad tokens, deleted/banned accounts, and
  * revoked tokens; throws (no grant) when the account read itself fails.
  */
-export async function getAuthUserFromToken(token: string): Promise<AuthUser | null> {
-  const payload = await verifyAuthToken(token);
+export async function getAuthUserFromToken(
+  token: string,
+  preVerifiedPayload?: UserPayload
+): Promise<AuthUser | null> {
+  const payload = preVerifiedPayload ?? (await verifyAuthToken(token));
   if (!payload) return null;
   const user = await resolveUserDoc(await getDb(), payload.userId, payload);
   if (!user || user.isBanned === true) return null;

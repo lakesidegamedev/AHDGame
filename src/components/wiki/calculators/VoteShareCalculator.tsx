@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Slider } from "@/components/ui";
+import { Slider } from "@/components/ui/Slider";
 
 export function VoteShareCalculator() {
   const [influence, setInfluence] = useState(50);

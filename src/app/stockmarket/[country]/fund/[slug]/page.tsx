@@ -2,8 +2,12 @@
 
 import { apiErrorText } from "@/lib/errors/catalog";
 import { use, useCallback, useEffect, useState, Suspense } from "react";
+import Link from "next/link";
 import BackButton from "@/components/BackButton";
-import { Skeleton } from "@/components/ui";
+import { CountryFlag } from "@/components/CountryFlag";
+import { Skeleton } from "@/components/ui/Skeleton";
+import type { CountryId } from "@/lib/constants/countriesCore";
+import { countryUrl } from "@/lib/urls";
 import { useCurrency } from "@/contexts/CurrencyContext";
 import { NavChangeBadge } from "@/components/indexFunds/NavChangeBadge";
 import type { FundDetail } from "@/components/indexFunds/types";
@@ -23,7 +27,6 @@ import { SponsorshipCard } from "@/components/indexFunds/SponsorshipCard";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { fetchJson } from "@/lib/observability/fetchJson";
 import type { PriceChangeTimeframe } from "@/app/country/[code]/stockmarket/components/StockList";
-import { pillClass } from "@/components/ui/selectedState";
 
 export default function FundDetailPage({
   params,
@@ -112,10 +115,10 @@ function FundDetailContent({ country, slug }: { country: string; slug: string })
   if (loading) {
     return (
       <div className="min-h-screen bg-background pb-16" data-replay-block>
-        <main className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-8 space-y-6">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-8 space-y-6">
           <Skeleton className="h-8 w-48" />
           <Skeleton className="h-40 w-full rounded-xl" />
-        </main>
+        </div>
       </div>
     );
   }
@@ -123,12 +126,12 @@ function FundDetailContent({ country, slug }: { country: string; slug: string })
   if (error || !data) {
     return (
       <div className="min-h-screen bg-background pb-16" data-replay-block>
-        <main className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-8 space-y-6">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-8 space-y-6">
           <BackButton fallbackHref={stockMarketHref} fallbackLabel="Funds" />
           <div className="rounded-xl border border-error/20 bg-error/5 p-6 text-center text-error">
             {error || "Fund not found"}
           </div>
-        </main>
+        </div>
       </div>
     );
   }
@@ -190,7 +193,7 @@ function FundDetailContent({ country, slug }: { country: string; slug: string })
 
   return (
     <div className="min-h-screen bg-background pb-16" data-replay-block>
-      <main className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-8 space-y-6">
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-8 space-y-6">
         {/* Breadcrumb */}
         <div className="flex flex-wrap items-center gap-3">
           <BackButton fallbackHref={stockMarketHref} fallbackLabel="Funds" />
@@ -215,12 +218,22 @@ function FundDetailContent({ country, slug }: { country: string; slug: string })
             <h1 className="mt-3 text-heading sm:text-display font-semibold leading-tight tracking-tight">
               {fund.name}
             </h1>
-            <p className="mt-2.5 text-body-sm text-muted">
-              {fund.scope === "country" ? `${fund.countryId} broad index` : "Global index"} ·{" "}
-              {fund.anchorCurrencyCode} anchor
-              {fund.sectorType ? ` · ${fund.sectorType}` : ""} ·{" "}
-              {fund.holdings.length + (fund.bondHoldings?.length ?? 0)} constituents
-              {fund.lastRebalancedAt ? ` · rebalances every 24 turns` : ""}
+            <p className="mt-2.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-body-sm text-muted">
+              {fund.scope === "country" && fund.countryId ? (
+                <Link
+                  href={countryUrl(fund.countryId)}
+                  className="inline-flex items-center gap-1.5 font-medium text-foreground hover:text-primary hover:underline"
+                >
+                  <CountryFlag country={fund.countryId as CountryId} size="sm" />
+                  <span>{fund.countryId} broad index</span>
+                </Link>
+              ) : (
+                <span>Global index</span>
+              )}
+              <span>· {fund.anchorCurrencyCode} anchor</span>
+              {fund.sectorType ? <span>· {fund.sectorType}</span> : null}
+              <span>· {fund.holdings.length + (fund.bondHoldings?.length ?? 0)} constituents</span>
+              {fund.lastRebalancedAt ? <span>· rebalances every 24 turns</span> : null}
             </p>
           </div>
           <div className="shrink-0 text-left sm:text-right">
@@ -322,8 +335,8 @@ function FundDetailContent({ country, slug }: { country: string; slug: string })
         {/* Two-column grid: tabs left, sticky trade right */}
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_350px]">
           <div className="min-w-0 space-y-5">
-            {/* Card-style tab bar */}
-            <div className="flex flex-wrap gap-2" role="tablist">
+            {/* Hairline underline tab bar */}
+            <div className="flex gap-1 overflow-x-auto border-b border-card-border" role="tablist">
               {tabs.map((t) => {
                 const active = activeTab === t.key;
                 return (
@@ -332,18 +345,18 @@ function FundDetailContent({ country, slug }: { country: string; slug: string })
                     onClick={() => setActiveTab(t.key)}
                     role="tab"
                     aria-selected={active}
-                    className={`inline-flex items-center gap-2 px-4 py-1.5 text-body-sm ${pillClass(active)}`}
+                    className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-3.5 py-2.5 text-body-sm font-medium transition-colors ${
+                      active
+                        ? "border-primary text-foreground"
+                        : "border-transparent text-muted hover:border-card-border hover:text-foreground"
+                    }`}
                   >
-                    {t.label}
+                    <span>{t.label}</span>
                     {t.count && (
                       <span
-                        className="rounded-full px-1.5 py-px font-mono text-body-sm font-bold"
-                        style={{
-                          background: active
-                            ? "color-mix(in srgb, var(--primary-foreground) 25%, transparent)"
-                            : "var(--card-elevated)",
-                          color: active ? "var(--primary-foreground)" : "var(--muted)",
-                        }}
+                        className={`rounded-full px-1.5 py-px font-mono text-body-sm tabular-nums ${
+                          active ? "bg-primary/15 text-primary" : "bg-card-muted text-muted"
+                        }`}
                       >
                         {t.count}
                       </span>
@@ -356,13 +369,13 @@ function FundDetailContent({ country, slug }: { country: string; slug: string })
             {activeTab === "overview" && (
               <div className="animate-fade-in space-y-5">
                 {/* NAV chart card */}
-                <div className="overflow-hidden rounded-xl border border-card-border bg-card shadow-sm">
+                <div className="overflow-hidden rounded-xl border border-card-border bg-card shadow-card">
                   <FundNavChart history={navHistory} />
                 </div>
 
                 {/* Fund health: gauge + composition */}
                 <div className="grid gap-5 lg:grid-cols-[1fr_1.4fr]">
-                  <div className="rounded-xl border border-card-border bg-card p-5 shadow-sm">
+                  <div className="rounded-xl border border-card-border bg-card p-5 shadow-card">
                     <div className="flex items-center justify-between">
                       <h2 className="text-body font-semibold">Backing ratio</h2>
                       <span
@@ -467,7 +480,7 @@ function FundDetailContent({ country, slug }: { country: string; slug: string })
             />
           </div>
         </div>
-      </main>
+      </div>
     </div>
   );
 }

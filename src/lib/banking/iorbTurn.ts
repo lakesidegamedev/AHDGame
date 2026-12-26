@@ -55,10 +55,10 @@ export async function processIorbPayouts(
         update: {
           $inc: {
             "bankCharter.cashReserves": payout,
-            "bankCharter.lastBankingIorbIncome": payout,
             "bankCharter.lastBankingIncome": payout,
           },
           $set: {
+            "bankCharter.lastBankingIorbIncome": payout,
             "bankCharter.lastIorbTurn": turn,
             "bankCharter.lastBankingIncomeTurn": turn,
           },

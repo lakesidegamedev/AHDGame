@@ -90,6 +90,28 @@ describe("shouldUseTradedWorldPrice", () => {
     ).toBe(true);
   });
 
+  it("rejects stale low clearing asks during even a mild global shortage (0-5%)", () => {
+    expect(
+      shouldUseTradedWorldPrice({
+        tradedWorldPrice: 694.65,
+        globalSupply: 1_039_371_684,
+        globalDemand: 1_057_812_520,
+        fallbackGlobalPrice: 809.89,
+      })
+    ).toBe(false);
+  });
+
+  it("rejects stale high clearing asks during an active global surplus", () => {
+    expect(
+      shouldUseTradedWorldPrice({
+        tradedWorldPrice: 14_168.12,
+        globalSupply: 36_980_235,
+        globalDemand: 26_955_707,
+        fallbackGlobalPrice: 13_611,
+      })
+    ).toBe(false);
+  });
+
   it("accepts traded clearing asks in balanced or surplus markets to unwind stale high caps", () => {
     expect(
       shouldUseTradedWorldPrice({

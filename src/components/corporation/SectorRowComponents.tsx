@@ -8,7 +8,7 @@ import {
 } from "@/lib/constants/corporationsClient";
 import { getCountryFlagUrl, STATE_FLAGS } from "@/lib/constants/flags";
 import { InfoTooltip } from "@/components/InfoTooltip";
-import { Slider } from "@/components/ui";
+import { Slider } from "@/components/ui/Slider";
 import { getStrategy } from "@/lib/constants/sectorStrategies";
 import type { SectorStrategy } from "@/lib/constants/sectorStrategies";
 import type { SectorDetail } from "./CorporationPageTypes";
@@ -44,6 +44,7 @@ export function StateFlag({ stateId, stateName }: { stateId: string; stateName: 
       alt={stateName}
       width={24}
       height={16}
+      loading="lazy"
       className="rounded-sm object-cover shrink-0 w-6 h-4"
       onError={() => setFailed(true)}
     />

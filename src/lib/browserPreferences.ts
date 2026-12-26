@@ -1,3 +1,5 @@
+import { isSupportedLocale, type Locale } from "@/i18n/locales";
+
 export const BROWSER_PREFERENCES_STORAGE_KEY = "ahd-browser-preferences-v1";
 export const LOW_RAM_CHANGE_EVENT = "ahd-low-ram-change";
 
@@ -7,7 +9,7 @@ export interface BrowserPreferences {
   reducedMotion: boolean;
   highContrast: boolean;
   lowRamMode: LowRamMode;
-  language: "en";
+  language: Locale;
   gameSounds: boolean;
   masterVolume: number;
   eventSounds: boolean;
@@ -140,7 +142,10 @@ export function parseBrowserPreferences(value: unknown): BrowserPreferences {
         ? parsed.highContrast
         : DEFAULT_BROWSER_PREFERENCES.highContrast,
     lowRamMode,
-    language: parsed.language === "en" ? "en" : DEFAULT_BROWSER_PREFERENCES.language,
+    language:
+      typeof parsed.language === "string" && isSupportedLocale(parsed.language)
+        ? parsed.language
+        : DEFAULT_BROWSER_PREFERENCES.language,
     gameSounds:
       typeof parsed.gameSounds === "boolean"
         ? parsed.gameSounds

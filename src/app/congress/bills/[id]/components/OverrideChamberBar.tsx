@@ -19,7 +19,7 @@ export function OverrideChamberBar({
       <div className="flex items-center justify-between text-body-sm">
         <span className="text-muted font-medium">{label}</span>
         <span className="tabular-nums">
-          <span className={met ? "text-success" : "text-amber-400"}>{votesFor}</span>
+          <span className={met ? "text-success" : "text-warning"}>{votesFor}</span>
           <span className="text-muted">
             {" "}
             / {total} seats · need {needed}
@@ -28,7 +28,7 @@ export function OverrideChamberBar({
       </div>
       <div className="relative h-2 w-full rounded-full bg-card-border overflow-hidden">
         <div
-          className={`h-full rounded-full transition-all duration-300 ${met ? "bg-success" : "bg-amber-500"}`}
+          className={`h-full rounded-full transition-all duration-300 ${met ? "bg-success" : "bg-warning"}`}
           style={{ width: `${Math.min(100, forPct)}%` }}
         />
         {/* 2/3 threshold marker */}

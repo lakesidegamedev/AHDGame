@@ -5,6 +5,7 @@ import type { CountryId } from "@/lib/constants/countriesCoreTables";
 import { formatElectionTypeLabel } from "@/lib/utils/electionLabels";
 import { electionCandidatesCollection } from "@/lib/db/repositories/electionCandidates";
 import { electionsCollection } from "@/lib/db/repositories/elections";
+import { billsCollection } from "@/lib/db/repositories/bills";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { nppsCollection } from "@/lib/db/repositories/npps";
 import { statesCollection } from "@/lib/db/repositories/states";
@@ -14,6 +15,8 @@ import {
 } from "@/lib/db/repositories/politicalGroups";
 import { COUNTRIES_WITH_BESPOKE_PRESIDENTIAL_ELECTIONS } from "@/lib/constants/countries";
 import { runWithOptionalTransaction } from "@/lib/db/runWithOptionalTransaction";
+import { afterCommit } from "@/lib/db/sessionDb";
+import { createSystemNewsPost } from "@/lib/news";
 import { getGameTime } from "@/lib/time/gameTime";
 import { findPoliticalGroup, isPoliticalGroupHead } from "../access";
 import { makePoliticalLedgerEntry } from "../ledger";
@@ -26,6 +29,8 @@ import {
   type AdDirection,
 } from "@/lib/campaignTargeting/rules";
 import { quoteAdAudience } from "@/lib/campaignTargeting/adQuote";
+import { AUDIT_FINE_MAX_ANCHOR, evaluateAuditScandal } from "../rules/auditScandal";
+import { applyRecordAttackAdMultiplier, evaluateRecordAttackAd } from "../rules/recordAttackAd";
 import { canSpendActionBudget, canSpendWithinCap } from "../rules/spending";
 import { isRestrictedAtTurn, scrutinyAppearanceAfterAction } from "../rules/scrutiny";
 import { isPresidentialElectionType, raceSpendSummary } from "../rules/view";
@@ -37,6 +42,7 @@ export interface PacAdPurchaseInput {
   bucket: string;
   count: number;
   direction: AdDirection;
+  citedBillId?: string;
   idempotencyKey?: string;
 }
 
@@ -166,6 +172,8 @@ export async function purchasePacAd(
   cost: number;
   actions: number;
   bonus: number;
+  auditFine?: number;
+  recordAttackMultiplier?: number;
 }> {
   const now = new Date();
   const group = await findPoliticalGroup(db, groupId);
@@ -227,14 +235,76 @@ export async function purchasePacAd(
       "This political group is under scrutiny and cannot spend until its restriction ends."
     );
   }
-  const planned = planAdPurchase(
+  const basePlanned = planAdPurchase(
     context.candidate.targetedAds ?? [],
     { ...target, stateId: input.stateId },
     context.currentTurn,
     input.count,
     input.direction
   );
-  if (!planned) throw conflict("This ad target is already at the bonus cap.");
+  if (!basePlanned) throw conflict("This ad target is already at the bonus cap.");
+
+  const trimmedCitedBillId = input.citedBillId?.trim() ?? "";
+  let recordAttack: {
+    billId: ObjectId;
+    billTitle: string;
+    voteLabel: "Yea" | "Nay";
+    multiplier: number;
+    headline: string;
+  } | null = null;
+  let planned = basePlanned;
+
+  if (trimmedCitedBillId.length > 0) {
+    if (input.direction !== "oppose") {
+      throw badRequest("Vote-record citations can only be attached to oppose ads.");
+    }
+    if (!ObjectId.isValid(trimmedCitedBillId)) {
+      throw badRequest("Invalid cited bill id.");
+    }
+    const citedBillId = new ObjectId(trimmedCitedBillId);
+    const citedBill = await billsCollection(db).findOne({ _id: citedBillId });
+    if (!citedBill) throw notFound("Cited bill not found.");
+    const billCountry = citedBill.countryId ?? "US";
+    if (billCountry !== group.countryId) {
+      throw forbidden("That bill is outside this group's country.");
+    }
+    const voterKey =
+      context.candidate.isNPP && context.candidate.nppId
+        ? `npp_${context.candidate.nppId.toHexString()}`
+        : (context.candidate.characterId?.toHexString() ?? "");
+    const evaluated = evaluateRecordAttackAd({
+      direction: input.direction,
+      bill: {
+        status: citedBill.status,
+        title: citedBill.title,
+        votes: citedBill.votes,
+        otherChamberVotes: citedBill.otherChamberVotes,
+        vetoOverrideVotes: citedBill.vetoOverrideVotes,
+      },
+      voterKey,
+      groupName: group.name,
+      targetName: context.ownerName,
+    });
+    if (!evaluated.ok) {
+      throw badRequest(evaluated.error);
+    }
+    recordAttack = {
+      billId: citedBill._id,
+      billTitle: evaluated.billTitle,
+      voteLabel: evaluated.voteLabel,
+      multiplier: evaluated.multiplier,
+      headline: evaluated.headline,
+    };
+    planned = applyRecordAttackAdMultiplier(
+      basePlanned,
+      context.candidate.targetedAds ?? [],
+      { stateId: input.stateId, dimension: input.dimension, bucket: input.bucket },
+      context.currentTurn,
+      evaluated.multiplier
+    );
+  }
+
+  const wasAlreadyRestricted = isRestrictedAtTurn(group.restrictedUntilTurn, context.currentTurn);
   const scrutiny = scrutinyAppearanceAfterAction(
     group.scrutiny,
     rules.scrutinyPerAdAction * input.count,
@@ -242,6 +312,18 @@ export async function purchasePacAd(
     context.currentTurn,
     rules.scrutinyRestrictionTurns
   );
+  const auditScandal = evaluateAuditScandal({
+    groupName: group.name,
+    wasAlreadyRestricted,
+    restrictedUntilTurn: scrutiny.restrictedUntilTurn,
+    currentTurn: context.currentTurn,
+    treasuryAfterSpend: group.treasury - cost,
+    maxFineLocal: anchorToLocalAmount(AUDIT_FINE_MAX_ANCHOR, localPerAnchor),
+    scrutinyAfterAction: scrutiny.scrutiny,
+    scrutinyThreshold: rules.scrutinyThreshold,
+  });
+  const totalTreasuryDebit = cost + (auditScandal?.fineAmount ?? 0);
+
   const candidateFilter: Record<string, unknown> = {
     _id: context.candidate._id,
     status: "active",
@@ -257,7 +339,7 @@ export async function purchasePacAd(
   }
   const groupFilter: Record<string, unknown> = {
     _id: group._id,
-    treasury: { $gte: cost },
+    treasury: { $gte: totalTreasuryDebit },
     actionBudget: { $gte: actions },
   };
   if (currentRaceSpend === undefined) {
@@ -282,7 +364,7 @@ export async function purchasePacAd(
       groupFilter,
       {
         $inc: {
-          treasury: -cost,
+          treasury: -totalTreasuryDebit,
           actionBudget: -actions,
           [`raceSpend.${context.election._id}`]: cost,
         },
@@ -291,6 +373,10 @@ export async function purchasePacAd(
       opts
     );
     if (debit.modifiedCount === 0) throw conflict("Group funds changed before the ad purchase.");
+    let adLedgerId: ObjectId | null = null;
+    let auditLedgerId: ObjectId | null = null;
+    let candidateUpdated = false;
+    let headFavBackup: { id: ObjectId; prev: number } | null = null;
     try {
       const update = await electionCandidatesCollection(db).updateOne(
         candidateFilter,
@@ -298,35 +384,88 @@ export async function purchasePacAd(
         opts
       );
       if (update.modifiedCount === 0) throw conflict("Campaign changed before the ad purchase.");
-      await ledger.insertOne(
-        makePoliticalLedgerEntry({
+      candidateUpdated = true;
+      const adEntry = makePoliticalLedgerEntry({
+        groupId: group._id,
+        countryId: group.countryId,
+        turn: context.currentTurn,
+        createdAt: now,
+        type: "ad_spend",
+        direction: "debit",
+        amount: cost,
+        actorKind: "character",
+        actorId: character._id,
+        actorName: character.name,
+        targetKind: "candidate",
+        targetId: context.candidate._id,
+        targetName: context.ownerName,
+        electionId: context.election._id,
+        candidateId: context.candidate._id,
+        citedBillId: recordAttack?.billId,
+        citedBillTitle: recordAttack?.billTitle,
+        memo: recordAttack
+          ? `Oppose campaign ad citing ${recordAttack.voteLabel} vote on "${recordAttack.billTitle}"`
+          : `${input.direction === "support" ? "Support" : "Oppose"} campaign ad`,
+        idempotencyKey: input.idempotencyKey,
+      });
+      await ledger.insertOne(adEntry, opts);
+      adLedgerId = adEntry._id;
+      if (auditScandal && auditScandal.fineAmount > 0) {
+        const fineEntry = makePoliticalLedgerEntry({
           groupId: group._id,
           countryId: group.countryId,
           turn: context.currentTurn,
           createdAt: now,
-          type: "ad_spend",
+          type: "audit_fine",
           direction: "debit",
-          amount: cost,
-          actorKind: "character",
-          actorId: character._id,
-          actorName: character.name,
-          targetKind: "candidate",
-          targetId: context.candidate._id,
-          targetName: context.ownerName,
-          electionId: context.election._id,
-          candidateId: context.candidate._id,
-          memo: `${input.direction === "support" ? "Support" : "Oppose"} campaign ad`,
-          idempotencyKey: input.idempotencyKey,
-        }),
-        opts
-      );
+          amount: auditScandal.fineAmount,
+          actorKind: "system",
+          actorName: "Campaign Finance Regulators",
+          memo: auditScandal.memo,
+        });
+        await ledger.insertOne(fineEntry, opts);
+        auditLedgerId = fineEntry._id;
+      }
+      if (auditScandal && group.headCharacterId) {
+        const headChar = await charactersCollection(db).findOne(
+          { _id: group.headCharacterId },
+          { ...(opts ?? {}), projection: { favorability: 1 } }
+        );
+        if (headChar) {
+          const prev = typeof headChar.favorability === "number" ? headChar.favorability : 0;
+          const next = Math.max(0, Math.min(100, prev + auditScandal.approvalPenalty));
+          await charactersCollection(db).updateOne(
+            { _id: group.headCharacterId },
+            { $set: { favorability: next, updatedAt: now } },
+            opts
+          );
+          headFavBackup = { id: group.headCharacterId, prev };
+        }
+      }
     } catch (error) {
       if (!session) {
+        if (headFavBackup) {
+          await charactersCollection(db).updateOne(
+            { _id: headFavBackup.id },
+            { $set: { favorability: headFavBackup.prev, updatedAt: new Date() } }
+          );
+        }
+        if (auditLedgerId) await ledger.deleteOne({ _id: auditLedgerId });
+        if (adLedgerId) await ledger.deleteOne({ _id: adLedgerId });
+        if (candidateUpdated) {
+          await electionCandidatesCollection(db).updateOne(
+            { _id: context.candidate._id },
+            {
+              $set: { targetedAds: context.candidate.targetedAds ?? [] },
+              $inc: { targetedAdsRevision: -1 },
+            }
+          );
+        }
         await politicalGroupsCollection(db).updateOne(
           { _id: group._id },
           {
             $inc: {
-              treasury: cost,
+              treasury: totalTreasuryDebit,
               actionBudget: actions,
               [`raceSpend.${context.election._id}`]: -cost,
             },
@@ -351,6 +490,18 @@ export async function purchasePacAd(
     }
     throw error;
   }
+
+  if (recordAttack) {
+    await afterCommit(db, () =>
+      createSystemNewsPost(recordAttack.headline, "election", { db })
+    ).catch(() => {});
+  }
+  if (auditScandal) {
+    await afterCommit(db, () =>
+      createSystemNewsPost(auditScandal.headline, "election", { db })
+    ).catch(() => {});
+  }
+
   const purchased = planned.find(
     (ad) =>
       ad.stateId === input.stateId &&
@@ -363,6 +514,8 @@ export async function purchasePacAd(
     cost,
     actions,
     bonus: purchased?.bonus ?? 0,
+    ...(auditScandal ? { auditFine: auditScandal.fineAmount } : {}),
+    ...(recordAttack ? { recordAttackMultiplier: recordAttack.multiplier } : {}),
   };
 }
 

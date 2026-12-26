@@ -86,17 +86,17 @@ describe("resolveReservePoolTransferAmount", () => {
 });
 
 describe("turnsUntilReservePoolTransferReady", () => {
-  it("uses a 24-turn (once per day) cooldown", () => {
-    expect(RESERVE_POOL_TRANSFER_COOLDOWN_TURNS).toBe(24);
+  it("uses a 12-turn cooldown", () => {
+    expect(RESERVE_POOL_TRANSFER_COOLDOWN_TURNS).toBe(12);
     expect(
       turnsUntilReservePoolTransferReady({
         currentTurn: 110,
         lastTransferTurn: 100,
       })
-    ).toBe(14);
+    ).toBe(2);
     expect(
       turnsUntilReservePoolTransferReady({
-        currentTurn: 124,
+        currentTurn: 112,
         lastTransferTurn: 100,
       })
     ).toBe(0);

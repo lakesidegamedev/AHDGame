@@ -8,7 +8,7 @@ import { COUNTRY_CONFIGS, getCountryDisplayName, type CountryId } from "@/lib/co
 import { CountryFlag } from "@/components/CountryFlag";
 import { getCountryAccess } from "@/lib/countryAccess";
 import { getAuthUserWithCharacter } from "@/lib/auth";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCollection } from "@/lib/db/collections";
 import { getDb } from "@/lib/mongodb";
 import { resolveCountryIdentity } from "@/lib/country/countryIdentity";
 import { loadCountryWarNotice } from "@/lib/military/countryAtWar";
@@ -42,18 +42,37 @@ export default async function CountryLayout({ params, children }: Props) {
 
   if (!config) notFound();
 
-  // Parallelize independent DB lookups
-  const [access, user, gameState, war, tier] = await Promise.all([
+  // Parallelize independent DB lookups and request headers.
+  const dbPromise = getDb();
+  const [access, user, gameState, war, tier, requestHeaders] = await Promise.all([
     getCountryAccess(countryId),
     getAuthUserWithCharacter(),
-    getGameState(),
+    // Project only the scalars this layout uses instead of deserializing the full gameState doc.
+    dbPromise
+      .then((db) => getGameStateCollection(db))
+      .then((col) =>
+        col.findOne(
+          { _id: "current" },
+          {
+            projection: {
+              currentTurn: 1,
+              preset: 1,
+              startingYear: 1,
+              preIteration: 1,
+              preIterationTurns: 1,
+            },
+          }
+        )
+      ),
     // One indexed read against a collection that holds a handful of documents.
     // Joined to the batch above rather than awaited after it, so the banner costs
     // no extra round trip on any country page.
-    getDb().then((db) => loadCountryWarNotice(db, countryId)),
+    dbPromise.then((db) => loadCountryWarNotice(db, countryId)),
     // Same reasoning: one small read, joined to the batch.
-    getDb().then((db) => getCountryTier(db, countryId)),
+    dbPromise.then((db) => getCountryTier(db, countryId)),
+    headers(),
   ]);
+  const pathname = requestHeaders.get("x-pathname") ?? "";
 
   // NOT in the batch above, because it needs the viewer resolved: the peace strip is
   // seat gated and there is nobody to check until `getAuthUserWithCharacter` has
@@ -92,7 +111,7 @@ export default async function CountryLayout({ params, children }: Props) {
   // aggregate overview; every sub-page except the currency market redirects
   // to it. Admins see the same page: there is nothing else.
   if (tier === "background") {
-    const route = backgroundCountryRoute((await headers()).get("x-pathname"), countryId);
+    const route = backgroundCountryRoute(requestHeaders.get("x-pathname"), countryId);
     if (route.kind === "redirect") redirect(route.to);
     if (route.kind === "subpage") {
       return (
@@ -121,7 +140,9 @@ export default async function CountryLayout({ params, children }: Props) {
     );
   }
 
-  const crisisNotice = (
+  // Region pages suppress the national crisis banner on the client anyway; skip
+  // mounting its server tree when the request pathname already identifies one.
+  const crisisNotice = pathname.includes("/region/") ? null : (
     <Suspense fallback={null}>
       <CountryCrisisVisibility countryId={countryId}>
         <CountryCrisisNotice countryId={countryId} className="mx-4 mt-3 xl:mx-auto xl:max-w-7xl" />

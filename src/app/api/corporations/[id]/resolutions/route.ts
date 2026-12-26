@@ -14,7 +14,7 @@ import { z } from "zod";
 import { getDb } from "@/lib/mongodb";
 import { getAuthUser } from "@/lib/auth";
 import { getCharacterByUserId } from "@/lib/db/characterLookup";
-import { getGameState } from "@/lib/gameState";
+import { getCachedGameStateCore, getGameState } from "@/lib/gameState";
 import { errorResponse, handleRouteError } from "@/lib/api/errors";
 import { parseJsonBody } from "@/lib/api/validate";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
@@ -132,7 +132,7 @@ export async function GET(_request: Request, { params }: Params) {
           resolutions: 1,
         },
       }),
-      getGameState(db),
+      getCachedGameStateCore(db),
     ]);
     if (!corp) return errorResponse(404, "Corporation not found");
     const currentTurn = game?.currentTurn ?? 0;

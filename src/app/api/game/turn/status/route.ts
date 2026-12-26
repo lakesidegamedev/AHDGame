@@ -114,7 +114,7 @@ export async function GET(_request: Request) {
     // overlay stopped updating. `no-store` is the directive the edge leaves
     // alone, and this payload is small, so a live read beats a stale clock.
     return NextResponse.json(payload, {
-      headers: { "Cache-Control": "no-store, no-transform" },
+      headers: { "Cache-Control": "no-store" },
     });
   } catch (error) {
     return handleRouteError(error);

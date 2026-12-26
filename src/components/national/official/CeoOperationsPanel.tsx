@@ -9,7 +9,9 @@ import {
   facilitySingular,
 } from "@/lib/constants/facilityVocabulary";
 import { SECTOR_STRATEGIES } from "@/lib/constants/sectorStrategies";
-import { Button, SectionLabel, Slider } from "@/components/ui";
+import { Button } from "@/components/ui/Button";
+import { SectionLabel } from "@/components/ui/SectionLabel";
+import { Slider } from "@/components/ui/Slider";
 import type {
   NationalCorporationViewModel,
   NatViewSector,

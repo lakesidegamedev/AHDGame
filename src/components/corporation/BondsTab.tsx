@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Skeleton } from "@/components/ui";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { useCurrency } from "@/contexts/CurrencyContext";
 import { ANCHOR_RULE_RATE_NOTE, anchorRuleText } from "@/lib/bonds/anchorRuleText";
 import { bondIssueIncomePreview } from "@/lib/bonds/bondIssueIncomePreview";
@@ -636,7 +636,7 @@ export default function BondsTab({
                             />
                           </KVList>
                           {limitedByExitEquity && bondInfo.exitEquity !== undefined && (
-                            <p className="pt-1 text-caption text-muted">
+                            <p className="pt-1 text-body-sm text-muted">
                               Total debt (bonds + bank loans) cannot exceed your asset liquidation
                               cap ({formatFull(bondInfo.exitEquity)}). Building capacity, holding
                               cash, paying down bank loans, or buying bonds all expand room.

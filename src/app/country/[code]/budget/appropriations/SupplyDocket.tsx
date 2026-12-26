@@ -130,7 +130,7 @@ export function SupplyDocket({ countryId, stateId }: { countryId: string; stateI
     : legislatureUrl(countryId);
 
   return (
-    <main className="mx-auto max-w-7xl space-y-5 px-4 py-5 sm:px-6 lg:px-8">
+    <div className="mx-auto max-w-7xl space-y-5 px-4 py-5 sm:px-6 lg:px-8">
       {error && (
         <div
           role="alert"
@@ -180,7 +180,7 @@ export function SupplyDocket({ countryId, stateId }: { countryId: string; stateI
           onDelegationChanged={reload}
         />
       )}
-    </main>
+    </div>
   );
 }
 

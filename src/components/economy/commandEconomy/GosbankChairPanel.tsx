@@ -2,7 +2,10 @@
 
 import { InlineError } from "@/components/ui/InlineError";
 import { useState } from "react";
-import { Badge, Button, Slider, Tooltip } from "@/components/ui";
+import { Badge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
+import { Slider } from "@/components/ui/Slider";
+import { Tooltip } from "@/components/ui/Tooltip";
 import { formatCompactNumber, formatIndex100 } from "@/lib/utils/formattersCore";
 import { CE_TERMS } from "./glossary";
 import type { CommandEconomyDashboard } from "@/lib/economy/commandEconomyDashboard";

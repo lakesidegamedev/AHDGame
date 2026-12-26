@@ -1,3 +1,4 @@
+import { isValidElement, cloneElement, type ReactElement, type ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -62,7 +63,21 @@ type Row = Record<string, unknown>;
 function profileDb(rows: Record<string, Row[]>): Db {
   return {
     collection: (name: string) => ({
-      findOne: async () => rows[name]?.[0] ?? null,
+      findOne: async (_filter?: unknown, options?: { projection?: Record<string, 0 | 1> }) => {
+        const doc = rows[name]?.[0] ?? null;
+        if (!doc || !options?.projection) return doc;
+        const projection = options.projection;
+        const includeKeys = Object.entries(projection)
+          .filter(([, value]) => value === 1)
+          .map(([key]) => key);
+        if (includeKeys.length === 0) return doc;
+        const projected: Row = {};
+        if (projection._id !== 0 && "_id" in doc) projected._id = doc._id;
+        for (const key of includeKeys) {
+          if (key in doc) projected[key] = doc[key];
+        }
+        return projected;
+      },
       countDocuments: async () => 0,
       find: () => {
         const cursor = {
@@ -178,9 +193,36 @@ describe("successor-country profile server rendering", () => {
         })
       );
 
+      async function resolveAsyncComponents(node: ReactNode): Promise<ReactNode> {
+        if (Array.isArray(node)) {
+          return Promise.all(node.map(resolveAsyncComponents));
+        }
+        if (!isValidElement<{ children?: ReactNode }>(node)) {
+          return node;
+        }
+        if (typeof node.type === "function" && node.type.constructor.name === "AsyncFunction") {
+          const fn = node.type as (props: Record<string, unknown>) => Promise<ReactNode>;
+          const resolved = await fn(node.props);
+          return resolveAsyncComponents(resolved);
+        }
+        const nextProps: Record<string, unknown> = {};
+        for (const [key, value] of Object.entries(node.props)) {
+          if (key === "children") {
+            nextProps.children = await resolveAsyncComponents(value as ReactNode);
+          } else if (isValidElement(value)) {
+            nextProps[key] = await resolveAsyncComponents(value);
+          } else {
+            nextProps[key] = value;
+          }
+        }
+        return cloneElement(node as ReactElement<Record<string, unknown>>, nextProps);
+      }
+
       const reopenFirstSteps = countryId === "SCO" && !officeHolder;
-      const page = await ProfilePage(
-        reopenFirstSteps ? { searchParams: Promise.resolve({ firstSteps: "1" }) } : undefined
+      const page = await resolveAsyncComponents(
+        await ProfilePage(
+          reopenFirstSteps ? { searchParams: Promise.resolve({ firstSteps: "1" }) } : undefined
+        )
       );
       const html = renderToStaticMarkup(
         <NextIntlClientProvider

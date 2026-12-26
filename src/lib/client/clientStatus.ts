@@ -68,7 +68,7 @@ import { corporationHistoryCollection } from "@/lib/db/repositories/corporationH
 function noCharacterResponse() {
   return NextResponse.json(
     { status: "no-character" },
-    { headers: { "Cache-Control": "private, no-store, no-transform" } }
+    { headers: { "Cache-Control": "private, no-store" } }
   );
 }
 
@@ -374,7 +374,7 @@ export async function handleClientStatus(request: Request) {
             : {}),
           ...(await widgetExtras),
         },
-        { headers: { "Cache-Control": "private, no-store, no-transform" } }
+        { headers: { "Cache-Control": "private, no-store" } }
       );
     }
 

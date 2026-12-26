@@ -414,7 +414,7 @@ describe("wave family definitions", () => {
     const def = livingConflictDef(SECOND_PANDEMIC_KEY)!;
     const health = (outcomeId: string) =>
       outcomeOf(def, "peak", outcomeId).effectsByRole!.belligerent!.find(
-        (effect) => effect.metricField === "publicHealth"
+        (effect) => effect.metricField === "publicHealthPreparedness"
       )!.value;
     expect(Math.abs(health("unchecked"))).toBeGreaterThan(Math.abs(health("adapted")));
     expect(Math.abs(health("adapted"))).toBeGreaterThan(Math.abs(health("softened")));

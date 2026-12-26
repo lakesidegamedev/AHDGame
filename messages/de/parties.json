@@ -41,6 +41,16 @@
       "signIn": "Melde dich an, um die Mitgliederliste zu sehen.",
       "empty": "Keine sichtbaren Mitglieder."
     },
+    "characterCreation": {
+      "currentOrg": "Aktuelle Org: {percent}%",
+      "orgUnavailable": "Aktuelle Org: nicht verfügbar",
+      "orgHint": "Parteiorganisation in {region}"
+    },
+    "registrationPresence": {
+      "description": "Finanziere Wählerregistrierungen, um die registrierte Basis deiner Partei auszubauen. Die Ausgaben werden gleichmäßig nur auf Regionen mit einem lokalen Spieler, einem aktiven NPP oder einem regionalen Amtsinhaber verteilt.",
+      "allocated": "Zugewiesene Ausgaben",
+      "limit": "Bis zu +{cap} Prozentpunkte pro berechtigter Region pro Kampagne und Runde. Die tatsächlichen Gewinne hängen von berechtigten Regionen und verfügbaren Registrierungen ab. Wenn keine Region einen Schub erhalten kann, wird nichts ausgegeben."
+    },
     "leave": {
       "button": "Partei verlassen",
       "pending": "Wird verlassen…",
@@ -55,6 +65,12 @@
       "stateQuoteError": "Regionaler Vorrat: {error}",
       "nationalPoolDefault": "Der Organisationsaufbau verwendet standardmäßig die politische Stärke der nationalen Partei.",
       "nationalPoolWithState": "Der Organisationsaufbau verwendet standardmäßig nationale politische Stärke. Wähle den regionalen Vorrat, um politische Stärke und Geld der Regionalpartei einzusetzen."
+    },
+    "whips": {
+      "nominationsTab": "Nominierungen",
+      "noActiveNominations": "Keine aktiven Nominierungen zum Bearbeiten.",
+      "billPlayerWhipExplanation": "Spieler-Whips senden nur Vorschläge und geben niemals Stimmen ab. NPP-Whips können weiterhin bindend sein.",
+      "playerWhipExplanation": "Spieler-Whips senden nur einen Vorschlag im Spiel. Sie geben niemals eine Spielerstimme ab oder überschreiben sie. Jedes Ziel kann einen beratenden Spieler-Whip erhalten."
     },
     "expulsion": {
       "purgeHeading": "Mitglied ausschließen",

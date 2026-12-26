@@ -31,12 +31,12 @@ function VoteBar({
   return (
     <div className="space-y-1">
       <div className="flex h-2 rounded-full overflow-hidden bg-card-border">
-        <div className="bg-green-500" style={{ width: `${yPct}%` }} />
-        <div className="bg-red-500" style={{ width: `${nPct}%` }} />
+        <div className="bg-success" style={{ width: `${yPct}%` }} />
+        <div className="bg-error" style={{ width: `${nPct}%` }} />
       </div>
       <div className="flex gap-3 text-body-sm text-muted">
-        <span className="text-green-400">{yes} yes</span>
-        <span className="text-red-400">{no} no</span>
+        <span className="text-success">{yes} yes</span>
+        <span className="text-error">{no} no</span>
         <span>{notVoted} not voted</span>
       </div>
       <div className="text-body-sm text-muted">
@@ -234,9 +234,9 @@ function MinimumOpenNote({
 }
 
 const STATUS_STYLES: Record<ProposalView["status"], string> = {
-  open: "bg-blue-900/40 text-blue-300",
-  passed: "bg-green-900/40 text-green-300",
-  rejected: "bg-red-900/40 text-red-300",
+  open: "bg-info/15 text-info",
+  passed: "bg-success/15 text-success",
+  rejected: "bg-error/15 text-error",
   expired: "bg-card text-muted",
 };
 
@@ -359,8 +359,8 @@ export function ProposalCard({
             disabled={loading}
             className={`px-3 py-1 rounded text-body-sm font-medium transition-colors ${
               myVote === "yes"
-                ? "bg-green-600 text-white"
-                : "bg-card border border-card-border text-muted hover:text-foreground hover:border-green-500"
+                ? "border border-success/50 bg-success/15 text-success"
+                : "bg-card border border-card-border text-muted hover:text-foreground hover:border-success"
             }`}
           >
             Yes
@@ -370,8 +370,8 @@ export function ProposalCard({
             disabled={loading}
             className={`px-3 py-1 rounded text-body-sm font-medium transition-colors ${
               myVote === "no"
-                ? "bg-red-600 text-white"
-                : "bg-card border border-card-border text-muted hover:text-foreground hover:border-red-500"
+                ? "border border-error/50 bg-error/15 text-error"
+                : "bg-card border border-card-border text-muted hover:text-foreground hover:border-error"
             }`}
           >
             No
@@ -388,7 +388,7 @@ export function ProposalCard({
               </button>
             </>
           )}
-          {msg && <span className="text-body-sm text-red-400">{msg}</span>}
+          {msg && <span className="text-body-sm text-error">{msg}</span>}
         </div>
       )}
     </div>

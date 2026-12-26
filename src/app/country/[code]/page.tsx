@@ -4,7 +4,7 @@ import { getCountryAccess } from "@/lib/countryAccess";
 import { resolveCountryAvailability } from "@/lib/countryAvailability";
 import { COUNTRY_CONFIGS, getCountryDisplayName, type CountryId } from "@/lib/constants/countries";
 import { resolveCountryIdentity } from "@/lib/country/countryIdentity";
-import { getGameState } from "@/lib/gameState";
+import { getGameStatePreset } from "@/lib/db/collections/gameState";
 import { getDb } from "@/lib/mongodb";
 import type { Election } from "@/lib/db/types/election";
 import CountryOverviewClient from "./CountryOverviewClient";
@@ -19,12 +19,11 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const countryId = code.toUpperCase() as CountryId;
   const config = COUNTRY_CONFIGS[countryId];
   if (!config) return {};
-  const gameState = await getGameState();
+  const db = await getDb();
+  const preset = await getGameStatePreset(db);
   // Runtime-aware, for the same reason the layout is: the era alias cannot know
   // the other Germany is gone.
-  const identity = await getDb().then((db) =>
-    resolveCountryIdentity(db, countryId, gameState?.preset)
-  );
+  const identity = await resolveCountryIdentity(db, countryId, preset);
   const name = identity.name;
   return {
     title: `${name} | A House Divided`,
@@ -40,14 +39,12 @@ export default async function CountryPage({ params }: Props) {
 
   // Resolved server-side and handed down, because the client cannot read runtime
   // state and the compiled config does not know a country has been unified.
-  const pageGameState = await getGameState();
-  const identity = await getDb().then((db) =>
-    resolveCountryIdentity(db, countryId, pageGameState?.preset)
-  );
+  const db = await getDb();
+  const preset = await getGameStatePreset(db);
+  const identity = await resolveCountryIdentity(db, countryId, preset);
 
   let activePresidentElection: { id: string; seatId?: string; status: string } | null = null;
   if (countryId === COUNTRY_CONFIGS.US.id) {
-    const db = await getDb();
     const election = await electionsCollection(db).findOne(
       {
         electionType: "president",

@@ -6,7 +6,7 @@ import type { CountryId } from "@/lib/constants/countriesCore";
 import { InlineError } from "@/components/ui/InlineError";
 import { apiErrorText } from "@/lib/errors/catalog";
 import { useCallback, useEffect, useState } from "react";
-import { Skeleton } from "@/components/ui";
+import { Skeleton } from "@/components/ui/Skeleton";
 
 /**
  * "Pending Transactions" list above the Treasury Transaction Log.
@@ -157,7 +157,7 @@ export function PendingTreasuryTransactionsCard({ countryCode, partyId, onActed 
         </button>
       </div>
 
-      <InlineError error={error} className="text-body-sm text-red-400" />
+      <InlineError error={error} className="text-body-sm text-error" />
 
       {loading && items.length === 0 ? (
         <div className="min-h-[8rem] space-y-3">
@@ -282,7 +282,7 @@ export function PendingTreasuryTransactionsCard({ countryCode, partyId, onActed 
                         <button
                           onClick={() => handleApprove(row.id)}
                           disabled={isBusy}
-                          className="px-3 py-1 rounded bg-green-600 text-white text-body-sm font-medium hover:bg-green-700 disabled:opacity-50"
+                          className="px-3 py-1 rounded bg-success text-primary-foreground text-body-sm font-medium hover:bg-success/90 disabled:opacity-50"
                         >
                           Approve
                         </button>

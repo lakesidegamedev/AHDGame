@@ -16,7 +16,7 @@ export const dynamic = "force-dynamic";
 export default async function WikiLayout({ children }: { children: React.ReactNode }) {
   const db = await getDb();
   const col = await getGameStateCollection(db);
-  const gameState = await col.findOne({ _id: "current" });
+  const gameState = await col.findOne({ _id: "current" }, { projection: { wikiDisabled: 1 } });
 
   if (gameState?.wikiDisabled) {
     const user = await getAuthUser();
@@ -30,9 +30,9 @@ export default async function WikiLayout({ children }: { children: React.ReactNo
   return (
     <div className="min-h-screen min-w-0 overflow-x-clip bg-background">
       <WikiSiteHeader playUrl={getSiteUrl()} docsUrl={getDocsUrl()} />
-      <main>
+      <div>
         <WikiShell groups={groups}>{children}</WikiShell>
-      </main>
+      </div>
     </div>
   );
 }

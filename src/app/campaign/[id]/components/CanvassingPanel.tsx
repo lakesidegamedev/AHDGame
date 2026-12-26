@@ -3,7 +3,7 @@
 import { CampaignReview } from "./CampaignReview";
 import { useTranslations } from "next-intl";
 import { useState, useEffect, useCallback } from "react";
-import { Skeleton } from "@/components/ui";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { formatCurrencyFaceAmount } from "@/lib/currency/formatCurrencyFaceAmount";
 import type { CurrencyCode } from "@/lib/constants/currencyCodes";
 import type { CountryId } from "@/lib/constants/countriesCore";
@@ -565,6 +565,7 @@ export function CanvassingPanel({
             Demographic category
           </label>
           <select
+            aria-label="Demographic category"
             value={selectedCategory}
             onChange={(e) => {
               setSelectedCategory(e.target.value);
@@ -588,6 +589,7 @@ export function CanvassingPanel({
               Specific group
             </label>
             <select
+              aria-label="Specific group"
               value={selectedGroup}
               onChange={(e) => setSelectedGroup(e.target.value)}
               className="min-h-12 w-full rounded-lg border border-card-border bg-card px-3 py-2 text-foreground focus:outline-none focus:ring-2 focus:ring-primary"

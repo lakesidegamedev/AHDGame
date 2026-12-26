@@ -3,7 +3,8 @@
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import Link from "next/link";
 import { HeroImage } from "@/components/HeroImage";
-import { Button, Skeleton } from "@/components/ui";
+import { Button } from "@/components/ui/Button";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { CABINET_HERO } from "@/app/whitehouse/cabinet/CabinetConstants";
 import { type CountryId } from "@/lib/constants/countriesCore";
 import { COUNTRY_CLIENT_CONFIGS } from "@/lib/constants/countryClientConfig";
@@ -35,9 +36,9 @@ export default function PresidentialCabinetClient({ countryId }: { countryId: Co
   if (loading && !data) {
     return (
       <div className="min-h-screen bg-background pb-16">
-        <main className="mx-auto max-w-7xl px-4 py-10 sm:px-6">
+        <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6">
           <Skeleton className="h-64 rounded-2xl" />
-        </main>
+        </div>
       </div>
     );
   }
@@ -45,14 +46,14 @@ export default function PresidentialCabinetClient({ countryId }: { countryId: Co
   if (error || !data) {
     return (
       <div className="min-h-screen bg-background pb-16">
-        <main className="mx-auto max-w-7xl px-4 py-10 sm:px-6">
+        <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6">
           <div className="rounded-xl border border-card-border bg-card p-8 text-center">
             <p className="mb-4 text-muted">{error ?? "Failed to load cabinet data."}</p>
             <Button variant="primary" onClick={fetchData}>
               Retry
             </Button>
           </div>
-        </main>
+        </div>
       </div>
     );
   }
@@ -65,7 +66,7 @@ export default function PresidentialCabinetClient({ countryId }: { countryId: Co
 
   return (
     <div className="min-h-screen bg-background pb-16">
-      <main className="mx-auto max-w-7xl space-y-6 overflow-x-hidden px-4 py-6 sm:px-6 sm:py-8">
+      <div className="mx-auto max-w-7xl space-y-6 overflow-x-hidden px-4 py-6 sm:px-6 sm:py-8">
         <nav className="flex flex-wrap items-center gap-2 text-body">
           <Link
             href={`/country/${code}/executive`}
@@ -144,33 +145,49 @@ export default function PresidentialCabinetClient({ countryId }: { countryId: Co
 
         {activeTab === "overview" && (
           <>
-            <div className="max-w-3xl space-y-2 text-body text-muted">
-              <p>
-                The President nominates principal officers who must be confirmed by the Senate. Each
-                leads a major executive department and follows the Vice President in the line of
-                succession. Confirmed members use the shared cabinet office system for cabinet
-                actions, standing orders, emergency powers, and department settings.
-              </p>
-              {countryHasFeature("usUi", countryId) && data.isPresident && (
-                <p>
-                  Non-player senators support nominees from their own party. A nominee from another
-                  party can draw support from that party&apos;s senators.
+            <section className="grid gap-3 md:grid-cols-3">
+              <div className="rounded-xl border border-card-border bg-card p-4 shadow-card">
+                <div className="text-body-sm font-semibold uppercase tracking-wider text-muted">
+                  Senate confirmation
+                </div>
+                <p className="mt-1.5 text-body-sm leading-relaxed text-muted">
+                  Principal officers lead executive departments and follow the Vice President in the
+                  line of succession.
+                  {countryHasFeature("usUi", countryId) && data.isPresident && (
+                    <>
+                      {" "}
+                      Non-player senators back their own party&apos;s nominees and may cross over
+                      for another party.
+                    </>
+                  )}
                 </p>
-              )}
+              </div>
               {data.positions.some((position) => position.appointedWithoutConfirmation) && (
-                <p>
-                  White House staff seats, such as the Chief of Staff, are appointed by the
-                  President alone. They need no Senate vote and take office at the next turn.
-                </p>
+                <div className="rounded-xl border border-card-border bg-card p-4 shadow-card">
+                  <div className="text-body-sm font-semibold uppercase tracking-wider text-muted">
+                    Direct staff seats
+                  </div>
+                  <p className="mt-1.5 text-body-sm leading-relaxed text-muted">
+                    White House staff seats, such as the Chief of Staff, are appointed by the
+                    President alone and take office at the next turn.
+                  </p>
+                </div>
               )}
               {data.actingEnabled && (
-                <p>
-                  For a vacant seat, the President can appoint an acting secretary without a Senate
-                  vote. Each seat gets one acting appointment per presidential term
-                  {data.actingTenureTurns ? `, lasting up to ${data.actingTenureTurns} turns` : ""}.
-                </p>
+                <div className="rounded-xl border border-card-border bg-card p-4 shadow-card">
+                  <div className="text-body-sm font-semibold uppercase tracking-wider text-muted">
+                    Acting appointments
+                  </div>
+                  <p className="mt-1.5 text-body-sm leading-relaxed text-muted">
+                    One caretaker per vacant seat per term without a Senate vote
+                    {data.actingTenureTurns
+                      ? `, lasting up to ${data.actingTenureTurns} turns`
+                      : ""}
+                    .
+                  </p>
+                </div>
               )}
-            </div>
+            </section>
 
             <AdministrationTable
               cabinet={cabinet}
@@ -186,7 +203,7 @@ export default function PresidentialCabinetClient({ countryId }: { countryId: Co
             />
           </>
         )}
-      </main>
+      </div>
     </div>
   );
 }

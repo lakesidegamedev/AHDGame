@@ -1,11 +1,11 @@
-import { Skeleton } from "@/components/ui";
+import { Skeleton } from "@/components/ui/Skeleton";
 
 // Regional party branch page (large client page: branch header, local roster,
 // regional standings). The skeleton keeps the shell visible during segment load.
 export default function RegionPartyLoading() {
   return (
     <div className="min-h-screen bg-background pb-16">
-      <main className="mx-auto max-w-7xl px-4 sm:px-6 py-8 space-y-8 overflow-x-hidden">
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 py-8 space-y-8 overflow-x-hidden">
         {/* Branch hero */}
         <div className="rounded-2xl border border-card-border bg-card shadow-card overflow-hidden">
           <div className="h-24 sm:h-32 bg-card-elevated animate-pulse" />
@@ -51,7 +51,7 @@ export default function RegionPartyLoading() {
             </div>
           </div>
         </div>
-      </main>
+      </div>
     </div>
   );
 }

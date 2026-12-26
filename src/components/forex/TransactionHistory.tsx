@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Skeleton } from "@/components/ui";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { useCurrency } from "@/contexts/CurrencyContext";
 import { formatCurrencyFull } from "@/lib/utils/formattersCore";
 import { CURRENCY_SYMBOLS } from "@/lib/constants/currencyCodes";
@@ -153,7 +153,7 @@ export function TransactionHistory({ currency }: Props) {
                 }}
                 className={`rounded-md px-2.5 py-1 font-medium transition-colors ${
                   scope === s.key
-                    ? "bg-primary text-primary-foreground shadow-sm"
+                    ? "bg-card text-foreground shadow-sm"
                     : "text-muted hover:text-foreground"
                 }`}
               >

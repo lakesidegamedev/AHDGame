@@ -492,11 +492,20 @@ describe("resetAndBootstrapGameWorld — failure handling", () => {
   });
 
   it("clears an idle turn fence left by the replaced world before the residue scan", async () => {
-    const { STALE_TURN_FENCE_RESET } = await import("./resetAndBootstrapGameWorld");
+    const { IDLE_TURN_FENCE_FILTER, STALE_TURN_FENCE_RESET } =
+      await import("./resetAndBootstrapGameWorld");
     await run();
-    expect(db.collectionMocks.gameState?.updateOne).toHaveBeenCalledWith(
-      { _id: "current", isProcessing: { $ne: true }, processingTargetTurn: { $ne: null } },
-      { $set: STALE_TURN_FENCE_RESET }
+    expect(db.collectionMocks.gameState?.updateOne).toHaveBeenCalledWith(IDLE_TURN_FENCE_FILTER, {
+      $set: STALE_TURN_FENCE_RESET,
+    });
+    expect(IDLE_TURN_FENCE_FILTER.$or).toEqual(
+      expect.arrayContaining([
+        { processingTargetTurn: { $ne: null } },
+        { processingHeldAt: { $ne: null } },
+        { processingHoldReason: { $ne: null } },
+        { processingAbandonedAt: { $ne: null } },
+        { processingEngine: { $ne: null } },
+      ])
     );
   });
 

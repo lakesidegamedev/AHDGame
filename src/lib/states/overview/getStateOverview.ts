@@ -15,7 +15,7 @@ import type { State } from "@/lib/db/types/state";
 import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
 import type { StateRegistrationPool } from "@/lib/db/types/stateRegistrationPool";
 import type { ElectionVoteTally } from "@/lib/db/types/voteTally";
-import { getRegionalExecutive } from "@/lib/states/regionalExecutive";
+import { getRegionalExecutive, type RegionalExecutive } from "@/lib/states/regionalExecutive";
 // Reuse the canonical margin-tier classifier already used by the
 // presidential Battleground map (`classifyMarginTier` — same 4-band
 // safe/likely/lean/tossup split, no separate ranking logic invented here).
@@ -78,14 +78,63 @@ function senateClassToNumber(value: unknown): number | undefined {
   return undefined;
 }
 
+export interface StateOverviewPreloaded {
+  partyOrgRows?: StatePartyOrg[];
+  parties?: PoliticalParty[];
+  stateDoc?: State | null;
+  regionalExecutive?: RegionalExecutive | null;
+  gameStateDoc?: { _id: string; currentTurn?: number } | null;
+}
+
+const STATE_OVERVIEW_CACHE_TTL_MS = 30_000;
+const stateOverviewCache = new WeakMap<
+  Db,
+  Map<string, { expiresAt: number; promise: Promise<StateOverviewResult> }>
+>();
+
+export function resetStateOverviewCacheForTests(db?: Db): void {
+  if (db) stateOverviewCache.delete(db);
+}
+
 export async function getStateOverview(
   db: Db,
-  args: { countryId: CountryId; stateId: string }
+  args: { countryId: CountryId; stateId: string },
+  preloaded?: StateOverviewPreloaded
+): Promise<StateOverviewResult> {
+  const dbName = typeof db.databaseName === "string" ? db.databaseName : "";
+  if (dbName.length === 0) {
+    // Skip caching unnamed mock DB instances used by tests.
+    return loadStateOverview(db, args, preloaded);
+  }
+  const key = `${dbName}:${args.countryId}:${args.stateId}`;
+  const now = Date.now();
+  let dbCache = stateOverviewCache.get(db);
+  if (!dbCache) {
+    dbCache = new Map();
+    stateOverviewCache.set(db, dbCache);
+  }
+  const cached = dbCache.get(key);
+  if (cached && cached.expiresAt > now) {
+    return cached.promise;
+  }
+  const promise = loadStateOverview(db, args, preloaded).catch((err) => {
+    const cur = stateOverviewCache.get(db);
+    if (cur?.get(key)?.promise === promise) cur.delete(key);
+    throw err;
+  });
+  dbCache.set(key, { expiresAt: now + STATE_OVERVIEW_CACHE_TTL_MS, promise });
+  return promise;
+}
+
+async function loadStateOverview(
+  db: Db,
+  args: { countryId: CountryId; stateId: string },
+  preloaded?: StateOverviewPreloaded
 ): Promise<StateOverviewResult> {
   const { countryId, stateId } = args;
   const now = new Date();
 
-  // Fetch the Phase-1 data dependencies in parallel.
+  // Fetch only the data dependencies not already preloaded by the caller.
   const [
     partyOrgRows,
     parties,
@@ -96,21 +145,76 @@ export async function getStateOverview(
     metricsDoc,
     gameStateDoc,
   ] = await Promise.all([
-    statePartyOrgCollection(db).find({ countryId, stateId }).toArray(),
-    politicalPartiesCollection(db).find({ countryId }).toArray(),
-    statesCollection(db).findOne({ _id: stateId, countryId }),
-    getRegionalExecutive(db, countryId, stateId),
+    preloaded?.partyOrgRows !== undefined
+      ? Promise.resolve(preloaded.partyOrgRows)
+      : statePartyOrgCollection(db)
+          .find(
+            { countryId, stateId },
+            {
+              projection: {
+                countryId: 1,
+                stateId: 1,
+                partyId: 1,
+                organization: 1,
+                registration: 1,
+              },
+            }
+          )
+          .toArray(),
+    preloaded?.parties !== undefined
+      ? Promise.resolve(preloaded.parties)
+      : politicalPartiesCollection(db)
+          .find(
+            { countryId },
+            {
+              projection: {
+                sequentialId: 1,
+                name: 1,
+                abbreviation: 1,
+                color: 1,
+                isDefunct: 1,
+              },
+            }
+          )
+          .toArray(),
+    preloaded?.stateDoc !== undefined
+      ? Promise.resolve(preloaded.stateDoc)
+      : statesCollection(db).findOne(
+          { _id: stateId, countryId },
+          { projection: { _id: 1, gdp: 1, topSectorsCache: 1, sectorSpecializations: 1 } }
+        ),
+    preloaded?.regionalExecutive !== undefined
+      ? Promise.resolve(preloaded.regionalExecutive)
+      : getRegionalExecutive(db, countryId, stateId),
     electionsCollection(db)
-      .find({
-        countryId,
-        state: stateId,
-        status: { $in: ["active", "upcoming"] },
-      })
+      .find(
+        {
+          countryId,
+          state: stateId,
+          status: { $in: ["active", "upcoming"] },
+        },
+        {
+          projection: {
+            _id: 1,
+            electionType: 1,
+            seatId: 1,
+            senateClass: 1,
+            status: 1,
+            primaryEndTime: 1,
+            primaryEndTurn: 1,
+          },
+        }
+      )
       .toArray(),
     stateRegistrationPoolCollection(db).findOne({ countryId, stateId }),
     // SP5: merged two-store view.
     findMergedRegionMetrics(db, { _id: stateId, countryId }),
-    gameStateCollection<{ _id: string; currentTurn?: number }>(db).findOne({ _id: "current" }),
+    preloaded?.gameStateDoc !== undefined
+      ? Promise.resolve(preloaded.gameStateDoc)
+      : gameStateCollection<{ _id: string; currentTurn?: number }>(db).findOne(
+          { _id: "current" },
+          { projection: { currentTurn: 1 } }
+        ),
   ]);
 
   const currentTurn = gameStateDoc?.currentTurn ?? null;

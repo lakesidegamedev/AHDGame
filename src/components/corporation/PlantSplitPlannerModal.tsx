@@ -1,7 +1,7 @@
 "use client";
 
 import { AlertTriangle, ArrowRight, ShieldAlert } from "lucide-react";
-import { Modal } from "@/components/ui";
+import { Modal } from "@/components/ui/Modal";
 import { useCurrency } from "@/contexts/CurrencyContext";
 import { formatMarketingStrength } from "@/lib/utils/formattersCore";
 import type { PlantSectorSplitQuote } from "@/lib/corporations/plantSectorSplit";

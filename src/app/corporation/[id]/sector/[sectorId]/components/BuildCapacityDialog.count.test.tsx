@@ -127,11 +127,11 @@ it("does not call a mixed funded shortage oversupply when conservative sizing is
   });
   // Each product reads on its own; a covered product no longer zeroes the whole site.
   expect(screen.getByTestId("build-market-row-network_services").textContent).toContain(
-    "Buyers waiting"
+    "Some buyers waiting"
   );
   expect(screen.getByTestId("build-market-row-software").textContent).toContain("Covered");
   expect(screen.getByTestId("build-market-headline").textContent).toContain(
-    "Unfilled paid orders are mostly in Network Services, if offers meet buyers' price limits."
+    "Some paid orders went unfilled. There is no measured room for a whole new site."
   );
   expect(screen.getByText(/Advice, not a limit/)).toBeTruthy();
   expect(screen.getByTestId("build-room").textContent).not.toContain("recommended");
@@ -448,14 +448,13 @@ describe("BuildCapacityDialog plant size", () => {
   it("orders vehicle plants for a manufacturing sector on a vehicle strategy", () => {
     const { onSubmit } = renderDialog(vi.fn(), {
       ...plants,
-      capacityUnits: 41.7,
+      capacityUnits: 41.7 * 13,
       strategyId: "vehicle_assembly",
     } as PlantsData);
-    // Owned count uses the same size as the ledger: 41 vehicle plants.
+    // Owned count uses the same size as the ledger: 41 vehicle plants of 13 units each.
     expect(screen.getByText(/You run 41 plants here now/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /^Build 1 plant/ }));
-    // One plant is one vehicle unit, exactly what the queue counts as one plant.
-    expect(onSubmit).toHaveBeenCalledWith(1, undefined);
+    expect(onSubmit).toHaveBeenCalledWith(13, undefined);
   });
 });
 
@@ -611,12 +610,14 @@ describe("BuildCapacityDialog count control", () => {
 
   it("submits large energy orders within MAX_BUILD_UNITS_PER_ORDER without hitting a client/server mismatch", () => {
     const energySize = plantSizeUnits("energy");
+    const maxPlants = Math.min(50_000, Math.floor(MAX_BUILD_UNITS_PER_ORDER / energySize));
+    const formatted = maxPlants.toLocaleString("en-US");
     const { input, onSubmit } = renderDialog(vi.fn(), plants, "energy");
-    fireEvent.change(input, { target: { value: "50000" } });
-    fireEvent.click(screen.getByRole("button", { name: /^Build 50,000 /i }));
+    fireEvent.change(input, { target: { value: String(maxPlants) } });
+    fireEvent.click(screen.getByRole("button", { name: new RegExp(`^Build ${formatted} `, "i") }));
     expect(onSubmit).toHaveBeenCalledTimes(1);
-    expect(onSubmit).toHaveBeenCalledWith(50_000 * energySize, undefined);
-    expect(50_000 * energySize).toBeLessThanOrEqual(MAX_BUILD_UNITS_PER_ORDER);
+    expect(onSubmit).toHaveBeenCalledWith(maxPlants * energySize, undefined);
+    expect(maxPlants * energySize).toBeLessThanOrEqual(MAX_BUILD_UNITS_PER_ORDER);
   });
 
   it("cannot submit while the field is empty", () => {

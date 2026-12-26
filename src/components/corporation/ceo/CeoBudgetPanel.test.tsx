@@ -277,14 +277,19 @@ describe("CeoBudgetPanel: R&D with a product in development", () => {
 
 describe("CeoBudgetPanel: editing in place", () => {
   it("shows the operating-income change of an unsaved edit, and Reset drops it", () => {
-    renderBudget({ financials: { totalRevenue: 100_000 } });
+    renderBudget({ financials: { totalRevenue: 100_000, operatingIncome: 24_000 } });
     expect(screen.queryByText("Change from edits")).toBeNull();
+    expect(screen.queryByText("Projected with unsaved budget edits")).toBeNull();
     typeInto(logisticsInput(), "100");
     expect(screen.getByText("Change from edits")).toBeTruthy();
     // 100/turn is 2,400/day of new overhead, shown back per turn.
     expect(screen.getByText("-$100")).toBeTruthy();
+    // Operating income foots live: 1000/turn saved - 100/turn draft = +900/turn.
+    expect(screen.getByText("+$900")).toBeTruthy();
+    expect(screen.getByText("Projected with unsaved budget edits")).toBeTruthy();
     fireEvent.click(screen.getByText("Reset"));
     expect(screen.queryByText("Change from edits")).toBeNull();
+    expect(screen.queryByText("Projected with unsaved budget edits")).toBeNull();
     expect(logisticsInput().value).toBe("0");
   });
 

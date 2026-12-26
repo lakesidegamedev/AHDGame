@@ -1,8 +1,7 @@
-"use client";
-
 import Link from "next/link";
 import { Avatar } from "@/components/Avatar";
 import { PartyLogo } from "@/components/PartyLogo";
+import { partyUrl } from "@/lib/urls";
 import type { SerializedOfficial } from "../StatePageTabsTypes";
 import type { CountryId } from "@/lib/constants/countriesCore";
 import { NppAbbr } from "@/components/elections/NppAbbr";
@@ -55,22 +54,42 @@ export function OfficialRow({
   const partyColor = official?.partyColor ?? "#888888";
   const detail = [title, subtitle].filter(Boolean).join(", ");
 
+  const canLinkParty = Boolean(
+    countryId && official?.party && official.party !== "independent" && !isVacant
+  );
+
   return (
     <li className="flex items-center gap-3 py-3">
-      <Avatar
-        url={official?.avatarUrl}
-        name={displayName}
-        size="h-10 w-10"
-        className={isVacant ? "opacity-50 grayscale" : ""}
-        borderKey={official?.borderKey}
-        tintColor={official?.tintColor}
-      />
+      {profileLink ? (
+        <Link
+          href={profileLink}
+          className="shrink-0 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          aria-label={displayName}
+        >
+          <Avatar
+            url={official?.avatarUrl}
+            name={displayName}
+            size="h-10 w-10"
+            borderKey={official?.borderKey}
+            tintColor={official?.tintColor}
+          />
+        </Link>
+      ) : (
+        <Avatar
+          url={official?.avatarUrl}
+          name={displayName}
+          size="h-10 w-10"
+          className={isVacant ? "opacity-50 grayscale" : ""}
+          borderKey={official?.borderKey}
+          tintColor={official?.tintColor}
+        />
+      )}
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 items-baseline gap-2">
           {profileLink ? (
             <Link
               href={profileLink}
-              className="truncate text-body font-medium text-foreground underline-offset-4 hover:underline"
+              className="truncate text-body font-medium text-foreground underline-offset-4 hover:text-primary hover:underline"
             >
               {displayName}
             </Link>
@@ -85,20 +104,37 @@ export function OfficialRow({
         </div>
         <p className="truncate text-body-sm text-muted">{detail}</p>
       </div>
-      {!isVacant && partyLabel && (
-        <span
-          className="flex shrink-0 items-center gap-1.5 text-body-sm font-semibold"
-          style={{ color: partyColor }}
-        >
-          <PartyLogo
-            partyId={official?.party ?? "independent"}
-            partyColor={partyColor}
-            size="h-4 w-4"
-            countryId={countryId}
-          />
-          {partyLabel}
-        </span>
-      )}
+      {!isVacant &&
+        partyLabel &&
+        (canLinkParty && countryId && official?.party ? (
+          <Link
+            href={partyUrl(countryId, official.party)}
+            className="flex shrink-0 items-center gap-1.5 text-body-sm font-semibold hover:underline"
+            style={{ color: partyColor }}
+            title={official.partyName ?? partyLabel}
+          >
+            <PartyLogo
+              partyId={official.party}
+              partyColor={partyColor}
+              size="h-4 w-4"
+              countryId={countryId}
+            />
+            {partyLabel}
+          </Link>
+        ) : (
+          <span
+            className="flex shrink-0 items-center gap-1.5 text-body-sm font-semibold"
+            style={{ color: partyColor }}
+          >
+            <PartyLogo
+              partyId={official?.party ?? "independent"}
+              partyColor={partyColor}
+              size="h-4 w-4"
+              countryId={countryId}
+            />
+            {partyLabel}
+          </span>
+        ))}
     </li>
   );
 }

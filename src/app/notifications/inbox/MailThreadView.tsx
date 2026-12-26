@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { MessageLinks } from "./MessageLinks";
+import { AutoTranslatedText } from "@/components/translation/AutoTranslatedText";
 import { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import type { InboxItem } from "@/lib/inbox/inboxItem";
 import type { MailMessage } from "@/lib/inbox/mailThreads";
@@ -126,7 +127,18 @@ export function MailThreadView({ item, onArchive, onSent }: MailThreadViewProps)
       {/* Sender header */}
       <div className="flex items-center justify-between gap-3 border-b border-card-border px-5 py-4">
         <div className="flex items-center gap-3">
-          <Avatar name={item.counterpartName ?? "?"} />
+          {item.counterpartId ? (
+            <Link
+              href={`/character/${item.counterpartId}`}
+              className="shrink-0"
+              aria-hidden="true"
+              tabIndex={-1}
+            >
+              <Avatar name={item.counterpartName ?? "?"} />
+            </Link>
+          ) : (
+            <Avatar name={item.counterpartName ?? "?"} />
+          )}
           <div>
             {item.counterpartId ? (
               <Link
@@ -188,9 +200,20 @@ export function MailThreadView({ item, onArchive, onSent }: MailThreadViewProps)
                   .filter(Boolean)
                   .join(" ")}
               >
-                <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">
-                  <MessageLinks text={msg.body} />
-                </p>
+                {isYou ? (
+                  <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">
+                    <MessageLinks text={msg.body} />
+                  </p>
+                ) : (
+                  <AutoTranslatedText
+                    text={msg.body}
+                    render={(displayBody) => (
+                      <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">
+                        <MessageLinks text={displayBody} />
+                      </p>
+                    )}
+                  />
+                )}
                 {msg.time && (
                   <p
                     className={`mt-1 text-body-sm ${isYou ? "text-primary/60 text-right" : "text-muted"}`}
@@ -213,7 +236,7 @@ export function MailThreadView({ item, onArchive, onSent }: MailThreadViewProps)
       )}
 
       {/* Quick-reply chips */}
-      <div className="flex flex-wrap gap-2 px-5 py-2">
+      <div className="flex flex-wrap gap-2 border-t border-card-border/60 bg-card-elevated/25 px-5 py-2.5">
         {QUICK_REPLIES.map((reply) => (
           <button
             key={reply}
@@ -227,7 +250,7 @@ export function MailThreadView({ item, onArchive, onSent }: MailThreadViewProps)
       </div>
 
       {/* Composer */}
-      <div className="border-t border-card-border px-5 py-4">
+      <div className="border-t border-card-border bg-card-elevated/25 px-5 py-4">
         <div className="flex gap-2 items-end">
           <textarea
             value={draft}

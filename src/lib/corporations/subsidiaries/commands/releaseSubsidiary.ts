@@ -5,6 +5,7 @@ import { canActOnCorporationAsParent } from "../authorization";
 import { SUBSIDIARY_MIN_AGE_TURNS } from "../constants";
 import { fail, type SubsidiaryCommandResult } from "../commandTypes";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
+import { reconcileGroupDivestitureForCorporation } from "@/lib/corporations/mergerReview/divestiture";
 
 export interface ReleaseSubsidiaryInput {
   sub: Corporation;
@@ -68,5 +69,6 @@ export async function releaseSubsidiary(
     caretakerDismissed = dismiss.ok;
   }
 
+  await reconcileGroupDivestitureForCorporation(db, sub._id).catch(() => undefined);
   return { ok: true, caretakerDismissed };
 }

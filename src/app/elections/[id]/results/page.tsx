@@ -25,7 +25,7 @@ export default function LiveElectionResultsPage({ params }: { params: Promise<{ 
   if (state.kind === "error") {
     return (
       <div className="min-h-screen bg-background">
-        <main className="mx-auto max-w-2xl px-4 py-12">
+        <div className="mx-auto max-w-2xl px-4 py-12">
           <div className="rounded-xl border border-error/30 bg-error/10 p-6 text-center">
             <p className="text-body font-medium text-error">{state.message}</p>
             <div className="mt-4 flex items-center justify-center gap-3">
@@ -39,7 +39,7 @@ export default function LiveElectionResultsPage({ params }: { params: Promise<{ 
               <BackButton fallbackLabel="Back to Elections" fallbackHref="/elections" />
             </div>
           </div>
-        </main>
+        </div>
       </div>
     );
   }
@@ -110,7 +110,7 @@ function LoadedResults({
 function ComingSoon({ electionId }: { electionId: string }) {
   return (
     <div className="min-h-screen bg-background">
-      <main className="mx-auto max-w-2xl px-4 py-12">
+      <div className="mx-auto max-w-2xl px-4 py-12">
         <div className="rounded-xl border border-card-border bg-card p-8 text-center">
           <p className="text-heading font-semibold">Live results are coming soon</p>
           <p className="mt-2 text-body text-muted">
@@ -123,7 +123,7 @@ function ComingSoon({ electionId }: { electionId: string }) {
             />
           </div>
         </div>
-      </main>
+      </div>
     </div>
   );
 }

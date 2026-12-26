@@ -125,7 +125,7 @@ export function MomentumLayerControls({
             <div key={race.key} className="space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-body-sm font-semibold text-foreground">{race.raceLabel}</span>
-                <span className="text-caption uppercase tracking-wide text-muted">
+                <span className="text-body-sm uppercase tracking-wide text-muted">
                   {race.stage}
                 </span>
               </div>
@@ -192,8 +192,8 @@ export function MomentumLegend({ momentum }: { momentum: UseMomentumMapDataResul
         </span>
         Down: Support &lt; 50
       </span>
-      <span className="font-mono text-caption text-muted">Scale: ±{derived.scaleMax}</span>
-      <span className="text-caption text-muted">
+      <span className="font-mono text-body-sm text-muted">Scale: ±{derived.scaleMax}</span>
+      <span className="text-body-sm text-muted">
         Campaign Support vs 50 baseline, not vote share or polling
       </span>
       {derived.legendParties.map((party) => (

@@ -85,6 +85,19 @@ export function BillsTab({
     return bills;
   }, [bills, statusFilter]);
 
+  const statusCounts = useMemo(
+    () => ({
+      all: bills.length,
+      active: bills.filter((b) => b.status === "active" || b.status === "veto_override").length,
+      enrolled: bills.filter((b) => b.status === "passed").length,
+      signed: bills.filter((b) => b.status === "signed" || b.status === "enacted").length,
+      failed: bills.filter(
+        (b) => b.status === "failed" || b.status === "override_failed" || b.status === "vetoed"
+      ).length,
+    }),
+    [bills]
+  );
+
   const filteredBills = useMemo(() => {
     let list = statusFiltered;
     if (voteFilter === "voted") {
@@ -171,28 +184,39 @@ export function BillsTab({
               )}
             </div>
           )}
-          <div className="flex min-w-0 max-w-full flex-1 rounded-lg border border-card-border text-body overflow-x-auto">
+          <div
+            role="tablist"
+            aria-label="Filter bills by status"
+            className="flex min-w-0 max-w-full flex-1 gap-4 overflow-x-auto border-b border-card-border text-body"
+          >
             {[
-              { key: "all", label: "All" },
-              { key: "active", label: "Voting" },
-              { key: "enrolled", label: regionalAssentTitle },
-              { key: "signed", label: "Signed" },
-              { key: "failed", label: "Failed" },
-            ].map(({ key, label }) => (
-              <button
-                key={key}
-                onClick={() => setStatusFilter(key)}
-                className={`shrink-0 px-3 py-1.5 font-medium transition-colors ${
-                  statusFilter === key
-                    ? "bg-primary text-primary-foreground border-transparent"
-                    : "bg-card text-muted hover:text-foreground"
-                }`}
-              >
-                {label}
-              </button>
-            ))}
+              { key: "all", label: "All", count: statusCounts.all },
+              { key: "active", label: "Voting", count: statusCounts.active },
+              { key: "enrolled", label: regionalAssentTitle, count: statusCounts.enrolled },
+              { key: "signed", label: "Signed", count: statusCounts.signed },
+              { key: "failed", label: "Failed", count: statusCounts.failed },
+            ].map(({ key, label, count }) => {
+              const active = statusFilter === key;
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setStatusFilter(key)}
+                  className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-1 pb-2 pt-1 font-medium transition-colors ${
+                    active
+                      ? "border-primary text-foreground"
+                      : "border-transparent text-muted hover:text-foreground"
+                  }`}
+                >
+                  <span>{label}</span>
+                  <span className="font-mono text-body-sm tabular-nums text-muted">{count}</span>
+                </button>
+              );
+            })}
           </div>
-          <span className="shrink-0 text-body-sm text-muted sm:ml-auto">
+          <span className="shrink-0 font-mono text-body-sm tabular-nums text-muted sm:ml-auto">
             {filteredBills.length} bill{filteredBills.length !== 1 ? "s" : ""}
           </span>
         </div>

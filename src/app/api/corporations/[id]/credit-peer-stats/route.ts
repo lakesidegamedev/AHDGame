@@ -9,7 +9,7 @@ import { getBondCouponRate } from "@/lib/constants/bonds";
 import { loadCountryExpectedInflationForBonds } from "@/lib/bonds/expectedInflationSpread";
 import { getCountryConfig } from "@/lib/constants/countries";
 import { CREDIT_RATINGS, type CreditRating } from "@/lib/db/types/centralBank";
-import { getGameState } from "@/lib/gameState";
+import { getCachedGameStateCore } from "@/lib/gameState";
 import { getTurnReferenceData } from "@/lib/corporations/turnReferenceData";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 
@@ -33,7 +33,7 @@ export async function GET(_request: Request, { params }: RouteParams) {
 
     const [resolved, gameState, authUser] = await Promise.all([
       resolveCorporation(db, id),
-      getGameState(),
+      getCachedGameStateCore(db),
       getAuthUser().catch(() => null),
     ]);
     if (!resolved.ok) return resolved.response;

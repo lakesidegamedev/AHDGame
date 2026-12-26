@@ -56,7 +56,7 @@ export function ElectionMap({
             {t("map.noPollingData")}
           </span>
         )}
-        <span className="flex items-center gap-1.5 text-yellow-400">{t("map.competitive")}</span>
+        <span className="flex items-center gap-1.5 text-warning">{t("map.competitive")}</span>
       </div>
     </div>
   );

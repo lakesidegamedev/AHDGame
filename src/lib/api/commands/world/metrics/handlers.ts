@@ -300,10 +300,7 @@ export async function GET(request: Request) {
       availableCategories: ALL_CATEGORIES,
       availableMetrics,
     });
-    response.headers.set(
-      "Cache-Control",
-      "public, s-maxage=300, stale-while-revalidate=900, no-transform"
-    );
+    response.headers.set("Cache-Control", "public, s-maxage=300, stale-while-revalidate=900");
     return response;
   } catch (error) {
     return handleRouteError(error);

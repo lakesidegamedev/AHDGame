@@ -48,14 +48,31 @@ function tiedPartyNames(
 
 export async function computeHouseMap(
   db: Db,
-  countryId: CountryId
+  countryId: CountryId,
+  preloaded?: {
+    parties?: Pick<PoliticalParty, "sequentialId" | "name" | "color">[];
+    officials?: ElectedOfficial[];
+  }
 ): Promise<Record<string, MapHouseState>> {
   const officeType = getLowerChamberOfficeType(countryId);
-  // Query without countryId filter since older records may not have it set,
-  // then filter results by state prefix to ensure correct country
+  const countryFilter =
+    countryId === COUNTRY_CONFIGS.US.id
+      ? { $or: [{ countryId }, { countryId: { $exists: false } }] }
+      : { countryId };
   const [parties, allReps] = await Promise.all([
-    politicalPartiesCollection(db).find({ countryId }).toArray(),
-    electedOfficialsCollection(db).find({ officeType }).toArray(),
+    preloaded?.parties
+      ? Promise.resolve(preloaded.parties)
+      : politicalPartiesCollection(db)
+          .find({ countryId }, { projection: { sequentialId: 1, name: 1, color: 1 } })
+          .toArray(),
+    preloaded?.officials
+      ? Promise.resolve(preloaded.officials.filter((o) => o.officeType === officeType))
+      : electedOfficialsCollection(db)
+          .find(
+            { officeType, ...countryFilter },
+            { projection: { state: 1, party: 1, seatsHeld: 1, countryId: 1 } }
+          )
+          .toArray(),
   ]);
   // Filter to correct country using countryId field
   const reps = allReps.filter((r) => r.state && (r.countryId ?? "US") === countryId);

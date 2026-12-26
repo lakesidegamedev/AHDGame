@@ -7,7 +7,9 @@ import type { CabinetGroup } from "@/lib/constants/cabinetPositionGroups";
 import type { CountryId } from "@/lib/constants/countriesCore";
 
 export interface PositionMember {
-  characterId: string;
+  characterId: string | null;
+  isNPP?: boolean;
+  nppId?: string | null;
   sequentialId?: number | null;
   characterName: string;
   party?: string;
@@ -15,6 +17,8 @@ export interface PositionMember {
   partyColor?: string;
   partyLogoUrl?: string | null;
   avatarUrl?: string | null;
+  borderKey?: string | null;
+  tintColor?: string | null;
   confirmedAt: string;
   /** Seated directly by the President, without Senate confirmation. */
   acting?: boolean;

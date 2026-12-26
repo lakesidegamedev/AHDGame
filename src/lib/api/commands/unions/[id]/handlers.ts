@@ -5,7 +5,7 @@
  * feature is disabled.
  */
 import { NextResponse } from "next/server";
-import { ObjectId } from "mongodb";
+import { ObjectId, type Db } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { OPERATING_SECTOR_TYPE_LABELS } from "@/lib/constants/corporations";
@@ -32,7 +32,7 @@ import {
   undergroundStrength,
 } from "@/lib/unions/underground";
 import { genericUnionName } from "@/lib/unions/unionNames";
-import { getGameState } from "@/lib/gameState";
+import { getCachedGameStateCore } from "@/lib/gameState";
 import { unionStrikeBlockReason } from "@/lib/unions/unionEconomy";
 import { isUnionsBanned } from "@/lib/labour/unionLaws";
 import { buildActiveNationalBillFilter } from "@/lib/legislature/nationalBillScope";
@@ -76,6 +76,13 @@ import { billsCollection } from "@/lib/db/repositories/bills";
 import { unionsCollection } from "@/lib/db/repositories/unions";
 import { unionOrganizersCollection } from "@/lib/db/repositories/unionOrganizers";
 import { unionEndorsementsCollection } from "@/lib/db/repositories/unionEndorsements";
+import { charactersCollection } from "@/lib/db/repositories/characters";
+import { nppsCollection } from "@/lib/db/repositories/npps";
+import { electionsCollection } from "@/lib/db/repositories/elections";
+import { electionCandidatesCollection } from "@/lib/db/repositories/electionCandidates";
+import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
+import type { Union, UnionCandidateEndorsement, UnionEndorsement } from "@/lib/db/types/union";
+import { computeUnionMembershipStrength } from "@/lib/unions/rules/candidateEndorsements";
 import { bargainingCampaignsCollection } from "@/lib/db/repositories/bargainingCampaigns";
 import { collectiveAgreementsCollection } from "@/lib/db/repositories/collectiveAgreements";
 import { bargainingRatificationBallotsCollection } from "@/lib/db/repositories/bargainingRatificationBallots";
@@ -103,7 +110,7 @@ export async function GET(_request: Request, { params }: RouteParams) {
 
     const [
       sectors,
-      endorsements,
+      allUnionEndorsements,
       activeBills,
       gameState,
       activeAgreements,
@@ -129,7 +136,7 @@ export async function GET(_request: Request, { params }: RouteParams) {
           }
         )
         .toArray(),
-      unionEndorsementsCollection(db)
+      unionEndorsementsCollection<UnionEndorsement | UnionCandidateEndorsement>(db)
         .find({ unionId: union._id })
         .sort({ createdAt: -1 })
         .toArray(),
@@ -139,7 +146,7 @@ export async function GET(_request: Request, { params }: RouteParams) {
         })
         .sort({ proposedAt: -1 })
         .toArray(),
-      getGameState(db),
+      getCachedGameStateCore(db),
       collectiveAgreementsCollection(db)
         .find(
           { unionId: union._id, status: "active" },
@@ -162,6 +169,17 @@ export async function GET(_request: Request, { params }: RouteParams) {
         .toArray(),
       pensionSchemesCollection<PensionScheme>(db).findOne({ unionId: union._id }),
     ]);
+    const endorsements = allUnionEndorsements.filter(
+      (row): row is UnionEndorsement => !("kind" in row && row.kind === "candidate")
+    );
+    const candidateEndorsementRows = allUnionEndorsements
+      .filter((row): row is UnionCandidateEndorsement => "kind" in row && row.kind === "candidate")
+      .sort(
+        (a, b) =>
+          (b.endorsedTurn ?? 0) - (a.endorsedTurn ?? 0) ||
+          new Date(b.createdAt ?? 0).getTime() - new Date(a.createdAt ?? 0).getTime()
+      )
+      .slice(0, 30);
     const currentTurn = gameState?.currentTurn ?? 0;
 
     // A8 phase 2: the funding ratio is TOTAL assets over liabilities, and total
@@ -249,21 +267,41 @@ export async function GET(_request: Request, { params }: RouteParams) {
     const corpIds = [...new Set(sectors.map((s) => s.corporationId.toString()))].map(
       (s) => new ObjectId(s)
     );
-    const corps = corpIds.length
-      ? await corporationsCollection(db)
-          .find({ _id: { $in: corpIds } }, { projection: { name: 1 } })
-          .toArray()
-      : [];
     const representingUnionIds = [
       ...new Set(
         sectors.flatMap((s) => (s.representingUnionId ? [s.representingUnionId.toString()] : []))
       ),
     ].map((id) => new ObjectId(id));
-    const representingUnions = representingUnionIds.length
-      ? await unionsCollection(db)
-          .find({ _id: { $in: representingUnionIds } }, { projection: { name: 1, approval: 1 } })
-          .toArray()
-      : [];
+    const billIds = endorsements.map((e) => e.billId);
+    const [
+      corps,
+      representingUnions,
+      bargainingMacro,
+      lastEndedByPair,
+      bargainingCostOfLiving,
+      bills,
+      candidateEndorsementPayload,
+    ] = await Promise.all([
+      corpIds.length
+        ? corporationsCollection(db)
+            .find({ _id: { $in: corpIds } }, { projection: { name: 1 } })
+            .toArray()
+        : Promise.resolve([]),
+      representingUnionIds.length
+        ? unionsCollection(db)
+            .find({ _id: { $in: representingUnionIds } }, { projection: { name: 1, approval: 1 } })
+            .toArray()
+        : Promise.resolve([]),
+      bargainingMacroInputs(db, union.countryId),
+      loadBargainingLastEnded(db, [union._id]),
+      costOfLivingByState(db, sectors),
+      billIds.length
+        ? billsCollection(db)
+            .find({ _id: { $in: billIds } }, { projection: { title: 1 } })
+            .toArray()
+        : Promise.resolve([]),
+      buildUnionCandidateEndorsementPayload(db, union, sectors, candidateEndorsementRows),
+    ]);
     const unionNameById = new Map(representingUnions.map((u) => [u._id.toString(), u.name]));
     const unionApprovalById = new Map(
       representingUnions.map((u) => [u._id.toString(), unionApproval(u)])
@@ -284,21 +322,6 @@ export async function GET(_request: Request, { params }: RouteParams) {
     const agreementByEmployer = new Map(
       liveAgreements.map((agreement) => [agreement.employerCorporationId.toString(), agreement])
     );
-    const [bargainingMacro, lastEndedByPair, bargainingCostOfLiving] = await Promise.all([
-      bargainingMacroInputs(db, union.countryId),
-      loadBargainingLastEnded(db, [union._id]),
-      costOfLivingByState(db, sectors),
-    ]);
-
-    // Code-review fix #14: endorsements were a write-only dead end (recorded,
-    // never surfaced anywhere). Join to bill titles and return them here so
-    // the union's own dashboard can render "This union has endorsed/opposed: …".
-    const billIds = endorsements.map((e) => e.billId);
-    const bills = billIds.length
-      ? await billsCollection(db)
-          .find({ _id: { $in: billIds } }, { projection: { title: 1 } })
-          .toArray()
-      : [];
     const billTitleById = new Map(bills.map((b) => [b._id!.toString(), b.title]));
     const stanceByBillId = new Map(
       endorsements.map((endorsement) => [endorsement.billId.toString(), endorsement.stance])
@@ -535,10 +558,186 @@ export async function GET(_request: Request, { params }: RouteParams) {
         stance: e.stance,
         createdAt: e.createdAt,
       })),
+      ...candidateEndorsementPayload,
     });
     response.headers.set("Cache-Control", "private, no-store");
     return response;
   } catch (error) {
     return handleRouteError(error);
   }
+}
+
+async function buildUnionCandidateEndorsementPayload(
+  db: Db,
+  union: Pick<Union, "_id" | "countryId"> & { strength?: number },
+  sectors: readonly {
+    representingUnionId?: ObjectId | null;
+    workers?: number;
+    unionization?: number;
+  }[],
+  candidateEndorsementRows: UnionCandidateEndorsement[]
+) {
+  const heldSectors = sectors.filter((s) => s.representingUnionId?.equals(union._id));
+  const totalWorkers = heldSectors.reduce((sum, s) => sum + Math.max(0, s.workers ?? 0), 0);
+  const avgUnionization =
+    totalWorkers > 0
+      ? heldSectors.reduce(
+          (sum, s) => sum + Math.max(0, s.workers ?? 0) * (s.unionization ?? 0),
+          0
+        ) / totalWorkers
+      : heldSectors.length > 0
+        ? heldSectors.reduce((sum, s) => sum + (s.unionization ?? 0), 0) / heldSectors.length
+        : 20;
+  const membershipStrength = computeUnionMembershipStrength({
+    totalWorkers,
+    avgUnionization,
+    unionStrength: union.strength ?? 0,
+  });
+
+  const [activeElections, parties] = await Promise.all([
+    electionsCollection(db)
+      .find(
+        { countryId: union.countryId, status: { $in: ["active", "upcoming"] } },
+        { projection: { _id: 1, electionType: 1, state: 1, electionYear: 1 } }
+      )
+      .sort({ createdAt: -1 })
+      .limit(20)
+      .toArray()
+      .catch(() => []),
+    politicalPartiesCollection(db)
+      .find({ countryId: union.countryId }, { projection: { sequentialId: 1, name: 1 } })
+      .toArray()
+      .catch(() => []),
+  ]);
+
+  const partyNameById = new Map(parties.map((p) => [String(p.sequentialId), p.name]));
+  const electionIds = activeElections.map((e) => e._id);
+  const activeElectionIdSet = new Set(electionIds.map((id) => id.toString()));
+  const missingEndorsedElectionIds = [
+    ...new Map(
+      candidateEndorsementRows
+        .map((row) => row.electionId)
+        .filter((id) => !activeElectionIdSet.has(id.toString()))
+        .map((id) => [id.toString(), id])
+    ).values(),
+  ];
+  const [extraElectionDocs, activeCandidates] = await Promise.all([
+    missingEndorsedElectionIds.length > 0
+      ? electionsCollection(db)
+          .find(
+            { _id: { $in: missingEndorsedElectionIds } },
+            { projection: { _id: 1, electionType: 1, state: 1, electionYear: 1 } }
+          )
+          .toArray()
+          .catch(() => [])
+      : Promise.resolve([]),
+    electionIds.length > 0
+      ? electionCandidatesCollection(db)
+          .find(
+            { electionId: { $in: electionIds }, status: "active" },
+            {
+              projection: {
+                _id: 1,
+                electionId: 1,
+                characterId: 1,
+                nppId: 1,
+                characterName: 1,
+                party: 1,
+              },
+            }
+          )
+          .limit(200)
+          .toArray()
+          .catch(() => [])
+      : Promise.resolve([]),
+  ]);
+  const electionDocs = [...activeElections, ...extraElectionDocs];
+
+  const charIds = activeCandidates
+    .map((c) => c.characterId)
+    .filter((id): id is ObjectId => Boolean(id));
+  const nppIds = activeCandidates.map((c) => c.nppId).filter((id): id is ObjectId => Boolean(id));
+  const [candChars, candNpps] = await Promise.all([
+    charIds.length > 0
+      ? charactersCollection(db)
+          .find({ _id: { $in: charIds } }, { projection: { _id: 1, name: 1, policies: 1 } })
+          .toArray()
+          .catch(() => [])
+      : Promise.resolve([]),
+    nppIds.length > 0
+      ? nppsCollection(db)
+          .find({ _id: { $in: nppIds } }, { projection: { _id: 1, name: 1, policies: 1 } })
+          .toArray()
+          .catch(() => [])
+      : Promise.resolve([]),
+  ]);
+  const charById = new Map(candChars.map((c) => [c._id.toString(), c]));
+  const nppById = new Map(candNpps.map((n) => [n._id.toString(), n]));
+
+  const formatElectionLabel = (doc?: {
+    electionType?: string;
+    state?: string;
+    electionYear?: number;
+  }) => {
+    if (!doc) return "Election";
+    const typeLabel = String(doc.electionType ?? "election").replaceAll("_", " ");
+    const yearPrefix = doc.electionYear ? `${doc.electionYear} ` : "";
+    return doc.state ? `${yearPrefix}${doc.state} ${typeLabel}` : `${yearPrefix}${typeLabel}`;
+  };
+  const electionLabelById = new Map(
+    electionDocs.map((doc) => [doc._id.toString(), formatElectionLabel(doc)])
+  );
+
+  const candidatesByElection = new Map<
+    string,
+    Array<{
+      candidateId: string;
+      candidateName: string;
+      partyName: string;
+      economicPosition: number;
+    }>
+  >();
+  for (const cand of activeCandidates) {
+    const key = cand.electionId.toString();
+    const char = cand.characterId ? charById.get(cand.characterId.toString()) : undefined;
+    const npp = cand.nppId ? nppById.get(cand.nppId.toString()) : undefined;
+    const candidateName = char?.name ?? npp?.name ?? cand.characterName ?? "Candidate";
+    const economicPosition =
+      typeof char?.policies?.economic === "number"
+        ? char.policies.economic
+        : typeof npp?.policies?.economic === "number"
+          ? npp.policies.economic
+          : 0;
+    const list = candidatesByElection.get(key) ?? [];
+    list.push({
+      candidateId: cand._id.toString(),
+      candidateName,
+      partyName: partyNameById.get(String(cand.party ?? "")) ?? "Independent",
+      economicPosition,
+    });
+    candidatesByElection.set(key, list);
+  }
+
+  return {
+    membershipStrength,
+    candidateEndorsements: candidateEndorsementRows.map((row) => ({
+      id: row._id.toString(),
+      electionId: row.electionId.toString(),
+      electionLabel: electionLabelById.get(row.electionId.toString()) ?? "Election",
+      candidateId: row.candidateId.toString(),
+      candidateName: row.candidateName,
+      effectDelta: row.effectDelta,
+      isBackfire: row.isBackfire,
+      endorsedTurn: row.endorsedTurn,
+      ...(row.status ? { status: row.status } : {}),
+      ...(row.betrayedAtTurn !== undefined ? { betrayedAtTurn: row.betrayedAtTurn } : {}),
+      ...(row.betrayedBillId ? { betrayedBillId: row.betrayedBillId } : {}),
+      ...(row.betrayedBillTitle ? { betrayedBillTitle: row.betrayedBillTitle } : {}),
+    })),
+    endorsableElections: activeElections.map((election) => ({
+      electionId: election._id.toString(),
+      label: electionLabelById.get(election._id.toString()) ?? formatElectionLabel(election),
+      candidates: candidatesByElection.get(election._id.toString()) ?? [],
+    })),
+  };
 }

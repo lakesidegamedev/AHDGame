@@ -6,7 +6,6 @@
  * segment chips, and grouping into "This turn / Earlier".
  */
 
-import { pillClass } from "@/components/ui/selectedState";
 import { useReducer, useMemo, useEffect, useRef, useState, useCallback } from "react";
 import { billFromInbox } from "@/lib/inbox/billReturn";
 import { useGameTurnStatus } from "@/hooks/useGameEvents";
@@ -23,7 +22,8 @@ import { needsInboxAction, type InboxItem } from "@/lib/inbox/inboxItem";
 import { useOptionalAuthMe } from "@/contexts/AuthDataContext";
 import { bulkMarkRead } from "./bulkMarkRead";
 import { defaultInboxSegment } from "@/lib/inbox/badgeLabel";
-import { Skeleton, ListRowSkeleton } from "@/components/ui";
+import { Skeleton } from "@/components/ui/Skeleton";
+import { ListRowSkeleton } from "@/components/ui/loading-skeletons";
 import type { InboxCategory } from "@/lib/inbox/categories";
 import { CATEGORY_VISUALS } from "./inboxVisuals";
 
@@ -573,12 +573,9 @@ export function InboxClient() {
               {eyebrow?.seat}
             </p>
             <h1 className="text-heading font-bold text-foreground">Inbox</h1>
-            <p className="mt-1 text-body text-muted">
+            <div className="mt-1 text-body text-muted">
               {loading ? (
-                <span
-                  className="inline-block h-3 w-32 animate-pulse rounded bg-muted/30"
-                  aria-hidden
-                />
+                <Skeleton className="inline-block h-3.5 w-32 align-middle" aria-hidden />
               ) : state.seg === "action" ? (
                 <>
                   <span className="font-mono tabular-nums">{counts.action}</span>
@@ -605,7 +602,7 @@ export function InboxClient() {
                   )}
                 </>
               )}
-            </p>
+            </div>
           </div>
 
           {/* Triage actions */}
@@ -623,7 +620,7 @@ export function InboxClient() {
                     !needsInboxAction(item, item.unread && !state.readIds.has(item.id))
                 )
               }
-              className="min-h-12 rounded-lg border border-card-border bg-card px-3.5 py-1.5 lg:min-h-0 text-body font-medium text-muted transition-colors hover:border-primary/30 hover:text-foreground disabled:pointer-events-none disabled:opacity-40 motion-reduce:transition-none"
+              className="min-h-12 rounded-lg border border-card-border/70 bg-transparent px-3.5 py-1.5 lg:min-h-0 text-body font-medium text-muted transition-colors hover:border-card-border hover:bg-card-elevated/40 hover:text-foreground disabled:pointer-events-none disabled:opacity-40 motion-reduce:transition-none"
             >
               {clearingUpdates ? "Clearing…" : "Clear updates"}
             </button>
@@ -635,7 +632,7 @@ export function InboxClient() {
                 markingAll ||
                 !visibleItems.some((item) => item.unread && !state.readIds.has(item.id))
               }
-              className="min-h-12 rounded-lg border border-card-border bg-card px-3.5 py-1.5 lg:min-h-0 text-body font-medium text-muted transition-colors hover:border-primary/30 hover:text-foreground disabled:pointer-events-none disabled:opacity-40 motion-reduce:transition-none"
+              className="min-h-12 rounded-lg border border-card-border bg-card px-3.5 py-1.5 lg:min-h-0 text-body font-medium text-foreground transition-colors hover:border-primary/40 hover:bg-card-elevated disabled:pointer-events-none disabled:opacity-40 motion-reduce:transition-none"
             >
               {markingAll ? "Marking…" : "Mark all read"}
             </button>
@@ -655,11 +652,11 @@ export function InboxClient() {
           </label>
         )}
 
-        {/* Mark-all-read failure — rolled back to server state, player can retry */}
+        {/* Mark-all-read failure - rolled back to server state, player can retry */}
         {markAllError && (
           <div
             role="alert"
-            className="mb-5 flex items-center gap-3 rounded-xl border border-error/30 bg-error/10 px-4 py-3"
+            className="mb-5 flex items-center gap-3 rounded-xl border border-error/30 border-l-4 border-l-error bg-error/10 px-4 py-3 shadow-card"
           >
             <p className="flex-1 text-body text-error">{markAllError}</p>
             <button
@@ -675,7 +672,7 @@ export function InboxClient() {
         <div
           role="tablist"
           aria-label="Inbox segment"
-          className="mb-3 grid grid-cols-2 gap-1.5 sm:mb-5 sm:flex sm:flex-wrap"
+          className="mb-3 grid grid-cols-2 gap-1 border-b border-card-border sm:mb-5 sm:flex sm:flex-wrap"
         >
           {(["action", "all", "notifs", "mail"] as const).map((seg) => {
             const active = state.seg === seg;
@@ -704,7 +701,11 @@ export function InboxClient() {
                   setMobileReader(false);
                   setShowHistory(false);
                 }}
-                className={`flex min-h-12 min-w-0 items-center justify-center border px-1 py-1 sm:px-3.5 lg:min-h-0 text-body motion-reduce:transition-none ${pillClass(active)} ${active ? "border-primary" : "border-card-border"}`}
+                className={`flex min-h-12 min-w-0 items-center justify-center border-b-2 px-3 py-2 lg:min-h-0 text-body font-medium transition-colors motion-reduce:transition-none ${
+                  active
+                    ? "border-primary text-foreground"
+                    : "border-transparent text-muted hover:border-card-border hover:text-foreground"
+                }`}
               >
                 {segmentLabel(seg)}
                 {(seg === "action" || (seg !== "all" && count > 0)) && (
@@ -729,7 +730,11 @@ export function InboxClient() {
               className="min-h-12 lg:min-h-0 w-full rounded-lg border border-card-border bg-card px-3 py-1.5 text-body text-foreground placeholder:text-muted sm:w-64"
             />
             {(presentCategories.length > 1 || categoryFilter !== "all") && (
-              <div role="group" aria-label="Filter by category" className="flex flex-wrap gap-1.5">
+              <div
+                role="group"
+                aria-label="Filter by category"
+                className="flex flex-wrap items-center gap-0.5 overflow-x-auto border-b border-card-border sm:ml-2"
+              >
                 {(["all", ...presentCategories] as const).map((cat) => {
                   const active = categoryFilter === cat;
                   return (
@@ -738,7 +743,11 @@ export function InboxClient() {
                       type="button"
                       aria-pressed={active}
                       onClick={() => setCategoryFilter(cat)}
-                      className={`min-h-12 lg:min-h-0 border px-3 py-1 text-body-sm ${pillClass(active)} ${active ? "border-primary" : "border-card-border"}`}
+                      className={`min-h-12 shrink-0 whitespace-nowrap border-b-2 px-3 py-1.5 text-body-sm font-medium transition-colors lg:min-h-0 ${
+                        active
+                          ? "border-primary text-foreground"
+                          : "border-transparent text-muted hover:border-card-border hover:text-foreground"
+                      }`}
                     >
                       {cat === "all" ? "All categories" : CATEGORY_VISUALS[cat].label}
                     </button>
@@ -782,7 +791,7 @@ export function InboxClient() {
         <div className="grid gap-6 lg:grid-cols-[352px_1fr] lg:h-[calc(100vh-240px)]">
           {/* Rail */}
           <div
-            className={`min-h-0 overflow-y-auto rounded-xl border border-card-border bg-card lg:block ${readerOpen ? "hidden" : "block"}`}
+            className={`min-h-0 overflow-y-auto rounded-xl border border-card-border bg-card shadow-card lg:block ${readerOpen ? "hidden" : "block"}`}
           >
             <h2 className="sr-only">Messages</h2>
             <div className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-card-border bg-card/95 px-4 py-3 backdrop-blur">
@@ -863,7 +872,7 @@ export function InboxClient() {
 
           {/* Reading pane */}
           <div
-            className={`min-h-[480px] overflow-hidden rounded-xl border border-card-border bg-card lg:block ${readerOpen ? "block" : "hidden"}`}
+            className={`min-h-[480px] overflow-hidden rounded-xl border border-card-border bg-card shadow-card lg:block ${readerOpen ? "block" : "hidden"}`}
           >
             <h2 className="sr-only">Open message</h2>
             {/* Mobile back-to-list */}

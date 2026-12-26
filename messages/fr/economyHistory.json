@@ -1,0 +1,30 @@
+{
+  "economyHistory": {
+    "title": "Historique national",
+    "recorded": "chaque tour enregistré",
+    "blurb": "Population, PIB et PIB par habitant en {currency}, agrégés de toutes les régions.",
+    "marketBlurb": "Capitalisation boursière totale enregistrée pour la bourse de ce pays, dans la monnaie d'ancrage commune.",
+    "emptyMarket": "Pas assez d'historique de capitalisation boursière enregistré pour la bourse de ce pays.",
+    "metric": {
+      "population": "Population",
+      "gdp": "PIB",
+      "gdpPerCapita": "PIB par habitant",
+      "marketCap": "Capitalisation boursière"
+    },
+    "unit": {
+      "people": "habitants",
+      "localCurrency": "monnaie locale",
+      "anchor": "monnaie d'ancrage (₳)"
+    },
+    "change": "{change} sur la période",
+    "error": "Impossible de charger l'historique national de ce pays.",
+    "retry": "Réessayer",
+    "empty": "Pas encore assez d'historique enregistré. Un point est sauvegardé par tour terminé, ce graphique se remplit donc au fil du jeu.",
+    "chartLabel": "{metric} sur {turns} tours enregistrés",
+    "latestNote": "Le dernier point enregistré est le tour {turn}. Les chiffres ailleurs sur la page sont en direct et peuvent être légèrement plus récents.",
+    "turn": "Tour {turn}",
+    "turnAxis": "T{turn}",
+    "span": "Tour {from} à {to}",
+    "range": "Bas {low} · Haut {high}"
+  }
+}

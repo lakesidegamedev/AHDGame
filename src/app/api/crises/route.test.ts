@@ -34,7 +34,7 @@ describe("GET /api/crises", () => {
     const first = await GET(new Request("http://localhost/api/crises?scope=global&status=active"));
     expect(first.status).toBe(200);
     expect(first.headers.get("cache-control")).toBe(
-      "public, s-maxage=15, stale-while-revalidate=30, no-transform"
+      "public, s-maxage=15, stale-while-revalidate=30"
     );
     expect((await first.json()).currentTurn).toBe(42);
 

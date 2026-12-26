@@ -604,4 +604,121 @@ describe("PAC group commands", () => {
       .findOne({ _id: playerGroupId })) as { headCharacterId?: ObjectId | null } | null;
     expect(playerAfter?.headCharacterId?.toString()).toBe(remainingMemberId.toString());
   });
+
+  it("enforces legislated PAC contribution caps, per-cycle caps, and funding-source bans", async () => {
+    const memory = createInMemoryDb();
+    const now = new Date("2026-01-01T00:00:00Z");
+    const groupId = new ObjectId();
+    const donorId = new ObjectId();
+    const corpId = new ObjectId();
+    memory.seed("gameState", [
+      {
+        _id: "current",
+        currentTurn: 10,
+        pacContributionLawsByCountry: {
+          US: {
+            minContributionAnchor: 500,
+            maxContributionAnchor: 50_000,
+            perCycleContributionCapAnchor: 60_000,
+            allowPersonalPacContributions: true,
+            allowCampaignFundPacContributions: false,
+            allowCorporatePacContributions: false,
+          },
+        },
+      },
+    ]);
+    memory.seed("politicalGroups", [
+      {
+        _id: groupId,
+        sourceKey: "player:law-enforced",
+        name: "Reform PAC",
+        countryId: "US",
+        kind: "player",
+        policyArea: "business",
+        headCharacterId: donorId,
+        treasury: 0,
+        actionBudget: 10,
+        disbursementPct: 0,
+        scrutiny: 0,
+        restrictedUntilTurn: null,
+        unallocatedReceipts: 0,
+        raceSpend: {},
+        createdAt: now,
+        updatedAt: now,
+      },
+    ]);
+    memory.seed("characters", [
+      {
+        _id: donorId,
+        name: "Donor",
+        countryId: "US",
+        currencyBalances: { campaign: 100_000, personal: { USD: 100_000 } },
+        funds: 100_000,
+        cashOnHand: 100_000,
+        actions: 5,
+      },
+    ]);
+    memory.seed("corporations", [
+      {
+        _id: corpId,
+        name: "MegaCorp",
+        countryId: "US",
+        ceoId: donorId,
+        ceoType: "character",
+        liquidCapital: 500_000,
+      },
+    ]);
+    memory.seed("politicalGroupMemberships", [
+      {
+        _id: new ObjectId(),
+        groupId,
+        countryId: "US",
+        characterId: donorId,
+        characterName: "Donor",
+        joinedTurn: 1,
+        joinedAt: now,
+      },
+    ]);
+
+    const db = memory as unknown as Db;
+    const donor = { _id: donorId, name: "Donor", countryId: "US" as const };
+
+    // Campaign-fund giving is banned by national law
+    await expect(
+      contributeToPoliticalGroup(db, donor as never, groupId, {
+        contributor: "character",
+        fundingSource: "campaign",
+        amount: 5000,
+      })
+    ).rejects.toThrow("Campaign-fund contributions to political groups are prohibited");
+
+    // Corporate giving is banned by national law
+    await expect(
+      contributeToPoliticalGroup(db, donor as never, groupId, {
+        contributor: "corporation",
+        corporationId: corpId.toHexString(),
+        amount: 5000,
+      })
+    ).rejects.toThrow("Corporate contributions to political groups are prohibited");
+
+    // Bulk personal wealth contribution up to single cap succeeds in one transaction
+    await contributeToPoliticalGroup(db, donor as never, groupId, {
+      contributor: "character",
+      fundingSource: "personal",
+      amount: 45_000,
+    });
+    const afterChar = (await memory.collection("characters").findOne({ _id: donorId })) as {
+      currencyBalances?: { personal?: { USD?: number } };
+    } | null;
+    expect(afterChar?.currencyBalances?.personal?.USD).toBe(55_000);
+
+    // Second contribution pushing past the 60,000 per-cycle cap is rejected
+    await expect(
+      contributeToPoliticalGroup(db, donor as never, groupId, {
+        contributor: "character",
+        fundingSource: "personal",
+        amount: 20_000,
+      })
+    ).rejects.toThrow("Per-cycle contribution cap exceeded");
+  });
 });

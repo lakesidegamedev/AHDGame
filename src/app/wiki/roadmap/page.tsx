@@ -30,9 +30,9 @@ const PHASES = [
 ];
 
 const STATUS_BADGE: Record<string, { label: string; className: string }> = {
-  planned: { label: "Planned", className: "bg-zinc-500/20 text-zinc-400" },
-  "in-progress": { label: "In progress", className: "bg-yellow-500/20 text-yellow-400" },
-  completed: { label: "Completed", className: "bg-green-500/20 text-green-400" },
+  planned: { label: "Planned", className: "bg-card-elevated text-muted" },
+  "in-progress": { label: "In progress", className: "bg-warning/15 text-warning" },
+  completed: { label: "Completed", className: "bg-success/15 text-success" },
 };
 
 function ItemRow({ item }: { item: RoadmapItem }) {
@@ -42,10 +42,10 @@ function ItemRow({ item }: { item: RoadmapItem }) {
       <span
         className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-body-sm ${
           item.status === "completed"
-            ? "bg-green-500/20 text-green-400"
+            ? "bg-success/15 text-success"
             : item.status === "in-progress"
-              ? "bg-yellow-500/20 text-yellow-400"
-              : "bg-zinc-500/20 text-zinc-400"
+              ? "bg-warning/15 text-warning"
+              : "bg-card-elevated text-muted"
         }`}
       >
         {item.status === "completed" ? "✓" : item.status === "in-progress" ? "●" : "○"}
@@ -65,7 +65,7 @@ function ItemRow({ item }: { item: RoadmapItem }) {
         </div>
         {item.description && <p className="mt-0.5 text-body-sm text-muted">{item.description}</p>}
         {item.completedAt && (
-          <p className="mt-0.5 text-body-sm text-green-400/70">
+          <p className="mt-0.5 text-body-sm text-success/80">
             Completed <LocalTime value={item.completedAt} options={{ dateStyle: "medium" }} />
           </p>
         )}
@@ -133,7 +133,7 @@ export default function WikiRoadmapPage() {
       </header>
 
       {loading && <div className="py-12 text-center text-muted">Loading roadmap...</div>}
-      {error && <div className="py-12 text-center text-red-400">{error}</div>}
+      {error && <div className="py-12 text-center text-error">{error}</div>}
 
       {!loading && !error && (
         <div className="space-y-10">

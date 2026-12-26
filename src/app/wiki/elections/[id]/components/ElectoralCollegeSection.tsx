@@ -1,7 +1,5 @@
-"use client";
-
 import React from "react";
-import { SectionLabel } from "@/components/ui";
+import { SectionLabel } from "@/components/ui/SectionLabel";
 import { PresidentialMapWithStateDetail } from "@/app/elections/[id]/components/PresidentialMapWithStateDetail";
 import { isContingentResolutionMode } from "@/lib/elections/presidentialResolutionDisplay";
 import { stateWinnerRows } from "@/lib/wiki/rules/electionResults";

@@ -371,7 +371,7 @@ export function RUSupremeSovietPage({
     >
       {/* Chamber toggle — both Supreme Soviet chambers are contested (D8);
             composition and bills scope to the selected chamber. */}
-      <div className="mb-4 inline-flex rounded-lg border border-card-border bg-card p-1">
+      <div className="mb-4 inline-flex rounded-lg border border-card-border bg-card-elevated p-1">
         {(
           [
             { key: "sovietOfTheUnion", label: lowerChamber.shortName },
@@ -385,7 +385,7 @@ export function RUSupremeSovietPage({
             onClick={() => setChamberKey(key)}
             className={`rounded-md px-3 py-1.5 text-body font-medium transition-colors ${
               chamberKey === key
-                ? "bg-primary text-primary-foreground"
+                ? "bg-card text-foreground shadow-sm"
                 : "text-muted hover:text-foreground"
             }`}
           >

@@ -1,4 +1,5 @@
-import { Skeleton, CardSkeleton, TabRowSkeleton, ListRowSkeleton } from "@/components/ui";
+import { Skeleton } from "@/components/ui/Skeleton";
+import { CardSkeleton, TabRowSkeleton, ListRowSkeleton } from "@/components/ui/loading-skeletons";
 
 /**
  * Shared legislature page skeleton.
@@ -8,7 +9,7 @@ import { Skeleton, CardSkeleton, TabRowSkeleton, ListRowSkeleton } from "@/compo
 export function LegislatureSkeleton() {
   return (
     <div className="min-h-screen bg-background">
-      <main className="mx-auto max-w-7xl min-w-0 overflow-x-hidden px-4 sm:px-6 py-6 sm:py-10 space-y-8">
+      <div className="mx-auto max-w-7xl min-w-0 overflow-x-hidden px-4 sm:px-6 py-6 sm:py-10 space-y-8">
         {/* Hero header card */}
         <header className="relative overflow-hidden rounded-2xl border border-card-border bg-card shadow-lg">
           <div className="relative h-[175px] w-full sm:h-[220px]">
@@ -69,7 +70,7 @@ export function LegislatureSkeleton() {
             </CardSkeleton>
           </div>
         </div>
-      </main>
+      </div>
     </div>
   );
 }

@@ -3,7 +3,9 @@ import { displayCanadianRegionCode } from "@/lib/countries/ca/regionCodes";
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { EmptyState, Tooltip } from "@/components/ui";
+import { StateFlag } from "@/components/StateFlag";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { Tooltip } from "@/components/ui/Tooltip";
 import {
   ORGANIZE_SECTORS_BATCH_MAX,
   RAID_APPROVAL_EDGE_REQUIRED,
@@ -350,7 +352,7 @@ export function UnionSectorsTable({
           />
         </div>
       ) : (
-        <div className="overflow-x-auto rounded-xl border border-card-border bg-card">
+        <div className="overflow-x-auto rounded-xl border border-card-border bg-card shadow-card">
           <table className="w-full min-w-[760px] text-body">
             <thead>
               <tr className="border-b border-card-border bg-card-elevated text-left text-body font-semibold text-foreground">
@@ -487,7 +489,14 @@ export function UnionSectorsTable({
                         </div>
                       )}
                     </td>
-                    <td className="px-3 py-3 text-muted">{displayCanadianRegionCode(s.stateId)}</td>
+                    <td className="px-3 py-3 text-muted">
+                      <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                        <span aria-hidden="true" className="inline-flex shrink-0">
+                          <StateFlag stateId={s.stateId} size="sm" />
+                        </span>
+                        <span>{displayCanadianRegionCode(s.stateId)}</span>
+                      </span>
+                    </td>
                     <td className="px-3 py-3 text-right font-mono tabular-nums">
                       <div>{members.toLocaleString("en-US")}</div>
                       <div className="text-body-sm text-muted">

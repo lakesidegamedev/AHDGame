@@ -76,4 +76,20 @@ describe("name moderation schemas", () => {
     ).toBe(false);
     expect(setSectorDisplayNameSchema.safeParse({ displayName: "Fuck Zone" }).success).toBe(false);
   });
+
+  it("allows international Unicode character names and rejects control chars or symbols", () => {
+    expect(characterNameSchema.safeParse({ name: "Müller-Schäfer" }).success).toBe(true);
+    expect(characterNameSchema.safeParse({ name: "José Peña" }).success).toBe(true);
+    expect(characterNameSchema.safeParse({ name: "Niccolò D'Angelo" }).success).toBe(true);
+    expect(characterNameSchema.safeParse({ name: "François Côté" }).success).toBe(true);
+    expect(characterNameSchema.safeParse({ name: "山田太郎" }).success).toBe(true);
+    expect(characterNameSchema.safeParse({ name: "Алексей Иванов" }).success).toBe(true);
+    expect(characterNameSchema.safeParse({ name: "أحمد علي" }).success).toBe(true);
+
+    expect(characterNameSchema.safeParse({ name: "Alice\u0000Bob" }).success).toBe(false);
+    expect(characterNameSchema.safeParse({ name: "Alice\nBob" }).success).toBe(false);
+    expect(characterNameSchema.safeParse({ name: "Alice <script>" }).success).toBe(false);
+    expect(characterNameSchema.safeParse({ name: "Alice$Bob" }).success).toBe(false);
+    expect(characterNameSchema.safeParse({ name: "Alice_Bob" }).success).toBe(false);
+  });
 });

@@ -1,6 +1,6 @@
 "use client";
 
-import { Tooltip } from "@/components/ui";
+import { Tooltip } from "@/components/ui/Tooltip";
 import type { SectorRow, UnionDetail } from "./unionTypes";
 import {
   SECTOR_STATUS_FILTER_LABEL,
@@ -116,16 +116,71 @@ export function UnionAtAGlance({
     "cooldown",
     "underorganized",
   ];
+  const total = sectors.length;
+  const unrep = total - held - rival;
+  const statusDotClass: Record<SectorStatus, string> = {
+    ready: "bg-success",
+    striking: "bg-error",
+    agreement: "bg-info",
+    cooldown: "bg-warning",
+    underorganized: "bg-muted",
+  };
   return (
-    <section className="space-y-3 rounded-xl border border-card-border bg-card p-5">
-      <div className="flex items-center gap-3">
-        <h2 className="text-body font-semibold text-muted">Shops at a glance</h2>
-        <div className="h-px flex-1 bg-card-border" />
+    <section className="space-y-4 rounded-xl border border-card-border bg-card p-5 shadow-card">
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="text-body-sm font-semibold uppercase tracking-[0.08em] text-muted">
+          Shops at a glance
+        </h2>
+        <span className="font-mono text-body-sm tabular-nums text-muted">
+          {total} {total === 1 ? "shop" : "shops"}
+        </span>
       </div>
-      <p className="text-body text-muted">
-        {sectors.length} {sectors.length === 1 ? "shop" : "shops"} in this industry: this union
-        holds {held}, rival unions hold {rival}, and {sectors.length - held - rival}{" "}
-        {sectors.length - held - rival === 1 ? "has" : "have"} no union yet.
+      <div className="space-y-2">
+        <div
+          className="flex h-2 w-full overflow-hidden rounded-full bg-card-border/70"
+          role="img"
+          aria-label="Shop representation breakdown"
+        >
+          {held > 0 && (
+            <div
+              className="h-full bg-primary transition-all"
+              style={{ width: `${(held / total) * 100}%` }}
+              title={`Held by this union: ${held}`}
+            />
+          )}
+          {rival > 0 && (
+            <div
+              className="h-full bg-warning transition-all"
+              style={{ width: `${(rival / total) * 100}%` }}
+              title={`Held by rivals: ${rival}`}
+            />
+          )}
+          {unrep > 0 && (
+            <div
+              className="h-full bg-muted/40 transition-all"
+              style={{ width: `${(unrep / total) * 100}%` }}
+              title={`Unrepresented: ${unrep}`}
+            />
+          )}
+        </div>
+        <div className="flex flex-wrap gap-x-4 gap-y-1 text-body-sm text-muted">
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2 w-2 rounded-full bg-primary" />
+            Ours: <strong className="font-mono text-foreground">{held}</strong>
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2 w-2 rounded-full bg-warning" />
+            Rival: <strong className="font-mono text-foreground">{rival}</strong>
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2 w-2 rounded-full bg-muted/50" />
+            Unrepresented: <strong className="font-mono text-foreground">{unrep}</strong>
+          </span>
+        </div>
+      </div>
+      <p className="text-body-sm text-muted">
+        {total} {total === 1 ? "shop" : "shops"} in this industry: this union holds {held}, rival
+        unions hold {rival}, and {unrep} {unrep === 1 ? "has" : "have"} no union yet.
         {demandedWageLevel != null &&
           ` ${short} ${short === 1 ? "pays" : "pay"} less than the public wage claim.`}
       </p>
@@ -138,8 +193,9 @@ export function UnionAtAGlance({
               <button
                 type="button"
                 onClick={() => onOpenSectors(status)}
-                className="flex items-center gap-2 rounded-lg border border-card-border px-3 py-1.5 text-body-sm font-medium transition-colors hover:bg-card-elevated"
+                className="inline-flex items-center gap-2 rounded-lg border border-card-border bg-background/60 px-3 py-1.5 text-body-sm font-medium transition-colors hover:bg-card-elevated"
               >
+                <span className={`h-2 w-2 shrink-0 rounded-full ${statusDotClass[status]}`} />
                 <span className="font-mono tabular-nums text-foreground">{count}</span>
                 <span className="text-muted">
                   {SECTOR_STATUS_FILTER_LABEL[status].toLowerCase()}
@@ -377,12 +433,14 @@ export function StatCell({
   return (
     // Tooltip rather than a title attribute: native tooltips never fire on
     // touch, which is where these stats were being misread.
-    <div className="flex min-w-max flex-col px-5 py-3">
-      <span className="flex items-center text-body-sm font-medium text-muted">
-        {label}
+    <div className="flex min-w-0 flex-col bg-card px-4 py-3 sm:px-5">
+      <span className="inline-flex items-center gap-1 text-body-sm font-medium uppercase leading-tight tracking-[0.06em] text-muted">
+        <span>{label}</span>
         {hint && <Tooltip content={hint} label={`What ${label} means`} />}
       </span>
-      <span className="text-body-lg font-bold tabular-nums">{value}</span>
+      <span className="mt-0.5 font-mono text-body-lg font-bold tabular-nums text-foreground">
+        {value}
+      </span>
       {sub && <span className={`text-body-sm font-medium ${sub.toneClass}`}>{sub.label}</span>}
     </div>
   );

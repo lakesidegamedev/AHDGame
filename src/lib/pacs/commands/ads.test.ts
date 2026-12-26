@@ -272,6 +272,123 @@ describe("purchasePacAd", () => {
     });
     expect(purchased.success).toBe(true);
   });
+
+  it("applies +20% bonus, stores cited bill fields, and emits a news wire post for record-attack ads", async () => {
+    const memory = createInMemoryDb();
+    const world = seedAdWorld(memory);
+    const db = memory as unknown as Db;
+    const passedBillId = new ObjectId();
+    memory.seed("bills", [
+      {
+        _id: passedBillId,
+        countryId: "US",
+        title: "Highway Fuel Tax Act",
+        status: "signed",
+        votes: { [world.characterId.toHexString()]: "for" },
+      },
+    ]);
+
+    await expect(
+      purchasePacAd(db, world.character as never, world.groupId, {
+        candidateId: world.candidateId.toString(),
+        stateId: "A",
+        dimension: "race",
+        bucket: "white",
+        count: 1,
+        direction: "support",
+        citedBillId: passedBillId.toHexString(),
+      })
+    ).rejects.toThrow("oppose ads");
+
+    const purchased = await purchasePacAd(db, world.character as never, world.groupId, {
+      candidateId: world.candidateId.toString(),
+      stateId: "A",
+      dimension: "race",
+      bucket: "white",
+      count: 2,
+      direction: "oppose",
+      citedBillId: passedBillId.toHexString(),
+    });
+    expect(purchased.success).toBe(true);
+    expect(purchased.recordAttackMultiplier).toBe(1.2);
+    expect(purchased.bonus).toBeCloseTo(0.024, 6);
+
+    const ledgerEntries = (await memory
+      .collection("politicalGroupLedger")
+      .find({})
+      .toArray()) as Array<{
+      type?: string;
+      citedBillId?: ObjectId;
+      citedBillTitle?: string;
+      memo?: string;
+    }>;
+    expect(ledgerEntries).toHaveLength(1);
+    expect(ledgerEntries[0].citedBillId?.toHexString()).toBe(passedBillId.toHexString());
+    expect(ledgerEntries[0].citedBillTitle).toBe("Highway Fuel Tax Act");
+    expect(ledgerEntries[0].memo).toContain("Oppose campaign ad");
+
+    const news = (await memory.collection("newsPosts").find({}).toArray()) as Array<{
+      content?: string;
+      isSystem?: boolean;
+    }>;
+    expect(news).toHaveLength(1);
+    expect(news[0].isSystem).toBe(true);
+    expect(news[0].content).toContain("Yea");
+    expect(news[0].content).toContain("Highway Fuel Tax Act");
+  });
+
+  it("triggers a regulatory audit fine, approval hit, ledger entry, and wire post when ads cross scrutiny threshold", async () => {
+    const memory = createInMemoryDb();
+    const world = seedAdWorld(memory);
+    const db = memory as unknown as Db;
+    await memory
+      .collection("politicalGroups")
+      .updateOne({ _id: world.groupId }, { $set: { scrutiny: 58, treasury: 1000 } });
+    await memory
+      .collection("characters")
+      .updateOne({ _id: world.characterId }, { $set: { favorability: 50 } });
+
+    const purchased = await purchasePacAd(db, world.character as never, world.groupId, {
+      candidateId: world.candidateId.toString(),
+      stateId: "A",
+      dimension: "race",
+      bucket: "white",
+      count: 1,
+      direction: "support",
+    });
+    expect(purchased.success).toBe(true);
+    // treasury after 100 ad spend = 900 -> 10% fine = 90 -> remaining treasury = 810
+    expect(purchased.auditFine).toBe(90);
+
+    const group = (await memory.collection("politicalGroups").findOne({ _id: world.groupId })) as {
+      treasury?: number;
+      scrutiny?: number;
+      restrictedUntilTurn?: number | null;
+      raceSpend?: Record<string, number>;
+    } | null;
+    expect(group?.treasury).toBe(810);
+    expect(group?.scrutiny).toBe(60);
+    expect(group?.restrictedUntilTurn).toBe(26);
+    expect(group?.raceSpend?.[world.electionId.toString()]).toBe(100);
+
+    const head = (await memory.collection("characters").findOne({ _id: world.characterId })) as {
+      favorability?: number;
+    } | null;
+    expect(head?.favorability).toBe(48);
+
+    const ledgerEntries = (await memory
+      .collection("politicalGroupLedger")
+      .find({})
+      .toArray()) as Array<{ type?: string; amount?: number }>;
+    expect(ledgerEntries.some((entry) => entry.type === "audit_fine" && entry.amount === 90)).toBe(
+      true
+    );
+
+    const news = (await memory.collection("newsPosts").find({}).toArray()) as Array<{
+      content?: string;
+    }>;
+    expect(news.some((post) => post.content?.includes("opened an audit"))).toBe(true);
+  });
 });
 
 describe("listPacAdOptions", () => {

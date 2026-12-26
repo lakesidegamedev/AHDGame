@@ -96,7 +96,36 @@ export interface SectorPageState {
   forSaleMessage: ForSaleMessage | null;
 }
 
+export interface SectorDetailPayload {
+  sector: SectorData;
+  corporation: CorporationRef;
+  ceo: CeoRef | null;
+  margins: Margins | null;
+  financials: Financials | null;
+  financialVisibility?: FinancialVisibility;
+  market: Market | null;
+  commodities?: CommoditiesData | null;
+  pricing?: PricingData | null;
+  capital?: CapitalData | null;
+  plants?: PlantsData | null;
+  plantsEnabled?: boolean;
+  isCeo?: boolean;
+  isOperationsOfficer?: boolean;
+  parentDirection?: ParentDirection | null;
+  labourEnabled?: boolean;
+  labourFullEnabled?: boolean;
+  prospectingEnabled?: boolean;
+  strategy?: StrategyData | null;
+  attackInfo?: AttackInfo | null;
+  stateResources?: StateResources;
+  extractionProspectingContext?: ExtractionProspectingContext | null;
+  extractionCapacity?: ExtractionCapacityRow[] | null;
+  extractionOpportunities?: ResourceOpportunity[] | null;
+  forSaleInfo?: ForSaleInfo | null;
+}
+
 export type SectorPageAction =
+  | { type: "HYDRATE_PAYLOAD"; payload: SectorDetailPayload }
   | { type: "SET_SECTOR"; value: SectorData | null }
   | { type: "UPDATE_SECTOR_PARTIAL"; patch: Partial<SectorData> }
   | { type: "SET_CORPORATION"; value: CorporationRef | null }
@@ -211,11 +240,52 @@ const initialState: SectorPageState = {
   forSaleMessage: null,
 };
 
+function applySectorDetailPayload(
+  state: SectorPageState,
+  data: SectorDetailPayload
+): SectorPageState {
+  return {
+    ...state,
+    sector: data.sector,
+    nameDraft: data.sector.displayName ?? "",
+    policyDraft: data.sector.productionPolicy ?? 0,
+    labourEnabled: data.labourEnabled ?? false,
+    labourFullEnabled: data.labourFullEnabled ?? false,
+    prospectingEnabled: data.prospectingEnabled ?? false,
+    wageDraft: data.sector.wageLevel ?? 1,
+    corporation: data.corporation,
+    ceo: data.ceo,
+    margins: data.margins,
+    financials: data.financials,
+    financialVisibility: data.financialVisibility ?? { hidden: false, reason: "visible" },
+    market: data.market,
+    commodities: data.commodities ?? null,
+    pricing: data.pricing ?? null,
+    capital: data.capital ?? null,
+    plants: data.plants ?? null,
+    plantsEnabled: data.plantsEnabled === true,
+    strategy: data.strategy ?? null,
+    isCeo: data.isCeo ?? false,
+    isOperationsOfficer: data.isOperationsOfficer === true,
+    parentDirection: data.parentDirection ?? null,
+    attackInfo: data.attackInfo ?? null,
+    stateResources: data.stateResources ?? null,
+    extractionProspectingContext: data.extractionProspectingContext ?? null,
+    extractionCapacity: data.extractionCapacity ?? null,
+    extractionOpportunities: data.extractionOpportunities ?? null,
+    forSaleInfo: data.forSaleInfo ?? null,
+    error: "",
+    loading: false,
+  };
+}
+
 export function sectorPageReducer(
   state: SectorPageState,
   action: SectorPageAction
 ): SectorPageState {
   switch (action.type) {
+    case "HYDRATE_PAYLOAD":
+      return applySectorDetailPayload(state, action.payload);
     case "SET_SECTOR":
       return { ...state, sector: action.value };
     case "UPDATE_SECTOR_PARTIAL":
@@ -331,6 +401,10 @@ export function sectorPageReducer(
   }
 }
 
-export function useSectorPageState(): [SectorPageState, Dispatch<SectorPageAction>] {
-  return useReducer(sectorPageReducer, initialState);
+export function useSectorPageState(
+  initialData?: SectorDetailPayload | null
+): [SectorPageState, Dispatch<SectorPageAction>] {
+  return useReducer(sectorPageReducer, initialData ?? null, (data) =>
+    data ? applySectorDetailPayload(initialState, data) : initialState
+  );
 }

@@ -11,6 +11,7 @@ import {
   missingGameStateFlagDefaults,
   splitFreshWorldGameConfigFlags,
 } from "./featureFlagDefaults";
+import { FRESH_PLANTS_SETTINGS } from "./freshPlantsSettings";
 import { gameConfig as referenceGameConfig } from "./gameConfig";
 import { MARKET_MODE_ORDER } from "@/lib/market/modes";
 
@@ -111,7 +112,8 @@ describe("fresh-world flag policy", () => {
       const expected =
         key === "electricityNetworkMode"
           ? "shadow"
-          : key === "groupSupplyCoordinationEnabled" ||
+          : key === "firstJoinerBecomesPartyChair" ||
+              key === "groupSupplyCoordinationEnabled" ||
               key === "inflationRegimeV2Enabled" ||
               key === "consumerInflationExpectationsEnabled" ||
               key === "retailV2Enabled"
@@ -178,6 +180,8 @@ describe("fresh-world flag policy", () => {
 
   it("is what the reference gameConfig seeds", () => {
     expect(referenceGameConfig).toMatchObject(FRESH_WORLD_GAME_CONFIG_FLAGS);
+    expect(referenceGameConfig).toMatchObject(FRESH_PLANTS_SETTINGS);
+    expect(referenceGameConfig.commodityFixStage).toBe(6);
     expect(referenceGameConfig.treasuryCashLedgerEnabled).toBe(true);
   });
 

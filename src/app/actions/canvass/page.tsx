@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
-import { Skeleton } from "@/components/ui";
+import { Skeleton } from "@/components/ui/Skeleton";
 import type { Character } from "@/lib/db/types/character";
 import { CanvassingPanel } from "@/app/campaign/[id]/components/CanvassingPanel";
 
@@ -21,8 +21,8 @@ export default function CanvassingActionPage() {
       if (!res.ok) return;
       const data = await res.json();
       setCharacter(data);
-    } catch (error) {
-      console.error("Failed to fetch character:", error);
+    } catch {
+      // Transient fetch failure; keep loading/empty fallback.
     } finally {
       setLoading(false);
     }
@@ -35,7 +35,7 @@ export default function CanvassingActionPage() {
   if (loading) {
     return (
       <div className="min-h-screen bg-background">
-        <main className="mx-auto max-w-4xl px-4 py-8 sm:px-6">
+        <div className="mx-auto max-w-4xl px-4 py-8 sm:px-6">
           <div className="mb-6 space-y-2">
             <Skeleton className="h-9 w-64" />
             <Skeleton className="h-4 w-96 max-w-full" />
@@ -47,7 +47,7 @@ export default function CanvassingActionPage() {
             <Skeleton className="h-10 w-full rounded-md" />
             <Skeleton className="h-12 w-full rounded-md" />
           </div>
-        </main>
+        </div>
       </div>
     );
   }
@@ -62,7 +62,7 @@ export default function CanvassingActionPage() {
 
   return (
     <div className="min-h-screen bg-background">
-      <main className="mx-auto max-w-4xl px-4 py-8 sm:px-6">
+      <div className="mx-auto max-w-4xl px-4 py-8 sm:px-6">
         <div className="mb-6">
           <h1 className="text-display font-bold text-foreground">Voter canvassing</h1>
           <p className="mt-2 text-muted">
@@ -86,7 +86,7 @@ export default function CanvassingActionPage() {
             ← Back to Actions
           </button>
         </div>
-      </main>
+      </div>
     </div>
   );
 }

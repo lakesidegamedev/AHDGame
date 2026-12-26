@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Button } from "@/components/ui";
+import { Button } from "@/components/ui/Button";
 import { PlayerSelector } from "@/components/PlayerSelector";
 import type { NationalCorporationViewModel } from "@/lib/nationalization/nationalCorporationView";
 import type { NatOfficialActions } from "../NationalCorporationView";

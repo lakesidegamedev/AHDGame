@@ -6,7 +6,7 @@ import { getFogFactor } from "@/lib/corporations/financialFogOfWar";
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 vi.mock("@/lib/gameState", () => ({
-  getGameState: vi.fn().mockResolvedValue({ currentTurn: 10 }),
+  getCachedGameStateCore: vi.fn().mockResolvedValue({ currentTurn: 10 }),
 }));
 vi.mock("@/lib/auth", () => ({
   getAuthUser: vi.fn().mockResolvedValue(null),
@@ -21,15 +21,15 @@ beforeEach(async () => {
   db = createMockDb();
   vi.clearAllMocks();
   db.collection("corporations");
-  const { getGameState } = await import("@/lib/gameState");
-  vi.mocked(getGameState).mockResolvedValue({ currentTurn: 10 } as never);
+  const { getCachedGameStateCore } = await import("@/lib/gameState");
+  vi.mocked(getCachedGameStateCore).mockResolvedValue({ currentTurn: 10 } as never);
 });
 
 async function wireDb() {
   const { getDb } = await import("@/lib/mongodb");
   vi.mocked(getDb).mockResolvedValue(db as never);
-  const { getGameState } = await import("@/lib/gameState");
-  vi.mocked(getGameState).mockResolvedValue({ currentTurn: 10 } as never);
+  const { getCachedGameStateCore } = await import("@/lib/gameState");
+  vi.mocked(getCachedGameStateCore).mockResolvedValue({ currentTurn: 10 } as never);
 }
 
 describe("GET /api/corporations/[id]", () => {

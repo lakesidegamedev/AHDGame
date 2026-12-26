@@ -1,6 +1,6 @@
 "use client";
 
-import { Modal } from "@/components/ui";
+import { Modal } from "@/components/ui/Modal";
 
 interface SuggestionSettingsModalProps {
   isOpen: boolean;
@@ -60,7 +60,7 @@ export function SuggestionSettingsModal({
                 className={`ml-3 px-3 py-1 rounded-full text-body-sm font-medium transition-colors ${
                   isMuted
                     ? "bg-warning/20 text-warning hover:bg-warning/30"
-                    : "bg-muted text-muted-foreground hover:bg-muted/80"
+                    : "bg-card-elevated text-muted hover:text-foreground"
                 }`}
               >
                 {isMuted ? "Muted" : "Mute"}

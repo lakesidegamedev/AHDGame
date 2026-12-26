@@ -8,8 +8,7 @@ import { currentMoneyGrowth } from "@/lib/moneySupply/rules/growthSignal";
 import { MONEY_ACCOUNTING_VERSION } from "@/lib/moneySupply/rules/calculate";
 import { useRef, useState, type FormEvent } from "react";
 import type { CountryId } from "@/lib/constants/countriesCore";
-import { Button } from "@/components/ui";
-import { PILL_TRACK, pillClass } from "@/components/ui/selectedState";
+import { Button } from "@/components/ui/Button";
 import { ProportionBar } from "@/components/corporation/ledger/ProportionBar";
 import { formatPercent, formatPercentDelta } from "@/lib/ui/numbers";
 import { formatNativeCurrency } from "./centralBankUtils";
@@ -348,18 +347,22 @@ export function CentralBankMoneySupplyTab({
       </div>
       {/* Focused 3-view switcher: one clear workflow at a time */}
       {!showAllSubViews && (
-        <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="space-y-2">
           <div
             role="tablist"
             aria-label="Money and liquidity sections"
-            className={`${PILL_TRACK} h-8 shrink-0`}
+            className="flex gap-1 overflow-x-auto border-b border-card-border"
           >
             <button
               type="button"
               role="tab"
               aria-selected={subView === "operations"}
               onClick={() => setSubView("operations")}
-              className={`h-7 px-3 text-body-sm font-medium ${pillClass(subView === "operations")}`}
+              className={`shrink-0 whitespace-nowrap border-b-2 px-3.5 py-2.5 text-body-sm font-medium transition-colors ${
+                subView === "operations"
+                  ? "border-primary text-foreground"
+                  : "border-transparent text-muted hover:border-card-border hover:text-foreground"
+              }`}
             >
               Open market (QE / QT)
             </button>
@@ -368,7 +371,11 @@ export function CentralBankMoneySupplyTab({
               role="tab"
               aria-selected={subView === "repo"}
               onClick={() => setSubView("repo")}
-              className={`h-7 px-3 text-body-sm font-medium ${pillClass(subView === "repo")}`}
+              className={`shrink-0 whitespace-nowrap border-b-2 px-3.5 py-2.5 text-body-sm font-medium transition-colors ${
+                subView === "repo"
+                  ? "border-primary text-foreground"
+                  : "border-transparent text-muted hover:border-card-border hover:text-foreground"
+              }`}
             >
               Overnight repo (ON RRP)
             </button>
@@ -377,18 +384,22 @@ export function CentralBankMoneySupplyTab({
               role="tab"
               aria-selected={subView === "breakdown"}
               onClick={() => setSubView("breakdown")}
-              className={`h-7 px-3 text-body-sm font-medium ${pillClass(subView === "breakdown")}`}
+              className={`shrink-0 whitespace-nowrap border-b-2 px-3.5 py-2.5 text-body-sm font-medium transition-colors ${
+                subView === "breakdown"
+                  ? "border-primary text-foreground"
+                  : "border-transparent text-muted hover:border-card-border hover:text-foreground"
+              }`}
             >
               M2 breakdown
             </button>
           </div>
-          <span className="text-body-sm text-muted">
+          <p className="text-body-sm text-muted">
             {subView === "operations"
               ? "Buy or sell sovereign bonds, advance to Treasury, or inject bank liquidity."
               : subView === "repo"
                 ? "Sterilize excess broad money each turn without selling sovereign bonds."
                 : "Inspect where M2 sits, full M1/M2 reconciliation, and credit outside M2."}
-          </span>
+          </p>
         </div>
       )}
 
@@ -553,33 +564,29 @@ export function CentralBankMoneySupplyTab({
                                 setMaturityBucket(bucketKey);
                                 setValue("");
                               }}
-                              className={`border px-3.5 py-2 text-left ${
+                              className={`rounded-lg border px-3.5 py-2 text-left transition-colors ${
                                 active
-                                  ? "border-primary"
-                                  : "border-card-border/80 hover:border-foreground/30"
-                              } ${pillClass(active)}`}
+                                  ? "border-primary bg-primary/10 ring-1 ring-primary/30"
+                                  : "border-card-border/80 bg-card hover:border-foreground/30"
+                              }`}
                             >
                               <div className="flex items-baseline justify-between gap-1">
                                 <span
                                   className={`text-body-sm font-semibold ${
-                                    active ? "text-primary-foreground" : "text-foreground"
+                                    active ? "text-primary" : "text-foreground"
                                   }`}
                                 >
                                   {BUCKET_META[bucketKey].label}
                                 </span>
                                 <span
                                   className={`font-mono text-body-sm ${
-                                    active ? "text-primary-foreground/80" : "text-muted"
+                                    active ? "text-primary/80" : "text-muted"
                                   }`}
                                 >
                                   {BUCKET_META[bucketKey].horizon}
                                 </span>
                               </div>
-                              <div
-                                className={`mt-1 font-mono text-body-sm font-semibold tabular-nums ${
-                                  active ? "text-primary-foreground" : "text-foreground"
-                                }`}
-                              >
+                              <div className="mt-1 font-mono text-body-sm font-semibold tabular-nums text-foreground">
                                 {fmt(avail)}
                               </div>
                             </button>

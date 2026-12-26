@@ -33,7 +33,7 @@ function roomPlantsFigure(
 }
 import { facilityVocabulary } from "@/lib/constants/facilityVocabulary";
 import { useCountryDisplayName } from "@/contexts/RegisteredCountriesContext";
-import { useDialogA11y } from "@/components/ui";
+import { useDialogA11y } from "@/components/ui/useDialogA11y";
 
 interface Competitor {
   corpId: string;

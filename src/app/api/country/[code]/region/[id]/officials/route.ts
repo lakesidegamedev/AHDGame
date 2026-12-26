@@ -70,7 +70,7 @@ export async function GET(request: Request, { params }: RouteParams) {
 
     // Get users to check ban status
     const users = await usersCollection(db)
-      .find({ _id: { $in: userIds } })
+      .find({ _id: { $in: userIds } }, { projection: { _id: 1, isBanned: 1 } })
       .toArray();
 
     // Create a set of banned character IDs

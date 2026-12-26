@@ -229,6 +229,14 @@ export interface CorporationDetail {
    * Absent on stale payloads; treat as unknown.
    */
   wikiPagePublished?: boolean;
+  /** Lightweight summaries folded into the detail payload so Overview avoids extra fetches. */
+  openVotesCount?: number;
+  hasNationalizationStatus?: boolean;
+  bondSummary?: {
+    activeCount: number;
+    hasDefaulted: boolean;
+    soonestMaturityTurn: number | null;
+  };
   /**
    * CEO self-acquisition window status — present only for the corp's own CEO.
    * Drives the buy-modal live status + countdown for the 10%/120-turn cap.
@@ -513,6 +521,7 @@ export interface CorporationDetail {
   canManageAsParent?: boolean;
   /** Viewer is the controlling parent's CEO of this AI-run subsidiary: may retool and set the logo. */
   canDirectAsParent?: boolean;
+  showBankTab?: boolean;
   showCorporateOfficers?: boolean;
   officers?: CorporateOfficerSummary[];
   /** Viewer is CEO of this (parent-eligible) corp and may spin off a sector into a new subsidiary. */
@@ -524,6 +533,7 @@ export interface CorporationDetail {
     decadeId: string;
     decadeLabel: string;
     lane: "generic" | "sector";
+    sectorType?: string;
     minimumAnchor: number;
   }[];
   /**
@@ -1279,6 +1289,18 @@ export interface BondInfo {
   };
 }
 
+export type CeoSubTabId = "ceo" | "ceo-policies" | "ceo-actions";
+
+const CEO_TAB_IDS: ReadonlySet<string> = new Set<CeoSubTabId>([
+  "ceo",
+  "ceo-policies",
+  "ceo-actions",
+]);
+
+export function isCeoTabId(tab: string | null | undefined): tab is CeoSubTabId {
+  return typeof tab === "string" && CEO_TAB_IDS.has(tab);
+}
+
 export type CorpTabId =
   | "overview"
   | "financials"
@@ -1294,7 +1316,7 @@ export type CorpTabId =
   | "defence"
   | "deals"
   | "structure"
-  | "ceo"
+  | CeoSubTabId
   | "board";
 
 export interface PortfolioStockHolding {

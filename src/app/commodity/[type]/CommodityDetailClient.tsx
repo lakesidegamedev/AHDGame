@@ -5,7 +5,7 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { formatCount, formatMoney } from "@/lib/ui/numbers";
-import { Skeleton } from "@/components/ui";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { type CountryId } from "@/lib/constants/countriesCore";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import type { CommodityDetail } from "./types";
@@ -171,7 +171,7 @@ export default function CommodityDetailClient({ initialData }: CommodityDetailCl
 
   return (
     <div className="min-h-screen bg-background pb-16">
-      <main className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-8">
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-8">
         <nav
           className="mb-4 flex items-center gap-1.5 text-body text-muted"
           aria-label="Breadcrumb"
@@ -424,7 +424,7 @@ export default function CommodityDetailClient({ initialData }: CommodityDetailCl
         ) : (
           <Skeleton className="mb-6 h-[220px] w-full rounded-xl" />
         )}
-      </main>
+      </div>
     </div>
   );
 }

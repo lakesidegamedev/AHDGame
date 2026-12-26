@@ -38,8 +38,8 @@ import type { CorporationType } from "@/lib/constants/corporations";
 import {
   autoResolveDecision,
   canDecideMergerReview,
-  MERGER_REMEDY_OVERDUE_FINE_RATE,
   MERGER_REMEDY_TURNS,
+  overdueDivestitureFineRate,
   type MergerReviewDecision,
 } from "./constants";
 import { acquisitionOffersCollection } from "@/lib/db/repositories/acquisitionOffers";
@@ -268,7 +268,9 @@ export async function attachMergerRemedy(
 }
 
 /**
- * Turn phase: fine every corporation sitting on an overdue divestiture.
+ * Turn phase: reconcile every standing divestiture order, clearing compliant
+ * groups (before OR after their deadline) and fining only groups that remain
+ * non-compliant past `dueTurn`.
  *
  * The fine is a fraction of the ₳ revenue the corp still earns in the industry
  * it was ordered to leave, so ignoring the order costs more the more valuable
@@ -282,7 +284,7 @@ export async function fineOverdueDivestitures(
 ): Promise<{ fined: number; cleared: number; totalAnchor: number }> {
   const corps = await corporationsCollection(db)
     .find(
-      { "pendingDivestiture.dueTurn": { $lt: currentTurn } },
+      { pendingDivestiture: { $exists: true } },
       {
         projection: {
           pendingDivestiture: 1,
@@ -331,6 +333,9 @@ export async function fineOverdueDivestitures(
         cleared += 1;
         continue;
       }
+      // Orders that are not yet overdue are reconciled above so compliance
+      // clears immediately, but no fine is levied until after `dueTurn`.
+      if (obligation.dueTurn >= currentTurn) continue;
       if (!basis) continue;
 
       let groupRevenueAnchor = 0;
@@ -345,12 +350,10 @@ export async function fineOverdueDivestitures(
         fxRate = await getCorpFxRate(db, corp);
         rates.set(currency, fxRate);
       }
+      const turnsOverdue = Math.max(0, currentTurn - obligation.dueTurn);
+      const fineRate = overdueDivestitureFineRate(turnsOverdue);
       const fineLocal = Math.round(
-        anchorToCorpLiquidCapital(
-          groupRevenueAnchor * MERGER_REMEDY_OVERDUE_FINE_RATE,
-          corp,
-          fxRate
-        )
+        anchorToCorpLiquidCapital(groupRevenueAnchor * fineRate, corp, fxRate)
       );
       if (fineLocal <= 0) continue;
 
@@ -411,7 +414,7 @@ export async function fineOverdueDivestitures(
           userId: corp.userId,
           type: "merger_remedy_overdue",
           title: "Divestiture overdue",
-          message: `${corp.name} has not divested its ${obligation.sectorType} business as ordered. A fine of ${fineLocal.toLocaleString()} was levied and it cannot open new acquisitions until the order is met.`,
+          message: `${corp.name} has not divested its ${obligation.sectorType} business as ordered (${turnsOverdue} turns overdue). A fine of ${fineLocal.toLocaleString()} (${Math.round(fineRate * 100)}% of sector revenue) was levied and it cannot open new acquisitions until the order is met.`,
           metadata: {
             corporationId: corp._id.toHexString(),
             mergerReviewId: obligation.reviewId.toHexString(),

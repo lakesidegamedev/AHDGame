@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Image from "next/image";
-import { Button } from "@/components/ui";
+import { Button } from "@/components/ui/Button";
 import { InfoTooltip } from "@/components/InfoTooltip";
 import { PartyChip } from "@/app/congress/components/CongressShared";
 import { getJusticePortrait, DEFAULT_JUSTICE_AVATAR } from "@/lib/scotus/justiceImages";
@@ -37,6 +37,10 @@ function LeanBar({ label, value }: { label: string; value: number | null }) {
     <div className="flex items-center gap-2">
       <span className="w-12 shrink-0 text-body-sm font-medium text-muted">{label}</span>
       <div className="relative h-1.5 flex-1 rounded-full bg-card-elevated">
+        <span
+          aria-hidden="true"
+          className="absolute left-1/2 top-1/2 h-2.5 w-px -translate-x-1/2 -translate-y-1/2 bg-card-border"
+        />
         {value != null && (
           <span
             className="absolute top-1/2 h-2.5 w-2.5 -translate-y-1/2 -translate-x-1/2 rounded-full bg-primary ring-2 ring-card"
@@ -44,7 +48,7 @@ function LeanBar({ label, value }: { label: string; value: number | null }) {
           />
         )}
       </div>
-      <span className="w-8 shrink-0 text-right text-body-sm tabular-nums text-muted">
+      <span className="w-8 shrink-0 text-right font-mono text-body-sm tabular-nums text-muted">
         {value != null ? value.toFixed(1) : "-"}
       </span>
     </div>
@@ -111,13 +115,25 @@ export function ScotusSeatCard({
   onNominate: () => void;
 }) {
   return (
-    <div className="rounded-xl border border-card-border bg-card p-4 shadow-card">
+    <div
+      className={`rounded-xl border p-4 shadow-card ${
+        seat.vacant ? "border-dashed border-warning/50 bg-warning/5" : "border-card-border bg-card"
+      }`}
+    >
       <div className="flex items-start justify-between gap-2">
-        <span className="text-body-sm font-medium text-muted">Seat #{seat.seatNumber}</span>
-        {seat.isDivergent && (
-          <span className="rounded-full border border-warning/40 bg-warning/10 px-2 py-0.5 text-body-sm font-medium text-warning">
-            Divergent
+        <span className="font-mono text-body-sm font-semibold uppercase tracking-[0.06em] text-muted">
+          Seat #{seat.seatNumber}
+        </span>
+        {seat.vacant ? (
+          <span className="rounded-full border border-warning/40 bg-warning/10 px-2 py-0.5 text-body-sm font-semibold uppercase tracking-wide text-warning">
+            Open
           </span>
+        ) : (
+          seat.isDivergent && (
+            <span className="rounded-full border border-warning/40 bg-warning/10 px-2 py-0.5 text-body-sm font-medium text-warning">
+              Divergent
+            </span>
+          )
         )}
       </div>
 

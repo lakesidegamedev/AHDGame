@@ -15,6 +15,7 @@ export function VpnGateBanner() {
     if (!signedIn) return;
     let cancelled = false;
     async function load() {
+      if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
       try {
         const res = await fetch("/api/auth/vpn-status", { cache: "no-store" });
         if (!res.ok) return;
@@ -24,18 +25,23 @@ export function VpnGateBanner() {
         // Best-effort: the server still enforces the gate.
       }
     }
+    const handleVisibility = () => {
+      if (document.visibilityState === "visible") void load();
+    };
     void load();
     const handle = setInterval(load, POLL_INTERVAL_MS);
+    document.addEventListener("visibilitychange", handleVisibility);
     return () => {
       cancelled = true;
       clearInterval(handle);
+      document.removeEventListener("visibilitychange", handleVisibility);
     };
   }, [signedIn]);
 
   if (!signedIn || !gated) return null;
 
   return (
-    <div className="border-b border-amber-700 bg-amber-600 text-white" role="alert">
+    <div className="border-b border-warning/40 bg-warning text-background" role="alert">
       <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-2">
         <p className="text-body">
           <span className="font-semibold">You&apos;re connected through a VPN.</span> Turn it off to
@@ -45,7 +51,7 @@ export function VpnGateBanner() {
           href={COMMUNITY_DISCORD_URL}
           target="_blank"
           rel="noreferrer"
-          className="rounded bg-white/15 px-3 py-1 text-body-sm font-medium hover:bg-white/25"
+          className="rounded bg-background/15 px-3 py-1 text-body-sm font-medium hover:bg-background/25"
         >
           Request VPN access
         </a>

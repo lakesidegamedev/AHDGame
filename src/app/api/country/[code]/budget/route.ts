@@ -21,7 +21,7 @@ import { handleRouteError, errorResponse, statusResponse } from "@/lib/api/error
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { parseJsonBody } from "@/lib/api/validate";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
-import { getGameState } from "@/lib/gameState";
+import { getCachedGameStateCore } from "@/lib/gameState";
 import { STARTING_YEAR, TURNS_PER_YEAR } from "@/lib/constants/turnTime";
 import { calculateFiscalYear } from "@/lib/budget/fiscalYear";
 import { UK_LAWS } from "@/lib/countries/uk/data/ukLaws";
@@ -77,7 +77,7 @@ const PROGRAM_LEVERS = UK_LAWS.filter(
 }));
 
 async function resolveFiscalYear(db: Awaited<ReturnType<typeof getDb>>): Promise<number> {
-  const gameState = await getGameState(db);
+  const gameState = await getCachedGameStateCore(db);
   const currentTurn = gameState?.currentTurn ?? 1;
   const startingYear = gameState?.startingYear ?? STARTING_YEAR;
   const currentYear =

@@ -175,7 +175,7 @@ export function StateDetailModal({
                       {trend !== undefined && Math.abs(trend) >= 0.01 && (
                         <span
                           className={`text-body-sm tabular-nums ${
-                            trend > 0 ? "text-green-500" : "text-red-500"
+                            trend > 0 ? "text-success" : "text-error"
                           }`}
                           title="Vote share change per turn"
                         >

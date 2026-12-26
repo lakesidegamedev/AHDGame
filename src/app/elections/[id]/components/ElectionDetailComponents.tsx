@@ -8,7 +8,7 @@ import {
 } from "@/lib/elections/rules/primaryEstimateNote";
 import { Avatar } from "@/components/Avatar";
 import { PartyLogo } from "@/components/PartyLogo";
-import { Card, CardSubLabel } from "@/components/ui";
+import { Card, CardSubLabel } from "@/components/ui/Card";
 import { PrimaryLineGraph } from "./ElectionDetailCharts";
 import { buildCandidateColorMap } from "@/lib/campaigns/candidateColor";
 import type { PartyGroup, SnapshotPoint } from "./ElectionDetailTypes";
@@ -205,7 +205,7 @@ export function PartySection({
                         </span>
                       )}
                       {c.isNPP && (
-                        <span className="rounded-full bg-purple-500/20 border border-purple-500/40 px-1.5 py-0.5 text-body-sm text-purple-400 shrink-0">
+                        <span className="rounded-full bg-secondary/15 border border-secondary/40 px-1.5 py-0.5 text-body-sm text-secondary shrink-0">
                           <NppAbbr />
                         </span>
                       )}
@@ -221,7 +221,7 @@ export function PartySection({
                         <span className="text-body-sm text-muted italic shrink-0">Uncontested</span>
                       )}
                       {isAdvancing && !isUncontested && inPrimary && (
-                        <span className="rounded-full bg-green-500/20 border border-green-500/40 px-1.5 py-0.5 text-body-sm text-green-400 shrink-0 font-medium">
+                        <span className="rounded-full bg-success/15 border border-success/40 px-1.5 py-0.5 text-body-sm text-success shrink-0 font-medium">
                           {isGuaranteedAdvance ? "Advancing" : "Projected to advance"}
                         </span>
                       )}

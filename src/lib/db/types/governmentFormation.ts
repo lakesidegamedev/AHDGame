@@ -16,6 +16,31 @@ import type { SuccessionFill } from "@/lib/elections/rules/executiveSuccession";
 export type GovernmentFormationStatus = "pending" | "formed" | "collapsed";
 export type GovernmentFormationType = "majority" | "coalition" | "minority" | "admin";
 
+export type CoalitionPactKind = "coalition" | "confidence_and_supply";
+export type CoalitionPactStatus = "active" | "strained" | "broken";
+
+export interface CoalitionPactBreach {
+  id: string;
+  kind: "policy_red_line" | "cabinet_quota" | "partner_withdrawal" | "pm_withdrawal";
+  partyId: string;
+  turn: number;
+  summary: string;
+  billId?: string;
+  policyDomain?: string;
+}
+
+export interface CoalitionPact {
+  id: string;
+  partnerPartyIds: string[];
+  kind: CoalitionPactKind;
+  promisedCabinetSeatsByParty: Record<string, number>;
+  redLineDomains: string[];
+  signedAtTurn: number;
+  status: CoalitionPactStatus;
+  brokenBy?: "pm" | "partner" | null;
+  breaches: CoalitionPactBreach[];
+}
+
 export interface PersistedElectoralMandate {
   /** Party sequential id the mandate belongs to. */
   partyId: string;
@@ -67,6 +92,8 @@ export interface GovernmentFormation {
   coalitionRefusalElection?: { key: string; seats: Record<string, number> } | null;
   /** Explicit parliamentary tolerance, distinct from cabinet support. */
   confidenceAbstentionPartyIds?: string[]; // party sequentialIds in supporting coalition
+  /** Optional binding coalition or confidence-and-supply pact for parliamentary governments. */
+  coalitionPact?: CoalitionPact | null;
   totalSeatsSupporting: number;
   majorityThreshold: number; // 326 for UK
 

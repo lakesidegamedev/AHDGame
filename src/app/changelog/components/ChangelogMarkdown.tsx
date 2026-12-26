@@ -170,13 +170,13 @@ export function ChangelogMarkdown({ content, compact = false }: ChangelogMarkdow
           }
           if (className?.startsWith("language-")) {
             return (
-              <code className="block overflow-x-auto rounded-lg bg-zinc-900 p-3 font-mono text-body-sm leading-relaxed text-emerald-400">
+              <code className="block overflow-x-auto rounded-lg border border-card-border bg-card-elevated p-3 font-mono text-body-sm leading-relaxed text-success">
                 {children}
               </code>
             );
           }
           return (
-            <code className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-body-sm text-emerald-400">
+            <code className="rounded border border-card-border bg-card-elevated px-1.5 py-0.5 font-mono text-body-sm text-success">
               {children}
             </code>
           );

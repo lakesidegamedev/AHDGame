@@ -28,20 +28,34 @@ import {
 } from "@/app/country/[code]/stockmarket/components/ExchangeSelector";
 import { getExchangeApiKey } from "@/lib/stockExchange/rules/exchangeRegistry";
 import { aggregateExchangeTotals } from "@/lib/stockExchange/aggregate";
-import { pillClass } from "@/components/ui/selectedState";
 
 // Only the selected tab mounts its content. The default overview stays eager.
 const PanelFallback = () => (
   <div className="h-64 animate-pulse rounded-lg bg-muted" aria-hidden="true" />
 );
 
-// Sized to the chart card's own loading state (header, range buttons, plot,
-// footnote) so the tabs below do not jump when the chart code arrives.
+// Sized to the chart card's own chrome and plot height (h-60 sm:h-80) so the
+// tabs below do not jump when the chart chunk arrives.
 const ChartFallback = () => (
   <div
-    className="h-[572px] animate-pulse rounded-xl border border-card-border bg-card sm:h-[506px]"
+    className="overflow-hidden rounded-xl border border-card-border bg-card shadow-sm"
     aria-hidden="true"
-  />
+  >
+    <div className="space-y-2 border-b border-card-border px-4 pt-4 pb-3">
+      <div className="h-5 w-48 animate-pulse rounded bg-muted" />
+      <div className="h-4 w-3/4 max-w-xl animate-pulse rounded bg-muted" />
+      <div className="min-h-5 h-5 w-40 animate-pulse rounded bg-muted" />
+      <div className="h-7 w-72 animate-pulse rounded bg-muted" />
+    </div>
+    <div className="px-4 pt-3">
+      <div className="mb-2 h-4 w-56 animate-pulse rounded bg-muted" />
+      <div className="mb-2 min-h-4 h-4 w-48 animate-pulse rounded bg-muted" />
+      <div className="h-60 w-full animate-pulse rounded bg-muted sm:h-80" />
+    </div>
+    <div className="mt-3 border-t border-card-border px-4 py-2">
+      <div className="h-10 w-full animate-pulse rounded bg-muted sm:h-8" />
+    </div>
+  </div>
 );
 
 const StockMarketChart = dynamic(
@@ -106,18 +120,15 @@ function useChartOpen(): {
   chartReady: boolean;
   setChartOpen: (open: boolean) => void;
 } {
-  // Open by default, matching the stored default, so the server render already
-  // holds the chart's space. Only a player who closed it sees it collapse.
+  // Keep SSR and initial hydration aligned, then sync preference immediately in
+  // the effect instead of deferring a frame via requestAnimationFrame.
   const [open, setOpen] = useState<boolean | null>(null);
   useEffect(() => {
-    const frame = window.requestAnimationFrame(() => {
-      try {
-        setOpen(window.localStorage.getItem(CHART_KEY) !== "0");
-      } catch {
-        setOpen(true);
-      }
-    });
-    return () => window.cancelAnimationFrame(frame);
+    try {
+      setOpen(window.localStorage.getItem(CHART_KEY) !== "0");
+    } catch {
+      setOpen(true);
+    }
   }, []);
   return {
     chartOpen: open ?? true,
@@ -133,7 +144,13 @@ function useChartOpen(): {
   };
 }
 
-export function MarketHub({ previews }: { previews?: MarketOverviewPreviews | null } = {}) {
+export function MarketHub({
+  previews,
+  initialStocks,
+}: {
+  previews?: MarketOverviewPreviews | null;
+  initialStocks?: ExchangeData | null;
+} = {}) {
   const groupT = useTranslations("corporations.marketGroups");
   const router = useRouter();
   const pathname = usePathname();
@@ -154,13 +171,16 @@ export function MarketHub({ previews }: { previews?: MarketOverviewPreviews | nu
   const [compareOpen, setCompareOpen] = useState(false);
   const [compareData, setCompareData] = useState<Record<string, ExchangeCompareRow>>({});
   const [compareLoading, setCompareLoading] = useState(false);
+  const [marketVersion, setMarketVersion] = useState(0);
 
   const commodities = useMarketJson<{ commodities?: CommodityData[] }>(
     tab === "commodities" || (tab === "overview" && previews?.movers == null)
       ? "/api/commodities"
       : null
   );
-  const sectors = useMarketJson<SectorsForSaleResponse>(tab === "overview" ? sectorsUrl(1) : null);
+  const sectors = useMarketJson<SectorsForSaleResponse>(
+    tab === "overview" ? `${sectorsUrl(1)}&preview=5` : null
+  );
   // Standing supply offers name the viewer's corporations and require auth, so
   // a signed-out visit must not request them (the 401 is a console error).
   const hasSession = useHasSession();
@@ -262,7 +282,13 @@ export function MarketHub({ previews }: { previews?: MarketOverviewPreviews | nu
         offers={offers}
       />
     ),
-    stocks: <StocksPanel key={exchangeApi} exchange={exchangeApi} />,
+    stocks: (
+      <StocksPanel
+        key={`${exchangeApi}-${marketVersion}`}
+        exchange={exchangeApi}
+        initialData={marketVersion === 0 ? initialStocks : null}
+      />
+    ),
     bonds: <BondsPanel />,
     funds: <FundsPanel />,
     "sub-groups": <SubsidiaryGroupsPanel country={exchangeFilter} />,
@@ -282,7 +308,7 @@ export function MarketHub({ previews }: { previews?: MarketOverviewPreviews | nu
 
   return (
     <div className="min-h-screen bg-background pb-16">
-      <main className="mx-auto max-w-7xl space-y-4 px-4 py-6 sm:px-6">
+      <div className="mx-auto max-w-7xl space-y-4 px-4 py-6 sm:px-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <div className="flex items-center gap-2">
@@ -291,46 +317,53 @@ export function MarketHub({ previews }: { previews?: MarketOverviewPreviews | nu
               {tab === "bonds" && <WikiHelpLink screen="bond-market" />}
             </div>
           </div>
-          <MarketCorporationAction />
+          <MarketCorporationAction
+            onCorporationFounded={() => {
+              setMarketVersion((v) => v + 1);
+              router.refresh();
+            }}
+          />
         </div>
 
-        <section aria-label="Stock market chart">
-          <div className="flex items-center justify-between">
-            <h2 className="text-heading font-bold text-foreground">Stock market</h2>
-            <button
-              type="button"
-              aria-expanded={chartOpen}
-              disabled={!chartReady}
-              onClick={() => setChartOpen(!chartOpen)}
-              className="inline-flex h-8 items-center gap-1 rounded-md border border-card-border px-2.5 text-body-sm font-medium text-foreground enabled:hover:bg-card-elevated disabled:cursor-wait"
-            >
-              {chartOpen ? (
-                <ChevronUp className="h-3.5 w-3.5" />
-              ) : (
-                <ChevronDown className="h-3.5 w-3.5" />
-              )}
-              {chartOpen ? "Hide chart" : "Show chart"}
-            </button>
-          </div>
-          <div className="mt-3 flex w-full min-w-0 flex-wrap items-start justify-end">
-            <ExchangeSelector
-              exchangeMeta={exchangeMeta}
-              exchangeFilter={exchangeFilter}
-              compareData={compareData}
-              compareLoading={compareLoading}
-              compareOpen={compareOpen}
-              onToggleCompare={() => {
-                if (!compareOpen) void loadMissingComparisons();
-                setCompareOpen(!compareOpen);
-              }}
-              onRetryCompare={() => void loadMissingComparisons()}
-              onSelect={setExchange}
-            />
-          </div>
-          {chartOpen && (
-            <StockMarketChart exchangeFilter={exchangeFilter} refreshKey={null} currentTurn={0} />
-          )}
-        </section>
+        {(tab === "overview" || tab === "stocks") && (
+          <section aria-label="Stock market chart">
+            <div className="flex items-center justify-between">
+              <h2 className="text-heading font-bold text-foreground">Stock market</h2>
+              <button
+                type="button"
+                aria-expanded={chartOpen}
+                disabled={!chartReady}
+                onClick={() => setChartOpen(!chartOpen)}
+                className="inline-flex h-8 items-center gap-1 rounded-md border border-card-border px-2.5 text-body-sm font-medium text-foreground enabled:hover:bg-card-elevated disabled:cursor-wait"
+              >
+                {chartOpen ? (
+                  <ChevronUp className="h-3.5 w-3.5" />
+                ) : (
+                  <ChevronDown className="h-3.5 w-3.5" />
+                )}
+                {chartOpen ? "Hide chart" : "Show chart"}
+              </button>
+            </div>
+            <div className="mt-3 flex w-full min-w-0 flex-wrap items-start justify-end">
+              <ExchangeSelector
+                exchangeMeta={exchangeMeta}
+                exchangeFilter={exchangeFilter}
+                compareData={compareData}
+                compareLoading={compareLoading}
+                compareOpen={compareOpen}
+                onToggleCompare={() => {
+                  if (!compareOpen) void loadMissingComparisons();
+                  setCompareOpen(!compareOpen);
+                }}
+                onRetryCompare={() => void loadMissingComparisons()}
+                onSelect={setExchange}
+              />
+            </div>
+            {chartOpen && (
+              <StockMarketChart exchangeFilter={exchangeFilter} refreshKey={null} currentTurn={0} />
+            )}
+          </section>
+        )}
 
         <div className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
           <div
@@ -339,7 +372,7 @@ export function MarketHub({ previews }: { previews?: MarketOverviewPreviews | nu
             onBlur={(event) => {
               if (!event.currentTarget.contains(event.relatedTarget)) setFocusedTab(null);
             }}
-            className="flex min-w-max gap-1 border-b border-card-border pb-2"
+            className="flex min-w-max gap-1 border-b border-card-border"
           >
             {MARKET_TABS.map((t, index) => (
               <button
@@ -356,7 +389,11 @@ export function MarketHub({ previews }: { previews?: MarketOverviewPreviews | nu
                 }}
                 onKeyDown={(event) => handleTabKeyDown(event, index)}
                 onClick={() => setTab(t.key)}
-                className={`h-8 whitespace-nowrap px-3 text-body-sm font-medium sm:text-body focus-visible:outline-2 focus-visible:-outline-offset-2 ${pillClass(tab === t.key)}`}
+                className={`whitespace-nowrap border-b-2 px-3.5 py-2.5 text-body-sm font-medium transition-colors sm:text-body focus-visible:outline-2 focus-visible:-outline-offset-2 ${
+                  tab === t.key
+                    ? "border-primary text-foreground"
+                    : "border-transparent text-muted hover:border-card-border hover:text-foreground"
+                }`}
               >
                 {t.key === "sub-groups" ? groupT("tab") : t.label}
               </button>
@@ -378,7 +415,7 @@ export function MarketHub({ previews }: { previews?: MarketOverviewPreviews | nu
             </div>
           ))}
         </div>
-      </main>
+      </div>
     </div>
   );
 }

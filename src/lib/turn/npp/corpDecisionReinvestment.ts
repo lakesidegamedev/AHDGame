@@ -19,7 +19,10 @@ import type { CorporationType } from "@/lib/constants/corporations";
 import type { CorporateSector, SectorBuildOrder } from "@/lib/db/types";
 import { isStateOwned } from "@/lib/nationalization/nationalCorporation";
 import { pacedCandidate, type ReinvestCandidate } from "@/lib/turn/npp/reinvestCandidatePool";
-import { groupNeedForSector } from "@/lib/corporations/groups/supplyNeeds";
+import {
+  evaluateGroupSupplySectorStatus,
+  groupSupplyReinvestPriority,
+} from "@/lib/corporations/groups/rules/supplyFocus";
 import {
   AUTOPILOT_CAPEX_SIZING_SLACK,
   AUTOPILOT_GROWTH_STEP_OF_RUN,
@@ -372,8 +375,13 @@ export function decideNppCapacityReinvestment({
         (sum, o) => sum + (Number.isFinite(o.unitsOrdered) ? Math.max(0, o.unitsOrdered) : 0),
         0
       );
-      const groupShort =
-        groupNeedForSector(sector, ctx.groupSupplyNeeds, ctx.turn).missingUnits > 0;
+      const groupSupplyStatus = ctx.groupSupplyNeeds
+        ? evaluateGroupSupplySectorStatus(sector, ctx.groupSupplyNeeds, ctx.turn)
+        : null;
+      const groupShort = groupSupplyStatus?.hasDeficit === true;
+      const groupSupplyPriority = groupSupplyStatus
+        ? groupSupplyReinvestPriority(groupSupplyStatus)
+        : 0;
       const canGrow =
         // Autopilot never grows on a shortage alone: the plant must already earn.
         (sp.isProfitable || (criticalShortage && !autopilot)) &&
@@ -389,7 +397,7 @@ export function decideNppCapacityReinvestment({
         // A price-read shortage cannot override a cell whose incumbents the
         // throttle already holds deep under capacity (rules/marketSaturation).
         (utilization >= NPP_GROWTH_MIN_UTILIZATION ||
-          (criticalShortage &&
+          ((criticalShortage || groupShort) &&
             !isMarketSaturated(placementSignals?.marketSaturationOf?.(sector)))) &&
         (sector.sectorType !== "extraction" ||
           (extractionHeadroom > 0 && (mineUnmetUnits === null || mineUnmetUnits > 0)));
@@ -537,10 +545,16 @@ export function decideNppCapacityReinvestment({
       }
       // The room-to-build gate every automatic build shares: no unmet demand
       // for the output, or none measured, means neither leg is ordered. A
-      // growth leg sized on a measured shortage is demand-led and passes.
+      // growth leg sized on a measured shortage, or a computer-run plant facing
+      // a critical unsaturated shortage, passes.
+      const criticalShortageOverride =
+        !autopilot &&
+        criticalShortage &&
+        !isMarketSaturated(placementSignals?.marketSaturationOf?.(sector)) &&
+        growthUnits > 0;
       const roomGate = evaluateAutoBuildRoomGate({
         roomUnits: measuredRoomOf(sector),
-        demandLed: shortageSizing != null && growthUnits > 0,
+        demandLed: (shortageSizing != null && growthUnits > 0) || criticalShortageOverride,
       });
       if (roomGate) {
         growthUnits = 0;
@@ -572,7 +586,9 @@ export function decideNppCapacityReinvestment({
         unmetUnits,
         interventionPriority,
         groupShort,
+        groupSupplyPriority,
         shortageGrowth: growthUnits > 0 ? shortageSizing?.shortageGrowth : undefined,
+        ...(criticalShortageOverride ? { criticalShortageOverride: true } : {}),
       });
     }
 
@@ -583,6 +599,7 @@ export function decideNppCapacityReinvestment({
       (a, b) =>
         Number(groupDirection?.regions.includes(b.sector.stateId) ?? false) -
           Number(groupDirection?.regions.includes(a.sector.stateId) ?? false) ||
+        (b.groupSupplyPriority ?? 0) - (a.groupSupplyPriority ?? 0) ||
         Number(b.groupShort === true) - Number(a.groupShort === true) ||
         Number(b.interventionPriority > 0) - Number(a.interventionPriority > 0) ||
         b.interventionPriority - a.interventionPriority ||
@@ -595,26 +612,29 @@ export function decideNppCapacityReinvestment({
       // NPP growth shares the cell's per-turn budget of new capacity with every
       // other NPP order; replacement of worn capacity is never paced.
       if (!autopilot && candidate.growthUnits > 0 && placementSignals?.paceRoomUnitsOf) {
-        const paced = pacedCandidate(candidate, {
-          roomUnits: placementSignals.paceRoomUnitsOf(
-            {
-              stateId: candidate.sector.stateId,
-              countryId: candidate.sector.countryId ?? corp.countryId,
-              sectorType: candidate.sector.sectorType,
-            },
-            demandClaims,
-            candidate.sector.sectorType === "extraction"
-              ? { strategyId: candidate.sector.strategyId ?? null }
-              : undefined
-          ),
-          plantUnits: plantSizeForSector(candidate.sector),
-          wholePlants: plants?.wholePlants === true,
-        });
-        candidate.growthUnits = paced.growthUnits;
-        candidate.units = paced.units;
-        if (!(candidate.units > 0)) {
-          observeReinvestCandidate("below_minimum_order", candidate.sector, 0, null);
-          continue;
+        const paceRoom = placementSignals.paceRoomUnitsOf(
+          {
+            stateId: candidate.sector.stateId,
+            countryId: candidate.sector.countryId ?? corp.countryId,
+            sectorType: candidate.sector.sectorType,
+          },
+          demandClaims,
+          candidate.sector.sectorType === "extraction"
+            ? { strategyId: candidate.sector.strategyId ?? null }
+            : undefined
+        );
+        if (paceRoom > 0 || !candidate.criticalShortageOverride) {
+          const paced = pacedCandidate(candidate, {
+            roomUnits: paceRoom,
+            plantUnits: plantSizeForSector(candidate.sector),
+            wholePlants: plants?.wholePlants === true,
+          });
+          candidate.growthUnits = paced.growthUnits;
+          candidate.units = paced.units;
+          if (!(candidate.units > 0)) {
+            observeReinvestCandidate("below_minimum_order", candidate.sector, 0, null);
+            continue;
+          }
         }
       }
       const { sector, units } = candidate;

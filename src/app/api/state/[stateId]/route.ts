@@ -23,7 +23,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ stat
     );
     if (!state) throw notFound("State not found");
     return NextResponse.json(state, {
-      headers: { "Cache-Control": "public, max-age=300, stale-while-revalidate=600, no-transform" },
+      headers: { "Cache-Control": "public, max-age=300, stale-while-revalidate=600" },
     });
   } catch (error) {
     return handleRouteError(error);

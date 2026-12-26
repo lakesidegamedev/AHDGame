@@ -2,7 +2,7 @@
 
 import { InlineError } from "@/components/ui/InlineError";
 import { useEffect, useState } from "react";
-import { Button } from "@/components/ui";
+import { Button } from "@/components/ui/Button";
 import { mutualDefenceBasis } from "@/lib/constants/mutualDefence";
 import { canTableResolutionType } from "@/lib/constants/orgCategory";
 import type { ConflictOption } from "@/lib/military/dto/conflictOption";

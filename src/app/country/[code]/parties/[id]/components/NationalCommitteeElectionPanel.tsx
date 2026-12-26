@@ -155,7 +155,7 @@ export function NationalCommitteeElectionPanel({
                   {committeeLabel} election
                 </h3>
                 {isVoting && (
-                  <span className="h-2 w-2 rounded-full bg-red-500" title="Voting in progress" />
+                  <span className="h-2 w-2 rounded-full bg-error" title="Voting in progress" />
                 )}
               </div>
               <p className="text-body-sm text-muted">{`Elect 6 members to the ${committeeLabel}`}</p>
@@ -201,7 +201,7 @@ export function NationalCommitteeElectionPanel({
                     if (confirm("Withdraw from this race?")) handleEnter(true);
                   }}
                   disabled={loading}
-                  className="inline-flex items-center justify-center rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2 text-body-sm font-bold text-red-400 transition-colors hover:bg-red-500/20 disabled:opacity-50"
+                  className="inline-flex items-center justify-center rounded-lg border border-error/30 bg-error/10 px-4 py-2 text-body-sm font-bold text-error transition-colors hover:bg-error/20 disabled:opacity-50"
                 >
                   {loading ? "Processing..." : "Withdraw campaign"}
                 </button>
@@ -218,7 +218,7 @@ export function NationalCommitteeElectionPanel({
               <div className="flex items-center justify-between px-1">
                 <h4 className="text-body-sm font-semibold text-muted flex items-center gap-2">
                   Candidates
-                  <span className="rounded-full bg-card-elevated px-1.5 py-0.5 text-body-sm text-muted-foreground">
+                  <span className="rounded-full bg-card-elevated px-1.5 py-0.5 text-body-sm text-muted">
                     {election.candidates.length}
                   </span>
                 </h4>

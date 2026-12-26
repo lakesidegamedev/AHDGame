@@ -1,10 +1,10 @@
-import { Skeleton } from "@/components/ui";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { CardSkeleton, StatGridSkeleton } from "@/components/ui/loading-skeletons";
 
 /** Reserves space during navigation while the server loads the page artwork. */
 export default function ActionsLoading() {
   return (
-    <main className="mx-auto max-w-7xl space-y-8 overflow-x-hidden px-4 py-8 sm:px-6">
+    <div className="mx-auto max-w-7xl space-y-8 overflow-x-hidden px-4 py-8 sm:px-6">
       <div className="space-y-2">
         <Skeleton className="h-9 w-48" />
         <Skeleton className="h-4 w-96" />
@@ -27,6 +27,6 @@ export default function ActionsLoading() {
           </CardSkeleton>
         ))}
       </div>
-    </main>
+    </div>
   );
 }

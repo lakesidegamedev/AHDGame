@@ -4,9 +4,10 @@ import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 vi.mock("@/lib/auth", () => ({ getAuthUser: vi.fn().mockResolvedValue(null) }));
-vi.mock("@/lib/gameState", () => ({
-  getGameState: vi.fn().mockResolvedValue({ currentTurn: 410 }),
-}));
+vi.mock("@/lib/gameState", () => {
+  const getGameState = vi.fn().mockResolvedValue({ currentTurn: 410 });
+  return { getGameState, getCachedGameStateCore: getGameState };
+});
 vi.mock("@/lib/cabinet/liveGameYear", () => ({
   getLiveGameYear: vi.fn().mockResolvedValue(1953),
   getManuallyEnabledSeats: vi.fn().mockResolvedValue([]),

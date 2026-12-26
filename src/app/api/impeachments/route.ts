@@ -8,7 +8,7 @@ import { getCharacterByUserId } from "@/lib/db/characterLookup";
 import { parseJsonBody } from "@/lib/api/validate";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
-import { getGameState } from "@/lib/gameState";
+import { getCachedGameStateCore } from "@/lib/gameState";
 import { getExecutiveOfficialFilter } from "@/lib/elections/executiveOfficeFilters";
 import { governorOfficialFilter } from "@/lib/db/electedOfficialScope";
 import { loadImpeachmentFilingWindow } from "@/lib/impeachment/filingWindow";
@@ -156,7 +156,7 @@ export async function GET(request: Request) {
           countryId as CountryId,
           office === "governor" ? "governor" : "president",
           state?.toUpperCase(),
-          (await getGameState(db))?.currentTurn ?? 0
+          (await getCachedGameStateCore(db))?.currentTurn ?? 0
         )
       : null;
 

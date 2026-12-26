@@ -53,6 +53,7 @@ import { getNextSequentialId } from "@/lib/db/sequentialId";
 import { randomBrandColor } from "@/lib/corporations/brandColor";
 import { boardSeatCount, initialBoardSeats } from "@/lib/corporations/board/rules";
 import { nppOpeningUnits } from "@/lib/admin/seed/rules/nppOpeningSize";
+import { estimateOpeningEarningsBookValueAnchor } from "@/lib/admin/seed/rules/nppOpeningProfile";
 import { seedPlantLedger } from "@/lib/corporations/plantLedger";
 import { createNPP } from "@/lib/npp/generator";
 import {
@@ -169,8 +170,20 @@ export interface SpawnNppCorporationInput {
   countryId: CountryId;
   /** State code where the corporation is headquartered and operates */
   headquartersState: string;
+  /**
+   * Optional additional region IDs receiving matching-type opening sectors for
+   * this corporation (e.g. a contiguous regional footprint). Duplicates and
+   * `headquartersState` are skipped.
+   */
+  additionalSectorStates?: readonly string[];
   /** Starting liquid capital in the country's local currency (default: 2_000_000) */
   startingCapital?: number;
+  /** Optional anchor-currency treasury override (era- and FX-converted when `startingCapital` is omitted). */
+  startingCapitalAnchor?: number;
+  /** Standard plants per opening sector (default: 1). Scales capacity and workers. */
+  plantsPerSector?: number;
+  /** When true, prices granted plants and earnings power into opening `sharePrice`. */
+  priceOpeningEarnings?: boolean;
   /** Starting revenue for the initial sector (default: the standard opening plant for the lane) */
   startingRevenue?: number;
   /** Optional maximum daily revenue in anchor currency, for deposit-limited seeds. */
@@ -507,6 +520,7 @@ export interface GrantNppSectorInput {
   startingRevenue: number;
   /** Opening capacity in output units/day on the standard strategy basis. */
   startingCapacityUnitsStandard: number;
+  startingWorkers?: number;
   profitMargin: number;
   initialStrategyId?: string;
   foundedAtTurn?: number;
@@ -581,7 +595,7 @@ async function grantNppSector(
     // HOST-currency, converted from the ₳ `startingRevenue` above.
     revenue: startingRevenueLocal,
     profitMargin,
-    workers: DEFAULT_SECTOR_STARTING_WORKERS,
+    workers: input.startingWorkers ?? DEFAULT_SECTOR_STARTING_WORKERS,
     ...(input.initialStrategyId ? { strategyId: input.initialStrategyId } : {}),
     createdAt: now,
     updatedAt: now,
@@ -675,16 +689,24 @@ export async function spawnNppCorporation(
   // `corporateSectors` insert.
   const plantsEnabled = marketAtLeast(await getMarketSystemModeForDb(db), "plants");
   const lane = type;
+  const effectivePlantsPerSector = Math.max(1, Math.floor(input.plantsPerSector ?? 1));
   const revenuePerUnit = revenuePerCapacityUnit(type, eraUnitScale);
-  // Every opening corporation gets the same standard plants for its lane. An
-  // explicit admin revenue or a deposit ceiling can only change that size.
+  // Every opening corporation gets the same standard plants for its lane unless
+  // an explicit multiplier, admin revenue, or deposit ceiling changes that size.
   let startingRevenue: number;
   let startingUnits = 0;
+  let startingWorkers = Math.round(DEFAULT_SECTOR_STARTING_WORKERS * effectivePlantsPerSector);
   if (plantsEnabled) {
-    startingUnits =
-      customRevenue !== undefined ? customRevenue / revenuePerUnit : nppOpeningUnits(lane);
+    const uncappedUnits =
+      customRevenue !== undefined
+        ? customRevenue / revenuePerUnit
+        : nppOpeningUnits(lane) * effectivePlantsPerSector;
+    startingUnits = uncappedUnits;
     if (input.maximumStartingRevenue !== undefined) {
       startingUnits = Math.min(startingUnits, input.maximumStartingRevenue / revenuePerUnit);
+    }
+    if (uncappedUnits > 0 && startingUnits < uncappedUnits) {
+      startingWorkers = Math.max(1, Math.round(startingWorkers * (startingUnits / uncappedUnits)));
     }
     startingRevenue = startingUnits * revenuePerUnit;
   } else {
@@ -695,6 +717,59 @@ export async function spawnNppCorporation(
   }
   const profitMargin = customMargin ?? DEFAULT_PROFIT_MARGIN;
 
+  const extraStates = [...new Set(input.additionalSectorStates ?? [])].filter(
+    (stateId) => stateId !== headquartersState
+  );
+  if (extraStates.length > 0) {
+    const extraStateDocs = await statesCollection(db)
+      .find({ _id: { $in: extraStates } })
+      .toArray();
+    const extraStateById = new Map(extraStateDocs.map((doc) => [doc._id, doc]));
+    for (const extraStateId of extraStates) {
+      const extraState = extraStateById.get(extraStateId);
+      if (!extraState) {
+        throw new Error(`State "${extraStateId}" not found`);
+      }
+      if (extraState.countryId !== countryId) {
+        throw new Error(
+          `State "${extraStateId}" belongs to country "${extraState.countryId}", not "${countryId}"`
+        );
+      }
+    }
+  }
+
+  const corpFxRate =
+    input.startingCapitalAnchor !== undefined || input.priceOpeningEarnings
+      ? await getCurrencyFxRate(db, currencyCode)
+      : 1;
+  const resolvedStartingCapitalAnchor =
+    (input.startingCapitalAnchor ?? NPP_DEFAULT_STARTING_CAPITAL_ANCHOR) *
+    getEraNominalScale(preset);
+  const resolvedStartingCapital =
+    customCapital ??
+    (input.startingCapitalAnchor !== undefined
+      ? Math.round(anchorToCorpCapital(resolvedStartingCapitalAnchor, currencyCode, corpFxRate))
+      : undefined);
+  const additionalBookValueLocal = input.priceOpeningEarnings
+    ? anchorToCorpCapital(
+        estimateOpeningEarningsBookValueAnchor({
+          countryId,
+          type,
+          sectorCount: 1 + extraStates.length,
+          perSectorDailyRevenueAnchor: startingRevenue,
+          profitMargin,
+          startingCapitalAnchor:
+            customCapital !== undefined
+              ? corpFxRate > 0
+                ? customCapital / corpFxRate
+                : customCapital
+              : resolvedStartingCapitalAnchor,
+        }),
+        currencyCode,
+        corpFxRate
+      )
+    : undefined;
+
   const { corpDoc, corpId, npp, startingCapital, sequentialId, tickerSymbol } =
     await createNppCorporationShell(db, {
       name,
@@ -703,7 +778,8 @@ export async function spawnNppCorporation(
       headquartersState,
       currencyCode,
       preset,
-      startingCapital: customCapital,
+      startingCapital: resolvedStartingCapital,
+      ...(additionalBookValueLocal !== undefined ? { additionalBookValueLocal } : {}),
       brandColor,
       tickerSymbol: customTicker,
       realName: input.realName,
@@ -719,12 +795,30 @@ export async function spawnNppCorporation(
     type,
     startingRevenue,
     startingCapacityUnitsStandard: startingUnits,
+    startingWorkers,
     profitMargin,
     initialStrategyId: input.initialStrategyId,
     foundedAtTurn: input.foundedAtTurn,
     plantsEnabled,
     now,
   });
+
+  for (const extraStateId of extraStates) {
+    await grantNppSector(db, {
+      corpDoc,
+      stateId: extraStateId,
+      countryId,
+      type,
+      startingRevenue,
+      startingCapacityUnitsStandard: startingUnits,
+      startingWorkers,
+      profitMargin,
+      initialStrategyId: input.initialStrategyId,
+      foundedAtTurn: input.foundedAtTurn,
+      plantsEnabled,
+      now,
+    });
+  }
 
   return {
     corporationId: corpId.toString(),
@@ -764,6 +858,26 @@ export async function batchSpawnNppCorporations(
     /** HQ state (default: country capital from NPP_CAPITAL_STATES) */
     headquartersState?: string;
     /**
+     * Optional per-competitor HQ regions cycled round-robin so multiple
+     * seeded competitors distribute across regional markets instead of all
+     * opening in one capital region. Falls back to `headquartersState`.
+     */
+    headquartersStates?: readonly string[];
+    /**
+     * Optional per-competitor HQ + contiguous additional sector state plans,
+     * indexed round-robin across competitors. Takes precedence over
+     * `headquartersStates` and `headquartersState`.
+     */
+    headquartersPlans?: readonly {
+      headquartersState: string;
+      additionalSectorStates?: readonly string[];
+      plantsPerSector?: number;
+      startingCapitalAnchor?: number;
+      priceOpeningEarnings?: boolean;
+      initialStrategyId?: string;
+      maximumStartingRevenue?: number;
+    }[];
+    /**
      * How many competing corps to spawn per sector type (default: 1). Each
      * one opens at the same standard size, so several per sector model real
      * intra-sector competition.
@@ -788,6 +902,10 @@ export async function batchSpawnNppCorporations(
   }
 
   const hqState = options?.headquartersState ?? defaultHq;
+  const hqPool =
+    options?.headquartersStates && options.headquartersStates.length > 0
+      ? options.headquartersStates
+      : [hqState];
 
   const sectorMarkets: Array<{
     type: CorporationType;
@@ -819,15 +937,30 @@ export async function batchSpawnNppCorporations(
       ]);
 
       try {
+        const planEntry =
+          options?.headquartersPlans && options.headquartersPlans.length > 0
+            ? options.headquartersPlans[i % options.headquartersPlans.length]!
+            : undefined;
         const result = await spawnNppCorporation(db, {
           name,
           realName: "sector",
           type,
           countryId,
-          headquartersState: hqState,
+          headquartersState: planEntry?.headquartersState ?? hqPool[i % hqPool.length]!,
+          ...(planEntry?.additionalSectorStates?.length
+            ? { additionalSectorStates: planEntry.additionalSectorStates }
+            : {}),
+          ...(planEntry?.plantsPerSector !== undefined
+            ? { plantsPerSector: planEntry.plantsPerSector }
+            : {}),
+          ...(planEntry?.startingCapitalAnchor !== undefined
+            ? { startingCapitalAnchor: planEntry.startingCapitalAnchor }
+            : {}),
+          ...(planEntry?.priceOpeningEarnings ? { priceOpeningEarnings: true } : {}),
           startingCapital: options?.startingCapital,
-          initialStrategyId: options?.initialStrategyId,
-          maximumStartingRevenue: options?.maximumStartingRevenue,
+          initialStrategyId: planEntry?.initialStrategyId ?? options?.initialStrategyId,
+          maximumStartingRevenue:
+            planEntry?.maximumStartingRevenue ?? options?.maximumStartingRevenue,
         });
         results.push(result);
       } catch (err) {

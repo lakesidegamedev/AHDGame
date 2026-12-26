@@ -36,6 +36,34 @@ import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
 import { commodityPricesCollection } from "@/lib/db/repositories/commodityPrices";
+import type { CurrencyCode } from "@/lib/constants/currencies";
+import { registerSectorCacheInvalidator } from "@/lib/corporations/sectorSnapshotCache";
+
+const SECTOR_MIX_CACHE_TTL_MS = 30_000;
+const sectorMixCache = new WeakMap<
+  Db,
+  Map<
+    string,
+    {
+      expiresAt: number;
+      promise: Promise<CountrySectorMixEntry[]>;
+    }
+  >
+>();
+
+registerSectorCacheInvalidator((db) => {
+  sectorMixCache.delete(db);
+});
+
+export function resetSectorMixCacheForTests(db?: Db): void {
+  if (db) sectorMixCache.delete(db);
+}
+
+export interface SectorMixPreloaded {
+  fxByCurrency?: ReadonlyMap<CurrencyCode, number>;
+  currentTurn?: number | null;
+  worldEpochId?: string | null;
+}
 
 export interface CountrySectorMixEntry {
   type: OperatingSectorType;
@@ -404,27 +432,60 @@ function buildPlantsMarketAggregation(args: {
   return { ownedByBucket, marketByBucket };
 }
 
-export async function aggregateCountrySectorMix(
+async function computeCountrySectorMix(
   db: Db,
-  countryId: CountryId
+  countryId: CountryId,
+  worldState: { currentTurn?: number | null; worldEpochId?: string | null } | null,
+  preloaded?: SectorMixPreloaded
 ): Promise<CountrySectorMixEntry[]> {
-  const [states, sectors, fxByCurrency, preset, worldState, storedPrices] = await Promise.all([
+  const [states, sectors, fxByCurrency, preset, storedPrices] = await Promise.all([
     statesCollection(db)
       .find({ countryId })
       .project<Pick<State, "_id" | "name" | "gdp">>({ name: 1, gdp: 1 })
       .toArray(),
-    corporateSectorsCollection(db).find({ countryId }).toArray(),
-    loadValuationFxRates(db),
+    corporateSectorsCollection(db)
+      .find(
+        { countryId },
+        {
+          projection: {
+            stateId: 1,
+            sectorType: 1,
+            revenue: 1,
+            capitalStock: 1,
+            operatingCapacityUnits: 1,
+            strategyId: 1,
+            transitionFromStrategyId: 1,
+            transitionStartTurn: 1,
+            mothballed: 1,
+          },
+        }
+      )
+      .toArray(),
+    preloaded?.fxByCurrency ? Promise.resolve(preloaded.fxByCurrency) : loadValuationFxRates(db),
     loadWorldPreset(db),
-    gameStateCollection(db).findOne(
-      { _id: "current" },
-      { projection: { currentTurn: 1, worldEpochId: 1 } }
-    ),
-    commodityPricesCollection(db).find({}).toArray(),
+    commodityPricesCollection(db)
+      .find(
+        {},
+        {
+          projection: {
+            commodity: 1,
+            turn: 1,
+            nationalSupply: 1,
+            nationalDemand: 1,
+            stateSupply: 1,
+            stateDemand: 1,
+          },
+        }
+      )
+      .toArray(),
   ]);
   // The national gap reads the funded country book of the prices' turn when
   // there is one: stored nationalDemand misses buyers with no state.
-  const prices = await withFundedNationalBalances(db, storedPrices, worldState?.worldEpochId);
+  const prices = await withFundedNationalBalances(
+    db,
+    storedPrices,
+    worldState?.worldEpochId ?? undefined
+  );
   const eraUnitScale = getEraUnitScale(preset);
   const currentTurn =
     typeof worldState?.currentTurn === "number" && Number.isFinite(worldState.currentTurn)
@@ -516,4 +577,46 @@ export async function aggregateCountrySectorMix(
       avgGrowth: null,
     };
   });
+}
+
+export async function aggregateCountrySectorMix(
+  db: Db,
+  countryId: CountryId,
+  preloaded?: SectorMixPreloaded
+): Promise<CountrySectorMixEntry[]> {
+  const hasPreloadedTurn =
+    preloaded !== undefined &&
+    preloaded.currentTurn !== undefined &&
+    preloaded.worldEpochId !== undefined;
+  const worldState = hasPreloadedTurn
+    ? { currentTurn: preloaded.currentTurn, worldEpochId: preloaded.worldEpochId }
+    : await gameStateCollection(db).findOne(
+        { _id: "current" },
+        { projection: { currentTurn: 1, worldEpochId: 1 } }
+      );
+  const turnKey =
+    typeof worldState?.currentTurn === "number" && Number.isFinite(worldState.currentTurn)
+      ? worldState.currentTurn
+      : "";
+  const epochKey = worldState?.worldEpochId ?? "";
+  const cacheKey = `${db.databaseName ?? ""}:${epochKey}:${turnKey}:${countryId}`;
+  const now = Date.now();
+  let dbCache = sectorMixCache.get(db);
+  if (!dbCache) {
+    dbCache = new Map();
+    sectorMixCache.set(db, dbCache);
+  }
+  const cached = dbCache.get(cacheKey);
+  if (cached && cached.expiresAt > now) {
+    return cached.promise;
+  }
+
+  const promise = computeCountrySectorMix(db, countryId, worldState, preloaded).catch((err) => {
+    if (sectorMixCache.get(db)?.get(cacheKey)?.promise === promise) {
+      sectorMixCache.get(db)?.delete(cacheKey);
+    }
+    throw err;
+  });
+  dbCache.set(cacheKey, { expiresAt: now + SECTOR_MIX_CACHE_TTL_MS, promise });
+  return promise;
 }

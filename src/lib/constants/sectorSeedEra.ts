@@ -177,6 +177,28 @@ export function getEraFounderShares(modernShares: number, preset?: string): numb
 }
 
 /**
+ * Starting-endowment boost for modern worlds (1991+) paired with the 25x
+ * global plant quantum so Low Income players can still found a first plant
+ * comfortably (e.g. 2019 manufacturing would otherwise exceed $1M).
+ * 1953/1979 keep 1x.
+ */
+export function startingEndowmentMultiplier(preset?: string): number {
+  if (!preset) return 1;
+  const year = preset.slice(0, 4);
+  if (
+    year === "1991" ||
+    year === "1999" ||
+    year === "2007" ||
+    year === "2019" ||
+    year === "2023" ||
+    year === "2027"
+  ) {
+    return 5;
+  }
+  return 1;
+}
+
+/**
  * Era-scaled corporation founding numbers, for the server route AND the
  * founding modal. Both must use this so the preview equals the charge.
  */
@@ -184,10 +206,11 @@ export function getEraFoundingBounds(
   preset: string | undefined,
   modern: { fee: number; baseline: number; min: number; max: number }
 ): { fee: number; baseline: number; min: number; max: number } {
+  const boost = startingEndowmentMultiplier(preset);
   return {
-    fee: getEraNominalAmount(modern.fee, preset),
-    baseline: getEraNominalAmount(modern.baseline, preset),
-    min: getEraNominalAmount(modern.min, preset),
+    fee: getEraNominalAmount(modern.fee * boost, preset),
+    baseline: getEraNominalAmount(modern.baseline * boost, preset),
+    min: getEraNominalAmount(modern.min * boost, preset),
     max: getEraNominalAmount(modern.max, preset),
   };
 }

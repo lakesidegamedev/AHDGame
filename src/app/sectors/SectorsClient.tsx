@@ -1,16 +1,17 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import Link from "next/link";
 import type { OperatingSectorType } from "@/lib/constants/corporationsClient";
 import { type CountryId } from "@/lib/constants/countriesCore";
 import { COUNTRY_IDS } from "@/lib/country/countryIds";
+import { CountryFlag } from "@/components/CountryFlag";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { CorporationLogo } from "@/components/corporation/CorporationLogo";
 import { useAuthMe } from "@/contexts/AuthDataContext";
 import { OPERATING_SECTOR_TYPES } from "@/lib/constants/corporationsClient";
 import { formatCount, formatPercent, formatPercentDelta } from "@/lib/ui/numbers";
-import { regionUrl } from "@/lib/urls";
+import { countryUrl, regionUrl } from "@/lib/urls";
 import { AnchorAmount, AnchorUnitNote } from "@/components/currency/AnchorUnit";
 
 type SectorView = "owned" | "forSale";
@@ -75,7 +76,7 @@ function formatNumber(n: number): string {
 }
 
 export default function SectorsClient() {
-  const { navData } = useAuthMe();
+  const { navData, loading: authLoading } = useAuthMe();
   const [data, setData] = useState<SectorsResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -87,23 +88,27 @@ export default function SectorsClient() {
   const [countryFilter, setCountryFilter] = useState<string>("");
   const [page, setPage] = useState(1);
 
-  // Default filters from user's corporation / character once on initial load
+  // Wait for auth bootstrap once before the initial fetch so user defaults
+  // apply on the first request instead of triggering mount double/triple fetches.
   const [defaultsApplied, setDefaultsApplied] = useState(false);
+  const abortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
-    if (defaultsApplied || !navData) return;
-    const corpType = navData.myCorporationType;
-    const corpCountry = navData.myCorporationCountryId;
-    const charCountry = navData.characterCountryId;
-    if (corpType && OPERATING_SECTOR_TYPES.includes(corpType as OperatingSectorType)) {
-      setTypeFilter(corpType);
-    }
-    const country = corpCountry || charCountry;
-    if (country && COUNTRY_IDS.has(country)) {
-      setCountryFilter(country);
+    if (defaultsApplied || authLoading) return;
+    if (navData) {
+      const corpType = navData.myCorporationType;
+      const corpCountry = navData.myCorporationCountryId;
+      const charCountry = navData.characterCountryId;
+      if (corpType && OPERATING_SECTOR_TYPES.includes(corpType as OperatingSectorType)) {
+        setTypeFilter(corpType);
+      }
+      const country = corpCountry || charCountry;
+      if (country && COUNTRY_IDS.has(country)) {
+        setCountryFilter(country);
+      }
     }
     setDefaultsApplied(true);
-  }, [navData, defaultsApplied]);
+  }, [navData, authLoading, defaultsApplied]);
 
   // Clear a default filter when its country is absent from the returned options.
   const availableCountries = data?.filters.countries;
@@ -111,10 +116,15 @@ export default function SectorsClient() {
     if (!availableCountries || !countryFilter) return;
     if (!availableCountries.some((c) => c.value === countryFilter)) {
       setCountryFilter("");
+      setPage(1);
     }
   }, [availableCountries, countryFilter]);
 
   const load = useCallback(async () => {
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+
     setLoading(true);
     setError("");
     try {
@@ -126,33 +136,38 @@ export default function SectorsClient() {
       if (typeFilter) params.set("type", typeFilter);
       if (countryFilter) params.set("country", countryFilter);
 
-      const res = await fetch(`/api/sectors?${params.toString()}`);
+      const res = await fetch(`/api/sectors?${params.toString()}`, {
+        signal: controller.signal,
+      });
+      if (controller.signal.aborted) return;
       if (!res.ok) {
         setError("Failed to load sectors");
         return;
       }
       const json = (await res.json()) as SectorsResponse;
+      if (controller.signal.aborted) return;
       setData(json);
-    } catch {
+    } catch (err) {
+      if (controller.signal.aborted || (err instanceof Error && err.name === "AbortError")) return;
       setError("Network error");
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) setLoading(false);
     }
   }, [view, sort, dir, page, typeFilter, countryFilter]);
 
   useEffect(() => {
+    if (!defaultsApplied) return;
     void load();
-  }, [load]);
-
-  // Reset page when filters change
-  useEffect(() => {
-    setPage(1);
-  }, [view, sort, dir, typeFilter, countryFilter]);
+    return () => {
+      abortRef.current?.abort();
+    };
+  }, [defaultsApplied, load]);
 
   const handleViewChange = (v: SectorView) => {
     setView(v);
     setSort("revenue");
     setDir("desc");
+    setPage(1);
   };
 
   return (
@@ -166,8 +181,39 @@ export default function SectorsClient() {
         <AnchorUnitNote className="mt-1" />
       </div>
 
+      {/* Summary KPI strip */}
+      {data && (
+        <section
+          aria-label="Sectors summary"
+          className="mb-6 grid grid-cols-1 gap-px overflow-hidden rounded-xl border border-card-border bg-card-border shadow-card sm:grid-cols-3"
+        >
+          <div className="bg-card px-4 py-3">
+            <div className="text-body-sm text-muted">Owned sectors</div>
+            <div className="mt-1 font-mono text-heading font-bold tabular-nums text-foreground">
+              {formatCount(data.counts.owned)}
+            </div>
+          </div>
+          <div className="bg-card px-4 py-3">
+            <div className="text-body-sm text-muted">Listed for sale</div>
+            <div className="mt-1 font-mono text-heading font-bold tabular-nums text-foreground">
+              {formatCount(data.counts.forSale)}
+            </div>
+          </div>
+          <div className="bg-card px-4 py-3">
+            <div className="text-body-sm text-muted">Matching results</div>
+            <div className="mt-1 font-mono text-heading font-bold tabular-nums text-foreground">
+              {formatCount(data.totalItems)}
+            </div>
+          </div>
+        </section>
+      )}
+
       {/* View tabs + counts */}
-      <div className="mb-6 flex flex-wrap gap-2">
+      <div
+        role="tablist"
+        aria-label="Sector listings"
+        className="mb-6 flex flex-wrap gap-6 border-b border-card-border"
+      >
         {VIEW_TABS.map((tab) => {
           const isActive = view === tab.key;
           const count = data?.counts[tab.key];
@@ -175,16 +221,18 @@ export default function SectorsClient() {
             <button
               key={tab.key}
               type="button"
+              role="tab"
+              aria-selected={isActive}
               onClick={() => handleViewChange(tab.key)}
-              className={`flex items-center gap-2 rounded-lg border px-4 py-2 text-body font-medium transition-colors ${
+              className={`-mb-px inline-flex items-center gap-2 border-b-2 pb-2.5 text-body font-medium transition-colors ${
                 isActive
-                  ? "bg-primary text-primary-foreground border-transparent"
-                  : "border-card-border bg-card text-muted hover:bg-card/80 hover:text-foreground"
+                  ? "border-primary text-foreground"
+                  : "border-transparent text-muted hover:text-foreground"
               }`}
             >
               {tab.label}
               {count !== undefined && (
-                <span className="rounded-full bg-card-border/50 px-2 py-0.5 text-body-sm font-semibold tabular-nums">
+                <span className="font-mono text-body-sm tabular-nums text-muted">
                   {formatCount(count)}
                 </span>
               )}
@@ -197,7 +245,10 @@ export default function SectorsClient() {
       <div className="mb-6 flex flex-wrap items-center gap-3">
         <select
           value={typeFilter}
-          onChange={(e) => setTypeFilter(e.target.value)}
+          onChange={(e) => {
+            setTypeFilter(e.target.value);
+            setPage(1);
+          }}
           className="rounded-lg border border-card-border bg-card px-3 py-2 text-body text-foreground"
         >
           <option value="">All sector types</option>
@@ -210,13 +261,16 @@ export default function SectorsClient() {
 
         <select
           value={countryFilter}
-          onChange={(e) => setCountryFilter(e.target.value)}
+          onChange={(e) => {
+            setCountryFilter(e.target.value);
+            setPage(1);
+          }}
           className="rounded-lg border border-card-border bg-card px-3 py-2 text-body text-foreground"
         >
           <option value="">All countries</option>
           {data?.filters.countries.map((c) => (
             <option key={c.value} value={c.value}>
-              {c.flag} {c.label}
+              {c.label}
             </option>
           ))}
         </select>
@@ -224,7 +278,10 @@ export default function SectorsClient() {
         <div className="ml-auto flex items-center gap-2">
           <select
             value={sort}
-            onChange={(e) => setSort(e.target.value as SectorSort)}
+            onChange={(e) => {
+              setSort(e.target.value as SectorSort);
+              setPage(1);
+            }}
             className="rounded-lg border border-card-border bg-card px-3 py-2 text-body text-foreground"
           >
             {SORT_OPTIONS.map((o) => (
@@ -235,7 +292,10 @@ export default function SectorsClient() {
           </select>
           <button
             type="button"
-            onClick={() => setDir(dir === "asc" ? "desc" : "asc")}
+            onClick={() => {
+              setDir(dir === "asc" ? "desc" : "asc");
+              setPage(1);
+            }}
             className="rounded-lg border border-card-border bg-card px-3 py-2 text-body text-muted transition-colors hover:text-foreground"
             title={dir === "asc" ? "Ascending" : "Descending"}
           >
@@ -316,29 +376,41 @@ function SectorCard({ sector, view }: { sector: SectorRow; view: SectorView }) {
     : regionUrl(sector.countryId, sector.stateId);
 
   return (
-    <div className="rounded-xl border border-card-border bg-card overflow-hidden transition-colors hover:bg-card/80">
-      <Link href={sectorHref} className="block px-4 pt-4 pb-3">
+    <div className="ahd-cv-auto rounded-xl border border-card-border bg-card overflow-hidden shadow-card transition-colors hover:bg-card-elevated/30">
+      <div className="px-4 pt-4 pb-3">
         <div className="flex items-start justify-between">
           <div className="min-w-0">
-            <span className="font-semibold text-foreground text-body leading-tight">
+            <Link
+              href={sectorHref}
+              className="font-semibold text-foreground text-body leading-tight transition-colors hover:text-primary"
+            >
               {sector.sectorTypeLabel}
-            </span>
-            <div className="mt-1 flex items-center gap-1.5 text-body-sm text-muted">
-              <span>{sector.stateName}</span>
+            </Link>
+            <div className="mt-1 flex flex-wrap items-center gap-1.5 text-body-sm text-muted">
+              <Link
+                href={regionUrl(sector.countryId, sector.stateId)}
+                className="transition-colors hover:text-foreground"
+              >
+                {sector.stateName}
+              </Link>
               <span>·</span>
-              <span className="flex items-center gap-1">
-                {sector.countryFlag} {sector.countryName}
-              </span>
+              <Link
+                href={countryUrl(sector.countryId)}
+                className="inline-flex items-center gap-1 transition-colors hover:text-foreground"
+              >
+                <CountryFlag country={sector.countryId} size="sm" />
+                <span>{sector.countryName}</span>
+              </Link>
             </div>
           </div>
           <div className="text-right shrink-0 ml-3">
-            <div className="text-heading font-bold tabular-nums leading-none text-foreground">
+            <div className="font-mono text-heading font-bold tabular-nums leading-none text-foreground">
               <AnchorAmount>₳{formatNumber(sector.revenueAnchor)}</AnchorAmount>
             </div>
             <div className="text-body-sm font-medium text-muted mt-0.5">/day</div>
           </div>
         </div>
-      </Link>
+      </div>
 
       {/* Stats row */}
       <div className="flex border-t border-card-border/40 divide-x divide-card-border/40">
@@ -363,7 +435,7 @@ function SectorCard({ sector, view }: { sector: SectorRow; view: SectorView }) {
         {sector.margin != null && (
           <div className="flex flex-col px-4 py-2.5">
             <span className="text-body-sm font-medium text-muted mb-1">Margin</span>
-            <span className="text-body-sm font-semibold text-success tabular-nums leading-tight">
+            <span className="font-mono text-body-sm font-semibold text-success tabular-nums leading-tight">
               {formatPercent(sector.margin)}
             </span>
           </div>
@@ -371,7 +443,7 @@ function SectorCard({ sector, view }: { sector: SectorRow; view: SectorView }) {
         {sector.growthRate != null && (
           <div className="flex flex-col px-4 py-2.5">
             <span className="text-body-sm font-medium text-muted mb-1">Growth</span>
-            <span className="text-body-sm font-medium leading-tight">
+            <span className="font-mono text-body-sm font-medium tabular-nums leading-tight">
               <span className={sector.growthRate >= 0 ? "text-success" : "text-error"}>
                 {formatPercentDelta(sector.growthRate)}
               </span>
@@ -382,7 +454,7 @@ function SectorCard({ sector, view }: { sector: SectorRow; view: SectorView }) {
         {view === "forSale" && sector.forSalePrice != null && (
           <div className="flex flex-col px-4 py-2.5">
             <span className="text-body-sm font-medium text-muted mb-1">Price</span>
-            <span className="text-body-sm font-semibold text-success tabular-nums leading-tight">
+            <span className="font-mono text-body-sm font-semibold text-success tabular-nums leading-tight">
               <AnchorAmount>₳{formatNumber(sector.forSalePrice)}</AnchorAmount>
             </span>
           </div>

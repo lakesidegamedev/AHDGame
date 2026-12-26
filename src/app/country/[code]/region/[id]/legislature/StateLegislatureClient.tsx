@@ -10,7 +10,11 @@ import {
   UK_REGIONS,
   getUKCouncilName,
 } from "@/lib/countries/uk/data/ukRegionDirectory";
-import { regionUrl, regionApiSubUrl } from "@/lib/urls";
+import { regionUrl, regionApiSubUrl, countryUrl } from "@/lib/urls";
+import { CountryFlag } from "@/components/CountryFlag";
+import { StateFlag } from "@/components/StateFlag";
+import { Avatar } from "@/components/Avatar";
+import { useCountryDisplayName } from "@/contexts/RegisteredCountriesContext";
 import { type CountryId, isParliamentarySystem } from "@/lib/constants/countriesCore";
 import {
   getCountryOfficeConfig,
@@ -23,7 +27,8 @@ import type {
 } from "../../../../../../lib/legislature/dto/stateLegislature";
 import { BillsTab } from "./components/BillsTab";
 import { TabFallback } from "@/components/state/TabFallback";
-import { CardSkeleton, ListRowSkeleton, Skeleton } from "@/components/ui";
+import { CardSkeleton, ListRowSkeleton } from "@/components/ui/loading-skeletons";
+import { Skeleton } from "@/components/ui/Skeleton";
 import type { LegislatureCompositionData, LegislatureMember } from "@/components/legislature/types";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 
@@ -106,6 +111,8 @@ export function StateLegislatureClient({
   partyNppUnavailable?: boolean;
   partyNppUsesStateStrength?: boolean;
 }) {
+  const resolveCountryName = useCountryDisplayName();
+  const countryDisplayName = resolveCountryName(countryId as CountryId);
   const [activeTab, setActiveTab] = useState<TabId>("bills");
   const [data, setData] = useState<LegislatureData | null>(null);
   const [bills, setBills] = useState<StateBillDisplay[]>([]);
@@ -186,9 +193,16 @@ export function StateLegislatureClient({
     return { label: `${stateName} Legislature`, backHref: regionUrl("UK", stateId) };
   })();
 
-  const tabs: { id: TabId; label: string }[] = [
-    { id: "bills", label: "Bills" },
-    { id: "composition", label: "Composition" },
+  const votingBillsCount = bills.filter(
+    (b) => b.status === "active" || b.status === "veto_override"
+  ).length;
+  const signedBillsCount = bills.filter(
+    (b) => b.status === "signed" || b.status === "enacted"
+  ).length;
+
+  const tabs: { id: TabId; label: string; count?: number }[] = [
+    { id: "bills", label: "Bills", count: billsLoaded ? bills.length : undefined },
+    { id: "composition", label: "Composition", count: data ? data.officials.length : undefined },
   ];
 
   const countryConfig = getCountryOfficeConfig(countryId as CountryId);
@@ -217,39 +231,94 @@ export function StateLegislatureClient({
 
   return (
     <div className="min-h-screen bg-background">
-      <main className="mx-auto max-w-7xl px-4 py-8">
+      <div className="mx-auto max-w-7xl px-4 py-8">
         {/* Hero */}
-        <div className="rounded-2xl border border-card-border bg-card p-6 mb-6">
-          <div className="flex items-center gap-2 text-body text-muted mb-2">
-            <Link
-              href={ukContext ? ukContext.backHref : regionUrl(countryId, stateId)}
-              className="hover:text-primary"
+        <div className="mb-6 overflow-hidden rounded-2xl border border-card-border bg-card shadow-card">
+          <div className="p-6">
+            <nav
+              className="mb-2 flex flex-wrap items-center gap-2 text-body-sm text-muted"
+              aria-label="Breadcrumb"
             >
-              {stateName}
-            </Link>
-            <span>/</span>
-            <span>Legislature</span>
-          </div>
-          <h1 className="text-heading font-bold text-foreground mb-2">{chamberLabel}</h1>
-          <p className="text-muted">
-            {data ? displayChamberTotal(totalSeats, data.state.filledSeats) : totalSeats} Seats
-            {data && ` · ${data.state.filledSeats} Filled`}
-          </p>
-          {!ukContext && data?.governor && (
-            <p className="text-body text-muted mt-1">
-              {getRegionalBillAssentTitleForState(countryId as CountryId, stateId)}:{" "}
-              {data.governor.characterId ? (
-                <Link
-                  href={`/character/${data.governor.sequentialId ?? data.governor.characterId}`}
-                  className="font-medium text-foreground hover:text-primary transition-colors"
-                >
-                  {data.governor.characterName ?? "Vacant"}
-                </Link>
-              ) : (
-                (data.governor.characterName ?? "Vacant")
+              <Link
+                href={countryUrl(countryId as CountryId)}
+                className="inline-flex items-center gap-1.5 transition-colors hover:text-primary"
+              >
+                <CountryFlag country={countryId as CountryId} size="sm" />
+                <span>{countryDisplayName}</span>
+              </Link>
+              <span aria-hidden>/</span>
+              <Link
+                href={ukContext ? ukContext.backHref : regionUrl(countryId, stateId)}
+                className="inline-flex items-center gap-1.5 transition-colors hover:text-primary"
+              >
+                <StateFlag stateId={stateId} size="sm" />
+                <span>{stateName}</span>
+              </Link>
+              <span aria-hidden>/</span>
+              <span className="font-medium text-foreground">Legislature</span>
+            </nav>
+            <h1 className="mb-2 text-display font-bold text-foreground">{chamberLabel}</h1>
+            <p className="text-body text-muted">
+              <span className="font-mono tabular-nums text-foreground">
+                {data ? displayChamberTotal(totalSeats, data.state.filledSeats) : totalSeats}
+              </span>{" "}
+              Seats
+              {data && (
+                <>
+                  {" "}
+                  ·{" "}
+                  <span className="font-mono tabular-nums text-foreground">
+                    {data.state.filledSeats}
+                  </span>{" "}
+                  Filled
+                </>
               )}
             </p>
-          )}
+            {!ukContext && data?.governor && (
+              <div className="mt-2 flex flex-wrap items-center gap-2 text-body text-muted">
+                <span>{getRegionalBillAssentTitleForState(countryId as CountryId, stateId)}:</span>
+                <Avatar url={null} name={data.governor.characterName ?? "Vacant"} size="h-6 w-6" />
+                {data.governor.characterId ? (
+                  <Link
+                    href={`/character/${data.governor.sequentialId ?? data.governor.characterId}`}
+                    className="font-medium text-foreground transition-colors hover:text-primary hover:underline"
+                  >
+                    {data.governor.characterName ?? "Vacant"}
+                  </Link>
+                ) : (
+                  <span className="font-medium text-foreground">
+                    {data.governor.characterName ?? "Vacant"}
+                  </span>
+                )}
+              </div>
+            )}
+          </div>
+          <div className="grid grid-cols-2 gap-px border-t border-card-border bg-card-border sm:grid-cols-4">
+            <div className="bg-card px-4 py-3">
+              <div className="text-body-sm text-muted">Total seats</div>
+              <div className="mt-0.5 font-mono text-heading font-semibold tabular-nums text-foreground">
+                {data ? displayChamberTotal(totalSeats, data.state.filledSeats) : totalSeats}
+              </div>
+            </div>
+            <div className="bg-card px-4 py-3">
+              <div className="text-body-sm text-muted">Filled</div>
+              <div className="mt-0.5 font-mono text-heading font-semibold tabular-nums text-foreground">
+                {data ? data.state.filledSeats : "—"}
+              </div>
+            </div>
+            <div className="bg-card px-4 py-3">
+              <div className="text-body-sm text-muted">Voting bills</div>
+              <div className="mt-0.5 font-mono text-heading font-semibold tabular-nums text-foreground">
+                {billsLoaded ? votingBillsCount : "—"}
+              </div>
+            </div>
+            <div className="bg-card px-4 py-3">
+              <div className="text-body-sm text-muted">Signed / enacted</div>
+              <div className="mt-0.5 font-mono text-heading font-semibold tabular-nums text-foreground">
+                {billsLoaded ? signedBillsCount : "—"}
+              </div>
+            </div>
+          </div>
         </div>
 
         {getCountryOfficeConfig(countryId as CountryId).governmentType === "presidential" &&
@@ -266,20 +335,35 @@ export function StateLegislatureClient({
           )}
 
         {/* Tabs */}
-        <div className="flex gap-2 mb-6 border-b border-card-border">
-          {tabs.map((tab) => (
-            <button
-              key={tab.id}
-              onClick={() => setActiveTab(tab.id)}
-              className={`rounded-full px-4 py-2 text-body font-medium transition-colors ${
-                activeTab === tab.id
-                  ? "bg-primary text-primary-foreground"
-                  : "text-muted hover:text-foreground hover:bg-card-elevated"
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
+        <div
+          role="tablist"
+          aria-label="Legislature views"
+          className="mb-6 flex gap-5 overflow-x-auto border-b border-card-border"
+        >
+          {tabs.map((tab) => {
+            const active = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setActiveTab(tab.id)}
+                className={`flex shrink-0 items-center gap-2 whitespace-nowrap border-b-2 px-1 pb-2.5 pt-1 text-body font-medium transition-colors ${
+                  active
+                    ? "border-primary text-foreground"
+                    : "border-transparent text-muted hover:text-foreground"
+                }`}
+              >
+                <span>{tab.label}</span>
+                {tab.count !== undefined && (
+                  <span className="font-mono text-body-sm tabular-nums text-muted">
+                    {tab.count}
+                  </span>
+                )}
+              </button>
+            );
+          })}
         </div>
 
         {/* Tab Content */}
@@ -333,7 +417,7 @@ export function StateLegislatureClient({
             billChamber={billChamber}
           />
         )}
-      </main>
+      </div>
     </div>
   );
 }

@@ -51,8 +51,8 @@ export function PartyOverviewPanel({ party, committeeResult }: PartyOverviewPane
           </p>
         ) : null}
 
-        <div className="grid gap-8 md:grid-cols-3">
-          <div>
+        <div className="grid gap-4 md:grid-cols-3">
+          <div className="rounded-xl border border-card-border bg-card p-4 shadow-card">
             <p className={PARTY_LABEL_CLASS}>Strength capacity</p>
             <div className="mt-0.5 flex items-baseline justify-between gap-3">
               <p className={PARTY_VALUE_CLASS}>{strengthPercent.toFixed(0)}%</p>
@@ -63,9 +63,9 @@ export function PartyOverviewPanel({ party, committeeResult }: PartyOverviewPane
                 of {party.effectivePsCap}
               </p>
             </div>
-            <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-card-border" aria-hidden>
+            <div className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-track" aria-hidden>
               <div
-                className="h-full rounded-full bg-foreground/70 transition-[width] duration-500"
+                className="h-full rounded-full bg-primary transition-[width] duration-500"
                 style={{ width: `${strengthPercent}%` }}
               />
             </div>
@@ -111,7 +111,7 @@ function IdeologyAxis({
   const percent = Math.min(100, Math.max(0, ((value + 5) / 10) * 100));
 
   return (
-    <div>
+    <div className="rounded-xl border border-card-border bg-card p-4 shadow-card">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <div>
           <h3 className={PARTY_SUBHEADING_CLASS}>{label}</h3>
@@ -123,9 +123,9 @@ function IdeologyAxis({
           className="text-body-lg font-semibold text-foreground"
         />
       </div>
-      <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-card-border" aria-hidden>
+      <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-track" aria-hidden>
         <div
-          className="h-full rounded-full bg-foreground/70 transition-[width] duration-500"
+          className="h-full rounded-full bg-foreground/75 transition-[width] duration-500"
           style={{ width: `${percent}%` }}
         />
       </div>

@@ -4,7 +4,9 @@ import { quoteShareIssuance } from "@/lib/corporations/shareIssuanceQuote";
 import { InlineError } from "@/components/ui/InlineError";
 import { apiErrorText } from "@/lib/errors/catalog";
 import { useState, useMemo } from "react";
-import { Button, Slider, useDialogA11y } from "@/components/ui";
+import { Button } from "@/components/ui/Button";
+import { Slider } from "@/components/ui/Slider";
+import { useDialogA11y } from "@/components/ui/useDialogA11y";
 import { useCurrency } from "@/contexts/CurrencyContext";
 import { useLocalCurrency } from "@/hooks/useLocalCurrency";
 import type { CorporationDetail } from "../CorporationPageTypes";
@@ -472,7 +474,7 @@ export default function ShareIssuanceModal({
         {/* ─── Footer ──────────────────────────────────────────────────────── */}
         <div className="border-t border-card-border px-6 py-4 space-y-3">
           {mode === "public" && requiresVote && (
-            <p className="text-body-sm text-amber-600">
+            <p className="text-body-sm text-warning">
               This issuance causes {(dilutionFraction * 100).toFixed(1)}% dilution and requires a
               shareholder vote.
             </p>

@@ -88,7 +88,7 @@ export function KeyInsightsPanel({
                   <span className="font-medium">{state.stateName}</span>
                   <span className="text-body-sm text-muted">({state.ev} EV)</span>
                 </div>
-                <span className="font-semibold tabular-nums text-yellow-400">
+                <span className="font-semibold tabular-nums text-warning">
                   +{state.margin.toFixed(1)}%
                 </span>
               </div>

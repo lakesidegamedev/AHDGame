@@ -8,9 +8,11 @@
  * That is what makes a 251-race country readable without scrolling.
  */
 
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
+
+const INITIAL_VISIBLE_ROWS = 30;
 import { useGameClock } from "@/contexts/useGameClock";
-import { ResponsiveTable, type ResponsiveTableColumn } from "@/components/ui";
+import { ResponsiveTable, type ResponsiveTableColumn } from "@/components/ui/ResponsiveTable";
 import type { CharacterBasic, ElectionDisplay } from "@/lib/db/types/display";
 import { buildElectionHref } from "@/app/elections/electionsHelpers";
 import { resolveEntryAction } from "@/lib/elections/entryEligibility";
@@ -54,6 +56,13 @@ export function OfficeSection({
 }: OfficeSectionProps) {
   const clock = useGameClock();
   const inAnyRace = isInAnyRace();
+  const [showAll, setShowAll] = useState(false);
+
+  const isTruncated = !showAll && section.elections.length > INITIAL_VISIBLE_ROWS;
+  const visibleElections = isTruncated
+    ? section.elections.slice(0, INITIAL_VISIBLE_ROWS)
+    : section.elections;
+  const remainingCount = section.elections.length - visibleElections.length;
 
   const columns = useMemo<ResponsiveTableColumn<ElectionDisplay>[]>(
     () => [
@@ -119,7 +128,7 @@ export function OfficeSection({
   const panelId = `office-section-${section.key}`;
 
   return (
-    <section className="space-y-3">
+    <section className="ahd-cv-auto space-y-3">
       {/* Each office group is a section heading: the button sits inside it, the
           standard accordion pattern, so the page outline lists every office. */}
       <h2 className="m-0 text-body-lg font-normal">
@@ -157,6 +166,19 @@ export function OfficeSection({
                 </>
               )}
             </span>
+            {section.total > 0 && (
+              <span
+                aria-hidden
+                className="mt-2 block h-1 w-full max-w-xs overflow-hidden rounded-full bg-track"
+              >
+                <span
+                  className="block h-1 rounded-full bg-primary transition-all"
+                  style={{
+                    width: `${Math.max(0, Math.min(100, (section.contested / section.total) * 100))}%`,
+                  }}
+                />
+              </span>
+            )}
           </span>
 
           {deadline && (
@@ -178,11 +200,20 @@ export function OfficeSection({
         <div id={panelId} className="space-y-4">
           <ResponsiveTable
             columns={columns}
-            data={section.elections}
+            data={visibleElections}
             keyExtractor={(e) => e.id}
             emptyMessage="No races here right now."
             renderActions={renderActions}
           />
+          {isTruncated && (
+            <button
+              type="button"
+              onClick={() => setShowAll(true)}
+              className="w-full rounded-lg border border-card-border bg-card px-4 py-2.5 text-body-sm font-medium text-foreground transition-colors hover:border-primary/40"
+            >
+              Show all {section.elections.length} races ({remainingCount} more)
+            </button>
+          )}
           {section.elections.some((e) => e.polling?.source === "primary") && (
             <p className="text-body-sm text-muted">{PRIMARY_ESTIMATE_NOTE}</p>
           )}

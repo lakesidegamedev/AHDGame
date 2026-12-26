@@ -6,7 +6,8 @@ import {
   type MostRecentAddressSummary,
 } from "@/app/country/[code]/region/[id]/office/tabs/AddressTab";
 import type { CountryId } from "@/lib/constants/countriesCore";
-import { CardSkeleton, Skeleton } from "@/components/ui";
+import { CardSkeleton } from "@/components/ui/loading-skeletons";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { CountryAnnouncement } from "./CountryAnnouncement";
 
 interface AddressResponse {

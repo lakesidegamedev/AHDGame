@@ -8,6 +8,7 @@ import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { getNationalStateId } from "@/lib/policy/nationalStateId";
 import { issueOrder } from "@/lib/governorOffice/orders/issueOrder";
 import { isSittingLeader } from "@/lib/governorOffice/isSittingLeader";
+import { taxSliderRateLabel } from "@/lib/politicalLegislation/taxSlider";
 import { officePoolTopUpStatus } from "@/lib/actions/officePoolTopUpRules";
 import type { LegislationType } from "@/lib/db/types/legislation";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
@@ -121,7 +122,6 @@ export async function GET(request: Request, { params }: { params: Promise<{ code
       gameStateCollection(db).findOne({ _id: "current" }),
       legislationTypesCollection(db)
         .find({
-          taxRateChange: { $exists: false },
           $or: [{ allowedScope: "national" }, { allowedScope: "both" }, { nationalOnly: true }],
           $and: [
             countryId === COUNTRY_CONFIGS.US.id
@@ -149,8 +149,14 @@ export async function GET(request: Request, { params }: { params: Promise<{ code
         legislationTypeId: o.legislationTypeId,
         legislationTypeName: type?.name ?? o.legislationTypeId,
         effectDirection: o.effectDirection,
-        policyOptionNameBefore: type?.policyOptions?.[o.policyOptionIndexBefore]?.name ?? null,
-        policyOptionNameAfter: type?.policyOptions?.[o.policyOptionIndexAfter]?.name ?? null,
+        policyOptionNameBefore:
+          o.taxRateBefore !== undefined
+            ? taxSliderRateLabel(o.taxRateBefore)
+            : (type?.policyOptions?.[o.policyOptionIndexBefore]?.name ?? null),
+        policyOptionNameAfter:
+          o.taxRateAfter !== undefined
+            ? taxSliderRateLabel(o.taxRateAfter)
+            : (type?.policyOptions?.[o.policyOptionIndexAfter]?.name ?? null),
         status: o.status,
         issuedByName: o.issuedByName,
         issuedAtTurn: o.issuedAtTurn,

@@ -20,40 +20,42 @@ const LegislatureFallback = (_props: { name?: string }) => <LegislatureSkeleton 
 
 const UKParliamentPage = dynamic(
   () => import("./UKParliamentPage").then((m) => ({ default: m.UKParliamentPage })),
-  { ssr: false }
+  { ssr: false, loading: () => <LegislatureSkeleton /> }
 );
 const DEBundestagPage = dynamic(
   () => import("./DEBundestagPage").then((m) => ({ default: m.DEBundestagPage })),
-  { ssr: false }
+  { ssr: false, loading: () => <LegislatureSkeleton /> }
 );
 const JPDietPage = dynamic(() => import("./JPDietPage").then((m) => ({ default: m.JPDietPage })), {
   ssr: false,
+  loading: () => <LegislatureSkeleton />,
 });
 const IEOireachtasPage = dynamic(
   () => import("./IEOireachtasPage").then((m) => ({ default: m.IEOireachtasPage })),
-  { ssr: false }
+  { ssr: false, loading: () => <LegislatureSkeleton /> }
 );
 const CNNpcPage = dynamic(() => import("./CNNpcPage").then((m) => ({ default: m.CNNpcPage })), {
   ssr: false,
+  loading: () => <LegislatureSkeleton />,
 });
 const RUSupremeSovietPage = dynamic(
   () => import("./RUSupremeSovietPage").then((m) => ({ default: m.RUSupremeSovietPage })),
-  { ssr: false }
+  { ssr: false, loading: () => <LegislatureSkeleton /> }
 );
 const SingleChamberParliamentPage = dynamic(
   () =>
     import("./SingleChamberParliamentPage").then((m) => ({
       default: m.SingleChamberParliamentPage,
     })),
-  { ssr: false }
+  { ssr: false, loading: () => <LegislatureSkeleton /> }
 );
 const DDVolkskammerPage = dynamic(
   () => import("./DDVolkskammerPage").then((m) => ({ default: m.DDVolkskammerPage })),
-  { ssr: false }
+  { ssr: false, loading: () => <LegislatureSkeleton /> }
 );
 const NGAssemblyPage = dynamic(
   () => import("./NGAssemblyPage").then((m) => ({ default: m.NGAssemblyPage })),
-  { ssr: false }
+  { ssr: false, loading: () => <LegislatureSkeleton /> }
 );
 
 /** Registry of legislature page components keyed by country ID. */
@@ -103,15 +105,17 @@ export default function LegislatureClient({
 
   if (PageComponent && !generic) {
     return (
-      <Suspense fallback={<LegislatureFallback name={displayedName} />}>
-        <PageComponent countryId={countryId} ruColdWarSeats={ruColdWarSeats} />
-      </Suspense>
+      <div className="min-h-[720px]">
+        <Suspense fallback={<LegislatureFallback name={displayedName} />}>
+          <PageComponent countryId={countryId} ruColdWarSeats={ruColdWarSeats} />
+        </Suspense>
+      </div>
     );
   }
 
   if (countryHasFeature("ruUi", countryId) && generic) {
     return (
-      <main className="min-h-screen bg-background px-4 py-6 text-foreground sm:px-6 lg:px-8">
+      <div className="min-h-screen bg-background px-4 py-6 text-foreground sm:px-6 lg:px-8">
         <div className="mx-auto max-w-3xl space-y-6">
           <header className="space-y-3 rounded-xl border border-card-border bg-card p-5 sm:p-6">
             <p className="text-body font-medium text-muted">{t("eyebrow")}</p>
@@ -122,7 +126,7 @@ export default function LegislatureClient({
           <RussianConstitutionalDecisionPanel />
           <FederationDecisionPanel countryId={countryId} legislatureName={displayedName} embedded />
         </div>
-      </main>
+      </div>
     );
   }
 

@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import type { CountryId } from "@/lib/constants/countriesCore";
-import { PILL_TRACK, pillClass } from "@/components/ui/selectedState";
 import { formatPercent, formatScore } from "@/lib/ui/numbers";
 import { formatNativeCurrency } from "./centralBankUtils";
 import type { BalanceSheet, BankFinancials } from "./centralBankTypes";
@@ -117,18 +116,22 @@ export function CentralBankFxBalanceTab({
 
       {/* Focused 2-view switcher so FX controls and balance sheet never fight for space */}
       {!showAllSubViews && hasFxPolicy && hasBalanceSheet && (
-        <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="space-y-2">
           <div
             role="tablist"
             aria-label="FX and balance sheet views"
-            className={`${PILL_TRACK} h-8 shrink-0`}
+            className="flex gap-1 overflow-x-auto border-b border-card-border"
           >
             <button
               type="button"
               role="tab"
               aria-selected={activeView === "fx-policy"}
               onClick={() => setSubView("fx-policy")}
-              className={`h-7 px-3 text-body-sm font-medium ${pillClass(activeView === "fx-policy")}`}
+              className={`shrink-0 whitespace-nowrap border-b-2 px-3.5 py-2.5 text-body-sm font-medium transition-colors ${
+                activeView === "fx-policy"
+                  ? "border-primary text-foreground"
+                  : "border-transparent text-muted hover:border-card-border hover:text-foreground"
+              }`}
             >
               FX policy &amp; intervention
             </button>
@@ -137,16 +140,20 @@ export function CentralBankFxBalanceTab({
               role="tab"
               aria-selected={activeView === "balance-sheet"}
               onClick={() => setSubView("balance-sheet")}
-              className={`h-7 px-3 text-body-sm font-medium ${pillClass(activeView === "balance-sheet")}`}
+              className={`shrink-0 whitespace-nowrap border-b-2 px-3.5 py-2.5 text-body-sm font-medium transition-colors ${
+                activeView === "balance-sheet"
+                  ? "border-primary text-foreground"
+                  : "border-transparent text-muted hover:border-card-border hover:text-foreground"
+              }`}
             >
               Reserves &amp; balance sheet
             </button>
           </div>
-          <span className="text-body-sm text-muted">
+          <p className="text-body-sm text-muted">
             {activeView === "fx-policy"
               ? "Manage currency regime, spread fees, and exchange-rate defence."
               : "Reallocate FX and lending reserves, inspect lending capacity and lifetime income."}
-          </span>
+          </p>
         </div>
       )}
 

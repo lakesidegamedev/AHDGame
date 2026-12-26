@@ -70,7 +70,7 @@ export function GroundGameControl({
     <div className={card}>
       <div className="mb-2 text-body-sm font-medium text-muted">Ground game · {mode}</div>
       {error && (
-        <div className="mb-2 rounded-md border border-rose-500/50 bg-rose-500/10 px-3 py-2 text-body text-rose-500">
+        <div className="mb-2 rounded-md border border-error/50 bg-error/10 px-3 py-2 text-body text-error">
           {error}
         </div>
       )}

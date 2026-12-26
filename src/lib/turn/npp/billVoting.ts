@@ -2,6 +2,7 @@ import { billsCollection } from "@/lib/db/repositories/bills";
 import { publishNppBillVotes, type NppBillVotePublication } from "./publishBillVotes";
 import { getCurrentTurn } from "@/lib/turn/currentTurn";
 import { constitutionalConsentForce } from "@/lib/referendum/rules/consent";
+import { earmarkVoteSwayBonus } from "@/lib/appropriations/rules/earmarkRiders";
 
 // src/lib/turn/npp/billVoting.ts
 /**
@@ -672,6 +673,16 @@ export async function processBillVoting(ctx: NPPContext, publicationAttempt = 0)
           forces.donors = Math.max(-100, Math.min(100, forces.donors + interest));
           donorsLabel = `${baseDonorsLabel}. ${businessInterestLabel(interest)}`;
         }
+      }
+
+      // Regional earmark riders give home-state/region legislators a bounded
+      // district vote-sway bonus inside the existing cross-pressure vector.
+      const earmarkSway = earmarkVoteSwayBonus(bill.earmarkRiders, npp.homeState);
+      if (earmarkSway !== 0) {
+        forces = {
+          ...forces,
+          district: Math.max(-100, Math.min(100, forces.district + earmarkSway)),
+        };
       }
 
       // War-entry bills carry a frozen national pressure snapshot. Fold it into

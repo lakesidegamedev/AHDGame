@@ -337,6 +337,24 @@ export interface BackgroundBriefView {
   actions: BriefAction[];
 }
 
+/**
+ * Collect the shared brief action links once across a country's briefs,
+ * preferring the newest brief's entry for each action kind so repeated
+ * identical buttons are not duplicated under every brief card.
+ */
+export function deduplicateBriefActions(briefs: readonly BackgroundBriefView[]): BriefAction[] {
+  const seenKinds = new Set<BriefAction["kind"]>();
+  const unique: BriefAction[] = [];
+  for (const brief of briefs) {
+    for (const action of brief.actions) {
+      if (seenKinds.has(action.kind)) continue;
+      seenKinds.add(action.kind);
+      unique.push(action);
+    }
+  }
+  return unique;
+}
+
 // ── Whole page ───────────────────────────────────────────────────────────────
 
 export interface BackgroundCurrencyView {

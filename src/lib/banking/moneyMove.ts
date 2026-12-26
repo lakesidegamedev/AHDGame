@@ -1042,7 +1042,7 @@ async function acknowledgeBatchedDeliveries(
       const unsetChunkSize = Math.max(100, Math.min(500, Math.ceil(unsets.length / 8)));
       for (let start = 0; start < unsets.length; start += unsetChunkSize)
         unsetChunks.push(unsets.slice(start, start + unsetChunkSize));
-      await runInLanes(unsetChunks, 8, async (chunk) => {
+      await runInLanes(unsetChunks, 12, async (chunk) => {
         await targets.bulkWrite(chunk, { ordered: false });
       });
     })
