@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { Card } from "@/components/ui";
+import { Card } from "@/components/ui/Card";
 import { ledgerActorKindLabel, ledgerTypeLabel } from "@/lib/pacs/labels";
 import {
   formatPacMoney,

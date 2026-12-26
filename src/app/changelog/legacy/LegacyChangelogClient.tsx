@@ -5,7 +5,7 @@ import type { ChangelogEntry } from "../changelogTypes";
 import { PublicEntry } from "../components/PublicEntry";
 import { HeroImage } from "@/components/HeroImage";
 import { CHANGELOG_HERO_SRC } from "@/app/changelog/heroImage";
-import { HeroStatsStrip } from "@/components/ui";
+import { HeroStatsStrip } from "@/components/ui/HeroStatsStrip";
 
 export function LegacyChangelogClient({ entries }: { entries: ChangelogEntry[] }) {
   const latestVersion = entries[0]?.version ?? "—";

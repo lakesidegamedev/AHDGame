@@ -3,7 +3,7 @@
 import { useState, useEffect, Suspense } from "react";
 import { useParams } from "next/navigation";
 import BackButton from "@/components/BackButton";
-import { Skeleton } from "@/components/ui";
+import { Skeleton } from "@/components/ui/Skeleton";
 import CorporationPortfolioView from "../../components/CorporationPortfolioView";
 
 export default function CorporationPublicPortfolioPage() {

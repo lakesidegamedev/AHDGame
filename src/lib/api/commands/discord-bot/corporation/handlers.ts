@@ -26,7 +26,7 @@ import { calculateCreditScore, getBondCouponRate } from "@/lib/constants/bonds";
 import { corporateBondMaturityLiquidity } from "@/lib/bonds/corporateCredit";
 import { isBondDefaultCreditPenaltyActive } from "@/lib/bonds/corporateBondDefault";
 import { getCountryConfig } from "@/lib/constants/countries";
-import { getGameState } from "@/lib/gameState";
+import { getCachedGameStateCore } from "@/lib/gameState";
 import { getPublicShareQuote, getRoundedPublicMarketCap } from "@/lib/corporations/marketQuote";
 import { sectorEconomicRevenue } from "@/lib/corporations/sectorRevenueBasis";
 import { roundMarketingStrength } from "@/lib/utils/formatters";
@@ -119,7 +119,7 @@ async function buildCorpDetail(nameLower: string): Promise<CorpDetailPayload> {
       .find({ corporationId: corporation._id, matured: false })
       .sort({ createdAt: -1 })
       .toArray(),
-    getGameState(),
+    getCachedGameStateCore(db),
   ]);
 
   const currentTurn = gameState?.currentTurn ?? 1;

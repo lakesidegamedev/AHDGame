@@ -17,7 +17,7 @@ import { bulkFetchCharacterNames } from "@/lib/db/characterLookup";
 import { BOND_UNIT_FACE_VALUE, BOND_MATURITY_LABELS } from "@/lib/db/types/bond";
 import { loadBondQuote } from "@/lib/bonds/marketPool";
 import type { BondMaturityTurns } from "@/lib/db/types/bond";
-import { getGameState } from "@/lib/gameState";
+import { getCachedGameStateCore } from "@/lib/gameState";
 import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
 import { getBondIssuerDisplayName, isCorporateBond } from "@/lib/bonds/sovereign";
 import { isForexEnabled } from "@/lib/currency/featureFlag";
@@ -77,7 +77,7 @@ export const GET = withNoStore(async function GET(_request: Request, { params }:
     }
 
     const [gameState, corporation, user] = await Promise.all([
-      getGameState(),
+      getCachedGameStateCore(db),
       isCorporateBond(bond)
         ? corporationsCollection(db).findOne({
             _id: bond.corporationId,

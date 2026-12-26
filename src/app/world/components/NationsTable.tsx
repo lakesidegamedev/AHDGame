@@ -5,7 +5,7 @@ import Link from "next/link";
 import { Avatar } from "@/components/Avatar";
 import { PartyLogo } from "@/components/PartyLogo";
 import { CountryFlag } from "@/components/CountryFlag";
-import { Badge } from "@/components/ui";
+import { Badge } from "@/components/ui/Badge";
 import { type CountryId } from "@/lib/constants/countriesCore";
 import { getCountryFlagUrlForEra } from "@/lib/constants/flags";
 import { bypassNextImageOptimization } from "@/lib/images/bypassImageOptimization";

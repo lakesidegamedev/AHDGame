@@ -17,7 +17,7 @@ import {
   scheduleFingerprintCapture,
 } from "@/lib/utils/fingerprintCapture";
 import { getOrCreateDeviceKey } from "@/lib/utils/deviceKey";
-import { Button } from "@/components/ui";
+import { Button } from "@/components/ui/Button";
 import { AccountSection, type SocialAvailability } from "./components/AccountSection";
 import { TurnstileWidget } from "@/components/auth/TurnstileWidget";
 import { normalizeReferralCode } from "@/lib/auth/normalizeReferralCode";

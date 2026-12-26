@@ -3,7 +3,7 @@
 import { apiErrorText } from "@/lib/errors/catalog";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Button } from "@/components/ui";
+import { Button } from "@/components/ui/Button";
 import { useCurrency } from "@/contexts/CurrencyContext";
 import { useAuthMe } from "@/contexts/AuthDataContext";
 import {

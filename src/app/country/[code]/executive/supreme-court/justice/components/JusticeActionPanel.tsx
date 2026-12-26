@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Button } from "@/components/ui";
+import { Button } from "@/components/ui/Button";
 import type { JusticeActionDef } from "@/lib/constants/justiceActions";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import { apiErrorText } from "@/lib/errors/catalog";

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { Skeleton } from "@/components/ui";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { type CountryId } from "@/lib/constants/countriesCore";
 import { scotusUrl } from "@/lib/urls";
 import { formatDivergentDeathChance } from "@/lib/scotus/tenure";

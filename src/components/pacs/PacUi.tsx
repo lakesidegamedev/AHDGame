@@ -3,7 +3,7 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { Avatar } from "@/components/Avatar";
-import { Tooltip } from "@/components/ui";
+import { Tooltip } from "@/components/ui/Tooltip";
 import { PILL_TRACK, pillClass } from "@/components/ui/selectedState";
 import { entityHref } from "@/lib/pacs/labels";
 

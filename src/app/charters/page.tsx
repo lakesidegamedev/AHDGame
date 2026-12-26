@@ -4,7 +4,7 @@ import { ObjectId } from "mongodb";
 import { getAuthUserWithCharacter } from "@/lib/auth";
 import { getDb } from "@/lib/mongodb";
 import { CountryFlag } from "@/components/CountryFlag";
-import { Badge } from "@/components/ui";
+import { Badge } from "@/components/ui/Badge";
 import { getCountryConfig } from "@/lib/constants/countries";
 import type { PartyCharter, PartyCharterStatus } from "@/lib/db/types/partyCharter";
 import { charactersCollection } from "@/lib/db/repositories/characters";

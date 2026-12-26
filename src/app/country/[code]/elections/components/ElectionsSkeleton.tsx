@@ -5,7 +5,7 @@
  * Replaces the old "Loading elections..." text panel.
  */
 
-import { Skeleton } from "@/components/ui";
+import { Skeleton } from "@/components/ui/Skeleton";
 
 export function ElectionsSkeleton() {
   return (

@@ -14,7 +14,9 @@ import { HeroImage } from "@/components/HeroImage";
 import BackButton from "@/components/BackButton";
 import { Avatar } from "@/components/Avatar";
 import { CountryFlag } from "@/components/CountryFlag";
-import { EmptyState, Skeleton, TabRowSkeleton } from "@/components/ui";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { Skeleton } from "@/components/ui/Skeleton";
+import { TabRowSkeleton } from "@/components/ui/loading-skeletons";
 import { UnionBrandingPanel } from "@/components/unions/UnionBrandingPanel";
 import { UnionEmblem } from "@/components/unions/UnionEmblem";
 import {

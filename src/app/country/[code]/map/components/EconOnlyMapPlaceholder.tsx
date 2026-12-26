@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import BackButton from "@/components/BackButton";
-import { SectionLabel } from "@/components/ui";
+import { SectionLabel } from "@/components/ui/SectionLabel";
 import { type CountryId } from "@/lib/constants/countriesCore";
 import type { CountryMapViewConfig } from "../mapViewConfig";
 import { ieRegions } from "@/lib/countries/ie/data/ieRegions";

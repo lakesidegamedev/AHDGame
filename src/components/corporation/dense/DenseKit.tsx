@@ -11,7 +11,7 @@ import { useCorpLedger } from "../ledger/LedgerContext";
 import { ProportionBar } from "../ledger/ProportionBar";
 import { PILL_TRACK, pillClass } from "@/components/ui/selectedState";
 import { FILL_BAND_TEXT, fillBandSentence, fillBandShort, formatFillPercent } from "../fillBand";
-import { Tooltip } from "@/components/ui";
+import { Tooltip } from "@/components/ui/Tooltip";
 
 /**
  * Shared building blocks for the corporation page's tabular layout.

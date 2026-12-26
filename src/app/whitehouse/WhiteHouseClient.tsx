@@ -15,14 +15,10 @@ import ImpeachmentPanel from "./ImpeachmentPanel";
 import { VetoMessageModal } from "@/app/country/[code]/region/[id]/office/tabs/legislation/VetoMessageModal";
 import { ExecutiveStatusBanner } from "./ExecutiveStatusBanner";
 import { useToast } from "@/contexts/ToastContext";
-import {
-  Skeleton,
-  CardSkeleton,
-  TabRowSkeleton,
-  ListRowSkeleton,
-  Badge,
-  Figure,
-} from "@/components/ui";
+import { Skeleton } from "@/components/ui/Skeleton";
+import { CardSkeleton, TabRowSkeleton, ListRowSkeleton } from "@/components/ui/loading-skeletons";
+import { Badge } from "@/components/ui/Badge";
+import { Figure } from "@/components/ui/Figure";
 import { OfficeholderPortrait } from "@/components/OfficeholderPortrait";
 import {
   InstitutionMasthead,

@@ -8,7 +8,8 @@ import {
   SUGGESTION_CATEGORY_LABELS,
   SUGGESTION_GAME_SYSTEM_LABELS,
 } from "@/components/FeedbackModal/constants";
-import { Button, Skeleton } from "@/components/ui";
+import { Button } from "@/components/ui/Button";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { HeroImage } from "@/components/HeroImage";
 import { CDN_HERO_ACTIONS_URL } from "@/lib/images/staticCdnAssets";
 import {

@@ -12,7 +12,7 @@ import {
   SPIN_OFF_COOLDOWN_TURNS,
 } from "@/lib/corporations/subsidiaries/constants";
 import { PlayerSelector } from "@/components/PlayerSelector";
-import { useDialogA11y } from "@/components/ui";
+import { useDialogA11y } from "@/components/ui/useDialogA11y";
 import type { SectorDetail } from "./CorporationPageTypes";
 
 export interface TransferableTechOption {

@@ -3,7 +3,7 @@
 import { apiErrorText } from "@/lib/errors/catalog";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { LoadingSpinner } from "@/components/ui";
+import { LoadingSpinner } from "@/components/ui/LoadingSpinner";
 import { formatPercent, formatScore } from "@/lib/ui/numbers";
 import { DenseSection, SmallButton } from "./dense/DenseKit";
 

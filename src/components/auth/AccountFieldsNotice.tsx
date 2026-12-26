@@ -1,7 +1,7 @@
 import Link from "next/link";
 import Image from "next/image";
 import { CDN_LOGO_URL } from "@/lib/images/staticCdnAssets";
-import { SectionLabel } from "@/components/ui";
+import { SectionLabel } from "@/components/ui/SectionLabel";
 import {
   ACCOUNT_URL,
   FREEZE_MESSAGE,

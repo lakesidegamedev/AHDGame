@@ -9,7 +9,7 @@
  * by combined risk so speculators can spot deteriorating countries early.
  */
 import { useEffect, useState } from "react";
-import { Skeleton } from "@/components/ui";
+import { Skeleton } from "@/components/ui/Skeleton";
 
 interface DsaPayload {
   score: number;

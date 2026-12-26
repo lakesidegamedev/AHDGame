@@ -1,6 +1,6 @@
 import { OfficeholderPortrait } from "@/components/OfficeholderPortrait";
 import { PartyChip } from "@/app/congress/components/CongressShared";
-import { SectionLabel } from "@/components/ui";
+import { SectionLabel } from "@/components/ui/SectionLabel";
 import { type CountryId } from "@/lib/constants/countries";
 import type { ExecutiveStatusPayload } from "@/lib/elections/rules/successionFill";
 

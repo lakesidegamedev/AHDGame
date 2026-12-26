@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { Button, SectionLabel } from "@/components/ui";
+import { Button } from "@/components/ui/Button";
+import { SectionLabel } from "@/components/ui/SectionLabel";
 import type { NatOfficialActions } from "../NationalCorporationView";
 import { natMoney } from "../natMoney";
 import { apiErrorText } from "@/lib/errors/catalog";

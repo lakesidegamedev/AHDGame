@@ -5,7 +5,7 @@ import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { CountryFlag } from "@/components/CountryFlag";
-import { Skeleton } from "@/components/ui";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { useWorldView } from "./useWorldView";
 import { homeCountryOf } from "./orgTypes";
 import { orgHref } from "./orgRouting";

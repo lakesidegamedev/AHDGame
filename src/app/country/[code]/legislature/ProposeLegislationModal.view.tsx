@@ -5,7 +5,7 @@ import type { LegacyProposeLegislationModalViewContext } from "./ProposeLegislat
 import { EuropeanTreatyProvisionEditor } from "@/components/bills/EuropeanTreatyProvisionEditor";
 
 import { ladderBounds } from "@/lib/legislature/policyLadder";
-import { Slider } from "@/components/ui";
+import { Slider } from "@/components/ui/Slider";
 
 import { BILL_PROPOSE_ACTION_COST, MAX_PROVISIONS } from "@shared/constants/legislation";
 

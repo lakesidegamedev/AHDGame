@@ -18,7 +18,7 @@ import { AdminVersionBlock } from "./components/AdminVersionBlock";
 import { classifyItem, parseAdminChangelog } from "./changelogUtils";
 import { HeroImage } from "@/components/HeroImage";
 import { CHANGELOG_HERO_SRC } from "@/app/changelog/heroImage";
-import { HeroStatsStrip } from "@/components/ui";
+import { HeroStatsStrip } from "@/components/ui/HeroStatsStrip";
 import { LocalTime } from "@/components/time/LocalTime";
 import { NPP_ENGINE_VERSION } from "@/lib/nppAutonomy/engineVersion";
 

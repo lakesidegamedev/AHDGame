@@ -13,7 +13,7 @@ import { captureClientException } from "@/lib/observability/sentryClientLazy";
 import { fetchJson, HttpError } from "@/lib/observability/fetchJson";
 import { isTransientRequestFailure } from "@/lib/errors/transient";
 import { useCurrency } from "@/contexts/CurrencyContext";
-import { Skeleton } from "@/components/ui";
+import { Skeleton } from "@/components/ui/Skeleton";
 import BackButton from "@/components/BackButton";
 import { AdvisoryStrip } from "@/components/country/AdvisoryStrip";
 import { buildPortfolioAdvisories } from "./portfolioAdvisories";

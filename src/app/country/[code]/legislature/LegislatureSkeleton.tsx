@@ -1,4 +1,5 @@
-import { Skeleton, CardSkeleton, TabRowSkeleton, ListRowSkeleton } from "@/components/ui";
+import { Skeleton } from "@/components/ui/Skeleton";
+import { CardSkeleton, TabRowSkeleton, ListRowSkeleton } from "@/components/ui/loading-skeletons";
 
 /**
  * Shared legislature page skeleton.

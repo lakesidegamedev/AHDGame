@@ -21,7 +21,7 @@ import {
   Volume2,
   VolumeX,
 } from "lucide-react";
-import { Slider } from "@/components/ui";
+import { Slider } from "@/components/ui/Slider";
 import { useBrowserPreferences } from "@/contexts/BrowserPreferencesContext";
 import { useTheme } from "@/contexts/ThemeContext";
 import { parseBrowserPreferences } from "@/lib/browserPreferences";

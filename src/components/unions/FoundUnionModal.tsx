@@ -3,7 +3,7 @@
 import { InlineError } from "@/components/ui/InlineError";
 import { apiErrorText } from "@/lib/errors/catalog";
 import { useState } from "react";
-import { Modal } from "@/components/ui";
+import { Modal } from "@/components/ui/Modal";
 import {
   OPERATING_SECTOR_TYPE_LABELS,
   type OperatingSectorType,

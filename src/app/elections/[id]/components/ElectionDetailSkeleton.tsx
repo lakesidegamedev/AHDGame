@@ -1,4 +1,5 @@
-import { Skeleton, CardSkeleton, ListRowSkeleton } from "@/components/ui";
+import { Skeleton } from "@/components/ui/Skeleton";
+import { CardSkeleton, ListRowSkeleton } from "@/components/ui/loading-skeletons";
 
 /**
  * Shared election detail skeleton.

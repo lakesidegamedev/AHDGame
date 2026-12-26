@@ -5,7 +5,8 @@ import Image from "next/image";
 import { useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { CDN_LOGO_URL } from "@/lib/images/staticCdnAssets";
-import { Button, SectionLabel } from "@/components/ui";
+import { Button } from "@/components/ui/Button";
+import { SectionLabel } from "@/components/ui/SectionLabel";
 import { apiErrorText } from "@/lib/errors/catalog";
 
 export default function ConfirmEmailPageClient() {

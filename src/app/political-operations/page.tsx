@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Skeleton, TabRowSkeleton } from "@/components/ui";
+import { Skeleton } from "@/components/ui/Skeleton";
+import { TabRowSkeleton } from "@/components/ui/loading-skeletons";
 import {
   PoliticalOperationsTabs,
   type PoliticalOperationsTab,

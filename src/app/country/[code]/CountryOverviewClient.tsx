@@ -8,7 +8,7 @@ import dynamic from "next/dynamic";
 import BackButton from "@/components/BackButton";
 import { HeroImage } from "@/components/HeroImage";
 import { Avatar } from "@/components/Avatar";
-import { Badge } from "@/components/ui";
+import { Badge } from "@/components/ui/Badge";
 import type { CountryAvailability, CountryAvailabilityState } from "@/lib/countryAvailability";
 import {
   type CountryId,

@@ -255,7 +255,8 @@
       "src/lib/turn/worker/workerEntry.ts!",
       "src/**/*.{test,spec}.{ts,tsx}",
       "src/**/{__tests__,__mocks__,__fixtures__,test-utils}/**/*.{ts,tsx}",
-      "tests/**/*.{ts,tsx}"
+      "tests/**/*.{ts,tsx}",
+      "src/components/ui/index.ts"
     ],
     "project": [
       "src/**/*.{ts,tsx}!",

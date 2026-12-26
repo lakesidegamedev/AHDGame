@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { Skeleton } from "@/components/ui";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { DenseSection, KVList, KVRow, TableScroll, Td, Th } from "./dense/DenseKit";
 import { DenseLineChart } from "./dense/DenseLineChart";
 import { RatingScale } from "./ledger/RatingScale";

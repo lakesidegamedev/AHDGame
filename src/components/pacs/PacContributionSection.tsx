@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Badge, Card } from "@/components/ui";
+import { Badge } from "@/components/ui/Badge";
+import { Card } from "@/components/ui/Card";
 import { computeQuickFillContributionAmount } from "@/lib/pacs/rules/contributionLaws";
 import { formatPacMoney } from "@/lib/pacs/rules/view";
 import { formatPercent } from "@/lib/ui/numbers";

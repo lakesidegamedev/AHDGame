@@ -4,7 +4,7 @@ import { displayCanadianRegionCode } from "@/lib/countries/ca/regionCodes";
 import { useCallback, useEffect, useState } from "react";
 import { useGameEvents } from "@/hooks/useGameEvents";
 import { CAUCUS_NPP_RECRUIT_COOLDOWN_TURNS } from "@/lib/constants/partyOrg";
-import { Slider } from "@/components/ui";
+import { Slider } from "@/components/ui/Slider";
 import { normalizeDiscordInviteUrl } from "@/lib/discord/invite";
 import type {
   CaucusListEntry,

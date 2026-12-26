@@ -30,7 +30,10 @@ vi.mock("@/lib/nationalization/auctionListing", () => ({
 }));
 vi.mock("@/lib/turn/currentTurn", () => ({ getCurrentTurn: vi.fn().mockResolvedValue(1) }));
 vi.mock("@/lib/currency/featureFlag", () => ({ isForexEnabled: vi.fn().mockResolvedValue(false) }));
-vi.mock("@/lib/gameState", () => ({ getGameState: vi.fn().mockResolvedValue({ currentTurn: 1 }) }));
+vi.mock("@/lib/gameState", () => ({
+  getGameState: vi.fn().mockResolvedValue({ currentTurn: 1 }),
+  getCachedGameStateCore: vi.fn().mockResolvedValue({ currentTurn: 1 }),
+}));
 vi.mock("@/lib/government/queries/parliamentaryGovernment", () => ({
   getNoConfidenceVoteView: vi.fn().mockResolvedValue({ myVote: null }),
   getPmAppointmentVoteView: vi.fn().mockResolvedValue({ myVote: null }),

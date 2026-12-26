@@ -13,7 +13,9 @@ import { buildBudgetAdvisories } from "./budgetAdvisories";
 import { displayRevenueEntries } from "@/components/budget/treasury/displayRevenue";
 import { explainSovereignRate } from "@/lib/budget/rules/sovereignRate";
 import { SovereignRatePanel } from "@/components/budget/treasury/SovereignRatePanel";
-import { Button, Skeleton, CardSkeleton, StatGridSkeleton, ListRowSkeleton } from "@/components/ui";
+import { Button } from "@/components/ui/Button";
+import { Skeleton } from "@/components/ui/Skeleton";
+import { CardSkeleton, StatGridSkeleton, ListRowSkeleton } from "@/components/ui/loading-skeletons";
 import { type CountryId } from "@/lib/constants/countriesCore";
 import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencyCodes";
 import {

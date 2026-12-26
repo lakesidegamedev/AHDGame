@@ -16,7 +16,7 @@ import { TECH_TREE } from "@/lib/constants/techTree/nodes";
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 vi.mock("@/lib/api/corporations/resolveQuery", () => ({ resolveCorporation: vi.fn() }));
-vi.mock("@/lib/gameState", () => ({ getGameState: vi.fn() }));
+vi.mock("@/lib/gameState", () => ({ getCachedGameStateCore: vi.fn() }));
 vi.mock("@/lib/auth", () => ({ getAuthUser: vi.fn().mockResolvedValue(null) }));
 vi.mock("@/lib/corporations/dailyGrossRevenue", () => ({
   corpDailyGrossRevenuePricingLocal: vi.fn().mockResolvedValue({
@@ -54,9 +54,9 @@ beforeEach(async () => {
   const { getDb } = await import("@/lib/mongodb");
   vi.mocked(getDb).mockResolvedValue(db as never);
 
-  const { getGameState } = await import("@/lib/gameState");
+  const { getCachedGameStateCore } = await import("@/lib/gameState");
   // currentYear 2000 puts the 1979-1989 bracket well into the past.
-  vi.mocked(getGameState).mockResolvedValue({
+  vi.mocked(getCachedGameStateCore).mockResolvedValue({
     currentTurn: 1,
     startingYear: 2000,
     currentYear: 2000,
@@ -68,8 +68,8 @@ describe("GET /api/corporation/[id]/tech", () => {
     "returns the appropriate country opening years for a %s company",
     async (ceoType) => {
       const { resolveCorporation } = await import("@/lib/api/corporations/resolveQuery");
-      const { getGameState } = await import("@/lib/gameState");
-      vi.mocked(getGameState).mockResolvedValue({
+      const { getCachedGameStateCore } = await import("@/lib/gameState");
+      vi.mocked(getCachedGameStateCore).mockResolvedValue({
         currentYear: 2032,
         startingYear: 2027,
         currentTurn: 240,
@@ -313,8 +313,8 @@ describe("GET /api/corporation/[id]/tech", () => {
     );
 
     async function fetchTech(legacyTechMode?: string) {
-      const { getGameState } = await import("@/lib/gameState");
-      vi.mocked(getGameState).mockResolvedValue({
+      const { getCachedGameStateCore } = await import("@/lib/gameState");
+      vi.mocked(getCachedGameStateCore).mockResolvedValue({
         currentTurn: 1,
         startingYear: 2027,
         currentYear: 2027,

@@ -32,7 +32,7 @@ import {
   undergroundStrength,
 } from "@/lib/unions/underground";
 import { genericUnionName } from "@/lib/unions/unionNames";
-import { getGameState } from "@/lib/gameState";
+import { getCachedGameStateCore } from "@/lib/gameState";
 import { unionStrikeBlockReason } from "@/lib/unions/unionEconomy";
 import { isUnionsBanned } from "@/lib/labour/unionLaws";
 import { buildActiveNationalBillFilter } from "@/lib/legislature/nationalBillScope";
@@ -146,7 +146,7 @@ export async function GET(_request: Request, { params }: RouteParams) {
         })
         .sort({ proposedAt: -1 })
         .toArray(),
-      getGameState(db),
+      getCachedGameStateCore(db),
       collectiveAgreementsCollection(db)
         .find(
           { unionId: union._id, status: "active" },

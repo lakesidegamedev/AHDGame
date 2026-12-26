@@ -6,7 +6,7 @@ import { use, useCallback, useEffect, useState, Suspense } from "react";
 import Link from "next/link";
 import BackButton from "@/components/BackButton";
 import { CountryFlag } from "@/components/CountryFlag";
-import { Skeleton } from "@/components/ui";
+import { Skeleton } from "@/components/ui/Skeleton";
 import type { CountryId } from "@/lib/constants/countriesCore";
 import { countryUrl } from "@/lib/urls";
 import { useCurrency } from "@/contexts/CurrencyContext";

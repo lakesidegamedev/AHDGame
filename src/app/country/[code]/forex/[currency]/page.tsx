@@ -8,7 +8,7 @@ import { useRouter } from "next/navigation";
 import { captureClientException } from "@/lib/observability/sentryClientLazy";
 import { HeroImage } from "@/components/HeroImage";
 import BackButton from "@/components/BackButton";
-import { Skeleton } from "@/components/ui";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { RateChart } from "@/components/forex/RateChart";
 import { OrderBook } from "@/components/forex/OrderBook";
 import { CurrencyWallet } from "@/components/forex/CurrencyWallet";

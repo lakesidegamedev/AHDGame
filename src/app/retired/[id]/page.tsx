@@ -13,7 +13,7 @@ import { useCountryDisplayName } from "@/contexts/RegisteredCountriesContext";
 import { getOfficeLabel } from "@/lib/utils/officeTitle";
 import { formatGameMonth, type GameDateAnchor } from "@/lib/utils/gameDate";
 import { bypassNextImageOptimization } from "@/lib/images/bypassImageOptimization";
-import { Skeleton } from "@/components/ui";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { SeasonRecapStory } from "@/components/recap/SeasonRecapStory";
 import type { CharacterRecap } from "@/lib/recap/types";
 import { LocalTime } from "@/components/time/LocalTime";

@@ -1,7 +1,8 @@
 "use client";
 
 import { useReducer, useCallback, useEffect, useMemo, useState } from "react";
-import { Input, Slider } from "@/components/ui";
+import { Input } from "@/components/ui/Input";
+import { Slider } from "@/components/ui/Slider";
 import { getMessageStyle } from "@/lib/utils/formattersCore";
 import { useToast } from "@/contexts/ToastContext";
 import { COUNTRY_CURRENCY_MAP, CURRENCY_SYMBOLS } from "@/lib/constants/currencyCodes";

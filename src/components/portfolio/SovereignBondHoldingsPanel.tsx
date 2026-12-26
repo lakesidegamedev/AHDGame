@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { AnchorUnitNote } from "@/components/currency/AnchorUnit";
-import { Skeleton } from "@/components/ui";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { formatCompactAmount, formatCount, formatScore } from "@/lib/ui/numbers";
 
 interface CountryHolding {

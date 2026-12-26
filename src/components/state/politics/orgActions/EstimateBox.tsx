@@ -1,4 +1,4 @@
-import { Tooltip } from "@/components/ui";
+import { Tooltip } from "@/components/ui/Tooltip";
 import { CURRENCY_SYMBOLS } from "@/lib/constants/currencyCodes";
 
 export interface EstimateBoxProps {
