@@ -33,8 +33,7 @@ import { navigationVariantForAssignment } from "@/lib/analytics/navigationVarian
 import { CONSENT_EVENT, CONSENT_RESET_EVENT, getStoredConsent } from "@/components/CookieConsent";
 
 const SurveyAvailabilityProbe = dynamic(
-  () =>
-    import("@/components/survey/SurveyAvailabilityProbe").then((m) => m.SurveyAvailabilityProbe),
+  () => import("@/components/survey/surveyLazyBundle").then((m) => m.SurveyAvailabilityProbe),
   { ssr: false }
 );
 

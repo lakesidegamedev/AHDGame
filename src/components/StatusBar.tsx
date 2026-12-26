@@ -1,6 +1,5 @@
 "use client";
 
-import dynamic from "next/dynamic";
 import { useState, useEffect, useCallback, useRef } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
@@ -47,21 +46,11 @@ import {
 } from "./statusbar/statusBarLayoutClasses";
 import { useStatusBarLayout, type StatusBarLayout } from "./statusbar/useStatusBarLayout";
 import { useStatusBarHeightVar } from "./statusbar/useStatusBarHeightVar";
+import { TurnProcessingIndicator } from "./statusbar/TurnProcessingIndicator";
+import { StatusBarElectionChips } from "./statusbar/StatusBarElectionChips";
+import { StatusBarCorpChips } from "./statusbar/StatusBarCorpChips";
 
 export type { StatusBarLayout };
-
-const TurnProcessingIndicator = dynamic(
-  () => import("./statusbar/TurnProcessingIndicator").then((m) => m.TurnProcessingIndicator),
-  { ssr: false }
-);
-const StatusBarElectionChips = dynamic(
-  () => import("./statusbar/StatusBarElectionChips").then((m) => m.StatusBarElectionChips),
-  { ssr: false }
-);
-const StatusBarCorpChips = dynamic(
-  () => import("./statusbar/StatusBarCorpChips").then((m) => m.StatusBarCorpChips),
-  { ssr: false }
-);
 
 // Pages that should NOT show the status bar
 const EXCLUDED_PATHS = ["/", "/login", "/register", "/banned"];

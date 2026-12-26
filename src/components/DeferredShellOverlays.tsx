@@ -42,8 +42,7 @@ const NominationChoicePrompt = dynamic(
   { ssr: false }
 );
 const SurveyPromptGateWatcher = dynamic(
-  () =>
-    import("@/components/survey/SurveyPromptGateWatcher").then((m) => m.SurveyPromptGateWatcher),
+  () => import("@/components/survey/surveyLazyBundle").then((m) => m.SurveyPromptGateWatcher),
   { ssr: false }
 );
 
