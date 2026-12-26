@@ -4,6 +4,10 @@ import type { Corporation } from "@/lib/db/types/corporation";
 
 vi.mock("@/lib/corporations/reservedCorporateHoldings", () => ({
   resolveControllingCorporateParent: vi.fn(),
+  loadReservedCorporatePositions: vi.fn().mockResolvedValue([]),
+}));
+vi.mock("@/lib/corporations/commands/acquisitions/controllerTransferBarrier", () => ({
+  controllerTransferBarrierError: vi.fn().mockResolvedValue(null),
 }));
 vi.mock("@/lib/corporations/commands/acquisitions/referenceValuation", () => ({
   referenceValuation: vi.fn(),
