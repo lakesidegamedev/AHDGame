@@ -21,8 +21,22 @@ import { canEnterTheatre } from "@/lib/military/rosterGate";
 import { sideOf } from "@/lib/military/occupation";
 import { loadMilitaryBlocs } from "@/lib/military/blocLookup";
 import { getConflict } from "@/lib/db/collections/conflicts";
+import { COMMANDER_TACTICS } from "@/lib/military/rules/commanderTactics";
+import { isStrategicMissionKind } from "@/lib/military/rules/theaterFronts";
 
-const declareSchema = z.object({ theaterId: z.string(), targetCountry: z.string() });
+const declareSchema = z.object({
+  theaterId: z.string(),
+  targetCountry: z.string(),
+  frontId: z.string().min(1).max(64).optional(),
+  tactic: z.enum(COMMANDER_TACTICS as [string, ...string[]]).optional(),
+  reconLevel: z.number().int().min(0).max(2).optional(),
+  targetMission: z
+    .object({
+      kind: z.string().refine(isStrategicMissionKind, "Invalid strategic mission"),
+      targetStateId: z.string().min(1).max(32).optional(),
+    })
+    .optional(),
+});
 
 interface RouteParams {
   params: Promise<{ code: string; positionId: string }>;
@@ -38,7 +52,7 @@ export async function POST(request: Request, { params }: RouteParams) {
     if (!parsed.success) {
       return errorResponse(parsed.status, parsed.error);
     }
-    const { theaterId } = parsed.data;
+    const { theaterId, frontId, tactic, reconLevel, targetMission } = parsed.data;
     // A WorldEntityId, not a CountryId — see the faction note below.
     const targetCountry = parsed.data.targetCountry.toUpperCase();
 
@@ -104,6 +118,10 @@ export async function POST(request: Request, { params }: RouteParams) {
       return errorResponse(409, "An offensive is already pending here");
     }
 
+    if (frontId && conflict.fronts?.length && !conflict.fronts.some((f) => f.id === frontId)) {
+      return errorResponse(400, "Unknown front for this conflict");
+    }
+
     const doc = {
       declarerCountry: countryId,
       targetCountry,
@@ -111,6 +129,10 @@ export async function POST(request: Request, { params }: RouteParams) {
       declaredByCharacterId: characterId,
       declaredTurn: currentTurn,
       status: "pending" as const,
+      ...(frontId ? { frontId } : {}),
+      ...(tactic ? { tactic } : {}),
+      ...(reconLevel !== undefined ? { reconLevel } : {}),
+      ...(targetMission ? { targetMission } : {}),
     };
     await getBattleDeclarationsCollection(db).insertOne(doc as never);
     return NextResponse.json({ ok: true, declaration: doc });

@@ -18,4 +18,6 @@ export interface MilitaryFormationsDoc {
   positions: Record<string, string>;
   /** Generals posted to Conflicts and the units they lead there. Set by each Commanding General. */
   conflictAssignments: ConflictAssignment[];
+  /** Last turn this country ran a committed peacetime joint exercise. */
+  lastWargameTurn?: number;
 }
