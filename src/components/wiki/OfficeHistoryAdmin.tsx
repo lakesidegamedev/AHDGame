@@ -267,7 +267,7 @@ export function OfficeHistoryAdmin({
                   type="button"
                   onClick={() => remove(row.id)}
                   disabled={busy}
-                  className="text-red-400 hover:underline disabled:opacity-50"
+                  className="text-error hover:underline disabled:opacity-50"
                 >
                   Delete
                 </button>
@@ -374,7 +374,7 @@ export function OfficeHistoryAdmin({
         </div>
       )}
 
-      <InlineError error={error} className="mt-2 text-body-sm text-red-400" />
+      <InlineError error={error} className="mt-2 text-body-sm text-error" />
     </div>
   );
 }

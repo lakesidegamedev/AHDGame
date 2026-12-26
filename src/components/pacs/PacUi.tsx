@@ -160,7 +160,7 @@ export function PacUnderlineTabs<T extends string>({
             <span>{option.label}</span>
             {option.count != null && (
               <span
-                className={`font-mono text-caption tabular-nums ${
+                className={`font-mono text-body-sm tabular-nums ${
                   selected ? "text-primary" : "text-muted"
                 }`}
               >

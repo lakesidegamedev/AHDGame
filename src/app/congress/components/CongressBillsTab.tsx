@@ -359,7 +359,7 @@ export function CongressBillsTab({
                   aria-pressed={active}
                   className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-1 text-body-sm font-medium transition-colors ${
                     active
-                      ? "border-primary/50 bg-primary/15 text-primary"
+                      ? "border-primary bg-primary/10 text-primary"
                       : "border-card-border bg-card text-muted hover:bg-card-elevated hover:text-foreground"
                   }`}
                 >

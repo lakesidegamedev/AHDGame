@@ -30,10 +30,10 @@ export default function JusticeOfficePage() {
   if (loading) {
     return (
       <div className="min-h-screen bg-background pb-16">
-        <main className="mx-auto max-w-3xl space-y-4 px-4 py-8 sm:px-6">
+        <div className="mx-auto max-w-3xl space-y-4 px-4 py-8 sm:px-6">
           <Skeleton className="h-[180px] w-full rounded-2xl" />
           <Skeleton className="h-64 w-full rounded-xl" />
-        </main>
+        </div>
       </div>
     );
   }
@@ -41,18 +41,18 @@ export default function JusticeOfficePage() {
   if (error || !data) {
     return (
       <div className="min-h-screen bg-background pb-16">
-        <main className="mx-auto max-w-3xl px-4 py-8 sm:px-6">
+        <div className="mx-auto max-w-3xl px-4 py-8 sm:px-6">
           <div className="rounded-xl border border-error/30 bg-error/10 p-6 text-center">
             <h2 className="text-heading font-semibold text-error">{error ?? "Failed to load"}</h2>
           </div>
-        </main>
+        </div>
       </div>
     );
   }
 
   return (
     <div className="min-h-screen bg-background pb-16">
-      <main className="mx-auto max-w-3xl space-y-6 px-4 py-8 sm:px-6">
+      <div className="mx-auto max-w-3xl space-y-6 px-4 py-8 sm:px-6">
         <nav className="flex flex-wrap items-center gap-2 text-body">
           <Link
             href={scotusUrl(countryId)}
@@ -146,7 +146,7 @@ export default function JusticeOfficePage() {
             <p className="mt-3 text-body text-muted">No cases are currently scheduled.</p>
           )}
         </section>
-      </main>
+      </div>
     </div>
   );
 }

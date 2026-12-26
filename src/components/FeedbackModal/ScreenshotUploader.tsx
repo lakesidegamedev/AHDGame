@@ -58,7 +58,7 @@ export function ScreenshotUploader({
             <button
               type="button"
               onClick={onRemove}
-              className="rounded-md border border-card-border px-2.5 py-1 text-body-sm text-muted transition-colors hover:bg-red-500/10 hover:text-red-400"
+              className="rounded-md border border-card-border px-2.5 py-1 text-body-sm text-muted transition-colors hover:bg-error/10 hover:text-error"
             >
               Remove
             </button>
@@ -87,7 +87,7 @@ export function ScreenshotUploader({
           />
           {uploading && <p className="mt-1 text-body-sm text-muted">Uploading screenshot…</p>}
           {error && (
-            <p className="mt-1 text-body-sm text-red-400">
+            <p className="mt-1 text-body-sm text-error">
               {error} — report will be submitted without it.
             </p>
           )}

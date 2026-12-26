@@ -65,7 +65,7 @@ export function PrimaryUnderwritingMandateControl({ corpId }: { corpId: string }
 
   return (
     <section
-      className="rounded-lg border border-border bg-surface p-4"
+      className="rounded-lg border border-card-border bg-card-elevated p-4"
       aria-label="Primary underwriting"
     >
       <div className="mb-2 text-body font-semibold">Primary market underwriting</div>
@@ -76,7 +76,7 @@ export function PrimaryUnderwritingMandateControl({ corpId }: { corpId: string }
       <div className="flex flex-wrap items-center gap-2">
         <select
           aria-label="Underwriting bank"
-          className="min-h-9 min-w-56 rounded-md border border-border bg-background px-2 text-body"
+          className="min-h-9 min-w-56 rounded-md border border-card-border bg-background px-2 text-body"
           value={selected}
           disabled={payload.banks.length === 0 && !payload.selectedBankId}
           onChange={(event) => setSelected(event.target.value)}
@@ -90,7 +90,7 @@ export function PrimaryUnderwritingMandateControl({ corpId }: { corpId: string }
         </select>
         <button
           type="button"
-          className="min-h-9 rounded-md border border-border px-3 text-body disabled:opacity-50"
+          className="min-h-9 rounded-md border border-card-border px-3 text-body disabled:opacity-50"
           disabled={busy || selected === (payload.selectedBankId ?? "")}
           onClick={() => void save()}
         >

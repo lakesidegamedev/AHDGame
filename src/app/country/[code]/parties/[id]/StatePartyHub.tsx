@@ -203,7 +203,7 @@ export function PartyHubChrome({
 
   return (
     <div className="min-h-screen bg-background pb-16">
-      <main className="mx-auto max-w-7xl overflow-x-hidden px-4 py-6 sm:px-6 sm:py-8">
+      <div className="mx-auto max-w-7xl overflow-x-hidden px-4 py-6 sm:px-6 sm:py-8">
         {breadcrumb}
         {backLink}
 
@@ -319,7 +319,7 @@ export function PartyHubChrome({
         <div className="mb-8 empty:hidden">{agendaBanner}</div>
 
         {children}
-      </main>
+      </div>
     </div>
   );
 }

@@ -29,7 +29,7 @@ export default function TargetedAdsActionPage() {
     void refresh();
   }, [refresh]);
   return (
-    <main className="mx-auto max-w-4xl px-4 py-8 sm:px-6">
+    <div className="mx-auto max-w-4xl px-4 py-8 sm:px-6">
       <h1 className="text-display font-bold text-foreground">{t("title")}</h1>
       <p className="mt-2 mb-6 text-muted">{t("standingDescription")}</p>
       {failed && (
@@ -41,6 +41,6 @@ export default function TargetedAdsActionPage() {
       <Link href="/actions" className="mt-6 block text-primary">
         {t("backToActions")}
       </Link>
-    </main>
+    </div>
   );
 }

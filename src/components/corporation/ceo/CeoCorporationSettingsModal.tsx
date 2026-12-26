@@ -257,6 +257,7 @@ export function CeoCorporationSettingsModal({
                   src={corporation.headerImageUrl}
                   alt=""
                   fill
+                  sizes="(max-width: 768px) 100vw, 640px"
                   className="object-cover"
                   unoptimized={bypassNextImageOptimization(corporation.headerImageUrl)}
                 />

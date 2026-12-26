@@ -195,7 +195,7 @@ export default function ActionsClient({ initialHero }: { initialHero: InitialAct
 
   return (
     <div className="min-h-screen bg-background pb-12">
-      <main className={PAGE_CONTENT}>
+      <div className={PAGE_CONTENT}>
         {ready ? (
           <ActionsHero
             character={character}
@@ -266,7 +266,7 @@ export default function ActionsClient({ initialHero }: { initialHero: InitialAct
             <div className={listClass}>{visible.map(renderCard)}</div>
           </section>
         )}
-      </main>
+      </div>
       {ready && controller.campaignAction && (
         <CampaignActionModal
           action={controller.campaignAction}

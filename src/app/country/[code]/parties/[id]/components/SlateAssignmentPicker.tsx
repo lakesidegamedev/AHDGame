@@ -122,7 +122,7 @@ export function AssignmentPicker({
         className="w-full rounded-md border border-card-border bg-card px-2 py-1 text-body-sm"
       />
       {assignment && (
-        <p className={`text-body-sm ${isFull ? "text-amber-300" : "text-muted"}`}>
+        <p className={`text-body-sm ${isFull ? "text-warning" : "text-muted"}`}>
           {formatSlateCapNote(assignment)}
         </p>
       )}

@@ -316,10 +316,10 @@ export default function StrategyChangeConfirm({
                           <span
                             className={
                               newSupply > oldSupply
-                                ? "text-blue-400 font-medium"
+                                ? "text-info font-medium"
                                 : newSupply === 0
                                   ? "text-error/70"
-                                  : "text-blue-400/60"
+                                  : "text-info/70"
                             }
                           >
                             {per100(newSupply)}
@@ -339,10 +339,10 @@ export default function StrategyChangeConfirm({
                           <span
                             className={
                               newDemand > oldDemand
-                                ? "text-amber-400 font-medium"
+                                ? "text-warning font-medium"
                                 : newDemand === 0
                                   ? "text-success/70"
-                                  : "text-amber-400/60"
+                                  : "text-warning/70"
                             }
                           >
                             {per100(newDemand)}

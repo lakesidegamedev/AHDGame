@@ -201,7 +201,7 @@ export function renderCorporationDetailPageView(
       <CorpLedgerProvider>
         {/* overflow-x-clip, not hidden: hidden makes a scroll container and stops the
           sticky tab bar from sticking. */}
-        <main
+        <div
           ref={navbarRootRef}
           className="mx-auto max-w-7xl space-y-6 overflow-x-clip px-4 py-6 sm:px-6"
         >
@@ -824,7 +824,7 @@ export function renderCorporationDetailPageView(
               }}
             />
           )}
-        </main>
+        </div>
       </CorpLedgerProvider>
     </div>
   );

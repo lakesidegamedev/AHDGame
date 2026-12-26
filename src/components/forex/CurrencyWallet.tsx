@@ -116,7 +116,7 @@ export function CurrencyWallet({ wallet, variant, onSavingsUpdated }: Props) {
     return (
       <div className="flex items-center overflow-x-auto divide-x divide-card-border border-t border-card-border">
         <div className="flex min-w-max flex-col px-5 py-3">
-          <span className="text-caption font-medium uppercase tracking-[0.06em] text-muted">
+          <span className="text-body-sm font-medium uppercase tracking-[0.06em] text-muted">
             Campaign
           </span>
           <span className="mt-0.5 font-mono text-body font-semibold tabular-nums text-foreground">
@@ -125,11 +125,11 @@ export function CurrencyWallet({ wallet, variant, onSavingsUpdated }: Props) {
         </div>
         {personalEntries.map(({ currency, balance }) => (
           <div key={currency} className="flex min-w-max flex-col px-5 py-3">
-            <span className="text-caption font-medium uppercase tracking-[0.06em] text-muted">
+            <span className="text-body-sm font-medium uppercase tracking-[0.06em] text-muted">
               {currency}
               {currency === wallet.homeCurrency && (
                 <span
-                  className="ml-1.5 text-caption font-semibold text-primary"
+                  className="ml-1.5 text-body-sm font-semibold text-primary"
                   title="Your home currency - campaign funds are held in this currency"
                 >
                   HOME

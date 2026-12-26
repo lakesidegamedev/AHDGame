@@ -220,8 +220,8 @@ export function ElectorateDossier({
               className={`px-3.5 py-1.5 text-body-sm font-semibold capitalize transition-colors ${
                 v === "admin"
                   ? activeView === v
-                    ? "bg-red-500/20 text-red-400"
-                    : "bg-red-500/5 text-red-400 hover:bg-red-500/10"
+                    ? "bg-error/15 text-error"
+                    : "bg-error/5 text-error hover:bg-error/10"
                   : activeView === v
                     ? "bg-primary text-primary-foreground border-transparent"
                     : "text-muted hover:text-foreground"

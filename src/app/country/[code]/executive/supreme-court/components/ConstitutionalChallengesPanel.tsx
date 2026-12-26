@@ -1,6 +1,8 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
+import { AdvisoryStrip, type CountryAdvisoryItem } from "@/components/country/AdvisoryStrip";
 import { Button, Skeleton } from "@/components/ui";
 import { useToast } from "@/contexts/ToastContext";
 import { apiErrorText } from "@/lib/errors/catalog";
@@ -188,9 +190,29 @@ export function ConstitutionalChallengesPanel({ countryCode }: { countryCode: st
   const resolved = data.challenges.filter(
     (c) => c.status === "upheld" || c.status === "struck_down"
   );
+  const unvotedPending =
+    data.canVote && data.mySeatNumber != null
+      ? pending.filter((c) => !c.votes[String(data.mySeatNumber)])
+      : [];
+  const docketAdvisories: CountryAdvisoryItem[] =
+    unvotedPending.length > 0
+      ? [
+          {
+            id: "scotus-pending-challenges",
+            tag: "Docket",
+            tone: "warning",
+            summary: `${unvotedPending.length} constitutional challenge${
+              unvotedPending.length === 1 ? " awaits" : "s await"
+            } your judicial vote.`,
+            actionLabel: "Review docket",
+            href: "#scotus-pending-petitions",
+          },
+        ]
+      : [];
 
   return (
     <div className="space-y-6">
+      {docketAdvisories.length > 0 && <AdvisoryStrip items={docketAdvisories} />}
       <section className="rounded-xl border border-card-border bg-card p-5 shadow-card">
         <h2 className="text-body-lg font-semibold text-foreground">Constitutional Challenges</h2>
         <p className="mt-1 text-body-sm text-muted">
@@ -239,7 +261,7 @@ export function ConstitutionalChallengesPanel({ countryCode }: { countryCode: st
         )}
       </section>
 
-      <section className="space-y-3">
+      <section id="scotus-pending-petitions" className="space-y-3">
         <h3 className="text-body-lg font-semibold text-foreground">Pending petitions</h3>
         {pending.length === 0 ? (
           <p className="rounded-xl border border-card-border bg-card p-4 text-body text-muted">
@@ -262,11 +284,40 @@ export function ConstitutionalChallengesPanel({ countryCode }: { countryCode: st
                       {challenge.targetTitle}
                     </p>
                     <p className="mt-0.5 text-body-sm text-muted">{challenge.targetSummary}</p>
-                    <p className="mt-1 text-caption text-muted">
-                      Filed by {challenge.filedByName} ({roleLabel(challenge.filedByRole)}) on turn{" "}
-                      {challenge.filedAtTurn} ·{" "}
+                    <p className="mt-1 text-body-sm text-muted">
+                      Filed by{" "}
+                      <Link
+                        href={`/character/${challenge.filedByCharacterId}`}
+                        className="font-medium text-foreground underline-offset-2 hover:text-primary hover:underline"
+                      >
+                        {challenge.filedByName}
+                      </Link>{" "}
+                      ({roleLabel(challenge.filedByRole)}) on turn{" "}
+                      <span className="font-mono tabular-nums">{challenge.filedAtTurn}</span> ·{" "}
                       {challenge.axis === "economic" ? "Economic" : "Social"} axis
                     </p>
+                    {Object.values(challenge.votes).length > 0 && (
+                      <div className="mt-2 flex flex-wrap items-center gap-1.5 text-body-sm">
+                        {Object.values(challenge.votes).map((ballot) => (
+                          <span
+                            key={`${challenge.id}-${ballot.seatNumber}-${ballot.characterId}`}
+                            className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 ${
+                              ballot.vote === "uphold"
+                                ? "border-success/30 bg-success/10 text-success"
+                                : "border-error/30 bg-error/10 text-error"
+                            }`}
+                          >
+                            <Link
+                              href={`/character/${ballot.characterId}`}
+                              className="font-medium hover:underline"
+                            >
+                              {ballot.justiceName}
+                            </Link>
+                            <span>· {ballot.vote === "uphold" ? "Uphold" : "Strike"}</span>
+                          </span>
+                        ))}
+                      </div>
+                    )}
                   </div>
                   <span
                     className={`shrink-0 self-start rounded-full border px-2.5 py-1 text-body-sm font-semibold uppercase tracking-wide ${statusBadgeClass(challenge.status)}`}
@@ -323,12 +374,28 @@ export function ConstitutionalChallengesPanel({ countryCode }: { countryCode: st
                   {challenge.targetTitle}
                 </p>
                 <p className="mt-0.5 text-body-sm text-muted">
-                  Filed by {challenge.filedByName}
-                  {challenge.decidedAtTurn != null && <> · Decided T{challenge.decidedAtTurn}</>}
+                  Filed by{" "}
+                  <Link
+                    href={`/character/${challenge.filedByCharacterId}`}
+                    className="font-medium text-foreground underline-offset-2 hover:text-primary hover:underline"
+                  >
+                    {challenge.filedByName}
+                  </Link>
+                  {challenge.decidedAtTurn != null && (
+                    <>
+                      {" "}
+                      · Decided{" "}
+                      <span className="font-mono tabular-nums">T{challenge.decidedAtTurn}</span>
+                    </>
+                  )}
                   {challenge.tally && (
                     <>
                       {" "}
-                      · {challenge.tally.uphold}-{challenge.tally.strikeDown} vote
+                      ·{" "}
+                      <span className="font-mono tabular-nums">
+                        {challenge.tally.uphold}-{challenge.tally.strikeDown}
+                      </span>{" "}
+                      vote
                     </>
                   )}
                 </p>

@@ -83,11 +83,11 @@ export function PageError({
 
           {/* Admin detail */}
           {isAdmin && adminDetail && (
-            <details className="text-left rounded-lg border border-yellow-500/30 bg-yellow-500/5 px-4 py-2">
-              <summary className="text-body-sm font-semibold text-yellow-400 cursor-pointer select-none">
+            <details className="text-left rounded-lg border border-warning/30 bg-warning/5 px-4 py-2">
+              <summary className="text-body-sm font-semibold text-warning cursor-pointer select-none">
                 Admin: error detail
               </summary>
-              <pre className="mt-2 whitespace-pre-wrap break-all text-body-sm text-yellow-300/80 font-mono">
+              <pre className="mt-2 whitespace-pre-wrap break-all text-body-sm text-warning/80 font-mono">
                 {adminDetail}
               </pre>
             </details>

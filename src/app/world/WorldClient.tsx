@@ -109,7 +109,7 @@ export default function WorldClient({
   return (
     <WorldMetricFilterProvider>
       <div className="min-h-screen bg-background pb-20">
-        <main className="mx-auto max-w-7xl space-y-8 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
+        <div className="mx-auto max-w-7xl space-y-8 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
           <header className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
             <div className="max-w-2xl">
               <h1 className="text-display font-bold tracking-tight text-foreground sm:leading-tight">
@@ -234,7 +234,7 @@ export default function WorldClient({
               ))}
             </aside>
           </div>
-        </main>
+        </div>
       </div>
     </WorldMetricFilterProvider>
   );

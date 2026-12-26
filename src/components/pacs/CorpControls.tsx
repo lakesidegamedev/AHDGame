@@ -259,7 +259,7 @@ export function CorpControls({ groupId, countryId, corp, rules, onDone }: CorpCo
                         });
                         if (next > 0) setAmount(String(next));
                       }}
-                      className="h-7 rounded-md border border-card-border bg-card px-2 font-mono text-caption tabular-nums text-muted transition-colors hover:bg-card-elevated hover:text-foreground disabled:opacity-45"
+                      className="h-7 rounded-md border border-card-border bg-card px-2 font-mono text-body-sm tabular-nums text-muted transition-colors hover:bg-card-elevated hover:text-foreground disabled:opacity-45"
                     >
                       {quick.label}
                     </button>

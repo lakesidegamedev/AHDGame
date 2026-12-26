@@ -162,7 +162,7 @@ export function GovernorOfficeClient(props: Props) {
 
   return (
     <div className="min-h-screen bg-background">
-      <main className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6 sm:py-8">
+      <div className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6 sm:py-8">
         <header className="overflow-hidden rounded-2xl border border-card-border bg-card shadow-lg">
           {/* Hero banner — same image as the state/region page, dimmed for legibility */}
           <div className="relative h-[150px] w-full sm:h-[190px]">
@@ -448,7 +448,7 @@ export function GovernorOfficeClient(props: Props) {
               </div>
             )}
         </section>
-      </main>
+      </div>
     </div>
   );
 }

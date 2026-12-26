@@ -301,7 +301,7 @@ export function MarketHub({
 
   return (
     <div className="min-h-screen bg-background pb-16">
-      <main className="mx-auto max-w-7xl space-y-4 px-4 py-6 sm:px-6">
+      <div className="mx-auto max-w-7xl space-y-4 px-4 py-6 sm:px-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <div className="flex items-center gap-2">
@@ -403,7 +403,7 @@ export function MarketHub({
             </div>
           ))}
         </div>
-      </main>
+      </div>
     </div>
   );
 }

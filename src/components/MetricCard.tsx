@@ -53,13 +53,13 @@ export function MetricCard({
 
   const getComparisonColor = () => {
     if (isNeutralComparison) return "text-muted";
-    return isPositiveComparison ? "text-green-400" : "text-red-400";
+    return isPositiveComparison ? "text-success" : "text-error";
   };
 
   const getTrendIndicator = () => {
     if (trend === undefined || trend === 0) return null;
     const isPositiveTrend = isHigherBetter ? trend > 0 : trend < 0;
-    const color = isPositiveTrend ? "text-green-400" : "text-red-400";
+    const color = isPositiveTrend ? "text-success" : "text-error";
     const arrow = trend > 0 ? "↑" : "↓";
     return (
       <span className={`text-body-sm ${color}`}>
@@ -70,7 +70,7 @@ export function MetricCard({
 
   const hasTickRate = tickRate !== undefined && Math.abs(tickRate) > 0.0001;
   const isTickGood = hasTickRate && (isHigherBetter ? tickRate! > 0 : tickRate! < 0);
-  const tickColor = hasTickRate ? (isTickGood ? "text-green-400" : "text-red-400") : "";
+  const tickColor = hasTickRate ? (isTickGood ? "text-success" : "text-error") : "";
   const tickArrow = (tickRate ?? 0) > 0 ? "↑" : "↓";
   const tickAbs = Math.abs(tickRate ?? 0);
   const tickDecimals = tickAbs < 0.1 ? 3 : tickAbs < 1 ? 2 : 1;
@@ -130,11 +130,7 @@ export function MetricCard({
             <div className="absolute left-1/2 top-0 h-full w-0.5 bg-muted -translate-x-1/2 z-10" />
             <div
               className={`h-full rounded-full transition-all ${
-                isPositiveComparison
-                  ? "bg-green-500"
-                  : isNeutralComparison
-                    ? "bg-muted"
-                    : "bg-red-500"
+                isPositiveComparison ? "bg-success" : isNeutralComparison ? "bg-muted" : "bg-error"
               }`}
               style={{ width: `${getProgressWidth()}%` }}
             />

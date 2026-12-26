@@ -1,9 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { useParams } from "next/navigation";
+import { CountryFlag } from "@/components/CountryFlag";
 import { Button, Skeleton } from "@/components/ui";
 import BackButton from "@/components/BackButton";
+import type { CountryId } from "@/lib/constants/countriesCore";
+import { countryUrl } from "@/lib/urls";
 import {
   AuctionsSection,
   useCountryNameFromCode,
@@ -36,8 +40,11 @@ export default function NationalizationSurfacePage() {
   const code = (params.code as string).toLowerCase();
   const [auctionsData, setAuctionsData] = useState<AuctionsResponse | null>(null);
   const [pendingData, setPendingData] = useState<PendingResponse | null>(null);
+  const [activeTab, setActiveTab] = useState<"all" | "auctions" | "pending">("all");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const countryId = code.toUpperCase() as CountryId;
+  const countryName = countryNameFromCode(code);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -64,15 +71,33 @@ export default function NationalizationSurfacePage() {
     load();
   }, [load]);
 
+  const openAuctionsCount = auctionsData?.auctions.length ?? 0;
+  const pendingTakingsCount = pendingData?.pending.length ?? 0;
+
   return (
-    <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6">
-      <h1 className="text-heading font-semibold text-foreground">Nationalization</h1>
-      <p className="mt-1 text-body-sm text-muted">
-        Privatization auctions and pending takings for {code.toUpperCase()}.
+    <div className="mx-auto max-w-5xl px-4 py-6 pb-16 sm:px-6">
+      <nav
+        className="mb-2 flex items-center gap-1.5 text-body-sm text-muted"
+        aria-label="Breadcrumb"
+      >
+        <Link
+          href={countryUrl(countryId)}
+          className="inline-flex items-center gap-1.5 transition-colors hover:text-foreground"
+        >
+          <CountryFlag country={countryId} size="sm" />
+          <span>{countryName}</span>
+        </Link>
+        <span aria-hidden>/</span>
+        <span className="font-medium text-foreground">Nationalization</span>
+      </nav>
+      <h1 className="text-display font-bold tracking-tight text-foreground">Nationalization</h1>
+      <p className="mt-1 text-body text-muted">
+        Privatization auctions and pending takings for {countryName}.
       </p>
 
       {loading ? (
         <div className="mt-6 space-y-4">
+          <Skeleton className="h-24 w-full rounded-xl" />
           <Skeleton className="h-48 w-full rounded-xl" />
           <Skeleton className="h-48 w-full rounded-xl" />
         </div>
@@ -92,44 +117,98 @@ export default function NationalizationSurfacePage() {
             const currency =
               pendingData?.treasuryCashCurrencyCode ?? pendingData?.currencyCode ?? "USD";
             return (
-              <dl className="grid gap-4 rounded-xl border border-gold/30 bg-gold/5 p-4 sm:grid-cols-2">
-                <div>
-                  <dt className="text-body-sm font-medium text-muted">Spendable Treasury cash</dt>
-                  <dd className="text-heading font-semibold">
+              <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-card-border bg-card-border sm:grid-cols-4">
+                <div className="bg-card px-4 py-3">
+                  <div className="text-body-sm font-medium text-muted">Spendable Treasury cash</div>
+                  <div className="mt-1 font-mono text-heading font-semibold tabular-nums text-foreground">
                     {cash == null ? "Unavailable" : natMoney(cash, currency)}
-                  </dd>
-                  <dd className="text-body-sm text-muted">
+                  </div>
+                  <div className="mt-0.5 text-body-sm text-muted">
                     Cash available for funded compensation.
-                  </dd>
+                  </div>
                 </div>
-                <div>
-                  <dt className="text-body-sm font-medium text-muted">Signed fiscal balance</dt>
-                  <dd
-                    className={`text-heading font-semibold ${inDebt ? "text-error" : "text-success"}`}
+                <div className="bg-card px-4 py-3">
+                  <div className="text-body-sm font-medium text-muted">Signed fiscal balance</div>
+                  <div
+                    className={`mt-1 font-mono text-heading font-semibold tabular-nums ${inDebt ? "text-error" : "text-success"}`}
                   >
                     {natMoney(balance, currency)}
-                    <span className="ml-2 text-body-sm font-normal text-muted">
-                      {inDebt ? "national debt" : balance > 0 ? "surplus" : "balanced"}
-                    </span>
-                  </dd>
+                  </div>
+                  <span className="mt-0.5 block text-body-sm font-normal text-muted">
+                    {inDebt ? "national debt" : balance > 0 ? "surplus" : "balanced"}
+                  </span>
                 </div>
-              </dl>
+                <div className="bg-card px-4 py-3">
+                  <div className="text-body-sm font-medium text-muted">Open auctions</div>
+                  <div className="mt-1 font-mono text-heading font-semibold tabular-nums text-foreground">
+                    {openAuctionsCount}
+                  </div>
+                  <div className="mt-0.5 text-body-sm text-muted">Active bidding rounds</div>
+                </div>
+                <div className="bg-card px-4 py-3">
+                  <div className="text-body-sm font-medium text-muted">Pending takings</div>
+                  <div className="mt-1 font-mono text-heading font-semibold tabular-nums text-foreground">
+                    {pendingTakingsCount}
+                  </div>
+                  <div className="mt-0.5 text-body-sm text-muted">Inside notice window</div>
+                </div>
+              </div>
             );
           })()}
-          <AuctionsSection
-            auctions={auctionsData?.auctions ?? []}
-            currentTurn={auctionsData?.currentTurn ?? 0}
-            viewerCorporations={auctionsData?.viewerCorporations ?? []}
-            viewerIsResident={auctionsData?.viewerIsResident ?? false}
-            viewerPersonalBalance={auctionsData?.viewerPersonalBalance ?? null}
-            viewerCharacterId={auctionsData?.viewerCharacterId ?? null}
-            countryName={countryNameFromCode(code)}
-            onChanged={load}
-          />
-          <PendingTakingsSection
-            pending={pendingData?.pending ?? []}
-            currentTurn={pendingData?.currentTurn ?? 0}
-          />
+
+          <div
+            role="tablist"
+            aria-label="Nationalization sections"
+            className="flex gap-5 overflow-x-auto border-b border-card-border"
+          >
+            {(
+              [
+                { id: "all", label: "All", count: openAuctionsCount + pendingTakingsCount },
+                { id: "auctions", label: "Open auctions", count: openAuctionsCount },
+                { id: "pending", label: "Pending takings", count: pendingTakingsCount },
+              ] as const
+            ).map((tab) => {
+              const active = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`flex shrink-0 items-center gap-2 whitespace-nowrap border-b-2 px-1 pb-2.5 pt-1 text-body font-medium transition-colors ${
+                    active
+                      ? "border-primary text-foreground"
+                      : "border-transparent text-muted hover:text-foreground"
+                  }`}
+                >
+                  <span>{tab.label}</span>
+                  <span className="font-mono text-body-sm tabular-nums text-muted">
+                    {tab.count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          {(activeTab === "all" || activeTab === "auctions") && (
+            <AuctionsSection
+              auctions={auctionsData?.auctions ?? []}
+              currentTurn={auctionsData?.currentTurn ?? 0}
+              viewerCorporations={auctionsData?.viewerCorporations ?? []}
+              viewerIsResident={auctionsData?.viewerIsResident ?? false}
+              viewerPersonalBalance={auctionsData?.viewerPersonalBalance ?? null}
+              viewerCharacterId={auctionsData?.viewerCharacterId ?? null}
+              countryName={countryName}
+              onChanged={load}
+            />
+          )}
+          {(activeTab === "all" || activeTab === "pending") && (
+            <PendingTakingsSection
+              pending={pendingData?.pending ?? []}
+              currentTurn={pendingData?.currentTurn ?? 0}
+            />
+          )}
         </div>
       )}
 

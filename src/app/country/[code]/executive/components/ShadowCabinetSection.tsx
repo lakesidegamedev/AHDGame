@@ -219,6 +219,7 @@ export function ShadowCabinetSection({
                   ) : (
                     <>
                       <select
+                        aria-label={`Select member for ${position.name}`}
                         value={selected[position.id] ?? ""}
                         disabled={isBusy || selectableCharacters.length === 0}
                         onChange={(e) =>

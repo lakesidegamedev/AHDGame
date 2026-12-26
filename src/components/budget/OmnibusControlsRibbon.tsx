@@ -161,7 +161,7 @@ export function OmnibusControlsRibbon(props: OmnibusControlsRibbonProps) {
                 <span>{t("tabSpending")}</span>
                 {spendingChangesCount > 0 && (
                   <span
-                    className={`rounded-full px-1.5 py-px font-mono text-caption tabular-nums ${
+                    className={`rounded-full px-1.5 py-px font-mono text-body-sm tabular-nums ${
                       activeTab === "spending"
                         ? "bg-primary/15 text-primary"
                         : "bg-card-elevated text-muted"
@@ -185,7 +185,7 @@ export function OmnibusControlsRibbon(props: OmnibusControlsRibbonProps) {
                 <span>{t("tabRevenue")}</span>
                 {revenueChangesCount > 0 && (
                   <span
-                    className={`rounded-full px-1.5 py-px font-mono text-caption tabular-nums ${
+                    className={`rounded-full px-1.5 py-px font-mono text-body-sm tabular-nums ${
                       activeTab === "revenue"
                         ? "bg-primary/15 text-primary"
                         : "bg-card-elevated text-muted"

@@ -50,7 +50,7 @@ export function CentralBankHeader({
 
       <div className="flex flex-col gap-3 px-5 pt-4 sm:flex-row sm:items-end sm:justify-between sm:px-6">
         <div className="min-w-0">
-          <div className="flex items-center gap-2 text-caption font-semibold uppercase tracking-[0.08em] text-muted">
+          <div className="flex items-center gap-2 text-body-sm font-semibold uppercase tracking-[0.08em] text-muted">
             {countryId && (
               <CountryFlag
                 country={countryId}
@@ -76,7 +76,7 @@ export function CentralBankHeader({
           )}
         </div>
         <div className="shrink-0 sm:text-right">
-          <div className="text-caption font-semibold uppercase tracking-[0.06em] text-muted">
+          <div className="text-body-sm font-semibold uppercase tracking-[0.06em] text-muted">
             Prime rate
           </div>
           <div className="font-mono text-heading font-bold tabular-nums text-foreground">

@@ -462,7 +462,7 @@ export default function CentralBankClient({ countryId, apiBasePath, members, chr
                       <span className="inline-flex items-center gap-1.5">
                         <Avatar url={data.chair.avatarUrl} name={data.chair.name} size="h-5 w-5" />
                         <span className="font-medium text-foreground">{data.chair.name}</span>
-                        <span className="rounded border border-card-border bg-card-elevated px-1 py-px text-caption font-semibold uppercase tracking-wide text-muted">
+                        <span className="rounded border border-card-border bg-card-elevated px-1 py-px text-body-sm font-semibold uppercase tracking-wide text-muted">
                           NPP
                         </span>
                       </span>
@@ -830,7 +830,7 @@ export default function CentralBankClient({ countryId, apiBasePath, members, chr
                 type="button"
                 aria-pressed={layoutMode === "separated"}
                 onClick={() => setLayoutMode("separated")}
-                className={`h-6 rounded px-2 text-caption font-medium transition-colors ${
+                className={`h-6 rounded px-2 text-body-sm font-medium transition-colors ${
                   layoutMode === "separated"
                     ? "bg-card text-foreground shadow-sm"
                     : "text-muted hover:text-foreground"
@@ -842,7 +842,7 @@ export default function CentralBankClient({ countryId, apiBasePath, members, chr
                 type="button"
                 aria-pressed={layoutMode === "combined"}
                 onClick={handleSelectCombined}
-                className={`h-6 rounded px-2 text-caption font-medium transition-colors ${
+                className={`h-6 rounded px-2 text-body-sm font-medium transition-colors ${
                   layoutMode === "combined"
                     ? "bg-card text-foreground shadow-sm"
                     : "text-muted hover:text-foreground"

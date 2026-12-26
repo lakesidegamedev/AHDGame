@@ -235,12 +235,12 @@ export function CurrencyTradeModal({
         </div>
 
         <form onSubmit={handleSubmit} className="p-5 space-y-4">
-          <p className="text-caption text-muted">{METHOD_DESC[method]}</p>
+          <p className="text-body-sm text-muted">{METHOD_DESC[method]}</p>
 
           {/* Currency pair */}
           <div className="flex items-start gap-2">
             <div className="flex-1 min-w-0">
-              <label className="mb-1 flex items-center gap-1.5 text-caption font-medium uppercase tracking-[0.06em] text-muted">
+              <label className="mb-1 flex items-center gap-1.5 text-body-sm font-medium uppercase tracking-[0.06em] text-muted">
                 <span aria-hidden="true" className="inline-flex shrink-0">
                   <CountryFlag
                     country={(CURRENCY_FLAG_CODE[from] ?? from).toUpperCase()}
@@ -266,7 +266,7 @@ export function CurrencyTradeModal({
                   </option>
                 ))}
               </select>
-              <div className="mt-1 font-mono text-caption tabular-nums text-muted">
+              <div className="mt-1 font-mono text-body-sm tabular-nums text-muted">
                 Balance: {formatCurrencyFaceAmount(personalBalance ?? 0, from)}
               </div>
             </div>
@@ -282,7 +282,7 @@ export function CurrencyTradeModal({
             </button>
 
             <div className="flex-1 min-w-0">
-              <label className="mb-1 flex items-center gap-1.5 text-caption font-medium uppercase tracking-[0.06em] text-muted">
+              <label className="mb-1 flex items-center gap-1.5 text-body-sm font-medium uppercase tracking-[0.06em] text-muted">
                 <span aria-hidden="true" className="inline-flex shrink-0">
                   <CountryFlag country={(CURRENCY_FLAG_CODE[to] ?? to).toUpperCase()} size="sm" />
                 </span>
@@ -301,7 +301,7 @@ export function CurrencyTradeModal({
                     </option>
                   ))}
               </select>
-              <div className="mt-1 font-mono text-caption tabular-nums text-muted">
+              <div className="mt-1 font-mono text-body-sm tabular-nums text-muted">
                 1 {from} = {crossRate >= 10 ? crossRate.toFixed(2) : crossRate.toFixed(4)} {to}
               </div>
             </div>
@@ -312,7 +312,7 @@ export function CurrencyTradeModal({
             <div className="flex items-center justify-between gap-2">
               <label
                 htmlFor={`${idBase}-exact-amount`}
-                className="text-caption font-medium uppercase tracking-[0.06em] text-muted"
+                className="text-body-sm font-medium uppercase tracking-[0.06em] text-muted"
               >
                 Amount ({from})
               </label>
@@ -323,7 +323,7 @@ export function CurrencyTradeModal({
                     type="button"
                     disabled={personalBalance <= 0}
                     onClick={() => setAmount(String(Math.floor(personalBalance * pct * 100) / 100))}
-                    className="rounded border border-card-border bg-background px-1.5 py-0.5 font-mono text-caption text-muted transition-colors hover:bg-card-elevated hover:text-foreground disabled:opacity-40"
+                    className="rounded border border-card-border bg-background px-1.5 py-0.5 font-mono text-body-sm text-muted transition-colors hover:bg-card-elevated hover:text-foreground disabled:opacity-40"
                   >
                     {Math.round(pct * 100)}%
                   </button>
@@ -331,7 +331,7 @@ export function CurrencyTradeModal({
                 <button
                   type="button"
                   onClick={() => setAmount(String(personalBalance))}
-                  className="rounded border border-primary/30 bg-primary/10 px-1.5 py-0.5 font-mono text-caption font-medium text-primary transition-colors hover:bg-primary/20"
+                  className="rounded border border-primary/30 bg-primary/10 px-1.5 py-0.5 font-mono text-body-sm font-medium text-primary transition-colors hover:bg-primary/20"
                 >
                   Max: {formatCurrencyFaceAmount(personalBalance, from)}
                 </button>

@@ -352,7 +352,7 @@ export function PacLeaderDeskTab({
               style={{ width: `${apRatio}%` }}
             />
           </div>
-          <div className="text-caption text-muted">
+          <div className="text-body-sm text-muted">
             Regenerates +{rules.actionBudgetRegenPerTurn} AP per turn
           </div>
         </div>
@@ -374,7 +374,7 @@ export function PacLeaderDeskTab({
               style={{ width: `${scrutinyRatio}%` }}
             />
           </div>
-          <div className="text-caption text-muted">
+          <div className="text-body-sm text-muted">
             Cools down -{rules.scrutinyDecayPerTurn}/turn. Reaching {rules.scrutinyThreshold} locks
             ads and lobbying for {rules.scrutinyRestrictionTurns} turns.
           </div>

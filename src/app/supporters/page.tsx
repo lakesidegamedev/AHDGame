@@ -72,12 +72,33 @@ export default async function SupporterWallPage() {
 
   return (
     <div className="min-h-screen bg-background pb-16">
-      <div className="mx-auto max-w-4xl px-4 sm:px-6 py-10">
-        <div className="mb-8">
+      <div className="mx-auto max-w-4xl space-y-6 px-4 py-10 sm:px-6">
+        <div>
+          <nav
+            className="mb-2 flex items-center gap-1.5 text-body-sm text-muted"
+            aria-label="Breadcrumb"
+          >
+            <Link href="/" className="transition-colors hover:text-foreground">
+              Home
+            </Link>
+            <span aria-hidden>/</span>
+            <span className="font-medium text-foreground">Supporter wall</span>
+          </nav>
           <h1 className="text-display font-bold tracking-tight">Supporter wall</h1>
           <p className="mt-2 text-body text-muted">
             The players who keep A House Divided online. Thank you.
           </p>
+        </div>
+
+        <div className="grid grid-cols-3 gap-px overflow-hidden rounded-xl border border-card-border bg-card-border">
+          {TIER_SECTIONS.map((section) => (
+            <div key={section.tier} className="bg-card px-4 py-3">
+              <div className="text-body-sm text-muted">{section.label}</div>
+              <div className="mt-0.5 font-mono text-heading font-semibold tabular-nums text-foreground">
+                {(wall[section.tier] ?? []).length}
+              </div>
+            </div>
+          ))}
         </div>
 
         <div className="space-y-6">
@@ -86,7 +107,7 @@ export default async function SupporterWallPage() {
             return (
               <section
                 key={section.tier}
-                className="rounded-xl border border-card-border bg-card p-6"
+                className="rounded-xl border border-card-border bg-card p-6 shadow-card"
               >
                 <h2 className="text-heading font-semibold text-foreground">{section.label}</h2>
                 <p className="mt-1 text-body text-muted">{section.blurb}</p>

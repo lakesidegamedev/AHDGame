@@ -7,7 +7,7 @@ import { Skeleton, CardSkeleton } from "@/components/ui";
 export function NominationDetailSkeleton() {
   return (
     <div className="min-h-screen bg-background">
-      <main className="mx-auto max-w-4xl px-6 py-8 space-y-6">
+      <div className="mx-auto max-w-4xl px-6 py-8 space-y-6">
         {/* Back nav */}
         <Skeleton className="h-4 w-36" />
 
@@ -70,7 +70,7 @@ export function NominationDetailSkeleton() {
             ))}
           </div>
         </CardSkeleton>
-      </main>
+      </div>
     </div>
   );
 }

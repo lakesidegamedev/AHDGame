@@ -42,16 +42,16 @@ function CorporationPublicPortfolioInner() {
   if (!corpRouteId) {
     return (
       <div className="min-h-screen bg-background pb-16" data-replay-block>
-        <main className="mx-auto max-w-5xl px-4 py-8">
+        <div className="mx-auto max-w-5xl px-4 py-8">
           <p className="text-muted">Invalid corporation.</p>
-        </main>
+        </div>
       </div>
     );
   }
 
   return (
     <div className="min-h-screen bg-background pb-16" data-replay-block>
-      <main className="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8 py-8 space-y-8">
+      <div className="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8 py-8 space-y-8">
         <BackButton fallbackHref={`/corporation/${corpRouteId}`} fallbackLabel="Corporation" />
         {!meLoaded ? (
           <div className="space-y-8">
@@ -61,7 +61,7 @@ function CorporationPublicPortfolioInner() {
         ) : (
           <CorporationPortfolioView corpRouteId={corpRouteId} isCeo={isCeo} />
         )}
-      </main>
+      </div>
     </div>
   );
 }

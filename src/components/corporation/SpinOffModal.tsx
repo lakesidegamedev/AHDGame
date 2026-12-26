@@ -449,7 +449,7 @@ export function SpinOffModal({
                                   {node.decadeLabel}: {node.name}
                                 </span>
                               </label>
-                              <span className="font-mono text-caption text-muted">
+                              <span className="font-mono text-body-sm text-muted">
                                 {formatAmount(node.minimumAnchor)}
                               </span>
                             </li>

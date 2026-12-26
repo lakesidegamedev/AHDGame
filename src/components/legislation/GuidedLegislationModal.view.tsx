@@ -218,7 +218,7 @@ export function renderGuidedLegislationModalView(
           </div>
         </div>
 
-        <main className="max-h-[72vh] overflow-y-auto p-5">
+        <div className="max-h-[72vh] overflow-y-auto p-5">
           {(hasActiveBill || !canSubmit) && !adminOverride ? (
             <div className="mb-4 rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-body-sm text-warning">
               {t("activeBillProposalBlocked")}
@@ -1181,7 +1181,7 @@ export function renderGuidedLegislationModalView(
               ) : null}
             </>
           ) : null}
-        </main>
+        </div>
       </div>
     </div>
   );

@@ -136,7 +136,7 @@ export function VoteBar({
               </button>
             ))}
           </div>
-          <p className="text-caption text-muted">
+          <p className="text-body-sm text-muted">
             On passage, Aye votes take full voter-group approval shifts and Nay votes take inverted
             shifts at 50% weight (Abstain: 0).
           </p>

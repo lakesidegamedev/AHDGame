@@ -121,7 +121,7 @@ export function UnionCandidateEndorsementsPanel({
             but endorsing anti-labour candidates triggers rank-and-file backfire.
           </p>
         </div>
-        <span className="font-mono text-caption tabular-nums text-muted">
+        <span className="font-mono text-body-sm tabular-nums text-muted">
           Strength {formatScore(membershipStrength, 0)} / 100
         </span>
       </div>
@@ -180,7 +180,7 @@ export function UnionCandidateEndorsementsPanel({
 
           {previewScore && (
             <div
-              className={`rounded-md border px-3 py-2 text-caption ${
+              className={`rounded-md border px-3 py-2 text-body-sm ${
                 previewScore.isBackfire
                   ? "border-warning/40 bg-warning/10 text-warning"
                   : "border-success/35 bg-success/10 text-success"
@@ -219,14 +219,19 @@ export function UnionCandidateEndorsementsPanel({
               >
                 <div className="min-w-0">
                   <Link
-                    href={`/elections/${row.electionId}`}
-                    className="font-medium text-primary hover:underline"
+                    href={`/character/${row.candidateId}`}
+                    className="font-medium text-foreground transition-colors hover:text-primary hover:underline"
                   >
                     {row.candidateName}
                   </Link>
-                  <span className="ml-2 text-caption text-muted">{row.electionLabel}</span>
+                  <Link
+                    href={`/elections/${row.electionId}`}
+                    className="ml-2 text-body-sm text-primary hover:underline"
+                  >
+                    {row.electionLabel}
+                  </Link>
                   {isWithdrawn && row.betrayedBillTitle && (
-                    <span className="ml-2 text-caption text-error">
+                    <span className="ml-2 text-body-sm text-error">
                       Betrayal vote: &ldquo;{row.betrayedBillTitle}&rdquo;
                     </span>
                   )}

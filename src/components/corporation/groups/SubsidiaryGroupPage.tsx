@@ -62,20 +62,20 @@ export function SubsidiaryGroupPage({ corpId }: { corpId: string }) {
 
   if (loading && !data) {
     return (
-      <main className="mx-auto max-w-7xl p-6">
+      <div className="mx-auto max-w-7xl p-6">
         <p role="status">{t("loading")}</p>
-      </main>
+      </div>
     );
   }
   if (!data) {
     return (
-      <main className="mx-auto max-w-7xl space-y-3 p-6">
+      <div className="mx-auto max-w-7xl space-y-3 p-6">
         <h1 className="text-heading font-bold">{t("title")}</h1>
         <p role={error ? "alert" : undefined}>{error || t("noGroup")}</p>
         <Link href={"/corporation/" + corpId} className="text-info hover:underline">
           {t("viewCorporation")}
         </Link>
-      </main>
+      </div>
     );
   }
 
@@ -127,7 +127,7 @@ export function SubsidiaryGroupPage({ corpId }: { corpId: string }) {
 
   return (
     <CorpLedgerProvider>
-      <main className={`${styles.page} mx-auto max-w-7xl space-y-5 p-4 sm:p-6`}>
+      <div className={`${styles.page} mx-auto max-w-7xl space-y-5 p-4 sm:p-6`}>
         {/* Breadcrumb matching /corporation/[id] */}
         <nav
           aria-label={t("breadcrumb")}
@@ -336,7 +336,7 @@ export function SubsidiaryGroupPage({ corpId }: { corpId: string }) {
             onRefresh={refresh}
           />
         )}
-      </main>
+      </div>
     </CorpLedgerProvider>
   );
 }

@@ -115,10 +115,10 @@ function FundDetailContent({ country, slug }: { country: string; slug: string })
   if (loading) {
     return (
       <div className="min-h-screen bg-background pb-16" data-replay-block>
-        <main className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-8 space-y-6">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-8 space-y-6">
           <Skeleton className="h-8 w-48" />
           <Skeleton className="h-40 w-full rounded-xl" />
-        </main>
+        </div>
       </div>
     );
   }
@@ -126,12 +126,12 @@ function FundDetailContent({ country, slug }: { country: string; slug: string })
   if (error || !data) {
     return (
       <div className="min-h-screen bg-background pb-16" data-replay-block>
-        <main className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-8 space-y-6">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-8 space-y-6">
           <BackButton fallbackHref={stockMarketHref} fallbackLabel="Funds" />
           <div className="rounded-xl border border-error/20 bg-error/5 p-6 text-center text-error">
             {error || "Fund not found"}
           </div>
-        </main>
+        </div>
       </div>
     );
   }
@@ -193,7 +193,7 @@ function FundDetailContent({ country, slug }: { country: string; slug: string })
 
   return (
     <div className="min-h-screen bg-background pb-16" data-replay-block>
-      <main className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-8 space-y-6">
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-8 space-y-6">
         {/* Breadcrumb */}
         <div className="flex flex-wrap items-center gap-3">
           <BackButton fallbackHref={stockMarketHref} fallbackLabel="Funds" />
@@ -480,7 +480,7 @@ function FundDetailContent({ country, slug }: { country: string; slug: string })
             />
           </div>
         </div>
-      </main>
+      </div>
     </div>
   );
 }

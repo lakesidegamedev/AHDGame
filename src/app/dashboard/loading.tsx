@@ -3,7 +3,7 @@ import { Skeleton } from "@/components/ui";
 export default function DashboardLoading() {
   return (
     <div className="min-h-screen bg-background">
-      <main className="mx-auto max-w-5xl px-4 sm:px-6 py-10 space-y-6">
+      <div className="mx-auto max-w-5xl px-4 sm:px-6 py-10 space-y-6">
         {/* Page heading skeleton */}
         <div className="flex items-baseline justify-between gap-4">
           <div>
@@ -73,7 +73,7 @@ export default function DashboardLoading() {
           </div>
           <Skeleton className="h-3 w-40 mt-2" />
         </div>
-      </main>
+      </div>
     </div>
   );
 }

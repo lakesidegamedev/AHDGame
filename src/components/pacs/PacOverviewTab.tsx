@@ -170,7 +170,7 @@ export function PacOverviewTab({
             <div className="grid grid-cols-2 divide-y divide-card-border/70 border-y border-card-border/70 sm:grid-cols-4 sm:divide-x sm:divide-y-0">
               {spendSegments.map((segment) => (
                 <div key={segment.key} className="px-3 py-2.5 first:pl-0 last:pr-0">
-                  <div className="flex items-center gap-1.5 text-caption text-muted">
+                  <div className="flex items-center gap-1.5 text-body-sm text-muted">
                     <span className={`h-2 w-2 shrink-0 rounded-full ${segment.dotClass}`} />
                     <span>{segment.label}</span>
                   </div>

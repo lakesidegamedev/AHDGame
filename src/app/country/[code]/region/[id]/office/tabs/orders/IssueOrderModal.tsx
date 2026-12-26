@@ -124,9 +124,9 @@ function OrderAxisBadges({
         : leanBadgeClass("centrist");
   const socialClass =
     socialBucket < 0
-      ? "border-teal-500/40 bg-teal-500/15 text-teal-500"
+      ? "border-success/40 bg-success/15 text-success"
       : socialBucket > 0
-        ? "border-amber-500/40 bg-amber-500/15 text-amber-500"
+        ? "border-warning/40 bg-warning/15 text-warning"
         : "border-card-border bg-card-elevated text-muted";
   const badgeBase =
     "inline-flex min-h-[1.5rem] items-center justify-center rounded border px-1.5 py-0.5 text-center text-body-sm font-semibold leading-tight";
@@ -473,7 +473,7 @@ export function IssueOrderModal({
                       </span>
                       {buttonLean && (
                         <span
-                          className={`rounded border px-1.5 py-0.5 text-caption font-semibold ${leanBadgeClass(buttonLean.lean)}`}
+                          className={`rounded border px-1.5 py-0.5 text-body-sm font-semibold ${leanBadgeClass(buttonLean.lean)}`}
                         >
                           {buttonLean.shortLabel}
                         </span>

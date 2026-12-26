@@ -1,12 +1,23 @@
 import { Suspense } from "react";
+import type { Metadata } from "next";
 import { ObjectId } from "mongodb";
 import { getAuthUser } from "@/lib/auth";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { getDb } from "@/lib/mongodb";
+import { publicPageMetadata } from "@/lib/siteMetadata";
 import { loadUnionsLeaderboard } from "@/lib/unions/queries/leaderboard";
 import UnionsLeaderboardClient from "./UnionsLeaderboardClient";
 
 export const dynamic = "force-dynamic";
+
+export function generateMetadata(): Metadata {
+  return publicPageMetadata({
+    title: "Labor unions | A House Divided",
+    description:
+      "Compare labor unions, membership, approval, treasuries, and wage demands across playable nations.",
+    pathname: "/unions",
+  });
+}
 
 async function SeededUnionsLeaderboard() {
   let selectedCountry: string | null = null;

@@ -236,7 +236,7 @@ export default function SupremeCourtClient({ countryId }: { countryId: CountryId
   if (!isUS) {
     return (
       <div className="min-h-screen bg-background pb-16">
-        <main className="mx-auto max-w-3xl px-4 py-10 sm:px-6">
+        <div className="mx-auto max-w-3xl px-4 py-10 sm:px-6">
           <div className="rounded-xl border border-card-border bg-card p-8 text-center">
             <h1 className="text-heading font-semibold text-foreground">Supreme Court</h1>
             <p className="mt-2 text-body text-muted">
@@ -249,7 +249,7 @@ export default function SupremeCourtClient({ countryId }: { countryId: CountryId
               Back to {COUNTRY_CLIENT_CONFIGS[countryId]?.executiveTitle ?? "Executive"}
             </Link>
           </div>
-        </main>
+        </div>
       </div>
     );
   }
@@ -257,14 +257,14 @@ export default function SupremeCourtClient({ countryId }: { countryId: CountryId
   if (loading) {
     return (
       <div className="min-h-screen bg-background pb-16">
-        <main className="mx-auto max-w-7xl px-4 py-10 sm:px-6">
+        <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6">
           <Skeleton className="h-40 rounded-2xl" />
           <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
             {Array.from({ length: 9 }).map((_, i) => (
               <Skeleton key={i} className="h-32 rounded-xl" />
             ))}
           </div>
-        </main>
+        </div>
       </div>
     );
   }
@@ -272,14 +272,14 @@ export default function SupremeCourtClient({ countryId }: { countryId: CountryId
   if (error || !data) {
     return (
       <div className="min-h-screen bg-background pb-16">
-        <main className="mx-auto max-w-7xl px-4 py-10 sm:px-6">
+        <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6">
           <div className="rounded-xl border border-card-border bg-card p-8 text-center">
             <p className="mb-4 text-muted">{error ?? "Failed to load Supreme Court data."}</p>
             <Button variant="primary" onClick={fetchData}>
               Retry
             </Button>
           </div>
-        </main>
+        </div>
       </div>
     );
   }
@@ -289,7 +289,7 @@ export default function SupremeCourtClient({ countryId }: { countryId: CountryId
   return (
     <>
       <div className="min-h-screen bg-background pb-16">
-        <main className="mx-auto max-w-7xl space-y-6 overflow-x-hidden px-4 py-6 sm:px-6 sm:py-8">
+        <div className="mx-auto max-w-7xl space-y-6 overflow-x-hidden px-4 py-6 sm:px-6 sm:py-8">
           <nav className="flex flex-wrap items-center gap-2 text-body-sm text-muted">
             <Link
               href={`/country/${code}`}
@@ -357,7 +357,7 @@ export default function SupremeCourtClient({ countryId }: { countryId: CountryId
             </div>
             <div className="grid grid-cols-3 gap-px border-t border-card-border bg-card-border">
               <div className="bg-card px-5 py-3.5">
-                <span className="text-caption font-medium uppercase tracking-[0.06em] text-muted">
+                <span className="text-body-sm font-medium uppercase tracking-[0.06em] text-muted">
                   Seated
                 </span>
                 <p className="mt-0.5 font-mono text-body-lg font-bold tabular-nums text-foreground">
@@ -366,7 +366,7 @@ export default function SupremeCourtClient({ countryId }: { countryId: CountryId
                 </p>
               </div>
               <div className="bg-card px-5 py-3.5">
-                <span className="text-caption font-medium uppercase tracking-[0.06em] text-muted">
+                <span className="text-body-sm font-medium uppercase tracking-[0.06em] text-muted">
                   Vacant
                 </span>
                 <p
@@ -378,7 +378,7 @@ export default function SupremeCourtClient({ countryId }: { countryId: CountryId
                 </p>
               </div>
               <div className="bg-card px-5 py-3.5">
-                <span className="text-caption font-medium uppercase tracking-[0.06em] text-muted">
+                <span className="text-body-sm font-medium uppercase tracking-[0.06em] text-muted">
                   Pending votes
                 </span>
                 <p
@@ -527,7 +527,7 @@ export default function SupremeCourtClient({ countryId }: { countryId: CountryId
           {activeTab === "docket" && <DocketHistoryTab countryCode={code} />}
 
           {activeTab === "challenges" && <ConstitutionalChallengesPanel countryCode={code} />}
-        </main>
+        </div>
       </div>
 
       <ScotusNominateModal

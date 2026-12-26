@@ -348,7 +348,7 @@ export function CabinetGuide() {
       <div
         role="tablist"
         aria-label="Cabinet guide country"
-        className="flex flex-wrap gap-1 rounded-md border border-card-border bg-card-elevated/60 p-1"
+        className="flex flex-wrap gap-x-6 gap-y-2 border-b border-card-border"
       >
         {COUNTRY_TABS.map((tab) => {
           const active = tab.id === country;
@@ -359,10 +359,10 @@ export function CabinetGuide() {
               role="tab"
               aria-selected={active}
               onClick={() => setCountry(tab.id)}
-              className={`rounded px-3 py-1.5 text-body font-semibold transition-colors ${
+              className={`-mb-px border-b-2 pb-2 text-body font-semibold transition-colors ${
                 active
-                  ? "bg-primary text-primary-foreground shadow-sm"
-                  : "text-muted hover:text-foreground"
+                  ? "border-primary text-foreground"
+                  : "border-transparent text-muted hover:text-foreground"
               }`}
             >
               {tab.label}

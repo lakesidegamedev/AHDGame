@@ -1,10 +1,13 @@
 "use client";
 
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
+import { CountryFlag } from "@/components/CountryFlag";
 import { Skeleton } from "@/components/ui";
 import { useWorldView } from "./useWorldView";
+import { homeCountryOf } from "./orgTypes";
 import { orgHref } from "./orgRouting";
 import { OrgDirectory } from "./components/OrgDirectory";
 import { YourDelegations } from "./components/YourDelegations";
@@ -31,7 +34,36 @@ const CreateOrgForm = dynamic(
 export default function IntorgIndexClient() {
   const router = useRouter();
   const { data, viewer, loading } = useWorldView();
-  const orgs = data?.organizations ?? [];
+  const [view, setView] = useState<"all" | "delegations" | "directory" | "resolutions">("all");
+  const orgs = useMemo(() => data?.organizations ?? [], [data?.organizations]);
+  const actingOrHomeCountry = viewer?.foreignMinisterOf ?? viewer?.headOfGovernmentOf ?? null;
+
+  const stats = useMemo(() => {
+    const focusCountry = homeCountryOf(viewer);
+    const openVotes = orgs.reduce(
+      (sum, o) =>
+        sum +
+        o.pendingLegislation.length +
+        o.pendingMembershipProposals.length +
+        o.pendingLeadershipElections.length,
+      0
+    );
+    const inForce = orgs.reduce((sum, o) => sum + o.activeLegislation.length, 0);
+    const delegations = focusCountry
+      ? orgs.filter(
+          (o) =>
+            o.members.some((m) => m.countryId === focusCountry) ||
+            o.pendingMembershipProposals.some((p) => p.proposingCountryId === focusCountry)
+        ).length
+      : 0;
+    return {
+      total: orgs.length,
+      openVotes,
+      inForce,
+      delegations,
+      resolutions: openVotes + inForce,
+    };
+  }, [orgs, viewer]);
 
   return (
     <div className="min-h-screen bg-background pb-16">
@@ -70,10 +102,13 @@ export default function IntorgIndexClient() {
                   <p className="font-semibold uppercase tracking-widest text-secondary">
                     Diplomatic role
                   </p>
-                  <p className="mt-0.5 text-foreground">
-                    {viewer.foreignMinisterCountryName
-                      ? `Foreign Minister of ${viewer.foreignMinisterCountryName}`
-                      : `Head of Government of ${viewer.headOfGovernmentCountryName}`}
+                  <p className="mt-0.5 flex items-center gap-1.5 text-foreground">
+                    {actingOrHomeCountry && <CountryFlag country={actingOrHomeCountry} size="sm" />}
+                    <span>
+                      {viewer.foreignMinisterCountryName
+                        ? `Foreign Minister of ${viewer.foreignMinisterCountryName}`
+                        : `Head of Government of ${viewer.headOfGovernmentCountryName}`}
+                    </span>
                   </p>
                 </div>
               )}
@@ -93,11 +128,73 @@ export default function IntorgIndexClient() {
           </div>
         ) : (
           <>
-            <OrgWorldMap orgs={orgs} />
-            <CreateOrgForm viewer={viewer} onCreated={(id) => router.push(orgHref({ id }))} />
-            <YourDelegations orgs={orgs} viewer={viewer} />
-            <OrgDirectory orgs={orgs} viewer={viewer} />
-            <GlobalResolutionsFeed orgs={orgs} currentTurn={data.currentTurn} />
+            <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-card-border bg-card-border sm:grid-cols-4">
+              {[
+                { label: "Organizations", value: stats.total },
+                { label: "Open votes", value: stats.openVotes },
+                { label: "Resolutions in force", value: stats.inForce },
+                { label: "Your delegations", value: stats.delegations },
+              ].map((tile) => (
+                <div key={tile.label} className="bg-card px-4 py-3">
+                  <div className="text-body-sm text-muted">{tile.label}</div>
+                  <div className="mt-0.5 font-mono text-heading font-semibold tabular-nums text-foreground">
+                    {tile.value}
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div
+              role="tablist"
+              aria-label="Organization views"
+              className="flex gap-5 overflow-x-auto border-b border-card-border"
+            >
+              {(
+                [
+                  { id: "all", label: "All", count: stats.total },
+                  { id: "delegations", label: "Your delegations", count: stats.delegations },
+                  { id: "directory", label: "Directory", count: stats.total },
+                  { id: "resolutions", label: "Resolutions", count: stats.resolutions },
+                ] as const
+              ).map((tab) => {
+                const active = view === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => setView(tab.id)}
+                    className={`flex shrink-0 items-center gap-2 whitespace-nowrap border-b-2 px-1 pb-2.5 pt-1 text-body font-medium transition-colors ${
+                      active
+                        ? "border-primary text-foreground"
+                        : "border-transparent text-muted hover:text-foreground"
+                    }`}
+                  >
+                    <span>{tab.label}</span>
+                    <span className="font-mono text-body-sm tabular-nums text-muted">
+                      {tab.count}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {view === "all" && (
+              <>
+                <OrgWorldMap orgs={orgs} />
+                <CreateOrgForm viewer={viewer} onCreated={(id) => router.push(orgHref({ id }))} />
+              </>
+            )}
+            {(view === "all" || view === "delegations") && (
+              <YourDelegations orgs={orgs} viewer={viewer} />
+            )}
+            {(view === "all" || view === "directory") && (
+              <OrgDirectory orgs={orgs} viewer={viewer} />
+            )}
+            {(view === "all" || view === "resolutions") && (
+              <GlobalResolutionsFeed orgs={orgs} currentTurn={data.currentTurn} />
+            )}
           </>
         )}
       </div>

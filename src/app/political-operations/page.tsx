@@ -70,7 +70,7 @@ export default function PoliticalOperationsPage() {
         <p className="text-body text-muted">{data.character.name}</p>
       </header>
       <PoliticalOperationsTabs activeTab={activeTab} onChange={setActiveTab} />
-      <main className="mt-6">
+      <div className="mt-6">
         {activeTab === "overview" && (
           <div>
             <p className="text-muted">
@@ -93,7 +93,7 @@ export default function PoliticalOperationsPage() {
             activePresidentialCandidacy={data.activePresidentialCandidacy}
           />
         )}
-      </main>
+      </div>
     </div>
   );
 }

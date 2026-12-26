@@ -9,7 +9,7 @@ function BannedContent() {
   const reason = searchParams.get("reason") || "Violation of rules";
 
   return (
-    <main className="min-h-screen bg-background flex items-center justify-center p-4">
+    <div className="min-h-screen bg-background flex items-center justify-center p-4">
       <div className="max-w-md w-full">
         {/* Main ban notice */}
         <div className="rounded-xl border-2 border-error bg-error/10 p-8 text-center space-y-6">
@@ -65,7 +65,7 @@ function BannedContent() {
           </ul>
         </div>
       </div>
-    </main>
+    </div>
   );
 }
 

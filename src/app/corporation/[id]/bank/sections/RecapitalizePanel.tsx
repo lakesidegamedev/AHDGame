@@ -229,7 +229,7 @@ export function RecapitalizePanel({
                 </SmallButton>
               )}
             </div>
-            <p className="text-caption text-muted">
+            <p className="text-body-sm text-muted">
               {`Source: the corporation's treasury. Available: ${formatBankMoney(treasuryAvailable, currency)}.`}
             </p>
             <div className="mt-4 border-t border-card-border/70 pt-3 space-y-2">
@@ -237,11 +237,11 @@ export function RecapitalizePanel({
                 <span className="text-body-sm font-medium text-foreground">
                   Automatic profit sweep (auto-upstream)
                 </span>
-                <span className="font-mono text-caption text-muted">
+                <span className="font-mono text-body-sm text-muted">
                   {sweepPct > 0 ? `${sweepPct}% of positive net income` : "Off"}
                 </span>
               </div>
-              <p className="text-caption text-muted">
+              <p className="text-body-sm text-muted">
                 Optionally sweep a share of each turn&apos;s net banking profit straight into the
                 holding company&apos;s treasury. Always capped at surplus cash above required
                 reserves while the bank stays adequate.

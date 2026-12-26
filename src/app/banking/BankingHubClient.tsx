@@ -583,7 +583,7 @@ function CentralBanksTable({ banks }: { banks: HubCentralBank[] }) {
     <div className="overflow-x-auto rounded-xl border border-card-border bg-card shadow-card">
       <table className="w-full min-w-[640px] text-body-sm">
         <thead>
-          <tr className="border-b border-card-border bg-card-elevated/35 text-caption uppercase tracking-[0.06em] text-muted">
+          <tr className="border-b border-card-border bg-card-elevated/35 text-body-sm uppercase tracking-[0.06em] text-muted">
             <SortableTh
               label="Bank"
               column="name"

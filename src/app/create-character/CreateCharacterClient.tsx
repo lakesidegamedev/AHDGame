@@ -416,8 +416,7 @@ function useCreateCharacterClientContext() {
           setCountryOptions([]);
           setCreationInfo(null);
         }
-      } catch (err) {
-        console.error("Failed to fetch initial data:", err);
+      } catch {
         patchLoadState({ dataLoadFailed: true });
         sendIntakeBeacon("create_character_load_failed", {
           surface: "create_character",
@@ -461,8 +460,8 @@ function useCreateCharacterClientContext() {
             }
           }
         }
-      } catch (err) {
-        console.error("Failed to fetch parties:", err);
+      } catch {
+        // Leave party options empty on transient network failure.
       }
     };
     fetchParties();

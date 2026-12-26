@@ -475,7 +475,7 @@ export default function CountryOverviewClient({
           directory into everything this country contains, then the detail.
           The photo is deliberately short so the directory starts high on a
           phone. */}
-      <main className="mx-auto min-w-0 max-w-7xl space-y-8 overflow-x-hidden px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
+      <div className="mx-auto min-w-0 max-w-7xl space-y-8 overflow-x-hidden px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
         <div className="space-y-3">
           <BackButton />
 
@@ -664,7 +664,7 @@ export default function CountryOverviewClient({
             </a>
           )}
         </div>
-      </main>
+      </div>
     </div>
   );
 }

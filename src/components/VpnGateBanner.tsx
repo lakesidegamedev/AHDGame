@@ -41,7 +41,7 @@ export function VpnGateBanner() {
   if (!signedIn || !gated) return null;
 
   return (
-    <div className="border-b border-amber-700 bg-amber-600 text-white" role="alert">
+    <div className="border-b border-warning/40 bg-warning text-background" role="alert">
       <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-2">
         <p className="text-body">
           <span className="font-semibold">You&apos;re connected through a VPN.</span> Turn it off to
@@ -51,7 +51,7 @@ export function VpnGateBanner() {
           href={COMMUNITY_DISCORD_URL}
           target="_blank"
           rel="noreferrer"
-          className="rounded bg-white/15 px-3 py-1 text-body-sm font-medium hover:bg-white/25"
+          className="rounded bg-background/15 px-3 py-1 text-body-sm font-medium hover:bg-background/25"
         >
           Request VPN access
         </a>

@@ -92,7 +92,7 @@ export function SingleplayerHome({ status }: Props) {
   const running = phase === "running";
 
   return (
-    <main className="flex min-h-screen items-start justify-center bg-background px-4 py-16">
+    <div className="flex min-h-screen items-start justify-center bg-background px-4 py-16">
       <div className="w-full max-w-2xl">
         <header className="mb-10">
           <p className="mb-2 text-body-sm font-medium text-primary">Singleplayer</p>
@@ -263,7 +263,7 @@ export function SingleplayerHome({ status }: Props) {
             </label>
 
             {status.hasWorld && confirmOverwrite && !running ? (
-              <p className="rounded border border-red-500/40 bg-red-500/5 p-3 text-body text-red-400">
+              <p className="rounded border border-error/40 bg-error/5 p-3 text-body text-error">
                 This replaces your current world and character. Press again to confirm.
               </p>
             ) : null}
@@ -292,7 +292,7 @@ export function SingleplayerHome({ status }: Props) {
           ) : null}
 
           {error ? (
-            <p role="alert" className="mt-3 text-body text-red-400">
+            <p role="alert" className="mt-3 text-body text-error">
               {error}
             </p>
           ) : null}
@@ -304,6 +304,6 @@ export function SingleplayerHome({ status }: Props) {
           ) : null}
         </section>
       </div>
-    </main>
+    </div>
   );
 }

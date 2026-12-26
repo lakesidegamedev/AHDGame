@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { StateFlag } from "@/components/StateFlag";
 import {
   EARMARK_ALLOWED_CATEGORIES,
   MAX_EARMARK_RIDERS_PER_BILL,
@@ -78,6 +79,9 @@ export function EarmarkRidersPanel({ billId, currencyCode, onUpdated }: EarmarkR
       : 0;
   const maxRiders = data.maxRiders || MAX_EARMARK_RIDERS_PER_BILL;
   const remainingCap = Math.max(0, capLocal - data.totalEarmarkLocal);
+  const stateNameById = new Map(
+    (data.availableStates ?? []).map((option) => [option.id, option.name])
+  );
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -129,11 +133,20 @@ export function EarmarkRidersPanel({ billId, currencyCode, onUpdated }: EarmarkR
     >
       <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-card-border pb-2">
         <div>
-          <h3 className="text-section font-semibold text-foreground">Regional Earmark Riders</h3>
+          <h3 className="text-body-lg font-semibold text-foreground">Regional Earmark Riders</h3>
           <p className="text-body-sm text-muted">
-            {data.earmarkRiders.length} / {maxRiders} riders ·{" "}
-            {formatLocalAmount(data.totalEarmarkLocal, currencyCode)} of{" "}
-            {formatLocalAmount(capLocal, currencyCode)} cap (5% max)
+            <span className="font-mono tabular-nums">
+              {data.earmarkRiders.length} / {maxRiders}
+            </span>{" "}
+            riders ·{" "}
+            <span className="font-mono tabular-nums">
+              {formatLocalAmount(data.totalEarmarkLocal, currencyCode)}
+            </span>{" "}
+            of{" "}
+            <span className="font-mono tabular-nums">
+              {formatLocalAmount(capLocal, currencyCode)}
+            </span>{" "}
+            cap (5% max)
           </p>
         </div>
         {data.fiscalHawkPenalty > 0 && (
@@ -151,11 +164,14 @@ export function EarmarkRidersPanel({ billId, currencyCode, onUpdated }: EarmarkR
               className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-card-border bg-card-muted/40 px-3 py-2 text-body-sm"
             >
               <div className="flex flex-wrap items-center gap-2">
-                <span className="font-semibold text-foreground">{rider.stateId}</span>
+                <StateFlag stateId={rider.stateId} size="sm" />
+                <span className="font-semibold text-foreground">
+                  {stateNameById.get(rider.stateId) ?? rider.stateId}
+                </span>
                 <span className="rounded bg-card px-2 py-0.5 text-muted capitalize">
                   {rider.category}
                 </span>
-                <span className="text-muted">Turn {rider.addedAtTurn}</span>
+                <span className="font-mono tabular-nums text-muted">Turn {rider.addedAtTurn}</span>
               </div>
               <span className="font-mono font-semibold tabular-nums text-foreground">
                 +{formatLocalAmount(rider.amountLocal, currencyCode)}

@@ -6,7 +6,7 @@ import { Skeleton } from "@/components/ui";
 export default function PortfolioLoading() {
   return (
     <div className="min-h-screen bg-background pb-16">
-      <main className="mx-auto max-w-7xl px-4 sm:px-6 py-8 space-y-8 overflow-x-hidden">
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 py-8 space-y-8 overflow-x-hidden">
         {/* Header + summary tiles */}
         <div className="space-y-4">
           <Skeleton className="h-8 w-48" />
@@ -43,7 +43,7 @@ export default function PortfolioLoading() {
             ))}
           </div>
         </div>
-      </main>
+      </div>
     </div>
   );
 }

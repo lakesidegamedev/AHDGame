@@ -63,12 +63,12 @@ export default function RussianConstitutionalDecisionPanel() {
   }
   if (!decisions.length && !error) return null;
   return (
-    <section className="mx-auto max-w-3xl space-y-4 rounded-lg border border-border bg-card p-5 text-foreground">
+    <section className="mx-auto max-w-3xl space-y-4 rounded-lg border border-card-border bg-card p-5 text-foreground">
       <h2 className="text-heading font-semibold">{t("title")}</h2>
       <p>{t("separateDecisions")}</p>
       {error && <p role="alert">{error}</p>}
       {decisions.map((decision) => (
-        <div key={decision.kind} className="space-y-2 rounded border border-border p-3">
+        <div key={decision.kind} className="space-y-2 rounded border border-card-border p-3">
           <h3 className="font-semibold">{t(decision.kind)}</h3>
           <p>
             {t(

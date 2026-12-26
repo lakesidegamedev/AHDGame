@@ -167,7 +167,7 @@ export function SovereignBuybackPanel({
     >
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <div>
-          <h3 className="text-section font-semibold text-foreground">
+          <h3 className="text-body-lg font-semibold text-foreground">
             Early sovereign debt buyback
           </h3>
           <p className="text-body-sm text-muted">
@@ -283,8 +283,8 @@ export function SovereignBuybackPanel({
       </div>
 
       {quote && (
-        <div className="grid grid-cols-2 gap-3 rounded-lg border border-card-border bg-card-muted/50 p-3 sm:grid-cols-4">
-          <div>
+        <div className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-card-border bg-card-border sm:grid-cols-4">
+          <div className="bg-card-muted p-3">
             <div className="text-body-sm text-muted">Total cash cost</div>
             <div className="font-mono text-body font-bold tabular-nums text-foreground">
               {money(quote.totalCashCostLocal)}
@@ -293,7 +293,7 @@ export function SovereignBuybackPanel({
               {quote.callPremiumRate > 0 ? "+0.5% call + accrued" : "Par + accrued"}
             </div>
           </div>
-          <div>
+          <div className="bg-card-muted p-3">
             <div className="text-body-sm text-muted">Annual interest saved</div>
             <div className="font-mono text-body font-bold tabular-nums text-success">
               {money(quote.annualInterestSavingsLocal)}/yr
@@ -302,7 +302,7 @@ export function SovereignBuybackPanel({
               {money(quote.remainingInterestSavingsLocal)} over {quote.remainingTurns}t
             </div>
           </div>
-          <div>
+          <div className="bg-card-muted p-3">
             <div className="text-body-sm text-muted">Post-buyback debt-to-GDP</div>
             <div className="font-mono text-body font-bold tabular-nums text-foreground">
               {formatPercent(quote.currentDebtToGdp * 100, 1)} →{" "}
@@ -310,7 +310,7 @@ export function SovereignBuybackPanel({
             </div>
             <div className="text-body-sm text-muted">Debt {money(quote.postBuybackDebtLocal)}</div>
           </div>
-          <div>
+          <div className="bg-card-muted p-3">
             <div className="text-body-sm text-muted">Post-buyback cash</div>
             <div
               className={`font-mono text-body font-bold tabular-nums ${

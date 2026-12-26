@@ -124,7 +124,7 @@ export function UKGovernmentLayout({
 
   return (
     <div className="min-h-screen bg-background pb-16">
-      <main className="mx-auto max-w-7xl overflow-x-hidden px-4 py-6 sm:px-6 sm:py-8">
+      <div className="mx-auto max-w-7xl overflow-x-hidden px-4 py-6 sm:px-6 sm:py-8">
         {/* S photo hero fused with the B identity band (locked composite). */}
         <div className="mb-8">
           <InstitutionMasthead
@@ -243,7 +243,7 @@ export function UKGovernmentLayout({
         </div>
 
         {children}
-      </main>
+      </div>
     </div>
   );
 }

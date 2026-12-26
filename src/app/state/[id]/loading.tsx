@@ -3,7 +3,7 @@ import { Skeleton } from "@/components/ui";
 export default function StateLoading() {
   return (
     <div className="min-h-screen bg-background">
-      <main className="mx-auto max-w-7xl min-w-0 overflow-x-hidden px-6 sm:px-8 lg:px-12 py-12 sm:py-16 space-y-12">
+      <div className="mx-auto max-w-7xl min-w-0 overflow-x-hidden px-6 sm:px-8 lg:px-12 py-12 sm:py-16 space-y-12">
         {/* Hero header card */}
         <header className="relative overflow-hidden rounded-2xl border border-card-border bg-card shadow-lg">
           <div className="relative h-[175px] w-full sm:h-[220px]">
@@ -72,7 +72,7 @@ export default function StateLoading() {
             </div>
           </div>
         </div>
-      </main>
+      </div>
     </div>
   );
 }

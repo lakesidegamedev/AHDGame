@@ -82,8 +82,8 @@ export default function CreateImperialCharacterPage() {
           setEligibleCountries(data.countries ?? []);
         }
         if (statesRes.ok) setStates(await statesRes.json());
-      } catch (err) {
-        console.error("Failed to fetch initial data:", err);
+      } catch {
+        // Leave initial option lists empty on transient network failure.
       }
     };
     fetchData();

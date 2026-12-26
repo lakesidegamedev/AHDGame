@@ -187,8 +187,8 @@ export default function ElectionsClient({ code, initialElections }: ElectionsCli
           currentTurn: gs.currentTurn,
         });
       }
-    } catch (err) {
-      console.error("Error fetching election secondaries:", err);
+    } catch {
+      // Optional secondary data; leave existing state intact.
     }
   }, [countryId, hasSession]);
 
@@ -202,7 +202,6 @@ export default function ElectionsClient({ code, initialElections }: ElectionsCli
         if (result.error) setFetchError(apiErrorText(result, "Request failed. Try again."));
         await fetchSecondary();
       } catch (err) {
-        console.error("Error fetching elections:", err);
         setFetchError(String(err));
       } finally {
         setLoading(false);
@@ -357,7 +356,7 @@ export default function ElectionsClient({ code, initialElections }: ElectionsCli
   return (
     <div className="min-h-screen bg-background pb-16">
       {confirmDialog}
-      <main className="mx-auto min-w-0 max-w-7xl space-y-6 overflow-x-hidden px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
+      <div className="mx-auto min-w-0 max-w-7xl space-y-6 overflow-x-hidden px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
         {loading ? (
           <ElectionsSkeleton />
         ) : (
@@ -542,7 +541,7 @@ export default function ElectionsClient({ code, initialElections }: ElectionsCli
             </div>
           </>
         )}
-      </main>
+      </div>
     </div>
   );
 }

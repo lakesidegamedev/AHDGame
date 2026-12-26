@@ -87,7 +87,7 @@ export function CandidateComparisonCards({
                               ? `Withdrawn after vote on "${ue.betrayedBillTitle}"`
                               : undefined
                           }
-                          className={`inline-flex items-center rounded-md border px-2 py-0.5 text-caption font-medium ${
+                          className={`inline-flex items-center rounded-md border px-2 py-0.5 text-body-sm font-medium ${
                             isWithdrawn
                               ? "border-error/40 bg-error/10 text-error line-through"
                               : ue.isBackfire

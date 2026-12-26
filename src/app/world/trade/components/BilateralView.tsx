@@ -183,7 +183,7 @@ function Picker({
 }) {
   return (
     <div className="rounded-xl border border-card-border bg-card p-3 shadow-card">
-      <div className="mb-2 text-caption font-semibold uppercase tracking-[0.06em] text-muted">
+      <div className="mb-2 text-body-sm font-semibold uppercase tracking-[0.06em] text-muted">
         {label}
       </div>
       <div className="flex flex-wrap gap-1.5">

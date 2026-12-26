@@ -121,7 +121,7 @@ function ScotusNominationDetailContent() {
 
   return (
     <div className="min-h-screen bg-background">
-      <main className="mx-auto max-w-4xl px-4 sm:px-6 py-8 space-y-6">
+      <div className="mx-auto max-w-4xl px-4 sm:px-6 py-8 space-y-6">
         <Link
           href="/congress?chamber=senate&tab=bills"
           className="text-body text-muted hover:text-foreground transition-colors"
@@ -194,7 +194,7 @@ function ScotusNominationDetailContent() {
 
         <div className="rounded-xl border border-card-border bg-card shadow-panel p-5 space-y-4">
           <div className="flex items-center justify-between flex-wrap gap-2">
-            <h3 className="text-body-lg font-semibold">Senate vote</h3>
+            <h2 className="text-body-lg font-semibold">Senate vote</h2>
             {nom.votingEndsAt && nom.status === "active" && (
               <span
                 className={`text-body-sm tabular-nums font-mono ${countdown === "Expired" ? "text-error" : "text-warning"}`}
@@ -293,7 +293,7 @@ function ScotusNominationDetailContent() {
         <Link href={scotusHref} className="inline-block text-body text-primary hover:underline">
           View Supreme Court →
         </Link>
-      </main>
+      </div>
     </div>
   );
 }
