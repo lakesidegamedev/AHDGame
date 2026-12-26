@@ -1,10 +1,7 @@
-/**
- * Coarse single-axis voter lean label that intentionally does not separate
- * economic and social coordinates, encouraging polling for detailed views.
- */
+/** Coarse single-axis voter lean label derived from both axes. */
 import { getDisplayLean } from "@/lib/utils/demographics";
 
-/** Scalar position (-5..+5) used to tint the coarse median voter lean label. */
+/** Scalar position (-5..+5) for tinting the coarse median voter lean label. */
 export function medianVoterLeanTone(economicLean: number, socialLean: number): number {
   return getDisplayLean(economicLean, socialLean);
 }
