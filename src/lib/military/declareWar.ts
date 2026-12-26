@@ -51,7 +51,7 @@ export async function declareWar(db: Db, input: DeclareWarInput): Promise<Declar
   // starts a fresh war.
   const live = await getConflictsCollection(db).findOne({
     hostCountry: defender,
-    status: { $ne: "resolved" },
+    status: { $nin: ["resolved", "terms_pending"] },
   });
 
   if (live) {

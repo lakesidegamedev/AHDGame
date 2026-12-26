@@ -138,6 +138,9 @@ export async function POST(
           { projection: { gdp: 1 } }
         );
         maxAmount = maxIndemnityForGdp(payerBudget?.gdp);
+        if (maxAmount === null) {
+          return errorResponse(409, "Payer GDP is unavailable to validate the indemnity cap.");
+        }
       }
       // The target's system is re-read too: a country converted by some other route
       // while this offer sat must not be converted again to what it already is.

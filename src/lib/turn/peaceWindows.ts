@@ -51,27 +51,26 @@ async function settlePeaceWindows(
       (conflict.termsWindow.victor === "A" || conflict.termsWindow.victor === "B")
   );
   if (!valid.length) return { resolved: 0 };
-  await getConflictsCollection(db).bulkWrite(
-    valid.map((conflict) => ({
-      updateOne: {
-        filter: { _id: conflict._id, status: "terms_pending" },
-        update: {
-          $set: {
-            status: "resolved" as const,
-            settlement: {
-              term: { kind: "indemnity" as const, amount: 0, payer: conflict.termsWindow!.target },
-              path: "dictated" as const,
-              imposedBy: conflict.termsWindow!.imposer,
-              target: conflict.termsWindow!.target,
-              turn: currentTurn,
-            },
-          },
-        },
-      },
-    }))
-  );
   let resolved = 0;
   for (const conflict of valid) {
+    const settlement = {
+      term: { kind: "indemnity" as const, amount: 0, payer: conflict.termsWindow!.target },
+      path: "dictated" as const,
+      imposedBy: conflict.termsWindow!.imposer,
+      target: conflict.termsWindow!.target,
+      turn: currentTurn,
+    };
+    const claimed = await getConflictsCollection(db).updateOne(
+      { _id: conflict._id, status: "terms_pending" },
+      {
+        $set: {
+          status: "resolved" as const,
+          settlement,
+        },
+      }
+    );
+    if (claimed.modifiedCount !== 1) continue;
+    conflict.settlement = settlement;
     await resolveConflict(db, conflict, conflict.termsWindow!.victor, currentTurn, {
       endingType: "expiry",
     });
