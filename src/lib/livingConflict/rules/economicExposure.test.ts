@@ -107,6 +107,28 @@ describe("living crisis economic exposure", () => {
     expect(crisisPotentialGrowthPenalty(exposure!)).toBe(0);
   });
 
+  it("does not charge local combat damage to a proxy host representing another country", () => {
+    const war = normalizeConflictState(RUSSIA_UKRAINE_DEF, {
+      defKey: RUSSIA_UKRAINE_DEF.key,
+      hasOpened: true,
+      status: "active",
+      tracks: { displacement: 100, infrastructureDamage: 100, reconstruction: 0 },
+      representedActors: [
+        {
+          id: "ukrainian-sovereign-authority",
+          name: "Affected sovereign authority",
+          representsCountryId: "UKR",
+          countryId: "PL",
+          regionIds: [],
+        },
+      ],
+    });
+    const host = crisisEconomicExposure(war, { _id: "PL_MAZ", countryId: "PL" }, undefined, 10);
+    expect(host.displacedShare).toBe(0);
+    expect(host.infrastructureDamage).toBe(0);
+    expect(host.hostingShare).toBeCloseTo(0.0005);
+  });
+
   it("does not apply local combat damage to external backers and limits host strain", () => {
     const us = crisisEconomicExposure(conflict, { _id: "CA", countryId: "US" }, undefined, 1);
     const at = crisisEconomicExposure(conflict, { _id: "AT_WIE", countryId: "AT" }, undefined, 1);

@@ -73,13 +73,13 @@ export async function loadBackerLiveEconomySnapshot(
     const gdp =
       budget.gdpSmoothed && budget.gdpSmoothed > 0 ? budget.gdpSmoothed : (budget.gdp ?? 0);
     const treasuryPctGdp = gdp > 0 ? (budget.treasuryBalance ?? 0) / gdp : 0;
-    const totalPersonnel = units.reduce((sum, unit) => sum + Math.max(1, unit.personnel ?? 0), 0);
+    const totalPersonnel = units.reduce((sum, unit) => sum + Math.max(0, unit.personnel ?? 0), 0);
     const militaryReadiness =
       totalPersonnel > 0
         ? units.reduce(
             (sum, unit) =>
               sum +
-              Math.max(0, Math.min(100, unit.readiness ?? 0)) * Math.max(1, unit.personnel ?? 0),
+              Math.max(0, Math.min(100, unit.readiness ?? 0)) * Math.max(0, unit.personnel ?? 0),
             0
           ) / totalPersonnel
         : undefined;

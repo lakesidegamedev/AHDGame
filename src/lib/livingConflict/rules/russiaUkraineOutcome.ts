@@ -154,6 +154,8 @@ export const RUSSIA_UKRAINE_RESOLUTIONS: readonly RussiaUkraineResolutionSpec[] 
       { track: "allianceCohesion", max: 30 },
       { track: "coercivePressure", min: 72 },
       { track: "territorialControl", max: 35 },
+      // Keep escalationRisk + 12 strictly below renewed_war (82) to prevent a 2-turn loop.
+      { track: "escalationRisk", max: 69 },
     ],
     trackDeltas: {
       territorialControl: -15,
