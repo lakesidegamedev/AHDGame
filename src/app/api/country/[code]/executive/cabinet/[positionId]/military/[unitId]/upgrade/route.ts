@@ -72,17 +72,20 @@ export async function POST(_request: Request, { params }: RouteParams) {
 
     // Shared UK pool: both offices of a dual holder spend one balance (issue #2049).
     const gameState = await getGameState();
-    const pool = officeActionPool(db, gameState, countryId, member!);
-    const actions = await pool.remaining();
-    if (actions < 1) {
-      return errorResponse(400, "No ministerial actions remaining");
+    const pool = member ? officeActionPool(db, gameState, countryId, member) : null;
+    if (pool) {
+      const actions = await pool.remaining();
+      if (actions < 1) {
+        return errorResponse(400, "No ministerial actions remaining");
+      }
+      const spend = await pool.spend();
+      if (!spend.ok) {
+        return errorResponse(409, "No ministerial actions remaining");
+      }
     }
-
-    const spend = await pool.spend();
-    if (!spend.ok) {
-      return errorResponse(409, "No ministerial actions remaining");
-    }
-    const refundAction = () => pool.refund();
+    const refundAction = async () => {
+      if (pool) await pool.refund();
+    };
 
     // Modernising is a purchase, not a free reclassification. Priced off the unit's own
     // build cost through the same GDP-share model recruiting uses, so the two are
@@ -142,7 +145,15 @@ export async function POST(_request: Request, { params }: RouteParams) {
     }
 
     try {
-      await unitsCol.updateOne({ _id: unit._id, countryId }, { $set: { techTier: nextTier } });
+      const updated = await unitsCol.updateOne(
+        { _id: unit._id, countryId, techTier: unit.techTier },
+        { $set: { techTier: nextTier } }
+      );
+      if (updated.modifiedCount !== 1) {
+        await creditAppropriation(db, countryId, price);
+        await refundAction();
+        return errorResponse(409, "Unit changed while upgrading. Refresh and try again.");
+      }
     } catch (error) {
       await creditAppropriation(db, countryId, price);
       await refundAction();

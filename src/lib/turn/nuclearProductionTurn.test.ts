@@ -25,8 +25,13 @@ function stubDb(w: World): Db {
       if (name === "nuclearPrograms") {
         return {
           findOne: async () => w.program,
-          updateOne: async (_f: unknown, u: { $set: Record<string, unknown> }) => {
-            w.programWrites.push(u.$set);
+          updateOne: async (
+            _f: unknown,
+            u: { $set?: Record<string, unknown>; $inc?: Record<string, number> }
+          ) => {
+            const nextWarheads = (w.program?.warheads ?? 0) + (u.$inc?.warheads ?? 0);
+            w.programWrites.push({ ...(u.$set ?? {}), warheads: nextWarheads });
+            if (w.program) w.program.warheads = nextWarheads;
             return { matchedCount: 1, modifiedCount: 1 };
           },
         };
@@ -76,7 +81,8 @@ describe("applyNuclearProduction", () => {
     const r = await applyNuclearProduction(stubDb(w), "US", 1953, 42, FLAGS);
     expect(r).toEqual({ warheadsBuilt: 2, spent: 1_600 });
     expect(w.appropriation.balance).toBe(8_400);
-    expect(w.programWrites[0]).toMatchObject({ warheads: 5, productionRate: 2 });
+    expect(w.programWrites[0]).toMatchObject({ warheads: 5, lastProcessedTurn: 42 });
+    expect(w.program?.productionRate).toBe(2);
   });
 
   // The stockpile is procurement by another name; the kill switch must cover it.

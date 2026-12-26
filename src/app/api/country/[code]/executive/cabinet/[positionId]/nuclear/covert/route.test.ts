@@ -78,7 +78,10 @@ beforeEach(() => {
     characterId: "char_1",
   });
   db.collectionMocks.covertNuclearPrograms.findOne.mockResolvedValue(covertDoc());
-  db.collectionMocks.covertNuclearPrograms.updateOne.mockResolvedValue({ matchedCount: 1 });
+  db.collectionMocks.covertNuclearPrograms.updateOne.mockResolvedValue({
+    matchedCount: 1,
+    modifiedCount: 1,
+  });
 });
 
 describe("GET nuclear/covert", () => {
@@ -173,17 +176,16 @@ describe("POST nuclear/covert/breakout", () => {
       { _id: "DD" },
       {
         $set: expect.objectContaining({
-          adopted: { "device-fission": 42 },
+          "adopted.device-fission": 42,
           lastTestTurn: 42,
-          warheads: 0,
         }),
+        $setOnInsert: { warheads: 0, productionRate: 0 },
       },
       { upsert: true }
     );
     expect(db.collectionMocks.covertNuclearPrograms.updateOne).toHaveBeenCalledWith(
-      { _id: "DD" },
-      { $set: expect.objectContaining({ brokenOutTurn: 42, completed: true }) },
-      { upsert: true }
+      expect.objectContaining({ _id: "DD", completed: true }),
+      { $set: expect.objectContaining({ brokenOutTurn: 42 }) }
     );
     // The tension ledger recorded the breakout's spike.
     const tensionWrite = db.collectionMocks.coldWarTension.updateOne.mock.calls[0];
@@ -207,9 +209,10 @@ describe("POST nuclear/covert/breakout", () => {
       { _id: "DD" },
       {
         $set: expect.objectContaining({
-          adopted: { "delivery-bombers": 7, "device-fission": 42 },
-          warheads: 4,
+          "adopted.device-fission": 42,
+          lastTestTurn: 42,
         }),
+        $setOnInsert: { warheads: 0, productionRate: 0 },
       },
       { upsert: true }
     );
