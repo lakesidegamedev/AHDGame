@@ -11,6 +11,7 @@ import { SubscribeButton } from "@/components/SubscribeButton";
 import { bypassNextImageOptimization } from "@/lib/images/bypassImageOptimization";
 import { getPartyColor } from "@/lib/utils/politics";
 import { GameMonthTime } from "@/components/time/GameMonthTime";
+import { AutoTranslatedText } from "@/components/translation/AutoTranslatedText";
 import type { NewsCategory, NewsFeedType } from "@/lib/db/types/newsPost";
 import type { ProfileBorderKey } from "@/lib/db/types/patreon";
 
@@ -474,9 +475,19 @@ export function NewsPost({
       ) : (
         <>
           {/* Title */}
-          {post.title && (
-            <p className="mb-1 text-body font-semibold text-foreground">{post.title}</p>
-          )}
+          {post.title &&
+            (post.isSystem ? (
+              <p className="mb-1 text-body font-semibold text-foreground">{post.title}</p>
+            ) : (
+              <div className="mb-1">
+                <AutoTranslatedText
+                  text={post.title}
+                  render={(displayTitle) => (
+                    <p className="text-body font-semibold text-foreground">{displayTitle}</p>
+                  )}
+                />
+              </div>
+            ))}
 
           {/* Optional hero image */}
           {post.imageUrl && !post.isSystem && (
@@ -495,9 +506,22 @@ export function NewsPost({
           )}
 
           {/* Content */}
-          <p className="mb-3 text-body leading-relaxed whitespace-pre-wrap break-words">
-            {countrySource ? post.content.slice(0, countrySource.index) : post.content}
-          </p>
+          {post.isSystem ? (
+            <p className="mb-3 text-body leading-relaxed whitespace-pre-wrap break-words">
+              {countrySource ? post.content.slice(0, countrySource.index) : post.content}
+            </p>
+          ) : (
+            <div className="mb-3">
+              <AutoTranslatedText
+                text={post.content}
+                render={(displayContent) => (
+                  <p className="text-body leading-relaxed whitespace-pre-wrap break-words">
+                    {displayContent}
+                  </p>
+                )}
+              />
+            </div>
+          )}
           {countrySource && (
             <Link
               href={countrySource[1]}
@@ -609,9 +633,14 @@ export function NewsPost({
                       value={reply.createdAt}
                     />
                   </div>
-                  <p className="text-body-sm leading-relaxed whitespace-pre-wrap break-words text-foreground/90">
-                    {reply.content}
-                  </p>
+                  <AutoTranslatedText
+                    text={reply.content}
+                    render={(displayReply) => (
+                      <p className="text-body-sm leading-relaxed whitespace-pre-wrap break-words text-foreground/90">
+                        {displayReply}
+                      </p>
+                    )}
+                  />
                 </div>
               </div>
             ))

@@ -42,6 +42,7 @@ import { PlayerSafetyActions } from "@/components/profile/PlayerSafetyActions";
 import { hasBlocked } from "@/lib/safety/playerSafety";
 import { ProfileAchievements } from "@/components/ProfileAchievements";
 import { ProfileHeader } from "@/app/profile/components/ProfileHeader";
+import { AutoTranslatedText } from "@/components/translation/AutoTranslatedText";
 import { CaucusAffiliationBadge } from "@/components/party/CaucusAffiliationBadge";
 import { loadProfileCaucusAffiliation } from "@/lib/caucus/affiliations";
 import { PoliticalStanding } from "@/app/profile/components/PoliticalStanding";
@@ -782,9 +783,16 @@ export default async function CharacterPage({ params }: PageProps) {
 
             <section>
               <SectionHeader>Public overview</SectionHeader>
-              <p className="max-w-[65ch] text-body-lg leading-relaxed text-foreground/90">
-                {publicOverview}
-              </p>
+              {!viewerHasBlocked && character.bio?.trim() ? (
+                <AutoTranslatedText
+                  text={publicOverview}
+                  className="max-w-[65ch] text-body-lg leading-relaxed text-foreground/90"
+                />
+              ) : (
+                <p className="max-w-[65ch] text-body-lg leading-relaxed text-foreground/90">
+                  {publicOverview}
+                </p>
+              )}
               {!viewerHasBlocked &&
                 character.bio?.trim() &&
                 character.bio.trim() !== publicSummary && (

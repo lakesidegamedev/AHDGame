@@ -6,6 +6,7 @@ import { Avatar } from "@/components/Avatar";
 import { Skeleton } from "@/components/ui";
 import { useToast } from "@/contexts/ToastContext";
 import { LocalTime } from "@/components/time/LocalTime";
+import { AutoTranslatedText } from "@/components/translation/AutoTranslatedText";
 import type {
   BillDiscussionListResult,
   BillDiscussionView,
@@ -266,9 +267,14 @@ export function BillDiscussionPanel({
                   )}
                 </div>
 
-                <p className="whitespace-pre-wrap break-words text-body leading-relaxed text-foreground/90">
-                  {post.content}
-                </p>
+                <AutoTranslatedText
+                  text={post.content}
+                  render={(displayContent) => (
+                    <p className="whitespace-pre-wrap break-words text-body leading-relaxed text-foreground/90">
+                      {displayContent}
+                    </p>
+                  )}
+                />
 
                 <div className="flex items-center gap-4 pt-1 text-body-sm">
                   <button
