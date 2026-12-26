@@ -19,7 +19,7 @@ import {
   visibleGlobalResponses,
 } from "@/lib/livingConflict/globalResponse";
 import { PANDEMIC_KEY } from "@/lib/livingConflict/rules/pandemic";
-import { getGameState } from "@/lib/gameState";
+import { getCachedGameStateCore } from "@/lib/gameState";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { crisesCollection } from "@/lib/db/repositories/crises";
 import { crisisAidCommitmentsCollection } from "@/lib/db/repositories/crisisAidCommitments";
@@ -110,7 +110,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
             db,
             crisis,
             character.countryId,
-            (await getGameState(db))?.currentTurn ?? crisis.startTurn,
+            (await getCachedGameStateCore(db))?.currentTurn ?? crisis.startTurn,
             optionsForGlobalResponder(crisis, activeNode, character.countryId)
           )
         : null;

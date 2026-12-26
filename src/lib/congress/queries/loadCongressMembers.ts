@@ -18,10 +18,7 @@ export async function loadCongressMembers(
   const officialFilter: Record<string, unknown> = { officeType: chamber };
   if (requestedCountry === COUNTRY_CONFIGS.US.id) {
     // Legacy US rows may not have countryId populated.
-    officialFilter.$or = [
-      { countryId: COUNTRY_CONFIGS.US.id },
-      { countryId: { $exists: false } },
-    ];
+    officialFilter.$or = [{ countryId: COUNTRY_CONFIGS.US.id }, { countryId: { $exists: false } }];
   } else {
     officialFilter.countryId = requestedCountry;
   }
@@ -119,8 +116,7 @@ export async function loadCongressMembers(
     const border = charDoc?.userId ? borderMap.get(charDoc.userId.toString()) : undefined;
     const nppDoc = nppIdStr
       ? (nppDocs.find((n) => n._id.toString() === nppIdStr) as
-          | { borderKey?: string | null; tintColor?: string | null }
-          | undefined)
+          { borderKey?: string | null; tintColor?: string | null } | undefined)
       : undefined;
     members.push({
       id: o._id.toString(),
