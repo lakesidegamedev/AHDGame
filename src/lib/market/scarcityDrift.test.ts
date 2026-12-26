@@ -243,4 +243,29 @@ describe("updateScarcityMultiplierFunded pace", () => {
       updateScarcityMultiplierFunded(2, 300, 100, { maxMove: 0.04, scarcityMaxMove: 0.025 })
     ).toBeCloseTo(2 * (1 - 0.025), 9);
   });
+
+  it("remains bounded across 60 turns of moderate shortage and unwinds monotonically on recovery", async () => {
+    const { updateScarcityMultiplierFunded } = await import("./scarcityDrift");
+    const pace = { maxMultiplier: 3, scarcityMaxMove: 0.025 };
+    let moderate = 1;
+    for (let t = 0; t < 60; t++) {
+      moderate = updateScarcityMultiplierFunded(moderate, 85, 100, pace);
+    }
+    expect(moderate).toBeLessThanOrEqual(1.35);
+    expect(moderate).toBeGreaterThan(1.2);
+
+    let severe = 1;
+    for (let t = 0; t < 60; t++) {
+      severe = updateScarcityMultiplierFunded(severe, 50, 100, pace);
+    }
+    expect(severe).toBeLessThanOrEqual(2.05);
+
+    let prev = severe;
+    for (let t = 0; t < 60; t++) {
+      const next = updateScarcityMultiplierFunded(prev, 120, 100, pace);
+      expect(next).toBeLessThanOrEqual(prev);
+      prev = next;
+    }
+    expect(prev).toBeLessThan(1);
+  });
 });
