@@ -195,6 +195,8 @@ export interface RoleContext {
   /** Great-power backer of side A / side B, if any. */
   backerA?: string;
   backerB?: string;
+  /** Major powers with distinct strategic leverage outside the main alliance blocs. */
+  strategicPartners?: string[];
   /** Nations bordering or otherwise directly exposed. */
   neighbors: string[];
   /** Nations aligned by bloc to either side. */
@@ -259,6 +261,7 @@ export interface LivingConflictDef {
     belligerents: string[];
     backerA?: string;
     backerB?: string;
+    strategicPartners?: string[];
     neighbors: string[];
     blocMembers: string[];
     bystanders: string[];
@@ -326,6 +329,8 @@ export interface LivingConflictState {
   emitPhaseEntryNextTurn?: boolean;
   /** Persistent multi-window campaign depth. Absent legacy rows normalize on read. */
   campaign?: LivingCampaignState;
+  /** Most recent named resolution outcome reached by a multi-path conflict. */
+  resolutionPath?: string;
   representedActors?: ConflictActor[];
   /**
    * Infrastructure-track points already charged as real capital destruction.

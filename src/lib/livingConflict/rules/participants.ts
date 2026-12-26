@@ -41,6 +41,14 @@ export function resolveConflictParticipants(
   const belligerents = resolveMany(def.participants.belligerents);
   const backerA = resolveOne(def.participants.backerA);
   const backerB = resolveOne(def.participants.backerB);
+  // Resolve strategic partners after primary actors so a missing backer
+  // still gets its fallback (e.g. CN stepping in for RU) without duplication.
+  const primarySet = new Set(
+    [...belligerents, backerA, backerB].filter((id): id is string => Boolean(id))
+  );
+  const strategicPartners = resolveMany(def.participants.strategicPartners ?? []).filter(
+    (id) => !primarySet.has(id)
+  );
   const representedActors =
     availableCountryIds.size === 0
       ? undefined
@@ -67,6 +75,7 @@ export function resolveConflictParticipants(
     belligerents,
     ...(backerA ? { backerA } : {}),
     ...(backerB ? { backerB } : {}),
+    ...(strategicPartners.length > 0 ? { strategicPartners } : {}),
     neighbors: resolveMany(def.participants.neighbors),
     blocMembers: resolveMany(def.participants.blocMembers),
     bystanders: resolveMany(def.participants.bystanders),
