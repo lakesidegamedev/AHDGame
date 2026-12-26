@@ -1,5 +1,7 @@
 "use client";
 
+import { PastStancesSection } from "./PastStancesSection";
+
 import { apiErrorText } from "@/lib/errors/catalog";
 import { useEffect, useState, use as usePromise } from "react";
 import Link from "next/link";
@@ -77,66 +79,25 @@ const HERO_IMAGE_URL =
  * panel behind a tab instead of one long scroll. Leadership is a rolling
  * contest (CEO-style) on its own tab, not a one-shot election that locks.
  */
-export interface InitialUnionPayload {
-  union?: UnionDetail | null;
-  membershipStrength?: number;
-  candidateEndorsements?: UnionDetail["candidateEndorsements"];
-  endorsableElections?: UnionDetail["endorsableElections"];
-  sectors?: SectorRow[];
-  workforce?: WorkforceSummary | null;
-  endorsements?: EndorsementRow[];
-  actionableBills?: ActionableBill[];
-  employerOptions?: UnionBargainingEmployer[];
-  bargainingCampaigns?: UnionBargainingCampaign[];
-  pensionScheme?: UnionPensionScheme | null;
-}
+import { buildInitialUnion, type InitialUnionPayload } from "./initialUnionPayload";
 
-export default function UnionDashboardClient(props: {
+export default function UnionDashboardClient(p: {
   params?: Promise<{ id: string }>;
   id?: string;
   initialUnionData?: InitialUnionPayload | null;
   initialNotFound?: boolean;
 }) {
-  if (props.id) {
-    return (
-      <UnionDashboard
-        key={props.id}
-        id={props.id}
-        initialUnionData={props.initialUnionData ?? null}
-        initialNotFound={props.initialNotFound ?? false}
-      />
-    );
-  }
-  return <UnionDashboardFromParams {...props} params={props.params!} />;
-}
-
-function UnionDashboardFromParams({
-  params,
-  initialUnionData = null,
-  initialNotFound = false,
-}: PageProps & {
-  initialUnionData?: InitialUnionPayload | null;
-  initialNotFound?: boolean;
-}) {
-  const { id } = usePromise(params);
-  return (
-    <UnionDashboard
-      key={id}
-      id={id}
-      initialUnionData={initialUnionData}
-      initialNotFound={initialNotFound}
-    />
+  const d = p.initialUnionData ?? null,
+    nf = p.initialNotFound ?? false;
+  return p.id ? (
+    <UnionDashboard key={p.id} id={p.id} initialUnionData={d} initialNotFound={nf} />
+  ) : (
+    <FromParams params={p.params!} d={d} nf={nf} />
   );
 }
-
-function buildInitialUnion(data: InitialUnionPayload | null): UnionDetail | null {
-  if (!data?.union) return null;
-  return {
-    ...data.union,
-    membershipStrength: data.membershipStrength,
-    candidateEndorsements: data.candidateEndorsements ?? [],
-    endorsableElections: data.endorsableElections ?? [],
-  };
+function FromParams({ params, d, nf }: PageProps & { d: InitialUnionPayload | null; nf: boolean }) {
+  const { id } = usePromise(params);
+  return <UnionDashboard key={id} id={id} initialUnionData={d} initialNotFound={nf} />;
 }
 
 function UnionDashboard({
@@ -1514,29 +1475,7 @@ function UnionDashboard({
                   </div>
                 )}
 
-                {historicalEndorsements.length > 0 && (
-                  <div className="overflow-hidden rounded-xl border border-card-border bg-card">
-                    <div className="border-b border-card-border bg-card-elevated px-4 py-3">
-                      <h3 className="text-body-lg font-semibold text-muted">Past stances</h3>
-                    </div>
-                    <ul className="divide-y divide-card-border">
-                      {historicalEndorsements.map((endorsement) => (
-                        <li
-                          key={endorsement.billId}
-                          className="flex items-center gap-3 px-4 py-3 text-body"
-                        >
-                          <StanceBadge stance={endorsement.stance} />
-                          <Link
-                            href={`/congress/bills/${endorsement.billId}`}
-                            className="text-foreground hover:text-primary hover:underline"
-                          >
-                            {endorsement.billTitle}
-                          </Link>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
+                <PastStancesSection historicalEndorsements={historicalEndorsements} />
               </div>
             )}
           </div>

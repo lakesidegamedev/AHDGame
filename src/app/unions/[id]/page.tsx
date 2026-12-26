@@ -1,4 +1,5 @@
-import UnionDashboardClient, { type InitialUnionPayload } from "./UnionDashboardClient";
+import UnionDashboardClient from "./UnionDashboardClient";
+import type { InitialUnionPayload } from "./initialUnionPayload";
 import { GET as getUnionDetail } from "@/lib/api/commands/unions/[id]/handlers";
 
 export const dynamic = "force-dynamic";
