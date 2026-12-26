@@ -217,7 +217,10 @@ export async function loadCoalitionDetailResponse(
     const chairPartySequentialId = chairParty?.sequentialId ?? null;
 
     const viewerCharacter = viewer?.character ?? null;
-    const memberPartySeqIds = new Set(membersResult.map((m) => m.partyId));
+    const memberPartyAbbrs = new Set(
+      membersResult.map((m) => m.abbreviation).filter((abbr) => abbr && abbr !== "?")
+    );
+    const memberPartyNames = new Set(membersResult.map((m) => m.name));
     const viewerIsChair = Boolean(
       viewerCharacter &&
       coalition.chairCharacterId &&
@@ -226,7 +229,9 @@ export async function loadCoalitionDetailResponse(
     const viewerCanSeeInternal =
       viewer?.isAdmin === true ||
       viewerIsChair ||
-      (viewerCharacter?.partyId !== undefined && memberPartySeqIds.has(viewerCharacter.partyId));
+      (typeof viewerCharacter?.party === "string" &&
+        (memberPartyAbbrs.has(viewerCharacter.party) ||
+          memberPartyNames.has(viewerCharacter.party)));
 
     const totalMembers = membersResult.reduce((sum, m) => sum + m.memberCount, 0);
 
