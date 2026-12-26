@@ -127,7 +127,7 @@ describe("RU 2027 NPP promotion contract", () => {
     }
   });
 
-  it("resolves explicit 2027 orders of battle for RU and CN with zero dropped archetypes", () => {
+  it("resolves explicit 2027 orders of battle for RU and CN with zero dropped unit types", () => {
     for (const countryId of ["RU", "CN"] as const) {
       const oob2027 = resolveOrderOfBattle(countryId, "2027");
       const oob2023 = resolveOrderOfBattle(countryId, "2023");
