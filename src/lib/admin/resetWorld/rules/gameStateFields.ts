@@ -11,6 +11,8 @@ const GAME_STATE_OPERATOR_FLAG_AUDIT_FIELDS = [
   "nppForeignPolicyModeAt",
   "nppForeignPolicyStageBy",
   "nppForeignPolicyStageAt",
+  "evilKeirConfigBy",
+  "evilKeirConfigAt",
   "livingConflictsEnabledBy",
   "livingConflictsEnabledAt",
   "defenceProcurementPausedBy",

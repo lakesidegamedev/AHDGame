@@ -199,7 +199,14 @@ export async function seedCoreIndexes(db: Db, log: (msg: string) => void) {
     db,
     "nppForeignPolicyDecisions",
     { countryId: 1, turn: 1 },
-    { unique: true, name: "nppForeignPolicyDecisions_country_turn" },
+    { name: "nppForeignPolicyDecisions_country_turn" },
+    log
+  );
+  await ensureIndex(
+    db,
+    "nppForeignPolicyDecisions",
+    { deterministicKey: 1 },
+    { unique: true, sparse: true, name: "nppForeignPolicyDecisions_deterministic_key" },
     log
   );
 

@@ -46,6 +46,20 @@ export type NppAutonomyLevel = "off" | "v0" | "v1" | "v2" | "v3" | "v4" | "v5" |
 export type NppForeignPolicyMode = "off" | "shadow" | "active";
 export type NppForeignPolicyStage = "votes" | "proposals" | "trade" | "support" | "war";
 
+export type EvilKeirMode = "off" | "shadow" | "active";
+export type EvilKeirAggression = "cautious" | "opportunistic" | "hawkish";
+export type ExternalForeignPolicyController = "evil-keir";
+
+/** Runtime configuration for external AI antagonist foreign-policy control. */
+export interface EvilKeirConfig {
+  enabled: boolean;
+  mode: EvilKeirMode;
+  aggression: EvilKeirAggression;
+  countries: CountryId[];
+  dailyActionCap: number;
+  nukeLockoutTurn: number;
+}
+
 /** Local-only world mode. Hosted worlds never persist these fields. */
 export type SingleplayerMode = "normal" | "head-of-state" | "worldsim";
 export type SingleplayerDifficulty = "easy" | "normal" | "hard";
@@ -368,6 +382,10 @@ export interface GameState {
   nppForeignPolicyStage?: NppForeignPolicyStage;
   nppForeignPolicyStageBy?: string;
   nppForeignPolicyStageAt?: string;
+  /** External AI antagonist controller settings (Project Evil Keir). */
+  evilKeirConfig?: EvilKeirConfig;
+  evilKeirConfigBy?: string;
+  evilKeirConfigAt?: string;
   /** Temporary pause: the system stays enabled/configured but no new crises or
    *  disasters spawn while true. Existing crises continue to run. */
   autoCrisisPaused?: boolean;
@@ -873,6 +891,8 @@ export interface CountryGameState {
    * restarted worker from double-firing the same six-hour bucket.
    */
   lastNppStrategicDecisionCycle?: number;
+  /** Optional external foreign-policy controller override for this country. */
+  externalForeignPolicyController?: ExternalForeignPolicyController | null;
 }
 
 export type ActionType =

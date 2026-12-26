@@ -34,6 +34,7 @@ const TRACKED_GAME_STATE_SWITCHES: readonly string[] = [
     ...Object.keys(NON_GAMEPLAY_GAME_STATE_FIELDS),
     "corporationActionsPaused",
     "playerTransfersPaused",
+    "evilKeirConfig",
   ]),
 ].filter((name) => !RESET_SWITCH_EXCLUDED_GAME_STATE_FIELDS.has(name));
 
