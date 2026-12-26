@@ -12,7 +12,7 @@ beforeEach(async () => {
   updateOne.mockResolvedValue({ acknowledged: true });
   findOne.mockResolvedValue({
     _id: "default",
-    discordGameWebhookUrl: "https://discord.test/game",
+    discordGameWebhookUrl: "https://discord.com/api/webhooks/1/game",
   });
   const { getDb } = await import("@/lib/mongodb");
   vi.mocked(getDb).mockResolvedValue({ collection: () => ({ updateOne, findOne }) } as never);
@@ -24,7 +24,7 @@ beforeEach(async () => {
       countryId: "US",
       name: "United States",
       flagEmoji: "🇺🇸",
-      url: "https://discord.test/us",
+      url: "https://discord.com/api/webhooks/1/us",
       electionTypes: [{ id: "president", label: "President" }],
     },
     { countryId: "JP", name: "Japan", flagEmoji: "🇯🇵", url: "", electionTypes: [] },
@@ -51,10 +51,10 @@ describe("GET /api/admin/config/discord", () => {
     const res = await GET();
     const body = await res.json();
 
-    expect(body.general.game).toBe("https://discord.test/game");
+    expect(body.general.game).toBe("https://discord.com/api/webhooks/1/game");
     expect(body.countries).toHaveLength(2);
     expect(body.countries[0].countryId).toBe("US");
-    expect(body.countries[0].url).toBe("https://discord.test/us");
+    expect(body.countries[0].url).toBe("https://discord.com/api/webhooks/1/us");
   });
 
   it("defaults missing general urls to empty strings", async () => {
@@ -69,11 +69,11 @@ describe("GET /api/admin/config/discord", () => {
 describe("PATCH /api/admin/config/discord", () => {
   it("writes country urls into the country map, never a top-level field", async () => {
     const { PATCH } = await import("./route");
-    const res = await PATCH(patchReq({ countryWebhooks: { US: "https://discord.test/us" } }));
+    const res = await PATCH(patchReq({ countryWebhooks: { US: "https://discord.com/api/webhooks/1/us" } }));
 
     expect(res.status).toBe(200);
     expect(capturedUpdate()?.$set).toMatchObject({
-      "discordCountryGameWebhookUrls.US": "https://discord.test/us",
+      "discordCountryGameWebhookUrls.US": "https://discord.com/api/webhooks/1/us",
     });
     expect(capturedUpdate()?.$set).not.toHaveProperty("discordUSGameWebhookUrl");
   });
@@ -82,13 +82,13 @@ describe("PATCH /api/admin/config/discord", () => {
     const { PATCH } = await import("./route");
     await PATCH(
       patchReq({
-        countryWebhooks: { US: "https://discord.test/us", JP: "https://discord.test/jp" },
+        countryWebhooks: { US: "https://discord.com/api/webhooks/1/us", JP: "https://discord.com/api/webhooks/1/jp" },
       })
     );
 
     expect(capturedUpdate()?.$set).toMatchObject({
-      "discordCountryGameWebhookUrls.US": "https://discord.test/us",
-      "discordCountryGameWebhookUrls.JP": "https://discord.test/jp",
+      "discordCountryGameWebhookUrls.US": "https://discord.com/api/webhooks/1/us",
+      "discordCountryGameWebhookUrls.JP": "https://discord.com/api/webhooks/1/jp",
     });
   });
 
@@ -104,7 +104,7 @@ describe("PATCH /api/admin/config/discord", () => {
 
   it("rejects a country that is not player-enabled", async () => {
     const { PATCH } = await import("./route");
-    const res = await PATCH(patchReq({ countryWebhooks: { BR: "https://discord.test/br" } }));
+    const res = await PATCH(patchReq({ countryWebhooks: { BR: "https://discord.com/api/webhooks/1/br" } }));
 
     expect(res.status).toBe(400);
     expect(updateOne).not.toHaveBeenCalled();
@@ -114,13 +114,13 @@ describe("PATCH /api/admin/config/discord", () => {
     const { PATCH } = await import("./route");
     await PATCH(
       patchReq({
-        general: { news: "https://discord.test/news", changelog: "https://discord.test/log" },
+        general: { news: "https://discord.com/api/webhooks/1/news", changelog: "https://discord.com/api/webhooks/1/log" },
       })
     );
 
     expect(capturedUpdate()?.$set).toMatchObject({
-      discordNewsWebhookUrl: "https://discord.test/news",
-      discordChangelogWebhookUrl: "https://discord.test/log",
+      discordNewsWebhookUrl: "https://discord.com/api/webhooks/1/news",
+      discordChangelogWebhookUrl: "https://discord.com/api/webhooks/1/log",
     });
   });
 
@@ -136,6 +136,19 @@ describe("PATCH /api/admin/config/discord", () => {
     const res = await PATCH(patchReq({ countryWebhooks: { US: "not-a-url" } }));
 
     expect(res.status).toBe(400);
+    expect(updateOne).not.toHaveBeenCalled();
+  });
+
+  it("rejects non-Discord webhook hosts and HTTP urls (SSRF)", async () => {
+    const { PATCH } = await import("./route");
+    const internalRes = await PATCH(
+      patchReq({ general: { news: "http://127.0.0.1:9725/mcp" } })
+    );
+    expect(internalRes.status).toBe(400);
+    const evilHostRes = await PATCH(
+      patchReq({ general: { news: "https://example.com/api/webhooks/123/abc" } })
+    );
+    expect(evilHostRes.status).toBe(400);
     expect(updateOne).not.toHaveBeenCalled();
   });
 });
@@ -155,11 +168,11 @@ describe("PATCH /api/admin/config/discord - webhook ownership stamp (#1208)", ()
   it("stamps the running deployment when a webhook url is saved", async () => {
     process.env.AHD_SERVICE_NAME = "Main Site";
     const { PATCH } = await import("./route");
-    const res = await PATCH(patchReq({ general: { news: "https://discord.test/news" } }));
+    const res = await PATCH(patchReq({ general: { news: "https://discord.com/api/webhooks/1/news" } }));
 
     expect(res.status).toBe(200);
     expect(capturedUpdate()?.$set).toMatchObject({
-      discordNewsWebhookUrl: "https://discord.test/news",
+      discordNewsWebhookUrl: "https://discord.com/api/webhooks/1/news",
       discordWebhookOwnerService: "main-site",
     });
   });
@@ -167,11 +180,11 @@ describe("PATCH /api/admin/config/discord - webhook ownership stamp (#1208)", ()
   it("stamps when a country webhook is saved too", async () => {
     process.env.AHD_SERVICE_NAME = "Main Site";
     const { PATCH } = await import("./route");
-    const res = await PATCH(patchReq({ countryWebhooks: { US: "https://discord.test/us2" } }));
+    const res = await PATCH(patchReq({ countryWebhooks: { US: "https://discord.com/api/webhooks/1/us2" } }));
 
     expect(res.status).toBe(200);
     expect(capturedUpdate()?.$set).toMatchObject({
-      "discordCountryGameWebhookUrls.US": "https://discord.test/us2",
+      "discordCountryGameWebhookUrls.US": "https://discord.com/api/webhooks/1/us2",
       discordWebhookOwnerService: "main-site",
     });
   });
@@ -185,7 +198,7 @@ describe("PATCH /api/admin/config/discord - webhook ownership stamp (#1208)", ()
     process.env.AHD_SERVICE_NAME = "Sandbox Staging";
     findOne.mockResolvedValue({ _id: "default", discordWebhookOwnerService: "main-site" });
     const { PATCH } = await import("./route");
-    const res = await PATCH(patchReq({ general: { news: "https://discord.test/news" } }));
+    const res = await PATCH(patchReq({ general: { news: "https://discord.com/api/webhooks/1/news" } }));
 
     expect(res.status).toBe(409);
     await expect(res.json()).resolves.toMatchObject({
@@ -199,7 +212,7 @@ describe("PATCH /api/admin/config/discord - webhook ownership stamp (#1208)", ()
     findOne.mockResolvedValue({ _id: "default", discordWebhookOwnerService: "main-site" });
     const { PATCH } = await import("./route");
     const res = await PATCH(
-      patchReq({ general: { news: "https://discord.test/news" }, claimWebhooks: true })
+      patchReq({ general: { news: "https://discord.com/api/webhooks/1/news" }, claimWebhooks: true })
     );
 
     expect(res.status).toBe(200);
@@ -212,7 +225,7 @@ describe("PATCH /api/admin/config/discord - webhook ownership stamp (#1208)", ()
     process.env.AHD_SERVICE_NAME = "Main Site";
     findOne.mockResolvedValue({ _id: "default", discordWebhookOwnerService: "main-site" });
     const { PATCH } = await import("./route");
-    const res = await PATCH(patchReq({ general: { news: "https://discord.test/news" } }));
+    const res = await PATCH(patchReq({ general: { news: "https://discord.com/api/webhooks/1/news" } }));
 
     expect(res.status).toBe(200);
     expect(capturedUpdate()?.$set).toMatchObject({ discordWebhookOwnerService: "main-site" });

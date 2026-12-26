@@ -28,11 +28,9 @@ export async function requireAdminOrApiKey(request: Request): Promise<AdminOrApi
         response: errorResponse(500, "INTERNAL_API_KEY not configured"),
       };
     }
-    // Length check before timingSafeEqual to avoid Buffer length mismatch errors
-    if (
-      apiKey.length === expected.length &&
-      crypto.timingSafeEqual(Buffer.from(apiKey), Buffer.from(expected))
-    ) {
+    const apiKeyBuf = Buffer.from(apiKey, "utf8");
+    const expectedBuf = Buffer.from(expected, "utf8");
+    if (apiKeyBuf.length === expectedBuf.length && crypto.timingSafeEqual(apiKeyBuf, expectedBuf)) {
       return { ok: true, via: "apiKey", admin: null };
     }
     return { ok: false, response: NextResponse.json(unauthorized().toJson(), { status: 401 }) };

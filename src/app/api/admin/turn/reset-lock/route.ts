@@ -64,6 +64,17 @@ export const POST = withAdminRoute(async (auth) => {
     );
   }
 
+  if (
+    gameState.processingKind === "economyReset" ||
+    gameState.processingKind === "stockTaxMigration" ||
+    gameState.processingKind === "forexMigration"
+  ) {
+    return errorResponse(
+      409,
+      `Cannot clear an active or stale "${gameState.processingKind}" lock directly. Use its recovery flow instead.`
+    );
+  }
+
   const { isStale, lastTouch, retryAfterMs, staleAfterAt } = getProcessingLockState(gameState);
 
   // Refuse to clear a healthy lock because doing so can allow overlapping turn runs.
