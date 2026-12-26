@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CardSkeleton, Skeleton } from "@/components/ui";
 import { LocalTime } from "@/components/time/LocalTime";
+import { AutoTranslatedText } from "@/components/translation/AutoTranslatedText";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { COMMUNITY_DISCORD_URL } from "@/lib/communityLinks";
@@ -268,7 +269,10 @@ export function DiscussionTab({ apiBasePath, isModerator }: DiscussionTabProps) 
                       )}
                     </div>
                   </div>
-                  <PostContent content={post.content!} />
+                  <AutoTranslatedText
+                    text={post.content!}
+                    render={(displayContent) => <PostContent content={displayContent} />}
+                  />
                 </>
               )}
             </div>

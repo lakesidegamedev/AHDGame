@@ -148,6 +148,12 @@ export const PRESERVED: CollectionEntry[] = [
   },
   { name: "ipGeoCache", category: "preserved", notes: "IP-geo lookup cache." },
   {
+    name: "textTranslations",
+    category: "preserved",
+    notes:
+      "Cached automatic translations of player text. Expires through a 30-day TTL index and remains independent of game-world resets.",
+  },
+  {
     name: "vpnIpLists",
     category: "preserved",
     notes: "Cached public VPN and Private Relay range lists for the VPN gate.",

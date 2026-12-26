@@ -59,4 +59,20 @@ export const servicesConfig = {
   ollamaApiKey: () => process.env.OLLAMA_API_KEY?.trim() || undefined,
   ollamaBaseUrl: () => process.env.OLLAMA_BASE_URL?.trim() || "https://ollama.com/v1",
   ollamaSummaryModel: () => process.env.OLLAMA_SUMMARY_MODEL?.trim() || "deepseek-v4.1-flash:1214",
+
+  translationApiKey: () =>
+    process.env.TRANSLATION_API_KEY?.trim() ||
+    process.env.DEEPSEEK_API_KEY?.trim() ||
+    process.env.OLLAMA_API_KEY?.trim() ||
+    undefined,
+  translationBaseUrl: () =>
+    process.env.TRANSLATION_BASE_URL?.trim() ||
+    (process.env.DEEPSEEK_API_KEY?.trim()
+      ? "https://api.deepseek.com/v1"
+      : process.env.OLLAMA_BASE_URL?.trim() || "https://ollama.com/v1"),
+  translationModel: () =>
+    process.env.TRANSLATION_MODEL?.trim() ||
+    (process.env.DEEPSEEK_API_KEY?.trim()
+      ? "deepseek-chat"
+      : process.env.OLLAMA_SUMMARY_MODEL?.trim() || "deepseek-v4.1-flash:1214"),
 } as const;
