@@ -206,7 +206,7 @@ export async function settleDivestitureIfSatisfied(
 }
 
 /**
- * Count active (non-mothballed) sectors held by `group` in `countryId` for `sectorType`.
+ * Count all sectors (including mothballed sites) held by `group` in `countryId` for `sectorType`.
  */
 export async function countGroupActiveSectors(
   db: Db,
@@ -220,7 +220,6 @@ export async function countGroupActiveSectors(
     corporationId: { $in: groupIds },
     countryId,
     sectorType,
-    mothballed: { $ne: true },
   });
 }
 

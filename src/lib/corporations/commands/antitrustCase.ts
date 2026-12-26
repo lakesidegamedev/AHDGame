@@ -159,14 +159,6 @@ export async function antitrustOrdersView(
       basis && basis.basisMarket > 0
         ? Math.round(computeMarketSharePercent(groupBasis, basis.basisMarket) * 100) / 100
         : 0;
-    const cleared = await settleDivestitureIfSatisfied(db, corporation, {
-      basis,
-      group,
-      groupSectorCount,
-    });
-    if (cleared) {
-      return { forcedSales, industryOrder: null };
-    }
     if (typeof currentTurn === "number" && Number.isFinite(currentTurn)) {
       progress = buildDivestitureComplianceProgress({
         countryId: pending.countryId,
