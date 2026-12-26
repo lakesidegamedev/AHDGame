@@ -6,7 +6,7 @@ import Image from "next/image";
 import { ProfilePictureLightbox } from "@/app/profile/components/ProfilePictureLightbox";
 import { CampaignSongPlayer } from "@/components/CampaignSongPlayer";
 import { CountryFlag } from "@/components/CountryFlag";
-import { Skeleton } from "@/components/ui";
+import { Skeleton } from "@/components/ui/Skeleton";
 import type { CountryId } from "@/lib/constants/countriesCore";
 import { PROFILE_HERO_OVERLAP_CLASSES } from "@/lib/constants/profileHeroLayout";
 import type { ProfileBorderKey } from "@/lib/db/types/patreon";

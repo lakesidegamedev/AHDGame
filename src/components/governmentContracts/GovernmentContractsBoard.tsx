@@ -1,7 +1,8 @@
 "use client";
 import { countryUrl, regionUrl } from "@/lib/urls";
 import { CountryFlag } from "@/components/CountryFlag";
-import { CardSkeleton, Skeleton } from "@/components/ui";
+import { Skeleton } from "@/components/ui/Skeleton";
+import { CardSkeleton } from "@/components/ui/loading-skeletons";
 import type { CountryId } from "@/lib/constants/countriesCore";
 
 import { useEffect, useState } from "react";

@@ -3,7 +3,11 @@
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useState } from "react";
 import { AdvisoryStrip, type CountryAdvisoryItem } from "@/components/country/AdvisoryStrip";
-import { Badge, Button, CardSkeleton, Skeleton, Tooltip } from "@/components/ui";
+import { Badge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
+import { CardSkeleton } from "@/components/ui/loading-skeletons";
+import { Skeleton } from "@/components/ui/Skeleton";
+import { Tooltip } from "@/components/ui/Tooltip";
 import { formatCompactNumber } from "@/lib/utils/formattersCore";
 import { CE_TERMS } from "./glossary";
 import type { CommandEconomyDashboard as Dashboard } from "@/lib/economy/commandEconomyDashboard";

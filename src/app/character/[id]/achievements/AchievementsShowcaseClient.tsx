@@ -7,7 +7,9 @@ import { AchievementIcon } from "@/lib/utils/achievementIcons";
 import { getRarityStyle, type RarityTier } from "@/lib/utils/achievementRarity";
 import { fetchJson } from "@/lib/observability/fetchJson";
 import { Avatar } from "@/components/Avatar";
-import { CardSkeleton, Modal, Skeleton } from "@/components/ui";
+import { CardSkeleton } from "@/components/ui/loading-skeletons";
+import { Modal } from "@/components/ui/Modal";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { LocalTime } from "@/components/time/LocalTime";
 
 interface Progress {
