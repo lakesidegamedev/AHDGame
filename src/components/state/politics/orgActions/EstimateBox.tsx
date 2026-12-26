@@ -1,5 +1,3 @@
-"use client";
-
 import { Tooltip } from "@/components/ui";
 import { CURRENCY_SYMBOLS } from "@/lib/constants/currencyCodes";
 

@@ -1,5 +1,3 @@
-"use client";
-
 import React from "react";
 import { Card } from "@/components/ui";
 import type { PartyGroup } from "./ElectionDetailTypes";

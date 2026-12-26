@@ -187,6 +187,9 @@ function LeaderResponseRow({ r, effects }: { r: LeaderResponse; effects: CrisisE
       <img
         src={getCountryFlagUrlForEra(r.countryId, preset, 40)}
         alt=""
+        width={20}
+        height={14}
+        loading="lazy"
         className="h-3.5 w-5 shrink-0 rounded-[2px] object-cover ring-1 ring-card-border"
       />
       <span className="font-medium text-foreground shrink-0">

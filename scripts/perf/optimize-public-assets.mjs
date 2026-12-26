@@ -16,6 +16,13 @@ const GEOJSON_FILES = new Set([
   path.join(PUBLIC_ROOT, "japan-regions.json"),
 ]);
 
+// Rounded to 4 decimals to trim excess precision without shifting shared borders.
+const GEOJSON_4DP_FILES = new Set([
+  path.join(PUBLIC_ROOT, "tr-regions.json"),
+  path.join(PUBLIC_ROOT, "wal-regions.json"),
+  path.join(PUBLIC_ROOT, "soviet-republic-regions.json"),
+]);
+
 function walkFiles(dir) {
   const out = [];
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -220,6 +227,12 @@ function optimizeGeoJson(filePath) {
     for (const feature of json.features) {
       if (feature.geometry?.coordinates) {
         feature.geometry.coordinates = roundCoordinates(feature.geometry.coordinates, 3);
+      }
+    }
+  } else if (GEOJSON_4DP_FILES.has(filePath) && Array.isArray(json.features)) {
+    for (const feature of json.features) {
+      if (feature.geometry?.coordinates) {
+        feature.geometry.coordinates = roundCoordinates(feature.geometry.coordinates, 4);
       }
     }
   } else {
