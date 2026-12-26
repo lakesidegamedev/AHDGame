@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { getAllCountryAccess } from "@/lib/countryAccess";
 import { getDb } from "@/lib/mongodb";
-import { getGameState } from "@/lib/gameState";
+import { getGameStatePreset } from "@/lib/db/collections/gameState";
 import { resolveCountryIdentities } from "@/lib/country/countryIdentity";
 
 // GET /api/countries — Returns public country configurations for client consumption.
@@ -17,8 +17,8 @@ export async function GET() {
   // runtime keeps its compiled name, flag and government-type label for ever, and
   // this listing is where a reader meets all three.
   const db = await getDb();
-  const gameState = await getGameState();
-  const identities = await resolveCountryIdentities(db, ids, gameState?.preset);
+  const preset = await getGameStatePreset(db);
+  const identities = await resolveCountryIdentities(db, ids, preset);
   const countries = ids.map((id) => {
     const c = COUNTRY_CONFIGS[id];
     const access = accessMap[id];

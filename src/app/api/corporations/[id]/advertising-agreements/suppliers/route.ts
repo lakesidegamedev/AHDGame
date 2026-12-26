@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getDb } from "@/lib/mongodb";
-import { getGameState } from "@/lib/gameState";
+import { getCachedGameStateCore } from "@/lib/gameState";
 import { resolveGameYear } from "@/lib/era/era";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { requireBasicAuth } from "@/lib/api/requireAuth";
@@ -26,7 +26,7 @@ export async function GET(_request: Request, { params }: RouteParams) {
     if (!(await isAdvertisingAgreementsEnabled(db))) {
       return errorResponse(403, "Advertising agreements are not enabled in this world");
     }
-    const currentYear = resolveGameYear((await getGameState(db)) ?? {});
+    const currentYear = resolveGameYear((await getCachedGameStateCore(db)) ?? {});
     const body = await listAdvertisingSuppliers(db, resolved.corporation, currentYear);
     return NextResponse.json(body, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {

@@ -7,7 +7,7 @@ import { requireCorporationActionsEnabled } from "@/lib/api/requireCorporationAc
 import { parseJsonBody } from "@/lib/api/validate";
 import { getDb } from "@/lib/mongodb";
 import { resolveCorporation, requireCeo } from "@/lib/api/corporations/resolveQuery";
-import { getGameState } from "@/lib/gameState";
+import { getCachedGameStateCore } from "@/lib/gameState";
 import { openCorporationVote } from "@/lib/corporations/votes/voteService";
 import {
   corporationDissolutionAgeBlock,
@@ -105,7 +105,7 @@ export async function POST(request: Request, { params }: RouteParams) {
       return errorResponse(parsed.status, parsed.error);
     }
     const body = parsed.data;
-    const gameState = await getGameState();
+    const gameState = await getCachedGameStateCore();
     const currentTurn = gameState?.currentTurn ?? 0;
 
     if (

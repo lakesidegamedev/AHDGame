@@ -18,6 +18,8 @@ import {
 } from "@/lib/constants/currencyCodes";
 import { getSeedCurrencyCode } from "@/lib/currency/rules/seedCurrencyCode";
 import { useWorldFlags } from "@/hooks/useWorldFlags";
+import { WorldFlagsSeedProvider } from "@/contexts/WorldFlagsSeedContext";
+import type { WorldFlagsPayload } from "@/lib/world/loadWorldFlags";
 import type { CountryId } from "@/lib/constants/countriesCore";
 import { useAuthMe } from "@/contexts/AuthDataContext";
 import { useGameEvents } from "@/hooks/useGameEvents";
@@ -286,12 +288,34 @@ const USD_FALLBACK: CurrencyContextValue = {
 export function CurrencyProvider({
   children,
   baselineRates,
+  initialWorldFlags,
+  enableLiveWorldFlags = true,
 }: {
   children: ReactNode;
   /**
    * Era baseline local-units-per-anchor by currency, built server-side from the
    * country client configs. Used only when live forex rates are unavailable.
    */
+  baselineRates?: RateMap;
+  initialWorldFlags?: WorldFlagsPayload;
+  enableLiveWorldFlags?: boolean;
+}) {
+  const seed = useMemo(
+    () => ({ initialFlags: initialWorldFlags, enabled: enableLiveWorldFlags }),
+    [initialWorldFlags, enableLiveWorldFlags]
+  );
+  return (
+    <WorldFlagsSeedProvider value={seed}>
+      <CurrencyProviderInner baselineRates={baselineRates}>{children}</CurrencyProviderInner>
+    </WorldFlagsSeedProvider>
+  );
+}
+
+function CurrencyProviderInner({
+  children,
+  baselineRates,
+}: {
+  children: ReactNode;
   baselineRates?: RateMap;
 }) {
   const { user, navData } = useAuthMe();

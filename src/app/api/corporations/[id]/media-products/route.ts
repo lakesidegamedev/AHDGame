@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getDb } from "@/lib/mongodb";
-import { getGameState } from "@/lib/gameState";
+import { getCachedGameStateCore } from "@/lib/gameState";
 import { getCurrentTurn } from "@/lib/currentTurn";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { requireBasicAuth } from "@/lib/api/requireAuth";
@@ -95,7 +95,7 @@ export async function GET(_request: Request, { params }: RouteParams) {
           capacityBookAnchor: 1,
         })
         .toArray(),
-      getGameState(),
+      getCachedGameStateCore(),
       getCurrentTurn(db),
     ]);
     const eligibleSectors = sectors.filter((sector) => {
