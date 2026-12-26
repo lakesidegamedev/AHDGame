@@ -202,7 +202,7 @@ export function HomeStatePicker({
                       </span>
                     )}
                   </span>
-                  <span className="flex shrink-0 flex-col items-end gap-1 font-mono text-body-xs">
+                  <span className="flex shrink-0 flex-col items-end gap-1 font-mono text-body-sm">
                     <span className="rounded-md border border-card-border/70 bg-card px-2 py-0.5 font-semibold text-foreground/90">
                       {formatPopulation(state.population)}
                     </span>

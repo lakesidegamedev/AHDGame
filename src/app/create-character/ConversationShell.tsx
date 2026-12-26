@@ -134,7 +134,7 @@ export function ConversationShell({
             const indicator = (
               <span
                 aria-hidden
-                className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full font-mono text-body-xs font-bold ${
+                className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full font-mono text-body-sm font-bold ${
                   s.complete
                     ? "bg-success/20 text-success"
                     : isActive
@@ -218,7 +218,7 @@ export function ConversationShell({
               id="conversation-step-heading"
               ref={headingRef}
               tabIndex={-1}
-              className="text-heading-lg font-bold tracking-tight text-foreground outline-none"
+              className="text-heading font-bold tracking-tight text-foreground outline-none"
             >
               {active.title}
             </h2>

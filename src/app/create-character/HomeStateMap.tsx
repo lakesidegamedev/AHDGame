@@ -126,7 +126,7 @@ export function HomeStateMap({
 
   if (!shard || states.length === 0) return null;
 
-  const isUS = countryId.toUpperCase() === "US";
+  const isUS = shard.url === USA_GEO_URL;
   const width = isUS ? 800 : 480;
   const height = isUS ? 500 : 340;
 
