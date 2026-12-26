@@ -330,6 +330,7 @@ const REGION_PLAYERS_SSR_LIMIT = 100;
 type RegionPartyOrgEntry = Awaited<ReturnType<typeof loadRegionPartyOrg>>;
 type RegionPlayerEntry = Awaited<ReturnType<typeof loadRegionPlayers>>;
 type RegionNppEntry = Awaited<ReturnType<typeof loadRegionNPPs>>;
+type RegionOfficialsEntry = Awaited<ReturnType<typeof loadRegionOfficials>>;
 
 const regionPartyOrgCache = new WeakMap<
   Db,
@@ -346,6 +347,10 @@ const regionPlayerCountCache = new WeakMap<
 const regionNppsCache = new WeakMap<
   Db,
   Map<string, { expiresAt: number; promise: Promise<RegionNppEntry> }>
+>();
+const regionOfficialsCache = new WeakMap<
+  Db,
+  Map<string, { expiresAt: number; promise: Promise<RegionOfficialsEntry> }>
 >();
 
 function withRegionTtlCache<T>(
@@ -393,6 +398,10 @@ export function resetRegionPlayerCountCacheForTests(db?: Db): void {
 
 export function resetRegionNPPsCacheForTests(db?: Db): void {
   if (db) regionNppsCache.delete(db);
+}
+
+export function resetRegionOfficialsCacheForTests(db?: Db): void {
+  if (db) regionOfficialsCache.delete(db);
 }
 
 async function loadRegionPartyOrg(
@@ -718,6 +727,180 @@ export async function getRegionNPPs(
   }
 }
 
+async function loadRegionOfficials(
+  db: Db,
+  stateId: string,
+  countryId: CountryId,
+  preloadedParties?: readonly PoliticalParty[]
+) {
+  const officials = await electedOfficialsCollection(db)
+    // Region ids are not globally unique across countries, so scope the
+    // lookup by country as well as by state (ticket-1107).
+    .find(
+      { state: stateId.toUpperCase(), countryId },
+      {
+        projection: {
+          _id: 1,
+          countryId: 1,
+          state: 1,
+          officeType: 1,
+          senateClass: 1,
+          chamberClass: 1,
+          district: 1,
+          constituency: 1,
+          constituencyId: 1,
+          seatsHeld: 1,
+          characterId: 1,
+          characterName: 1,
+          party: 1,
+          isNPP: 1,
+          nppId: 1,
+          electedAt: 1,
+          termEnds: 1,
+          isAppointment: 1,
+          isActing: 1,
+          seatSource: 1,
+          whipWithdrawn: 1,
+        },
+      }
+    )
+    .sort({ officeType: 1, senateClass: 1, seatsHeld: -1 })
+    .toArray();
+
+  // Characters, NPPs, and parties all key off the officials list alone —
+  // hydrate them in one round; users then key off the characters.
+  const characterIds = officials.filter((o) => o.characterId).map((o) => o.characterId!);
+  const nppIds = officials.filter((o) => o.nppId).map((o) => o.nppId!);
+  const partyIds = [...new Set(officials.map((o) => o.party).filter(Boolean))] as string[];
+  const partySeqIds = partyIds.map(Number).filter(Boolean);
+  const [characters, npps, parties] = await Promise.all([
+    charactersCollection(db)
+      .find({ _id: { $in: characterIds } })
+      .project<Pick<Character, "_id" | "userId" | "avatarUrl" | "sequentialId">>({
+        userId: 1,
+        avatarUrl: 1,
+        sequentialId: 1,
+      })
+      .toArray(),
+    nppsCollection(db)
+      .find({ _id: { $in: nppIds } })
+      .project<
+        Pick<NPP, "_id" | "name" | "avatarUrl" | "borderKey" | "tintColor" | "sequentialId">
+      >({
+        name: 1,
+        avatarUrl: 1,
+        borderKey: 1,
+        tintColor: 1,
+        sequentialId: 1,
+      })
+      .toArray(),
+    preloadedParties
+      ? Promise.resolve(preloadedParties as PoliticalParty[])
+      : partySeqIds.length
+        ? politicalPartiesCollection(db)
+            .find({ sequentialId: { $in: partySeqIds }, countryId })
+            .toArray()
+        : Promise.resolve([] as PoliticalParty[]),
+  ]);
+  const userIds = characters.map((c) => c.userId);
+  const users = await usersCollection(db)
+    .find({ _id: { $in: userIds } })
+    .project<Pick<User, "_id" | "isBanned" | "patreonProfileBorder" | "patreonHighlightColor">>({
+      _id: 1,
+      isBanned: 1,
+      patreonProfileBorder: 1,
+      patreonHighlightColor: 1,
+    })
+    .toArray();
+  const bannedUserIds = new Set(users.filter((u) => u.isBanned).map((u) => u._id.toString()));
+  const bannedCharacterIds = new Set(
+    characters.filter((c) => bannedUserIds.has(c.userId.toString())).map((c) => c._id.toString())
+  );
+  const charactersWithAvatars = await hydrateCharacterAvatars(db, characters);
+  const characterMap = new Map(charactersWithAvatars.map((c) => [c._id.toString(), c]));
+  const borderMap = await fetchBordersByUserIds(db, userIds);
+  const officialUserBorderMap = new Map(
+    users.map((u) => {
+      const border = borderMap.get(u._id.toString());
+      return [
+        u._id.toString(),
+        { borderKey: border?.borderKey ?? null, tintColor: border?.tintColor ?? null },
+      ];
+    })
+  );
+
+  const nppMap = new Map(npps.map((n) => [n._id.toString(), n]));
+
+  const partyAbbrev = new Map(
+    parties.map((p) => [String(p.sequentialId), p.abbreviation ?? String(p.sequentialId)])
+  );
+  const partyColorMap = new Map(parties.map((p) => [String(p.sequentialId), p.color]));
+  const partyNameMap = new Map(parties.map((p) => [String(p.sequentialId), p.name]));
+
+  const filteredOfficials = officials.map((official) => {
+    if (official.characterId && bannedCharacterIds.has(official.characterId.toString())) {
+      return {
+        ...official,
+        characterId: null,
+        characterName: undefined,
+        party: undefined,
+        avatarUrl: undefined,
+        borderKey: null,
+        tintColor: null,
+        partyAbbreviation: undefined,
+        partyColor: undefined,
+        partyName: undefined,
+        characterSequentialId: undefined,
+        nppSequentialId: undefined,
+      };
+    }
+
+    let avatarUrl: string | undefined;
+    let characterSequentialId: number | undefined;
+    let nppSequentialId: number | undefined;
+    let borderKey: string | null = null;
+    let tintColor: string | null = null;
+    if (official.characterId) {
+      const char = characterMap.get(official.characterId.toString());
+      avatarUrl = char?.avatarUrl;
+      characterSequentialId = char?.sequentialId;
+      if (char?.userId) {
+        const border = officialUserBorderMap.get(char.userId.toString());
+        borderKey = border?.borderKey ?? null;
+        tintColor = border?.tintColor ?? null;
+      }
+    } else if (official.nppId) {
+      const npp = nppMap.get(official.nppId.toString());
+      avatarUrl = npp?.avatarUrl;
+      nppSequentialId = npp?.sequentialId;
+      borderKey = npp?.borderKey ?? null;
+      tintColor = npp?.tintColor ?? null;
+    }
+    const partyAbbreviation = official.party
+      ? (partyAbbrev.get(official.party) ?? official.party)
+      : undefined;
+    const partyColor = official.party ? partyColorMap.get(official.party) : undefined;
+    const partyName = official.party ? partyNameMap.get(official.party) : undefined;
+    const displayName = official.nppId
+      ? (nppMap.get(official.nppId.toString())?.name ?? official.characterName)
+      : official.characterName;
+    return {
+      ...official,
+      avatarUrl,
+      borderKey,
+      tintColor,
+      partyAbbreviation,
+      partyColor,
+      partyName,
+      characterName: displayName ?? official.characterName,
+      characterSequentialId,
+      nppSequentialId,
+    };
+  });
+
+  return filteredOfficials;
+}
+
 export async function getRegionOfficials(
   stateId: string,
   countryId: CountryId,
@@ -725,172 +908,12 @@ export async function getRegionOfficials(
 ) {
   try {
     const db = await getDb();
-    const officials = await electedOfficialsCollection(db)
-      // Region ids are not globally unique across countries, so scope the
-      // lookup by country as well as by state (ticket-1107).
-      .find(
-        { state: stateId.toUpperCase(), countryId },
-        {
-          projection: {
-            _id: 1,
-            countryId: 1,
-            state: 1,
-            officeType: 1,
-            senateClass: 1,
-            chamberClass: 1,
-            district: 1,
-            constituency: 1,
-            constituencyId: 1,
-            seatsHeld: 1,
-            characterId: 1,
-            characterName: 1,
-            party: 1,
-            isNPP: 1,
-            nppId: 1,
-            electedAt: 1,
-            termEnds: 1,
-            isAppointment: 1,
-            isActing: 1,
-            seatSource: 1,
-            whipWithdrawn: 1,
-          },
-        }
-      )
-      .sort({ officeType: 1, senateClass: 1, seatsHeld: -1 })
-      .toArray();
-
-    // Characters, NPPs, and parties all key off the officials list alone —
-    // hydrate them in one round; users then key off the characters.
-    const characterIds = officials.filter((o) => o.characterId).map((o) => o.characterId!);
-    const nppIds = officials.filter((o) => o.nppId).map((o) => o.nppId!);
-    const partyIds = [...new Set(officials.map((o) => o.party).filter(Boolean))] as string[];
-    const partySeqIds = partyIds.map(Number).filter(Boolean);
-    const [characters, npps, parties] = await Promise.all([
-      charactersCollection(db)
-        .find({ _id: { $in: characterIds } })
-        .project<Pick<Character, "_id" | "userId" | "avatarUrl" | "sequentialId">>({
-          userId: 1,
-          avatarUrl: 1,
-          sequentialId: 1,
-        })
-        .toArray(),
-      nppsCollection(db)
-        .find({ _id: { $in: nppIds } })
-        .project<
-          Pick<NPP, "_id" | "name" | "avatarUrl" | "borderKey" | "tintColor" | "sequentialId">
-        >({
-          name: 1,
-          avatarUrl: 1,
-          borderKey: 1,
-          tintColor: 1,
-          sequentialId: 1,
-        })
-        .toArray(),
-      preloadedParties
-        ? Promise.resolve(preloadedParties as PoliticalParty[])
-        : partySeqIds.length
-          ? politicalPartiesCollection(db)
-              .find({ sequentialId: { $in: partySeqIds }, countryId })
-              .toArray()
-          : Promise.resolve([] as PoliticalParty[]),
-    ]);
-    const userIds = characters.map((c) => c.userId);
-    const users = await usersCollection(db)
-      .find({ _id: { $in: userIds } })
-      .project<Pick<User, "_id" | "isBanned" | "patreonProfileBorder" | "patreonHighlightColor">>({
-        _id: 1,
-        isBanned: 1,
-        patreonProfileBorder: 1,
-        patreonHighlightColor: 1,
-      })
-      .toArray();
-    const bannedUserIds = new Set(users.filter((u) => u.isBanned).map((u) => u._id.toString()));
-    const bannedCharacterIds = new Set(
-      characters.filter((c) => bannedUserIds.has(c.userId.toString())).map((c) => c._id.toString())
+    return await withRegionTtlCache(
+      regionOfficialsCache,
+      db,
+      `${countryId}:${stateId.toUpperCase()}`,
+      () => loadRegionOfficials(db, stateId, countryId, preloadedParties)
     );
-    const charactersWithAvatars = await hydrateCharacterAvatars(db, characters);
-    const characterMap = new Map(charactersWithAvatars.map((c) => [c._id.toString(), c]));
-    const borderMap = await fetchBordersByUserIds(db, userIds);
-    const officialUserBorderMap = new Map(
-      users.map((u) => {
-        const border = borderMap.get(u._id.toString());
-        return [
-          u._id.toString(),
-          { borderKey: border?.borderKey ?? null, tintColor: border?.tintColor ?? null },
-        ];
-      })
-    );
-
-    const nppMap = new Map(npps.map((n) => [n._id.toString(), n]));
-
-    const partyAbbrev = new Map(
-      parties.map((p) => [String(p.sequentialId), p.abbreviation ?? String(p.sequentialId)])
-    );
-    const partyColorMap = new Map(parties.map((p) => [String(p.sequentialId), p.color]));
-    const partyNameMap = new Map(parties.map((p) => [String(p.sequentialId), p.name]));
-
-    const filteredOfficials = officials.map((official) => {
-      if (official.characterId && bannedCharacterIds.has(official.characterId.toString())) {
-        return {
-          ...official,
-          characterId: null,
-          characterName: undefined,
-          party: undefined,
-          avatarUrl: undefined,
-          borderKey: null,
-          tintColor: null,
-          partyAbbreviation: undefined,
-          partyColor: undefined,
-          partyName: undefined,
-          characterSequentialId: undefined,
-          nppSequentialId: undefined,
-        };
-      }
-
-      let avatarUrl: string | undefined;
-      let characterSequentialId: number | undefined;
-      let nppSequentialId: number | undefined;
-      let borderKey: string | null = null;
-      let tintColor: string | null = null;
-      if (official.characterId) {
-        const char = characterMap.get(official.characterId.toString());
-        avatarUrl = char?.avatarUrl;
-        characterSequentialId = char?.sequentialId;
-        if (char?.userId) {
-          const border = officialUserBorderMap.get(char.userId.toString());
-          borderKey = border?.borderKey ?? null;
-          tintColor = border?.tintColor ?? null;
-        }
-      } else if (official.nppId) {
-        const npp = nppMap.get(official.nppId.toString());
-        avatarUrl = npp?.avatarUrl;
-        nppSequentialId = npp?.sequentialId;
-        borderKey = npp?.borderKey ?? null;
-        tintColor = npp?.tintColor ?? null;
-      }
-      const partyAbbreviation = official.party
-        ? (partyAbbrev.get(official.party) ?? official.party)
-        : undefined;
-      const partyColor = official.party ? partyColorMap.get(official.party) : undefined;
-      const partyName = official.party ? partyNameMap.get(official.party) : undefined;
-      const displayName = official.nppId
-        ? (nppMap.get(official.nppId.toString())?.name ?? official.characterName)
-        : official.characterName;
-      return {
-        ...official,
-        avatarUrl,
-        borderKey,
-        tintColor,
-        partyAbbreviation,
-        partyColor,
-        partyName,
-        characterName: displayName ?? official.characterName,
-        characterSequentialId,
-        nppSequentialId,
-      };
-    });
-
-    return filteredOfficials;
   } catch (error) {
     logger.error("regionData", "Error fetching region officials:", error);
     return [];
