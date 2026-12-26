@@ -33,29 +33,38 @@ import {
   JP_REGIONAL_COUNCIL_1991,
   JP_REGIONAL_COUNCIL_2020,
   JP_SANGIIN_1989,
+  JP_SANGIIN_1999,
   JP_SANGIIN_2020,
   JP_SHUGIIN_1990,
+  JP_SHUGIIN_1999,
   JP_SHUGIIN_2020,
   splitCNNPCDelegates,
   SU_SUPREME_SOVIET_1953,
   SU_SUPREME_SOVIET_1979,
   UK_COMMONS_1987,
+  UK_COMMONS_1999,
   UK_COMMONS_2020,
   UK_FIRST_MINISTERS_1992,
   UK_FIRST_MINISTERS_2020,
   UK_REGIONAL_COUNCIL_1992,
   UK_REGIONAL_COUNCIL_2020,
   US_EXECUTIVE_1953,
+  US_EXECUTIVE_1979,
   US_EXECUTIVE_1992,
+  US_EXECUTIVE_1999,
   US_EXECUTIVE_2020,
   US_GOVERNOR_1953,
   US_GOVERNORS_1992,
   US_GOVERNORS_2020,
   US_HOUSE_1953,
+  US_HOUSE_1979,
   US_HOUSE_1992,
+  US_HOUSE_1999,
   US_HOUSE_2020,
   US_SENATE_1953,
+  US_SENATE_1979,
   US_SENATE_1992,
+  US_SENATE_1999,
   US_SENATE_2020,
   US_STATE_SENATE_1990,
   US_STATE_SENATE_2020,
@@ -72,7 +81,7 @@ import { isListTierMethod } from "@/lib/elections/electionMethod";
 import { formationChamberSeats } from "@/lib/legislature/rules/liveChamber";
 
 /** Presets with no authored roster; seating them throws instead of lending 2020's. */
-const UNSEATED_PRESETS = ["1999-default", "2007-default", "2023-default", "1968-default"];
+const UNSEATED_PRESETS = ["2007-default", "2023-default", "1968-default"];
 const SEATED_SHIPPING_PRESETS: string[] = SHIPPING_PRESETS.filter(
   (p) => !UNSEATED_PRESETS.includes(p)
 );
@@ -140,8 +149,21 @@ const SOURCE_1953 =
   splitCNNPCDelegates(CN_NPC_1953).length +
   BLOC_CHAMBERS_1953.length;
 
+const SOURCE_1999 =
+  US_EXECUTIVE_1999.length +
+  US_HOUSE_1999.length +
+  US_SENATE_1999.length +
+  UK_COMMONS_1999.length +
+  JP_SHUGIIN_1999.length +
+  JP_SANGIIN_1999.length;
+
 const SOURCE_1979 =
-  SU_SUPREME_SOVIET_1979.length + DD_VOLKSKAMMER_1979.length + BLOC_CHAMBERS_1979.length;
+  US_EXECUTIVE_1979.length +
+  US_HOUSE_1979.length +
+  US_SENATE_1979.length +
+  SU_SUPREME_SOVIET_1979.length +
+  DD_VOLKSKAMMER_1979.length +
+  BLOC_CHAMBERS_1979.length;
 
 describe("preset seat groups", () => {
   /**
@@ -163,6 +185,7 @@ describe("preset seat groups", () => {
         modeledIeRegionalOffices("2019-default").length,
       "2019-no-parties": SOURCE_2020,
       "1991-default": SOURCE_1992,
+      "1999-default": SOURCE_1999,
       "1953-default": SOURCE_1953,
       "1979-default": SOURCE_1979,
       empty: 0,
@@ -215,11 +238,15 @@ describe("preset seat groups", () => {
     // 252, not 206: the Sangiin used to stop 46 seats short of its own config
     // with nothing declaring the gap. See JP_SANGIIN_1989.
     expect(seatCountFor("1991-default", "JP", "sangiin")).toBe(252);
+    expect(seatCountFor("1999-default", "US", "house")).toBe(435);
+    expect(seatCountFor("1999-default", "US", "senate")).toBe(100);
+    expect(seatCountFor("1999-default", "UK", "commons")).toBe(659);
+    expect(seatCountFor("1999-default", "JP", "shugiin")).toBe(500);
+    expect(seatCountFor("1999-default", "JP", "sangiin")).toBe(252);
   });
 
   it("returns nothing for a country the preset does not seat", () => {
-    // 1979 seats only the one-party states; the US and UK start vacant.
-    expect(seatsForCountry("1979-default", "US")).toEqual([]);
+    // 1979 seats US and the one-party states; the UK still starts vacant.
     expect(seatsForCountry("1979-default", "UK")).toEqual([]);
     expect(seatsForCountry("empty", "US")).toEqual([]);
   });
@@ -245,7 +272,9 @@ describe("lower-chamber rosters match their chamber", () => {
     // The one-party bloc assemblies seat through the shared bloc chamber
     // rows, and Brazil's 1953 and 2019 chambers start vacant.
     "1953-default": { BR: 0, ...Object.fromEntries(BLOC.map((id) => [id, 0])) },
-    "1979-default": Object.fromEntries(BLOC.map((id) => [id, 0])),
+    // Two real opening-day US House vacancies (CA-11, WI-06); bloc assemblies
+    // seat through the shared bloc chamber rows.
+    "1979-default": { US: 433, ...Object.fromEntries(BLOC.map((id) => [id, 0])) },
     // 1990 Bundestag with overhang; Brazil's 1991 chamber short ten seats.
     "1991-default": { DE: 672, BR: 503 },
     // The US House carries five vacancies awaiting special elections. The

@@ -1,25 +1,16 @@
-/**
- * SEED INDEPENDENCE — DO NOT DERIVE FROM ANOTHER ERA.
- * Each era seed is self-contained. This file MUST NOT import and transform
- * another era's region data. All values are authored for 2007 directly.
- * Type-only imports are allowed.
- *
- * Brazil IBGE macro-regions for the 2007-default preset (Lula's second term,
- * the commodity boom). The 5 macro-regions are structurally stable; the
- * era-specific values are 2007 population and ~2007 regional GDP (BRL millions),
- * with the **513-seat** Chamber distribution from the 1994 redistribution in
- * force 1994–2014. `stateSenateSeats` is structural.
- */
 import type { State } from "@/lib/db/types/state";
 
+/**
+ * Brazil 2007 IBGE macro-regions: Contas Regionais SIDRA 5938 state GDP (BRL millions, 2010 reference) and Contagem da População 2007 SIDRA 793 resident population.
+ */
 export const brRegions2007: State[] = [
   {
     _id: "NORTE",
     countryId: "BR",
     regionType: "state",
     name: "Norte",
-    population: 15_300_000,
-    gdp: 130_000,
+    population: 14623316,
+    gdp: 135632,
     houseDistricts: 65,
     stateSenateSeats: 21,
     region: "Norte",
@@ -30,8 +21,8 @@ export const brRegions2007: State[] = [
     countryId: "BR",
     regionType: "state",
     name: "Nordeste",
-    population: 52_500_000,
-    gdp: 350_000,
+    population: 51534406,
+    gdp: 354392,
     houseDistricts: 151,
     stateSenateSeats: 27,
     region: "Nordeste",
@@ -42,8 +33,8 @@ export const brRegions2007: State[] = [
     countryId: "BR",
     regionType: "state",
     name: "Centro-Oeste",
-    population: 14_000_000,
-    gdp: 240_000,
+    population: 13222854,
+    gdp: 232927,
     houseDistricts: 41,
     stateSenateSeats: 12,
     region: "Centro-Oeste",
@@ -54,8 +45,8 @@ export const brRegions2007: State[] = [
     countryId: "BR",
     regionType: "state",
     name: "Sudeste",
-    population: 80_000_000,
-    gdp: 1_560_000,
+    population: 77873120,
+    gdp: 1560365,
     houseDistricts: 179,
     stateSenateSeats: 12,
     region: "Sudeste",
@@ -66,8 +57,8 @@ export const brRegions2007: State[] = [
     countryId: "BR",
     regionType: "state",
     name: "Sul",
-    population: 27_500_000,
-    gdp: 450_000,
+    population: 26733595,
+    gdp: 436947,
     houseDistricts: 77,
     stateSenateSeats: 9,
     region: "Sul",

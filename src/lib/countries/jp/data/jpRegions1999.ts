@@ -1,25 +1,16 @@
-/**
- * SEED INDEPENDENCE — DO NOT DERIVE FROM ANOTHER ERA.
- * Each era seed is self-contained. This file MUST NOT import and transform
- * another era's region data. All values are authored for 1999 directly.
- * Type-only imports are allowed.
- *
- * Japan regions for the 1999-default preset (Obuchi LDP era, post-bubble "lost
- * decade"). The 8 game regions are structurally stable; the era-specific values
- * are late-1990s population, ~1999 regional GDP (JPY millions), and the
- * **500-seat** Shugiin distribution from the 1994 electoral reform in force
- * 1996–2000 (300 SMD + 200 PR). `stateSenateSeats` is structural.
- */
 import type { State } from "@/lib/db/types/state";
 
+/**
+ * Japan 1999 regions: Cabinet Office FY1999 prefectural accounts (JPY millions, 93SNA) and Statistics Bureau 1 Oct 1999 population estimates (1995 census base). Seat counts preserve the 500-seat Shugiin.
+ */
 export const jpRegions1999: State[] = [
   {
     _id: "HOK",
     countryId: "JP",
     regionType: "region",
     name: "Hokkaido",
-    population: 5_680_000,
-    gdp: 19_000_000,
+    population: 5695000,
+    gdp: 20278782,
     houseDistricts: 21,
     stateSenateSeats: 100,
     region: "Hokkaido",
@@ -30,8 +21,8 @@ export const jpRegions1999: State[] = [
     countryId: "JP",
     regionType: "region",
     name: "Tohoku",
-    population: 9_820_000,
-    gdp: 32_000_000,
+    population: 9830000,
+    gdp: 34319752,
     houseDistricts: 45,
     stateSenateSeats: 299,
     region: "Tohoku",
@@ -42,8 +33,8 @@ export const jpRegions1999: State[] = [
     countryId: "JP",
     regionType: "region",
     name: "Kanto",
-    population: 40_500_000,
-    gdp: 198_000_000,
+    population: 40173000,
+    gdp: 182358067,
     houseDistricts: 150,
     stateSenateSeats: 581,
     region: "Kanto",
@@ -54,8 +45,8 @@ export const jpRegions1999: State[] = [
     countryId: "JP",
     regionType: "region",
     name: "Chubu",
-    population: 21_500_000,
-    gdp: 80_000_000,
+    population: 21650000,
+    gdp: 90304240,
     houseDistricts: 84,
     stateSenateSeats: 483,
     region: "Chubu",
@@ -66,8 +57,8 @@ export const jpRegions1999: State[] = [
     countryId: "JP",
     regionType: "region",
     name: "Kansai",
-    population: 22_800_000,
-    gdp: 84_000_000,
+    population: 22638000,
+    gdp: 89480960,
     houseDistricts: 90,
     stateSenateSeats: 414,
     region: "Kansai",
@@ -78,8 +69,8 @@ export const jpRegions1999: State[] = [
     countryId: "JP",
     regionType: "region",
     name: "Chugoku",
-    population: 7_780_000,
-    gdp: 27_500_000,
+    population: 7758000,
+    gdp: 28973112,
     houseDistricts: 32,
     stateSenateSeats: 238,
     region: "Chugoku",
@@ -90,8 +81,8 @@ export const jpRegions1999: State[] = [
     countryId: "JP",
     regionType: "region",
     name: "Shikoku",
-    population: 4_150_000,
-    gdp: 13_200_000,
+    population: 4166000,
+    gdp: 13667418,
     houseDistricts: 18,
     stateSenateSeats: 163,
     region: "Shikoku",
@@ -102,8 +93,8 @@ export const jpRegions1999: State[] = [
     countryId: "JP",
     regionType: "region",
     name: "Kyushu & Okinawa",
-    population: 14_500_000,
-    gdp: 49_000_000,
+    population: 14776000,
+    gdp: 47689758,
     houseDistricts: 60,
     stateSenateSeats: 401,
     region: "Kyushu",

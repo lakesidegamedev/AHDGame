@@ -39,11 +39,22 @@ describe("getStartingYearForPreset", () => {
     expect(getStartingYearForPreset("2019-default")).toBe(2019);
   });
 
-  it("1999-default has no election anchors to borrow", () => {
+  it("1999-default cycle anchors are positive", () => {
+    const anchors = getCycleAnchors({
+      startingYear: getStartingYearForPreset("1999-default"),
+      preset: "1999-default",
+    });
+    for (const [key, turn] of Object.entries(anchors)) {
+      if (turn == null) continue;
+      expect(turn, key).toBeGreaterThan(0);
+    }
+  });
+
+  it("2007-default has no election anchors to borrow", () => {
     expect(() =>
       getCycleAnchors({
-        startingYear: getStartingYearForPreset("1999-default"),
-        preset: "1999-default",
+        startingYear: getStartingYearForPreset("2007-default"),
+        preset: "2007-default",
       })
     ).toThrow(/electionAnchors/);
   });

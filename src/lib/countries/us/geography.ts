@@ -19,6 +19,7 @@ import { states2027 } from "./data/usStates2027";
 import { usMetricPresets1953 } from "./data/usMetricPresets1953";
 import { usMetricPresets1979 } from "./data/usMetricPresets1979";
 import { usMetricPresets1991, usMetricPresets2019 } from "./data/usMetricPresets";
+import { usMetricPresets1999 } from "./data/usMetricPresets1999";
 import { usMetricPresets2027 } from "./data/usMetricPresets2027";
 import { usPopulationAnchors1991, usPopulationAnchors2019 } from "./data/usPopulationAnchors";
 import {
@@ -64,6 +65,7 @@ const censusBundles = {
 const metricPresetBundles = {
   "2027-default": usMetricPresets2027,
   "2019-default": usMetricPresets2019,
+  "1999-default": usMetricPresets1999,
   "1991-default": usMetricPresets1991,
   "1953-default": usMetricPresets1953,
   "1979-default": usMetricPresets1979,

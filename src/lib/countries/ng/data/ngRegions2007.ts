@@ -1,24 +1,16 @@
-/**
- * SEED INDEPENDENCE — DO NOT DERIVE FROM ANOTHER ERA.
- * Each era seed is self-contained. This file MUST NOT import and transform
- * another era's region data. All values are authored for 2007 directly.
- * Type-only imports are allowed.
- *
- * Nigeria's 6 geopolitical zones for the 2007-default preset (Yar'Adua's
- * election, Fourth Republic, the oil-boom 2000s). The 6 zones are structurally
- * stable; the era-specific values are 2007 population and zone GDP (NGN millions,
- * tunable scale). `houseDistricts`/`stateSenateSeats` are structural.
- */
 import type { State } from "@/lib/db/types/state";
 
+/**
+ * Nigeria 2007 geopolitical zones: final 2006 NPC Census populations (140,431,790 total); no official 2007 state GDP series exists, so existing zone GDP shares are scaled to WEO 2007 national GDP (46,464,410M NGN).
+ */
 export const ngRegions2007: State[] = [
   {
     _id: "NORTH_WEST",
     countryId: "NG",
     regionType: "state",
     name: "North-West",
-    population: 37_500_000,
-    gdp: 86_000_000,
+    population: 35915467,
+    gdp: 7399888,
     houseDistricts: 95,
     stateSenateSeats: 21,
     region: "North-West",
@@ -29,8 +21,8 @@ export const ngRegions2007: State[] = [
     countryId: "NG",
     regionType: "state",
     name: "North-East",
-    population: 19_500_000,
-    gdp: 54_000_000,
+    population: 18984299,
+    gdp: 4646441,
     houseDistricts: 50,
     stateSenateSeats: 18,
     region: "North-East",
@@ -41,8 +33,8 @@ export const ngRegions2007: State[] = [
     countryId: "NG",
     regionType: "state",
     name: "North-Central",
-    population: 20_500_000,
-    gdp: 70_000_000,
+    population: 20369956,
+    gdp: 6023164,
     houseDistricts: 53,
     stateSenateSeats: 18,
     region: "North-Central",
@@ -53,8 +45,8 @@ export const ngRegions2007: State[] = [
     countryId: "NG",
     regionType: "state",
     name: "South-West",
-    population: 28_500_000,
-    gdp: 140_000_000,
+    population: 27722432,
+    gdp: 12046329,
     houseDistricts: 72,
     stateSenateSeats: 18,
     region: "South-West",
@@ -65,8 +57,8 @@ export const ngRegions2007: State[] = [
     countryId: "NG",
     regionType: "state",
     name: "South-South",
-    population: 21_500_000,
-    gdp: 124_000_000,
+    population: 21044081,
+    gdp: 10669605,
     houseDistricts: 47,
     stateSenateSeats: 18,
     region: "South-South",
@@ -77,8 +69,8 @@ export const ngRegions2007: State[] = [
     countryId: "NG",
     regionType: "state",
     name: "South-East",
-    population: 17_500_000,
-    gdp: 66_000_000,
+    population: 16395555,
+    gdp: 5678983,
     houseDistricts: 43,
     stateSenateSeats: 16,
     region: "South-East",

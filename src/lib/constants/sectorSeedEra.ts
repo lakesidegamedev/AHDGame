@@ -14,6 +14,7 @@
  * constants. 1979 is deliberately omitted pending its own measurement pass.
  */
 
+import { ERA_PRICE_LEVEL } from "@/lib/campaigns/rules/priceLevel";
 import type { EraId } from "@/lib/seeds/presetSelector";
 import { eraForPreset } from "@/lib/seeds/presetSelector";
 
@@ -36,26 +37,32 @@ export const MODERN_MIN_STATE_ENTERPRISE_REVENUE = 1_000_000;
  */
 export const US_NATIONAL_SEED_GDP_BY_ERA: Partial<Record<EraId, number>> = {
   "1953": 387_000_000_000,
+  "1979": 2_632_000_000_000,
+  "1991": 6_200_000_000_000,
+  "1999": 9_660_000_000_000,
+  "2007": 14_450_000_000_000,
   "2019": 27_000_000_000_000,
 };
 
+const CALIBRATED_NOMINAL_PRICE_ERAS: ReadonlySet<EraId> = new Set([
+  "1953",
+  "1979",
+  "1991",
+  "1999",
+  "2007",
+]);
+
 /**
- * Nominal-money scale of the era relative to 2019, from
- * {@link US_NATIONAL_SEED_GDP_BY_ERA}. Returns 1 for any era without an entry
- * (all modern presets, aliases, no preset), so it is a no-op outside the listed
- * eras.
- *
- * Use wherever an ABSOLUTE ₳ amount was calibrated on modern nominal GDP and
- * must keep the same SHARE of a smaller nominal economy. Two consumers today:
- * the unowned-sector revenue floor below, and NPP corporations' default
- * starting capital (`spawnNppCorporation`).
+ * Nominal price-level scale of the era relative to 2019, from
+ * {@link ERA_PRICE_LEVEL} (US nominal GDP per capita ratio). Returns 1 for any
+ * era outside {@link CALIBRATED_NOMINAL_PRICE_ERAS}, so uncalibrated eras stay
+ * unchanged.
  */
 export function getEraNominalScale(preset?: string): number {
-  const modern = US_NATIONAL_SEED_GDP_BY_ERA["2019"];
-  if (!preset || !modern) return 1;
-  const eraGdp = US_NATIONAL_SEED_GDP_BY_ERA[eraForPreset(preset)];
-  if (!eraGdp) return 1;
-  return eraGdp / modern;
+  if (!preset) return 1;
+  const era = eraForPreset(preset);
+  if (!CALIBRATED_NOMINAL_PRICE_ERAS.has(era)) return 1;
+  return ERA_PRICE_LEVEL[era] ?? 1;
 }
 
 /**
@@ -78,17 +85,16 @@ export function getEraUnitScale(preset?: string): number {
 }
 
 /**
- * Per-era override of the unowned-sector revenue floor, in ₳.
- *
- * 1953: 1,000,000 × ($387B ÷ $27,000B) ≈ 14,333 → 15,000 (rounded up to a
- * legible round number; the test pins it within 20% of the derived value).
- * At this floor the seeded 1953 world differentiates on GDP and sector weight
- * the way a modern world does, and the floor goes back to being what it was
- * designed to be — a guard against degenerate near-zero buckets in the
- * smallest regions, not the value of half the world's sectors.
+ * Per-era override of the unowned-sector revenue floor, in ₳, rounded to a
+ * legible multiple of {@link MODERN_MIN_STATE_ENTERPRISE_REVENUE} scaled by
+ * {@link ERA_PRICE_LEVEL}.
  */
 export const SECTOR_SEED_ERA_FLOORS: Partial<Record<EraId, number>> = {
-  "1953": 15_000,
+  "1953": 37_000,
+  "1979": 170_000,
+  "1991": 360_000,
+  "1999": 500_000,
+  "2007": 660_000,
 };
 
 /**

@@ -1,0 +1,67 @@
+import type { State } from "@/lib/db/types/state";
+
+/**
+ * Austria 1999 regional GDP (ATS millions, ARDECO real shares x Eurostat nominal total at 13.7603 ATS/EUR) and ARDECO population.
+ */
+export const atRegions1999: State[] = [
+  {
+    _id: "AT_VIE",
+    countryId: "AT",
+    regionType: "state",
+    name: "Vienna",
+    population: 1540697,
+    gdp: 782396,
+    houseDistricts: 37,
+    stateSenateSeats: 0,
+    region: "Vienna",
+    votingSystem: "rcv",
+  },
+  {
+    _id: "AT_NOE",
+    countryId: "AT",
+    regionType: "state",
+    name: "Lower Austria & Burgenland",
+    population: 1822289,
+    gdp: 491166,
+    houseDistricts: 41,
+    stateSenateSeats: 0,
+    region: "East",
+    votingSystem: "rcv",
+  },
+  {
+    _id: "AT_OOE",
+    countryId: "AT",
+    regionType: "state",
+    name: "Upper Austria & Salzburg",
+    population: 1877800,
+    gdp: 651941,
+    houseDistricts: 41,
+    stateSenateSeats: 0,
+    region: "Danube",
+    votingSystem: "rcv",
+  },
+  {
+    _id: "AT_STK",
+    countryId: "AT",
+    regionType: "state",
+    name: "Styria & Carinthia",
+    population: 1738984,
+    gdp: 515655,
+    houseDistricts: 42,
+    stateSenateSeats: 0,
+    region: "South",
+    votingSystem: "rcv",
+  },
+  {
+    _id: "AT_TYR",
+    countryId: "AT",
+    regionType: "state",
+    name: "Tyrol & Vorarlberg",
+    population: 1012552,
+    gdp: 353077,
+    houseDistricts: 22,
+    stateSenateSeats: 0,
+    region: "Alpine West",
+    votingSystem: "rcv",
+  },
+];

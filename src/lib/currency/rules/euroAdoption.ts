@@ -65,12 +65,21 @@ export function euroAdoptionYear(countryId: string): number | null {
 }
 
 /** Presets whose fresh bootstrap starts with the euro adopted. */
-const EURO_PRESETS: ReadonlySet<string> = new Set(["2027-default"]);
+const EURO_PRESETS: ReadonlySet<string> = new Set(["2007-default", "2019-default", "2027-default"]);
 
 /** True when a fresh world of `preset` starts with `countryId` on the euro. */
 export function isEuroAdopted(countryId: string, preset: string): boolean {
   if (!EURO_PRESETS.has(preset)) return false;
-  return (EUROZONE_2027_MEMBERS as readonly string[]).includes(countryId);
+  if (!(EUROZONE_2027_MEMBERS as readonly string[]).includes(countryId)) return false;
+  if (preset === "2007-default") {
+    const adopted = euroAdoptionYear(countryId);
+    return adopted !== null && adopted <= 2007;
+  }
+  if (preset === "2019-default") {
+    const adopted = euroAdoptionYear(countryId);
+    return adopted !== null && adopted <= 2019;
+  }
+  return true;
 }
 
 /**

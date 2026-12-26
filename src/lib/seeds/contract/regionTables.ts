@@ -16,6 +16,9 @@ import { SEED_PRESET_IDS, type SeedPresetId } from "@/lib/constants/turnTime";
 import { atRegions } from "@/lib/countries/at/data/atRegions";
 import { atRegions1953 } from "@/lib/countries/at/data/atRegions1953";
 import { atRegions1991 } from "@/lib/countries/at/data/atRegions1991";
+import { atRegions1999 } from "@/lib/countries/at/data/atRegions1999";
+import { atRegions2007 } from "@/lib/countries/at/data/atRegions2007";
+import { atRegions2019 } from "@/lib/countries/at/data/atRegions2019";
 import { AT_GEOGRAPHY } from "@/lib/countries/at/geography";
 import { brRegions } from "@/lib/countries/br/data/brRegions";
 import { brRegions1953 } from "@/lib/countries/br/data/brRegions1953";
@@ -46,18 +49,30 @@ import { deRegions2027 } from "@/lib/countries/de/data/deRegions2027";
 import { esRegions } from "@/lib/countries/es/data/esRegions";
 import { esRegions1953 } from "@/lib/countries/es/data/esRegions1953";
 import { esRegions1991 } from "@/lib/countries/es/data/esRegions1991";
+import { esRegions1999 } from "@/lib/countries/es/data/esRegions1999";
+import { esRegions2007 } from "@/lib/countries/es/data/esRegions2007";
+import { esRegions2019 } from "@/lib/countries/es/data/esRegions2019";
 import { ES_GEOGRAPHY } from "@/lib/countries/es/geography";
 import { fiRegions } from "@/lib/countries/fi/data/fiRegions";
 import { fiRegions1953 } from "@/lib/countries/fi/data/fiRegions1953";
 import { fiRegions1991 } from "@/lib/countries/fi/data/fiRegions1991";
+import { fiRegions1999 } from "@/lib/countries/fi/data/fiRegions1999";
+import { fiRegions2007 } from "@/lib/countries/fi/data/fiRegions2007";
+import { fiRegions2019 } from "@/lib/countries/fi/data/fiRegions2019";
 import { FI_GEOGRAPHY } from "@/lib/countries/fi/geography";
 import { frRegions } from "@/lib/countries/fr/data/frRegions";
 import { frRegions1953 } from "@/lib/countries/fr/data/frRegions1953";
 import { frRegions1991 } from "@/lib/countries/fr/data/frRegions1991";
+import { frRegions1999 } from "@/lib/countries/fr/data/frRegions1999";
+import { frRegions2007 } from "@/lib/countries/fr/data/frRegions2007";
+import { frRegions2019 } from "@/lib/countries/fr/data/frRegions2019";
 import { FR_GEOGRAPHY } from "@/lib/countries/fr/geography";
 import { grRegions } from "@/lib/countries/gr/data/grRegions";
 import { grRegions1953 } from "@/lib/countries/gr/data/grRegions1953";
 import { grRegions1991 } from "@/lib/countries/gr/data/grRegions1991";
+import { grRegions1999 } from "@/lib/countries/gr/data/grRegions1999";
+import { grRegions2007 } from "@/lib/countries/gr/data/grRegions2007";
+import { grRegions2019 } from "@/lib/countries/gr/data/grRegions2019";
 import { GR_GEOGRAPHY } from "@/lib/countries/gr/geography";
 import { huRegions2027 } from "@/lib/countries/hu/data/huRegions2027";
 import { ieRegions } from "@/lib/countries/ie/data/ieRegions";
@@ -71,6 +86,9 @@ import { IE_GEOGRAPHY } from "@/lib/countries/ie/geography";
 import { itRegions } from "@/lib/countries/it/data/itRegions";
 import { itRegions1953 } from "@/lib/countries/it/data/itRegions1953";
 import { itRegions1991 } from "@/lib/countries/it/data/itRegions1991";
+import { itRegions1999 } from "@/lib/countries/it/data/itRegions1999";
+import { itRegions2007 } from "@/lib/countries/it/data/itRegions2007";
+import { itRegions2019 } from "@/lib/countries/it/data/itRegions2019";
 import { IT_GEOGRAPHY } from "@/lib/countries/it/geography";
 import { jpRegions } from "@/lib/countries/jp/data/jpRegions";
 import { jpRegions1953 } from "@/lib/countries/jp/data/jpRegions1953";
@@ -97,12 +115,17 @@ import { bgRegions2027 } from "@/lib/countries/bg/data/bgRegions2027";
 import { seRegions } from "@/lib/countries/se/data/seRegions";
 import { seRegions1953 } from "@/lib/countries/se/data/seRegions1953";
 import { seRegions1991 } from "@/lib/countries/se/data/seRegions1991";
+import { seRegions1999 } from "@/lib/countries/se/data/seRegions1999";
+import { seRegions2007 } from "@/lib/countries/se/data/seRegions2007";
+import { seRegions2019 } from "@/lib/countries/se/data/seRegions2019";
 import { SE_GEOGRAPHY } from "@/lib/countries/se/geography";
 import { trRegions } from "@/lib/countries/tr/data/trRegions";
 import { trRegions1953 } from "@/lib/countries/tr/data/trRegions1953";
 import { trRegions1991 } from "@/lib/countries/tr/data/trRegions1991";
-import { trRegions2013 } from "@/lib/countries/tr/data/trRegions2013";
+import { trRegions1999 } from "@/lib/countries/tr/data/trRegions1999";
+import { trRegions2007 } from "@/lib/countries/tr/data/trRegions2007";
 import { trRegionsModern } from "@/lib/countries/tr/data/trRegionsModern";
+import { trRegions2019Sourced } from "@/lib/countries/tr/data/trRegions2019Sourced";
 import { TR_GEOGRAPHY } from "@/lib/countries/tr/geography";
 import { ukRegions } from "@/lib/countries/uk/data/ukRegions";
 import { ukRegions1953 } from "@/lib/countries/uk/data/ukRegions1953";
@@ -234,7 +257,9 @@ export const REGION_TABLES: Readonly<Record<string, CountryRegionTable>> = {
       "1953-default": frRegions1953,
       "1979-default": frRegions,
       "1991-default": frRegions1991,
-      "2019-default": frRegions,
+      "1999-default": frRegions1999,
+      "2007-default": frRegions2007,
+      "2019-default": frRegions2019,
       "2027-default": FR_GEOGRAPHY.regionBundles["2027-default"],
     },
   },
@@ -244,7 +269,9 @@ export const REGION_TABLES: Readonly<Record<string, CountryRegionTable>> = {
       "1953-default": itRegions1953,
       "1979-default": itRegions,
       "1991-default": itRegions1991,
-      "2019-default": itRegions,
+      "1999-default": itRegions1999,
+      "2007-default": itRegions2007,
+      "2019-default": itRegions2019,
       "2027-default": IT_GEOGRAPHY.regionBundles["2027-default"],
     },
   },
@@ -254,7 +281,9 @@ export const REGION_TABLES: Readonly<Record<string, CountryRegionTable>> = {
       "1953-default": esRegions1953,
       "1979-default": esRegions,
       "1991-default": esRegions1991,
-      "2019-default": esRegions,
+      "1999-default": esRegions1999,
+      "2007-default": esRegions2007,
+      "2019-default": esRegions2019,
       "2027-default": ES_GEOGRAPHY.regionBundles["2027-default"],
     },
   },
@@ -264,7 +293,9 @@ export const REGION_TABLES: Readonly<Record<string, CountryRegionTable>> = {
       "1953-default": seRegions1953,
       "1979-default": seRegions,
       "1991-default": seRegions1991,
-      "2019-default": seRegions,
+      "1999-default": seRegions1999,
+      "2007-default": seRegions2007,
+      "2019-default": seRegions2019,
       "2027-default": SE_GEOGRAPHY.regionBundles["2027-default"],
     },
   },
@@ -274,9 +305,9 @@ export const REGION_TABLES: Readonly<Record<string, CountryRegionTable>> = {
       "1953-default": trRegions1953,
       "1979-default": trRegions,
       "1991-default": trRegions1991,
-      "1999-default": trRegions2013,
-      "2007-default": trRegions2013,
-      "2019-default": trRegionsModern,
+      "1999-default": trRegions1999,
+      "2007-default": trRegions2007,
+      "2019-default": trRegions2019Sourced,
       "2023-default": trRegionsModern,
       "2027-default": TR_GEOGRAPHY.regionBundles["2027-default"],
     },
@@ -287,7 +318,9 @@ export const REGION_TABLES: Readonly<Record<string, CountryRegionTable>> = {
       "1953-default": grRegions1953,
       "1979-default": grRegions,
       "1991-default": grRegions1991,
-      "2019-default": grRegions,
+      "1999-default": grRegions1999,
+      "2007-default": grRegions2007,
+      "2019-default": grRegions2019,
       "2027-default": GR_GEOGRAPHY.regionBundles["2027-default"],
     },
   },
@@ -297,7 +330,9 @@ export const REGION_TABLES: Readonly<Record<string, CountryRegionTable>> = {
       "1953-default": atRegions1953,
       "1979-default": atRegions,
       "1991-default": atRegions1991,
-      "2019-default": atRegions,
+      "1999-default": atRegions1999,
+      "2007-default": atRegions2007,
+      "2019-default": atRegions2019,
       "2027-default": AT_GEOGRAPHY.regionBundles["2027-default"],
     },
   },
@@ -307,7 +342,9 @@ export const REGION_TABLES: Readonly<Record<string, CountryRegionTable>> = {
       "1953-default": fiRegions1953,
       "1979-default": fiRegions,
       "1991-default": fiRegions1991,
-      "2019-default": fiRegions,
+      "1999-default": fiRegions1999,
+      "2007-default": fiRegions2007,
+      "2019-default": fiRegions2019,
       "2027-default": FI_GEOGRAPHY.regionBundles["2027-default"],
     },
   },

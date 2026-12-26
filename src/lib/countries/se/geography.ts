@@ -3,9 +3,14 @@ import { modernRegionalPopulation2027 } from "@/lib/seeds/reference/modernRegion
 import { seMetricPresets1953 } from "./data/seMetricPresets1953";
 import { seRegionCensusData } from "@/lib/seeds/se/seRegionCensusData";
 import { seRegionCensusData1953 } from "@/lib/seeds/se/seRegionCensusData1953";
+import { seRegionCensusData1999 } from "@/lib/seeds/se/seRegionCensusData1999";
+import { seRegionCensusData2019 } from "@/lib/seeds/se/seRegionCensusData2019";
 import { seRegions } from "./data/seRegions";
 import { seRegions1991 } from "./data/seRegions1991";
 import { seRegions1953 } from "./data/seRegions1953";
+import { seRegions1999 } from "./data/seRegions1999";
+import { seRegions2007 } from "./data/seRegions2007";
+import { seRegions2019 } from "./data/seRegions2019";
 import { seStateMetrics } from "./data/seStateMetrics";
 import {
   SE_ADJACENCY_MAP,
@@ -40,7 +45,8 @@ const regionNames: Record<string, string> = Object.fromEntries(
 const censusBundles = {
   "1953-default": seRegionCensusData1953,
   "1979-default": seRegionCensusData,
-  "2019-default": seRegionCensusData,
+  "1999-default": seRegionCensusData1999,
+  "2019-default": seRegionCensusData2019,
 };
 
 const metricPresetBundles = {
@@ -53,7 +59,9 @@ const regionBundles = {
   "1991-default": seRegions1991,
   "1953-default": seRegions1953,
   "1979-default": seRegions,
-  "2019-default": seRegions,
+  "1999-default": seRegions1999,
+  "2007-default": seRegions2007,
+  "2019-default": seRegions2019,
   "2027-default": modernRegionalPopulation2027("SE", seRegions),
 };
 

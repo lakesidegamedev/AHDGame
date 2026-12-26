@@ -168,12 +168,17 @@ describe("older presets keep their documented fallback provenance (#2076)", () =
     }
   });
 
-  it("fiscalYear rewriting no longer disguises the source era on the 2007 chain", () => {
-    const rows = reportCrossEraBudgetInheritance("2007-default");
+  it("1999 and 2007 presets are fully explicit", () => {
+    expect(reportCrossEraBudgetInheritance("1999-default")).toEqual([]);
+    expect(reportCrossEraBudgetInheritance("2007-default")).toEqual([]);
+  });
+
+  it("fiscalYear rewriting no longer disguises the source era on the 2023 chain", () => {
+    const rows = reportCrossEraBudgetInheritance("2023-default");
     const fr = rows.find((row) => row.countryId === "FR");
-    expect(fr, "FR 2007 inheritance").toBeDefined();
-    expect(fr!.sourceFiscalYear).toBe(1991);
-    expect(fr!.fiscalYear).toBe(2007);
+    expect(fr, "FR 2023 inheritance").toBeDefined();
+    expect(fr!.sourceFiscalYear).toBe(2019);
+    expect(fr!.fiscalYear).toBe(2023);
   });
 
   it("1979 and 1953 presets remain fully explicit", () => {

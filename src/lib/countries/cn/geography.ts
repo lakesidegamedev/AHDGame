@@ -5,12 +5,14 @@ import { modernRegionalPopulation2027 } from "@/lib/seeds/reference/modernRegion
 import { cnMetricPresets1953 } from "./data/cnMetricPresets1953";
 import { cnMetricPresets1979 } from "./data/cnMetricPresets1979";
 import { cnMetricPresets1991, cnMetricPresets2019 } from "./data/cnMetricPresets";
+import { cnMetricPresets1999 } from "./data/cnMetricPresets1999";
 import { cnMetricPresets2027 } from "./data/cnMetricPresets2027";
 import { cnPopulationAnchors1991, cnPopulationAnchors2019 } from "./data/cnPopulationAnchors";
 import { cnRegionCensusData } from "./data/cnRegionCensusData";
 import { cnRegionCensusData1953 } from "./data/cnRegionCensusData1953";
 import { cnRegionCensusData1979 } from "./data/cnRegionCensusData1979";
 import { cnRegionCensusData1991 } from "./data/cnRegionCensusData1991";
+import { cnRegionCensusData1999 } from "./data/cnRegionCensusData1999";
 import { cnRegionCensusData2027 } from "./data/cnRegionCensusData2027";
 import { cnRegions } from "./data/cnRegions";
 import { cnRegions1953 } from "./data/cnRegions1953";
@@ -56,14 +58,16 @@ const regionNames: Record<string, string> = Object.fromEntries(
 const censusBundles = {
   "1953-default": cnRegionCensusData1953,
   "1979-default": cnRegionCensusData1979,
-  "2019-default": cnRegionCensusData,
   "1991-default": cnRegionCensusData1991,
+  "1999-default": cnRegionCensusData1999,
+  "2019-default": cnRegionCensusData,
   "2027-default": cnRegionCensusData2027,
 };
 
 const metricPresetBundles = {
   "2027-default": cnMetricPresets2027,
   "2019-default": cnMetricPresets2019,
+  "1999-default": cnMetricPresets1999,
   "1991-default": cnMetricPresets1991,
   "1979-default": cnMetricPresets1979,
   "1953-default": cnMetricPresets1953,

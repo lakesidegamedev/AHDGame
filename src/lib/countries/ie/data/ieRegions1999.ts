@@ -1,25 +1,16 @@
-/**
- * SEED INDEPENDENCE — DO NOT DERIVE FROM ANOTHER ERA.
- * Each era seed is self-contained. This file MUST NOT import and transform
- * another era's region data. All values are authored for 1999 directly.
- * Type-only imports are allowed.
- *
- * Ireland NUTS-III regions for the 1999-default preset (28th Dáil, the early
- * Celtic Tiger / Ahern FF–PD). The 8 planning regions are structurally stable;
- * the era-specific values are late-1990s population, ~1999 regional GDP (EUR
- * millions), and the **166-seat** Dáil distribution in force 1981–2011.
- * `stateSenateSeats` is structural.
- */
 import type { State } from "@/lib/db/types/state";
 
+/**
+ * Ireland 1999 regions: ARDECO NUTS-2 GDP converted to IEP millions (0.787564 IEP/EUR) and ARDECO population, split across NUTS-3 game regions by existing intra-NUTS-2 weights. Preserves the 166-seat Dáil.
+ */
 export const ieRegions1999: State[] = [
   {
     _id: "DUB",
     countryId: "IE",
     regionType: "region",
     name: "Dublin",
-    population: 1_100_000,
-    gdp: 38_000,
+    population: 1181689,
+    gdp: 30230,
     houseDistricts: 47,
     stateSenateSeats: 9,
     region: "Leinster",
@@ -30,8 +21,8 @@ export const ieRegions1999: State[] = [
     countryId: "IE",
     regionType: "region",
     name: "Kildare",
-    population: 370_000,
-    gdp: 8_500,
+    population: 397477,
+    gdp: 6762,
     houseDistricts: 17,
     stateSenateSeats: 8,
     region: "Leinster",
@@ -42,8 +33,8 @@ export const ieRegions1999: State[] = [
     countryId: "IE",
     regionType: "region",
     name: "Midlands",
-    population: 215_000,
-    gdp: 4_500,
+    population: 230966,
+    gdp: 3580,
     houseDistricts: 12,
     stateSenateSeats: 7,
     region: "Leinster",
@@ -54,8 +45,8 @@ export const ieRegions1999: State[] = [
     countryId: "IE",
     regionType: "region",
     name: "Wexford",
-    population: 395_000,
-    gdp: 7_000,
+    population: 397958,
+    gdp: 5621,
     houseDistricts: 14,
     stateSenateSeats: 7,
     region: "Leinster",
@@ -66,8 +57,8 @@ export const ieRegions1999: State[] = [
     countryId: "IE",
     regionType: "region",
     name: "Limerick",
-    population: 335_000,
-    gdp: 9_000,
+    population: 337508,
+    gdp: 7227,
     houseDistricts: 16,
     stateSenateSeats: 7,
     region: "Munster",
@@ -78,8 +69,8 @@ export const ieRegions1999: State[] = [
     countryId: "IE",
     regionType: "region",
     name: "Cork",
-    population: 555_000,
-    gdp: 14_000,
+    population: 559156,
+    gdp: 11242,
     houseDistricts: 23,
     stateSenateSeats: 8,
     region: "Munster",
@@ -90,8 +81,8 @@ export const ieRegions1999: State[] = [
     countryId: "IE",
     regionType: "region",
     name: "Galway",
-    population: 375_000,
-    gdp: 8_000,
+    population: 316557,
+    gdp: 4809,
     houseDistricts: 17,
     stateSenateSeats: 7,
     region: "Connacht",
@@ -102,8 +93,8 @@ export const ieRegions1999: State[] = [
     countryId: "IE",
     regionType: "region",
     name: "Donegal",
-    population: 395_000,
-    gdp: 6_000,
+    population: 333440,
+    gdp: 3607,
     houseDistricts: 20,
     stateSenateSeats: 7,
     region: "Ulster",

@@ -88,7 +88,7 @@ describe("1953 extraction clamp against corrected output", () => {
     const desired = correctedDesiredOutput("iron", true);
     // The legacy figure the old clamp rationed against was far smaller than
     // what the ledger books on this world.
-    expect(desired).toBeGreaterThan(70 * legacyDesiredOutput("iron"));
+    expect(desired).toBeGreaterThan(25 * legacyDesiredOutput("iron"));
     // Exactly era scale x per-resource scale.
     const ratio = desired / legacyDesiredOutput("iron");
     expect(ratio).toBeCloseTo(ERA_UNIT_SCALE * extractionOutputScaleFor("iron", true), 6);

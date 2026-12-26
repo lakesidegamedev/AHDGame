@@ -8,6 +8,7 @@ import {
   getMinStateEnterpriseRevenue,
   getSectorSeedScale,
 } from "./sectorSeedEra";
+import { ERA_PRICE_LEVEL } from "@/lib/campaigns/rules/priceLevel";
 import { getNationalBudgetSeedConfigsForPreset } from "@/lib/seeds/reference/budgets";
 
 /**
@@ -16,10 +17,6 @@ import { getNationalBudgetSeedConfigsForPreset } from "@/lib/seeds/reference/bud
  * seeder's own default parameter path.
  */
 const UNCHANGED_PRESETS = [
-  "1979-default",
-  "1991-default",
-  "1999-default",
-  "2007-default",
   "2019-default",
   "2023-default",
   "empty",
@@ -28,9 +25,30 @@ const UNCHANGED_PRESETS = [
 ];
 
 describe("sector seed era calibration", () => {
-  it("deflates the state enterprise floor for 1953 only", () => {
+  it("deflates the state enterprise floor for calibrated eras", () => {
+    expect(getMinStateEnterpriseRevenue("1953-default")).toBe(37_000);
     expect(getMinStateEnterpriseRevenue("1953-default")).toBe(SECTOR_SEED_ERA_FLOORS["1953"]);
     expect(getMinStateEnterpriseRevenue("1953-default")).toBeLessThan(
+      MODERN_MIN_STATE_ENTERPRISE_REVENUE
+    );
+    expect(getMinStateEnterpriseRevenue("1979-default")).toBe(170_000);
+    expect(getMinStateEnterpriseRevenue("1979-default")).toBe(SECTOR_SEED_ERA_FLOORS["1979"]);
+    expect(getMinStateEnterpriseRevenue("1979-default")).toBeLessThan(
+      MODERN_MIN_STATE_ENTERPRISE_REVENUE
+    );
+    expect(getMinStateEnterpriseRevenue("1991-default")).toBe(360_000);
+    expect(getMinStateEnterpriseRevenue("1991-default")).toBe(SECTOR_SEED_ERA_FLOORS["1991"]);
+    expect(getMinStateEnterpriseRevenue("1991-default")).toBeLessThan(
+      MODERN_MIN_STATE_ENTERPRISE_REVENUE
+    );
+    expect(getMinStateEnterpriseRevenue("1999-default")).toBe(500_000);
+    expect(getMinStateEnterpriseRevenue("1999-default")).toBe(SECTOR_SEED_ERA_FLOORS["1999"]);
+    expect(getMinStateEnterpriseRevenue("1999-default")).toBeLessThan(
+      MODERN_MIN_STATE_ENTERPRISE_REVENUE
+    );
+    expect(getMinStateEnterpriseRevenue("2007-default")).toBe(660_000);
+    expect(getMinStateEnterpriseRevenue("2007-default")).toBe(SECTOR_SEED_ERA_FLOORS["2007"]);
+    expect(getMinStateEnterpriseRevenue("2007-default")).toBeLessThan(
       MODERN_MIN_STATE_ENTERPRISE_REVENUE
     );
   });
@@ -46,18 +64,19 @@ describe("sector seed era calibration", () => {
 
   it("leaves the seed scale era-neutral (it is a GDP multiple)", () => {
     expect(getSectorSeedScale("1953-default")).toBe(STATE_ENTERPRISE_SEED_SCALE);
+    expect(getSectorSeedScale("1979-default")).toBe(STATE_ENTERPRISE_SEED_SCALE);
+    expect(getSectorSeedScale("1991-default")).toBe(STATE_ENTERPRISE_SEED_SCALE);
+    expect(getSectorSeedScale("1999-default")).toBe(STATE_ENTERPRISE_SEED_SCALE);
+    expect(getSectorSeedScale("2007-default")).toBe(STATE_ENTERPRISE_SEED_SCALE);
   });
 
-  it("keeps the 1953 floor proportional to the era's nominal economy", () => {
-    // The floor is an absolute ₳ amount calibrated on 2019 magnitudes, so it is
-    // deflated by the eras' nominal-money ratio (same reasoning as
-    // getGdpIndexedCostScale's pre-1991 branch in budget/costs.ts).
-    const derived =
-      MODERN_MIN_STATE_ENTERPRISE_REVENUE *
-      (US_NATIONAL_SEED_GDP_BY_ERA["1953"]! / US_NATIONAL_SEED_GDP_BY_ERA["2019"]!);
-    const authored = SECTOR_SEED_ERA_FLOORS["1953"]!;
-    expect(authored / derived).toBeGreaterThan(0.8);
-    expect(authored / derived).toBeLessThan(1.2);
+  it("keeps calibrated floors proportional to each era's price level", () => {
+    for (const era of ["1953", "1979", "1991", "1999", "2007"] as const) {
+      const derived = MODERN_MIN_STATE_ENTERPRISE_REVENUE * ERA_PRICE_LEVEL[era];
+      const authored = SECTOR_SEED_ERA_FLOORS[era]!;
+      expect(authored / derived, era).toBeGreaterThan(0.8);
+      expect(authored / derived, era).toBeLessThan(1.2);
+    }
   });
 
   it("keeps US_NATIONAL_SEED_GDP_BY_ERA in sync with the national budget seeds", () => {
@@ -71,7 +90,7 @@ describe("sector seed era calibration", () => {
 });
 
 describe("getEraNominalScale", () => {
-  it("returns exactly 1 for every era without a nominal-GDP entry, and no preset", () => {
+  it("returns exactly 1 for every uncalibrated era, and no preset", () => {
     for (const preset of UNCHANGED_PRESETS) {
       expect(getEraNominalScale(preset), preset).toBe(1);
     }
@@ -79,23 +98,41 @@ describe("getEraNominalScale", () => {
     expect(getEraNominalScale("2019-default")).toBe(1);
   });
 
-  it("deflates 1953 by the US nominal-GDP ratio the floor is derived from", () => {
-    const expected = US_NATIONAL_SEED_GDP_BY_ERA["1953"]! / US_NATIONAL_SEED_GDP_BY_ERA["2019"]!;
-    expect(getEraNominalScale("1953-default")).toBe(expected);
-    // ~1/70th of modern nominal money — the same order the floor was cut by.
-    expect(getEraNominalScale("1953-default")).toBeGreaterThan(0.01);
-    expect(getEraNominalScale("1953-default")).toBeLessThan(0.02);
+  it("deflates 1953, 1979 and 1991 by the per-capita era price level", () => {
+    expect(getEraNominalScale("1953-default")).toBe(ERA_PRICE_LEVEL["1953"]);
+    expect(getEraNominalScale("1953-default")).toBeGreaterThan(0.03);
+    expect(getEraNominalScale("1953-default")).toBeLessThan(0.05);
+
+    expect(getEraNominalScale("1979-default")).toBe(ERA_PRICE_LEVEL["1979"]);
+    expect(getEraNominalScale("1979-default")).toBeGreaterThan(0.15);
+    expect(getEraNominalScale("1979-default")).toBeLessThan(0.2);
+
+    expect(getEraNominalScale("1991-default")).toBe(ERA_PRICE_LEVEL["1991"]);
+    expect(getEraNominalScale("1991-default")).toBeGreaterThan(0.3);
+    expect(getEraNominalScale("1991-default")).toBeLessThan(0.4);
+
+    expect(getEraNominalScale("1999-default")).toBe(ERA_PRICE_LEVEL["1999"]);
+    expect(getEraNominalScale("1999-default")).toBeGreaterThan(0.45);
+    expect(getEraNominalScale("1999-default")).toBeLessThan(0.55);
+
+    expect(getEraNominalScale("2007-default")).toBe(ERA_PRICE_LEVEL["2007"]);
+    expect(getEraNominalScale("2007-default")).toBeGreaterThan(0.6);
+    expect(getEraNominalScale("2007-default")).toBeLessThan(0.75);
   });
 
-  it("scales the NPP default founding book to roughly the 1953 sector floor", () => {
-    // The modern default is ₳2,000,000 against a ₳1,000,000 unowned floor — 2x.
-    // The deflated 1953 default must keep that ratio against the 1953 floor
-    // instead of handing a fresh corp ~70 whole regional sector markets.
+  it("scales the NPP default founding book to roughly the era sector floor", () => {
     const modernRatio = 2_000_000 / MODERN_MIN_STATE_ENTERPRISE_REVENUE;
-    const eraRatio =
-      (2_000_000 * getEraNominalScale("1953-default")) /
-      getMinStateEnterpriseRevenue("1953-default");
-    expect(eraRatio).toBeGreaterThan(modernRatio * 0.8);
-    expect(eraRatio).toBeLessThan(modernRatio * 1.2);
+    for (const preset of [
+      "1953-default",
+      "1979-default",
+      "1991-default",
+      "1999-default",
+      "2007-default",
+    ] as const) {
+      const eraRatio =
+        (2_000_000 * getEraNominalScale(preset)) / getMinStateEnterpriseRevenue(preset);
+      expect(eraRatio, preset).toBeGreaterThan(modernRatio * 0.8);
+      expect(eraRatio, preset).toBeLessThan(modernRatio * 1.2);
+    }
   });
 });

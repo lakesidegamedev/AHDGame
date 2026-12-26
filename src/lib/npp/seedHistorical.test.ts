@@ -145,6 +145,15 @@ describe("seedHistorical slug resolution", () => {
     const unresolved: string[] = [];
     for (const slug of slugs) {
       if (INDEPENDENT_SLUGS.has(slug)) continue;
+      // US bare-slug exception — same runtime regex fallback as 1953/1991/2019.
+      if (slug === "democrat") {
+        if (!validNames.has("Democratic Party")) unresolved.push(slug);
+        continue;
+      }
+      if (slug === "republican") {
+        if (!validNames.has("Republican Party")) unresolved.push(slug);
+        continue;
+      }
       const name = SLUG_TO_NAME[slug];
       if (!name) {
         unresolved.push(`${slug} (no SLUG_TO_NAME entry)`);
@@ -211,14 +220,28 @@ describe("seedHistorical slug resolution", () => {
     expect(unresolved).toEqual(["uk_uup"]);
   });
 
-  // 1999, 2007 and 2023 have no authored chamber rosters, so seating them
-  // throws rather than lending the 2020 roster.
-  it.each(["1999-default", "2007-default", "2023-default"])(
-    "%s: has no roster to borrow",
-    (preset) => {
-      expect(() => slugsInPreset(preset)).toThrow(SeedContractError);
+  it("1999-default: every party slug resolves except the unseeded Ulster Unionists", () => {
+    const validNames = partyNamesForPreset("1999-default");
+    const unresolved: string[] = [];
+    for (const slug of slugsInPreset("1999-default")) {
+      if (INDEPENDENT_SLUGS.has(slug)) continue;
+      if (slug === "democrat" || slug === "republican") continue;
+      const name = SLUG_TO_NAME[slug];
+      if (!name) {
+        unresolved.push(`${slug} (no SLUG_TO_NAME entry)`);
+        continue;
+      }
+      if (name === "Independent" || name === "Speaker") continue;
+      if (!validNames.has(name)) unresolved.push(slug);
     }
-  );
+    expect(unresolved).toEqual(["uk_uup"]);
+  });
+
+  // 2007 and 2023 have no authored chamber rosters, so seating them
+  // throws rather than lending the 2020 roster.
+  it.each(["2007-default", "2023-default"])("%s: has no roster to borrow", (preset) => {
+    expect(() => slugsInPreset(preset)).toThrow(SeedContractError);
+  });
 
   it("1991-default includes de_spd (regression: missing slug silently folded to independent)", () => {
     expect(SLUG_TO_NAME).toHaveProperty("de_spd");
@@ -302,14 +325,14 @@ describe("1953-default US executive seed", () => {
     }
   });
 
-  it("1979 still starts vacant, because its US party slugs do not resolve", () => {
-    // Not an oversight. `democrat` has no SLUG_TO_NAME entry for 1979, so a
-    // seeded president would fold to "independent" - a fake independent
-    // president being worse than an empty chair.
+  it("1979 seats a Democratic US president and vice president (Carter/Mondale)", () => {
     const seats = getPresetSeats("1979-default");
-    expect(
-      seats.filter((s) => s.officeType === "president" || s.officeType === "vicePresident")
-    ).toEqual([]);
+    expect(seats.filter((s) => s.officeType === "president" && s.state === "US")).toEqual([
+      { state: "US", officeType: "president", party: "democrat" },
+    ]);
+    expect(seats.filter((s) => s.officeType === "vicePresident" && s.state === "US")).toEqual([
+      { state: "US", officeType: "vicePresident", party: "democrat" },
+    ]);
   });
 });
 

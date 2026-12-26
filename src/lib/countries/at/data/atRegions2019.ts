@@ -1,0 +1,67 @@
+import type { State } from "@/lib/db/types/state";
+
+/**
+ * Austria 2019 regional GDP (EUR millions) and population from Eurostat NUTS-2 (1 Jan 2019).
+ */
+export const atRegions2019: State[] = [
+  {
+    _id: "AT_VIE",
+    countryId: "AT",
+    regionType: "state",
+    name: "Vienna",
+    population: 1897491,
+    gdp: 98542,
+    houseDistricts: 37,
+    stateSenateSeats: 0,
+    region: "Vienna",
+    votingSystem: "rcv",
+  },
+  {
+    _id: "AT_NOE",
+    countryId: "AT",
+    regionType: "state",
+    name: "Lower Austria & Burgenland",
+    population: 1970975,
+    gdp: 72277,
+    houseDistricts: 41,
+    stateSenateSeats: 0,
+    region: "East",
+    votingSystem: "rcv",
+  },
+  {
+    _id: "AT_OOE",
+    countryId: "AT",
+    regionType: "state",
+    name: "Upper Austria & Salzburg",
+    population: 2037316,
+    gdp: 97796,
+    houseDistricts: 41,
+    stateSenateSeats: 0,
+    region: "Danube",
+    votingSystem: "rcv",
+  },
+  {
+    _id: "AT_STK",
+    countryId: "AT",
+    regionType: "state",
+    name: "Styria & Carinthia",
+    population: 1803991,
+    gdp: 72881,
+    houseDistricts: 42,
+    stateSenateSeats: 0,
+    region: "South",
+    votingSystem: "rcv",
+  },
+  {
+    _id: "AT_TYR",
+    countryId: "AT",
+    regionType: "state",
+    name: "Tyrol & Vorarlberg",
+    population: 1149002,
+    gdp: 54066,
+    houseDistricts: 22,
+    stateSenateSeats: 0,
+    region: "Alpine West",
+    votingSystem: "rcv",
+  },
+];

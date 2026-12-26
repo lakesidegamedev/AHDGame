@@ -28,11 +28,12 @@ describe("euroAdoption rules", () => {
     );
   });
 
-  it("gates on the 2027 preset only; 1991 and other presets pass through", () => {
+  it("gates euro adoption by preset year; BG joins after 2019", () => {
     for (const m of EUROZONE_2027_MEMBERS) {
       expect(isEuroAdopted(m, "2027-default")).toBe(true);
       expect(isEuroAdopted(m, "1991-default")).toBe(false);
-      expect(isEuroAdopted(m, "2019-default")).toBe(false);
+      expect(isEuroAdopted(m, "2007-default")).toBe(m !== "BG");
+      expect(isEuroAdopted(m, "2019-default")).toBe(m !== "BG");
       expect(isEuroAdopted(m, "2023-default")).toBe(false);
     }
     expect(isEuroAdopted("UK", "2027-default")).toBe(false);

@@ -4,12 +4,14 @@ import type { CountryGeography } from "../contract";
 import { deMetricPresets1953 } from "./data/deMetricPresets1953";
 import { deMetricPresets1979 } from "./data/deMetricPresets1979";
 import { deMetricPresets1991, deMetricPresets2019 } from "./data/deMetricPresets";
+import { deMetricPresets1999 } from "./data/deMetricPresets1999";
 import { deMetricPresets2027 } from "./data/deMetricPresets2027";
 import { dePopulationAnchors1991, dePopulationAnchors2019 } from "./data/dePopulationAnchors";
 import { deRegionCensusData } from "./data/deRegionCensusData";
 import { deRegionCensusData1953 } from "./data/deRegionCensusData1953";
 import { deRegionCensusData1979 } from "./data/deRegionCensusData1979";
 import { deRegionCensusData1991 } from "./data/deRegionCensusData1991";
+import { deRegionCensusData1999 } from "./data/deRegionCensusData1999";
 import { deRegionCensusData2027 } from "./data/deRegionCensusData2027";
 import { deRegions } from "./data/deRegions";
 import { deRegions1953 } from "./data/deRegions1953";
@@ -55,14 +57,16 @@ const regionNames: Record<string, string> = Object.fromEntries(
 const censusBundles = {
   "1953-default": deRegionCensusData1953,
   "1979-default": deRegionCensusData1979,
-  "2019-default": deRegionCensusData,
   "1991-default": deRegionCensusData1991,
+  "1999-default": deRegionCensusData1999,
+  "2019-default": deRegionCensusData,
   "2027-default": deRegionCensusData2027,
 };
 
 const metricPresetBundles = {
   "2027-default": deMetricPresets2027,
   "2019-default": deMetricPresets2019,
+  "1999-default": deMetricPresets1999,
   "1991-default": deMetricPresets1991,
   "1979-default": deMetricPresets1979,
   "1953-default": deMetricPresets1953,

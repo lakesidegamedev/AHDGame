@@ -4,6 +4,9 @@ import { grMetricPresets1953 } from "./data/grMetricPresets1953";
 import { grMetricPresets1991 } from "./data/grMetricPresets1991";
 import { grRegions } from "./data/grRegions";
 import { grRegions1953 } from "./data/grRegions1953";
+import { grRegions1999 } from "./data/grRegions1999";
+import { grRegions2007 } from "./data/grRegions2007";
+import { grRegions2019 } from "./data/grRegions2019";
 import { grStateMetrics } from "./data/grStateMetrics";
 import {
   GR_ADJACENCY_MAP,
@@ -47,7 +50,9 @@ const populationAnchors = {};
 const regionBundles = {
   "1953-default": grRegions1953,
   "1979-default": grRegions,
-  "2019-default": grRegions,
+  "1999-default": grRegions1999,
+  "2007-default": grRegions2007,
+  "2019-default": grRegions2019,
   "2027-default": modernRegionalPopulation2027("GR", grRegions),
 };
 

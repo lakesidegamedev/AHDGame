@@ -288,10 +288,9 @@ describe("every RESET_PRESET has reachable, non-fallthrough cycle-1 anchors", ()
 });
 
 describe("every shipping preset has election anchors (#5696)", () => {
-  // 2019-default is the fallback table itself. 1999 and 2007 ship in
-  // SEED_PRESET_IDS but have no entry yet, so they silently use 2019 years.
-  // TODO(#5696): author real anchors for them, then empty this set.
-  const KNOWN_GAPS = new Set(["1999-default", "2007-default"]);
+  // 2019-default is the fallback table itself. 2007 ships in SEED_PRESET_IDS
+  // but has no entry yet.
+  const KNOWN_GAPS = new Set(["2007-default"]);
 
   for (const id of SEED_PRESET_IDS) {
     if (KNOWN_GAPS.has(id)) continue;

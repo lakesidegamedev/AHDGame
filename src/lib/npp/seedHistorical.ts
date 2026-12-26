@@ -63,6 +63,9 @@ export const SLUG_TO_NAME: Record<string, string> = {
   jp_jcp: "Japanese Communist Party",
   jp_ishin: "Nippon Ishin no Kai",
   jp_dpfp: "Democratic Party for the People",
+  // JP 1999-only defaults
+  jp_dpj: "Democratic Party of Japan",
+  jp_lp: "Liberal Party",
   // JP 1991-only defaults
   jp_jsp: "Japan Socialist Party",
   jp_dsp: "Democratic Socialist Party",
@@ -219,6 +222,9 @@ function generateDefaultPolicies(party: string): { economic: number; social: num
   if (party === "jp_reiwa") return { economic: -4, social: -2 };
   if (party === "jp_nhk") return { economic: 1, social: 0 };
   if (party === "jp_independent") return { economic: 0, social: 0 };
+  // JP 1999-only defaults
+  if (party === "jp_dpj") return { economic: -1, social: -1 };
+  if (party === "jp_lp") return { economic: 2, social: 1 };
   // JP 1991-only defaults
   if (party === "jp_jsp") return { economic: -3, social: -2 };
   if (party === "jp_dsp") return { economic: -1, social: -1 };

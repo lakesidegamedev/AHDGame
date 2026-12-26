@@ -4,11 +4,13 @@ import type { CountryGeography } from "../contract";
 import { brMetricPresets1953 } from "./data/brMetricPresets1953";
 import { brMetricPresets1979 } from "./data/brMetricPresets1979";
 import { brMetricPresets1991, brMetricPresets2019 } from "./data/brMetricPresets";
+import { brMetricPresets1999 } from "./data/brMetricPresets1999";
 import { brPopulationAnchors1991, brPopulationAnchors2019 } from "./data/brPopulationAnchors";
 import { brRegionCensusData } from "./data/brRegionCensusData";
 import { brRegionCensusData1953 } from "./data/brRegionCensusData1953";
 import { brRegionCensusData1979 } from "./data/brRegionCensusData1979";
 import { brRegionCensusData1991 } from "./data/brRegionCensusData1991";
+import { brRegionCensusData1999 } from "./data/brRegionCensusData1999";
 import { brRegions } from "./data/brRegions";
 import { brRegions1953 } from "./data/brRegions1953";
 import { brRegions1979 } from "./data/brRegions1979";
@@ -46,12 +48,14 @@ const regionNames: Record<string, string> = Object.fromEntries(
 const censusBundles = {
   "1953-default": brRegionCensusData1953,
   "1979-default": brRegionCensusData1979,
-  "2019-default": brRegionCensusData,
   "1991-default": brRegionCensusData1991,
+  "1999-default": brRegionCensusData1999,
+  "2019-default": brRegionCensusData,
 };
 
 const metricPresetBundles = {
   "2019-default": brMetricPresets2019,
+  "1999-default": brMetricPresets1999,
   "1991-default": brMetricPresets1991,
   "1979-default": brMetricPresets1979,
   "1953-default": brMetricPresets1953,

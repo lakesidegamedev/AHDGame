@@ -1,25 +1,16 @@
-/**
- * SEED INDEPENDENCE — DO NOT DERIVE FROM ANOTHER ERA.
- * Each era seed is self-contained. This file MUST NOT import and transform
- * another era's region data. All values are authored for 1999 directly.
- * Type-only imports are allowed.
- *
- * China macro-regions for the 1999-default preset (Jiang Zemin era, the SOE-
- * reform / pre-WTO-accession boom, 9th NPC). The 7 macro-regions are
- * structurally stable; the era-specific values are late-1990s population and
- * ~1999 regional GDP (CNY millions). `houseDistricts`/`stateSenateSeats` are
- * structural.
- */
 import type { State } from "@/lib/db/types/state";
 
+/**
+ * China 1999 macro-regions: China Statistical Yearbook 2000 as-published 31-province GDP (CNY millions) and year-end 1999 sample-survey population.
+ */
 export const cnRegions1999: State[] = [
   {
     _id: "DB",
     countryId: "CN",
     regionType: "province",
     name: "Dongbei",
-    population: 106_000_000,
-    gdp: 900_000,
+    population: 106210000,
+    gdp: 873866,
     houseDistricts: 238,
     stateSenateSeats: 175,
     region: "Dongbei",
@@ -30,8 +21,8 @@ export const cnRegions1999: State[] = [
     countryId: "CN",
     regionType: "province",
     name: "Huabei",
-    population: 130_000_000,
-    gdp: 1_200_000,
+    population: 143960000,
+    gdp: 1096869,
     houseDistricts: 323,
     stateSenateSeats: 235,
     region: "Huabei",
@@ -42,8 +33,8 @@ export const cnRegions1999: State[] = [
     countryId: "CN",
     regionType: "province",
     name: "Huadong",
-    population: 360_000_000,
-    gdp: 3_200_000,
+    population: 358290000,
+    gdp: 3318158,
     houseDistricts: 922,
     stateSenateSeats: 671,
     region: "Huadong",
@@ -54,8 +45,8 @@ export const cnRegions1999: State[] = [
     countryId: "CN",
     regionType: "province",
     name: "Huazhong",
-    population: 165_000_000,
-    gdp: 1_100_000,
+    population: 218570000,
+    gdp: 1176084,
     houseDistricts: 395,
     stateSenateSeats: 287,
     region: "Huazhong",
@@ -66,8 +57,8 @@ export const cnRegions1999: State[] = [
     countryId: "CN",
     regionType: "province",
     name: "Huanan",
-    population: 130_000_000,
-    gdp: 1_250_000,
+    population: 127450000,
+    gdp: 1088881,
     houseDistricts: 316,
     stateSenateSeats: 230,
     region: "Huanan",
@@ -78,8 +69,8 @@ export const cnRegions1999: State[] = [
     countryId: "CN",
     regionType: "province",
     name: "Xinan",
-    population: 200_000_000,
-    gdp: 850_000,
+    population: 197830000,
+    gdp: 806453,
     houseDistricts: 466,
     stateSenateSeats: 339,
     region: "Xinan",
@@ -90,8 +81,8 @@ export const cnRegions1999: State[] = [
     countryId: "CN",
     regionType: "province",
     name: "Xibei",
-    population: 135_000_000,
-    gdp: 500_000,
+    population: 89880000,
+    gdp: 406802,
     houseDistricts: 320,
     stateSenateSeats: 232,
     region: "Xibei",

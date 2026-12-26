@@ -16,6 +16,7 @@ import {
   SEAT_GROUPS_1953,
   SEAT_GROUPS_1979,
   SEAT_GROUPS_1992,
+  SEAT_GROUPS_1999,
   SEAT_GROUPS_2019,
   SEAT_GROUPS_2020,
   SEAT_GROUPS_2027,
@@ -69,6 +70,8 @@ export function seatGroupsFor(presetId: string): SeatGroups {
       return SEAT_GROUPS_2019;
     case "1991-default":
       return SEAT_GROUPS_1992;
+    case "1999-default":
+      return SEAT_GROUPS_1999;
     case "1953-default":
       return SEAT_GROUPS_1953;
     case "1979-default":

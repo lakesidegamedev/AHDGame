@@ -553,14 +553,14 @@ export const INITIAL_RATES_2019_TRANSITION: Partial<Record<CountryId, number>> =
   IE: 0.92,
   BR: 5.0,
   CN: 7.2,
-  NG: 1550,
+  NG: 306.92,
   RU: 64.7376583333333,
   DD: 2.22,
   FR: 4.2,
   IT: 833,
   ES: 67,
-  SE: 4.29,
-  TR: 34.5,
+  SE: 9.459,
+  TR: 5.6738,
   GR: 37.0,
   AT: 13.4,
   FI: 3.9,
@@ -572,6 +572,61 @@ export const INITIAL_RATES_2019_TRANSITION: Partial<Record<CountryId, number>> =
   BG: 1.74704166666667,
 };
 
+/**
+ * 1999 starting exchange rates (local currency per 1 USD), sourced from World
+ * Bank WDI PA.NUS.FCRF 1999 annual averages. Non-DE eurozone members carry
+ * legacy cash units (derived from EUR at irrevocable conversion rates) because
+ * euro notes and coins did not circulate until 2002.
+ */
+export const INITIAL_RATES_1999: Partial<Record<CountryId, number>> = {
+  US: 1.0,
+  UK: 0.618056845,
+  SCO: 0.618056845, // GBP: shares UK sterling rate
+  WAL: 0.618056845, // GBP: shares UK sterling rate
+  JP: 113.906805,
+  DE: 0.938283072395283, // EUR book-money anchor
+  IE: 0.739, // IEP derived: EUR 0.938283 * 0.787564
+  BR: 1.813932847, // annual average; real floated Jan 15, 1999
+  CN: 8.27825,
+  NG: 92.3381, // official rate; parallel market was weaker under multiple windows
+  SE: 8.262428333,
+  TR: 418783, // pre-2005 lira (TRL)
+  GR: 305.646604, // GRD market average; Greece joined euro in 2001
+  AT: 12.9111, // ATS derived: EUR 0.938283 * 13.7603
+  ES: 156.1172, // ESP derived: EUR 0.938283 * 166.386
+  FI: 5.5788, // FIM derived: EUR 0.938283 * 5.94573
+  FR: 6.1547, // FRF derived: EUR 0.938283 * 6.55957
+  IT: 1816.7694, // ITL derived: EUR 0.938283 * 1936.27
+  DD: 2.22, // inactive placeholder
+};
+
+/**
+ * 2007 starting exchange rates (local currency per 1 USD), sourced from World
+ * Bank WDI PA.NUS.FCRF 2007 annual averages. All eurozone members (including
+ * Greece, member since 2001) share EUR; Turkey uses post-2005 new lira (TRY).
+ */
+export const INITIAL_RATES_2007: Partial<Record<CountryId, number>> = {
+  US: 1.0,
+  UK: 0.499771666666666,
+  SCO: 0.499771666666666,
+  WAL: 0.499771666666666,
+  JP: 117.753529166666,
+  DE: 0.729672399984083,
+  IE: 0.729672399984083,
+  FR: 0.729672399984083,
+  IT: 0.729672399984083,
+  ES: 0.729672399984083,
+  GR: 0.729672399984083,
+  AT: 0.729672399984083,
+  FI: 0.729672399984083,
+  BR: 1.94705833333333,
+  CN: 7.6075325,
+  NG: 125.808108333333,
+  SE: 6.75877,
+  TR: 1.30293090533794,
+  DD: 2.22,
+};
+
 /** The authored starting-rate table for each preset that has one. */
 export const INITIAL_RATES_BY_PRESET: Partial<
   Record<SeedPresetId, Partial<Record<CountryId, number>>>
@@ -579,6 +634,8 @@ export const INITIAL_RATES_BY_PRESET: Partial<
   "1953-default": INITIAL_RATES_1953,
   "1979-default": INITIAL_RATES_1979,
   "1991-default": INITIAL_RATES_1991,
+  "1999-default": INITIAL_RATES_1999,
+  "2007-default": INITIAL_RATES_2007,
   "2019-default": INITIAL_RATES_2019_TRANSITION,
   "2027-default": INITIAL_RATES_2027,
 };

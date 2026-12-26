@@ -4,6 +4,9 @@ import { atMetricPresets1953 } from "./data/atMetricPresets1953";
 import { atMetricPresets1991 } from "./data/atMetricPresets1991";
 import { atRegions } from "./data/atRegions";
 import { atRegions1953 } from "./data/atRegions1953";
+import { atRegions1999 } from "./data/atRegions1999";
+import { atRegions2007 } from "./data/atRegions2007";
+import { atRegions2019 } from "./data/atRegions2019";
 import { atStateMetrics } from "./data/atStateMetrics";
 import {
   AT_ADJACENCY_MAP,
@@ -47,7 +50,9 @@ const populationAnchors = {};
 const regionBundles = {
   "1953-default": atRegions1953,
   "1979-default": atRegions,
-  "2019-default": atRegions,
+  "1999-default": atRegions1999,
+  "2007-default": atRegions2007,
+  "2019-default": atRegions2019,
   "2027-default": modernRegionalPopulation2027("AT", atRegions),
 };
 

@@ -6,6 +6,9 @@ import { frRegionCensusData1979 } from "./data/frRegionCensusData1979";
 import { frRegions } from "./data/frRegions";
 import { frRegions1991 } from "./data/frRegions1991";
 import { frRegions1953 } from "./data/frRegions1953";
+import { frRegions1999 } from "./data/frRegions1999";
+import { frRegions2007 } from "./data/frRegions2007";
+import { frRegions2019 } from "./data/frRegions2019";
 import { frStateMetrics } from "./data/frStateMetrics";
 import {
   FR_ADJACENCY_MAP,
@@ -52,7 +55,9 @@ const regionBundles = {
   "1991-default": frRegions1991,
   "1953-default": frRegions1953,
   "1979-default": frRegions,
-  "2019-default": frRegions,
+  "1999-default": frRegions1999,
+  "2007-default": frRegions2007,
+  "2019-default": frRegions2019,
   "2027-default": modernRegionalPopulation2027("FR", frRegions),
 };
 

@@ -461,6 +461,45 @@ export const CANONICAL_REAL_ELECTION_YEARS_BY_PRESET: Record<string, PresetElect
     // as ukCommons/seRiksdag here), so the next (June 1981) anchors.
     ddVolkskammer: 1981,
   },
+  // 1999-default = era starting Jan 1999 (106th US Congress, 52nd UK Parliament).
+  // Early-1999 start-adjacent votes (NG Feb 1999, FI Mar 1999, TR Apr 1999)
+  // anchor to the following regular cycle so no world opens mid-vote.
+  "1999-default": {
+    house: 2000,
+    senateClass1: 2000,
+    senateClass2: 2002,
+    senateClass3: 2004,
+    governorStateSenate: 2002,
+    president: 2000,
+    ngGeneral: 2003,
+    ukCommons: 2001,
+    jpSangiinClass1: 2001,
+    jpSangiinClass2: 2004,
+    jpShugiin: 2000,
+    deBundestag: 2002,
+    deLandtag: 2001,
+    cnNpcDelegate: 2003,
+    brChamber: 2002,
+    brSenate: 2002,
+    ieDail: 2002,
+    ieUachtaran: 2004,
+    ieLocalCouncil: 1999,
+    scoHolyrood: 2003,
+    walSenedd: 2003,
+    frAssembly: 2002,
+    itCamera: 2001,
+    esCongreso: 2000,
+    seRiksdag: 2002,
+    trMeclis: 2002,
+    grVouli: 2000,
+    atNationalrat: 2002,
+    fiEduskunta: 2003,
+    frSenat: 2001,
+    trSenato: null,
+    ruSupremeSoviet: null,
+    ruRepublicSoviet: null,
+    ddVolkskammer: null,
+  },
   // 2023-default = era starting Jan 2023 (118th US Congress just seated). Like
   // the 1953/1979 entries, this closes the silent 2019-fallback gap for the
   // whole preset: without it, getCycleAnchors() fell through to the 2019-default

@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { getEraNominalScale, getEraUnitScale, US_NATIONAL_SEED_GDP_BY_ERA } from "./sectorSeedEra";
+import { ERA_PRICE_LEVEL } from "@/lib/campaigns/rules/priceLevel";
+import { getEraNominalScale, getEraUnitScale } from "./sectorSeedEra";
 import {
   capacityPricePerUnit,
   capacityRescaleRatio,
@@ -30,29 +31,54 @@ import { computeSectorImpliedUnits } from "@/lib/market/sectorImpliedUnits";
 const SCALE_1953 = getEraUnitScale("1953-default");
 
 describe("getEraUnitScale", () => {
-  it("is exactly 1 for modern presets, aliases, unknown and absent presets", () => {
-    for (const preset of [
-      undefined,
-      "2019-default",
-      "1991-default",
-      "1999-default",
-      "2007-default",
-      "2023-default",
-      "1979-default",
-      "empty",
-      "no-such-preset",
-    ]) {
+  it("is exactly 1 for uncalibrated presets, aliases, unknown and absent presets", () => {
+    for (const preset of [undefined, "2019-default", "2023-default", "empty", "no-such-preset"]) {
       expect(getEraUnitScale(preset)).toBe(1);
     }
   });
 
-  it("is the reciprocal of the nominal scale for 1953 (~70x)", () => {
+  it("is the reciprocal of the per-capita price level for 1979 (~5.99x)", () => {
+    const scale1979 = getEraUnitScale("1979-default");
+    const nominal = getEraNominalScale("1979-default");
+    expect(scale1979).toBeCloseTo(1 / nominal, 10);
+    expect(scale1979).toBeCloseTo(1 / ERA_PRICE_LEVEL["1979"], 6);
+    expect(scale1979).toBeGreaterThan(5);
+    expect(scale1979).toBeLessThan(7);
+  });
+
+  it("is the reciprocal of the per-capita price level for 1953 (~27.2x)", () => {
     const nominal = getEraNominalScale("1953-default");
     expect(SCALE_1953).toBeCloseTo(1 / nominal, 10);
-    const expected = US_NATIONAL_SEED_GDP_BY_ERA["2019"]! / US_NATIONAL_SEED_GDP_BY_ERA["1953"]!;
-    expect(SCALE_1953).toBeCloseTo(expected, 6);
-    expect(SCALE_1953).toBeGreaterThan(60);
-    expect(SCALE_1953).toBeLessThan(80);
+    expect(SCALE_1953).toBeCloseTo(1 / ERA_PRICE_LEVEL["1953"], 6);
+    expect(SCALE_1953).toBeGreaterThan(20);
+    expect(SCALE_1953).toBeLessThan(35);
+  });
+
+  it("is the reciprocal of the per-capita price level for 1991 (~2.79x)", () => {
+    const scale1991 = getEraUnitScale("1991-default");
+    const nominal = getEraNominalScale("1991-default");
+    expect(scale1991).toBeCloseTo(1 / nominal, 10);
+    expect(scale1991).toBeCloseTo(1 / ERA_PRICE_LEVEL["1991"], 6);
+    expect(scale1991).toBeGreaterThan(2);
+    expect(scale1991).toBeLessThan(4);
+  });
+
+  it("is the reciprocal of the per-capita price level for 1999 (~2.01x)", () => {
+    const scale1999 = getEraUnitScale("1999-default");
+    const nominal = getEraNominalScale("1999-default");
+    expect(scale1999).toBeCloseTo(1 / nominal, 10);
+    expect(scale1999).toBeCloseTo(1 / ERA_PRICE_LEVEL["1999"], 6);
+    expect(scale1999).toBeGreaterThan(1.8);
+    expect(scale1999).toBeLessThan(2.2);
+  });
+
+  it("is the reciprocal of the per-capita price level for 2007 (~1.52x)", () => {
+    const scale2007 = getEraUnitScale("2007-default");
+    const nominal = getEraNominalScale("2007-default");
+    expect(scale2007).toBeCloseTo(1 / nominal, 10);
+    expect(scale2007).toBeCloseTo(1 / ERA_PRICE_LEVEL["2007"], 6);
+    expect(scale2007).toBeGreaterThan(1.4);
+    expect(scale2007).toBeLessThan(1.7);
   });
 });
 

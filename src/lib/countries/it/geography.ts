@@ -5,6 +5,9 @@ import { itRegionCensusData } from "./data/itRegionCensusData";
 import { itRegionCensusData1953 } from "./data/itRegionCensusData1953";
 import { itRegions } from "./data/itRegions";
 import { itRegions1953 } from "./data/itRegions1953";
+import { itRegions1999 } from "./data/itRegions1999";
+import { itRegions2007 } from "./data/itRegions2007";
+import { itRegions2019 } from "./data/itRegions2019";
 import { itStateMetrics } from "./data/itStateMetrics";
 import {
   IT_ADJACENCY_MAP,
@@ -49,7 +52,9 @@ const populationAnchors = {};
 const regionBundles = {
   "1953-default": itRegions1953,
   "1979-default": itRegions,
-  "2019-default": itRegions,
+  "1999-default": itRegions1999,
+  "2007-default": itRegions2007,
+  "2019-default": itRegions2019,
   "2027-default": modernRegionalPopulation2027("IT", itRegions),
 };
 

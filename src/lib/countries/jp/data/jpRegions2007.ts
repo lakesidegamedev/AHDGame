@@ -1,25 +1,16 @@
-/**
- * SEED INDEPENDENCE — DO NOT DERIVE FROM ANOTHER ERA.
- * Each era seed is self-contained. This file MUST NOT import and transform
- * another era's region data. All values are authored for 2007 directly.
- * Type-only imports are allowed.
- *
- * Japan regions for the 2007-default preset (the Abe→Fukuda LDP era, post-Koizumi).
- * The 8 game regions are structurally stable; the era-specific values are 2007
- * population, ~2007 regional GDP (JPY millions), and the **480-seat** Shugiin
- * distribution in force 2000–2014 (300 SMD + 180 PR). `stateSenateSeats` is
- * structural.
- */
 import type { State } from "@/lib/db/types/state";
 
+/**
+ * Japan 2007 regions: Cabinet Office ESRI FY2007 prefectural accounts (JPY millions, 2008 SNA 2011 base) and Statistics Bureau 1 Oct 2007 population estimates (2005 census base).
+ */
 export const jpRegions2007: State[] = [
   {
     _id: "HOK",
     countryId: "JP",
     regionType: "region",
     name: "Hokkaido",
-    population: 5_580_000,
-    gdp: 19_000_000,
+    population: 5578858,
+    gdp: 18905204,
     houseDistricts: 20,
     stateSenateSeats: 100,
     region: "Hokkaido",
@@ -30,8 +21,8 @@ export const jpRegions2007: State[] = [
     countryId: "JP",
     regionType: "region",
     name: "Tohoku",
-    population: 9_550_000,
-    gdp: 33_000_000,
+    population: 9513683,
+    gdp: 33088833,
     houseDistricts: 42,
     stateSenateSeats: 299,
     region: "Tohoku",
@@ -42,8 +33,8 @@ export const jpRegions2007: State[] = [
     countryId: "JP",
     regionType: "region",
     name: "Kanto",
-    population: 42_500_000,
-    gdp: 207_000_000,
+    population: 41994223,
+    gdp: 201908398,
     houseDistricts: 150,
     stateSenateSeats: 581,
     region: "Kanto",
@@ -54,8 +45,8 @@ export const jpRegions2007: State[] = [
     countryId: "JP",
     regionType: "region",
     name: "Chubu",
-    population: 21_400_000,
-    gdp: 82_000_000,
+    population: 21819830,
+    gdp: 96350321,
     houseDistricts: 82,
     stateSenateSeats: 483,
     region: "Chubu",
@@ -66,8 +57,8 @@ export const jpRegions2007: State[] = [
     countryId: "JP",
     regionType: "region",
     name: "Kansai",
-    population: 22_700_000,
-    gdp: 85_000_000,
+    population: 22778876,
+    gdp: 91815784,
     houseDistricts: 86,
     stateSenateSeats: 414,
     region: "Kansai",
@@ -78,8 +69,8 @@ export const jpRegions2007: State[] = [
     countryId: "JP",
     regionType: "region",
     name: "Chugoku",
-    population: 7_500_000,
-    gdp: 28_000_000,
+    population: 7638955,
+    gdp: 30408169,
     houseDistricts: 30,
     stateSenateSeats: 238,
     region: "Chugoku",
@@ -90,8 +81,8 @@ export const jpRegions2007: State[] = [
     countryId: "JP",
     regionType: "region",
     name: "Shikoku",
-    population: 4_000_000,
-    gdp: 13_500_000,
+    population: 4041758,
+    gdp: 14141019,
     houseDistricts: 16,
     stateSenateSeats: 163,
     region: "Shikoku",
@@ -102,8 +93,8 @@ export const jpRegions2007: State[] = [
     countryId: "JP",
     regionType: "region",
     name: "Kyushu & Okinawa",
-    population: 14_500_000,
-    gdp: 50_000_000,
+    population: 14666560,
+    gdp: 48768830,
     houseDistricts: 54,
     stateSenateSeats: 401,
     region: "Kyushu",

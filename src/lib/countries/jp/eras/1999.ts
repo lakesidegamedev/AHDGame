@@ -9,6 +9,30 @@ import type { CountryEraOverride } from "../../contract";
  */
 export const JP_1999: CountryEraOverride = {
   preset: "1999-default",
+  config: {
+    legislature: {
+      name: "Kokkai",
+      path: "/country/jp/legislature",
+      bicameral: true,
+      upperChamber: {
+        key: "sangiin",
+        name: "Sangiin",
+        shortName: "Sangiin",
+        seats: 252,
+        description:
+          "252 councillors elected on staggered 6-year terms. Half are contested every 3 years. Cannot be dissolved.",
+        elected: true,
+      },
+      lowerChamber: {
+        key: "shugiin",
+        name: "Shūgiin",
+        shortName: "Shūgiin",
+        seats: 500,
+        description:
+          "500 members elected under the 1994 electoral reform (300 single-member districts and 200 proportional seats).",
+      },
+    },
+  },
   institutions: {
     military: {
       ordersOfBattle: [

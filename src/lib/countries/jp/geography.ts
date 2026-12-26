@@ -16,12 +16,14 @@ import { jpRegionCensusData } from "@/lib/countries/jp/data/jpRegionCensusData";
 import { jpRegionCensusData1953 } from "@/lib/countries/jp/data/jpRegionCensusData1953";
 import { jpRegionCensusData1979 } from "@/lib/countries/jp/data/jpRegionCensusData1979";
 import { jpRegionCensusData1991 } from "@/lib/countries/jp/data/jpRegionCensusData1991";
+import { jpRegionCensusData1999 } from "@/lib/countries/jp/data/jpRegionCensusData1999";
 import { jpRegionCensusData2027 } from "@/lib/countries/jp/data/jpRegionCensusData2027";
 import { jpMetricPresets2019 } from "@/lib/countries/jp/data/jpMetricPresets";
 import { jpMetricPresets2027 } from "@/lib/countries/jp/data/jpMetricPresets2027";
 import { jpMetricPresets1953 } from "@/lib/countries/jp/data/jpMetricPresets1953";
 import { jpMetricPresets1979 } from "@/lib/countries/jp/data/jpMetricPresets1979";
 import { jpMetricPresets1991 } from "@/lib/countries/jp/data/jpMetricPresets";
+import { jpMetricPresets1999 } from "@/lib/countries/jp/data/jpMetricPresets1999";
 import { jpRegions } from "@/lib/countries/jp/data/jpRegions";
 import { jpRegions1953 } from "@/lib/countries/jp/data/jpRegions1953";
 import { jpRegions1979 } from "@/lib/countries/jp/data/jpRegions1979";
@@ -88,14 +90,16 @@ const populationMultipliers: Record<string, number> = {
 const censusBundles = {
   "1953-default": jpRegionCensusData1953,
   "1979-default": jpRegionCensusData1979,
-  "2019-default": jpRegionCensusData,
   "1991-default": jpRegionCensusData1991,
+  "1999-default": jpRegionCensusData1999,
+  "2019-default": jpRegionCensusData,
   "2027-default": jpRegionCensusData2027,
 };
 
 const metricPresets = {
   "2027-default": jpMetricPresets2027,
   "2019-default": jpMetricPresets2019,
+  "1999-default": jpMetricPresets1999,
   "1991-default": jpMetricPresets1991,
   "1979-default": jpMetricPresets1979,
   "1953-default": jpMetricPresets1953,

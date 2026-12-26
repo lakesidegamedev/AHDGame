@@ -419,7 +419,7 @@ describe("gdpBaseline table derivation (issue #798)", () => {
     expect(table.US["2019"]).toBe(69_618);
     expect(table.UK["2019"]).toBe(29_734);
     expect(table.JP["2019"]).toBe(4_172_222);
-    expect(table.NG["2019"]).toBe(3_669_401);
+    expect(table.NG["2019"]).toBe(724_090);
     expect(table.CN["2019"]).toBe(98_268);
     // 1953 anchors: JP/NG/CN seeds are USD-anchored, so double-digit dollars.
     expect(table.JP["1953"]).toBe(277);
@@ -441,8 +441,8 @@ describe("gdpBaseline table derivation (issue #798)", () => {
     // Bundle-native cells: 2023 repeats the 2019-era authoring scale, and the
     // explicit 2027 bundle is bundle-native (not a 2019 fallback repeat).
     expect(table.CN["1991"]).toBe(1_865);
-    expect(table.CN["1999"]).toBe(7_341);
-    expect(table.CN["2007"]).toBe(21_028);
+    expect(table.CN["1999"]).toBe(7_058);
+    expect(table.CN["2007"]).toBe(21_215);
     expect(table.CN["2023"]).toBe(98_268);
     expect(table.CN["2027"]).toBe(125_658);
     // Scale assertion: the 1953 USD-anchored cell is three orders of magnitude

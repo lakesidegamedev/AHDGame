@@ -65,10 +65,13 @@ describe("every shipping start is covered", () => {
     );
   });
 
+  it("1999 reads its own authored rows", () => {
+    expect(AUTHORED_ALIGNMENT["1999-default"]).toBeDefined();
+    const cn = resolveOpeningShares({ key: "CN", preset: "1999-default" });
+    expect(cn.provenance).toBe("authored");
+  });
+
   it("a start without its own rows refuses to borrow another start's", () => {
-    expect(() => resolveOpeningShares({ key: "CN", preset: "1999-default" })).toThrow(
-      SeedContractError
-    );
     expect(() => resolveOpeningShares({ key: "CN", preset: "2007-default" })).toThrow(
       SeedContractError
     );

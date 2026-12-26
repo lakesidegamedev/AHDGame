@@ -4,6 +4,9 @@ import { fiMetricPresets1953 } from "./data/fiMetricPresets1953";
 import { fiMetricPresets1991 } from "./data/fiMetricPresets1991";
 import { fiRegions } from "./data/fiRegions";
 import { fiRegions1953 } from "./data/fiRegions1953";
+import { fiRegions1999 } from "./data/fiRegions1999";
+import { fiRegions2007 } from "./data/fiRegions2007";
+import { fiRegions2019 } from "./data/fiRegions2019";
 import { fiStateMetrics } from "./data/fiStateMetrics";
 import {
   FI_ADJACENCY_MAP,
@@ -47,7 +50,9 @@ const populationAnchors = {};
 const regionBundles = {
   "1953-default": fiRegions1953,
   "1979-default": fiRegions,
-  "2019-default": fiRegions,
+  "1999-default": fiRegions1999,
+  "2007-default": fiRegions2007,
+  "2019-default": fiRegions2019,
   "2027-default": modernRegionalPopulation2027("FI", fiRegions),
 };
 

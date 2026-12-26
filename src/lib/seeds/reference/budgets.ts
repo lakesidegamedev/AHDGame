@@ -117,6 +117,8 @@ import { BR_NATIONAL_BUDGET_1979 } from "@/lib/countries/br/data/nationalBudget1
 import { IE_NATIONAL_BUDGET_1979 } from "@/lib/countries/ie/data/nationalBudget1979";
 import { NG_NATIONAL_BUDGET_1979 } from "@/lib/countries/ng/data/nationalBudget1979";
 import { SUCCESSOR_NATIONAL_BUDGETS_1991 } from "./successorBudgets1991";
+import { buildNationalBudgets1999 } from "./budgets1999";
+import { buildNationalBudgets2007 } from "./budgets2007";
 import { MODERN_NATIONAL_BUDGETS_2019 } from "./modernBudgets2019";
 import { MODERN_NATIONAL_BUDGETS_2027 } from "./modernBudgets2027";
 import { legislationTypes } from "./legislationTypes";
@@ -1444,13 +1446,15 @@ const NATIONAL_BUDGET_SEED_CONFIGS: NationalBudgetSeedConfig[] = [
     taxPolicyIds: {},
   },
   // ── Ireland ────────────────────────────────────────────────────────────────
+  // 2019 Eurostat EDP Oct 2020 vintage (EUR); headline GDP includes MNC profit-
+  // shifting (~GNI* €215bn: ~41% spending, ~95% debt).
   {
     budgetId: "IE",
     countryId: "IE",
-    fiscalYear: 2023,
-    population: 5_100_000,
-    gdp: 500_000_000_000, // €500B (GDP inflated by MNC profit-shifting)
-    currencyCode: "IEP",
+    fiscalYear: 2019,
+    population: 4_963_800,
+    gdp: 356_051_000_000,
+    currencyCode: "EUR",
     economicFactors: {
       gdpGrowth: 3.5,
       wageGrowth: 4.0,
@@ -1458,38 +1462,31 @@ const NATIONAL_BUDGET_SEED_CONFIGS: NationalBudgetSeedConfig[] = [
       tradeGrowth: 2.5,
       lastUpdated: new Date(),
     },
-    // IE's headline GDP (€500B) is inflated ~2.3× by MNC profit-shifting vs real
-    // domestic activity (GNI* ~€220B); using it as a tax base overstated revenue
-    // to ~43% of GDP (real take ~18-20%). Lower income/wage/sales base ratios;
-    // corporate kept high since MNC corporation tax is genuinely large.
-    // currencyCode IEP at EUR-parity rate (0.92), euro-era display shows €.
     taxBaseRatios: {
       taxableIncome: 0.13,
-      corporateProfits: 0.22, // elevated due to MNC headquarters (real)
+      corporateProfits: 0.22,
       wagesAndSalaries: 0.23,
       importValue: 0.28,
       taxableSales: 0.12,
     },
-    otherRevenue: 8_000_000_000,
+    otherRevenue: 5_696_816_000,
     debt: {
-      principal: 235_000_000_000,
+      principal: 204_198_000_000,
       interestRate: 0.025,
-      ceiling: 300_000_000_000,
-      ceilingLastRaisedYear: 2023,
+      ceiling: 255_000_000_000,
+      ceilingLastRaisedYear: 2019,
     },
     creditRating: "AA",
-    // Must equal Σ(per-capita × population) of IE default spending laws
-    // so the no-laws fallback matches the with-laws expenditure breakdown.
     baselineSpendingByCategory: {
-      health: 24_490_200_000,
-      education: 10_985_400_000,
-      socialProtection: 15_896_700_000,
-      housing: 7_002_300_000,
-      transport: 5_701_800_000,
-      defense: 1_300_500_000,
-      other: 11_796_300_000,
+      health: 23_614_615_514,
+      education: 10_592_645_110,
+      socialProtection: 15_328_354_135,
+      housing: 6_751_950_667,
+      transport: 5_497_946_719,
+      defense: 1_254_003_948,
+      other: 11_374_553_454,
     },
-    baselineStateGrants: 8_000_000_000,
+    baselineStateGrants: 7_713_980_454,
     policyDefaults: COUNTRY_POLICY_CONFIGS.ie.defaults,
     policyOptionOverrides: COUNTRY_POLICY_CONFIGS.ie.optionIndexes,
     taxPolicyIds: {
@@ -1630,16 +1627,14 @@ const NATIONAL_BUDGET_SEED_CONFIGS: NationalBudgetSeedConfig[] = [
     taxPolicyIds: {},
   },
   // ── Nigeria ────────────────────────────────────────────────────────────────
-  // 2019 Buhari-era federal budget (~₦8.9T planned spending against ~₦4.4T
-  // revenue; oil-revenue heavy, wide deficit financed by domestic borrowing).
-  // GDP ~₦144T NGN (~$447B USD at 2019 ~₦306/USD). Narrow tax base (income tax
-  // take ~1% of GDP); the bulk of revenue is oil rents captured in `otherRevenue`.
+  // 2019 general government (IMF GFS 8.87% of GDP) against NBS 2010-base nominal
+  // GDP (NGN 145.64T). Federal spending alone was 6.7% (CBN Table B.1.1).
   {
     budgetId: "NG",
     countryId: "NG",
     fiscalYear: 2019,
-    population: 200_000_000,
-    gdp: 144_000_000_000_000, // ₦144T NGN
+    population: 200_963_603,
+    gdp: 145_640_000_000_000,
     currencyCode: "NGN",
     economicFactors: {
       gdpGrowth: 2.2,
@@ -1649,34 +1644,32 @@ const NATIONAL_BUDGET_SEED_CONFIGS: NationalBudgetSeedConfig[] = [
       lastUpdated: new Date(),
     },
     taxBaseRatios: {
-      taxableIncome: 0.05, // very narrow personal income tax base
+      taxableIncome: 0.05,
       corporateProfits: 0.03,
       wagesAndSalaries: 0.25,
       importValue: 0.15,
-      taxableSales: 0.3, // VAT base is narrow (5% standard rate)
+      taxableSales: 0.3,
     },
-    otherRevenue: 2_300_000_000_000, // oil rents — dominant revenue line
+    otherRevenue: 2_326_250_000_000,
     debt: {
       principal: 25_000_000_000_000,
-      interestRate: 0.13, // CBN Monetary Policy Rate
+      interestRate: 0.13,
       ceiling: 40_000_000_000_000,
       ceilingLastRaisedYear: 2019,
     },
     creditRating: "B",
-    // Must equal the NG spending calibration in ngLegislationTypes.ts
-    // (Σ per-capita × 200M population per category).
     baselineSpendingByCategory: {
-      socialSecurity: 1_500_000_000_000,
-      healthcare: 300_000_000_000,
-      education: 500_000_000_000,
-      defense: 600_000_000_000,
-      infrastructure: 2_000_000_000_000,
-      welfare: 400_000_000_000,
-      publicSafety: 200_000_000_000,
-      agriculture: 300_000_000_000,
-      other: 3_000_000_000_000,
+      socialSecurity: 1_975_000_000_000,
+      healthcare: 395_000_000_000,
+      education: 658_000_000_000,
+      defense: 790_000_000_000,
+      infrastructure: 2_633_000_000_000,
+      welfare: 527_000_000_000,
+      publicSafety: 263_000_000_000,
+      agriculture: 395_000_000_000,
+      other: 3_950_000_000_000,
     },
-    baselineStateGrants: 1_000_000_000_000,
+    baselineStateGrants: 1_317_000_000_000,
     policyDefaults: COUNTRY_POLICY_CONFIGS.ng.defaults,
     policyOptionOverrides: COUNTRY_POLICY_CONFIGS.ng.optionIndexes,
     taxPolicyIds: {
@@ -1687,19 +1680,15 @@ const NATIONAL_BUDGET_SEED_CONFIGS: NationalBudgetSeedConfig[] = [
       salesTax: "ng_vat_rate",
     },
   },
-  // 2019 western-market calibrations.
-  // Each row is explicit for 2019 rather than inherited from the 1991 or 1979
-  // bundle. Game-unit GDP scales the latest authored row by real USD-nominal
-  // GDP ratio; spending composition and tax-base ratios carry over; inflation,
-  // wage, growth, debt ratios, yields and ratings are 2019 anchors. Currency
-  // codes keep the game's legacy identity per country (EUR is DE-only).
+  // 2019 western-market calibrations (Eurostat EDP Oct 2020 vintage in EUR;
+  // TurkStat Oct 2020 general government in TRY; Sweden rebased to 2019 SEK).
   {
     budgetId: "FR",
     countryId: "FR",
     fiscalYear: 2019,
-    population: 67_000_000,
-    gdp: 11_700_000_000_000,
-    currencyCode: "FRF",
+    population: 67_098_800,
+    gdp: 2_425_708_000_000,
+    currencyCode: "EUR",
     economicFactors: {
       gdpGrowth: 1.8,
       wageGrowth: 1.7,
@@ -1714,23 +1703,23 @@ const NATIONAL_BUDGET_SEED_CONFIGS: NationalBudgetSeedConfig[] = [
       importValue: 0.2,
       taxableSales: 0.52,
     },
-    otherRevenue: 640_000_000_000,
+    otherRevenue: 132_688_300_855,
     debt: {
-      principal: 11_500_000_000_000,
+      principal: 2_380_041_000_000,
       interestRate: 0.005,
-      ceiling: 14_400_000_000_000,
+      ceiling: 2_975_000_000_000,
       ceilingLastRaisedYear: 2019,
     },
     creditRating: "AA",
     baselineSpendingByCategory: {
-      socialSecurity: 2_200_000_000_000,
-      healthcare: 1_050_000_000_000,
-      education: 750_000_000_000,
-      defense: 370_000_000_000,
-      infrastructure: 290_000_000_000,
-      other: 440_000_000_000,
+      socialSecurity: 556_997_414_583,
+      healthcare: 265_839_675_142,
+      education: 189_885_482_244,
+      defense: 93_676_837_907,
+      infrastructure: 73_422_386_468,
+      other: 111_399_482_917,
     },
-    baselineStateGrants: 180_000_000_000,
+    baselineStateGrants: 45_572_515_739,
     policyDefaults: COUNTRY_POLICY_CONFIGS.fr.defaults,
     policyOptionOverrides: COUNTRY_POLICY_CONFIGS.fr.optionIndexes,
     taxPolicyIds: {
@@ -1741,16 +1730,14 @@ const NATIONAL_BUDGET_SEED_CONFIGS: NationalBudgetSeedConfig[] = [
       salesTax: "fr_vat",
     },
   },
-  // ── Italy FY2019 (Conte I/II budget, lire game units) ─────────────────────
-  // 2019: near-stagnation (growth 0.5%), inflation 0.6%, debt ~134% GDP,
-  // 10y ~1.9%, BBB. Pension-heavy spend composition preserved from 1991.
+  // ── Italy FY2019 (Eurostat EDP Oct 2020 vintage, EUR) ─────────────────────
   {
     budgetId: "IT",
     countryId: "IT",
     fiscalYear: 2019,
-    population: 60_400_000,
-    gdp: 1_670_000_000_000_000,
-    currencyCode: "ITL",
+    population: 60_244_600,
+    gdp: 1_789_747_000_000,
+    currencyCode: "EUR",
     economicFactors: {
       gdpGrowth: 0.5,
       wageGrowth: 1.0,
@@ -1765,23 +1752,23 @@ const NATIONAL_BUDGET_SEED_CONFIGS: NationalBudgetSeedConfig[] = [
       importValue: 0.18,
       taxableSales: 0.32,
     },
-    otherRevenue: 105_000_000_000_000,
+    otherRevenue: 112_529_002_994,
     debt: {
-      principal: 2_240_000_000_000_000,
+      principal: 2_409_904_000_000,
       interestRate: 0.02,
-      ceiling: 2_800_000_000_000_000,
+      ceiling: 3_012_000_000_000,
       ceilingLastRaisedYear: 2019,
     },
     creditRating: "BBB",
     baselineSpendingByCategory: {
-      socialSecurity: 276_000_000_000_000,
-      healthcare: 105_000_000_000_000,
-      education: 81_000_000_000_000,
-      defense: 32_000_000_000_000,
-      infrastructure: 73_000_000_000_000,
-      other: 73_000_000_000_000,
+      socialSecurity: 332_990_927_930,
+      healthcare: 126_681_331_278,
+      education: 97_725_598_414,
+      defense: 38_607_643_818,
+      infrastructure: 88_073_687_460,
+      other: 88_073_687_460,
     },
-    baselineStateGrants: 41_000_000_000_000,
+    baselineStateGrants: 49_466_043_642,
     policyDefaults: COUNTRY_POLICY_CONFIGS.it.defaults,
     policyOptionOverrides: COUNTRY_POLICY_CONFIGS.it.optionIndexes,
     taxPolicyIds: {
@@ -1792,15 +1779,14 @@ const NATIONAL_BUDGET_SEED_CONFIGS: NationalBudgetSeedConfig[] = [
       salesTax: "it_vat",
     },
   },
-  // ── Spain FY2019 (Sanchez prorogued-budget year, peseta game units) ───────
-  // 2019: growth 2.0%, inflation 0.7%, debt ~95% GDP, 10y ~0.7%, A.
+  // ── Spain FY2019 (Eurostat EDP Oct 2020 vintage, EUR) ─────────────────────
   {
     budgetId: "ES",
     countryId: "ES",
     fiscalYear: 2019,
-    population: 47_000_000,
-    gdp: 93_400_000_000_000,
-    currencyCode: "ESP",
+    population: 47_330_000,
+    gdp: 1_244_772_000_000,
+    currencyCode: "EUR",
     economicFactors: {
       gdpGrowth: 2.0,
       wageGrowth: 2.0,
@@ -1815,23 +1801,23 @@ const NATIONAL_BUDGET_SEED_CONFIGS: NationalBudgetSeedConfig[] = [
       importValue: 0.18,
       taxableSales: 0.55,
     },
-    otherRevenue: 6_500_000_000_000,
+    otherRevenue: 86_627_601_713,
     debt: {
-      principal: 88_700_000_000_000,
+      principal: 1_188_859_000_000,
       interestRate: 0.01,
-      ceiling: 111_000_000_000_000,
+      ceiling: 1_486_000_000_000,
       ceilingLastRaisedYear: 2019,
     },
     creditRating: "A",
     baselineSpendingByCategory: {
-      socialSecurity: 13_400_000_000_000,
-      healthcare: 5_800_000_000_000,
-      education: 4_300_000_000_000,
-      defense: 1_700_000_000_000,
-      infrastructure: 3_800_000_000_000,
-      other: 3_400_000_000_000,
+      socialSecurity: 196_084_271_257,
+      healthcare: 84_872_296_514,
+      education: 62_922_564_657,
+      defense: 24_876_362_771,
+      infrastructure: 55_605_987_371,
+      other: 49_752_725_543,
     },
-    baselineStateGrants: 2_600_000_000_000,
+    baselineStateGrants: 38_046_201_886,
     policyDefaults: COUNTRY_POLICY_CONFIGS.es.defaults,
     policyOptionOverrides: COUNTRY_POLICY_CONFIGS.es.optionIndexes,
     taxPolicyIds: {
@@ -1842,14 +1828,13 @@ const NATIONAL_BUDGET_SEED_CONFIGS: NationalBudgetSeedConfig[] = [
       salesTax: "es_consumption_tax",
     },
   },
-  // ── Sweden FY2019 (Lofven January-Agreement budget, kronor) ───────────────
-  // 2019: growth 2.0%, CPIF inflation 1.7%, debt ~35% GDP, 10y ~0.1%, AAA.
+  // ── Sweden FY2019 (rebased to 2019 SEK from Eurostat regional total) ──────
   {
     budgetId: "SE",
     countryId: "SE",
     fiscalYear: 2019,
-    population: 10_300_000,
-    gdp: 2_300_000_000_000,
+    population: 10_230_185,
+    gdp: 5_020_330_000_000,
     currencyCode: "SEK",
     economicFactors: {
       gdpGrowth: 2.0,
@@ -1865,23 +1850,23 @@ const NATIONAL_BUDGET_SEED_CONFIGS: NationalBudgetSeedConfig[] = [
       importValue: 0.25,
       taxableSales: 0.3,
     },
-    otherRevenue: 125_000_000_000,
+    otherRevenue: 272_844_000_000,
     debt: {
-      principal: 800_000_000_000,
+      principal: 1_746_202_000_000,
       interestRate: 0.005,
-      ceiling: 1_000_000_000_000,
+      ceiling: 2_183_000_000_000,
       ceilingLastRaisedYear: 2019,
     },
     creditRating: "AAA",
     baselineSpendingByCategory: {
-      socialSecurity: 420_000_000_000,
-      healthcare: 190_000_000_000,
-      education: 150_000_000_000,
-      defense: 60_000_000_000,
-      infrastructure: 90_000_000_000,
-      other: 110_000_000_000,
+      socialSecurity: 916_756_000_000,
+      healthcare: 414_723_000_000,
+      education: 327_413_000_000,
+      defense: 130_965_000_000,
+      infrastructure: 196_448_000_000,
+      other: 240_103_000_000,
     },
-    baselineStateGrants: 90_000_000_000,
+    baselineStateGrants: 196_448_000_000,
     policyDefaults: COUNTRY_POLICY_CONFIGS.se.defaults,
     policyOptionOverrides: COUNTRY_POLICY_CONFIGS.se.optionIndexes,
     taxPolicyIds: {
@@ -1892,16 +1877,14 @@ const NATIONAL_BUDGET_SEED_CONFIGS: NationalBudgetSeedConfig[] = [
       salesTax: "se_vat",
     },
   },
-  // ── Turkey FY2019 (post-2018-crisis rebalancing budget, lira) ─────────────
-  // 2019: CPI inflation 15.2%, growth 0.9%, central debt ~33% GDP, high
-  // nominal rates ~15%, BB. Wage growth stays double-digit in nominal terms.
+  // ── Turkey FY2019 (TurkStat Oct 2020 general government, TRY) ─────────────
   {
     budgetId: "TR",
     countryId: "TR",
     fiscalYear: 2019,
-    population: 83_400_000,
-    gdp: 26_200_000_000_000,
-    currencyCode: "TRL",
+    population: 83_154_997,
+    gdp: 4_320_191_000_000,
+    currencyCode: "TRY",
     economicFactors: {
       gdpGrowth: 0.9,
       wageGrowth: 18.0,
@@ -1916,23 +1899,23 @@ const NATIONAL_BUDGET_SEED_CONFIGS: NationalBudgetSeedConfig[] = [
       importValue: 0.12,
       taxableSales: 0.35,
     },
-    otherRevenue: 1_470_000_000_000,
+    otherRevenue: 242_392_395_802,
     debt: {
-      principal: 8_600_000_000_000,
+      principal: 1_408_382_000_000,
       interestRate: 0.15,
-      ceiling: 10_800_000_000_000,
+      ceiling: 1_760_000_000_000,
       ceilingLastRaisedYear: 2019,
     },
     creditRating: "BB",
     baselineSpendingByCategory: {
-      defense: 990_000_000_000,
-      socialSecurity: 910_000_000_000,
-      education: 870_000_000_000,
-      healthcare: 420_000_000_000,
-      infrastructure: 910_000_000_000,
-      other: 460_000_000_000,
+      defense: 272_859_439_040,
+      socialSecurity: 250_810_191_441,
+      education: 239_785_567_641,
+      healthcare: 115_758_549_896,
+      infrastructure: 250_810_191_441,
+      other: 126_783_173_695,
     },
-    baselineStateGrants: 230_000_000_000,
+    baselineStateGrants: 63_391_586_848,
     policyDefaults: COUNTRY_POLICY_CONFIGS.tr.defaults,
     policyOptionOverrides: COUNTRY_POLICY_CONFIGS.tr.optionIndexes,
     taxPolicyIds: {
@@ -1943,16 +1926,14 @@ const NATIONAL_BUDGET_SEED_CONFIGS: NationalBudgetSeedConfig[] = [
       salesTax: "tr_sales_tax",
     },
   },
-  // ── Greece FY2019 (post-bailout surveillance budget, drachma game units) ──
-  // 2019: growth 1.9%, inflation 0.5%, debt ~181% GDP, 10y ~1.5%, B.
-  // Sourced from the 1979 composition (no 1991 GR row was ever authored).
+  // ── Greece FY2019 (Eurostat EDP Oct 2020 vintage, EUR) ────────────────────
   {
     budgetId: "GR",
     countryId: "GR",
     fiscalYear: 2019,
-    population: 10_700_000,
-    gdp: 5_600_000_000_000,
-    currencyCode: "GRD",
+    population: 10_709_700,
+    gdp: 183_413_000_000,
+    currencyCode: "EUR",
     economicFactors: {
       gdpGrowth: 1.9,
       wageGrowth: 1.5,
@@ -1967,23 +1948,23 @@ const NATIONAL_BUDGET_SEED_CONFIGS: NationalBudgetSeedConfig[] = [
       importValue: 0.16,
       taxableSales: 0.38,
     },
-    otherRevenue: 340_000_000_000,
+    otherRevenue: 11_135_789_286,
     debt: {
-      principal: 10_100_000_000_000,
+      principal: 331_072_000_000,
       interestRate: 0.015,
-      ceiling: 12_600_000_000_000,
+      ceiling: 414_000_000_000,
       ceilingLastRaisedYear: 2019,
     },
     creditRating: "B",
     baselineSpendingByCategory: {
-      defense: 340_000_000_000,
-      socialSecurity: 390_000_000_000,
-      education: 220_000_000_000,
-      healthcare: 210_000_000_000,
-      infrastructure: 280_000_000_000,
-      other: 220_000_000_000,
+      defense: 15_263_755_628,
+      socialSecurity: 17_508_425_574,
+      education: 9_876_547_760,
+      healthcare: 9_427_613_770,
+      infrastructure: 12_570_151_694,
+      other: 9_876_547_760,
     },
-    baselineStateGrants: 170_000_000_000,
+    baselineStateGrants: 7_631_877_814,
     policyDefaults: COUNTRY_POLICY_CONFIGS.gr.defaults,
     policyOptionOverrides: COUNTRY_POLICY_CONFIGS.gr.optionIndexes,
     taxPolicyIds: {
@@ -1994,16 +1975,14 @@ const NATIONAL_BUDGET_SEED_CONFIGS: NationalBudgetSeedConfig[] = [
       salesTax: "gr_sales_tax",
     },
   },
-  // ── Austria FY2019 (Kurz/Bierlein consolidation budget, schilling) ────────
-  // 2019: growth 1.6%, inflation 1.5%, debt ~71% GDP, 10y ~0.1%, AA.
-  // Sourced from the 1979 composition (no 1991 AT row was ever authored).
+  // ── Austria FY2019 (Eurostat EDP Oct 2020 vintage, EUR) ───────────────────
   {
     budgetId: "AT",
     countryId: "AT",
     fiscalYear: 2019,
-    population: 8_900_000,
-    gdp: 5_300_000_000_000,
-    currencyCode: "ATS",
+    population: 8_901_100,
+    gdp: 397_575_000_000,
+    currencyCode: "EUR",
     economicFactors: {
       gdpGrowth: 1.6,
       wageGrowth: 2.2,
@@ -2018,23 +1997,23 @@ const NATIONAL_BUDGET_SEED_CONFIGS: NationalBudgetSeedConfig[] = [
       importValue: 0.28,
       taxableSales: 0.48,
     },
-    otherRevenue: 230_000_000_000,
+    otherRevenue: 17_253_254_717,
     debt: {
-      principal: 3_800_000_000_000,
+      principal: 280_344_000_000,
       interestRate: 0.005,
-      ceiling: 4_800_000_000_000,
+      ceiling: 350_000_000_000,
       ceilingLastRaisedYear: 2019,
     },
     creditRating: "AA",
     baselineSpendingByCategory: {
-      defense: 63_000_000_000,
-      socialSecurity: 550_000_000_000,
-      education: 290_000_000_000,
-      healthcare: 260_000_000_000,
-      infrastructure: 320_000_000_000,
-      other: 260_000_000_000,
+      defense: 6_099_609_549,
+      socialSecurity: 53_250_559_554,
+      education: 28_077_567_765,
+      healthcare: 25_172_991_789,
+      infrastructure: 30_982_143_740,
+      other: 25_172_991_789,
     },
-    baselineStateGrants: 230_000_000_000,
+    baselineStateGrants: 22_268_415_813,
     policyDefaults: COUNTRY_POLICY_CONFIGS.at.defaults,
     policyOptionOverrides: COUNTRY_POLICY_CONFIGS.at.optionIndexes,
     taxPolicyIds: {
@@ -2045,16 +2024,14 @@ const NATIONAL_BUDGET_SEED_CONFIGS: NationalBudgetSeedConfig[] = [
       salesTax: "at_sales_tax",
     },
   },
-  // ── Finland FY2019 (Rinne surplus-target budget, markka) ──────────────────
-  // 2019: growth 1.4%, inflation 1.1%, debt ~59% GDP, 10y ~0.1%, AA.
-  // Sourced from the 1979 composition (no 1991 FI row was ever authored).
+  // ── Finland FY2019 (Eurostat EDP Oct 2020 vintage, EUR) ───────────────────
   {
     budgetId: "FI",
     countryId: "FI",
     fiscalYear: 2019,
-    population: 5_500_000,
-    gdp: 1_000_000_000_000,
-    currencyCode: "FIM",
+    population: 5_525_292,
+    gdp: 240_556_000_000,
+    currencyCode: "EUR",
     economicFactors: {
       gdpGrowth: 1.4,
       wageGrowth: 2.1,
@@ -2069,23 +2046,23 @@ const NATIONAL_BUDGET_SEED_CONFIGS: NationalBudgetSeedConfig[] = [
       importValue: 0.26,
       taxableSales: 0.44,
     },
-    otherRevenue: 56_000_000_000,
+    otherRevenue: 13_471_136_000,
     debt: {
-      principal: 590_000_000_000,
+      principal: 142_539_000_000,
       interestRate: 0.005,
-      ceiling: 740_000_000_000,
+      ceiling: 178_000_000_000,
       ceilingLastRaisedYear: 2019,
     },
     creditRating: "AA",
     baselineSpendingByCategory: {
-      defense: 15_000_000_000,
-      socialSecurity: 106_000_000_000,
-      education: 63_000_000_000,
-      healthcare: 50_000_000_000,
-      infrastructure: 56_000_000_000,
-      other: 50_000_000_000,
+      defense: 4_903_973_269,
+      socialSecurity: 34_654_744_436,
+      education: 20_596_687_731,
+      healthcare: 16_346_577_564,
+      infrastructure: 18_308_166_872,
+      other: 16_346_577_564,
     },
-    baselineStateGrants: 50_000_000_000,
+    baselineStateGrants: 16_346_577_564,
     policyDefaults: COUNTRY_POLICY_CONFIGS.fi.defaults,
     policyOptionOverrides: COUNTRY_POLICY_CONFIGS.fi.optionIndexes,
     taxPolicyIds: {
@@ -2619,8 +2596,10 @@ function getUncalibratedNationalBudgetSeedConfigsForPreset(
     return overlayNationalBudgetConfigs(
       // The seven transition republic budgets are scoped to the 1991 world.
       // Later presets may reintroduce a country only with a later authored row.
-      getUncalibratedNationalBudgetSeedConfigsForPreset("1991-default").filter(
-        (config) => !TRANSITION_1991_BUDGET_COUNTRIES.includes(config.countryId)
+      buildNationalBudgets1999(
+        getUncalibratedNationalBudgetSeedConfigsForPreset("1991-default").filter(
+          (config) => !TRANSITION_1991_BUDGET_COUNTRIES.includes(config.countryId)
+        )
       ),
       NATIONAL_BUDGET_SEED_CONFIGS_1999,
       1999
@@ -2628,7 +2607,7 @@ function getUncalibratedNationalBudgetSeedConfigsForPreset(
   }
   if (preset === "2007-default") {
     return overlayNationalBudgetConfigs(
-      getUncalibratedNationalBudgetSeedConfigsForPreset("1999-default"),
+      buildNationalBudgets2007(getUncalibratedNationalBudgetSeedConfigsForPreset("1999-default")),
       NATIONAL_BUDGET_SEED_CONFIGS_2007,
       2007
     );

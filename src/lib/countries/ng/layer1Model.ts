@@ -18,6 +18,8 @@ import { censusRecords } from "@/lib/seeds/international/convertLayer1Census";
 import type { CountryLayer1Model, DemographicPosition } from "@/lib/seeds/international/types";
 import { ngRegionCensusData } from "@/lib/seeds/ng/ngRegionCensusData";
 import type { NGRegionLayer1 } from "@/lib/seeds/ng/ngRegionCensusData";
+import { ngRegionCensusData1999 } from "@/lib/seeds/ng/ngRegionCensusData1999";
+import { ngRegionCensusData2019 } from "@/lib/seeds/ng/ngRegionCensusData2019";
 import type { EraId } from "@/lib/seeds/presetSelector";
 
 // ── Constants ─────────────────────────────────────────────────────────────────
@@ -313,9 +315,9 @@ const ERA_CENSUS: Record<EraId, Record<string, NGRegionLayer1>> = {
   "1953": ngRegionCensusData, // SCAFFOLD: colonial Nigeria; replace with 1953-era census when authored
   "1979": ngRegionCensusData, // SCAFFOLD: replace with 1979-era census when authored
   "1991": ngRegionCensusData, // SCAFFOLD: replace with 1991-era census when authored
-  "1999": ngRegionCensusData, // SCAFFOLD: replace with 1999-era census when authored
+  "1999": ngRegionCensusData1999, // 1999 UN WPP/WUP modelled estimates + UIS attainment
   "2007": ngRegionCensusData, // SCAFFOLD: replace with 2007-era census when authored
-  "2019": ngRegionCensusData, // 2019 base (NPC/NBS estimates)
+  "2019": ngRegionCensusData2019, // 2019 estimates/projections (UN WPP/NDHS/NLSS)
   "2023": ngRegionCensusData, // SCAFFOLD: replace with 2023-era census when authored
   "2027": ngRegionCensusData,
 };

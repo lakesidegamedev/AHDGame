@@ -67,6 +67,18 @@ import {
   US_SENATE_1953,
   US_GOVERNOR_1953,
 } from "@/lib/countries/us/data/historicalSeats1953";
+import {
+  US_EXECUTIVE_1979,
+  US_HOUSE_1979,
+  US_SENATE_1979,
+} from "@/lib/countries/us/data/historicalSeats1979";
+import {
+  US_EXECUTIVE_1999,
+  US_HOUSE_1999,
+  US_SENATE_1999,
+} from "@/lib/countries/us/data/historicalSeats1999";
+import { UK_COMMONS_1999 } from "@/lib/countries/uk/data/historicalSeats1999";
+import { JP_SANGIIN_1999, JP_SHUGIIN_1999 } from "@/lib/countries/jp/data/historicalSeats1999";
 import { US_STATE_SENATE_1990 } from "@/lib/countries/us/data/historicalSeats1990";
 import {
   US_HOUSE_1992,
@@ -133,6 +145,15 @@ export {
   US_HOUSE_1953,
   US_SENATE_1953,
   US_GOVERNOR_1953,
+  US_EXECUTIVE_1979,
+  US_HOUSE_1979,
+  US_SENATE_1979,
+  US_EXECUTIVE_1999,
+  US_HOUSE_1999,
+  US_SENATE_1999,
+  UK_COMMONS_1999,
+  JP_SHUGIIN_1999,
+  JP_SANGIIN_1999,
   US_STATE_SENATE_1990,
   US_HOUSE_1992,
   US_SENATE_1992,
@@ -513,8 +534,15 @@ export const SEAT_GROUPS_1953: SeatGroups = mergeGroups(
 
 export const SEAT_GROUPS_1979: SeatGroups = mergeGroups(
   {
+    US: [...US_EXECUTIVE_1979, ...US_HOUSE_1979, ...US_SENATE_1979],
     RU: [...SU_SUPREME_SOVIET_1979],
     DD: [...DD_VOLKSKAMMER_1979],
   },
   byPartyPrefix(BLOC_CHAMBERS_1979, BLOC_PREFIXES)
 );
+
+export const SEAT_GROUPS_1999: SeatGroups = {
+  US: [...US_EXECUTIVE_1999, ...US_HOUSE_1999, ...US_SENATE_1999],
+  UK: [...UK_COMMONS_1999],
+  JP: [...JP_SHUGIIN_1999, ...JP_SANGIIN_1999],
+};

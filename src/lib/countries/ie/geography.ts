@@ -5,11 +5,13 @@ import { modernRegionalPopulation2027 } from "@/lib/seeds/reference/modernRegion
 import { ieMetricPresets1953 } from "./data/ieMetricPresets1953";
 import { ieMetricPresets1979 } from "./data/ieMetricPresets1979";
 import { ieMetricPresets1991, ieMetricPresets2019 } from "./data/ieMetricPresets";
+import { ieMetricPresets1999 } from "./data/ieMetricPresets1999";
 import { iePopulationAnchors1991, iePopulationAnchors2019 } from "./data/iePopulationAnchors";
 import { ieRegionCensusData } from "./data/ieRegionCensusData";
 import { ieRegionCensusData1953 } from "./data/ieRegionCensusData1953";
 import { ieRegionCensusData1979 } from "./data/ieRegionCensusData1979";
 import { ieRegionCensusData1991 } from "./data/ieRegionCensusData1991";
+import { ieRegionCensusData1999 } from "./data/ieRegionCensusData1999";
 import { ieRegions } from "./data/ieRegions";
 import { ieRegions1953 } from "./data/ieRegions1953";
 import { ieRegions1979 } from "./data/ieRegions1979";
@@ -53,12 +55,14 @@ const regionNames: Record<string, string> = Object.fromEntries(
 const censusBundles = {
   "1953-default": ieRegionCensusData1953,
   "1979-default": ieRegionCensusData1979,
-  "2019-default": ieRegionCensusData,
   "1991-default": ieRegionCensusData1991,
+  "1999-default": ieRegionCensusData1999,
+  "2019-default": ieRegionCensusData,
 };
 
 const metricPresetBundles = {
   "2019-default": ieMetricPresets2019,
+  "1999-default": ieMetricPresets1999,
   "1991-default": ieMetricPresets1991,
   "1953-default": ieMetricPresets1953,
   "1979-default": ieMetricPresets1979,

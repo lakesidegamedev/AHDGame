@@ -365,7 +365,7 @@ describe("S5 — presidential player countries seed an executive", () => {
    * "independent" via resolvePartyId. A fake independent president is worse than
    * an empty chair, so the vacancy stands until the 1979 US party roster exists.
    */
-  const AUTHORED_VACANT_EXECUTIVE = new Set(["1979-default/US"]);
+  const AUTHORED_VACANT_EXECUTIVE = new Set<string>();
 
   it("every presidential player country has a president in every era", () => {
     const missing: string[] = [];

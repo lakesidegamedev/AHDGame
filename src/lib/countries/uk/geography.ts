@@ -4,12 +4,14 @@ import type { CountryGeography } from "../contract";
 import { ukMetricPresets1953 } from "./data/ukMetricPresets1953";
 import { ukMetricPresets1979 } from "./data/ukMetricPresets1979";
 import { ukMetricPresets1991, ukMetricPresets2019 } from "./data/ukMetricPresets";
+import { ukMetricPresets1999 } from "./data/ukMetricPresets1999";
 import { ukMetricPresets2027 } from "./data/ukMetricPresets2027";
 import { ukPopulationAnchors1991, ukPopulationAnchors2019 } from "./data/ukPopulationAnchors";
 import { ukRegionCensusData } from "./data/ukRegionCensusData";
 import { ukRegionCensusData1953 } from "./data/ukRegionCensusData1953";
 import { ukRegionCensusData1979 } from "./data/ukRegionCensusData1979";
 import { ukRegionCensusData1991 } from "./data/ukRegionCensusData1991";
+import { ukRegionCensusData1999 } from "./data/ukRegionCensusData1999";
 import { ukRegionCensusData2027 } from "./data/ukRegionCensusData2027";
 import { ukRegions } from "./data/ukRegions";
 import { ukRegions1953 } from "./data/ukRegions1953";
@@ -56,14 +58,16 @@ const regionNames: Record<string, string> = Object.fromEntries(
 const censusBundles = {
   "1953-default": ukRegionCensusData1953,
   "1979-default": ukRegionCensusData1979,
-  "2019-default": ukRegionCensusData,
   "1991-default": ukRegionCensusData1991,
+  "1999-default": ukRegionCensusData1999,
+  "2019-default": ukRegionCensusData,
   "2027-default": ukRegionCensusData2027,
 };
 
 const metricPresetBundles = {
   "2027-default": ukMetricPresets2027,
   "2019-default": ukMetricPresets2019,
+  "1999-default": ukMetricPresets1999,
   "1991-default": ukMetricPresets1991,
   "1979-default": ukMetricPresets1979,
   "1953-default": ukMetricPresets1953,

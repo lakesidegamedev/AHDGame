@@ -22,7 +22,11 @@ export function getSeedCurrencyCode(countryId: CountryId, preset: string): Curre
     countryHasFeature("roLib", countryId)
   )
     return "RON";
-  if (preset === "2027-default" && countryHasFeature("trLib", countryId)) return "TRY";
+  if (
+    (preset === "2007-default" || preset === "2019-default" || preset === "2027-default") &&
+    countryHasFeature("trLib", countryId)
+  )
+    return "TRY";
   if (preset === "2019-default" && countryHasFeature("bgLib", countryId)) return "BGN";
   return COUNTRY_CURRENCY_MAP[countryId];
 }

@@ -14,6 +14,8 @@ import { convertLayer1Census } from "@/lib/seeds/international/convertLayer1Cens
 import type { CountryLayer1Model, DemographicPosition } from "@/lib/seeds/international/types";
 import { seRegionCensusData, type SERegionLayer1 } from "@/lib/seeds/se/seRegionCensusData";
 import { seRegionCensusData1953 } from "@/lib/seeds/se/seRegionCensusData1953";
+import { seRegionCensusData1999 } from "@/lib/seeds/se/seRegionCensusData1999";
+import { seRegionCensusData2019 } from "@/lib/seeds/se/seRegionCensusData2019";
 import type { EraId } from "@/lib/seeds/presetSelector";
 
 const SE_GROUP_IDS = [
@@ -194,9 +196,9 @@ const ERA_CENSUS: Partial<Record<EraId, Record<string, SERegionLayer1>>> = {
   "1953": seRegionCensusData1953,
   "1979": seRegionCensusData,
   "1991": seRegionCensusData,
-  "1999": seRegionCensusData,
+  "1999": seRegionCensusData1999,
   "2007": seRegionCensusData,
-  "2019": seRegionCensusData,
+  "2019": seRegionCensusData2019,
   "2023": seRegionCensusData,
   "2027": seRegionCensusData,
 };

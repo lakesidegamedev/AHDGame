@@ -1,25 +1,16 @@
-/**
- * SEED INDEPENDENCE — DO NOT DERIVE FROM ANOTHER ERA.
- * Each era seed is self-contained. This file MUST NOT import and transform
- * another era's region data. All values are authored for 2007 directly.
- * Type-only imports are allowed.
- *
- * China macro-regions for the 2007-default preset (Hu Jintao era, WTO-boom
- * China, 10th/11th NPC). The 7 macro-regions are structurally stable; the
- * era-specific values are 2007 population and ~2007 regional GDP (CNY millions —
- * the coastal export surge well advanced). `houseDistricts`/`stateSenateSeats`
- * are structural.
- */
 import type { State } from "@/lib/db/types/state";
 
+/**
+ * China 2007 macro-regions: China Statistical Yearbook 2008 table 2-15 provincial GRP (CNY millions; provincial sum exceeds national headline by ~10.5%, standard NBS compilation) and table 3-3 year-end 2007 population.
+ */
 export const cnRegions2007: State[] = [
   {
     _id: "DB",
     countryId: "CN",
     regionType: "province",
     name: "Dongbei",
-    population: 108_000_000,
-    gdp: 2_400_000,
+    population: 108520000,
+    gdp: 2337318,
     houseDistricts: 238,
     stateSenateSeats: 175,
     region: "Dongbei",
@@ -30,8 +21,8 @@ export const cnRegions2007: State[] = [
     countryId: "CN",
     regionType: "province",
     name: "Huabei",
-    population: 138_000_000,
-    gdp: 3_800_000,
+    population: 154890000,
+    gdp: 3993769,
     houseDistricts: 323,
     stateSenateSeats: 235,
     region: "Huabei",
@@ -42,8 +33,8 @@ export const cnRegions2007: State[] = [
     countryId: "CN",
     regionType: "province",
     name: "Huadong",
-    population: 385_000_000,
-    gdp: 9_800_000,
+    population: 379770000,
+    gdp: 10478991,
     houseDistricts: 922,
     stateSenateSeats: 671,
     region: "Huadong",
@@ -54,8 +45,8 @@ export const cnRegions2007: State[] = [
     countryId: "CN",
     regionType: "province",
     name: "Huazhong",
-    population: 172_000_000,
-    gdp: 3_000_000,
+    population: 214140000,
+    gdp: 3344314,
     houseDistricts: 395,
     stateSenateSeats: 287,
     region: "Huazhong",
@@ -66,8 +57,8 @@ export const cnRegions2007: State[] = [
     countryId: "CN",
     regionType: "province",
     name: "Huanan",
-    population: 138_000_000,
-    gdp: 3_800_000,
+    population: 150620000,
+    gdp: 3826333,
     houseDistricts: 316,
     stateSenateSeats: 230,
     region: "Huanan",
@@ -78,8 +69,8 @@ export const cnRegions2007: State[] = [
     countryId: "CN",
     regionType: "province",
     name: "Xinan",
-    population: 205_000_000,
-    gdp: 2_400_000,
+    population: 195030000,
+    gdp: 2245321,
     houseDistricts: 466,
     stateSenateSeats: 339,
     region: "Xinan",
@@ -90,8 +81,8 @@ export const cnRegions2007: State[] = [
     countryId: "CN",
     regionType: "province",
     name: "Xibei",
-    population: 138_000_000,
-    gdp: 1_800_000,
+    population: 96220000,
+    gdp: 1336416,
     houseDistricts: 320,
     stateSenateSeats: 232,
     region: "Xibei",

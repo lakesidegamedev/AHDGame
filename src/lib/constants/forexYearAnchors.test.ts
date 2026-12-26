@@ -12,6 +12,8 @@ import {
   INITIAL_RATES_1953,
   INITIAL_RATES_1979,
   INITIAL_RATES_1991,
+  INITIAL_RATES_1999,
+  INITIAL_RATES_2007,
   INITIAL_RATES_2019_TRANSITION,
   getInitialRates,
   getInitialRatesForYear,
@@ -32,6 +34,8 @@ describe("forex year anchors", () => {
     expect(getInitialRates("1953-default")).toBe(INITIAL_RATES_1953);
     expect(getInitialRates("1979-default")).toBe(INITIAL_RATES_1979);
     expect(getInitialRates("1991-default")).toBe(INITIAL_RATES_1991);
+    expect(getInitialRates("1999-default")).toBe(INITIAL_RATES_1999);
+    expect(getInitialRates("2007-default")).toBe(INITIAL_RATES_2007);
     expect(getInitialRates("2019-default")).toBe(INITIAL_RATES_2019_TRANSITION);
     // The 2019 world's variants read the 2019 table.
     expect(getInitialRates("empty")).toBe(INITIAL_RATES_2019_TRANSITION);
@@ -39,16 +43,17 @@ describe("forex year anchors", () => {
   });
 
   it("refuses to seed a preset without its own table", () => {
-    for (const preset of ["1999-default", "2007-default", "2023-default", "custom"]) {
+    for (const preset of ["custom"]) {
       expect(() => getInitialRates(preset), preset).toThrow(SeedContractError);
     }
+    expect(() => getInitialRates("2023-default"), "2023-default").toThrow(SeedContractError);
   });
 
   it("keeps running worlds on interpolated anchors instead of 2019 money", () => {
-    const rates1999 = getRuntimeInitialRates("1999-default");
-    const ng = rates1999.NG;
+    const rates2007 = getRuntimeInitialRates("2007-default");
+    const ng = rates2007.NG;
     expect(ng).toBeDefined();
-    // The bug: 1550 (a 2019 rate) for a 1999 world.
+    // The bug: 1550 (a 2019 rate) for a pre-2019 world.
     expect(ng).toBeLessThan(INITIAL_RATES.NG!);
     // And it must land between the bracketing anchors, not outside them.
     expect(ng!).toBeGreaterThan(INITIAL_RATES_1991.NG!);

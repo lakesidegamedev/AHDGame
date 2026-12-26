@@ -14,14 +14,10 @@ import { COMMODITY_BASE_PRICES, COMMODITY_TYPES } from "./commodities";
 import { getEraCommodityBasePrice, getEraNominalScale } from "./sectorSeedEra";
 
 describe("getEraCommodityBasePrice", () => {
-  it("is a strict no-op for every modern preset, alias and unknown string", () => {
+  it("is a strict no-op for every uncalibrated preset, alias and unknown string", () => {
     for (const preset of [
       "2019-default",
       "2023-default",
-      "1991-default",
-      "1999-default",
-      "2007-default",
-      "1979-default",
       "empty",
       "2019-no-parties",
       "not-a-real-preset",
@@ -32,6 +28,82 @@ describe("getEraCommodityBasePrice", () => {
         expect(getEraCommodityBasePrice(modern, preset), `${commodity} @ ${preset}`).toBe(modern);
       }
     }
+  });
+
+  it("deflates a 1979 world by the era's nominal price level", () => {
+    const scale = getEraNominalScale("1979-default");
+    expect(scale).toBeLessThan(0.2);
+    expect(scale).toBeGreaterThan(0.1);
+
+    for (const commodity of COMMODITY_TYPES) {
+      const modern = COMMODITY_BASE_PRICES[commodity];
+      const scaled = getEraCommodityBasePrice(modern, "1979-default");
+      expect(scaled).toBeCloseTo(modern * scale, 6);
+      expect(scaled).toBeGreaterThan(0);
+    }
+
+    const ratioModern = COMMODITY_BASE_PRICES.steel / COMMODITY_BASE_PRICES.energy;
+    const ratio1979 =
+      getEraCommodityBasePrice(COMMODITY_BASE_PRICES.steel, "1979-default") /
+      getEraCommodityBasePrice(COMMODITY_BASE_PRICES.energy, "1979-default");
+    expect(ratio1979).toBeCloseTo(ratioModern, 6);
+  });
+
+  it("deflates a 1991 world by the era's nominal price level", () => {
+    const scale = getEraNominalScale("1991-default");
+    expect(scale).toBeLessThan(0.5);
+    expect(scale).toBeGreaterThan(0.2);
+
+    for (const commodity of COMMODITY_TYPES) {
+      const modern = COMMODITY_BASE_PRICES[commodity];
+      const scaled = getEraCommodityBasePrice(modern, "1991-default");
+      expect(scaled).toBeCloseTo(modern * scale, 6);
+      expect(scaled).toBeGreaterThan(0);
+    }
+
+    const ratioModern = COMMODITY_BASE_PRICES.steel / COMMODITY_BASE_PRICES.energy;
+    const ratio1991 =
+      getEraCommodityBasePrice(COMMODITY_BASE_PRICES.steel, "1991-default") /
+      getEraCommodityBasePrice(COMMODITY_BASE_PRICES.energy, "1991-default");
+    expect(ratio1991).toBeCloseTo(ratioModern, 6);
+  });
+
+  it("deflates a 1999 world by the era's nominal price level", () => {
+    const scale = getEraNominalScale("1999-default");
+    expect(scale).toBeLessThan(0.55);
+    expect(scale).toBeGreaterThan(0.45);
+
+    for (const commodity of COMMODITY_TYPES) {
+      const modern = COMMODITY_BASE_PRICES[commodity];
+      const scaled = getEraCommodityBasePrice(modern, "1999-default");
+      expect(scaled).toBeCloseTo(modern * scale, 6);
+      expect(scaled).toBeGreaterThan(0);
+    }
+
+    const ratioModern = COMMODITY_BASE_PRICES.steel / COMMODITY_BASE_PRICES.energy;
+    const ratio1999 =
+      getEraCommodityBasePrice(COMMODITY_BASE_PRICES.steel, "1999-default") /
+      getEraCommodityBasePrice(COMMODITY_BASE_PRICES.energy, "1999-default");
+    expect(ratio1999).toBeCloseTo(ratioModern, 6);
+  });
+
+  it("deflates a 2007 world by the era's nominal price level", () => {
+    const scale = getEraNominalScale("2007-default");
+    expect(scale).toBeLessThan(0.75);
+    expect(scale).toBeGreaterThan(0.6);
+
+    for (const commodity of COMMODITY_TYPES) {
+      const modern = COMMODITY_BASE_PRICES[commodity];
+      const scaled = getEraCommodityBasePrice(modern, "2007-default");
+      expect(scaled).toBeCloseTo(modern * scale, 6);
+      expect(scaled).toBeGreaterThan(0);
+    }
+
+    const ratioModern = COMMODITY_BASE_PRICES.steel / COMMODITY_BASE_PRICES.energy;
+    const ratio2007 =
+      getEraCommodityBasePrice(COMMODITY_BASE_PRICES.steel, "2007-default") /
+      getEraCommodityBasePrice(COMMODITY_BASE_PRICES.energy, "2007-default");
+    expect(ratio2007).toBeCloseTo(ratioModern, 6);
   });
 
   it("deflates a 1953 world by the era's nominal-money scale", () => {

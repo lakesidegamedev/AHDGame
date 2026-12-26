@@ -195,14 +195,14 @@ describe("reset preflight", () => {
   it("throws one error listing every gap before anything is written", () => {
     let caught: unknown;
     try {
-      assertSeedContractForReset("1999-default");
+      assertSeedContractForReset("2007-default");
     } catch (error) {
       caught = error;
     }
     expect(caught).toBeInstanceOf(SeedContractError);
     const error = caught as SeedContractError;
-    expect(error.preset).toBe("1999-default");
-    expect(error.gaps.length).toBe(checkSeedContract("1999-default").length);
+    expect(error.preset).toBe("2007-default");
+    expect(error.gaps.length).toBe(checkSeedContract("2007-default").length);
     expect(error.message).toContain("electionAnchors");
     expect(error.message).toContain("alignment");
   });

@@ -361,6 +361,10 @@ export const ERA_COUNTRY_CONFIG_OVERRIDES: Record<
     // Modern lira: the 2027 budget and bonds seed in TRY.
     TR: TR_ERAS["2027-default"]?.config,
   },
+  "1999-default": {
+    UK: UK_ERAS["1999-default"]?.config,
+    JP: JP_ERAS["1999-default"]?.config,
+  },
   "1991-default": {
     UK: UK_ERAS["1991-default"]?.config,
     JP: JP_ERAS["1991-default"]?.config,

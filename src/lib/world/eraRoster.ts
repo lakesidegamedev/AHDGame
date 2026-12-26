@@ -144,8 +144,6 @@ const ERA_ROSTER_LITERAL = {
     // isEasternBlocEra gate) but held out of COUNTRY_ORDER on purpose.
     latent: ["UKR", "BLR", "BAL"],
     vacantChambers: [
-      "US.house",
-      "US.senate",
       "UK.commons",
       "JP.shugiin",
       "JP.sangiin",
@@ -159,6 +157,9 @@ const ERA_ROSTER_LITERAL = {
       "IE.dail",
       "IE.seanad",
     ],
+    // CA-11 (Leo Ryan, D) and WI-06 (William Steiger, R) died after re-election
+    // before the 96th Congress opened on January 3, 1979.
+    vacantSeats: { "US.house": 2 },
   },
   "1991-default": {
     default: "absent",
@@ -197,11 +198,6 @@ const ERA_ROSTER_LITERAL = {
     player: ["US", "UK", "JP"],
     econ: ["DE", "IE", "CN", "BR", "NG", "FR", "IT", "ES", "SE", "TR", "AT", "FI", "GR"],
     npp: ["RU", "PL", "HU", "RO", "BG", "YU"],
-    // These presets reuse the 2020 seat arrays wholesale (see the fallback note
-    // on getPresetSeats), so they inherit its five February 2020 vacancies. Not
-    // a claim about this era: it follows the seat data, which is itself the
-    // 2020 roster until real rosters are authored.
-    vacantSeats: { "US.house": 5 },
   },
   "2007-default": {
     default: "absent",

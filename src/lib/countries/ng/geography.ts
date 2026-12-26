@@ -5,9 +5,12 @@ import { modernRegionalPopulation2027 } from "@/lib/seeds/reference/modernRegion
 import { ngMetricPresets1953 } from "./data/ngMetricPresets1953";
 import { ngMetricPresets1979 } from "./data/ngMetricPresets1979";
 import { ngMetricPresets1991, ngMetricPresets2019 } from "./data/ngMetricPresets";
+import { ngMetricPresets1999 } from "./data/ngMetricPresets1999";
 import { ngRegionCensusData } from "@/lib/seeds/ng/ngRegionCensusData";
 import { ngRegionCensusData1953 } from "@/lib/seeds/ng/ngRegionCensusData1953";
 import { ngRegionCensusData1979 } from "@/lib/seeds/ng/ngRegionCensusData1979";
+import { ngRegionCensusData1999 } from "@/lib/seeds/ng/ngRegionCensusData1999";
+import { ngRegionCensusData2019 } from "@/lib/seeds/ng/ngRegionCensusData2019";
 import { ngRegions } from "./data/ngRegions";
 import { ngRegions1953 } from "./data/ngRegions1953";
 import { ngRegions1979 } from "./data/ngRegions1979";
@@ -49,11 +52,13 @@ const censusBundles = {
   "1953-default": ngRegionCensusData1953,
   "1979-default": ngRegionCensusData1979,
   "1991-default": ngRegionCensusData,
-  "2019-default": ngRegionCensusData,
+  "1999-default": ngRegionCensusData1999,
+  "2019-default": ngRegionCensusData2019,
 };
 
 const metricPresetBundles = {
   "2019-default": ngMetricPresets2019,
+  "1999-default": ngMetricPresets1999,
   "1991-default": ngMetricPresets1991,
   "1953-default": ngMetricPresets1953,
   "1979-default": ngMetricPresets1979,

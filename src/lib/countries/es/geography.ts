@@ -6,6 +6,9 @@ import { esRegionCensusData1953 } from "@/lib/seeds/es/esRegionCensusData1953";
 import { esRegions } from "./data/esRegions";
 import { esRegions1991 } from "./data/esRegions1991";
 import { esRegions1953 } from "./data/esRegions1953";
+import { esRegions1999 } from "./data/esRegions1999";
+import { esRegions2007 } from "./data/esRegions2007";
+import { esRegions2019 } from "./data/esRegions2019";
 import { esStateMetrics } from "./data/esStateMetrics";
 import {
   ES_ADJACENCY_MAP,
@@ -52,7 +55,9 @@ const regionBundles = {
   "1991-default": esRegions1991,
   "1953-default": esRegions1953,
   "1979-default": esRegions,
-  "2019-default": esRegions,
+  "1999-default": esRegions1999,
+  "2007-default": esRegions2007,
+  "2019-default": esRegions2019,
   "2027-default": modernRegionalPopulation2027("ES", esRegions),
 };
 
