@@ -63,7 +63,21 @@ type Row = Record<string, unknown>;
 function profileDb(rows: Record<string, Row[]>): Db {
   return {
     collection: (name: string) => ({
-      findOne: async () => rows[name]?.[0] ?? null,
+      findOne: async (_filter?: unknown, options?: { projection?: Record<string, 0 | 1> }) => {
+        const doc = rows[name]?.[0] ?? null;
+        if (!doc || !options?.projection) return doc;
+        const projection = options.projection;
+        const includeKeys = Object.entries(projection)
+          .filter(([, value]) => value === 1)
+          .map(([key]) => key);
+        if (includeKeys.length === 0) return doc;
+        const projected: Row = {};
+        if (projection._id !== 0 && "_id" in doc) projected._id = doc._id;
+        for (const key of includeKeys) {
+          if (key in doc) projected[key] = doc[key];
+        }
+        return projected;
+      },
       countDocuments: async () => 0,
       find: () => {
         const cursor = {

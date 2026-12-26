@@ -53,6 +53,7 @@ import { getNextSequentialId } from "@/lib/db/sequentialId";
 import { randomBrandColor } from "@/lib/corporations/brandColor";
 import { boardSeatCount, initialBoardSeats } from "@/lib/corporations/board/rules";
 import { nppOpeningUnits } from "@/lib/admin/seed/rules/nppOpeningSize";
+import { estimateOpeningEarningsBookValueAnchor } from "@/lib/admin/seed/rules/nppOpeningProfile";
 import { seedPlantLedger } from "@/lib/corporations/plantLedger";
 import { createNPP } from "@/lib/npp/generator";
 import {
@@ -177,6 +178,12 @@ export interface SpawnNppCorporationInput {
   additionalSectorStates?: readonly string[];
   /** Starting liquid capital in the country's local currency (default: 2_000_000) */
   startingCapital?: number;
+  /** Optional anchor-currency treasury override (era- and FX-converted when `startingCapital` is omitted). */
+  startingCapitalAnchor?: number;
+  /** Standard plants per opening sector (default: 1). Scales capacity and workers. */
+  plantsPerSector?: number;
+  /** When true, prices granted plants and earnings power into opening `sharePrice`. */
+  priceOpeningEarnings?: boolean;
   /** Starting revenue for the initial sector (default: the standard opening plant for the lane) */
   startingRevenue?: number;
   /** Optional maximum daily revenue in anchor currency, for deposit-limited seeds. */
@@ -513,6 +520,7 @@ export interface GrantNppSectorInput {
   startingRevenue: number;
   /** Opening capacity in output units/day on the standard strategy basis. */
   startingCapacityUnitsStandard: number;
+  startingWorkers?: number;
   profitMargin: number;
   initialStrategyId?: string;
   foundedAtTurn?: number;
@@ -587,7 +595,7 @@ async function grantNppSector(
     // HOST-currency, converted from the ₳ `startingRevenue` above.
     revenue: startingRevenueLocal,
     profitMargin,
-    workers: DEFAULT_SECTOR_STARTING_WORKERS,
+    workers: input.startingWorkers ?? DEFAULT_SECTOR_STARTING_WORKERS,
     ...(input.initialStrategyId ? { strategyId: input.initialStrategyId } : {}),
     createdAt: now,
     updatedAt: now,
@@ -681,16 +689,24 @@ export async function spawnNppCorporation(
   // `corporateSectors` insert.
   const plantsEnabled = marketAtLeast(await getMarketSystemModeForDb(db), "plants");
   const lane = type;
+  const effectivePlantsPerSector = Math.max(1, Math.floor(input.plantsPerSector ?? 1));
   const revenuePerUnit = revenuePerCapacityUnit(type, eraUnitScale);
-  // Every opening corporation gets the same standard plants for its lane. An
-  // explicit admin revenue or a deposit ceiling can only change that size.
+  // Every opening corporation gets the same standard plants for its lane unless
+  // an explicit multiplier, admin revenue, or deposit ceiling changes that size.
   let startingRevenue: number;
   let startingUnits = 0;
+  let startingWorkers = Math.round(DEFAULT_SECTOR_STARTING_WORKERS * effectivePlantsPerSector);
   if (plantsEnabled) {
-    startingUnits =
-      customRevenue !== undefined ? customRevenue / revenuePerUnit : nppOpeningUnits(lane);
+    const uncappedUnits =
+      customRevenue !== undefined
+        ? customRevenue / revenuePerUnit
+        : nppOpeningUnits(lane) * effectivePlantsPerSector;
+    startingUnits = uncappedUnits;
     if (input.maximumStartingRevenue !== undefined) {
       startingUnits = Math.min(startingUnits, input.maximumStartingRevenue / revenuePerUnit);
+    }
+    if (uncappedUnits > 0 && startingUnits < uncappedUnits) {
+      startingWorkers = Math.max(1, Math.round(startingWorkers * (startingUnits / uncappedUnits)));
     }
     startingRevenue = startingUnits * revenuePerUnit;
   } else {
@@ -700,37 +716,6 @@ export async function spawnNppCorporation(
     );
   }
   const profitMargin = customMargin ?? DEFAULT_PROFIT_MARGIN;
-
-  const { corpDoc, corpId, npp, startingCapital, sequentialId, tickerSymbol } =
-    await createNppCorporationShell(db, {
-      name,
-      type,
-      countryId,
-      headquartersState,
-      currencyCode,
-      preset,
-      startingCapital: customCapital,
-      brandColor,
-      tickerSymbol: customTicker,
-      realName: input.realName,
-      nppPartyId,
-      foundedAtTurn: input.foundedAtTurn,
-      now,
-    });
-
-  const { sectorId } = await grantNppSector(db, {
-    corpDoc,
-    stateId: headquartersState,
-    countryId,
-    type,
-    startingRevenue,
-    startingCapacityUnitsStandard: startingUnits,
-    profitMargin,
-    initialStrategyId: input.initialStrategyId,
-    foundedAtTurn: input.foundedAtTurn,
-    plantsEnabled,
-    now,
-  });
 
   const extraStates = [...new Set(input.additionalSectorStates ?? [])].filter(
     (stateId) => stateId !== headquartersState
@@ -751,21 +736,88 @@ export async function spawnNppCorporation(
         );
       }
     }
-    for (const extraStateId of extraStates) {
-      await grantNppSector(db, {
-        corpDoc,
-        stateId: extraStateId,
-        countryId,
-        type,
-        startingRevenue,
-        startingCapacityUnitsStandard: startingUnits,
-        profitMargin,
-        initialStrategyId: input.initialStrategyId,
-        foundedAtTurn: input.foundedAtTurn,
-        plantsEnabled,
-        now,
-      });
-    }
+  }
+
+  const corpFxRate =
+    input.startingCapitalAnchor !== undefined || input.priceOpeningEarnings
+      ? await getCurrencyFxRate(db, currencyCode)
+      : 1;
+  const resolvedStartingCapitalAnchor =
+    (input.startingCapitalAnchor ?? NPP_DEFAULT_STARTING_CAPITAL_ANCHOR) *
+    getEraNominalScale(preset);
+  const resolvedStartingCapital =
+    customCapital ??
+    (input.startingCapitalAnchor !== undefined
+      ? Math.round(anchorToCorpCapital(resolvedStartingCapitalAnchor, currencyCode, corpFxRate))
+      : undefined);
+  const additionalBookValueLocal = input.priceOpeningEarnings
+    ? anchorToCorpCapital(
+        estimateOpeningEarningsBookValueAnchor({
+          countryId,
+          type,
+          sectorCount: 1 + extraStates.length,
+          perSectorDailyRevenueAnchor: startingRevenue,
+          profitMargin,
+          startingCapitalAnchor:
+            customCapital !== undefined
+              ? corpFxRate > 0
+                ? customCapital / corpFxRate
+                : customCapital
+              : resolvedStartingCapitalAnchor,
+        }),
+        currencyCode,
+        corpFxRate
+      )
+    : undefined;
+
+  const { corpDoc, corpId, npp, startingCapital, sequentialId, tickerSymbol } =
+    await createNppCorporationShell(db, {
+      name,
+      type,
+      countryId,
+      headquartersState,
+      currencyCode,
+      preset,
+      startingCapital: resolvedStartingCapital,
+      ...(additionalBookValueLocal !== undefined ? { additionalBookValueLocal } : {}),
+      brandColor,
+      tickerSymbol: customTicker,
+      realName: input.realName,
+      nppPartyId,
+      foundedAtTurn: input.foundedAtTurn,
+      now,
+    });
+
+  const { sectorId } = await grantNppSector(db, {
+    corpDoc,
+    stateId: headquartersState,
+    countryId,
+    type,
+    startingRevenue,
+    startingCapacityUnitsStandard: startingUnits,
+    startingWorkers,
+    profitMargin,
+    initialStrategyId: input.initialStrategyId,
+    foundedAtTurn: input.foundedAtTurn,
+    plantsEnabled,
+    now,
+  });
+
+  for (const extraStateId of extraStates) {
+    await grantNppSector(db, {
+      corpDoc,
+      stateId: extraStateId,
+      countryId,
+      type,
+      startingRevenue,
+      startingCapacityUnitsStandard: startingUnits,
+      startingWorkers,
+      profitMargin,
+      initialStrategyId: input.initialStrategyId,
+      foundedAtTurn: input.foundedAtTurn,
+      plantsEnabled,
+      now,
+    });
   }
 
   return {
@@ -819,6 +871,11 @@ export async function batchSpawnNppCorporations(
     headquartersPlans?: readonly {
       headquartersState: string;
       additionalSectorStates?: readonly string[];
+      plantsPerSector?: number;
+      startingCapitalAnchor?: number;
+      priceOpeningEarnings?: boolean;
+      initialStrategyId?: string;
+      maximumStartingRevenue?: number;
     }[];
     /**
      * How many competing corps to spawn per sector type (default: 1). Each
@@ -893,9 +950,17 @@ export async function batchSpawnNppCorporations(
           ...(planEntry?.additionalSectorStates?.length
             ? { additionalSectorStates: planEntry.additionalSectorStates }
             : {}),
+          ...(planEntry?.plantsPerSector !== undefined
+            ? { plantsPerSector: planEntry.plantsPerSector }
+            : {}),
+          ...(planEntry?.startingCapitalAnchor !== undefined
+            ? { startingCapitalAnchor: planEntry.startingCapitalAnchor }
+            : {}),
+          ...(planEntry?.priceOpeningEarnings ? { priceOpeningEarnings: true } : {}),
           startingCapital: options?.startingCapital,
-          initialStrategyId: options?.initialStrategyId,
-          maximumStartingRevenue: options?.maximumStartingRevenue,
+          initialStrategyId: planEntry?.initialStrategyId ?? options?.initialStrategyId,
+          maximumStartingRevenue:
+            planEntry?.maximumStartingRevenue ?? options?.maximumStartingRevenue,
         });
         results.push(result);
       } catch (err) {

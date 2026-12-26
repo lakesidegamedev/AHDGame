@@ -101,9 +101,9 @@ export const characterNameSchema = z.object({
 });
 
 export const characterDemographicsSchema = z.object({
-  race: z.enum(["white", "black", "hispanic", "asian", "other"]),
-  gender: z.enum(["male", "female", "nonbinary"]),
-  education: z.enum(["no_college", "college", "graduate"]),
+  race: z.enum(["white", "black", "hispanic", "asian", "other"]).optional().default("other"),
+  gender: z.enum(["male", "female", "nonbinary"]).optional().default("nonbinary"),
+  education: z.enum(["no_college", "college", "graduate"]).optional().default("college"),
   wealth: z.enum(["low", "middle", "high"]),
 });
 

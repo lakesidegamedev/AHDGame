@@ -2,7 +2,7 @@
  * @vitest-environment happy-dom
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor, fireEvent } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import { DemographicsAndTurnoutTab } from "./StatePageTabsDemographicsAndTurnout";
 import type { SerializedStateDemographics, Layer1Config } from "./StatePageTabsTypes";
 
@@ -64,6 +64,8 @@ describe("DemographicsAndTurnoutTab electorate dossier", () => {
           {
             _id: "PA",
             stateId: "PA",
+            cachedEconomicLean: 1.2,
+            cachedSocialLean: -0.8,
             categoryWeights: {},
             groups: { g1: { population: 100, economicLean: 1.2, socialLean: -0.8, turnout: 62 } },
             lastUpdated: null,
@@ -84,6 +86,34 @@ describe("DemographicsAndTurnoutTab electorate dossier", () => {
                 economicLean: 1.2,
                 socialLean: -0.8,
                 turnout: 62,
+                legislativePriorities: {
+                  primary: {
+                    lawTypeId: "us.housing.public.primary",
+                    lawName: "Public Housing and Rent Act",
+                    policyOptionId: "l2",
+                    policyOptionName: "Targeted Subsidies",
+                  },
+                  secondary: [
+                    {
+                      lawTypeId: "us.health.care.primary",
+                      lawName: "Healthcare Access Act",
+                      policyOptionId: "l2",
+                      policyOptionName: "Public Option",
+                    },
+                    {
+                      lawTypeId: "us.labor.wages.primary",
+                      lawName: "Minimum Wage Act",
+                      policyOptionId: "l2",
+                      policyOptionName: "Indexed Minimum",
+                    },
+                    {
+                      lawTypeId: "us.tax.income.primary",
+                      lawName: "Federal Income Tax Act",
+                      policyOptionId: "l2",
+                      policyOptionName: "Progressive Brackets",
+                    },
+                  ],
+                },
               },
               {
                 id: "race:black",
@@ -116,24 +146,29 @@ describe("DemographicsAndTurnoutTab electorate dossier", () => {
         ]}
       />
     );
-    await waitFor(() => expect(screen.getByText(/Electorate — strategy board/)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/Electorate breakdown/)).toBeTruthy());
+    expect(screen.getByText("Median Voter Lean")).toBeTruthy();
+    expect(screen.getByText("Center Right")).toBeTruthy();
+    expect(screen.queryByText(/Econ \+1\.2/)).toBeNull();
+    expect(screen.queryByText(/Soc -0\.8/)).toBeNull();
     // Bucket labels, not archetype names — the roster row and the dossier heading.
     expect(screen.getAllByText("White voters").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Black voters").length).toBeGreaterThan(0);
     expect(screen.queryByText("Test Group")).toBeNull();
-    // Real projection band + preferred-party tile render in the default Simple view.
-    expect(screen.getByText("State projection")).toBeTruthy();
-    expect(screen.getByText("Leaning toward")).toBeTruthy();
-    // The selected group's average positions are visible in the default view,
-    // including a plain-language direction and the numeric axis value.
-    expect(screen.getByText("Economic lean")).toBeTruthy();
-    expect(screen.getByText("Social lean")).toBeTruthy();
-    expect(screen.getByText("Average +1.2 · Left -5 to right +5")).toBeTruthy();
-    // The roster also summarizes both axes without opening every group.
-    expect(screen.getByText("Econ: Center-right · Social: Liberal")).toBeTruthy();
-    // Analyst mode adds the full party-match breakdown.
-    fireEvent.click(screen.getByText("analyst"));
-    expect(screen.getByText("Party match")).toBeTruthy();
+    // Legislative priorities and voter group details render without numeric leans or party projections.
+    const prioritiesPanel = screen.getByRole("region", { name: "Legislative priorities" });
+    expect(within(prioritiesPanel).getByText("Public Housing and Rent Act")).toBeTruthy();
+    expect(within(prioritiesPanel).getByText("Desired level: Targeted Subsidies")).toBeTruthy();
+    expect(
+      screen.getByText("Run a poll to uncover this group's economic and social views.")
+    ).toBeTruthy();
+    expect(screen.queryByText("State projection")).toBeNull();
+    expect(screen.queryByText("Leaning toward")).toBeNull();
+    expect(screen.queryByText("Economic lean")).toBeNull();
+    expect(screen.queryByText("Social lean")).toBeNull();
+    expect(screen.queryByText(/Econ:/)).toBeNull();
+    expect(screen.queryByText("Party match")).toBeNull();
+    expect(screen.queryByRole("button", { name: "analyst" })).toBeNull();
   });
 
   it("says there is no breakdown yet when the region has no Layer-1 substrate", async () => {
@@ -147,6 +182,8 @@ describe("DemographicsAndTurnoutTab electorate dossier", () => {
           {
             _id: "PA",
             stateId: "PA",
+            cachedEconomicLean: 1.2,
+            cachedSocialLean: -0.8,
             categoryWeights: {},
             groups: { g1: { population: 100, economicLean: 1.2, socialLean: -0.8, turnout: 62 } },
             lastUpdated: null,

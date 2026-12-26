@@ -729,12 +729,12 @@
       }
     },
     "campaignMenu": {
-      "label": "Campanha",
+      "label": "Ações",
       "actions": "Ações",
       "actionsNote": "Campanha, anúncios, arrecadação, pesquisas. Sobe atributos",
       "manager": "Gerenciador de campanha",
       "managerNote": "Todas disputas do país. Apoie ou ataque candidatos",
-      "menuAria": "Campanha"
+      "menuAria": "Ações"
     },
     "gameShare": {
       "share": "Compartilhar",

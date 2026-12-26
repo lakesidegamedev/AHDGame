@@ -69,6 +69,8 @@ import { charactersCollection } from "@/lib/db/repositories/characters";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { usersCollection } from "@/lib/db/repositories/users";
 import { corporationCeoVotesCollection } from "@/lib/db/repositories/corporationCeoVotes";
+import { stockExchangeSnapshotsCollection } from "@/lib/db/repositories/stockExchangeSnapshots";
+import { getExchangeApiKey } from "@/lib/stockExchange/rules/exchangeRegistry";
 import type { Document } from "mongodb";
 
 export type FoundCorporationRequest = z.infer<typeof foundCorporationSchema>;
@@ -881,6 +883,24 @@ async function foundCorporationInTransaction({
       await awardAchievements(new ObjectId(userId), slugs, character._id);
     } catch {
       // Best-effort achievement hook.
+    }
+  });
+
+  await afterCommit(db, async () => {
+    try {
+      if (!corporation.isPrivate) {
+        const { generateStockExchangeSnapshots } = await import("@/lib/turn/stockExchangeSnapshot");
+        await generateStockExchangeSnapshots(foundedAtTurn, db);
+      } else {
+        const exchangeKey = getExchangeApiKey(corpCountryId);
+        const ids = exchangeKey ? [exchangeKey, "global"] : ["global"];
+        await stockExchangeSnapshotsCollection(db).updateMany(
+          { _id: { $in: ids } },
+          { $inc: { unlistedPrivateCount: 1 }, $set: { createdAt: now } }
+        );
+      }
+    } catch {
+      // Best-effort snapshot sync; next turn tick reconciles regardless.
     }
   });
 

@@ -13,6 +13,8 @@ import { getLegalStructureForCorp, isListedOnlyStructure } from "@/lib/corporati
 import { useCountryDisplayName, useEnabledCountries } from "@/contexts/RegisteredCountriesContext";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { useCurrency } from "@/contexts/CurrencyContext";
+import { useRefetchNav } from "@/contexts/AuthDataContext";
+import { clearMarketJsonCache } from "@/components/market/useMarketJson";
 import { MailComposerModal } from "@/components/MailComposerModal";
 import { LocalTime } from "@/components/time/LocalTime";
 import { CorporationStructureActions } from "../CorporationStructureActions";
@@ -56,6 +58,7 @@ export default function CeoGovernancePanel({
   onRefresh,
 }: CeoGovernancePanelProps) {
   const router = useRouter();
+  const refetchNav = useRefetchNav();
   const [addressClock, setAddressClock] = useState<number | null>(null);
   const lastAddressAt = corporation.lastShareholderAddressAt;
   const addressAvailableAt = lastAddressAt
@@ -273,6 +276,7 @@ export default function CeoGovernancePanel({
       const { ok, data } = await postJson(`/api/corporations/${corpId}/ceo/resign`);
       if (ok) {
         dispatch({ type: "SET_RESIGN_SUCCESS", value: "You have resigned as CEO." });
+        refetchNav();
         onRefresh();
       } else {
         dispatch({ type: "SET_RESIGN_ERROR", value: apiErrorText(data, "Failed to resign") });
@@ -316,6 +320,8 @@ export default function CeoGovernancePanel({
           settlesBonds || bankLoanPayoff > 0 ? settlement : undefined
         );
         if (ok) {
+          refetchNav();
+          clearMarketJsonCache();
           router.push("/corporations");
           return;
         }

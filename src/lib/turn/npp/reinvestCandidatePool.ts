@@ -32,6 +32,8 @@ export interface ReinvestCandidate {
   groupSupplyPriority?: 0 | 1 | 2;
   /** Set when the growth leg was sized on short-lane bank finance (rules/shortageGrowthFinance). */
   shortageGrowth?: { pressure: number; paybackTurns: number };
+  /** True when a critical unsaturated shortage bypassed an empty local room reading. */
+  criticalShortageOverride?: boolean;
 }
 
 /** Local revenue share of one sector, in percent of its (region, lane) bucket. */

@@ -171,6 +171,7 @@ export function MarketHub({
   const [compareOpen, setCompareOpen] = useState(false);
   const [compareData, setCompareData] = useState<Record<string, ExchangeCompareRow>>({});
   const [compareLoading, setCompareLoading] = useState(false);
+  const [marketVersion, setMarketVersion] = useState(0);
 
   const commodities = useMarketJson<{ commodities?: CommodityData[] }>(
     tab === "commodities" || (tab === "overview" && previews?.movers == null)
@@ -281,7 +282,13 @@ export function MarketHub({
         offers={offers}
       />
     ),
-    stocks: <StocksPanel key={exchangeApi} exchange={exchangeApi} initialData={initialStocks} />,
+    stocks: (
+      <StocksPanel
+        key={`${exchangeApi}-${marketVersion}`}
+        exchange={exchangeApi}
+        initialData={marketVersion === 0 ? initialStocks : null}
+      />
+    ),
     bonds: <BondsPanel />,
     funds: <FundsPanel />,
     "sub-groups": <SubsidiaryGroupsPanel country={exchangeFilter} />,
@@ -310,7 +317,12 @@ export function MarketHub({
               {tab === "bonds" && <WikiHelpLink screen="bond-market" />}
             </div>
           </div>
-          <MarketCorporationAction />
+          <MarketCorporationAction
+            onCorporationFounded={() => {
+              setMarketVersion((v) => v + 1);
+              router.refresh();
+            }}
+          />
         </div>
 
         {(tab === "overview" || tab === "stocks") && (

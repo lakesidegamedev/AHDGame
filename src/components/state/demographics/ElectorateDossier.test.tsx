@@ -12,32 +12,43 @@ describe("electorate legislative priorities", () => {
     ["US", "TX"],
     ["UK", "SCO"],
     ["JP", "KAN"],
-  ])("%s: displays exact law levels below leans in both views", (cc, region) => {
-    const profile = withLegislativePriorities(
-      getBucketProfileForRegion(cc, region, "1953-default"),
-      cc,
-      region
-    )!;
-    render(<ElectorateDossier profile={profile} regionParties={[]} />);
-    const selected = [...profile[0].buckets]
-      .filter((b) => b.sharePct > 0)
-      .sort((a, b) => b.sharePct - a.sharePct)[0];
-    const priorities = selected.legislativePriorities!;
-    const panel = screen.getByRole("region", { name: "Legislative priorities" });
-    expect(within(panel).getByText("Primary")).toBeTruthy();
-    expect(within(panel).getByText("Secondary")).toBeTruthy();
-    expect(within(panel).getAllByRole("listitem")).toHaveLength(3);
-    for (const request of [priorities.primary, ...priorities.secondary]) {
-      expect(within(panel).getByText(request.lawName)).toBeTruthy();
-      expect(within(panel).getByText(`Desired level: ${request.policyOptionName}`)).toBeTruthy();
+  ])(
+    "%s: displays voter groups and legislative priorities without leaking numeric leans",
+    (cc, region) => {
+      const profile = withLegislativePriorities(
+        getBucketProfileForRegion(cc, region, "1953-default"),
+        cc,
+        region
+      )!;
+      render(<ElectorateDossier profile={profile} regionParties={[]} />);
+      expect(screen.getByText("Electorate breakdown")).toBeTruthy();
+      const selected = [...profile[0].buckets]
+        .filter((b) => b.sharePct > 0)
+        .sort((a, b) => b.sharePct - a.sharePct)[0];
+      expect(screen.getAllByText(selected.label).length).toBeGreaterThan(0);
+      expect(screen.getByText("Share of electorate")).toBeTruthy();
+      expect(screen.getByText("Turnout habit")).toBeTruthy();
+      expect(
+        screen.getByText("Run a poll to uncover this group's economic and social views.")
+      ).toBeTruthy();
+      const priorities = selected.legislativePriorities!;
+      const panel = screen.getByRole("region", { name: "Legislative priorities" });
+      expect(within(panel).getByText("Primary")).toBeTruthy();
+      expect(within(panel).getByText("Secondary")).toBeTruthy();
+      expect(within(panel).getAllByRole("listitem")).toHaveLength(3);
+      for (const request of [priorities.primary, ...priorities.secondary]) {
+        expect(within(panel).getByText(request.lawName)).toBeTruthy();
+        expect(within(panel).getByText(`Desired level: ${request.policyOptionName}`)).toBeTruthy();
+      }
+      expect(screen.queryByText("Economic lean")).toBeNull();
+      expect(screen.queryByText("Social lean")).toBeNull();
+      expect(screen.queryByText("State projection")).toBeNull();
+      expect(screen.queryByText(/Econ:/)).toBeNull();
+      expect(screen.queryByText("Leaning toward")).toBeNull();
+      expect(screen.queryByText("Party match")).toBeNull();
+      expect(screen.queryByRole("button", { name: "analyst" })).toBeNull();
     }
-    expect(
-      screen.getByText("Social lean").compareDocumentPosition(panel) &
-        Node.DOCUMENT_POSITION_FOLLOWING
-    ).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "analyst" }));
-    expect(screen.getByRole("region", { name: "Legislative priorities" })).toBeTruthy();
-  });
+  );
 
   it("updates the requests when the player selects another group or dimension", () => {
     const profile = withLegislativePriorities(
@@ -70,6 +81,10 @@ describe("electorate legislative priorities", () => {
       />
     );
     expect(screen.queryByRole("region", { name: "Legislative priorities" })).toBeNull();
-    expect(screen.getByText("Economic lean")).toBeTruthy();
+    expect(screen.getByText("Turnout habit")).toBeTruthy();
+    expect(screen.queryByText("Economic lean")).toBeNull();
+    expect(screen.queryByText("Social lean")).toBeNull();
+    expect(screen.queryByText("State projection")).toBeNull();
+    expect(screen.queryByText(/Econ:/)).toBeNull();
   });
 });
