@@ -6,7 +6,7 @@ import {
 } from "@/lib/constants/countries";
 import type { ElectedOfficial } from "@/lib/db/types/officials";
 import { officialsCountryScope } from "@/lib/db/electedOfficialScope";
-import type { ImpeachmentVoteValue } from "@/lib/db/types/impeachment";
+import type { ImpeachmentChamberSnapshot, ImpeachmentVoteValue } from "@/lib/db/types/impeachment";
 import {
   getLowerChamberOfficeType,
   getUpperChamberOfficeType,
@@ -54,19 +54,18 @@ export function impeachmentChamberOfficialFilter(
 }
 
 /**
- * Seat-weighted tally of an impeachment vote map for one chamber. Votes are
- * keyed by characterId or `npp_<id>`; each seated official contributes
- * `seatsHeld` weight (multi-seat NPP blocs count fully). Abstentions and stale
- * voters (no longer seated) contribute nothing to for/against. Recomputed from
- * live seats at resolution time so the cached tally fields are display-only.
+ * Snapshot the roster of one chamber right now: every seated official's voter
+ * key (characterId or `npp_<id>`) mapped to its `seatsHeld` weight, plus the
+ * chamber's total seats. Captured when a stage's voting opens and frozen on the
+ * case, so the stage is decided on the chamber that sat when it opened even if
+ * an election re-seats the chamber in the same turn the window closes.
  */
-export async function tallyImpeachmentChamber(
+export async function snapshotImpeachmentChamber(
   db: Db,
   countryId: CountryId,
   officeType: string,
-  votes: Record<string, ImpeachmentVoteValue> | undefined,
   state?: string
-): Promise<ChamberTally> {
+): Promise<ImpeachmentChamberSnapshot> {
   const officials = await electedOfficialsCollection(db)
     .find(impeachmentChamberOfficialFilter(countryId, officeType, state))
     .project<Pick<ElectedOfficial, "characterId" | "nppId" | "seatsHeld">>({
@@ -76,13 +75,45 @@ export async function tallyImpeachmentChamber(
     })
     .toArray();
 
-  const seatByKey = new Map<string, number>();
+  const weights: Record<string, number> = {};
   let seats = 0;
   for (const o of officials) {
     const weight = o.seatsHeld ?? 1;
     seats += weight;
-    if (o.characterId) seatByKey.set(o.characterId.toString(), weight);
-    if (o.nppId) seatByKey.set(`npp_${o.nppId.toString()}`, weight);
+    if (o.characterId) weights[o.characterId.toString()] = weight;
+    if (o.nppId) weights[`npp_${o.nppId.toString()}`] = weight;
+  }
+  return { seats, weights };
+}
+
+/**
+ * Seat-weighted tally of an impeachment vote map for one chamber. Votes are
+ * keyed by characterId or `npp_<id>`; each voter contributes the `seatsHeld`
+ * weight it held (multi-seat NPP blocs count fully). Abstentions and seats that
+ * never voted contribute nothing to for/against, and the full chamber is the
+ * denominator, so they count against. The cached tally fields are display-only.
+ *
+ * Pass the case's `snapshot` (the roster captured when the stage opened) so the
+ * ballots are weighted by the chamber that sat during the vote; without one
+ * (legacy cases) the live roster is used.
+ */
+export async function tallyImpeachmentChamber(
+  db: Db,
+  countryId: CountryId,
+  officeType: string,
+  votes: Record<string, ImpeachmentVoteValue> | undefined,
+  state?: string,
+  snapshot?: ImpeachmentChamberSnapshot
+): Promise<ChamberTally> {
+  let seatByKey: Map<string, number>;
+  let seats: number;
+  if (snapshot) {
+    seatByKey = new Map(Object.entries(snapshot.weights));
+    seats = snapshot.seats;
+  } else {
+    const live = await snapshotImpeachmentChamber(db, countryId, officeType, state);
+    seatByKey = new Map(Object.entries(live.weights));
+    seats = live.seats;
   }
 
   let votesFor = 0;
