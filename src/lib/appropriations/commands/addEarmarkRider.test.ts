@@ -26,6 +26,7 @@ function makeDb(options: {
   bill: Record<string, unknown> | null;
   leaderRole?: string | null;
   modifiedCount?: number;
+  stateExists?: boolean;
 }) {
   const bills = {
     findOne: vi.fn(async () => options.bill),
@@ -37,14 +38,20 @@ function makeDb(options: {
   const congressLeaders = {
     findOne: vi.fn(async () => (options.leaderRole ? { role: options.leaderRole } : null)),
   };
+  const states = {
+    findOne: vi.fn(async (query: { _id?: string; countryId?: string }) =>
+      options.stateExists === false ? null : { _id: query._id ?? "OH", countryId: query.countryId ?? "US" }
+    ),
+  };
   const db = {
     collection: vi.fn((name: string) => {
       if (name === "bills") return bills;
       if (name === "congressLeaders") return congressLeaders;
+      if (name === "states") return states;
       throw new Error(`Unexpected collection: ${name}`);
     }),
   } as unknown as Db;
-  return { db, bills, congressLeaders };
+  return { db, bills, congressLeaders, states };
 }
 
 describe("addEarmarkRider command", () => {
@@ -61,6 +68,8 @@ describe("addEarmarkRider command", () => {
       bill: {
         _id: billId,
         title: "FY2027 Omnibus",
+        countryId: "US",
+        category: "appropriations",
         status: "active",
         sponsorId,
         supplyStatement: { proposedTotal: 1_000_000 },
@@ -109,6 +118,8 @@ describe("addEarmarkRider command", () => {
       bill: {
         _id: billId,
         title: "FY2027 Omnibus",
+        countryId: "US",
+        category: "appropriations",
         status: "active",
         sponsorId,
         supplyStatement: { proposedTotal: 1_000_000 },
@@ -158,6 +169,8 @@ describe("addEarmarkRider command", () => {
       bill: {
         _id: billId,
         title: "FY2027 Omnibus",
+        countryId: "US",
+        category: "appropriations",
         status: "proposed",
         sponsorId,
         supplyStatement: { proposedTotal: 1_000_000 },
@@ -192,7 +205,9 @@ describe("addEarmarkRider command", () => {
       bill: {
         _id: billId,
         title: "FY2027 Omnibus",
-        status: "active",
+        countryId: "US",
+        category: "appropriations",
+        status: "proposed",
         sponsorId,
         supplyStatement: { proposedTotal: 1_000_000 },
         earmarkRiders: [
@@ -219,5 +234,51 @@ describe("addEarmarkRider command", () => {
     expect(result.status).toBe(409);
     expect(result.body).toMatchObject({ code: "CAP_EXCEEDED" });
     expect(bills.updateOne).not.toHaveBeenCalled();
+  });
+
+  it("rejects foreign stateId and sponsor edits on active floor bills", async () => {
+    const foreignStateDb = makeDb({
+      bill: {
+        _id: billId,
+        title: "FY2027 Omnibus",
+        countryId: "US",
+        category: "appropriations",
+        status: "active",
+        sponsorId,
+        supplyStatement: { proposedTotal: 1_000_000 },
+      },
+      leaderRole: "majority_whip_house",
+      stateExists: false,
+    });
+
+    const badState = await addEarmarkRider({
+      db: foreignStateDb.db,
+      billId: billId.toHexString(),
+      character: { _id: otherCharId, name: "Rep. Whip", party: "2" },
+      input: { stateId: "BY", category: "transit", amountLocal: 25_000 },
+    });
+    expect(badState.status).toBe(400);
+    expect(foreignStateDb.bills.updateOne).not.toHaveBeenCalled();
+
+    const sponsorActiveDb = makeDb({
+      bill: {
+        _id: billId,
+        title: "FY2027 Omnibus",
+        countryId: "US",
+        category: "appropriations",
+        status: "active",
+        sponsorId,
+        supplyStatement: { proposedTotal: 1_000_000 },
+      },
+      leaderRole: null,
+    });
+    const sponsorOnActive = await addEarmarkRider({
+      db: sponsorActiveDb.db,
+      billId: billId.toHexString(),
+      character: { _id: sponsorId, name: "Sponsor", party: "1" },
+      input: { stateId: "TX", category: "transit", amountLocal: 25_000 },
+    });
+    expect(sponsorOnActive.status).toBe(403);
+    expect(sponsorActiveDb.bills.updateOne).not.toHaveBeenCalled();
   });
 });

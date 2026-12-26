@@ -32,6 +32,7 @@ import {
   applyPactConfidenceDrop,
   evaluateCabinetQuotaCompliance,
   evaluateRedLineBreach,
+  pactSnapLegitimacyModifier,
   type CabinetQuotaCompliance,
 } from "@/lib/coalitions/rules/pact";
 
@@ -39,6 +40,7 @@ const MAX_CONFIDENCE_HISTORY_POINTS = 500;
 const MAX_RED_LINE_DOMAINS = 10;
 const MAX_RED_LINE_DOMAIN_LENGTH = 60;
 const MAX_WITHDRAW_REASON_LENGTH = 240;
+const MAX_PROMISED_CABINET_SEATS = 30;
 
 export interface CoalitionPactPartyInfo {
   partyId: string;
@@ -164,7 +166,13 @@ function normalizePromisedCabinetSeats(
         `Promised cabinet seats for party ${partyId} must be a non-negative integer`
       );
     }
-    result[partyId] = Math.floor(value);
+    const floored = Math.floor(value);
+    if (floored > MAX_PROMISED_CABINET_SEATS) {
+      throw badRequest(
+        `Promised cabinet seats for party ${partyId} cannot exceed ${MAX_PROMISED_CABINET_SEATS}`
+      );
+    }
+    result[partyId] = floored;
   }
   return result;
 }
@@ -246,6 +254,7 @@ async function persistConfidencePoint(
     at: now,
     reason,
   };
+  const nextPenalty = pactSnapLegitimacyModifier(pact);
   await getGovernmentFormationsCollection(db).updateOne(
     { _id: countryId },
     {
@@ -255,6 +264,7 @@ async function persistConfidencePoint(
         confidenceGaugeUpdatedAt: now,
         updatedAt: now,
       },
+      ...(nextPenalty < 0 ? { $min: { worstPactPenaltyInTerm: nextPenalty } } : {}),
       $push: {
         confidenceGaugeHistory: {
           $each: [point],
@@ -355,14 +365,22 @@ export async function signCoalitionPact(
   );
   const currentTurn = gameState?.currentTurn ?? 0;
 
+  const existingPenalty = pactSnapLegitimacyModifier(gov.coalitionPact);
+  const nextWorstPenalty =
+    existingPenalty < 0
+      ? Math.min(gov.worstPactPenaltyInTerm ?? 0, existingPenalty)
+      : (gov.worstPactPenaltyInTerm ?? 0);
+
+  // Partner party chairs must accept before a pact becomes binding/active.
   const pact: CoalitionPact = {
     id: new ObjectId().toString(),
     partnerPartyIds,
+    acceptedByPartyIds: [],
     kind: input.kind,
     promisedCabinetSeatsByParty,
     redLineDomains,
     signedAtTurn: currentTurn,
-    status: "active",
+    status: "pending_signatures",
     brokenBy: null,
     breaches: [],
   };
@@ -372,6 +390,7 @@ export async function signCoalitionPact(
     {
       $set: {
         coalitionPact: pact,
+        ...(nextWorstPenalty < 0 ? { worstPactPenaltyInTerm: nextWorstPenalty } : {}),
         updatedAt: now,
       },
     }
@@ -387,13 +406,99 @@ export async function signCoalitionPact(
 
   await afterCommit(db, () =>
     createSystemNewsPost(
-      `${actor.name} signed a binding ${kindLabel} in ${countryName} with ${partnerLabels.join(", ")}.`,
+      `${actor.name} proposed a ${kindLabel} in ${countryName} with ${partnerLabels.join(", ")} (awaiting partner signatures).`,
       "executive",
       { db }
     ).catch(() => {})
   );
 
   return { pact, quotaCompliance, currentCabinetSeatsByParty };
+}
+
+/**
+ * Accept a proposed coalition pact on behalf of a partner party.
+ * Only the partner party's chair (or interim chair) may accept.
+ * The pact becomes binding (`active`) once all named partners have accepted.
+ */
+export async function acceptCoalitionPact(
+  db: Db,
+  countryId: CountryId,
+  actor: Pick<Character, "_id" | "name" | "party">,
+  now: Date = new Date()
+): Promise<{
+  pact: CoalitionPact;
+  activated: boolean;
+  quotaCompliance: CabinetQuotaCompliance;
+  currentCabinetSeatsByParty: Record<string, number>;
+}> {
+  const gov = await getGovernmentFormationsCollection(db).findOne({ _id: countryId });
+  if (!gov) {
+    throw notFound(`No government formation record for ${countryId}`);
+  }
+  const existingPact = gov.coalitionPact;
+  if (!existingPact || existingPact.status !== "pending_signatures") {
+    throw badRequest("There is no coalition pact awaiting partner signatures");
+  }
+
+  const partnerSeqIds = existingPact.partnerPartyIds
+    .map((id) => Number.parseInt(id, 10))
+    .filter((num) => Number.isFinite(num) && num > 0);
+  const partnerParties =
+    partnerSeqIds.length > 0
+      ? await politicalPartiesCollection(db)
+          .find(
+            { countryId, sequentialId: { $in: partnerSeqIds } },
+            { projection: { sequentialId: 1, name: 1, chairId: 1, interimChair: 1 } }
+          )
+          .toArray()
+      : [];
+  const matched = partnerParties.find(
+    (party) =>
+      (party.chairId && party.chairId.equals(actor._id)) ||
+      (party.interimChair?.characterId && party.interimChair.characterId.equals(actor._id))
+  );
+  if (!matched) {
+    throw forbidden("Only the chair of a named partner party can accept this coalition pact");
+  }
+
+  const matchedId = String(matched.sequentialId);
+  const acceptedSet = new Set(existingPact.acceptedByPartyIds ?? []);
+  acceptedSet.add(matchedId);
+  const acceptedByPartyIds = existingPact.partnerPartyIds.filter((id) => acceptedSet.has(id));
+  const activated = existingPact.partnerPartyIds.every((id) => acceptedSet.has(id));
+  const nextStatus: CoalitionPactStatus = activated ? "active" : "pending_signatures";
+
+  const updatedPact: CoalitionPact = {
+    ...existingPact,
+    acceptedByPartyIds,
+    status: nextStatus,
+  };
+
+  const writeRes = await getGovernmentFormationsCollection(db).updateOne(
+    {
+      _id: countryId,
+      "coalitionPact.id": existingPact.id,
+      "coalitionPact.status": "pending_signatures",
+    },
+    { $set: { coalitionPact: updatedPact, updatedAt: now } }
+  );
+  if (writeRes.matchedCount !== 1) {
+    throw badRequest("This coalition pact changed concurrently. Refresh and retry.");
+  }
+
+  const currentCabinetSeatsByParty = await countCabinetSeatsByParty(db, countryId);
+  const quotaCompliance = evaluateCabinetQuotaCompliance(updatedPact, currentCabinetSeatsByParty);
+  const countryName = getCountryConfig(countryId).name;
+  if (activated) {
+    await afterCommit(db, () =>
+      createSystemNewsPost(
+        `${matched.name} signed the binding coalition pact in ${countryName}; the pact is now active.`,
+        "executive",
+        { db }
+      ).catch(() => {})
+    );
+  }
+  return { pact: updatedPact, activated, quotaCompliance, currentCabinetSeatsByParty };
 }
 
 /**
@@ -458,6 +563,29 @@ export async function withdrawCoalitionPact(
     );
   }
 
+  if (existingPact.status === "pending_signatures") {
+    const cancelRes = await getGovernmentFormationsCollection(db).updateOne(
+      {
+        _id: countryId,
+        "coalitionPact.id": existingPact.id,
+        "coalitionPact.status": "pending_signatures",
+      },
+      { $unset: { coalitionPact: "" }, $set: { updatedAt: now } }
+    );
+    if (cancelRes.matchedCount !== 1) {
+      throw badRequest("This coalition pact changed concurrently. Refresh and retry.");
+    }
+    const cancelledPact: CoalitionPact = {
+      ...existingPact,
+      status: "broken",
+      brokenBy: null,
+      breaches: [],
+    };
+    const currentGauge =
+      typeof gov.confidenceGauge === "number" ? gov.confidenceGauge : CONFIDENCE_START;
+    return { pact: cancelledPact, confidenceGauge: currentGauge, brokenBy };
+  }
+
   const gameState = await gameStateCollection(db).findOne(
     { _id: "current" },
     { projection: { currentTurn: 1 } }
@@ -489,16 +617,37 @@ export async function withdrawCoalitionPact(
   const currentGauge =
     typeof gov.confidenceGauge === "number" ? gov.confidenceGauge : CONFIDENCE_START;
   const nextGauge = applyPactConfidenceDrop(currentGauge, PACT_WITHDRAW_CONFIDENCE_DROP);
+  const nextPenalty = pactSnapLegitimacyModifier(updatedPact);
+  const worstPenalty =
+    nextPenalty < 0
+      ? Math.min(gov.worstPactPenaltyInTerm ?? 0, nextPenalty)
+      : (gov.worstPactPenaltyInTerm ?? 0);
 
-  await persistConfidencePoint(
-    db,
-    countryId,
-    updatedPact,
-    nextGauge,
-    currentTurn,
-    "coalitionPactWithdrawal",
-    now
+  const withdrawRes = await getGovernmentFormationsCollection(db).updateOne(
+    {
+      _id: countryId,
+      "coalitionPact.id": existingPact.id,
+      "coalitionPact.status": existingPact.status,
+    },
+    {
+      $set: {
+        coalitionPact: updatedPact,
+        confidenceGauge: nextGauge,
+        confidenceGaugeUpdatedAt: now,
+        ...(worstPenalty < 0 ? { worstPactPenaltyInTerm: worstPenalty } : {}),
+        updatedAt: now,
+      },
+      $push: {
+        confidenceGaugeHistory: {
+          $each: [{ turn: currentTurn, value: nextGauge, at: now, reason: "coalitionPactWithdrawal" }],
+          $slice: -MAX_CONFIDENCE_HISTORY_POINTS,
+        },
+      },
+    }
   );
+  if (withdrawRes.matchedCount !== 1) {
+    throw badRequest("This coalition pact changed concurrently. Refresh and retry.");
+  }
 
   const countryName = getCountryConfig(countryId).name;
   await afterCommit(db, () =>
@@ -549,9 +698,10 @@ async function computePartyVotesForBill(
   db: Db,
   votes: Record<string, "for" | "against" | "abstain">
 ): Promise<Record<string, "for" | "against" | "abstain">> {
-  const voterIds = Object.keys(votes)
-    .filter(isHexObjectId)
-    .map((id) => new ObjectId(id));
+  const normalizedVoterKey = (raw: string) => (raw.startsWith("npp_") ? raw.slice(4) : raw);
+  const voterIds = [
+    ...new Set(Object.keys(votes).map(normalizedVoterKey).filter(isHexObjectId)),
+  ].map((id) => new ObjectId(id));
   if (voterIds.length === 0) return {};
 
   const [characters, npps] = await Promise.all([
@@ -573,7 +723,7 @@ async function computePartyVotesForBill(
 
   const tallies = new Map<string, { for: number; against: number; abstain: number }>();
   for (const [voterId, choice] of Object.entries(votes)) {
-    const partyId = partyByVoterId.get(voterId);
+    const partyId = partyByVoterId.get(normalizedVoterKey(voterId));
     if (!partyId) continue;
     const entry = tallies.get(partyId) ?? { for: 0, against: 0, abstain: 0 };
     if (choice === "for") entry.for += 1;
@@ -616,7 +766,11 @@ export async function processCoalitionPactBillBreach(
       { projection: { coalitionPact: 1, governingPartyId: 1, confidenceGauge: 1 } }
     );
     const pact = gov?.coalitionPact;
-    if (!pact || pact.status === "broken" || !gov?.governingPartyId) {
+    if (
+      !pact ||
+      (pact.status !== "active" && pact.status !== "strained") ||
+      !gov?.governingPartyId
+    ) {
       return { breached: false };
     }
 
