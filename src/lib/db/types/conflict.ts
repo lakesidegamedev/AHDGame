@@ -3,6 +3,10 @@ import type { RegionCode } from "@/lib/military/types";
 import type { WarGoal } from "@/lib/military/warGoals";
 import type { WorldEntityId } from "@/lib/world/worldEntityManifest";
 import type { PeaceTerm } from "@/lib/military/peaceTerm";
+import type { OccupationScale } from "@/lib/military/rules/signedOccupation";
+import type { ConflictOccupationState } from "@/lib/military/rules/occupationResistance";
+import type { TheaterFront } from "@/lib/military/rules/theaterFronts";
+import type { PendingDefensiveTactic } from "@/lib/military/rules/commanderTactics";
 
 /**
  * A conflict: a dynamic battleground created at runtime. Units deploy to one
@@ -168,6 +172,23 @@ export interface ConflictDoc {
    * rules/warResolution.ts.
    */
   control: number;
+  /** Coordinate mode: absent reads as legacy "host_0_100". */
+  occupationScale?: OccupationScale;
+  /** Signed front position in [-100, +100] when occupationScale is "signed_100". */
+  signedControl?: number;
+  /** Active resistance level, occupier posture, partisan funding, and civilian losses. */
+  occupationState?: ConflictOccupationState;
+  /** Optional 1-5 regional fronts whose weighted controls roll up to conflict control. */
+  fronts?: TheaterFront[];
+  /** Defensive tactics staged by side and front key ("_main" when no fronts). */
+  pendingDefensiveTactics?: Partial<Record<"A" | "B", Record<string, PendingDefensiveTactic>>>;
+  /** Temporary sector penalties from winning strategic bombing missions. */
+  activeStrategicPenalties?: Array<{
+    stateId: string;
+    kind: "bomb_defense" | "bomb_energy";
+    penaltyPct: number;
+    expiresTurn: number;
+  }>;
   /** `control` at creation — the front's starting line. Supply is derived from the
    *  displacement from here, so it must not be recomputed from the (growing) rosters. */
   controlStart?: number;
