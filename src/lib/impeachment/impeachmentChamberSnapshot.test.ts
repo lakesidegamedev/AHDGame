@@ -67,7 +67,15 @@ function fixture() {
     },
   ]);
   f.memory.seed("gameState", [{ _id: "current", currentTurn: 100 }]);
-  return { ...f, filer, governor, blocA, blocB, blocC };
+  return {
+    ...f,
+    filer,
+    filerDoc: { _id: filer, name: "State Senator", countryId: "US" as const, party: "1" },
+    governor,
+    blocA,
+    blocB,
+    blocC,
+  };
 }
 
 /** Re-seat the TX state senate: the voter loses the seat and the bloc weights move. */
@@ -104,7 +112,7 @@ async function reseatChamber(w: ReturnType<typeof fixture>) {
 describe("impeachment trial chamber snapshot", () => {
   it("freezes the chamber roster and seats when the stage's voting opens", async () => {
     const w = fixture();
-    const { impeachmentId } = await fileArticlesOfImpeachment(w.db, "US", w.filer, true, {
+    const { impeachmentId } = await fileArticlesOfImpeachment(w.db, "US", w.filerDoc, true, {
       office: "governor",
       state: "TX",
     });
@@ -121,7 +129,7 @@ describe("impeachment trial chamber snapshot", () => {
 
   it("convicts on the frozen chamber's seats even after a same-turn election re-seats it", async () => {
     const w = fixture();
-    const { impeachmentId } = await fileArticlesOfImpeachment(w.db, "US", w.filer, true, {
+    const { impeachmentId } = await fileArticlesOfImpeachment(w.db, "US", w.filerDoc, true, {
       office: "governor",
       state: "TX",
     });
@@ -157,7 +165,7 @@ describe("impeachment trial chamber snapshot", () => {
 
   it("still acquits a legacy case (no snapshot) whose chamber was re-seated before the tally", async () => {
     const w = fixture();
-    const { impeachmentId } = await fileArticlesOfImpeachment(w.db, "US", w.filer, true, {
+    const { impeachmentId } = await fileArticlesOfImpeachment(w.db, "US", w.filerDoc, true, {
       office: "governor",
       state: "TX",
     });
