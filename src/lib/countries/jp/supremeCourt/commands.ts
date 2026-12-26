@@ -90,20 +90,22 @@ export async function fileJapanCourtCase(
     );
     if (existing) {
       if (existing.status === "decided" && existing.result?.judgment === "no-quorum") {
-        await courtCases(db).replaceOne(
+        await courtCases(db).updateOne(
           { _id: id, status: "decided", "result.judgment": "no-quorum" },
           {
-            _id: id,
-            kind: "case",
-            targetKind: input.kind,
-            targetId: input.targetId,
-            title,
-            grounds: input.grounds,
-            filedBy: actor._id,
-            petitionerName: actor.name,
-            filedTurn: turn,
-            closesTurn,
-            status: "open",
+            $set: {
+              kind: "case",
+              targetKind: input.kind,
+              targetId: input.targetId,
+              title,
+              grounds: input.grounds,
+              filedBy: actor._id,
+              petitionerName: actor.name,
+              filedTurn: turn,
+              closesTurn,
+              status: "open",
+            },
+            $unset: { result: "", decidedTurn: "", votes: "" },
           }
         );
         return { id, closesTurn };
