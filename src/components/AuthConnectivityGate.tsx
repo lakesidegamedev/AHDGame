@@ -60,7 +60,7 @@ export function AuthConnectivityGate() {
     return (
       <div
         role="alert"
-        className="border-b border-amber-500/40 bg-amber-500/10 px-4 py-2.5 text-center text-body text-foreground"
+        className="border-b border-warning/40 bg-warning/10 px-4 py-2.5 text-center text-body text-foreground"
       >
         <span className="font-medium">{copy.headline}.</span>{" "}
         <span className="text-muted">{copy.subtext}</span>{" "}

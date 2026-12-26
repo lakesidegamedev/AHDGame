@@ -438,8 +438,8 @@ export default function MetricsPage() {
         )}
 
         {error && (
-          <div className="rounded-xl border border-red-500/30 bg-red-500/5 p-12 text-center">
-            <p className="text-red-400">{error}</p>
+          <div className="rounded-xl border border-error/30 bg-error/5 p-12 text-center">
+            <p className="text-error">{error}</p>
             <button
               onClick={fetchMetrics}
               className="mt-4 rounded-lg bg-primary px-4 py-2 text-body font-medium text-primary-foreground hover:bg-primary/90"

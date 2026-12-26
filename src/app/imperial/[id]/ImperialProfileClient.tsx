@@ -5,11 +5,13 @@ import Link from "next/link";
 import Image from "next/image";
 import { ProfilePictureLightbox } from "@/app/profile/components/ProfilePictureLightbox";
 import { CampaignSongPlayer } from "@/components/CampaignSongPlayer";
-import { getCountryFlagUrlForEra } from "@/lib/constants/flags";
-import { useActivePreset } from "@/contexts/RegisteredCountriesContext";
+import { CountryFlag } from "@/components/CountryFlag";
+import { Skeleton } from "@/components/ui";
+import type { CountryId } from "@/lib/constants/countriesCore";
 import { PROFILE_HERO_OVERLAP_CLASSES } from "@/lib/constants/profileHeroLayout";
 import type { ProfileBorderKey } from "@/lib/db/types/patreon";
 import { bypassNextImageOptimization } from "@/lib/images/bypassImageOptimization";
+import { countryUrl } from "@/lib/urls";
 
 interface ImperialCorporation {
   id: string;
@@ -41,7 +43,6 @@ interface ImperialData {
 }
 
 export default function ImperialProfileClient({ id }: { id: string }) {
-  const preset = useActivePreset();
   const [data, setData] = useState<ImperialData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -64,8 +65,16 @@ export default function ImperialProfileClient({ id }: { id: string }) {
 
   if (loading) {
     return (
-      <div className="flex min-h-[60vh] items-center justify-center">
-        <div className="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+      <div className="mx-auto max-w-4xl space-y-6 px-4 pb-16 sm:px-6 lg:px-8">
+        <Skeleton className="h-40 w-full rounded-t-2xl sm:h-56" />
+        <div className="flex items-end gap-4">
+          <Skeleton className="h-24 w-24 rounded-2xl" />
+          <div className="flex-1 space-y-2">
+            <Skeleton className="h-7 w-64" />
+            <Skeleton className="h-4 w-40" />
+          </div>
+        </div>
+        <Skeleton className="h-40 w-full rounded-xl" />
       </div>
     );
   }
@@ -78,7 +87,7 @@ export default function ImperialProfileClient({ id }: { id: string }) {
     );
   }
 
-  const flagUrl = getCountryFlagUrlForEra(data.countryId, preset);
+  const countryId = data.countryId.toUpperCase() as CountryId;
 
   return (
     <div className="mx-auto max-w-4xl pb-16">
@@ -94,7 +103,7 @@ export default function ImperialProfileClient({ id }: { id: string }) {
             unoptimized={bypassNextImageOptimization(data.profileHeaderImageUrl)}
           />
         ) : (
-          <div className="absolute inset-0 bg-gradient-to-br from-amber-900/30 via-primary/10 to-amber-800/20" />
+          <div className="absolute inset-0 bg-gradient-to-br from-gold/25 via-primary/10 to-gold/15" />
         )}
       </div>
 
@@ -133,23 +142,19 @@ export default function ImperialProfileClient({ id }: { id: string }) {
                   Admin
                 </span>
                 {/* Imperial chip */}
-                <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-body-sm font-bold uppercase tracking-wider text-amber-400 sm:px-2 sm:text-body-sm">
+                <span className="rounded-full border border-gold/30 bg-gold/10 px-1.5 py-0.5 text-body-sm font-bold uppercase tracking-wider text-gold sm:px-2 sm:text-body-sm">
                   {data.title}
                 </span>
               </div>
 
               <div className="flex flex-wrap items-center gap-2 text-body-sm text-muted sm:text-body">
-                {flagUrl && (
-                  <Image
-                    src={flagUrl}
-                    alt={data.countryId}
-                    width={20}
-                    height={14}
-                    className="rounded-sm"
-                    unoptimized={bypassNextImageOptimization(flagUrl)}
-                  />
-                )}
-                <span>{data.royalHouse}</span>
+                <Link
+                  href={countryUrl(countryId)}
+                  className="inline-flex items-center gap-1.5 transition-colors hover:text-foreground hover:underline"
+                >
+                  <CountryFlag country={countryId} size="sm" />
+                  <span>{data.royalHouse}</span>
+                </Link>
               </div>
             </div>
           </div>

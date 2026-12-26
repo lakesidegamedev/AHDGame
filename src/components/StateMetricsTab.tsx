@@ -360,7 +360,7 @@ export function StateMetricsTab({ stateId, countryId }: StateMetricsTabProps) {
       <div className="rounded-xl border border-card-border bg-card p-6">
         <div className="py-12 text-center">
           <svg
-            className="mx-auto h-12 w-12 text-red-400"
+            className="mx-auto h-12 w-12 text-error"
             fill="none"
             viewBox="0 0 24 24"
             stroke="currentColor"
@@ -372,7 +372,7 @@ export function StateMetricsTab({ stateId, countryId }: StateMetricsTabProps) {
               d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"
             />
           </svg>
-          <p className="mt-4 text-red-400">{error || "No metrics available"}</p>
+          <p className="mt-4 text-error">{error || "No metrics available"}</p>
           <button
             onClick={fetchMetrics}
             className="mt-4 rounded-lg bg-primary px-4 py-2 text-body font-medium text-primary-foreground hover:bg-primary/90"

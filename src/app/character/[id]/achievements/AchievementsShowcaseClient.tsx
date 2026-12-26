@@ -7,7 +7,7 @@ import { AchievementIcon } from "@/lib/utils/achievementIcons";
 import { getRarityStyle, type RarityTier } from "@/lib/utils/achievementRarity";
 import { fetchJson } from "@/lib/observability/fetchJson";
 import { Avatar } from "@/components/Avatar";
-import { Modal } from "@/components/ui";
+import { CardSkeleton, Modal, Skeleton } from "@/components/ui";
 import { LocalTime } from "@/components/time/LocalTime";
 
 interface Progress {
@@ -93,6 +93,7 @@ export function AchievementsShowcaseClient({
 }) {
   const [items, setItems] = useState<AchievementItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [activeCategory, setActiveCategory] = useState<string>("all");
   const [selected, setSelected] = useState<AchievementItem | null>(null);
   const [holders, setHolders] = useState<RecentHolder[]>([]);
   const [holdersLoading, setHoldersLoading] = useState(false);
@@ -143,8 +144,32 @@ export function AchievementsShowcaseClient({
   }
 
   if (loading) {
-    return <div className="mx-auto max-w-7xl px-4 py-12 text-muted">Loading achievements...</div>;
+    return (
+      <main className="mx-auto max-w-7xl space-y-8 px-4 py-8 sm:px-6">
+        <div className="rounded-2xl border border-card-border bg-card p-6 sm:p-8">
+          <div className="flex flex-col gap-6 sm:flex-row sm:items-center">
+            <Skeleton className="h-24 w-24 rounded-full" />
+            <div className="flex-1 space-y-2">
+              <Skeleton className="h-4 w-36" />
+              <Skeleton className="h-8 w-72" />
+              <Skeleton className="h-4 w-56" />
+            </div>
+          </div>
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {Array.from({ length: 6 }).map((_, i) => (
+            <CardSkeleton key={i} className="space-y-2">
+              <Skeleton className="h-5 w-40" />
+              <Skeleton className="h-4 w-full" />
+            </CardSkeleton>
+          ))}
+        </div>
+      </main>
+    );
   }
+
+  const visibleCategories =
+    activeCategory === "all" ? CATEGORIES : CATEGORIES.filter((cat) => cat === activeCategory);
 
   return (
     <main className="mx-auto max-w-7xl space-y-10 px-4 py-8 sm:px-6">
@@ -172,7 +197,9 @@ export function AchievementsShowcaseClient({
                 key={tier}
                 className="rounded-lg border border-card-border bg-card-elevated p-2 text-center"
               >
-                <div className="text-heading font-bold text-foreground">{rarityCounts[tier]}</div>
+                <div className="font-mono text-heading font-bold tabular-nums text-foreground">
+                  {rarityCounts[tier]}
+                </div>
                 <div className="text-body-sm capitalize text-muted">{tier}</div>
               </div>
             ))}
@@ -226,7 +253,55 @@ export function AchievementsShowcaseClient({
         </section>
       )}
 
-      {CATEGORIES.map((category) => {
+      <div
+        role="tablist"
+        aria-label="Filter achievements by category"
+        className="flex gap-5 overflow-x-auto border-b border-card-border"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeCategory === "all"}
+          onClick={() => setActiveCategory("all")}
+          className={`flex shrink-0 items-center gap-2 whitespace-nowrap border-b-2 px-1 pb-2.5 pt-1 text-body font-medium transition-colors ${
+            activeCategory === "all"
+              ? "border-primary text-foreground"
+              : "border-transparent text-muted hover:text-foreground"
+          }`}
+        >
+          <span>All</span>
+          <span className="font-mono text-body-sm tabular-nums text-muted">
+            {earned.length}/{items.length}
+          </span>
+        </button>
+        {CATEGORIES.map((category) => {
+          const catItems = items.filter((item) => item.category === category);
+          if (!catItems.length) return null;
+          const catEarned = catItems.filter((item) => item.earned).length;
+          const active = activeCategory === category;
+          return (
+            <button
+              key={category}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => setActiveCategory(category)}
+              className={`flex shrink-0 items-center gap-2 whitespace-nowrap border-b-2 px-1 pb-2.5 pt-1 text-body font-medium transition-colors ${
+                active
+                  ? "border-primary text-foreground"
+                  : "border-transparent text-muted hover:text-foreground"
+              }`}
+            >
+              <span>{LABELS[category]}</span>
+              <span className="font-mono text-body-sm tabular-nums text-muted">
+                {catEarned}/{catItems.length}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      {visibleCategories.map((category) => {
         const categoryItems = items
           .filter((item) => item.category === category)
           .sort((a, b) => a.order - b.order);
@@ -264,7 +339,7 @@ export function AchievementsShowcaseClient({
                         )}
                       </div>
                       <div className="min-w-0 flex-1">
-                        <h3 className="font-semibold text-foreground">
+                        <h3 className="text-body-lg font-semibold text-foreground">
                           {hidden ? "???" : item.name}
                         </h3>
                         <p className="mt-1 text-body-sm text-muted">

@@ -498,7 +498,7 @@ export function StateElections({
         )}
 
         {character && character.homeState !== stateId && (
-          <div className="mb-4 rounded-lg bg-yellow-500/10 p-3 text-body text-yellow-400">
+          <div className="mb-4 rounded-lg bg-warning/10 p-3 text-body text-warning">
             You can only enter races in your home{" "}
             {isParliamentary ? "region" : regionLabel.toLowerCase()} (
             {displayCanadianRegionCode(character.homeState)})
