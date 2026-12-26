@@ -18,7 +18,7 @@ import type { EngineNodeContext, RegistryNode } from "../types";
 // Per-capita infrastructure spend at which the channel reaches half its response.
 // Chosen so realistic per-capita spend (~$1238 baseline, ~$5066 max) lands mid-curve
 // instead of pinned near the ceiling: baseline ~51%, max ~81%.
-const INFRA_SPEND_HALF_SAT = 1200;
+export const INFRA_SPEND_HALF_SAT = 1200;
 
 const spendResp = (ctx: EngineNodeContext): number =>
   fundingResponse(ctx.spending["infrastructure"] ?? 0, INFRA_SPEND_HALF_SAT, 100); // 0..100

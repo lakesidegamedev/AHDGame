@@ -347,6 +347,13 @@ export const TOOLS: readonly ToolDef[] = [
     keywords: "transactions",
     legacy: { admin: a("economy", "financial-ledger"), moderator: a("transactions") },
   },
+  {
+    id: "econometrics",
+    area: "economy",
+    label: "Econometrics lab",
+    tier: "admin",
+    keywords: "balance audit roi laffer elasticity hypothesis what-if",
+  },
 
   // System
   ...(

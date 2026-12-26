@@ -89,6 +89,7 @@ export const ADAPTER_TIER1: Record<string, PoliticalMetricId> = {
   "governance.governmentTransparency": "governance.openness",
   "governance.corruptionIndex": "governance.integrity",
   "governance.publicTrust": "governance.integrity",
+  "governance.militaryReadiness": "defense.armedForces",
   "governance.voterTurnout": "governance.participation",
   "governance.devolutionSatisfaction": "governance.localAutonomy",
   "governance.coDeterminationQuality": "economy.workerSecurity",
