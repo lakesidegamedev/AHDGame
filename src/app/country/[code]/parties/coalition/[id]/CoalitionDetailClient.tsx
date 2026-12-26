@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useState, useEffect, useCallback, use } from "react";
+import { Suspense, useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { CoalitionIdentityForm } from "./CoalitionIdentityForm";
 import { CoalitionLogo } from "@/components/CoalitionLogo";

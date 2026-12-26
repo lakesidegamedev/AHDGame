@@ -1,5 +1,5 @@
 import CoalitionDetailClient from "./CoalitionDetailClient";
-import { GET as getCoalitionDetail } from "@/app/api/country/[code]/coalitions/[id]/route";
+import { loadCoalitionDetailResponse as getCoalitionDetail } from "@/lib/coalitions/loadCoalitionDetail";
 
 export const dynamic = "force-dynamic";
 

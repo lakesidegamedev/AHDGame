@@ -1,20 +1,27 @@
+import { ObjectId } from "mongodb";
 import PacDetailClient from "./PacDetailClient";
-import { GET as getPacDetail } from "@/app/api/pacs/[id]/route";
+import { getDb } from "@/lib/mongodb";
+import { getAuthUserWithCharacter } from "@/lib/auth";
+import { getPoliticalGroupDetail } from "@/lib/pacs/queries";
 
 export const dynamic = "force-dynamic";
 
 export default async function PacDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   let initialDetail = null;
-  try {
-    const res = await getPacDetail(new Request(`http://localhost/api/pacs/${id}`), {
-      params: Promise.resolve({ id }),
-    });
-    if (res.status === 200) {
-      initialDetail = await res.json();
+  if (ObjectId.isValid(id)) {
+    try {
+      const viewer = await getAuthUserWithCharacter().catch(() => null);
+      const db = await getDb();
+      const raw = await getPoliticalGroupDetail(
+        db,
+        new ObjectId(id),
+        viewer?.character?._id ?? null
+      );
+      initialDetail = JSON.parse(JSON.stringify(raw));
+    } catch {
+      initialDetail = null;
     }
-  } catch {
-    initialDetail = null;
   }
   return <PacDetailClient id={id} initialDetail={initialDetail} />;
 }
