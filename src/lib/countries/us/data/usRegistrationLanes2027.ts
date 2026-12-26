@@ -8,18 +8,15 @@
 
 /**
  * US party registration + organization seed for the 2027-default preset,
- * projected from 2022 registration data and midterm results.
+ * projected from 2024 registration trends and adjusted for the 2026 midterms.
  *
- * Shifts vs 2019: independents up 1 to 2 pts; FL flipped to R registration
- * lead; NV/GA/AZ competitive; TX has no registration. Non-US countries fall
- * back to their 2019 lanes on a 2023 reset.
+ * Shifts vs 2023: modest Dem org/reg rebound in Midwest, Sun Belt, and 2026
+ * Senate/governor battlegrounds; FL remains R-leaning; TX narrows slightly.
  */
 
 import type { StateRegistrationSeed } from "@/lib/seeds/registration/registrationLanes";
 
-// ─── 2023 US lane templates ──────────────────────────────────────────────────
-// Independents up ~1pt vs 2019 across all lanes; party orgs/regs adjusted
-// to reflect 2022 registration trends.
+// 2027 US lane templates (post-2026 midterm adjustment).
 
 const US_LANES_2027 = {
   strongD: {
@@ -42,8 +39,8 @@ const US_LANES_2027 = {
   },
   leanD: {
     parties: [
-      { abbr: "DEM", org: 31, reg: 41 },
-      { abbr: "REP", org: 26, reg: 33 },
+      { abbr: "DEM", org: 32, reg: 41 },
+      { abbr: "REP", org: 25, reg: 33 },
     ],
     independent: 18,
     unregistered: 8,
@@ -51,8 +48,8 @@ const US_LANES_2027 = {
   },
   competitiveD: {
     parties: [
-      { abbr: "DEM", org: 29, reg: 37 },
-      { abbr: "REP", org: 28, reg: 36 },
+      { abbr: "DEM", org: 30, reg: 38 },
+      { abbr: "REP", org: 27, reg: 35 },
     ],
     independent: 19,
     unregistered: 8,
@@ -60,12 +57,12 @@ const US_LANES_2027 = {
   },
   competitiveR: {
     parties: [
-      { abbr: "DEM", org: 27, reg: 35 },
-      { abbr: "REP", org: 29, reg: 37 },
+      { abbr: "DEM", org: 28, reg: 35 },
+      { abbr: "REP", org: 29, reg: 38 },
     ],
     independent: 19,
-    unregistered: 9,
-    unaffiliatedOrg: 44,
+    unregistered: 8,
+    unaffiliatedOrg: 43,
   },
   leanR: {
     parties: [
@@ -96,17 +93,15 @@ const US_LANES_2027 = {
   },
 } as const;
 
-// Lane assignments — same state groupings as 2019 but reflecting 2022
-// registration trends. VA and CO shifted toward solidD per continued
-// Dem dominance in those states.
+// Lane assignments reflecting post-2026 midterm competitiveness.
 const US_ASSIGNMENTS_2027: Record<keyof typeof US_LANES_2027, string[]> = {
   strongD: ["CA", "HI", "MD", "MA", "NY", "VT"],
-  solidD: ["CO", "CT", "DE", "IL", "NJ", "RI", "VA", "WA"],
-  leanD: ["ME", "MN", "NM", "NH", "OR"],
-  competitiveD: ["MI", "NV", "PA", "WI"],
-  competitiveR: ["NC"],
-  leanR: ["IA", "OH"],
-  solidR: ["IN", "KS", "MO", "NE", "SC"],
+  solidD: ["CO", "CT", "DE", "IL", "ME", "NJ", "RI", "VA", "WA"],
+  leanD: ["MN", "NM", "NH", "OR"],
+  competitiveD: ["MI", "NC", "NV", "PA", "WI"],
+  competitiveR: ["IA", "OH"],
+  leanR: ["KS", "SC"],
+  solidR: ["IN", "MO", "NE"],
   strongR: ["AL", "AR", "ID", "KY", "LA", "MS", "ND", "OK", "SD", "TN", "WV", "WY"],
 };
 
@@ -123,71 +118,71 @@ const US_OVERRIDES_2027: Record<string, Omit<StateRegistrationSeed, "countryId" 
     unregistered: 8,
     unaffiliatedOrg: 50,
   },
-  // AK: Large unaffiliated bloc; independents the biggest registration group.
+  // AK: Large unaffiliated bloc; modest Dem narrowing post-2026.
   AK: {
     parties: [
-      { abbr: "DEM", org: 19, reg: 27 },
-      { abbr: "REP", org: 28, reg: 37 },
+      { abbr: "DEM", org: 21, reg: 29 },
+      { abbr: "REP", org: 27, reg: 36 },
     ],
-    independent: 25,
+    independent: 24,
     unregistered: 11,
-    unaffiliatedOrg: 53,
+    unaffiliatedOrg: 52,
   },
   // UT: Large unaffiliated pool; strong LDS community drives independent lean.
   UT: {
     parties: [
-      { abbr: "DEM", org: 15, reg: 20 },
-      { abbr: "REP", org: 32, reg: 43 },
+      { abbr: "DEM", org: 16, reg: 21 },
+      { abbr: "REP", org: 31, reg: 42 },
     ],
     independent: 26,
     unregistered: 11,
     unaffiliatedOrg: 53,
   },
-  // FL: By 2022 Republicans held ~600k registration lead; now leanR territory.
+  // FL: Republicans maintain clear registration and org lead.
   FL: {
     parties: [
       { abbr: "DEM", org: 26, reg: 29 },
-      { abbr: "REP", org: 31, reg: 40 },
+      { abbr: "REP", org: 32, reg: 41 },
     ],
-    independent: 22,
+    independent: 21,
     unregistered: 9,
-    unaffiliatedOrg: 43,
+    unaffiliatedOrg: 42,
   },
-  // TX: No-party-registration state; org/lean reflects 2022 R gains.
+  // TX: No-party-registration state; narrowed post-2026 Senate and governor flips.
   TX: {
     parties: [
-      { abbr: "DEM", org: 26, reg: 34 },
-      { abbr: "REP", org: 32, reg: 42 },
+      { abbr: "DEM", org: 28, reg: 36 },
+      { abbr: "REP", org: 30, reg: 40 },
     ],
     independent: 16,
     unregistered: 8,
     unaffiliatedOrg: 42,
   },
-  // GA: Competitive; Republicans retain slight org edge after 2022 results.
+  // GA: Battleground; slight Dem org edge after 2026 wins.
   GA: {
     parties: [
-      { abbr: "DEM", org: 29, reg: 38 },
-      { abbr: "REP", org: 29, reg: 37 },
+      { abbr: "DEM", org: 30, reg: 38 },
+      { abbr: "REP", org: 28, reg: 37 },
     ],
     independent: 17,
     unregistered: 8,
     unaffiliatedOrg: 42,
   },
-  // AZ: Independents are now the largest registration bloc; Dems and Rs close.
+  // AZ: Large independent bloc; slight Dem edge post-2026.
   AZ: {
     parties: [
-      { abbr: "DEM", org: 28, reg: 35 },
+      { abbr: "DEM", org: 29, reg: 36 },
       { abbr: "REP", org: 28, reg: 35 },
     ],
-    independent: 22,
+    independent: 21,
     unregistered: 8,
-    unaffiliatedOrg: 44,
+    unaffiliatedOrg: 43,
   },
-  // MT: Remains solidR; R gains in 2022 continued.
+  // MT: Remains solidR with modest Dem ground-game rebound.
   MT: {
     parties: [
-      { abbr: "DEM", org: 22, reg: 29 },
-      { abbr: "REP", org: 35, reg: 45 },
+      { abbr: "DEM", org: 24, reg: 31 },
+      { abbr: "REP", org: 33, reg: 43 },
     ],
     independent: 17,
     unregistered: 9,
@@ -195,7 +190,7 @@ const US_OVERRIDES_2027: Record<string, Omit<StateRegistrationSeed, "countryId" 
   },
 };
 
-function buildUSSeeds2023(): StateRegistrationSeed[] {
+function buildUSSeeds2027(): StateRegistrationSeed[] {
   const seeds: StateRegistrationSeed[] = [];
 
   for (const [lane, states] of Object.entries(US_ASSIGNMENTS_2027) as Array<
@@ -233,8 +228,8 @@ function buildUSSeeds2023(): StateRegistrationSeed[] {
 
 /**
  * Returns the US 2027-default registration / org seed bundle.
- * US-only: non-US countries in the 2023 preset fall back to their 2019 data.
+ * US-only: non-US countries fall back to their existing era data.
  */
 export function build2027RegistrationSeeds(): StateRegistrationSeed[] {
-  return buildUSSeeds2023();
+  return buildUSSeeds2027();
 }

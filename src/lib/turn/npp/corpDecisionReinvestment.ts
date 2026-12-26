@@ -545,10 +545,16 @@ export function decideNppCapacityReinvestment({
       }
       // The room-to-build gate every automatic build shares: no unmet demand
       // for the output, or none measured, means neither leg is ordered. A
-      // growth leg sized on a measured shortage is demand-led and passes.
+      // growth leg sized on a measured shortage, or a computer-run plant facing
+      // a critical unsaturated shortage, passes.
+      const criticalShortageOverride =
+        !autopilot &&
+        criticalShortage &&
+        !isMarketSaturated(placementSignals?.marketSaturationOf?.(sector)) &&
+        growthUnits > 0;
       const roomGate = evaluateAutoBuildRoomGate({
         roomUnits: measuredRoomOf(sector),
-        demandLed: shortageSizing != null && growthUnits > 0,
+        demandLed: (shortageSizing != null && growthUnits > 0) || criticalShortageOverride,
       });
       if (roomGate) {
         growthUnits = 0;
@@ -582,6 +588,7 @@ export function decideNppCapacityReinvestment({
         groupShort,
         groupSupplyPriority,
         shortageGrowth: growthUnits > 0 ? shortageSizing?.shortageGrowth : undefined,
+        ...(criticalShortageOverride ? { criticalShortageOverride: true } : {}),
       });
     }
 
@@ -605,26 +612,29 @@ export function decideNppCapacityReinvestment({
       // NPP growth shares the cell's per-turn budget of new capacity with every
       // other NPP order; replacement of worn capacity is never paced.
       if (!autopilot && candidate.growthUnits > 0 && placementSignals?.paceRoomUnitsOf) {
-        const paced = pacedCandidate(candidate, {
-          roomUnits: placementSignals.paceRoomUnitsOf(
-            {
-              stateId: candidate.sector.stateId,
-              countryId: candidate.sector.countryId ?? corp.countryId,
-              sectorType: candidate.sector.sectorType,
-            },
-            demandClaims,
-            candidate.sector.sectorType === "extraction"
-              ? { strategyId: candidate.sector.strategyId ?? null }
-              : undefined
-          ),
-          plantUnits: plantSizeForSector(candidate.sector),
-          wholePlants: plants?.wholePlants === true,
-        });
-        candidate.growthUnits = paced.growthUnits;
-        candidate.units = paced.units;
-        if (!(candidate.units > 0)) {
-          observeReinvestCandidate("below_minimum_order", candidate.sector, 0, null);
-          continue;
+        const paceRoom = placementSignals.paceRoomUnitsOf(
+          {
+            stateId: candidate.sector.stateId,
+            countryId: candidate.sector.countryId ?? corp.countryId,
+            sectorType: candidate.sector.sectorType,
+          },
+          demandClaims,
+          candidate.sector.sectorType === "extraction"
+            ? { strategyId: candidate.sector.strategyId ?? null }
+            : undefined
+        );
+        if (paceRoom > 0 || !candidate.criticalShortageOverride) {
+          const paced = pacedCandidate(candidate, {
+            roomUnits: paceRoom,
+            plantUnits: plantSizeForSector(candidate.sector),
+            wholePlants: plants?.wholePlants === true,
+          });
+          candidate.growthUnits = paced.growthUnits;
+          candidate.units = paced.units;
+          if (!(candidate.units > 0)) {
+            observeReinvestCandidate("below_minimum_order", candidate.sector, 0, null);
+            continue;
+          }
         }
       }
       const { sector, units } = candidate;

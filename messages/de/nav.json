@@ -729,12 +729,12 @@
       }
     },
     "campaignMenu": {
-      "label": "Wahlkampf",
+      "label": "Aktionen",
       "actions": "Aktionen",
       "actionsNote": "Wahlkampf, Werbung, Spenden, Umfragen. Steigert deine eigenen Werte",
       "manager": "Wahlkampfzentrale",
       "managerNote": "Jedes Rennen in deinem Land. Unterstütze oder greife jeden Kandidaten an",
-      "menuAria": "Wahlkampf"
+      "menuAria": "Aktionen"
     },
     "gameShare": {
       "share": "Teilen",

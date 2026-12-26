@@ -729,12 +729,12 @@
       }
     },
     "campaignMenu": {
-      "label": "Campaña",
+      "label": "Acciones",
       "actions": "Acciones",
       "actionsNote": "Campaña, anuncios, recaudar, encuestas. Sube tus métricas",
       "manager": "Gestor de campaña",
       "managerNote": "Todas las carreras de tu país. Apoya o ataca candidatos",
-      "menuAria": "Campaña"
+      "menuAria": "Acciones"
     },
     "gameShare": {
       "share": "Compartir",

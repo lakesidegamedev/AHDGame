@@ -729,12 +729,12 @@
       }
     },
     "campaignMenu": {
-      "label": "Campagna",
+      "label": "Azioni",
       "actions": "Azioni",
       "actionsNote": "Campagna, annunci, fondi, sondaggi. Alza statistiche",
       "manager": "Gestore campagna",
       "managerNote": "Tutte le gare del paese. Sostieni o attacca candidati",
-      "menuAria": "Campagna"
+      "menuAria": "Azioni"
     },
     "gameShare": {
       "share": "Condividi",

@@ -32,13 +32,31 @@ const ERA_PRESETS = SEED_PRESET_IDS.map((preset) => ({
   blurb: ERA_BLURBS[preset],
 }));
 
+const DEFAULT_FALLBACK_PRESET = "2027-default";
+const DEFAULT_SEEDABLE_PRESETS: readonly string[] = [DEFAULT_FALLBACK_PRESET];
+
 interface Props {
   status: SingleplayerStatus;
+  defaultPreset?: string;
+  seedablePresets?: readonly string[];
 }
 
-export function SingleplayerHome({ status }: Props) {
+export function SingleplayerHome({
+  status,
+  defaultPreset = DEFAULT_FALLBACK_PRESET,
+  seedablePresets = DEFAULT_SEEDABLE_PRESETS,
+}: Props) {
   const router = useRouter();
-  const [preset, setPreset] = useState(status.preset ?? "1953-default");
+  const seedableSet = new Set(seedablePresets);
+  const initialPreset =
+    status.preset && seedableSet.has(status.preset)
+      ? status.preset
+      : seedableSet.has(defaultPreset)
+        ? defaultPreset
+        : (seedablePresets[0] ?? defaultPreset);
+  const availableEras = ERA_PRESETS.filter((era) => seedableSet.has(era.preset));
+  const upcomingEras = ERA_PRESETS.filter((era) => !seedableSet.has(era.preset));
+  const [preset, setPreset] = useState(initialPreset);
   const [displayName, setDisplayName] = useState("");
   const [mode, setMode] = useState<"normal" | "head-of-state" | "worldsim">("normal");
   const [difficulty, setDifficulty] = useState<"easy" | "normal" | "hard">("normal");
@@ -49,7 +67,10 @@ export function SingleplayerHome({ status }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [confirmOverwrite, setConfirmOverwrite] = useState(false);
 
+  const canStartPreset = seedableSet.has(preset);
+
   const startNewGame = async () => {
+    if (!canStartPreset) return;
     if (status.hasWorld && !confirmOverwrite) {
       setConfirmOverwrite(true);
       return;
@@ -140,7 +161,7 @@ export function SingleplayerHome({ status }: Props) {
 
           <fieldset disabled={running} className="mt-4 space-y-4">
             <div className="grid gap-2 sm:grid-cols-2">
-              {ERA_PRESETS.map((era) => (
+              {availableEras.map((era) => (
                 <label
                   key={era.preset}
                   className={`cursor-pointer rounded border p-3 transition ${
@@ -162,6 +183,41 @@ export function SingleplayerHome({ status }: Props) {
                 </label>
               ))}
             </div>
+
+            {upcomingEras.length > 0 ? (
+              <div className="rounded border border-card-border bg-background/60 p-3">
+                <p className="text-body-sm font-semibold text-muted">Upcoming eras</p>
+                <p className="mt-1 text-body-sm text-muted">
+                  Earlier historical eras are being rebuilt and verified before release.
+                </p>
+                <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                  {upcomingEras.map((era) => (
+                    <label
+                      key={era.preset}
+                      aria-disabled="true"
+                      className="cursor-not-allowed rounded border border-card-border/70 p-3 opacity-60"
+                    >
+                      <input
+                        type="radio"
+                        name="preset"
+                        value={era.preset}
+                        checked={false}
+                        disabled
+                        readOnly
+                        className="sr-only"
+                      />
+                      <span className="flex items-center justify-between gap-2">
+                        <span className="text-heading font-bold">{era.label}</span>
+                        <span className="rounded border border-card-border px-2 py-0.5 text-caption font-medium text-muted">
+                          Coming soon
+                        </span>
+                      </span>
+                      <span className="block text-body-sm text-muted">{era.blurb}</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+            ) : null}
 
             <div>
               <span className="block text-body text-muted">Play mode</span>
@@ -270,6 +326,7 @@ export function SingleplayerHome({ status }: Props) {
 
             <button
               type="button"
+              disabled={!canStartPreset}
               onClick={startNewGame}
               className="inline-flex items-center gap-2 rounded bg-primary px-4 py-2 text-body font-semibold text-primary-foreground transition hover:bg-primary/90 disabled:cursor-wait disabled:bg-card-border disabled:text-muted disabled:hover:bg-card-border"
             >

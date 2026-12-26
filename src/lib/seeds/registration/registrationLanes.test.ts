@@ -194,6 +194,7 @@ describe("2027 registration bootstrap seeds", () => {
 
     expect(seeds).toHaveLength(51);
     for (const row of seeds) {
+      expect(validateSeed(row), `invalid 2027 registration row for ${row.stateId}`).toBeNull();
       for (const share of row.parties) {
         const partyId = share.abbr === "DEM" ? "1" : share.abbr === "REP" ? "2" : undefined;
         if (!partyId || !orgIds.has(`${row.stateId}_${partyId}`)) {

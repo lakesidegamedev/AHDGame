@@ -35,8 +35,8 @@ describe("buildConversationSteps", () => {
     expect(steps.map((s) => s.id)).toEqual([
       "country",
       "politician",
-      "region",
       "compass",
+      "region",
       "party",
       "stats",
       "review",

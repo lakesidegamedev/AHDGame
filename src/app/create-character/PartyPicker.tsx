@@ -139,7 +139,7 @@ export function PartyPicker({
           }`}
         >
           {isOnePartyState
-            ? "Running independent in a one-party state means a 0.0× vote weight — you cannot win, and you cannot be fielded for the legislature. Join the ruling party and reform it from inside."
+            ? "Running independent in a one-party state means a 0.0x vote weight: you cannot win, and you cannot be fielded for the legislature. Join the ruling party and reform it from inside."
             : "Independents cannot stand for most offices until they join a party. You can switch later."}
         </p>
       )}
@@ -207,21 +207,26 @@ function PartyRow({
       type="button"
       onClick={() => onSelect(id)}
       aria-pressed={selected}
-      className={`flex w-full min-w-0 items-center gap-2.5 rounded border px-3 py-2 text-left transition-colors ${
+      className={`flex w-full min-w-0 items-center gap-3 rounded-xl border p-3 text-left transition-all ${
         selected
-          ? "border-primary bg-primary/10"
-          : "border-card-border bg-card-muted hover:border-primary/40"
+          ? "border-primary bg-primary/10 ring-1 ring-primary/30"
+          : "border-card-border bg-card-muted/40 hover:border-primary/40 hover:bg-card-elevated"
       }`}
     >
+      <span
+        aria-hidden
+        className="w-1 shrink-0 self-stretch rounded-full"
+        style={{ backgroundColor: color }}
+      />
       <PartyLogo
         partyId={id}
         partyColor={color}
         countryId={id === "independent" ? null : countryId}
-        size="h-8 w-8"
+        size="h-9 w-9"
         className="shrink-0"
       />
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-body font-semibold">
+        <span className="block truncate text-body font-semibold text-foreground">
           {abbreviation && (
             <span className="font-mono text-body-sm text-muted">{abbreviation} </span>
           )}
@@ -241,7 +246,7 @@ function PartyRow({
       </span>
       {regimeStatus && (
         <span
-          className={`shrink-0 rounded border px-1.5 py-0.5 font-mono text-body-sm font-semibold ${REGIME_BADGE[regimeStatus].cls}`}
+          className={`shrink-0 rounded-full border px-2 py-0.5 font-mono text-body-sm font-semibold ${REGIME_BADGE[regimeStatus].cls}`}
         >
           {REGIME_BADGE[regimeStatus].label}
         </span>
@@ -252,7 +257,7 @@ function PartyRow({
           proximity. */}
       {meta && distance != null && (
         <span
-          className={`shrink-0 rounded border px-1.5 py-0.5 font-mono text-body-sm font-semibold ${meta.toneClass}`}
+          className={`shrink-0 rounded-full border px-2 py-0.5 font-mono text-body-sm font-semibold ${meta.toneClass}`}
           title={`Policy distance from your position: ${distance.toFixed(1)}`}
         >
           {meta.label} {distance.toFixed(1)}

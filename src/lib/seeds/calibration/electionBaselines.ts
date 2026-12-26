@@ -6,6 +6,7 @@ import { ELECTION_1980_MARGIN } from "@/lib/data/1980ElectionResults";
 import { ELECTION_2000_MARGIN } from "@/lib/data/2000ElectionResults";
 import { ELECTION_2008_MARGIN } from "@/lib/data/2008ElectionResults";
 import { ELECTION_2024_MARGIN } from "@/lib/data/2024ElectionResults";
+import { OPENING_2027_MARGIN } from "@/lib/data/2027OpeningMargins";
 import { ELECTION_1952_MARGIN } from "@/lib/data/1952ElectionResults";
 import { deriveRegionLeans } from "./deriveRegionLeans";
 
@@ -55,7 +56,10 @@ export const ELECTION_BASELINES: Partial<Record<string, Partial<Record<EraId, El
       "2007": { margins: ELECTION_2008_MARGIN, election: "US 2008 presidential (Obama v McCain)" },
       "2019": { margins: ELECTION_2020_MARGIN, election: "US 2020 presidential (Biden v Trump)" },
       "2023": { margins: ELECTION_2024_MARGIN, election: "US 2024 presidential (Harris v Trump)" },
-      "2027": { margins: ELECTION_2024_MARGIN, election: "US 2024 presidential (Harris v Trump)" },
+      "2027": {
+        margins: OPENING_2027_MARGIN,
+        election: "US 2027 opening (2024 presidential adjusted for 2026 midterms)",
+      },
     },
   };
 
