@@ -1,5 +1,3 @@
-"use client";
-
 export { Stat, ConfirmDialog } from "../officeUi";
 import type { UnitDomain } from "@/lib/db/types/militaryUnit";
 import { fmtMoneyAbs } from "../formatMoney";

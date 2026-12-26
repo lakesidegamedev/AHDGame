@@ -100,14 +100,65 @@ describe("corporation banner", () => {
 });
 
 describe("corporation first paint", () => {
-  it("asks for the status strip and the vote docket before the payload resolves", async () => {
-    // The payload never resolves: everything asserted below was issued while the
-    // page was still loading, which is the whole point. Both used to be requested
-    // by components that only mount once `corporation` exists, a round trip later.
-    const fetchMock = vi.fn((input: RequestInfo | URL) => {
-      const url = String(input);
-      if (url === "/api/corporations/bad-id") return new Promise<Response>(() => {});
-      return Promise.resolve(new Response("{}", { status: 200 }));
+  it("skips secondary fetches when the corporation payload reports none", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input) === "/api/corporations/bad-id") {
+        return new Response(
+          JSON.stringify({
+            corporation: {
+              _id: "corp-1",
+              name: "Alder Works",
+              isPrivate: true,
+              type: "manufacturing",
+              hasNationalizationStatus: false,
+              openVotesCount: 0,
+              bondSummary: { activeCount: 0, hasDefaulted: false, soonestMaturityTurn: null },
+            },
+            ceo: null,
+            financials: null,
+            sectors: [],
+            balanceSheet: null,
+          }),
+          { status: 200 }
+        );
+      }
+      return new Response("{}", { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<CorporationDetailPage />);
+    expect((await screen.findAllByText("Alder Works")).length).toBeGreaterThan(0);
+
+    const urls = fetchMock.mock.calls.map(([input]) => String(input));
+    expect(urls).not.toContain("/api/auth/me");
+    expect(urls).not.toContain("/api/corporations/bad-id/nationalization-status");
+    expect(urls).not.toContain("/api/corporations/bad-id/votes?status=open");
+    expect(urls).not.toContain("/api/corporations/bad-id/bonds");
+  });
+
+  it("fetches status strip and vote docket on Overview when hints report them", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input) === "/api/corporations/bad-id") {
+        return new Response(
+          JSON.stringify({
+            corporation: {
+              _id: "corp-1",
+              name: "Alder Works",
+              isPrivate: true,
+              type: "manufacturing",
+              hasNationalizationStatus: true,
+              openVotesCount: 2,
+              bondSummary: { activeCount: 0, hasDefaulted: false, soonestMaturityTurn: null },
+            },
+            ceo: null,
+            financials: null,
+            sectors: [],
+            balanceSheet: null,
+          }),
+          { status: 200 }
+        );
+      }
+      return new Response("[]", { status: 200 });
     });
     vi.stubGlobal("fetch", fetchMock);
 
@@ -118,15 +169,32 @@ describe("corporation first paint", () => {
       expect(urls).toContain("/api/corporations/bad-id/nationalization-status");
       expect(urls).toContain("/api/corporations/bad-id/votes?status=open");
     });
-    // Still on the skeleton: the requests did not wait for the corporation.
-    expect(screen.queryByTestId("masthead")).toBeNull();
   });
 
   it("leaves the vote docket alone on a tab that does not draw it", async () => {
     search = "tab=sectors";
-    const fetchMock = vi.fn(
-      async (_input: RequestInfo | URL) => new Response("{}", { status: 200 })
-    );
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input) === "/api/corporations/bad-id") {
+        return new Response(
+          JSON.stringify({
+            corporation: {
+              _id: "corp-1",
+              name: "Alder Works",
+              isPrivate: true,
+              type: "manufacturing",
+              hasNationalizationStatus: true,
+              openVotesCount: 2,
+            },
+            ceo: null,
+            financials: null,
+            sectors: [],
+            balanceSheet: null,
+          }),
+          { status: 200 }
+        );
+      }
+      return new Response("{}", { status: 200 });
+    });
     vi.stubGlobal("fetch", fetchMock);
 
     render(<CorporationDetailPage />);

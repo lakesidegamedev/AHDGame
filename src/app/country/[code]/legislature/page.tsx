@@ -5,9 +5,12 @@ import { NationalImpeachmentAction } from "@/components/legislation/NationalImpe
 import { NationalPartyBillAction } from "@/components/legislation/NationalPartyBillAction";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
-import { CHAMBER_HERO } from "@/app/congress/components/CongressConstants";
+import { CHAMBER_HERO, type ChamberTab } from "@/app/congress/components/CongressConstants";
 import { resolveAppropriationsStartTurn } from "@/lib/appropriations/runtimeFlag";
 import { loadNationalSupplyExpirationSummary } from "@/lib/appropriations/expiration";
+import { loadCongressLeaders } from "@/lib/congress/queries/loadCongressLeaders";
+import { loadCongressMembers } from "@/lib/congress/queries/loadCongressMembers";
+import { getAuthUser } from "@/lib/auth";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { getDb } from "@/lib/mongodb";
 import { getGameStatePreset } from "@/lib/db/collections/gameState";
@@ -115,16 +118,40 @@ export default async function LegislaturePage({ params, searchParams }: PageProp
     ? (await bgLegislaturePresentation()).name
     : undefined;
   const ru = countryHasFeature("ruUi", id) ? await ruLegislaturePresentation() : undefined;
-  const hungarianElectoralDecisions =
-    countryHasFeature("huUi", id) && (await getGameStatePreset(await getDb())) === "1991-default";
+  const needsPreset =
+    countryHasFeature("huUi", id) || countryHasFeature("bgUi", id) || countryHasFeature("roUi", id);
+  const db = await getDb();
+  const preset = needsPreset ? await getGameStatePreset(db) : null;
+  const hungarianElectoralDecisions = countryHasFeature("huUi", id) && preset === "1991-default";
   const showUsCongress = countryHasFeature("usUi", id);
   const requestedChamber = showUsCongress ? (await searchParams).chamber : undefined;
-  const initialChamber = Array.isArray(requestedChamber) ? requestedChamber[0] : requestedChamber;
-  const photo = CHAMBER_HERO[initialChamber === "house" ? "house" : "senate"].image;
-  const appropriationsEnabled = (await resolveAppropriationsStartTurn()) !== null;
+  const initialChamberRaw = Array.isArray(requestedChamber)
+    ? requestedChamber[0]
+    : requestedChamber;
+  const activeChamber: ChamberTab = initialChamberRaw === "house" ? "house" : "senate";
+  const photo = CHAMBER_HERO[activeChamber].image;
+  const [appropriationsStartTurn, usSeed] = await Promise.all([
+    resolveAppropriationsStartTurn(),
+    showUsCongress
+      ? (async () => {
+          const authUser = await getAuthUser().catch(() => null);
+          const [chamberData, leadersRes] = await Promise.all([
+            loadCongressMembers(db, id, activeChamber).catch(() => null),
+            loadCongressLeaders(db, authUser?.isAdmin === true).catch(() => null),
+          ]);
+          return {
+            chamberData,
+            leaders: leadersRes
+              ? leadersRes.leaders.map((l) => ({ ...l, isNPP: Boolean(l.isNPP) }))
+              : null,
+          };
+        })()
+      : Promise.resolve(null),
+  ]);
+  const appropriationsEnabled = appropriationsStartTurn !== null;
   const supplyExpiration =
     !showUsCongress && appropriationsEnabled
-      ? await loadNationalSupplyExpirationSummary(await getDb(), id)
+      ? await loadNationalSupplyExpirationSummary(db, id)
       : null;
   return (
     <>
@@ -148,7 +175,11 @@ export default async function LegislaturePage({ params, searchParams }: PageProp
         </details>
       </div>
       {showUsCongress ? (
-        <USLegislatureClient />
+        <USLegislatureClient
+          initialChamber={activeChamber}
+          initialActiveChamberData={usSeed?.chamberData ?? null}
+          initialLeaders={usSeed?.leaders ?? null}
+        />
       ) : (
         <LegislatureClient
           countryId={id}
@@ -157,13 +188,9 @@ export default async function LegislaturePage({ params, searchParams }: PageProp
           generic={ru?.generic}
           hungarianElectoralDecisions={hungarianElectoralDecisions}
           bulgarianConstitutionalDecision={
-            countryHasFeature("bgUi", id) &&
-            (await getGameStatePreset(await getDb())) === "1991-default"
+            countryHasFeature("bgUi", id) && preset === "1991-default"
           }
-          romanianElectoralDecision={
-            countryHasFeature("roUi", id) &&
-            (await getGameStatePreset(await getDb())) === "1991-default"
-          }
+          romanianElectoralDecision={countryHasFeature("roUi", id) && preset === "1991-default"}
         />
       )}
     </>

@@ -419,6 +419,7 @@ export default function FeedbackDetailPage() {
               <img
                 src={detail.screenshotUrl}
                 alt="Screenshot attached to this suggestion"
+                loading="lazy"
                 className="max-h-[min(70vh,560px)] w-full object-contain"
               />
             </div>

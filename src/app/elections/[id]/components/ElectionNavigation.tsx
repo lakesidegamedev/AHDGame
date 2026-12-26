@@ -1,5 +1,3 @@
-"use client";
-
 import { ShareGamePage } from "@/components/ShareGamePage";
 import React from "react";
 import Link from "next/link";

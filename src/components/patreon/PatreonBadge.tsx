@@ -1,5 +1,3 @@
-"use client";
-
 import type { PatreonTier, SupporterProvider } from "@/lib/db/types/patreon";
 import { formatStableUtc } from "@/lib/time/localTime";
 

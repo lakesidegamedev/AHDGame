@@ -1,5 +1,3 @@
-"use client";
-
 import { Badge, Tooltip } from "@/components/ui";
 import {
   PLANNED_ECONOMY_METRIC_TOOLTIPS,

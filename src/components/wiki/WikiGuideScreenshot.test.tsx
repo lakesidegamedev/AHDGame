@@ -10,7 +10,7 @@ describe("WikiGuideScreenshot", () => {
     const { container } = render(<WikiGuideScreenshot name="dashboard" />);
     const img = container.querySelector("img");
     expect(img).not.toBeNull();
-    expect(img?.getAttribute("src")).toBe("/wiki-images/guides/dashboard.png");
+    expect(img?.getAttribute("src")).toBe("/wiki-images/guides/dashboard.webp");
   });
 
   it("renders nothing for an invalid name", () => {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback, Suspense } from "react";
+import { useState, useEffect, useCallback, useRef, Suspense } from "react";
 import Link from "next/link";
 import { HeroImage } from "@/components/HeroImage";
 import { Avatar } from "@/components/Avatar";
@@ -28,12 +28,26 @@ import type { CongressMembersResponse } from "@/lib/congress/types";
 import type { BillsResponse } from "@/lib/legislature/dto/billDisplay";
 import { PILL_SELECTED, PILL_SHAPE } from "@/components/ui/selectedState";
 
-export function USCongressPage({ countryId }: { countryId: CountryId }) {
+interface USCongressPageProps {
+  countryId: CountryId;
+  initialChamber?: ChamberTab;
+  initialSenateData?: CongressMembersResponse | null;
+  initialHouseData?: CongressMembersResponse | null;
+  initialLeaders?: LeaderStrip[] | null;
+}
+
+export function USCongressPage({
+  countryId,
+  initialChamber,
+  initialSenateData = null,
+  initialHouseData = null,
+  initialLeaders = null,
+}: USCongressPageProps) {
   const searchParams = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
-  const [activeTabState, setActiveTabState] = useState<ChamberTab>(() =>
-    searchParams.get("chamber") === "house" ? "house" : "senate"
+  const [activeTabState, setActiveTabState] = useState<ChamberTab>(
+    () => initialChamber ?? (searchParams.get("chamber") === "house" ? "house" : "senate")
   );
   const [pageTabState, setPageTabState] = useState<PageTab>(() =>
     searchParams.get("tab") === "bills"
@@ -67,15 +81,25 @@ export function USCongressPage({ countryId }: { countryId: CountryId }) {
   );
   const activeTab = activeTabState;
   const [senateClassFilter, setSenateClassFilter] = useState<SenateClassFilter>(0);
-  const [senateData, setSenateData] = useState<CongressMembersResponse | null>(null);
-  const [houseData, setHouseData] = useState<CongressMembersResponse | null>(null);
-  const [leaders, setLeaders] = useState<LeaderStrip[]>([]);
+  const [senateData, setSenateData] = useState<CongressMembersResponse | null>(initialSenateData);
+  const [houseData, setHouseData] = useState<CongressMembersResponse | null>(initialHouseData);
+  const [leaders, setLeaders] = useState<LeaderStrip[]>(initialLeaders ?? []);
   const [billsCanPropose, setBillsCanPropose] = useState(false);
   const [billsAdminOverride, setBillsAdminOverride] = useState(false);
   const [billsMyChamber, setBillsMyChamber] = useState<"house" | "senate" | null>(null);
   const [billsHasActiveBill, setBillsHasActiveBill] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const hasInitialActiveData =
+    activeTab === "senate" ? initialSenateData !== null : initialHouseData !== null;
+  const [loading, setLoading] = useState(!hasInitialActiveData);
   const [error, setError] = useState<{ message: string; details: string[] } | null>(null);
+  const fetchedChambersRef = useRef<Set<ChamberTab>>(
+    new Set([
+      ...(initialSenateData !== null ? (["senate"] as ChamberTab[]) : []),
+      ...(initialHouseData !== null ? (["house"] as ChamberTab[]) : []),
+    ])
+  );
+  const fetchedLeadersRef = useRef(initialLeaders !== null);
+  const fetchedBillPermissionsRef = useRef<Set<ChamberTab>>(new Set());
 
   // Sync URL params to state - only update if different to avoid loops
   useEffect(() => {
@@ -103,41 +127,53 @@ export function USCongressPage({ countryId }: { countryId: CountryId }) {
     }
   }, [searchParams, activeTabState]);
 
-  const fetchMembers = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    const failures: string[] = [];
+  const fetchChamber = useCallback(
+    async (chamber: ChamberTab, force = false) => {
+      if (!force && fetchedChambersRef.current.has(chamber)) return;
+      fetchedChambersRef.current.add(chamber);
+      const isCurrentActive = chamber === activeTab;
+      if (isCurrentActive) {
+        setLoading(true);
+      }
+      try {
+        const countryCode = countryId.toLowerCase();
+        const res = await fetch(`/api/country/${countryCode}/congress/members?chamber=${chamber}`, {
+          signal: AbortSignal.timeout(15_000),
+        });
+        if (res.ok) {
+          const data: CongressMembersResponse = await res.json();
+          if (chamber === "senate") setSenateData(data);
+          else setHouseData(data);
+        } else {
+          fetchedChambersRef.current.delete(chamber);
+          const label = chamber === "senate" ? "Senate" : "House";
+          setError({
+            message: "Failed to load Congress data",
+            details: [`${label} data (${res.status})`],
+          });
+        }
+      } catch (err) {
+        fetchedChambersRef.current.delete(chamber);
+        setError({
+          message: "Network error loading Congress data",
+          details: [String(err)],
+        });
+      } finally {
+        if (isCurrentActive) setLoading(false);
+      }
+    },
+    [countryId, activeTab]
+  );
+
+  const fetchLeaders = useCallback(async (force = false) => {
+    if (!force && fetchedLeadersRef.current) return;
+    fetchedLeadersRef.current = true;
     try {
-      const countryCode = countryId.toLowerCase();
-      const fetchOpts = { signal: AbortSignal.timeout(15_000) };
-      const [sRes, hRes, bRes, leadersRes] = await Promise.all([
-        fetch(`/api/country/${countryCode}/congress/members?chamber=senate`, fetchOpts),
-        fetch(`/api/country/${countryCode}/congress/members?chamber=house`, fetchOpts),
-        fetch("/api/congress/bills?chamber=house", fetchOpts),
-        fetch("/api/congress/leaders", fetchOpts),
-      ]);
-      if (sRes.ok) {
-        setSenateData(await sRes.json());
-      } else {
-        failures.push(`Senate data (${sRes.status})`);
-      }
-      if (hRes.ok) {
-        setHouseData(await hRes.json());
-      } else {
-        failures.push(`House data (${hRes.status})`);
-      }
-      if (bRes.ok) {
-        const bd: BillsResponse = await bRes.json();
-        setBillsCanPropose(bd.canPropose);
-        setBillsAdminOverride(bd.adminOverride ?? false);
-        setBillsMyChamber(bd.myChamber ?? null);
-        setBillsHasActiveBill(bd.hasActiveBill ?? false);
-      } else {
-        failures.push(`Bills data (${bRes.status})`);
-      }
+      const leadersRes = await fetch("/api/congress/leaders", {
+        signal: AbortSignal.timeout(15_000),
+      });
       if (leadersRes.ok) {
         const lr = await leadersRes.json();
-
         setLeaders(
           (lr.leaders ?? []).map((l: LeaderStrip) => ({
             role: l.role,
@@ -158,27 +194,69 @@ export function USCongressPage({ countryId }: { countryId: CountryId }) {
           }))
         );
       } else {
-        failures.push(`Leadership data (${leadersRes.status})`);
-      }
-      if (failures.length > 0) {
+        fetchedLeadersRef.current = false;
         setError({
-          message: `Failed to load ${failures.length} data source${failures.length > 1 ? "s" : ""}`,
-          details: failures,
+          message: "Failed to load Congress data",
+          details: [`Leadership data (${leadersRes.status})`],
         });
       }
     } catch (err) {
+      fetchedLeadersRef.current = false;
       setError({
         message: "Network error loading Congress data",
         details: [String(err)],
       });
-    } finally {
-      setLoading(false);
     }
-  }, [countryId]);
+  }, []);
+
+  const fetchBillPermissions = useCallback(async (chamber: ChamberTab, force = false) => {
+    if (!force && fetchedBillPermissionsRef.current.has(chamber)) return;
+    fetchedBillPermissionsRef.current.add(chamber);
+    try {
+      const bRes = await fetch(`/api/congress/bills?chamber=${chamber}`, {
+        signal: AbortSignal.timeout(15_000),
+      });
+      if (bRes.ok) {
+        const bd: BillsResponse = await bRes.json();
+        setBillsCanPropose(bd.canPropose);
+        setBillsAdminOverride(bd.adminOverride ?? false);
+        setBillsMyChamber(bd.myChamber ?? null);
+        setBillsHasActiveBill(bd.hasActiveBill ?? false);
+      } else {
+        fetchedBillPermissionsRef.current.delete(chamber);
+        setError({
+          message: "Failed to load Congress data",
+          details: [`Bills data (${bRes.status})`],
+        });
+      }
+    } catch (err) {
+      fetchedBillPermissionsRef.current.delete(chamber);
+      setError({
+        message: "Network error loading Congress data",
+        details: [String(err)],
+      });
+    }
+  }, []);
+
+  const fetchMembers = useCallback(async () => {
+    setError(null);
+    await Promise.all([
+      fetchChamber(activeTab, true),
+      fetchLeaders(true),
+      fetchBillPermissions(activeTab, true),
+    ]);
+  }, [activeTab, fetchChamber, fetchLeaders, fetchBillPermissions]);
 
   useEffect(() => {
-    fetchMembers();
-  }, [fetchMembers]);
+    void fetchChamber(activeTab);
+    void fetchLeaders();
+  }, [activeTab, fetchChamber, fetchLeaders]);
+
+  useEffect(() => {
+    if (pageTab === "bills") {
+      void fetchBillPermissions(activeTab);
+    }
+  }, [pageTab, activeTab, fetchBillPermissions]);
 
   // ── Stats strip helpers ────────────────────────────────────────────────────
   const getMajorityParty = (data: CongressMembersResponse | null) => {

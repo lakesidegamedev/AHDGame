@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import type { State } from "@/lib/db/types/state";
 import { buildCharacterHref } from "@/lib/utils/profileUrls";
@@ -8,6 +8,8 @@ import { Avatar } from "@/components/Avatar";
 import { PartyChip } from "@/app/congress/components/CongressShared";
 import { officeLabelFor } from "@/lib/utils/officeLabel";
 import type { SerializedPlayer, PartyOrgDisplay } from "../StatePageTabsTypes";
+
+const COLLAPSED_PLAYER_ROWS = 6;
 
 export function PlayersList({
   state,
@@ -20,12 +22,26 @@ export function PlayersList({
 }) {
   const [playersExpanded, setPlayersExpanded] = useState(false);
 
-  const getPartyInfo = (partyId: string) => {
-    const party = partyOrg.find((p) => p.partyId === partyId);
-    return {
-      color: party?.partyColor || null,
-      name: party?.partyName || null,
-    };
+  const partyOrgById = useMemo(() => new Map(partyOrg.map((p) => [p.partyId, p])), [partyOrg]);
+
+  const visiblePlayers = playersExpanded ? players : players.slice(0, COLLAPSED_PLAYER_ROWS);
+
+  const renderPartyChip = (partyId: string) => {
+    if (partyId === "independent") {
+      return <PartyChip partyName="Independent" partyColor="#888888" partyId="independent" />;
+    }
+    const party = partyOrgById.get(partyId);
+    if (party?.partyName && party.partyColor) {
+      return (
+        <PartyChip
+          partyName={party.partyName}
+          partyColor={party.partyColor}
+          partyId={partyId}
+          countryId={party.countryId}
+        />
+      );
+    }
+    return <PartyChip partyName={partyId} partyColor="#888888" partyId={partyId} />;
   };
 
   return (
@@ -33,13 +49,13 @@ export function PlayersList({
       <h2 className="mb-3 text-heading font-semibold text-foreground">Players</h2>
       {players.length > 0 ? (
         <>
-          <div className={`overflow-x-auto overflow-y-auto ${!playersExpanded ? "max-h-60" : ""}`}>
+          <div className="overflow-x-auto">
             <div className="flex items-center gap-3 border-b border-card-border py-2 text-body-sm font-medium text-muted">
               <div className="flex-1">Name</div>
               <div className="hidden w-32 text-center sm:block">Party</div>
               <div className="w-16 text-right">Influence</div>
             </div>
-            {players.map((player) => {
+            {visiblePlayers.map((player) => {
               const href = buildCharacterHref(player);
               return (
                 <div
@@ -77,72 +93,10 @@ export function PlayersList({
                     <div className="truncate text-body-sm text-muted">
                       {officeLabelFor(player.countryId, player.currentOffice)}
                     </div>
-                    <div className="mt-1 sm:hidden">
-                      {(() => {
-                        const partyInfo = getPartyInfo(player.party);
-                        if (player.party === "independent") {
-                          return (
-                            <PartyChip
-                              partyName="Independent"
-                              partyColor="#888888"
-                              partyId="independent"
-                            />
-                          );
-                        }
-                        if (partyInfo.name && partyInfo.color) {
-                          const partyData = partyOrg.find((p) => p.partyId === player.party);
-                          return (
-                            <PartyChip
-                              partyName={partyInfo.name}
-                              partyColor={partyInfo.color}
-                              partyId={player.party}
-                              countryId={partyData?.countryId}
-                            />
-                          );
-                        }
-                        return (
-                          <PartyChip
-                            partyName={player.party}
-                            partyColor="#888888"
-                            partyId={player.party}
-                          />
-                        );
-                      })()}
-                    </div>
+                    <div className="mt-1 sm:hidden">{renderPartyChip(player.party)}</div>
                   </div>
                   <div className="hidden w-32 justify-center sm:flex">
-                    {(() => {
-                      const partyInfo = getPartyInfo(player.party);
-                      if (player.party === "independent") {
-                        return (
-                          <PartyChip
-                            partyName="Independent"
-                            partyColor="#888888"
-                            partyId="independent"
-                          />
-                        );
-                      }
-                      if (partyInfo.name && partyInfo.color) {
-                        // Find the full party data to get countryId
-                        const partyData = partyOrg.find((p) => p.partyId === player.party);
-                        return (
-                          <PartyChip
-                            partyName={partyInfo.name}
-                            partyColor={partyInfo.color}
-                            partyId={player.party}
-                            countryId={partyData?.countryId}
-                          />
-                        );
-                      }
-                      // Fallback for unknown parties
-                      return (
-                        <PartyChip
-                          partyName={player.party}
-                          partyColor="#888888"
-                          partyId={player.party}
-                        />
-                      );
-                    })()}
+                    {renderPartyChip(player.party)}
                   </div>
                   <div className="w-16 text-right">
                     <span className="text-body font-medium tabular-nums text-foreground">
@@ -153,7 +107,7 @@ export function PlayersList({
               );
             })}
           </div>
-          {players.length > 6 && (
+          {players.length > COLLAPSED_PLAYER_ROWS && (
             <button
               type="button"
               onClick={() => setPlayersExpanded((v) => !v)}

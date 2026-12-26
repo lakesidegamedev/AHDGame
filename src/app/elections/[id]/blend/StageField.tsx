@@ -1,5 +1,3 @@
-"use client";
-
 import { campaignPageHref } from "@/lib/campaignManager/links";
 import Link from "next/link";
 import type { ReactNode } from "react";
