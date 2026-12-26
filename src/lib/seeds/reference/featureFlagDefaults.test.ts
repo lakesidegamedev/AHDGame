@@ -116,7 +116,9 @@ describe("fresh-world flag policy", () => {
               key === "groupSupplyCoordinationEnabled" ||
               key === "inflationRegimeV2Enabled" ||
               key === "consumerInflationExpectationsEnabled" ||
-              key === "retailV2Enabled"
+              key === "retailV2Enabled" ||
+              key === "politicalEconomyV2Enabled" ||
+              key === "sprawlSizeWeightedEnabled"
             ? false
             : typeof value === "boolean"
               ? true

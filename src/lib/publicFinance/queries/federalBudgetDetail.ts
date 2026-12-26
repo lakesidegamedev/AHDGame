@@ -30,6 +30,8 @@ import {
   type ConsolidationPackageInput,
   type FiscalConsolidationSummary,
 } from "@/lib/budget/rules/fiscalStabilizer";
+import { appropriationsStartTurn } from "@/lib/appropriations/config";
+import { nationalServiceFunding } from "@/lib/appropriations/rules/programFunding";
 import { loadDefenseFunding } from "./defenseFunding";
 import { loadBudgetDisplayAccounts } from "./budgetDisplayAccounts";
 import { loadOrganizationContributions } from "./organizationContributions";
@@ -644,6 +646,11 @@ export async function loadFederalBudgetDetail(params: {
     body: {
       budget: resolvedNationalBudget,
       lastSettlement: resetTreasuryTarget?.lastSettlement,
+      serviceFunding: nationalServiceFunding(
+        storedNationalBudget,
+        currentTurn,
+        appropriationsStartTurn()
+      ),
       stateEnterpriseNet,
       stateOwnershipConcentration,
       defenseFunding,
