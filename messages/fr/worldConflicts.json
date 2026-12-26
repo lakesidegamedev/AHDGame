@@ -1,0 +1,189 @@
+{
+  "worldConflicts": {
+    "tension": {
+      "howWorldTensionWorksLabel": "Fonctionnement de la tension mondiale",
+      "howWorldTensionWorksHelp": "La tension est une mesure partagée de 0 à 100. Essais, déclarations de guerre et crises la déplacent immédiatement. Chaque tour elle tend vers un plancher fixé par le Vietnam, les crises actives, les guerres et l'arsenal nucléaire mondial. Seule, elle peut atteindre DEFCON 2, jamais DEFCON 1.",
+      "pressureFloorHelp": "Les pics ponctuels s'estompent, mais ces pressions persistent. L'indice ne descend pas sous ce plancher et refroidit de 8% de l'écart restant chaque tour.",
+      "warsLabel": "GUERRES",
+      "warsDetail": "{active, plural, one {# active} other {# actives}}, {nuclear, plural, one {# nucléaire} other {# nucléaires}}",
+      "warsHelp": "Chaque guerre active pousse le plancher selon son intensité. Une guerre opposant des puissances nucléaires garantit un plancher de niveau de crise."
+    },
+    "livingCrises": {
+      "title": "Crises en cours",
+      "politicalEffect": "Paix et conflit",
+      "participants": "Participants",
+      "nextPhases": "Phases suivantes possibles",
+      "localActors": "Partis locaux",
+      "pressure": "Pression de fond",
+      "decisions": "Décisions ouvertes",
+      "commitments": "Engagements publics"
+    },
+    "federationFinances": {
+      "title": "Finances du règlement fédéral",
+      "accounting": "Les montants utilisent l'unité comptable commune. Les obligations originales conservent émetteur et devise.",
+      "administration": "Administration du règlement de {source}, tour {turn}",
+      "continuingIssuer": "Règlement de dette héritée de {source}, tour {turn}",
+      "issuerOwnShare": "Part héritée de l'émetteur",
+      "issuerCash": "Trésorerie de l'émetteur après contributions",
+      "continuingRisk": "Les contributions impayées réduisent la stabilité du successeur et restent dues. Les nouveaux emprunts reviennent à l'émetteur continuateur.",
+      "creditorDue": "Paiement dû aux créanciers",
+      "overdraft": "Découvert en cours",
+      "cash": "Trésorerie d'administration",
+      "successor": "Successeur",
+      "contribution": "Contribution ce tour",
+      "arrears": "Arriérés en cours",
+      "risk": "Les contributions impayées réduisent la stabilité du successeur. Les versements ultérieurs remboursent le découvert."
+    },
+    "federationDecisions": {
+      "custodian": "Dépositaire de {asset} {number}",
+      "chooseSuccessor": "Choisir un successeur",
+      "assetKinds": {
+        "public-enterprise": "entreprise publique",
+        "conventional-force": "force conventionnelle",
+        "strategic-force": "force stratégique"
+      },
+      "assets": "Parts d'actifs financiers publics",
+      "debt": "Parts de dette publique et déficit",
+      "population": "Utiliser les parts de population actuelle",
+      "negotiated": "Proposer des parts négociées",
+      "totalRequired": "Nommez chaque successeur. Chaque répartition doit totaliser 100%.",
+      "percentLabel": "Part de {entity} (%)",
+      "share": "{entity} : {share}",
+      "consentStatus": "{entity} : {choice}",
+      "approved": "approuvé",
+      "rejected": "rejeté",
+      "freshVote": "Les termes révisés exigent un nouveau vote législatif et le consentement de chaque successeur."
+    },
+    "russianLegislature": {
+      "eyebrow": "Législature de 1991",
+      "overview": "Dans le monde de 1991, cette législature gère le règlement de la fédération soviétique et les réformes russes. Chaque changement requiert une décision parlementaire et l'accord de tous les successeurs.",
+      "eligibility": "Seul un législateur fédéral siégeant ou un administrateur peut déposer un vote. Consulter cette page ne donne ni mandat ni droit de vote."
+    },
+    "russianConstitution": {
+      "title": "Décisions institutionnelles russes",
+      "separateDecisions": "Chaque changement exige une décision parlementaire distincte. Les titulaires restent en place jusqu'à l'entrée en fonction d'un successeur légal.",
+      "presidency": "Présidence",
+      "federalAssembly": "Assemblée fédérale",
+      "presidencyHelp": "Autoriser une élection présidentielle directe sans remplacer la législature actuelle.",
+      "assemblyHelp": "Autoriser des élections pour une Douma d'État de 450 sièges et un Conseil de la Fédération de 178 sièges sans présidence.",
+      "threshold": "L'approbation exige deux tiers des {seats} sièges de la chambre complète. Vacances et abstentions ne réduisent pas le seuil.",
+      "loadError": "Impossible de charger les décisions institutionnelles.",
+      "openError": "Impossible d'ouvrir le projet institutionnel.",
+      "billStatus": "Le projet institutionnel est {status}.",
+      "viewBill": "Voir le projet",
+      "revise": "Ouvrir une décision révisée",
+      "open": "Ouvrir une décision parlementaire",
+      "reasons": {
+        "before-date": "La date historique de décision n'est pas encore arrivée.",
+        "awaiting-succession": "Un règlement de succession soviétique ratifié est requis d'abord.",
+        "already-authorized": "Cette décision institutionnelle a déjà été autorisée.",
+        "no-legislature": "Aucune législature active ne peut autoriser cette décision.",
+        "other-era": "Cette décision n'est pas disponible dans cette ère.",
+        "awaiting-assembly": "Une Assemblée fédérale constituée est requise avant de modifier le Conseil."
+      },
+      "law1995": "Loi électorale de la Douma de 1995",
+      "law1995Help": "Inclure les bulletins nuls dans le seuil de 5% et utiliser les reçus pour la participation. Les 225 sièges de circonscription et 225 de liste restent inchangés.",
+      "regionalHeads": "Chefs régionaux au Conseil",
+      "regionalDelegates": "Représentants régionaux distincts au Conseil",
+      "regionalHeadsHelp": "Permettre au chef exécutif et au président législatif de chaque sujet fédéral de siéger au Conseil.",
+      "regionalDelegatesHelp": "Permettre aux autorités régionales exécutives et législatives de nommer des représentants distincts au Conseil.",
+      "ordinaryThreshold": "Chaque chambre doit approuver à la majorité de sa capacité totale. La chambre basse compte {seats} sièges."
+    },
+    "hungarianElectoralReform": {
+      "title": "Amendement électoral hongrois de 1994",
+      "help": "Le Parlement peut relever le seuil de liste de plus de 4% à plus de 5% et autoriser le triple de candidats de liste.",
+      "threshold": "Plus de la moitié de l'Assemblée doit siéger ; deux tiers des présents doivent approuver.",
+      "loadError": "Impossible de charger la décision électorale.",
+      "openError": "Impossible d'ouvrir le projet électoral. Votre mandat ou la décision a peut-être changé.",
+      "open": "Proposer l'amendement",
+      "revise": "Proposer l'amendement révisé",
+      "viewBill": "Voir et voter le projet",
+      "billStatus": "Statut du projet : {status}",
+      "reasons": {
+        "before-date": "Cette décision ouvre en janvier 1994.",
+        "other-era": "Cette décision est disponible dans un monde de 1991.",
+        "already-authorized": "Le Parlement a autorisé cet amendement.",
+        "modern-law-in-force": "L'Assemblée moderne possède déjà son régime électoral.",
+        "no-legislature": "Le cadre politique actuel n'a pas d'Assemblée parlementaire éligible."
+      },
+      "npcReason": "Le gouvernement NPC a proposé cet amendement car son parti détient plus de 5% des sièges.",
+      "legislatorReason": "Un député a déposé cet amendement pour un vote parlementaire."
+    },
+    "hungarianElectoralReform2011": {
+      "title": "Système électoral hongrois de 2011",
+      "help": "Propose une Assemblée de 199 sièges (106 circonscriptions, 93 liste nationale) à compter de janvier 2012.",
+      "threshold": "Exige la présence de plus de la moitié des 386 députés et l'approbation des deux tiers des présents.",
+      "loadError": "Impossible de charger la décision électorale.",
+      "openError": "Impossible d'ouvrir le projet électoral. Votre mandat ou la décision a peut-être changé.",
+      "open": "Proposer l'amendement",
+      "revise": "Proposer l'amendement révisé",
+      "viewBill": "Voir et voter le projet",
+      "billStatus": "Statut du projet : {status}",
+      "reasons": {
+        "before-date": "Cette décision ouvre en décembre 2011.",
+        "other-era": "Cette décision est disponible dans un monde de 1991.",
+        "already-authorized": "Le Parlement a autorisé cet amendement.",
+        "modern-law-in-force": "L'Assemblée moderne possède déjà son régime électoral.",
+        "no-legislature": "Le cadre politique actuel n'a pas d'Assemblée parlementaire éligible."
+      },
+      "npcReason": "Le gouvernement NPC a déposé cette décision avec une majorité des deux tiers.",
+      "legislatorReason": "Un député a déposé cet amendement pour un vote parlementaire."
+    },
+    "romanianElectoralReform1992": {
+      "title": "Cadre parlementaire roumain de 1992",
+      "help": "Propose 341 députés et 143 sénateurs pour les campagnes ultérieures.",
+      "threshold": "Exige la majorité absolue de chaque chambre suivie de la promulgation présidentielle.",
+      "loadError": "Impossible de charger la décision électorale.",
+      "openError": "Impossible d'ouvrir le projet électoral. Votre mandat ou la décision a peut-être changé.",
+      "open": "Proposer le cadre",
+      "revise": "Proposer le cadre révisé",
+      "viewBill": "Voir et voter le projet",
+      "billStatus": "Statut du projet : {status}",
+      "reasons": {
+        "before-date": "Cette décision ouvre en juillet 1992.",
+        "other-era": "Cette décision est disponible dans un monde de 1991.",
+        "already-authorized": "Les deux chambres ont adopté ce cadre.",
+        "existing-settlement": "Le Parlement ultérieur possède déjà son régime.",
+        "no-legislature": "Le cadre politique actuel n'a pas de Parlement roumain éligible."
+      },
+      "npcReason": "Le gouvernement NPC a déposé cette décision avec des majorités dans les deux chambres.",
+      "legislatorReason": "Un législateur a déposé ce cadre pour vote parlementaire."
+    },
+    "bulgarianConstitution1991": {
+      "title": "Constitution bulgare de 1991",
+      "help": "Juillet 1991 ouvre une décision constituante. Gouvernement, Président ou 100 députés peuvent soumettre un projet.",
+      "threshold": "Au moins 267 des 400 députés constituants doivent voter pour l'adoption.",
+      "loadError": "Impossible de charger la décision électorale.",
+      "openError": "Impossible d'ouvrir le projet électoral. Votre mandat ou la décision a peut-être changé.",
+      "open": "Déposer le projet constitutionnel",
+      "revise": "Déposer un projet révisé",
+      "viewBill": "Voir et voter le projet",
+      "billStatus": "Statut du projet : {status}",
+      "reasons": {
+        "before-date": "Cette décision ouvre en juillet 1991.",
+        "other-era": "Cette décision est disponible dans un monde de 1991.",
+        "already-authorized": "La constitution a été adoptée. Les campagnes ultérieures peuvent utiliser les règles ordinaires.",
+        "existing-settlement": "L'Assemblée ordinaire est déjà constituée ; son régime est conservé.",
+        "no-legislature": "Le cadre politique actuel n'a pas d'Assemblée constituante bulgare éligible."
+      },
+      "npcReason": "Un gouvernement autonome a déposé ce projet après avoir réuni une majorité constituante.",
+      "legislatorReason": "Le gouvernement ou le Président a déposé ce projet.",
+      "endorse": "Soutenir le projet collectif",
+      "initiativeProgress": "Initiative collective : {support} sur {required} signatures requises.",
+      "initiativeReason": "Un quart des députés constituants a soutenu ce projet. Les NPC décident selon leur loyauté et entêtement.",
+      "transitionLabel": "Clause transitoire",
+      "dispositions": {
+        "dissolve": "Dissoudre la Grande Assemblée après adoption",
+        "continue": "Projet alternatif : maintenir les 400 députés jusqu'au terme initial"
+      },
+      "continuationHelp": "Ce projet alternatif maintient les 400 députés comme chambre ordinaire jusqu'au terme de quatre ans.",
+      "dissolutionHelp": "Le projet historique dissout la chambre constituante et ouvre une élection de 240 sièges.",
+      "continuedDissolution": {
+        "title": "Mettre fin au mandat maintenu de l'Assemblée",
+        "help": "Cette motion avance l'élection de 240 sièges. Plus de 200 des 400 députés doivent participer.",
+        "open": "Déposer la motion de dissolution",
+        "revise": "Déposer une motion de dissolution révisée"
+      }
+    }
+  }
+}

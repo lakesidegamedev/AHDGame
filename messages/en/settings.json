@@ -2,7 +2,7 @@
   "settings": {
     "language": {
       "title": "Language",
-      "description": "Choose the language for menus, settings, and the tutorial. In-game content such as news, mail, and legislation is written in English.",
+      "description": "Choose the language for menus, settings, and the tutorial. Player-written content in other languages is automatically translated when displayed.",
       "label": "Interface language"
     },
     "common": {
@@ -226,7 +226,7 @@
         "highContrast": "High contrast",
         "highContrastHint": "Strengthen borders, secondary text, and keyboard focus.",
         "language": "Language",
-        "languageHint": "Menus, settings and the tutorial. Game content such as news, mail and legislation stays in English.",
+        "languageHint": "Menus, settings, and the tutorial. Player-written content in other languages is automatically translated when displayed.",
         "currencyNote": "There is no display-currency setting. Prices show in the currency of the country or market you are looking at. The symbol ₳ is the shared accounting unit used to compare amounts across countries.",
         "english": "English"
       },

@@ -1,0 +1,189 @@
+{
+  "worldConflicts": {
+    "tension": {
+      "howWorldTensionWorksLabel": "Cómo funciona la tensión mundial",
+      "howWorldTensionWorksHelp": "La tensión es una medida compartida de 0 a 100. Pruebas, declaraciones de guerra y crisis la mueven de inmediato. Cada turno tiende hacia un piso de presión fijado por Vietnam, crisis activas, guerras en el tablero y el arsenal nuclear mundial. Por sí sola puede alcanzar DEFCON 2, nunca DEFCON 1.",
+      "pressureFloorHelp": "Los picos aislados se desvanecen con el tiempo, pero estas presiones persisten. El índice no baja de este piso y se enfría un 8% de la brecha restante cada turno por encima de él.",
+      "warsLabel": "GUERRAS",
+      "warsDetail": "{active, plural, one {# activa} other {# activas}}, {nuclear, plural, one {# nuclear} other {# nucleares}}",
+      "warsHelp": "Cada guerra activa en el tablero eleva el piso según su intensidad. Cualquier guerra con países nucleares en bandos opuestos garantiza un piso de nivel de crisis."
+    },
+    "livingCrises": {
+      "title": "Crisis vivas",
+      "politicalEffect": "Paz y conflicto",
+      "participants": "Participantes",
+      "nextPhases": "Posibles fases siguientes",
+      "localActors": "Partes locales",
+      "pressure": "Presión de fondo",
+      "decisions": "Decisiones abiertas",
+      "commitments": "Compromisos públicos"
+    },
+    "federationFinances": {
+      "title": "Finanzas del acuerdo federativo",
+      "accounting": "Los importes usan la unidad contable común. Los bonos originales conservan su emisor y moneda.",
+      "administration": "Administración del acuerdo de {source}, turno {turn}",
+      "continuingIssuer": "Liquidación de deuda heredada de {source}, turno {turn}",
+      "issuerOwnShare": "Cuota heredada del emisor",
+      "issuerCash": "Efectivo del emisor tras contribuciones",
+      "continuingRisk": "Las contribuciones impagadas reducen la estabilidad del sucesor y siguen exigibles. El nuevo endeudamiento corresponde al emisor continuador.",
+      "creditorDue": "Pago adeudado al acreedor",
+      "overdraft": "Descubierto pendiente",
+      "cash": "Efectivo de administración",
+      "successor": "Sucesor",
+      "contribution": "Contribución este turno",
+      "arrears": "Atrasos pendientes",
+      "risk": "Las contribuciones impagadas reducen la estabilidad del sucesor. Los pagos posteriores cubren el descubierto."
+    },
+    "federationDecisions": {
+      "custodian": "Custodio de {asset} {number}",
+      "chooseSuccessor": "Elegir un sucesor",
+      "assetKinds": {
+        "public-enterprise": "empresa pública",
+        "conventional-force": "fuerza convencional",
+        "strategic-force": "fuerza estratégica"
+      },
+      "assets": "Cuotas de activos financieros públicos",
+      "debt": "Cuotas de deuda pública y déficit",
+      "population": "Usar cuotas de población actual",
+      "negotiated": "Proponer cuotas negociadas",
+      "totalRequired": "Nombra a cada sucesor. Cada asignación debe sumar el 100%.",
+      "percentLabel": "Cuota de {entity} (%)",
+      "share": "{entity}: {share}",
+      "consentStatus": "{entity}: {choice}",
+      "approved": "aprobado",
+      "rejected": "rechazado",
+      "freshVote": "Los términos revisados requieren un nuevo voto legislativo y nuevo consentimiento de cada sucesor."
+    },
+    "russianLegislature": {
+      "eyebrow": "Legislatura de 1991",
+      "overview": "En el mundo de 1991, esta legislatura gestiona el acuerdo de la federación soviética y los cambios institucionales de Rusia. Cada cambio exige su propia decisión parlamentaria y el consentimiento de todos los sucesores.",
+      "eligibility": "Solo un legislador federal en funciones o un administrador puede introducir una votación. Ver esta página no otorga cargo ni derecho de voto."
+    },
+    "russianConstitution": {
+      "title": "Decisiones institucionales rusas",
+      "separateDecisions": "Cada cambio institucional requiere su propia decisión parlamentaria. Los titulares continúan hasta que un sucesor legal asuma.",
+      "presidency": "Presidencia",
+      "federalAssembly": "Asamblea Federal",
+      "presidencyHelp": "Autorizar una elección presidencial directa sin sustituir la legislatura actual.",
+      "assemblyHelp": "Autorizar elecciones para una Duma Estatal de 450 escaños y un Consejo de la Federación de 178 sin crear presidencia.",
+      "threshold": "La aprobación requiere dos tercios de la capacidad total de {seats} escaños. Vacantes y abstenciones no reducen el umbral.",
+      "loadError": "No se pudieron cargar las decisiones institucionales.",
+      "openError": "No se pudo abrir el proyecto institucional.",
+      "billStatus": "El proyecto institucional está {status}.",
+      "viewBill": "Ver proyecto",
+      "revise": "Abrir decisión revisada",
+      "open": "Abrir decisión parlamentaria",
+      "reasons": {
+        "before-date": "La fecha histórica de decisión aún no ha llegado.",
+        "awaiting-succession": "Primero se requiere un acuerdo de sucesión soviética ratificado.",
+        "already-authorized": "Esta decisión institucional ya fue autorizada.",
+        "no-legislature": "Ninguna legislatura activa puede autorizar esta decisión.",
+        "other-era": "Esta decisión no está disponible en esta era.",
+        "awaiting-assembly": "Se requiere una Asamblea Federal constituida antes de cambiar el Consejo."
+      },
+      "law1995": "Ley electoral de la Duma de 1995",
+      "law1995Help": "Incluye votos nulos en el umbral de lista del 5% y usa recibos de papeleta para la participación por distrito. Se mantienen los 225 escaños uninominales y 225 de lista.",
+      "regionalHeads": "Jefes regionales en el Consejo",
+      "regionalDelegates": "Representantes regionales separados en el Consejo",
+      "regionalHeadsHelp": "Permitir que el jefe ejecutivo y el presidente legislativo de cada sujeto federal representen a su región en el Consejo.",
+      "regionalDelegatesHelp": "Permitir que las autoridades regionales ejecutivas y legislativas nombren representantes separados en el Consejo.",
+      "ordinaryThreshold": "Cada cámara debe aprobar por mayoría de su capacidad total. La cámara baja tiene {seats} escaños. Siguen vigentes las reglas ordinarias y de veto."
+    },
+    "hungarianElectoralReform": {
+      "title": "Enmienda electoral húngara de 1994",
+      "help": "El Parlamento puede elevar el umbral de lista de más del 4% a más del 5% y permitir el triple de candidatos de lista.",
+      "threshold": "Debe asistir más de la mitad de la Asamblea; dos tercios de los asistentes deben aprobar. Las abstenciones cuentan como asistencia.",
+      "loadError": "No se pudo cargar la decisión electoral.",
+      "openError": "No se pudo abrir el proyecto electoral. Tu cargo o la decisión pudieron cambiar.",
+      "open": "Proponer enmienda",
+      "revise": "Proponer enmienda revisada",
+      "viewBill": "Ver y votar el proyecto",
+      "billStatus": "Estado del proyecto: {status}",
+      "reasons": {
+        "before-date": "Esta decisión se abre en enero de 1994.",
+        "other-era": "Esta decisión está disponible en un mundo de 1991.",
+        "already-authorized": "El Parlamento ha autorizado esta enmienda.",
+        "modern-law-in-force": "La Asamblea moderna ya tiene su acuerdo electoral.",
+        "no-legislature": "El acuerdo político actual no tiene una Asamblea parlamentaria elegible."
+      },
+      "npcReason": "El gobierno NPC propuso esta enmienda porque su partido supera el 5% de escaños. El Parlamento aún decide.",
+      "legislatorReason": "Un diputado presentó esta enmienda para votación parlamentaria."
+    },
+    "hungarianElectoralReform2011": {
+      "title": "Sistema electoral húngaro de 2011",
+      "help": "Propone una Asamblea de 199 escaños con 106 de circunscripción y 93 de lista nacional desde enero de 2012.",
+      "threshold": "Requiere asistencia de más de la mitad de los 386 diputados y voto favorable de dos tercios de los asistentes.",
+      "loadError": "No se pudo cargar la decisión electoral.",
+      "openError": "No se pudo abrir el proyecto electoral. Tu cargo o la decisión pudieron cambiar.",
+      "open": "Proponer enmienda",
+      "revise": "Proponer enmienda revisada",
+      "viewBill": "Ver y votar el proyecto",
+      "billStatus": "Estado del proyecto: {status}",
+      "reasons": {
+        "before-date": "Esta decisión se abre en diciembre de 2011.",
+        "other-era": "Esta decisión está disponible en un mundo de 1991.",
+        "already-authorized": "El Parlamento ha autorizado esta enmienda.",
+        "modern-law-in-force": "La Asamblea moderna ya tiene su acuerdo electoral.",
+        "no-legislature": "El acuerdo político actual no tiene una Asamblea parlamentaria elegible."
+      },
+      "npcReason": "El gobierno NPC presentó esta decisión con mayoría de dos tercios. Los diputados aún votan.",
+      "legislatorReason": "Un diputado presentó esta enmienda para votación parlamentaria."
+    },
+    "romanianElectoralReform1992": {
+      "title": "Marco parlamentario rumano de 1992",
+      "help": "Propone 341 mandatos de diputados y 143 de senadores para futuras campañas. Las cámaras actuales mantienen sus mandatos hasta ambos reemplazos.",
+      "threshold": "Requiere mayoría del total de miembros de cada cámara y promulgación presidencial.",
+      "loadError": "No se pudo cargar la decisión electoral.",
+      "openError": "No se pudo abrir el proyecto electoral. Tu cargo o la decisión pudieron cambiar.",
+      "open": "Proponer marco",
+      "revise": "Proponer marco revisado",
+      "viewBill": "Ver y votar el proyecto",
+      "billStatus": "Estado del proyecto: {status}",
+      "reasons": {
+        "before-date": "Esta decisión se abre en julio de 1992.",
+        "other-era": "Esta decisión está disponible en un mundo de 1991.",
+        "already-authorized": "Ambas cámaras han promulgado este marco.",
+        "existing-settlement": "El Parlamento posterior ya tiene su acuerdo.",
+        "no-legislature": "El acuerdo político actual no tiene un Parlamento rumano elegible."
+      },
+      "npcReason": "El gobierno NPC presentó esta decisión con mayoría en ambas cámaras. Los legisladores aún votan.",
+      "legislatorReason": "Un legislador presentó este marco para votación parlamentaria."
+    },
+    "bulgarianConstitution1991": {
+      "title": "Constitución búlgara de 1991",
+      "help": "Julio de 1991 abre una decisión constituyente. El gobierno, presidente o 100 diputados pueden presentar un borrador.",
+      "threshold": "Al menos 267 de los 400 diputados constituyentes deben votar a favor.",
+      "loadError": "No se pudo cargar la decisión electoral.",
+      "openError": "No se pudo abrir el proyecto electoral. Tu cargo o la decisión pudieron cambiar.",
+      "open": "Presentar borrador constitucional",
+      "revise": "Presentar borrador revisado",
+      "viewBill": "Ver y votar el proyecto",
+      "billStatus": "Estado del proyecto: {status}",
+      "reasons": {
+        "before-date": "Esta decisión se abre en julio de 1991.",
+        "other-era": "Esta decisión está disponible en un mundo de 1991.",
+        "already-authorized": "La constitución fue adoptada. Las campañas futuras pueden usar las reglas ordinarias.",
+        "existing-settlement": "La Asamblea ordinaria ya está constituida; su acuerdo se conserva.",
+        "no-legislature": "El acuerdo político actual no tiene una Asamblea constituyente búlgara elegible."
+      },
+      "npcReason": "Un gobierno autónomo presentó este borrador tras reunir mayoría constituyente.",
+      "legislatorReason": "El gobierno o el presidente presentó este borrador.",
+      "endorse": "Respaldar borrador colectivo",
+      "initiativeProgress": "Iniciativa colectiva: {support} de {required} firmas requeridas.",
+      "initiativeReason": "Una cuarta parte de los diputados constituyentes respaldó este borrador. Los NPC deciden según su lealtad y terquedad.",
+      "transitionLabel": "Cláusula transitoria",
+      "dispositions": {
+        "dissolve": "Disolver la Gran Asamblea tras la adopción",
+        "continue": "Borrador alternativo: continuar con los 400 diputados hasta el fin del mandato original"
+      },
+      "continuationHelp": "Este borrador alternativo conserva a los 400 diputados como cámara ordinaria hasta cumplir cuatro años. Un voto ordinario puede disolverla antes.",
+      "dissolutionHelp": "El borrador histórico disuelve la cámara constituyente tras la adopción y convoca elecciones de 240 escaños.",
+      "continuedDissolution": {
+        "title": "Finalizar el mandato continuado de la Asamblea",
+        "help": "Esta moción adelanta la elección de 240 escaños. Deben participar más de 200 de los 400 diputados y aprobarla una mayoría presente.",
+        "open": "Presentar moción de disolución",
+        "revise": "Presentar moción de disolución revisada"
+      }
+    }
+  }
+}

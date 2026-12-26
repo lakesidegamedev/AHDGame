@@ -1,0 +1,126 @@
+{
+  "parties": {
+    "stateElectionPositions": {
+      "title": "Demander une position électorale publique",
+      "description": "Demandez à un politicien local du parti de soutenir ou de s'opposer à un candidat. La demande coûte 1 point d'action NPP d'État du parti et le politicien peut refuser. L'opposition est une déclaration publique sans pénalité directe de vote.",
+      "npp": "Politicien",
+      "race": "Élection",
+      "candidate": "Candidat",
+      "stance": "Position",
+      "chooseNpp": "Choisir un politicien",
+      "chooseRace": "Choisir une élection",
+      "chooseCandidate": "Choisir un candidat",
+      "support": "Soutenir",
+      "oppose": "S'opposer",
+      "request": "Demander la position",
+      "error": "Impossible de demander la position."
+    },
+    "leadershipDuration": {
+      "shortTitle": "Fixer les futures élections de direction au Royaume-Uni à {turns} tours.",
+      "label": "Durée de l'élection en tours (minimum {min}, maximum {max})",
+      "invalid": "La durée doit être comprise entre {min} et {max} tours.",
+      "ukShort": "Les élections de direction au Royaume-Uni peuvent durer aussi peu que 96 tours (quatre jours). Cette proposition ne concerne que les scrutins futurs ; les votes en cours gardent leur calendrier.",
+      "standard": "Les durées standard s'appliquent aussi aux élections de comités et peuvent mettre à jour les scrutins ouverts."
+    },
+    "memberRoster": {
+      "economic": "Économique",
+      "social": "Social",
+      "sortLabel": "Trier par",
+      "sortDefault": "Ordre par défaut",
+      "sortEconomic": "Économique : croissant",
+      "sortSocial": "Social : croissant",
+      "sortCaucus": "Courant : A à Z"
+    },
+    "publicCaucus": {
+      "description": "Description",
+      "membership": "Membres",
+      "membershipCount": "{count, plural, one {# membre} other {# membres}} ({players, plural, one {# joueur} other {# joueurs}}, {npps, plural, one {# NPP} other {# NPPs}})",
+      "share": "{percent} des {total} membres visibles alignés sur ce courant",
+      "noAligned": "Aucun membre visible aligné sur ce courant.",
+      "members": "Membres",
+      "signIn": "Connectez-vous pour voir la liste des membres.",
+      "empty": "Aucun membre visible."
+    },
+    "characterCreation": {
+      "currentOrg": "Org actuelle : {percent}%",
+      "orgUnavailable": "Org actuelle : indisponible",
+      "orgHint": "Organisation du parti en {region}"
+    },
+    "registrationPresence": {
+      "description": "Financez l'inscription des électeurs pour élargir la base inscrite de votre parti. Les dépenses sont réparties équitablement entre les régions ayant un joueur local, un NPP actif ou un élu régional.",
+      "allocated": "Dépenses allouées",
+      "limit": "Jusqu'à +{cap} points de pourcentage par région éligible et campagne par tour. Les gains réels dépendent des régions éligibles. Rien n'est dépensé si aucune région ne peut être renforcée."
+    },
+    "leave": {
+      "button": "Quitter le parti",
+      "pending": "Départ…",
+      "confirmTitle": "Quitter ce parti ?",
+      "confirmMessage": "Vous deviendrez Indépendant.",
+      "confirm": "Quitter le parti",
+      "cancel": "Annuler"
+    },
+    "buildOrganization": {
+      "stateQuote": "Fonds d'État : {strength} FP et {cash} du trésor d'État.",
+      "stateQuoteUnavailable": "Devis du fonds d'État indisponible.",
+      "stateQuoteError": "Fonds d'État : {error}",
+      "nationalPoolDefault": "Renforcer l'organisation utilise par défaut la Force Politique du parti national.",
+      "nationalPoolWithState": "Renforcer l'organisation utilise la Force Politique nationale par défaut. Choisissez le fonds d'État pour utiliser les ressources de l'État."
+    },
+    "whips": {
+      "nominationsTab": "Nominations",
+      "noActiveNominations": "Aucune nomination active à orienter.",
+      "billPlayerWhipExplanation": "Les consignes de vote des joueurs ne sont que des suggestions et ne votent jamais à leur place. Celles des NPP peuvent être contraignantes.",
+      "playerWhipExplanation": "Les consignes de vote des joueurs envoient une simple suggestion en jeu. Elles ne votent ni n'écrasent jamais le vote d'un joueur."
+    },
+    "expulsion": {
+      "purgeHeading": "Exclure un membre",
+      "purgeDescription": "Expulse immédiatement un membre ordinaire et lui interdit de revenir jusqu'à levée de l'interdiction. Coûte +{infamy} d'infamie et la moitié de son influence dans le parti. Délai de {cooldown} tours. Les responsables doivent d'abord être relevés.",
+      "purgeButton": "Exclure un membre",
+      "purgeCooldownButton": "Exclure un membre ({turns, plural, one {# tour} other {# tours}})",
+      "noEligibleMembers": "Aucun membre ordinaire éligible.",
+      "purgeModalTitle": "Exclure un membre du parti",
+      "purgeModalDescription": "Choisissez un membre ordinaire à expulser. Il devient indépendant immédiatement, est banni jusqu'à levée par la direction ou le comité, et entraîne un délai de {cooldown} tours.",
+      "selectMemberLabel": "Sélectionner un membre",
+      "selectMemberPlaceholder": "Sélectionnez un membre...",
+      "memberOptionInfluence": "{name} ({influence} influence)",
+      "reasonLabel": "Motif (facultatif)",
+      "purgeReasonPlaceholder": "Motif facultatif affiché au membre et dans la liste des bannis",
+      "costHeading": "Coût pour vous",
+      "costInfamy": "+{infamy} infamie",
+      "costInfluence": "-{influence} influence dans le parti",
+      "costNoInfluence": "Aucun coût d'influence (la cible n'en a pas)",
+      "cancel": "Annuler",
+      "expelling": "Expulsion...",
+      "purgeNamed": "Exclure {name}",
+      "purgeSuccess": "Membre expulsé et banni",
+      "bannedHeading": "Membres bannis",
+      "bannedSubtitle": "Les membres expulsés ne peuvent revenir qu'après levée par la direction ou le comité",
+      "bannedEmpty": "Aucun membre n'est actuellement banni de ce parti.",
+      "methodCommittee": "Vote du comité",
+      "methodPurge": "Exclusion présidentielle",
+      "expelledTurn": "Expulsé au tour {turn}",
+      "reasonPrefix": "Motif : {reason}",
+      "liftBan": "Lever le bannissement",
+      "liftingBan": "Levée...",
+      "proposalTabExpel": "Expulser un membre",
+      "proposalTabUnban": "Lever le bannissement",
+      "proposalExpelSelectLabel": "Membre à expulser",
+      "proposalLoadingMembers": "Chargement des membres...",
+      "proposalNoEligibleMembers": "Aucun membre ordinaire éligible à expulser.",
+      "proposalExpelReasonPlaceholder": "Motif facultatif affiché au comité et au membre",
+      "proposalExpelHelp": "Expulse un membre ordinaire et le bannit définitivement jusqu'à levée par la direction ou le comité. Les responsables doivent d'abord être relevés. Requiert 60% d'approbation du comité après 24 heures d'ouverture.",
+      "proposalUnbanSelectLabel": "Membre banni",
+      "proposalLoadingBanned": "Chargement des bannis...",
+      "proposalSelectBannedPlaceholder": "Sélectionnez un membre banni...",
+      "proposalBannedOption": "{name} (expulsé tour {turn})",
+      "proposalUnbanHelp": "Lève un bannissement définitif afin que le membre puisse revenir s'il est éligible. Requiert 60% d'approbation du comité après 24 heures d'ouverture.",
+      "proposalSelectExpelError": "Sélectionnez un membre à expulser",
+      "proposalSelectUnbanError": "Sélectionnez un membre banni à débannir",
+      "proposalTitleExpel": "Expulser un membre",
+      "proposalTitleUnban": "Lever le bannissement du parti pour",
+      "bannedButton": "Banni du parti",
+      "bannedTooltip": "Vous avez été expulsé de {party} et ne pouvez revenir sans levée du bannissement.",
+      "bannedNotice": "Vous avez été expulsé de ce parti. La direction ou le comité doit lever votre bannissement avant votre retour."
+    }
+  }
+}

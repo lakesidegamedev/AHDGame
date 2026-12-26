@@ -1,0 +1,112 @@
+{
+  "worldOrganizations": {
+    "cabinetDirectives": {
+      "title": "Directivas del gabinete",
+      "description": "El jefe de gobierno puede solicitar un ajuste específico. Las directivas aceptadas se completan cuando el ministro cambia ese ajuste al valor pedido. Las directivas no se transfieren a un nuevo gobierno o ministro.",
+      "setting": "Ajuste",
+      "value": "Valor solicitado",
+      "chooseSetting": "Elegir un ajuste",
+      "chooseValue": "Elegir un valor",
+      "issue": "Emitir directiva",
+      "accept": "Aceptar",
+      "proposed": "Propuesta",
+      "accepted": "Aceptada",
+      "cancel": "Cancelar",
+      "cancelled": "Cancelada",
+      "completed": "Completada",
+      "empty": "Aún no hay directivas.",
+      "error": "No se pudo actualizar la directiva. Actualiza la página e inténtalo de nuevo.",
+      "noRegion": "Sin objetivo"
+    },
+    "cabinetActions": {
+      "plantExpandHeading": "Ampliar capacidad",
+      "plantExpandDescription": "Aumenta la capacidad de generación de esta planta.",
+      "plantRetireHeading": "Retirar planta",
+      "plantRetireDescription": "Elimina esta planta y pone fin a su mantenimiento.",
+      "actionsTab": "Acciones",
+      "allocationsTab": "Asignaciones",
+      "allocationsNotice": "No todos los ministerios tienen asignaciones de programas. Los controles aparecen solo para programas activos financiados por leyes promulgadas, así que un ministerio sin leyes financiadas puede no tener nada que fijar.",
+      "unavailable": "Los registros de acciones del gabinete no están disponibles. Actualiza el cargo o contacta a un administrador.",
+      "blocked": {
+        "inactive_seat": "Este cargo no está activo en la era actual.",
+        "no_authority": "Este cargo necesita un ministro en funciones.",
+        "no_capacity": "La capacidad administrativa no está disponible.",
+        "no_charges": "Espera la próxima carga ministerial.",
+        "insufficient_funds": "Esta acción de pago necesita fondos ministeriales disponibles. El trabajo del personal no tiene coste en efectivo.",
+        "seat_busy": "Espera a que termine la acción actual del cargo.",
+        "cooldown": "Este objetivo todavía está en tiempo de espera."
+      },
+      "contractsTab": "Contratos gubernamentales"
+    },
+    "creation": {
+      "colorDescription": "El color elegido para el bloque se usa en la organización, el mapa mundial, los registros de alineamiento y las vistas de influencia.",
+      "chooseColor": "Elige cualquier color"
+    },
+    "influence": {
+      "effective": "Ganancia efectiva",
+      "minimumSpend": "Por debajo del gasto mínimo de este formulario. Introduce al menos {spend}; no se garantiza una ganancia efectiva positiva.",
+      "notRecorded": "Sin registrar",
+      "points": "{points} pts",
+      "historyNote": "Las ganancias efectivas son la parte proporcional de cada jugada en la ganancia real del bloque tras resistencia, presión opuesta, el tope compartido del turno y la normalización de cuotas. El movimiento de fondo conserva su parte. Las jugadas antiguas sin registro figuran como Sin registrar.",
+      "rivalGain": "{pole} ganó {points} puntos efectivos aquí {when}.",
+      "rivalUnknown": "{pole} jugó aquí {when}; no se registró la ganancia efectiva.",
+      "thisTurn": "este turno",
+      "turnsAgo": "{count, plural, one {hace # turno} other {hace # turnos}}",
+      "noRivals": "No se han registrado jugadas rivales aquí recientemente.",
+      "pricing": "{nation} comparte un techo de movimiento de {cap} puntos entre todas las jugadas y efectos de fondo cada turno. La presión opuesta se anula antes de aplicar ese techo. Una sola jugada deja de ganar influencia al gastar más de {spend}. Jugadas extra contrarrestan la oposición, pero no suben el techo del turno.",
+      "preview": "Ganancia efectiva estimada: {points} puntos solo con esta jugada, según la resistencia actual, fuerza del canal, tensión del bloque y normalización. Otras jugadas y efectos de fondo pueden cambiar el resultado al resolverse.",
+      "overPlay": "Todo gasto superior a {spend} en una sola jugada se desperdicia, incluso frente a oposición.",
+      "rivalPressure": "Un rival empuja {points} puntos por turno aquí. Eso se descuenta de esta jugada antes del techo de movimiento, por lo que una sola jugada cerca del límite puede dejar al país casi igual. Una segunda jugada en el mismo turno suma su propia presión.",
+      "overTurn": "Esto alcanza el techo compartido de {cap} puntos antes de la normalización. La presión adicional solo ayuda contra la oposición; no sube el techo.",
+      "settlement": "El fondo se debita ahora; las ganancias efectivas se registran en Jugadas recientes al resolverse el turno. Un objetivo que se bloquee antes de la resolución reembolsa el total. La oposición o el techo compartido no generan reembolso."
+    },
+    "maastricht": {
+      "title": "Ratificación de Maastricht",
+      "community": "La Comunidad continúa hasta que cada miembro actual dé su consentimiento y el tratado pueda entrar en vigor.",
+      "union": "El Tratado de la Unión Europea está en vigor.",
+      "approved": "Ratificado",
+      "rejected": "Rechazado",
+      "pending": "Esperando decisión",
+      "turn": "Turno {turn}",
+      "include": "Incluir una decisión sobre el Tratado de Maastricht",
+      "ratify": "Ratificar Maastricht",
+      "reject": "Rechazar Maastricht",
+      "commonMarket": "Los miembros actuales comparten acceso al mercado sin aranceles. Esto continúa si se rechaza Maastricht y termina al dejar de ser miembro."
+    },
+    "cyber": {
+      "title": "Operaciones cibernéticas",
+      "intro": "Ataca las redes de otro país. El éxito depende de tu fuerza cibernética y el oficio de tu servicio frente a la resiliencia del objetivo. El objetivo puede señalar a tu gobierno tanto si funciona como si falla, lo que eleva la tensión mundial y cuesta aprobación.",
+      "loading": "Cargando operaciones cibernéticas...",
+      "unavailable": "Las operaciones cibernéticas no están disponibles ahora.",
+      "target": "Objetivo",
+      "chooseTarget": "Elige un país",
+      "successChance": "Probabilidad de éxito: {percent}%",
+      "attributionSuccess": "Probabilidad de atribución si funciona: {percent}%",
+      "attributionFailed": "Probabilidad de atribución si falla: {percent}%",
+      "cost": "Coste: {amount} de la partida de inteligencia. Disponible: {balance}.",
+      "cannotAfford": "La partida presupuestaria no cubre esta operación.",
+      "noDirector": "El servicio no tiene director, por lo que no se puede lanzar ninguna operación.",
+      "launch": "Lanzar operación",
+      "standDown": "Retirarse",
+      "standDownHelp": "Tras una operación contra un país, retirarse abre una tregua que detiene tu servicio durante 72 turnos y contiene al otro país hasta que acabe tu tiempo de espera. También alivia la tensión mundial.",
+      "working": "Procesando...",
+      "problem": "Esa orden no pudo ejecutarse.",
+      "outcome": "Resultado: {message}",
+      "standDownDone": "Hay una tregua vigente hasta el turno {turn}.",
+      "refusal": {
+        "truce": "Hay una tregua vigente con este país.",
+        "crisis_active": "Este país ya sufre un ciberataque. Espera a que termine.",
+        "cooldown": "Se ejecutó una operación reciente contra este país. Los equipos necesitan tiempo para recuperar acceso.",
+        "no_resilience_data": "Este país no tiene datos de red que atacar.",
+        "self": "No puedes atacar a tu propio país."
+      },
+      "trucesTitle": "Treguas activas",
+      "noTruces": "No hay treguas vigentes.",
+      "truce": "{country}: hasta el turno {turn} ({who, select, you {declarada por ti} other {declarada por ellos}})",
+      "operationsTitle": "Operaciones recientes",
+      "noOperations": "Aún no hay operaciones.",
+      "byYou": "Turno {turn}: tu operación contra {country} {result, select, success {tuvo éxito} other {fue repelida}}{attributed, select, yes {, y señalaron a tu gobierno} other {}}.",
+      "againstYou": "Turno {turn}: una operación contra tu país {result, select, success {tuvo éxito} other {fue repelida}}. {country, select, unknown {Nadie pudo saber quién la ejecutó.} other {Fue rastreada hasta {name}.}}"
+    }
+  }
+}

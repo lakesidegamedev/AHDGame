@@ -8,9 +8,6 @@ import { GET, resetCommoditiesCacheForTests } from "./route";
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 vi.mock("@/lib/auth", () => ({ getAuthUser: vi.fn() }));
 vi.mock("@/lib/countryAccess", () => ({ getEnabledCountryIds: vi.fn() }));
-vi.mock("@/lib/gameState", () => ({
-  getGameState: vi.fn().mockResolvedValue({ currentTurn: 50, worldEpochId: "epoch-1" }),
-}));
 vi.mock("@/lib/market/producerMarket/loadFundedCountryBooks", () => ({
   withFundedNationalBalances: vi.fn(async (_db: unknown, rows: unknown[]) => rows),
 }));
@@ -28,6 +25,11 @@ function makeNamedDb() {
     toArray: async () => [],
   });
   db.collection("gameConfig").findOne.mockResolvedValue({ _id: "default" });
+  db.collection("gameState").findOne.mockResolvedValue({
+    _id: "current",
+    currentTurn: 50,
+    worldEpochId: "epoch-1",
+  });
   db.collection("states").find.mockReturnValue({
     project: vi.fn().mockReturnValue({ toArray: async () => [] }),
   });

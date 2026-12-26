@@ -15,7 +15,7 @@ import {
   type WithNationalBalanceSource,
 } from "@/lib/market/producerMarket/fundedCountryViewRules";
 import { handleRouteError } from "@/lib/api/errors";
-import { getGameState } from "@/lib/gameState";
+import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { getAuthUser } from "@/lib/auth";
 import { getEnabledCountryIds } from "@/lib/countryAccess";
 import type { CountryId } from "@/lib/constants/countries";
@@ -93,7 +93,11 @@ async function computeCommoditiesPayload(
   exchange: string | undefined,
   scopeFull: boolean
 ): Promise<MemoizedJsonResponse> {
-  const gameState = await getGameState(db);
+  const gameState = await gameStateCollection<{
+    _id: string;
+    currentTurn?: number;
+    worldEpochId?: string;
+  }>(db).findOne({ _id: "current" }, { projection: { _id: 1, currentTurn: 1, worldEpochId: 1 } });
   const currentTurn = gameState?.currentTurn ?? 1;
   // Per-country reachable books. Only the scope=full payload carries them; null
   // on a world that has not run a turn with reachable books.
