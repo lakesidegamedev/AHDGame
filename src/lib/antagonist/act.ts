@@ -3,7 +3,7 @@ import { z } from "zod";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { COMMODITY_BASE_PRICES, type CommodityType } from "@/lib/constants/commodities";
 import { withSessionDb } from "@/lib/db/sessionDb";
-import { fenceEconomicTurn } from "@/lib/api/withAtomicEconomicCommand";
+import { rejectDuringTurn } from "@/lib/api/rejectDuringTurn";
 import type { EvilKeirConfig } from "@/lib/db/types/gameState";
 import type { NPP } from "@/lib/db/types/npp";
 import { PEACE_OFFER_DURATION_TURNS, type PeaceOfferDoc } from "@/lib/db/types/peaceOffer";
@@ -711,12 +711,13 @@ export async function executeAntagonistAction(
     };
   }
 
-  if (config.mode !== "shadow" && input.dryRun !== true && input.action.type !== "no_action") {
-    const refusal = await fenceEconomicTurn(db);
+  if (input.action.type !== "no_action") {
+    const refusal = await rejectDuringTurn(db);
     if (refusal) {
+      const errBody = (await refusal.json().catch(() => null)) as { error?: string } | null;
       return {
         status: refusal.status,
-        body: { ok: false, error: refusal.error },
+        body: { ok: false, error: errBody?.error ?? "Turn is currently processing." },
       };
     }
   }
