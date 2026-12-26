@@ -60,6 +60,21 @@ export const servicesConfig = {
   ollamaBaseUrl: () => process.env.OLLAMA_BASE_URL?.trim() || "https://ollama.com/v1",
   ollamaSummaryModel: () => process.env.OLLAMA_SUMMARY_MODEL?.trim() || "deepseek-v4.1-flash:1214",
 
+  antagonistInternalToken: () => process.env.ANTAGONIST_INTERNAL_TOKEN?.trim() || undefined,
+  antagonistModel: () => process.env.ANTAGONIST_MODEL?.trim() || "muse-spark-open",
+  antagonistFallbackModels: (): string[] => {
+    const defaults = ["mistral-large-4", "gemma4:31b", "deepseek-v4.1-flash:1214"];
+    const raw = process.env.ANTAGONIST_FALLBACK_MODELS?.trim();
+    if (!raw) return defaults;
+    const list = raw
+      .split(",")
+      .map((entry) => entry.trim())
+      .filter((entry) => entry.length > 0);
+    return list.length > 0 ? list : defaults;
+  },
+  antagonistAllowCnDeepseek: () =>
+    process.env.ANTAGONIST_ALLOW_CN_DEEPSEEK?.trim().toLowerCase() === "true",
+
   translationApiKey: () =>
     process.env.TRANSLATION_API_KEY?.trim() ||
     process.env.DEEPSEEK_API_KEY?.trim() ||

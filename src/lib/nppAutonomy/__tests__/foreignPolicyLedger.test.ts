@@ -53,4 +53,42 @@ describe("summarizeForeignPolicyLedger", () => {
     );
     expect(summary.noActionReasons[0]).toMatchObject({ count: 1 });
   });
+
+  it("tracks evil-keir decisions separately without changing totals", () => {
+    const summary = summarizeForeignPolicyLedger([
+      decision({
+        countryId: "RU",
+        source: "evil-keir",
+        antagonistActionKind: "wire_communique",
+        acted: true,
+        executionStatus: "executed",
+        modelUsed: "muse-spark-open",
+        fallbackUsed: false,
+      }),
+      decision({
+        countryId: "CN",
+        source: "evil-keir",
+        antagonistActionKind: "nuclear_strike",
+        acted: false,
+        executionStatus: "rejected",
+        modelUsed: "mistral-large-4",
+        fallbackUsed: true,
+        guardrailBlockReason: "nuclear_lockout",
+      }),
+    ]);
+
+    expect(summary.evilKeir).toMatchObject({
+      decisions: 2,
+      acted: 1,
+      blocked: 1,
+      shadowPlanned: 0,
+      countries: ["CN", "RU"],
+    });
+    expect(summary.evilKeir.recent[1]).toMatchObject({
+      countryId: "CN",
+      modelUsed: "mistral-large-4",
+      fallbackUsed: true,
+      guardrailBlockReason: "nuclear_lockout",
+    });
+  });
 });

@@ -16,12 +16,33 @@ interface CountryRow {
   noAction: number;
 }
 
+interface EvilKeirConfigView {
+  enabled: boolean;
+  mode: "off" | "shadow" | "active";
+  aggression: "cautious" | "opportunistic" | "hawkish";
+  countries: string[];
+  dailyActionCap: number;
+  nukeLockoutTurn: number;
+}
+
+interface EvilKeirAuditRow {
+  countryId: string;
+  turn: number;
+  action: string;
+  status: string;
+  modelUsed: string | null;
+  fallbackUsed: boolean;
+  guardrailBlockReason: string | null;
+}
+
 interface LedgerResponse {
   currentTurn: number;
   fromTurn: number;
   throughTurn: number;
   documentLimitReached: boolean;
   rollout: { mode: string; stage: string };
+  evilKeirConfig?: EvilKeirConfigView;
+  evilKeirAudit?: { updatedBy: string | null; updatedAt: string | null };
   summary: {
     totals: {
       decisions: number;
@@ -36,6 +57,14 @@ interface LedgerResponse {
     actionMix: CountRow[];
     targets: CountRow[];
     rejectionReasons: CountRow[];
+    evilKeir?: {
+      decisions: number;
+      acted: number;
+      blocked: number;
+      shadowPlanned: number;
+      countries: string[];
+      recent: EvilKeirAuditRow[];
+    };
   };
   embargoes: {
     active: number;
@@ -83,6 +112,8 @@ export function ForeignPolicyLedgerPanel() {
   const [data, setData] = useState<LedgerResponse | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
+  const [savingConfig, setSavingConfig] = useState(false);
+  const [draftConfig, setDraftConfig] = useState<EvilKeirConfigView | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -95,12 +126,45 @@ export function ForeignPolicyLedgerPanel() {
         return;
       }
       setData(body);
+      if (body.evilKeirConfig) setDraftConfig(body.evilKeirConfig);
     } catch {
       setError("Network error while loading foreign policy ledger.");
     } finally {
       setLoading(false);
     }
   }, []);
+
+  const saveEvilKeir = useCallback(async () => {
+    if (!draftConfig) return;
+    setSavingConfig(true);
+    setError("");
+    try {
+      const response = await fetch("/api/admin/npp/foreign-policy", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          enabled: draftConfig.enabled,
+          mode: draftConfig.mode,
+          aggression: draftConfig.aggression,
+          dailyActionCap: draftConfig.dailyActionCap,
+          nukeLockoutTurn: draftConfig.nukeLockoutTurn,
+        }),
+      });
+      const body = (await response.json()) as {
+        evilKeirConfig?: EvilKeirConfigView;
+        error?: string;
+      };
+      if (!response.ok) {
+        setError(apiErrorText(body, "Failed to update Evil Keir controls."));
+        return;
+      }
+      await load();
+    } catch {
+      setError("Network error while updating Evil Keir controls.");
+    } finally {
+      setSavingConfig(false);
+    }
+  }, [draftConfig, load]);
 
   useEffect(() => {
     void load();
@@ -122,6 +186,8 @@ export function ForeignPolicyLedgerPanel() {
   }
 
   const { totals } = data.summary;
+  const evilKeirCountries = new Set(data.summary.evilKeir?.countries ?? []);
+  const evilKeirRecent = data.summary.evilKeir?.recent ?? [];
   return (
     <div className="rounded-lg border border-card-border bg-card p-4">
       <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
@@ -157,6 +223,60 @@ export function ForeignPolicyLedgerPanel() {
         <CountList title="Rejection reasons" rows={data.summary.rejectionReasons} />
       </div>
 
+      {draftConfig ? (
+        <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-card-border pt-4 text-body-sm">
+          <span className="font-semibold">Evil Keir</span>
+          <button
+            type="button"
+            onClick={() => setDraftConfig({ ...draftConfig, enabled: !draftConfig.enabled })}
+            className="rounded-md border border-card-border px-2.5 py-1 hover:text-foreground"
+          >
+            {draftConfig.enabled ? "Enabled" : "Disabled"}
+          </button>
+          <select
+            aria-label="Evil Keir mode"
+            value={draftConfig.mode}
+            onChange={(e) =>
+              setDraftConfig({
+                ...draftConfig,
+                mode: e.target.value as EvilKeirConfigView["mode"],
+              })
+            }
+            className="rounded-md border border-card-border bg-background px-2 py-1"
+          >
+            <option value="off">off</option>
+            <option value="shadow">shadow</option>
+            <option value="active">active</option>
+          </select>
+          <select
+            aria-label="Evil Keir aggression"
+            value={draftConfig.aggression}
+            onChange={(e) =>
+              setDraftConfig({
+                ...draftConfig,
+                aggression: e.target.value as EvilKeirConfigView["aggression"],
+              })
+            }
+            className="rounded-md border border-card-border bg-background px-2 py-1"
+          >
+            <option value="cautious">cautious</option>
+            <option value="opportunistic">opportunistic</option>
+            <option value="hawkish">hawkish</option>
+          </select>
+          <span className="text-muted">
+            Cap {draftConfig.dailyActionCap}/24t, nuke lock t{draftConfig.nukeLockoutTurn}
+          </span>
+          <button
+            type="button"
+            disabled={savingConfig}
+            onClick={() => void saveEvilKeir()}
+            className="rounded-md border border-card-border px-2.5 py-1 hover:text-foreground disabled:opacity-50"
+          >
+            {savingConfig ? "Saving..." : "Save"}
+          </button>
+        </div>
+      ) : null}
+
       <div className="mt-4 overflow-x-auto border-t border-card-border pt-4">
         <table className="w-full min-w-[32rem] text-left text-body-sm">
           <thead className="text-body-sm font-medium text-muted">
@@ -171,7 +291,14 @@ export function ForeignPolicyLedgerPanel() {
           <tbody>
             {data.summary.countries.map((country) => (
               <tr key={country.countryId} className="border-t border-card-border/60">
-                <td className="py-2 font-medium">{country.countryId}</td>
+                <td className="py-2 font-medium">
+                  {country.countryId}
+                  {evilKeirCountries.has(country.countryId) ? (
+                    <span className="ml-2 rounded border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 text-[11px] font-medium text-amber-400">
+                      evil-keir
+                    </span>
+                  ) : null}
+                </td>
                 <td className="py-2 text-right tabular-nums">{country.decisions}</td>
                 <td className="py-2 text-right tabular-nums">{country.acted}</td>
                 <td className="py-2 text-right tabular-nums">{country.rejected}</td>
@@ -181,6 +308,33 @@ export function ForeignPolicyLedgerPanel() {
           </tbody>
         </table>
       </div>
+
+      {evilKeirRecent.length > 0 ? (
+        <div className="mt-4 border-t border-card-border pt-3 text-body-sm">
+          <h3 className="mb-2 font-semibold text-muted">Recent evil-keir decisions</h3>
+          <div className="space-y-1">
+            {evilKeirRecent.map((row, idx) => (
+              <div
+                key={`${row.countryId}-${row.turn}-${idx}`}
+                className="flex flex-wrap items-center justify-between gap-2"
+              >
+                <span>
+                  T{row.turn} {row.countryId}{" "}
+                  <span className="rounded border border-amber-500/40 bg-amber-500/10 px-1 py-0.5 text-[11px] text-amber-400">
+                    evil-keir
+                  </span>{" "}
+                  {row.action.replaceAll("_", " ")} ({row.status})
+                </span>
+                <span className="text-muted">
+                  {row.modelUsed ?? "no-model"}
+                  {row.fallbackUsed ? " [fallback]" : ""}
+                  {row.guardrailBlockReason ? ` [blocked: ${row.guardrailBlockReason}]` : ""}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : null}
 
       <p className="mt-4 border-t border-card-border pt-3 text-body-sm text-muted">
         Active embargoes: {data.embargoes.active} across {data.embargoes.activePairs} pairs. Average
