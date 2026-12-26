@@ -17,7 +17,7 @@ export type GovernmentFormationStatus = "pending" | "formed" | "collapsed";
 export type GovernmentFormationType = "majority" | "coalition" | "minority" | "admin";
 
 export type CoalitionPactKind = "coalition" | "confidence_and_supply";
-export type CoalitionPactStatus = "active" | "strained" | "broken";
+export type CoalitionPactStatus = "pending_signatures" | "active" | "strained" | "broken";
 
 export interface CoalitionPactBreach {
   id: string;
@@ -32,6 +32,7 @@ export interface CoalitionPactBreach {
 export interface CoalitionPact {
   id: string;
   partnerPartyIds: string[];
+  acceptedByPartyIds?: string[];
   kind: CoalitionPactKind;
   promisedCabinetSeatsByParty: Record<string, number>;
   redLineDomains: string[];
@@ -57,6 +58,8 @@ export interface GovernmentFormation {
   omnibusDelegationRevision?: number;
   /** Serializes native Hungarian mandate changes with a new chamber handover. */
   hu1991MandateGeneration?: number;
+  /** Worst PM-incurred coalition pact snap-election penalty in this government term. */
+  worstPactPenaltyInTerm?: number;
   _id: string; // "UK"
   countryId: CountryId;
   cycle: number;

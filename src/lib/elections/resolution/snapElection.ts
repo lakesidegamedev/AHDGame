@@ -250,6 +250,7 @@ export async function previewSnapElection(
     seatShare,
     majorityShare,
     coalitionPact: gov?.coalitionPact ?? null,
+    worstPactPenaltyInTerm: gov?.worstPactPenaltyInTerm,
   });
 
   return {
@@ -599,6 +600,7 @@ async function triggerSnapElectionInTransaction(
     seatShare,
     majorityShare,
     coalitionPact: gov.coalitionPact ?? null,
+    worstPactPenaltyInTerm: gov.worstPactPenaltyInTerm,
   });
   const snapLegitimacy: ElectionSnapLegitimacy = {
     ...legitimacyAssessment,
