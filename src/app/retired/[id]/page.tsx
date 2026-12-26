@@ -380,36 +380,36 @@ export default function RetiredCharacterProfilePage() {
                           key={idx}
                           className={`flex items-start gap-3 rounded-lg border border-card-border/50 bg-card/40 px-4 py-3 ${eventRailClass(event.type)}`}
                         >
-                        <div className="shrink-0 mt-0.5">
-                          <span className={`text-body-sm font-semibold ${eventInfo.color}`}>
-                            {eventInfo.label}
-                          </span>
+                          <div className="shrink-0 mt-0.5">
+                            <span className={`text-body-sm font-semibold ${eventInfo.color}`}>
+                              {eventInfo.label}
+                            </span>
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <p className="text-body font-medium text-foreground">
+                              {event.type === "relocated"
+                                ? `${event.fromState ?? "?"} → ${event.toState ?? "?"}${
+                                    event.fromCountry &&
+                                    event.toCountry &&
+                                    event.fromCountry !== event.toCountry
+                                      ? ` (${event.fromCountry} → ${event.toCountry})`
+                                      : ""
+                                  }`
+                                : event.office
+                                  ? getOfficeLabel(event.office, countryId)
+                                  : event.officeLabel}
+                            </p>
+                            <p className="text-body-sm text-muted mt-0.5">
+                              {gameDateAnchor ? (
+                                formatGameMonth(event.date, gameDateAnchor)
+                              ) : (
+                                <LocalTime value={event.date} options={RETIRED_DATE_OPTS} />
+                              )}
+                            </p>
+                          </div>
                         </div>
-                        <div className="flex-1 min-w-0">
-                          <p className="text-body font-medium text-foreground">
-                            {event.type === "relocated"
-                              ? `${event.fromState ?? "?"} → ${event.toState ?? "?"}${
-                                  event.fromCountry &&
-                                  event.toCountry &&
-                                  event.fromCountry !== event.toCountry
-                                    ? ` (${event.fromCountry} → ${event.toCountry})`
-                                    : ""
-                                }`
-                              : event.office
-                                ? getOfficeLabel(event.office, countryId)
-                                : event.officeLabel}
-                          </p>
-                          <p className="text-body-sm text-muted mt-0.5">
-                            {gameDateAnchor ? (
-                              formatGameMonth(event.date, gameDateAnchor)
-                            ) : (
-                              <LocalTime value={event.date} options={RETIRED_DATE_OPTS} />
-                            )}
-                          </p>
-                        </div>
-                      </div>
-                    );
-                  })}
+                      );
+                    })}
                   </div>
                 )}
               </section>
@@ -492,8 +492,7 @@ export default function RetiredCharacterProfilePage() {
                       </div>
                     );
                   })}
-                  </div>
-                )}
+                </div>
               </section>
             )}
           </article>

@@ -303,8 +303,7 @@ export function GovernmentContractsBoard({
           {listing.tenders
             .filter((row) => supplier !== "all" || row._id !== focusTenderId)
             .map((row) => {
-              const closingSoon =
-                row.tab === "active" && row.closesTurn - listing.currentTurn <= 6;
+              const closingSoon = row.tab === "active" && row.closesTurn - listing.currentTurn <= 6;
               return (
                 <article
                   key={row._id}
@@ -329,59 +328,60 @@ export function GovernmentContractsBoard({
                       {t(`tabs.${row.tab}`)}
                     </span>
                   </div>
-                <p className="mt-2 whitespace-pre-wrap text-body text-muted">{row.description}</p>
-                <dl className="mt-4 grid gap-3 text-body sm:grid-cols-3">
-                  <div>
-                    <dt className="text-muted">{t("closesTurn")}</dt>
-                    <dd>{row.closesTurn}</dd>
-                  </div>
-                  <div>
-                    <dt className="text-muted">{t("awardDeadline")}</dt>
-                    <dd>{row.awardDeadlineTurn}</dd>
-                  </div>
-                  <div>
-                    <dt className="text-muted">{t("scope")}</dt>
-                    <dd>
-                      {row.terms.type === "defence"
-                        ? t("defenceSummary", {
-                            lots: row.terms.lots,
-                            component: t(`domains.${row.terms.component}`),
-                            grade: row.terms.grade,
-                          })
-                        : t("extractionSummary", {
-                            state: row.terms.stateId,
-                            resource: row.terms.resource,
-                            share: row.terms.share * 100,
-                          })}
-                    </dd>
-                  </div>
-                </dl>
-                {row.terms.type === "extraction" && <ExtractionScope row={row} />}
-                {row.awardReason && (
-                  <p className="mt-3 text-body">
-                    {t("awardReason")}: {row.awardReason}
-                  </p>
-                )}
-                {row.cancellationReason && (
-                  <p className="mt-3 text-body text-muted">{row.cancellationReason}</p>
-                )}
-                <button
-                  className="mt-4 text-body font-semibold text-primary"
-                  aria-expanded={selected === row._id}
-                  onClick={() => setSelected(selected === row._id ? null : row._id)}
-                >
-                  {selected === row._id ? t("hideDetails") : t("viewDetails")}
-                </button>
-                {selected === row._id && (
-                  <TenderDetails
-                    countryId={countryId}
-                    tenderId={row._id}
-                    access={access}
-                    onChange={reload}
-                  />
-                )}
-              </article>
-            ))}
+                  <p className="mt-2 whitespace-pre-wrap text-body text-muted">{row.description}</p>
+                  <dl className="mt-4 grid gap-3 text-body sm:grid-cols-3">
+                    <div>
+                      <dt className="text-muted">{t("closesTurn")}</dt>
+                      <dd>{row.closesTurn}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-muted">{t("awardDeadline")}</dt>
+                      <dd>{row.awardDeadlineTurn}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-muted">{t("scope")}</dt>
+                      <dd>
+                        {row.terms.type === "defence"
+                          ? t("defenceSummary", {
+                              lots: row.terms.lots,
+                              component: t(`domains.${row.terms.component}`),
+                              grade: row.terms.grade,
+                            })
+                          : t("extractionSummary", {
+                              state: row.terms.stateId,
+                              resource: row.terms.resource,
+                              share: row.terms.share * 100,
+                            })}
+                      </dd>
+                    </div>
+                  </dl>
+                  {row.terms.type === "extraction" && <ExtractionScope row={row} />}
+                  {row.awardReason && (
+                    <p className="mt-3 text-body">
+                      {t("awardReason")}: {row.awardReason}
+                    </p>
+                  )}
+                  {row.cancellationReason && (
+                    <p className="mt-3 text-body text-muted">{row.cancellationReason}</p>
+                  )}
+                  <button
+                    className="mt-4 text-body font-semibold text-primary"
+                    aria-expanded={selected === row._id}
+                    onClick={() => setSelected(selected === row._id ? null : row._id)}
+                  >
+                    {selected === row._id ? t("hideDetails") : t("viewDetails")}
+                  </button>
+                  {selected === row._id && (
+                    <TenderDetails
+                      countryId={countryId}
+                      tenderId={row._id}
+                      access={access}
+                      onChange={reload}
+                    />
+                  )}
+                </article>
+              );
+            })}
         </div>
       )}
       {listing && tab !== "contractors" && (

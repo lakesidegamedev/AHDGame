@@ -82,7 +82,9 @@ function Driver({
       </div>
       <div className={`mt-0.5 font-mono text-heading font-bold tabular-nums ${color}`}>
         {value}
-        {scale && <span className="ml-1 font-sans text-body-sm font-normal text-muted">{scale}</span>}
+        {scale && (
+          <span className="ml-1 font-sans text-body-sm font-normal text-muted">{scale}</span>
+        )}
       </div>
       <p className="mt-1 text-body-sm leading-snug text-muted">{hint}</p>
     </div>
@@ -201,11 +203,7 @@ function CommandEconomyDashboardView({ countryId }: Props) {
   }
 
   const visibleSoes =
-    soeFilter === "vacant"
-      ? vacantSoes
-      : soeFilter === "mine"
-        ? directedSoes
-        : data.soes;
+    soeFilter === "vacant" ? vacantSoes : soeFilter === "mine" ? directedSoes : data.soes;
 
   return (
     <div className="space-y-6">
