@@ -467,7 +467,10 @@ async function runSovereignBuybackInSession(
     const holder = holders[index]!;
     const alloc = allocById.get(`holder:${index}`);
     const retiredUnits = alloc?.retiredUnits ?? 0;
-    const holderAny = holder as BondHolder & { bankTreasuryTradeId?: unknown; saleIntentId?: unknown };
+    const holderAny = holder as BondHolder & {
+      bankTreasuryTradeId?: unknown;
+      saleIntentId?: unknown;
+    };
     if (holderAny.bankTreasuryTradeId != null || holderAny.saleIntentId != null) {
       hasReservedHolder = true;
       if (retiredUnits > 0) {
@@ -601,10 +604,7 @@ async function runSovereignBuybackInSession(
       : Promise.resolve([]),
     fundIds.length > 0
       ? indexFundsCollection(db)
-          .find(
-            { _id: { $in: fundIds } },
-            { projection: { _id: 1, name: 1, currencyCode: 1 } }
-          )
+          .find({ _id: { $in: fundIds } }, { projection: { _id: 1, name: 1, currencyCode: 1 } })
           .toArray()
       : Promise.resolve([]),
   ]);
@@ -619,7 +619,10 @@ async function runSovereignBuybackInSession(
   let poolCreditLocal = 0;
   let holderPayoutsCount = 0;
   const txRows: TxInput[] = [];
-  const paidBanksToMark = new Map<string, { bankId: ObjectId; charter: NonNullable<Corporation["bankCharter"]> }>();
+  const paidBanksToMark = new Map<
+    string,
+    { bankId: ObjectId; charter: NonNullable<Corporation["bankCharter"]> }
+  >();
 
   if (floatAlloc && floatAlloc.retiredUnits > 0) {
     poolCreditLocal += roundMoney(floatAlloc.retiredUnits * quote.pricePerUnit);
