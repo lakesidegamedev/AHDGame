@@ -17,7 +17,7 @@ export interface BillDetail {
   id: string;
   countryId?: CountryId;
   /** Plain-language passage requirement (two-thirds for nat/priv in free legislatures). */
-  passRule?: { rule: "majority" | "twoThirds"; label: string };
+  passRule?: { rule: import("@/lib/congress/billPassRule").BillPassRule; label: string };
   title: string;
   summary: string;
   supplyPlan?: Bill["supplyPlan"];
