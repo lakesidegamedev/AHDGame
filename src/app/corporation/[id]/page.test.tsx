@@ -496,7 +496,9 @@ describe("corporation stale responses", () => {
 
 describe("corporation SSR seeding", () => {
   it("hydrates immediately and skips the initial fetch when initialCorpData matches _id", async () => {
-    const fetchMock = vi.fn(async (_input: RequestInfo | URL) => new Response("{}", { status: 200 }));
+    const fetchMock = vi.fn(
+      async (_input: RequestInfo | URL) => new Response("{}", { status: 200 })
+    );
     vi.stubGlobal("fetch", fetchMock);
 
     render(
