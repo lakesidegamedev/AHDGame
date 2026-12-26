@@ -67,7 +67,7 @@ export interface AddEarmarkRiderParams {
  */
 export async function canAttachEarmarkRider(
   db: Db,
-  bill: Pick<Bill, "sponsorId" | "status" | "countryId" | "stateId" | "chamber">,
+  bill: Pick<Bill, "sponsorId" | "status" | "countryId" | "stateId">,
   characterId: ObjectId | null | undefined,
   isAdmin?: boolean,
   billCountryId?: string
@@ -81,8 +81,7 @@ export async function canAttachEarmarkRider(
   if (bill.sponsorId && bill.sponsorId.equals(characterId) && bill.status === "proposed") {
     return { authorized: true, roleLabel: "Bill Sponsor" };
   }
-  const resolvedCountry =
-    billCountryId ?? (await resolveBillCountryId(db, bill as Bill)).toUpperCase();
+  const resolvedCountry = billCountryId ?? (await resolveBillCountryId(db, bill)).toUpperCase();
   const allowedRolesForCountry = EARMARK_LEADERSHIP_ROLES.filter(
     (role) => EARMARK_ROLE_COUNTRY[role] === resolvedCountry
   );
@@ -178,7 +177,7 @@ export async function addEarmarkRider({
   }
 
   const targetState = await statesCollection(db).findOne(
-    { _id: validation.normalizedStateId.toUpperCase(), countryId: billCountryId },
+    { _id: validation.normalizedStateId.toUpperCase(), countryId: billCountryId } as never,
     { projection: { _id: 1 } }
   );
   if (!targetState) {
