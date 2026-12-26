@@ -7,10 +7,16 @@ import type { Db, ObjectId } from "mongodb";
 import type { BankLoan } from "@/lib/db/types/bank";
 import { getCurrentTurn } from "@/lib/currentTurn";
 import { decideLoanAction, type LoanAction } from "@/lib/banking/rules/loanRecourse";
+import {
+  bankEquity,
+  capitalRetainedOnDistribution,
+} from "@/lib/banking/rules/balanceSheet";
+import { unfinishedSettlementFilter } from "@/lib/banking/settlementJournal";
 import { bankLoansCollection } from "@/lib/db/repositories/bankLoans";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { emitBankingAuditEvent } from "@/lib/banking/auditEvents";
+import { getControllingCorporateParent } from "@/lib/corporations/corporateOwnership";
 
 export type PerformLoanActionResult =
   { ok: true; loan: BankLoan; status: BankLoan["status"] } | { ok: false; error: string };
@@ -64,18 +70,117 @@ export async function performLoanAction(
   loanId: ObjectId,
   action: LoanAction
 ): Promise<PerformLoanActionResult> {
-  const loan = await bankLoansCollection(db).findOne({ _id: loanId, bankCorporationId });
+  const [bankCorp, loan] = await Promise.all([
+    corporationsCollection(db).findOne(
+      { _id: bankCorporationId },
+      {
+        projection: {
+          _id: 1,
+          userId: 1,
+          ceoId: 1,
+          shareholders: 1,
+          bankCharter: 1,
+        },
+      }
+    ),
+    bankLoansCollection(db).findOne({ _id: loanId, bankCorporationId }),
+  ]);
+  if (!bankCorp || !bankCorp.bankCharter || bankCorp.bankCharter.status !== "active") {
+    return { ok: false, error: "An active bank charter is required for loan recourse actions." };
+  }
+  const charter = bankCorp.bankCharter;
   if (!loan) return { ok: false, error: "Loan not found" };
   if (loan.sbaLine) {
     return { ok: false, error: "Manage the SBA line from company credit." };
+  }
+  if (loan.charteredTurn !== undefined && charter.charteredTurn !== loan.charteredTurn) {
+    return { ok: false, error: "This loan belongs to a prior bank charter and cannot be modified." };
+  }
+  if (loan.constructionCollateral) {
+    return {
+      ok: false,
+      error: "Construction-collateralized loans must settle through construction repayment or foreclosure.",
+    };
+  }
+  const settlementLock = await bankLoansCollection(db).findOne(
+    { _id: loanId, ...unfinishedSettlementFilter() },
+    { projection: { _id: 1 } }
+  );
+  if (settlementLock || loan.constructionSettlementOwner) {
+    return { ok: false, error: "Loan has an active settlement in progress. Try again shortly." };
   }
 
   const turn = await getCurrentTurn(db);
   const decision = decideLoanAction(loan, action, turn);
   if (!decision.ok) return decision;
 
+  if (action === "forgive" && loan.borrowerId) {
+    if (loan.borrowerType === "character") {
+      const borrowerChar = await charactersCollection(db).findOne(
+        { _id: loan.borrowerId },
+        { projection: { _id: 1, userId: 1 } }
+      );
+      const sameOwnerUser =
+        Boolean(bankCorp.userId && borrowerChar?.userId && bankCorp.userId.equals(borrowerChar.userId));
+      const sameCeo = Boolean(bankCorp.ceoId && bankCorp.ceoId.equals(loan.borrowerId));
+      if (sameOwnerUser || sameCeo) {
+        return {
+          ok: false,
+          error: "Banks cannot forgive loans owed by their own CEO or owning account.",
+        };
+      }
+    } else if (loan.borrowerType === "corporation") {
+      const borrowerCorp = await corporationsCollection(db).findOne(
+        { _id: loan.borrowerId },
+        { projection: { _id: 1, userId: 1, ceoId: 1, shareholders: 1 } }
+      );
+      const sameOwnerUser =
+        Boolean(bankCorp.userId && borrowerCorp?.userId && bankCorp.userId.equals(borrowerCorp.userId));
+      const sameCeo =
+        Boolean(bankCorp.ceoId && borrowerCorp?.ceoId && bankCorp.ceoId.equals(borrowerCorp.ceoId));
+      const bankParent = getControllingCorporateParent(bankCorp);
+      const borrowerParent = borrowerCorp ? getControllingCorporateParent(borrowerCorp) : null;
+      const relatedCorp =
+        (bankParent && borrowerCorp && bankParent.corporationId.equals(borrowerCorp._id)) ||
+        (borrowerParent && borrowerParent.corporationId.equals(bankCorp._id)) ||
+        (bankParent && borrowerParent && bankParent.corporationId.equals(borrowerParent.corporationId));
+      if (sameOwnerUser || sameCeo || relatedCorp) {
+        return {
+          ok: false,
+          error: "Banks cannot forgive loans owed by affiliated or commonly controlled corporations.",
+        };
+      }
+    }
+  }
+
+  if (decision.totalLoansDelta < 0) {
+    const nextLoans = Math.max(0, (charter.totalLoans ?? 0) + decision.totalLoansDelta);
+    const projectedCharter = { ...charter, totalLoans: nextLoans };
+    const equityAfter = bankEquity(projectedCharter);
+    const retainedFloor = capitalRetainedOnDistribution(nextLoans);
+    if (action === "forgive" && equityAfter < retainedFloor) {
+      return {
+        ok: false,
+        error: "Forgiving this loan would drop the bank below its required capital floor.",
+      };
+    }
+  }
+
+  const loanFilter: Record<string, unknown> = {
+    _id: loanId,
+    bankCorporationId,
+    status: loan.status,
+    outstanding: loan.outstanding,
+    constructionSettlementOwner: { $exists: false },
+  };
+  if (loan.unpaidInterest === undefined) {
+    loanFilter.unpaidInterest = { $exists: false };
+  } else {
+    loanFilter.unpaidInterest = loan.unpaidInterest;
+  }
+
   const updated = await bankLoansCollection(db).findOneAndUpdate(
-    { _id: loanId, bankCorporationId, status: loan.status },
+    loanFilter,
     { $set: decision.set },
     { returnDocument: "after" }
   );
@@ -84,7 +189,7 @@ export async function performLoanAction(
   }
 
   if (decision.totalLoansDelta !== 0) {
-    await corporationsCollection(db).updateOne(
+    const charterUpdate = await corporationsCollection(db).updateOne(
       {
         _id: bankCorporationId,
         "bankCharter.status": "active",
@@ -94,6 +199,9 @@ export async function performLoanAction(
       },
       { $inc: { "bankCharter.totalLoans": decision.totalLoansDelta } }
     );
+    if (charterUpdate.matchedCount !== 1) {
+      throw new Error("Bank charter changed while applying loan recourse action.");
+    }
   }
 
   if (decision.checkPenaltyClear && loan.borrowerId) {

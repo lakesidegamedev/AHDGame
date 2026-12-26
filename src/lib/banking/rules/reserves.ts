@@ -26,7 +26,7 @@ export function getLendableHeadroom(
   options: BalanceSheetOptions = {}
 ): number {
   const deposits = cashBackedDeposits(charter, options);
-  const loans = charter.totalLoans ?? 0;
+  const loans = Math.max(0, charter.totalLoans ?? 0);
   const ratio = Number.isFinite(reserveRatio) ? reserveRatio : 0;
   return Math.max(0, deposits * (1 - ratio) - loans);
 }

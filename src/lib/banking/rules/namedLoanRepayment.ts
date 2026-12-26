@@ -168,8 +168,10 @@ export function decideNamedLoanRepayment(input: NamedLoanRepaymentInput): NamedL
     },
   ];
 
+  const totalLoansDelta = loan.status === "defaulted" ? 0 : -principalPaid;
+
   if (
-    principalPaid > 0 &&
+    totalLoansDelta !== 0 &&
     creditTarget.collection === "corporations" &&
     creditTarget.path === "bankCharter.cashReserves"
   ) {
@@ -181,7 +183,7 @@ export function decideNamedLoanRepayment(input: NamedLoanRepaymentInput): NamedL
           ? {}
           : { "bankCharter.charteredTurn": loan.charteredTurn }),
       },
-      update: { $inc: { "bankCharter.totalLoans": -principalPaid } },
+      update: { $inc: { "bankCharter.totalLoans": totalLoansDelta } },
       note: "reduce cached loan book after voluntary repayment",
     });
   }
@@ -208,8 +210,16 @@ export function decideNamedLoanRepayment(input: NamedLoanRepaymentInput): NamedL
         "constructionFinancing.claimId": loan.constructionCollateral.claimId,
         "constructionFinancing.status": "building",
         "constructionFinancing.escrowLocal": 0,
+        "constructionFinancing.sale": { $exists: false },
       },
-      update: { $set: { "constructionFinancing.status": "released" } },
+      update: {
+        $set: { "constructionFinancing.status": "released" },
+        $unset: {
+          "constructionFinancing.foreclosure": "",
+          "constructionFinancing.defaultedTurn": "",
+          ...(loan.status === "defaulted" ? { forSale: "" } : {}),
+        },
+      },
       note: "release construction pledge after early payoff",
     });
   }
@@ -222,7 +232,7 @@ export function decideNamedLoanRepayment(input: NamedLoanRepaymentInput): NamedL
     nextUnpaidInterest: cleanedUnpaidInterest,
     status,
     arrearsTurns,
-    totalLoansDelta: -principalPaid,
+    totalLoansDelta,
   };
 
   return {
