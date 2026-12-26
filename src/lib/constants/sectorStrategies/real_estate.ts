@@ -39,11 +39,11 @@ export const REAL_ESTATE_STRATEGIES: SectorStrategy[] = [
     // Reduced financial_services 0.15→0.10 to match SECTOR_DEMAND update.
     supply: { real_estate_services: 0.45 },
     demand: {
-      construction_services: 0.2,
-      building_materials: 0.12,
-      steel: 0.08,
-      energy: 0.08,
-      financial_services: 0.1,
+      construction_services: 0.12,
+      building_materials: 0.072,
+      steel: 0.048,
+      energy: 0.048,
+      financial_services: 0.06,
     },
   },
   {
