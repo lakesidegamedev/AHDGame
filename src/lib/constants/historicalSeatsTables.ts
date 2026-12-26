@@ -51,6 +51,7 @@ import { NG_GOVERNORS_1991 } from "@/lib/countries/ng/data/historicalSeats1991";
 import { NG_GOVERNORS_2019 } from "@/lib/countries/ng/data/historicalSeats2019";
 import { SU_SUPREME_SOVIET_1953 } from "@/lib/countries/ru/data/historicalSeats1953";
 import { SU_SUPREME_SOVIET_1979 } from "@/lib/countries/ru/data/historicalSeats1979";
+import { RU_2027_SEATS } from "@/lib/countries/ru/data/historicalSeats2027";
 import { UK_COMMONS_1987 } from "@/lib/countries/uk/data/historicalSeats1987";
 import {
   UK_FIRST_MINISTERS_1992,
@@ -471,6 +472,7 @@ export const SEAT_GROUPS_2027: SeatGroups = {
   IE: modeledIeRegionalOffices("2027-default"),
   // Canada seats its Commons only once the roster includes it.
   ...(tierFor("2027-default", "CA") === "absent" ? {} : { CA: CA_COMMONS_2027 }),
+  ...(tierFor("2027-default", "RU") === "absent" ? {} : { RU: RU_2027_SEATS }),
 };
 
 export const SEAT_GROUPS_1992: SeatGroups = {

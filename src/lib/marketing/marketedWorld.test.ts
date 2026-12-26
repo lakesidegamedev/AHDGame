@@ -41,7 +41,7 @@ describe("marketedWorld", () => {
     const world = fallbackMarketedWorld();
     expect(world.presentCountryCount).toBe(22);
     expect(world.playable.map(({ id }) => id).sort()).toEqual(["CA", "US"]);
-    expect(world.simulatedNpp.map(({ id }) => id).sort()).toEqual(["CN", "DE", "JP", "UK"]);
+    expect(world.simulatedNpp.map(({ id }) => id).sort()).toEqual(["CN", "DE", "JP", "RU", "UK"]);
   });
 
   it("names countries for the era, not for the present day", () => {

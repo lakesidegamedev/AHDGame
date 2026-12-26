@@ -13,7 +13,7 @@ When a world is created, the game seeds one **era preset**. The preset sets the 
 | 1991 | United States, United Kingdom, Japan | US 102nd Congress, the UK Commons elected in 1987, Japan after the 1990 election, Germany's 12th Bundestag. |
 | 2019 | United States, United Kingdom, Japan | US 116th Congress, UK after the 2019 election, Germany, China and Ireland seated. Variants exist with no NPPs or no starting parties. |
 | 2023 | United States, United Kingdom, Japan | US state data, budget and policies from January 2023, and the seated Congress is the 118th, seated in January 2023. Other countries use their 2019 data. |
-| 2027 | United States, Canada | A projection with the latest completed elections. The United Kingdom, Germany, Japan and China run as NPP-run full simulations. |
+| 2027 | United States, Canada | A projection with the latest completed elections. The United Kingdom, Germany, Japan, China and Russia run as NPP-run full simulations. |
 
 This is the roster at the start of a world. More countries can be opened to players later in a world's life, and the country picker in game is the authority. The era decides which countries and parties you can pick in [Create a Character](/wiki/create-a-character).
 
