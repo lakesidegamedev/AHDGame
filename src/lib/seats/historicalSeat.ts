@@ -29,6 +29,9 @@ export interface HistoricalSeat {
     | "volkskammerDeputy"
     | "premier"
     | "chairmanOfPresidium"
+    | "primeMinister"
+    | "dumaDeputy"
+    | "federationCouncilMember"
     // Beta-parliament office-type keys (FR/IT/ES/SE/TR + ES 1953 Cortes).
     | "deputy"
     | "senator"

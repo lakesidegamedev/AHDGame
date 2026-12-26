@@ -105,8 +105,10 @@ export {
   ensureNGZoneElections,
 } from "@/lib/countries/ng/elections/perpetual";
 export {
+  ensureRUDumaElections,
   ensureRUGovernorElections,
   ensureRUNationalitiesElections,
+  ensureRUPresidentialElection,
   ensureRURepublicSovietElections,
   ensureRUSupremeSovietElections,
   ensureRUUnionCongressElections,

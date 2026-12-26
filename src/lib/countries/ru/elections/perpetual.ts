@@ -129,4 +129,102 @@ export async function ensureRUGovernorElections(now: Date, inFlightTurn?: number
   await ensureRegionalGovernorElections("RU", now, undefined, inFlightTurn);
 }
 
+/** Election type (and seated office) of the modern Russian State Duma. */
+const RU_DUMA_ELECTION_TYPE = "dumaDeputy";
+
+/**
+ * The State Duma elects only while it is RU's active lower chamber. This
+ * prevents modern Duma races from firing in Cold War or Union Congress presets.
+ */
+export async function ruDumaElectionsLive(db: Db): Promise<boolean> {
+  if (!(await ruElectionsLive(db))) return false;
+  const { loadRuntimeCountryOffices } = await import("@/lib/countries/runtimeOffices");
+  const { lowerOfficeType } = await loadRuntimeCountryOffices(db, "RU");
+  return lowerOfficeType === RU_DUMA_ELECTION_TYPE;
+}
+
+/**
+ * Russian State Duma (2027 start). Seats per region follow each region doc's
+ * `houseDistricts` (sum = 450). The `ruDuma` anchor is null outside 2027-default.
+ */
+export async function ensureRUDumaElections(now: Date, inFlightTurn?: number): Promise<void> {
+  await ensureRegionalDelegateElections(
+    {
+      countryId: "RU",
+      electionType: RU_DUMA_ELECTION_TYPE,
+      seatsForRegions: (regions) => seatsFromRegionField(regions, "houseDistricts"),
+      openPrimaryImmediately: true,
+      statusGated: true,
+      electionsLiveGate: ruDumaElectionsLive,
+      label: "State Duma",
+    },
+    now,
+    inFlightTurn
+  );
+}
+
+/**
+ * Direct Russian presidential election (2027 start). Gated on `ruElectionsLive`
+ * and an active `president` head-of-state office; `ruPresident` is null outside
+ * 2027-default so Soviet and 1991 paths stay untouched.
+ */
+export async function ruPresidentialElectionsLive(db: Db): Promise<boolean> {
+  if (!(await ruElectionsLive(db))) return false;
+  const { loadRuntimeCountryOffices } = await import("@/lib/countries/runtimeOffices");
+  const { headOfStateOfficeType } = await loadRuntimeCountryOffices(db, "RU");
+  return headOfStateOfficeType === "president";
+}
+
+export async function ensureRUPresidentialElection(
+  now: Date,
+  inFlightTurn?: number
+): Promise<void> {
+  const { buildCanonicalSpawn, getCurrentTurnAndCtx, justResolvedInSameTurn } =
+    await import("@/lib/elections/scheduling/engine");
+  const { withCampaignRules } = await import("@/lib/campaignTargeting/rules");
+  const { electionsCollection } = await import("@/lib/db/repositories/elections");
+  const db = await getDb();
+  if (!(await ruPresidentialElectionsLive(db))) return;
+  const { currentTurn: persistedTurn, ctx } = await getCurrentTurnAndCtx(db);
+  const currentTurn = inFlightTurn ?? persistedTurn;
+  const races = electionsCollection<import("@/lib/db/types").Election>(db);
+  if (
+    await races.findOne({
+      countryId: "RU",
+      electionType: "president",
+      status: { $in: ["active", "upcoming", "completed"] },
+    })
+  ) {
+    return;
+  }
+  const prev = await races.findOne(
+    { countryId: "RU", electionType: "president", status: "resolved" },
+    { sort: { endTurn: -1 } }
+  );
+  if (justResolvedInSameTurn(prev ?? undefined, now, currentTurn)) return;
+  const doc = buildCanonicalSpawn({
+    electionType: "president",
+    countryId: "RU",
+    state: "RU",
+    prev: prev ?? undefined,
+    currentTurn,
+    now,
+    fallbackTotalSeats: 1,
+    ctx,
+    openPrimaryImmediately: true,
+  });
+  if (!doc) return;
+  await races.updateOne(
+    {
+      countryId: "RU",
+      electionType: "president",
+      cycle: doc.cycle,
+    },
+    {
+      $setOnInsert: withCampaignRules(doc),
+    },
+    { upsert: true }
+  );
+}
+
 // ─── East Germany: Volkskammer ──────────────────────────────────────────────

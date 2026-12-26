@@ -125,6 +125,7 @@ const BETA_PARLIAMENT_CYCLES: Record<
       | "ddVolkskammer"
       | "csFederalAssembly"
       | "ruUnionCongress"
+      | "ruDuma"
       | "caCommons";
     periodHours: number;
   }
@@ -170,6 +171,8 @@ const BETA_PARLIAMENT_CYCLES: Record<
   // Soviet Congress of People's Deputies (1991 start). Five-year term from the
   // 1989 election (240 turns). Null anchor outside the 1991 preset.
   unionCongressDeputy: { anchor: "ruUnionCongress", periodHours: 240 },
+  // Russian State Duma (2027 start). Five-year term (240 turns). Null anchor elsewhere.
+  dumaDeputy: { anchor: "ruDuma", periodHours: 240 },
   // DD Volkskammer — single-list National Front. 4-year cycle (192 turns), the
   // GDR's early-era cadence (1950 → 1954 → 1958); matches the RU sibling's period
   // and — per the D3 note above — this row, not config termYears, drives the
@@ -453,6 +456,19 @@ export function canonicalTurnsForCycle(params: CanonicalCycleParams): CanonicalC
       };
     }
     case "president": {
+      if (countryHasFeature("ruElections", countryId)) {
+        if (anchors.ruPresident == null) return null;
+        const RU_PRESIDENT_CYCLE_TURNS = 288;
+        const endTurn =
+          cycle === 1
+            ? anchors.ruPresident
+            : anchors.ruPresident + (cycle - 1) * RU_PRESIDENT_CYCLE_TURNS;
+        return {
+          endTurn,
+          primaryEndTurn: endTurn - dur.generalDurationHours,
+          startTurn: cycle === 1 ? 1 : endTurn - dur.durationHours,
+        };
+      }
       // Presidential cycle = 192 turns (4 game-years), not dur.durationHours
       // (which is also 192 but this keeps the semantic explicit if anyone
       // retunes president durations).

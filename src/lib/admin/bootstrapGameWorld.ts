@@ -39,6 +39,8 @@ import {
   ensureRUNationalitiesElections,
   ensureRURepublicSovietElections,
   ensureRUGovernorElections,
+  ensureRUDumaElections,
+  ensureRUPresidentialElection,
   ensureDDVolkskammerElections,
   ensureDDGovernorElections,
   ensureFRElections,
@@ -117,6 +119,7 @@ import { seedMacroCountries } from "@/lib/world/macro";
 
 import { isEasternBlocEra } from "@/lib/seeds/presetSelector";
 import { isBackgroundInPreset } from "@/lib/world/eraRoster";
+import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
@@ -628,11 +631,15 @@ export async function bootstrapGameWorld(options: BootstrapOptions) {
     // Presidium): the Cold-War presets define them in the SU seat arrays, but
     // the historical gate above may have been taken. Idempotent + RU-scoped.
     const ruExecutiveSeats = getPresetSeats(preset).filter(
-      (s) => s.officeType === "premier" || s.officeType === "chairmanOfPresidium"
+      (s) =>
+        countryHasFeature("ruAdmin", s.state) &&
+        (s.officeType === "premier" ||
+          s.officeType === "chairmanOfPresidium" ||
+          s.officeType === "primeMinister")
     );
     if (ruExecutiveSeats.length > 0) {
       const existingRuExecutive = await electedOfficialsCollection<Document>(db).countDocuments({
-        officeType: { $in: ["premier", "chairmanOfPresidium"] },
+        officeType: { $in: ["premier", "chairmanOfPresidium", "primeMinister"] },
         countryId: "RU",
       });
       if (existingRuExecutive === 0) {
@@ -767,12 +774,14 @@ export async function bootstrapGameWorld(options: BootstrapOptions) {
             await ensureCNPeoplesCongressElections(now);
             await ensureCNGovernorElections(now);
           }),
-          // RU (status+era gated — no-ops unless the preset enables the Soviet Union).
+          // RU (status+era gated: Soviet families run in 1953/1979; Duma/President in 2027).
           forCountry("RU", async () => {
             await ensureRUSupremeSovietElections(now);
             await ensureRUNationalitiesElections(now);
             await ensureRURepublicSovietElections(now);
             await ensureRUGovernorElections(now);
+            await ensureRUDumaElections(now);
+            await ensureRUPresidentialElection(now);
           }),
           // DD (status+era gated — no-ops unless the preset enables East Germany).
           forCountry("DD", async () => {

@@ -61,14 +61,6 @@ export const BACKGROUND_2027_PROFILES: Readonly<Record<string, Background2027Pro
     trendGrowth: 0.03,
     rationale: "Oil-led exports, very thin tax base, security problems in several regions.",
   },
-  RU: {
-    fiscalCapacity: 0.35,
-    stability: 0.55,
-    tradeExposure: 0.3,
-    trendGrowth: 0.01,
-    rationale: "Energy exporter under sanctions; war economy holds output but caps trade.",
-    scale: { population: 143_040_000, gdpBillions: 2_675 },
-  },
   PL: {
     fiscalCapacity: 0.38,
     stability: 0.75,

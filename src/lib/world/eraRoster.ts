@@ -247,14 +247,13 @@ const ERA_ROSTER_LITERAL = {
   "2027-default": {
     default: "absent",
     player: ["US", "CA"],
-    npp: ["UK", "DE", "JP", "CN"],
+    npp: ["UK", "DE", "JP", "CN", "RU"],
     // Canada's Premiers and provincial legislatures fill at their first elections.
     vacantChambers: ["CA.governor", "CA.provincialLegislature"],
     background: [
       "IE",
       "BR",
       "NG",
-      "RU",
       "PL",
       "HU",
       "RO",

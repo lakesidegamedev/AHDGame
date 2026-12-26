@@ -64,6 +64,8 @@ import {
   ensureRURepublicSovietElections,
   ensureRUGovernorElections,
   ensureRUUnionCongressElections,
+  ensureRUDumaElections,
+  ensureRUPresidentialElection,
   ensureDDVolkskammerElections,
   ensureDDLandAssemblyElections,
   ensureDDGovernorElections,
@@ -425,6 +427,9 @@ export const COUNTRY_ELECTION_PHASES: Partial<Record<CountryId, CountryElectionP
     { name: "ruGovernorElections", fn: ensureRUGovernorElections },
     // 1991 Soviet Congress of People's Deputies; gated to the Union constitution.
     { name: "ruUnionCongressElections", fn: ensureRUUnionCongressElections },
+    // 2027 Russian Federation State Duma and direct presidential elections.
+    { name: "ruDumaElections", fn: ensureRUDumaElections },
+    { name: "ruPresidentialElection", fn: ensureRUPresidentialElection },
   ],
   // DD Volkskammer + Land assemblies + Land First Secretaries: status-gated,
   // era-gated (null anchor outside 1953/1979) like RU, per-game countryGameStates

@@ -47,7 +47,7 @@ describe("2027 background macro seeds", () => {
     const docs = await seed("2027-default");
     const authored = docs.filter((doc) => doc.dataQuality.provenance === "authored-2027");
     expect(authored.map((doc) => doc.entityId).sort()).toEqual([...BACKGROUND_2027].sort());
-    expect(authored).toHaveLength(16);
+    expect(authored).toHaveLength(15);
     // The wider world of background entities still uses the estimate.
     expect(
       docs.filter((doc) => doc.dataQuality.provenance === "estimated-background").length
@@ -79,7 +79,7 @@ describe("2027 background macro seeds", () => {
       expect(capacity).toBeCloseTo(annualGdpMillions * BACKGROUND_2027_CAPACITY_PER_GDP, -2);
       worldGdp += annualGdpMillions;
     }
-    // The sixteen together: the IMF projects about $21.7T for 2027.
+    // The fifteen together: the IMF projects about $19.0T for 2027 without RU.
     expect(worldGdp).toBeGreaterThan(17_000_000);
     expect(worldGdp).toBeLessThan(25_000_000);
     expect(background2027Scale("FR").population).toBe(NATIONAL_FIGURES_2027.FR.population);
@@ -246,11 +246,13 @@ describe("2027 background raw-resource balance", () => {
       const ratio = supply / demand;
       if (raw === "natural_gas") {
         expect(MACRO_RESOURCE_ENDOWMENT_SCALE[raw]).toBeUndefined();
-        expect(ratio).toBeGreaterThan(0.95);
+        // Without RU in background, the remaining 15 economies are net importers.
+        expect(ratio).toBeGreaterThan(0.85);
+        expect(ratio).toBeLessThan(0.95);
       } else {
         expect(MACRO_RESOURCE_ENDOWMENT_SCALE[raw]).toBeDefined();
-        expect(ratio).toBeGreaterThanOrEqual(0.85);
-        expect(ratio).toBeLessThanOrEqual(0.97);
+        expect(ratio).toBeGreaterThanOrEqual(0.7);
+        expect(ratio).toBeLessThanOrEqual(0.9);
       }
     }
   });

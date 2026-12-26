@@ -162,6 +162,12 @@ import {
   NG_PUBLIC_SEQUENTIAL_ID,
 } from "@/lib/countries/ng/data/ngCorporations";
 import {
+  RU_PUBLIC_CORPORATION_OID,
+  RU_PUBLIC_CEO_OID,
+  RU_PUBLIC_USER_OID,
+  RU_PUBLIC_SEQUENTIAL_ID,
+} from "@/lib/countries/ru/data/ruCorporations";
+import {
   DD_PUBLIC_CORPORATION_OID,
   DD_PUBLIC_CEO_OID,
   DD_PUBLIC_USER_OID,
@@ -3063,10 +3069,10 @@ const UK_PUBLIC_CORPORATION_SEQUENTIAL_ID = 900_002;
 // sectors across the commanding heights in every Soviet region. Continues the
 // 700…x1/x2/x3 issuer id sequence (US 11, JP 21, DE 31, IE 41, BR 51, CN 61,
 // NG 71 → RU 81) and the 900_00N sequentialId sequence (→ 900_009).
-const RU_PUBLIC_CORPORATION_ID = new ObjectId("700000000000000000000081");
-const RU_PUBLIC_PLACEHOLDER_CHARACTER_ID = new ObjectId("700000000000000000000082");
-const RU_PUBLIC_PLACEHOLDER_USER_ID = new ObjectId("700000000000000000000083");
-const RU_PUBLIC_CORPORATION_SEQUENTIAL_ID = 900_009;
+const RU_PUBLIC_CORPORATION_ID = new ObjectId(RU_PUBLIC_CORPORATION_OID);
+const RU_PUBLIC_PLACEHOLDER_CHARACTER_ID = new ObjectId(RU_PUBLIC_CEO_OID);
+const RU_PUBLIC_PLACEHOLDER_USER_ID = new ObjectId(RU_PUBLIC_USER_OID);
+const RU_PUBLIC_CORPORATION_SEQUENTIAL_ID = RU_PUBLIC_SEQUENTIAL_ID;
 
 /**
  * Command Economy v2 (P0): stable ObjectIds for the per-sector SOE corporations.
@@ -3940,7 +3946,7 @@ export function generateCountryOwnedSeedData(
     name: string;
     headquartersState: string;
   }> = [
-    ...(preset === "2019-default"
+    ...(preset === "2019-default" || preset === "2027-default"
       ? [
           {
             countryId: "RU" as const,
