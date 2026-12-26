@@ -30,6 +30,7 @@ import { statesCollection } from "@/lib/db/repositories/states";
 import { selectContiguousRegions } from "@/lib/admin/seed/rules/contiguousRegions";
 import {
   nppOpeningSlotProfile2027,
+  nppOpeningStrategy2027,
   selectOpeningAnchorState2027,
 } from "@/lib/admin/seed/rules/nppOpeningProfile";
 
@@ -263,12 +264,17 @@ export async function seedNppCorporations(
                 targetCount: profile.sectorCount,
                 allowedRegionIds: candidatePool,
               });
+              const openingStrategy =
+                preset === "2027-default"
+                  ? nppOpeningStrategy2027(market.type, present + i)
+                  : undefined;
               return {
                 headquartersState: cluster[0]!,
                 additionalSectorStates: cluster.slice(1),
                 plantsPerSector: profile.plantsPerSector,
                 startingCapitalAnchor: profile.startingCapitalAnchor,
                 priceOpeningEarnings: true,
+                ...(openingStrategy ? { initialStrategyId: openingStrategy } : {}),
               };
             })
           : undefined;
