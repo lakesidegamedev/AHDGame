@@ -108,12 +108,16 @@ async function buildMemberCohorts(
     : [{ groupId: "_all", share: 1, turnout: 60, yesLean: regionDesire }];
 }
 
+import { SOVEREIGNTY_CRISIS_WINDOW_TURNS } from "@/lib/referendum/rules/sovereigntyCrisis";
+
 const ACTIVE_STATUSES: ReferendumStatus[] = [
   "requested",
   "granted",
   "campaigning",
   "polling",
+  "negotiating",
   "actuating",
+  "crisis",
 ];
 
 export interface ReferendumLifecycleResult {
@@ -375,6 +379,12 @@ export async function processReferendumLifecycle(
           ref.cohortModifiers ?? [],
           GG_TURNOUT_MOD_CAP
         );
+      if (ref.yesThresholdPct != null && ref.yesThresholdPct > 50) {
+        outcome.passed = outcome.finalYesShare > ref.yesThresholdPct;
+      }
+      if (ref.turnoutThresholdPct != null && outcome.turnout < ref.turnoutThresholdPct) {
+        outcome.passed = false;
+      }
       const counted = await applyReferendumOutcome(db, ref, outcome, currentTurn);
       if (!counted) continue;
       transitions.push({
@@ -383,9 +393,52 @@ export async function processReferendumLifecycle(
         to: outcome.passed
           ? ref.kind === "peace_agreement"
             ? "completed"
-            : "actuating"
+            : ref.negotiationEnabled
+              ? "negotiating"
+              : "actuating"
           : "settled",
       });
+      continue;
+    }
+
+    if (ref.status === "negotiating") {
+      if (
+        ref.exitNegotiation?.deadlineTurn != null &&
+        currentTurn >= ref.exitNegotiation.deadlineTurn
+      ) {
+        await refs.updateOne(
+          { _id: ref._id, status: "negotiating" },
+          {
+            $set: {
+              status: "crisis",
+              "exitNegotiation.status": "deadlocked",
+              sovereigntyCrisis: {
+                trigger: "negotiation_deadlock",
+                openedTurn: currentTurn,
+                deadlineTurn: currentTurn + SOVEREIGNTY_CRISIS_WINDOW_TURNS,
+                escalationLevel: 45,
+                responses: [],
+              },
+              updatedAt: now,
+            },
+          }
+        );
+        transitions.push({ referendumId: id, from, to: "crisis" });
+      }
+      continue;
+    }
+
+    if (ref.status === "crisis") {
+      if (
+        ref.sovereigntyCrisis?.deadlineTurn != null &&
+        currentTurn >= ref.sovereigntyCrisis.deadlineTurn
+      ) {
+        await refs.updateOne(
+          { _id: ref._id, status: "crisis" },
+          { $set: { status: "cancelled", updatedAt: now } }
+        );
+        transitions.push({ referendumId: id, from, to: "cancelled" });
+      }
       continue;
     }
 
@@ -495,8 +548,27 @@ export async function processReferendumLifecycle(
         if (billPassed(westminster)) {
           await actuate(ref, from);
         } else if (billFailed(westminster)) {
-          if (await cancelReferendum(db, ref, currentTurn, { cooldown: false }))
+          if (ref.negotiationEnabled === true) {
+            await refs.updateOne(
+              { _id: ref._id, status: "actuating" },
+              {
+                $set: {
+                  status: "crisis",
+                  sovereigntyCrisis: {
+                    trigger: "consent_bill_rejected",
+                    openedTurn: currentTurn,
+                    deadlineTurn: currentTurn + SOVEREIGNTY_CRISIS_WINDOW_TURNS,
+                    escalationLevel: 40,
+                    responses: [],
+                  },
+                  updatedAt: now,
+                },
+              }
+            );
+            transitions.push({ referendumId: id, from, to: "crisis" });
+          } else if (await cancelReferendum(db, ref, currentTurn, { cooldown: false })) {
             transitions.push({ referendumId: id, from, to: "cancelled" });
+          }
         }
       }
       continue;
