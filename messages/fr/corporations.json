@@ -1021,12 +1021,14 @@
         "kpiAttentionSub": "{pay} révision salariale · {pending} en attente",
         "presets": {
           "growthEngine": "Moteur de croissance",
+          "groupSupply": "Approvisionnement du groupe",
           "cashCow": "Vache à lait",
           "stabilize": "Stabiliser",
           "fullAutonomy": "Autonomie totale"
         },
         "presetHints": {
           "growthEngine": "Objectif expansion, capex autorisé, portes de croissance ouvertes, dividende min 0%",
+          "groupSupply": "Objectif d'approvisionnement du groupe, investissement en capital et reconversion ouverts, prix d'approvisionnement compétitifs pour le groupe, plancher de dividendes 0%",
           "cashCow": "Objectif profit, capex gelé, industrie principale uniquement, dividende min 50%",
           "stabilize": "Objectif stabilité, capex gelé, cessions autorisées, emprunts bloqués",
           "fullAutonomy": "Efface directive active, autorisations permanentes et plancher de dividende"

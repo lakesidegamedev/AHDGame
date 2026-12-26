@@ -1021,12 +1021,14 @@
         "kpiAttentionSub": "{pay} revisione paga · {pending} in attesa",
         "presets": {
           "growthEngine": "Motore di crescita",
+          "groupSupply": "Fornitura del gruppo",
           "cashCow": "Mucca da mungere",
           "stabilize": "Stabilizza",
           "fullAutonomy": "Piena autonomia"
         },
         "presetHints": {
           "growthEngine": "Obiettivo espansione, capex autorizzato, crescita aperta, soglia dividendi 0%",
+          "groupSupply": "Obiettivo di fornitura al gruppo, investimenti in capitale e riconversione aperti, prezzi di fornitura competitivi per il gruppo, soglia dividendi 0%",
           "cashCow": "Obiettivo profitto, capex congelato, solo settore principale, soglia dividendi 50%",
           "stabilize": "Obiettivo stabilità, capex congelato, cessioni consentite, debito bloccato",
           "fullAutonomy": "Azzera direttiva attiva, permessi permanenti e soglia dividendi"

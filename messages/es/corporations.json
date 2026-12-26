@@ -1021,12 +1021,14 @@
         "kpiAttentionSub": "{pay} revisión salarial · {pending} pendientes",
         "presets": {
           "growthEngine": "Motor de crecimiento",
+          "groupSupply": "Suministro del grupo",
           "cashCow": "Vaca de efectivo",
           "stabilize": "Estabilizar",
           "fullAutonomy": "Autonomía total"
         },
         "presetHints": {
           "growthEngine": "Objetivo de expansión, inversión autorizada, permisos de crecimiento abiertos, piso de dividendos 0%",
+          "groupSupply": "Objetivo de suministro al grupo, inversión de capital y reconversión abiertas, precios de suministro competitivos para el grupo, piso de dividendos 0%",
           "cashCow": "Objetivo de ganancia, inversión congelada, solo industria principal, piso de dividendos 50%",
           "stabilize": "Objetivo de estabilidad, inversión congelada, venta permitida, endeudamiento bloqueado",
           "fullAutonomy": "Limpia directriz activa, permisos permanentes y piso de dividendos"
