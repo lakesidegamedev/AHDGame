@@ -156,9 +156,7 @@ export function ControlShell({
               <ControlNav groups={groups} onNavigate={() => setDrawerOpen(false)} />
             </div>
           )}
-          <div className="min-w-0 max-w-[110rem] flex-1 px-3 py-4 sm:px-6 sm:py-6">
-            {children}
-          </div>
+          <div className="min-w-0 max-w-[110rem] flex-1 px-3 py-4 sm:px-6 sm:py-6">{children}</div>
         </div>
         <ControlPalette groups={groups} open={paletteOpen} onClose={() => setPaletteOpen(false)} />
       </div>
