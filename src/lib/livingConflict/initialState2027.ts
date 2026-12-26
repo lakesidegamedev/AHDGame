@@ -312,6 +312,8 @@ export function build2027ConflictOpening(
         warWeariness: 65,
         settlementMomentum: 20,
         reconstruction: 10,
+        russianEconomicStrain: 42,
+        natoSpillover: 0,
       });
     default:
       return emptyConflictState(def.key);

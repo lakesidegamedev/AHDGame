@@ -239,7 +239,7 @@ export interface CrisisDecisionOption {
 
 /** A government's relationship to a shared world event. */
 export type GlobalResponseRole =
-  "belligerent" | "backer_a" | "backer_b" | "neighbor" | "bloc" | "bystander";
+  "belligerent" | "backer_a" | "backer_b" | "strategic_partner" | "neighbor" | "bloc" | "bystander";
 
 export interface CrisisDecisionNode {
   nodeId: string;

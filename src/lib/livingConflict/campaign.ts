@@ -370,9 +370,11 @@ export function estimateCampaignIntelligence(
       ? 18
       : input.role.startsWith("backer")
         ? 14
-        : input.role === "neighbor"
-          ? 10
-          : 0;
+        : input.role === "strategic_partner"
+          ? 12
+          : input.role === "neighbor"
+            ? 10
+            : 0;
   const confidenceScore = clamp(capability.intelligence + roleBonus);
   const width = confidenceScore >= 75 ? 8 : confidenceScore >= 50 ? 16 : 28;
   const jitterSpan = Math.max(2, Math.round(width / 2));
