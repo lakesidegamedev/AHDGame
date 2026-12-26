@@ -573,27 +573,44 @@ async function handleGET() {
       );
       const directedSubs = rawDirectedCandidates.filter((_, i) => directedFlags[i]);
       const owned = [...directCeoCorps, ...directedSubs];
-      const incomeByCorpId = await averageCorpIncomePerTurnByIds(
-        db,
-        owned.map((c) => c._id),
-        currentTurn
-      );
+      const lendingCurrencies = [
+        ...new Set(
+          privateBanks
+            .filter((b) => b.charterType === "retail" || b.charterType === "universal")
+            .map((b) => b.currency)
+        ),
+      ];
+      const [incomeByCorpId, borrowerLoans, borrowerIncomeByCurrency] = await Promise.all([
+        averageCorpIncomePerTurnByIds(
+          db,
+          owned.map((c) => c._id),
+          currentTurn
+        ),
+        listBorrowerFacingLoans(db, {
+          characterId: character._id,
+          characterName: character.name ?? "You",
+          corporations: owned.map((c) => ({ id: c._id, name: c.name })),
+        }),
+        characterIncomeByLoanCurrencies(db, character, lendingCurrencies),
+      ]);
       const underwritingByCorpId = new Map(
         await Promise.all(
           owned.map(async (c) => {
             const ccy = (resolveCorpLiquidCurrencyCode(c) ?? "USD") as CurrencyCode;
             const inc = incomeByCorpId.get(c._id.toString()) ?? 0;
-            const metrics = await loadCorporateUnderwritingMetrics(db, c, ccy, currentTurn, inc);
-            const sba = await loadSbaOffer(db, c, ccy, currentTurn);
+            const [metrics, sba, line] = await Promise.all([
+              loadCorporateUnderwritingMetrics(db, c, ccy, currentTurn, inc),
+              loadSbaOffer(db, c, ccy, currentTurn),
+              bankLoansCollection(db).findOne({
+                _id: c._id,
+                sbaLine: true,
+                outstanding: { $gt: 0 },
+              }),
+            ]);
             if (sba)
               sba.excludedLenders = chartered
                 .filter((bank) => relatedSbaLender(c, bank))
                 .map((bank) => bank._id.toString());
-            const line = await bankLoansCollection(db).findOne({
-              _id: c._id,
-              sbaLine: true,
-              outstanding: { $gt: 0 },
-            });
             return [
               c._id.toString(),
               {
@@ -632,23 +649,8 @@ async function handleGET() {
           existingTotalDebt: uw?.existingTotalDebt,
         };
       });
-      loans = await listBorrowerFacingLoans(db, {
-        characterId: character._id,
-        characterName: character.name ?? "You",
-        corporations: owned.map((c) => ({ id: c._id, name: c.name })),
-      });
-      const lendingCurrencies = [
-        ...new Set(
-          privateBanks
-            .filter((b) => b.charterType === "retail" || b.charterType === "universal")
-            .map((b) => b.currency)
-        ),
-      ];
-      personalIncomeByCurrency = await characterIncomeByLoanCurrencies(
-        db,
-        character,
-        lendingCurrencies
-      );
+      loans = borrowerLoans;
+      personalIncomeByCurrency = borrowerIncomeByCurrency;
     }
 
     const characterCreditTier: BorrowerCreditTier = character

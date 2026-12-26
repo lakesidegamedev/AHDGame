@@ -111,17 +111,17 @@ export async function loadCorporationDetailPayload(
   const supplyAgreementsEnabled = config?.supplyAgreementsEnabled === true;
   // Extraction-contract gate - surfaced on the corp payload so the Contracts
   // tab (offers / active contracts) can show/hide without an extra round-trip.
-  const contractIssuanceEnabled = await isContractIssuanceEnabled(config);
-  const productLinesV2Enabled =
-    config?.productLinesV2Enabled === true &&
-    marketAtLeast(await getMarketSystemMode(config), "plants");
-
   if (!resolved.ok) return { ok: false, response: resolved.response };
   const { corporation } = resolved;
-  const canManageCorporation =
-    !!authUser &&
-    !requireCeo(corporation, authUser) &&
-    !(await requireCorporationActionsEnabled(db));
+  const needsCorpActionCheck = !!authUser && !requireCeo(corporation, authUser);
+  const [contractIssuanceEnabled, marketSystemMode, corpActionsBlocked] = await Promise.all([
+    isContractIssuanceEnabled(config),
+    getMarketSystemMode(config),
+    needsCorpActionCheck ? requireCorporationActionsEnabled(db) : Promise.resolve(true),
+  ]);
+  const productLinesV2Enabled =
+    config?.productLinesV2Enabled === true && marketAtLeast(marketSystemMode, "plants");
+  const canManageCorporation = needsCorpActionCheck && !corpActionsBlocked;
   const canManageAcquisitions = canManageCorporation;
   const mediaEditorialEnabled = config?.mediaEditorialEnabled === true;
   const mediaOperatingModelsEnabled = config?.mediaOperatingModelsEnabled === true;
@@ -131,7 +131,7 @@ export async function loadCorporationDetailPayload(
     config.brandLoyaltyEnabled === true &&
     config.brandLoyaltySliceEnabled === true &&
     config.qualityPremiumPricingEnabled === true &&
-    marketAtLeast(await getMarketSystemMode(config), "clearing");
+    marketAtLeast(marketSystemMode, "clearing");
   const modViewEnabled =
     !authUser?.isAdmin && authUser?.isModerator === true && options?.modView === true;
   const detail = (await loadCorporationDetailView({
@@ -199,6 +199,7 @@ export async function loadCorporationDetailPayload(
     activeBonds,
     parentCorp,
     viewerIsShareholder,
+    defence,
   ] = await Promise.all([
     mediaEditorialEnabled && hasMediaSector
       ? corporationsCollection(db).findOne(
@@ -243,6 +244,12 @@ export async function loadCorporationDetailPayload(
         )
       : Promise.resolve(null),
     viewerHoldsShares(db, corporation, authUser?.userId),
+    loadCorporationDefenceContracts(
+      db,
+      corporation._id,
+      resolveGameYear(gameState ?? {}) ?? 0,
+      currentTurn
+    ),
   ]);
 
   const hasNationalizationStatus = nationalizationStatusSummary.hasStatus;
@@ -551,12 +558,6 @@ export async function loadCorporationDetailPayload(
   // the grade ceiling its R&D puts on what it can deliver. PUBLIC, like the rest of the
   // detail payload — a nation's arms suppliers are not a secret, and the CEO's own view
   // of it is what makes the defence tech tree worth investing in.
-  const defence = await loadCorporationDefenceContracts(
-    db,
-    corporation._id,
-    resolveGameYear(gameState ?? {}) ?? 0,
-    currentTurn
-  );
 
   if (
     isAdminOnlyView(corporation, authUser ?? null, {
