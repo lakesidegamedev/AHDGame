@@ -236,3 +236,21 @@ export function evaluateDelivery(
     perPledge,
   };
 }
+
+/** Default maximum next-election vote multiplier penalty for broken manifesto pledges. */
+export const DEFAULT_BROKEN_PLEDGE_MAX_PENALTY = 0.08;
+
+/**
+ * Computes a bounded next-election credibility multiplier in `[1 - maxPenalty, 1]`
+ * from a governing party's previous locked manifesto delivery record.
+ * Parties with no prior pledges or all pledges kept suffer no penalty (`1.0`).
+ */
+export function brokenPledgeElectionMultiplier(
+  delivery: Pick<ManifestoDeliveryResult, "total" | "broken"> | undefined,
+  maxPenalty = DEFAULT_BROKEN_PLEDGE_MAX_PENALTY
+): number {
+  if (!delivery || delivery.total <= 0 || delivery.broken <= 0) return 1;
+  const clampedMax = Math.max(0, Math.min(0.25, maxPenalty));
+  const brokenRatio = Math.max(0, Math.min(1, delivery.broken / delivery.total));
+  return Math.round((1 - brokenRatio * clampedMax) * 10000) / 10000;
+}
