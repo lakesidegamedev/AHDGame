@@ -166,7 +166,7 @@ describe("interpolation between anchors", () => {
       getEraPositionsForYear(1953, "AL", NO_CHECKPOINTS)
     );
     expect(getEraPositionsForYear(2100, "AL", NO_CHECKPOINTS)).toEqual(
-      getEraPositionsForYear(2023, "AL", NO_CHECKPOINTS)
+      getEraPositionsForYear(2027, "AL", NO_CHECKPOINTS)
     );
   });
 });
