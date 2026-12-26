@@ -39,6 +39,7 @@ import {
 import { resolveMySubsidiaryGroupNav } from "@/lib/navigation/resolveMySubsidiaryGroupNav";
 import { countViewerCrisisActions } from "@/lib/crises/queries/crisisBoard";
 import { resolveMyUnionNav } from "@/lib/navigation/resolveMyUnionNav";
+import { findPendingCabinetNominationChoice } from "@/lib/cabinetNominationChoice";
 import { formatElectionTypeLabel } from "@/lib/utils/electionLabels";
 import type { CountryId } from "@/lib/constants/countries";
 import { isForexEnabled } from "@/lib/currency/featureFlag";
@@ -170,6 +171,7 @@ export async function GET() {
           projection: {
             wikiDisabled: 1,
             singleplayerConfig: 1,
+            currentTurn: 1,
           },
         }
       )
@@ -213,6 +215,8 @@ export async function GET() {
           unionsEnabled: false,
           pendingCharterCount: 0,
           pendingSeasonRecapId: null,
+          hasPendingNominationChoice: false,
+          tutorialEligible: false,
         },
         { headers: { "Cache-Control": "private, max-age=5" } }
       );
@@ -313,6 +317,8 @@ export async function GET() {
           unionsEnabled: true,
           pendingCharterCount: 0,
           pendingSeasonRecapId: null,
+          hasPendingNominationChoice: false,
+          tutorialEligible: false,
         },
         { headers: { "Cache-Control": "private, max-age=5" } }
       );
@@ -340,6 +346,9 @@ export async function GET() {
         statsAllocated: 1,
         wealthTierRepickPending: 1,
         unionLeaderOf: 1,
+        tutorial: 1,
+        tutorialTrack: 1,
+        createdAt: 1,
       },
     });
 
@@ -806,10 +815,27 @@ export async function GET() {
     }
 
     // Best effort: a failed count must never take the navbar down with it.
-    const crisisActionCount =
+    const [crisisActionCount, hasPendingNominationChoice] = await Promise.all([
       character && !isImperialMode
-        ? await countViewerCrisisActions(db, character._id).catch(() => 0)
-        : 0;
+        ? countViewerCrisisActions(db, character._id).catch(() => 0)
+        : Promise.resolve(0),
+      character && centralBankOffice
+        ? findPendingCabinetNominationChoice(db, character._id, gameState?.currentTurn ?? 0)
+            .then((nom) => nom != null)
+            .catch(() => false)
+        : Promise.resolve(false),
+    ]);
+
+    const tutorialFreshWindowMs = 24 * 60 * 60 * 1000;
+    const tutorialChosen = Boolean(character?.tutorial?.chosenAt);
+    const tutorialSkipped = character?.tutorial?.experience === "skip";
+    const characterCreatedMs = character?.createdAt ? new Date(character.createdAt).getTime() : NaN;
+    const tutorialFresh =
+      Number.isFinite(characterCreatedMs) &&
+      Date.now() - characterCreatedMs < tutorialFreshWindowMs;
+    const tutorialEligible = Boolean(
+      character?.homeState && (!tutorialChosen || (tutorialFresh && !tutorialSkipped))
+    );
 
     const response = NextResponse.json(
       {
@@ -917,6 +943,8 @@ export async function GET() {
         pendingCharterCount,
         pendingSeasonRecapId,
         crisisActionCount,
+        hasPendingNominationChoice,
+        tutorialEligible,
       },
       // Per-user and changes the moment a crisis moves: never stored anywhere.
       { headers: { "Cache-Control": "private, no-store" } }

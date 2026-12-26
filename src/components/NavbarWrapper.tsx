@@ -26,12 +26,17 @@ const FeedbackModal = dynamic(
   { ssr: false }
 );
 import { isChromeHiddenPath, isLightweightLayoutPath } from "@/lib/constants/layoutPaths";
-import { getPostHogClient } from "@/lib/analytics/posthogClient";
-import { usePlayerSurvey } from "@/lib/analytics/playerSurvey";
+import { useSurveyProbeReady } from "@/hooks/useSurveyProbeReady";
 import { desktopNavigationLayout } from "@/lib/navigation/desktopNavigationLayout";
 import { mobileNavigationLayout } from "@/lib/navigation/mobileNavigationLayout";
 import { navigationVariantForAssignment } from "@/lib/analytics/navigationVariant";
 import { CONSENT_EVENT, CONSENT_RESET_EVENT, getStoredConsent } from "@/components/CookieConsent";
+
+const SurveyAvailabilityProbe = dynamic(
+  () =>
+    import("@/components/survey/SurveyAvailabilityProbe").then((m) => m.SurveyAvailabilityProbe),
+  { ssr: false }
+);
 
 const ALLOWED_WITHOUT_CHARACTER = [
   "/settings",
@@ -320,8 +325,8 @@ export function NavbarWrapper({
   // the shared request module collapses them into one.
   const { layout: statusLayout, layoutSynced: statusLayoutSynced } = useStatusBarLayout();
   const hasSession = useHasSession();
-  const playerSurvey = usePlayerSurvey(!singleplayer);
-  const playerSurveyAvailable = playerSurvey.status === "ready";
+  const surveyProbeReady = useSurveyProbeReady(!singleplayer && hasSession);
+  const [playerSurveyAvailable, setPlayerSurveyAvailable] = useState(false);
   const [state, dispatch] = useReducer(navbarWrapperReducer, initialState);
   const [navigationVariant, setNavigationVariant] = useState<"a" | "b">("a");
 
@@ -350,17 +355,19 @@ export function NavbarWrapper({
         unsubscribe = undefined;
         return;
       }
-      void getPostHogClient().then((client) => {
-        if (!client || cancelled || getStoredConsent() !== "accepted") return;
-        client.identify(experimentUserId);
-        unsubscribe?.();
-        unsubscribe = client.onFeatureFlags(() => {
-          if (!cancelled) {
-            const assignment = client.getFeatureFlag("navigation-redesign");
-            setNavigationVariant(navigationVariantForAssignment(assignment));
-          }
+      void import("@/lib/analytics/posthogClient")
+        .then(({ getPostHogClient }) => getPostHogClient())
+        .then((client) => {
+          if (!client || cancelled || getStoredConsent() !== "accepted") return;
+          client.identify(experimentUserId);
+          unsubscribe?.();
+          unsubscribe = client.onFeatureFlags(() => {
+            if (!cancelled) {
+              const assignment = client.getFeatureFlag("navigation-redesign");
+              setNavigationVariant(navigationVariantForAssignment(assignment));
+            }
+          });
         });
-      });
     };
     loadVariant();
     mobileViewport.addEventListener("change", loadVariant);
@@ -695,6 +702,7 @@ export function NavbarWrapper({
 
   return (
     <PageAlerts key={alertIdentity} {...alertProps}>
+      {surveyProbeReady && <SurveyAvailabilityProbe onChange={setPlayerSurveyAvailable} />}
       <NavbarTopFlair bootLoading={navBootLoading} showLabel={!phoneApp && !clientShell} />
       {state.isLoading && !useLightweightNav ? (
         navPlaceholder

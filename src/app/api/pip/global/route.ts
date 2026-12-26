@@ -4,7 +4,7 @@
 import { NextResponse } from "next/server";
 import { getDb } from "@/lib/mongodb";
 import { handleRouteError } from "@/lib/api/errors";
-import { getGameState } from "@/lib/gameState";
+import { getCachedGameStateCore } from "@/lib/gameState";
 import { getPartyHex } from "@/lib/utils/politics";
 import {
   COUNTRY_CONFIGS,
@@ -67,7 +67,7 @@ export async function GET() {
             .then((count) => [cId, count] as [CountryId, number])
         )
       ),
-      getGameState(),
+      getCachedGameStateCore(),
     ]);
 
     const activeElectionMap = new Map(activeElectionCounts);

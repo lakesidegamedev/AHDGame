@@ -7,7 +7,7 @@ import { getDb } from "@/lib/mongodb";
 import { getAuthUser } from "@/lib/auth";
 import { getEnabledCountryIds } from "@/lib/countryAccess";
 import { handleRouteError } from "@/lib/api/errors";
-import { getGameState } from "@/lib/gameState";
+import { getCachedGameStateCore } from "@/lib/gameState";
 import { COMMODITY_TYPES } from "@/lib/constants/commodities";
 import type { Character } from "@/lib/db/types/character";
 import type { CorporateSector } from "@/lib/db/types/corporation";
@@ -60,7 +60,7 @@ async function loadGlobalPipCorpSnapshot(
   db: Awaited<ReturnType<typeof getDb>>,
   enabledCountries: CountryId[] | undefined
 ): Promise<PipCorpGlobalSnapshot> {
-  const gameState = await getGameState();
+  const gameState = await getCachedGameStateCore();
   const currentTurn = gameState?.currentTurn ?? 0;
 
   const [currentPrices, prevPrices, topCorpDocs] = await Promise.all([
