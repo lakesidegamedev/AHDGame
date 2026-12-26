@@ -99,14 +99,23 @@ export async function GET(request: Request) {
         if (imp.stage !== "house" && imp.stage !== "senate") return null;
         const officeType = impeachmentStageChamberOfficeType(imp);
         if (!officeType) return null;
-        const stateScope = imp.targetOffice === "governor" ? (imp.state ?? "") : "";
-        const cacheKey = `${officeType}|${stateScope}`;
-        let pending = seatCache.get(cacheKey);
-        if (!pending) {
-          pending = countChamberSeats(db, imp.countryId, officeType, stateScope || undefined);
-          seatCache.set(cacheKey, pending);
+        // The chamber frozen on the case when this stage opened is the one the
+        // verdict is measured against; fall back to the live roster for legacy
+        // cases that carry no snapshot.
+        const frozen = imp.stage === "house" ? imp.houseChamber : imp.senateChamber;
+        let seats: number;
+        if (frozen) {
+          seats = frozen.seats;
+        } else {
+          const stateScope = imp.targetOffice === "governor" ? (imp.state ?? "") : "";
+          const cacheKey = `${officeType}|${stateScope}`;
+          let pending = seatCache.get(cacheKey);
+          if (!pending) {
+            pending = countChamberSeats(db, imp.countryId, officeType, stateScope || undefined);
+            seatCache.set(cacheKey, pending);
+          }
+          seats = await pending;
         }
-        const seats = await pending;
         return {
           seats,
           needed:
