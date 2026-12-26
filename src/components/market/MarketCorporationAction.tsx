@@ -10,6 +10,7 @@ import { privateEnterpriseBlockedByYear } from "@/lib/economy/queries/privateEnt
 import { getFoundingFxRate } from "@/lib/corporations/foundingCosts";
 import { fetchJson } from "@/lib/observability/fetchJson";
 import { requestCharacterStatsRefetch } from "@/lib/characterStatsSync";
+import { clearMarketJsonCache } from "./useMarketJson";
 
 const FoundCorporationModal = dynamic(
   () =>
@@ -19,8 +20,12 @@ const FoundCorporationModal = dynamic(
   { ssr: false }
 );
 
-export function MarketCorporationAction() {
-  const { navData } = useAuthMe();
+export function MarketCorporationAction({
+  onCorporationFounded,
+}: {
+  onCorporationFounded?: () => void;
+} = {}) {
+  const { navData, refetch: refetchNav } = useAuthMe();
   const { currencySymbol, countryId, forexEnabled, baseRates } = useCurrency();
   const turn = useGameTurnStatus();
   const [open, setOpen] = useState(false);
@@ -31,18 +36,27 @@ export function MarketCorporationAction() {
   useEffect(() => {
     if (corporationId) return;
     let cancelled = false;
-    fetchJson<{ foundingCooldownTurnsRemaining?: number }>("/api/character/me", {
+    fetchJson<{
+      foundingCooldownTurnsRemaining?: number;
+      corporation?: { sequentialId: number } | null;
+    }>("/api/character/me", {
       cache: "no-store",
       feature: "character-me",
     })
       .then((data) => {
-        if (!cancelled && data) setCooldown(data.foundingCooldownTurnsRemaining ?? 0);
+        if (cancelled || !data) return;
+        if (typeof data.corporation?.sequentialId === "number") {
+          setFoundedId(data.corporation.sequentialId);
+          refetchNav?.();
+          return;
+        }
+        setCooldown(data.foundingCooldownTurnsRemaining ?? 0);
       })
       .catch(() => {});
     return () => {
       cancelled = true;
     };
-  }, [corporationId, turn?.currentTurn]);
+  }, [corporationId, turn?.currentTurn, refetchNav]);
 
   const className =
     "inline-flex items-center rounded-lg bg-primary px-3 py-2 text-body font-semibold text-primary-foreground hover:bg-primary/90 transition-colors";
@@ -80,16 +94,24 @@ export function MarketCorporationAction() {
           countryId={countryId ?? undefined}
           foundingRate={getFoundingFxRate(countryId, forexEnabled, baseRates)}
           foundingCooldownTurnsRemaining={cooldown}
-          onSuccess={() => {
+          onSuccess={(created) => {
+            if (typeof created?.sequentialId === "number") {
+              setFoundedId(created.sequentialId);
+            }
+            refetchNav?.();
             requestCharacterStatsRefetch();
-            fetchJson<{ corporation?: { sequentialId: number } }>("/api/character/me", {
-              cache: "no-store",
-              feature: "character-me",
-            })
-              .then((data) => {
-                if (data?.corporation) setFoundedId(data.corporation.sequentialId);
+            clearMarketJsonCache();
+            onCorporationFounded?.();
+            if (typeof created?.sequentialId !== "number") {
+              fetchJson<{ corporation?: { sequentialId: number } }>("/api/character/me", {
+                cache: "no-store",
+                feature: "character-me",
               })
-              .catch(() => {});
+                .then((data) => {
+                  if (data?.corporation) setFoundedId(data.corporation.sequentialId);
+                })
+                .catch(() => {});
+            }
           }}
         />
       )}

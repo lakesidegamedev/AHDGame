@@ -729,12 +729,12 @@
       }
     },
     "campaignMenu": {
-      "label": "Campaign",
+      "label": "Actions",
       "actions": "Actions",
       "actionsNote": "Campaign, advertise, fundraise, poll. Raises your own stats",
       "manager": "Campaign Manager",
       "managerNote": "Every race in your country. Boost or attack any candidate",
-      "menuAria": "Campaign"
+      "menuAria": "Actions"
     },
     "gameShare": {
       "share": "Share",
