@@ -118,7 +118,8 @@ export async function convertCorpCurrency(
   fxByCurrency: ReadonlyMap<CurrencyCode, number>,
   now: Date,
   forexEnabled: boolean,
-  sectorSnapshot?: CorporateSector[]
+  sectorSnapshot?: CorporateSector[],
+  options?: { allowBankCharterRedenomination?: boolean }
 ): Promise<ConvertCorpCurrencyResult> {
   try {
     return await withSessionDb(db, async (transactionDb) => {
@@ -129,7 +130,8 @@ export async function convertCorpCurrency(
         fxByCurrency,
         now,
         forexEnabled,
-        sectorSnapshot
+        sectorSnapshot,
+        options
       );
       if (!result.ok) throw new CurrencyMoveRejected(result);
       return result;
@@ -162,7 +164,8 @@ async function convertInTransaction(
   fxByCurrency: ReadonlyMap<CurrencyCode, number>,
   now: Date,
   forexEnabled: boolean,
-  sectorSnapshot?: CorporateSector[]
+  sectorSnapshot?: CorporateSector[],
+  options?: { allowBankCharterRedenomination?: boolean }
 ): Promise<ConvertCorpCurrencyResult> {
   if (
     corp.primaryUnderwritingIncomingFunding ||
@@ -253,6 +256,7 @@ async function convertInTransaction(
     };
   }
   if (
+    !options?.allowBankCharterRedenomination &&
     corp.bankCharter &&
     !stageAllows(lifecycleStage(corp.bankCharter), "windDownEstate")
   ) {

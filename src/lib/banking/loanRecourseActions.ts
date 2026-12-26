@@ -7,10 +7,7 @@ import type { Db, ObjectId } from "mongodb";
 import type { BankLoan } from "@/lib/db/types/bank";
 import { getCurrentTurn } from "@/lib/currentTurn";
 import { decideLoanAction, type LoanAction } from "@/lib/banking/rules/loanRecourse";
-import {
-  bankEquity,
-  capitalRetainedOnDistribution,
-} from "@/lib/banking/rules/balanceSheet";
+import { bankEquity, capitalRetainedOnDistribution } from "@/lib/banking/rules/balanceSheet";
 import { unfinishedSettlementFilter } from "@/lib/banking/settlementJournal";
 import { bankLoansCollection } from "@/lib/db/repositories/bankLoans";
 import { charactersCollection } from "@/lib/db/repositories/characters";
@@ -94,12 +91,16 @@ export async function performLoanAction(
     return { ok: false, error: "Manage the SBA line from company credit." };
   }
   if (loan.charteredTurn !== undefined && charter.charteredTurn !== loan.charteredTurn) {
-    return { ok: false, error: "This loan belongs to a prior bank charter and cannot be modified." };
+    return {
+      ok: false,
+      error: "This loan belongs to a prior bank charter and cannot be modified.",
+    };
   }
   if (loan.constructionCollateral) {
     return {
       ok: false,
-      error: "Construction-collateralized loans must settle through construction repayment or foreclosure.",
+      error:
+        "Construction-collateralized loans must settle through construction repayment or foreclosure.",
     };
   }
   const settlementLock = await bankLoansCollection(db).findOne(
@@ -120,8 +121,9 @@ export async function performLoanAction(
         { _id: loan.borrowerId },
         { projection: { _id: 1, userId: 1 } }
       );
-      const sameOwnerUser =
-        Boolean(bankCorp.userId && borrowerChar?.userId && bankCorp.userId.equals(borrowerChar.userId));
+      const sameOwnerUser = Boolean(
+        bankCorp.userId && borrowerChar?.userId && bankCorp.userId.equals(borrowerChar.userId)
+      );
       const sameCeo = Boolean(bankCorp.ceoId && bankCorp.ceoId.equals(loan.borrowerId));
       if (sameOwnerUser || sameCeo) {
         return {
@@ -134,20 +136,25 @@ export async function performLoanAction(
         { _id: loan.borrowerId },
         { projection: { _id: 1, userId: 1, ceoId: 1, shareholders: 1 } }
       );
-      const sameOwnerUser =
-        Boolean(bankCorp.userId && borrowerCorp?.userId && bankCorp.userId.equals(borrowerCorp.userId));
-      const sameCeo =
-        Boolean(bankCorp.ceoId && borrowerCorp?.ceoId && bankCorp.ceoId.equals(borrowerCorp.ceoId));
+      const sameOwnerUser = Boolean(
+        bankCorp.userId && borrowerCorp?.userId && bankCorp.userId.equals(borrowerCorp.userId)
+      );
+      const sameCeo = Boolean(
+        bankCorp.ceoId && borrowerCorp?.ceoId && bankCorp.ceoId.equals(borrowerCorp.ceoId)
+      );
       const bankParent = getControllingCorporateParent(bankCorp);
       const borrowerParent = borrowerCorp ? getControllingCorporateParent(borrowerCorp) : null;
       const relatedCorp =
         (bankParent && borrowerCorp && bankParent.corporationId.equals(borrowerCorp._id)) ||
         (borrowerParent && borrowerParent.corporationId.equals(bankCorp._id)) ||
-        (bankParent && borrowerParent && bankParent.corporationId.equals(borrowerParent.corporationId));
+        (bankParent &&
+          borrowerParent &&
+          bankParent.corporationId.equals(borrowerParent.corporationId));
       if (sameOwnerUser || sameCeo || relatedCorp) {
         return {
           ok: false,
-          error: "Banks cannot forgive loans owed by affiliated or commonly controlled corporations.",
+          error:
+            "Banks cannot forgive loans owed by affiliated or commonly controlled corporations.",
         };
       }
     }
