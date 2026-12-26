@@ -584,9 +584,9 @@ export default async function PartyPrimaryStatePage({ params }: PageProps) {
       {/* Primary-wide projected delegate standings */}
       <div className="mt-6 rounded-xl border border-card-border bg-card p-4 sm:p-5">
         <div className="mb-3 flex items-center justify-between">
-          <h3 className="text-body-lg font-semibold text-foreground">
+          <h2 className="text-body-lg font-semibold text-foreground">
             Projected primary standings
-          </h3>
+          </h2>
           <span className="text-body-sm text-muted">
             {majorityThreshold.toLocaleString()} to clinch · {totalDelegates.toLocaleString()} total
           </span>

@@ -244,7 +244,7 @@ function NominationDetailContent() {
         {/* Vote bar — same style as bill detail */}
         <div className="rounded-xl border border-card-border bg-card shadow-panel p-5 space-y-4">
           <div className="flex items-center justify-between flex-wrap gap-2">
-            <h3 className="text-body-lg font-semibold">Senate vote</h3>
+            <h2 className="text-body-lg font-semibold">Senate vote</h2>
             {nom.status === "active" && (
               <NominationVotingDeadline
                 votingEndsAt={nom.votingEndsAt}
@@ -351,7 +351,7 @@ function NominationDetailContent() {
 
         {((nom.voteByParty?.length ?? 0) > 0 || (nom.voters?.length ?? 0) > 0) && (
           <div className="rounded-xl border border-card-border bg-card shadow-panel p-5 space-y-5">
-            <h3 className="text-body-lg font-semibold">Vote breakdown</h3>
+            <h2 className="text-body-lg font-semibold">Vote breakdown</h2>
             {nom.voteByParty && nom.voteByParty.length > 0 && (
               <VoteTallyTable voteByParty={nom.voteByParty} chamberLabel="Senate" />
             )}

@@ -403,7 +403,11 @@ export function JPDietPage({ countryId }: Props) {
         )}
 
         {/* Sub-tab bar */}
-        <div className="mb-6 flex gap-1 overflow-x-auto overflow-y-hidden border-b border-card-border pb-2">
+        <div
+          role="tablist"
+          aria-label="Diet sections"
+          className="mb-6 flex gap-1 overflow-x-auto overflow-y-hidden border-b border-card-border pb-2"
+        >
           {visibleTabs.map(({ key, label }) => (
             <button
               key={key}

@@ -96,7 +96,14 @@ function EventCard({ event }: { event: EventDef }) {
     <div className="overflow-hidden rounded-xl border border-card-border bg-card/60">
       <div className="relative h-40 w-full bg-card">
         {event.image ? (
-          <Image src={event.image} alt={event.title} fill className="object-cover" unoptimized />
+          <Image
+            src={event.image}
+            alt={event.title}
+            fill
+            sizes="(max-width: 768px) 100vw, 33vw"
+            className="object-cover"
+            unoptimized
+          />
         ) : (
           <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-card to-card/40">
             <span className="tabular-nums text-body-sm text-muted">{event.kind}</span>

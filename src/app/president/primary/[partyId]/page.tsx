@@ -493,7 +493,7 @@ export default async function PartyPrimaryPage({ params, searchParams }: PagePro
         <div className="mb-4 rounded-xl border border-card-border bg-card p-4">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="min-w-0">
-              <h3 className="text-body-lg font-semibold">Campaign presence</h3>
+              <h2 className="text-body-lg font-semibold">Campaign presence</h2>
               <p className="mt-1 text-body-sm text-muted">
                 Per-state infrastructure you build across cycles. Maxing a state is +25% primary
                 vote weight there, independent of party-wide org.
@@ -542,7 +542,7 @@ export default async function PartyPrimaryPage({ params, searchParams }: PagePro
         }
         footer={
           <div className="rounded-xl border border-card-border bg-card p-4">
-            <h3 className="mb-2 text-body-lg font-semibold text-foreground">Map legend</h3>
+            <h2 className="mb-2 text-body-lg font-semibold text-foreground">Map legend</h2>
             <div className="mb-2 flex flex-wrap gap-3 text-body-sm">
               {standings.map((s) => (
                 <span key={s.candidate._id.toString()} className="flex items-center gap-1.5">
@@ -738,7 +738,7 @@ export default async function PartyPrimaryPage({ params, searchParams }: PagePro
       {candidates.length > 0 && (
         <div className="mt-6 rounded-xl border border-card-border bg-card p-4 sm:p-5">
           <div className="mb-3 flex items-center justify-between">
-            <h3 className="text-body-lg font-semibold text-foreground">Projected delegate race</h3>
+            <h2 className="text-body-lg font-semibold text-foreground">Projected delegate race</h2>
             <span className="text-body-sm text-muted">
               {formatCount(majorityThreshold)} to clinch · {formatCount(totalDelegates)} total
             </span>

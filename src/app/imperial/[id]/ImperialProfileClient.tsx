@@ -98,6 +98,7 @@ export default function ImperialProfileClient({ id }: { id: string }) {
             src={data.profileHeaderImageUrl}
             alt=""
             fill
+            sizes="(max-width: 1024px) 100vw, 1024px"
             className="object-cover"
             priority
             unoptimized={bypassNextImageOptimization(data.profileHeaderImageUrl)}

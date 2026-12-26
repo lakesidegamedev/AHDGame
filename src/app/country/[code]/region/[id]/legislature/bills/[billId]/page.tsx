@@ -342,7 +342,7 @@ function StateBillDetailContent() {
 
           {bill.vetoMessage && (
             <div className="mt-2 rounded-xl border border-error/40 bg-error/5 p-4">
-              <h3 className="text-body-lg text-foreground font-semibold">Veto message</h3>
+              <h2 className="text-body-lg text-foreground font-semibold">Veto message</h2>
               <p className="mt-1 text-body italic">&ldquo;{bill.vetoMessage}&rdquo;</p>
               <p className="mt-2 text-body-sm text-muted">
                 — {getRegionalBillAssentTitleForState(bill.countryId as CountryId, bill.stateId)}
@@ -388,7 +388,7 @@ function StateBillDetailContent() {
 
         <div className="grid min-w-0 gap-6 lg:grid-cols-[1fr_340px]">
           <aside className="min-w-0 self-start rounded-xl border border-card-border bg-card p-5 space-y-4 lg:order-2">
-            <h3 className="text-body-lg font-semibold text-muted">Progress</h3>
+            <h2 className="text-body-lg font-semibold text-muted">Progress</h2>
             <BillTimeline
               status={timelineStatus}
               originChamber="state"
@@ -419,7 +419,7 @@ function StateBillDetailContent() {
           <div className="min-w-0 space-y-6 lg:order-1">
             {hasChamberTally && bill.eligibleSeats > 0 && (
               <div className="rounded-xl border border-card-border bg-card p-5">
-                <h3 className="mb-3 text-body-lg font-semibold text-muted">Chamber · floor vote</h3>
+                <h2 className="mb-3 text-body-lg font-semibold text-muted">Chamber · floor vote</h2>
                 <VoteSeatingChart
                   style="hemicycle"
                   votes={{
@@ -453,7 +453,7 @@ function StateBillDetailContent() {
 
             {isOverrideStage && (
               <div className="rounded-xl border border-card-border bg-card p-5 space-y-4">
-                <h3 className="text-body-lg font-semibold">Veto override</h3>
+                <h2 className="text-body-lg font-semibold">Veto override</h2>
                 <VoteBar
                   label="Override vote (2/3 required)"
                   votesFor={bill.overrideVotesFor}
@@ -488,14 +488,14 @@ function StateBillDetailContent() {
 
             {bill.voteByParty.length > 0 && (
               <div className="rounded-xl border border-card-border bg-card p-5">
-                <h3 className="text-body-lg font-semibold mb-3">Vote tally by party</h3>
+                <h2 className="text-body-lg font-semibold mb-3">Vote tally by party</h2>
                 <VoteTallyTable voteByParty={bill.voteByParty} chamberLabel="Chamber" />
               </div>
             )}
 
             {bill.voteByPartyOverride.length > 0 && (
               <div className="rounded-xl border border-card-border bg-card p-5">
-                <h3 className="text-body-lg font-semibold mb-3">Override vote tally by party</h3>
+                <h2 className="text-body-lg font-semibold mb-3">Override vote tally by party</h2>
                 <VoteTallyTable voteByParty={bill.voteByPartyOverride} chamberLabel="Override" />
               </div>
             )}

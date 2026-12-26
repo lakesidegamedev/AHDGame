@@ -145,6 +145,7 @@ export function TreasuryTransferControls({
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <select
+            aria-label={`Select ${regionLabel} for transfer`}
             value={transferForm.state}
             onChange={(e) =>
               dispatch({ type: "SET_TRANSFER", field: "state", value: e.target.value })
@@ -229,6 +230,7 @@ export function TreasuryTransferControls({
         </p>
         <div className="flex flex-wrap items-center gap-2">
           <select
+            aria-label="Select member to send funds to"
             value={sendForm.memberId}
             onChange={(e) =>
               dispatch({ type: "SET_SEND", field: "memberId", value: e.target.value })

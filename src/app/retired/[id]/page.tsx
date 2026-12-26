@@ -510,6 +510,7 @@ export default function RetiredCharacterProfilePage() {
                         src={snap.avatarUrl}
                         alt={snap.name}
                         fill
+                        sizes="128px"
                         className="object-cover grayscale-[30%]"
                         unoptimized={bypassNextImageOptimization(snap.avatarUrl)}
                       />
