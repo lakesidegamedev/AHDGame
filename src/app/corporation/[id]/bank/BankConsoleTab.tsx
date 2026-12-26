@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useReducer } from "react";
 import { BankFundsPanel } from "@/components/corporation/BankFundsPanel";
-import { Skeleton } from "@/components/ui";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { useToast } from "@/contexts/ToastContext";
 import type { ConsolePayload } from "./types";
 import { mergeState } from "./lib/helpers";

@@ -1,7 +1,7 @@
 /** @vitest-environment happy-dom */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import CorporationDetailPage from "./page";
+import CorporationDetailPage from "./CorporationDetailClient";
 import { captureClientExceptionWithId } from "@/lib/observability/sentryClientLazy";
 
 const toast = vi.fn();
@@ -491,5 +491,136 @@ describe("corporation stale responses", () => {
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(screen.queryByText("Stale Works")).toBeNull();
     expect(screen.getAllByText("Fresh Works").length).toBeGreaterThan(0);
+  });
+});
+
+describe("corporation SSR seeding", () => {
+  it("hydrates immediately and skips the initial fetch when initialCorpData matches _id", async () => {
+    const fetchMock = vi.fn(
+      async (_input: RequestInfo | URL) => new Response("{}", { status: 200 })
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(
+      <CorporationDetailPage
+        initialCorpData={{
+          corporation: {
+            _id: "bad-id",
+            name: "Seeded Works",
+            isPrivate: true,
+            type: "manufacturing",
+            hasNationalizationStatus: false,
+            openVotesCount: 0,
+            bondSummary: { activeCount: 0, hasDefaulted: false, soonestMaturityTurn: null },
+          } as never,
+          ceo: null,
+          financials: null,
+          sectors: [],
+          balanceSheet: null,
+        }}
+      />
+    );
+
+    expect(screen.getAllByText("Seeded Works").length).toBeGreaterThan(0);
+    await waitFor(() => {
+      const urls = fetchMock.mock.calls.map(([input]) => String(input));
+      expect(urls).not.toContain("/api/corporations/bad-id");
+      expect(urls).not.toContain("/api/corporations/bad-id/nationalization-status");
+      expect(urls).not.toContain("/api/corporations/bad-id/votes?status=open");
+    });
+  });
+
+  it("refetches when the user clicks Refresh after SSR hydration", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input) === "/api/corporations/bad-id") {
+        return new Response(
+          JSON.stringify({
+            corporation: {
+              _id: "bad-id",
+              name: "Updated Works",
+              isPrivate: true,
+              type: "manufacturing",
+            },
+            ceo: null,
+            financials: null,
+            sectors: [],
+            balanceSheet: null,
+          }),
+          { status: 200 }
+        );
+      }
+      return new Response("{}", { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(
+      <CorporationDetailPage
+        initialCorpData={{
+          corporation: {
+            _id: "bad-id",
+            name: "Seeded Works",
+            isPrivate: true,
+            type: "manufacturing",
+          } as never,
+          ceo: null,
+          financials: null,
+          sectors: [],
+          balanceSheet: null,
+        }}
+      />
+    );
+
+    expect(screen.getAllByText("Seeded Works").length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole("button", { name: "Refresh corporation" }));
+    expect((await screen.findAllByText("Updated Works")).length).toBeGreaterThan(0);
+    const urls = fetchMock.mock.calls.map(([input]) => String(input));
+    expect(urls).toContain("/api/corporations/bad-id");
+  });
+
+  it("ignores mismatched initialCorpData and fetches the active route corporation", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input) === "/api/corporations/bad-id") {
+        return new Response(
+          JSON.stringify({
+            corporation: {
+              _id: "bad-id",
+              name: "Active Route Works",
+              isPrivate: true,
+              type: "manufacturing",
+            },
+            ceo: null,
+            financials: null,
+            sectors: [],
+            balanceSheet: null,
+          }),
+          { status: 200 }
+        );
+      }
+      return new Response("{}", { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(
+      <CorporationDetailPage
+        initialCorpData={{
+          corporation: {
+            _id: "other-corp",
+            sequentialId: 999,
+            name: "Stale Route Works",
+            isPrivate: true,
+            type: "manufacturing",
+          } as never,
+          ceo: null,
+          financials: null,
+          sectors: [],
+          balanceSheet: null,
+        }}
+      />
+    );
+
+    expect(screen.queryByText("Stale Route Works")).toBeNull();
+    expect((await screen.findAllByText("Active Route Works")).length).toBeGreaterThan(0);
+    const urls = fetchMock.mock.calls.map(([input]) => String(input));
+    expect(urls).toContain("/api/corporations/bad-id");
   });
 });

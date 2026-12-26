@@ -4,7 +4,7 @@ import { ShareGamePage } from "@/components/ShareGamePage";
 import { SbaOfferCard } from "@/components/banking/SbaOfferCard";
 import { resolveCreditStanding } from "@/lib/corporations/creditStanding";
 import type { ReactNode } from "react";
-import type { CorporationDetailPageViewContext } from "./page";
+import type { CorporationDetailPageViewContext } from "./CorporationDetailClient";
 
 import Link from "next/link";
 import dynamic from "next/dynamic";

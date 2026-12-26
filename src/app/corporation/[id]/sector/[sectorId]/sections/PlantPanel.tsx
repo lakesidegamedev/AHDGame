@@ -12,7 +12,7 @@ import { useState, type ReactNode } from "react";
 import RetirePlantsDialog from "../components/RetirePlantsDialog";
 import Link from "next/link";
 import { InfoTooltip } from "@/components/InfoTooltip";
-import { Button } from "@/components/ui";
+import { Button } from "@/components/ui/Button";
 import { UnionEmblem } from "@/components/unions/UnionEmblem";
 import { useCurrency } from "@/contexts/CurrencyContext";
 import { Factory, PauseCircle, PlayCircle, ShieldCheck, X } from "lucide-react";
