@@ -573,7 +573,9 @@ export default function OverviewTab({
     sectors.map((s) => s.sectorType),
     primaryType
   );
-  const activeBonds = bondInfo?.bonds.filter((b) => !b.defaulted && !b.matured).length ?? 0;
+  const activeBonds = bondInfo
+    ? bondInfo.bonds.filter((b) => !b.defaulted && !b.matured).length
+    : (corporation.bondSummary?.activeCount ?? 0);
   const creditStanding = resolveCreditStanding(corporation, bondInfo?.creditRating);
   const creditComposite = creditStanding.composite;
 
