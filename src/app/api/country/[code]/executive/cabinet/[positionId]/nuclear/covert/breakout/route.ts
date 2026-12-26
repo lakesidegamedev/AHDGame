@@ -57,7 +57,7 @@ export async function POST(request: Request, { params }: NuclearRouteParams) {
         _id: countryId,
         completed: true,
         $or: [{ brokenOutTurn: null }, { brokenOutTurn: { $exists: false } }],
-      },
+      } as never,
       { $set: { brokenOutTurn: turn, updatedAt: new Date() } }
     );
     if (claimed.modifiedCount !== 1) {
