@@ -210,7 +210,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
           const credit = await indexFundsCollection<Document>(db).updateOne(
             {
               _id: fund._id,
-              ...(fund.nationalIndex ? { quotedNav: fund.quotedNav } : {}),
+              status: "active",
+              quotedNav: fund.quotedNav,
             },
             {
               $inc: { unitSupply: units, cashAnchor: totalCostAnchor },
