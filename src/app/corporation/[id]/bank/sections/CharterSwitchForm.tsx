@@ -18,7 +18,7 @@ function takesDeposits(type: BankCharterType): boolean {
  * universal <-> investment). Calls PATCH /api/corporations/[id]/bank/charter,
  * which is fully authorized and money-safe server-side (`switchCharterType`):
  * moving to an investment charter returns the whole deposit book with
- * conservation, and a 24-turn cooldown then locks the type.
+ * conservation, and a 12-turn cooldown then locks the type.
  */
 export function CharterSwitchForm({
   data,
@@ -60,7 +60,7 @@ export function CharterSwitchForm({
       const ok = window.confirm(
         "Switching to an investment charter returns your entire deposit book: player savings go " +
           "back to the central bank and household deposits return to circulation. Nobody loses money, " +
-          "but you lose the funding base and cannot switch back for 24 turns (about 24 hours). Continue?"
+          "but you lose the funding base and cannot switch back for 12 turns (about 12 hours). Continue?"
       );
       if (!ok) return;
     }

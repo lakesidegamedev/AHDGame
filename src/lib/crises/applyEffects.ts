@@ -12,6 +12,7 @@ import {
 import type { CharacterStats, StatKey } from "@/lib/stats/statsConstants";
 import { STAT_MIN, STAT_MAX } from "@/lib/stats/statsConstants";
 import { resolveCrisisMetricPath } from "@/lib/crises/rules/metricPath";
+import { approvalGroupBuckets, isTargetedApprovalGroup } from "@/lib/crises/rules/approvalGroups";
 import { clampCrisisInteractionInflationDelta } from "@/lib/crises/rules/inflationShock";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { charactersCollection } from "@/lib/db/repositories/characters";
@@ -53,7 +54,7 @@ export async function applyCrisisEffects(
   }
 
   if (approvalEffects.length > 0) {
-    await applyApprovalEffects(db, affectedCountries, approvalEffects);
+    await applyApprovalEffects(db, affectedCountries, approvalEffects, affectedCharacterIds);
   }
 
   if (profitMarginEffects.length > 0) {
@@ -157,20 +158,98 @@ async function applyMetricEffects(
 async function applyApprovalEffects(
   db: Db,
   affectedCountries: string[],
-  effects: CrisisEffect[]
+  effects: CrisisEffect[],
+  affectedCharacterIds?: ObjectId[]
 ): Promise<void> {
-  await ensureGovernmentApproval(db, affectedCountries);
-  const approvalDelta = effects.reduce((sum, e) => sum + e.value, 0);
+  const nationalEffects = effects.filter((e) => !isTargetedApprovalGroup(e.metricCategory));
+  const groupEffects = effects.filter((e) => isTargetedApprovalGroup(e.metricCategory));
 
-  if (affectedCountries.length > 0) {
-    await governmentApprovalsCollection<
-      Pick<GovernmentApproval, "approvalRating"> & { _id: string }
-    >(db).updateMany(
-      {
-        _id: { $in: affectedCountries },
-      },
-      approvalDeltaUpdate(approvalDelta)
+  if (nationalEffects.length > 0 && affectedCountries.length > 0) {
+    await ensureGovernmentApproval(db, affectedCountries);
+    const approvalDelta = nationalEffects.reduce((sum, e) => sum + e.value, 0);
+    if (approvalDelta !== 0) {
+      await governmentApprovalsCollection<
+        Pick<GovernmentApproval, "approvalRating"> & { _id: string }
+      >(db).updateMany({ _id: { $in: affectedCountries } }, approvalDeltaUpdate(approvalDelta));
+    }
+  }
+
+  if (groupEffects.length > 0 && affectedCountries.length > 0) {
+    await applyGroupBucketApprovalEffects(
+      db,
+      affectedCountries,
+      groupEffects,
+      affectedCharacterIds
     );
+  }
+}
+
+/**
+ * Route group-tagged approval effects (workers, business, reformers, etc.) onto
+ * real `Character.bucketApprovals` for the deciding or governing executives,
+ * clamped to [-100, 100], instead of collapsing them into national approval.
+ */
+async function applyGroupBucketApprovalEffects(
+  db: Db,
+  affectedCountries: string[],
+  effects: CrisisEffect[],
+  affectedCharacterIds?: ObjectId[]
+): Promise<void> {
+  const filter: Record<string, unknown> =
+    affectedCharacterIds && affectedCharacterIds.length > 0
+      ? { _id: { $in: affectedCharacterIds } }
+      : {
+          countryId: { $in: affectedCountries },
+          active: { $ne: false },
+          currentOffice: { $ne: null },
+        };
+
+  const targets = await charactersCollection<{
+    _id: ObjectId;
+    countryId?: string;
+    bucketApprovals?: Record<string, number>;
+  }>(db)
+    .find(filter, { projection: { _id: 1, countryId: 1, bucketApprovals: 1 } })
+    .toArray();
+  if (targets.length === 0) return;
+
+  const ops: Array<{
+    updateOne: {
+      filter: { _id: ObjectId };
+      update: { $set: { bucketApprovals: Record<string, number>; updatedAt: Date } };
+    };
+  }> = [];
+
+  const now = new Date();
+  for (const char of targets) {
+    const countryId = char.countryId ?? affectedCountries[0];
+    if (!countryId) continue;
+    const nextBuckets: Record<string, number> = { ...(char.bucketApprovals ?? {}) };
+    let changed = false;
+    for (const effect of effects) {
+      if (!effect.metricCategory || effect.value === 0) continue;
+      const buckets = approvalGroupBuckets(effect.metricCategory, countryId);
+      for (const bucketId of buckets) {
+        const current = nextBuckets[bucketId] ?? 0;
+        const clamped = Math.max(-100, Math.min(100, current + effect.value));
+        if (clamped !== current) {
+          nextBuckets[bucketId] = clamped;
+          changed = true;
+        }
+      }
+    }
+    if (changed) {
+      ops.push({
+        updateOne: {
+          filter: { _id: char._id },
+          update: { $set: { bucketApprovals: nextBuckets, updatedAt: now } },
+        },
+      });
+    }
+  }
+
+  if (ops.length > 0) {
+    await charactersCollection(db).bulkWrite(ops);
   }
 }
 

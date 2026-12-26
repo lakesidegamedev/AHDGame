@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
+import { Avatar } from "@/components/Avatar";
 import { Badge, Card } from "@/components/ui";
 import {
   contributionKindLabel,
@@ -13,21 +14,14 @@ import {
 } from "@/lib/pacs/labels";
 import { formatPacMoney } from "@/lib/pacs/rules/view";
 import { formatPercent } from "@/lib/ui/numbers";
-import { CorpControls } from "./CorpControls";
-import {
-  PAC_BTN_PRIMARY,
-  PAC_INPUT_CLASS,
-  PAC_SELECT_CLASS,
-  PacEntityLink,
-  PacKVRow,
-  PacSectionHeader,
-} from "./PacUi";
+import { PacContributionSection } from "./PacContributionSection";
+import { PAC_BTN_PRIMARY, PAC_SELECT_CLASS, PacEntityLink, PacKVRow } from "./PacUi";
 import type { PacGroupDetail } from "./types";
 
 interface PacOverviewTabProps {
   detail: PacGroupDetail;
   busy: boolean;
-  onContribute: (amount: number) => Promise<void>;
+  onContribute: (amount: number, fundingSource: "campaign" | "personal") => Promise<void>;
   onCastHeadVote: (payload: {
     voter: "character" | "corporation";
     corporationId?: string;
@@ -36,21 +30,6 @@ interface PacOverviewTabProps {
   }) => Promise<void>;
   onRefresh: () => Promise<void>;
   onOpenLedger: () => void;
-}
-
-function buildContributionPresets(min: number, max: number): number[] {
-  const candidates = [
-    Math.min(max, Math.max(min, min * 5)),
-    Math.min(max, Math.max(min, min * 10)),
-    Math.min(max, Math.max(min, Math.round(max / 2))),
-  ];
-  const unique: number[] = [];
-  for (const value of candidates) {
-    if (value >= min && value <= max && !unique.includes(value)) {
-      unique.push(value);
-    }
-  }
-  return unique;
 }
 
 function recipientBadgeColor(
@@ -78,14 +57,6 @@ export function PacOverviewTab({
 }: PacOverviewTabProps) {
   const { group, rules, viewer, headVotes } = detail;
   const countryId = group.countryId;
-  const presets = useMemo(
-    () => buildContributionPresets(rules.minContribution, rules.maxContribution),
-    [rules.minContribution, rules.maxContribution]
-  );
-  const [contributionAmount, setContributionAmount] = useState(() =>
-    String(presets[1] ?? rules.minContribution)
-  );
-  const myCorps = viewer?.corporations ?? [];
   const totalDonated = detail.contributions.reduce((sum, entry) => sum + entry.amount, 0);
 
   const moneySummary = detail.moneySummary ?? {
@@ -143,10 +114,46 @@ export function PacOverviewTab({
   );
 
   const thresholdPct = Math.round(rules.headChangeThreshold * 100);
+  const spendBreakdownTotal =
+    moneySummary.adsSpent +
+    moneySummary.lobbyingSpent +
+    moneySummary.payoutsPaid +
+    moneySummary.pendingOffersTotal;
+  const spendSegments = [
+    {
+      key: "ads",
+      label: "Campaign ads",
+      amount: moneySummary.adsSpent,
+      barClass: "bg-primary",
+      dotClass: "bg-primary",
+    },
+    {
+      key: "lobbying",
+      label: "Bill lobbying",
+      amount: moneySummary.lobbyingSpent,
+      barClass: "bg-info",
+      dotClass: "bg-info",
+    },
+    {
+      key: "payouts",
+      label: "Member payouts",
+      amount: moneySummary.payoutsPaid,
+      barClass: "bg-success",
+      dotClass: "bg-success",
+    },
+    {
+      key: "pending",
+      label: "Pending offers",
+      amount: moneySummary.pendingOffersTotal,
+      barClass: "bg-warning",
+      dotClass: "bg-warning",
+    },
+  ];
 
   return (
     <div className="space-y-6">
       <Card
+        className="shadow-card"
         title="Who gets the money & how much"
         action={
           <button
@@ -159,31 +166,41 @@ export function PacOverviewTab({
         }
       >
         <div className="space-y-5">
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <div className="rounded-lg border border-card-border bg-background/60 p-3">
-              <div className="text-body-sm text-muted">Campaign ads</div>
-              <div className="mt-1 font-mono text-body font-semibold tabular-nums text-foreground">
-                {formatPacMoney(moneySummary.adsSpent, countryId)}
-              </div>
+          <div className="space-y-3">
+            <div className="grid grid-cols-2 divide-y divide-card-border/70 border-y border-card-border/70 sm:grid-cols-4 sm:divide-x sm:divide-y-0">
+              {spendSegments.map((segment) => (
+                <div key={segment.key} className="px-3 py-2.5 first:pl-0 last:pr-0">
+                  <div className="flex items-center gap-1.5 text-caption text-muted">
+                    <span className={`h-2 w-2 shrink-0 rounded-full ${segment.dotClass}`} />
+                    <span>{segment.label}</span>
+                  </div>
+                  <div className="mt-1 font-mono text-body font-semibold tabular-nums text-foreground">
+                    {formatPacMoney(segment.amount, countryId)}
+                  </div>
+                </div>
+              ))}
             </div>
-            <div className="rounded-lg border border-card-border bg-background/60 p-3">
-              <div className="text-body-sm text-muted">Bill lobbying</div>
-              <div className="mt-1 font-mono text-body font-semibold tabular-nums text-foreground">
-                {formatPacMoney(moneySummary.lobbyingSpent, countryId)}
+
+            {spendBreakdownTotal > 0 && (
+              <div
+                className="flex h-2 w-full overflow-hidden rounded-full bg-card-border/60"
+                role="img"
+                aria-label="Spending breakdown bar"
+              >
+                {spendSegments
+                  .filter((segment) => segment.amount > 0)
+                  .map((segment) => (
+                    <div
+                      key={segment.key}
+                      className={`h-full transition-all ${segment.barClass}`}
+                      style={{
+                        width: `${Math.max(2, (segment.amount / spendBreakdownTotal) * 100)}%`,
+                      }}
+                      title={`${segment.label}: ${formatPacMoney(segment.amount, countryId)}`}
+                    />
+                  ))}
               </div>
-            </div>
-            <div className="rounded-lg border border-card-border bg-background/60 p-3">
-              <div className="text-body-sm text-muted">Member payouts</div>
-              <div className="mt-1 font-mono text-body font-semibold tabular-nums text-foreground">
-                {formatPacMoney(moneySummary.payoutsPaid, countryId)}
-              </div>
-            </div>
-            <div className="rounded-lg border border-card-border bg-background/60 p-3">
-              <div className="text-body-sm text-muted">Pending offers</div>
-              <div className="mt-1 font-mono text-body font-semibold tabular-nums text-foreground">
-                {formatPacMoney(moneySummary.pendingOffersTotal, countryId)}
-              </div>
-            </div>
+            )}
           </div>
 
           {recipients.length === 0 && detail.swayOffers.length === 0 ? (
@@ -382,7 +399,7 @@ export function PacOverviewTab({
 
       <div className="grid gap-6 lg:grid-cols-2">
         <div className="min-w-0">
-          <Card title="Who controls this group">
+          <Card className="shadow-card" title="Who controls this group">
             <div className="space-y-4">
               {group.sponsored ? (
                 <div className="space-y-2 text-body-sm">
@@ -403,15 +420,25 @@ export function PacOverviewTab({
                     . The group leader automatically follows the sponsor&apos;s leadership instead
                     of a donor vote.
                   </p>
-                  <div className="rounded-lg border border-card-border bg-background/60 px-3 py-2">
+                  <div className="flex items-center gap-2 rounded-lg border border-card-border bg-background/60 px-3 py-2">
                     <span className="text-muted">Current leader: </span>
                     {group.headHref ? (
-                      <Link
-                        href={group.headHref}
-                        className="font-medium text-primary hover:underline"
-                      >
-                        {group.headName ?? "Player"}
-                      </Link>
+                      <span className="inline-flex min-w-0 items-center gap-1.5">
+                        <Avatar
+                          url={group.headAvatarUrl}
+                          name={group.headName ?? "Player"}
+                          size="h-5 w-5"
+                          initialClassName="text-body-sm"
+                          borderKey={group.headBorderKey}
+                          tintColor={group.headTintColor}
+                        />
+                        <Link
+                          href={group.headHref}
+                          className="truncate font-medium text-primary hover:underline"
+                        >
+                          {group.headName ?? "Player"}
+                        </Link>
+                      </span>
                     ) : (
                       <span className="text-foreground">None assigned</span>
                     )}
@@ -434,11 +461,19 @@ export function PacOverviewTab({
                             key={candidate.candidateCharacterId}
                             className="space-y-1 text-body-sm"
                           >
-                            <div className="flex items-baseline justify-between gap-2">
+                            <div className="flex items-center justify-between gap-2">
                               <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                                <Avatar
+                                  url={candidate.avatarUrl}
+                                  name={candidate.name}
+                                  size="h-5 w-5"
+                                  initialClassName="text-body-sm"
+                                  borderKey={candidate.borderKey}
+                                  tintColor={candidate.tintColor}
+                                />
                                 <Link
                                   href={`/character/${candidate.candidateCharacterId}`}
-                                  className="font-medium text-primary hover:underline"
+                                  className="truncate font-medium text-primary hover:underline"
                                 >
                                   {candidate.name}
                                 </Link>
@@ -568,6 +603,14 @@ export function PacOverviewTab({
                           className="flex items-center justify-between gap-2 py-2 text-body-sm"
                         >
                           <div className="flex min-w-0 items-center gap-2">
+                            <Avatar
+                              url={member.avatarUrl}
+                              name={member.name}
+                              size="h-5 w-5"
+                              initialClassName="text-body-sm"
+                              borderKey={member.borderKey}
+                              tintColor={member.tintColor}
+                            />
                             <Link
                               href={`/character/${member.characterId}`}
                               className="truncate font-medium text-primary hover:underline"
@@ -592,6 +635,7 @@ export function PacOverviewTab({
 
         <div className="min-w-0">
           <Card
+            className="shadow-card"
             title="Who funds it"
             action={
               <span className="font-mono text-body-sm tabular-nums text-muted">
@@ -611,7 +655,15 @@ export function PacOverviewTab({
                     >
                       <div className="min-w-0">
                         <div className="truncate">
-                          <PacEntityLink kind={entry.kind} id={entry.id} name={entry.name} />
+                          <PacEntityLink
+                            kind={entry.kind}
+                            id={entry.id}
+                            name={entry.name}
+                            avatarUrl={entry.avatarUrl}
+                            borderKey={entry.borderKey}
+                            tintColor={entry.tintColor}
+                            showAvatar={entry.kind === "character"}
+                          />
                         </div>
                         <div className="text-muted">{contributionKindLabel(entry.kind)}</div>
                       </div>
@@ -644,7 +696,15 @@ export function PacOverviewTab({
                           className="border-b border-card-border/40 last:border-b-0"
                         >
                           <td className="py-2 pr-3">
-                            <PacEntityLink kind={entry.kind} id={entry.id} name={entry.name} />
+                            <PacEntityLink
+                              kind={entry.kind}
+                              id={entry.id}
+                              name={entry.name}
+                              avatarUrl={entry.avatarUrl}
+                              borderKey={entry.borderKey}
+                              tintColor={entry.tintColor}
+                              showAvatar={entry.kind === "character"}
+                            />
                           </td>
                           <td className="px-3 py-2 text-muted">
                             {contributionKindLabel(entry.kind)}
@@ -666,123 +726,12 @@ export function PacOverviewTab({
         </div>
       </div>
 
-      <Card title={viewer ? "Contribute funds" : "Participate"}>
-        {!viewer ? (
-          <div className="space-y-3 text-body-sm text-muted">
-            <p>
-              Sign in with a character to join this group, contribute campaign funds, configure
-              corporate giving, or vote for leadership.
-            </p>
-            <Link href="/login" className={PAC_BTN_PRIMARY}>
-              Sign in
-            </Link>
-          </div>
-        ) : !rules.enabled ? (
-          <p className="text-body-sm text-muted">
-            Political groups are currently disabled in this country.
-          </p>
-        ) : (
-          <div className="space-y-4">
-            {viewer.isMember ? (
-              <div className="space-y-2.5">
-                <div className="flex flex-wrap items-baseline justify-between gap-2 text-body-sm">
-                  <span className="text-muted">Your cumulative gifts</span>
-                  <span className="font-mono font-semibold tabular-nums text-foreground">
-                    {formatPacMoney(viewer.contribution.amount, countryId)} (
-                    {formatPercent(viewer.contribution.share * 100, 1)} control share)
-                  </span>
-                </div>
-                <div className="flex flex-wrap items-end gap-2">
-                  <label
-                    htmlFor="pac-contribution-amount"
-                    className="min-w-[11rem] flex-1 text-body-sm text-muted"
-                  >
-                    Give campaign funds ({formatPacMoney(rules.minContribution, countryId)} to{" "}
-                    {formatPacMoney(rules.maxContribution, countryId)})
-                    <input
-                      id="pac-contribution-amount"
-                      type="number"
-                      inputMode="numeric"
-                      min={rules.minContribution}
-                      max={rules.maxContribution}
-                      value={contributionAmount}
-                      disabled={busy}
-                      onChange={(event) => setContributionAmount(event.target.value)}
-                      className={`${PAC_INPUT_CLASS} mt-1 font-mono tabular-nums`}
-                    />
-                  </label>
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {presets.map((preset) => (
-                      <button
-                        key={preset}
-                        type="button"
-                        disabled={busy}
-                        onClick={() => setContributionAmount(String(preset))}
-                        className="h-8 rounded-md border border-card-border bg-background px-2 font-mono text-body-sm tabular-nums text-muted transition-colors hover:bg-card-elevated hover:text-foreground disabled:opacity-45"
-                      >
-                        {formatPacMoney(preset, countryId, { compact: true })}
-                      </button>
-                    ))}
-                    <button
-                      type="button"
-                      disabled={busy || !contributionAmount}
-                      onClick={() => {
-                        const parsed = Math.round(Number(contributionAmount));
-                        if (Number.isFinite(parsed) && parsed > 0) {
-                          void onContribute(parsed);
-                        }
-                      }}
-                      className={PAC_BTN_PRIMARY}
-                    >
-                      Contribute
-                    </button>
-                  </div>
-                </div>
-              </div>
-            ) : viewer.memberOfOtherGroup ? (
-              <p className="text-body-sm text-muted">
-                You currently belong to{" "}
-                <Link
-                  href={`/pacs/${viewer.memberOfOtherGroup.id}`}
-                  className="font-medium text-primary hover:underline"
-                >
-                  {viewer.memberOfOtherGroup.name}
-                </Link>
-                . You can belong to one group at a time. Domestic companies you run can still
-                contribute below without joining.
-              </p>
-            ) : (
-              <p className="text-body-sm text-muted">
-                Join this group in the header to contribute personal campaign funds, vote for the
-                leader, and receive member payouts. Domestic companies you run can still contribute
-                below without joining.
-              </p>
-            )}
-
-            {myCorps.length > 0 && (
-              <div className="space-y-1 border-t border-card-border pt-4">
-                <PacSectionHeader
-                  title="Companies you run"
-                  meta={String(myCorps.length)}
-                  help={`Domestic companies can make a one-time gift or set a recurring target up to ${Math.round(rules.corpTargetPercentCap * 10000) / 100}% of cash or ${formatPacMoney(rules.corpTargetMax, countryId)}/turn. Companies do not receive member payouts.`}
-                />
-                <div className="divide-y divide-card-border/60">
-                  {myCorps.map((corp) => (
-                    <CorpControls
-                      key={`${corp.corporationId}:${corp.targetForGroup?.mode ?? "none"}:${corp.targetForGroup?.amount ?? 0}:${corp.targetForGroup?.percent ?? 0}`}
-                      groupId={group.id}
-                      countryId={countryId}
-                      corp={corp}
-                      rules={rules}
-                      onDone={onRefresh}
-                    />
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-      </Card>
+      <PacContributionSection
+        detail={detail}
+        busy={busy}
+        onContribute={onContribute}
+        onRefresh={onRefresh}
+      />
 
       <details className="rounded-xl border border-card-border bg-card px-4 py-3 text-body-sm">
         <summary className="cursor-pointer font-medium text-foreground">

@@ -16,6 +16,7 @@ import {
   type CorpNoticeTone,
 } from "@/lib/corporations/rules/corpNotices";
 import { fetchJson } from "@/lib/observability/fetchJson";
+import { formatPercent } from "@/lib/ui/numbers";
 import type {
   BondInfo,
   CEO,
@@ -55,6 +56,19 @@ interface AntitrustOrdersView {
     countryId: string;
     thresholdPercent: number;
     dueTurn: number;
+    progress?: {
+      currentSharePercent: number;
+      thresholdPercent: number;
+      groupSectorCount: number;
+      dueTurn: number;
+      turnsRemaining: number;
+      turnsOverdue: number;
+      isOverdue: boolean;
+      currentFineRate: number;
+      nextFineRate: number | null;
+      nextEscalationInTurns: number | null;
+      satisfied: boolean;
+    };
   } | null;
 }
 
@@ -199,6 +213,7 @@ export function CorpNoticesPanel({
   const money = useCorpMoney(corporation.liquidCurrencyCode, corporation.countryId);
   const turnStatus = useGameTurnStatus();
 
+  const [showAll, setShowAll] = useState(false);
   const [antitrust, setAntitrust] = useState<{
     corpId: string;
     caseView: AntitrustCaseView | null;
@@ -260,13 +275,13 @@ export function CorpNoticesPanel({
   const activeBargaining = isCeo && bargaining?.corpId === corpId ? bargaining.campaigns : null;
 
   function jumpToIndustrialRelations() {
-    if (activeTab !== "ceo") onTabChange("ceo");
+    if (activeTab !== "ceo-policies") onTabChange("ceo-policies");
     const scrollToSection = () => {
       document
         .getElementById("ceo-industrial-relations")
         ?.scrollIntoView({ behavior: "smooth", block: "start" });
     };
-    if (activeTab === "ceo") {
+    if (activeTab === "ceo-policies") {
       scrollToSection();
     } else {
       window.setTimeout(scrollToSection, 150);
@@ -548,16 +563,63 @@ export function CorpNoticesPanel({
 
   if (activeAntitrust?.orders?.industryOrder) {
     const ord = activeAntitrust.orders.industryOrder;
+    const prog = ord.progress;
+    const fineTierPct = prog ? Math.round(prog.currentFineRate * 100) : 0;
+    const nextTierPct = prog?.nextFineRate != null ? Math.round(prog.nextFineRate * 100) : null;
+    const shareBarPct = prog ? Math.min(100, Math.max(0, prog.currentSharePercent)) : 0;
+    const thresholdMarkerPct = Math.min(100, Math.max(0, ord.thresholdPercent));
     items.push({
       key: "antitrust-industry-order",
-      tone: "warning",
-      tag: "Antitrust",
+      tone: prog?.isOverdue ? "error" : "warning",
+      tag: prog?.isOverdue ? "Antitrust overdue" : "Antitrust",
       content: (
-        <span>
-          Bring this group under {ord.thresholdPercent}% of {ord.sectorType} in {ord.countryId}{" "}
-          {formatTurnsLeftLabel({ dueTurn: ord.dueTurn, currentTurn: activeAntitrust.currentTurn })}
-          .{antitrustError ? <span className="ml-2 text-error">{antitrustError}</span> : null}
-        </span>
+        <div className="space-y-1.5">
+          <div>
+            Bring this group under {ord.thresholdPercent}% of {ord.sectorType} in {ord.countryId}{" "}
+            {formatTurnsLeftLabel({
+              dueTurn: ord.dueTurn,
+              currentTurn: activeAntitrust.currentTurn,
+            })}
+            .{antitrustError ? <span className="ml-2 text-error">{antitrustError}</span> : null}
+          </div>
+          {prog && (
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 font-mono text-caption text-muted">
+                <span>
+                  Current share:{" "}
+                  <strong className="text-foreground">
+                    {formatPercent(prog.currentSharePercent, 1)}
+                  </strong>{" "}
+                  / &lt;{prog.thresholdPercent}% target ({prog.groupSectorCount}{" "}
+                  {prog.groupSectorCount === 1 ? "site" : "sites"})
+                </span>
+                <span>
+                  {prog.isOverdue
+                    ? `Overdue ${prog.turnsOverdue}t · Fine tier ${fineTierPct}%/turn${
+                        nextTierPct != null && prog.nextEscalationInTurns != null
+                          ? ` (${nextTierPct}% in ${prog.nextEscalationInTurns}t)`
+                          : " (max tier)"
+                      }`
+                    : `${prog.turnsRemaining} ${prog.turnsRemaining === 1 ? "turn" : "turns"} remaining · 5% fine starts if overdue`}
+                </span>
+              </div>
+              <div
+                className="relative h-1.5 w-full max-w-sm overflow-hidden rounded-full bg-card-border/70"
+                aria-label="Antitrust compliance share progress"
+              >
+                <div
+                  className={prog.isOverdue ? "h-full bg-error" : "h-full bg-warning"}
+                  style={{ width: `${shareBarPct}%` }}
+                />
+                <div
+                  className="absolute inset-y-0 w-0.5 bg-foreground"
+                  style={{ left: `${thresholdMarkerPct}%` }}
+                  title={`Compliance limit: ${ord.thresholdPercent}%`}
+                />
+              </div>
+            </div>
+          )}
+        </div>
       ),
       action: isCeo ? (
         <div className="flex flex-wrap items-center gap-1.5">
@@ -725,7 +787,7 @@ export function CorpNoticesPanel({
     isCeo,
     autopilot: corporation.autopilot,
   });
-  if (autopilotNotice && activeTab !== "ceo") {
+  if (autopilotNotice && activeTab !== "ceo-policies") {
     items.push({
       key: "autopilot-pending",
       tone: autopilotNotice.tone,
@@ -734,10 +796,10 @@ export function CorpNoticesPanel({
       action: (
         <button
           type="button"
-          onClick={() => onTabChange("ceo")}
+          onClick={() => onTabChange("ceo-policies")}
           className="text-body-sm font-semibold text-primary hover:underline"
         >
-          CEO Office &rarr;
+          Policies &rarr;
         </button>
       ),
     });
@@ -860,6 +922,8 @@ export function CorpNoticesPanel({
   if (items.length === 0) return null;
 
   const sorted = [...items].sort((a, b) => TONE_ORDER[a.tone] - TONE_ORDER[b.tone]);
+  const visible = showAll ? sorted : sorted.filter((item, idx) => item.tone === "error" || idx < 2);
+  const hiddenCount = sorted.length - visible.length;
 
   return (
     <section
@@ -870,9 +934,14 @@ export function CorpNoticesPanel({
         <span className="text-body-sm font-semibold uppercase tracking-[0.1em] text-muted">
           Notices ({sorted.length})
         </span>
+        {(hiddenCount > 0 || (showAll && sorted.length > 2)) && (
+          <SmallButton onClick={() => setShowAll((prev) => !prev)}>
+            {showAll ? "Show fewer" : `Show all (${sorted.length})`}
+          </SmallButton>
+        )}
       </div>
       <ul className="divide-y divide-card-border/70">
-        {sorted.map((item) => (
+        {visible.map((item) => (
           <li
             key={item.key}
             role={item.tone === "error" ? "alert" : "status"}

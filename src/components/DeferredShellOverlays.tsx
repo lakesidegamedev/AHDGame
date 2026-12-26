@@ -1,9 +1,11 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useState } from "react";
-import { useHasSession, useOptionalAuthMe } from "@/contexts/AuthDataContext";
-import { usePlayerSurvey } from "@/lib/analytics/playerSurvey";
+import { useEffect, useState } from "react";
+import { useOptionalAuthMe } from "@/contexts/AuthDataContext";
+import { useSurveyProbeReady } from "@/hooks/useSurveyProbeReady";
+
+const TUTORIAL_CHOOSE_EVENT = "ahd:choose-tutorial";
 
 /**
  * Shell overlays that never contribute to first paint: the one-time stat gate,
@@ -39,8 +41,8 @@ const NominationChoicePrompt = dynamic(
   () => import("@/components/cabinet/NominationChoicePrompt").then((m) => m.NominationChoicePrompt),
   { ssr: false }
 );
-const SurveyPromptGate = dynamic(
-  () => import("@/components/survey/SurveyPromptGate").then((m) => m.SurveyPromptGate),
+const SurveyPromptGateWatcher = dynamic(
+  () => import("@/components/survey/surveyLazyBundle").then((m) => m.SurveyPromptGateWatcher),
   { ssr: false }
 );
 
@@ -78,17 +80,27 @@ export function DeferredSingleplayerGuide() {
 }
 
 export function DeferredTutorialCoachMount() {
-  const enabled = useGateEnabled(useHasSession());
-  return enabled ? <TutorialCoachMount /> : null;
+  const auth = useOptionalAuthMe();
+  const [eventTriggered, setEventTriggered] = useState(false);
+
+  useEffect(() => {
+    const onChoose = () => setEventTriggered(true);
+    window.addEventListener(TUTORIAL_CHOOSE_EVENT, onChoose);
+    return () => window.removeEventListener(TUTORIAL_CHOOSE_EVENT, onChoose);
+  }, []);
+
+  const enabled = useGateEnabled(Boolean(auth?.navData?.tutorialEligible) || eventTriggered);
+  return enabled ? <TutorialCoachMount openChooserOnMount={eventTriggered} /> : null;
 }
 
 export function DeferredNominationChoicePrompt() {
-  const enabled = useGateEnabled(useHasSession());
+  const auth = useOptionalAuthMe();
+  const enabled = useGateEnabled(Boolean(auth?.navData?.hasPendingNominationChoice));
   return enabled ? <NominationChoicePrompt /> : null;
 }
 
 export function DeferredSurveyPromptGate() {
   const auth = useOptionalAuthMe();
-  const snapshot = usePlayerSurvey(Boolean(auth?.user?.id) && !auth?.user?.singleplayer);
-  return snapshot.status === "ready" ? <SurveyPromptGate /> : null;
+  const probeReady = useSurveyProbeReady(Boolean(auth?.user?.id) && !auth?.user?.singleplayer);
+  return probeReady ? <SurveyPromptGateWatcher /> : null;
 }

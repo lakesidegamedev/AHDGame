@@ -59,4 +59,13 @@ describe("political baselines after the 1991 opening", () => {
       40
     );
   });
+
+  it("2027 raises active-country competition primaries to level 3 without altering 2023", () => {
+    for (const countryId of ["US", "UK", "CA", "CN", "DE", "JP"] as const) {
+      const law = getCatalog(countryId).find((entry) => entry.id.endsWith(".competition.primary"));
+      expect(law, `${countryId} competition primary`).toBeDefined();
+      expect(baselineLevelFor(law!, 2027)).toBe(3);
+      expect(baselineLevelFor(law!, 2023)).toBe(law!.baselineLevel ?? 0);
+    }
+  });
 });

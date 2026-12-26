@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { Avatar } from "@/components/Avatar";
+import { CountryFlag } from "@/components/CountryFlag";
 import { PartyChip } from "@/app/congress/components/CongressShared";
 import { fetchJson } from "@/lib/observability/fetchJson";
 import { type CountryId } from "@/lib/constants/countriesCore";
@@ -10,6 +12,7 @@ import {
   approvalApiUrl,
   approvalUrl,
   countryElectionsUrl,
+  countryUrl,
   executiveUrl,
   legislatureUrl,
 } from "@/lib/urls";
@@ -36,6 +39,10 @@ export interface UKGovernmentLayoutProps {
   pmSummary: {
     name: string | null;
     profileHref: string | null;
+    avatarUrl?: string | null;
+    borderKey?: string | null;
+    tintColor?: string | null;
+    isNPP?: boolean;
     partyName: string | null;
     partyColor: string | null;
     partyId: string | null;
@@ -128,17 +135,45 @@ export function UKGovernmentLayout({
             chips={
               <>
                 <MastheadChip>
-                  {config?.executiveTitle ?? "Prime minister"}:{" "}
-                  {pmSummary.name && pmSummary.profileHref ? (
-                    <Link
-                      href={pmSummary.profileHref}
-                      className="underline-offset-2 hover:underline"
-                    >
-                      {pmSummary.name}
-                    </Link>
-                  ) : (
-                    <span className="italic text-white/60">Vacant</span>
-                  )}
+                  <span className="inline-flex items-center gap-1.5">
+                    <span>{config?.executiveTitle ?? "Prime minister"}:</span>
+                    {pmSummary.name && pmSummary.profileHref ? (
+                      <Link
+                        href={pmSummary.profileHref}
+                        className="inline-flex items-center gap-1.5 font-medium underline-offset-2 hover:underline"
+                      >
+                        <Avatar
+                          url={pmSummary.avatarUrl}
+                          name={pmSummary.name}
+                          size="h-5 w-5"
+                          borderKey={pmSummary.borderKey}
+                          tintColor={pmSummary.tintColor}
+                          initialClassName="text-body-sm"
+                        />
+                        <span>{pmSummary.name}</span>
+                        {pmSummary.isNPP && (
+                          <span className="text-body-sm font-medium text-white/70">(NPP)</span>
+                        )}
+                      </Link>
+                    ) : pmSummary.name ? (
+                      <span className="inline-flex items-center gap-1.5 font-medium">
+                        <Avatar
+                          url={pmSummary.avatarUrl}
+                          name={pmSummary.name}
+                          size="h-5 w-5"
+                          borderKey={pmSummary.borderKey}
+                          tintColor={pmSummary.tintColor}
+                          initialClassName="text-body-sm"
+                        />
+                        <span>{pmSummary.name}</span>
+                        {pmSummary.isNPP && (
+                          <span className="text-body-sm font-medium text-white/70">(NPP)</span>
+                        )}
+                      </span>
+                    ) : (
+                      <span className="italic text-white/60">Vacant</span>
+                    )}
+                  </span>
                 </MastheadChip>
                 {pluralityParty && (
                   <MastheadChip>
@@ -178,6 +213,13 @@ export function UKGovernmentLayout({
         {/* Chamber composition charts live on the legislature pages — the
             masthead's seats chip carries the executive-relevant figure. */}
         <div className="mb-6 flex flex-wrap gap-2">
+          <Link
+            href={countryUrl(cid)}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-card-border bg-card-elevated px-4 py-2 text-body-sm font-medium text-foreground card-hover"
+          >
+            <CountryFlag country={cid} size="sm" />
+            <span>{config?.name ?? cid}</span>
+          </Link>
           <Link
             href={countryElectionsUrl(cid)}
             className="rounded-lg border border-card-border bg-card-elevated px-4 py-2 text-body-sm font-medium text-foreground card-hover"

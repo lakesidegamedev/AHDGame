@@ -15,6 +15,7 @@ import { bandDefenceStatus } from "@/lib/currency/interventionBandStatus";
 import type { CountryId } from "@/lib/constants/countriesCore";
 import { Button } from "@/components/ui";
 import { CURRENCY_SYMBOLS, type CurrencyCode } from "@/lib/constants/currencyCodes";
+import { INTERVENTION_POLICY_COOLDOWN_TURNS } from "@/lib/constants/currenciesTables";
 import { ForexSpreadStrengthControl } from "@/components/forex/ForexSpreadStrengthControl";
 import { CB_TH, CentralBankRow, CentralBankSection } from "./CentralBankSection";
 
@@ -78,7 +79,7 @@ interface Props {
   regimePanel?: ReactNode;
 }
 
-const COOLDOWN_TURNS = 6;
+const COOLDOWN_TURNS = INTERVENTION_POLICY_COOLDOWN_TURNS;
 
 const PRESET_CHOICES: ReadonlyArray<{
   key: InterventionBandPreset;
@@ -409,7 +410,7 @@ export function CentralBankInterventionTab({
                   disabled={submitting}
                   className="border-error/40 text-error hover:bg-error/10"
                 >
-                  Confirm cancel (6-turn cooldown)
+                  Confirm cancel ({COOLDOWN_TURNS}-turn cooldown)
                 </Button>
                 <Button
                   size="sm"

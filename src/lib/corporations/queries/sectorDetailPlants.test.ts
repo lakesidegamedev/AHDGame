@@ -512,7 +512,7 @@ describe("buildSectorPlantsSection", () => {
 
   it("falls back to the pre-migration visible facility count", () => {
     const s = buildSectorPlantsSection({ eraUnitScale: 1, ...BASE_ARGS, sector: sectorFixture() });
-    expect(s.plantCount).toBe(8);
+    expect(s.plantCount).toBe(1);
   });
 
   it("surfaces actual staffing beside desired staffing", () => {

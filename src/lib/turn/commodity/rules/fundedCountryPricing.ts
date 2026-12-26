@@ -9,8 +9,8 @@
  */
 import { domesticDemandOf, type ReachableBookEntry } from "@/lib/trade/reachableBook";
 
-/** Global demand-to-supply ratio above which a world-book good is in active shortage. */
-const FUNDED_GLOBAL_SHORTAGE_RATIO = 1.05;
+/** Global supply-to-demand ratio above which a world-book good is in active surplus. */
+const FUNDED_GLOBAL_SURPLUS_RATIO = 1.05;
 
 function nonNegative(value: number | null | undefined): number {
   return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : 0;
@@ -38,10 +38,13 @@ export function tradeInclusiveCountryBook(book: ReachableBookEntry): {
 /**
  * Whether a funded global price should follow the traded lane clearing price.
  *
- * In a balanced or surplus market, traded clearing unwinds stale high prices.
- * During an active global shortage, pay-as-asked clearing on stale low asks is
- * only a lower bound on unmet willingness to pay and must not drag the global
- * price downward below the shortage S/D price.
+ * In a balanced market, traded clearing discovers equilibrium and unwinds stale
+ * prices. During any global shortage (`demand > supply`), pay-as-asked clearing
+ * on stale low asks is only a lower bound on unmet willingness to pay and must
+ * not drag the global price downward below the shortage S/D price. Symmetrically,
+ * during an active surplus (`supply > 1.05 * demand`), stale high asks must not
+ * prop the global price above the surplus S/D price (while lower clearing prices
+ * are still accepted to unwind stale high caps).
  */
 export function shouldUseTradedWorldPrice(input: {
   tradedWorldPrice: number | undefined;
@@ -59,12 +62,16 @@ export function shouldUseTradedWorldPrice(input: {
   }
   const supply = nonNegative(globalSupply);
   const demand = nonNegative(globalDemand);
-  const inShortage = demand > 0 && demand > supply * FUNDED_GLOBAL_SHORTAGE_RATIO;
+  const inShortage = demand > supply;
   if (
     inShortage &&
     Number.isFinite(fallbackGlobalPrice) &&
     tradedWorldPrice < fallbackGlobalPrice
   ) {
+    return false;
+  }
+  const inSurplus = supply > 0 && supply > demand * FUNDED_GLOBAL_SURPLUS_RATIO;
+  if (inSurplus && Number.isFinite(fallbackGlobalPrice) && tradedWorldPrice > fallbackGlobalPrice) {
     return false;
   }
   return true;

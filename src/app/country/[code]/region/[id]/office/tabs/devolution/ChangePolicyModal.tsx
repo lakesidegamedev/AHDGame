@@ -118,7 +118,7 @@ export function ChangePolicyModal({
         </div>
 
         {error && (
-          <div className="mt-4 rounded-md border border-rose-500/50 bg-rose-500/10 px-3 py-2 text-body text-rose-500">
+          <div className="mt-4 rounded-md border border-error/50 bg-error/10 px-3 py-2 text-body text-error">
             {error}
           </div>
         )}
@@ -131,7 +131,7 @@ export function ChangePolicyModal({
               <>
                 Office AP: {gubernatorialActions}
                 {apShort && (
-                  <span className="text-rose-500"> (need {DEVOLUTION_POLICY_CHANGE_AP_COST})</span>
+                  <span className="text-error"> (need {DEVOLUTION_POLICY_CHANGE_AP_COST})</span>
                 )}
               </>
             )}

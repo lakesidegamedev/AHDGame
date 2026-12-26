@@ -222,6 +222,88 @@ const HOT_LEGACY_INDEX_SPECS: readonly {
     options: { name: "unions_country_sector_id" },
   },
   { collection: "unions", key: { ownerId: 1 }, options: { name: "unions_ownerId" } },
+  // State, sectors, and overview hot-path indexes.
+  {
+    collection: "corporateSectors",
+    key: { countryId: 1, sectorType: 1 },
+    options: { name: "corporateSectors_country_sectorType" },
+  },
+  {
+    collection: "corporateSectors",
+    key: { sectorType: 1 },
+    options: { name: "corporateSectors_sectorType" },
+  },
+  {
+    collection: "corporateSectors",
+    key: { forSale: 1 },
+    options: {
+      name: "corporateSectors_forSale_partial",
+      partialFilterExpression: { forSale: { $type: "object" } },
+    },
+  },
+  {
+    collection: "corporateSectors",
+    key: { stateId: 1, sectorType: 1 },
+    options: {
+      name: "corporateSectors_state_sectorType_queued",
+      partialFilterExpression: { "buildQueue.0": { $exists: true } },
+    },
+  },
+  {
+    collection: "corporations",
+    key: { "shareholders.corporationId": 1 },
+    options: { name: "corporations_shareholders_corporationId", sparse: true },
+  },
+  {
+    collection: "corporations",
+    key: { countryId: 1, createdAt: -1 },
+    options: { name: "corporations_country_createdAt" },
+  },
+  {
+    collection: "electedOfficials",
+    key: { countryId: 1, officeType: 1, state: 1 },
+    options: { name: "electedOfficials_country_officeType_state" },
+  },
+  {
+    collection: "electedOfficials",
+    key: { state: 1, countryId: 1, officeType: 1 },
+    options: { name: "electedOfficials_state_country_officeType" },
+  },
+  {
+    collection: "elections",
+    key: { countryId: 1, status: 1, state: 1, electionType: 1 },
+    options: { name: "elections_country_status_state_type" },
+  },
+  {
+    collection: "elections",
+    key: { status: 1, endTime: 1 },
+    options: { name: "elections_status_endTime" },
+  },
+  {
+    collection: "elections",
+    key: { status: 1, startTime: 1 },
+    options: { name: "elections_status_startTime" },
+  },
+  {
+    collection: "stateBills",
+    key: { stateId: 1, status: 1 },
+    options: { name: "stateBills_stateId_status" },
+  },
+  {
+    collection: "crises",
+    key: { status: 1, regionIds: 1 },
+    options: { name: "crises_status_regionIds" },
+  },
+  {
+    collection: "crises",
+    key: { status: 1, startTurn: 1 },
+    options: { name: "crises_status_startTurn" },
+  },
+  {
+    collection: "corporationPrivatizationVotes",
+    key: { corporationId: 1, status: 1 },
+    options: { name: "corporationPrivatizationVotes_corp_status" },
+  },
 ];
 
 // Compound indexes on hot read paths: bills list, notifications, election lookups,

@@ -15,6 +15,7 @@ import type {
 } from "@/lib/banking/rules/boundary";
 import { oid } from "@/lib/banking/rules/boundary";
 import type { LoanServiceTarget } from "@/lib/banking/rules/loanServicing";
+import { isRepayableLoanStatus } from "@/lib/banking/rules/loanRecourse";
 
 export interface NamedLoanRepaymentDecision {
   payment: number;
@@ -68,8 +69,8 @@ export function decideNamedLoanRepayment(input: NamedLoanRepaymentInput): NamedL
   if (!loan.borrowerId) {
     return { allowed: false, message: "Loan has no named borrower." };
   }
-  if (loan.status !== "current" && loan.status !== "arrears") {
-    return { allowed: false, message: "Only active loans can be repaid." };
+  if (!isRepayableLoanStatus(loan.status)) {
+    return { allowed: false, message: "Only active or defaulted loans can be repaid." };
   }
   const outstanding = Math.max(0, Number.isFinite(loan.outstanding) ? loan.outstanding : 0);
   const unpaidInterest = Math.max(

@@ -29,6 +29,8 @@ export function OperatingReservePanel({
   const [notice, setNotice] = useState<{ message: string; tone: "error" | "success" }>();
   const balance = corporation.operatingReserveBalance ?? 0;
   const perTurn = corporation.operatingReserveFundingPerTurn ?? 0;
+  const isUnused = balance === 0 && perTurn === 0;
+  const [expanded, setExpanded] = useState(!isUnused);
   const recurringValue = recurring ?? String(perTurn);
   const transferValue = Number(transfer);
   const canTransfer = Number.isFinite(transferValue) && transferValue > 0;
@@ -68,67 +70,80 @@ export function OperatingReservePanel({
   }
 
   return (
-    <DenseSection id="ceo-operating-reserve" title="Protected operating reserve">
+    <DenseSection
+      id="ceo-operating-reserve"
+      title="Protected operating reserve"
+      help="Covers wages, operating inputs and site upkeep when operating cash runs short."
+      actions={
+        isUnused ? (
+          <SmallButton onClick={() => setExpanded((prev) => !prev)}>
+            {expanded ? "Hide controls" : "Configure reserve"}
+          </SmallButton>
+        ) : undefined
+      }
+    >
       <div className="space-y-3">
         <KVList>
           <KVRow label="Operating cash" value={money.fmt(corporation.liquidCapital)} />
           <KVRow label="Reserve balance" value={money.fmt(balance)} />
+          {!isUnused && <KVRow label="Recurring funding" value={money.fmt(perTurn)} hint="/turn" />}
         </KVList>
-        <p className="text-body-sm text-muted">
-          Covers wages, operating inputs and site upkeep when operating cash runs short.
-        </p>
-        <fieldset className="space-y-1" disabled={saving}>
-          <label htmlFor="operating-reserve-transfer" className="text-body-sm text-muted">
-            Transfer amount
-          </label>
-          <Input
-            id="operating-reserve-transfer"
-            type="number"
-            min="0"
-            step="any"
-            value={transfer}
-            onChange={(event) => setTransfer(event.target.value)}
-          />
-          <div className="flex flex-wrap gap-2">
-            <SmallButton
-              disabled={saving || !canTransfer || transferValue > corporation.liquidCapital}
-              onClick={() => void save("fund", transferValue)}
+        {(expanded || !isUnused) && (
+          <>
+            <fieldset className="space-y-1" disabled={saving}>
+              <label htmlFor="operating-reserve-transfer" className="text-body-sm text-muted">
+                Transfer amount
+              </label>
+              <Input
+                id="operating-reserve-transfer"
+                type="number"
+                min="0"
+                step="any"
+                value={transfer}
+                onChange={(event) => setTransfer(event.target.value)}
+              />
+              <div className="flex flex-wrap gap-2">
+                <SmallButton
+                  disabled={saving || !canTransfer || transferValue > corporation.liquidCapital}
+                  onClick={() => void save("fund", transferValue)}
+                >
+                  Fund reserve
+                </SmallButton>
+                <SmallButton
+                  disabled={saving || !canTransfer || transferValue > balance}
+                  onClick={() => void save("release", transferValue)}
+                >
+                  Release to cash
+                </SmallButton>
+              </div>
+            </fieldset>
+            <form
+              className="space-y-1"
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (!saving && recurringValue.trim() !== "")
+                  void save("recurring", Number(recurringValue));
+              }}
             >
-              Fund reserve
-            </SmallButton>
-            <SmallButton
-              disabled={saving || !canTransfer || transferValue > balance}
-              onClick={() => void save("release", transferValue)}
-            >
-              Release to cash
-            </SmallButton>
-          </div>
-        </fieldset>
-        <form
-          className="space-y-1"
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (!saving && recurringValue.trim() !== "")
-              void save("recurring", Number(recurringValue));
-          }}
-        >
-          <label htmlFor="operating-reserve-recurring" className="text-body-sm text-muted">
-            Fund per turn
-          </label>
-          <Input
-            id="operating-reserve-recurring"
-            type="number"
-            min="0"
-            step="any"
-            value={recurringValue}
-            onChange={(event) => setRecurring(event.target.value)}
-            disabled={saving}
-            required
-          />
-          <SmallButton type="submit" disabled={saving}>
-            Save recurring funding
-          </SmallButton>
-        </form>
+              <label htmlFor="operating-reserve-recurring" className="text-body-sm text-muted">
+                Fund per turn
+              </label>
+              <Input
+                id="operating-reserve-recurring"
+                type="number"
+                min="0"
+                step="any"
+                value={recurringValue}
+                onChange={(event) => setRecurring(event.target.value)}
+                disabled={saving}
+                required
+              />
+              <SmallButton type="submit" disabled={saving}>
+                Save recurring funding
+              </SmallButton>
+            </form>
+          </>
+        )}
         <InlineStatus message={notice?.message} tone={notice?.tone ?? "muted"} />
       </div>
     </DenseSection>

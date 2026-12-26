@@ -4,6 +4,8 @@ import { pillClass } from "@/components/ui/selectedState";
 import { SupplyBillTerms } from "@/components/budget/SupplyBillTerms";
 import { SupplyExpirationBanner } from "@/components/budget/SupplyExpirationBanner";
 import { OmnibusAmendmentPanel } from "@/components/budget/OmnibusAmendmentPanel";
+import { EarmarkRidersPanel } from "@/components/budget/EarmarkRidersPanel";
+import { COUNTRY_CURRENCY_MAP, type CurrencyCode } from "@/lib/constants/currencies";
 
 import { useState, useEffect, useCallback, useRef } from "react";
 import { trackAction } from "@/lib/observability/actionBreadcrumb";
@@ -622,6 +624,18 @@ function BillDetailContent({ initialBill }: { initialBill: BillDetail | null }) 
                 budgetProfile={bill.budgetProfile}
               />
             )}
+
+            <EarmarkRidersPanel
+              billId={bill.id}
+              currencyCode={
+                (bill.supplyStatement?.currencyCode as CurrencyCode | undefined) ??
+                COUNTRY_CURRENCY_MAP[resolvedCountryId] ??
+                "USD"
+              }
+              onUpdated={async () => {
+                await fetchBill();
+              }}
+            />
             {/* Provisions: what the bill would change, proposed vs current */}
             {(bill.provisions?.length ?? 0) > 0 && (
               <div className="min-w-0 rounded-xl border border-card-border bg-card p-5">

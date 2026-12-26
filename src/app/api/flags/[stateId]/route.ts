@@ -37,7 +37,7 @@ export async function GET(
     return new NextResponse(imageBuffer, {
       headers: {
         "Content-Type": contentType,
-        "Cache-Control": "public, max-age=86400, s-maxage=86400, no-transform",
+        "Cache-Control": "public, max-age=86400, s-maxage=86400",
       },
     });
   } catch {

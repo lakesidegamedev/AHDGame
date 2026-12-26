@@ -14,6 +14,7 @@ import { getCabinetSettingsCollection } from "@/lib/db/collections/cabinetSettin
 import { getEnabledCountryIds } from "@/lib/countryAccess";
 import { getGameState } from "@/lib/gameState";
 import {
+  SETTING_CHANGE_COOLDOWN_TURNS,
   blockedSettingChange,
   requestedSettingCooldownFields,
   stampsForSettingChange,
@@ -86,7 +87,7 @@ export async function POST(request: Request, { params }: RouteParams) {
       const settingsCol = getCabinetSettingsCollection(db);
       const existing = await settingsCol.findOne({ _id: `${countryId}_${positionId}` });
 
-      // Rate limit: each non-toggle lever has its own 24-turn cooldown. Allocation
+      // Rate limit: each non-toggle lever has its own cooldown. Allocation
       // changes track lastAllocationChangedTurn on a separate route.
       const isToggleOnly =
         parsed.data.advocacyActive !== undefined && Object.keys(parsed.data).length === 1;
@@ -97,7 +98,7 @@ export async function POST(request: Request, { params }: RouteParams) {
       if (blocked) {
         return errorResponse(
           400,
-          `Settings can only be changed once per 24 turns. ${blocked.turnsRemaining} turns remaining.`
+          `Settings can only be changed once per ${SETTING_CHANGE_COOLDOWN_TURNS} turns. ${blocked.turnsRemaining} turns remaining.`
         );
       }
 

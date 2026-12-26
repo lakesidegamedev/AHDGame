@@ -18,6 +18,6 @@ describe("/api/health", () => {
       checks: { app: "ok" },
       timestamp: expect.any(String),
     });
-    expect(response.headers.get("Cache-Control")).toBe("no-store, no-transform");
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
   });
 });

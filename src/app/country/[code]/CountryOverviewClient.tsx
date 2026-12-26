@@ -8,6 +8,7 @@ import dynamic from "next/dynamic";
 import BackButton from "@/components/BackButton";
 import { HeroImage } from "@/components/HeroImage";
 import { Avatar } from "@/components/Avatar";
+import { Badge } from "@/components/ui";
 import type { CountryAvailability, CountryAvailabilityState } from "@/lib/countryAvailability";
 import {
   type CountryId,
@@ -23,6 +24,7 @@ import { useRuntimeCountryConfig } from "@/hooks/useRuntimeCountryConfig";
 import type { SpeakerDisplay, SenateLeaderDisplay } from "@/lib/congress/types";
 import { ApprovalTooltip } from "@/components/ApprovalTooltip";
 import { BondMarketDemandWidget } from "@/components/country/BondMarketDemandWidget";
+import { AdvisoryStrip } from "@/components/country/AdvisoryStrip";
 import { SovereignCrisisDecisionPanel } from "@/components/country/SovereignCrisisDecisionPanel";
 import { SovereignRecoveryProgressPanel } from "@/components/country/SovereignRecoveryProgressPanel";
 import { RegimeStabilityPanel } from "@/components/country/RegimeStabilityPanel";
@@ -43,6 +45,7 @@ import { NationalIdeologyBand, type NationalAxesData } from "./components/Nation
 import { ExploreDirectory, type DirectoryGroup } from "./components/ExploreDirectory";
 import { EconomyAtAGlance } from "./components/EconomyAtAGlance";
 import { buildCountryDirectory } from "./components/countryDirectory";
+import { buildCountryAdvisories } from "./components/countryAdvisories";
 import { useCountryDisplayName } from "@/contexts/RegisteredCountriesContext";
 
 // Below the header, so the compact chart and its request load with the section
@@ -319,9 +322,14 @@ function LeaderStatItem({
             borderKey={leader.borderKey}
             tintColor={leader.tintColor}
           />
-          <span className="max-w-[180px] truncate text-body-lg font-semibold text-foreground underline-offset-4 group-hover:underline">
+          <span className="max-w-[180px] truncate text-body-lg font-semibold text-foreground underline-offset-4 group-hover:text-primary group-hover:underline">
             {leader.characterName}
           </span>
+          {leader.isNPP && (
+            <Badge color="default" variant="tag">
+              NPP
+            </Badge>
+          )}
         </Link>
       ) : (
         <div className="flex items-center gap-2">
@@ -335,6 +343,11 @@ function LeaderStatItem({
           <span className="max-w-[180px] truncate text-body-lg font-semibold text-foreground">
             {leader.characterName}
           </span>
+          {leader.isNPP && (
+            <Badge color="default" variant="tag">
+              NPP
+            </Badge>
+          )}
         </div>
       )}
     </HeaderStat>
@@ -449,6 +462,12 @@ export default function CountryOverviewClient({
     approval: leadershipData?.approval ?? null,
     activePresidentElection,
   });
+  const advisories = buildCountryAdvisories({
+    countryId,
+    counts,
+    approval: leadershipData?.approval ?? null,
+    activePresidentElection,
+  });
 
   return (
     <div className="min-h-screen bg-background pb-16">
@@ -456,12 +475,12 @@ export default function CountryOverviewClient({
           directory into everything this country contains, then the detail.
           The photo is deliberately short so the directory starts high on a
           phone. */}
-      <main className="mx-auto min-w-0 max-w-7xl space-y-12 overflow-x-hidden px-4 py-6 sm:px-6 sm:py-10 lg:px-8">
+      <main className="mx-auto min-w-0 max-w-7xl space-y-8 overflow-x-hidden px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
         <div className="space-y-3">
           <BackButton />
 
           {/* Header band: the page's one surface change. */}
-          <header className="overflow-hidden rounded-xl border border-card-border bg-card">
+          <header className="overflow-hidden rounded-xl border border-card-border bg-card shadow-card">
             {bannerImage && (
               <div className="relative h-[96px] w-full sm:h-[150px]">
                 <HeroImage
@@ -563,6 +582,13 @@ export default function CountryOverviewClient({
         {/* Beta banner, kept directly under the header, because it changes how
             everything below it should be read. */}
         {availability.displayState === "beta-access" && <BetaBanner countryName={name} />}
+
+        {/* Live non-blocking signals derived from already-loaded figures. */}
+        <AdvisoryStrip
+          items={advisories}
+          title="Live signals"
+          subtitle="Detected from current conditions — optional depending on strategy"
+        />
 
         {/* Explore directory, the reason the page exists. Everything a country
             contains is one tap from here, each entry carrying a live figure so

@@ -27,10 +27,45 @@ export async function getGameStateCollection(db?: Db) {
  * Callers keep their own default (`?? DEFAULT_SEED_PRESET`, `?? "1953-default"`, …)
  * so this stays a pure "what does the world say" read.
  */
+const GAME_STATE_PRESET_CACHE_TTL_MS = 30_000;
+const gameStatePresetCache = new Map<string, { preset: string | undefined; expiresAt: number }>();
+
+function getPresetCacheDbName(db: Db | undefined): string | null {
+  if (!db) return null;
+  const name = (db as { databaseName?: unknown }).databaseName;
+  return typeof name === "string" && name.length > 0 ? name : null;
+}
+
+/** Invalidate the cached world preset for one database or all. */
+export function invalidateGameStatePresetCache(dbName?: string): void {
+  if (dbName) {
+    gameStatePresetCache.delete(dbName);
+    return;
+  }
+  gameStatePresetCache.clear();
+}
+
 export async function getGameStatePreset(db?: Db): Promise<string | undefined> {
-  const collection = await getGameStateCollection(db);
+  const database = db ?? (await getDb());
+  const dbName = getPresetCacheDbName(database);
+  const now = Date.now();
+  if (dbName) {
+    const cached = gameStatePresetCache.get(dbName);
+    if (cached && cached.expiresAt > now) {
+      return cached.preset;
+    }
+  }
+
+  const collection = await getGameStateCollection(database);
   const gs = await collection.findOne({ _id: "current" }, { projection: { preset: 1 } });
-  return gs?.preset ?? undefined;
+  const preset = gs?.preset ?? undefined;
+  if (dbName) {
+    gameStatePresetCache.set(dbName, {
+      preset,
+      expiresAt: now + GAME_STATE_PRESET_CACHE_TTL_MS,
+    });
+  }
+  return preset;
 }
 
 // Re-exported so existing server-side importers keep working. The constant

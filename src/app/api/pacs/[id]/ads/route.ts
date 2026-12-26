@@ -14,6 +14,7 @@ const schema = z.object({
   bucket: z.string().min(1).max(64),
   count: z.number().int().positive().max(50),
   direction: z.enum(["support", "oppose"]),
+  citedBillId: z.string().min(1).max(64).optional(),
 });
 
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {

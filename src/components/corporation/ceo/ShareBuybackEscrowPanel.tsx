@@ -2,14 +2,20 @@
 
 import { apiErrorText } from "@/lib/errors/catalog";
 import { useState } from "react";
-import { useCurrency } from "@/contexts/CurrencyContext";
 import type { CorporationDetail } from "../CorporationPageTypes";
 import { CURRENCY_SYMBOLS, type CurrencyCode } from "@/lib/constants/currencyCodes";
 import {
   ESCROW_WITHDRAW_COOLDOWN_TURNS,
   shouldWarnEscrowFunding,
 } from "@/lib/corporations/escrowFunding";
-import { DenseSection, InlineStatus, KVRow, Segmented, SmallButton } from "../dense/DenseKit";
+import {
+  DenseSection,
+  InlineStatus,
+  KVRow,
+  Segmented,
+  SmallButton,
+  useCorpMoney,
+} from "../dense/DenseKit";
 
 // ── Share Buyback & Escrow Panel ─────────────────────────────────────────────
 
@@ -22,6 +28,8 @@ interface ShareBuybackEscrowPanelProps {
   editEscrowFundingPerTurn: string;
   setEditEscrowFundingPerTurn: (val: string) => void;
   saving: boolean;
+  saveError?: string;
+  saveSuccess?: string;
   onSaveSettings: () => void;
   onRefresh: () => void;
 }
@@ -35,22 +43,28 @@ export function ShareBuybackEscrowPanel({
   editEscrowFundingPerTurn,
   setEditEscrowFundingPerTurn,
   saving,
+  saveError,
+  saveSuccess,
   onSaveSettings,
   onRefresh,
 }: ShareBuybackEscrowPanelProps) {
-  const { formatAmount, toInternalFrom } = useCurrency();
+  const money = useCorpMoney(corporation.liquidCurrencyCode, corporation.countryId);
   const liquidCode = (corporation.liquidCurrencyCode as CurrencyCode | undefined) ?? undefined;
   const sym = liquidCode ? (CURRENCY_SYMBOLS[liquidCode] ?? "$") : "$";
 
   const escrowBalance = corporation.shareEscrowBalance ?? 0;
   const isEscrowMode = editShareBuybackMode === "escrow";
   const managedMarketActive = corporation.equityMarketPoolActive === true;
+  const savedMode = corporation.shareBuybackMode ?? "instant";
+  const savedFunding = corporation.escrowFundingPerTurn ?? 0;
+  const draftFunding = Math.max(0, Number(editEscrowFundingPerTurn) || 0);
+  const buybackDirty = editShareBuybackMode !== savedMode || draftFunding !== savedFunding;
 
   const recentNetIncome = corporation.recentNetIncome ?? 0;
   const showFundingWarning =
     isEscrowMode &&
     shouldWarnEscrowFunding({
-      fundingPerTurn: Number(editEscrowFundingPerTurn) || 0,
+      fundingPerTurn: draftFunding,
       recentNetIncome,
     });
 
@@ -71,8 +85,7 @@ export function ShareBuybackEscrowPanel({
   const onCooldown = cooldownRemaining > 0;
   const canWithdraw = escrowBalance > 0 && !onCooldown;
 
-  const fmtLocal = (v: number) =>
-    liquidCode ? formatAmount(toInternalFrom(v, liquidCode), liquidCode) : formatAmount(v);
+  const fmtLocal = (v: number) => money.fmt(v);
 
   async function handleWithdraw() {
     const parsed = Number(withdrawAmount);
@@ -115,7 +128,15 @@ export function ShareBuybackEscrowPanel({
   if (managedMarketActive && escrowBalance === 0) return null;
 
   return (
-    <DenseSection title="Buyback escrow">
+    <DenseSection
+      id="ceo-buyback-escrow"
+      title="Buyback escrow"
+      help={
+        managedMarketActive
+          ? undefined
+          : "On dissolution or buyout the escrow settles first. A positive balance returns to the treasury and is paid out with everything else; a negative balance is covered from the corporation's assets, and any shortfall falls on shareholders."
+      }
+    >
       <div className="space-y-2 py-1">
         <p className="text-body-sm text-muted">
           {managedMarketActive
@@ -154,14 +175,6 @@ export function ShareBuybackEscrowPanel({
         </dl>
 
         {!managedMarketActive && (
-          <p className="text-body-sm leading-snug text-muted">
-            On dissolution or buyout the escrow settles first. A positive balance returns to the
-            treasury and is paid out with everything else; a negative balance is covered from the
-            corporation&apos;s assets, and any shortfall falls on shareholders.
-          </p>
-        )}
-
-        {!managedMarketActive && (
           <div className="space-y-1">
             {isEscrowMode && (
               <label className="flex items-center justify-between gap-2 text-body-sm text-muted">
@@ -187,8 +200,14 @@ export function ShareBuybackEscrowPanel({
                 will sweep the whole treasury into escrow each turn and leave cash at 0.
               </p>
             )}
-            <div className="flex justify-end">
-              <SmallButton tone="primary" onClick={onSaveSettings} disabled={saving}>
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <InlineStatus message={saveError} tone="error" />
+              <InlineStatus message={saveSuccess} tone="success" />
+              <SmallButton
+                tone="primary"
+                onClick={onSaveSettings}
+                disabled={saving || !buybackDirty}
+              >
                 {saving ? "Saving" : "Save buyback settings"}
               </SmallButton>
             </div>

@@ -115,26 +115,28 @@ export function CurrencyWallet({ wallet, variant, onSavingsUpdated }: Props) {
   if (variant === "strip") {
     return (
       <div className="flex items-center overflow-x-auto divide-x divide-card-border border-t border-card-border">
-        <div className="flex flex-col px-5 py-3 min-w-max">
-          <span className="text-body-sm font-medium text-muted">Campaign</span>
-          <span className="text-body-lg font-bold tabular-nums">
+        <div className="flex min-w-max flex-col px-5 py-3">
+          <span className="text-caption font-medium uppercase tracking-[0.06em] text-muted">
+            Campaign
+          </span>
+          <span className="mt-0.5 font-mono text-body font-semibold tabular-nums text-foreground">
             {formatCurrencyFaceAmount(wallet.campaign, wallet.homeCurrency)}
           </span>
         </div>
         {personalEntries.map(({ currency, balance }) => (
-          <div key={currency} className="flex flex-col px-5 py-3 min-w-max">
-            <span className="text-body-sm font-medium text-muted">
+          <div key={currency} className="flex min-w-max flex-col px-5 py-3">
+            <span className="text-caption font-medium uppercase tracking-[0.06em] text-muted">
               {currency}
               {currency === wallet.homeCurrency && (
                 <span
-                  className="ml-1 text-body-sm text-primary/70"
-                  title="Your home currency — campaign funds are held in this currency"
+                  className="ml-1.5 text-caption font-semibold text-primary"
+                  title="Your home currency - campaign funds are held in this currency"
                 >
                   HOME
                 </span>
               )}
             </span>
-            <span className="text-body-lg font-bold tabular-nums">
+            <span className="mt-0.5 font-mono text-body font-semibold tabular-nums text-foreground">
               {formatCurrencyFaceAmount(balance, currency)}
             </span>
           </div>
@@ -144,7 +146,7 @@ export function CurrencyWallet({ wallet, variant, onSavingsUpdated }: Props) {
   }
 
   return (
-    <div className="rounded-xl border border-card-border bg-card shadow-sm">
+    <div className="rounded-xl border border-card-border bg-card shadow-card">
       <div className="flex flex-col gap-2 border-b border-card-border px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
         <h3 className="text-body-lg font-bold text-foreground">Currency wallet</h3>
         {showPnlChrome && hasLiveRates && baseRates && (

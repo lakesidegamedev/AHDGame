@@ -56,7 +56,7 @@ export async function POST(
     if (result === "forbidden")
       return errorResponse(403, "Only the head of government can send country announcements");
     if (result === "cooldown")
-      return errorResponse(429, "You can send another announcement after 12 hours");
+      return errorResponse(429, "You can send another announcement after 6 hours");
     return NextResponse.json({ ok: true });
   } catch (error) {
     return handleRouteError(error);

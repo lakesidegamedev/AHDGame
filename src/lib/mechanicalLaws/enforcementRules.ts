@@ -279,3 +279,10 @@ export function findDominantGroups(input: {
 
 /** Turns a breakup case stays open for the competition authority to decide. */
 export const BREAKUP_CASE_TURNS = 6;
+
+/**
+ * Early-game grace period (turns) before structural monopoly breakup cases may
+ * open, so newly seeded or early-expanding firms are not broken up while
+ * markets are still filling out. Merger review still runs from turn 1.
+ */
+export const BREAKUP_MIN_TURN = 48;

@@ -176,6 +176,9 @@ export function BuildOrgPanel({
       : statePreview?.ok === true
         ? statePreview.effectiveCost
         : BUILD_ORG_BASE_PS_COST;
+  const openingDelayed = preview?.ok === false && preview.reason === "opening-delay";
+  const earlyCapped = preview?.ok === false && preview.reason === "early-cap";
+  const blockedMessage = openingDelayed || earlyCapped ? preview.message : null;
   const insufficientPs = !paysFromNationalPool && ps < nextPsCost;
   const noPresence = !hasPresence;
 
@@ -276,35 +279,45 @@ export function BuildOrgPanel({
         busy={busy}
         label="Build organization"
         busyLabel="Building…"
-        singleDisabled={!canBuildOrg || insufficientPs || noPresence}
-        stateDisabled={!canBuildOrg || statePoolInsufficient || noPresence}
-        nationalDisabled={!canBuildOrg || nationalPoolInsufficient || noPresence}
+        singleDisabled={
+          !canBuildOrg || openingDelayed || earlyCapped || insufficientPs || noPresence
+        }
+        stateDisabled={!canBuildOrg || openingDelayed || statePoolInsufficient || noPresence}
+        nationalDisabled={
+          !canBuildOrg || openingDelayed || earlyCapped || nationalPoolInsufficient || noPresence
+        }
         singleTitle={
-          !canBuildOrg
-            ? "Only the party chair, vice chair, or admin can build organization"
-            : noPresence
-              ? "Establish a player or elected official in this state first"
-              : insufficientPs
-                ? `Need ${nextPsCost.toFixed(0)} PS for the next build, have ${ps.toFixed(0)}`
-                : "Spend Political Strength to grow the party's Organization in this state"
+          blockedMessage
+            ? blockedMessage
+            : !canBuildOrg
+              ? "Only the party chair, vice chair, or admin can build organization"
+              : noPresence
+                ? "Establish a player or elected official in this state first"
+                : insufficientPs
+                  ? `Need ${nextPsCost.toFixed(0)} PS for the next build, have ${ps.toFixed(0)}`
+                  : "Spend Political Strength to grow the party's Organization in this state"
         }
         stateTitle={
-          !canBuildOrg
-            ? "Only the party chair, vice chair, or admin can build organization"
-            : noPresence
-              ? "Establish a player or elected official in this state first"
-              : statePoolInsufficient
-                ? `Need ${nextPsCost.toFixed(0)} PS for the next build, the state party has ${statePoolPs.toFixed(0)}`
-                : `Spend the state party's PS${poolPS ? ` (has ${poolPS.statePoolPS.toFixed(0)})` : ""}${priceFor("state")}`
+          openingDelayed && blockedMessage
+            ? blockedMessage
+            : !canBuildOrg
+              ? "Only the party chair, vice chair, or admin can build organization"
+              : noPresence
+                ? "Establish a player or elected official in this state first"
+                : statePoolInsufficient
+                  ? `Need ${nextPsCost.toFixed(0)} PS for the next build, the state party has ${statePoolPs.toFixed(0)}`
+                  : `Spend the state party's PS${poolPS ? ` (has ${poolPS.statePoolPS.toFixed(0)})` : ""}${priceFor("state")}`
         }
         nationalTitle={
-          !canBuildOrg
-            ? "Only the party chair, vice chair, or admin can build organization"
-            : noPresence
-              ? "Establish a player or elected official in this state first"
-              : nationalPoolInsufficient
-                ? `Need ${nextPsCost.toFixed(0)} PS for the next build, the national party has ${nationalPoolPs.toFixed(0)}`
-                : `Spend the national party's PS${poolPS ? ` (has ${poolPS.nationalPoolPS.toFixed(0)})` : ""}${priceFor("national-targeted")}`
+          blockedMessage
+            ? blockedMessage
+            : !canBuildOrg
+              ? "Only the party chair, vice chair, or admin can build organization"
+              : noPresence
+                ? "Establish a player or elected official in this state first"
+                : nationalPoolInsufficient
+                  ? `Need ${nextPsCost.toFixed(0)} PS for the next build, the national party has ${nationalPoolPs.toFixed(0)}`
+                  : `Spend the national party's PS${poolPS ? ` (has ${poolPS.nationalPoolPS.toFixed(0)})` : ""}${priceFor("national-targeted")}`
         }
         buttonAnim={buttonAnim}
         onSpend={handleClick}

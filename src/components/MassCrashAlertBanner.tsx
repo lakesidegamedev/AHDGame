@@ -9,25 +9,23 @@
  * Each user's dismissals are tracked server-side, so dismissing on one
  * device removes the alert across sessions.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useSignedIn } from "@/contexts/AuthDataContext";
+import type { GlobalAlertClientDto } from "@/lib/globalAlerts/loadActiveGlobalAlerts";
 
-interface AlertItem {
-  id: string;
-  kind: "mass-cascade";
-  countryCode: string;
-  insolventCorpCount: number;
-  emittedAtTurn: number;
-  emittedAtRealtimeMs: number;
-  expiresAtRealtimeMs: number;
-}
+type AlertItem = GlobalAlertClientDto;
 
 const POLL_INTERVAL_MS = 60_000; // 1 minute
 
-export function MassCrashAlertBanner() {
-  const [alerts, setAlerts] = useState<AlertItem[]>([]);
+export function MassCrashAlertBanner({
+  initialAlerts,
+}: {
+  initialAlerts?: AlertItem[];
+} = {}) {
+  const [alerts, setAlerts] = useState<AlertItem[]>(initialAlerts ?? []);
   const [dismissing, setDismissing] = useState<string | null>(null);
+  const lastLoadedAtRef = useRef<number>(0);
   // Alerts are per user; a signed-out visitor would only collect 401s.
   const signedIn = useSignedIn();
 
@@ -35,22 +33,36 @@ export function MassCrashAlertBanner() {
     if (!signedIn) return;
     let cancelled = false;
     async function load() {
+      if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
       try {
         const res = await fetch("/api/global-alerts/active");
         if (!res.ok) return;
         const body = (await res.json()) as { alerts: AlertItem[] };
+        lastLoadedAtRef.current = Date.now();
         if (!cancelled) setAlerts(body.alerts);
       } catch {
-        // ignore — banner is best-effort
+        // ignore - banner is best-effort
       }
     }
-    void load();
+    const handleVisibility = () => {
+      if (document.visibilityState !== "visible") return;
+      if (Date.now() - lastLoadedAtRef.current < POLL_INTERVAL_MS) return;
+      void load();
+    };
+    if (initialAlerts !== undefined && lastLoadedAtRef.current === 0) {
+      lastLoadedAtRef.current = Date.now();
+    }
+    if (lastLoadedAtRef.current === 0 || Date.now() - lastLoadedAtRef.current >= POLL_INTERVAL_MS) {
+      void load();
+    }
     const handle = setInterval(load, POLL_INTERVAL_MS);
+    document.addEventListener("visibilitychange", handleVisibility);
     return () => {
       cancelled = true;
       clearInterval(handle);
+      document.removeEventListener("visibilitychange", handleVisibility);
     };
-  }, [signedIn]);
+  }, [signedIn, initialAlerts]);
 
   if (alerts.length === 0) return null;
   const top = alerts[0];

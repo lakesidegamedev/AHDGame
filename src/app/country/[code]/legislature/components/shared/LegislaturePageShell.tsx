@@ -15,7 +15,7 @@ export function LegislaturePageShell({ loading, error, onRetry, header, children
   return (
     <div className="min-h-screen bg-background">
       <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
-        {loading ? <div className="mb-5 h-[220px] rounded-2xl bg-card/60 animate-pulse" /> : header}
+        {loading ? <div className="mb-5 h-[220px] rounded-xl bg-card/60 animate-pulse" /> : header}
         {!loading && error && (
           <div className="mb-4 flex items-center justify-between rounded-xl border border-warning/30 bg-warning/10 px-4 py-3 text-body text-warning">
             <span>Some data failed to load.</span>
@@ -45,15 +45,16 @@ export function LegislaturePageTabs<Tab extends string>({
   children?: ReactNode;
 }) {
   return (
-    <div className="mb-5 flex items-center gap-1 border-b border-card-border/60">
+    <div className="mb-5 flex items-center gap-1 overflow-x-auto border-b border-card-border">
       {tabs.map(({ id, label }) => (
         <button
           key={id}
           onClick={() => onTabChange(id)}
-          className={`rounded-full px-4 py-1.5 text-body font-medium transition-colors ${
+          aria-current={activeTab === id ? "page" : undefined}
+          className={`shrink-0 whitespace-nowrap border-b-2 px-3.5 py-2 text-body font-medium transition-colors ${
             activeTab === id
-              ? "bg-primary text-primary-foreground"
-              : "text-muted hover:text-foreground hover:bg-card-elevated"
+              ? "border-primary text-foreground"
+              : "border-transparent text-muted hover:border-card-border hover:text-foreground"
           }`}
         >
           {label}

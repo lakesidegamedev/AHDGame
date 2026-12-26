@@ -44,11 +44,13 @@ import { recordAudit } from "@/lib/audit/recordAudit";
 import { getNationalBudgetId } from "@/lib/bonds/sovereign";
 
 import { applyElectoralLawProvision } from "@/lib/elections/electoralLaws";
+import { applyPacContributionLawProvision } from "@/lib/pacs/contributionLaws";
 import type {
   CentralBankIndependenceProvision,
   ConstitutionalReformProvision,
   EconomicSystemReformProvision,
   ElectoralLawProvision,
+  PacContributionLawProvision,
   StimulusChecksProvision,
 } from "@/lib/db/types/legislation";
 import { applyEconomicSystemReformProvision } from "@/lib/economy/economicSystemReform";
@@ -66,6 +68,10 @@ import { sendCountryGameEvent, DISCORD_COLORS } from "@/lib/discordWebhooks";
 import { generateDiscordEventCard } from "@/lib/discord/eventCard";
 import { billChamberVoteSplits } from "@/lib/charts/voteSplitChart";
 import { calculateShiftImpacts } from "@/lib/policyShiftImpacts";
+import {
+  invertImpactsForNay,
+  partitionEnactedBillVoters,
+} from "@/lib/legislature/rules/nayVoteApproval";
 import { automationBucketImpacts, mergeBucketImpacts } from "@/lib/automationPolicy/rules";
 import { regionalDefaultLevel } from "@/lib/politicalLegislation/regionalDefaults";
 import { taxSliderRateLabel } from "@/lib/politicalLegislation/taxSlider";
@@ -89,6 +95,8 @@ import {
   separationPolicyFromOptionId,
 } from "@/lib/banking/separationBill";
 import { applyResetLawBillEnactment } from "@/lib/resetLegislation/enactBill";
+import { processUnionEndorsementBetrayals } from "@/lib/unions/endorsementBetrayal";
+import { processCoalitionPactBillBreach } from "@/lib/coalitions/commands/coalitionPact";
 
 import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
@@ -453,6 +461,21 @@ export async function onBillEnacted(
     }
   }
 
+  // PAC contribution laws: set national contribution caps and funding-source legality.
+  const pacContributionLawProvisions = (bill.provisions ?? []).filter(
+    (p) => p.type === "pac_contribution_law"
+  );
+  if (pacContributionLawProvisions.length > 0 && isNationalBill) {
+    const enactingCountryId = await getResolvedCountry();
+    for (const p of pacContributionLawProvisions) {
+      await applyPacContributionLawProvision(
+        db,
+        p as PacContributionLawProvision,
+        enactingCountryId as CountryId
+      );
+    }
+  }
+
   // Collect all provisions from the bill
   const provisions: ProvisionData[] = [];
 
@@ -510,18 +533,8 @@ export async function onBillEnacted(
   const gameState = await gameStateCollection(db).findOne({ _id: "current" });
   const fiscalYear = gameState?.currentYear ?? new Date().getFullYear();
 
-  // Collect all "for" voters from both chambers
-  const forVoters: string[] = [];
-  if (bill.votes) {
-    for (const [charId, vote] of Object.entries(bill.votes)) {
-      if (vote === "for") forVoters.push(charId);
-    }
-  }
-  if ((bill as Bill).otherChamberVotes) {
-    for (const [charId, vote] of Object.entries((bill as Bill).otherChamberVotes!)) {
-      if (vote === "for") forVoters.push(charId);
-    }
-  }
+  // Partition Aye and Nay voters across chambers and override ballots
+  const { forVoters, againstVoters } = partitionEnactedBillVoters(bill);
 
   const resolvedCountry = await getResolvedCountry();
   // UK-only bucket routing hook (unchanged behavior for non-UK)
@@ -544,6 +557,7 @@ export async function onBillEnacted(
       legTypeMap,
       currentTurn,
       forVoters,
+      againstVoters,
       billCountryId,
       bill
     );
@@ -590,7 +604,15 @@ export async function onBillEnacted(
     await syncFederalBudgetSpending(db, nationalScopeCountry);
   }
 
+  // Binding coalition pact red-line breach detection (best-effort, non-throwing)
+  if (isNationalBill) {
+    await processCoalitionPactBillBreach(db, bill, resolvedCountry ?? undefined, currentTurn);
+  }
+
   // Record policy reactions for all provisions
+
+  // Union endorsement betrayal backlash (non-throwing, isolated helper).
+  await processUnionEndorsementBetrayals(db, bill, billCountryId, currentTurn);
 
   // Refund proposal costs to the sponsor (capped at action cap; NPI has no hard cap)
   const proposalPayerId =
@@ -710,7 +732,8 @@ export async function onBillEnacted(
 
 /**
  * Process a single provision and create/update the StatePolicy record.
- * Also applies bucket approval impacts to legislators who voted FOR the bill.
+ * Also applies bucket approval impacts to legislators who voted FOR (100%)
+ * or AGAINST (inverted at 50% weight) the enacted bill.
  */
 async function processProvisionEnactment(
   db: Db,
@@ -721,6 +744,7 @@ async function processProvisionEnactment(
   legTypeMap: Map<string, LegislationType>,
   currentTurn: number,
   forVoters: string[],
+  againstVoters: string[],
   countryId?: string,
   ballots: V2BillBallots = {}
 ): Promise<void> {
@@ -913,7 +937,11 @@ async function processProvisionEnactment(
   }
 
   // Calculate and apply bucket approval impacts based on policy shift
-  if (!corporateRateHandled && lt?.policyDomain && forVoters.length > 0) {
+  if (
+    !corporateRateHandled &&
+    lt?.policyDomain &&
+    (forVoters.length > 0 || againstVoters.length > 0)
+  ) {
     const impacts = mergeBucketImpacts(
       calculateShiftImpacts(
         lt.policyDomain,
@@ -930,7 +958,15 @@ async function processProvisionEnactment(
     );
 
     if (Object.keys(impacts).length > 0) {
-      await applyBucketImpactsToVoters(db, forVoters, impacts);
+      if (forVoters.length > 0) {
+        await applyBucketImpactsToVoters(db, forVoters, impacts);
+      }
+      if (againstVoters.length > 0) {
+        const nayImpacts = invertImpactsForNay(impacts);
+        if (Object.keys(nayImpacts).length > 0) {
+          await applyBucketImpactsToVoters(db, againstVoters, nayImpacts);
+        }
+      }
     }
   }
 }

@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react";
 import Link from "next/link";
+import { Avatar } from "@/components/Avatar";
 import { Tooltip } from "@/components/ui";
 import { PILL_TRACK, pillClass } from "@/components/ui/selectedState";
 import { entityHref } from "@/lib/pacs/labels";
@@ -121,22 +122,108 @@ export function PacSegmentedControl<T extends string>({
   );
 }
 
+export function PacUnderlineTabs<T extends string>({
+  options,
+  value,
+  onChange,
+  ariaLabel,
+  className = "",
+  flush = true,
+}: {
+  options: readonly SegmentedOption<T>[];
+  value: T;
+  onChange: (next: T) => void;
+  ariaLabel: string;
+  className?: string;
+  flush?: boolean;
+}) {
+  return (
+    <div
+      role="group"
+      aria-label={ariaLabel}
+      className={`flex items-center gap-1 overflow-x-auto ${flush ? "border-b border-card-border" : ""} ${className}`}
+    >
+      {options.map((option) => {
+        const selected = option.value === value;
+        return (
+          <button
+            key={option.value}
+            type="button"
+            aria-pressed={selected}
+            onClick={() => onChange(option.value)}
+            className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-3 py-2 text-body-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+              selected
+                ? "border-primary text-foreground"
+                : "border-transparent text-muted hover:border-card-border hover:text-foreground"
+            }`}
+          >
+            <span>{option.label}</span>
+            {option.count != null && (
+              <span
+                className={`font-mono text-caption tabular-nums ${
+                  selected ? "text-primary" : "text-muted"
+                }`}
+              >
+                ({option.count})
+              </span>
+            )}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 export function PacEntityLink({
   kind,
   id,
   name,
+  avatarUrl,
+  borderKey,
+  tintColor,
+  showAvatar = false,
   className = "font-medium text-primary hover:underline",
 }: {
   kind: string | null | undefined;
   id: string | null | undefined;
   name: string;
+  avatarUrl?: string | null;
+  borderKey?: string | null;
+  tintColor?: string | null;
+  showAvatar?: boolean;
   className?: string;
 }) {
   const href = entityHref(kind, id);
-  if (!href) return <span className="font-medium text-foreground">{name}</span>;
+  const isPerson = kind === "character" || kind === "npp";
+  const content = (
+    <span className="inline-flex min-w-0 items-center gap-1.5">
+      {showAvatar && isPerson && (
+        <Avatar
+          url={avatarUrl}
+          name={name}
+          size="h-5 w-5"
+          initialClassName="text-body-sm"
+          borderKey={borderKey}
+          tintColor={tintColor}
+        />
+      )}
+      <span className="truncate">{name}</span>
+      {kind === "npp" && showAvatar && (
+        <span className="shrink-0 rounded bg-card-elevated px-1 py-0.5 text-body-sm font-medium uppercase leading-none text-muted">
+          NPP
+        </span>
+      )}
+    </span>
+  );
+  if (!href)
+    return (
+      <span className="inline-flex min-w-0 items-center font-medium text-foreground">
+        {content}
+      </span>
+    );
   return (
-    <Link href={href} className={className}>
-      {name}
+    <Link href={href} className={`inline-flex min-w-0 items-center ${className}`}>
+      {content}
     </Link>
   );
 }

@@ -31,6 +31,7 @@ import {
   tallyUnionLeaderVotes,
 } from "@/lib/unions/unionLeadershipVote";
 import { resolveUnionOwner } from "@/lib/unions/unionOwnerDisplay";
+import { fetchBordersByUserIds } from "@/lib/db/patreonBorders";
 import { isSameCountry } from "@/lib/api/sameCountry";
 import { isUnionsBanned } from "@/lib/labour/unionLaws";
 import { isUnionProsecutionBarred } from "@/lib/unions/unionProsecutionBar";
@@ -161,6 +162,23 @@ async function handleGET(_request: Request, { params }: RouteParams) {
       : [];
 
     // Roster with influence: shows who else holds sway in the union and how far behind you are.
+    const organizerCharIds = organizerDocs
+      .map((o) => o.characterId)
+      .filter((cid): cid is ObjectId => ObjectId.isValid(cid));
+    const organizerChars = organizerCharIds.length
+      ? await charactersCollection(db)
+          .find({ _id: { $in: organizerCharIds } }, { projection: { _id: 1, userId: 1 } })
+          .toArray()
+      : [];
+    const organizerBorderMap = await fetchBordersByUserIds(
+      db,
+      organizerChars
+        .map((c) => c.userId)
+        .filter((uid): uid is NonNullable<typeof uid> => Boolean(uid))
+    );
+    const userIdByCharId = new Map(
+      organizerChars.map((c) => [c._id.toString(), c.userId?.toString() ?? null])
+    );
     const totalBankedStrength = organizerDocs.reduce(
       (sum, organizer) => sum + Math.max(0, organizer.strength ?? 0),
       0
@@ -169,11 +187,15 @@ async function handleGET(_request: Request, { params }: RouteParams) {
       .map((organizer) => {
         const characterId = organizer.characterId.toString();
         const strength = Math.max(0, organizer.strength ?? 0);
+        const userId = userIdByCharId.get(characterId);
+        const border = userId ? organizerBorderMap.get(userId) : undefined;
         return {
           characterId,
           name: charMap.get(characterId)?.name ?? "Unknown",
           sequentialId: charMap.get(characterId)?.sequentialId ?? null,
           avatarUrl: charMap.get(characterId)?.avatarUrl ?? null,
+          borderKey: border?.borderKey ?? null,
+          tintColor: border?.tintColor ?? null,
           strength,
           organizeCount: organizer.organizeCount ?? 0,
           influencePct: totalBankedStrength > 0 ? (strength / totalBankedStrength) * 100 : 0,

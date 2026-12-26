@@ -87,7 +87,7 @@ export function PublicFinancialDisclosuresPanel({
           <button
             type="button"
             onClick={() => setExpanded((prev) => !prev)}
-            className="rounded-lg border border-card-border bg-surface px-3 py-1.5 text-body-sm font-medium text-foreground transition-colors hover:bg-surface/80"
+            className="rounded-lg border border-card-border bg-card px-3 py-1.5 text-body-sm font-medium text-foreground transition-colors hover:bg-card-elevated"
           >
             {expanded ? t("hide") : t("show", { count: totalCount })}
           </button>

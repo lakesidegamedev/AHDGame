@@ -16,7 +16,13 @@ import dynamic from "next/dynamic";
 // chunk lets the nation tables, headings and filters paint first instead of
 // waiting on the map's module graph.
 const WorldMapSVG = dynamic(() => import("./components/WorldMapSVG"), {
-  loading: () => <div className="aspect-[2/1] w-full animate-pulse rounded-xl bg-card" />,
+  loading: () => (
+    <div className="space-y-3" aria-hidden="true">
+      <div className="h-10 w-full animate-pulse rounded-lg bg-muted/40" />
+      <div className="aspect-[800/460] w-full animate-pulse rounded-xl bg-muted/30" />
+      <div className="h-20 w-full animate-pulse rounded-lg bg-muted/30" />
+    </div>
+  ),
 });
 import { NationsTable, PlannedNationsTable, type NationRow } from "./components/NationsTable";
 import type { WorldRoadmapCountry } from "@/lib/worldCountryRegistry";
@@ -103,25 +109,49 @@ export default function WorldClient({
   return (
     <WorldMetricFilterProvider>
       <div className="min-h-screen bg-background pb-20">
-        <main className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
-          <header className="max-w-2xl">
-            <h1 className="text-display font-bold tracking-tight text-foreground sm:text-display sm:leading-tight">
-              World
-            </h1>
-            <p className="mt-2 text-body-lg text-muted">
-              This page lists every nation in the game, with world events, trade, and the all-time
-              rankings.
-            </p>
+        <main className="mx-auto max-w-7xl space-y-8 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
+          <header className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
+            <div className="max-w-2xl">
+              <h1 className="text-display font-bold tracking-tight text-foreground sm:leading-tight">
+                World
+              </h1>
+              <p className="mt-1.5 text-body-lg text-muted">
+                Every nation in the game, with world events, trade, and the all-time rankings.
+              </p>
+            </div>
+            <div className="grid grid-cols-3 gap-px overflow-hidden rounded-xl border border-card-border bg-card-border shadow-card sm:w-auto">
+              <div className="bg-card px-4 py-2.5">
+                <div className="text-body-sm font-medium text-muted">Playable</div>
+                <div className="font-mono text-body-lg font-bold tabular-nums text-success">
+                  {playableRows.length}
+                </div>
+              </div>
+              <div className="bg-card px-4 py-2.5">
+                <div className="text-body-sm font-medium text-muted">Econ-only</div>
+                <div className="font-mono text-body-lg font-bold tabular-nums text-foreground">
+                  {econOnlyRows.length}
+                </div>
+              </div>
+              <div className="bg-card px-4 py-2.5">
+                <div className="text-body-sm font-medium text-muted">Planned</div>
+                <div className="font-mono text-body-lg font-bold tabular-nums text-muted">
+                  {hiddenRows.length + roadmap.length}
+                </div>
+              </div>
+            </div>
           </header>
 
           {/* Map */}
-          <section className="mt-8 space-y-4" aria-label="World map">
+          <section
+            className="space-y-4 rounded-2xl border border-card-border bg-card p-4 shadow-card sm:p-5"
+            aria-label="World map"
+          >
             <WorldMapSVG
               countryAccess={countryAccess}
               worldEntities={worldEntities}
               blocMapData={blocMapData}
             />
-            <div className="flex flex-wrap justify-center gap-x-6 gap-y-2 text-body-sm text-muted">
+            <div className="flex flex-wrap justify-center gap-x-6 gap-y-2 border-t border-card-border/60 pt-3 text-body-sm text-muted">
               {TIER_ORDER.map((tier) => (
                 <div key={tier} className="flex items-center gap-2">
                   <span
@@ -144,49 +174,63 @@ export default function WorldClient({
 
           <FederationFinances snapshots={legacyFinances} />
 
-          <div className="mt-12 grid gap-x-12 gap-y-12 xl:grid-cols-3">
-            <div className="min-w-0 space-y-12 xl:col-span-2">
+          <div className="grid gap-6 xl:grid-cols-3">
+            <div className="min-w-0 space-y-6 xl:col-span-2">
               {openRows.length > 0 && (
-                <section>
-                  <h2 className={MAIN_HEADING}>Nations</h2>
-                  <p className="mt-2 max-w-2xl text-body text-muted">
-                    {openRows.length} nations are open: choose one to play. Econ-only nations are
-                    open to browse, not to play. Read their politics, their legislature, and their
-                    economy to see what you are investing in. Breakaway states and nations still
-                    being built are counted separately.
-                  </p>
-                  <div className="mt-4">
+                <section className="overflow-hidden rounded-xl border border-card-border bg-card shadow-card">
+                  <div className="border-b border-card-border bg-card-muted px-5 py-3.5">
+                    <h2 className={MAIN_HEADING}>Nations</h2>
+                    <p className="mt-1 max-w-2xl text-body-sm text-muted">
+                      {openRows.length} nations are open. Econ-only nations are open to browse, not
+                      to play: inspect their politics, legislature, and economy before investing.
+                    </p>
+                  </div>
+                  <div className="px-5 py-4">
                     <NationsTable rows={openRows} />
                   </div>
                 </section>
               )}
 
               {(hiddenRows.length > 0 || roadmap.length > 0) && (
-                <section>
-                  <h2 className={MAIN_HEADING}>Planned nations</h2>
-                  <p className="mt-2 max-w-2xl text-body text-muted">
-                    Not open yet. Each is in development or planned, with its own electoral system
-                    and regional politics.
-                  </p>
-                  <div className="mt-4">
+                <section className="overflow-hidden rounded-xl border border-card-border bg-card shadow-card">
+                  <div className="border-b border-card-border bg-card-muted px-5 py-3.5">
+                    <h2 className={MAIN_HEADING}>Planned nations</h2>
+                    <p className="mt-1 max-w-2xl text-body-sm text-muted">
+                      Not open yet. Each is in development or planned, with its own electoral system
+                      and regional politics.
+                    </p>
+                  </div>
+                  <div className="px-5 py-4">
                     <PlannedNationsTable hidden={hiddenRows} roadmap={roadmap} />
                   </div>
                 </section>
               )}
             </div>
 
-            <aside className="min-w-0 space-y-10" aria-label="More of the world">
+            <aside className="min-w-0 space-y-3" aria-label="More of the world">
+              <div className="text-body-sm font-semibold uppercase tracking-wider text-muted">
+                Explore the world
+              </div>
               {links.map((link) => (
-                <section key={link.href}>
-                  <h2 className={ASIDE_HEADING}>{link.heading}</h2>
-                  <Link
-                    href={link.href}
-                    className="mt-1 inline-block text-body font-medium text-foreground underline decoration-card-border underline-offset-4 transition-colors hover:decoration-foreground"
-                  >
-                    {link.title}
-                  </Link>
+                <Link
+                  key={link.href}
+                  href={link.href}
+                  className="group block rounded-xl border border-card-border bg-card p-4 shadow-card transition-colors hover:border-primary/40 hover:bg-card-elevated/40"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <span className="text-body-sm font-medium text-muted">{link.heading}</span>
+                      <h2 className={`${ASIDE_HEADING} group-hover:text-primary`}>{link.title}</h2>
+                    </div>
+                    <span
+                      aria-hidden
+                      className="shrink-0 text-muted transition-transform group-hover:translate-x-0.5 group-hover:text-primary"
+                    >
+                      →
+                    </span>
+                  </div>
                   <p className="mt-1 text-body-sm text-muted">{link.description}</p>
-                </section>
+                </Link>
               ))}
             </aside>
           </div>

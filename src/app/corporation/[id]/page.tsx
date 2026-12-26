@@ -16,14 +16,16 @@ import { captureClientExceptionWithId } from "@/lib/observability/sentryClientLa
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useParams, useRouter, useSearchParams, usePathname } from "next/navigation";
 
-import { Skeleton } from "@/components/ui";
+import { BadgeCount, Skeleton } from "@/components/ui";
 import { ErrorRef } from "@/components/ui/ErrorRef";
 import BackButton from "@/components/BackButton";
 import { useToast } from "@/contexts/ToastContext";
+import { useOptionalAuthMe } from "@/contexts/AuthDataContext";
 import { getExchangeForCountry } from "@/lib/stockExchange/rules/exchangeRegistry";
 import { MONEY_PERIODS, type MoneyPeriod } from "@/lib/constants/moneyTimescale";
 
 import { useCorporationPageData } from "./useCorporationPageData";
+import { shouldShowBankTab } from "./bank/showBankTab";
 
 import { useSiteNavbarHeight } from "@/components/corporation/ledger/useSiteNavbarHeight";
 
@@ -33,7 +35,7 @@ import { CORP_PAGE_FEATURE_KEYS } from "@/lib/ui/corpPageFeatureKeys";
 
 import {
   CORP_TABS,
-  CEO_TAB,
+  CEO_TABS,
   DEALS_TAB,
   STRUCTURE_TAB,
   BOARD_TAB,
@@ -50,6 +52,7 @@ import {
   filterPrivateCorpBaseTabs,
   getPrivateCorpTabAccess,
 } from "@/components/corporation/privateCorpTabAccess";
+import { shouldShowBoardOfDirectors } from "@/lib/corporations/board/visibility";
 import dynamic from "next/dynamic";
 
 // Section bodies that only mount on a non-default tab are code-split: the
@@ -105,7 +108,6 @@ import type {
   CorporationDefenceView,
   FinancialFogMeta,
 } from "@/components/corporation/CorporationPageTypes";
-import { shouldShowBankTab } from "./bank/showBankTab";
 
 type CorporationResponseError = Error & {
   code: "CLIENT_ERROR";
@@ -142,6 +144,7 @@ function useCorporationDetailPageContext() {
   const searchParams = useSearchParams();
   const pathname = usePathname();
   const { showToast } = useToast();
+  const authCtx = useOptionalAuthMe();
   const id = params.id as string;
 
   const [corporation, setCorporation] = useState<CorporationDetail | null>(null);
@@ -156,15 +159,20 @@ function useCorporationDetailPageContext() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [errorRef, setErrorRef] = useState<string | null>(null);
-  const [isModerator, setIsModerator] = useState(false);
-  const [isAdmin, setIsAdmin] = useState(false);
+  const isAdmin = Boolean(authCtx?.user?.isAdmin);
+  const isModerator = Boolean(authCtx?.user?.isModerator) && !isAdmin;
+  const hasSession = authCtx ? authCtx.hasSession : true;
   const [modViewEnabled, setModViewEnabled] = useState(false);
   const [modViewLoading, setModViewLoading] = useState(false);
-  const [myCharacterId, setMyCharacterId] = useState<string | null>(null);
+  const [myCharacterId, setMyCharacterId] = useState<string | null>(
+    authCtx?.user?.character?.id ?? null
+  );
   const [myCashOnHand, setMyCashOnHand] = useState<number>(0);
   const [myCurrencyBalances, setMyCurrencyBalances] = useState<Partial<Record<string, number>>>({});
   const [myHomeCurrency, setMyHomeCurrency] = useState<string>("USD");
-  const [myAutoConvertEnabled, setMyAutoConvertEnabled] = useState(true);
+  const [myAutoConvertEnabled, setMyAutoConvertEnabled] = useState(
+    authCtx?.user?.character?.autoConvertEnabled ?? true
+  );
   const [myCorporation, setMyCorporation] = useState<{
     id: string;
     name: string;
@@ -194,7 +202,6 @@ function useCorporationDetailPageContext() {
   const [bondInfoFailed, setBondInfoFailed] = useState(false);
   const bondInfoLoadedRef = useRef(false);
   const bondInfoPromiseRef = useRef<Promise<void> | null>(null);
-  const [showBankTab, setShowBankTab] = useState(false);
 
   // Sectors state
   const [abandoningSectorId, setAbandoningSectorId] = useState<string | null>(null);
@@ -229,10 +236,14 @@ function useCorporationDetailPageContext() {
   const commoditiesTabDiscovery = useFeatureSeen(CORP_PAGE_FEATURE_KEYS.commoditiesTab);
   const { isNew: commoditiesTabIsNew, markSeen: markCommoditiesTabSeen } = commoditiesTabDiscovery;
 
-  // Started here, with the first paint, rather than in the components that render
-  // the answers: those only mount after the corporation payload lands, which put
-  // both behind a second round trip on the highest-traffic page in the game.
-  const { nationalizationStatus, openVotes } = useCorporationPageData(id, activeTab === "overview");
+  // Gated by lightweight summary hints from GET /api/corporations/[id] so
+  // corporations without nationalization status or open votes skip both fetches.
+  const { nationalizationStatus, openVotes } = useCorporationPageData(
+    id,
+    activeTab === "overview",
+    corporation?.hasNationalizationStatus,
+    corporation?.openVotesCount
+  );
 
   const corpIsPrivate = !!corporation?.isPrivate;
 
@@ -259,6 +270,41 @@ function useCorporationDetailPageContext() {
       markCommoditiesTabSeen();
     }
   }, [activeTab, markCommoditiesTabSeen]);
+
+  // Map legacy CEO Office deep-link hashes to their tab.
+  useEffect(() => {
+    if (!isCeo || activeTab !== "ceo" || typeof window === "undefined") return;
+    const hash = window.location.hash;
+    if (!hash) return;
+    const targetByHash: Record<string, CorpTabId> = {
+      "#ceo-operating-reserve": "ceo-policies",
+      "#ceo-buyback-escrow": "ceo-policies",
+      "#ceo-internal-supply": "ceo-policies",
+      "#ceo-group-supply": "ceo-policies",
+      "#ceo-supply-contracts": "ceo-policies",
+      "#ceo-supply-contracts-heading": "ceo-policies",
+      "#ceo-industrial-relations": "ceo-policies",
+      "#autopilot": "ceo-policies",
+      "#ceo-pay": "ceo-policies",
+      "#operator-policy": "ceo-policies",
+      "#ceo-governance": "ceo-actions",
+      "#ceo-leave-or-close": "ceo-actions",
+    };
+    const nextTab = targetByHash[hash];
+    if (!nextTab) return;
+    const target = corpNavLocation(ALL_CORP_TABS, nextTab);
+    const p = new URLSearchParams(searchParams.toString());
+    p.set("tab", target.superTab);
+    if (target.subTab) p.set("sub", target.subTab);
+    else p.delete("sub");
+    p.delete("board");
+    router.replace(`${pathname}?${p.toString()}${hash}`, { scroll: false });
+    window.setTimeout(() => {
+      document
+        .getElementById(hash.slice(1))
+        ?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 150);
+  }, [activeTab, isCeo, pathname, router, searchParams]);
 
   const makeCorpApiUrl = useCallback(
     (suffix = "") => {
@@ -368,104 +414,74 @@ function useCorporationDetailPageContext() {
     fetchCorporation();
   }, [fetchCorporation]);
 
-  useEffect(() => {
-    let cancelled = false;
-    void fetch(`/api/banking/corporation/${id}`)
-      .then(async (res) => {
-        const json = (await res.json().catch(() => ({}))) as {
-          visible?: boolean;
-          charter?: unknown;
-          canIssueCharter?: boolean;
-        };
-        if (!cancelled) setShowBankTab(shouldShowBankTab(json));
-      })
-      .catch(() => {
-        if (!cancelled) setShowBankTab(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [id]);
-
   const fetchViewerContext = useCallback(async () => {
-    return Promise.all([fetch("/api/character/me"), fetch("/api/auth/me")])
-      .then(async ([characterRes, authRes]) => {
+    if (!hasSession) {
+      resetViewerContext();
+      return;
+    }
+    return fetch("/api/character/me")
+      .then(async (characterRes) => {
         if (!characterRes.ok) {
           if (characterRes.status === 401) {
             resetViewerContext();
           }
-        } else {
-          const data = (await characterRes.json()) as {
-            character?: {
-              _id: string;
-              cashOnHand?: number;
-              currencyBalances?: { personal?: Partial<Record<string, number>> };
-              homeCurrency?: string;
-              autoConvertEnabled?: boolean;
-            } | null;
-            corporation?: {
-              _id: string;
-              name: string;
-              liquidCapital?: number;
-              liquidCurrencyCode?: string;
-              bankCashReserves?: number;
-              bankCurrency?: string;
-              isInvestmentBank?: boolean;
-              isNationalCorp?: boolean;
-            } | null;
-          };
-          if (!data.character) {
-            resetViewerContext();
-          } else {
-            setMyCharacterId(data.character._id);
-            // Post-Phase-8: prefer the per-currency personal balance in the
-            // character's home currency; fall back to the legacy cashOnHand field
-            // for any pre-migration clients.
-            const homeCurrency = data.character.homeCurrency ?? "USD";
-            setMyCashOnHand(
-              data.character.currencyBalances?.personal?.[homeCurrency] ??
-                data.character.cashOnHand ??
-                0
-            );
-            setMyCurrencyBalances(data.character.currencyBalances?.personal ?? {});
-            setMyHomeCurrency(homeCurrency);
-            setMyAutoConvertEnabled(data.character.autoConvertEnabled ?? true);
-
-            if (
-              data.corporation &&
-              data.corporation._id !== id &&
-              !data.corporation.isNationalCorp
-            ) {
-              setMyCorporation({
-                id: data.corporation._id,
-                name: data.corporation.name,
-                liquidCapital: data.corporation.liquidCapital ?? 0,
-                liquidCurrencyCode: data.corporation.liquidCurrencyCode,
-                bankCashReserves: data.corporation.bankCashReserves,
-                bankCurrency: data.corporation.bankCurrency,
-                isInvestmentBank: data.corporation.isInvestmentBank,
-              });
-            } else {
-              setMyCorporation(null);
-            }
-          }
+          return;
         }
-        if (authRes.ok) {
-          const authData = (await authRes.json()) as {
-            user?: { isModerator?: boolean; isAdmin?: boolean } | null;
-          };
-          const admin = Boolean(authData.user?.isAdmin);
-          setIsAdmin(admin);
-          setIsModerator(Boolean(authData.user?.isModerator) && !admin);
+        const data = (await characterRes.json()) as {
+          character?: {
+            _id: string;
+            cashOnHand?: number;
+            currencyBalances?: { personal?: Partial<Record<string, number>> };
+            homeCurrency?: string;
+            autoConvertEnabled?: boolean;
+          } | null;
+          corporation?: {
+            _id: string;
+            name: string;
+            liquidCapital?: number;
+            liquidCurrencyCode?: string;
+            bankCashReserves?: number;
+            bankCurrency?: string;
+            isInvestmentBank?: boolean;
+            isNationalCorp?: boolean;
+          } | null;
+        };
+        if (!data.character) {
+          resetViewerContext();
+          return;
+        }
+        setMyCharacterId(data.character._id);
+        // Post-Phase-8: prefer the per-currency personal balance in the
+        // character's home currency; fall back to the legacy cashOnHand field
+        // for any pre-migration clients.
+        const homeCurrency = data.character.homeCurrency ?? "USD";
+        setMyCashOnHand(
+          data.character.currencyBalances?.personal?.[homeCurrency] ??
+            data.character.cashOnHand ??
+            0
+        );
+        setMyCurrencyBalances(data.character.currencyBalances?.personal ?? {});
+        setMyHomeCurrency(homeCurrency);
+        setMyAutoConvertEnabled(data.character.autoConvertEnabled ?? true);
+
+        if (data.corporation && data.corporation._id !== id && !data.corporation.isNationalCorp) {
+          setMyCorporation({
+            id: data.corporation._id,
+            name: data.corporation.name,
+            liquidCapital: data.corporation.liquidCapital ?? 0,
+            liquidCurrencyCode: data.corporation.liquidCurrencyCode,
+            bankCashReserves: data.corporation.bankCashReserves,
+            bankCurrency: data.corporation.bankCurrency,
+            isInvestmentBank: data.corporation.isInvestmentBank,
+          });
         } else {
-          setIsModerator(false);
-          setIsAdmin(false);
+          setMyCorporation(null);
         }
       })
       .catch(async () => {
         // Preserve the current viewer state on transient failures.
       });
-  }, [id, resetViewerContext]);
+  }, [hasSession, id, resetViewerContext]);
   const enableModView = useCallback(async () => {
     if (!corporation) return;
     setModViewLoading(true);
@@ -507,9 +523,16 @@ function useCorporationDetailPageContext() {
     router.replace(`/portfolio/corporation/${pathSeg}`);
   }, [searchParams, corporation, router]);
 
-  // CEO bond-default crisis modal (non-national corps only)
+  // CEO bond-default crisis modal (non-national corps with a defaulted bond only)
   useEffect(() => {
-    if (!isCeo || !corporation || corporation.countryOwnerId) return;
+    if (
+      !isCeo ||
+      !corporation ||
+      corporation.countryOwnerId ||
+      corporation.bondSummary?.hasDefaulted !== true
+    ) {
+      return;
+    }
     async function checkBondDefault() {
       try {
         const res = await fetch(`/api/corporations/${id}/bond-default`);
@@ -564,16 +587,21 @@ function useCorporationDetailPageContext() {
   }, ["turn_complete", "market_tick"]);
 
   useEffect(() => {
-    if (activeTab === "overview" || activeTab === "credit" || activeTab === "financials") {
+    if (
+      activeTab === "credit" ||
+      activeTab === "financials" ||
+      corporation?.bondSummary?.hasDefaulted === true
+    ) {
       void fetchBondInfo();
     }
-  }, [activeTab, fetchBondInfo]);
+  }, [activeTab, corporation?.bondSummary?.hasDefaulted, fetchBondInfo]);
 
   useEffect(() => {
     if (
       corporation &&
       (isCeo || corporation.viewerIsControllingParentCeo) &&
-      !corporation.countryOwnerId
+      !corporation.countryOwnerId &&
+      (corporation.bondSummary?.activeCount ?? 0) > 0
     ) {
       void fetchBondInfo();
     }
@@ -954,19 +982,29 @@ function useCorporationDetailPageContext() {
     !!corporation.parentCorporation ||
     (corporation.subsidiaries?.length ?? 0) > 0;
 
+  const showBoardTab = shouldShowBoardOfDirectors(corporation);
   const visibleTabs = [
     ...gatedTabs,
     ...(isCeo && !isNationalCorp && corporation.canManageAcquisitions ? [DEALS_TAB] : []),
     ...(showStructureTab ? [STRUCTURE_TAB] : []),
-    ...(!isNationalCorp ? [BOARD_TAB] : []),
-    ...(isCeo && !isNationalCorp ? [CEO_TAB] : []),
+    ...(showBoardTab ? [BOARD_TAB] : []),
+    ...(isCeo && !isNationalCorp ? CEO_TABS : []),
   ];
-  const bankVisible = showBankTab;
+  const autopilotProposalCount = corporation.autopilot
+    ? Object.values(corporation.autopilot.proposals ?? {}).filter(Boolean).length
+    : 0;
+  const autopilotAdvisoryCount = corporation.autopilot?.advisories?.length ?? 0;
+  const ceoPoliciesAttentionCount = isCeo ? autopilotProposalCount + autopilotAdvisoryCount : 0;
+  const bankVisible = shouldShowBankTab({ visible: corporation.showBankTab === true });
   const navTabs = [
     ...buildCorpNavTabs(visibleTabs, {
       badges: {
         credit: hasSbaOffer && sbaDiscovery.isNew ? <NewFeatureBadge /> : undefined,
         commodities: commoditiesTabIsNew ? <NewFeatureBadge /> : undefined,
+        "ceo-policies":
+          ceoPoliciesAttentionCount > 0 ? (
+            <BadgeCount count={ceoPoliciesAttentionCount} color="warning" />
+          ) : undefined,
       },
     }),
     ...(bankVisible

@@ -30,6 +30,7 @@ import { getLowerChamberOfficeType } from "@/lib/legislature/chamberOfficeType";
 import { getGameStatePreset } from "@/lib/db/collections/gameState";
 import { getLiveLowerChamberSeats } from "@/lib/legislature/lowerChamberSeats";
 import { ParliamentaryGovernmentActions } from "./components/ParliamentaryGovernmentActions";
+import { CoalitionPactCard } from "./components/CoalitionPactCard";
 import { ReferendumConsentSection } from "@/components/uk/ReferendumConsentSection";
 import { ExecutiveTabsClient } from "./ExecutiveTabsClient";
 import { isCaretakerActive } from "@/lib/elections/rules/caretaker";
@@ -256,11 +257,21 @@ export async function ParliamentaryExecutiveHub({ countryId }: { countryId: Coun
     noConfidence,
     partyDocs,
     noConfidenceCooldownTurns,
+    pactCabinetMembers,
   ] = await Promise.all([
     govFormation?.pmNppId
       ? nppsCollection(db).findOne(
           { _id: govFormation.pmNppId, countryId, retiredAt: null },
-          { projection: { name: 1, party: 1, avatarUrl: 1 } }
+          {
+            projection: {
+              name: 1,
+              party: 1,
+              avatarUrl: 1,
+              sequentialId: 1,
+              borderKey: 1,
+              tintColor: 1,
+            },
+          }
         )
       : Promise.resolve(null),
     pmCharId ? charactersCollection(db).findOne({ _id: pmCharId }) : Promise.resolve(null),
@@ -271,6 +282,11 @@ export async function ParliamentaryExecutiveHub({ countryId }: { countryId: Coun
       .find({ countryId, sequentialId: { $in: partySeqNums } })
       .toArray(),
     loadNoConfidenceCooldown(),
+    govFormation?.coalitionPact
+      ? getCabinetMembersCollection(db)
+          .find({ countryId }, { projection: { party: 1 } })
+          .toArray()
+      : Promise.resolve([]),
   ]);
 
   // --- Government formation: active votes and viewer permissions ---
@@ -321,6 +337,40 @@ export async function ParliamentaryExecutiveHub({ countryId }: { countryId: Coun
       : null;
 
   const partyBySeq = new Map(partyDocs.map((p) => [String(p.sequentialId), p]));
+
+  const pactCabinetSeatsByParty: Record<string, number> = {};
+  for (const member of pactCabinetMembers) {
+    if (!member.party) continue;
+    const key = String(member.party);
+    pactCabinetSeatsByParty[key] = (pactCabinetSeatsByParty[key] ?? 0) + 1;
+  }
+  const pactPartyLabels: Record<
+    string,
+    { partyId: string; name: string; abbreviation: string; color: string }
+  > = {};
+  for (const partyDoc of partyDocs) {
+    const key = String(partyDoc.sequentialId);
+    pactPartyLabels[key] = {
+      partyId: key,
+      name: partyDoc.name,
+      abbreviation: partyDoc.abbreviation,
+      color: partyDoc.color,
+    };
+  }
+  const viewerCanWithdrawPact = Boolean(
+    viewerCharacterId &&
+    govFormation?.coalitionPact &&
+    govFormation.coalitionPact.status !== "broken" &&
+    ((govFormation.pmCharacterId && govFormation.pmCharacterId.equals(viewerCharacterId)) ||
+      govFormation.coalitionPact.partnerPartyIds.some((partyId) => {
+        const party = partyBySeq.get(partyId);
+        return Boolean(
+          (party?.chairId && party.chairId.equals(viewerCharacterId)) ||
+          (party?.interimChair?.characterId &&
+            party.interimChair.characterId.equals(viewerCharacterId))
+        );
+      }))
+  );
 
   const partyRows: PartyRowMeta[] = sortedParties.map(([seqKey, seats]) => ({
     seqKey,
@@ -387,7 +437,16 @@ export async function ParliamentaryExecutiveHub({ countryId }: { countryId: Coun
       result.nppId
         ? nppsCollection(db).findOne(
             { _id: result.nppId, countryId, retiredAt: null },
-            { projection: { name: 1, party: 1, avatarUrl: 1 } }
+            {
+              projection: {
+                name: 1,
+                party: 1,
+                avatarUrl: 1,
+                sequentialId: 1,
+                borderKey: 1,
+                tintColor: 1,
+              },
+            }
           )
         : Promise.resolve(null),
     ]);
@@ -422,11 +481,39 @@ export async function ParliamentaryExecutiveHub({ countryId }: { countryId: Coun
     !!viewerCharacterId &&
     !!oppositionLeaderChar &&
     oppositionLeaderChar._id.equals(viewerCharacterId);
-  const shadowAppointees: Record<string, { characterId: string; characterName: string }> = {};
-  for (const [positionId, appointment] of Object.entries(oppositionPartyDoc?.shadowCabinet ?? {})) {
+  const shadowEntries = Object.entries(oppositionPartyDoc?.shadowCabinet ?? {});
+  const shadowCharIds = shadowEntries.map(([, appointment]) => appointment.characterId);
+  const shadowChars =
+    shadowCharIds.length > 0
+      ? await charactersCollection(db)
+          .find(
+            { _id: { $in: shadowCharIds } },
+            { projection: { sequentialId: 1, avatarUrl: 1, borderKey: 1, tintColor: 1 } }
+          )
+          .toArray()
+      : [];
+  const shadowCharById = new Map(shadowChars.map((c) => [c._id.toString(), c]));
+  const shadowAppointees: Record<
+    string,
+    {
+      characterId: string;
+      characterName: string;
+      href?: string;
+      avatarUrl?: string | null;
+      borderKey?: string | null;
+      tintColor?: string | null;
+    }
+  > = {};
+  for (const [positionId, appointment] of shadowEntries) {
+    const idStr = appointment.characterId.toString();
+    const charDoc = shadowCharById.get(idStr);
     shadowAppointees[positionId] = {
-      characterId: appointment.characterId.toString(),
+      characterId: idStr,
       characterName: appointment.characterName,
+      href: charDoc ? `/character/${charDoc.sequentialId ?? idStr}` : `/character/${idStr}`,
+      avatarUrl: charDoc?.avatarUrl ?? null,
+      borderKey: charDoc?.borderKey ?? null,
+      tintColor: charDoc?.tintColor ?? null,
     };
   }
   // Candidate pool is only needed by (and only shown to) the Opposition Leader.
@@ -505,6 +592,8 @@ export async function ParliamentaryExecutiveHub({ countryId }: { countryId: Coun
             name: character.name,
             href: characterHref(character),
             avatarUrl: character.avatarUrl,
+            borderKey: character.borderKey,
+            tintColor: character.tintColor,
             partyId: character.party,
             partyName: partyDoc?.name,
             partyColor: partyDoc?.color,
@@ -512,7 +601,11 @@ export async function ParliamentaryExecutiveHub({ countryId }: { countryId: Coun
         : npp
           ? {
               name: npp.name,
+              href: `/politicians/npp/${npp.sequentialId ?? npp._id.toString()}`,
               avatarUrl: npp.avatarUrl,
+              borderKey: npp.borderKey,
+              tintColor: npp.tintColor,
+              isNPP: true,
               partyId: npp.party,
               partyName: partyDoc?.name,
               partyColor: partyDoc?.color,
@@ -612,6 +705,16 @@ export async function ParliamentaryExecutiveHub({ countryId }: { countryId: Coun
               </p>
             )}
           </div>
+
+          {govFormation?.coalitionPact && (
+            <CoalitionPactCard
+              countryCode={countryId.toLowerCase()}
+              pact={govFormation.coalitionPact}
+              currentCabinetSeatsByParty={pactCabinetSeatsByParty}
+              partyLabels={pactPartyLabels}
+              canWithdraw={viewerCanWithdrawPact}
+            />
+          )}
         </div>
 
         <div className="space-y-6">
@@ -692,10 +795,18 @@ export async function ParliamentaryExecutiveHub({ countryId }: { countryId: Coun
       {oppositionLeaderChar && shadowPositions.length > 0 && (
         <ShadowCabinetSection
           countryCode={countryId.toLowerCase()}
+          countryId={countryId}
           positions={shadowPositions.map((position) => ({ id: position.id, name: position.name }))}
           appointees={shadowAppointees}
           oppositionLeaderName={oppositionLeaderChar.name}
+          oppositionLeaderHref={characterHref(oppositionLeaderChar)}
+          oppositionLeaderAvatarUrl={oppositionLeaderChar.avatarUrl}
+          oppositionLeaderBorderKey={oppositionLeaderChar.borderKey}
+          oppositionLeaderTintColor={oppositionLeaderChar.tintColor}
           oppositionPartyName={oppositionPartyDoc?.name ?? null}
+          oppositionPartyId={oppositionPartyDoc ? String(oppositionPartyDoc.sequentialId) : null}
+          oppositionPartyColor={oppositionPartyDoc?.color ?? null}
+          oppositionPartyLogoUrl={oppositionPartyDoc?.logoUrl ?? null}
           viewerIsOppositionLeader={viewerIsOppositionLeader}
           eligibleCharacters={shadowEligibleCharacters}
         />
@@ -711,7 +822,15 @@ export async function ParliamentaryExecutiveHub({ countryId }: { countryId: Coun
     <UKGovernmentLayout
       pmSummary={{
         name: pmCharacter?.name ?? pmNpp?.name ?? null,
-        profileHref: pmCharacter ? characterHref(pmCharacter) : null,
+        profileHref: pmCharacter
+          ? characterHref(pmCharacter)
+          : pmNpp
+            ? `/politicians/npp/${pmNpp.sequentialId ?? pmNpp._id.toString()}`
+            : null,
+        avatarUrl: pmCharacter?.avatarUrl ?? pmNpp?.avatarUrl ?? null,
+        borderKey: pmCharacter?.borderKey ?? pmNpp?.borderKey ?? null,
+        tintColor: pmCharacter?.tintColor ?? pmNpp?.tintColor ?? null,
+        isNPP: !pmCharacter && Boolean(pmNpp),
         partyName: pmPartyDoc?.name ?? null,
         partyColor: pmPartyDoc?.color ?? null,
         partyId: pmCharacter?.party ?? pmNpp?.party ?? null,

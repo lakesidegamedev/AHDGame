@@ -97,30 +97,30 @@ describe("physical CEO attrition proof", () => {
     {
       wholePlantsOn: true,
       wear: 0,
-      expectedStock: 960,
+      expectedStock: 24_000,
       expectedCount: 16,
       expectedRemainder: 0,
-      expectedWear: 9.6,
+      expectedWear: 240,
       expectedBook: 10000,
       workers: 0,
     },
     {
       wholePlantsOn: true,
-      wear: 55,
-      expectedStock: 900,
+      wear: 1_375,
+      expectedStock: 22_500,
       expectedCount: 15,
       expectedRemainder: 0,
-      expectedWear: 4.6,
+      expectedWear: 115,
       expectedBook: 9375,
       workers: 100,
     },
     {
       wholePlantsOn: false,
-      wear: 7,
-      expectedStock: 950.4,
+      wear: 175,
+      expectedStock: 23_760,
       expectedCount: 15,
-      expectedRemainder: 50.4,
-      expectedWear: 7,
+      expectedRemainder: 1_260,
+      expectedWear: 175,
       expectedBook: 9900,
       workers: 100,
     },
@@ -130,7 +130,7 @@ describe("physical CEO attrition proof", () => {
       { _id: f.sector._id },
       {
         $set: {
-          capitalStock: 960,
+          capitalStock: 24_000,
           plantCount: 16,
           plantUnitRemainder: 0,
           plantWearUnits: scenario.wear,
@@ -196,9 +196,14 @@ describe("physical CEO attrition proof", () => {
               plantWearUnits: sector.plantWearUnits,
             },
             plantSizeForSector(sector),
-            { lossUnits: 50.4 }
+            { lossUnits: 1_260 }
           )
-        ).toMatchObject({ capitalStock: 900, plantCount: 15, plantsRemoved: 1, plantWearUnits: 0 });
+        ).toMatchObject({
+          capitalStock: 22_500,
+          plantCount: 15,
+          plantsRemoved: 1,
+          plantWearUnits: 0,
+        });
       }
     }
     expect(await f.db.collection("corporateSectors").findOne({ _id: f.sector._id })).toEqual(
@@ -216,10 +221,10 @@ describe("physical CEO attrition proof", () => {
   ])("whole-plant wear rolls back a landed $collection.$op before retry", async (point) => {
     const f = fixture();
     const originalLedger = {
-      capitalStock: 960,
+      capitalStock: 24_000,
       plantCount: 16,
       plantUnitRemainder: 0,
-      plantWearUnits: 55,
+      plantWearUnits: 1_375,
     };
     await f.db
       .collection("corporateSectors")
@@ -239,19 +244,19 @@ describe("physical CEO attrition proof", () => {
     await shedSectorsForCorps(f.db, view, [f.corp], 0.01, new Date(0), "Inactive CEO", true, 11);
     const published = view.sectorsByCorp.get(String(f.corp._id))![0];
     expect(published).toMatchObject({
-      capitalStock: 900,
+      capitalStock: 22_500,
       plantCount: 15,
       plantUnitRemainder: 0,
       capacityBookAnchor: 9375,
     });
-    expect(published.plantWearUnits).toBeCloseTo(4.6, 10);
+    expect(published.plantWearUnits).toBeCloseTo(115, 10);
     const committed = await f.db.collection("corporateSectors").findOne({ _id: f.sector._id });
     expect(committed).toMatchObject({
-      capitalStock: 900,
+      capitalStock: 22_500,
       plantCount: 15,
       plantUnitRemainder: 0,
       capacityBookAnchor: 9375,
     });
-    expect(committed?.plantWearUnits).toBeCloseTo(4.6, 10);
+    expect(committed?.plantWearUnits).toBeCloseTo(115, 10);
   });
 });

@@ -44,6 +44,7 @@ export function StateFlag({ stateId, stateName }: { stateId: string; stateName: 
       alt={stateName}
       width={24}
       height={16}
+      loading="lazy"
       className="rounded-sm object-cover shrink-0 w-6 h-4"
       onError={() => setFailed(true)}
     />

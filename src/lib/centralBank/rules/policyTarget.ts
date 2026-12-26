@@ -12,7 +12,7 @@ export const INFLATION_TARGET_MIN = 0.5;
 export const INFLATION_TARGET_MAX = 8.0;
 export const INFLATION_TARGET_STEP = 0.25;
 /** Cooldown between target revisions so chairs cannot reset scrutiny every turn. */
-export const INFLATION_TARGET_COOLDOWN_TURNS = 24;
+export const INFLATION_TARGET_COOLDOWN_TURNS = 12;
 
 export type ForwardGuidanceStance = "hawkish" | "neutral" | "dovish";
 

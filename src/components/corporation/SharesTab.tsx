@@ -16,8 +16,9 @@ import MyHoldingsPanel from "./shares/MyHoldingsPanel";
 import OpenOrdersPanel from "./shares/OpenOrdersPanel";
 import { HoldingTermSelector } from "./shares/HoldingTermSelector";
 import PrivateSalePanel from "./shares/PrivateSalePanel";
-import ShareStructurePanel from "./shares/ShareStructurePanel";
+import { StockSplitModal } from "./shares/StockSplitModal";
 import ShareHistoryPanel from "./shares/ShareHistoryPanel";
+import { formatShares } from "@/lib/ui/numbers";
 import {
   totalVotingPower as computeTotalVotingPower,
   shareholderVotingPower,
@@ -29,7 +30,7 @@ import SharePurchaseModal from "./shares/SharePurchaseModal";
 import ShareIssuanceModal from "./shares/ShareIssuanceModal";
 import { CorporationVoteCard } from "./votes/CorporationVoteCard";
 import { fetchJson } from "@/lib/observability/fetchJson";
-import { DenseSection, Segmented } from "./dense/DenseKit";
+import { DenseSection, KVList, KVRow, Segmented, SmallButton } from "./dense/DenseKit";
 
 type SharesSubTab = "market" | "history";
 
@@ -88,6 +89,7 @@ export default function SharesTab({
     }
   };
   const [showIssuanceModal, setShowIssuanceModal] = useState(false);
+  const [showSplitModal, setShowSplitModal] = useState(false);
   const [openVotes, setOpenVotes] = useState<{ _id: string; type: string }[]>([]);
 
   useEffect(() => {
@@ -182,6 +184,15 @@ export default function SharesTab({
           isCeo={isCeo}
           onClose={closePurchase}
           onSuccess={handleTradeSuccess}
+        />
+      )}
+
+      {showSplitModal && isCeo && (
+        <StockSplitModal
+          open={showSplitModal}
+          onClose={() => setShowSplitModal(false)}
+          corporation={corporation}
+          trading={trading}
         />
       )}
 
@@ -306,7 +317,19 @@ export default function SharesTab({
                 myEscrowedTotal={myEscrowedTotal}
               />
             )}
-            {isCeo && <ShareStructurePanel corporation={corporation} trading={trading} />}
+            {isCeo && trading.canEditShareStructureTarget && (
+              <DenseSection title="Share structure" meta="Major">
+                <KVList>
+                  <KVRow
+                    label="Total shares"
+                    value={formatShares(corporation.totalShares)}
+                    action={
+                      <SmallButton onClick={() => setShowSplitModal(true)}>Stock split</SmallButton>
+                    }
+                  />
+                </KVList>
+              </DenseSection>
+            )}
             {!myCharacterId && <SignInPrompt />}
           </aside>
         </div>

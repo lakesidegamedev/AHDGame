@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { advanceProducerEconomy, type ProductionPlan } from "./production";
-import { shortageAsk, shortageAskStep, SHORTAGE_ASK_DEFAULT_MAX_STEP } from "./shortageAskRules";
+import {
+  shortageAsk,
+  shortageAskStep,
+  SHORTAGE_ASK_DEFAULT_MAX_STEP,
+  SHORTAGE_ASK_MAX_STEP_CAP,
+} from "./shortageAskRules";
 import type { MarketAccount, PurchaseOrder } from "./rules";
 
 describe("shortage ask rules", () => {
@@ -16,6 +21,26 @@ describe("shortage ask rules", () => {
   it("scales the step with the unfilled share below the cap", () => {
     expect(shortageAskStep({ pressure: 1.1, soldOut: true })).toBeCloseTo(0.025);
     expect(shortageAskStep({ pressure: 1.6, soldOut: true, maxStep: 0.1 })).toBeCloseTo(0.1);
+    expect(shortageAskStep({ pressure: 2, soldOut: true, maxStep: 0.2 })).toBeCloseTo(
+      SHORTAGE_ASK_MAX_STEP_CAP
+    );
+  });
+
+  it("does not raise or hold above clearing when the seller's own state market is oversupplied", () => {
+    expect(
+      shortageAskStep({ pressure: 1.5, soldOut: true, localOversupplied: true, maxStep: 0.2 })
+    ).toBe(0);
+    expect(
+      shortageAsk({
+        clearingUnitPrice: 120.94,
+        referenceUnitPrice: 123.31,
+        pressure: 1.17,
+        soldOut: true,
+        ownAskUnitPrice: 126.11,
+        holdOwnAskOnSellout: true,
+        localOversupplied: true,
+      })
+    ).toBe(120.94);
   });
 
   it("holds the clearing when the lane cleared, the seller had stock left, or there is no reading", () => {

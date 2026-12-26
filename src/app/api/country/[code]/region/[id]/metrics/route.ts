@@ -206,7 +206,7 @@ export async function GET(
       {
         headers: {
           // cache policy: game-state — stateMetrics updated every turn; short CDN TTL
-          "Cache-Control": "public, s-maxage=60, stale-while-revalidate=120, no-transform",
+          "Cache-Control": "public, s-maxage=60, stale-while-revalidate=120",
         },
       }
     );

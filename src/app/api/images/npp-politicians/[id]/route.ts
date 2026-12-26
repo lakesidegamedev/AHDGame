@@ -44,7 +44,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     headers: {
       "Content-Type": contentType,
       "Content-Disposition": "inline",
-      "Cache-Control": "public, max-age=604800, stale-while-revalidate=86400, no-transform",
+      "Cache-Control": "public, max-age=604800, stale-while-revalidate=86400",
       "X-Content-Type-Options": "nosniff",
     },
   });

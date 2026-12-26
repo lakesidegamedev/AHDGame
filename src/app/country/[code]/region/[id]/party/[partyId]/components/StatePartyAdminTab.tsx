@@ -59,10 +59,10 @@ export function StatePartyAdminTab({ stateParty, onUpdate }: StatePartyAdminTabP
   return (
     <div className="space-y-6">
       {/* Admin Warning Banner */}
-      <div className="rounded-xl border border-red-500/30 bg-red-500/10 p-4">
+      <div className="rounded-xl border border-error/30 bg-error/10 p-4">
         <div className="flex items-start gap-3">
           <svg
-            className="h-5 w-5 text-red-500 shrink-0 mt-0.5"
+            className="h-5 w-5 text-error shrink-0 mt-0.5"
             fill="none"
             viewBox="0 0 24 24"
             stroke="currentColor"
@@ -75,8 +75,8 @@ export function StatePartyAdminTab({ stateParty, onUpdate }: StatePartyAdminTabP
             />
           </svg>
           <div>
-            <h3 className="font-semibold text-red-400">Admin controls</h3>
-            <p className="text-body text-red-300/80 mt-1">
+            <h3 className="font-semibold text-error">Admin controls</h3>
+            <p className="text-body text-error/85 mt-1">
               These controls allow direct manipulation of the state party. Changes take effect
               immediately.
             </p>
@@ -100,14 +100,9 @@ export function StatePartyAdminTab({ stateParty, onUpdate }: StatePartyAdminTabP
       />
 
       {/* Danger Zone */}
-      <div className="rounded-xl border border-red-500/50 bg-red-500/5 p-6 space-y-4">
+      <div className="rounded-xl border border-error/50 bg-error/5 p-6 space-y-4">
         <div className="flex items-center gap-2">
-          <svg
-            className="h-5 w-5 text-red-500"
-            fill="none"
-            viewBox="0 0 24 24"
-            stroke="currentColor"
-          >
+          <svg className="h-5 w-5 text-error" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path
               strokeLinecap="round"
               strokeLinejoin="round"
@@ -115,10 +110,10 @@ export function StatePartyAdminTab({ stateParty, onUpdate }: StatePartyAdminTabP
               d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
             />
           </svg>
-          <h3 className="font-semibold text-red-400">Danger zone</h3>
+          <h3 className="font-semibold text-error">Danger zone</h3>
         </div>
 
-        <div className="rounded-lg border border-red-500/30 bg-background p-4">
+        <div className="rounded-lg border border-error/30 bg-background p-4">
           <div className="flex items-center justify-between gap-4">
             <div>
               <div className="font-medium text-body">Delete state party organization</div>
@@ -130,7 +125,7 @@ export function StatePartyAdminTab({ stateParty, onUpdate }: StatePartyAdminTabP
             <button
               onClick={handleDeleteStateParty}
               disabled={deleting}
-              className="shrink-0 rounded-lg border border-red-500 bg-red-500/10 px-4 py-2 text-body font-medium text-red-400 hover:bg-red-500/20 disabled:opacity-50 transition-colors"
+              className="shrink-0 rounded-lg border border-error bg-error/10 px-4 py-2 text-body font-medium text-error hover:bg-error/20 disabled:opacity-50 transition-colors"
             >
               {deleting ? "Deleting..." : "Delete"}
             </button>

@@ -162,4 +162,128 @@ describe("LoanBookTable lending stance feedback", () => {
     expect(seen[0]).toMatch(/BB/);
     expect(seen[0]).toMatch(/per turn/);
   });
+
+  it("shows borrower credit flags and submits CEO recourse actions", async () => {
+    const fetchMock = vi.fn(
+      async () =>
+        ({
+          ok: true,
+          json: async () => ({ success: true, status: "current" }),
+        }) as Response
+    );
+    global.fetch = fetchMock as unknown as typeof fetch;
+    const onChanged = vi.fn();
+    const loans: ConsolePayload["loans"] = [
+      {
+        id: "loan-1",
+        borrowerType: "character",
+        borrower: { id: "char-1", name: "Jordan Reed", sequentialId: 42 },
+        creditBand: null,
+        principal: 1_000_000,
+        outstanding: 600_000,
+        ratePercent: 9.5,
+        originatedTurn: 100,
+        termTurns: 24,
+        status: "defaulted",
+        arrearsTurns: 8,
+        defaultedAtTurn: 112,
+        borrowerCreditFlag: { active: true, penaltyUntilTurn: 208, defaultCount: 1 },
+      },
+      {
+        id: "loan-2",
+        borrowerType: "corporation",
+        borrower: { id: "corp-2", name: "Harbor Freight Co.", sequentialId: 9 },
+        creditBand: null,
+        principal: 2_000_000,
+        outstanding: 0,
+        ratePercent: 8.2,
+        originatedTurn: 90,
+        termTurns: 36,
+        status: "written_off",
+        arrearsTurns: 0,
+        writtenOffAmount: 750_000,
+        writtenOffAtTurn: 120,
+      },
+    ];
+
+    render(
+      <LoanBookTable
+        loans={loans}
+        currency="USD"
+        householdBook={null}
+        corporationId="corp1"
+        canMutate
+        onChanged={onChanged}
+        showToast={() => {}}
+      />
+    );
+
+    expect(screen.getByText("1 delinquent loan")).toBeTruthy();
+    expect(screen.getByText("Penalty T208")).toBeTruthy();
+    expect(screen.getByText("since T112")).toBeTruthy();
+    expect(screen.getByText("written off")).toBeTruthy();
+    expect(screen.getByText("at T120")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Restructure" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/corporations/corp1/bank/loans/loan-1/action",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ action: "restructure" }),
+      })
+    );
+    expect(onChanged).toHaveBeenCalledOnce();
+  });
+
+  it("displays the borrower credit dossier on pending loan applications", () => {
+    const loans: ConsolePayload["loans"] = [
+      {
+        id: "loan-pending-1",
+        borrowerType: "corporation",
+        borrower: { id: "corp-9", name: "Atlantic Steel Corp", sequentialId: 19 },
+        creditBand: null,
+        principal: 500_000,
+        outstanding: 500_000,
+        ratePercent: 11.75,
+        originatedTurn: 450,
+        termTurns: 24,
+        status: "pending",
+        arrearsTurns: 0,
+        borrowerCreditFlag: { active: false, penaltyUntilTurn: null, defaultCount: 2 },
+        borrowerDossier: {
+          creditTier: "priorDefault",
+          defaultCount: 2,
+          activePenalty: false,
+          penaltyUntilTurn: null,
+          penaltyTurnsRemaining: 0,
+          outstandingDebtLoad: 1_250_000,
+          activeLoanCount: 3,
+          quotedRiskAdjustedApr: 11.75,
+          tierSpreadAddOnPp: 2.5,
+          creditRating: "BB",
+        },
+      },
+    ];
+
+    render(
+      <LoanBookTable
+        loans={loans}
+        currency="USD"
+        householdBook={null}
+        corporationId="corp1"
+        canMutate
+        onChanged={() => {}}
+        showToast={() => {}}
+      />
+    );
+
+    expect(screen.getByText("Prior default")).toBeTruthy();
+    expect(screen.getByText("BB")).toBeTruthy();
+    const dossier = screen.getByLabelText("Borrower credit dossier");
+    expect(dossier.textContent).toContain("Defaults: 2");
+    expect(dossier.textContent).toContain("(3 loans)");
+    expect(dossier.textContent).toContain("11.75%");
+    expect(dossier.textContent).toContain("+2.50pp tier");
+  });
 });

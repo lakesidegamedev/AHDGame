@@ -6,7 +6,7 @@ import { checkRateLimit, rateLimitResponse, BOT_FINANCIAL_LIMITS } from "@/lib/a
 import { getEnabledCountryIds } from "@/lib/countryAccess";
 import { BOND_UNIT_FACE_VALUE, BOND_MATURITY_LABELS } from "@/lib/db/types/bond";
 import type { BondMaturityTurns } from "@/lib/db/types/bond";
-import { getGameState } from "@/lib/gameState";
+import { getCachedGameStateCore } from "@/lib/gameState";
 import { ObjectId } from "mongodb";
 import { corpCapitalToAnchor, loadFxRatesByCurrency } from "@/lib/currency/corporationCapital";
 import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencies";
@@ -42,7 +42,7 @@ export async function GET(request: Request) {
     const perPage = 10;
 
     const db = await getDb();
-    const gameState = await getGameState();
+    const gameState = await getCachedGameStateCore(db);
     const currentTurn = gameState?.currentTurn ?? 1;
 
     // Optionally filter by corporation name

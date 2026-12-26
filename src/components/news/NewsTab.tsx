@@ -5,7 +5,6 @@ import type { SerializedPost } from "./NewsPost";
 import { NewsFeed } from "./NewsFeed";
 import { NewsWhoToWatch } from "./NewsWhoToWatch";
 import { useHasSession } from "@/contexts/AuthDataContext";
-import { pillClass } from "@/components/ui/selectedState";
 import type { NewsCategory } from "@/lib/db/types/newsPost";
 import type { NewsSort } from "@/lib/news/queries/newsQueries";
 import { WIRE_NEWS_CATEGORIES, type NewsTabFeed } from "@/lib/news/types";
@@ -92,7 +91,7 @@ export function NewsTab({
         {/* Feed — 2/3 width */}
         <div className="lg:col-span-2 min-w-0 space-y-3">
           <div
-            className="flex flex-wrap gap-2 rounded-xl border border-card-border bg-card p-1"
+            className="flex flex-wrap gap-1 border-b border-card-border"
             role="tablist"
             aria-label="News feeds"
           >
@@ -101,10 +100,10 @@ export function NewsTab({
               role="tab"
               aria-selected={activeFeed === "article"}
               onClick={() => onActiveFeedChange("article")}
-              className={`flex-1 min-w-[110px] rounded-lg px-3 py-2 text-body font-semibold transition-colors ${
+              className={`-mb-px border-b-2 px-4 py-2 text-body font-semibold whitespace-nowrap transition-colors ${
                 activeFeed === "article"
-                  ? "bg-primary text-primary-foreground shadow-sm"
-                  : "text-muted hover:text-foreground hover:bg-card-muted/60"
+                  ? "border-primary text-foreground"
+                  : "border-transparent text-muted hover:border-card-border hover:text-foreground"
               }`}
             >
               News
@@ -115,10 +114,10 @@ export function NewsTab({
                 role="tab"
                 aria-selected={activeFeed === "wire"}
                 onClick={() => onActiveFeedChange("wire")}
-                className={`flex-1 min-w-[110px] rounded-lg px-3 py-2 text-body font-semibold transition-colors ${
+                className={`-mb-px border-b-2 px-4 py-2 text-body font-semibold whitespace-nowrap transition-colors ${
                   activeFeed === "wire"
-                    ? "bg-primary text-primary-foreground shadow-sm"
-                    : "text-muted hover:text-foreground hover:bg-card-muted/60"
+                    ? "border-primary text-foreground"
+                    : "border-transparent text-muted hover:border-card-border hover:text-foreground"
                 }`}
               >
                 Wire Service
@@ -129,10 +128,10 @@ export function NewsTab({
               role="tab"
               aria-selected={activeFeed === "advertisement"}
               onClick={() => onActiveFeedChange("advertisement")}
-              className={`flex-1 min-w-[110px] rounded-lg px-3 py-2 text-body font-semibold transition-colors ${
+              className={`-mb-px border-b-2 px-4 py-2 text-body font-semibold whitespace-nowrap transition-colors ${
                 activeFeed === "advertisement"
-                  ? "bg-primary text-primary-foreground shadow-sm"
-                  : "text-muted hover:text-foreground hover:bg-card-muted/60"
+                  ? "border-primary text-foreground"
+                  : "border-transparent text-muted hover:border-card-border hover:text-foreground"
               }`}
             >
               Sponsored
@@ -155,7 +154,7 @@ export function NewsTab({
           )}
           {activeFeed === "wire" && (
             <div
-              className="flex flex-wrap items-center gap-1.5"
+              className="flex items-center gap-0.5 overflow-x-auto border-b border-card-border"
               role="group"
               aria-label="Filter wire dispatches by category"
             >
@@ -163,7 +162,11 @@ export function NewsTab({
                 type="button"
                 aria-pressed={wireCategory === null}
                 onClick={() => setWireCategory(null)}
-                className={`px-3 py-1 text-body-sm ${pillClass(wireCategory === null)}`}
+                className={`shrink-0 whitespace-nowrap border-b-2 px-3 py-2 text-body-sm font-medium transition-colors ${
+                  wireCategory === null
+                    ? "border-primary text-foreground"
+                    : "border-transparent text-muted hover:border-card-border hover:text-foreground"
+                }`}
               >
                 All
               </button>
@@ -173,7 +176,11 @@ export function NewsTab({
                   type="button"
                   aria-pressed={wireCategory === category}
                   onClick={() => setWireCategory(category)}
-                  className={`px-3 py-1 text-body-sm ${pillClass(wireCategory === category)}`}
+                  className={`shrink-0 whitespace-nowrap border-b-2 px-3 py-2 text-body-sm font-medium transition-colors ${
+                    wireCategory === category
+                      ? "border-primary text-foreground"
+                      : "border-transparent text-muted hover:border-card-border hover:text-foreground"
+                  }`}
                 >
                   {WIRE_CATEGORY_LABELS[category]}
                 </button>

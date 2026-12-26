@@ -51,6 +51,7 @@ import { GovernorOfficeClient } from "./GovernorOfficeClient";
 import { ADDRESS_COOLDOWN_TURNS } from "@/lib/constants/governorOffice";
 import { formatElectionTypeLabel } from "@/lib/utils/electionLabels";
 import { buildPartyIdResolver } from "@/lib/parties/partyMatch";
+import { taxSliderRateLabel } from "@/lib/politicalLegislation/taxSlider";
 import { officePoolTopUpStatus } from "@/lib/actions/officePoolTopUpRules";
 import { resolveRegionOfficeBannerImage } from "@/lib/constants/regionBanner";
 import { charactersCollection } from "@/lib/db/repositories/characters";
@@ -141,6 +142,7 @@ export default async function GovernorOfficePage({ params }: Props) {
   // separately costs many round trips on a slow page.
   const [
     holderChar,
+    holderNpp,
     holderPartyDoc,
     officeState,
     awaitingAssentBills,
@@ -159,7 +161,13 @@ export default async function GovernorOfficePage({ params }: Props) {
     officeHolder?.characterId
       ? charactersCollection(db).findOne(
           { _id: officeHolder.characterId },
-          { projection: { avatarUrl: 1, userId: 1 } }
+          { projection: { avatarUrl: 1, userId: 1, sequentialId: 1 } }
+        )
+      : Promise.resolve(null),
+    officeHolder?.isNPP && officeHolder?.nppId
+      ? nppsCollection(db).findOne(
+          { _id: officeHolder.nppId },
+          { projection: { sequentialId: 1, avatarUrl: 1 } }
         )
       : Promise.resolve(null),
     hasHolderParty
@@ -207,7 +215,6 @@ export default async function GovernorOfficePage({ params }: Props) {
     legislationTypesCollection(db)
       .find({
         nationalOnly: { $ne: true },
-        taxRateChange: { $exists: false },
         $or: [{ countryScope: legTypeCountryScope }, { countryScope: { $exists: false } }],
       })
       .project<{ _id: string; name: string; policyOptions?: { id: string; name: string }[] }>({
@@ -267,7 +274,14 @@ export default async function GovernorOfficePage({ params }: Props) {
     getGameTime(),
   ]);
   // Holder chip data, resolved in the batch above.
-  const officeHolderAvatarUrl: string | null = holderChar?.avatarUrl ?? null;
+  const officeHolderAvatarUrl: string | null =
+    holderChar?.avatarUrl ?? holderNpp?.avatarUrl ?? null;
+  const officeHolderIsNpp = Boolean(officeHolder?.isNPP && !officeHolder?.characterId);
+  const officeHolderProfileHref: string | null = officeHolder?.characterId
+    ? `/character/${holderChar?.sequentialId ?? officeHolder.characterId.toString()}`
+    : officeHolderIsNpp && officeHolder?.nppId
+      ? `/politicians/npp/${holderNpp?.sequentialId ?? officeHolder.nppId.toString()}`
+      : null;
   const holderBorderMap = holderChar?.userId
     ? await fetchBordersByUserIds(db, [holderChar.userId])
     : new Map();
@@ -570,6 +584,8 @@ export default async function GovernorOfficePage({ params }: Props) {
         // country config into the browser for one label.
         ordersLabel={getExecutiveOrderNamePlural(countryId)}
         officeHolderName={officeHolder?.characterName ?? null}
+        officeHolderProfileHref={officeHolderProfileHref}
+        officeHolderIsNpp={officeHolderIsNpp}
         officeHolderAvatarUrl={officeHolderAvatarUrl}
         officeHolderBorderKey={officeHolderBorderKey}
         officeHolderTintColor={officeHolderTintColor}
@@ -612,8 +628,14 @@ export default async function GovernorOfficePage({ params }: Props) {
             effectDirection: o.effectDirection,
             policyOptionIndexBefore: o.policyOptionIndexBefore,
             policyOptionIndexAfter: o.policyOptionIndexAfter,
-            policyOptionNameBefore: type?.policyOptions?.[o.policyOptionIndexBefore]?.name ?? null,
-            policyOptionNameAfter: type?.policyOptions?.[o.policyOptionIndexAfter]?.name ?? null,
+            policyOptionNameBefore:
+              o.taxRateBefore !== undefined
+                ? taxSliderRateLabel(o.taxRateBefore)
+                : (type?.policyOptions?.[o.policyOptionIndexBefore]?.name ?? null),
+            policyOptionNameAfter:
+              o.taxRateAfter !== undefined
+                ? taxSliderRateLabel(o.taxRateAfter)
+                : (type?.policyOptions?.[o.policyOptionIndexAfter]?.name ?? null),
             expiresAtTurn: o.expiresAtTurn,
             issuedByName: o.issuedByName,
           };
@@ -625,8 +647,14 @@ export default async function GovernorOfficePage({ params }: Props) {
             legislationTypeId: o.legislationTypeId,
             legislationTypeName: type?.name ?? o.legislationTypeId,
             effectDirection: o.effectDirection,
-            policyOptionNameBefore: type?.policyOptions?.[o.policyOptionIndexBefore]?.name ?? null,
-            policyOptionNameAfter: type?.policyOptions?.[o.policyOptionIndexAfter]?.name ?? null,
+            policyOptionNameBefore:
+              o.taxRateBefore !== undefined
+                ? taxSliderRateLabel(o.taxRateBefore)
+                : (type?.policyOptions?.[o.policyOptionIndexBefore]?.name ?? null),
+            policyOptionNameAfter:
+              o.taxRateAfter !== undefined
+                ? taxSliderRateLabel(o.taxRateAfter)
+                : (type?.policyOptions?.[o.policyOptionIndexAfter]?.name ?? null),
             status: o.status as "expired" | "rescinded" | "superseded",
             issuedAtTurn: o.issuedAtTurn,
             expiresAtTurn: o.expiresAtTurn,

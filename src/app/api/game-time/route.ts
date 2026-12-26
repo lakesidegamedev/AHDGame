@@ -9,7 +9,7 @@ import type { GameState } from "@/lib/db/types/gameState";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 
 const GAME_TIME_CACHE_TTL_MS = 5_000;
-const GAME_TIME_CACHE_CONTROL = "public, s-maxage=5, stale-while-revalidate=10, no-transform";
+const GAME_TIME_CACHE_CONTROL = "public, s-maxage=5, stale-while-revalidate=10";
 
 type GameTimePayload = {
   currentTurn: number;

@@ -1,8 +1,8 @@
 /**
  * Wiki guide screenshot harness.
  *
- * Captures 1280px-wide PNGs of core game screens for the player wiki
- * (public/wiki-images/guides/<name>.png). Wiki pages embed them via the
+ * Captures 1280px-wide WebPs of core game screens for the player wiki
+ * (public/wiki-images/guides/<name>.webp). Wiki pages embed them via the
  * `guide-screenshot` widget; missing files render as nothing, not a broken image.
  *
  * Do NOT point this at a live production site. Use a local or staging
@@ -24,6 +24,7 @@
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import { chromium } from "@playwright/test";
+import sharp from "sharp";
 
 const VIEWPORT = { width: 1280, height: 800 } as const;
 
@@ -79,8 +80,9 @@ async function main(): Promise<void> {
     for (const target of CAPTURE_TARGETS) {
       await page.goto(`${baseUrl}${target.path}`, { waitUntil: "networkidle" });
       await page.waitForTimeout(750);
-      const dest = path.join(outDir, `${target.name}.png`);
-      await page.screenshot({ path: dest, fullPage: false, type: "png" });
+      const dest = path.join(outDir, `${target.name}.webp`);
+      const pngBuffer = await page.screenshot({ fullPage: false, type: "png" });
+      await sharp(pngBuffer).webp({ quality: 75, effort: 5 }).toFile(dest);
       console.log(`wrote ${dest}`);
     }
   } finally {

@@ -192,8 +192,30 @@ describe("pushFundedZeroSalesMothballs with captive deliveries", () => {
 
     const { sectorUpdates, newlyMothballedIds } = runMothballPass([oldReceipt, wrongEpoch]);
 
-    expect(sectorUpdates).toHaveLength(2);
+    // Symmetric with glutMothballing's one-plant-per-turn reopening cadence.
+    expect(sectorUpdates).toHaveLength(1);
     expect(newlyMothballedIds.has(oldReceipt._id.toString())).toBe(true);
-    expect(newlyMothballedIds.has(wrongEpoch._id.toString())).toBe(true);
+    expect(newlyMothballedIds.has(wrongEpoch._id.toString())).toBe(false);
+  });
+
+  it("spares a plant whose zero-sales streak has not reached the threshold", () => {
+    const corpId = new ObjectId();
+    const briefLull = makeSector(corpId, {
+      producerZeroSalesTurns: AI_ZERO_SALES_MOTHBALL_TURNS - 1,
+      producerSettlement: {
+        worldEpoch: EPOCH,
+        turn: TURN - 1,
+        soldUnits: 0,
+        offeredUnits: 100,
+        activeUnits: 100,
+        products: [
+          { commodity: "coal", soldUnits: 0, offeredUnits: 100, internalDeliveredUnits: 0 },
+        ],
+      } as CorporateSector["producerSettlement"],
+    });
+
+    const { sectorUpdates, newlyMothballedIds } = runMothballPass([briefLull]);
+    expect(sectorUpdates).toEqual([]);
+    expect(newlyMothballedIds.size).toBe(0);
   });
 });

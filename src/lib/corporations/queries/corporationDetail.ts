@@ -26,12 +26,14 @@ import {
 } from "@/lib/constants/corporations";
 import {
   corporationWithReservedHoldings,
+  loadReservedPositionsPlacedBy,
   reservedCorporatePositions,
 } from "@/lib/corporations/reservedCorporateHoldings";
 import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencies";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
 import {
+  loadValuationFxRates,
   resolveCorpLiquidCurrencyCode,
   withAuthoredEraRates,
 } from "@/lib/currency/corporationCapital";
@@ -74,7 +76,7 @@ import { unplacedIpoShares } from "@/lib/corporations/rules/dividendShares";
 import { nextBoardElectionTurn } from "@/lib/corporations/board/electionSchedule";
 import {
   techTransferMinimumAnchor,
-  transferableTechNodes,
+  transferableTechNodesForTypes,
 } from "@/lib/corporations/subsidiaries/techTransfer";
 import { decadeLabel } from "@/lib/techTree/rules/selectors";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
@@ -184,25 +186,29 @@ export async function loadCorporationDetailView(args: {
   const [
     shareholderCtx,
     stateCtx,
-    subsidiary,
+    sharedValuationFx,
+    sharedReservedPlaced,
     { plantsMode, commandEconomyEnabled, realizedGrowthRate, ownTruckTeuByState },
     crisisEffectsFor,
     lastTurnReconciliation,
   ] = await Promise.all([
     loadShareholderContext(db, corporationForControl),
     loadStateViewContext(db, corporation, sectors, allStates),
-    loadSubsidiaryContext(
-      db,
-      corporationForControl,
-      corporation,
-      viewerUserId,
-      currentTurn,
-      viewerCharacterId
-    ),
+    loadValuationFxRates(db),
+    loadReservedPositionsPlacedBy(db, corporation._id),
     loadSectorModeFlags(db, corporation),
     loadSectorCrisisEffects(db, currentTurn),
     showPrivateFinancials ? loadLastTurnReconciliation(db, corporation) : undefined,
   ]);
+  const subsidiary = await loadSubsidiaryContext(
+    db,
+    corporationForControl,
+    corporation,
+    viewerUserId,
+    currentTurn,
+    viewerCharacterId,
+    { valuationFxByCurrency: sharedValuationFx, reservedPlaced: sharedReservedPlaced }
+  );
   const { isImperialCeo, isNppCeo, ceo, corpBorderMap } = shareholderCtx;
   const { states, stateNameMap, stateCountryMap, uniqueStateIds, federalBudgets, gameState } =
     stateCtx;
@@ -210,17 +216,22 @@ export async function loadCorporationDetailView(args: {
   const methodYear =
     gameState?.currentYear ??
     STARTING_YEAR + Math.floor((Math.max(1, currentTurn) - 1) / TURNS_PER_YEAR);
+  const spinOffCandidateTypes = [
+    ...new Set([
+      corporation.type as OperatingSectorType,
+      ...sectors.map((s) => s.sectorType as OperatingSectorType),
+    ]),
+  ];
   const transferableTech = subsidiary.canSpinOff
-    ? transferableTechNodes(corporation, corporation.type as OperatingSectorType, methodYear).map(
-        (node) => ({
-          id: node.id,
-          name: node.name,
-          decadeId: node.decadeId,
-          decadeLabel: decadeLabel(node.decadeId),
-          lane: node.lane,
-          minimumAnchor: techTransferMinimumAnchor([node]),
-        })
-      )
+    ? transferableTechNodesForTypes(corporation, spinOffCandidateTypes, methodYear).map((node) => ({
+        id: node.id,
+        name: node.name,
+        decadeId: node.decadeId,
+        decadeLabel: decadeLabel(node.decadeId),
+        lane: node.lane,
+        ...(node.sectorType ? { sectorType: node.sectorType } : {}),
+        minimumAnchor: techTransferMinimumAnchor([node]),
+      }))
     : [];
 
   // Live rates plus the engine's authored fallback: cross-border sector money
@@ -267,7 +278,10 @@ export async function loadCorporationDetailView(args: {
       commodityPrices,
     }),
     computeRevenueRealizationRatio(db, corporation, sectors, sectorFieldToCorpCcy),
-    loadPortfolioHoldings(db, corporation, currentTurn, fxByCurrency),
+    loadPortfolioHoldings(db, corporation, currentTurn, fxByCurrency, {
+      valuationFxByCurrency: sharedValuationFx,
+      reservedPlaced: sharedReservedPlaced,
+    }),
   ]);
 
   const { sectorDetails, totals, wageBillAnchorPerTurnBySectorId, physicalRollups } =

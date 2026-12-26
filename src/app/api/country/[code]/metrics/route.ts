@@ -21,7 +21,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ code
     // Game-state sensitive (live approval + per-turn metrics): serve fresh, and
     // make that explicit so no CDN rule can cache a stale masthead. Matches the
     // sibling approval route (Kimi review).
-    return NextResponse.json(response, { headers: { "Cache-Control": "no-store, no-transform" } });
+    return NextResponse.json(response, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     return handleRouteError(error);
   }

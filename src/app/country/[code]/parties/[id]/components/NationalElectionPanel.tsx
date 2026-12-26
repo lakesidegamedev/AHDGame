@@ -107,7 +107,7 @@ export function NationalElectionPanel({
             <div className="flex items-center gap-2 mb-1">
               <h3 className="font-bold text-body-lg text-foreground">{label} election</h3>
               {isVoting && (
-                <span className="h-2 w-2 rounded-full bg-red-500" title="Voting in progress" />
+                <span className="h-2 w-2 rounded-full bg-error" title="Voting in progress" />
               )}
             </div>
             <p className="text-body-sm text-muted max-w-[85%] leading-relaxed">
@@ -130,11 +130,11 @@ export function NationalElectionPanel({
       <div className="p-5 space-y-5">
         {election.status === "completed" && (
           <div
-            className={`rounded-lg border p-3 flex items-center gap-3 ${election.winnerName ? "bg-green-500/5 border-green-500/20" : "bg-muted/5 border-muted/20"}`}
+            className={`rounded-lg border p-3 flex items-center gap-3 ${election.winnerName ? "bg-success/5 border-success/20" : "bg-muted/5 border-muted/20"}`}
           >
             {election.winnerName ? (
               <>
-                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-green-500/10 text-green-500">
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-success/10 text-success">
                   <svg
                     className="h-4 w-4"
                     fill="none"
@@ -147,7 +147,7 @@ export function NationalElectionPanel({
                 </div>
                 <div>
                   <p className="text-body font-semibold text-foreground">
-                    <span className="text-green-500">{election.winnerName}</span> elected
+                    <span className="text-success">{election.winnerName}</span> elected
                   </p>
                   <p className="text-body-sm text-muted">New {label} confirmed</p>
                 </div>
@@ -191,7 +191,7 @@ export function NationalElectionPanel({
                     act("enter", { position, withdraw: true });
                 }}
                 disabled={loading}
-                className="inline-flex items-center justify-center rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2 text-body-sm font-bold text-red-400 transition-colors hover:bg-red-500/20 disabled:opacity-50"
+                className="inline-flex items-center justify-center rounded-lg border border-error/30 bg-error/10 px-4 py-2 text-body-sm font-bold text-error transition-colors hover:bg-error/20 disabled:opacity-50"
               >
                 {loading ? "Processing..." : "Withdraw campaign"}
               </button>
@@ -289,7 +289,7 @@ export function NationalElectionPanel({
                           </div>
 
                           {isMyVote && (
-                            <div className="mt-1 flex items-center gap-1.5 text-body-sm font-medium text-green-400">
+                            <div className="mt-1 flex items-center gap-1.5 text-body-sm font-medium text-success">
                               <svg
                                 className="h-3 w-3"
                                 fill="none"
@@ -331,7 +331,7 @@ export function NationalElectionPanel({
                         {isVoting && canVote && isMyVote && (
                           <button
                             disabled
-                            className="cursor-default rounded-lg border border-transparent bg-green-500/10 px-3 py-1.5 text-body-sm font-semibold text-green-500 opacity-50"
+                            className="cursor-default rounded-lg border border-transparent bg-success/10 px-3 py-1.5 text-body-sm font-semibold text-success opacity-50"
                           >
                             Voted
                           </button>

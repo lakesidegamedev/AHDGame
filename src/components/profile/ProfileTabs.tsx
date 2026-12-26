@@ -13,7 +13,6 @@ import {
   PROFILE_CONTAINER_CLASS,
   PROFILE_MAIN_WIDTH_CLASS,
 } from "@/app/profile/components/profileStyles";
-import { PILL_SHAPE, pillClass } from "@/components/ui/selectedState";
 
 // The political view is the default and stays eager; the military and business
 // views only render when their tab is selected, so they must not ride in every
@@ -103,7 +102,7 @@ export function ProfileTabs({
             <div
               role="tablist"
               aria-label={t("label")}
-              className="flex gap-1 overflow-x-auto pb-3 scrollbar-hide"
+              className="flex gap-1 overflow-x-auto scrollbar-hide"
             >
               {tabs.map((item) => (
                 <button
@@ -137,7 +136,13 @@ export function ProfileTabs({
                       document.getElementById(`${id}-${next.id}`)?.focus();
                     }
                   }}
-                  className={`shrink-0 whitespace-nowrap px-3 py-1.5 text-body ${item.locked ? `${PILL_SHAPE} cursor-not-allowed text-muted opacity-60` : pillClass(tab === item.id)}`}
+                  className={`shrink-0 whitespace-nowrap border-b-2 px-3.5 py-2.5 text-body font-medium transition-colors ${
+                    item.locked
+                      ? "cursor-not-allowed border-transparent text-muted opacity-60"
+                      : tab === item.id
+                        ? "border-primary text-foreground"
+                        : "border-transparent text-muted hover:border-card-border hover:text-foreground"
+                  }`}
                   title={item.locked ?? undefined}
                 >
                   {t(item.id)}
@@ -145,7 +150,7 @@ export function ProfileTabs({
                 </button>
               ))}
             </div>
-            {actions && <div className="hidden shrink-0 pb-3 sm:block">{actions}</div>}
+            {actions && <div className="hidden shrink-0 pb-2.5 sm:block">{actions}</div>}
           </div>
         </div>
       </div>

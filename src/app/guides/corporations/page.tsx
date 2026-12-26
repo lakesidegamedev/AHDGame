@@ -548,7 +548,7 @@ Margin modifier = 40 × Σ(rate × ln(effectiveRatio))
                   <li>
                     • 12-turn transition with <Tag variant="negative">−5%</Tag> margin penalty
                   </li>
-                  <li>• 24-turn cooldown after transition completes</li>
+                  <li>• 12-turn cooldown from initiation (matches the transition window)</li>
                 </ul>
               </div>
               <div className="rounded-xl border border-card-border bg-card p-4 space-y-3">
@@ -723,7 +723,7 @@ Scaled growth  = 0.65 × ln(1 + dailyBudget / 100,000)
             <SubHeader>Dividends</SubHeader>
             <p className="text-body text-muted leading-relaxed">
               Set your dividend rate (0-25%) in CEO Office → Settings. Dividends are paid pro-rata
-              to all shareholders each turn from post-tax income. 24-hour cooldown on rate changes.
+              to all shareholders each turn from post-tax income. 12-hour cooldown on rate changes.
             </p>
             <Callout label="High dividends vs. reinvestment:">
               Dividends move money from the corporation to shareholders. Early-stage corps should

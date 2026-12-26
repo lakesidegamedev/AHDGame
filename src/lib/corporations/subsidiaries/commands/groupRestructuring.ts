@@ -401,14 +401,15 @@ async function chargeRestructuringFee(
  * Conserved freeze-out cash buyout of all non-parent minority shares and public
  * float on `target`, converting `target` into a 100%-owned subsidiary of `parent`.
  */
-async function executeMinorityFreezeOutBuyout(
+export async function executeMinorityFreezeOutBuyout(
   db: Db,
   parent: Corporation,
   target: Corporation,
   buyoutAnchor: number,
   turn: number,
   now: Date,
-  opKey: string
+  opKey: string,
+  options?: { convertToPrivate?: boolean }
 ): Promise<SubsidiaryCommandResult<{ paidAnchor: number }>> {
   if (!(buyoutAnchor > 0)) return { ok: true, paidAnchor: 0 };
 
@@ -618,6 +619,7 @@ async function executeMinorityFreezeOutBuyout(
         ],
         publicFloat: 0,
         totalShares: nextTotal,
+        ...(options?.convertToPrivate ? { isPrivate: true } : {}),
         subsidiaryFormalizedAtTurn: target.subsidiaryFormalizedAtTurn ?? turn,
         updatedAt: now,
       },

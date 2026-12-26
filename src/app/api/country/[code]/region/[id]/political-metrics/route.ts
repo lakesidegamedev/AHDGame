@@ -30,7 +30,7 @@ export async function GET(
     if (!response) {
       return errorResponse(404, "No political metrics for this region");
     }
-    return NextResponse.json(response, { headers: { "Cache-Control": "no-store, no-transform" } });
+    return NextResponse.json(response, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     return handleRouteError(error);
   }

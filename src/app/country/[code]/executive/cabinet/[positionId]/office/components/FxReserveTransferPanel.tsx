@@ -117,7 +117,7 @@ export function FxReserveTransferPanel({ countryCode, canAct, onUpdate }: Props)
       {feedback && (
         <p
           className={`mt-3 text-body ${
-            feedback.type === "success" ? "text-green-400" : "text-red-400"
+            feedback.type === "success" ? "text-success" : "text-error"
           }`}
         >
           {feedback.message}

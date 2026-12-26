@@ -4,8 +4,12 @@ import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 
 vi.mock("@/lib/auth", () => ({ getAuthUser: vi.fn() }));
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
+const { mockGetGameState } = vi.hoisted(() => ({
+  mockGetGameState: vi.fn(),
+}));
 vi.mock("@/lib/gameState", () => ({
-  getGameState: vi.fn(),
+  getGameState: mockGetGameState,
+  getCachedGameStateCore: mockGetGameState,
 }));
 vi.mock("@/lib/api/corporations/resolveQuery", () => ({
   resolveCorporation: vi.fn(),
@@ -72,7 +76,7 @@ describe("GET /api/corporations/[id]/history", () => {
           params: Promise.resolve({ id: "16" }),
         }
       );
-      expect(res.headers.get("Cache-Control")).toBe("private, no-store, no-transform");
+      expect(res.headers.get("Cache-Control")).toBe("private, no-store");
       const json = await res.json();
       expect(json.history).toHaveLength(allowed ? 1 : 0);
       if (allowed) {
@@ -162,7 +166,7 @@ describe("GET /api/corporations/[id]/history", () => {
 
     expect(res.status).toBe(200);
     expect(res.headers.get("Cache-Control")).toBe(
-      "public, s-maxage=120, stale-while-revalidate=300, no-transform"
+      "public, s-maxage=120, stale-while-revalidate=300"
     );
     expect(db.collectionMocks.corporationHistory.aggregate).toHaveBeenCalledTimes(1);
 

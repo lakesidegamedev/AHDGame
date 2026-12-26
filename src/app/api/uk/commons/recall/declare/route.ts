@@ -11,7 +11,7 @@ import { getUkRecallPetitionsCollection } from "@/lib/countries/uk/db/ukByElecti
 import { addRecallDeclaration } from "@/lib/countries/uk/elections/recallPetitionShell";
 import { getCurrentTurn } from "@/lib/turn/currentTurn";
 
-const NO_STORE = { "Cache-Control": "no-store, no-transform" };
+const NO_STORE = { "Cache-Control": "no-store" };
 
 const declareSchema = z
   .object({ petitionId: z.string().min(1).max(64), side: z.enum(["retain", "remove"]) })

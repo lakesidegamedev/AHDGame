@@ -58,6 +58,6 @@ export async function GET() {
   }
   return Response.json(
     { status: reasons.length ? "unready" : "ready", reasons, checks: { turn } },
-    { status: reasons.length ? 503 : 200, headers: { "Cache-Control": "no-store, no-transform" } }
+    { status: reasons.length ? 503 : 200, headers: { "Cache-Control": "no-store" } }
   );
 }

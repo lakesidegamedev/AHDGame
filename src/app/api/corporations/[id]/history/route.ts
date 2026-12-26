@@ -7,7 +7,7 @@ import { getAuthUser } from "@/lib/auth";
 import { shouldRedactCorporationForViewer } from "@/lib/corporations/reservedCorporateHoldings";
 import type { CorporationHistory } from "@/lib/db/types/corporationHistory";
 import { corporationHistoryCollection } from "@/lib/db/repositories/corporationHistory";
-import { getGameState } from "@/lib/gameState";
+import { getCachedGameStateCore } from "@/lib/gameState";
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -89,8 +89,8 @@ export async function GET(request: Request, { params }: RouteParams) {
         {
           headers: {
             "Cache-Control": corporation.isPrivate
-              ? "private, no-store, no-transform"
-              : "public, s-maxage=120, stale-while-revalidate=300, no-transform",
+              ? "private, no-store"
+              : "public, s-maxage=120, stale-while-revalidate=300",
           },
         }
       );
@@ -110,8 +110,8 @@ export async function GET(request: Request, { params }: RouteParams) {
     const MAX_CHART_POINTS = 500;
     const SPARKLINE_POINTS = 20;
     const historyCacheControl = corporation.isPrivate
-      ? "private, no-store, no-transform"
-      : "public, s-maxage=120, stale-while-revalidate=300, no-transform";
+      ? "private, no-store"
+      : "public, s-maxage=120, stale-while-revalidate=300";
 
     if (sparkline) {
       const sparkPoints = await corporationHistoryCollection(db)
@@ -238,7 +238,7 @@ export async function GET(request: Request, { params }: RouteParams) {
     // The live balance and turn let the Charts tab tell a reader when the
     // recorded history has stopped short of the current turn, instead of
     // presenting the last snapshot's cash as the latest figure.
-    const gameState = await getGameState().catch(() => null);
+    const gameState = await getCachedGameStateCore().catch(() => null);
     const live =
       gameState && Number.isFinite(corporation.liquidCapital)
         ? {

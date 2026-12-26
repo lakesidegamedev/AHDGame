@@ -7,8 +7,9 @@ import { useCurrency } from "@/contexts/CurrencyContext";
 import type { WorldTradeLedger } from "@/lib/trade/queries/worldTradeLedger";
 import { ISO_NUMERIC_TO_COUNTRY } from "@/lib/commodity-map/commodityRegionMappings";
 import { WORLD_GEO_URL, SVG_W, SVG_H } from "@/app/world/worldConstants";
+import { CountryFlag } from "@/components/CountryFlag";
+import type { CountryId } from "@/lib/constants/countriesCore";
 import { directionMark } from "../lib/ledgerFormat";
-import { pillClass } from "@/components/ui/selectedState";
 
 /**
  * World Trade Map — a real geographic map (Equal Earth projection). Non-playable
@@ -180,9 +181,14 @@ export default function MapView({ ledger }: { ledger: WorldTradeLedger }) {
 
       <div className="mb-3 flex flex-wrap items-center gap-1.5">
         <button
+          type="button"
           onClick={() => setFocus(null)}
           aria-pressed={focus === null}
-          className={`px-3 py-1 text-body-sm ${pillClass(focus === null)}`}
+          className={`rounded-lg border px-3 py-1 text-body-sm font-medium transition-colors ${
+            focus === null
+              ? "border-primary bg-primary/10 text-foreground ring-1 ring-primary/30"
+              : "border-card-border bg-card text-muted hover:border-foreground/30 hover:text-foreground"
+          }`}
         >
           All flows
         </button>
@@ -191,16 +197,21 @@ export default function MapView({ ledger }: { ledger: WorldTradeLedger }) {
           return (
             <button
               key={c.code}
+              type="button"
               onClick={() => setFocus((f) => (f === c.code ? null : c.code))}
               aria-pressed={active}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-body-sm ${pillClass(active)}`}
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-body-sm font-medium transition-colors ${
+                active
+                  ? "border-primary bg-primary/10 text-foreground ring-1 ring-primary/30"
+                  : "border-card-border bg-card text-muted hover:border-foreground/30 hover:text-foreground"
+              }`}
             >
-              <span
-                className="flex h-4 w-4 items-center justify-center rounded-full font-mono text-body-sm"
-                style={{ border: `1.5px solid ${c.hue}`, color: c.hue }}
-              >
-                {c.code}
-              </span>
+              <CountryFlag
+                country={c.code as CountryId}
+                size="sm"
+                className="shrink-0 rounded-[2px]"
+                aria-hidden="true"
+              />
               {c.code}
             </button>
           );

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useAuthMe } from "@/contexts/AuthDataContext";
 import { useCurrency } from "@/contexts/CurrencyContext";
@@ -9,7 +10,14 @@ import { privateEnterpriseBlockedByYear } from "@/lib/economy/queries/privateEnt
 import { getFoundingFxRate } from "@/lib/corporations/foundingCosts";
 import { fetchJson } from "@/lib/observability/fetchJson";
 import { requestCharacterStatsRefetch } from "@/lib/characterStatsSync";
-import { FoundCorporationModal } from "@/app/country/[code]/stockmarket/components/FoundCorporationModal";
+
+const FoundCorporationModal = dynamic(
+  () =>
+    import("@/app/country/[code]/stockmarket/components/FoundCorporationModal").then(
+      (m) => m.FoundCorporationModal
+    ),
+  { ssr: false }
+);
 
 export function MarketCorporationAction() {
   const { navData } = useAuthMe();
@@ -64,25 +72,27 @@ export function MarketCorporationAction() {
           </p>
         )}
       </div>
-      <FoundCorporationModal
-        open={open}
-        onClose={() => setOpen(false)}
-        currencySymbol={currencySymbol}
-        countryId={countryId ?? undefined}
-        foundingRate={getFoundingFxRate(countryId, forexEnabled, baseRates)}
-        foundingCooldownTurnsRemaining={cooldown}
-        onSuccess={() => {
-          requestCharacterStatsRefetch();
-          fetchJson<{ corporation?: { sequentialId: number } }>("/api/character/me", {
-            cache: "no-store",
-            feature: "character-me",
-          })
-            .then((data) => {
-              if (data?.corporation) setFoundedId(data.corporation.sequentialId);
+      {open && (
+        <FoundCorporationModal
+          open={open}
+          onClose={() => setOpen(false)}
+          currencySymbol={currencySymbol}
+          countryId={countryId ?? undefined}
+          foundingRate={getFoundingFxRate(countryId, forexEnabled, baseRates)}
+          foundingCooldownTurnsRemaining={cooldown}
+          onSuccess={() => {
+            requestCharacterStatsRefetch();
+            fetchJson<{ corporation?: { sequentialId: number } }>("/api/character/me", {
+              cache: "no-store",
+              feature: "character-me",
             })
-            .catch(() => {});
-        }}
-      />
+              .then((data) => {
+                if (data?.corporation) setFoundedId(data.corporation.sequentialId);
+              })
+              .catch(() => {});
+          }}
+        />
+      )}
     </>
   );
 }

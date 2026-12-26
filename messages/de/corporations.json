@@ -1021,12 +1021,14 @@
         "kpiAttentionSub": "{pay} Gehaltsprüfung · {pending} ausstehend",
         "presets": {
           "growthEngine": "Wachstumsmotor",
+          "groupSupply": "Konzernversorgung",
           "cashCow": "Cashcow",
           "stabilize": "Stabilisieren",
           "fullAutonomy": "Volle Autonomie"
         },
         "presetHints": {
           "growthEngine": "Expansionsziel, Kapitalinvestitionen erlaubt, Wachstumsrechte offen, 0% Dividendenuntergrenze",
+          "groupSupply": "Versorgungsziel für die Gruppe, Investitionen und Umrüstung offen, wettbewerbsfähige Lieferpreise, 0% Dividendenuntergrenze",
           "cashCow": "Gewinnziel, Investitionen gestoppt, nur Hauptbranche, 50% Dividendenuntergrenze",
           "stabilize": "Stabilitätsziel, Investitionen gestoppt, Verkäufe erlaubt, Kredite blockiert",
           "fullAutonomy": "Entfernt aktives Mandat, dauerhafte Rechte und Dividendenuntergrenze"
@@ -1068,7 +1070,7 @@
           "expansion": "Neue Sektoren gründen und Präsenz rentabel ausbauen.",
           "regional": "Neubauten gezielt in den gewählten Zielregionen bündeln.",
           "stability": "Liquiditätsreserven schützen und Finanzrisiken senken.",
-          "supply": "Kapazität für die Güter aufbauen, die die Gruppe am dringendsten braucht."
+          "supply": "Priorisiert Rohstoffbedarf der Gruppe: Kapazitäten ausbauen, stillgelegte Werke öffnen, bei Engpässen umrüsten und Lieferpreise wettbewerbsfähig halten."
         },
         "drawerTabs": "Tochterverwaltungs-Reiter",
         "tabMandate": "Mandat",

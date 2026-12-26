@@ -29,6 +29,8 @@ import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { afterCommit } from "@/lib/db/sessionDb";
 import type { LoanServiceTarget } from "@/lib/banking/rules/loanServicing";
+import { isRepayableLoanStatus } from "@/lib/banking/rules/loanRecourse";
+import { clearLoanDefaultPenaltyIfSettled } from "@/lib/banking/loanRecourseActions";
 
 const REPAYMENT_LOCK_TTL_MS = 60_000;
 
@@ -125,9 +127,9 @@ async function acquireLoanRepaymentLock(
         error: "This loan has a settlement in flight. Try again shortly.",
       };
     }
-    if (owned.status !== "current" && owned.status !== "arrears") {
+    if (!isRepayableLoanStatus(owned.status)) {
       await releaseConstructionLoanLock(db, owned, lockKey);
-      return { ok: false, error: "Only active loans can be repaid." };
+      return { ok: false, error: "Only active or defaulted loans can be repaid." };
     }
     return { ok: true, loan: owned };
   }
@@ -137,7 +139,7 @@ async function acquireLoanRepaymentLock(
     loans.findOneAndUpdate(
       {
         _id: initialLoan._id,
-        status: { $in: ["current", "arrears"] },
+        status: { $in: ["current", "arrears", "defaulted"] },
         $or: [
           { constructionSettlementOwner: { $exists: false } },
           { constructionSettlementOwner: lockKey },
@@ -157,8 +159,8 @@ async function acquireLoanRepaymentLock(
 
   const current = await loans.findOne({ _id: initialLoan._id });
   if (!current) return { ok: false, error: "Loan not found" };
-  if (current.status !== "current" && current.status !== "arrears") {
-    return { ok: false, error: "Only active loans can be repaid." };
+  if (!isRepayableLoanStatus(current.status)) {
+    return { ok: false, error: "Only active or defaulted loans can be repaid." };
   }
 
   const previous = current.constructionSettlementOwner;
@@ -200,8 +202,8 @@ async function acquireLoanRepaymentLock(
         const retried = await acquire();
         if (retried) return { ok: true, loan: retried };
         const refreshed = await loans.findOne({ _id: initialLoan._id });
-        if (refreshed && refreshed.status !== "current" && refreshed.status !== "arrears") {
-          return { ok: false, error: "Only active loans can be repaid." };
+        if (refreshed && !isRepayableLoanStatus(refreshed.status)) {
+          return { ok: false, error: "Only active or defaulted loans can be repaid." };
         }
       }
     }
@@ -238,8 +240,8 @@ export async function repayNamedLoan(
   const initialLoan = await bankLoansCollection(db).findOne({ _id: loanId });
   if (initialLoan?.sbaLine) return { ok: false, error: "Manage the SBA line from company credit." };
   if (!initialLoan) return { ok: false, error: "Loan not found" };
-  if (initialLoan.status !== "current" && initialLoan.status !== "arrears") {
-    return { ok: false, error: "Only active loans can be repaid." };
+  if (!isRepayableLoanStatus(initialLoan.status)) {
+    return { ok: false, error: "Only active or defaulted loans can be repaid." };
   }
   if (!initialLoan.borrowerId) {
     return { ok: false, error: "Loan has no named borrower." };
@@ -382,6 +384,10 @@ export async function repayNamedLoan(
           settlementId: transition.key,
         })
       );
+    }
+
+    if (loan.status === "defaulted" && decision.status === "repaid" && loan.borrowerId) {
+      await clearLoanDefaultPenaltyIfSettled(db, loan.borrowerType, loan.borrowerId);
     }
 
     const { constructionSettlementOwner: _owner, repaymentLockAt: _lockAt, ...cleanLoan } = loan;

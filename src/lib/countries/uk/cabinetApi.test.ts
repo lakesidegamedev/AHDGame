@@ -204,11 +204,11 @@ describe("appointCabinetMemberHandler", () => {
     );
 
     expect(res.status).toBe(200);
-    // currentTurn 100 (mocked) + 24-turn cooldown = 124. Appointment SETS the
+    // currentTurn 100 (mocked) + 12-turn cooldown = 112. Appointment SETS the
     // cooldown (it is no longer cleared on appoint, nor set on fire).
     expect(db.collectionMocks.ukCabinetCooldowns.updateOne).toHaveBeenCalledWith(
       { countryId: "CN", positionId: "vice_premier" },
-      expect.objectContaining({ $set: expect.objectContaining({ cooldownUntilTurn: 124 }) }),
+      expect.objectContaining({ $set: expect.objectContaining({ cooldownUntilTurn: 112 }) }),
       { upsert: true }
     );
     expect(db.collectionMocks.ukCabinetCooldowns.deleteOne).not.toHaveBeenCalled();

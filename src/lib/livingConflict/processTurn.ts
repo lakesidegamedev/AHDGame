@@ -36,7 +36,7 @@ import { GLOBAL_FINANCIAL_CRISIS_KEY, loadFinancialCrisisSignal } from "./financ
 import { isFutureConflictFamily, planFutureConflictTurn } from "./futureConflicts";
 import type { WaveSignalCache } from "./waveSignalLoader";
 import { severeConflictLoad, type SevereMembership } from "./rules/futureConflicts";
-import { floorCrisisDuration } from "@/lib/crises/crisisDuration";
+import { MIN_INTERACTIVE_RESPONSE_TURNS, resolveCrisisDuration } from "@/lib/crises/crisisDuration";
 import { runInLanes } from "@/lib/turn/settlementLanes";
 import { syncCampaignCrises, type CampaignTurnState } from "./campaignCrisis";
 import { mergeSevereLoads, severeLoadByCountry } from "@/lib/crises/rules/severeLoad";
@@ -68,6 +68,7 @@ function roleMapForEvent(
 
 function responseNode(driven: DrivenEvent): CrisisDecisionNode {
   const response = driven.fired.event.response!;
+  const effectiveWindowTurns = Math.max(MIN_INTERACTIVE_RESPONSE_TURNS, response.windowTurns);
   const optionsByRole = Object.fromEntries(
     Object.entries(response.decisionTrees).map(([role, node]) => [role, node?.options ?? []])
   );
@@ -79,13 +80,17 @@ function responseNode(driven: DrivenEvent): CrisisDecisionNode {
     options: [],
     optionsByRole,
     requiredRoles: ["headOfState"],
-    timeLimitMinutes: response.windowTurns * 60,
+    timeLimitMinutes: effectiveWindowTurns * 60,
   };
 }
 
 function eventTemplate(driven: DrivenEvent, countryIds: string[]): CrisisTemplate {
   const event = driven.fired.event;
-  const windowTurns = event.response?.windowTurns ?? event.negotiation?.windowTurns ?? 1;
+  const rawWindowTurns = event.response?.windowTurns ?? event.negotiation?.windowTurns ?? 1;
+  const windowTurns =
+    event.response || event.negotiation
+      ? Math.max(MIN_INTERACTIVE_RESPONSE_TURNS, rawWindowTurns)
+      : rawWindowTurns;
   return {
     name: event.headline,
     description: event.body,
@@ -211,7 +216,9 @@ export async function materializeLivingConflictEvent(
     const authoredDuration = template.durationTurns ?? null;
     const window = {
       startTurn: currentTurn,
-      durationTurns: response ? authoredDuration : floorCrisisDuration(authoredDuration),
+      durationTurns: resolveCrisisDuration(authoredDuration, {
+        interactive: Boolean(response || negotiation),
+      }),
     };
     if (response) setLatestWindow(windows.global, def.key, window);
     setLatestWindow(windows.negotiation, def.key, window);

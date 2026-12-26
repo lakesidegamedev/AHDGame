@@ -35,7 +35,7 @@ export async function GET(_request: Request, context: RouteContext) {
     }
 
     return NextResponse.json(dashboard, {
-      headers: { "Cache-Control": "no-store, max-age=0, no-transform" },
+      headers: { "Cache-Control": "no-store, max-age=0" },
     });
   } catch (error) {
     return handleRouteError(error);

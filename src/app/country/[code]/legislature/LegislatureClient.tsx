@@ -20,40 +20,42 @@ const LegislatureFallback = (_props: { name?: string }) => <LegislatureSkeleton 
 
 const UKParliamentPage = dynamic(
   () => import("./UKParliamentPage").then((m) => ({ default: m.UKParliamentPage })),
-  { ssr: false }
+  { ssr: false, loading: () => <LegislatureSkeleton /> }
 );
 const DEBundestagPage = dynamic(
   () => import("./DEBundestagPage").then((m) => ({ default: m.DEBundestagPage })),
-  { ssr: false }
+  { ssr: false, loading: () => <LegislatureSkeleton /> }
 );
 const JPDietPage = dynamic(() => import("./JPDietPage").then((m) => ({ default: m.JPDietPage })), {
   ssr: false,
+  loading: () => <LegislatureSkeleton />,
 });
 const IEOireachtasPage = dynamic(
   () => import("./IEOireachtasPage").then((m) => ({ default: m.IEOireachtasPage })),
-  { ssr: false }
+  { ssr: false, loading: () => <LegislatureSkeleton /> }
 );
 const CNNpcPage = dynamic(() => import("./CNNpcPage").then((m) => ({ default: m.CNNpcPage })), {
   ssr: false,
+  loading: () => <LegislatureSkeleton />,
 });
 const RUSupremeSovietPage = dynamic(
   () => import("./RUSupremeSovietPage").then((m) => ({ default: m.RUSupremeSovietPage })),
-  { ssr: false }
+  { ssr: false, loading: () => <LegislatureSkeleton /> }
 );
 const SingleChamberParliamentPage = dynamic(
   () =>
     import("./SingleChamberParliamentPage").then((m) => ({
       default: m.SingleChamberParliamentPage,
     })),
-  { ssr: false }
+  { ssr: false, loading: () => <LegislatureSkeleton /> }
 );
 const DDVolkskammerPage = dynamic(
   () => import("./DDVolkskammerPage").then((m) => ({ default: m.DDVolkskammerPage })),
-  { ssr: false }
+  { ssr: false, loading: () => <LegislatureSkeleton /> }
 );
 const NGAssemblyPage = dynamic(
   () => import("./NGAssemblyPage").then((m) => ({ default: m.NGAssemblyPage })),
-  { ssr: false }
+  { ssr: false, loading: () => <LegislatureSkeleton /> }
 );
 
 /** Registry of legislature page components keyed by country ID. */
@@ -103,9 +105,11 @@ export default function LegislatureClient({
 
   if (PageComponent && !generic) {
     return (
-      <Suspense fallback={<LegislatureFallback name={displayedName} />}>
-        <PageComponent countryId={countryId} ruColdWarSeats={ruColdWarSeats} />
-      </Suspense>
+      <div className="min-h-[720px]">
+        <Suspense fallback={<LegislatureFallback name={displayedName} />}>
+          <PageComponent countryId={countryId} ruColdWarSeats={ruColdWarSeats} />
+        </Suspense>
+      </div>
     );
   }
 

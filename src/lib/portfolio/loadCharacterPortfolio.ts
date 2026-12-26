@@ -15,7 +15,7 @@ import { getCharacterByUserId } from "@/lib/db/characterLookup";
 import type { Character } from "@/lib/db/types/character";
 import type { PortfolioHistory } from "@/lib/db/types/portfolioHistory";
 import { BOND_UNIT_FACE_VALUE, BOND_MATURITY_LABELS } from "@/lib/db/types/bond";
-import type { BondMaturityTurns } from "@/lib/db/types/bond";
+import type { Bond, BondMaturityTurns } from "@/lib/db/types/bond";
 import { getGameState } from "@/lib/gameState";
 import { perTurnCouponPayment } from "@/lib/constants/bonds";
 import { getBondIssuerDisplayName, isCorporateBond } from "@/lib/bonds/sovereign";
@@ -44,7 +44,6 @@ import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencies";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { bondsCollection } from "@/lib/db/repositories/bonds";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
-import { exchangeRatesCollection } from "@/lib/db/repositories/exchangeRates";
 import { maybeAwardDollarBillionaire } from "@/lib/achievements/dollarBillionaire";
 import { logger } from "@/lib/observability/logger";
 import { portfolioHistoryCollection } from "@/lib/db/repositories/portfolioHistory";
@@ -170,7 +169,7 @@ export async function loadPortfolioForCharacter(
       sequentialId: 1,
       sharePrice: 1,
       isPrivate: 1,
-      shareholders: 1,
+      shareholders: { $elemMatch: { characterId: charId } },
       logoUrl: 1,
       brandColor: 1,
       liquidCurrencyCode: 1,
@@ -259,6 +258,19 @@ export async function loadPortfolioForCharacter(
   // Find all bonds where this character is a holder
   const bonds = await bondsCollection(db)
     .find({ "holders.characterId": charId, matured: false })
+    .project<Bond>({
+      corporationId: 1,
+      issuerType: 1,
+      issuerName: 1,
+      countryId: 1,
+      currencyCode: 1,
+      couponRate: 1,
+      maturityTurns: 1,
+      maturityTurn: 1,
+      marketPrice: 1,
+      defaulted: 1,
+      holders: { $elemMatch: { characterId: charId } },
+    })
     .toArray();
 
   const bondHoldings: BondHolding[] = [];
@@ -329,30 +341,33 @@ export async function loadPortfolioForCharacter(
   // `summary` callers (/actions) need none of this: they read four scalar
   // totals, so both queries and the per-row FX snapshots are skipped.
   const summaryOnly = options.summary === true;
+  const historyProjection: Record<string, 0 | 1> = {
+    _id: 0,
+    turn: 1,
+    totalValue: 1,
+    netValue: 1,
+    stockValue: 1,
+    bondValue: 1,
+    fundValue: 1,
+    cashValue: 1,
+    liquidCashValue: 1,
+    savingsCashValue: 1,
+    locDebtValue: 1,
+    incomeTaxDebtValue: 1,
+    ...(options.profile ? {} : { shortTermStockValue: 1, longTermStockValue: 1 }),
+    ...(forexEnabled ? { exchangeRatesSnapshot: 1 } : {}),
+  };
   const [historyDescending, earliestSnapshot] = summaryOnly
-    ? [[] as PortfolioHistoryReading[], null as PortfolioHistoryReading | null]
+    ? [
+        [] as PortfolioHistoryReading[],
+        null as Pick<PortfolioHistory, "turn" | "totalValue"> | null,
+      ]
     : await Promise.all([
         portfolioHistoryCollection(db)
           .find({ characterId: charId })
           .sort({ turn: -1 })
           .limit(500)
-          .project<PortfolioHistoryReading>({
-            _id: 0,
-            turn: 1,
-            totalValue: 1,
-            netValue: 1,
-            stockValue: 1,
-            shortTermStockValue: 1,
-            longTermStockValue: 1,
-            bondValue: 1,
-            fundValue: 1,
-            cashValue: 1,
-            liquidCashValue: 1,
-            savingsCashValue: 1,
-            locDebtValue: 1,
-            incomeTaxDebtValue: 1,
-            exchangeRatesSnapshot: 1,
-          })
+          .project<PortfolioHistoryReading>(historyProjection)
           .toArray(),
         options.profile
           ? Promise.resolve(null)
@@ -360,33 +375,19 @@ export async function loadPortfolioForCharacter(
               .find({ characterId: charId })
               .sort({ turn: 1 })
               .limit(1)
-              .project<PortfolioHistoryReading>({
+              .project<Pick<PortfolioHistory, "turn" | "totalValue">>({
                 _id: 0,
                 turn: 1,
                 totalValue: 1,
-                netValue: 1,
-                stockValue: 1,
-                shortTermStockValue: 1,
-                longTermStockValue: 1,
-                bondValue: 1,
-                fundValue: 1,
-                cashValue: 1,
-                liquidCashValue: 1,
-                savingsCashValue: 1,
-                locDebtValue: 1,
-                exchangeRatesSnapshot: 1,
               })
               .next(),
       ]);
   const history = historyDescending.reverse();
-  // Load exchange rates so multi-currency personal wealth is correctly summed
-  let exchangeRates: Partial<Record<CurrencyCode, number>> | undefined;
-  if (forexEnabled) {
-    const ratesDocs = await exchangeRatesCollection(db).find({}).toArray();
-    exchangeRates = Object.fromEntries(ratesDocs.map((r) => [r.currencyCode, r.rate])) as Partial<
-      Record<CurrencyCode, number>
-    >;
-  }
+  // Reuse the already-loaded live FX map so multi-currency personal wealth
+  // avoids a duplicate full exchangeRates collection read.
+  const exchangeRates: Partial<Record<CurrencyCode, number>> | undefined = forexEnabled
+    ? (Object.fromEntries(liveRates) as Partial<Record<CurrencyCode, number>>)
+    : undefined;
 
   const currentCashWealth = getTotalPersonalWealth(character, forexEnabled, exchangeRates);
   const incomeTax = await loadPlayerIncomeTaxSummary(

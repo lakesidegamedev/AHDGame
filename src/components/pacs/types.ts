@@ -4,6 +4,9 @@ interface PacContributionRow {
   kind: "character" | "corporation";
   id: string;
   name: string;
+  avatarUrl?: string | null;
+  borderKey?: string | null;
+  tintColor?: string | null;
   amount: number;
   share: number;
   lastTurn: number;
@@ -33,6 +36,8 @@ export interface PacLedgerRow {
   targetId: string | null;
   targetName: string | null;
   billId: string | null;
+  citedBillId?: string | null;
+  citedBillTitle?: string | null;
   electionId?: string | null;
   candidateId?: string | null;
   memo: string | null;
@@ -63,6 +68,11 @@ export interface PacGroupRules {
   actionBudgetRegenPerTurn: number;
   minContribution: number;
   maxContribution: number;
+  perCycleContributionCap?: number | null;
+  allowPersonalPacContributions?: boolean;
+  allowCampaignFundPacContributions?: boolean;
+  allowCorporatePacContributions?: boolean;
+  coolingOffTurns?: number | null;
   perRaceSpendCap: number;
   minSwayOffer: number;
   maxSwayOffer: number;
@@ -114,6 +124,9 @@ export interface PacGroupDetail {
     countryId: string;
     headCharacterId: string | null;
     headName: string | null;
+    headAvatarUrl?: string | null;
+    headBorderKey?: string | null;
+    headTintColor?: string | null;
     headHref: string | null;
     sponsor: GroupLogoSponsor | null;
     treasury: number;
@@ -135,6 +148,9 @@ export interface PacGroupDetail {
     isHead: boolean;
     memberOfOtherGroup: { id: string; name: string } | null;
     headVotes: Record<string, string>;
+    campaignBalance?: number;
+    personalBalance?: number;
+    remainingCycleCap?: number | null;
     contribution: { amount: number; share: number };
     corporations: PacCorporationRow[];
   } | null;
@@ -142,7 +158,14 @@ export interface PacGroupDetail {
   moneySummary?: PacMoneySummary;
   recipients?: PacRecipientRow[];
   contributions: PacContributionRow[];
-  members: Array<{ characterId: string; name: string; joinedTurn: number }>;
+  members: Array<{
+    characterId: string;
+    name: string;
+    avatarUrl?: string | null;
+    borderKey?: string | null;
+    tintColor?: string | null;
+    joinedTurn: number;
+  }>;
   ledger: PacLedgerRow[];
   headVotes: {
     currentHeadCharacterId: string | null;
@@ -151,6 +174,9 @@ export interface PacGroupDetail {
     candidates: Array<{
       candidateCharacterId: string;
       name: string;
+      avatarUrl?: string | null;
+      borderKey?: string | null;
+      tintColor?: string | null;
       weight: number;
       share: number;
     }>;
@@ -219,6 +245,9 @@ export interface PacGroupCard {
   restrictedUntilTurn: number | null;
   headCharacterId: string | null;
   headName: string | null;
+  headAvatarUrl?: string | null;
+  headBorderKey?: string | null;
+  headTintColor?: string | null;
   headHref: string | null;
   sponsor: GroupLogoSponsor | null;
   memberCount: number;

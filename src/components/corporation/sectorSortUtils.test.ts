@@ -65,9 +65,9 @@ describe("sortOptionsFor", () => {
 
 describe("sortSectors — plants keys", () => {
   const rows = [
-    sector({ stateName: "Bavaria", capacityUnits: 500, fillRate: 0.9 }),
-    sector({ stateName: "Alsace", capacityUnits: 2_000, fillRate: 0.2 }),
-    sector({ stateName: "Cornwall", capacityUnits: 100, fillRate: 0.55 }),
+    sector({ stateName: "Bavaria", capacityUnits: 12_500, fillRate: 0.9 }),
+    sector({ stateName: "Alsace", capacityUnits: 50_000, fillRate: 0.2 }),
+    sector({ stateName: "Cornwall", capacityUnits: 2_500, fillRate: 0.55 }),
   ];
 
   it("sorts by capacity in both directions", () => {

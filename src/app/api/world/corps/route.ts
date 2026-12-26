@@ -12,7 +12,7 @@ const COUNTRY_TO_ISO: Record<string, string> = {
 };
 
 const WORLD_CORPS_CACHE_HEADERS = {
-  "Cache-Control": "public, s-maxage=120, stale-while-revalidate=300, no-transform",
+  "Cache-Control": "public, s-maxage=120, stale-while-revalidate=300",
 };
 
 /**

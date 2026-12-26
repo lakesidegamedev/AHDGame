@@ -54,7 +54,7 @@ const getBlocks = withNoStore(async (_request: Request, { params }: Params) => {
 
 export async function GET(request: Request, params: Params) {
   const response = await getBlocks(request, params);
-  response.headers.set("Cache-Control", "private, no-store, no-transform");
+  response.headers.set("Cache-Control", "private, no-store");
   return response;
 }
 

@@ -13,6 +13,7 @@ import { WAGE_LEVEL_MAX, WAGE_LEVEL_MIN } from "@/lib/labour/laborCost";
 import { HeroImage } from "@/components/HeroImage";
 import BackButton from "@/components/BackButton";
 import { Avatar } from "@/components/Avatar";
+import { CountryFlag } from "@/components/CountryFlag";
 import { EmptyState, Skeleton, TabRowSkeleton } from "@/components/ui";
 import { UnionBrandingPanel } from "@/components/unions/UnionBrandingPanel";
 import { UnionEmblem } from "@/components/unions/UnionEmblem";
@@ -28,6 +29,7 @@ import {
 import { UnionDuesPanel } from "@/components/unions/UnionDuesPanel";
 import { UnionServicesPanel } from "@/components/unions/UnionServicesPanel";
 import { UnionFundTreasuryPanel } from "@/components/unions/UnionFundTreasuryPanel";
+import { UnionCandidateEndorsementsPanel } from "@/components/unions/UnionCandidateEndorsementsPanel";
 import { UnionPoliticalContributionsPanel } from "@/components/unions/UnionPoliticalContributionsPanel";
 import { BASE_APPROVAL } from "@/lib/unions/unionDues";
 import { normalizeServiceIds } from "@/lib/unions/unionServices";
@@ -56,7 +58,7 @@ import {
 import { UnionSectorsTable } from "./UnionSectorsTable";
 import type { SectorStatus } from "./unionSectorTable";
 import { approvalText } from "@/lib/ui/tone";
-import { pillClass } from "@/components/ui/selectedState";
+import { countryUrl } from "@/lib/urls";
 
 interface PageProps {
   params: Promise<{ id: string }>;
@@ -140,7 +142,16 @@ function UnionDashboard({ id }: { id: string }) {
       setLoadError(null);
       setNotFound(false);
       if (unionRes.ok) {
-        setUnion(unionData.union);
+        setUnion(
+          unionData.union
+            ? {
+                ...unionData.union,
+                membershipStrength: unionData.membershipStrength,
+                candidateEndorsements: unionData.candidateEndorsements ?? [],
+                endorsableElections: unionData.endorsableElections ?? [],
+              }
+            : null
+        );
         setWageDemandDraft(
           unionData.union?.demandedWageLevel == null
             ? ""
@@ -528,8 +539,16 @@ function UnionDashboard({ id }: { id: string }) {
                   className="shadow-lg ring-2 ring-white/40"
                 />
                 <div className="min-w-0">
-                  <p className="mb-1 text-body-sm italic text-white/70 drop-shadow">
-                    {union.countryName} · {union.sectorLabel}
+                  <p className="mb-1 flex flex-wrap items-center gap-2 text-body-sm text-white/80 drop-shadow">
+                    <Link
+                      href={countryUrl(union.countryId)}
+                      className="inline-flex items-center gap-1.5 font-medium text-white hover:underline"
+                    >
+                      <CountryFlag country={union.countryId} size="sm" />
+                      <span>{union.countryName}</span>
+                    </Link>
+                    <span>·</span>
+                    <span>{union.sectorLabel}</span>
                   </p>
                   <h1 className="text-heading font-bold tracking-tight text-white drop-shadow-md sm:text-display">
                     {union.name}
@@ -543,27 +562,36 @@ function UnionDashboard({ id }: { id: string }) {
         {/* Stats strip */}
         <div className="grid grid-cols-2 gap-px border-t border-card-border bg-card-border sm:grid-cols-3 lg:grid-cols-6">
           <div className="flex min-w-0 flex-col gap-0.5 bg-card px-4 py-3 sm:px-5">
-            <span className="text-body-sm font-medium text-muted">President</span>
+            <span className="text-caption font-medium uppercase tracking-[0.06em] text-muted">
+              President
+            </span>
             {presidentHref && leader ? (
-              <Link
-                href={presidentHref}
-                className="flex min-w-0 items-center gap-2 text-primary hover:opacity-80"
-              >
-                <span aria-hidden="true" className="inline-flex shrink-0">
-                  <Avatar
-                    url={leader.avatarUrl}
-                    name={leader.name}
-                    size="h-7 w-7"
-                    borderKey={leader.borderKey}
-                    tintColor={leader.tintColor}
-                  />
-                </span>
-                <span className="truncate text-body-lg font-bold">{leader.name}</span>
-              </Link>
+              <div className="mt-0.5 flex min-w-0 items-center gap-1.5">
+                <Link
+                  href={presidentHref}
+                  className="flex min-w-0 items-center gap-2 text-primary hover:opacity-80"
+                >
+                  <span aria-hidden="true" className="inline-flex shrink-0">
+                    <Avatar
+                      url={leader.avatarUrl}
+                      name={leader.name}
+                      size="h-6 w-6"
+                      borderKey={leader.borderKey}
+                      tintColor={leader.tintColor}
+                    />
+                  </span>
+                  <span className="truncate text-body font-bold">{leader.name}</span>
+                </Link>
+                {leader.isNPP && (
+                  <span className="shrink-0 rounded bg-card-elevated px-1 py-0.5 text-body-sm font-medium uppercase leading-none text-muted">
+                    NPP
+                  </span>
+                )}
+              </div>
             ) : (
-              <span className="text-body-lg font-bold text-muted">Vacant</span>
+              <span className="mt-0.5 text-body-lg font-bold text-warning">Vacant</span>
             )}
-            {isLeader && <span className="text-body-sm text-muted">(you)</span>}
+            {isLeader && <span className="text-caption text-muted">(you)</span>}
           </div>
           <StatCell
             label="Members"
@@ -685,36 +713,40 @@ function UnionDashboard({ id }: { id: string }) {
           </section>
         )}
 
-      {/* Tabs: the corporation page's flat bar. It wraps rather than
-          scrolling sideways, so every tab stays in view on a phone. */}
+      {/* Hairline underline tabs flush on border-b border-card-border */}
       <section className="space-y-6">
         <div className="border-b border-card-border">
-          <nav className="flex flex-wrap items-center gap-1 pb-2" aria-label="Tabs">
-            {tabs.map((t) => (
-              <button
-                key={t.key}
-                type="button"
-                onClick={() => {
-                  if (t.key === "sectors") setSectorStatusFilter("");
-                  setTab(t.key);
-                }}
-                aria-current={tab === t.key ? "page" : undefined}
-                className={`flex items-center whitespace-nowrap px-3 py-1.5 text-body ${pillClass(tab === t.key)}`}
-              >
-                {t.label}
-                {t.count != null && (
-                  <span
-                    className={`ml-2 rounded-full px-2 py-0.5 text-body-sm ${
-                      tab === t.key
-                        ? "bg-primary-foreground/20 text-primary-foreground"
-                        : "bg-card-elevated text-muted"
-                    }`}
-                  >
-                    {t.count}
-                  </span>
-                )}
-              </button>
-            ))}
+          <nav className="flex items-center gap-1 overflow-x-auto" aria-label="Tabs">
+            {tabs.map((t) => {
+              const active = tab === t.key;
+              return (
+                <button
+                  key={t.key}
+                  type="button"
+                  onClick={() => {
+                    if (t.key === "sectors") setSectorStatusFilter("");
+                    setTab(t.key);
+                  }}
+                  aria-current={active ? "page" : undefined}
+                  className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-3 py-2.5 text-body-sm font-medium transition-colors ${
+                    active
+                      ? "border-primary text-foreground"
+                      : "border-transparent text-muted hover:border-card-border hover:text-foreground"
+                  }`}
+                >
+                  <span>{t.label}</span>
+                  {t.count != null && (
+                    <span
+                      className={`font-mono text-caption tabular-nums ${
+                        active ? "text-primary" : "text-muted"
+                      }`}
+                    >
+                      {t.count}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
           </nav>
         </div>
 
@@ -738,10 +770,33 @@ function UnionDashboard({ id }: { id: string }) {
                 organizing remains suspended while the ban holds.
               </section>
             ) : (
-              <section className="space-y-4 rounded-xl border border-card-border bg-card p-5">
-                <div className="flex items-center gap-3">
-                  <h2 className="text-body font-semibold text-muted">Organize</h2>
-                  <div className="h-px flex-1 bg-card-border" />
+              <section className="space-y-4 rounded-xl border border-card-border bg-card p-5 shadow-card">
+                <div className="flex items-center justify-between gap-3">
+                  <h2 className="text-body-sm font-semibold uppercase tracking-[0.08em] text-muted">
+                    Organize
+                  </h2>
+                  <span className="font-mono text-caption tabular-nums text-muted">
+                    {Math.round(union.strength)} / {union.leadershipElectionMinStrength} contest
+                    threshold
+                  </span>
+                </div>
+
+                <div className="h-2 w-full overflow-hidden rounded-full bg-card-border/70">
+                  <div
+                    className={`h-full rounded-full transition-all ${
+                      union.strength >= union.leadershipElectionMinStrength
+                        ? "bg-success"
+                        : "bg-primary"
+                    }`}
+                    style={{
+                      width: `${Math.min(
+                        100,
+                        Math.round(
+                          (union.strength / Math.max(union.leadershipElectionMinStrength, 1)) * 100
+                        )
+                      )}%`,
+                    }}
+                  />
                 </div>
 
                 <p className="text-body text-muted">
@@ -810,9 +865,11 @@ function UnionDashboard({ id }: { id: string }) {
 
             {/* Leader Actions */}
             {isLeader && (
-              <section className="space-y-4 rounded-xl border border-card-border bg-card p-5">
+              <section className="space-y-4 rounded-xl border border-card-border bg-card p-5 shadow-card">
                 <div className="flex items-center gap-3">
-                  <h2 className="text-body font-semibold text-muted">Leader actions</h2>
+                  <h2 className="text-body-sm font-semibold uppercase tracking-[0.08em] text-muted">
+                    Leader actions
+                  </h2>
                   <div className="h-px flex-1 bg-card-border" />
                 </div>
 
@@ -950,9 +1007,9 @@ function UnionDashboard({ id }: { id: string }) {
             {/* Dues, services and political contributions: the head's levers over
           the union's finances and approval. Everyone sees the current values;
           only the head can move them. */}
-            <section className="space-y-5 rounded-xl border border-card-border bg-card p-5">
+            <section className="space-y-5 rounded-xl border border-card-border bg-card p-5 shadow-card">
               <div className="flex items-center gap-3">
-                <h2 className="text-body font-semibold text-muted">
+                <h2 className="text-body-sm font-semibold uppercase tracking-[0.08em] text-muted">
                   Dues, services &amp; politics
                 </h2>
                 <div className="h-px flex-1 bg-card-border" />
@@ -1013,7 +1070,7 @@ function UnionDashboard({ id }: { id: string }) {
         )}
 
         {tab === "leadership" && (
-          <div className="space-y-6 rounded-xl border border-card-border bg-card p-5">
+          <div className="space-y-6 rounded-xl border border-card-border bg-card p-5 shadow-card">
             <div className="space-y-2">
               <h2 className="text-body font-semibold text-foreground">Leadership contest</h2>
               <p className="text-body text-muted">
@@ -1035,9 +1092,17 @@ function UnionDashboard({ id }: { id: string }) {
                     {presidentHref ? (
                       <Link
                         href={presidentHref}
-                        className="font-semibold text-primary hover:opacity-80"
+                        className="inline-flex items-center gap-1.5 font-semibold text-primary hover:opacity-80"
                       >
-                        {leader.name}
+                        <Avatar
+                          url={leader.avatarUrl}
+                          name={leader.name}
+                          size="h-5 w-5"
+                          initialClassName="text-body-sm"
+                          borderKey={leader.borderKey}
+                          tintColor={leader.tintColor}
+                        />
+                        <span>{leader.name}</span>
                       </Link>
                     ) : (
                       <span className="font-semibold">{leader.name}</span>
@@ -1122,35 +1187,52 @@ function UnionDashboard({ id }: { id: string }) {
               ) : (
                 <ul className="divide-y divide-card-border">
                   {organizers.map((organizer) => (
-                    <li
-                      key={organizer.characterId}
-                      className="flex items-center justify-between gap-4 py-2"
-                    >
-                      <div className="flex min-w-0 items-center gap-2">
-                        <Link
-                          href={`/character/${organizer.sequentialId ?? organizer.characterId}`}
-                          className="truncate text-body font-medium text-primary hover:opacity-80"
-                        >
-                          {organizer.name}
-                        </Link>
-                        {organizer.isLeader && (
-                          <span className="shrink-0 rounded-full border border-primary/30 bg-primary/15 px-2 py-0.5 text-body-sm text-primary">
-                            President
-                          </span>
-                        )}
-                        {organizer.characterId === myCharacterId && (
-                          <span className="shrink-0 text-body-sm text-muted">(you)</span>
-                        )}
+                    <li key={organizer.characterId} className="space-y-1.5 py-2.5">
+                      <div className="flex items-center justify-between gap-4">
+                        <div className="flex min-w-0 items-center gap-2">
+                          <Avatar
+                            url={organizer.avatarUrl}
+                            name={organizer.name}
+                            size="h-6 w-6"
+                            initialClassName="text-body-sm"
+                            borderKey={organizer.borderKey}
+                            tintColor={organizer.tintColor}
+                          />
+                          <Link
+                            href={`/character/${organizer.sequentialId ?? organizer.characterId}`}
+                            className="truncate text-body font-medium text-primary hover:opacity-80"
+                          >
+                            {organizer.name}
+                          </Link>
+                          {organizer.isLeader && (
+                            <span className="shrink-0 rounded-full border border-primary/30 bg-primary/15 px-2 py-0.5 text-caption font-medium text-primary">
+                              President
+                            </span>
+                          )}
+                          {organizer.characterId === myCharacterId && (
+                            <span className="shrink-0 text-body-sm text-muted">(you)</span>
+                          )}
+                        </div>
+                        <div className="shrink-0 text-right">
+                          <div className="font-mono text-body-sm font-semibold tabular-nums text-foreground">
+                            {Math.round(organizer.strength)} strength
+                          </div>
+                          <div className="text-caption tabular-nums text-muted">
+                            {organizer.influencePct.toFixed(1)}% of the vote ·{" "}
+                            {organizer.organizeCount} drive
+                            {organizer.organizeCount === 1 ? "" : "s"}
+                          </div>
+                        </div>
                       </div>
-                      <div className="shrink-0 text-right">
-                        <div className="text-body font-medium tabular-nums">
-                          {Math.round(organizer.strength)} strength
-                        </div>
-                        <div className="text-body-sm text-muted tabular-nums">
-                          {organizer.influencePct.toFixed(1)}% of the vote ·{" "}
-                          {organizer.organizeCount} drive
-                          {organizer.organizeCount === 1 ? "" : "s"}
-                        </div>
+                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-card-border/70">
+                        <div
+                          className={`h-full rounded-full transition-all ${
+                            organizer.isLeader ? "bg-primary" : "bg-info/70"
+                          }`}
+                          style={{
+                            width: `${Math.min(100, Math.max(0, organizer.influencePct))}%`,
+                          }}
+                        />
                       </div>
                     </li>
                   ))}
@@ -1197,164 +1279,185 @@ function UnionDashboard({ id }: { id: string }) {
           />
         )}
 
-        {tab === "stances" &&
-          (actionableBills.length === 0 && endorsements.length === 0 ? (
-            <div className="rounded-xl border border-card-border bg-card p-6">
-              <EmptyState
-                title="No bills to take a position on"
-                description="There are no active national bills in this union's country and no past stances on record."
-              />
-            </div>
-          ) : (
-            <div className="space-y-5">
-              {actionableBills.length > 0 && (
-                <div className="overflow-hidden rounded-xl border border-card-border bg-card">
-                  <div className="border-b border-card-border bg-card-elevated px-4 py-3">
-                    <h3 className="text-body-lg font-semibold text-muted">Active national bills</h3>
-                  </div>
-                  {isLeader && (
-                    <div className="flex flex-wrap items-center gap-3 border-b border-card-border px-4 py-3 text-body-sm">
-                      <label className="flex items-center gap-2 font-medium">
-                        <input
-                          type="checkbox"
-                          checked={
-                            actionableBills.length > 0 &&
-                            actionableBills.every((bill) =>
-                              selectedStanceBillIds.includes(bill.billId)
-                            )
-                          }
-                          onChange={(event) =>
-                            setSelectedStanceBillIds(
-                              event.target.checked ? actionableBills.map((bill) => bill.billId) : []
-                            )
-                          }
-                        />
-                        Select all ({selectedStanceBillIds.length} selected)
-                      </label>
-                      <button
-                        type="button"
-                        disabled={actionPending || suspended || selectedStanceBillIds.length === 0}
-                        onClick={() => void runStanceBatch("endorse")}
-                        className="rounded-lg border border-success px-3 py-1.5 font-semibold text-success transition-colors disabled:opacity-50"
-                      >
-                        Endorse selected
-                      </button>
-                      <button
-                        type="button"
-                        disabled={actionPending || suspended || selectedStanceBillIds.length === 0}
-                        onClick={() => void runStanceBatch("oppose")}
-                        className="rounded-lg border border-error px-3 py-1.5 font-semibold text-error transition-colors disabled:opacity-50"
-                      >
-                        Oppose selected
-                      </button>
+        {tab === "stances" && (
+          <div className="space-y-5">
+            <UnionCandidateEndorsementsPanel
+              unionId={id}
+              isLeader={isLeader}
+              suspended={suspended}
+              membershipStrength={union.membershipStrength ?? 25}
+              unionApproval={union.approval}
+              endorsements={union.candidateEndorsements ?? []}
+              elections={union.endorsableElections ?? []}
+              onEndorsed={loadData}
+            />
+            {actionableBills.length === 0 && endorsements.length === 0 ? (
+              <div className="rounded-xl border border-card-border bg-card p-6">
+                <EmptyState
+                  title="No bills to take a position on"
+                  description="There are no active national bills in this union's country and no past stances on record."
+                />
+              </div>
+            ) : (
+              <div className="space-y-5">
+                {actionableBills.length > 0 && (
+                  <div className="overflow-hidden rounded-xl border border-card-border bg-card">
+                    <div className="border-b border-card-border bg-card-elevated px-4 py-3">
+                      <h3 className="text-body-lg font-semibold text-muted">
+                        Active national bills
+                      </h3>
                     </div>
-                  )}
-                  <ul className="divide-y divide-card-border">
-                    {actionableBills.map((bill) => (
-                      <li
-                        key={bill.billId}
-                        className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-body"
-                      >
-                        <div className="flex min-w-0 items-center gap-2">
-                          {isLeader && (
-                            <input
-                              type="checkbox"
-                              aria-label={`Select ${bill.billTitle}`}
-                              checked={selectedStanceBillIds.includes(bill.billId)}
-                              onChange={(event) =>
-                                setSelectedStanceBillIds((current) =>
-                                  event.target.checked
-                                    ? [...current, bill.billId]
-                                    : current.filter((billId) => billId !== bill.billId)
-                                )
-                              }
-                            />
-                          )}
-                          <div className="min-w-0">
-                            <Link
-                              href={`/congress/bills/${bill.billId}`}
-                              className="font-medium text-primary hover:underline"
-                            >
-                              {bill.billTitle}
-                            </Link>
-                            <p className="text-body-sm capitalize text-muted">
-                              {bill.status.replaceAll("_", " ")}
-                            </p>
-                          </div>
-                        </div>
-                        {isLeader ? (
-                          <div className="flex gap-2">
-                            <button
-                              type="button"
-                              disabled={actionPending || suspended}
-                              onClick={() =>
-                                runAction("endorse", {
-                                  billId: bill.billId,
-                                  stance: "endorse",
-                                })
-                              }
-                              className={`rounded-lg border px-3 py-1.5 text-body-sm font-semibold transition-colors disabled:opacity-50 ${
-                                bill.stance === "endorse"
-                                  ? "border-success bg-success/15 text-success"
-                                  : "border-card-border hover:bg-card-elevated"
-                              }`}
-                            >
-                              Endorse
-                            </button>
-                            <button
-                              type="button"
-                              disabled={actionPending || suspended}
-                              onClick={() =>
-                                runAction("endorse", {
-                                  billId: bill.billId,
-                                  stance: "oppose",
-                                })
-                              }
-                              className={`rounded-lg border px-3 py-1.5 text-body-sm font-semibold transition-colors disabled:opacity-50 ${
-                                bill.stance === "oppose"
-                                  ? "border-error bg-error/15 text-error"
-                                  : "border-card-border hover:bg-card-elevated"
-                              }`}
-                            >
-                              Oppose
-                            </button>
-                          </div>
-                        ) : bill.stance ? (
-                          <StanceBadge stance={bill.stance} />
-                        ) : (
-                          <span className="text-body-sm text-muted">No position</span>
-                        )}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-
-              {historicalEndorsements.length > 0 && (
-                <div className="overflow-hidden rounded-xl border border-card-border bg-card">
-                  <div className="border-b border-card-border bg-card-elevated px-4 py-3">
-                    <h3 className="text-body-lg font-semibold text-muted">Past stances</h3>
-                  </div>
-                  <ul className="divide-y divide-card-border">
-                    {historicalEndorsements.map((endorsement) => (
-                      <li
-                        key={endorsement.billId}
-                        className="flex items-center gap-3 px-4 py-3 text-body"
-                      >
-                        <StanceBadge stance={endorsement.stance} />
-                        <Link
-                          href={`/congress/bills/${endorsement.billId}`}
-                          className="text-foreground hover:text-primary hover:underline"
+                    {isLeader && (
+                      <div className="flex flex-wrap items-center gap-3 border-b border-card-border px-4 py-3 text-body-sm">
+                        <label className="flex items-center gap-2 font-medium">
+                          <input
+                            type="checkbox"
+                            checked={
+                              actionableBills.length > 0 &&
+                              actionableBills.every((bill) =>
+                                selectedStanceBillIds.includes(bill.billId)
+                              )
+                            }
+                            onChange={(event) =>
+                              setSelectedStanceBillIds(
+                                event.target.checked
+                                  ? actionableBills.map((bill) => bill.billId)
+                                  : []
+                              )
+                            }
+                          />
+                          Select all ({selectedStanceBillIds.length} selected)
+                        </label>
+                        <button
+                          type="button"
+                          disabled={
+                            actionPending || suspended || selectedStanceBillIds.length === 0
+                          }
+                          onClick={() => void runStanceBatch("endorse")}
+                          className="rounded-lg border border-success px-3 py-1.5 font-semibold text-success transition-colors disabled:opacity-50"
                         >
-                          {endorsement.billTitle}
-                        </Link>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-            </div>
-          ))}
+                          Endorse selected
+                        </button>
+                        <button
+                          type="button"
+                          disabled={
+                            actionPending || suspended || selectedStanceBillIds.length === 0
+                          }
+                          onClick={() => void runStanceBatch("oppose")}
+                          className="rounded-lg border border-error px-3 py-1.5 font-semibold text-error transition-colors disabled:opacity-50"
+                        >
+                          Oppose selected
+                        </button>
+                      </div>
+                    )}
+                    <ul className="divide-y divide-card-border">
+                      {actionableBills.map((bill) => (
+                        <li
+                          key={bill.billId}
+                          className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-body"
+                        >
+                          <div className="flex min-w-0 items-center gap-2">
+                            {isLeader && (
+                              <input
+                                type="checkbox"
+                                aria-label={`Select ${bill.billTitle}`}
+                                checked={selectedStanceBillIds.includes(bill.billId)}
+                                onChange={(event) =>
+                                  setSelectedStanceBillIds((current) =>
+                                    event.target.checked
+                                      ? [...current, bill.billId]
+                                      : current.filter((billId) => billId !== bill.billId)
+                                  )
+                                }
+                              />
+                            )}
+                            <div className="min-w-0">
+                              <Link
+                                href={`/congress/bills/${bill.billId}`}
+                                className="font-medium text-primary hover:underline"
+                              >
+                                {bill.billTitle}
+                              </Link>
+                              <p className="text-body-sm capitalize text-muted">
+                                {bill.status.replaceAll("_", " ")}
+                              </p>
+                            </div>
+                          </div>
+                          {isLeader ? (
+                            <div className="flex gap-2">
+                              <button
+                                type="button"
+                                disabled={actionPending || suspended}
+                                onClick={() =>
+                                  runAction("endorse", {
+                                    billId: bill.billId,
+                                    stance: "endorse",
+                                  })
+                                }
+                                className={`rounded-lg border px-3 py-1.5 text-body-sm font-semibold transition-colors disabled:opacity-50 ${
+                                  bill.stance === "endorse"
+                                    ? "border-success bg-success/15 text-success"
+                                    : "border-card-border hover:bg-card-elevated"
+                                }`}
+                              >
+                                Endorse
+                              </button>
+                              <button
+                                type="button"
+                                disabled={actionPending || suspended}
+                                onClick={() =>
+                                  runAction("endorse", {
+                                    billId: bill.billId,
+                                    stance: "oppose",
+                                  })
+                                }
+                                className={`rounded-lg border px-3 py-1.5 text-body-sm font-semibold transition-colors disabled:opacity-50 ${
+                                  bill.stance === "oppose"
+                                    ? "border-error bg-error/15 text-error"
+                                    : "border-card-border hover:bg-card-elevated"
+                                }`}
+                              >
+                                Oppose
+                              </button>
+                            </div>
+                          ) : bill.stance ? (
+                            <StanceBadge stance={bill.stance} />
+                          ) : (
+                            <span className="text-body-sm text-muted">No position</span>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                {historicalEndorsements.length > 0 && (
+                  <div className="overflow-hidden rounded-xl border border-card-border bg-card">
+                    <div className="border-b border-card-border bg-card-elevated px-4 py-3">
+                      <h3 className="text-body-lg font-semibold text-muted">Past stances</h3>
+                    </div>
+                    <ul className="divide-y divide-card-border">
+                      {historicalEndorsements.map((endorsement) => (
+                        <li
+                          key={endorsement.billId}
+                          className="flex items-center gap-3 px-4 py-3 text-body"
+                        >
+                          <StanceBadge stance={endorsement.stance} />
+                          <Link
+                            href={`/congress/bills/${endorsement.billId}`}
+                            className="text-foreground hover:text-primary hover:underline"
+                          >
+                            {endorsement.billTitle}
+                          </Link>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        )}
       </section>
     </main>
   );

@@ -1,6 +1,10 @@
 "use client";
 
+import Link from "next/link";
+import { CountryFlag } from "@/components/CountryFlag";
 import { useCurrency } from "@/contexts/CurrencyContext";
+import type { CountryId } from "@/lib/constants/countriesCore";
+import { countryUrl } from "@/lib/urls";
 import type { WorldTradeLedger } from "@/lib/trade/queries/worldTradeLedger";
 import { ANCHOR_UNIT_NOTE } from "@/lib/currency/anchorUnitNote";
 
@@ -22,7 +26,13 @@ export default function LedgerMasthead({ ledger }: { ledger: WorldTradeLedger })
   const h = ledger.headline;
   const imbalanced = h.verdict === "IMBALANCED";
 
-  const cells: Array<{ label: string; value: string; sub: string; tone?: string }> = [
+  const cells: Array<{
+    label: string;
+    value: string;
+    sub: React.ReactNode;
+    tone?: string;
+    spanClass?: string;
+  }> = [
     {
       label: "World trade volume",
       value: formatAmountChip(h.worldVolume),
@@ -30,14 +40,34 @@ export default function LedgerMasthead({ ledger }: { ledger: WorldTradeLedger })
     },
     {
       label: "Largest surplus",
-      value: h.largestSurplus ? `${formatAmountChip(h.largestSurplus.value)} ▲` : "—",
-      sub: h.largestSurplus ? nameOf(ledger, h.largestSurplus.code) : "no surplus",
+      value: h.largestSurplus ? `${formatAmountChip(h.largestSurplus.value)} ▲` : "-",
+      sub: h.largestSurplus ? (
+        <Link
+          href={countryUrl(h.largestSurplus.code)}
+          className="inline-flex items-center gap-1.5 text-muted hover:text-foreground hover:underline"
+        >
+          <CountryFlag country={h.largestSurplus.code as CountryId} size="sm" />
+          <span className="truncate">{nameOf(ledger, h.largestSurplus.code)}</span>
+        </Link>
+      ) : (
+        "no surplus"
+      ),
       tone: "text-success",
     },
     {
       label: "Largest deficit",
-      value: h.largestDeficit ? `${formatAmountChip(h.largestDeficit.value)} ▼` : "—",
-      sub: h.largestDeficit ? nameOf(ledger, h.largestDeficit.code) : "no deficit",
+      value: h.largestDeficit ? `${formatAmountChip(h.largestDeficit.value)} ▼` : "-",
+      sub: h.largestDeficit ? (
+        <Link
+          href={countryUrl(h.largestDeficit.code)}
+          className="inline-flex items-center gap-1.5 text-muted hover:text-foreground hover:underline"
+        >
+          <CountryFlag country={h.largestDeficit.code as CountryId} size="sm" />
+          <span className="truncate">{nameOf(ledger, h.largestDeficit.code)}</span>
+        </Link>
+      ) : (
+        "no deficit"
+      ),
       tone: "text-error",
     },
     {
@@ -49,11 +79,12 @@ export default function LedgerMasthead({ ledger }: { ledger: WorldTradeLedger })
       label: "Most traded good",
       value: formatAmountChip(h.mostTradedGood.volume),
       sub: h.mostTradedGood.label,
+      spanClass: "col-span-2 sm:col-span-1",
     },
   ];
 
   return (
-    <section className="overflow-hidden rounded-2xl border border-card-border shadow-sm">
+    <section className="overflow-hidden rounded-2xl border border-card-border shadow-card">
       {/* Always-dark registry banner (masthead-family convention). */}
       <div
         className="relative px-5 py-5 sm:px-7"
@@ -114,12 +145,28 @@ export default function LedgerMasthead({ ledger }: { ledger: WorldTradeLedger })
         <div className="relative mt-4 flex flex-wrap items-center gap-2 border-t border-white/10 pt-3">
           <span className="text-body-sm font-medium text-white/45">Reading</span>
           <span className="text-body-sm text-white/65">
-            {h.largestSurplus && h.largestDeficit
-              ? `${nameOf(ledger, h.largestSurplus.code)} runs the world's largest surplus against ${nameOf(
-                  ledger,
-                  h.largestDeficit.code
-                )}'s deficit — ${(h.verdictRatio * 100).toFixed(0)}% of volume crosses imbalanced.`
-              : "Global accounts net to zero by identity; figures derive from current flows."}
+            {h.largestSurplus && h.largestDeficit ? (
+              <>
+                <Link
+                  href={countryUrl(h.largestSurplus.code)}
+                  className="inline-flex items-center gap-1 font-medium text-white underline-offset-2 hover:underline"
+                >
+                  <CountryFlag country={h.largestSurplus.code as CountryId} size="sm" />
+                  <span>{nameOf(ledger, h.largestSurplus.code)}</span>
+                </Link>{" "}
+                runs the world&apos;s largest surplus against{" "}
+                <Link
+                  href={countryUrl(h.largestDeficit.code)}
+                  className="inline-flex items-center gap-1 font-medium text-white underline-offset-2 hover:underline"
+                >
+                  <CountryFlag country={h.largestDeficit.code as CountryId} size="sm" />
+                  <span>{nameOf(ledger, h.largestDeficit.code)}</span>
+                </Link>
+                &apos;s deficit ({(h.verdictRatio * 100).toFixed(0)}% of volume crosses imbalanced).
+              </>
+            ) : (
+              "Global accounts net to zero by identity; figures derive from current flows."
+            )}
           </span>
         </div>
       </div>
@@ -127,14 +174,14 @@ export default function LedgerMasthead({ ledger }: { ledger: WorldTradeLedger })
       {/* Fused stat strip — semantic tokens (theme-aware). */}
       <div className="grid grid-cols-2 divide-x divide-card-border border-t border-card-border bg-card-elevated sm:grid-cols-5">
         {cells.map((c) => (
-          <div key={c.label} className="flex flex-col gap-1 px-4 py-3">
+          <div key={c.label} className={`flex flex-col gap-1 px-4 py-3 ${c.spanClass ?? ""}`}>
             <span className="whitespace-nowrap text-body-sm font-medium text-muted">{c.label}</span>
             <span
               className={`font-mono text-body-lg font-bold tabular-nums leading-tight ${c.tone ?? "text-foreground"}`}
             >
               {c.value}
             </span>
-            <span className="text-body-sm text-muted">{c.sub}</span>
+            <div className="min-w-0 truncate text-body-sm text-muted">{c.sub}</div>
           </div>
         ))}
       </div>

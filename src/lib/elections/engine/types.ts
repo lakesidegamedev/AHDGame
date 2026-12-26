@@ -258,10 +258,24 @@ export interface DistributeVotesOptions {
    */
   unfairMapBacklashModifierByParty?: Map<string, number>;
   /**
+   * Campaign vote-weight modifier applied to the calling party/coalition of a
+   * parliamentary snap election (backlash for opportunistic early dissolutions,
+   * mild relief bonus for legitimate deadlock relief).
+   */
+  snapLegitimacyModifierByParty?: Map<string, number>;
+  /**
    * Worker-weighted unionization and active industrial dispute signal for the
    * race's region; lifts pro-labour candidates in union/strike states.
    */
   stateUnionSignal?: import("./unionMobilization").StateUnionSignal | null;
+  /**
+   * Formal union candidate endorsements keyed by `candidateId`, applying
+   * working-class mobilization boosts (or ideological mismatch backfire).
+   */
+  unionEndorsementsByCandidate?: Map<
+    string,
+    readonly import("@/lib/unions/rules/candidateEndorsements").UnionEndorsementEffectInput[]
+  >;
   /**
    * Per-party prior seat-share in this race, in [0, 1], summing to <= 1.0 (one rounding tolerance). Feeds the incumbency driver: larger prior stakes get larger lift. Undefined or empty map = first-ever race or no prior cycle (driver returns 0).
    *

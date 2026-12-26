@@ -20,8 +20,9 @@ import {
   type NominatePartyOption,
 } from "./components/ScotusNominateModal";
 import { ScotusVoteRow, type ScotusNominationRow } from "./components/ScotusVoteRow";
+import { CountryFlag } from "@/components/CountryFlag";
 import { DocketExplainer, DocketHistoryTab } from "./components/DocketHistoryTab";
-import { pillClass } from "@/components/ui/selectedState";
+import { ConstitutionalChallengesPanel } from "./components/ConstitutionalChallengesPanel";
 
 interface ScotusResponse {
   seats: SeatCardData[];
@@ -38,7 +39,7 @@ interface PartyOption {
   color: string;
 }
 
-type TabKey = "bench" | "docket";
+type TabKey = "bench" | "docket" | "challenges";
 
 /** Hero banner (public-domain U.S. Supreme Court building). Uses next/image
  *  `unoptimized` because the external host is not in next.config remotePatterns;
@@ -289,37 +290,56 @@ export default function SupremeCourtClient({ countryId }: { countryId: CountryId
     <>
       <div className="min-h-screen bg-background pb-16">
         <main className="mx-auto max-w-7xl space-y-6 overflow-x-hidden px-4 py-6 sm:px-6 sm:py-8">
-          <nav className="flex flex-wrap items-center gap-2 text-body">
-            <Link href="/whitehouse" className="text-muted transition-colors hover:text-foreground">
-              Back to White House
-            </Link>
-            <span className="text-muted">-</span>
-            <a
-              href="#senate-confirmations"
-              className="text-muted transition-colors hover:text-foreground"
+          <nav className="flex flex-wrap items-center gap-2 text-body-sm text-muted">
+            <Link
+              href={`/country/${code}`}
+              className="inline-flex items-center gap-1.5 font-medium text-foreground transition-colors hover:text-primary"
             >
-              Senate confirmations
-            </a>
-            {data.isJustice && (
-              <>
-                <span className="text-muted">-</span>
+              <CountryFlag
+                country={countryId}
+                size="sm"
+                className="shrink-0 rounded-[2px]"
+                aria-hidden="true"
+              />
+              <span>{COUNTRY_CLIENT_CONFIGS[countryId]?.name ?? "United States"}</span>
+            </Link>
+            <span aria-hidden="true">/</span>
+            <Link href="/whitehouse" className="transition-colors hover:text-foreground">
+              White House
+            </Link>
+            <span aria-hidden="true">/</span>
+            <span className="text-foreground">Supreme Court</span>
+            <span className="ml-auto flex flex-wrap items-center gap-3">
+              <a href="#senate-confirmations" className="transition-colors hover:text-foreground">
+                Senate confirmations
+              </a>
+              {data.isJustice && (
                 <Link
                   href={scotusJusticeOfficeUrl(countryId)}
-                  className="text-primary transition-colors hover:underline"
+                  className="font-medium text-primary transition-colors hover:underline"
                 >
                   My justice office
                 </Link>
-              </>
-            )}
+              )}
+            </span>
           </nav>
 
           <header className="overflow-hidden rounded-2xl border border-card-border bg-card shadow-card">
             <ScotusHero />
             <div className="p-6">
-              <h1 className="text-heading font-bold text-foreground">Supreme Court</h1>
-              <p className="mt-1 max-w-2xl text-body text-muted">
-                Nine seats. The President nominates and the Senate confirms by simple majority.
-              </p>
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+                <div>
+                  <h1 className="text-heading font-bold text-foreground">Supreme Court</h1>
+                  <p className="mt-1 max-w-2xl text-body text-muted">
+                    Nine seats. The President nominates and the Senate confirms by simple majority.
+                  </p>
+                </div>
+                {data.isPresident && vacantSeats.length > 0 && activeTab !== "bench" && (
+                  <Button variant="primary" onClick={() => openNominateModal()}>
+                    Nominate a justice
+                  </Button>
+                )}
+              </div>
               <details className="mt-3 max-w-2xl text-body text-muted">
                 <summary className="cursor-pointer font-medium text-foreground">
                   How the Court works
@@ -334,18 +354,40 @@ export default function SupremeCourtClient({ countryId }: { countryId: CountryId
                   <DocketExplainer />
                 </div>
               </details>
-              <div className="mt-4 flex items-center gap-6 border-t border-card-border pt-4">
-                <div>
-                  <span className="text-body-sm font-medium text-muted">Seated</span>
-                  <p className="text-body-lg font-bold tabular-nums">
-                    {seatedCount}
-                    <span className="text-body-sm font-normal text-muted"> / 9</span>
-                  </p>
-                </div>
-                <div>
-                  <span className="text-body-sm font-medium text-muted">Pending votes</span>
-                  <p className="text-body-lg font-bold tabular-nums">{activeNominations.length}</p>
-                </div>
+            </div>
+            <div className="grid grid-cols-3 gap-px border-t border-card-border bg-card-border">
+              <div className="bg-card px-5 py-3.5">
+                <span className="text-caption font-medium uppercase tracking-[0.06em] text-muted">
+                  Seated
+                </span>
+                <p className="mt-0.5 font-mono text-body-lg font-bold tabular-nums text-foreground">
+                  {seatedCount}
+                  <span className="text-body-sm font-normal text-muted"> / 9</span>
+                </p>
+              </div>
+              <div className="bg-card px-5 py-3.5">
+                <span className="text-caption font-medium uppercase tracking-[0.06em] text-muted">
+                  Vacant
+                </span>
+                <p
+                  className={`mt-0.5 font-mono text-body-lg font-bold tabular-nums ${
+                    vacantSeats.length > 0 ? "text-warning" : "text-foreground"
+                  }`}
+                >
+                  {vacantSeats.length}
+                </p>
+              </div>
+              <div className="bg-card px-5 py-3.5">
+                <span className="text-caption font-medium uppercase tracking-[0.06em] text-muted">
+                  Pending votes
+                </span>
+                <p
+                  className={`mt-0.5 font-mono text-body-lg font-bold tabular-nums ${
+                    activeNominations.length > 0 ? "text-primary" : "text-foreground"
+                  }`}
+                >
+                  {activeNominations.length}
+                </p>
               </div>
             </div>
           </header>
@@ -375,33 +417,52 @@ export default function SupremeCourtClient({ countryId }: { countryId: CountryId
           </section>
 
           <nav
-            className="flex gap-1 overflow-x-auto border-b border-card-border pb-2"
+            className="flex gap-1 overflow-x-auto border-b border-card-border"
             aria-label="Supreme Court sections"
           >
             <button
               onClick={() => setActiveTab("bench")}
-              className={`shrink-0 whitespace-nowrap px-4 py-1.5 text-body ${pillClass(activeTab === "bench")}`}
+              className={`shrink-0 whitespace-nowrap border-b-2 px-4 py-2.5 text-body font-medium transition-colors ${
+                activeTab === "bench"
+                  ? "border-primary text-foreground"
+                  : "border-transparent text-muted hover:border-card-border hover:text-foreground"
+              }`}
               aria-current={activeTab === "bench" ? "page" : undefined}
             >
               Bench
             </button>
             <button
               onClick={() => setActiveTab("docket")}
-              className={`shrink-0 whitespace-nowrap px-4 py-1.5 text-body ${pillClass(activeTab === "docket")}`}
+              className={`shrink-0 whitespace-nowrap border-b-2 px-4 py-2.5 text-body font-medium transition-colors ${
+                activeTab === "docket"
+                  ? "border-primary text-foreground"
+                  : "border-transparent text-muted hover:border-card-border hover:text-foreground"
+              }`}
               aria-current={activeTab === "docket" ? "page" : undefined}
             >
               Docket
+            </button>
+            <button
+              onClick={() => setActiveTab("challenges")}
+              className={`shrink-0 whitespace-nowrap border-b-2 px-4 py-2.5 text-body font-medium transition-colors ${
+                activeTab === "challenges"
+                  ? "border-primary text-foreground"
+                  : "border-transparent text-muted hover:border-card-border hover:text-foreground"
+              }`}
+              aria-current={activeTab === "challenges" ? "page" : undefined}
+            >
+              Constitutional Challenges
             </button>
           </nav>
 
           {activeTab === "bench" && (
             <>
               {data.isPresident && vacantSeats.length > 0 && (
-                <div className="rounded-xl border border-card-border bg-card p-4 shadow-card">
+                <div className="rounded-xl border border-warning/40 border-l-4 border-l-warning bg-warning/5 p-4 shadow-card">
                   <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div>
                       <h2 className="text-body-lg font-semibold text-foreground">
-                        President - nominate a Justice
+                        Vacancy action required
                       </h2>
                       <p className="text-body text-muted">
                         Sends a nomination to the Senate for confirmation before the seat is filled.
@@ -464,6 +525,8 @@ export default function SupremeCourtClient({ countryId }: { countryId: CountryId
           )}
 
           {activeTab === "docket" && <DocketHistoryTab countryCode={code} />}
+
+          {activeTab === "challenges" && <ConstitutionalChallengesPanel countryCode={code} />}
         </main>
       </div>
 

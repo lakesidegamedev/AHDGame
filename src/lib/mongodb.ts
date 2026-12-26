@@ -37,6 +37,22 @@ export function resolveMongoDbName(env: MongoDbNameEnv): string {
   return extractMongoDbNameFromUri(env.MONGODB_URI || env.MONGO_URL) ?? DEFAULT_MONGODB_DB_NAME;
 }
 
+export const DEFAULT_MONGODB_MAX_POOL_SIZE = 40;
+const MIN_MAX_POOL_SIZE = 5;
+const MAX_MAX_POOL_SIZE = 100;
+
+/**
+ * Per-process Mongo connection pool cap. Defaults to 40 for both web servers
+ * and turn workers; MONGODB_MAX_POOL_SIZE overrides it clamped to 5..100.
+ */
+export function resolveMongoMaxPoolSize(env: Record<string, string | undefined>): number {
+  const raw = env.MONGODB_MAX_POOL_SIZE;
+  if (!raw) return DEFAULT_MONGODB_MAX_POOL_SIZE;
+  const parsed = Number.parseInt(raw, 10);
+  if (!Number.isFinite(parsed)) return DEFAULT_MONGODB_MAX_POOL_SIZE;
+  return Math.min(MAX_MAX_POOL_SIZE, Math.max(MIN_MAX_POOL_SIZE, parsed));
+}
+
 export const DEFAULT_MONGODB_SOCKET_TIMEOUT_MS = 60_000;
 const MIN_SOCKET_TIMEOUT_MS = 10_000;
 const MAX_SOCKET_TIMEOUT_MS = 15 * 60_000;
@@ -93,12 +109,11 @@ function getClientPromise(): Promise<MongoClient> {
     // worker would then throw on every subsequent getDb() until cold restart (refresh
     // often gets a fresh isolate, which masked the bug as "first load 500, retry OK").
     const client = new MongoClient(uri, {
-      // Turn workers fan out disjoint country/currency lanes concurrently; keep
-      // web/serverless isolates at 15 while giving the turn worker headroom.
-      maxPoolSize: isTurnWorkerProcess(serverEnv()) ? 40 : 15,
+      maxPoolSize: resolveMongoMaxPoolSize(serverEnv()),
       minPoolSize: 5, // Keep warm connections alive to prevent ECONNRESET on idle sockets
       maxIdleTimeMS: 0, // Never idle-timeout pooled connections; proxy handles its own lifecycle
       serverSelectionTimeoutMS: 10_000, // Fail fast in serverless rather than blocking for 30 s
+      waitQueueTimeoutMS: 10_000, // Bound queue wait when pool is saturated
       // Prevent individual operations from hanging indefinitely; the turn worker raises it.
       socketTimeoutMS: resolveMongoSocketTimeoutMs(serverEnv()),
       writeConcern: resolveMongoWriteConcern(serverEnv()),

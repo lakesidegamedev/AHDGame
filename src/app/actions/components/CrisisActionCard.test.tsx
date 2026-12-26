@@ -482,7 +482,7 @@ describe("CrisisActionCard — severity agrees with the crises page", () => {
     // copy summed ticks only (3.66) and called it high.
     expect(await screen.findByRole("heading", { name: "Recession" })).toBeTruthy();
     expect(crisisSeverity({ effects: RECESSION_EFFECTS as never })).toBe("medium");
-    expect(document.querySelector('[class*="border-amber-500/40"]')).toBeTruthy();
+    expect(document.querySelector('[class*="border-warning/40"]')).toBeTruthy();
     expect(document.querySelector('[class*="border-error/40"]')).toBeNull();
   });
 

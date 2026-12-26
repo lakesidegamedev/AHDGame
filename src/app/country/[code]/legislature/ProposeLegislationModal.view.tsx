@@ -17,6 +17,7 @@ import { CentralBankProvisionEditor } from "@/components/bills/CentralBankProvis
 import { ConstitutionalReformEditor } from "@/components/bills/ConstitutionalReformEditor";
 import { EconomicSystemReformEditor } from "@/components/bills/EconomicSystemReformEditor";
 import { StimulusChecksEditor } from "@/components/bills/StimulusChecksEditor";
+import { PacContributionLawEditor } from "@/components/bills/PacContributionLawEditor";
 
 import { NationalizationProvisionEditor } from "@/components/bills/NationalizationProvisionEditor";
 import { BillAutoFailWarningBanner } from "@/components/bills/BillAutoFailWarning";
@@ -30,6 +31,7 @@ import {
 import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencyCodes";
 
 import { TaxRateSliderControl } from "@/components/legislation/TaxRateSliderControl";
+import { LiveFiscalImpactPreviewPanel } from "@/components/legislation/LiveFiscalImpactPreviewPanel";
 
 import MinimumWageFloorNote from "@/components/legislation/MinimumWageFloorNote";
 import { pillClass } from "@/components/ui/selectedState";
@@ -80,6 +82,7 @@ export function renderLegacyProposeLegislationModalView(
     isSubsidyCat,
     isTradeCat,
     legislationTypes,
+    liveFiscalPreview,
     maxPolicyRows,
     natRows,
     npiCost,
@@ -100,6 +103,7 @@ export function renderLegacyProposeLegislationModalView(
     setIncludeUnionLaw,
     setNatRows,
     setStimulusChecks,
+    setPacContributionLaw,
     setSubsidyProvisions,
     setSummary,
     setTariffRows,
@@ -109,6 +113,8 @@ export function renderLegacyProposeLegislationModalView(
     setUnionLawAction,
     setUnionLawBias,
     stimulusChecks,
+    pacContributionLaw,
+    isPacContributionLawCat,
     submitBlockedByActiveBill,
     submitDisabled,
     submitting,
@@ -308,7 +314,7 @@ export function renderLegacyProposeLegislationModalView(
                         onClick={() =>
                           setSubsidyProvisions((prev) => prev.filter((_, j) => j !== i))
                         }
-                        className="text-body-sm text-muted hover:text-red-400"
+                        className="text-body-sm text-muted hover:text-error"
                       >
                         Remove
                       </button>
@@ -376,7 +382,7 @@ export function renderLegacyProposeLegislationModalView(
                     </label>
                   )}
                   {sp.type === "subsidy" && (
-                    <p className="text-body-sm text-emerald-400/80">
+                    <p className="text-body-sm text-success">
                       +7.5% profit margin to qualifying sectors
                     </p>
                   )}
@@ -386,7 +392,7 @@ export function renderLegacyProposeLegislationModalView(
               {/* Union-law provision (v3 Phase 7b) — optional, additive to subsidy provisions above.
                   Inclusion is an explicit checkbox (code-review fix #15) — bias=0 is a valid,
                   legislatable reset to neutral, not just "don't propose one". */}
-              <div className="space-y-2 rounded-lg border border-dashed border-purple-500/35 bg-purple-500/5 p-3">
+              <div className="space-y-2 rounded-lg border border-dashed border-primary/35 bg-primary/5 p-3">
                 <label className="flex items-center gap-2 text-body-sm font-medium text-muted cursor-pointer">
                   <input
                     type="checkbox"
@@ -424,7 +430,7 @@ export function renderLegacyProposeLegislationModalView(
                     value={unionLawBias}
                     disabled={!includeUnionLaw || unionLawAction !== "bias"}
                     onInput={(e) => setUnionLawBias(Number((e.target as HTMLInputElement).value))}
-                    className="flex-1 accent-purple-500 disabled:opacity-40"
+                    className="flex-1 accent-primary disabled:opacity-40"
                   />
                   <span className="min-w-[64px] rounded-md border border-card-border bg-card-elevated px-2 py-1 text-right font-mono text-body-sm">
                     {unionLawBias}
@@ -491,7 +497,7 @@ export function renderLegacyProposeLegislationModalView(
                         <button
                           type="button"
                           onClick={() => removeRow(idx)}
-                          className="text-body-sm text-red-500 hover:underline"
+                          className="text-body-sm text-error hover:underline"
                         >
                           Remove
                         </button>
@@ -683,10 +689,14 @@ export function renderLegacyProposeLegislationModalView(
                   };
                 })}
               />
+              <LiveFiscalImpactPreviewPanel
+                preview={liveFiscalPreview}
+                currencyCode={COUNTRY_CURRENCY_MAP[countryId]}
+              />
             </div>
           )}
           {canProposeEuro && (
-            <label className="flex items-center gap-2 rounded-lg border border-border p-3 text-body">
+            <label className="flex items-center gap-2 rounded-lg border border-card-border p-3 text-body">
               <input
                 type="checkbox"
                 checked={includeEuroAdoption}
@@ -723,11 +733,14 @@ export function renderLegacyProposeLegislationModalView(
               currencyCode={COUNTRY_CURRENCY_MAP[countryId]}
             />
           )}
+          {isPacContributionLawCat && (
+            <PacContributionLawEditor value={pacContributionLaw} onChange={setPacContributionLaw} />
+          )}
           {/* Electoral law — social bills only. Each axis is opt-in on its own:
               a bill touching the franchise must not silently reset the
               registration regime, which is what the server enforces too. */}
           {isElectoralCat && (
-            <div className="rounded-lg border border-dashed border-sky-500/35 bg-sky-500/5 p-3 space-y-3">
+            <div className="rounded-lg border border-dashed border-info/35 bg-info/5 p-3 space-y-3">
               <p className="text-body-sm font-medium text-muted">Electoral law (optional)</p>
               <div className="space-y-1.5">
                 <label className="flex cursor-pointer items-center gap-2 text-body-sm text-muted">
@@ -750,7 +763,7 @@ export function renderLegacyProposeLegislationModalView(
                     onInput={(e) =>
                       updateElectoralLaw("votingAge", Number((e.target as HTMLInputElement).value))
                     }
-                    className="flex-1 accent-sky-500 disabled:opacity-40"
+                    className="flex-1 accent-info disabled:opacity-40"
                   />
                   <span className="min-w-[48px] rounded-md border border-card-border bg-card-elevated px-2 py-1 text-right font-mono text-body-sm">
                     {votingAge}
@@ -786,7 +799,7 @@ export function renderLegacyProposeLegislationModalView(
                         Number((e.target as HTMLInputElement).value)
                       )
                     }
-                    className="flex-1 accent-sky-500 disabled:opacity-40"
+                    className="flex-1 accent-info disabled:opacity-40"
                   />
                   <span className="min-w-[48px] rounded-md border border-card-border bg-card-elevated px-2 py-1 text-right font-mono text-body-sm">
                     {registrationAccess}
@@ -794,7 +807,7 @@ export function renderLegacyProposeLegislationModalView(
                 </div>
               </div>
               {canProposeJapanShugiinReform && (
-                <label className="flex cursor-pointer items-start gap-2 rounded-md border border-amber-500/30 p-2 text-body-sm text-muted">
+                <label className="flex cursor-pointer items-start gap-2 rounded-md border border-warning/30 p-2 text-body-sm text-muted">
                   <input
                     type="checkbox"
                     checked={includeJapanShugiinReform}

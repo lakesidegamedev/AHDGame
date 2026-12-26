@@ -49,7 +49,7 @@ export function VoteBar({
         <h3 className="text-body-lg font-semibold">{label}</h3>
         {deadline && (
           <span
-            className={`text-body-sm tabular-nums font-mono ${countdown.expired ? "text-red-400" : countdown.pending ? "text-muted" : "text-yellow-400"}`}
+            className={`text-body-sm tabular-nums font-mono ${countdown.expired ? "text-error" : countdown.pending ? "text-muted" : "text-warning"}`}
             title={deadlineTurn != null ? `Voting closes turn ${deadlineTurn}` : undefined}
           >
             ⏱ {countdown.text}
@@ -75,7 +75,7 @@ export function VoteBar({
         </div>
         {requiredPct !== undefined && (
           <div
-            className="absolute top-[-4px] bottom-[-4px] w-[2px] rounded-full bg-amber-300"
+            className="absolute top-[-4px] bottom-[-4px] w-[2px] rounded-full bg-warning"
             style={{ left: `calc(${requiredPct}% - 1px)` }}
           />
         )}
@@ -90,7 +90,7 @@ export function VoteBar({
         </span>
         {votesAbstain > 0 && <span className="text-muted">– {votesAbstain} Abstain</span>}
         {(requiredLabel !== undefined || requiredPct !== undefined) && (
-          <span className="text-amber-400 font-medium">
+          <span className="text-warning font-medium">
             ⚑ {requiredLabel ?? `${requiredPct}% needed to pass`}
           </span>
         )}
@@ -113,20 +113,33 @@ export function VoteBar({
       )}
 
       {canVote && onVote && (
-        <div className="flex gap-2 pt-1">
-          {(omitAbstain
-            ? (["for", "against"] as const)
-            : (["for", "against", "abstain"] as const)
-          ).map((v) => (
-            <button
-              key={v}
-              onClick={() => onVote(v)}
-              aria-pressed={myVote === v}
-              className={`min-h-12 flex-1 border px-1 py-2 text-body disabled:opacity-50 ${pillClass(myVote === v)} ${myVote === v ? "border-primary" : "border-card-border"}`}
-            >
-              {v === "for" ? "✓ For" : v === "against" ? "✗ Against" : "– Abstain"}
-            </button>
-          ))}
+        <div className="space-y-1.5 pt-1">
+          <div className="flex gap-2">
+            {(omitAbstain
+              ? (["for", "against"] as const)
+              : (["for", "against", "abstain"] as const)
+            ).map((v) => (
+              <button
+                key={v}
+                onClick={() => onVote(v)}
+                aria-pressed={myVote === v}
+                title={
+                  v === "against"
+                    ? "Voting Nay on a bill that passes applies the inverse voter-group approval impact at 50% weight."
+                    : v === "for"
+                      ? "Voting Aye on a bill that passes applies the full voter-group approval impact."
+                      : "Abstaining has no voter-group approval impact."
+                }
+                className={`min-h-12 flex-1 border px-1 py-2 text-body disabled:opacity-50 ${pillClass(myVote === v)} ${myVote === v ? "border-primary" : "border-card-border"}`}
+              >
+                {v === "for" ? "✓ For" : v === "against" ? "✗ Against" : "– Abstain"}
+              </button>
+            ))}
+          </div>
+          <p className="text-caption text-muted">
+            On passage, Aye votes take full voter-group approval shifts and Nay votes take inverted
+            shifts at 50% weight (Abstain: 0).
+          </p>
         </div>
       )}
     </div>

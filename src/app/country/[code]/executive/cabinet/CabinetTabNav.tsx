@@ -1,13 +1,10 @@
 "use client";
 
-import { PILL_SELECTED, PILL_SHAPE, pillClass } from "@/components/ui/selectedState";
-
 export type CabinetTabKey = "overview" | "admin";
 
 /**
- * Overview | Admin tab strip for the cabinet pages. The Admin tab follows the
- * red admin-tab convention (StatePageTabs / ExecutiveTabsClient) and only
- * renders when the viewer is an admin.
+ * Overview | Admin tab strip for the cabinet pages. Matches the hairline
+ * underline convention and dashed Admin override pill from ExecutiveTabsClient.
  */
 export function CabinetTabNav({
   active,
@@ -20,26 +17,34 @@ export function CabinetTabNav({
 }) {
   return (
     <nav
-      className="flex gap-1 overflow-x-auto border-b border-card-border pb-2"
+      className="flex items-center gap-1 overflow-x-auto border-b border-card-border"
       aria-label="Cabinet sections"
     >
       <button
         onClick={() => onChange("overview")}
-        className={`shrink-0 whitespace-nowrap px-4 py-1.5 text-body ${pillClass(active === "overview")}`}
+        className={`shrink-0 whitespace-nowrap border-b-2 px-3.5 py-2.5 text-body font-medium transition-colors ${
+          active === "overview"
+            ? "border-primary text-foreground"
+            : "border-transparent text-muted hover:border-card-border hover:text-foreground"
+        }`}
         aria-current={active === "overview" ? "page" : undefined}
       >
         Overview
       </button>
       {showAdmin && (
-        <button
-          onClick={() => onChange("admin")}
-          className={`shrink-0 whitespace-nowrap px-4 py-1.5 text-body ${PILL_SHAPE} ${
-            active === "admin" ? PILL_SELECTED : "text-error/70 hover:text-error"
-          }`}
-          aria-current={active === "admin" ? "page" : undefined}
-        >
-          Admin
-        </button>
+        <div className="ml-auto flex shrink-0 items-center pb-1 pl-2">
+          <button
+            onClick={() => onChange("admin")}
+            className={`shrink-0 whitespace-nowrap rounded-full px-3.5 py-1 text-body-sm font-medium transition-colors ${
+              active === "admin"
+                ? "border border-error/50 bg-error/15 text-error"
+                : "border border-dashed border-card-border text-muted hover:border-foreground/30 hover:text-foreground"
+            }`}
+            aria-current={active === "admin" ? "page" : undefined}
+          >
+            Admin
+          </button>
+        </div>
       )}
     </nav>
   );

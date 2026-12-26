@@ -1,11 +1,11 @@
 /**
  * Per-lever cabinet setting cooldowns.
  *
- * Each policy control has its own 24-turn stamp so changing one control does
+ * Each policy control has its own 12-turn stamp so changing one control does
  * not lock the others.
  */
 
-export const SETTING_CHANGE_COOLDOWN_TURNS = 24;
+export const SETTING_CHANGE_COOLDOWN_TURNS = 12;
 
 const SETTING_COOLDOWN_FIELDS = [
   "tierSetting",

@@ -15,6 +15,7 @@ export function VpnGateBanner() {
     if (!signedIn) return;
     let cancelled = false;
     async function load() {
+      if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
       try {
         const res = await fetch("/api/auth/vpn-status", { cache: "no-store" });
         if (!res.ok) return;
@@ -24,11 +25,16 @@ export function VpnGateBanner() {
         // Best-effort: the server still enforces the gate.
       }
     }
+    const handleVisibility = () => {
+      if (document.visibilityState === "visible") void load();
+    };
     void load();
     const handle = setInterval(load, POLL_INTERVAL_MS);
+    document.addEventListener("visibilitychange", handleVisibility);
     return () => {
       cancelled = true;
       clearInterval(handle);
+      document.removeEventListener("visibilitychange", handleVisibility);
     };
   }, [signedIn]);
 

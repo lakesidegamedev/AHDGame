@@ -18,6 +18,7 @@ interface CountryMapClientProps {
   /** Server-resolved display fields, so the client does not ship the registry. */
   config: CountryMapViewConfig;
   usaGeometryUrl?: string;
+  initialMapData?: MapOverviewResponse | null;
 }
 
 // A country uses exactly one renderer; load the chosen one instead of shipping
@@ -57,22 +58,43 @@ function CountryMapPlaceholder({ onRetry }: { onRetry?: () => void }) {
   return (
     <div className={styles.atlas}>
       <div className={styles.main}>
-        <div className={`${styles.mapStage} grid place-items-center rounded-xl p-4 text-center`}>
-          {!onRetry && <MapFallback />}
-          <div className="relative">
-            <p role={onRetry ? "alert" : "status"} className="text-muted">
-              {t(onRetry ? "loadError" : "loading")}
-            </p>
-            {onRetry && (
-              <button
-                type="button"
-                className="mt-4 rounded-lg border border-card-border px-4 py-2"
-                onClick={onRetry}
-              >
-                {t("retry")}
-              </button>
-            )}
+        {/* Reserve header, toolbar, map card, footer, and inspector dimensions to prevent CLS. */}
+        <div className="mb-3 h-7 w-48 animate-pulse rounded bg-muted" aria-hidden="true" />
+        <div className={styles.toolbar} aria-hidden="true">
+          <div className="h-9 w-44 animate-pulse rounded-lg bg-muted" />
+          <div className="h-9 w-36 animate-pulse rounded-lg bg-muted" />
+          <div className="h-9 w-40 animate-pulse rounded-lg bg-muted" />
+          <div className="ml-auto h-9 w-24 animate-pulse rounded-lg bg-muted" />
+        </div>
+        <div className={styles.workspace}>
+          <div className="overflow-hidden rounded-xl border border-card-border bg-card">
+            <div className={`${styles.mapStage} grid place-items-center p-4 text-center`}>
+              {!onRetry && <MapFallback />}
+              <div className="relative">
+                <p role={onRetry ? "alert" : "status"} className="text-muted">
+                  {t(onRetry ? "loadError" : "loading")}
+                </p>
+                {onRetry && (
+                  <button
+                    type="button"
+                    className="mt-4 rounded-lg border border-card-border px-4 py-2"
+                    onClick={onRetry}
+                  >
+                    {t("retry")}
+                  </button>
+                )}
+              </div>
+            </div>
+            <div className={styles.mapFooter} aria-hidden="true">
+              <div className="h-5 w-44 animate-pulse rounded bg-muted" />
+              <div className="h-8 w-28 animate-pulse rounded bg-muted" />
+            </div>
+            <div className="h-14 border-t border-card-border bg-card" aria-hidden="true" />
           </div>
+          <aside className={styles.sidebar} aria-hidden="true">
+            <div className="h-64 animate-pulse rounded-xl border border-card-border bg-card" />
+            <div className="h-44 animate-pulse rounded-xl border border-card-border bg-card" />
+          </aside>
         </div>
       </div>
     </div>
@@ -83,17 +105,25 @@ export default function CountryMapClient(props: CountryMapClientProps) {
   return <CountryMapContent key={props.countryId} {...props} />;
 }
 
-function CountryMapContent({ countryId, config, usaGeometryUrl }: CountryMapClientProps) {
+function CountryMapContent({
+  countryId,
+  config,
+  usaGeometryUrl,
+  initialMapData = null,
+}: CountryMapClientProps) {
   const router = useRouter();
-  const [loadState, setLoadState] = useState<"loading" | "ready" | "error">("loading");
+  const [loadState, setLoadState] = useState<"loading" | "ready" | "error">(
+    initialMapData ? "ready" : "loading"
+  );
   const [attempt, setAttempt] = useState(0);
-  const [mapData, setMapData] = useState<MapOverviewResponse | null>(null);
+  const [mapData, setMapData] = useState<MapOverviewResponse | null>(initialMapData);
 
   useEffect(() => {
     warmMapRenderer(countryId, usaGeometryUrl);
   }, [countryId, usaGeometryUrl]);
 
   useEffect(() => {
+    if (initialMapData && attempt === 0) return;
     const controller = new AbortController();
     fetch(`/api/map/overview?countryId=${countryId}`, { signal: controller.signal })
       .then(async (res) => {
@@ -110,7 +140,7 @@ function CountryMapContent({ countryId, config, usaGeometryUrl }: CountryMapClie
         if (!controller.signal.aborted) setLoadState("error");
       });
     return () => controller.abort();
-  }, [countryId, attempt]);
+  }, [countryId, attempt, initialMapData]);
 
   const onRegionClick = (id: string) => router.push(regionUrl(countryId, id));
 

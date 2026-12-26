@@ -15,10 +15,15 @@ import { unionsCollection } from "@/lib/db/repositories/unions";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { getGameStateCore } from "@/lib/gameState";
+import { isForexEnabled } from "@/lib/currency/featureFlag";
+import { localCampaignBalance } from "@/lib/currency/campaignBalance";
+import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencies";
 import { findPoliticalGroup, isPoliticalGroupHead } from "./access";
+import { loadCountryPacContributionLaw } from "./contributionLaws";
 import { establishedGroupLogoUrl } from "./logos";
 import { loadPacPriceContext, pacLocalPerAnchor } from "./pricing";
 import { anchorToLocalAmount, pacRulesForCountry } from "./rules/config";
+import { PAC_CONTRIBUTION_CYCLE_TURNS } from "./rules/contributionLaws";
 import { votingPowerShares, type ContributionWeight } from "./rules/contributions";
 import { headVoteTally, totalVotingPower, winningHeadCandidate } from "./rules/governance";
 import { isRestrictedAtTurn } from "./rules/scrutiny";
@@ -323,7 +328,10 @@ export async function listPoliticalGroupCards(
   ] = await Promise.all([
     headIds.length
       ? charactersCollection(db)
-          .find({ _id: { $in: headIds } }, { projection: { _id: 1, name: 1 } })
+          .find(
+            { _id: { $in: headIds } },
+            { projection: { _id: 1, name: 1, avatarUrl: 1, borderKey: 1, tintColor: 1 } }
+          )
           .toArray()
       : [],
     politicalGroupMembershipsCollection(db)
@@ -396,7 +404,7 @@ export async function listPoliticalGroupCards(
         )
       : Promise.resolve(null),
   ]);
-  const headById = new Map(headCharacters.map((row) => [row._id.toString(), row.name]));
+  const headById = new Map(headCharacters.map((row) => [row._id.toString(), row]));
   const memberCount = new Map(membershipCounts.map((row) => [row._id.toString(), row.count]));
   const contributionByGroup = new Map<
     string,
@@ -499,7 +507,16 @@ export async function listPoliticalGroupCards(
       restrictedUntilTurn: group.restrictedUntilTurn ?? null,
       headCharacterId: group.headCharacterId?.toString() ?? null,
       headName: group.headCharacterId
-        ? (headById.get(group.headCharacterId.toString()) ?? null)
+        ? (headById.get(group.headCharacterId.toString())?.name ?? null)
+        : null,
+      headAvatarUrl: group.headCharacterId
+        ? (headById.get(group.headCharacterId.toString())?.avatarUrl ?? null)
+        : null,
+      headBorderKey: group.headCharacterId
+        ? (headById.get(group.headCharacterId.toString())?.borderKey ?? null)
+        : null,
+      headTintColor: group.headCharacterId
+        ? (headById.get(group.headCharacterId.toString())?.tintColor ?? null)
         : null,
       headHref: group.headCharacterId ? `/character/${group.headCharacterId.toString()}` : null,
       sponsor: sponsorsByGroup.get(gid) ?? null,
@@ -616,12 +633,21 @@ export async function getPoliticalGroupDetail(
   if (group.headCharacterId) allHeadIds.add(group.headCharacterId.toString());
   for (const member of memberships) allHeadIds.add(member.characterId.toString());
   for (const vote of headVotes) allHeadIds.add(vote.candidateCharacterId.toString());
+  for (const entry of contributions) {
+    if (entry.contributorKind === "character") {
+      allHeadIds.add(entry.contributorId.toString());
+    }
+  }
   const memberHeadIds = [...allHeadIds].map((id) => new ObjectId(id));
   const names = memberHeadIds.length
     ? await charactersCollection(db)
-        .find({ _id: { $in: memberHeadIds } }, { projection: { _id: 1, name: 1 } })
+        .find(
+          { _id: { $in: memberHeadIds } },
+          { projection: { _id: 1, name: 1, avatarUrl: 1, borderKey: 1, tintColor: 1 } }
+        )
         .toArray()
     : [];
+  const characterById = new Map(names.map((row) => [row._id.toString(), row]));
   const nameById = new Map(names.map((row) => [row._id.toString(), row.name]));
   const contributionWeights: ContributionWeight[] = contributions.map((entry) => ({
     contributorKind: entry.contributorKind,
@@ -648,16 +674,83 @@ export async function getPoliticalGroupDetail(
   const totalPower = totalVotingPower(contributionWeights);
   const rules = pacRulesForCountry(group.countryId);
   const winner = winningHeadCandidate(tally, totalPower, rules.headChangeThreshold);
-  const pricing = await loadPacPriceContext(db);
+  const [pricing, contributionLaw, gameStateCore, forex] = await Promise.all([
+    loadPacPriceContext(db),
+    loadCountryPacContributionLaw(db, group.countryId),
+    getGameStateCore(db),
+    isForexEnabled(),
+  ]);
   const localPerAnchor = pacLocalPerAnchor(pricing, group.countryId);
-  const currentTurn = (await getGameStateCore(db))?.currentTurn ?? 0;
+  const currentTurn = gameStateCore?.currentTurn ?? 0;
+  const minContributionLocal = anchorToLocalAmount(
+    contributionLaw.minContributionAnchor,
+    localPerAnchor
+  );
+  const maxContributionLocal = anchorToLocalAmount(
+    contributionLaw.maxContributionAnchor,
+    localPerAnchor
+  );
+  const perCycleCapLocal =
+    contributionLaw.perCycleContributionCapAnchor != null
+      ? anchorToLocalAmount(contributionLaw.perCycleContributionCapAnchor, localPerAnchor)
+      : null;
+
+  let viewerCampaignBalance = 0;
+  let viewerPersonalBalance = 0;
+  let viewerRemainingCycleCap: number | null = perCycleCapLocal;
+  if (viewerCharacterId) {
+    const homeCurrency = COUNTRY_CURRENCY_MAP[group.countryId as CountryId] ?? "USD";
+    const [viewerChar, usedCycleAgg] = await Promise.all([
+      charactersCollection(db).findOne(
+        { _id: viewerCharacterId },
+        { projection: { funds: 1, cashOnHand: 1, currencyBalances: 1 } }
+      ),
+      perCycleCapLocal != null
+        ? politicalGroupLedgerCollection(db)
+            .aggregate<{ _id: null; used: number }>([
+              {
+                $match: {
+                  countryId: group.countryId,
+                  type: "contribution",
+                  actorKind: "character",
+                  actorId: viewerCharacterId,
+                  turn: { $gte: Math.max(0, currentTurn - PAC_CONTRIBUTION_CYCLE_TURNS + 1) },
+                },
+              },
+              {
+                $group: {
+                  _id: null,
+                  used: { $sum: { $ifNull: ["$amount", 0] } },
+                },
+              },
+            ])
+            .toArray()
+        : Promise.resolve([]),
+    ]);
+    if (viewerChar) {
+      viewerCampaignBalance = localCampaignBalance(viewerChar, forex);
+      viewerPersonalBalance = forex
+        ? (viewerChar.currencyBalances?.personal?.[homeCurrency] ?? 0)
+        : (viewerChar.cashOnHand ?? 0);
+    }
+    if (perCycleCapLocal != null) {
+      const used = usedCycleAgg[0]?.used ?? 0;
+      viewerRemainingCycleCap = Math.max(0, perCycleCapLocal - used);
+    }
+  }
   const headVoteRows = [...tally.entries()]
-    .map(([candidateCharacterId, weight]) => ({
-      candidateCharacterId,
-      name: nameById.get(candidateCharacterId) ?? "Member",
-      weight,
-      share: totalPower > 0 ? weight / totalPower : 0,
-    }))
+    .map(([candidateCharacterId, weight]) => {
+      const char = characterById.get(candidateCharacterId);
+      return {
+        candidateCharacterId,
+        name: char?.name ?? "Member",
+        avatarUrl: char?.avatarUrl ?? null,
+        borderKey: char?.borderKey ?? null,
+        tintColor: char?.tintColor ?? null,
+        weight,
+        share: totalPower > 0 ? weight / totalPower : 0,
+      };
+    })
     .sort((a, b) => b.weight - a.weight);
 
   let myCorporationRows: Array<{
@@ -754,6 +847,15 @@ export async function getPoliticalGroupDetail(
       headName: group.headCharacterId
         ? (nameById.get(group.headCharacterId.toString()) ?? null)
         : null,
+      headAvatarUrl: group.headCharacterId
+        ? (characterById.get(group.headCharacterId.toString())?.avatarUrl ?? null)
+        : null,
+      headBorderKey: group.headCharacterId
+        ? (characterById.get(group.headCharacterId.toString())?.borderKey ?? null)
+        : null,
+      headTintColor: group.headCharacterId
+        ? (characterById.get(group.headCharacterId.toString())?.tintColor ?? null)
+        : null,
       headHref: group.headCharacterId ? `/character/${group.headCharacterId.toString()}` : null,
       sponsor: sponsorsByGroup.get(group._id.toString()) ?? null,
       treasury: group.treasury,
@@ -774,8 +876,13 @@ export async function getPoliticalGroupDetail(
       localPerAnchor,
       actionBudgetCap: rules.actionBudgetCap,
       actionBudgetRegenPerTurn: rules.actionBudgetRegenPerTurn,
-      minContribution: anchorToLocalAmount(rules.minContributionAnchor, localPerAnchor),
-      maxContribution: anchorToLocalAmount(rules.maxContributionAnchor, localPerAnchor),
+      minContribution: minContributionLocal,
+      maxContribution: maxContributionLocal,
+      perCycleContributionCap: perCycleCapLocal,
+      allowPersonalPacContributions: contributionLaw.allowPersonalPacContributions,
+      allowCampaignFundPacContributions: contributionLaw.allowCampaignFundPacContributions,
+      allowCorporatePacContributions: contributionLaw.allowCorporatePacContributions,
+      coolingOffTurns: contributionLaw.coolingOffTurns ?? null,
       perRaceSpendCap: anchorToLocalAmount(rules.perRaceSpendCapAnchor, localPerAnchor),
       minSwayOffer: anchorToLocalAmount(rules.minSwayOfferAnchor, localPerAnchor),
       maxSwayOffer: anchorToLocalAmount(rules.maxSwayOfferAnchor, localPerAnchor),
@@ -802,6 +909,9 @@ export async function getPoliticalGroupDetail(
             ? { id: otherMembershipGroup._id.toString(), name: otherMembershipGroup.name }
             : null,
           headVotes: viewerHeadVotes,
+          campaignBalance: viewerCampaignBalance,
+          personalBalance: viewerPersonalBalance,
+          remainingCycleCap: viewerRemainingCycleCap,
           contribution: contributions
             .filter(
               (entry) =>
@@ -818,19 +928,34 @@ export async function getPoliticalGroupDetail(
     swayOffers,
     moneySummary: moneyFlow.summary,
     recipients: moneyFlow.recipients,
-    contributions: contributions.map((entry) => ({
-      kind: entry.contributorKind,
-      id: entry.contributorId.toString(),
-      name: entry.contributorName,
-      amount: entry.totalContributed,
-      share: shareByKey.get(`${entry.contributorKind}:${entry.contributorId.toString()}`) ?? 0,
-      lastTurn: entry.lastContributionTurn,
-    })),
-    members: memberships.map((member) => ({
-      characterId: member.characterId.toString(),
-      name: nameById.get(member.characterId.toString()) ?? member.characterName,
-      joinedTurn: member.joinedTurn,
-    })),
+    contributions: contributions.map((entry) => {
+      const char =
+        entry.contributorKind === "character"
+          ? characterById.get(entry.contributorId.toString())
+          : undefined;
+      return {
+        kind: entry.contributorKind,
+        id: entry.contributorId.toString(),
+        name: entry.contributorName,
+        avatarUrl: char?.avatarUrl ?? null,
+        borderKey: char?.borderKey ?? null,
+        tintColor: char?.tintColor ?? null,
+        amount: entry.totalContributed,
+        share: shareByKey.get(`${entry.contributorKind}:${entry.contributorId.toString()}`) ?? 0,
+        lastTurn: entry.lastContributionTurn,
+      };
+    }),
+    members: memberships.map((member) => {
+      const char = characterById.get(member.characterId.toString());
+      return {
+        characterId: member.characterId.toString(),
+        name: char?.name ?? member.characterName,
+        avatarUrl: char?.avatarUrl ?? null,
+        borderKey: char?.borderKey ?? null,
+        tintColor: char?.tintColor ?? null,
+        joinedTurn: member.joinedTurn,
+      };
+    }),
     ledger: ledger.map((entry) => ({
       id: entry._id.toString(),
       turn: entry.turn,
@@ -845,6 +970,8 @@ export async function getPoliticalGroupDetail(
       targetId: entry.targetId?.toString() ?? null,
       targetName: entry.targetName ?? null,
       billId: entry.billId?.toString() ?? null,
+      citedBillId: entry.citedBillId?.toString() ?? null,
+      citedBillTitle: entry.citedBillTitle ?? null,
       electionId: entry.electionId?.toString() ?? null,
       candidateId: entry.candidateId?.toString() ?? null,
       memo: entry.memo ?? null,

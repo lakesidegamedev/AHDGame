@@ -11,7 +11,7 @@
     "costClass": "Ops",
     "scope": "Nat",
     "brief": "Advance verified export orders and customs talks, not GDP directly.",
-    "description": "Advance verified export orders and customs talks, not GDP directly. Temporary favorable-direction target: tradeGrowth, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 24 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
+    "description": "Advance verified export orders and customs talks, not GDP directly. Temporary favorable-direction target: tradeGrowth, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 12 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
   },
   {
     "id": "US:secretary_of_state:2",
@@ -25,7 +25,7 @@
     "costClass": "Staff",
     "scope": "Nat",
     "brief": "Publish resolved consular caseload and response times without awarding public trust.",
-    "description": "Publish resolved consular caseload and response times without awarding public trust. Temporary favorable-direction target: Government transparency, up to 0.10 normalized test points on the first target and half that on a second target if present. Applies to Nat for 12 turns. Requires administrative throughput; no incremental cash line, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 24 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
+    "description": "Publish resolved consular caseload and response times without awarding public trust. Temporary favorable-direction target: Government transparency, up to 0.10 normalized test points on the first target and half that on a second target if present. Applies to Nat for 12 turns. Requires administrative throughput; no incremental cash line, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 12 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
   },
   {
     "id": "US:secretary_of_treasury:1",
@@ -39,7 +39,7 @@
     "costClass": "Ops",
     "scope": "Nat",
     "brief": "Target tax fraud and procurement leakage; recovered receipts enter Treasury.",
-    "description": "Target tax fraud and procurement leakage; recovered receipts enter Treasury. Temporary favorable-direction target: Corruption, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 24 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
+    "description": "Target tax fraud and procurement leakage; recovered receipts enter Treasury. Temporary favorable-direction target: Corruption, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 12 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
   },
   {
     "id": "US:secretary_of_treasury:2",
@@ -53,7 +53,7 @@
     "costClass": "Staff",
     "scope": "Nat",
     "brief": "Publish reconciled agency allocations, spending, and audit explanations.",
-    "description": "Publish reconciled agency allocations, spending, and audit explanations. Temporary favorable-direction target: Government transparency, up to 0.12 normalized test points on the first target and half that on a second target if present. Applies to Nat for 12 turns. Requires administrative throughput; no incremental cash line, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 24 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
+    "description": "Publish reconciled agency allocations, spending, and audit explanations. Temporary favorable-direction target: Government transparency, up to 0.12 normalized test points on the first target and half that on a second target if present. Applies to Nat for 12 turns. Requires administrative throughput; no incremental cash line, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 12 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
   },
   {
     "id": "US:secretary_of_defense:1",
@@ -67,7 +67,7 @@
     "costClass": "Surge",
     "scope": "Nat",
     "brief": "Clear maintenance bottlenecks using available military capacity.",
-    "description": "Clear maintenance bottlenecks using available military capacity. Temporary favorable-direction target: Military readiness, up to 0.15 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.003% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 24 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
+    "description": "Clear maintenance bottlenecks using available military capacity. Temporary favorable-direction target: Military readiness, up to 0.15 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.003% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 12 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
   },
   {
     "id": "US:secretary_of_defense:2",
@@ -81,7 +81,7 @@
     "costClass": "Ops",
     "scope": "Nat",
     "brief": "Exercise lawful domestic support and reserve mobilization, not policing.",
-    "description": "Exercise lawful domestic support and reserve mobilization, not policing. Temporary favorable-direction target: Climate/disaster resilience and Military readiness, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 24 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
+    "description": "Exercise lawful domestic support and reserve mobilization, not policing. Temporary favorable-direction target: Climate/disaster resilience and Military readiness, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 12 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
   },
   {
     "id": "US:attorney_general:1",
@@ -95,7 +95,7 @@
     "costClass": "Ops",
     "scope": "Nat",
     "brief": "Focus investigators on verified violent networks and due process.",
-    "description": "Focus investigators on verified violent networks and due process. Temporary favorable-direction target: Violent crime, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 24 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
+    "description": "Focus investigators on verified violent networks and due process. Temporary favorable-direction target: Violent crime, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 12 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
   },
   {
     "id": "US:attorney_general:2",
@@ -109,7 +109,7 @@
     "costClass": "Ops",
     "scope": "Nat",
     "brief": "Investigate corruption; reported cases may initially rise with detection.",
-    "description": "Investigate corruption; reported cases may initially rise with detection. Temporary favorable-direction target: Corruption, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 24 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
+    "description": "Investigate corruption; reported cases may initially rise with detection. Temporary favorable-direction target: Corruption, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 12 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
   },
   {
     "id": "US:secretary_of_interior:1",
@@ -123,7 +123,7 @@
     "costClass": "Ops",
     "scope": "Nat",
     "brief": "Improve management of protected federal habitat, not acreage by decree.",
-    "description": "Improve management of protected federal habitat, not acreage by decree. Temporary favorable-direction target: Conservation, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 24 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
+    "description": "Improve management of protected federal habitat, not acreage by decree. Temporary favorable-direction target: Conservation, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 12 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
   },
   {
     "id": "US:secretary_of_interior:2",
@@ -137,7 +137,7 @@
     "costClass": "Ops",
     "scope": "Nat",
     "brief": "Inspect and remediate pollution on land within federal control.",
-    "description": "Inspect and remediate pollution on land within federal control. Temporary favorable-direction target: Air quality, up to 0.12 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 24 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
+    "description": "Inspect and remediate pollution on land within federal control. Temporary favorable-direction target: Air quality, up to 0.12 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 12 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
   },
   {
     "id": "US:secretary_of_agriculture:1",
@@ -151,7 +151,7 @@
     "costClass": "Surge",
     "scope": "Nat",
     "brief": "Move existing food aid to households with verified access gaps.",
-    "description": "Move existing food aid to households with verified access gaps. Temporary favorable-direction target: Food insecurity, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.003% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 24 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
+    "description": "Move existing food aid to households with verified access gaps. Temporary favorable-direction target: Food insecurity, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.003% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 12 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
   },
   {
     "id": "US:secretary_of_agriculture:2",
@@ -165,7 +165,7 @@
     "costClass": "Ops",
     "scope": "Nat",
     "brief": "Contract audited habitat and soil practices on eligible land.",
-    "description": "Contract audited habitat and soil practices on eligible land. Temporary favorable-direction target: Conservation, up to 0.12 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 24 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
+    "description": "Contract audited habitat and soil practices on eligible land. Temporary favorable-direction target: Conservation, up to 0.12 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 12 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
   },
   {
     "id": "US:secretary_of_commerce:1",
@@ -179,7 +179,7 @@
     "costClass": "Ops",
     "scope": "Nat",
     "brief": "Connect firms to documented foreign orders, not automatic output.",
-    "description": "Connect firms to documented foreign orders, not automatic output. Temporary favorable-direction target: tradeGrowth, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 24 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
+    "description": "Connect firms to documented foreign orders, not automatic output. Temporary favorable-direction target: tradeGrowth, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 12 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
   },
   {
     "id": "US:secretary_of_commerce:2",
@@ -193,7 +193,7 @@
     "costClass": "Ops",
     "scope": "Nat",
     "brief": "Clear federal startup bottlenecks within enacted law.",
-    "description": "Clear federal startup bottlenecks within enacted law. Temporary favorable-direction target: smallBusinessFormation, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 24 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
+    "description": "Clear federal startup bottlenecks within enacted law. Temporary favorable-direction target: smallBusinessFormation, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 12 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
   },
   {
     "id": "US:secretary_of_labor:1",
@@ -207,7 +207,7 @@
     "costClass": "Ops",
     "scope": "Nat",
     "brief": "Match unemployed workers to real vacancies and training places.",
-    "description": "Match unemployed workers to real vacancies and training places. Temporary favorable-direction target: Unemployment, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 24 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
+    "description": "Match unemployed workers to real vacancies and training places. Temporary favorable-direction target: Unemployment, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 12 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
   },
   {
     "id": "US:secretary_of_labor:2",
@@ -221,7 +221,7 @@
     "costClass": "Ops",
     "scope": "Nat",
     "brief": "Verify completed training rather than counting announced seats.",
-    "description": "Verify completed training rather than counting announced seats. Temporary favorable-direction target: Workforce skills, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 24 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
+    "description": "Verify completed training rather than counting announced seats. Temporary favorable-direction target: Workforce skills, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 12 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
   },
   {
     "id": "US:secretary_of_health:1",
@@ -235,7 +235,7 @@
     "costClass": "Surge",
     "scope": "Nat",
     "brief": "Deploy trained surveillance and care teams; mortality follows actual reach.",
-    "description": "Deploy trained surveillance and care teams; mortality follows actual reach. Temporary favorable-direction target: Public-health preparedness, up to 0.15 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.003% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 24 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
+    "description": "Deploy trained surveillance and care teams; mortality follows actual reach. Temporary favorable-direction target: Public-health preparedness, up to 0.15 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.003% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 12 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
   },
   {
     "id": "US:secretary_of_health:2",
@@ -249,7 +249,7 @@
     "costClass": "Surge",
     "scope": "Nat",
     "brief": "Buy qualified shifts and reduce a measured treatment queue.",
-    "description": "Buy qualified shifts and reduce a measured treatment queue. Temporary favorable-direction target: Treatment delay, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.003% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 24 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
+    "description": "Buy qualified shifts and reduce a measured treatment queue. Temporary favorable-direction target: Treatment delay, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.003% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 12 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
   },
   {
     "id": "US:secretary_of_hud:1",
@@ -263,7 +263,7 @@
     "costClass": "Surge",
     "scope": "Nat",
     "brief": "Place eligible unhoused households in available units.",
-    "description": "Place eligible unhoused households in available units. Temporary favorable-direction target: Homelessness, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.003% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 24 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
+    "description": "Place eligible unhoused households in available units. Temporary favorable-direction target: Homelessness, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.003% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 12 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
   },
   {
     "id": "US:secretary_of_hud:2",
@@ -277,7 +277,7 @@
     "costClass": "Ops",
     "scope": "Nat",
     "brief": "Direct existing vouchers to highest verified household burdens.",
-    "description": "Direct existing vouchers to highest verified household burdens. Temporary favorable-direction target: Housing cost burden, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 24 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
+    "description": "Direct existing vouchers to highest verified household burdens. Temporary favorable-direction target: Housing cost burden, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 12 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
   },
   {
     "id": "US:secretary_of_transportation:1",
@@ -291,7 +291,7 @@
     "costClass": "Surge",
     "scope": "Nat",
     "brief": "Repair selected unsafe road segments with audited completion.",
-    "description": "Repair selected unsafe road segments with audited completion. Temporary favorable-direction target: Road condition, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.003% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 24 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
+    "description": "Repair selected unsafe road segments with audited completion. Temporary favorable-direction target: Road condition, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.003% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 12 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
   },
   {
     "id": "US:secretary_of_transportation:2",
@@ -305,7 +305,7 @@
     "costClass": "Ops",
     "scope": "Nat",
     "brief": "Restore frequency and reliability on eligible routes.",
-    "description": "Restore frequency and reliability on eligible routes. Temporary favorable-direction target: Transit access, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 24 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
+    "description": "Restore frequency and reliability on eligible routes. Temporary favorable-direction target: Transit access, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 12 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
   },
   {
     "id": "US:secretary_of_energy:1",
@@ -319,7 +319,7 @@
     "costClass": "Surge",
     "scope": "Nat",
     "brief": "Stage repair crews and spare parts at outage-prone nodes.",
-    "description": "Stage repair crews and spare parts at outage-prone nodes. Temporary favorable-direction target: Grid reliability, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.003% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 24 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
+    "description": "Stage repair crews and spare parts at outage-prone nodes. Temporary favorable-direction target: Grid reliability, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.003% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 12 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
   },
   {
     "id": "US:secretary_of_energy:2",
@@ -333,7 +333,7 @@
     "costClass": "Ops",
     "scope": "Nat",
     "brief": "Test reserve draw and alternate supply under existing authority.",
-    "description": "Test reserve draw and alternate supply under existing authority. Temporary favorable-direction target: Energy security, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 24 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
+    "description": "Test reserve draw and alternate supply under existing authority. Temporary favorable-direction target: Energy security, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 12 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
   },
   {
     "id": "US:secretary_of_education:1",
@@ -347,7 +347,7 @@
     "costClass": "Ops",
     "scope": "Nat",
     "brief": "Backfill dropout-prevention capacity; seat opens only after the education split.",
-    "description": "Backfill dropout-prevention capacity; seat opens only after the education split. Temporary favorable-direction target: Secondary completion, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 24 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
+    "description": "Backfill dropout-prevention capacity; seat opens only after the education split. Temporary favorable-direction target: Secondary completion, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 12 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
   },
   {
     "id": "US:secretary_of_education:2",
@@ -361,7 +361,7 @@
     "costClass": "Ops",
     "scope": "Nat",
     "brief": "Fund evidence-based remediation; seat opens only after the education split.",
-    "description": "Fund evidence-based remediation; seat opens only after the education split. Temporary favorable-direction target: Learning attainment, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 24 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
+    "description": "Fund evidence-based remediation; seat opens only after the education split. Temporary favorable-direction target: Learning attainment, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 12 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
   },
   {
     "id": "US:secretary_of_veterans:1",
@@ -375,7 +375,7 @@
     "costClass": "Surge",
     "scope": "Vet",
     "brief": "Add qualified VA sessions for the veteran subgroup only.",
-    "description": "Add qualified VA sessions for the veteran subgroup only. Temporary favorable-direction target: Treatment delay, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Vet for 24 turns. Requires 0.003% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 24 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
+    "description": "Add qualified VA sessions for the veteran subgroup only. Temporary favorable-direction target: Treatment delay, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Vet for 24 turns. Requires 0.003% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 12 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
   },
   {
     "id": "US:secretary_of_veterans:2",
@@ -389,7 +389,7 @@
     "costClass": "Ops",
     "scope": "Vet",
     "brief": "Place eligible veterans and track retained housing.",
-    "description": "Place eligible veterans and track retained housing. Temporary favorable-direction target: Homelessness, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Vet for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 24 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
+    "description": "Place eligible veterans and track retained housing. Temporary favorable-direction target: Homelessness, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Vet for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 12 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
   },
   {
     "id": "US:secretary_of_homeland:1",
@@ -403,7 +403,7 @@
     "costClass": "Ops",
     "scope": "Nat",
     "brief": "Coordinate lawful response agencies after the 2002 seat gate.",
-    "description": "Coordinate lawful response agencies after the 2002 seat gate. Temporary favorable-direction target: Climate/disaster resilience, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 24 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
+    "description": "Coordinate lawful response agencies after the 2002 seat gate. Temporary favorable-direction target: Climate/disaster resilience, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 12 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
   },
   {
     "id": "US:secretary_of_homeland:2",
@@ -417,7 +417,7 @@
     "costClass": "Ops",
     "scope": "Nat",
     "brief": "Clear lawful L49 casework; never directly change migration stock.",
-    "description": "Clear lawful L49 casework; never directly change migration stock. Temporary favorable-direction target: borderSecurity, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 24 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
+    "description": "Clear lawful L49 casework; never directly change migration stock. Temporary favorable-direction target: borderSecurity, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 12 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
   },
   {
     "id": "UK:deputy_prime_minister:1",
@@ -431,7 +431,7 @@
     "costClass": "Staff",
     "scope": "Nat",
     "brief": "Publish cross-office delivery exceptions and owners.",
-    "description": "Publish cross-office delivery exceptions and owners. Temporary favorable-direction target: Government transparency, up to 0.10 normalized test points on the first target and half that on a second target if present. Applies to Nat for 12 turns. Requires administrative throughput; no incremental cash line, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 24 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
+    "description": "Publish cross-office delivery exceptions and owners. Temporary favorable-direction target: Government transparency, up to 0.10 normalized test points on the first target and half that on a second target if present. Applies to Nat for 12 turns. Requires administrative throughput; no incremental cash line, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 12 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
   },
   {
     "id": "UK:deputy_prime_minister:2",
@@ -445,7 +445,7 @@
     "costClass": "Staff",
     "scope": "Nat",
     "brief": "Convene documented local dispute resolution, not a publicity campaign.",
-    "description": "Convene documented local dispute resolution, not a publicity campaign. Temporary favorable-direction target: Social cohesion, up to 0.10 normalized test points on the first target and half that on a second target if present. Applies to Nat for 12 turns. Requires administrative throughput; no incremental cash line, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 24 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
+    "description": "Convene documented local dispute resolution, not a publicity campaign. Temporary favorable-direction target: Social cohesion, up to 0.10 normalized test points on the first target and half that on a second target if present. Applies to Nat for 12 turns. Requires administrative throughput; no incremental cash line, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 12 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
   },
   {
     "id": "UK:first_secretary_of_state:1",
@@ -459,7 +459,7 @@
     "costClass": "Staff",
     "scope": "Nat",
     "brief": "Resolve interdepartmental reporting delays with named follow-up.",
-    "description": "Resolve interdepartmental reporting delays with named follow-up. Temporary favorable-direction target: Government transparency, up to 0.10 normalized test points on the first target and half that on a second target if present. Applies to Nat for 12 turns. Requires administrative throughput; no incremental cash line, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 24 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
+    "description": "Resolve interdepartmental reporting delays with named follow-up. Temporary favorable-direction target: Government transparency, up to 0.10 normalized test points on the first target and half that on a second target if present. Applies to Nat for 12 turns. Requires administrative throughput; no incremental cash line, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 12 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
   },
   {
     "id": "UK:first_secretary_of_state:2",
@@ -473,7 +473,7 @@
     "costClass": "Staff",
     "scope": "Nat",
     "brief": "Coordinate funded community partners and publish outcomes.",
-    "description": "Coordinate funded community partners and publish outcomes. Temporary favorable-direction target: Social cohesion, up to 0.10 normalized test points on the first target and half that on a second target if present. Applies to Nat for 12 turns. Requires administrative throughput; no incremental cash line, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 24 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
+    "description": "Coordinate funded community partners and publish outcomes. Temporary favorable-direction target: Social cohesion, up to 0.10 normalized test points on the first target and half that on a second target if present. Applies to Nat for 12 turns. Requires administrative throughput; no incremental cash line, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 12 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
   },
   {
     "id": "UK:chancellor:1",
@@ -487,7 +487,7 @@
     "costClass": "Ops",
     "scope": "Nat",
     "brief": "Target collection leakage; recovered receipts flow through Exchequer.",
-    "description": "Target collection leakage; recovered receipts flow through Exchequer. Temporary favorable-direction target: Corruption, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 24 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
+    "description": "Target collection leakage; recovered receipts flow through Exchequer. Temporary favorable-direction target: Corruption, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 12 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
   },
   {
     "id": "UK:chancellor:2",
@@ -501,7 +501,7 @@
     "costClass": "Staff",
     "scope": "Nat",
     "brief": "Publish reconciled Supply and departmental outlays.",
-    "description": "Publish reconciled Supply and departmental outlays. Temporary favorable-direction target: Government transparency, up to 0.12 normalized test points on the first target and half that on a second target if present. Applies to Nat for 12 turns. Requires administrative throughput; no incremental cash line, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 24 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
+    "description": "Publish reconciled Supply and departmental outlays. Temporary favorable-direction target: Government transparency, up to 0.12 normalized test points on the first target and half that on a second target if present. Applies to Nat for 12 turns. Requires administrative throughput; no incremental cash line, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 12 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
   },
   {
     "id": "UK:foreign_secretary:1",
@@ -515,7 +515,7 @@
     "costClass": "Ops",
     "scope": "Nat",
     "brief": "Secure documented export opportunities through diplomacy.",
-    "description": "Secure documented export opportunities through diplomacy. Temporary favorable-direction target: tradeGrowth, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 24 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
+    "description": "Secure documented export opportunities through diplomacy. Temporary favorable-direction target: tradeGrowth, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 12 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
   },
   {
     "id": "UK:foreign_secretary:2",
@@ -529,7 +529,7 @@
     "costClass": "Staff",
     "scope": "Nat",
     "brief": "Publish resolved consular caseload and response times without awarding public trust.",
-    "description": "Publish resolved consular caseload and response times without awarding public trust. Temporary favorable-direction target: Government transparency, up to 0.10 normalized test points on the first target and half that on a second target if present. Applies to Nat for 12 turns. Requires administrative throughput; no incremental cash line, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 24 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
+    "description": "Publish resolved consular caseload and response times without awarding public trust. Temporary favorable-direction target: Government transparency, up to 0.10 normalized test points on the first target and half that on a second target if present. Applies to Nat for 12 turns. Requires administrative throughput; no incremental cash line, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 12 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
   },
   {
     "id": "UK:home_secretary:1",
@@ -543,7 +543,7 @@
     "costClass": "Ops",
     "scope": "Nat",
     "brief": "Direct lawful police coordination to violent repeat networks.",
-    "description": "Direct lawful police coordination to violent repeat networks. Temporary favorable-direction target: Violent crime, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 24 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
+    "description": "Direct lawful police coordination to violent repeat networks. Temporary favorable-direction target: Violent crime, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 12 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
   },
   {
     "id": "UK:home_secretary:2",
@@ -557,7 +557,7 @@
     "costClass": "Ops",
     "scope": "Nat",
     "brief": "Increase investigated nonviolent cases without redefining crime.",
-    "description": "Increase investigated nonviolent cases without redefining crime. Temporary favorable-direction target: Nonviolent crime, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 24 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
+    "description": "Increase investigated nonviolent cases without redefining crime. Temporary favorable-direction target: Nonviolent crime, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 12 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
   },
   {
     "id": "UK:defence_secretary:1",
@@ -571,7 +571,7 @@
     "costClass": "Surge",
     "scope": "Nat",
     "brief": "Clear maintenance and training gaps in available forces.",
-    "description": "Clear maintenance and training gaps in available forces. Temporary favorable-direction target: Military readiness, up to 0.15 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.003% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 24 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
+    "description": "Clear maintenance and training gaps in available forces. Temporary favorable-direction target: Military readiness, up to 0.15 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.003% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 12 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
   },
   {
     "id": "UK:defence_secretary:2",
@@ -585,7 +585,7 @@
     "costClass": "Ops",
     "scope": "Nat",
     "brief": "Exercise authorized civil support and logistics.",
-    "description": "Exercise authorized civil support and logistics. Temporary favorable-direction target: Climate/disaster resilience and Military readiness, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 24 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
+    "description": "Exercise authorized civil support and logistics. Temporary favorable-direction target: Climate/disaster resilience and Military readiness, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 12 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
   },
   {
     "id": "UK:justice_secretary:1",
@@ -599,7 +599,7 @@
     "costClass": "Staff",
     "scope": "Nat",
     "brief": "Publish and refer verified court-procurement irregularities.",
-    "description": "Publish and refer verified court-procurement irregularities. Temporary favorable-direction target: Corruption, up to 0.12 normalized test points on the first target and half that on a second target if present. Applies to Nat for 12 turns. Requires administrative throughput; no incremental cash line, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 24 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
+    "description": "Publish and refer verified court-procurement irregularities. Temporary favorable-direction target: Corruption, up to 0.12 normalized test points on the first target and half that on a second target if present. Applies to Nat for 12 turns. Requires administrative throughput; no incremental cash line, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 12 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
   },
   {
     "id": "UK:justice_secretary:2",
@@ -613,7 +613,7 @@
     "costClass": "Ops",
     "scope": "Nat",
     "brief": "Clear eligible reentry referrals; reoffending follows cohort lag.",
-    "description": "Clear eligible reentry referrals; reoffending follows cohort lag. Temporary favorable-direction target: Recidivism, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 24 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
+    "description": "Clear eligible reentry referrals; reoffending follows cohort lag. Temporary favorable-direction target: Recidivism, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 12 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
   },
   {
     "id": "UK:health_secretary:1",
@@ -627,7 +627,7 @@
     "costClass": "Surge",
     "scope": "Nat",
     "brief": "Buy qualified extra sessions against the measured queue.",
-    "description": "Buy qualified extra sessions against the measured queue. Temporary favorable-direction target: Treatment delay, up to 0.15 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.003% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 24 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
+    "description": "Buy qualified extra sessions against the measured queue. Temporary favorable-direction target: Treatment delay, up to 0.15 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.003% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 12 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
   },
   {
     "id": "UK:health_secretary:2",
@@ -641,7 +641,7 @@
     "costClass": "Ops",
     "scope": "Nat",
     "brief": "Inspect and remedy verified elder-care safety gaps.",
-    "description": "Inspect and remedy verified elder-care safety gaps. Temporary favorable-direction target: Elder-care quality, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 24 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
+    "description": "Inspect and remedy verified elder-care safety gaps. Temporary favorable-direction target: Elder-care quality, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 12 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
   },
   {
     "id": "UK:education_secretary:1",
@@ -655,7 +655,7 @@
     "costClass": "Ops",
     "scope": "Nat",
     "brief": "Deliver audited remediation in eligible schools.",
-    "description": "Deliver audited remediation in eligible schools. Temporary favorable-direction target: Learning attainment, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 24 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
+    "description": "Deliver audited remediation in eligible schools. Temporary favorable-direction target: Learning attainment, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 12 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
   },
   {
     "id": "UK:education_secretary:2",
@@ -669,7 +669,7 @@
     "costClass": "Ops",
     "scope": "Nat",
     "brief": "Complete adult training and verified placements.",
-    "description": "Complete adult training and verified placements. Temporary favorable-direction target: Workforce skills, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 24 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
+    "description": "Complete adult training and verified placements. Temporary favorable-direction target: Workforce skills, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 12 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
   },
   {
     "id": "UK:business_secretary:1",
@@ -683,7 +683,7 @@
     "costClass": "Ops",
     "scope": "Nat",
     "brief": "Advance actual orders through Trade and Industry channels.",
-    "description": "Advance actual orders through Trade and Industry channels. Temporary favorable-direction target: tradeGrowth, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 24 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
+    "description": "Advance actual orders through Trade and Industry channels. Temporary favorable-direction target: tradeGrowth, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 12 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
   },
   {
     "id": "UK:business_secretary:2",
@@ -697,7 +697,7 @@
     "costClass": "Ops",
     "scope": "Nat",
     "brief": "Investigate unlawful markups; purchasing power follows actual prices.",
-    "description": "Investigate unlawful markups; purchasing power follows actual prices. Temporary favorable-direction target: costOfLiving, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 24 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
+    "description": "Investigate unlawful markups; purchasing power follows actual prices. Temporary favorable-direction target: costOfLiving, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 12 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
   },
   {
     "id": "UK:levelling_secretary:1",
@@ -711,7 +711,7 @@
     "costClass": "Ops",
     "scope": "Nat",
     "brief": "Accelerate service-ready housing sites under 1991 Environment remit.",
-    "description": "Accelerate service-ready housing sites under 1991 Environment remit. Temporary favorable-direction target: Housing supply, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 24 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
+    "description": "Accelerate service-ready housing sites under 1991 Environment remit. Temporary favorable-direction target: Housing supply, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 12 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
   },
   {
     "id": "UK:levelling_secretary:2",
@@ -725,7 +725,7 @@
     "costClass": "Ops",
     "scope": "Nat",
     "brief": "Coordinate funded local placements, not new homes by announcement.",
-    "description": "Coordinate funded local placements, not new homes by announcement. Temporary favorable-direction target: Homelessness, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 24 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
+    "description": "Coordinate funded local placements, not new homes by announcement. Temporary favorable-direction target: Homelessness, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 12 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
   },
   {
     "id": "UK:transport_secretary:1",
@@ -739,7 +739,7 @@
     "costClass": "Surge",
     "scope": "Nat",
     "brief": "Repair high-risk defects with verified work orders.",
-    "description": "Repair high-risk defects with verified work orders. Temporary favorable-direction target: Road condition, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.003% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 24 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
+    "description": "Repair high-risk defects with verified work orders. Temporary favorable-direction target: Road condition, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.003% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 12 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
   },
   {
     "id": "UK:transport_secretary:2",
@@ -753,7 +753,7 @@
     "costClass": "Ops",
     "scope": "Nat",
     "brief": "Restore published frequency on existing routes.",
-    "description": "Restore published frequency on existing routes. Temporary favorable-direction target: Transit access, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 24 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
+    "description": "Restore published frequency on existing routes. Temporary favorable-direction target: Transit access, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 12 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
   },
   {
     "id": "UK:agriculture_secretary:1",
@@ -767,7 +767,7 @@
     "costClass": "Ops",
     "scope": "Nat",
     "brief": "Route available food aid through MAFF-era partners.",
-    "description": "Route available food aid through MAFF-era partners. Temporary favorable-direction target: Food insecurity, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 24 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
+    "description": "Route available food aid through MAFF-era partners. Temporary favorable-direction target: Food insecurity, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 12 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
   },
   {
     "id": "UK:agriculture_secretary:2",
@@ -781,7 +781,7 @@
     "costClass": "Ops",
     "scope": "Nat",
     "brief": "Audit eligible farm and land conservation works.",
-    "description": "Audit eligible farm and land conservation works. Temporary favorable-direction target: Conservation, up to 0.12 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 24 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
+    "description": "Audit eligible farm and land conservation works. Temporary favorable-direction target: Conservation, up to 0.12 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 12 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
   },
   {
     "id": "UK:environment_secretary:1",
@@ -795,7 +795,7 @@
     "costClass": "Ops",
     "scope": "Nat",
     "brief": "Enforce standards through the post-2001 environment seat.",
-    "description": "Enforce standards through the post-2001 environment seat. Temporary favorable-direction target: Air quality, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 24 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
+    "description": "Enforce standards through the post-2001 environment seat. Temporary favorable-direction target: Air quality, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 12 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
   },
   {
     "id": "UK:environment_secretary:2",
@@ -809,7 +809,7 @@
     "costClass": "Ops",
     "scope": "Nat",
     "brief": "Coordinate post-2001 restoration inspections.",
-    "description": "Coordinate post-2001 restoration inspections. Temporary favorable-direction target: Conservation, up to 0.12 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 24 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
+    "description": "Coordinate post-2001 restoration inspections. Temporary favorable-direction target: Conservation, up to 0.12 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 12 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
   },
   {
     "id": "UK:work_secretary:1",
@@ -823,7 +823,7 @@
     "costClass": "Ops",
     "scope": "Nat",
     "brief": "Place registered jobseekers into verified vacancies.",
-    "description": "Place registered jobseekers into verified vacancies. Temporary favorable-direction target: Unemployment, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 24 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
+    "description": "Place registered jobseekers into verified vacancies. Temporary favorable-direction target: Unemployment, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 12 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
   },
   {
     "id": "UK:work_secretary:2",
@@ -837,7 +837,7 @@
     "costClass": "Ops",
     "scope": "Nat",
     "brief": "Resolve eligible claims; poverty effect follows paid benefits.",
-    "description": "Resolve eligible claims; poverty effect follows paid benefits. Temporary favorable-direction target: Poverty, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 24 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
+    "description": "Resolve eligible claims; poverty effect follows paid benefits. Temporary favorable-direction target: Poverty, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 12 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
   },
   {
     "id": "UK:northern_ireland:1",
@@ -851,7 +851,7 @@
     "costClass": "Ops",
     "scope": "NI",
     "brief": "Coordinate funded training with employers in Northern Ireland.",
-    "description": "Coordinate funded training with employers in Northern Ireland. Temporary favorable-direction target: Workforce skills, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to NI for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 24 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
+    "description": "Coordinate funded training with employers in Northern Ireland. Temporary favorable-direction target: Workforce skills, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to NI for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 12 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
   },
   {
     "id": "UK:northern_ireland:2",
@@ -865,7 +865,7 @@
     "costClass": "Staff",
     "scope": "NI",
     "brief": "Convene verified local reconciliation meetings.",
-    "description": "Convene verified local reconciliation meetings. Temporary favorable-direction target: Social cohesion, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to NI for 12 turns. Requires administrative throughput; no incremental cash line, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 24 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
+    "description": "Convene verified local reconciliation meetings. Temporary favorable-direction target: Social cohesion, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to NI for 12 turns. Requires administrative throughput; no incremental cash line, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 12 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
   },
   {
     "id": "UK:scotland:1",
@@ -879,7 +879,7 @@
     "costClass": "Ops",
     "scope": "SCT",
     "brief": "Restore eligible transport connections in Scotland.",
-    "description": "Restore eligible transport connections in Scotland. Temporary favorable-direction target: Transit access, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to SCT for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 24 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
+    "description": "Restore eligible transport connections in Scotland. Temporary favorable-direction target: Transit access, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to SCT for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 12 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
   },
   {
     "id": "UK:scotland:2",
@@ -893,7 +893,7 @@
     "costClass": "Staff",
     "scope": "SCT",
     "brief": "Coordinate local participation and mediation.",
-    "description": "Coordinate local participation and mediation. Temporary favorable-direction target: Social cohesion, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to SCT for 12 turns. Requires administrative throughput; no incremental cash line, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 24 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
+    "description": "Coordinate local participation and mediation. Temporary favorable-direction target: Social cohesion, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to SCT for 12 turns. Requires administrative throughput; no incremental cash line, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 12 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
   },
   {
     "id": "UK:wales:1",
@@ -907,7 +907,7 @@
     "costClass": "Ops",
     "scope": "WAL",
     "brief": "Target school-completion gaps in Wales.",
-    "description": "Target school-completion gaps in Wales. Temporary favorable-direction target: Secondary completion, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to WAL for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 24 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
+    "description": "Target school-completion gaps in Wales. Temporary favorable-direction target: Secondary completion, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to WAL for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 12 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
   },
   {
     "id": "UK:wales:2",
@@ -921,7 +921,7 @@
     "costClass": "Staff",
     "scope": "WAL",
     "brief": "Coordinate local participation and mediation.",
-    "description": "Coordinate local participation and mediation. Temporary favorable-direction target: Social cohesion, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to WAL for 12 turns. Requires administrative throughput; no incremental cash line, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 24 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
+    "description": "Coordinate local participation and mediation. Temporary favorable-direction target: Social cohesion, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to WAL for 12 turns. Requires administrative throughput; no incremental cash line, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 12 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
   },
   {
     "id": "UK:chief_whip:1",
@@ -935,7 +935,7 @@
     "costClass": "Staff",
     "scope": "Nat",
     "brief": "Organize a vote with documented member commitments.",
-    "description": "Organize a vote with documented member commitments. Temporary favorable-direction target: partyDiscipline, up to 0.10 normalized test points on the first target and half that on a second target if present. Applies to Nat for 12 turns. Requires administrative throughput; no incremental cash line, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 24 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
+    "description": "Organize a vote with documented member commitments. Temporary favorable-direction target: partyDiscipline, up to 0.10 normalized test points on the first target and half that on a second target if present. Applies to Nat for 12 turns. Requires administrative throughput; no incremental cash line, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 12 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
   },
   {
     "id": "UK:chief_whip:2",
@@ -949,7 +949,7 @@
     "costClass": "Staff",
     "scope": "Nat",
     "brief": "Resolve a government-party grievance; public response is short-lived.",
-    "description": "Resolve a government-party grievance; public response is short-lived. Temporary favorable-direction target: governmentApproval, up to 0.08 normalized test points on the first target and half that on a second target if present. Applies to Nat for 12 turns. Requires administrative throughput; no incremental cash line, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 24 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
+    "description": "Resolve a government-party grievance; public response is short-lived. Temporary favorable-direction target: governmentApproval, up to 0.08 normalized test points on the first target and half that on a second target if present. Applies to Nat for 12 turns. Requires administrative throughput; no incremental cash line, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 12 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
   },
   {
     "id": "JP:chief_cabinet_secretary:1",
@@ -963,7 +963,7 @@
     "costClass": "Staff",
     "scope": "Nat",
     "brief": "Release Cabinet decisions and accountable follow-up.",
-    "description": "Release Cabinet decisions and accountable follow-up. Temporary favorable-direction target: Government transparency, up to 0.12 normalized test points on the first target and half that on a second target if present. Applies to Nat for 12 turns. Requires administrative throughput; no incremental cash line, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 24 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
+    "description": "Release Cabinet decisions and accountable follow-up. Temporary favorable-direction target: Government transparency, up to 0.12 normalized test points on the first target and half that on a second target if present. Applies to Nat for 12 turns. Requires administrative throughput; no incremental cash line, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 12 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
   },
   {
     "id": "JP:chief_cabinet_secretary:2",
@@ -977,7 +977,7 @@
     "costClass": "Staff",
     "scope": "Nat",
     "brief": "Reconcile documented response assignments and unresolved readiness gaps.",
-    "description": "Reconcile documented response assignments and unresolved readiness gaps. Temporary favorable-direction target: Climate/disaster resilience, up to 0.08 normalized test points on the first target and half that on a second target if present. Applies to Nat for 12 turns. Requires administrative throughput; no incremental cash line, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 24 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
+    "description": "Reconcile documented response assignments and unresolved readiness gaps. Temporary favorable-direction target: Climate/disaster resilience, up to 0.08 normalized test points on the first target and half that on a second target if present. Applies to Nat for 12 turns. Requires administrative throughput; no incremental cash line, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 12 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
   },
   {
     "id": "JP:finance_minister:1",
@@ -991,7 +991,7 @@
     "costClass": "Ops",
     "scope": "Nat",
     "brief": "Target tax leakage; recovered cash enters Finance's ledger.",
-    "description": "Target tax leakage; recovered cash enters Finance's ledger. Temporary favorable-direction target: Corruption, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 24 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
+    "description": "Target tax leakage; recovered cash enters Finance's ledger. Temporary favorable-direction target: Corruption, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 12 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
   },
   {
     "id": "JP:finance_minister:2",
@@ -1005,7 +1005,7 @@
     "costClass": "Staff",
     "scope": "Nat",
     "brief": "Publish reconciled Diet-approved budget use.",
-    "description": "Publish reconciled Diet-approved budget use. Temporary favorable-direction target: Government transparency, up to 0.12 normalized test points on the first target and half that on a second target if present. Applies to Nat for 12 turns. Requires administrative throughput; no incremental cash line, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 24 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
+    "description": "Publish reconciled Diet-approved budget use. Temporary favorable-direction target: Government transparency, up to 0.12 normalized test points on the first target and half that on a second target if present. Applies to Nat for 12 turns. Requires administrative throughput; no incremental cash line, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 12 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
   },
   {
     "id": "JP:foreign_affairs_minister:1",
@@ -1019,7 +1019,7 @@
     "costClass": "Ops",
     "scope": "Nat",
     "brief": "Advance verified market-access opportunities.",
-    "description": "Advance verified market-access opportunities. Temporary favorable-direction target: tradeGrowth, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 24 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
+    "description": "Advance verified market-access opportunities. Temporary favorable-direction target: tradeGrowth, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 12 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
   },
   {
     "id": "JP:foreign_affairs_minister:2",
@@ -1033,7 +1033,7 @@
     "costClass": "Staff",
     "scope": "Nat",
     "brief": "Publish resolved overseas caseload and response times without awarding public trust.",
-    "description": "Publish resolved overseas caseload and response times without awarding public trust. Temporary favorable-direction target: Government transparency, up to 0.10 normalized test points on the first target and half that on a second target if present. Applies to Nat for 12 turns. Requires administrative throughput; no incremental cash line, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 24 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
+    "description": "Publish resolved overseas caseload and response times without awarding public trust. Temporary favorable-direction target: Government transparency, up to 0.10 normalized test points on the first target and half that on a second target if present. Applies to Nat for 12 turns. Requires administrative throughput; no incremental cash line, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 12 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
   },
   {
     "id": "JP:justice_minister:1",
@@ -1047,7 +1047,7 @@
     "costClass": "Ops",
     "scope": "Nat",
     "brief": "Investigate verified misconduct within lawful authority.",
-    "description": "Investigate verified misconduct within lawful authority. Temporary favorable-direction target: Corruption, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 24 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
+    "description": "Investigate verified misconduct within lawful authority. Temporary favorable-direction target: Corruption, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 12 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
   },
   {
     "id": "JP:justice_minister:2",
@@ -1061,7 +1061,7 @@
     "costClass": "Ops",
     "scope": "Nat",
     "brief": "Deliver eligible reintegration casework with cohort lag.",
-    "description": "Deliver eligible reintegration casework with cohort lag. Temporary favorable-direction target: Recidivism, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 24 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
+    "description": "Deliver eligible reintegration casework with cohort lag. Temporary favorable-direction target: Recidivism, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 12 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
   },
   {
     "id": "JP:defense_minister:1",
@@ -1075,7 +1075,7 @@
     "costClass": "Surge",
     "scope": "Nat",
     "brief": "Improve 1991 Defense Agency training and logistics.",
-    "description": "Improve 1991 Defense Agency training and logistics. Temporary favorable-direction target: Military readiness, up to 0.15 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.003% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 24 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
+    "description": "Improve 1991 Defense Agency training and logistics. Temporary favorable-direction target: Military readiness, up to 0.15 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.003% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 12 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
   },
   {
     "id": "JP:defense_minister:2",
@@ -1089,7 +1089,7 @@
     "costClass": "Ops",
     "scope": "Nat",
     "brief": "Exercise lawful civilian disaster support and agency readiness.",
-    "description": "Exercise lawful civilian disaster support and agency readiness. Temporary favorable-direction target: Climate/disaster resilience and Military readiness, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 24 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
+    "description": "Exercise lawful civilian disaster support and agency readiness. Temporary favorable-direction target: Climate/disaster resilience and Military readiness, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 12 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
   },
   {
     "id": "JP:economy_minister:1",
@@ -1103,7 +1103,7 @@
     "costClass": "Ops",
     "scope": "Nat",
     "brief": "Clear eligible MITI-era enterprise bottlenecks.",
-    "description": "Clear eligible MITI-era enterprise bottlenecks. Temporary favorable-direction target: smallBusinessFormation, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 24 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
+    "description": "Clear eligible MITI-era enterprise bottlenecks. Temporary favorable-direction target: smallBusinessFormation, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 12 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
   },
   {
     "id": "JP:economy_minister:2",
@@ -1117,7 +1117,7 @@
     "costClass": "Ops",
     "scope": "Nat",
     "brief": "Verify working industrial pilots; productivity follows later.",
-    "description": "Verify working industrial pilots; productivity follows later. Temporary favorable-direction target: roboticsAdoption, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 24 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
+    "description": "Verify working industrial pilots; productivity follows later. Temporary favorable-direction target: roboticsAdoption, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 12 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
   },
   {
     "id": "JP:health_minister:1",
@@ -1131,7 +1131,7 @@
     "costClass": "Surge",
     "scope": "Nat",
     "brief": "Staff inspections and repair verified care gaps.",
-    "description": "Staff inspections and repair verified care gaps. Temporary favorable-direction target: Elder-care quality, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.003% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 24 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
+    "description": "Staff inspections and repair verified care gaps. Temporary favorable-direction target: Elder-care quality, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.003% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 12 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
   },
   {
     "id": "JP:health_minister:2",
@@ -1145,7 +1145,7 @@
     "costClass": "Ops",
     "scope": "Nat",
     "brief": "Enforce lawful hours through the 1991 labour function.",
-    "description": "Enforce lawful hours through the 1991 labour function. Temporary favorable-direction target: workLifeBalance, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 24 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
+    "description": "Enforce lawful hours through the 1991 labour function. Temporary favorable-direction target: workLifeBalance, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 12 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
   },
   {
     "id": "JP:education_minister:1",
@@ -1159,7 +1159,7 @@
     "costClass": "Ops",
     "scope": "Nat",
     "brief": "Deliver remedial instruction in eligible schools.",
-    "description": "Deliver remedial instruction in eligible schools. Temporary favorable-direction target: Learning attainment, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 24 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
+    "description": "Deliver remedial instruction in eligible schools. Temporary favorable-direction target: Learning attainment, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 12 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
   },
   {
     "id": "JP:education_minister:2",
@@ -1173,7 +1173,7 @@
     "costClass": "Ops",
     "scope": "Nat",
     "brief": "Verify completed technical training and placement.",
-    "description": "Verify completed technical training and placement. Temporary favorable-direction target: Workforce skills, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 24 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
+    "description": "Verify completed technical training and placement. Temporary favorable-direction target: Workforce skills, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 12 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
   },
   {
     "id": "JP:land_minister:1",
@@ -1187,7 +1187,7 @@
     "costClass": "Surge",
     "scope": "Nat",
     "brief": "Repair existing transport service under 1991 ministry functions.",
-    "description": "Repair existing transport service under 1991 ministry functions. Temporary favorable-direction target: Transit access, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.003% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 24 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
+    "description": "Repair existing transport service under 1991 ministry functions. Temporary favorable-direction target: Transit access, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.003% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 12 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
   },
   {
     "id": "JP:land_minister:2",
@@ -1201,7 +1201,7 @@
     "costClass": "Ops",
     "scope": "Nat",
     "brief": "Inspect vulnerable assets and rehearse response.",
-    "description": "Inspect vulnerable assets and rehearse response. Temporary favorable-direction target: Climate/disaster resilience, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 24 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
+    "description": "Inspect vulnerable assets and rehearse response. Temporary favorable-direction target: Climate/disaster resilience, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 12 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
   },
   {
     "id": "JP:environment_minister:1",
@@ -1215,7 +1215,7 @@
     "costClass": "Ops",
     "scope": "Nat",
     "brief": "Target monitored pollution sources through the Environment Agency.",
-    "description": "Target monitored pollution sources through the Environment Agency. Temporary favorable-direction target: Air quality, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 24 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
+    "description": "Target monitored pollution sources through the Environment Agency. Temporary favorable-direction target: Air quality, up to 0.14 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 12 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
   },
   {
     "id": "JP:environment_minister:2",
@@ -1229,7 +1229,7 @@
     "costClass": "Ops",
     "scope": "Nat",
     "brief": "Restore and verify condition on protected land.",
-    "description": "Restore and verify condition on protected land. Temporary favorable-direction target: Conservation, up to 0.12 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 24 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
+    "description": "Restore and verify condition on protected land. Temporary favorable-direction target: Conservation, up to 0.12 normalized test points on the first target and half that on a second target if present. Applies to Nat for 24 turns. Requires 0.001% of annual national GDP from flexible operating authority, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 12 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
   },
   {
     "id": "JP:internal_affairs_minister:1",
@@ -1243,7 +1243,7 @@
     "costClass": "Staff",
     "scope": "Nat",
     "brief": "Publish comparable local-government records under 1991 Home Affairs remit.",
-    "description": "Publish comparable local-government records under 1991 Home Affairs remit. Temporary favorable-direction target: Government transparency, up to 0.12 normalized test points on the first target and half that on a second target if present. Applies to Nat for 12 turns. Requires administrative throughput; no incremental cash line, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 24 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
+    "description": "Publish comparable local-government records under 1991 Home Affairs remit. Temporary favorable-direction target: Government transparency, up to 0.12 normalized test points on the first target and half that on a second target if present. Applies to Nat for 12 turns. Requires administrative throughput; no incremental cash line, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 12 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
   },
   {
     "id": "JP:internal_affairs_minister:2",
@@ -1257,6 +1257,6 @@
     "costClass": "Staff",
     "scope": "Nat",
     "brief": "Resolve documented local-service disputes, not population decline.",
-    "description": "Resolve documented local-service disputes, not population decline. Temporary favorable-direction target: Social cohesion, up to 0.10 normalized test points on the first target and half that on a second target if present. Applies to Nat for 12 turns. Requires administrative throughput; no incremental cash line, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 24 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
+    "description": "Resolve documented local-service disputes, not population decline. Temporary favorable-direction target: Social cohesion, up to 0.10 normalized test points on the first target and half that on a second target if present. Applies to Nat for 12 turns. Requires administrative throughput; no incremental cash line, legal authority, and available delivery capacity. It cannot replace a law, create cash, or directly award a downstream outcome. The same office and target/scope cannot repeat until 12 turns after expiry; other offices are not blocked. Era availability follows the seat roster."
   }
 ]

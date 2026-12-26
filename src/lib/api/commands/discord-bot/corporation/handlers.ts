@@ -50,10 +50,10 @@ import { runtimeConfig } from "@/lib/config/runtime";
 
 const BASE_URL = runtimeConfig.publicBaseUrlOrDefault();
 const LIST_CACHE_HEADERS = {
-  "Cache-Control": "private, max-age=60, no-transform",
+  "Cache-Control": "private, max-age=60",
 };
 const DETAIL_CACHE_HEADERS = {
-  "Cache-Control": "private, max-age=30, no-transform",
+  "Cache-Control": "private, max-age=30",
 };
 
 // ── List builder ────────────────────────────────────────────────────────────

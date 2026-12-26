@@ -11,7 +11,7 @@ import { listCrises, type CrisisListResult } from "@/lib/crises/queries/crisisQu
 
 const CRISES_CACHE_TTL_MS = 15_000;
 const MAX_CRISES_CACHE_ENTRIES = 20;
-const CRISES_CACHE_CONTROL = "public, s-maxage=15, stale-while-revalidate=30, no-transform";
+const CRISES_CACHE_CONTROL = "public, s-maxage=15, stale-while-revalidate=30";
 
 type CacheBucket = Map<string, { value: CrisisListResult; expiresAt: number }>;
 const crisesCache = new WeakMap<Db, CacheBucket>();

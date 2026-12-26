@@ -56,7 +56,7 @@ export default function RedistrictPage({
         <RedistrictingGuide />
         <InlineError error={error} className="text-error" />
         {data?.isAdminOverride ? (
-          <div className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-3 text-body text-red-400">
+          <div className="rounded-lg border border-error/30 bg-error/10 px-4 py-3 text-body text-error">
             Admin override applies the map directly.
           </div>
         ) : null}

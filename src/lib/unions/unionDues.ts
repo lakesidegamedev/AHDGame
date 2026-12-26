@@ -33,14 +33,13 @@ export const MAX_DUES_FRACTION_OF_WAGE = 0.1;
 /**
  * Multiplier on per-turn treasury credits (dues) and debits (services).
  *
- * Annual dues are a few percent of era-deflated wages, then spread across
- * {@link TURNS_PER_YEAR} (48) turns. A 3x scale still left the ledger in
- * pennies against shop-sized organize costs. 12x makes a working union's
- * dues cover a typical drive over a handful of turns without retuning wages
- * or the dues slider. Approval math still uses the wage-fraction, not the
- * scaled cash.
+ * Annual dues are a few percent of wages, then spread across
+ * {@link TURNS_PER_YEAR} (48) turns. The earlier 12x multiplier turned union
+ * treasuries into multi-billion-dollar slush funds on modern funded payrolls.
+ * 2x keeps dues able to fund early drives and member services without drowning
+ * out PACs or capped fundraising. Approval math still uses the wage-fraction.
  */
-export const UNION_TREASURY_FLOW_SCALE = 12;
+export const UNION_TREASURY_FLOW_SCALE = 2;
 
 /**
  * Approval with no dues charged and no services running. Above the midpoint

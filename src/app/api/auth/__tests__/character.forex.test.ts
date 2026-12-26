@@ -203,8 +203,8 @@ describe("POST /api/auth/character — forex enabled (JP)", () => {
     expect(res.status).toBe(201);
 
     const inserted = insertOne.mock.calls[0][0];
-    // wealthBonus = 2_500_000 ₳; INITIAL_RATES.JP = 106 → ¥265_000_000
-    expect(inserted.currencyBalances?.personal?.JPY).toBe(265_000_000);
+    // 5x endowment on 2019+: wealthBonus = 12_500_000 ₳; INITIAL_RATES.JP = 106 → ¥1_325_000_000
+    expect(inserted.currencyBalances?.personal?.JPY).toBe(1_325_000_000);
     expect(inserted.displayCurrencyPreference).toBe("local");
     expect(inserted.autoConvertEnabled).toBe(true);
   });
@@ -261,8 +261,8 @@ describe("POST /api/auth/character — forex enabled (JP)", () => {
     expect(res.status).toBe(201);
 
     const inserted = insertOne.mock.calls[0][0];
-    // wealthBonus = 2_500_000 ₳; INITIAL_RATES.JP = 106 → ¥900_000_000
-    expect(inserted.currencyBalances?.personal?.JPY).toBe(900_000_000);
+    // 5x endowment on 2019+: wealthBonus = 12_500_000 ₳; world rate = 360 → ¥4_500_000_000
+    expect(inserted.currencyBalances?.personal?.JPY).toBe(4_500_000_000);
     expect(inserted.displayCurrencyPreference).toBe("local");
     expect(inserted.autoConvertEnabled).toBe(true);
   });
@@ -329,8 +329,8 @@ describe("POST /api/auth/character — forex enabled (JP)", () => {
     expect(res.status).toBe(201);
 
     const inserted = insertOne.mock.calls[0][0];
-    // wealthBonus = 5_000_000 ₳; INITIAL_RATES.JP = 106 → ¥530_000_000
-    expect(inserted.currencyBalances?.personal?.JPY).toBe(530_000_000);
+    // 5x endowment on 2019+: wealthBonus = 25_000_000 ₳; INITIAL_RATES.JP = 106 → ¥2_650_000_000
+    expect(inserted.currencyBalances?.personal?.JPY).toBe(2_650_000_000);
     expect(inserted.displayCurrencyPreference).toBe("local");
   });
 
@@ -421,8 +421,8 @@ describe("POST /api/auth/character — forex enabled (JP)", () => {
     expect(res.status).toBe(201);
 
     const inserted = insertOne.mock.calls[0][0];
-    // wealthBonus = 2_500_000 ₳; INITIAL_RATES.US = 1.0 → $2_500_000
-    expect(inserted.currencyBalances?.personal?.USD).toBe(2_500_000);
+    // 5x endowment on 2019+: wealthBonus = 12_500_000 ₳; INITIAL_RATES.US = 1.0 → $12_500_000
+    expect(inserted.currencyBalances?.personal?.USD).toBe(12_500_000);
     expect(inserted.displayCurrencyPreference).toBe("local");
   });
 });

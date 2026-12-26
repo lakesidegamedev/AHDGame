@@ -14,6 +14,7 @@ import { getGameTime } from "@/lib/time/gameTime";
 import { getGovernmentFormationsCollection } from "@/lib/db/collections/governmentFormation";
 import { executiveStatusPayload } from "@/lib/elections/rules/successionFill";
 import { pastRealTimestampToLarpDate } from "@/lib/utils/formatters";
+import { fetchBordersByUserIds } from "@/lib/db/patreonBorders";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
@@ -74,8 +75,12 @@ export async function GET(request: Request) {
       party?: string;
       partyName?: string;
       partyColor?: string;
+      partyLogoUrl?: string | null;
+      homeState?: string | null;
       countryId?: CountryId;
       avatarUrl?: string;
+      borderKey?: string | null;
+      tintColor?: string | null;
       administrationStartDate?: string | null;
       /** In-game week + year the official was seated (e.g. "Week 23, 1991"). */
       administrationStartGameDate?: string | null;
@@ -95,8 +100,10 @@ export async function GET(request: Request) {
         {
           projection: {
             _id: 1,
+            userId: 1,
             name: 1,
             party: 1,
+            homeState: 1,
             countryId: 1,
             sequentialId: 1,
             avatarUrl: 1,
@@ -110,15 +117,19 @@ export async function GET(request: Request) {
       if (char) {
         presidentCurrentTerm = Math.max(1, getExecutiveTermsServed(char, countryId));
         const charCountry: CountryId = char.countryId ?? countryId;
-        const party = char.party
-          ? await politicalPartiesCollection(db).findOne(
-              {
-                sequentialId: Number(char.party),
-                countryId: charCountry,
-              },
-              { projection: { name: 1, color: 1 } }
-            )
-          : null;
+        const [party, borderMap] = await Promise.all([
+          char.party
+            ? politicalPartiesCollection(db).findOne(
+                {
+                  sequentialId: Number(char.party),
+                  countryId: charCountry,
+                },
+                { projection: { name: 1, color: 1, logoUrl: 1 } }
+              )
+            : Promise.resolve(null),
+          char.userId ? fetchBordersByUserIds(db, [char.userId]) : Promise.resolve(new Map()),
+        ]);
+        const border = char.userId ? borderMap.get(char.userId.toString()) : undefined;
         president = {
           id: presidentOfficial!._id.toString(),
           characterId: char._id.toString(),
@@ -127,8 +138,12 @@ export async function GET(request: Request) {
           party: char.party,
           partyName: party?.name ?? char.party,
           partyColor: party?.color,
+          partyLogoUrl: party?.logoUrl ?? null,
+          homeState: char.homeState ?? null,
           countryId: charCountry,
           avatarUrl: char.avatarUrl,
+          borderKey: border?.borderKey ?? null,
+          tintColor: border?.tintColor ?? null,
           administrationStartDate: presidentOfficial!.electedAt?.toISOString() ?? null,
           administrationStartGameDate: seatedGameDate(presidentOfficial!.electedAt),
           isNPP: false,
@@ -160,19 +175,34 @@ export async function GET(request: Request) {
     if (vpCharId) {
       const char = await charactersCollection(db).findOne(
         { _id: vpCharId },
-        { projection: { _id: 1, name: 1, party: 1, countryId: 1, sequentialId: 1, avatarUrl: 1 } }
+        {
+          projection: {
+            _id: 1,
+            userId: 1,
+            name: 1,
+            party: 1,
+            homeState: 1,
+            countryId: 1,
+            sequentialId: 1,
+            avatarUrl: 1,
+          },
+        }
       );
       if (char) {
         const charCountry: CountryId = char.countryId ?? countryId;
-        const party = char.party
-          ? await politicalPartiesCollection(db).findOne(
-              {
-                sequentialId: Number(char.party),
-                countryId: charCountry,
-              },
-              { projection: { name: 1, color: 1 } }
-            )
-          : null;
+        const [party, borderMap] = await Promise.all([
+          char.party
+            ? politicalPartiesCollection(db).findOne(
+                {
+                  sequentialId: Number(char.party),
+                  countryId: charCountry,
+                },
+                { projection: { name: 1, color: 1, logoUrl: 1 } }
+              )
+            : Promise.resolve(null),
+          char.userId ? fetchBordersByUserIds(db, [char.userId]) : Promise.resolve(new Map()),
+        ]);
+        const border = char.userId ? borderMap.get(char.userId.toString()) : undefined;
         vicePresident = {
           id: vicePresidentOfficial!._id.toString(),
           characterId: char._id.toString(),
@@ -181,8 +211,12 @@ export async function GET(request: Request) {
           party: char.party,
           partyName: party?.name ?? char.party,
           partyColor: party?.color,
+          partyLogoUrl: party?.logoUrl ?? null,
+          homeState: char.homeState ?? null,
           countryId: charCountry,
           avatarUrl: char.avatarUrl,
+          borderKey: border?.borderKey ?? null,
+          tintColor: border?.tintColor ?? null,
           administrationStartDate: vicePresidentOfficial!.electedAt?.toISOString() ?? null,
           administrationStartGameDate: seatedGameDate(vicePresidentOfficial!.electedAt),
           isNPP: false,

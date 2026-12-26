@@ -12,7 +12,7 @@ import { createCrisisInteraction } from "@/lib/crises/createCrisisInteraction";
 import { announceCrisisStart } from "@/lib/turn/crisisTurn";
 import { getAutoCrisisCatalog } from "@/lib/crises/autoCrisisSpawn";
 import { loadCooldownMap } from "@/lib/crises/autoCrisisCooldown";
-import { floorCrisisDuration } from "@/lib/crises/crisisDuration";
+import { resolveCrisisDuration } from "@/lib/crises/crisisDuration";
 import { resolveCrisisLocationName, interpolateLocation } from "@/lib/crises/crisisLocation";
 import { ObjectId } from "mongodb";
 import { crisesCollection } from "@/lib/db/repositories/crises";
@@ -186,9 +186,12 @@ export async function POST(req: Request) {
       } as Omit<Crisis, "_id">;
     }
 
-    // Floor to the minimum crisis lifetime and bake the real affected-place name
-    // into flavor/wire text (no-op when the text has no `{location}` token).
-    crisis.durationTurns = floorCrisisDuration(crisis.durationTurns);
+    // Interactive crises stay open at least 24 turns; non-interactive crises
+    // keep their authored duration. Bake the real affected-place name into
+    // flavor/wire text (no-op when the text has no `{location}` token).
+    crisis.durationTurns = resolveCrisisDuration(crisis.durationTurns, {
+      interactive: Boolean(crisis.interactionDefinition || crisis.globalResponse),
+    });
     const locationName = await resolveCrisisLocationName(db, crisis);
     crisis.description = interpolateLocation(crisis.description, locationName);
     crisis.wireMessageOnStart = interpolateLocation(crisis.wireMessageOnStart, locationName);
