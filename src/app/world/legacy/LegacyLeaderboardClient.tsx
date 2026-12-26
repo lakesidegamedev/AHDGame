@@ -502,11 +502,7 @@ export default function LegacyLeaderboardClient({
             ))}
           </div>
 
-          <div
-            className="flex gap-4 overflow-x-auto"
-            role="tablist"
-            aria-label="Leaderboard scope"
-          >
+          <div className="flex gap-4 overflow-x-auto" role="tablist" aria-label="Leaderboard scope">
             {(
               [
                 { value: "all", label: "All time" },

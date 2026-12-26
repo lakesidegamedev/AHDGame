@@ -84,8 +84,7 @@ export default async function OfficialsPage() {
   // House vacancies would require a districts table - skip for now
   const houseVacancies: Array<{ state: string; district?: number }> = [];
 
-  const totalOpenSeats =
-    senateVacancies.length + houseVacancies.length + governorVacancies.length;
+  const totalOpenSeats = senateVacancies.length + houseVacancies.length + governorVacancies.length;
 
   return (
     <div className="mx-auto max-w-7xl space-y-6 px-4 py-8 pb-16 sm:px-6">

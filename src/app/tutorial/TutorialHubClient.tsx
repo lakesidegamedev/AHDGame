@@ -84,8 +84,7 @@ export function TutorialHubClient() {
   const totalChapters = TUTORIAL_CHAPTER_IDS.length;
   const completedCount = TUTORIAL_CHAPTER_IDS.filter((id) => done.has(id)).length;
   const plannedCount = TUTORIAL_CHAPTER_IDS.filter((id) => planned.has(id)).length;
-  const completionPct =
-    totalChapters > 0 ? Math.round((completedCount / totalChapters) * 100) : 0;
+  const completionPct = totalChapters > 0 ? Math.round((completedCount / totalChapters) * 100) : 0;
 
   const visibleChapterIds = TUTORIAL_CHAPTER_IDS.filter((id) => {
     if (filter === "plan") return planned.has(id);

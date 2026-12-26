@@ -373,11 +373,7 @@ function CurrencyDetailInner({ params }: { params: Promise<{ code: string; curre
 
         {/* Tab nav */}
         <div className="border-b border-card-border">
-          <nav
-            role="tablist"
-            className="-mb-px flex gap-6 overflow-x-auto"
-            aria-label="Tabs"
-          >
+          <nav role="tablist" className="-mb-px flex gap-6 overflow-x-auto" aria-label="Tabs">
             {(
               [
                 { key: "market", label: "Market" },

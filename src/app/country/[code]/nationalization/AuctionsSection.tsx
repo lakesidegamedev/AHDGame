@@ -199,8 +199,9 @@ function AuctionRow({
             className="inline-flex items-center gap-1.5 rounded-full border border-card-border bg-card px-2 py-0.5 text-body-sm text-muted"
           >
             <StateFlag stateId={s.stateId} size="sm" />
-            <span className="capitalize text-foreground">{s.sectorType.replace(/_/g, " ")}</span>·{" "}
-            {s.stateName} ·{" "}
+            <span className="capitalize text-foreground">
+              {s.sectorType.replace(/_/g, " ")}
+            </span>· {s.stateName} ·{" "}
             <span className="font-mono tabular-nums">{money(s.revenuePerTurn)}/turn</span>
           </span>
         ))}

@@ -99,8 +99,8 @@ describe("FrontierRacesClient", () => {
     // KPI tiles
     expect(screen.getByText("Total programmes").parentElement?.textContent).toContain("3");
     expect(screen.getByText("Open now").parentElement?.textContent).toContain("1");
-    expect(screen.getByText("Upcoming").parentElement?.textContent).toContain("1");
-    expect(screen.getByText("Completed").parentElement?.textContent).toContain("1");
+    expect(screen.getAllByText("Upcoming")[0]?.parentElement?.textContent).toContain("1");
+    expect(screen.getAllByText("Completed")[0]?.parentElement?.textContent).toContain("1");
 
     // Advisory strip shown because open race + funding options exist
     expect(screen.getByText("Actionable programmes (1)")).toBeTruthy();

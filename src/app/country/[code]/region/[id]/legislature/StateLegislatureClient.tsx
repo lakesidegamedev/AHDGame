@@ -276,11 +276,7 @@ export function StateLegislatureClient({
             {!ukContext && data?.governor && (
               <div className="mt-2 flex flex-wrap items-center gap-2 text-body text-muted">
                 <span>{getRegionalBillAssentTitleForState(countryId as CountryId, stateId)}:</span>
-                <Avatar
-                  url={null}
-                  name={data.governor.characterName ?? "Vacant"}
-                  size="h-6 w-6"
-                />
+                <Avatar url={null} name={data.governor.characterName ?? "Vacant"} size="h-6 w-6" />
                 {data.governor.characterId ? (
                   <Link
                     href={`/character/${data.governor.sequentialId ?? data.governor.characterId}`}
