@@ -1084,7 +1084,7 @@ function useCorporationDetailPageContext(
   const exchange = exchangeName ? corporation.countryId! : "global";
   const exchangeLabel = exchangeName ?? "Global";
 
-  // Trading happens on the Shares tab; `trade=1` opens the ticket on arrival.
+  // Trading happens on the Shares tab; `trade=1` opens the panel on arrival.
   const canTrade = !!myCharacterId && !corporation.isPrivate;
   const openTrade = () => {
     const target = corpNavLocation(visibleTabs, "shares");
