@@ -294,7 +294,7 @@ export function ForeignPolicyLedgerPanel() {
                 <td className="py-2 font-medium">
                   {country.countryId}
                   {evilKeirCountries.has(country.countryId) ? (
-                    <span className="ml-2 rounded border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 text-[11px] font-medium text-amber-400">
+                    <span className="ml-2 rounded border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 text-body-sm font-medium text-amber-400">
                       evil-keir
                     </span>
                   ) : null}
@@ -320,7 +320,7 @@ export function ForeignPolicyLedgerPanel() {
               >
                 <span>
                   T{row.turn} {row.countryId}{" "}
-                  <span className="rounded border border-amber-500/40 bg-amber-500/10 px-1 py-0.5 text-[11px] text-amber-400">
+                  <span className="rounded border border-amber-500/40 bg-amber-500/10 px-1 py-0.5 text-body-sm text-amber-400">
                     evil-keir
                   </span>{" "}
                   {row.action.replaceAll("_", " ")} ({row.status})
