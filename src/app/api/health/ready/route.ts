@@ -1,6 +1,6 @@
 import { getDb } from "@/lib/mongodb";
 import { serverEnv } from "@/lib/config/read";
-import { getGameState } from "@/lib/gameState";
+import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { getLatestCompletedTurnRealTime } from "@/lib/turn/turnLogQueries";
 import { shouldStartHostedBackgroundServices } from "@/lib/startupMode";
 
@@ -40,7 +40,10 @@ export async function GET() {
     try {
       turn = await bounded(
         (async () => {
-          const state = await getGameState(db);
+          const state = await gameStateCollection(db).findOne(
+            { _id: "current" },
+            { projection: { _id: 1, currentTurn: 1, iteration: 1 } }
+          );
           if (!state) return "degraded";
           const last = await getLatestCompletedTurnRealTime(state);
           return !last || Date.now() - last.getTime() > 90 * 60_000 ? "degraded" : "ok";

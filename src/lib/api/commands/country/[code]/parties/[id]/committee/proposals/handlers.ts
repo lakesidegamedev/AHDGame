@@ -12,7 +12,7 @@ import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { findPartyBySequentialId } from "@/lib/db/partyLookup";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { getGameTime } from "@/lib/time/gameTime";
-import { getGameState } from "@/lib/gameState";
+import { getCachedGameStateCore } from "@/lib/gameState";
 import { getSeedCurrencyCode } from "@/lib/constants/currencies";
 import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
 import { isSameCountry } from "@/lib/api/sameCountry";
@@ -500,7 +500,7 @@ export async function GET(_request: Request, { params }: RouteParams) {
       fundsApprovalPolicies: party.fundsApprovalPolicies,
       fundsApprovalCurrency: getSeedCurrencyCode(
         countryId,
-        (await getGameState(db))?.preset ?? DEFAULT_SEED_PRESET
+        (await getCachedGameStateCore(db))?.preset ?? DEFAULT_SEED_PRESET
       ),
       removalLocks,
     };

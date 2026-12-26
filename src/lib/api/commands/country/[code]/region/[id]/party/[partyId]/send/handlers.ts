@@ -27,7 +27,6 @@ import { emitTreasuryTransaction } from "@/lib/treasury/emit";
 import { emitPartyCampaignFunds } from "@/lib/financialTxLog/partyCampaignFunds";
 import { COUNTRY_CURRENCY_MAP, getSeedCurrencyCode } from "@/lib/constants/currencies";
 import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
-import { getGameState } from "@/lib/gameState";
 import { checkPlayerPayoutCap } from "@/lib/treasury/payoutCap";
 // Imported from the values module, not the re-export on `payoutCap`: it is a
 // pure helper with no database dependency, and tests that mock the
@@ -246,14 +245,11 @@ export async function POST(request: Request, { params }: RouteParams) {
       };
       await adminLogsCollection(db).insertOne(adminLog);
 
-      const gameStateForCurrency = await getGameState(db).catch(() => null);
       await emitPartyCampaignFunds(db, {
         characterId: targetCharacterOid,
         characterName: targetCharacter.name,
         amount: sendAmount,
-        currencyCode: gameStateForCurrency
-          ? getSeedCurrencyCode(countryId, gameStateForCurrency.preset ?? DEFAULT_SEED_PRESET)
-          : (COUNTRY_CURRENCY_MAP[countryId] ?? "USD"),
+        currencyCode: getSeedCurrencyCode(countryId, clock.preset ?? DEFAULT_SEED_PRESET),
         turn: currentTurn,
         partyId: String(party._id),
         partyName: party.name,
