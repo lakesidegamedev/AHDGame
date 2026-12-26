@@ -232,7 +232,7 @@ export function NationalBudgetClient({
 
   if (loading || isStaleCountryBudget) {
     return (
-      <main className="min-h-screen bg-background pb-16">
+      <div className="min-h-screen bg-background pb-16">
         <div className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6">
           {/* Treasury masthead with identity band + fiscal stat strip */}
           <div className="overflow-hidden rounded-2xl border border-card-border bg-card shadow-card">
@@ -288,13 +288,13 @@ export function NationalBudgetClient({
             ))}
           </div>
         </div>
-      </main>
+      </div>
     );
   }
 
   if (!data) {
     return (
-      <main className="min-h-screen bg-background pb-16">
+      <div className="min-h-screen bg-background pb-16">
         <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
           <div className="rounded-xl border border-card-border bg-card p-8 text-center">
             <p className="mb-4 text-muted">Failed to load budget data. Please try again.</p>
@@ -309,7 +309,7 @@ export function NationalBudgetClient({
             </Button>
           </div>
         </div>
-      </main>
+      </div>
     );
   }
 
@@ -710,7 +710,7 @@ export function NationalBudgetClient({
   });
 
   return (
-    <main className="min-h-screen bg-background pb-16">
+    <div className="min-h-screen bg-background pb-16">
       <div className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6 lg:px-8">
         <TreasuryMasthead
           countryId={countryId}
@@ -1013,6 +1013,6 @@ export function NationalBudgetClient({
           />
         </div>
       </div>
-    </main>
+    </div>
   );
 }

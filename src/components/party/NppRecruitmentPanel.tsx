@@ -341,7 +341,7 @@ export function NppRecruitmentPanel({
           </div>
           <div className="flex justify-between">
             <span className="text-muted">Funds</span>
-            <span className="text-green-400">
+            <span className="text-success">
               {formatLocalFunds(status.fundCost ?? 0, currencyCode)}
             </span>
           </div>

@@ -232,7 +232,7 @@ export default function CommodityRegionMap({
       {/* Hover tooltip */}
       {hoveredData && tooltipPos && (
         <div
-          className="absolute pointer-events-none z-20 px-3 py-2 rounded-lg text-body-sm bg-popover/95 border border-card-border shadow-xl backdrop-blur-md text-popover-foreground min-w-[140px] animate-in fade-in zoom-in-95 duration-100"
+          className="absolute pointer-events-none z-20 px-3 py-2 rounded-lg text-body-sm bg-card/95 border border-card-border shadow-xl backdrop-blur-md text-foreground min-w-[140px] animate-in fade-in zoom-in-95 duration-100"
           style={{
             left: tooltipPos.x + 16,
             top: tooltipPos.y - 16,

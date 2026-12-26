@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CardSkeleton, Skeleton } from "@/components/ui";
 import { LocalTime } from "@/components/time/LocalTime";
+import { AutoTranslatedText } from "@/components/translation/AutoTranslatedText";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { COMMUNITY_DISCORD_URL } from "@/lib/communityLinks";
@@ -190,7 +191,7 @@ export function DiscussionTab({ apiBasePath, isModerator }: DiscussionTabProps) 
           disabled={submitLoading || cooldownRemaining > 0}
         />
         <div className="mt-2 flex items-center justify-between gap-2">
-          <span className={`text-body-sm ${isOverLimit ? "text-red-400" : "text-muted"}`}>
+          <span className={`text-body-sm ${isOverLimit ? "text-error" : "text-muted"}`}>
             {content.length}/{MAX_CONTENT}
           </span>
           <div className="flex items-center gap-3">
@@ -201,7 +202,7 @@ export function DiscussionTab({ apiBasePath, isModerator }: DiscussionTabProps) 
             )}
             {message && (
               <span
-                className={`text-body-sm ${message.startsWith("✓") ? "text-green-400" : "text-red-400"}`}
+                className={`text-body-sm ${message.startsWith("✓") ? "text-success" : "text-error"}`}
               >
                 {message}
               </span>
@@ -261,14 +262,17 @@ export function DiscussionTab({ apiBasePath, isModerator }: DiscussionTabProps) 
                         <button
                           onClick={() => handleDelete(post.id)}
                           disabled={deletingId === post.id}
-                          className="rounded px-2 py-0.5 text-body-sm text-red-400 hover:bg-red-500/10 disabled:opacity-50"
+                          className="rounded px-2 py-0.5 text-body-sm text-error hover:bg-error/10 disabled:opacity-50"
                         >
                           {deletingId === post.id ? "…" : "Delete"}
                         </button>
                       )}
                     </div>
                   </div>
-                  <PostContent content={post.content!} />
+                  <AutoTranslatedText
+                    text={post.content!}
+                    render={(displayContent) => <PostContent content={displayContent} />}
+                  />
                 </>
               )}
             </div>

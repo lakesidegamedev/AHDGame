@@ -28,17 +28,17 @@ const TYPE_META: Record<HolderType, { label: string; color: string; chip: string
   user: {
     label: "Users",
     color: "#3b82f6",
-    chip: "bg-blue-500/15 text-blue-600 dark:text-blue-400",
+    chip: "bg-info/15 text-info",
   },
   corp: {
     label: "Corporations",
     color: "#8b5cf6",
-    chip: "bg-violet-500/15 text-violet-600 dark:text-violet-400",
+    chip: "bg-secondary/15 text-secondary",
   },
   reserve: {
     label: "National reserves",
     color: "#f59e0b",
-    chip: "bg-amber-500/15 text-amber-600 dark:text-amber-400",
+    chip: "bg-warning/15 text-warning",
   },
 };
 

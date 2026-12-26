@@ -406,8 +406,16 @@ export function priceCommodity(
       pricingBalance.demand + NATIONAL_COMMODITY_STABILIZER,
       priceKnee
     );
+    const useTradedCountry =
+      tradedCountryPrice != null &&
+      shouldUseTradedWorldPrice({
+        tradedWorldPrice: tradedCountryPrice,
+        globalSupply: pricingBalance.supply,
+        globalDemand: pricingBalance.demand,
+        fallbackGlobalPrice: localMarketNationalPrice,
+      });
     const worldAnchor =
-      tradedCountryPrice == null && worldCountryAnchorPrice != null
+      !useTradedCountry && worldCountryAnchorPrice != null
         ? resolveFundedCountryWorldAnchor({
             worldAnchorPrice: worldCountryAnchorPrice,
             localMarketPrice: localMarketNationalPrice,
@@ -416,7 +424,7 @@ export function priceCommodity(
           })
         : null;
     const marketNationalPrice =
-      tradedCountryPrice != null
+      useTradedCountry && tradedCountryPrice != null
         ? tradedCountryPrice
         : worldAnchor != null
           ? worldAnchor.targetPrice
@@ -451,7 +459,7 @@ export function priceCommodity(
         : adjustNationalPrice(previousNational, nationalPrices[countryId]),
       previousNational
     );
-    if (tradedCountryPrice != null && nominalBasePrice > 0 && costMult > 0) {
+    if (useTradedCountry && nominalBasePrice > 0 && costMult > 0) {
       const implied = nationalPrices[countryId] / (nominalBasePrice * costMult);
       scarcityMultByCountry[countryId] = Math.max(
         FUNDED_SCARCITY_MIN,

@@ -867,7 +867,7 @@ export function CreateProposalForm({
         </div>
       )}
 
-      {msg && <p className="text-body-sm text-red-400">{msg}</p>}
+      {msg && <p className="text-body-sm text-error">{msg}</p>}
 
       <button
         onClick={handleSubmit}

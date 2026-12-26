@@ -790,7 +790,7 @@ export function NavbarMobileMenu({
           {process.env.NEXT_PUBLIC_GIT_COMMIT ?? "dev"}
         </span>
         {process.env.NEXT_PUBLIC_IS_PREVIEW === "true" && (
-          <span className="rounded-full bg-amber-500/15 px-1.5 py-0.5 text-body-sm font-semibold text-amber-600 dark:text-amber-400">
+          <span className="rounded-full bg-warning/15 px-1.5 py-0.5 text-body-sm font-semibold text-warning">
             {t("common.preview")}
           </span>
         )}

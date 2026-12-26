@@ -155,7 +155,7 @@ function BillDetailContent({ initialBill }: { initialBill: BillDetail | null }) 
 
   if (uncertain)
     return (
-      <main className="mx-auto max-w-lg space-y-4 p-6">
+      <div className="mx-auto max-w-lg space-y-4 p-6">
         <h1 className="text-heading font-semibold">Check your vote</h1>
         <p role="alert">
           {message || "We could not confirm the response."} Check the latest voting record before
@@ -178,7 +178,7 @@ function BillDetailContent({ initialBill }: { initialBill: BillDetail | null }) 
             Back to Inbox
           </Link>
         )}
-      </main>
+      </div>
     );
 
   if (error && !bill)
@@ -304,7 +304,7 @@ function BillDetailContent({ initialBill }: { initialBill: BillDetail | null }) 
 
   return (
     <div className="min-h-screen bg-background">
-      <main className="mx-auto max-w-7xl min-w-0 px-4 py-6 sm:px-6 sm:py-8 space-y-6">
+      <div className="mx-auto max-w-7xl min-w-0 px-4 py-6 sm:px-6 sm:py-8 space-y-6">
         {/* Back nav */}
         <Link
           href={backHref}
@@ -925,7 +925,7 @@ function BillDetailContent({ initialBill }: { initialBill: BillDetail | null }) 
             />
           </div>
         </div>
-      </main>
+      </div>
 
       <VetoMessageModal
         open={vetoModalOpen}

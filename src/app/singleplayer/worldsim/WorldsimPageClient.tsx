@@ -98,7 +98,7 @@ export function WorldsimPageClient() {
 
   const headline = stats?.headline;
   return (
-    <main className="mx-auto min-h-screen w-full max-w-5xl px-4 py-12 sm:px-6">
+    <div className="mx-auto min-h-screen w-full max-w-5xl px-4 py-12 sm:px-6">
       <header className="mb-8">
         <p className="text-body-sm font-medium text-primary">
           Worldsim{" "}
@@ -168,7 +168,7 @@ export function WorldsimPageClient() {
             ))}
           </dl>
         ) : null}
-        {error ? <p className="mt-4 text-body text-red-400">{error}</p> : null}
+        {error ? <p className="mt-4 text-body text-error">{error}</p> : null}
       </section>
 
       <section className="mt-6 rounded border border-card-border bg-card-muted p-5">
@@ -197,6 +197,6 @@ export function WorldsimPageClient() {
           </table>
         </div>
       </section>
-    </main>
+    </div>
   );
 }

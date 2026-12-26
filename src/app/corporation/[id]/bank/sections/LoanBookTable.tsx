@@ -462,26 +462,26 @@ export function LoanBookTable({
                             <span className="text-body-sm text-muted">{loan.borrowerType}</span>
                             {dossier && (
                               <span
-                                className={`rounded-full border px-1.5 py-px font-mono text-caption font-medium ${TIER_BADGE_CLASS[dossier.creditTier]}`}
+                                className={`rounded-full border px-1.5 py-px font-mono text-body-sm font-medium ${TIER_BADGE_CLASS[dossier.creditTier]}`}
                               >
                                 {BORROWER_CREDIT_TIER_LABELS[dossier.creditTier]}
                               </span>
                             )}
                             {dossier?.creditRating && (
-                              <span className="rounded border border-card-border px-1 py-px font-mono text-caption text-muted">
+                              <span className="rounded border border-card-border px-1 py-px font-mono text-body-sm text-muted">
                                 {dossier.creditRating}
                               </span>
                             )}
                             {flag?.active && (
                               <span
-                                className="rounded-full border border-error/40 bg-error/10 px-1.5 py-px font-mono text-caption font-medium text-error"
+                                className="rounded-full border border-error/40 bg-error/10 px-1.5 py-px font-mono text-body-sm font-medium text-error"
                                 title="Cross-bank default penalty blocks new loans until this turn or until defaulted loans are settled"
                               >
                                 Penalty{flag.penaltyUntilTurn ? ` T${flag.penaltyUntilTurn}` : ""}
                               </span>
                             )}
                             {!flag?.active && (flag?.defaultCount ?? 0) > 0 && (
-                              <span className="rounded-full border border-warning/40 bg-warning/10 px-1.5 py-px font-mono text-caption font-medium text-warning">
+                              <span className="rounded-full border border-warning/40 bg-warning/10 px-1.5 py-px font-mono text-body-sm font-medium text-warning">
                                 {flag!.defaultCount} prior{" "}
                                 {flag!.defaultCount === 1 ? "default" : "defaults"}
                               </span>
@@ -490,7 +490,7 @@ export function LoanBookTable({
                           {dossier && (
                             <div
                               aria-label="Borrower credit dossier"
-                              className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 font-mono text-caption text-muted"
+                              className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 font-mono text-body-sm text-muted"
                             >
                               <span>
                                 Defaults:{" "}
@@ -543,7 +543,7 @@ export function LoanBookTable({
                             T{loan.originatedTurn}, {loan.termTurns}t
                           </div>
                           {loan.restructuredAtTurn != null && (
-                            <div className="text-caption text-muted">
+                            <div className="text-body-sm text-muted">
                               restruct. T{loan.restructuredAtTurn}
                             </div>
                           )}
@@ -553,17 +553,17 @@ export function LoanBookTable({
                             {STATUS_LABEL[loan.status] ?? loan.status}
                           </div>
                           {loan.status === "arrears" && loan.arrearsTurns > 0 && (
-                            <div className="font-mono text-caption text-warning">
+                            <div className="font-mono text-body-sm text-warning">
                               {loan.arrearsTurns}/{ARREARS_DEFAULT_TURNS} missed
                             </div>
                           )}
                           {loan.status === "defaulted" && loan.defaultedAtTurn != null && (
-                            <div className="font-mono text-caption text-error">
+                            <div className="font-mono text-body-sm text-error">
                               since T{loan.defaultedAtTurn}
                             </div>
                           )}
                           {loan.status === "written_off" && loan.writtenOffAtTurn != null && (
-                            <div className="font-mono text-caption text-muted">
+                            <div className="font-mono text-body-sm text-muted">
                               at T{loan.writtenOffAtTurn}
                             </div>
                           )}

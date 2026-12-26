@@ -174,8 +174,7 @@ export default function ParliamentaryCabinetClient({ config }: Props) {
       } else {
         setError("Failed to load cabinet data. Please try again.");
       }
-    } catch (error) {
-      console.error("Failed to fetch cabinet data:", error);
+    } catch {
       setError("Network error - could not reach the server.");
     } finally {
       dispatch({ type: "SET_LOADING", payload: false });
@@ -199,8 +198,7 @@ export default function ParliamentaryCabinetClient({ config }: Props) {
       } else {
         dispatch({ type: "SET_CHARACTERS", payload: [] });
       }
-    } catch (error) {
-      console.error("Failed to fetch eligible characters:", error);
+    } catch {
       dispatch({ type: "SET_CHARACTERS", payload: [] });
     }
   };
@@ -294,9 +292,9 @@ export default function ParliamentaryCabinetClient({ config }: Props) {
   if (state.loading) {
     return (
       <div className="min-h-screen bg-background pb-16">
-        <main className="mx-auto max-w-7xl px-4 sm:px-6 py-10">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 py-10">
           <Skeleton className="h-64 rounded-2xl" />
-        </main>
+        </div>
       </div>
     );
   }
@@ -304,14 +302,14 @@ export default function ParliamentaryCabinetClient({ config }: Props) {
   if (error || !state.data) {
     return (
       <div className="min-h-screen bg-background pb-16">
-        <main className="mx-auto max-w-7xl px-4 sm:px-6 py-10">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 py-10">
           <div className="rounded-xl border border-card-border bg-card p-8 text-center">
             <p className="mb-4 text-muted">{error ?? "Failed to load cabinet data."}</p>
             <Button variant="primary" onClick={fetchData}>
               Retry
             </Button>
           </div>
-        </main>
+        </div>
       </div>
     );
   }
@@ -321,7 +319,7 @@ export default function ParliamentaryCabinetClient({ config }: Props) {
   return (
     <>
       <div className="min-h-screen bg-background pb-16">
-        <main className="mx-auto max-w-7xl px-4 sm:px-6 py-6 sm:py-8 space-y-6 sm:space-y-8 overflow-x-hidden">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 py-6 sm:py-8 space-y-6 sm:space-y-8 overflow-x-hidden">
           <nav className="flex flex-wrap items-center gap-2 text-body">
             <Link
               href={governmentLinkPath}
@@ -621,7 +619,7 @@ export default function ParliamentaryCabinetClient({ config }: Props) {
                                 onClick={() => setRosterFilter(opt.key)}
                                 className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-body-sm font-medium transition-colors ${
                                   active
-                                    ? "border-primary/50 bg-primary/15 text-primary"
+                                    ? "border-primary bg-primary/10 text-primary"
                                     : "border-card-border bg-card text-muted hover:bg-card-elevated hover:text-foreground"
                                 }`}
                               >
@@ -680,7 +678,7 @@ export default function ParliamentaryCabinetClient({ config }: Props) {
                 </>
               );
             })()}
-        </main>
+        </div>
       </div>
 
       {state.selectedPosition && (

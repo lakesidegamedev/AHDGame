@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { getAuthUserWithCharacter } from "@/lib/auth";
 import { getDb } from "@/lib/mongodb";
 import VacanciesPanel from "@/components/officials/VacanciesPanel";
@@ -83,11 +84,44 @@ export default async function OfficialsPage() {
   // House vacancies would require a districts table - skip for now
   const houseVacancies: Array<{ state: string; district?: number }> = [];
 
+  const totalOpenSeats = senateVacancies.length + houseVacancies.length + governorVacancies.length;
+
   return (
-    <div className="mx-auto max-w-7xl px-4 pb-16 sm:px-6">
-      <div className="mb-6">
-        <h1 className="text-display font-bold">Officials & vacancies</h1>
+    <div className="mx-auto max-w-7xl space-y-6 px-4 py-8 pb-16 sm:px-6">
+      <div>
+        <nav
+          className="mb-2 flex items-center gap-1.5 text-body-sm text-muted"
+          aria-label="Breadcrumb"
+        >
+          <Link href="/world" className="transition-colors hover:text-foreground">
+            World
+          </Link>
+          <span aria-hidden>/</span>
+          <span className="font-medium text-foreground">Officials &amp; vacancies</span>
+        </nav>
+        <h1 className="text-display font-bold">Officials &amp; vacancies</h1>
         <p className="mt-2 text-muted">View current elected officials and vacant offices</p>
+      </div>
+
+      <div className="grid grid-cols-3 gap-px overflow-hidden rounded-xl border border-card-border bg-card-border">
+        <div className="bg-card px-4 py-3">
+          <div className="text-body-sm text-muted">Senate vacancies</div>
+          <div className="mt-0.5 font-mono text-heading font-semibold tabular-nums text-foreground">
+            {senateVacancies.length}
+          </div>
+        </div>
+        <div className="bg-card px-4 py-3">
+          <div className="text-body-sm text-muted">Governor vacancies</div>
+          <div className="mt-0.5 font-mono text-heading font-semibold tabular-nums text-foreground">
+            {governorVacancies.length}
+          </div>
+        </div>
+        <div className="bg-card px-4 py-3">
+          <div className="text-body-sm text-muted">Total open seats</div>
+          <div className="mt-0.5 font-mono text-heading font-semibold tabular-nums text-foreground">
+            {totalOpenSeats}
+          </div>
+        </div>
       </div>
 
       <VacanciesPanel

@@ -50,7 +50,7 @@ export default function SubsidiarySectorTransferOffer({ corpId }: { corpId: stri
   }
   if (!offer && !error) return null;
   return (
-    <section className="space-y-2 rounded border border-border p-4">
+    <section className="space-y-2 rounded border border-card-border p-4">
       <h3 className="font-semibold">Subsidiary site transfer</h3>
       {offer && (
         <>

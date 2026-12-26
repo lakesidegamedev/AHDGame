@@ -85,7 +85,7 @@ export function SaleTaxPreview({
         </dl>
       )}
       {quote && quote.outstandingArrears > 0 && (
-        <p className="text-amber-400">
+        <p className="text-warning">
           Outstanding tax arrears: {formatAmount(quote.outstandingArrears)}. Available cash may be
           collected toward this debt during turn processing, including partial payments. This is
           separate from the tax withheld on this sale.

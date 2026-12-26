@@ -181,7 +181,7 @@ export function BillWhipPanel({
               </div>
 
               {audience === "npp" && chamber.nppWhipOutlook && (
-                <div className="rounded-md border border-card-border bg-card/60 p-3 space-y-2 text-caption">
+                <div className="rounded-md border border-card-border bg-card/60 p-3 space-y-2 text-body-sm">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="font-semibold text-foreground">
                       NPP compliance outlook ({chamber.nppWhipOutlook.nppCount} seated)

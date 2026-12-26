@@ -74,7 +74,7 @@ export function AskUsageBars({
           aria-valuenow={left}
         >
           <i
-            className={`block h-full rounded-full ${left <= 20 ? "bg-amber-400" : "bg-primary"}`}
+            className={`block h-full rounded-full ${left <= 20 ? "bg-warning" : "bg-primary"}`}
             style={{ width: `${left}%` }}
           />
         </div>
@@ -133,7 +133,7 @@ export function AskUsageLine({
     >
       <span className="h-1 w-12 overflow-hidden rounded-full bg-card-elevated" aria-hidden>
         <i
-          className={`block h-full rounded-full ${left <= 20 ? "bg-amber-400" : "bg-primary"}`}
+          className={`block h-full rounded-full ${left <= 20 ? "bg-warning" : "bg-primary"}`}
           style={{ width: `${left}%` }}
         />
       </span>

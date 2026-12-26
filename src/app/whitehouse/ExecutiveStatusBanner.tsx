@@ -12,7 +12,7 @@ export function ExecutiveStatusBanner({ status }: { status: ExecutiveStatusPaylo
   return (
     <div
       data-testid="executive-status-banner"
-      className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 space-y-1"
+      className="rounded-xl border border-warning/40 bg-warning/10 p-4 space-y-1"
     >
       {status.succession && (
         <p className="text-body text-foreground">

@@ -30,33 +30,33 @@ export const CATEGORY_META: Record<
   },
   Mechanics: {
     icon: "\u2699\uFE0F",
-    color: "text-amber-400",
-    bg: "bg-amber-500/10",
-    border: "border-amber-500/25",
+    color: "text-warning",
+    bg: "bg-warning/10",
+    border: "border-warning/25",
   },
   UI: {
     icon: "\uD83C\uDFA8",
-    color: "text-blue-400",
-    bg: "bg-blue-500/10",
-    border: "border-blue-500/25",
+    color: "text-info",
+    bg: "bg-info/10",
+    border: "border-info/25",
   },
   Content: {
     icon: "\uD83D\uDCDA",
-    color: "text-purple-400",
-    bg: "bg-purple-500/10",
-    border: "border-purple-500/25",
+    color: "text-secondary",
+    bg: "bg-secondary/10",
+    border: "border-secondary/25",
   },
   Platform: {
     icon: "\uD83D\uDD27",
-    color: "text-emerald-400",
-    bg: "bg-emerald-500/10",
-    border: "border-emerald-500/25",
+    color: "text-success",
+    bg: "bg-success/10",
+    border: "border-success/25",
   },
   "Bug Fixes": {
     icon: "\uD83D\uDC1B",
-    color: "text-orange-400",
-    bg: "bg-orange-500/10",
-    border: "border-orange-500/25",
+    color: "text-warning",
+    bg: "bg-warning/10",
+    border: "border-warning/25",
   },
 };
 
@@ -241,20 +241,20 @@ export const FIXED_MAJOR_SIGNALS = [
 // ─── Styles ───────────────────────────────────────────────────────────────────
 
 export const SECTION_COLORS: Record<string, { bg: string; text: string; dot: string }> = {
-  Added: { bg: "bg-green-500/5", text: "text-green-400", dot: "bg-green-500" },
-  Changed: { bg: "bg-blue-500/5", text: "text-blue-400", dot: "bg-blue-500" },
-  Fixed: { bg: "bg-orange-500/5", text: "text-orange-400", dot: "bg-orange-500" },
-  Removed: { bg: "bg-red-500/5", text: "text-red-400", dot: "bg-red-500" },
-  Deprecated: { bg: "bg-yellow-500/5", text: "text-yellow-400", dot: "bg-yellow-500" },
-  Security: { bg: "bg-purple-500/5", text: "text-purple-400", dot: "bg-purple-500" },
-  Refactored: { bg: "bg-cyan-500/5", text: "text-cyan-400", dot: "bg-cyan-500" },
-  Technical: { bg: "bg-violet-500/5", text: "text-violet-400", dot: "bg-violet-500" },
+  Added: { bg: "bg-success/10", text: "text-success", dot: "bg-success" },
+  Changed: { bg: "bg-info/10", text: "text-info", dot: "bg-info" },
+  Fixed: { bg: "bg-warning/10", text: "text-warning", dot: "bg-warning" },
+  Removed: { bg: "bg-error/10", text: "text-error", dot: "bg-error" },
+  Deprecated: { bg: "bg-warning/10", text: "text-warning", dot: "bg-warning" },
+  Security: { bg: "bg-secondary/10", text: "text-secondary", dot: "bg-secondary" },
+  Refactored: { bg: "bg-info/10", text: "text-info", dot: "bg-info" },
+  Technical: { bg: "bg-secondary/10", text: "text-secondary", dot: "bg-secondary" },
 };
 
 export const DEFAULT_SECTION = { bg: "bg-card", text: "text-muted", dot: "bg-muted" };
 
 export const TAG_STYLES: Record<ItemTag, { label: string; classes: string }> = {
-  frontend: { label: "FE", classes: "bg-blue-500/10 text-blue-400 border-blue-500/25" },
-  backend: { label: "BE", classes: "bg-emerald-500/10 text-emerald-400 border-emerald-500/25" },
-  both: { label: "BE+FE", classes: "bg-violet-500/10 text-violet-400 border-violet-500/25" },
+  frontend: { label: "FE", classes: "bg-info/10 text-info border-info/25" },
+  backend: { label: "BE", classes: "bg-success/10 text-success border-success/25" },
+  both: { label: "BE+FE", classes: "bg-secondary/10 text-secondary border-secondary/25" },
 };

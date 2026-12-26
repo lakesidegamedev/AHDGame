@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
+import { Avatar } from "@/components/Avatar";
 import { useCurrency } from "@/contexts/CurrencyContext";
 import { bypassNextImageOptimization } from "@/lib/images/bypassImageOptimization";
 import type { BondOwnershipBalance, Holder } from "./bondTypes";
@@ -159,10 +160,10 @@ export function BondOwnersSection({
   ];
 
   return (
-    <div className="rounded-xl border border-card-border bg-card overflow-hidden">
+    <div className="rounded-xl border border-card-border bg-card overflow-hidden shadow-card">
       <div className="px-6 py-4 border-b border-card-border flex items-center justify-between">
         <h2 className="text-heading font-bold text-foreground">Bond ownership</h2>
-        <span className="text-body-sm text-muted tabular-nums">
+        <span className="font-mono text-body-sm text-muted tabular-nums">
           {totalUnits.toLocaleString("en-US")} total units
         </span>
       </div>
@@ -288,10 +289,10 @@ export function BondOwnersSection({
                             <span className="font-medium text-foreground">{label}</span>
                           </div>
                         </td>
-                        <td className="py-2.5 text-right tabular-nums font-medium text-foreground">
+                        <td className="py-2.5 text-right font-mono tabular-nums font-medium text-foreground">
                           {units.toLocaleString("en-US", { signDisplay })}
                         </td>
-                        <td className="py-2.5 text-right tabular-nums text-muted">
+                        <td className="py-2.5 text-right font-mono tabular-nums text-muted">
                           {percentOfIssue(units).toLocaleString("en-US", {
                             signDisplay,
                             minimumFractionDigits: 1,
@@ -299,7 +300,7 @@ export function BondOwnersSection({
                           })}
                           %
                         </td>
-                        <td className="py-2.5 text-right tabular-nums text-foreground">
+                        <td className="py-2.5 text-right font-mono tabular-nums text-foreground">
                           {value === undefined ? "N/A" : formatAmount(value)}
                         </td>
                       </tr>
@@ -316,30 +317,34 @@ export function BondOwnersSection({
                               backgroundColor: color,
                             }}
                           />
-                          <div className="h-7 w-7 rounded-full overflow-hidden bg-card-elevated border border-card-border shrink-0 flex items-center justify-center text-muted">
-                            {imgSrc ? (
-                              <Image
-                                src={imgSrc}
-                                alt={holder.name}
-                                width={28}
-                                height={28}
-                                className="h-full w-full object-cover"
-                                unoptimized={bypassNextImageOptimization(imgSrc)}
-                              />
-                            ) : (
-                              <svg
-                                width="12"
-                                height="12"
-                                viewBox="0 0 24 24"
-                                fill="none"
-                                stroke="currentColor"
-                                strokeWidth="2"
-                              >
-                                <circle cx="12" cy="8" r="4" />
-                                <path d="M4 20c0-4 3.6-7 8-7s8 3 8 7" />
-                              </svg>
-                            )}
-                          </div>
+                          {holder.type === "character" || holder.type === "npp" ? (
+                            <Avatar url={imgSrc} name={holder.name} size="h-7 w-7" />
+                          ) : (
+                            <div className="h-7 w-7 rounded-full overflow-hidden bg-card-elevated border border-card-border shrink-0 flex items-center justify-center text-muted">
+                              {imgSrc ? (
+                                <Image
+                                  src={imgSrc}
+                                  alt={holder.name}
+                                  width={28}
+                                  height={28}
+                                  className="h-full w-full object-cover"
+                                  unoptimized={bypassNextImageOptimization(imgSrc)}
+                                />
+                              ) : (
+                                <svg
+                                  width="12"
+                                  height="12"
+                                  viewBox="0 0 24 24"
+                                  fill="none"
+                                  stroke="currentColor"
+                                  strokeWidth="2"
+                                >
+                                  <circle cx="12" cy="8" r="4" />
+                                  <path d="M4 20c0-4 3.6-7 8-7s8 3 8 7" />
+                                </svg>
+                              )}
+                            </div>
+                          )}
                           <div className="min-w-0">
                             {href ? (
                               <Link
@@ -357,13 +362,13 @@ export function BondOwnersSection({
                           </div>
                         </div>
                       </td>
-                      <td className="py-2.5 text-right tabular-nums font-medium text-foreground">
+                      <td className="py-2.5 text-right font-mono tabular-nums font-medium text-foreground">
                         {holder.units.toLocaleString("en-US")}
                       </td>
-                      <td className="py-2.5 text-right tabular-nums text-muted">
+                      <td className="py-2.5 text-right font-mono tabular-nums text-muted">
                         {percentOfIssue(holder.units).toFixed(1)}%
                       </td>
-                      <td className="py-2.5 text-right tabular-nums text-foreground">
+                      <td className="py-2.5 text-right font-mono tabular-nums text-foreground">
                         {formatAmount(holder.value)}
                       </td>
                     </tr>

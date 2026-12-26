@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { MessageLinks } from "./MessageLinks";
+import { AutoTranslatedText } from "@/components/translation/AutoTranslatedText";
 import { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import type { InboxItem } from "@/lib/inbox/inboxItem";
 import type { MailMessage } from "@/lib/inbox/mailThreads";
@@ -199,9 +200,20 @@ export function MailThreadView({ item, onArchive, onSent }: MailThreadViewProps)
                   .filter(Boolean)
                   .join(" ")}
               >
-                <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">
-                  <MessageLinks text={msg.body} />
-                </p>
+                {isYou ? (
+                  <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">
+                    <MessageLinks text={msg.body} />
+                  </p>
+                ) : (
+                  <AutoTranslatedText
+                    text={msg.body}
+                    render={(displayBody) => (
+                      <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">
+                        <MessageLinks text={displayBody} />
+                      </p>
+                    )}
+                  />
+                )}
                 {msg.time && (
                   <p
                     className={`mt-1 text-body-sm ${isYou ? "text-primary/60 text-right" : "text-muted"}`}

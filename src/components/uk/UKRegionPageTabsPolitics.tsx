@@ -63,7 +63,7 @@ function MPCard({ mp, isVacant }: { mp: SerializedMP; isVacant: boolean }) {
           tintColor={mp.tintColor}
         />
         {mp.isNPP && !isVacant && (
-          <span className="absolute -bottom-1 -right-1 rounded-full border border-purple-500/60 bg-card px-1 py-px text-body-sm font-bold leading-none text-purple-400">
+          <span className="absolute -bottom-1 -right-1 rounded-full border border-secondary/60 bg-card px-1 py-px text-body-sm font-bold leading-none text-secondary">
             <NppAbbr />
           </span>
         )}

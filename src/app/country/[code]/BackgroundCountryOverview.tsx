@@ -82,7 +82,7 @@ export function BackgroundCountryOverview({ view, name, startingYear, clock }: P
 
   return (
     <div className="min-h-screen bg-background pb-16">
-      <main className="mx-auto min-w-0 max-w-7xl space-y-6 overflow-x-hidden px-4 py-6 sm:px-6 sm:py-10 lg:px-8">
+      <div className="mx-auto min-w-0 max-w-7xl space-y-6 overflow-x-hidden px-4 py-6 sm:px-6 sm:py-10 lg:px-8">
         <header className="overflow-hidden rounded-xl border border-card-border bg-card">
           <div className="px-5 pt-5 sm:px-6">
             <div className="flex min-w-0 items-center gap-3">
@@ -428,7 +428,7 @@ export function BackgroundCountryOverview({ view, name, startingYear, clock }: P
             )}
           </Section>
         </div>
-      </main>
+      </div>
     </div>
   );
 }

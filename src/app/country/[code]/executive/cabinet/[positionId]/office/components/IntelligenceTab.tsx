@@ -321,7 +321,7 @@ export default function IntelligenceTab({
           </div>
         </dl>
         {!view.agency.hasDirector && (
-          <p className="mt-3 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-body text-foreground">
+          <p className="mt-3 rounded-lg border border-warning/40 bg-warning/10 p-3 text-body text-foreground">
             The service has no director. Existing networks keep running and existing files stay
             readable, but no new work can be funded until the seat is filled.
           </p>
@@ -375,7 +375,7 @@ export default function IntelligenceTab({
               collect, {fmtMoneyAbs(currencySymbol, view.funding.actionCost)} to act.
             </p>
             {view.funding.committedUpkeep > view.funding.accrualPerTurn && (
-              <p className="mt-3 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-body text-foreground">
+              <p className="mt-3 rounded-lg border border-warning/40 bg-warning/10 p-3 text-body text-foreground">
                 Network upkeep is running ahead of the line. Once the balance is spent, the lowest
                 ranked network stops making progress first, and the rest follow as the shortfall
                 grows. Cut a network back or ask for a larger appropriation.
@@ -402,7 +402,7 @@ export default function IntelligenceTab({
           </p>
 
           {problem && (
-            <p className="mt-3 rounded-lg border border-red-500/40 bg-red-500/10 p-3 text-body text-foreground">
+            <p className="mt-3 rounded-lg border border-error/40 bg-error/10 p-3 text-body text-foreground">
               {problem}
             </p>
           )}

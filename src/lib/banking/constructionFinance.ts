@@ -670,6 +670,49 @@ export async function rejectConstructionFinance(
     : { ok: false, error: settled.error ?? "Construction rejection is pending recovery" };
 }
 
+/**
+ * Withdraw an unfunded construction request because its site is changing
+ * hands. A request still awaiting the lender has moved no money and queued no
+ * capacity, so it cannot block an ownership change: the claim is cancelled and
+ * the cancelled copy returned so the caller treats the site as unclaimed. A
+ * claim the lender is already funding, or one that has moved cash, is returned
+ * unchanged and keeps refusing. Safe to call twice: a cancelled claim is
+ * simply returned.
+ */
+export async function withdrawUnfundedConstructionRequest(
+  db: Db,
+  sector: Pick<CorporateSector, "constructionFinancing">,
+  reason: string
+): Promise<{ ok: true; claim: ConstructionBuildClaim | undefined } | { ok: false; error: string }> {
+  const claim = sector.constructionFinancing;
+  if (!claim || claim.status !== "awaiting_approval") return { ok: true, claim };
+  if (
+    claim.escrowLocal !== 0 ||
+    claim.loanFunded ||
+    claim.borrowerContributionPaid ||
+    (claim.cancellation && claim.cancellation.cleanupCompleted !== true)
+  )
+    return {
+      ok: false,
+      error:
+        "A construction loan request on this site is still waiting on the bank. Wait for the decision or withdraw the request first.",
+    };
+  if (!ObjectId.isValid(claim.bankId) || !ObjectId.isValid(claim.loanId))
+    return {
+      ok: false,
+      error: "This site's construction loan record is settling. Try again next turn.",
+    };
+  const result = await rejectConstructionFinance(
+    db,
+    new ObjectId(claim.bankId),
+    new ObjectId(claim.loanId),
+    true,
+    reason
+  );
+  if (!result.ok) return { ok: false, error: result.error };
+  return { ok: true, claim: { ...claim, status: "cancelled" } };
+}
+
 /** Finish approved claims left by earlier turns without approving a new loan. */
 export async function recoverConstructionFunding(
   db: Db,

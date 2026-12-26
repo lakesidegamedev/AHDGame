@@ -32,11 +32,11 @@ export function ReserveLeaders({ leaders }: Props) {
       <div className="border-b border-card-border px-5 py-3.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-body font-semibold text-foreground">Reserve currencies</h2>
-          <span className="rounded-md border border-card-border bg-background px-2 py-0.5 font-mono text-caption font-medium text-muted">
+          <span className="rounded-md border border-card-border bg-background px-2 py-0.5 font-mono text-body-sm font-medium text-muted">
             Top 3: -50% / -25% / -12.5% volatility
           </span>
         </div>
-        <p className="mt-1 text-caption text-muted">
+        <p className="mt-1 text-body-sm text-muted">
           Ranked by FX reserves held across central banks (domestic lending reserves excluded). Top
           three earn safe-haven status with lower per-turn rate volatility.
         </p>
@@ -74,7 +74,7 @@ export function ReserveLeaders({ leaders }: Props) {
                     {CURRENCY_NAMES[leader.currencyCode] ?? leader.currencyCode}
                   </span>
                   {leader.isLeading && (
-                    <span className="max-w-full rounded-full border border-card-border px-2 py-0.5 text-caption font-medium leading-tight text-muted">
+                    <span className="max-w-full rounded-full border border-card-border px-2 py-0.5 text-body-sm font-medium leading-tight text-muted">
                       Leading
                       <span className="hidden sm:inline"> exchange currency</span>
                     </span>

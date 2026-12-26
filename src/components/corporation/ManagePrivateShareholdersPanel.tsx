@@ -160,14 +160,14 @@ export function ManagePrivateShareholdersPanel({
   const seatsRemaining = Math.max(0, maxShareholders - currentShareholderCount);
 
   return (
-    <section className="rounded-xl border border-border bg-card p-5 space-y-4">
+    <section className="rounded-xl border border-card-border bg-card p-5 space-y-4">
       <header className="flex items-baseline justify-between gap-3">
         <div>
           <h2 className="text-h4 font-semibold text-foreground">
             {isCeo ? "Private shareholders" : `Share Offer from ${corporationName}`}
           </h2>
           {isCeo && (
-            <p className="text-body-sm text-muted-foreground">
+            <p className="text-body-sm text-muted">
               Invite specific characters to buy shares of this private corporation. Capped at{" "}
               {maxShareholders.toLocaleString("en-US")} shareholders ({currentShareholderCount}{" "}
               current, {seatsRemaining} seats remaining).
@@ -191,9 +191,9 @@ export function ManagePrivateShareholdersPanel({
         <form onSubmit={handleCreate} className="space-y-3">
           <div className="grid gap-3 sm:grid-cols-3">
             <label className="block text-body-sm">
-              <span className="block mb-1 text-muted-foreground">Invitee</span>
+              <span className="block mb-1 text-muted">Invitee</span>
               {invitedCharacterId ? (
-                <div className="flex items-center justify-between gap-2 rounded-md border border-border bg-background px-2 py-1.5">
+                <div className="flex items-center justify-between gap-2 rounded-md border border-card-border bg-background px-2 py-1.5">
                   <span className="truncate text-body-sm text-foreground">
                     {invitedCharacterName}
                   </span>
@@ -203,7 +203,7 @@ export function ManagePrivateShareholdersPanel({
                       setInvitedCharacterId("");
                       setInvitedCharacterName("");
                     }}
-                    className="text-body-sm text-muted-foreground hover:text-foreground"
+                    className="text-body-sm text-muted hover:text-foreground"
                   >
                     Change
                   </button>
@@ -219,25 +219,25 @@ export function ManagePrivateShareholdersPanel({
               )}
             </label>
             <label className="block text-body-sm">
-              <span className="block mb-1 text-muted-foreground">Shares</span>
+              <span className="block mb-1 text-muted">Shares</span>
               <input
                 type="number"
                 min={1}
                 value={shares}
                 onChange={(e) => setShares(e.target.value)}
-                className="w-full rounded-md border border-border bg-background px-2 py-1.5 text-body-sm"
+                className="w-full rounded-md border border-card-border bg-background px-2 py-1.5 text-body-sm"
                 required
               />
             </label>
             <label className="block text-body-sm">
-              <span className="block mb-1 text-muted-foreground">Price per share</span>
+              <span className="block mb-1 text-muted">Price per share</span>
               <input
                 type="number"
                 step="0.01"
                 min={0.01}
                 value={pricePerShare}
                 onChange={(e) => setPricePerShare(e.target.value)}
-                className="w-full rounded-md border border-border bg-background px-2 py-1.5 text-body-sm"
+                className="w-full rounded-md border border-card-border bg-background px-2 py-1.5 text-body-sm"
                 required
               />
             </label>
@@ -253,7 +253,7 @@ export function ManagePrivateShareholdersPanel({
       )}
 
       <div className="space-y-2">
-        <h3 className="text-body-lg font-medium text-muted-foreground">
+        <h3 className="text-body-lg font-medium text-muted">
           {isCeo ? "Pending invitations" : "Your pending invitations"}
         </h3>
         {loading ? (
@@ -261,7 +261,7 @@ export function ManagePrivateShareholdersPanel({
             {[1, 2].map((i) => (
               <li
                 key={i}
-                className="flex items-center justify-between gap-3 rounded-md border border-border bg-background px-3 py-2"
+                className="flex items-center justify-between gap-3 rounded-md border border-card-border bg-background px-3 py-2"
               >
                 <div className="flex-1 space-y-1.5">
                   <Skeleton className="h-4 w-3/5" />
@@ -272,13 +272,13 @@ export function ManagePrivateShareholdersPanel({
             ))}
           </ul>
         ) : (isCeo ? invites : myInvites).length === 0 ? (
-          <p className="text-body-sm text-muted-foreground">No pending invitations.</p>
+          <p className="text-body-sm text-muted">No pending invitations.</p>
         ) : (
           <ul className="space-y-2">
             {(isCeo ? invites : myInvites).map((inv) => (
               <li
                 key={inv.id}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border bg-background px-3 py-2"
+                className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-card-border bg-background px-3 py-2"
               >
                 <div className="flex-1 min-w-0">
                   <p className="text-body-sm text-foreground">
@@ -297,7 +297,7 @@ export function ManagePrivateShareholdersPanel({
                       </>
                     )}
                   </p>
-                  <p className="text-body-sm text-muted-foreground">
+                  <p className="text-body-sm text-muted">
                     Issued by {inv.issuedByCharacterName} · expires{" "}
                     {/* wall-clock by design: private share invites have real-time validity */}
                     <LocalTime value={inv.expiresAt} />
@@ -309,7 +309,7 @@ export function ManagePrivateShareholdersPanel({
                       type="button"
                       onClick={() => inviteAction(inv.id, "cancel")}
                       disabled={submitting}
-                      className="rounded-md border border-border px-2 py-1 text-body-sm hover:bg-muted disabled:opacity-50"
+                      className="rounded-md border border-card-border px-2 py-1 text-body-sm hover:bg-muted disabled:opacity-50"
                     >
                       Cancel
                     </button>
@@ -327,7 +327,7 @@ export function ManagePrivateShareholdersPanel({
                         type="button"
                         onClick={() => inviteAction(inv.id, "decline")}
                         disabled={submitting}
-                        className="rounded-md border border-border px-2 py-1 text-body-sm hover:bg-muted disabled:opacity-50"
+                        className="rounded-md border border-card-border px-2 py-1 text-body-sm hover:bg-muted disabled:opacity-50"
                       >
                         Decline
                       </button>

@@ -12,9 +12,9 @@ export const metadata: Metadata = publicPageMetadata({
 export default function WorldRankingsPage() {
   return (
     <div className="min-h-screen bg-background pb-20">
-      <main className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
         <WorldRankingsClient />
-      </main>
+      </div>
     </div>
   );
 }

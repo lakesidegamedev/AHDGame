@@ -122,7 +122,7 @@ export function MoneyHistoryPanel() {
             <div className="overflow-x-auto">
               <table className="w-full text-body-sm">
                 <thead>
-                  <tr className="text-left text-caption uppercase tracking-[0.06em] text-muted">
+                  <tr className="text-left text-body-sm uppercase tracking-[0.06em] text-muted">
                     <th className="py-2 pr-3 font-medium">{t("turn")}</th>
                     <th className="py-2 pr-3 font-medium">{t("source")}</th>
                     <th className="py-2 pr-3 text-right font-medium">{t("amount")}</th>

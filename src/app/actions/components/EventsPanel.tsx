@@ -112,6 +112,7 @@ export function EventItem({
               src={image}
               alt=""
               fill
+              sizes="(max-width: 768px) 100vw, 768px"
               unoptimized
               className="object-cover object-center opacity-60"
             />

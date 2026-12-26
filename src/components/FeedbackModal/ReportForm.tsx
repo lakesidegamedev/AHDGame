@@ -235,7 +235,7 @@ export function ReportForm({
       </div>
 
       {error && (
-        <div className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-3 text-body text-red-400">
+        <div className="rounded-lg border border-error/30 bg-error/10 px-4 py-3 text-body text-error">
           {error}
         </div>
       )}

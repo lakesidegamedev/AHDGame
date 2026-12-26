@@ -135,6 +135,7 @@ export function TreasuryTransactionLog({ countryCode, partyId }: Props) {
         </div>
         <div className="flex flex-wrap gap-2">
           <select
+            aria-label="Filter transactions by category"
             className="rounded-md border border-card-border bg-background px-2 py-1 text-body-sm"
             value={category}
             onChange={(e) => setCategory(e.target.value)}
@@ -147,6 +148,7 @@ export function TreasuryTransactionLog({ countryCode, partyId }: Props) {
             ))}
           </select>
           <select
+            aria-label="Filter transactions by direction"
             className="rounded-md border border-card-border bg-background px-2 py-1 text-body-sm"
             value={direction}
             onChange={(e) => setDirection(e.target.value as "all" | "credit" | "debit")}

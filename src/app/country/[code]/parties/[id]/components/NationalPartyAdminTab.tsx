@@ -89,6 +89,7 @@ function AdminAppointmentPanel({
               {positionLabels[position]}:
             </span>
             <select
+              aria-label={positionLabels[position]}
               value={selections[position]}
               onChange={(e) => setSelections((prev) => ({ ...prev, [position]: e.target.value }))}
               className="flex-1 min-w-40 rounded-lg border border-card-border bg-background px-3 py-1.5 text-body transition-colors duration-150 focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"

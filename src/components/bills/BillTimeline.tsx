@@ -297,11 +297,13 @@ export function BillTimeline({
           </span>
         )}
         {isVoting && votingEndsOnTurn != null ? (
-          <span className="text-yellow-400">Closes on turn {votingEndsOnTurn}</span>
+          <span className="font-mono tabular-nums text-warning">
+            Closes on turn {votingEndsOnTurn}
+          </span>
         ) : (
           isVoting &&
           votingEndsAt && (
-            <span className="text-yellow-400">
+            <span className="text-warning">
               Closes{" "}
               <LocalTime
                 value={votingEndsAt}

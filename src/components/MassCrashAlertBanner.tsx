@@ -78,7 +78,7 @@ export function MassCrashAlertBanner({
   }
 
   return (
-    <div className="border-b border-rose-700 bg-rose-600 text-white">
+    <div className="border-b border-error bg-error text-white">
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-2">
         <div className="flex items-center gap-3">
           <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-white/20 text-body font-bold">

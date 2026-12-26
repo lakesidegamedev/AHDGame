@@ -236,10 +236,10 @@ export default function CabinetOfficePage() {
   if (loading && !data) {
     return (
       <div className="min-h-screen bg-background pb-16">
-        <main className="mx-auto max-w-7xl space-y-4 px-4 py-8 sm:px-6">
+        <div className="mx-auto max-w-7xl space-y-4 px-4 py-8 sm:px-6">
           <Skeleton className="h-[220px] w-full rounded-2xl" />
           <Skeleton className="h-64 w-full rounded-xl" />
-        </main>
+        </div>
       </div>
     );
   }
@@ -247,11 +247,11 @@ export default function CabinetOfficePage() {
   if (error || !data) {
     return (
       <div className="min-h-screen bg-background pb-16">
-        <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
+        <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
           <div className="rounded-xl border border-error/30 bg-error/10 p-6 text-center">
             <h2 className="text-heading font-semibold text-error">{error ?? "Failed to load"}</h2>
           </div>
-        </main>
+        </div>
       </div>
     );
   }
@@ -263,7 +263,7 @@ export default function CabinetOfficePage() {
   if (data.canView === false) {
     return (
       <div className="min-h-screen bg-background pb-16">
-        <main className="mx-auto max-w-7xl space-y-6 px-4 py-8 sm:px-6">
+        <div className="mx-auto max-w-7xl space-y-6 px-4 py-8 sm:px-6">
           <CabinetOfficeLayout
             positionName={data.position?.name ?? positionConfig.name}
             department={data.position?.department ?? mechanics.department}
@@ -289,7 +289,7 @@ export default function CabinetOfficePage() {
             // without a country at all. The server sends the realm phrase.
             countryName={data.restriction?.countryName ?? ""}
           />
-        </main>
+        </div>
       </div>
     );
   }
@@ -330,7 +330,7 @@ export default function CabinetOfficePage() {
     // same restrictions off the same payload the server gated on.
     <ActingLockProvider member={data.member}>
       <div className="min-h-screen bg-background pb-16">
-        <main className="mx-auto max-w-7xl space-y-6 px-4 py-8 sm:px-6">
+        <div className="mx-auto max-w-7xl space-y-6 px-4 py-8 sm:px-6">
           {data.member?.acting && (
             <ActingOfficeNotice
               turnsRemaining={
@@ -823,7 +823,7 @@ export default function CabinetOfficePage() {
               )}
             </div>
           </div>
-        </main>
+        </div>
       </div>
     </ActingLockProvider>
   );

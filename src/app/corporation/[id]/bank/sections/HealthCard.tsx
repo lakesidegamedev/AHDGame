@@ -282,7 +282,7 @@ export function HealthCard({
         />
       </dl>
       {data.corporation.liquidCapital < 0 && (
-        <p className="text-caption text-muted">
+        <p className="text-body-sm text-muted">
           Bank cash reserves are ring-fenced from corporate liquid capital. Negative parent-company
           cash does not directly drain the bank vault.
         </p>

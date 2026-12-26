@@ -24,7 +24,7 @@ export function CentralBankProvisionEditor({
   onActionChange: (next: CentralBankIndependenceAction) => void;
 }) {
   return (
-    <div className="rounded-lg border border-dashed border-amber-500/35 bg-amber-500/5 p-3 space-y-3">
+    <div className="rounded-lg border border-dashed border-warning/35 bg-warning/5 p-3 space-y-3">
       <p className="text-body-sm font-medium text-muted">Central bank (optional)</p>
       <label className="flex cursor-pointer items-center gap-2 text-body-sm text-muted">
         <input

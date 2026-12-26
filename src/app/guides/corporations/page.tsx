@@ -822,7 +822,7 @@ Scaled growth  = 0.65 × ln(1 + dailyBudget / 100,000)
               intertwined.
             </p>
             <div className="grid gap-4 sm:grid-cols-2">
-              <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-4 space-y-2">
+              <div className="rounded-xl border border-success/25 bg-success/5 p-4 space-y-2">
                 <p className="text-body font-semibold text-success">Legislation that helps</p>
                 <ul className="space-y-1 text-body text-muted">
                   <li>
@@ -850,7 +850,7 @@ Scaled growth  = 0.65 × ln(1 + dailyBudget / 100,000)
                   </li>
                 </ul>
               </div>
-              <div className="rounded-xl border border-red-500/20 bg-red-500/5 p-4 space-y-2">
+              <div className="rounded-xl border border-error/25 bg-error/5 p-4 space-y-2">
                 <p className="text-body font-semibold text-error">Legislation that hurts</p>
                 <ul className="space-y-1 text-body text-muted">
                   <li>

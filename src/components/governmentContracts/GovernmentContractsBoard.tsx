@@ -1,5 +1,9 @@
 "use client";
-import { regionUrl } from "@/lib/urls";
+import { countryUrl, regionUrl } from "@/lib/urls";
+import { CountryFlag } from "@/components/CountryFlag";
+import { Skeleton } from "@/components/ui/Skeleton";
+import { CardSkeleton } from "@/components/ui/loading-skeletons";
+import type { CountryId } from "@/lib/constants/countriesCore";
 
 import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
@@ -123,9 +127,27 @@ export function GovernmentContractsBoard({
     <section className="space-y-5">
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <p className="text-body-sm font-semibold uppercase tracking-wider text-muted">
-            {countryName}
-          </p>
+          {!embedded ? (
+            <nav
+              className="mb-1.5 flex items-center gap-1.5 text-body-sm text-muted"
+              aria-label="Breadcrumb"
+            >
+              <Link
+                href={countryUrl(countryId as CountryId)}
+                className="inline-flex items-center gap-1.5 transition-colors hover:text-foreground"
+              >
+                <CountryFlag country={countryId as CountryId} size="sm" />
+                <span>{countryName}</span>
+              </Link>
+              <span aria-hidden>/</span>
+              <span className="font-medium text-foreground">{t("heading")}</span>
+            </nav>
+          ) : (
+            <p className="inline-flex items-center gap-1.5 text-body-sm font-semibold uppercase tracking-wider text-muted">
+              <CountryFlag country={countryId as CountryId} size="sm" />
+              <span>{countryName}</span>
+            </p>
+          )}
           <h1 className={embedded ? "text-heading font-bold" : "text-display font-bold"}>
             {t("heading")}
           </h1>
@@ -185,18 +207,25 @@ export function GovernmentContractsBoard({
       )}
       <nav
         aria-label={t("tabsLabel")}
-        className="grid grid-cols-2 gap-1 rounded-xl border border-card-border bg-card p-1 sm:flex sm:overflow-x-auto"
+        className="flex gap-5 overflow-x-auto border-b border-card-border"
       >
-        {(["active", "closed", "awarded", "contractors", "canceled"] as TenderTab[]).map((key) => (
-          <Link
-            key={key}
-            href={href(key, type, 1)}
-            aria-current={tab === key ? "page" : undefined}
-            className={`whitespace-nowrap rounded-lg px-4 py-2 text-body font-semibold ${tab === key ? "bg-primary text-white" : "text-muted hover:text-foreground"}`}
-          >
-            {t(`tabs.${key}`)}
-          </Link>
-        ))}
+        {(["active", "closed", "awarded", "contractors", "canceled"] as TenderTab[]).map((key) => {
+          const active = tab === key;
+          return (
+            <Link
+              key={key}
+              href={href(key, type, 1)}
+              aria-current={active ? "page" : undefined}
+              className={`shrink-0 whitespace-nowrap border-b-2 px-1 pb-2.5 pt-1 text-body font-medium transition-colors ${
+                active
+                  ? "border-primary text-foreground"
+                  : "border-transparent text-muted hover:text-foreground"
+              }`}
+            >
+              {t(`tabs.${key}`)}
+            </Link>
+          );
+        })}
       </nav>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <label className="flex items-center gap-3 text-body">
@@ -233,7 +262,9 @@ export function GovernmentContractsBoard({
           </select>
         </label>
         {listing && (
-          <p className="text-body text-muted">{t("results", { count: listing.total })}</p>
+          <p className="font-mono text-body tabular-nums text-muted">
+            {t("results", { count: listing.total })}
+          </p>
         )}
       </div>
       {supplier !== "all" && <p className="text-body text-muted">{t("viewerFilterHint")}</p>}
@@ -251,11 +282,18 @@ export function GovernmentContractsBoard({
           </button>
         </div>
       ) : !listing ? (
-        <p role="status" className="p-6 text-body text-muted">
-          {t("loading")}
-        </p>
+        <div role="status" className="space-y-3">
+          <span className="sr-only">{t("loading")}</span>
+          {Array.from({ length: 3 }).map((_, i) => (
+            <CardSkeleton key={i} className="space-y-2.5">
+              <Skeleton className="h-3.5 w-24" />
+              <Skeleton className="h-5 w-72" />
+              <Skeleton className="h-4 w-full" />
+            </CardSkeleton>
+          ))}
+        </div>
       ) : tab === "contractors" ? null : !listing.tenders.length ? (
-        <div className="rounded-xl border border-card-border bg-card p-8 text-center">
+        <div className="rounded-xl border border-card-border bg-card p-8 text-center shadow-card">
           <h2 className="font-semibold">{t(`empty.${tab}`)}</h2>
           <p className="mt-2 text-body text-muted">
             {page > listing.totalPages ? t("pageOutOfRange") : t("emptyHint")}
@@ -265,72 +303,86 @@ export function GovernmentContractsBoard({
         <div className="space-y-3">
           {listing.tenders
             .filter((row) => supplier !== "all" || row._id !== focusTenderId)
-            .map((row) => (
-              <article key={row._id} className="rounded-xl border border-card-border bg-card p-5">
-                <div className="flex flex-wrap justify-between gap-3">
-                  <div>
-                    <span className="text-body-sm font-semibold uppercase tracking-wide text-muted">
-                      {t(`types.${row.terms.type}`)}
-                    </span>
-                    <h2 className="mt-1 text-heading font-semibold">{row.title}</h2>
-                  </div>
-                  <span className="self-start rounded-full border border-card-border px-3 py-1 text-body-sm">
-                    {t(`tabs.${row.tab}`)}
-                  </span>
-                </div>
-                <p className="mt-2 whitespace-pre-wrap text-body text-muted">{row.description}</p>
-                <dl className="mt-4 grid gap-3 text-body sm:grid-cols-3">
-                  <div>
-                    <dt className="text-muted">{t("closesTurn")}</dt>
-                    <dd>{row.closesTurn}</dd>
-                  </div>
-                  <div>
-                    <dt className="text-muted">{t("awardDeadline")}</dt>
-                    <dd>{row.awardDeadlineTurn}</dd>
-                  </div>
-                  <div>
-                    <dt className="text-muted">{t("scope")}</dt>
-                    <dd>
-                      {row.terms.type === "defence"
-                        ? t("defenceSummary", {
-                            lots: row.terms.lots,
-                            component: t(`domains.${row.terms.component}`),
-                            grade: row.terms.grade,
-                          })
-                        : t("extractionSummary", {
-                            state: row.terms.stateId,
-                            resource: row.terms.resource,
-                            share: row.terms.share * 100,
-                          })}
-                    </dd>
-                  </div>
-                </dl>
-                {row.terms.type === "extraction" && <ExtractionScope row={row} />}
-                {row.awardReason && (
-                  <p className="mt-3 text-body">
-                    {t("awardReason")}: {row.awardReason}
-                  </p>
-                )}
-                {row.cancellationReason && (
-                  <p className="mt-3 text-body text-muted">{row.cancellationReason}</p>
-                )}
-                <button
-                  className="mt-4 text-body font-semibold text-primary"
-                  aria-expanded={selected === row._id}
-                  onClick={() => setSelected(selected === row._id ? null : row._id)}
+            .map((row) => {
+              const closingSoon = row.tab === "active" && row.closesTurn - listing.currentTurn <= 6;
+              return (
+                <article
+                  key={row._id}
+                  className={`rounded-xl border border-card-border bg-card p-5 shadow-card ${
+                    closingSoon ? "border-l-2 border-l-warning" : ""
+                  }`}
                 >
-                  {selected === row._id ? t("hideDetails") : t("viewDetails")}
-                </button>
-                {selected === row._id && (
-                  <TenderDetails
-                    countryId={countryId}
-                    tenderId={row._id}
-                    access={access}
-                    onChange={reload}
-                  />
-                )}
-              </article>
-            ))}
+                  <div className="flex flex-wrap justify-between gap-3">
+                    <div>
+                      <span className="text-body-sm font-semibold uppercase tracking-wide text-muted">
+                        {t(`types.${row.terms.type}`)}
+                      </span>
+                      <h2 className="mt-1 text-heading font-semibold">{row.title}</h2>
+                    </div>
+                    <span
+                      className={`self-start rounded-full border px-3 py-1 text-body-sm font-medium ${
+                        closingSoon
+                          ? "border-warning/30 bg-warning/10 text-warning"
+                          : "border-card-border text-muted"
+                      }`}
+                    >
+                      {t(`tabs.${row.tab}`)}
+                    </span>
+                  </div>
+                  <p className="mt-2 whitespace-pre-wrap text-body text-muted">{row.description}</p>
+                  <dl className="mt-4 grid gap-3 text-body sm:grid-cols-3">
+                    <div>
+                      <dt className="text-muted">{t("closesTurn")}</dt>
+                      <dd>{row.closesTurn}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-muted">{t("awardDeadline")}</dt>
+                      <dd>{row.awardDeadlineTurn}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-muted">{t("scope")}</dt>
+                      <dd>
+                        {row.terms.type === "defence"
+                          ? t("defenceSummary", {
+                              lots: row.terms.lots,
+                              component: t(`domains.${row.terms.component}`),
+                              grade: row.terms.grade,
+                            })
+                          : t("extractionSummary", {
+                              state: row.terms.stateId,
+                              resource: row.terms.resource,
+                              share: row.terms.share * 100,
+                            })}
+                      </dd>
+                    </div>
+                  </dl>
+                  {row.terms.type === "extraction" && <ExtractionScope row={row} />}
+                  {row.awardReason && (
+                    <p className="mt-3 text-body">
+                      {t("awardReason")}: {row.awardReason}
+                    </p>
+                  )}
+                  {row.cancellationReason && (
+                    <p className="mt-3 text-body text-muted">{row.cancellationReason}</p>
+                  )}
+                  <button
+                    className="mt-4 text-body font-semibold text-primary"
+                    aria-expanded={selected === row._id}
+                    onClick={() => setSelected(selected === row._id ? null : row._id)}
+                  >
+                    {selected === row._id ? t("hideDetails") : t("viewDetails")}
+                  </button>
+                  {selected === row._id && (
+                    <TenderDetails
+                      countryId={countryId}
+                      tenderId={row._id}
+                      access={access}
+                      onChange={reload}
+                    />
+                  )}
+                </article>
+              );
+            })}
         </div>
       )}
       {listing && tab !== "contractors" && (

@@ -559,7 +559,7 @@ export function ActiveCharterPanel({
               >
                 <span>{tabItem.label}</span>
                 {tabItem.badge != null && (
-                  <span className="font-mono text-caption tabular-nums text-warning">
+                  <span className="font-mono text-body-sm tabular-nums text-warning">
                     {tabItem.badge}
                   </span>
                 )}

@@ -9,7 +9,7 @@ import { CardSkeleton, StatGridSkeleton } from "@/components/ui/loading-skeleton
  */
 export default function ForexLoading() {
   return (
-    <main className="mx-auto max-w-7xl space-y-8 px-4 py-8 sm:px-6 lg:px-8">
+    <div className="mx-auto max-w-7xl space-y-8 px-4 py-8 sm:px-6 lg:px-8">
       <div className="space-y-2">
         <Skeleton className="h-9 w-56" />
         <Skeleton className="h-4 w-80" />
@@ -33,6 +33,6 @@ export default function ForexLoading() {
           </div>
         ))}
       </CardSkeleton>
-    </main>
+    </div>
   );
 }

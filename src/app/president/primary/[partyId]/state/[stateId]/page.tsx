@@ -389,9 +389,9 @@ export default async function PartyPrimaryStatePage({ params }: PageProps) {
         <div className="rounded-xl border border-card-border bg-card p-3">
           <div className="text-body-sm font-medium text-muted mb-1">Status</div>
           {waveFired ? (
-            <div className="text-body font-semibold text-green-400">Voted</div>
+            <div className="text-body font-semibold text-success">Voted</div>
           ) : turnsUntilWave !== null ? (
-            <div className="text-body font-semibold text-amber-400">
+            <div className="text-body font-semibold text-warning">
               ~{Math.ceil(turnsUntilWave)} turn{Math.ceil(turnsUntilWave) === 1 ? "" : "s"}
             </div>
           ) : (
@@ -509,7 +509,7 @@ export default async function PartyPrimaryStatePage({ params }: PageProps) {
                   <tr key={r.candidate._id.toString()}>
                     <td className="px-3 py-2.5">
                       <span
-                        className={`tabular-nums font-medium ${i === 0 ? "text-yellow-400" : "text-muted"}`}
+                        className={`tabular-nums font-medium ${i === 0 ? "text-warning" : "text-muted"}`}
                       >
                         {i + 1}
                       </span>
@@ -526,12 +526,12 @@ export default async function PartyPrimaryStatePage({ params }: PageProps) {
                         {r.candidate.characterName}
                       </Link>
                       {r.candidate.isNPP && (
-                        <span className="ml-2 rounded bg-purple-500/20 px-1.5 py-0.5 text-body-sm text-purple-400">
+                        <span className="ml-2 rounded bg-secondary/15 px-1.5 py-0.5 text-body-sm text-secondary">
                           <NppAbbr />
                         </span>
                       )}
                       {r.candidate.primaryCampaignState === stateId && (
-                        <span className="ml-2 rounded bg-amber-500/20 px-1.5 py-0.5 text-body-sm text-amber-400">
+                        <span className="ml-2 rounded bg-warning/15 px-1.5 py-0.5 text-body-sm text-warning">
                           📍 camped
                         </span>
                       )}
@@ -584,9 +584,9 @@ export default async function PartyPrimaryStatePage({ params }: PageProps) {
       {/* Primary-wide projected delegate standings */}
       <div className="mt-6 rounded-xl border border-card-border bg-card p-4 sm:p-5">
         <div className="mb-3 flex items-center justify-between">
-          <h3 className="text-body-lg font-semibold text-foreground">
+          <h2 className="text-body-lg font-semibold text-foreground">
             Projected primary standings
-          </h3>
+          </h2>
           <span className="text-body-sm text-muted">
             {majorityThreshold.toLocaleString()} to clinch · {totalDelegates.toLocaleString()} total
           </span>

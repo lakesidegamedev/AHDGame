@@ -858,7 +858,7 @@ function useCorporationDetailPageContext(
       kind: "render" as const,
       node: (
         <div className="min-h-screen bg-background pb-16" data-replay-block>
-          <main className="mx-auto max-w-7xl px-4 sm:px-6 py-8 space-y-8 overflow-x-hidden">
+          <div className="mx-auto max-w-7xl px-4 sm:px-6 py-8 space-y-8 overflow-x-hidden">
             {/* Breadcrumb */}
             <div className="flex items-center gap-1.5">
               <Skeleton className="h-4 w-24" />
@@ -900,7 +900,7 @@ function useCorporationDetailPageContext(
 
             {/* Tab content — same skeleton the dynamic() tab imports show */}
             <TabFallback />
-          </main>
+          </div>
         </div>
       ),
     };
@@ -914,7 +914,7 @@ function useCorporationDetailPageContext(
       kind: "render" as const,
       node: (
         <div className="min-h-screen bg-background pb-16" data-replay-block>
-          <main className="mx-auto max-w-7xl px-4 sm:px-6 py-8">
+          <div className="mx-auto max-w-7xl px-4 sm:px-6 py-8">
             {/* CEO appointment offer — the appoint-ceo flow sets pendingCeoCharacterId
               and the nominee accepts here (the state-instrument view has no other
               accept surface). */}
@@ -945,7 +945,7 @@ function useCorporationDetailPageContext(
               </div>
             )}
             <NationalCorporationView corpId={id} />
-          </main>
+          </div>
         </div>
       ),
     };
@@ -956,7 +956,7 @@ function useCorporationDetailPageContext(
       kind: "render" as const,
       node: (
         <div className="min-h-screen bg-background pb-16" data-replay-block>
-          <main className="mx-auto max-w-7xl px-4 sm:px-6 py-8">
+          <div className="mx-auto max-w-7xl px-4 sm:px-6 py-8">
             <div className="rounded-xl border border-error/30 bg-error/10 p-6 text-center">
               <h2 className="text-heading font-semibold text-error">
                 {error || "Corporation not found"}
@@ -982,7 +982,7 @@ function useCorporationDetailPageContext(
                 <BackButton />
               </div>
             </div>
-          </main>
+          </div>
         </div>
       ),
     };

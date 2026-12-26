@@ -50,10 +50,10 @@ function tierLabel(tier: PerksState["tier"], t: Translator): string {
 function statusBadge(status: RequestRow["status"], t: Translator) {
   const cls =
     status === "approved"
-      ? "bg-green-500/15 text-green-500"
+      ? "bg-success/15 text-success"
       : status === "rejected"
-        ? "bg-red-500/15 text-red-500"
-        : "bg-amber-500/15 text-amber-500";
+        ? "bg-error/15 text-error"
+        : "bg-warning/15 text-warning";
   const label =
     status === "approved"
       ? t("supporterPerks.statusApproved")
@@ -162,7 +162,7 @@ export function SupporterPerksSection() {
   }
 
   if (!state) {
-    return <div className="text-body text-red-500">{error || t("supporterPerks.loadFailed")}</div>;
+    return <div className="text-body text-error">{error || t("supporterPerks.loadFailed")}</div>;
   }
 
   const pendingWall = state.requests.find((r) => r.kind === "wall-name" && r.status === "pending");
@@ -190,12 +190,12 @@ export function SupporterPerksSection() {
       </div>
 
       {error && (
-        <div className="rounded-xl border border-red-500/40 bg-red-500/10 px-4 py-2 text-body text-red-500">
+        <div className="rounded-xl border border-error/40 bg-error/10 px-4 py-2 text-body text-error">
           {error}
         </div>
       )}
       {message && (
-        <div className="rounded-xl border border-green-500/40 bg-green-500/10 px-4 py-2 text-body text-green-500">
+        <div className="rounded-xl border border-success/40 bg-success/10 px-4 py-2 text-body text-success">
           {message}
         </div>
       )}
@@ -209,7 +209,7 @@ export function SupporterPerksSection() {
           <span className="font-medium">{state.supporterWallName || t("common.notSet")}</span>
         </p>
         {pendingWall ? (
-          <p className="mt-2 text-body text-amber-500">
+          <p className="mt-2 text-body text-warning">
             {t("supporterPerks.pendingReview", { name: pendingWall.proposedName ?? "" })}
           </p>
         ) : state.canSubmitWallName ? (
@@ -252,7 +252,7 @@ export function SupporterPerksSection() {
         ) : state.nppRenameUsed ? (
           <p className="mt-3 text-body text-muted">{t("supporterPerks.renameUsed")}</p>
         ) : pendingRename ? (
-          <p className="mt-3 text-body text-amber-500">
+          <p className="mt-3 text-body text-warning">
             {t("supporterPerks.pendingRename", {
               from: pendingRename.currentNppName ?? "",
               to: pendingRename.proposedNppName ?? "",
@@ -329,7 +329,7 @@ export function SupporterPerksSection() {
                     {t("supporterPerks.submitRename")}
                   </button>
                 </div>
-                <p className="text-body-sm text-amber-500">{t("supporterPerks.oneTime")}</p>
+                <p className="text-body-sm text-warning">{t("supporterPerks.oneTime")}</p>
               </>
             )}
           </div>

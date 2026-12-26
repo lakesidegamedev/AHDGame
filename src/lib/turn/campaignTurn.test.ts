@@ -350,6 +350,8 @@ function buildMockDb(opts: {
   rulesetVersion?: number;
   /** Banked campaign actions before the turn. */
   actions?: number;
+  /** The opposition target's electionCandidates row is withdrawn, not active. */
+  targetCandidateWithdrawn?: boolean;
 }) {
   const {
     electionId,
@@ -365,6 +367,7 @@ function buildMockDb(opts: {
     runningMateTravelState,
     rulesetVersion,
     actions = 0,
+    targetCandidateWithdrawn = false,
   } = opts;
 
   const campaign = {
@@ -490,19 +493,53 @@ function buildMockDb(opts: {
         };
       }
       if (name === "electionCandidates") {
+        const activeRows: {
+          _id: ObjectId;
+          electionId: ObjectId;
+          characterId: ObjectId;
+          travelState?: string;
+          runningMateTravelState?: string;
+        }[] = [
+          {
+            _id: candidateRowId,
+            electionId,
+            characterId: candidateId,
+            travelState,
+            runningMateTravelState,
+          },
+        ];
+        if (!targetCandidateWithdrawn) {
+          activeRows.push({
+            _id: new ObjectId(),
+            electionId,
+            characterId: targetId,
+          });
+        }
         return {
-          find: vi.fn().mockReturnValue({
-            project: vi.fn().mockReturnValue({
-              toArray: vi.fn().mockResolvedValue([
-                {
-                  _id: candidateRowId,
-                  electionId,
-                  characterId: candidateId,
-                  travelState,
-                  runningMateTravelState,
-                },
-              ]),
-            }),
+          find: vi.fn().mockImplementation((filter?: Record<string, unknown>) => {
+            const clauses: Record<string, unknown>[] = Array.isArray(filter?.$or)
+              ? (filter.$or as Record<string, unknown>[])
+              : filter
+                ? [filter]
+                : [];
+            // Honour a characterId restriction so a query for active targets
+            // cannot see a row the caller did not ask for.
+            const wanted = clauses.flatMap((clause) => {
+              const c = clause.characterId;
+              if (c instanceof ObjectId) return [c.toString()];
+              if (c && typeof c === "object" && Array.isArray((c as { $in?: unknown[] }).$in)) {
+                return ((c as { $in: unknown[] }).$in as unknown[]).map((id) => String(id));
+              }
+              return [] as string[];
+            });
+            const rows =
+              wanted.length > 0
+                ? activeRows.filter((row) => wanted.includes(row.characterId.toString()))
+                : activeRows;
+            return {
+              project: vi.fn().mockReturnValue({ toArray: vi.fn().mockResolvedValue(rows) }),
+              toArray: vi.fn().mockResolvedValue(rows),
+            };
           }),
         };
       }
@@ -588,6 +625,47 @@ it("audits a shielded opposition deduction after the target's favorability write
       },
     }),
   ]);
+});
+
+it("does not drain, audit or keep a target who withdrew from the race", async () => {
+  const { getDb } = await import("@/lib/mongodb");
+  const targetId = new ObjectId();
+  const { db, charBulkWrite, campaignBulkWrite } = buildMockDb({
+    electionId: new ObjectId(),
+    electionType: "president",
+    endTime: new Date(Date.now() + 10 * 60 * 60 * 1000),
+    candidateId: new ObjectId(),
+    targetId,
+    mediaSpendingLevel: 0,
+    oppositionResearchLevel: 0,
+    oppositionResearchTree: { starter: true, a: 3, b: 3, c: 3 },
+    nppEndorsementCount: 0,
+    playerEndorsementCount: 0,
+    targetCandidateWithdrawn: true,
+  });
+  vi.mocked(getDb).mockResolvedValue(db as never);
+  vi.mocked(recordAuditBulk).mockClear();
+
+  await processCampaignTurn(12);
+
+  const charOps = (charBulkWrite.mock.calls[0]?.[0] ?? []) as {
+    updateOne: { filter: { _id: ObjectId } };
+  }[];
+  expect(charOps.some((op) => op.updateOne.filter._id.equals(targetId))).toBe(false);
+  const audited = vi
+    .mocked(recordAuditBulk)
+    .mock.calls.flatMap((call) => (call[0] ?? []) as { action?: string }[]);
+  expect(audited.some((row) => row.action === "campaign.oppositionResearch")).toBe(false);
+  const campaignWrites = campaignBulkWrite.mock.calls.flatMap(
+    (call) => call[0] as { updateOne: { update: { $unset?: Record<string, string> } } }[]
+  );
+  expect(
+    campaignWrites.some(
+      (op) =>
+        op.updateOne.update.$unset?.oppositionTargetId === "" &&
+        op.updateOne.update.$unset?.oppositionTargetName === ""
+    )
+  ).toBe(true);
 });
 
 describe("season multiplier", () => {

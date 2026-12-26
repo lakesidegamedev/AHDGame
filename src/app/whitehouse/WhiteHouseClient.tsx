@@ -433,7 +433,7 @@ export default function WhiteHouseClient({
   if (loading || !data) {
     return (
       <div className="min-h-screen bg-background">
-        <main className="mx-auto max-w-7xl px-4 sm:px-6 py-6 sm:py-8 space-y-6 overflow-x-hidden">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 py-6 sm:py-8 space-y-6 overflow-x-hidden">
           {/* Masthead — photo hero + identity band */}
           <div className="overflow-hidden rounded-2xl border border-card-border shadow-card">
             <Skeleton className="h-[150px] w-full rounded-none sm:h-[185px]" />
@@ -477,7 +477,7 @@ export default function WhiteHouseClient({
               ))}
             </CardSkeleton>
           </section>
-        </main>
+        </div>
       </div>
     );
   }
@@ -507,7 +507,7 @@ export default function WhiteHouseClient({
 
   return (
     <div className="min-h-screen bg-background">
-      <main className="mx-auto max-w-7xl px-4 sm:px-6 py-6 sm:py-8 space-y-6 overflow-x-hidden">
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 py-6 sm:py-8 space-y-6 overflow-x-hidden">
         {/* Masthead — S photo hero fused with the B identity band */}
         <InstitutionMasthead
           countryId={countryId}
@@ -1195,7 +1195,7 @@ export default function WhiteHouseClient({
               </>
             );
           })()}
-      </main>
+      </div>
 
       <VetoMessageModal
         key={vetoModalBill?.id ?? "closed"}

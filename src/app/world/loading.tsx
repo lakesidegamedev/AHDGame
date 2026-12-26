@@ -7,7 +7,7 @@ import { Skeleton } from "@/components/ui";
  */
 export default function WorldLoading() {
   return (
-    <main className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
+    <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
       <div className="max-w-2xl space-y-3">
         <Skeleton className="h-9 w-40" />
         <Skeleton className="h-4 w-full" />
@@ -39,6 +39,6 @@ export default function WorldLoading() {
           ))}
         </div>
       </div>
-    </main>
+    </div>
   );
 }

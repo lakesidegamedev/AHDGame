@@ -98,7 +98,7 @@ export function PlayerIncomeTaxStatement({ statement }: { statement: PlayerTaxSt
       {totalCount > 0 ? (
         <>
           <div
-            className="flex flex-wrap items-center gap-2"
+            className="flex flex-wrap items-center gap-4 border-b border-card-border"
             role="group"
             aria-label="Filter assessments"
           >
@@ -110,10 +110,10 @@ export function PlayerIncomeTaxStatement({ statement }: { statement: PlayerTaxSt
                   type="button"
                   aria-pressed={active}
                   onClick={() => handleFilterChange(btn.key)}
-                  className={`rounded-lg border px-3 py-1.5 text-body-sm font-medium transition-colors ${
+                  className={`whitespace-nowrap border-b-2 px-1 pb-2 pt-1 text-body-sm font-medium transition-colors ${
                     active
-                      ? "border-primary bg-primary/15 text-foreground"
-                      : "border-card-border bg-card-elevated text-muted hover:text-foreground"
+                      ? "border-primary text-foreground"
+                      : "border-transparent text-muted hover:text-foreground"
                   }`}
                 >
                   {btn.label} ({btn.count})

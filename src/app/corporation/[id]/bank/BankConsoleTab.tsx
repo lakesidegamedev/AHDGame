@@ -96,7 +96,7 @@ export function BankConsoleTab({ corporationId, isCeo, liquidCurrencyCode, count
           />
           {data.primaryUnderwritingEnabled &&
             (data.charter.type !== "retail" || (data.underwritingReceipts?.length ?? 0) > 0) && (
-              <section className="space-y-3 rounded-lg border border-border bg-surface p-4">
+              <section className="space-y-3 rounded-lg border border-card-border bg-card-elevated p-4">
                 <div>
                   <h3 className="text-body-lg font-semibold">Funded underwriting receipts</h3>
                   <p className="mt-1 text-body-sm text-muted">

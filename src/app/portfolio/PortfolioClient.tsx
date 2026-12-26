@@ -488,7 +488,7 @@ function PortfolioPageInner({ initialPortfolio }: PortfolioClientProps) {
   if (loadError) {
     return (
       <div className="min-h-screen bg-background pb-16">
-        <main className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-8">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-8">
           <BackButton iconOnly fallbackLabel="Back" />
           <div className="mt-8 rounded-xl border border-card-border bg-card p-12 text-center shadow-sm">
             <p className="text-muted text-body">
@@ -511,7 +511,7 @@ function PortfolioPageInner({ initialPortfolio }: PortfolioClientProps) {
               Retry
             </button>
           </div>
-        </main>
+        </div>
       </div>
     );
   }
@@ -519,7 +519,7 @@ function PortfolioPageInner({ initialPortfolio }: PortfolioClientProps) {
   if (loading) {
     return (
       <div className="min-h-screen bg-background pb-16">
-        <main className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-8 space-y-6">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-8 space-y-6">
           {/* Back button */}
           <Skeleton className="h-4 w-24 rounded" />
 
@@ -584,7 +584,7 @@ function PortfolioPageInner({ initialPortfolio }: PortfolioClientProps) {
               </div>
             </div>
           </div>
-        </main>
+        </div>
       </div>
     );
   }
@@ -594,7 +594,7 @@ function PortfolioPageInner({ initialPortfolio }: PortfolioClientProps) {
   if (showCorpPortfolio && corpQuery) {
     return (
       <div className="min-h-screen bg-background pb-16">
-        <main className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-8 space-y-6">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-8 space-y-6">
           <BackButton fallbackHref="/dashboard" fallbackLabel="Dashboard" />
           <CorporationPortfolioView
             corpRouteId={corpQuery}
@@ -602,7 +602,7 @@ function PortfolioPageInner({ initialPortfolio }: PortfolioClientProps) {
             syncTabToUrl
             ownerSwitcher={ownerSwitcher}
           />
-        </main>
+        </div>
       </div>
     );
   }
@@ -736,7 +736,7 @@ function PortfolioPageInner({ initialPortfolio }: PortfolioClientProps) {
 
   return (
     <div className="min-h-screen bg-background pb-16">
-      <main className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-8 space-y-6">
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-8 space-y-6">
         <BackButton fallbackHref="/dashboard" fallbackLabel="Dashboard" />
 
         <PortfolioShell
@@ -834,7 +834,7 @@ function PortfolioPageInner({ initialPortfolio }: PortfolioClientProps) {
             <PlayerIncomeTaxStatement statement={incomeTaxStatement} />
           )}
         </PortfolioShell>
-      </main>
+      </div>
     </div>
   );
 }

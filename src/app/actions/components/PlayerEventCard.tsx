@@ -228,8 +228,8 @@ export default function PlayerEventCard() {
       </div>
 
       {result ? (
-        <div className="rounded-lg border border-violet-500/30 bg-violet-500/5 p-3">
-          <div className="text-body-sm font-semibold tracking-wider text-violet-400 uppercase">
+        <div className="rounded-lg border border-secondary/30 bg-secondary/5 p-3">
+          <div className="text-body-sm font-semibold tracking-wider text-secondary uppercase">
             Outcome: {result.tierLabel}
           </div>
           <p className="mt-1 text-body text-foreground">
@@ -270,7 +270,7 @@ export default function PlayerEventCard() {
               return (
                 <div
                   key={option.id}
-                  className="rounded-lg border border-card-border bg-card transition-colors hover:border-violet-500/50"
+                  className="rounded-lg border border-card-border bg-card transition-colors hover:border-secondary/50"
                 >
                   <div className="flex items-center justify-between gap-2 px-3 py-2.5">
                     <div className="min-w-0 flex-1">

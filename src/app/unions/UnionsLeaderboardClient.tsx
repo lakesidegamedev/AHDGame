@@ -3,6 +3,7 @@
 import { apiErrorText } from "@/lib/errors/catalog";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useHasSession } from "@/contexts/AuthDataContext";
 import { HeroImage } from "@/components/HeroImage";
 import BackButton from "@/components/BackButton";
 import { CountryFlag } from "@/components/CountryFlag";
@@ -84,6 +85,7 @@ export default function UnionsLeaderboardClient({
   initialNotEnabled = false,
 }: UnionsLeaderboardClientProps = {}) {
   const isSeeded = initialRows !== undefined || initialNotEnabled;
+  const hasSession = useHasSession();
   const [rows, setRows] = useState<LeaderboardRow[]>(initialRows ?? []);
   const [bannedCountries, setBannedCountries] = useState<BannedCountry[]>(
     initialBannedCountries ?? []
@@ -139,14 +141,16 @@ export default function UnionsLeaderboardClient({
     let cancelled = false;
     (async () => {
       let country: string | null = null;
-      try {
-        const meRes = await fetch("/api/character/me");
-        if (meRes.ok) {
-          const me = await meRes.json();
-          country = me?.character?.countryId ?? me?.countryId ?? null;
+      if (hasSession) {
+        try {
+          const meRes = await fetch("/api/character/me");
+          if (meRes.ok) {
+            const me = await meRes.json();
+            country = me?.character?.countryId ?? me?.countryId ?? null;
+          }
+        } catch {
+          // no session / character, show all unions
         }
-      } catch {
-        // no session / character, show all unions
       }
       if (cancelled) return;
       setSelectedCountry(country);
@@ -155,7 +159,7 @@ export default function UnionsLeaderboardClient({
     return () => {
       cancelled = true;
     };
-  }, [isSeeded]);
+  }, [isSeeded, hasSession]);
 
   function handleCountryChange(value: string) {
     const next = value === "__all__" ? null : value;
@@ -231,7 +235,7 @@ export default function UnionsLeaderboardClient({
   ];
 
   return (
-    <main className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6 lg:px-8">
+    <div className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6 lg:px-8">
       <header className="relative overflow-hidden rounded-2xl border border-card-border bg-card shadow-card">
         <div className="relative h-[165px] w-full sm:h-[200px]">
           <HeroImage
@@ -407,7 +411,7 @@ export default function UnionsLeaderboardClient({
                 >
                   <span>{item.label}</span>
                   <span
-                    className={`font-mono text-caption tabular-nums ${
+                    className={`font-mono text-body-sm tabular-nums ${
                       selected ? "text-primary" : "text-muted"
                     }`}
                   >
@@ -510,7 +514,7 @@ export default function UnionsLeaderboardClient({
             <div className="overflow-x-auto">
               <table className="w-full text-body-sm">
                 <thead>
-                  <tr className="border-b border-card-border bg-card-elevated/40 text-left text-caption uppercase tracking-[0.06em] text-muted">
+                  <tr className="border-b border-card-border bg-card-elevated/40 text-left text-body-sm uppercase tracking-[0.06em] text-muted">
                     <th className="hidden w-10 px-4 py-2.5 font-medium sm:table-cell">#</th>
                     <th className="px-4 py-2.5 font-medium">Union</th>
                     <th className="hidden px-4 py-2.5 font-medium md:table-cell">
@@ -555,7 +559,7 @@ export default function UnionsLeaderboardClient({
                           : "bg-error";
                     return (
                       <tr key={r.unionId} className="transition-colors hover:bg-card-elevated/40">
-                        <td className="hidden px-4 py-3 font-mono text-caption font-semibold tabular-nums text-muted sm:table-cell">
+                        <td className="hidden px-4 py-3 font-mono text-body-sm font-semibold tabular-nums text-muted sm:table-cell">
                           {i + 1}
                         </td>
                         <td className="px-4 py-3">
@@ -575,7 +579,7 @@ export default function UnionsLeaderboardClient({
                                   ? `${r.name} · ${r.sectorLabel}`
                                   : r.name}
                               </Link>
-                              <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-caption text-muted">
+                              <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-body-sm text-muted">
                                 {r.countryId ? (
                                   <Link
                                     href={countryUrl(r.countryId)}
@@ -590,7 +594,7 @@ export default function UnionsLeaderboardClient({
                                 <span>·</span>
                                 <span className="whitespace-nowrap">{r.sectorLabel}</span>
                               </p>
-                              <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-caption text-muted md:hidden">
+                              <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-body-sm text-muted md:hidden">
                                 {r.suspended ? (
                                   <span className="text-error">Suspended</span>
                                 ) : r.leader ? (
@@ -725,7 +729,7 @@ export default function UnionsLeaderboardClient({
           foundingActionCost={founding?.actionCost}
         />
       )}
-    </main>
+    </div>
   );
 }
 
@@ -744,7 +748,7 @@ function StatCell({
 }) {
   return (
     <div className={`flex min-w-0 flex-col bg-card px-4 py-3 sm:px-5 ${className}`}>
-      <span className="inline-flex items-center gap-1 text-caption font-medium uppercase leading-tight tracking-[0.06em] text-muted sm:whitespace-nowrap">
+      <span className="inline-flex items-center gap-1 text-body-sm font-medium uppercase leading-tight tracking-[0.06em] text-muted sm:whitespace-nowrap">
         <span>{label}</span>
         {hint && <Tooltip content={hint} />}
       </span>

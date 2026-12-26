@@ -102,7 +102,7 @@ export function DisplayPreferenceToggle() {
       {panelOpen && (
         <div className="space-y-4 border-t border-card-border px-5 pb-5 pt-4">
           {showReviewFlag && (
-            <div className="flex flex-col gap-2 rounded-lg border border-amber-500/25 bg-amber-500/10 px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex flex-col gap-2 rounded-lg border border-warning/25 bg-warning/10 px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between">
               <p className="text-body-sm text-foreground/90">
                 <span className="font-semibold text-foreground">First time here?</span> Pick how
                 money is shown across the site (stocks, bonds, wallet, treasuries). You can change

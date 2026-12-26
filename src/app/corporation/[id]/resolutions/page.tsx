@@ -96,7 +96,7 @@ export default function ResolutionsPage() {
   }
 
   return (
-    <main className="mx-auto w-full max-w-3xl space-y-6 px-4 py-8">
+    <div className="mx-auto w-full max-w-3xl space-y-6 px-4 py-8">
       <header>
         <h1 className="text-display-sm font-semibold text-foreground">Shareholder resolutions</h1>
         <p className="mt-1 text-body-sm text-muted">
@@ -191,6 +191,6 @@ export default function ResolutionsPage() {
           );
         })}
       </section>
-    </main>
+    </div>
   );
 }

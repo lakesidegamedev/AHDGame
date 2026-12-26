@@ -257,7 +257,7 @@ export function JusticeActionPanel({
                       </p>
                       <p className="mt-0.5 text-body-sm text-muted">{challenge.targetSummary}</p>
                       {myVote && (
-                        <p className="mt-1 text-caption text-muted">
+                        <p className="mt-1 text-body-sm text-muted">
                           Current vote: {myVote === "uphold" ? "Uphold" : "Strike down"}
                         </p>
                       )}

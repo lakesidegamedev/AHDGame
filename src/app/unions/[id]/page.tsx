@@ -399,7 +399,7 @@ function UnionDashboard({ id }: { id: string }) {
     (wageDemandNumber < WAGE_LEVEL_MIN || wageDemandNumber > WAGE_LEVEL_MAX);
   if (loading) {
     return (
-      <main className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-8 space-y-8">
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-8 space-y-8">
         {/* Hero card + stats strip */}
         <header className="overflow-hidden rounded-2xl border border-card-border bg-card shadow-lg">
           <div className="flex h-[120px] w-full flex-col justify-between bg-card-elevated px-5 py-4 sm:h-[140px] sm:px-6 sm:py-5">
@@ -437,26 +437,26 @@ function UnionDashboard({ id }: { id: string }) {
             ))}
           </div>
         </section>
-      </main>
+      </div>
     );
   }
   if (loadError && !union) {
     return (
-      <main className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-8">
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-8">
         <EmptyState title="Couldn't load this union" description={loadError} />
-      </main>
+      </div>
     );
   }
   if (notFound || !union) {
     return (
-      <main className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-8">
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-8">
         <EmptyState
           title="Union not found"
           description="This union doesn't exist or is no longer available."
           actionLabel="All unions"
           actionHref="/unions"
         />
-      </main>
+      </div>
     );
   }
 
@@ -502,7 +502,7 @@ function UnionDashboard({ id }: { id: string }) {
     : null;
 
   return (
-    <main className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-8 space-y-8">
+    <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-8 space-y-8">
       {/* Hero Card + Stats Strip */}
       <header className="relative overflow-hidden rounded-2xl border border-card-border bg-card shadow-lg">
         <div className="relative h-[120px] w-full sm:h-[140px]">
@@ -562,7 +562,7 @@ function UnionDashboard({ id }: { id: string }) {
         {/* Stats strip */}
         <div className="grid grid-cols-2 gap-px border-t border-card-border bg-card-border sm:grid-cols-3 lg:grid-cols-6">
           <div className="flex min-w-0 flex-col gap-0.5 bg-card px-4 py-3 sm:px-5">
-            <span className="text-caption font-medium uppercase tracking-[0.06em] text-muted">
+            <span className="text-body-sm font-medium uppercase tracking-[0.06em] text-muted">
               President
             </span>
             {presidentHref && leader ? (
@@ -591,7 +591,7 @@ function UnionDashboard({ id }: { id: string }) {
             ) : (
               <span className="mt-0.5 text-body-lg font-bold text-warning">Vacant</span>
             )}
-            {isLeader && <span className="text-caption text-muted">(you)</span>}
+            {isLeader && <span className="text-body-sm text-muted">(you)</span>}
           </div>
           <StatCell
             label="Members"
@@ -737,7 +737,7 @@ function UnionDashboard({ id }: { id: string }) {
                   <span>{t.label}</span>
                   {t.count != null && (
                     <span
-                      className={`font-mono text-caption tabular-nums ${
+                      className={`font-mono text-body-sm tabular-nums ${
                         active ? "text-primary" : "text-muted"
                       }`}
                     >
@@ -775,7 +775,7 @@ function UnionDashboard({ id }: { id: string }) {
                   <h2 className="text-body-sm font-semibold uppercase tracking-[0.08em] text-muted">
                     Organize
                   </h2>
-                  <span className="font-mono text-caption tabular-nums text-muted">
+                  <span className="font-mono text-body-sm tabular-nums text-muted">
                     {Math.round(union.strength)} / {union.leadershipElectionMinStrength} contest
                     threshold
                   </span>
@@ -1205,7 +1205,7 @@ function UnionDashboard({ id }: { id: string }) {
                             {organizer.name}
                           </Link>
                           {organizer.isLeader && (
-                            <span className="shrink-0 rounded-full border border-primary/30 bg-primary/15 px-2 py-0.5 text-caption font-medium text-primary">
+                            <span className="shrink-0 rounded-full border border-primary/30 bg-primary/15 px-2 py-0.5 text-body-sm font-medium text-primary">
                               President
                             </span>
                           )}
@@ -1217,7 +1217,7 @@ function UnionDashboard({ id }: { id: string }) {
                           <div className="font-mono text-body-sm font-semibold tabular-nums text-foreground">
                             {Math.round(organizer.strength)} strength
                           </div>
-                          <div className="text-caption tabular-nums text-muted">
+                          <div className="text-body-sm tabular-nums text-muted">
                             {organizer.influencePct.toFixed(1)}% of the vote ·{" "}
                             {organizer.organizeCount} drive
                             {organizer.organizeCount === 1 ? "" : "s"}
@@ -1459,6 +1459,6 @@ function UnionDashboard({ id }: { id: string }) {
           </div>
         )}
       </section>
-    </main>
+    </div>
   );
 }

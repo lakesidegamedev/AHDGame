@@ -16,7 +16,7 @@ export function ControlNav({ groups, onNavigate }: ControlNavProps) {
     <nav aria-label="Control panel" className="flex flex-col gap-4 px-2 py-3">
       {groups.map(({ area, tools }) => (
         <div key={area.id} className="flex flex-col gap-0.5">
-          <div className="px-2.5 pb-1 text-caption font-semibold uppercase tracking-[0.06em] text-muted">
+          <div className="px-2.5 pb-1 text-body-sm font-semibold uppercase tracking-[0.06em] text-muted">
             {area.label}
           </div>
           {tools.map((tool) => {

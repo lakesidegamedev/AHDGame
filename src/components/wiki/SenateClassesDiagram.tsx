@@ -4,8 +4,8 @@
 export function SenateClassesDiagram() {
   const classes = [
     { name: "Class 1", offset: "Day 0", color: "bg-primary/30" },
-    { name: "Class 2", offset: "Day 4", color: "bg-cyan-500/30" },
-    { name: "Class 3", offset: "Day 8", color: "bg-amber-500/30" },
+    { name: "Class 2", offset: "Day 4", color: "bg-info/30" },
+    { name: "Class 3", offset: "Day 8", color: "bg-warning/30" },
   ];
 
   return (

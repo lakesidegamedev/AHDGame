@@ -69,7 +69,7 @@ export function PublicSubsidiaryGroupPage({ corpId }: { corpId: string }) {
 
   return (
     <CorpLedgerProvider>
-      <main className="mx-auto max-w-7xl space-y-5 p-4 sm:p-6">
+      <div className="mx-auto max-w-7xl space-y-5 p-4 sm:p-6">
         <PanelState loading={loading} error={error}>
           {group && (
             <>
@@ -197,7 +197,7 @@ export function PublicSubsidiaryGroupPage({ corpId }: { corpId: string }) {
             </>
           )}
         </PanelState>
-      </main>
+      </div>
     </CorpLedgerProvider>
   );
 }

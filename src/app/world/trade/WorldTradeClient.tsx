@@ -51,16 +51,16 @@ export default function WorldTradeClient({ ledger }: { ledger: WorldTradeLedger 
   if (!ledger) {
     return (
       <div className="min-h-screen bg-background">
-        <main className="mx-auto max-w-6xl px-4 py-16 text-center text-muted">
+        <div className="mx-auto max-w-6xl px-4 py-16 text-center text-muted">
           No trade data yet. The first ledger publishes after the next turn.
-        </main>
+        </div>
       </div>
     );
   }
 
   return (
     <div className="min-h-screen bg-background pb-20">
-      <main className="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">
         <LedgerMasthead ledger={ledger} />
 
         <div className="space-y-2">
@@ -96,7 +96,7 @@ export default function WorldTradeClient({ ledger }: { ledger: WorldTradeLedger 
         {view === "matrix" && <MatrixView ledger={ledger} />}
         {view === "map" && <MapView ledger={ledger} />}
         {view === "restrictions" && <RestrictionsView ledger={ledger} />}
-      </main>
+      </div>
     </div>
   );
 }

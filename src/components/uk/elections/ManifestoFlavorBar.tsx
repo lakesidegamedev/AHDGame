@@ -105,7 +105,7 @@ export function ManifestoFlavorBar({
     if (data.published && !publishedPledges) return null;
     return (
       <div className="rounded-2xl border border-card-border bg-card p-5 shadow-card">
-        <h3 className="text-caption font-semibold text-muted">Election manifesto</h3>
+        <h3 className="text-body-lg font-semibold text-muted">Election manifesto</h3>
         <div className="mt-2">
           {publishedPledges ?? (
             <p className="text-body-sm text-muted">
@@ -120,7 +120,7 @@ export function ManifestoFlavorBar({
   return (
     <div className="rounded-2xl border border-card-border bg-card p-5 shadow-card space-y-4">
       <div className="flex items-baseline justify-between gap-2">
-        <h3 className="text-caption font-semibold text-muted">Election manifesto</h3>
+        <h3 className="text-body-lg font-semibold text-muted">Election manifesto</h3>
         {data.party?.name ? (
           <span className="text-body-sm font-medium text-foreground">{data.party.name}</span>
         ) : null}
@@ -175,7 +175,7 @@ export function ManifestoFlavorBar({
                 </span>
                 {entry.label}
               </span>
-              <span className="shrink-0 text-caption uppercase tracking-wide text-muted">
+              <span className="shrink-0 text-body-sm uppercase tracking-wide text-muted">
                 {entry.policyDomain}
               </span>
             </button>
@@ -209,7 +209,7 @@ export function ManifestoFlavorBar({
           >
             Lock in
           </button>
-          <span className="text-caption text-muted">
+          <span className="text-body-sm text-muted">
             {selected.length} of {maxPledges} chosen
           </span>
         </div>

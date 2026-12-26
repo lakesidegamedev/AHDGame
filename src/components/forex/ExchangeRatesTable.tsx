@@ -82,7 +82,7 @@ function RateRow({
                 {CURRENCY_SYMBOLS[code] ?? code} {code}
               </span>
             </div>
-            <div className="text-caption text-muted mt-0.5">{name}</div>
+            <div className="text-body-sm text-muted mt-0.5">{name}</div>
           </div>
         </Link>
       </td>
@@ -93,7 +93,7 @@ function RateRow({
           <span className="text-muted text-body-sm ml-1">₳/{code}</span>
         </div>
         {crossPerHome != null && homeCurrency && (
-          <div className="mt-0.5 font-mono text-caption tabular-nums text-muted">
+          <div className="mt-0.5 font-mono text-body-sm tabular-nums text-muted">
             1 {homeCurrency} ={" "}
             {crossPerHome >= 100
               ? crossPerHome.toFixed(1)
@@ -168,18 +168,18 @@ function RatesTableBody({
     <div className="overflow-x-auto">
       <table className="w-full text-body-sm">
         <thead>
-          <tr className="border-b border-card-border bg-card-elevated/40 text-caption uppercase tracking-[0.06em] text-muted">
+          <tr className="border-b border-card-border bg-card-elevated/40 text-body-sm uppercase tracking-[0.06em] text-muted">
             <th className="px-2.5 py-2.5 text-left font-medium sm:px-4">Currency</th>
             <th className="px-2.5 py-2.5 text-right font-medium sm:px-4">
               <span>Rate</span>
-              <span className="hidden text-caption font-normal normal-case tracking-normal text-muted/70 sm:block">
+              <span className="hidden text-body-sm font-normal normal-case tracking-normal text-muted/70 sm:block">
                 ₳ per 1 currency unit
               </span>
             </th>
             <th className="px-2.5 py-2.5 text-right font-medium sm:px-4">
               <span className="sm:hidden">vs. Base</span>
               <span className="hidden sm:inline">Strength vs. Base</span>
-              <span className="hidden text-caption font-normal normal-case tracking-normal text-muted/70 sm:block">
+              <span className="hidden text-body-sm font-normal normal-case tracking-normal text-muted/70 sm:block">
                 Positive = currency stronger
               </span>
             </th>
@@ -232,7 +232,7 @@ export function ExchangeRatesTable({
       <div className="overflow-hidden rounded-xl border border-card-border bg-card shadow-card">
         <div className="border-b border-card-border px-5 py-3.5">
           <h2 className="text-body font-semibold text-foreground">Currencies</h2>
-          <p className="mt-0.5 text-caption text-muted">
+          <p className="mt-0.5 text-body-sm text-muted">
             {accordionRates.length > 0 ? "Player-enabled nations. " : null}
             {homeCurrency && homeRate
               ? `Shows direct ${homeCurrency} conversion alongside internal ₳ anchor value.`
@@ -261,11 +261,11 @@ export function ExchangeRatesTable({
                   ▸
                 </span>
                 <h2 className="text-body font-semibold text-foreground">Other currencies</h2>
-                <span className="rounded-full bg-card-elevated px-2 py-0.5 font-mono text-caption font-semibold tabular-nums text-muted">
+                <span className="rounded-full bg-card-elevated px-2 py-0.5 font-mono text-body-sm font-semibold tabular-nums text-muted">
                   {accordionRates.length}
                 </span>
               </div>
-              <p className="mt-0.5 pl-5 text-caption text-muted">
+              <p className="mt-0.5 pl-5 text-body-sm text-muted">
                 Econ-only and other market nations - westernized first, then planned economies.
               </p>
             </div>

@@ -36,7 +36,7 @@ export function CorpCashStatusChip({
       trigger={
         <button
           type="button"
-          className="inline-flex items-center gap-1 rounded-md bg-sky-500/10 px-1.5 py-0.5 text-body-sm font-bold text-sky-400 tabular-nums transition-colors hover:bg-sky-500/20 sm:gap-1.5 sm:px-2 sm:py-1 sm:text-body-sm"
+          className="inline-flex items-center gap-1 rounded-md bg-info/10 px-1.5 py-0.5 text-body-sm font-bold text-info tabular-nums transition-colors hover:bg-info/20 sm:gap-1.5 sm:px-2 sm:py-1 sm:text-body-sm"
           aria-label={`${corp.name} cash`}
         >
           <svg
@@ -61,7 +61,7 @@ export function CorpCashStatusChip({
           <BreakdownRow
             label="Cash on hand"
             value={formatFull(anchorCash, corpCurrency)}
-            valueClass="text-sky-400"
+            valueClass="text-info"
           />
           {cashHistory.length >= 2 && (
             <div className="mt-2 mb-1">

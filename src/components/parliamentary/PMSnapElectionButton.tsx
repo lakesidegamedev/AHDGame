@@ -97,7 +97,7 @@ export function PMSnapElectionButton({
         </p>
 
         {loadingPreview ? (
-          <p className="text-caption text-muted">
+          <p className="text-body-sm text-muted">
             Checking constitutional guardrails and public reaction…
           </p>
         ) : preview ? (
@@ -122,9 +122,9 @@ export function PMSnapElectionButton({
                     : `${formatPercentDelta(preview.snapLegitimacy.modifierPct, 1)} campaign modifier`}
                 </span>
               </div>
-              <p className="mt-1 text-caption">{preview.snapLegitimacy.summary}</p>
+              <p className="mt-1 text-body-sm">{preview.snapLegitimacy.summary}</p>
               {preview.snapLegitimacy.factors.length > 0 && (
-                <ul className="mt-1.5 space-y-0.5 text-caption">
+                <ul className="mt-1.5 space-y-0.5 text-body-sm">
                   {preview.snapLegitimacy.factors.map((factor) => (
                     <li key={factor.code} className="flex items-center justify-between gap-2">
                       <span>{factor.label}</span>

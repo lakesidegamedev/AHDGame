@@ -59,7 +59,7 @@ export function OrderBook({ orders, onFilled }: Props) {
       <div className="flex flex-col gap-2 border-b border-card-border px-5 pt-3.5 sm:flex-row sm:items-end sm:justify-between">
         <div className="pb-2.5">
           <h2 className="text-body font-semibold text-foreground">Order book</h2>
-          <p className="mt-0.5 text-caption text-muted">Open limit orders from other players</p>
+          <p className="mt-0.5 text-body-sm text-muted">Open limit orders from other players</p>
         </div>
         {pairs.length > 0 && (
           <div
@@ -101,7 +101,7 @@ export function OrderBook({ orders, onFilled }: Props) {
       <div className="overflow-x-auto">
         <table className="w-full text-body-sm">
           <thead>
-            <tr className="border-b border-card-border bg-card-elevated/40 text-caption uppercase tracking-[0.06em] text-muted">
+            <tr className="border-b border-card-border bg-card-elevated/40 text-body-sm uppercase tracking-[0.06em] text-muted">
               <th className="px-2.5 py-2.5 text-left font-medium sm:px-4">Trader</th>
               <th className="px-2.5 py-2.5 text-left font-medium sm:px-4">Pair</th>
               <th className="px-2.5 py-2.5 text-right font-medium sm:px-4">Amount</th>
@@ -130,17 +130,17 @@ export function OrderBook({ orders, onFilled }: Props) {
                       {o.characterName}
                     </td>
                     <td className="whitespace-nowrap px-2.5 py-2.5 sm:px-4 sm:py-3">
-                      <span className="font-mono text-caption font-medium sm:text-body-sm">
+                      <span className="font-mono text-body-sm font-medium sm:text-body-sm">
                         {o.fromCurrency} → {o.toCurrency}
                       </span>
                     </td>
-                    <td className="whitespace-nowrap px-2.5 py-2.5 text-right font-mono tabular-nums text-caption sm:px-4 sm:py-3 sm:text-body-sm">
+                    <td className="whitespace-nowrap px-2.5 py-2.5 text-right font-mono tabular-nums text-body-sm sm:px-4 sm:py-3 sm:text-body-sm">
                       {formatAmount(remaining)}
-                      <span className="ml-1 text-caption text-muted sm:text-body-sm">
+                      <span className="ml-1 text-body-sm text-muted sm:text-body-sm">
                         {o.fromCurrency}
                       </span>
                     </td>
-                    <td className="px-2.5 py-2.5 text-right font-mono tabular-nums text-caption sm:px-4 sm:py-3 sm:text-body-sm">
+                    <td className="px-2.5 py-2.5 text-right font-mono tabular-nums text-body-sm sm:px-4 sm:py-3 sm:text-body-sm">
                       {o.limitRate != null ? formatLimitRate(o.limitRate) : "-"}
                     </td>
                     <td className="px-4 py-3 text-right hidden sm:table-cell">
@@ -150,7 +150,7 @@ export function OrderBook({ orders, onFilled }: Props) {
                       <button
                         onClick={() => handleFill(o._id)}
                         disabled={filling === o._id}
-                        className="rounded-md bg-primary px-2.5 py-1 text-caption font-bold text-primary-foreground hover:bg-primary/90 transition-colors disabled:bg-card-border disabled:text-muted disabled:hover:bg-card-border sm:px-3 sm:text-body-sm"
+                        className="rounded-md bg-primary px-2.5 py-1 text-body-sm font-bold text-primary-foreground hover:bg-primary/90 transition-colors disabled:bg-card-border disabled:text-muted disabled:hover:bg-card-border sm:px-3 sm:text-body-sm"
                       >
                         {filling === o._id ? "..." : "Fill"}
                       </button>

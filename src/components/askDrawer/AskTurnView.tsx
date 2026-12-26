@@ -233,14 +233,14 @@ export type StepKind =
   "live" | "search" | "file" | "history" | "market" | "map" | "calc" | "community";
 
 export const STEP_STYLE: Record<StepKind, { icon: LucideIcon; tint: string }> = {
-  live: { icon: TrendingUp, tint: "bg-emerald-500/20 text-emerald-500" },
-  search: { icon: Search, tint: "bg-blue-500/20 text-blue-500" },
-  file: { icon: FileText, tint: "bg-slate-500/20 text-slate-500" },
-  history: { icon: History, tint: "bg-violet-500/20 text-violet-500" },
-  market: { icon: Store, tint: "bg-amber-500/20 text-amber-500" },
-  map: { icon: MapIcon, tint: "bg-teal-500/20 text-teal-500" },
-  calc: { icon: Calculator, tint: "bg-rose-500/20 text-rose-500" },
-  community: { icon: Users, tint: "bg-pink-500/20 text-pink-500" },
+  live: { icon: TrendingUp, tint: "bg-success/15 text-success" },
+  search: { icon: Search, tint: "bg-info/15 text-info" },
+  file: { icon: FileText, tint: "bg-card-elevated text-muted" },
+  history: { icon: History, tint: "bg-secondary/15 text-secondary" },
+  market: { icon: Store, tint: "bg-warning/15 text-warning" },
+  map: { icon: MapIcon, tint: "bg-success/15 text-success" },
+  calc: { icon: Calculator, tint: "bg-error/15 text-error" },
+  community: { icon: Users, tint: "bg-primary/15 text-primary" },
 };
 
 /** Which kind of tool a narrated research step is, judged from its wording. */
@@ -526,7 +526,7 @@ export function TurnView({
         (turn.extras.conflicts ?? []).map((c, i) => (
           <div
             key={i}
-            className="rounded-lg border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-body-sm text-foreground"
+            className="rounded-lg border border-warning/30 bg-warning/5 px-3 py-2 text-body-sm text-foreground"
           >
             <b className="font-semibold">Documentation may be out of date.</b> The {c.source}
             {c.page ? ` page "${c.page}"` : ""} says {c.claim}, but the game code does: {c.actual}.
@@ -551,7 +551,7 @@ export function TurnView({
                 type="button"
                 onClick={() => onFeedback(turn, "up")}
                 disabled={turn.feedback !== null}
-                className={`${QUIET_BUTTON} ${turn.feedback === "up" ? "text-emerald-400" : ""}`}
+                className={`${QUIET_BUTTON} ${turn.feedback === "up" ? "text-success" : ""}`}
                 aria-label="Helpful"
                 title="Helpful"
               >
@@ -561,7 +561,7 @@ export function TurnView({
                 type="button"
                 onClick={() => setReporting(true)}
                 disabled={turn.feedback !== null}
-                className={`${QUIET_BUTTON} ${turn.feedback === "down" ? "text-amber-400" : ""}`}
+                className={`${QUIET_BUTTON} ${turn.feedback === "down" ? "text-warning" : ""}`}
                 aria-label="Report a problem with this answer"
                 title="Report"
               >
@@ -592,7 +592,7 @@ export function TurnView({
             </button>
           )}
           {note && (
-            <span className="ml-2 text-body-sm text-emerald-400" role="status">
+            <span className="ml-2 text-body-sm text-success" role="status">
               {note}
             </span>
           )}
@@ -618,7 +618,7 @@ export function TurnView({
           data-ask-rate
         >
           {turn.ratePrompt.lowConfidence && (
-            <span className="mr-1 h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" aria-hidden />
+            <span className="mr-1 h-1.5 w-1.5 shrink-0 rounded-full bg-warning" aria-hidden />
           )}
           <span className="mr-1">{turn.ratePrompt.text}</span>
           <button

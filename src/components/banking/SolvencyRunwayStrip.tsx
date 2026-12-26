@@ -50,11 +50,11 @@ export function SolvencyRunwayStrip({ banks }: { banks: readonly RunwayStripBank
           <h2 className="text-body-sm font-semibold text-foreground">
             Banking system solvency &amp; liquidity runway
           </h2>
-          <p className="text-caption text-muted">
+          <p className="text-body-sm text-muted">
             Early-warning buffer monitor before banks reach the 12-turn insolvency cure cliff.
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2 font-mono text-caption">
+        <div className="flex flex-wrap items-center gap-2 font-mono text-body-sm">
           <span className={`rounded-full border px-2 py-0.5 font-semibold ${STATUS_STYLE.healthy}`}>
             {healthyCount} Healthy
           </span>
@@ -80,16 +80,16 @@ export function SolvencyRunwayStrip({ banks }: { banks: readonly RunwayStripBank
               >
                 <div className="flex flex-wrap items-center gap-2">
                   <span
-                    className={`rounded-full border px-2 py-px font-mono text-caption font-semibold ${STATUS_STYLE[rw.status]}`}
+                    className={`rounded-full border px-2 py-px font-mono text-body-sm font-semibold ${STATUS_STYLE[rw.status]}`}
                   >
                     {STATUS_LABEL[rw.status]}
                   </span>
                   <Link href={bank.href} className="font-medium text-foreground hover:underline">
                     {bank.name}
                   </Link>
-                  <span className="text-caption text-muted">{rw.summary}</span>
+                  <span className="text-body-sm text-muted">{rw.summary}</span>
                 </div>
-                <div className="flex items-center gap-3 font-mono text-caption tabular-nums text-muted">
+                <div className="flex items-center gap-3 font-mono text-body-sm tabular-nums text-muted">
                   <span>
                     Liq buffer {formatBankMoney(rw.liquidityBuffer, bank.currency)}
                     {rw.liquidityRunwayTurns !== null ? ` (~${rw.liquidityRunwayTurns}t)` : ""}

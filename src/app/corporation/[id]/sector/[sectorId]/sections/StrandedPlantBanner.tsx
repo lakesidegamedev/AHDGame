@@ -73,7 +73,7 @@ export default function StrandedPlantBanner({
     <div
       role="status"
       aria-label="Stranded plant warning"
-      className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-4"
+      className="rounded-xl border border-warning/40 bg-warning/10 p-4"
     >
       <div className="flex items-start gap-2">
         <span aria-hidden className="text-body-lg leading-none">
