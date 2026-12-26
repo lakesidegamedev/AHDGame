@@ -23,6 +23,10 @@ import { getSeedCurrencyCode } from "@/lib/constants/currencies";
 import { getGameStatePresetOrDefault } from "@/lib/db/collections/gameState";
 import { ObjectId, type ClientSession, type Db, type UpdateFilter } from "mongodb";
 import { getGameTime } from "@/lib/time/gameTime";
+import {
+  getNewCharacterTransferBarrier,
+  NEW_CHARACTER_TRANSFER_BARRIER_TURNS,
+} from "@/lib/character/rules/newCharacterTransferBarrier";
 import { isCampaignUpgradeGeneralPhase } from "@/lib/elections/phases";
 import { emitOpsLevelWire } from "@/lib/elections/raceWireEmit";
 import { CAMPAIGN_ACTIVITY_HISTORY_CAP } from "@/lib/campaigns/constants/activityHistory";
@@ -482,6 +486,12 @@ export async function donateToCampaign(params: {
   const character = await charactersCollection(db).findOne({ _id: user.character._id });
   if (!character) {
     throw notFound("Character not found");
+  }
+  const barrier = getNewCharacterTransferBarrier(character, turnNumber, Date.now());
+  if (barrier.blocked) {
+    throw forbidden(
+      `New characters cannot donate to campaigns for their first ${NEW_CHARACTER_TRANSFER_BARRIER_TURNS} turns (${barrier.remainingTurns} remaining).`
+    );
   }
 
   const characterDonationElection = await electionsCollection(db).findOne(

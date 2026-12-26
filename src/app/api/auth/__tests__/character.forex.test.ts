@@ -128,6 +128,7 @@ function makeDb(baseRate?: number, eraPricing = false) {
       }
       if (name === "characters") {
         return {
+          countDocuments: vi.fn().mockResolvedValue(0),
           findOne: vi.fn().mockResolvedValue(null),
           insertOne,
         };
@@ -383,7 +384,11 @@ describe("POST /api/auth/character — forex enabled (JP)", () => {
         };
       }
       if (name === "characters") {
-        return { findOne: vi.fn().mockResolvedValue(null), insertOne };
+        return {
+          countDocuments: vi.fn().mockResolvedValue(0),
+          findOne: vi.fn().mockResolvedValue(null),
+          insertOne,
+        };
       }
       if (name === "counters") {
         return { findOneAndUpdate: vi.fn().mockResolvedValue({ seq: 1 }) };

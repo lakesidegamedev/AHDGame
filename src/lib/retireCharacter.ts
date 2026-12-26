@@ -59,6 +59,7 @@ import { characterAchievementsCollection } from "@/lib/db/repositories/character
 import { logger } from "@/lib/observability/logger";
 import { partyChartersCollection } from "@/lib/db/repositories/partyCharters";
 import { retiredCharactersCollection } from "@/lib/db/repositories/retiredCharacters";
+import { invalidateCachedUser } from "@/lib/auth/userDocCache";
 import { statePartyCandidatesCollection } from "@/lib/db/repositories/statePartyCandidates";
 import { nationalPartyCandidatesCollection } from "@/lib/db/repositories/nationalPartyCandidates";
 import { nationalCommitteeCandidatesCollection } from "@/lib/db/repositories/nationalCommitteeCandidates";
@@ -579,7 +580,10 @@ export async function retireCharacter(
   });
 
   const retiredCharacterResult = await charactersCollection(db).deleteOne({ _id: characterId });
-  if (retiredCharacterResult.deletedCount > 0 && character.party !== "independent") {
+  if (retiredCharacterResult.deletedCount === 0) {
+    return;
+  }
+  if (character.party !== "independent") {
     // An interim appointment may have committed after the earlier party
     // snapshot. Recheck the holder after deleting the character; appointment
     // writes the character row in its transaction and cannot race past deletion.
@@ -624,7 +628,8 @@ export async function retireCharacter(
       $inc: { activeCharacterCount: -1 },
     }
   );
-  if (retiredCharacterResult.deletedCount > 0 && telemetryOffices) {
+  invalidateCachedUser(userId.toHexString());
+  if (telemetryOffices) {
     const [state, officials, cabinet, banks] = telemetryOffices;
     const selectionMethod = reason === "player_deleted" ? "resignation" : "removal";
     const transitionType = reason === "player_deleted" ? "left" : "lost";

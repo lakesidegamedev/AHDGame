@@ -213,16 +213,33 @@ export async function fillShareOrder(request: Request, { params }: RouteParams) 
       return errorResponse(400, "Cannot fill your own order");
     }
 
+    const fillerUserId = new ObjectId(auth.user.userId);
+    if (!fillAsCorporation && orderCharacterId) {
+      const placer = await charactersCollection(db).findOne(
+        { _id: orderCharacterId },
+        { projection: { userId: 1 } }
+      );
+      if (placer?.userId && placer.userId.equals(fillerUserId)) {
+        return errorResponse(
+          400,
+          "Cannot fill share orders placed by another character on the same account"
+        );
+      }
+    }
+
     // Self-dealing guard: CEO cannot fill their own corporation's buy order
     if (order.type === "buy" && order.placerCorporationId) {
       const buyingCorp = await corporationsCollection(db).findOne(
         { _id: order.placerCorporationId },
-        { projection: { ceoId: 1 } }
+        { projection: { ceoId: 1, userId: 1 } }
       );
-      if (buyingCorp?.ceoId?.toString() === fillerId.toString()) {
+      if (
+        buyingCorp?.ceoId?.toString() === fillerId.toString() ||
+        (buyingCorp?.userId && buyingCorp.userId.equals(fillerUserId))
+      ) {
         return errorResponse(
           400,
-          "A corporation's CEO cannot fill that corporation's own buy orders"
+          "A corporation's CEO or owning account cannot fill that corporation's own buy orders"
         );
       }
     }
