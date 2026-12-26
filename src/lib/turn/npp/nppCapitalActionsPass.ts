@@ -622,18 +622,30 @@ export async function processNppCapitalActions(
           ) {
             const debited = await atomicallyDebitCorpLiquidCapital(db, corp._id, buyerCostLocal);
             if (debited.ok) {
+              const claimedSector = await corporateSectorsCollection(db).findOneAndUpdate(
+                {
+                  _id: sectorDoc._id,
+                  corporationId: seller._id,
+                  forSale: { $ne: null },
+                  constructionPropertyTransition: { $exists: false },
+                  "constructionFinancing.foreclosure": { $exists: false },
+                },
+                {
+                  $set: { corporationId: corp._id, forSale: null, updatedAt: now },
+                },
+                { returnDocument: "after", projection: { _id: 1 } }
+              );
+              if (!claimedSector) {
+                await corporationsCollection(db).updateOne(
+                  { _id: corp._id },
+                  { $inc: { liquidCapital: buyerCostLocal }, $set: { updatedAt: now } }
+                );
+                continue;
+              }
               const sellerProceedsLocal = Math.round(
                 anchorToCorpCapital(pick.priceAnchor, sellerCurrency, rateOf(sellerCurrency))
               );
               claimedListingIds.add(pick.sectorId);
-              sectorBulkOps.push({
-                updateOne: {
-                  filter: { _id: sectorDoc._id, corporationId: seller._id, forSale: { $ne: null } },
-                  update: {
-                    $set: { corporationId: corp._id, forSale: null, updatedAt: now },
-                  },
-                },
-              });
               corpBulkOps.push({
                 updateOne: {
                   filter: { _id: seller._id },
@@ -706,15 +718,20 @@ export async function processNppCapitalActions(
       if (buyback) {
         const debited = await atomicallyDebitCorpLiquidCapital(db, corp._id, buyback.costLocal);
         if (debited.ok) {
-          corpBulkOps.push({
-            updateOne: {
-              filter: { _id: corp._id, publicFloat: { $gte: buyback.shares } },
-              update: {
-                $inc: { publicFloat: -buyback.shares, totalShares: -buyback.shares },
-                $set: { updatedAt: now },
-              },
-            },
-          });
+          const shareUpdate = await corporationsCollection(db).updateOne(
+            { _id: corp._id, publicFloat: { $gte: buyback.shares } },
+            {
+              $inc: { publicFloat: -buyback.shares, totalShares: -buyback.shares },
+              $set: { updatedAt: now },
+            }
+          );
+          if (shareUpdate.matchedCount !== 1) {
+            await corporationsCollection(db).updateOne(
+              { _id: corp._id },
+              { $inc: { liquidCapital: buyback.costLocal }, $set: { updatedAt: now } }
+            );
+            continue;
+          }
           equityPoolCredits.push({
             currency: equityPoolCurrency(corp),
             amountLocal: buyback.costLocal,
@@ -781,19 +798,21 @@ export async function processNppCapitalActions(
         if (placement.poolActive && placement.placedShares > 0 && placement.paidLocal > 0) {
           const placedShares = placement.placedShares;
           const paidLocal = placement.paidLocal;
-          corpBulkOps.push({
-            updateOne: {
-              filter: { _id: corp._id, subsidiaryFormalizedAtTurn: { $exists: false } },
-              update: {
-                $inc: {
-                  totalShares: placedShares,
-                  publicFloat: placedShares,
-                  liquidCapital: paidLocal,
-                },
-                $set: { lastShareIssuance: now, updatedAt: now },
+          const issued = await corporationsCollection(db).updateOne(
+            { _id: corp._id, subsidiaryFormalizedAtTurn: { $exists: false } },
+            {
+              $inc: {
+                totalShares: placedShares,
+                publicFloat: placedShares,
+                liquidCapital: paidLocal,
               },
-            },
-          });
+              $set: { lastShareIssuance: now, updatedAt: now },
+            }
+          );
+          if (issued.matchedCount !== 1) {
+            await refundPreparedEquityPlacement(db, placement, now);
+            continue;
+          }
           cashLocal += paidLocal;
           equityPoolCash.set(eqCurrency, Math.max(0, poolCash - paidLocal));
           txEntries.push({

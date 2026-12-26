@@ -54,7 +54,10 @@ export function buildNppCorpUpdateOp(decision: NppCorpDecision): NppCorpUpdateOp
   if (!hasSet && cashDelta === 0) return null;
 
   return {
-    filter: { _id: decision.corpId },
+    filter: {
+      _id: decision.corpId,
+      ...(cashDelta < 0 ? { liquidCapital: { $gte: -cashDelta } } : {}),
+    },
     update: {
       // Mongo rejects an empty update operator ("'$set' is empty"), which
       // inside the corporation bulkWrite would throw and abort the turn. A

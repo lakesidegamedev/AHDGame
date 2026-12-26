@@ -5,6 +5,10 @@ import type { GameState } from "@/lib/db/types/gameState";
 import { getDb } from "@/lib/mongodb";
 import { voidWithCapture } from "@/lib/observability/context";
 import { TURN_LOCK_HEARTBEAT_MS } from "@/lib/turn/processingLock";
+import {
+  beginActiveTurnDrainScope,
+  isTurnShutdownDrainRequested,
+} from "@/lib/turn/turnShutdownDrain";
 
 type SubhourJob = keyof NonNullable<GameState["subhourTickAttempts"]>;
 type WorldGeneration = Pick<GameState, "currentTurn" | "resetWorldId" | "worldEpochId">;
@@ -43,6 +47,7 @@ export async function withSubhourAdmission<T>(
   work: (admission: SubhourAdmission) => Promise<T>,
   expectedWorld?: WorldGeneration
 ): Promise<T | null> {
+  if (isTurnShutdownDrainRequested()) return null;
   const database = db ?? (await getDb());
   const collection = gameStateCollection(database);
   const holder = randomUUID();
@@ -96,6 +101,7 @@ export async function withSubhourAdmission<T>(
     });
   }, TURN_LOCK_HEARTBEAT_MS).unref();
 
+  const releaseDrainScope = beginActiveTurnDrainScope();
   try {
     return await work({
       db: database,
@@ -116,14 +122,18 @@ export async function withSubhourAdmission<T>(
     });
   } finally {
     clearInterval(heartbeat);
-    await collection.updateOne(fence, {
-      $set: {
-        isProcessing: false,
-        processingKind: null,
-        processingHolderId: null,
-        processingStartedAt: null,
-        processingHeartbeatAt: null,
-      },
-    });
+    try {
+      await collection.updateOne(fence, {
+        $set: {
+          isProcessing: false,
+          processingKind: null,
+          processingHolderId: null,
+          processingStartedAt: null,
+          processingHeartbeatAt: null,
+        },
+      });
+    } finally {
+      releaseDrainScope();
+    }
   }
 }

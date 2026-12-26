@@ -675,6 +675,7 @@ async function runFundCron(db: Db, options?: IndexFundCronOptions): Promise<Fund
         });
       }
       try {
+        const settledRates = await loadBondFxRates();
         await withSessionDb(db, async (tx) => {
           const session = boundSession(tx);
           if (!session) throw new Error("Cross-fund bond batch requires a transaction");
@@ -686,6 +687,7 @@ async function runFundCron(db: Db, options?: IndexFundCronOptions): Promise<Fund
             entries: ledgerEntries,
             thresholds: bondDeployThresholds,
             turnLengthMinutes,
+            rates: Object.entries(settledRates),
           });
         });
       } catch (error) {

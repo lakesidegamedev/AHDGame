@@ -162,6 +162,7 @@ export async function nppDecisionsHandledSubhour(
     turn: nppSubhourJournalTurn(turn),
   });
   if (!subhourJournal) return false;
+  const phases = subhourJournal.phases ?? {};
   const complete = [
     "nppCorporationDecisions",
     "nppManufacturingProjects",
@@ -171,8 +172,27 @@ export async function nppDecisionsHandledSubhour(
     "nppConstructionFinance",
     "nppTechLedger",
     "nppNewSectors",
-  ].every((phase) => subhourJournal.phases?.[phase] === "done");
-  if (!complete) throw new CorporationTurnStepRefusedError("nppCorpDecisions sub-hour incomplete");
+  ].every((phase) => phases[phase] === "done");
+  if (!complete) {
+    const downstreamTouched = [
+      "nppManufacturingProjects",
+      "nppDivestment",
+      "nppSectorUpdates",
+      "nppCorporationCash",
+      "nppConstructionFinance",
+      "nppTechLedger",
+      "nppNewSectors",
+    ].some((phase) => phases[phase] === "started" || phases[phase] === "done");
+    if (downstreamTouched) {
+      throw new CorporationTurnStepRefusedError("nppCorpDecisions sub-hour incomplete");
+    }
+    logger.warn(
+      "corporationTurn",
+      "nppCorpDecisions sub-hour interrupted before write phases; falling back to hourly pass",
+      { turn }
+    );
+    return false;
+  }
   await gameStateCollection(db).updateOne(
     { _id: "current", currentTurn: turn - 1 },
     { $set: { "subhourNppTurns.completed.nppCorpDecisions": turn } }

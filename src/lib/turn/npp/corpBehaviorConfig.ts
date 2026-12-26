@@ -164,7 +164,12 @@ export function maybePushNppTechUnlock(args: {
     techSet[`techDecadeChosenTurn.${techNode.decadeId}`] = turn;
   }
   args.corpUpdates.push({
-    filter: { _id: corp._id, unlockedTechNodeIds: { $ne: techNode.id } },
+    filter: {
+      _id: corp._id,
+      unlockedTechNodeIds: { $ne: techNode.id },
+      rdScore: { $gte: techNode.cost },
+      ...(cashCost > 0 ? { liquidCapital: { $gte: cashCost } } : {}),
+    },
     update: {
       $set: techSet,
       $inc: techInc,
