@@ -116,15 +116,31 @@ export async function POST(request: Request, { params }: RouteParams) {
       if (summary.invadingSide !== ownSide) {
         return errorResponse(403, "Only the occupying side can set occupation posture");
       }
-      const nextState = {
-        resistanceLevel: conflict.occupationState?.resistanceLevel ?? 0,
-        occupierPosture: input.posture,
-        fundedResistanceBySide: conflict.occupationState?.fundedResistanceBySide ?? {},
-        civilianLossIndex: conflict.occupationState?.civilianLossIndex ?? 0,
-        lastStepTurn: conflict.occupationState?.lastStepTurn,
-      };
-      await conflicts.updateOne({ _id: conflict._id }, { $set: { occupationState: nextState } });
-      return NextResponse.json({ ok: true, occupationState: nextState });
+      await conflicts.updateOne(
+        { _id: conflict._id },
+        {
+          $set: {
+            "occupationState.occupierPosture": input.posture,
+            ...(conflict.occupationState == null
+              ? {
+                  "occupationState.resistanceLevel": 0,
+                  "occupationState.fundedResistanceBySide": {},
+                  "occupationState.civilianLossIndex": 0,
+                }
+              : {}),
+          },
+        }
+      );
+      return NextResponse.json({
+        ok: true,
+        occupationState: {
+          resistanceLevel: conflict.occupationState?.resistanceLevel ?? 0,
+          occupierPosture: input.posture,
+          fundedResistanceBySide: conflict.occupationState?.fundedResistanceBySide ?? {},
+          civilianLossIndex: conflict.occupationState?.civilianLossIndex ?? 0,
+          lastStepTurn: conflict.occupationState?.lastStepTurn,
+        },
+      });
     }
 
     if (input.action === "fund_resistance") {
@@ -136,24 +152,41 @@ export async function POST(request: Request, { params }: RouteParams) {
       }
       const level: ResistanceBudgetLevel = input.budgetLevel;
       const tier = RESISTANCE_FUNDING_TIERS[level];
-      const funded = {
-        ...(conflict.occupationState?.fundedResistanceBySide ?? {}),
-        [ownSide]: {
-          fundedTurn: currentTurn,
-          expiresTurn: currentTurn + RESISTANCE_FUNDING_DURATION_TURNS,
-          budgetLevel: level,
-          fundedByCountry: countryId,
+      const fundedEntry = {
+        fundedTurn: currentTurn,
+        expiresTurn: currentTurn + RESISTANCE_FUNDING_DURATION_TURNS,
+        budgetLevel: level,
+        fundedByCountry: countryId,
+      };
+      await conflicts.updateOne(
+        { _id: conflict._id },
+        {
+          $set: {
+            [`occupationState.fundedResistanceBySide.${ownSide}`]: fundedEntry,
+            ...(conflict.occupationState == null
+              ? {
+                  "occupationState.resistanceLevel": 0,
+                  "occupationState.occupierPosture": "garrison",
+                  "occupationState.civilianLossIndex": 0,
+                }
+              : {}),
+          },
+        }
+      );
+      return NextResponse.json({
+        ok: true,
+        tier: tier.label,
+        occupationState: {
+          resistanceLevel: conflict.occupationState?.resistanceLevel ?? 0,
+          occupierPosture: conflict.occupationState?.occupierPosture ?? "garrison",
+          fundedResistanceBySide: {
+            ...(conflict.occupationState?.fundedResistanceBySide ?? {}),
+            [ownSide]: fundedEntry,
+          },
+          civilianLossIndex: conflict.occupationState?.civilianLossIndex ?? 0,
+          lastStepTurn: conflict.occupationState?.lastStepTurn,
         },
-      };
-      const nextState = {
-        resistanceLevel: conflict.occupationState?.resistanceLevel ?? 0,
-        occupierPosture: conflict.occupationState?.occupierPosture ?? "garrison",
-        fundedResistanceBySide: funded,
-        civilianLossIndex: conflict.occupationState?.civilianLossIndex ?? 0,
-        lastStepTurn: conflict.occupationState?.lastStepTurn,
-      };
-      await conflicts.updateOne({ _id: conflict._id }, { $set: { occupationState: nextState } });
-      return NextResponse.json({ ok: true, tier: tier.label, occupationState: nextState });
+      });
     }
 
     if (input.action === "set_tactic") {
