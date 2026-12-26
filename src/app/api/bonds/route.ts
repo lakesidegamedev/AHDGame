@@ -5,7 +5,7 @@ import { handleRouteError } from "@/lib/api/errors";
 import type { Corporation } from "@/lib/db/types/corporation";
 import { BOND_UNIT_FACE_VALUE, BOND_MATURITY_LABELS } from "@/lib/db/types/bond";
 import type { BondMaturityTurns } from "@/lib/db/types/bond";
-import { getGameState } from "@/lib/gameState";
+import { getCachedGameStateCore } from "@/lib/gameState";
 import { getAuthUser } from "@/lib/auth";
 import { getEnabledCountryIds } from "@/lib/countryAccess";
 import type { CountryId } from "@/lib/constants/countries";
@@ -115,7 +115,7 @@ function sendMemoizedJson(request: Request, entry: MemoizedJsonResponse): NextRe
 }
 
 async function loadBondExchangeBook(db: Db, exchange: string): Promise<CachedBondExchangeBook> {
-  const gameState = await getGameState();
+  const gameState = await getCachedGameStateCore(db);
   const currentTurn = gameState?.currentTurn ?? 1;
 
   // Get all non-matured bonds + FX rates (needed to anchor-normalize the
