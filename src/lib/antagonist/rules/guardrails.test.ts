@@ -1,0 +1,194 @@
+import { describe, expect, it } from "vitest";
+import {
+  defaultEvilKeirConfig,
+  isEvilKeirActiveForCountry,
+  isEvilKeirTargetedCountry,
+  resolveEvilKeirConfig,
+} from "./config";
+import {
+  cooldownTurnsForAction,
+  effectiveDailyActionCap,
+  evaluateAntagonistGuardrails,
+} from "./guardrails";
+
+describe("evilKeir config rules", () => {
+  it("defaults safely and clamps invalid values", () => {
+    expect(defaultEvilKeirConfig()).toEqual({
+      enabled: false,
+      mode: "off",
+      aggression: "opportunistic",
+      countries: ["CN", "RU"],
+      dailyActionCap: 4,
+      nukeLockoutTurn: 48,
+    });
+    expect(
+      resolveEvilKeirConfig({
+        enabled: true,
+        mode: "invalid" as never,
+        aggression: "hawkish",
+        countries: ["cn" as never, "ZZ" as never, "RU", "ru" as never],
+        dailyActionCap: 99,
+        nukeLockoutTurn: -5,
+      })
+    ).toEqual({
+      enabled: true,
+      mode: "off",
+      aggression: "hawkish",
+      countries: ["CN", "RU"],
+      dailyActionCap: 24,
+      nukeLockoutTurn: 0,
+    });
+  });
+
+  it("activates only when enabled, active mode, and country matches list or override", () => {
+    const active = { ...defaultEvilKeirConfig(), enabled: true, mode: "active" as const };
+    const shadow = { ...defaultEvilKeirConfig(), enabled: true, mode: "shadow" as const };
+    const off = { ...defaultEvilKeirConfig(), enabled: false, mode: "active" as const };
+
+    expect(isEvilKeirActiveForCountry(active, "RU", null)).toBe(true);
+    expect(isEvilKeirActiveForCountry(active, "CN", null)).toBe(true);
+    expect(isEvilKeirActiveForCountry(active, "FR", null)).toBe(false);
+    expect(isEvilKeirActiveForCountry(active, "FR", "evil-keir")).toBe(true);
+    expect(isEvilKeirActiveForCountry(shadow, "RU", null)).toBe(false);
+    expect(isEvilKeirActiveForCountry(off, "RU", null)).toBe(false);
+    expect(isEvilKeirTargetedCountry(shadow, "FR", "evil-keir")).toBe(true);
+  });
+});
+
+describe("antagonist guardrails", () => {
+  it("scales action caps and cooldowns by aggression profile", () => {
+    const base = defaultEvilKeirConfig();
+    expect(effectiveDailyActionCap({ ...base, aggression: "cautious" })).toBe(3);
+    expect(effectiveDailyActionCap({ ...base, aggression: "opportunistic" })).toBe(4);
+    expect(effectiveDailyActionCap({ ...base, aggression: "hawkish" })).toBe(5);
+
+    expect(cooldownTurnsForAction("impose_embargo", "cautious")).toBe(18);
+    expect(cooldownTurnsForAction("impose_embargo", "opportunistic")).toBe(12);
+    expect(cooldownTurnsForAction("impose_embargo", "hawkish")).toBe(9);
+    expect(cooldownTurnsForAction("vote_org_yes", "cautious")).toBe(0);
+  });
+
+  it("blocks actions once the rolling 24-turn cap is reached", () => {
+    const config = {
+      ...defaultEvilKeirConfig(),
+      enabled: true,
+      mode: "active" as const,
+      dailyActionCap: 2,
+    };
+    const result = evaluateAntagonistGuardrails({
+      config,
+      currentTurn: 30,
+      actionKind: "wire_communique",
+      recentDecisions: [
+        { turn: 10, actionKind: "endorse_country", acted: true, source: "evil-keir" },
+        { turn: 28, actionKind: "condemn_country", acted: true, source: "evil-keir" },
+        { turn: 2, actionKind: "impose_embargo", acted: true, source: "evil-keir" },
+        { turn: 29, actionKind: "no_action", acted: false, source: "evil-keir" },
+        { turn: 29, actionKind: "endorse_country", acted: true, source: "deterministic" },
+      ],
+    });
+    expect(result.allowed).toBe(false);
+    expect(result.reason).toBe("daily_action_cap_reached");
+    expect(result.usedInWindow).toBe(2);
+    expect(result.remainingActionsInWindow).toBe(0);
+  });
+
+  it("enforces escalation cooldowns per action family and target", () => {
+    const config = { ...defaultEvilKeirConfig(), enabled: true, mode: "active" as const };
+    const blocked = evaluateAntagonistGuardrails({
+      config,
+      currentTurn: 20,
+      actionKind: "impose_embargo",
+      targetCountryId: "US",
+      recentDecisions: [
+        {
+          turn: 15,
+          actionKind: "lift_embargo",
+          targetCountryId: "US",
+          acted: true,
+          source: "evil-keir",
+        },
+      ],
+    });
+    expect(blocked.allowed).toBe(false);
+    expect(blocked.reason).toBe("action_cooldown_active");
+    expect(blocked.cooldownRemainingTurns).toBe(7);
+
+    const differentTarget = evaluateAntagonistGuardrails({
+      config,
+      currentTurn: 20,
+      actionKind: "impose_embargo",
+      targetCountryId: "UK",
+      recentDecisions: [
+        {
+          turn: 15,
+          actionKind: "lift_embargo",
+          targetCountryId: "US",
+          acted: true,
+          source: "evil-keir",
+        },
+      ],
+    });
+    expect(differentTarget.allowed).toBe(true);
+  });
+
+  it("locks nuclear actions before and after nukeLockoutTurn", () => {
+    const config = {
+      ...defaultEvilKeirConfig(),
+      enabled: true,
+      mode: "active" as const,
+      nukeLockoutTurn: 48,
+    };
+    const early = evaluateAntagonistGuardrails({
+      config,
+      currentTurn: 20,
+      actionKind: "nuclear_strike",
+      recentDecisions: [],
+    });
+    expect(early.allowed).toBe(false);
+    expect(early.reason).toBe("nuclear_lockout");
+
+    const late = evaluateAntagonistGuardrails({
+      config,
+      currentTurn: 60,
+      actionKind: "nuclear_strike",
+      recentDecisions: [],
+    });
+    expect(late.allowed).toBe(false);
+    expect(late.reason).toBe("nuclear_disallowed_by_bridge");
+  });
+
+  it("enforces aggression-scaled war thresholds", () => {
+    const cautious = {
+      ...defaultEvilKeirConfig(),
+      enabled: true,
+      mode: "active" as const,
+      aggression: "cautious" as const,
+    };
+    const hawkish = { ...cautious, aggression: "hawkish" as const };
+
+    expect(
+      evaluateAntagonistGuardrails({
+        config: cautious,
+        currentTurn: 50,
+        actionKind: "join_war",
+        recentDecisions: [],
+        militaryReadiness: 50,
+        debtToGdpRatio: 90,
+        approvalRating: 55,
+      }).reason
+    ).toBe("war_readiness_below_threshold");
+
+    expect(
+      evaluateAntagonistGuardrails({
+        config: hawkish,
+        currentTurn: 50,
+        actionKind: "join_war",
+        recentDecisions: [],
+        militaryReadiness: 50,
+        debtToGdpRatio: 90,
+        approvalRating: 35,
+      }).allowed
+    ).toBe(true);
+  });
+});

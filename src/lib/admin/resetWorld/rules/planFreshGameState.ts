@@ -5,6 +5,7 @@ import { PASS_THROUGH_PHASE_IN_TURNS } from "@/lib/corporations/rules/passThroug
 import type { GameIteration, GameState } from "@/lib/db/types/gameState";
 import type { ResetSystem, ResetSystemVersion } from "@/lib/resetVersions/rules";
 import { DEFAULT_GAME_STATE_FLAGS } from "@/lib/seeds/reference/featureFlagDefaults";
+import { defaultEvilKeirConfig } from "@/lib/antagonist/rules/config";
 import { orderIterations } from "@/lib/wiki/officeIteration";
 import { STALE_PROGRESS_GAME_STATE_UNSET } from "./gameStateFields";
 
@@ -66,6 +67,7 @@ export function planFreshGameState({
     playerTransfersPaused: false,
     updatedAt: now,
     ...DEFAULT_GAME_STATE_FLAGS,
+    evilKeirConfig: defaultEvilKeirConfig(),
     ...(enforce2027Appropriations
       ? {
           appropriationsEnabled: true,

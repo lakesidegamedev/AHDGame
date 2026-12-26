@@ -1,0 +1,994 @@
+import { ObjectId, type Db } from "mongodb";
+import { z } from "zod";
+import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
+import type { CommodityType } from "@/lib/constants/commodities";
+import type { EvilKeirConfig } from "@/lib/db/types/gameState";
+import type { NPP } from "@/lib/db/types/npp";
+import { PEACE_OFFER_DURATION_TURNS, type PeaceOfferDoc } from "@/lib/db/types/peaceOffer";
+import type { TradeEmbargo } from "@/lib/db/types/tradeEmbargo";
+import type { PeaceTerm } from "@/lib/military/peaceTerm";
+import { getConflict } from "@/lib/db/collections/conflicts";
+import { findLiveOffer, getPeaceOffersCollection } from "@/lib/db/collections/peaceOffers";
+import { countryGameStatesCollection } from "@/lib/db/repositories/countryGameStates";
+import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
+import { gameStateCollection } from "@/lib/db/repositories/gameState";
+import { governmentApprovalsCollection } from "@/lib/db/repositories/governmentApprovals";
+import { governmentFormationsCollection } from "@/lib/db/repositories/governmentFormations";
+import { militaryUnitsCollection } from "@/lib/db/repositories/militaryUnits";
+import { nppForeignPolicyDecisionsCollection } from "@/lib/db/repositories/nppForeignPolicyDecisions";
+import { nppsCollection } from "@/lib/db/repositories/npps";
+import { tradeEmbargoesCollection } from "@/lib/db/repositories/tradeEmbargoes";
+import { submitCrisisDecision } from "@/lib/crises/interactionEngine";
+import { acceptPeace } from "@/lib/military/acceptPeace";
+import { isOfferLive, validatePeaceOffer } from "@/lib/military/peaceOffer";
+import { createSystemNewsPost } from "@/lib/news";
+import { processAutonomousCyber } from "@/lib/nppAutonomy/autonomousCyber";
+import { executeForeignPolicyChoice } from "@/lib/nppAutonomy/foreignPolicyActions";
+import { foreignPolicyStageFrom } from "@/lib/nppAutonomy/foreignPolicyRollout";
+import type {
+  ForeignPolicyActionType,
+  ForeignPolicyChoice,
+  PersistedForeignPolicyDecision,
+} from "@/lib/nppAutonomy/foreignPolicyShared";
+import { imposeEmbargo, liftEmbargo } from "@/lib/trade/commands/embargoCommands";
+import { TRADE_EMBARGO_MAX_DURATION_TURNS } from "@/lib/trade/constants";
+import { logWireEvent } from "@/lib/wireEvent";
+import { isEvilKeirTargetedCountry, resolveEvilKeirConfig } from "./rules/config";
+import {
+  evaluateAntagonistGuardrails,
+  type AntagonistActionKind,
+  type AntagonistDecisionHistoryEntry,
+} from "./rules/guardrails";
+import { sanitizeDiplomaticText } from "./rules/sanitizer";
+
+const countryCodeSchema = z
+  .string()
+  .trim()
+  .min(2)
+  .max(3)
+  .transform((v) => v.toUpperCase());
+
+const peaceTermInputSchema = z.object({
+  termKind: z.enum(["white_peace", "indemnity", "demilitarisation"]).default("white_peace"),
+  indemnityAmount: z.number().finite().positive().optional(),
+  indemnityPayer: countryCodeSchema.optional(),
+  demilitarisationTurns: z.number().int().min(1).max(240).optional(),
+  justification: z.string().trim().min(1).max(1000).optional(),
+});
+
+const antagonistActionSchema = z.discriminatedUnion("type", [
+  z.object({
+    type: z.enum(["vote_org_yes", "vote_org_no"]),
+    pendingItemId: z.string().trim().min(1),
+    pendingKind: z.enum(["membership", "legislation", "leadership"]),
+    organizationId: z.string().trim().min(1).optional(),
+    targetCountryId: countryCodeSchema.optional(),
+  }),
+  z.object({
+    type: z.enum([
+      "propose_fta",
+      "propose_sanctions",
+      "propose_aid",
+      "endorse_country",
+      "condemn_country",
+      "support_war",
+      "join_war",
+    ]),
+    organizationId: z.string().trim().min(1),
+    targetCountryId: countryCodeSchema,
+    conflictId: z.string().trim().min(1).optional(),
+  }),
+  z.object({
+    type: z.enum(["raise_tariff", "lower_tariff"]),
+    targetCountryId: countryCodeSchema,
+  }),
+  z.object({
+    type: z.literal("impose_embargo"),
+    targetCountryId: countryCodeSchema,
+    commodity: z.string().trim().min(1).max(64).optional(),
+    direction: z.enum(["export", "import", "both"]).optional(),
+    durationTurns: z.number().int().min(1).max(TRADE_EMBARGO_MAX_DURATION_TURNS).optional(),
+  }),
+  z.object({
+    type: z.literal("lift_embargo"),
+    targetCountryId: countryCodeSchema,
+  }),
+  z.object({
+    type: z.enum(["conduct_war", "seek_peace"]),
+    conflictId: z.string().trim().min(1),
+    targetCountryId: countryCodeSchema.optional(),
+  }),
+  z.object({
+    type: z.literal("cyber_op"),
+  }),
+  z.object({
+    type: z.literal("crisis_lever"),
+    interactionId: z.string().trim().min(1),
+    optionId: z.string().trim().min(1),
+  }),
+  peaceTermInputSchema.extend({
+    type: z.literal("peace_offer_create"),
+    conflictId: z.string().trim().min(1),
+    targetCountryId: countryCodeSchema,
+  }),
+  z.object({
+    type: z.literal("peace_offer_accept"),
+    offerId: z.string().trim().min(1),
+  }),
+  z.object({
+    type: z.literal("peace_offer_reject"),
+    offerId: z.string().trim().min(1),
+  }),
+  peaceTermInputSchema.extend({
+    type: z.literal("peace_offer_counter"),
+    offerId: z.string().trim().min(1),
+  }),
+  z.object({
+    type: z.literal("state_announcement"),
+    title: z.string().trim().min(1).max(120),
+    message: z.string().trim().min(1).max(1200),
+  }),
+  z.object({
+    type: z.literal("wire_communique"),
+    headline: z.string().trim().min(1).max(180),
+    body: z.string().trim().min(1).max(1200).optional(),
+  }),
+  z.object({
+    type: z.literal("nuclear_strike"),
+    targetCountryId: countryCodeSchema.optional(),
+  }),
+  z.object({
+    type: z.literal("no_action"),
+  }),
+]);
+
+export const antagonistActSchema = z.object({
+  action: antagonistActionSchema,
+  rationale: z.string().trim().min(1).max(1000),
+  modelUsed: z.string().trim().min(1).max(128).optional(),
+  fallbackUsed: z.boolean().optional(),
+  dryRun: z.boolean().optional(),
+});
+
+export type AntagonistActInput = z.infer<typeof antagonistActSchema>;
+
+export interface AntagonistActOutcome {
+  status: number;
+  body: Record<string, unknown>;
+}
+
+const DOMAIN_FOREIGN_POLICY_ACTIONS: ReadonlySet<string> = new Set([
+  "vote_org_yes",
+  "vote_org_no",
+  "propose_fta",
+  "propose_sanctions",
+  "propose_aid",
+  "endorse_country",
+  "condemn_country",
+  "raise_tariff",
+  "lower_tariff",
+  "support_war",
+  "join_war",
+  "conduct_war",
+  "seek_peace",
+]);
+
+function isDuplicateKeyError(err: unknown): boolean {
+  return (
+    typeof err === "object" &&
+    err !== null &&
+    "code" in err &&
+    (err as { code?: number }).code === 11000
+  );
+}
+
+function isValidCountry(code: string | undefined): code is CountryId {
+  return typeof code === "string" && code in COUNTRY_CONFIGS;
+}
+
+function extractTargetFields(action: AntagonistActInput["action"]): {
+  targetCountryId?: string;
+  conflictId?: string;
+  organizationId?: string;
+} {
+  const rec = action as Record<string, unknown>;
+  return {
+    targetCountryId: typeof rec.targetCountryId === "string" ? rec.targetCountryId : undefined,
+    conflictId: typeof rec.conflictId === "string" ? rec.conflictId : undefined,
+    organizationId: typeof rec.organizationId === "string" ? rec.organizationId : undefined,
+  };
+}
+
+function buildPeaceTerm(
+  input: z.infer<typeof peaceTermInputSchema>,
+  fallbackPayer: CountryId
+): { ok: true; term: PeaceTerm } | { ok: false; error: string } {
+  if (input.termKind === "white_peace") {
+    return { ok: true, term: { kind: "white_peace" } };
+  }
+  if (input.termKind === "demilitarisation") {
+    if (!input.demilitarisationTurns) {
+      return { ok: false, error: "demilitarisationTurns is required for demilitarisation terms." };
+    }
+    return { ok: true, term: { kind: "demilitarisation", turns: input.demilitarisationTurns } };
+  }
+  if (!input.indemnityAmount) {
+    return { ok: false, error: "indemnityAmount is required for indemnity terms." };
+  }
+  const payer = input.indemnityPayer ?? fallbackPayer;
+  if (!isValidCountry(payer)) {
+    return { ok: false, error: "Invalid indemnity payer country." };
+  }
+  return { ok: true, term: { kind: "indemnity", payer, amount: input.indemnityAmount } };
+}
+
+function buildForeignPolicyChoice(action: AntagonistActInput["action"]): ForeignPolicyChoice {
+  const rec = action as Record<string, unknown>;
+  return {
+    type: action.type as ForeignPolicyActionType,
+    score: 100,
+    ...(isValidCountry(rec.targetCountryId as string | undefined)
+      ? { targetCountryId: rec.targetCountryId as CountryId }
+      : {}),
+    ...(typeof rec.organizationId === "string" ? { organizationId: rec.organizationId } : {}),
+    ...(typeof rec.conflictId === "string" ? { conflictId: rec.conflictId } : {}),
+    ...(typeof rec.pendingItemId === "string" ? { pendingItemId: rec.pendingItemId } : {}),
+    ...(rec.pendingKind === "membership" ||
+    rec.pendingKind === "legislation" ||
+    rec.pendingKind === "leadership"
+      ? { pendingKind: rec.pendingKind }
+      : {}),
+    reasons: ["Project Evil Keir strategic action."],
+  };
+}
+
+interface RecordAuditInput {
+  db: Db;
+  countryId: CountryId;
+  turn: number;
+  mode: EvilKeirConfig["mode"];
+  stage: ReturnType<typeof foreignPolicyStageFrom>;
+  head: Pick<NPP, "_id" | "name">;
+  actionKind: AntagonistActionKind;
+  selected: ForeignPolicyChoice | null;
+  acted: boolean;
+  executed: boolean;
+  executionStatus: PersistedForeignPolicyDecision["executionStatus"];
+  executionNote: string;
+  modelUsed: string | null;
+  fallbackUsed: boolean;
+  rationale: string;
+  guardrailBlockReason: string | null;
+  now: Date;
+}
+
+async function recordEvilKeirDecision(input: RecordAuditInput): Promise<string> {
+  const id = new ObjectId();
+  const doc: PersistedForeignPolicyDecision = {
+    _id: id,
+    countryId: input.countryId,
+    turn: input.turn,
+    mode: input.mode,
+    stage: input.stage,
+    headNppId: input.head._id,
+    headNppName: input.head.name,
+    selected: input.selected,
+    alternatives: [],
+    acted: input.acted,
+    executionStatus: input.executionStatus,
+    executionNote: input.executionNote,
+    source: "evil-keir",
+    modelUsed: input.modelUsed,
+    fallbackUsed: input.fallbackUsed,
+    rationale: input.rationale,
+    executed: input.executed,
+    guardrailBlockReason: input.guardrailBlockReason,
+    antagonistActionKind: input.actionKind,
+    createdAt: input.now,
+  };
+
+  const decisions = nppForeignPolicyDecisionsCollection<PersistedForeignPolicyDecision>(input.db);
+  try {
+    await decisions.insertOne(doc);
+    return id.toString();
+  } catch (err) {
+    if (!isDuplicateKeyError(err)) throw err;
+    await decisions.updateOne(
+      { countryId: input.countryId, turn: input.turn },
+      {
+        $push: {
+          evilKeirAuditTrail: {
+            actionKind: input.actionKind,
+            executed: input.executed,
+            executionStatus: input.executionStatus,
+            executionNote: input.executionNote,
+            modelUsed: input.modelUsed,
+            fallbackUsed: input.fallbackUsed,
+            rationale: input.rationale,
+            guardrailBlockReason: input.guardrailBlockReason,
+            createdAt: input.now,
+          },
+        },
+      }
+    );
+    return id.toString();
+  }
+}
+
+/** Validates, guardrail-checks, audits, and dispatches one Project Evil Keir action. */
+export async function executeAntagonistAction(
+  db: Db,
+  countryId: CountryId,
+  input: AntagonistActInput,
+  now = new Date()
+): Promise<AntagonistActOutcome> {
+  const [gameState, countryState, government, budget, approval, units] = await Promise.all([
+    gameStateCollection<{
+      _id: string;
+      currentTurn?: number;
+      nppForeignPolicyStage?: string;
+      evilKeirConfig?: Partial<EvilKeirConfig>;
+    }>(db).findOne(
+      { _id: "current" },
+      { projection: { currentTurn: 1, nppForeignPolicyStage: 1, evilKeirConfig: 1 } }
+    ),
+    countryGameStatesCollection(db).findOne(
+      { _id: countryId },
+      { projection: { externalForeignPolicyController: 1 } }
+    ),
+    governmentFormationsCollection(db).findOne(
+      { _id: countryId },
+      { projection: { status: 1, presidentNppId: 1, pmNppId: 1 } }
+    ),
+    federalBudgetCollection<{ debtToGdpRatio?: number }>(db).findOne(
+      { countryId },
+      { projection: { debtToGdpRatio: 1 } }
+    ),
+    governmentApprovalsCollection(db).findOne(
+      { _id: countryId },
+      { projection: { approvalRating: 1 } }
+    ),
+    militaryUnitsCollection(db)
+      .find(
+        { countryId },
+        { projection: { theaterId: 1, personnel: 1, readiness: 1, readyAtTurn: 1 } }
+      )
+      .toArray(),
+  ]);
+
+  const config = resolveEvilKeirConfig(gameState?.evilKeirConfig);
+  const currentTurn = gameState?.currentTurn ?? 0;
+  const stage = foreignPolicyStageFrom(gameState?.nppForeignPolicyStage);
+  const modelUsed = input.modelUsed ?? null;
+  const fallbackUsed = input.fallbackUsed === true;
+
+  if (!config.enabled || config.mode === "off") {
+    return {
+      status: 409,
+      body: { ok: false, error: "Evil Keir is disabled.", mode: config.mode },
+    };
+  }
+  if (
+    !isEvilKeirTargetedCountry(config, countryId, countryState?.externalForeignPolicyController)
+  ) {
+    return {
+      status: 403,
+      body: { ok: false, error: "Country is not under Evil Keir control." },
+    };
+  }
+
+  const headNppId =
+    government?.status === "formed"
+      ? (government.presidentNppId ?? government.pmNppId ?? null)
+      : null;
+  if (!headNppId) {
+    return {
+      status: 409,
+      body: { ok: false, error: "Country has no formed government head NPP." },
+    };
+  }
+  const head = await nppsCollection<NPP>(db).findOne(
+    { _id: headNppId },
+    {
+      projection: {
+        name: 1,
+        party: 1,
+        personality: 1,
+        "policies.economic": 1,
+        "policies.domainPositions.trade": 1,
+        "policies.domainPositions.defense": 1,
+      },
+    }
+  );
+  if (!head) {
+    return {
+      status: 409,
+      body: { ok: false, error: "Government head NPP record was not found." },
+    };
+  }
+
+  const recentDecisions = await nppForeignPolicyDecisionsCollection<PersistedForeignPolicyDecision>(
+    db
+  )
+    .find(
+      {
+        countryId,
+        source: "evil-keir",
+        turn: { $gte: Math.max(0, currentTurn - 48) },
+      },
+      {
+        projection: {
+          turn: 1,
+          source: 1,
+          acted: 1,
+          antagonistActionKind: 1,
+          selected: 1,
+        },
+      }
+    )
+    .sort({ turn: -1 })
+    .limit(100)
+    .toArray();
+
+  const history: AntagonistDecisionHistoryEntry[] = recentDecisions.map((d) => ({
+    turn: d.turn,
+    actionKind: d.antagonistActionKind ?? d.selected?.type ?? "no_action",
+    targetCountryId: d.selected?.targetCountryId,
+    conflictId: d.selected?.conflictId,
+    organizationId: d.selected?.organizationId,
+    acted: d.acted,
+    source: d.source,
+  }));
+
+  const rationaleCheck = sanitizeDiplomaticText(input.rationale, {
+    minLength: 1,
+    maxLength: 1000,
+    truncate: true,
+  });
+  if (!rationaleCheck.ok) {
+    const reason = `text_safety:${rationaleCheck.rejectedReason ?? "invalid"}`;
+    const decisionId = await recordEvilKeirDecision({
+      db,
+      countryId,
+      turn: currentTurn,
+      mode: config.mode,
+      stage,
+      head,
+      actionKind: input.action.type,
+      selected: null,
+      acted: false,
+      executed: false,
+      executionStatus: "rejected",
+      executionNote: `Blocked by text safety check (${reason}).`,
+      modelUsed,
+      fallbackUsed,
+      rationale: "[rejected]",
+      guardrailBlockReason: reason,
+      now,
+    });
+    return {
+      status: 200,
+      body: {
+        ok: true,
+        executed: false,
+        mode: config.mode,
+        guardrailBlockReason: reason,
+        decisionId,
+      },
+    };
+  }
+
+  let sanitizedTitle = "";
+  let sanitizedMessage = "";
+  let sanitizedHeadline = "";
+  let sanitizedBody = "";
+  let sanitizedJustification: string | undefined;
+
+  if (input.action.type === "state_announcement") {
+    const titleRes = sanitizeDiplomaticText(input.action.title, { maxLength: 120 });
+    const msgRes = sanitizeDiplomaticText(input.action.message, { maxLength: 1200 });
+    if (!titleRes.ok || !msgRes.ok) {
+      const reason = `text_safety:${(!titleRes.ok ? titleRes.rejectedReason : msgRes.rejectedReason) ?? "invalid"}`;
+      const decisionId = await recordEvilKeirDecision({
+        db,
+        countryId,
+        turn: currentTurn,
+        mode: config.mode,
+        stage,
+        head,
+        actionKind: input.action.type,
+        selected: null,
+        acted: false,
+        executed: false,
+        executionStatus: "rejected",
+        executionNote: `Blocked diplomatic announcement (${reason}).`,
+        modelUsed,
+        fallbackUsed,
+        rationale: rationaleCheck.sanitized,
+        guardrailBlockReason: reason,
+        now,
+      });
+      return {
+        status: 200,
+        body: {
+          ok: true,
+          executed: false,
+          mode: config.mode,
+          guardrailBlockReason: reason,
+          decisionId,
+        },
+      };
+    }
+    sanitizedTitle = titleRes.sanitized;
+    sanitizedMessage = msgRes.sanitized;
+  } else if (input.action.type === "wire_communique") {
+    const headlineRes = sanitizeDiplomaticText(input.action.headline, { maxLength: 180 });
+    const bodyRes = input.action.body
+      ? sanitizeDiplomaticText(input.action.body, { maxLength: 1200 })
+      : { ok: true, sanitized: "" };
+    if (!headlineRes.ok || !bodyRes.ok) {
+      const reason = `text_safety:${(!headlineRes.ok ? headlineRes.rejectedReason : bodyRes.rejectedReason) ?? "invalid"}`;
+      const decisionId = await recordEvilKeirDecision({
+        db,
+        countryId,
+        turn: currentTurn,
+        mode: config.mode,
+        stage,
+        head,
+        actionKind: input.action.type,
+        selected: null,
+        acted: false,
+        executed: false,
+        executionStatus: "rejected",
+        executionNote: `Blocked wire communique (${reason}).`,
+        modelUsed,
+        fallbackUsed,
+        rationale: rationaleCheck.sanitized,
+        guardrailBlockReason: reason,
+        now,
+      });
+      return {
+        status: 200,
+        body: {
+          ok: true,
+          executed: false,
+          mode: config.mode,
+          guardrailBlockReason: reason,
+          decisionId,
+        },
+      };
+    }
+    sanitizedHeadline = headlineRes.sanitized;
+    sanitizedBody = bodyRes.sanitized;
+  } else if (
+    input.action.type === "peace_offer_create" ||
+    input.action.type === "peace_offer_counter"
+  ) {
+    if (input.action.justification) {
+      const justRes = sanitizeDiplomaticText(input.action.justification, { maxLength: 1000 });
+      if (!justRes.ok) {
+        const reason = `text_safety:${justRes.rejectedReason ?? "invalid"}`;
+        const decisionId = await recordEvilKeirDecision({
+          db,
+          countryId,
+          turn: currentTurn,
+          mode: config.mode,
+          stage,
+          head,
+          actionKind: input.action.type,
+          selected: null,
+          acted: false,
+          executed: false,
+          executionStatus: "rejected",
+          executionNote: `Blocked peace offer justification (${reason}).`,
+          modelUsed,
+          fallbackUsed,
+          rationale: rationaleCheck.sanitized,
+          guardrailBlockReason: reason,
+          now,
+        });
+        return {
+          status: 200,
+          body: {
+            ok: true,
+            executed: false,
+            mode: config.mode,
+            guardrailBlockReason: reason,
+            decisionId,
+          },
+        };
+      }
+      sanitizedJustification = justRes.sanitized;
+    }
+  }
+
+  const readyReserves = units.filter(
+    (unit) =>
+      unit.theaterId === "reserve" &&
+      unit.personnel > 0 &&
+      (unit.readyAtTurn == null || unit.readyAtTurn <= currentTurn)
+  );
+  const militaryReadiness =
+    readyReserves.length > 0
+      ? readyReserves.reduce((sum, u) => sum + u.readiness, 0) / readyReserves.length
+      : undefined;
+
+  const targets = extractTargetFields(input.action);
+  const guardrail = evaluateAntagonistGuardrails({
+    config,
+    currentTurn,
+    actionKind: input.action.type,
+    targetCountryId: targets.targetCountryId,
+    conflictId: targets.conflictId,
+    organizationId: targets.organizationId,
+    recentDecisions: history,
+    militaryReadiness,
+    debtToGdpRatio: budget?.debtToGdpRatio,
+    approvalRating: approval?.approvalRating,
+    isNuclearAction: input.action.type === "nuclear_strike",
+  });
+
+  const selectedChoice = DOMAIN_FOREIGN_POLICY_ACTIONS.has(input.action.type)
+    ? buildForeignPolicyChoice(input.action)
+    : null;
+
+  if (!guardrail.allowed) {
+    const decisionId = await recordEvilKeirDecision({
+      db,
+      countryId,
+      turn: currentTurn,
+      mode: config.mode,
+      stage,
+      head,
+      actionKind: input.action.type,
+      selected: selectedChoice,
+      acted: false,
+      executed: false,
+      executionStatus: "rejected",
+      executionNote: `Blocked by Evil Keir guardrail: ${guardrail.reason}.`,
+      modelUsed,
+      fallbackUsed,
+      rationale: rationaleCheck.sanitized,
+      guardrailBlockReason: guardrail.reason ?? "guardrail_blocked",
+      now,
+    });
+    return {
+      status: 200,
+      body: {
+        ok: true,
+        executed: false,
+        mode: config.mode,
+        guardrailBlockReason: guardrail.reason,
+        decisionId,
+      },
+    };
+  }
+
+  if (config.mode === "shadow" || input.dryRun === true) {
+    const decisionId = await recordEvilKeirDecision({
+      db,
+      countryId,
+      turn: currentTurn,
+      mode: "shadow",
+      stage,
+      head,
+      actionKind: input.action.type,
+      selected: selectedChoice,
+      acted: false,
+      executed: false,
+      executionStatus: "planned",
+      executionNote: "Shadow mode recorded Evil Keir intent without changing world state.",
+      modelUsed,
+      fallbackUsed,
+      rationale: rationaleCheck.sanitized,
+      guardrailBlockReason: null,
+      now,
+    });
+    return {
+      status: 200,
+      body: {
+        ok: true,
+        executed: false,
+        shadow: true,
+        mode: config.mode,
+        decisionId,
+      },
+    };
+  }
+
+  const countryName = COUNTRY_CONFIGS[countryId]?.name ?? countryId;
+  let acted = false;
+  let note = "No action taken.";
+  let executionStatus: PersistedForeignPolicyDecision["executionStatus"] = "no_action";
+
+  const action = input.action;
+  if (action.type === "no_action") {
+    acted = false;
+    executionStatus = "no_action";
+    note = "Evil Keir elected to hold position this turn.";
+  } else if (DOMAIN_FOREIGN_POLICY_ACTIONS.has(action.type) && selectedChoice) {
+    const result = await executeForeignPolicyChoice(
+      db,
+      countryId,
+      head,
+      selectedChoice,
+      currentTurn,
+      now
+    );
+    acted = result.acted;
+    note = result.note;
+    executionStatus = acted ? "executed" : "rejected";
+  } else if (action.type === "impose_embargo") {
+    if (!isValidCountry(action.targetCountryId)) {
+      note = "Invalid embargo target country.";
+      executionStatus = "rejected";
+    } else {
+      const result = await imposeEmbargo(db, {
+        sourceCountry: countryId,
+        targetCountry: action.targetCountryId,
+        commodity: (action.commodity ?? "all") as CommodityType | "all",
+        direction: action.direction ?? "both",
+        mode: "block",
+        durationTurns: action.durationTurns ?? 24,
+        currentTurn,
+        createdBy: head._id,
+      });
+      acted = result.ok;
+      note = result.ok ? `Imposed embargo ${result.embargoId.toString()}.` : result.error;
+      executionStatus = acted ? "executed" : "rejected";
+    }
+  } else if (action.type === "lift_embargo") {
+    if (!isValidCountry(action.targetCountryId)) {
+      note = "Invalid embargo target country.";
+      executionStatus = "rejected";
+    } else {
+      const existing = await tradeEmbargoesCollection<TradeEmbargo>(db).findOne({
+        sourceCountry: countryId,
+        targetCountry: action.targetCountryId,
+        $or: [{ expiresTurn: { $exists: false } }, { expiresTurn: { $gte: currentTurn } }],
+      });
+      if (!existing) {
+        note = "No active embargo found for this country pair.";
+        executionStatus = "rejected";
+      } else {
+        const result = await liftEmbargo(db, existing._id, countryId);
+        acted = result.ok;
+        note = result.ok ? `Lifted embargo ${existing._id.toString()}.` : result.error;
+        executionStatus = acted ? "executed" : "rejected";
+      }
+    }
+  } else if (action.type === "cyber_op") {
+    const cyberResult = await processAutonomousCyber(db, countryId, head, currentTurn);
+    acted = cyberResult !== "none";
+    note = `Cyber operation outcome: ${cyberResult}.`;
+    executionStatus = acted ? "executed" : "no_action";
+  } else if (action.type === "crisis_lever") {
+    if (!ObjectId.isValid(action.interactionId)) {
+      note = "Invalid crisis interaction id.";
+      executionStatus = "rejected";
+    } else {
+      try {
+        await submitCrisisDecision(
+          db,
+          new ObjectId(action.interactionId),
+          action.optionId,
+          head._id,
+          countryId,
+          ["head_of_government", "president", "prime_minister", "foreign_minister", "any"]
+        );
+        acted = true;
+        note = `Submitted crisis lever option ${action.optionId}.`;
+        executionStatus = "executed";
+      } catch (err) {
+        note = err instanceof Error ? err.message : String(err);
+        executionStatus = "rejected";
+      }
+    }
+  } else if (action.type === "peace_offer_create") {
+    if (!isValidCountry(action.targetCountryId)) {
+      note = "Invalid peace offer target country.";
+      executionStatus = "rejected";
+    } else {
+      const conflict = await getConflict(db, action.conflictId);
+      const termResult = buildPeaceTerm(action, action.targetCountryId);
+      if (!conflict) {
+        note = "Referenced conflict does not exist.";
+        executionStatus = "rejected";
+      } else if (!termResult.ok) {
+        note = termResult.error;
+        executionStatus = "rejected";
+      } else {
+        const check = validatePeaceOffer(
+          conflict,
+          countryId,
+          action.targetCountryId,
+          termResult.term,
+          countryId
+        );
+        if (!check.ok) {
+          note = check.error;
+          executionStatus = "rejected";
+        } else if (
+          await findLiveOffer(db, conflict._id, countryId, action.targetCountryId, currentTurn)
+        ) {
+          note = "A live peace offer already exists for this pair and conflict.";
+          executionStatus = "rejected";
+        } else {
+          const offer: Omit<PeaceOfferDoc, "_id"> = {
+            conflictId: conflict._id,
+            fromCountry: countryId,
+            toCountry: action.targetCountryId,
+            leaver: countryId,
+            term: termResult.term,
+            ...(sanitizedJustification ? { justification: sanitizedJustification } : {}),
+            status: "pending",
+            offeredTurn: currentTurn,
+            expiresTurn: currentTurn + PEACE_OFFER_DURATION_TURNS,
+            offeredBy: head._id.toString(),
+          };
+          const inserted = await getPeaceOffersCollection(db).insertOne(offer as PeaceOfferDoc);
+          acted = true;
+          note = `Opened peace offer ${inserted.insertedId.toString()}.`;
+          executionStatus = "executed";
+        }
+      }
+    }
+  } else if (action.type === "peace_offer_accept") {
+    if (!ObjectId.isValid(action.offerId)) {
+      note = "Invalid peace offer id.";
+      executionStatus = "rejected";
+    } else {
+      const offer = await getPeaceOffersCollection(db).findOne({
+        _id: new ObjectId(action.offerId),
+      });
+      if (!offer || !isOfferLive(offer, currentTurn) || offer.toCountry !== countryId) {
+        note = "Peace offer is not open for this country to accept.";
+        executionStatus = "rejected";
+      } else {
+        const conflict = await getConflict(db, offer.conflictId);
+        if (!conflict) {
+          note = "Referenced conflict does not exist.";
+          executionStatus = "rejected";
+        } else {
+          const res = await acceptPeace(db, offer, conflict, currentTurn, head._id.toString());
+          acted = res.applied;
+          note = res.applied
+            ? `Accepted peace offer ${offer._id.toString()}.`
+            : "Peace offer could not be applied.";
+          executionStatus = acted ? "executed" : "rejected";
+        }
+      }
+    }
+  } else if (action.type === "peace_offer_reject") {
+    if (!ObjectId.isValid(action.offerId)) {
+      note = "Invalid peace offer id.";
+      executionStatus = "rejected";
+    } else {
+      const updated = await getPeaceOffersCollection(db).updateOne(
+        { _id: new ObjectId(action.offerId), toCountry: countryId, status: "pending" },
+        { $set: { status: "rejected", resolvedBy: head._id.toString(), resolvedTurn: currentTurn } }
+      );
+      acted = updated.modifiedCount > 0;
+      note = acted
+        ? `Rejected peace offer ${action.offerId}.`
+        : "No pending peace offer matched this country.";
+      executionStatus = acted ? "executed" : "rejected";
+    }
+  } else if (action.type === "peace_offer_counter") {
+    if (!ObjectId.isValid(action.offerId)) {
+      note = "Invalid peace offer id.";
+      executionStatus = "rejected";
+    } else {
+      const existing = await getPeaceOffersCollection(db).findOne({
+        _id: new ObjectId(action.offerId),
+        toCountry: countryId,
+        status: "pending",
+      });
+      if (!existing || !isOfferLive(existing, currentTurn)) {
+        note = "No live peace offer matched this country to counter.";
+        executionStatus = "rejected";
+      } else {
+        const conflict = await getConflict(db, existing.conflictId);
+        const termResult = buildPeaceTerm(action, existing.fromCountry);
+        if (!conflict) {
+          note = "Referenced conflict does not exist.";
+          executionStatus = "rejected";
+        } else if (!termResult.ok) {
+          note = termResult.error;
+          executionStatus = "rejected";
+        } else {
+          const check = validatePeaceOffer(
+            conflict,
+            countryId,
+            existing.fromCountry,
+            termResult.term,
+            countryId
+          );
+          if (!check.ok) {
+            note = check.error;
+            executionStatus = "rejected";
+          } else {
+            await getPeaceOffersCollection(db).updateOne(
+              { _id: existing._id, status: "pending" },
+              {
+                $set: {
+                  status: "rejected",
+                  resolvedBy: head._id.toString(),
+                  resolvedTurn: currentTurn,
+                },
+              }
+            );
+            const counterOffer: Omit<PeaceOfferDoc, "_id"> = {
+              conflictId: conflict._id,
+              fromCountry: countryId,
+              toCountry: existing.fromCountry,
+              leaver: countryId,
+              term: termResult.term,
+              ...(sanitizedJustification ? { justification: sanitizedJustification } : {}),
+              status: "pending",
+              offeredTurn: currentTurn,
+              expiresTurn: currentTurn + PEACE_OFFER_DURATION_TURNS,
+              offeredBy: head._id.toString(),
+            };
+            const inserted = await getPeaceOffersCollection(db).insertOne(
+              counterOffer as PeaceOfferDoc
+            );
+            acted = true;
+            note = `Countered peace offer ${existing._id.toString()} with ${inserted.insertedId.toString()}.`;
+            executionStatus = "executed";
+          }
+        }
+      }
+    }
+  } else if (action.type === "state_announcement") {
+    const title = `${countryName} Official Statement: ${sanitizedTitle}`;
+    await createSystemNewsPost(sanitizedMessage, "executive", { title, db });
+    await logWireEvent("country_brief", `${countryName}: ${sanitizedTitle}`);
+    acted = true;
+    note = "Published official state announcement.";
+    executionStatus = "executed";
+  } else if (action.type === "wire_communique") {
+    await logWireEvent("country_brief", `${countryName}: ${sanitizedHeadline}`);
+    if (sanitizedBody) {
+      await createSystemNewsPost(sanitizedBody, "executive", {
+        title: `${countryName}: ${sanitizedHeadline}`,
+        db,
+      });
+    }
+    acted = true;
+    note = "Published diplomatic wire communique.";
+    executionStatus = "executed";
+  }
+
+  const decisionId = await recordEvilKeirDecision({
+    db,
+    countryId,
+    turn: currentTurn,
+    mode: config.mode,
+    stage,
+    head,
+    actionKind: action.type,
+    selected: selectedChoice,
+    acted,
+    executed: acted,
+    executionStatus,
+    executionNote: note,
+    modelUsed,
+    fallbackUsed,
+    rationale: rationaleCheck.sanitized,
+    guardrailBlockReason: null,
+    now,
+  });
+
+  return {
+    status: 200,
+    body: {
+      ok: true,
+      executed: acted,
+      mode: config.mode,
+      executionStatus,
+      note,
+      decisionId,
+    },
+  };
+}

@@ -74,10 +74,67 @@ describe("admin autonomous foreign policy ledger", () => {
       currentTurn: 200,
       fromTurn: 81,
       rollout: { mode: "active", stage: "trade" },
+      evilKeirConfig: {
+        enabled: false,
+        mode: "off",
+        aggression: "opportunistic",
+        countries: ["CN", "RU"],
+        dailyActionCap: 4,
+        nukeLockoutTurn: 48,
+      },
       summary: { totals: { decisions: 1, acted: 1, vetoes: 1 } },
       embargoes: { active: 1, activePairs: 1, averageTemporaryDurationTurns: 20 },
       trade: { grossVolume: 110, previousGrossVolume: 100, changePercent: 10 },
       activeConflictCount: 2,
     });
+  });
+
+  it("updates evilKeirConfig with admin audit fields via PATCH", async () => {
+    db.collection("gameState").findOne.mockResolvedValue({
+      _id: "current",
+      evilKeirConfig: {
+        enabled: false,
+        mode: "off",
+        aggression: "opportunistic",
+        countries: ["CN", "RU"],
+        dailyActionCap: 4,
+        nukeLockoutTurn: 48,
+      },
+    });
+    db.collection("gameState").updateOne.mockResolvedValue({ matchedCount: 1, modifiedCount: 1 });
+    const { PATCH } = await import("./route");
+
+    const response = await PATCH(
+      new Request("http://localhost/api/admin/npp/foreign-policy", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          enabled: true,
+          mode: "shadow",
+          aggression: "hawkish",
+          dailyActionCap: 6,
+        }),
+      })
+    );
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body.evilKeirConfig).toEqual({
+      enabled: true,
+      mode: "shadow",
+      aggression: "hawkish",
+      countries: ["CN", "RU"],
+      dailyActionCap: 6,
+      nukeLockoutTurn: 48,
+    });
+    expect(db.collection("gameState").updateOne).toHaveBeenCalledWith(
+      { _id: "current" },
+      expect.objectContaining({
+        $set: expect.objectContaining({
+          evilKeirConfigBy: "tester",
+          evilKeirConfig: expect.objectContaining({ enabled: true, mode: "shadow" }),
+        }),
+      })
+    );
   });
 });

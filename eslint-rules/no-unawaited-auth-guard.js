@@ -21,6 +21,7 @@ export const AUTH_OUTCOMES = new Map([
   ["resolveWriteContext", "ok"],
   ["authorizeBattleAction", "error"],
   ["requireDefenceHolder", "error"],
+  ["requireAntagonistToken", "ok"],
   ["canNominateForFomcSeat", "allowed"],
   ["requireCron", "permission"],
   ["requireBotToken", "permission"],

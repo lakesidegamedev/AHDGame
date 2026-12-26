@@ -145,6 +145,30 @@ export async function seedCountryGameStates(
     if (tier.enabledForPlayers) {
       assertCanOpenCountryToPlayers(cid, preset);
     }
+    const unsetFields: Record<string, ""> = {
+      externalForeignPolicyController: "",
+      ...(countryHasFeature("bgAdmin", cid) ? { bgOrdinaryAssemblySinceTurn: "" } : {}),
+      ...(countryHasFeature("yuAdmin", cid)
+        ? {
+            yuSuccessionMandateSinceTurn: "",
+            yuSettlementAppliedSinceTurn: "",
+            dissolvedTurn: "",
+          }
+        : {}),
+      ...(countryHasFeature("ruAdmin", cid)
+        ? {
+            ruSovietSuccessionSinceTurn: "",
+            ruProvisionalCongressSeats: "",
+            ruPresidencyMandateSinceTurn: "",
+            ruPresidencyElectionCertifiedSinceTurn: "",
+            ruFederalAssemblyMandateSinceTurn: "",
+            ruFederalAssemblyElectionCertifiedSinceTurn: "",
+            ruPresidencySinceTurn: "",
+            ruCongressDissolvedSinceTurn: "",
+            ruFederalAssemblySinceTurn: "",
+          }
+        : {}),
+    };
     await countryGameStatesCollection(db).updateOne(
       { _id: cid },
       {
@@ -179,33 +203,7 @@ export async function seedCountryGameStates(
           nextScheduledTurn: null,
           createdAt: now,
         },
-        ...(countryHasFeature("bgAdmin", cid)
-          ? { $unset: { bgOrdinaryAssemblySinceTurn: "" } }
-          : {}),
-        ...(countryHasFeature("yuAdmin", cid)
-          ? {
-              $unset: {
-                yuSuccessionMandateSinceTurn: "",
-                yuSettlementAppliedSinceTurn: "",
-                dissolvedTurn: "",
-              },
-            }
-          : {}),
-        ...(countryHasFeature("ruAdmin", cid)
-          ? {
-              $unset: {
-                ruSovietSuccessionSinceTurn: "",
-                ruProvisionalCongressSeats: "",
-                ruPresidencyMandateSinceTurn: "",
-                ruPresidencyElectionCertifiedSinceTurn: "",
-                ruFederalAssemblyMandateSinceTurn: "",
-                ruFederalAssemblyElectionCertifiedSinceTurn: "",
-                ruPresidencySinceTurn: "",
-                ruCongressDissolvedSinceTurn: "",
-                ruFederalAssemblySinceTurn: "",
-              },
-            }
-          : {}),
+        $unset: unsetFields,
       },
       { upsert: true }
     );

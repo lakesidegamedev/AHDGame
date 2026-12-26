@@ -61,7 +61,7 @@ export interface ForeignPolicyResult {
   choice: ForeignPolicyChoice | null;
   /** Ballots cast this turn, which do not compete for the action slot. */
   ballotsCast: number;
-  skipReason?: "inactive" | "off" | "no-government" | "no-choice";
+  skipReason?: "inactive" | "off" | "no-government" | "no-choice" | "external-controller";
 }
 
 export interface OpinionFactor {
@@ -82,6 +82,7 @@ export interface ForeignPolicyContext {
   currentTurn: number;
   mode: ForeignPolicyMode;
   stage: NppForeignPolicyStage;
+  externalControllerActive?: boolean;
   head: NPP;
   alignments: CountryAlignment[];
   spheres: PersistedSphereMembership[];
@@ -127,6 +128,25 @@ export interface PersistedForeignPolicyDecision {
   acted: boolean;
   executionStatus: "planned" | "claimed" | "executed" | "rejected" | "no_action";
   executionNote: string;
+  source?: "deterministic" | "evil-keir";
+  deterministicKey?: string;
+  modelUsed?: string | null;
+  fallbackUsed?: boolean;
+  rationale?: string;
+  executed?: boolean;
+  guardrailBlockReason?: string | null;
+  antagonistActionKind?: string;
+  evilKeirAuditTrail?: Array<{
+    actionKind: string;
+    executed: boolean;
+    executionStatus: "planned" | "claimed" | "executed" | "rejected" | "no_action";
+    executionNote: string;
+    modelUsed: string | null;
+    fallbackUsed: boolean;
+    rationale: string;
+    guardrailBlockReason: string | null;
+    createdAt: Date;
+  }>;
   createdAt: Date;
 }
 

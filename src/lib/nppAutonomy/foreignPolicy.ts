@@ -3,7 +3,9 @@ import { ALIGNMENT_POLES, type AlignmentPoleId } from "@/lib/constants/alignment
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { type OrganizationCategory } from "@/lib/constants/orgCategory";
 import { NATIONAL_TERMINAL_STATUSES } from "@/lib/congress/billProposalLimits";
-import type { NppForeignPolicyStage } from "@/lib/db/types/gameState";
+import type { EvilKeirConfig, NppForeignPolicyStage } from "@/lib/db/types/gameState";
+import { isEvilKeirActiveForCountry, resolveEvilKeirConfig } from "@/lib/antagonist/rules/config";
+import { countryGameStatesCollection } from "@/lib/db/repositories/countryGameStates";
 import type { BillStatus } from "@/lib/db/types/legislation";
 import { loadOrganizationDefWithPowers } from "@/lib/internationalOrganizations/service";
 import { buildActiveNationalBillFilter } from "@/lib/legislature/nationalBillScope";
@@ -275,6 +277,7 @@ function choiceOnCooldown(context: ForeignPolicyContext, choice: ForeignPolicyCh
   const cooldown = cooldownTurns(family);
   return context.recentDecisions.some((decision) => {
     const previous = decision.selected;
+    if (decision.source === "evil-keir") return false;
     if (!previous || decision.mode !== context.mode || decision.turn >= context.currentTurn) {
       return false;
     }
@@ -341,6 +344,7 @@ async function loadContext(
       _id: string;
       nppForeignPolicyMode?: ForeignPolicyMode;
       nppForeignPolicyStage?: NppForeignPolicyStage;
+      evilKeirConfig?: Partial<EvilKeirConfig>;
     }>(db).findOne({ _id: "current" }),
     countryAlignmentsCollection(db).find({}).toArray(),
     sphereMembershipsCollection<PersistedSphereMembership>(db).find({}).toArray(),
@@ -427,11 +431,29 @@ async function loadContext(
       ? readyReserveUnits.reduce((sum, unit) => sum + unit.readiness, 0) / readyReserveUnits.length
       : 0;
 
+  const evilKeirConfig = resolveEvilKeirConfig(gameState?.evilKeirConfig);
+  let externalControllerActive = false;
+  if (evilKeirConfig.enabled && evilKeirConfig.mode === "active") {
+    externalControllerActive = isEvilKeirActiveForCountry(evilKeirConfig, countryId, null);
+    if (!externalControllerActive) {
+      const countryState = await countryGameStatesCollection(db).findOne(
+        { _id: countryId },
+        { projection: { externalForeignPolicyController: 1 } }
+      );
+      externalControllerActive = isEvilKeirActiveForCountry(
+        evilKeirConfig,
+        countryId,
+        countryState?.externalForeignPolicyController
+      );
+    }
+  }
+
   return {
     countryId,
     currentTurn,
     mode: foreignPolicyModeFrom(gameState?.nppForeignPolicyMode),
     stage: foreignPolicyStageFrom(gameState?.nppForeignPolicyStage),
+    externalControllerActive,
     head,
     alignments,
     spheres,
@@ -508,6 +530,17 @@ export async function processAutonomousForeignPolicy(
       skipReason: "off",
     };
   }
+  if (context.externalControllerActive) {
+    return {
+      ran: false,
+      mode: context.mode,
+      acted: false,
+      decisionRecorded: false,
+      choice: null,
+      ballotsCast: 0,
+      skipReason: "external-controller",
+    };
+  }
 
   // Ballots are separate from the country's one strategic action. A country
   // plans once every six turns and executes a single top-ranked choice; letting
@@ -547,6 +580,8 @@ export async function processAutonomousForeignPolicy(
           : ballots.length > 0
             ? `No choice cleared the action threshold; ${ballots.length} ballot(s) to cast.`
             : "No permitted choice cleared the action threshold.",
+    source: "deterministic",
+    deterministicKey: `${countryId}:${currentTurn}`,
     createdAt: now,
   };
   const decisions = nppForeignPolicyDecisionsCollection<PersistedForeignPolicyDecision>(db);
