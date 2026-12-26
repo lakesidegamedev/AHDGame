@@ -9,6 +9,7 @@ import {
   NPV_ANNUAL_DISCOUNT_RATE,
   TURNS_PER_DAY,
   type CorporationType,
+  type OperatingSectorType,
 } from "@/lib/constants/corporations";
 import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
 
@@ -89,6 +90,28 @@ export function nppOpeningSlotProfile2027(
       totalPlants * NPP_STARTING_CAPITAL_PER_PLANT_ANCHOR
     ),
   };
+}
+
+const OPENING_STRATEGIES_2027: Partial<Record<OperatingSectorType, readonly string[]>> = {
+  chemical_industries: ["pharmaceuticals", "plastics", "fertilizers"],
+  manufacturing: ["standard", "consumer_goods", "building_materials"],
+  construction: ["infrastructure", "standard", "infrastructure"],
+  energy: ["gas_fired", "standard", "gas_fired"],
+};
+
+/**
+ * Era-unlocked opening strategy per competitor slot for 2027-default so key
+ * downstream recipes (pharma, plastics, fertilizers, consumer goods, gas power)
+ * are staffed from Turn 1 instead of flooding default byproducts.
+ */
+export function nppOpeningStrategy2027(
+  lane: OperatingSectorType,
+  slotIndex: number
+): string | undefined {
+  const pool = OPENING_STRATEGIES_2027[lane];
+  if (!pool || pool.length === 0) return undefined;
+  const safeIndex = Number.isFinite(slotIndex) ? Math.max(0, Math.floor(slotIndex)) : 0;
+  return pool[safeIndex % pool.length];
 }
 
 /** Fraction of GDP-sorted regions eligible as opening multi-plant anchors. */
