@@ -379,9 +379,12 @@ export async function contributeToPoliticalGroup(
       `Contributions must be between ${minLocal} and ${maxLocal} in local currency.`
     );
   }
-  if (input.idempotencyKey) {
+  const scopedIdempotencyKey = input.idempotencyKey
+    ? `${group._id.toHexString()}:${character._id.toHexString()}:${input.idempotencyKey}`
+    : undefined;
+  if (scopedIdempotencyKey) {
     const existing = await politicalGroupLedgerCollection(db).findOne({
-      idempotencyKey: input.idempotencyKey,
+      idempotencyKey: scopedIdempotencyKey,
     });
     if (existing) {
       return {
@@ -544,7 +547,7 @@ export async function contributeToPoliticalGroup(
         actorKind: contributorKind,
         actorId: contributorId,
         actorName: contributorName,
-        idempotencyKey: input.idempotencyKey,
+        idempotencyKey: scopedIdempotencyKey,
         memo:
           input.contributor === "character"
             ? fundingSource === "personal"
