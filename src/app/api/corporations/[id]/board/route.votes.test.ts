@@ -8,9 +8,10 @@ vi.mock("@/lib/api/requireAuth", () => ({
   requireAuthWithCharacter: vi.fn(),
 }));
 vi.mock("@/lib/api/corporations/resolveQuery", () => ({ resolveCorporation: vi.fn() }));
-vi.mock("@/lib/gameState", () => ({
-  getGameState: vi.fn().mockResolvedValue({ currentTurn: 5 }),
-}));
+vi.mock("@/lib/gameState", () => {
+  const getGameState = vi.fn().mockResolvedValue({ currentTurn: 5 });
+  return { getGameState, getCachedGameStateCore: getGameState };
+});
 
 let db: MockDb;
 const director = new ObjectId();

@@ -4,7 +4,7 @@ import { errorResponse, handleRouteError } from "@/lib/api/errors";
 import { requireAuth } from "@/lib/api/requireAuth";
 import { getDb } from "@/lib/mongodb";
 import { resolveCorporation } from "@/lib/api/corporations/resolveQuery";
-import { getGameState } from "@/lib/gameState";
+import { getCachedGameStateCore } from "@/lib/gameState";
 import {
   boardSeatCount,
   isEligibleForBoard,
@@ -131,7 +131,7 @@ export async function GET(request: Request, { params }: RouteParams) {
 
     const character = auth.user.character ?? null;
 
-    const gameState = await getGameState();
+    const gameState = await getCachedGameStateCore(db);
     const currentTurn = gameState?.currentTurn ?? 0;
 
     const seatCount = corporation.boardSeatCount ?? boardSeatCount(corporation.totalShares);
