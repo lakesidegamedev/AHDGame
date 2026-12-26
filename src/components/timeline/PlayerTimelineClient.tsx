@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
+import { useHasSession } from "@/contexts/AuthDataContext";
 import { formatCount } from "@/lib/ui/numbers";
 import { toneBg, toneText } from "@/lib/ui/tone";
 import { filterTimelineItems, summarizeTimelineCounts } from "@/lib/timeline/rules/timelineRules";
@@ -56,8 +57,9 @@ function ProgressBar({ item }: { item: TimelineItem }) {
 
 export function PlayerTimelineClient({ initial }: { initial?: PlayerTimelineResponse }) {
   const t = useTranslations("profile.timeline");
+  const hasSession = useHasSession();
   const [data, setData] = useState<PlayerTimelineResponse | null>(initial ?? null);
-  const [loading, setLoading] = useState(!initial);
+  const [loading, setLoading] = useState(!initial && hasSession);
   const [error, setError] = useState<string | null>(null);
   const [role, setRole] = useState<TimelineRole | "all">("all");
   const [category, setCategory] = useState<TimelineCategory | "all">("all");
@@ -88,7 +90,7 @@ export function PlayerTimelineClient({ initial }: { initial?: PlayerTimelineResp
   }, [t]);
 
   useEffect(() => {
-    if (initial) return;
+    if (initial || !hasSession) return;
     let cancelled = false;
     (async () => {
       try {
@@ -113,7 +115,18 @@ export function PlayerTimelineClient({ initial }: { initial?: PlayerTimelineResp
     return () => {
       cancelled = true;
     };
-  }, [initial, t]);
+  }, [initial, hasSession, t]);
+
+  if (!initial && !hasSession) {
+    return (
+      <div className="space-y-4">
+        <h1 className="text-display font-bold tracking-tight text-foreground">{t("title")}</h1>
+        <div className="rounded-xl border border-card-border bg-card p-6 text-body text-muted">
+          <p>{t("signInRequired")}</p>
+        </div>
+      </div>
+    );
+  }
 
   if (loading) {
     return (
@@ -127,8 +140,11 @@ export function PlayerTimelineClient({ initial }: { initial?: PlayerTimelineResp
 
   if (error || !data) {
     return (
-      <div className="rounded-xl border border-card-border bg-card p-6 text-body text-muted">
-        <p>{error ?? t("loadError")}</p>
+      <div className="space-y-4">
+        <h1 className="text-display font-bold tracking-tight text-foreground">{t("title")}</h1>
+        <div className="rounded-xl border border-card-border bg-card p-6 text-body text-muted">
+          <p>{error ?? t("loadError")}</p>
+        </div>
       </div>
     );
   }
