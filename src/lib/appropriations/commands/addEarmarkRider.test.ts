@@ -40,7 +40,9 @@ function makeDb(options: {
   };
   const states = {
     findOne: vi.fn(async (query: { _id?: string; countryId?: string }) =>
-      options.stateExists === false ? null : { _id: query._id ?? "OH", countryId: query.countryId ?? "US" }
+      options.stateExists === false
+        ? null
+        : { _id: query._id ?? "OH", countryId: query.countryId ?? "US" }
     ),
   };
   const db = {

@@ -190,9 +190,10 @@ describe("coalitionPact commands", () => {
       { _id: pmId, name: "PM Starmer", party: "1" },
       { partnerPartyIds: ["3"], kind: "confidence_and_supply" }
     );
-    const govDoc = (
-      await memory.collection("governmentFormations").findOne({ _id: "UK" })
-    ) as { coalitionPact?: Parameters<typeof pactSnapLegitimacyModifier>[0]; worstPactPenaltyInTerm?: number } | null;
+    const govDoc = (await memory.collection("governmentFormations").findOne({ _id: "UK" })) as {
+      coalitionPact?: Parameters<typeof pactSnapLegitimacyModifier>[0];
+      worstPactPenaltyInTerm?: number;
+    } | null;
     expect(govDoc?.worstPactPenaltyInTerm).toBe(PACT_LEGITIMACY_PM_BROKEN);
     expect(pactSnapLegitimacyModifier(govDoc?.coalitionPact, govDoc?.worstPactPenaltyInTerm)).toBe(
       PACT_LEGITIMACY_PM_BROKEN

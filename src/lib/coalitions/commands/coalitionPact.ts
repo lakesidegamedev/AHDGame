@@ -639,7 +639,9 @@ export async function withdrawCoalitionPact(
       },
       $push: {
         confidenceGaugeHistory: {
-          $each: [{ turn: currentTurn, value: nextGauge, at: now, reason: "coalitionPactWithdrawal" }],
+          $each: [
+            { turn: currentTurn, value: nextGauge, at: now, reason: "coalitionPactWithdrawal" },
+          ],
           $slice: -MAX_CONFIDENCE_HISTORY_POINTS,
         },
       },
