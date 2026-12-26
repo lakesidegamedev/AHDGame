@@ -36,7 +36,7 @@ export const HEALTHCARE_STRATEGIES: SectorStrategy[] = [
     description:
       "Remote, software-driven care: high service output at low facility cost, leaning on software and electronics.",
     supply: { healthcare_services: 0.55 },
-    demand: { software: 0.18, electronics: 0.12, pharmaceuticals: 0.08, energy: 0.05 },
+    demand: { software: 0.099, electronics: 0.066, pharmaceuticals: 0.044, energy: 0.028 },
   },
   {
     id: "standard",
@@ -45,14 +45,14 @@ export const HEALTHCARE_STRATEGIES: SectorStrategy[] = [
     // Reduced pharma 0.15→0.11 and electronics 0.15→0.11 to match SECTOR_DEMAND update.
     supply: { healthcare_services: 0.5 },
     demand: {
-      pharmaceuticals: 0.11,
-      electronics: 0.11,
-      software: 0.12,
-      energy: 0.05,
-      real_estate_services: 0.04,
-      food: 0.05,
-      vehicles: 0.025,
-      plastics: 0.06,
+      pharmaceuticals: 0.061,
+      electronics: 0.061,
+      software: 0.066,
+      energy: 0.028,
+      real_estate_services: 0.022,
+      food: 0.028,
+      vehicles: 0.014,
+      plastics: 0.033,
     },
   },
   {
