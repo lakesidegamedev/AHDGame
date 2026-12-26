@@ -68,6 +68,7 @@ export function StatePageTabs({
   state,
   officials,
   players,
+  playerCount,
   npps,
   demographics,
   censusData,
@@ -126,6 +127,7 @@ export function StatePageTabs({
             state={state}
             officials={officials}
             players={players}
+            playerCount={playerCount}
             npps={npps}
             calculatedLeans={calculatedLeans}
             partyOrg={partyOrg}
