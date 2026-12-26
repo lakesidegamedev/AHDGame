@@ -20,6 +20,9 @@ const termsSchema = z.object({
   agreementDurationTurns: z.number().int(),
   noStrikeTurns: z.number().int(),
   pensionContributionRate: z.number().optional(),
+  benefitsTier: z.enum(["basic", "standard", "comprehensive"]).optional(),
+  workweekHours: z.number().int().optional(),
+  severanceWeeks: z.number().int().optional(),
 });
 
 const bodySchema = z

@@ -21,7 +21,10 @@ export async function findShareholderForUser(
     return { shares: charSh.shares, voterKey: characterId.toString() };
   }
   const managedCorps = await corporationsCollection(db)
-    .find({ ceoId: characterId, ceoType: { $ne: "npp" } }, { projection: { _id: 1 } })
+    .find(
+      { ceoId: characterId, ceoType: { $ne: "npp" }, ceoVacant: { $ne: true } },
+      { projection: { _id: 1 } }
+    )
     .toArray();
   const holdingCorp = managedCorps.find((mc) =>
     (corporation.shareholders ?? []).some(
@@ -93,7 +96,10 @@ export async function findVoterIdentities(
   }
 
   const managedCorps = await corporationsCollection(db)
-    .find({ ceoId: characterId, ceoType: { $ne: "npp" } }, { projection: { _id: 1, name: 1 } })
+    .find(
+      { ceoId: characterId, ceoType: { $ne: "npp" }, ceoVacant: { $ne: true } },
+      { projection: { _id: 1, name: 1 } }
+    )
     .toArray();
   for (const corp of managedCorps) {
     const corpSh = (corporation.shareholders ?? []).find(

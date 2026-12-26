@@ -221,12 +221,16 @@ export async function proposeAdvertisingAgreement(request: Request, initiatingCo
       supplierParent?.corporationId.equals(initiator._id) === true &&
       !initiator.countryOwnerId;
     const executeIntraGroup =
-      isParentToOwnMediaSub &&
-      (body.executeImmediately !== false ||
-        supplier.ceoType === "npp" ||
-        supplier.ceoVacant === true);
+      isParentToOwnMediaSub && (supplier.ceoType === "npp" || supplier.ceoVacant === true);
 
     if (executeIntraGroup) {
+      const parentTransferRestriction = await controllerTransferBarrierError(
+        db,
+        initiator,
+        turn,
+        now
+      );
+      if (parentTransferRestriction) return errorResponse(403, parentTransferRestriction);
       const committed = await getBuyerCommittedShareBps(db, buyerHex, turn);
       if (committed + body.allocationShareBps > AD_AGREEMENT_BUDGET_BPS) {
         return errorResponse(409, "allocation_exceeds_budget");
