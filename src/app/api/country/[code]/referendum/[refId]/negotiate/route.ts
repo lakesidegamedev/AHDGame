@@ -15,7 +15,7 @@ import { ObjectId } from "mongodb";
 import { governorOfficeStateCollection } from "@/lib/db/repositories/governorOfficeState";
 import { sovereigntyMemberRegionIds } from "@/lib/referendum/rules/sovereigntyRegions";
 
-type Context = { params: Promise<{ code: string; id: string }> };
+type Context = { params: Promise<{ code: string; refId: string }> };
 
 const termsSchema = z.object({
   debtSharePct: z.number().min(0).max(200),
@@ -53,7 +53,7 @@ const bodySchema = z.discriminatedUnion("action", [
 
 export async function POST(request: Request, { params }: Context) {
   try {
-    const { code, id } = await params;
+    const { code, refId: id } = await params;
     const countryId = code.toUpperCase() as CountryId;
     if (!COUNTRY_CONFIGS[countryId]) return errorResponse(400, "Invalid country.");
     if (!ObjectId.isValid(id)) return errorResponse(400, "Invalid referendum ID.");

@@ -95,20 +95,43 @@ export async function POST(request: Request, { params }: RouteParams) {
     }
 
     const formationsCol = getMilitaryFormationsCollection(db);
-    const doc = await formationsCol.findOne({ countryId }, { projection: { lastWargameTurn: 1 } });
-    const lastTurn = typeof doc?.lastWargameTurn === "number" ? doc.lastWargameTurn : null;
-    if (lastTurn != null && currentTurn < lastTurn + WARGAME_COOLDOWN_TURNS) {
-      return errorResponse(
-        409,
-        `Joint exercise on cooldown until turn ${lastTurn + WARGAME_COOLDOWN_TURNS}`
+    const cooldownFilter = {
+      countryId,
+      $or: [
+        { lastWargameTurn: { $exists: false } },
+        { lastWargameTurn: { $lte: currentTurn - WARGAME_COOLDOWN_TURNS } },
+      ],
+    };
+    const claimed = await formationsCol.updateOne(cooldownFilter, {
+      $set: { lastWargameTurn: currentTurn },
+    });
+    if (claimed.matchedCount === 0) {
+      const existing = await formationsCol.findOne(
+        { countryId },
+        { projection: { lastWargameTurn: 1 } }
       );
+      if (existing == null) {
+        try {
+          const inserted = await formationsCol.updateOne(
+            { countryId },
+            { $setOnInsert: { countryId, lastWargameTurn: currentTurn } },
+            { upsert: true }
+          );
+          if (inserted.upsertedCount === 0) {
+            return errorResponse(409, "Joint exercise claim conflicted; please retry");
+          }
+        } catch {
+          return errorResponse(409, "Joint exercise claim conflicted; please retry");
+        }
+      } else {
+        const lastTurn =
+          typeof existing.lastWargameTurn === "number" ? existing.lastWargameTurn : currentTurn;
+        return errorResponse(
+          409,
+          `Joint exercise on cooldown until turn ${lastTurn + WARGAME_COOLDOWN_TURNS}`
+        );
+      }
     }
-
-    await formationsCol.updateOne(
-      { countryId },
-      { $set: { lastWargameTurn: currentTurn } },
-      { upsert: true }
-    );
 
     const readinessOps = units
       .filter((u) => (u.readiness ?? 0) < 100)

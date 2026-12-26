@@ -145,7 +145,7 @@ async function negotiateExitInTx(
         };
   const deadline = currentTurn + CONVERSION_WINDOW_TURNS;
   await refs.updateOne(
-    { _id: ref._id, status: "negotiating" },
+    { _id: ref._id, status: "negotiating", "exitNegotiation.revision": current.revision },
     {
       $set: {
         status: "actuating",
@@ -255,7 +255,7 @@ async function respondSovereigntyCrisisInTx(
     const members = sovereigntyMemberRegionIds(ref.regionId);
     await macroMetricsCollection<MacroMetricsDoc>(db).updateMany(
       { _id: { $in: members } },
-      { $set: { "independenceDesire.value": 35, lastUpdated: now } }
+      { $min: { "independenceDesire.value": 35 }, $set: { lastUpdated: now } }
     );
     await refs.updateOne(
       { _id: ref._id, status: "crisis" },
@@ -282,6 +282,7 @@ async function respondSovereigntyCrisisInTx(
           sovereigntyCrisis: nextCrisis,
           updatedAt: now,
         },
+        $unset: { outcome: "" },
       }
     );
     return {
