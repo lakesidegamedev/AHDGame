@@ -27,12 +27,33 @@ export default function CommodityOffersClient({ commodity }: { commodity: Commod
           <span aria-hidden>/</span>
           <span className="font-medium text-foreground">Supply offers</span>
         </nav>
-        <p className="max-w-2xl text-body text-muted">
-          Standing offers to buy or sell {label.toLowerCase()} on a supply agreement. Taking an
-          offer starts a binding agreement at the listed terms: a premium or discount to the market
-          price, for the quantity you choose, with priority in clearing. Related corporations and
-          corporations in countries with a closed trade lane cannot contract.
-        </p>
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h1 className="text-display font-bold tracking-tight text-foreground">
+              {label} supply offers
+            </h1>
+            <p className="mt-1 max-w-2xl text-body text-muted">
+              Standing offers to buy or sell {label.toLowerCase()} on a supply agreement. Taking an
+              offer starts a binding agreement at the listed terms: a premium or discount to the
+              market price, for the quantity you choose, with priority in clearing. Related
+              corporations and corporations in countries with a closed trade lane cannot contract.
+            </p>
+          </div>
+          <div className="flex shrink-0 flex-wrap gap-2">
+            <Link
+              href={`/commodity/${commodity}`}
+              className="rounded-lg border border-card-border bg-card px-3 py-1.5 text-body-sm font-medium text-foreground transition-colors hover:bg-card-elevated"
+            >
+              Market detail
+            </Link>
+            <Link
+              href="/commodity/shortages"
+              className="rounded-lg border border-card-border bg-card px-3 py-1.5 text-body-sm font-medium text-foreground transition-colors hover:bg-card-elevated"
+            >
+              Regional shortages
+            </Link>
+          </div>
+        </div>
         <SupplyDealsPanel commodity={commodity} />
       </main>
     </div>
