@@ -50,7 +50,9 @@ function makeMockDb({
         return { find: electionCandidatesFind };
       }
       if (name === "unions") {
-        return { updateOne: vi.fn().mockResolvedValue({ matchedCount: 1, modifiedCount: 1 }) };
+        return {
+          bulkWrite: vi.fn().mockResolvedValue({ matchedCount: 1, modifiedCount: 1 }),
+        };
       }
       throw new Error(`unexpected collection ${name}`);
     },

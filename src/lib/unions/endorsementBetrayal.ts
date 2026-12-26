@@ -166,20 +166,26 @@ export async function processUnionEndorsementBetrayals(
     const withdrawnCount = updateResult.modifiedCount;
     let penalizedLegislatorCount = 0;
 
+    const unionPenaltyOps = betrayed
+      .filter((item) => item.unionApprovalPenalty > 0)
+      .map((item) => ({
+        updateOne: {
+          filter: { _id: item.endorsement.unionId },
+          update: {
+            $inc: { approval: -item.unionApprovalPenalty },
+            $set: { updatedAt: now },
+          },
+        },
+      }));
+    if (unionPenaltyOps.length > 0) {
+      await unionsCollection(db).bulkWrite(unionPenaltyOps, { ordered: false });
+    }
+
     for (const item of betrayed) {
       const impacts = betrayalBucketImpacts(item.legislatorApprovalPenalty, countryId);
       if (Object.keys(impacts).length > 0) {
         await applyBucketImpactsToVoters(db, [item.legislatorId], impacts);
         penalizedLegislatorCount++;
-      }
-      if (item.unionApprovalPenalty > 0) {
-        await unionsCollection(db).updateOne(
-          { _id: item.endorsement.unionId },
-          {
-            $inc: { approval: -item.unionApprovalPenalty },
-            $set: { updatedAt: now },
-          }
-        );
       }
 
       const verb = item.reason === "voted_against_endorsed_bill" ? "voted against" : "voted for";
