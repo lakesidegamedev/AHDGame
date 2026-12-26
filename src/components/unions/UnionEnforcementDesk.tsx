@@ -106,7 +106,7 @@ export function UnionEnforcementDesk({
   return (
     <section
       aria-label="Union enforcement"
-      className="rounded-xl border border-border p-4 text-body"
+      className="rounded-xl border border-card-border p-4 text-body"
     >
       <h2 className="font-semibold">Government union enforcement</h2>
       <p className="mt-1 text-body-sm text-muted">
@@ -152,7 +152,7 @@ export function UnionEnforcementDesk({
           value={posture}
           disabled={busy || !canChange}
           onChange={(event) => setPosture(event.target.value as Posture)}
-          className="rounded border border-border bg-background px-2 py-1"
+          className="rounded border border-card-border bg-background px-2 py-1"
         >
           <option value="tolerant">Tolerant</option>
           <option value="normal">Normal</option>
@@ -162,7 +162,7 @@ export function UnionEnforcementDesk({
           type="button"
           disabled={busy || !canChange}
           onClick={() => submit({ action: "posture", posture })}
-          className="rounded border border-border px-3 py-1 disabled:opacity-50"
+          className="rounded border border-card-border px-3 py-1 disabled:opacity-50"
         >
           Set posture
         </button>
@@ -174,7 +174,7 @@ export function UnionEnforcementDesk({
             id="union-prosecution-target"
             value={prosecutionTarget}
             onChange={(event) => setProsecutionTarget(event.target.value)}
-            className="rounded border border-border bg-background px-2 py-1"
+            className="rounded border border-card-border bg-background px-2 py-1"
           >
             <option value="">Choose an organizer</option>
             {prosecutionTargets.map((candidate) => (
@@ -194,7 +194,7 @@ export function UnionEnforcementDesk({
               const [unionId, characterId] = prosecutionTarget.split(":");
               submit({ action: "prosecute", unionId, characterId });
             }}
-            className="rounded border border-border px-3 py-1 disabled:opacity-50"
+            className="rounded border border-card-border px-3 py-1 disabled:opacity-50"
           >
             Prosecute (3 AP)
           </button>
@@ -206,7 +206,7 @@ export function UnionEnforcementDesk({
           id="union-enforcement-target"
           value={target}
           onChange={(event) => setTarget(event.target.value)}
-          className="rounded border border-border bg-background px-2 py-1"
+          className="rounded border border-card-border bg-background px-2 py-1"
         >
           <option value="">Choose a union</option>
           {unions.map((union) => (
@@ -219,7 +219,7 @@ export function UnionEnforcementDesk({
           type="button"
           disabled={busy || !target}
           onClick={() => submit({ action: "investigate", unionId: target })}
-          className="rounded border border-border px-3 py-1 disabled:opacity-50"
+          className="rounded border border-card-border px-3 py-1 disabled:opacity-50"
         >
           Investigate
         </button>
@@ -227,7 +227,7 @@ export function UnionEnforcementDesk({
           type="button"
           disabled={busy || !target}
           onClick={() => submit({ action: "raid", unionId: target })}
-          className="rounded border border-border px-3 py-1 disabled:opacity-50"
+          className="rounded border border-card-border px-3 py-1 disabled:opacity-50"
         >
           Raid
         </button>

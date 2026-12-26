@@ -15,7 +15,7 @@ export default async function ClientLinkPage() {
   if (!user) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-background px-6">
-        <section className="w-full max-w-lg rounded-2xl border border-border bg-card p-8 shadow-sm">
+        <section className="w-full max-w-lg rounded-2xl border border-card-border bg-card p-8 shadow-sm">
           <p className="text-body-sm font-medium text-muted">A House Divided</p>
           <h1 className="mt-3 text-display font-semibold tracking-tight">
             {t("signInTitle", { device })}

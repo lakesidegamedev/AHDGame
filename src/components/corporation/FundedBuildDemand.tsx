@@ -20,7 +20,7 @@ export default function FundedBuildDemand({
   const sized = unitsPerFacility != null && unitsPerFacility > 0;
   const fullMix = fullMixBuildRoom(rows);
   return (
-    <section className="rounded-lg border border-border p-3" aria-label={t("title")}>
+    <section className="rounded-lg border border-card-border p-3" aria-label={t("title")}>
       <h3 className="text-body-lg font-semibold">{t("title")}</h3>
       <div className="overflow-x-auto">
         <table className="mt-2 w-full table-fixed text-left text-body-sm sm:table-auto">
@@ -50,7 +50,7 @@ export default function FundedBuildDemand({
             {rows.map((row) => (
               <tr
                 key={`${row.commodity}:${row.scope}`}
-                className="border-t border-border/50 align-top"
+                className="border-t border-card-border/50 align-top"
               >
                 <th scope="row" className="break-words py-1 pr-2 font-normal">
                   {COMMODITY_LABELS[row.commodity]} / {t(row.scope)}

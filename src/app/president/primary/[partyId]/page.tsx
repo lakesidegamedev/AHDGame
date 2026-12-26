@@ -677,7 +677,7 @@ export default async function PartyPrimaryPage({ params, searchParams }: PagePro
                             >
                               {s.endorsements}
                             </summary>
-                            <div className="absolute right-0 z-20 mt-1 min-w-40 rounded border border-border bg-surface p-2 text-body-sm text-foreground shadow-lg">
+                            <div className="absolute right-0 z-20 mt-1 min-w-40 rounded border border-card-border bg-card-elevated p-2 text-body-sm text-foreground shadow-lg">
                               <p className="mb-1 font-semibold">Endorsed by</p>
                               <ul className="space-y-0.5">
                                 {s.endorsementNames.map((name, index) => (

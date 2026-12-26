@@ -424,7 +424,7 @@ export function StockList({
               )}
               {listing.isSubsidiary && (
                 <span
-                  className="px-1.5 py-0.5 rounded-md bg-muted/40 border border-card-border text-muted-foreground uppercase text-body-sm tracking-wide font-semibold"
+                  className="px-1.5 py-0.5 rounded-md bg-muted/40 border border-card-border text-muted uppercase text-body-sm tracking-wide font-semibold"
                   title={
                     listing.subsidiaryParentName
                       ? `Subsidiary — ${listing.subsidiaryParentName}`

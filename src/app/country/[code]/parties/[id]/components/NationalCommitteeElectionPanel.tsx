@@ -218,7 +218,7 @@ export function NationalCommitteeElectionPanel({
               <div className="flex items-center justify-between px-1">
                 <h4 className="text-body-sm font-semibold text-muted flex items-center gap-2">
                   Candidates
-                  <span className="rounded-full bg-card-elevated px-1.5 py-0.5 text-body-sm text-muted-foreground">
+                  <span className="rounded-full bg-card-elevated px-1.5 py-0.5 text-body-sm text-muted">
                     {election.candidates.length}
                   </span>
                 </h4>

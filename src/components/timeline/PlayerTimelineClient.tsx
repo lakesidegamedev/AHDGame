@@ -44,7 +44,7 @@ function ProgressBar({ item }: { item: TimelineItem }) {
         <span>{item.progress.summary}</span>
         <span className="tabular-nums font-medium">{pct}%</span>
       </div>
-      <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface">
+      <div className="h-1.5 w-full overflow-hidden rounded-full bg-track">
         <div
           className="h-full rounded-full bg-primary transition-all"
           style={{ width: `${pct}%` }}
@@ -297,7 +297,7 @@ export function PlayerTimelineClient({ initial }: { initial?: PlayerTimelineResp
           <select
             value={role}
             onChange={(e) => setRole(e.target.value as TimelineRole | "all")}
-            className="rounded-lg border border-card-border bg-surface px-2.5 py-1.5 text-body-sm text-foreground"
+            className="rounded-lg border border-card-border bg-card-elevated px-2.5 py-1.5 text-body-sm text-foreground"
           >
             <option value="all">{t("allRoles")}</option>
             <option value="personal">{t("roles.personal")}</option>
@@ -311,7 +311,7 @@ export function PlayerTimelineClient({ initial }: { initial?: PlayerTimelineResp
           <select
             value={status}
             onChange={(e) => setStatus(e.target.value as TimelineStatus | "all")}
-            className="rounded-lg border border-card-border bg-surface px-2.5 py-1.5 text-body-sm text-foreground"
+            className="rounded-lg border border-card-border bg-card-elevated px-2.5 py-1.5 text-body-sm text-foreground"
           >
             <option value="all">{t("allStatuses")}</option>
             <option value="action_required">{t("statuses.action_required")}</option>
@@ -328,7 +328,7 @@ export function PlayerTimelineClient({ initial }: { initial?: PlayerTimelineResp
             <select
               value={corporationId}
               onChange={(e) => setCorporationId(e.target.value)}
-              className="rounded-lg border border-card-border bg-surface px-2.5 py-1.5 text-body-sm text-foreground"
+              className="rounded-lg border border-card-border bg-card-elevated px-2.5 py-1.5 text-body-sm text-foreground"
             >
               <option value="all">{t("allCorporations")}</option>
               {data.corporations.map((corp) => (
@@ -393,7 +393,7 @@ export function PlayerTimelineClient({ initial }: { initial?: PlayerTimelineResp
                   </div>
 
                   <div className="flex shrink-0 flex-col items-end gap-2">
-                    <span className="rounded-lg border border-card-border bg-surface px-2.5 py-1 font-mono text-body-sm font-medium tabular-nums text-foreground">
+                    <span className="rounded-lg border border-card-border bg-card-elevated px-2.5 py-1 font-mono text-body-sm font-medium tabular-nums text-foreground">
                       {item.milestoneLabel}
                     </span>
                     <Link

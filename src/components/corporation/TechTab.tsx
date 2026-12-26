@@ -1017,12 +1017,12 @@ function TechNodeCard({
     <article
       className={`w-full min-w-0 rounded-[calc(var(--corp-rad,6px)-2px)] border p-2.5 text-center ${
         expired
-          ? "border-card-border bg-surface/40"
+          ? "border-card-border bg-card-elevated/40"
           : isOwned
             ? "border-success/50 bg-success/5"
             : node.pathLocked
-              ? "border-card-border bg-surface/40 opacity-60"
-              : "border-card-border bg-surface/60"
+              ? "border-card-border bg-card-elevated/40 opacity-60"
+              : "border-card-border bg-card-elevated/60"
       }`}
       title={node.description}
     >

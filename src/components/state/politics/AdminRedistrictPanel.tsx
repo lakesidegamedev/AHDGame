@@ -62,7 +62,7 @@ export function AdminRedistrictPanel({
         </button>
       </div>
       {error ? (
-        <p className="mt-3 text-body-sm text-destructive" role="alert">
+        <p className="mt-3 text-body-sm text-error" role="alert">
           {error}
         </p>
       ) : null}

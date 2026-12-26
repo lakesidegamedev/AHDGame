@@ -600,7 +600,7 @@ export function StatusBar({
                   gameState.isActive &&
                   !isProcessing &&
                   (isRefreshing ? (
-                    <span className="inline-flex items-center gap-1 rounded-md bg-surface-elevated px-1.5 py-0.5 text-body-sm text-muted sm:px-2">
+                    <span className="inline-flex items-center gap-1 rounded-md bg-card-elevated px-1.5 py-0.5 text-body-sm text-muted sm:px-2">
                       Refreshing...
                     </span>
                   ) : (
