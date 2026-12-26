@@ -1,4 +1,4 @@
-import { Skeleton } from "@/components/ui";
+import { Skeleton } from "@/components/ui/Skeleton";
 import {
   PROFILE_ASIDE_COLUMN_CLASS,
   PROFILE_CONTAINER_CLASS,

@@ -3,7 +3,7 @@
 import { InlineError } from "@/components/ui/InlineError";
 import { apiErrorText } from "@/lib/errors/catalog";
 import { useRef, useState, type FormEvent } from "react";
-import { Button } from "@/components/ui";
+import { Button } from "@/components/ui/Button";
 import { useCurrency } from "@/contexts/CurrencyContext";
 import {
   CURRENCY_SYMBOLS,

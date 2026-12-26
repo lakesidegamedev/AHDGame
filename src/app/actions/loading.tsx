@@ -1,4 +1,4 @@
-import { Skeleton } from "@/components/ui";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { CardSkeleton, StatGridSkeleton } from "@/components/ui/loading-skeletons";
 
 /** Reserves space during navigation while the server loads the page artwork. */

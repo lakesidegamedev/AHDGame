@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Button } from "@/components/ui";
+import { Button } from "@/components/ui/Button";
 import { useToast } from "@/contexts/ToastContext";
 import { apiErrorText } from "@/lib/errors/catalog";
 import { formatPercent } from "@/lib/ui/numbers";

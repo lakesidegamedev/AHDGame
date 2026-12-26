@@ -4,7 +4,9 @@ import { InlineError } from "@/components/ui/InlineError";
 import { apiErrorText } from "@/lib/errors/catalog";
 import { useState } from "react";
 import { useSavingsRequest } from "@/lib/savings/useSavingsRequest";
-import { Button, Input, useDialogA11y } from "@/components/ui";
+import { Button } from "@/components/ui/Button";
+import { Input } from "@/components/ui/Input";
+import { useDialogA11y } from "@/components/ui/useDialogA11y";
 import { formatBankMoney, formatRatePercent } from "@/components/banking/formatBankMoney";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 

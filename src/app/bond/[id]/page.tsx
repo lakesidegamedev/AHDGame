@@ -3,7 +3,7 @@
 import { apiErrorText } from "@/lib/errors/catalog";
 import { use, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { Skeleton } from "@/components/ui";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { useCurrency } from "@/contexts/CurrencyContext";
 import BackButton from "@/components/BackButton";
 import { getExchangeForCountry } from "@/lib/stockExchange/rules/exchangeRegistry";

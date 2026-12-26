@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
-import { Skeleton } from "@/components/ui";
+import { Skeleton } from "@/components/ui/Skeleton";
 import type { Character } from "@/lib/db/types/character";
 import { CanvassingPanel } from "@/app/campaign/[id]/components/CanvassingPanel";
 

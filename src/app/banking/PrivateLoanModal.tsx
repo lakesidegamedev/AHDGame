@@ -3,7 +3,9 @@
 import { apiErrorText } from "@/lib/errors/catalog";
 import { useState } from "react";
 import { useTranslations } from "next-intl";
-import { Button, Input, useDialogA11y } from "@/components/ui";
+import { Button } from "@/components/ui/Button";
+import { Input } from "@/components/ui/Input";
+import { useDialogA11y } from "@/components/ui/useDialogA11y";
 import { WarningBandBadge } from "@/components/banking/WarningBandBadge";
 import { formatBankMoney, formatRatePercent } from "@/components/banking/formatBankMoney";
 import {

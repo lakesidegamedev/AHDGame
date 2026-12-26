@@ -5,7 +5,8 @@ import { useSavingsRequest } from "@/lib/savings/useSavingsRequest";
 import Link from "next/link";
 import { ArrowRight, Landmark, PiggyBank, Wallet, WalletCards } from "lucide-react";
 import { CountryFlag } from "@/components/CountryFlag";
-import { Badge, EmptyState } from "@/components/ui";
+import { Badge } from "@/components/ui/Badge";
+import { EmptyState } from "@/components/ui/EmptyState";
 
 import { WarningBandBadge } from "@/components/banking/WarningBandBadge";
 import { formatBankMoney, formatRatePercent } from "@/components/banking/formatBankMoney";
