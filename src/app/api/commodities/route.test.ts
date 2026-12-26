@@ -49,9 +49,8 @@ describe("GET /api/commodities cache and access control", () => {
 
     const first = await GET(new Request("http://localhost/api/commodities?exchange=nyse"));
     expect(first.status).toBe(200);
-    expect(first.headers.get("cache-control")).toBe(
-      "public, s-maxage=60, stale-while-revalidate=60"
-    );
+    // Admin / country-gated exchange responses must not be cached publicly by CDN.
+    expect(first.headers.get("cache-control")).toBe("private, no-cache");
     const etag = first.headers.get("etag")!;
     expect(db.collectionMocks.commodityPriceHistory.aggregate).toHaveBeenCalledTimes(3);
 

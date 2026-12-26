@@ -237,8 +237,9 @@ export default async function RootLayout({
   // sign-out. A singleplayer build has no session cookie and no account, and
   // keeps its local character without this hint.
   const hasSessionCookie = Boolean(cookieStore.get(AUTH_COOKIE_NAME)?.value);
-  const displayMode = cookieStore.get("ahd-display-mode")?.value as
-    "focused" | "classic" | undefined;
+  const rawDisplayMode = cookieStore.get("ahd-display-mode")?.value;
+  const displayMode: "focused" | "classic" | undefined =
+    rawDisplayMode === "focused" || rawDisplayMode === "classic" ? rawDisplayMode : undefined;
   const interfaceMode =
     cookieStore.get("ahd-interface-mode")?.value === "classic" ? "classic" : "modern";
 
@@ -416,7 +417,7 @@ export default async function RootLayout({
           id="display-mode"
           strategy="beforeInteractive"
           dangerouslySetInnerHTML={{
-            __html: `window.__AHD_DISPLAY_MODE=${JSON.stringify(displayMode ?? null)};`,
+            __html: `window.__AHD_DISPLAY_MODE=${JSON.stringify(displayMode ?? null).replace(/</g, "\\u003c")};`,
           }}
         />
         {/* Applied before first paint so a returning player never sees the

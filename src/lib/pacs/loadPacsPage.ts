@@ -22,9 +22,11 @@ export async function loadPacsPageData(requestedCountry?: string | null): Promis
     throw new InvalidPacCountryError();
   }
   const db = await getDb();
-  await syncCountryPoliticalGroups(db, countryId as CountryId, new Date(), {
-    includeSponsored: true,
-  });
+  if (viewer?.character?._id) {
+    await syncCountryPoliticalGroups(db, countryId as CountryId, new Date(), {
+      includeSponsored: true,
+    });
+  }
   const [groups, pricing, viewerMembership] = await Promise.all([
     listPoliticalGroupCards(db, countryId, viewer?.character?._id ?? null),
     loadPacPriceContext(db),

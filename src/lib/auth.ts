@@ -318,14 +318,33 @@ async function resolveUserDoc(db: Db, userId: string, payload: UserPayload): Pro
   const filter = { _id: new ObjectId(userId) };
 
   if (cached && !isStaffCandidate(payload, cached)) {
-    // Deletion reservations must take effect on every replica before cleanup begins.
+    // Deletion reservations, bans, revocations, role changes, and character
+    // switches must take effect on every replica immediately.
     const admission = await users.findOne(filter, {
-      projection: { accountDeletion: 1 },
+      projection: {
+        accountDeletion: 1,
+        isBanned: 1,
+        authRevokedAt: 1,
+        activeCharacterId: 1,
+        role: 1,
+        isAdmin: 1,
+      },
       readPreference: "primary",
     });
-    if (admission && !hasAccountDeletion(admission)) return cached;
+    if (
+      admission &&
+      !hasAccountDeletion(admission) &&
+      admission.isBanned !== true &&
+      (admission.authRevokedAt?.getTime() ?? null) === (cached.authRevokedAt?.getTime() ?? null) &&
+      (admission.activeCharacterId?.toString() ?? null) ===
+        (cached.activeCharacterId?.toString() ?? null) &&
+      (admission.role ?? null) === (cached.role ?? null) &&
+      (admission.isAdmin === true) === (cached.isAdmin === true)
+    ) {
+      return cached;
+    }
     invalidateCachedUser(userId);
-    return null;
+    if (!admission || hasAccountDeletion(admission) || admission.isBanned === true) return null;
   }
 
   const user = await users.findOne(filter, { readPreference: "primary" });
