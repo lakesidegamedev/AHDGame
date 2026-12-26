@@ -196,7 +196,10 @@ export async function createCharacterForAccount(userId: string, data: CreateChar
   if (!isAdmin && !isTestMode && userDoc?.lastRetiredAt instanceof Date) {
     const elapsedMs = Date.now() - userDoc.lastRetiredAt.getTime();
     if (elapsedMs >= 0 && elapsedMs < RETIRE_TO_CREATE_COOLDOWN_MS) {
-      const remainingHours = Math.max(1, Math.ceil((RETIRE_TO_CREATE_COOLDOWN_MS - elapsedMs) / 3_600_000));
+      const remainingHours = Math.max(
+        1,
+        Math.ceil((RETIRE_TO_CREATE_COOLDOWN_MS - elapsedMs) / 3_600_000)
+      );
       return errorResponse(
         429,
         `You must wait ${remainingHours} hour(s) after retiring a character before creating a new one.`

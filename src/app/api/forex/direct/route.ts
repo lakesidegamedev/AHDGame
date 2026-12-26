@@ -82,7 +82,9 @@ export async function POST(request: Request) {
     );
     if (!target) throw notFound("Target character not found");
     if (target.userId && character.userId && target.userId.equals(character.userId)) {
-      throw badRequest("Direct currency trades between characters of the same account are not allowed");
+      throw badRequest(
+        "Direct currency trades between characters of the same account are not allowed"
+      );
     }
 
     // New characters cannot move money via direct trades for their first 48 turns
