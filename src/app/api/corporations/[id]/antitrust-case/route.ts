@@ -61,7 +61,7 @@ export async function GET(_request: Request, { params }: RouteParams): Promise<N
   }
 }
 
-export async function POST(request: Request, { params }: RouteParams): Promise<NextResponse> {
+export async function POST(request: Request, { params }: RouteParams): Promise<Response> {
   try {
     const auth = await requireBasicAuth();
     if (!auth.ok) return auth.response;

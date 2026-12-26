@@ -13,7 +13,6 @@ import { resolveMergerAuthority } from "@/lib/corporations/mergerReview/authorit
 import {
   controlledGroupIds,
   countGroupActiveSectors,
-  settleDivestitureIfSatisfied,
 } from "@/lib/corporations/mergerReview/divestiture";
 import { loadIndustryBasis } from "@/lib/corporations/corpMarketShare";
 import { computeMarketSharePercent } from "@/lib/corporations/marketShare";
