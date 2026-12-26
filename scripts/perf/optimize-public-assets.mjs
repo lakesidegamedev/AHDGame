@@ -20,7 +20,6 @@ const GEOJSON_FILES = new Set([
 const GEOJSON_4DP_FILES = new Set([
   path.join(PUBLIC_ROOT, "tr-regions.json"),
   path.join(PUBLIC_ROOT, "wal-regions.json"),
-  path.join(PUBLIC_ROOT, "soviet-republic-regions.json"),
 ]);
 
 function walkFiles(dir) {
