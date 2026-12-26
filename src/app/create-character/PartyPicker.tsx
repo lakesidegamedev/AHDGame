@@ -235,7 +235,7 @@ function PartyRow({
         <span className="block truncate text-body-sm text-muted">{note}</span>
         {homeState && (
           <span
-            className="block text-body-xs text-muted"
+            className="block text-body-sm text-muted"
             title={t("orgHint", { region: homeState })}
           >
             {organization == null
@@ -246,7 +246,7 @@ function PartyRow({
       </span>
       {regimeStatus && (
         <span
-          className={`shrink-0 rounded-full border px-2 py-0.5 font-mono text-body-xs font-semibold ${REGIME_BADGE[regimeStatus].cls}`}
+          className={`shrink-0 rounded-full border px-2 py-0.5 font-mono text-body-sm font-semibold ${REGIME_BADGE[regimeStatus].cls}`}
         >
           {REGIME_BADGE[regimeStatus].label}
         </span>
@@ -257,7 +257,7 @@ function PartyRow({
           proximity. */}
       {meta && distance != null && (
         <span
-          className={`shrink-0 rounded-full border px-2 py-0.5 font-mono text-body-xs font-semibold ${meta.toneClass}`}
+          className={`shrink-0 rounded-full border px-2 py-0.5 font-mono text-body-sm font-semibold ${meta.toneClass}`}
           title={`Policy distance from your position: ${distance.toFixed(1)}`}
         >
           {meta.label} {distance.toFixed(1)}

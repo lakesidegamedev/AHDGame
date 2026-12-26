@@ -94,7 +94,7 @@ export function CandidateFile({
         <div className="flex items-center gap-2">
           {requirements.length > 0 && (
             <span
-              className={`rounded-full border px-2 py-0.5 font-mono text-body-xs font-semibold ${
+              className={`rounded-full border px-2 py-0.5 font-mono text-body-sm font-semibold ${
                 outstanding.length === 0
                   ? "border-success/40 bg-success/10 text-success"
                   : "border-card-border bg-card text-muted"
@@ -168,7 +168,7 @@ export function CandidateFile({
                 className="object-cover"
               />
             ) : (
-              <span className="flex h-full w-full items-center justify-center text-heading-lg font-bold text-muted/70">
+              <span className="flex h-full w-full items-center justify-center text-heading font-bold text-muted/70">
                 {name.trim().charAt(0).toUpperCase() || "?"}
               </span>
             )}
@@ -223,13 +223,13 @@ export function CandidateFile({
       <div className="space-y-3 border-t border-card-border/70 px-4 py-3.5">
         <div className="grid grid-cols-2 gap-2">
           <div className="rounded-xl border border-card-border/70 bg-card-muted/50 p-2.5">
-            <span className="block text-body-xs font-medium text-muted">Ideology</span>
+            <span className="block text-body-sm font-medium text-muted">Ideology</span>
             <span className="mt-1 block text-body-sm font-semibold text-foreground">
               {ideologyLabel(position)}
             </span>
           </div>
           <div className="rounded-xl border border-card-border/70 bg-card-muted/50 p-2.5">
-            <span className="block text-body-xs font-medium text-muted">Starting capital</span>
+            <span className="block text-body-sm font-medium text-muted">Starting capital</span>
             <span className="mt-1 block font-mono text-body-sm font-semibold text-foreground">
               {startingCapital ?? "Not set"}
             </span>
@@ -237,13 +237,13 @@ export function CandidateFile({
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="rounded-md border border-card-border/70 bg-card-muted/40 px-2 py-0.5 text-body-xs text-muted">
+          <span className="rounded-md border border-card-border/70 bg-card-muted/40 px-2 py-0.5 text-body-sm text-muted">
             Econ:{" "}
             <span className="font-medium text-foreground">
               {getEconomicPositionName(position.economic)} ({signed(position.economic)})
             </span>
           </span>
-          <span className="rounded-md border border-card-border/70 bg-card-muted/40 px-2 py-0.5 text-body-xs text-muted">
+          <span className="rounded-md border border-card-border/70 bg-card-muted/40 px-2 py-0.5 text-body-sm text-muted">
             Social:{" "}
             <span className="font-medium text-foreground">
               {getSocialPositionName(position.social)} ({signed(position.social)})
@@ -255,7 +255,7 @@ export function CandidateFile({
       {/* Electoral fit */}
       {(partyDistance != null || (electorate != null && regionName != null)) && (
         <div className="space-y-2 border-t border-card-border/70 px-4 py-3.5">
-          <span className="block text-body-xs font-medium text-muted">Electoral fit</span>
+          <span className="block text-body-sm font-medium text-muted">Electoral fit</span>
           {partyDistance != null && partyName && (
             <VerdictLine
               label={`Distance to ${partyAbbreviation ?? partyName}`}
@@ -333,7 +333,7 @@ function ImagePickButton({
   return (
     <span className={`flex items-center gap-1 ${className}`}>
       <label
-        className="flex h-7 cursor-pointer items-center gap-1 rounded-lg border border-card-border bg-background/90 px-2 text-body-xs font-medium text-muted backdrop-blur-sm transition-colors hover:border-primary/50 hover:text-foreground"
+        className="flex h-7 cursor-pointer items-center gap-1 rounded-lg border border-card-border bg-background/90 px-2 text-body-sm font-medium text-muted backdrop-blur-sm transition-colors hover:border-primary/50 hover:text-foreground"
         title={`Add a ${label} (optional)`}
       >
         <Camera className="h-3.5 w-3.5" aria-hidden />
@@ -375,7 +375,7 @@ function VerdictLine({
       <div className="flex items-start justify-between gap-2">
         <span className="min-w-0 text-body-sm font-medium text-foreground/90">{label}</span>
         <span
-          className={`shrink-0 rounded-full border px-2 py-0.5 font-mono text-body-xs font-semibold ${meta.toneClass}`}
+          className={`shrink-0 rounded-full border px-2 py-0.5 font-mono text-body-sm font-semibold ${meta.toneClass}`}
         >
           {meta.label} {distance.toFixed(1)}
         </span>

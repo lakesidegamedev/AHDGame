@@ -77,7 +77,7 @@ export function StepPanel({
           >
             {title}
             {complete && (
-              <span className="inline-flex items-center gap-1 rounded-full border border-success/40 bg-success/10 px-2 py-0.5 font-mono text-body-xs font-semibold uppercase tracking-[0.1em] text-success">
+              <span className="inline-flex items-center gap-1 rounded-full border border-success/40 bg-success/10 px-2 py-0.5 font-mono text-body-sm font-semibold uppercase tracking-[0.1em] text-success">
                 <Check className="h-3 w-3" aria-hidden />
                 Done
               </span>
@@ -133,7 +133,7 @@ export function ChipGroup<T extends string>({
               <span className="block leading-tight">{opt.label}</span>
               {opt.note && (
                 <span
-                  className={`mt-1 block font-mono text-body-xs leading-tight ${
+                  className={`mt-1 block font-mono text-body-sm leading-tight ${
                     selected ? "text-foreground/80" : "text-muted/80"
                   }`}
                 >
