@@ -116,9 +116,8 @@ export default function FederationDecisionPanel({
     }
   }
 
-  const Container = embedded ? "div" : "main";
   return (
-    <Container className={embedded ? undefined : "min-h-screen bg-background p-6 text-foreground"}>
+    <div className={embedded ? undefined : "min-h-screen bg-background p-6 text-foreground"}>
       <div className="mx-auto max-w-3xl space-y-5">
         {!embedded && <h1 className="text-heading font-bold">{legislatureName}</h1>}
         <section className="rounded-lg border border-card-border bg-card p-5 space-y-4">
@@ -273,6 +272,6 @@ export default function FederationDecisionPanel({
           )}
         </section>
       </div>
-    </Container>
+    </div>
   );
 }
