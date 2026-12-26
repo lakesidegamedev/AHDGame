@@ -16,7 +16,8 @@ import { captureClientExceptionWithId } from "@/lib/observability/sentryClientLa
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useParams, useRouter, useSearchParams, usePathname } from "next/navigation";
 
-import { BadgeCount, Skeleton } from "@/components/ui";
+import { BadgeCount } from "@/components/ui/Badge";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { ErrorRef } from "@/components/ui/ErrorRef";
 import BackButton from "@/components/BackButton";
 import { useToast } from "@/contexts/ToastContext";
@@ -29,7 +30,7 @@ import { shouldShowBankTab } from "./bank/showBankTab";
 
 import { useSiteNavbarHeight } from "@/components/corporation/ledger/useSiteNavbarHeight";
 
-import { NewFeatureBadge } from "@/components/ui";
+import { NewFeatureBadge } from "@/components/ui/NewFeatureBadge";
 import { useFeatureSeen } from "@/hooks/useFeatureSeen";
 import { CORP_PAGE_FEATURE_KEYS } from "@/lib/ui/corpPageFeatureKeys";
 
