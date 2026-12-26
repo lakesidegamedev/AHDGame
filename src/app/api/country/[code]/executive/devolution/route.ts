@@ -191,6 +191,7 @@ export async function POST(request: Request, { params }: Context) {
       return statusResponse(200, { concession });
     }
     if ("action" in parsed.data && parsed.data.action === "revoke_concession") {
+      const { concessionId } = parsed.data;
       const natKey = { countryId, stateId: getNationalStateId(countryId) };
       const officeCol = governorOfficeStateCollection(db);
       const office = await officeCol.findOne(natKey, {
@@ -198,7 +199,7 @@ export async function POST(request: Request, { params }: Context) {
       });
       const list = office?.sovereigntyConcessions ?? [];
       const target = list.find(
-        (c) => c.id === parsed.data.concessionId && c.regionId === stateId && c.status === "active"
+        (c) => c.id === concessionId && c.regionId === stateId && c.status === "active"
       );
       if (!target) return errorResponse(404, "Active concession not found.");
       const backlash = computeRevokeBacklash(target);
