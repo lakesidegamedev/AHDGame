@@ -142,6 +142,7 @@ describe("POST /api/auth/character - Character Creation", () => {
         }
         if (name === "characters") {
           return {
+            countDocuments: vi.fn().mockResolvedValue(0),
             findOne: vi.fn().mockResolvedValue(null), // No existing character
             insertOne: charactersInsertOne,
           };
@@ -303,6 +304,7 @@ describe("POST /api/auth/character - Character Creation", () => {
         }
         if (name === "characters") {
           return {
+            countDocuments: vi.fn().mockResolvedValue(0),
             findOne: charactersFindOne,
             insertOne: charactersInsertOne,
             updateOne: charactersUpdateOne,
@@ -538,6 +540,7 @@ describe("POST /api/auth/character - Character Creation", () => {
         }
         if (name === "characters") {
           return {
+            countDocuments: vi.fn().mockResolvedValue(0),
             findOne: vi.fn().mockResolvedValue(null),
             insertOne: charactersInsertOne,
             indexes: charactersIndexes,
@@ -672,6 +675,7 @@ describe("POST /api/auth/character - Character Creation", () => {
         }
         if (name === "characters") {
           return {
+            countDocuments: vi.fn().mockResolvedValue(0),
             findOne: vi.fn().mockResolvedValue(null),
             insertOne: charactersInsertOne,
             indexes: charactersIndexes,
@@ -793,6 +797,7 @@ describe("POST /api/auth/character - Character Creation", () => {
         }
         if (name === "characters") {
           return {
+            countDocuments: vi.fn().mockResolvedValue(0),
             findOne: vi.fn().mockResolvedValue(null),
             insertOne: charactersInsertOne,
             indexes: charactersIndexes,
