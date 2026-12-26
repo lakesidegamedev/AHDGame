@@ -1,0 +1,376 @@
+{
+  "tutorial": {
+    "chapters": {
+      "whatsNew": {
+        "title": "Qué cambió",
+        "blurb": "Los cinco cambios que más suelen sorprender a quien jugó la iteración anterior.",
+        "blurb1991": "Qué cambia respecto al mundo de 1953: mapa, apertura, partidos y dinero."
+      },
+      "core": {
+        "title": "Primeros pasos",
+        "blurb": "Turnos, tu región de origen, las noticias y dónde están los demás jugadores."
+      },
+      "office": {
+        "title": "Postúlate a un cargo",
+        "blurb": "Únete a un partido, haz campaña, gana un escaño y vota leyes reales."
+      },
+      "invest": {
+        "title": "Invertir",
+        "blurb": "Compra acciones y fondos, cobra dividendos y evita las trampas habituales."
+      },
+      "company": {
+        "title": "Dirige una empresa",
+        "blurb": "Funda o asume una empresa. Elige sectores, fija salarios y capta capital."
+      },
+      "union": {
+        "title": "Dirige un sindicato",
+        "blurb": "Organiza una industria, gana el liderazgo e impulsa los salarios."
+      },
+      "nation": {
+        "title": "Dirige una nación",
+        "blurb": "La cima: el ejecutivo, el gabinete, el presupuesto y el banco central."
+      }
+    },
+    "steps": {
+      "whatsNewIntro": {
+        "title": "Qué cambió en esta iteración",
+        "body": "Estos son los cinco cambios que más sorprenden a quienes ya jugaron. La lista completa está en el registro de cambios.",
+        "next": "Muéstrame"
+      },
+      "whatsNewFounding": {
+        "title": "Cada país gana su posición inicial",
+        "body": "Los mundos ahora abren con una elección fundacional real antes de que nadie juegue. Los escaños y el partido gobernante fueron realmente votados.",
+        "next": "Siguiente"
+      },
+      "whatsNewUnions": {
+        "title": "Los sindicatos son una carrera jugable",
+        "body": "Cada industria tiene un sindicato que puedes organizar. Paga campañas de afiliación, preséntate a presidente, haz crecer su tesorería y sube los salarios. Los gobiernos pueden prohibir sindicatos por ley.",
+        "readMore": "Ver los sindicatos",
+        "next": "Siguiente"
+      },
+      "whatsNewHouseholds": {
+        "title": "La gente común ahora compra cosas",
+        "body": "El gasto de los hogares sigue sus empleos, salarios y precios. Da trabajo y buenos sueldos y gastarán más; encarece el coste de vida y se frenarán. Ese gasto alimenta la demanda de las empresas.",
+        "readMore": "Ver la economía",
+        "next": "Siguiente"
+      },
+      "whatsNewAi": {
+        "title": "Los políticos IA son mucho más inteligentes",
+        "body": "Ahora revisan el calendario, empujan más fuerte cuando tienen rival y dejan de pagar publicidad si ya no funciona. También tienen hábitos propios con límites claros.",
+        "next": "Siguiente"
+      },
+      "whatsNewElections": {
+        "title": "Las elecciones son más disputadas",
+        "body": "La ventaja del titular depende de su popularidad real, los partidos muy longevos reciben penalización y cada elección tiene un rival real. Un censo redistribuye escaños cada diez años.",
+        "readMore": "Ver las elecciones",
+        "next": "Entendido"
+      },
+      "whatsNew1991Intro": {
+        "title": "Qué es diferente en 1991",
+        "body": "Si jugaste el mundo de 1953, estos son los cambios más importantes. La lista completa está en el registro de cambios.",
+        "next": "Muéstrame"
+      },
+      "whatsNew1991FreshStart": {
+        "title": "Todos empiezan de cero",
+        "body": "Los personajes de 1953 se retiraron con su resumen de temporada. Nada se transfiere. Puedes jugar en EE. UU., Reino Unido o Japón por primera vez.",
+        "next": "Siguiente"
+      },
+      "whatsNew1991World": {
+        "title": "El mundo en enero de 1991",
+        "body": "La Unión Soviética aún existe, Alemania ya está unificada y la Comunidad Europea tiene doce miembros. Yugoslavia e Irlanda del Norte abren como crisis vivas.",
+        "readMore": "Ver las crisis",
+        "next": "Siguiente"
+      },
+      "whatsNew1991Parties": {
+        "title": "No hay partidos hasta que los jugadores los fundan",
+        "body": "Los países jugables empiezan sin partidos ni cargos. Un partido nace cuando tres jugadores de áreas vecinas firman un acta constitutiva. Discord es el lugar más rápido para encontrar cofundadores.",
+        "readMore": "Ver los partidos",
+        "next": "Siguiente"
+      },
+      "whatsNew1991Founding": {
+        "title": "Una ronda fundacional y luego arranca el calendario",
+        "body": "Cada cargo se llena en una ronda fundacional en enero de 1991: 24 turnos de primarias y 24 de generales. Luego cada órgano sigue su calendario.",
+        "readMore": "Ver las elecciones",
+        "next": "Siguiente"
+      },
+      "whatsNew1991Prices": {
+        "title": "El dinero de campaña está en precios de 1991",
+        "body": "Costes de acción e ingresos de campaña usan precios de 1991, pero avanzan juntos para mantener la misma proporción.",
+        "next": "Siguiente"
+      },
+      "whatsNew1991Economy": {
+        "title": "El dinero debe existir antes de gastarse",
+        "body": "Los gobiernos pagan cupones y ayudas con efectivo real del Tesoro, y los bancos solo ganan lo cobrado. Las empresas crean productos y marcas reales.",
+        "readMore": "Ver la economía",
+        "next": "Entendido"
+      },
+      "welcome": {
+        "title": "Bienvenido a A House Divided",
+        "body": "Muchos otros políticos de {countryName} son jugadores reales. Quienes destacan construyen aliados e ingresos pronto. Este recorrido cubre las páginas principales.",
+        "next": "Muéstrame"
+      },
+      "howTurnsWork": {
+        "title": "El juego avanza por turnos",
+        "body": "El mundo avanza un turno a la vez. Recibes al menos 4 acciones nuevas cada turno, más si ocupas cargo. Si acumulas más de 100 acciones pierdes 4 por turno.",
+        "next": "Siguiente"
+      },
+      "foundingRound": {
+        "title": "La ronda fundacional está en marcha",
+        "body": "Todos los cargos se llenan a la vez ahora. Las primarias cierran en el turno {primaryEndTurn} y las generales en {generalEndTurn}. Es el momento ideal para postularte.",
+        "readMore": "Ver elecciones cercanas",
+        "next": "Siguiente"
+      },
+      "joinDiscord": {
+        "title": "Conoce a otros jugadores",
+        "body": "Únete al Discord de la comunidad para conocer aliados o resolver dudas. Pulsa Siguiente para continuar el recorrido.",
+        "next": "Abrir Discord"
+      },
+      "scoutRegion": {
+        "title": "Mira tu {region} antes de gastar nada",
+        "body": "Tu página de {region} muestra su economía, quién gobierna y qué escaños salen pronto a elección. Revísala antes de gastar.",
+        "hint": "Abre tu página de {region} para continuar.",
+        "next": "Siguiente"
+      },
+      "readWire": {
+        "title": "Lee las noticias cada turno",
+        "body": "La página de Noticias informa qué hicieron otros jugadores y cómo reaccionó la economía. Léela antes de gastar acciones.",
+        "hint": "Abre la página de Noticias.",
+        "next": "Siguiente"
+      },
+      "officeIntro": {
+        "title": "Cómo se construye una carrera aquí",
+        "body": "Los cargos se ganan paso a paso: únete a un partido, sube influencia, gana un escaño local y apunta más alto. La influencia pesa en las primarias.",
+        "next": "Siguiente"
+      },
+      "joinParty": {
+        "title": "Únete primero a un partido",
+        "body": "Un partido te da acciones compartidas, mejores probabilidades en primarias y fondos de su tesorería. Competir como independiente es mucho más duro.",
+        "hint": "Abre la página de partidos y únete a uno.",
+        "next": "Siguiente"
+      },
+      "foundParty": {
+        "title": "Únete a un partido o funda uno",
+        "body": "{countryName} empezó sin partidos. Únete a uno o funda el tuyo con tres cofundadores de {countryName} en tu {region} o una vecina.",
+        "hint": "Abre la página de partidos para unirte o crear un acta.",
+        "next": "Siguiente"
+      },
+      "actionsWhat": {
+        "title": "Las acciones son tu tiempo",
+        "body": "Los puntos de acción son tu recurso principal. Cada acción en la página de Acciones cuesta algunos puntos y suele costar dinero de campaña.",
+        "hint": "Abre la página de Acciones para seguir.",
+        "next": "Siguiente"
+      },
+      "actionCampaign": {
+        "title": "Campaña es la acción inicial",
+        "body": "Hacer campaña aumenta tu Influencia Política, clave en las primarias. Cuesta 1 acción por debajo del 20% y se encarece al subir.",
+        "hint": "Ejecuta una acción de Campaña para continuar.",
+        "next": "Siguiente"
+      },
+      "actionAdvertise": {
+        "title": "La publicidad es para más adelante",
+        "body": "Los anuncios suben tu Favorabilidad. Al principio cuestan varias veces más que hacer campaña, así que prioriza la influencia primero.",
+        "next": "Siguiente"
+      },
+      "actionFundraise": {
+        "title": "Recaudar fondos requiere donantes",
+        "body": "Recaudar convierte tu red de donantes en dinero de campaña. Empiezas en nivel {startingDonorLevel}. Si baja a cero no podrás usarla.",
+        "next": "Siguiente"
+      },
+      "actionDonors": {
+        "title": "Construye tu red de donantes pronto",
+        "body": "Construir red cuesta 4 acciones al inicio. Empiezas en nivel {startingDonorLevel} y cada nivel mejora tus futuras recaudaciones. Pagar de tu bolsillo pierde la mitad y suma Infamia.",
+        "next": "Entendido"
+      },
+      "fileForRace": {
+        "title": "Inscríbete en una elección local",
+        "body": "Tu página de {region} lista las carreras abiertas. La inscripción solo abre en la ventana de primarias. Empieza ganando algo pequeño y luego escala.",
+        "hint": "Abre la pestaña Elecciones de tu {region} e inscríbete.",
+        "next": "Siguiente"
+      },
+      "firstVote": {
+        "title": "Emite tu primer voto",
+        "body": "Cuando tengas un escaño podrás votar leyes en {legislatureName}. Tus votos te acompañan en cada elección futura. Si aún no tienes cargo, salta este paso.",
+        "hint": "Abre {legislatureName} y lee un proyecto en debate.",
+        "next": "Siguiente"
+      },
+      "officeWider": {
+        "title": "Lo que sigue después",
+        "body": "Tras el escaño llegan comités, cargos partidarios y liderazgo. Otros jugadores deciden esas votaciones; la mayoría de acuerdos ocurren en Discord.",
+        "readMore": "Ver todas las elecciones",
+        "next": "Entendido"
+      },
+      "investIntro": {
+        "title": "Los precios de las acciones no son aleatorios",
+        "body": "Una empresa vale lo que gana según sus sectores, salarios y el poder adquisitivo de los hogares. Lee primero la economía e invierte después.",
+        "next": "Siguiente"
+      },
+      "investMarket": {
+        "title": "Pon tu dinero a trabajar",
+        "body": "Compra acciones individuales o un fondo índice si prefieres diversificar. Dejar todo en efectivo suele hacerte perder valor.",
+        "hint": "Abre el mercado y compra acciones o participaciones de fondos.",
+        "next": "Siguiente"
+      },
+      "investPortfolio": {
+        "title": "Revisa cuánto te pagó realmente",
+        "body": "Tu cartera muestra lo que posees, su valor actual y sus pagos. Los dividendos llegan cada turno reflejando lo ocurrido realmente.",
+        "hint": "Abre tu cartera.",
+        "next": "Siguiente"
+      },
+      "investRisk": {
+        "title": "Cómo pierde dinero la gente aquí",
+        "body": "Concentrarse en una sola empresa, perseguir tipos altos en una divisa que se devalúa o endeudarse contra un activo que cae. Diversifica y vigila la inflación.",
+        "next": "Entendido"
+      },
+      "companyIntro": {
+        "title": "Una empresa aquí es un negocio real",
+        "body": "Trabaja en sectores concretos, emplea gente en regiones específicas, compra insumos y vende a hogares y gobiernos. Sus beneficios pagan dividendos.",
+        "next": "Siguiente"
+      },
+      "companyTakeCharge": {
+        "title": "Crea una o asume un sillón vacío",
+        "body": "Puedes fundar una empresa o tomar el mando de una sin CEO. Tomar una existente suele ser más rápido: edificios y contratos ya existen.",
+        "hint": "Abre el mercado y funda o reclama una empresa.",
+        "next": "Siguiente"
+      },
+      "companySectors": {
+        "title": "Los sectores generan los ingresos",
+        "body": "Cada sector tiene demanda, costes de insumos y límite productivo propios. Ampliar capacidad tarda varios turnos, así que anticipa la demanda futura.",
+        "next": "Siguiente"
+      },
+      "companyLabour": {
+        "title": "Los salarios tienen doble filo",
+        "body": "Paga muy poco y caerá la producción con huelgas. Paga demasiado y perderás margen. Además, tus empleados son tus propios clientes.",
+        "readMore": "Ver la economía",
+        "next": "Siguiente"
+      },
+      "companyShares": {
+        "title": "Captar dinero sin perder control",
+        "body": "Vender acciones da efectivo rápido pero diluye votos. Los fundadores mantienen control mediante su participación inicial y superacciones.",
+        "next": "Entendido"
+      },
+      "unionIntro": {
+        "title": "El poder de un sindicato es su presión",
+        "body": "Cada sindicato tiene una puntuación de presión de afiliación. Las campañas de afiliación la elevan para poder negociar con fuerza.",
+        "next": "Siguiente"
+      },
+      "unionFind": {
+        "title": "Encuentra tu industria",
+        "body": "Toda industria tiene un sindicato. Uno vacante en un sector grande es una gran oportunidad para jugadores nuevos.",
+        "hint": "Abre la página de sindicatos y apoya uno.",
+        "next": "Siguiente"
+      },
+      "unionOrganize": {
+        "title": "Financia una campaña para votar",
+        "body": "Gastar tu dinero en afiliación aumenta la presión y te da un voto en la elección de liderazgo. Así accedes al control de su tesorería.",
+        "readMore": "Apoyar a un sindicato",
+        "next": "Siguiente"
+      },
+      "unionPower": {
+        "title": "Demandas salariales y huelgas",
+        "body": "Un sindicato fuerte puede exigir subidas salariales y convocar huelgas si los empleadores se niegan. Los gobiernos pueden prohibirlos por ley.",
+        "next": "Entendido"
+      },
+      "nationIntro": {
+        "title": "Esta es la cima de la escalera",
+        "body": "Dirigir {countryName} no es el punto de partida. La ruta es partido, escaño local, escaño nacional y ejecutivo.",
+        "next": "Muéstrame"
+      },
+      "nationExecutive": {
+        "title": "Cómo se gana el cargo más alto",
+        "body": "La página del ejecutivo muestra quién gobierna {countryName} ahora y cuándo vuelve a disputarse el cargo. Cada país tiene reglas distintas.",
+        "readMore": "Ver quién gobierna",
+        "next": "Siguiente"
+      },
+      "nationCabinet": {
+        "title": "Los ministerios son el primer paso realista",
+        "body": "Los cargos de gabinete se designan, no se eligen, y suelen ser el primer puesto nacional alcanzable con apoyo del líder.",
+        "readMore": "Ver el gabinete",
+        "next": "Siguiente"
+      },
+      "nationBudget": {
+        "title": "Lee el presupuesto nacional",
+        "body": "El presupuesto lista gasto, impuestos e intereses de la deuda. Los déficits suman deuda que lastra presupuestos futuros.",
+        "hint": "Abre el presupuesto nacional.",
+        "next": "Siguiente"
+      },
+      "nationMoney": {
+        "title": "Las palancas bajo el presupuesto",
+        "body": "El banco central fija los tipos de interés, que mueven inflación, crédito y divisa. El tipo de cambio define importaciones y exportaciones.",
+        "readMore": "Ver el banco central",
+        "next": "Entendido"
+      }
+    },
+    "closing": {
+      "title": "Ese es el ciclo completo",
+      "bodyFull": "Lee las noticias, gasta tus acciones y revisa resultados cada turno. Puedes repetir cualquier capítulo en la página del tutorial. ¡Suerte!",
+      "bodyShort": "Ese es tu camino. Puedes explorar otros capítulos cuando quieras desde la página del tutorial. ¡Suerte!",
+      "next": "Listo"
+    },
+    "coach": {
+      "dialogLabel": "Tutorial",
+      "chapterRail": "Capítulos del tutorial",
+      "goToChapter": "Ir a {title}",
+      "chapterProgress": "Capítulo {number} de {total}",
+      "stepProgress": "Paso {step} de {total}",
+      "close": "Cerrar",
+      "back": "Atrás",
+      "next": "Siguiente",
+      "takeMeThere": "Llévame allí"
+    },
+    "regionNouns": {
+      "state": "estado",
+      "nation": "nación",
+      "land": "Land",
+      "region": "región",
+      "province": "provincia",
+      "county": "condado",
+      "republic": "república",
+      "zone": "zona",
+      "autonomousCommunity": "comunidad autónoma"
+    },
+    "welcome": {
+      "stepProgress": "Paso {panel} de 2",
+      "titleNamed": "Bienvenido, {name}",
+      "title": "Bienvenido a A House Divided",
+      "interestsTitle": "¿Qué quieres hacer?",
+      "intro": "Dos preguntas rápidas y el juego te guiará hacia lo adecuado. Tarda unos quince segundos.",
+      "interestsIntro": "Elige tantos como quieras. El recorrido cubre cada uno por orden y puedes cambiar luego.",
+      "experienceNewTitle": "Nuevo en A House Divided",
+      "experienceNewBlurb": "Empieza desde cero: qué es un turno, cómo funciona el poder y qué hacer primero.",
+      "experienceReturningTitle": "Ya he jugado antes",
+      "experienceReturningBlurb": "Ya conoces lo básico. Sáltalo y empieza con lo que cambió en este mundo.",
+      "experienceReturning1991Blurb": "Conoces el juego del mundo de 1953. Empieza con las diferencias de 1991 y salta lo básico.",
+      "experienceSkipTitle": "Saltar el tutorial",
+      "experienceSkipBlurb": "Entra directamente. Puedes iniciar cualquier parte más tarde desde la página del tutorial.",
+      "allOfIt": "Todo",
+      "mostPlayers": "La mayoría",
+      "aboutMinutesShort": "unos {minutes} min",
+      "minutesShort": "{minutes} min",
+      "allOfItBlurb": "Todos los capítulos, desde postularse a cargos hasta gobernar una nación.",
+      "pickAtLeastOne": "Elige al menos uno para continuar.",
+      "estimate": "Unos {minutes} minutos; puedes detenerte cuando quieras.",
+      "back": "Atrás",
+      "start": "Iniciar recorrido",
+      "starting": "Iniciando…",
+      "decideLater": "Decidir después",
+      "saveFailed": "No se pudo guardar. Comprueba tu conexión e inténtalo de nuevo."
+    },
+    "hub": {
+      "metaTitle": "Tutorial | A House Divided",
+      "metaDescription": "Todos los capítulos de la guía de A House Divided: primeros pasos, elecciones, inversión, empresas, sindicatos y gobierno nacional.",
+      "title": "Tutorial",
+      "intro": "Ejecuta cualquier capítulo cuando quieras. Nada aquí cuesta acciones ni turnos.",
+      "changePlan": "Cambiar lo que quiero hacer",
+      "resume": "Reanudar recorrido",
+      "runAll": "Hacer el recorrido completo",
+      "loadFailed": "No se pudo cargar tu progreso del tutorial. Aún puedes ejecutar cualquier capítulo abajo.",
+      "done": "Hecho",
+      "inYourTour": "En tu recorrido",
+      "aboutMinutes": "Unos {minutes} minutos",
+      "readMore": "Leer más",
+      "replay": "Repetir",
+      "start": "Iniciar",
+      "entryLabel": "Tutorial"
+    }
+  }
+}

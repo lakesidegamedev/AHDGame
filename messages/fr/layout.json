@@ -1,0 +1,66 @@
+{
+  "layout": {
+    "suggestionTimeline": {
+      "title": "Chronologie de la suggestion",
+      "submitted": "Suggestion reçue",
+      "reopened": "Examen rouvert",
+      "planned": "Planifiée",
+      "in_progress": "En cours",
+      "completed": "Terminée",
+      "not_implementing": "Non retenue",
+      "merged": "Fusionnée avec une autre suggestion",
+      "update": "Mise à jour de l'équipe",
+      "testing": "En test",
+      "live": "Disponible en jeu",
+      "updateStage": "Mettre à jour l'étape",
+      "publicUpdate": "Mise à jour publique",
+      "publicUpdateHint": "Affichée dans la chronologie de la suggestion. Expliquez la décision ou partagez ce qui a changé.",
+      "decisionDue": "Première décision attendue",
+      "decisionOverdue": "Première décision en retard",
+      "decisionOnTime": "Décidée sous 72 heures",
+      "decisionLate": "Décidée après 72 heures",
+      "decisionDateUnknown": "Date de première décision indisponible"
+    },
+    "skipToMainContent": "Aller au contenu principal",
+    "error": {
+      "networkRetryingTitle": "Reconnexion au serveur",
+      "networkRetryingDescription": "Une requête réseau a été interrompue. Nouvelle tentative…",
+      "networkFailureTitle": "Impossible de joindre le serveur",
+      "networkFailureDescription": "Votre navigateur n'a pas pu terminer une requête. Vérifiez votre connexion et réessayez. C'est généralement temporaire et ne signifie pas que vous êtes déconnecté."
+    },
+    "approval": {
+      "regionalIntro": "Cible d'approbation actuelle selon les conditions régionales et les effets nommés. Les notes enregistrées évoluent vers cette cible chaque tour. Certaines conditions affectent aussi les marges des secteurs régionaux.",
+      "beforeEffects": "Avant effets nommés",
+      "activeAfterLimits": "{count, plural, one {# effet actif} other {# effets actifs}}, après limites",
+      "target": "Cible d'approbation",
+      "rankingTargets": "Cote d'approbation actuelle de chaque région, effets temporaires et locaux compris. Les notes évoluent progressivement chaque tour."
+    },
+    "guidedLegislation": {
+      "customBill": "Projet de loi personnalisé",
+      "nationalPartyBillHelp": "Un législateur du parti siégeant, choisi au hasard, déposera votre texte dans sa chambre. Vous payez les frais habituels. Un seul projet NPP par parti peut être en cours à la législature nationale.",
+      "nationalPartyBillBlocked": "Votre parti a déjà un projet NPP en cours à la législature nationale. Attendez son issue avant d'en proposer un autre.",
+      "nationalPartyBillUnavailable": "Votre parti doit disposer d'un NPP actif siégeant à la législature nationale de ce pays pour déposer via un législateur du parti.",
+      "proposeViaPartyNpp": "Proposer via un législateur du parti",
+      "regionalPartyBillUnavailable": "Aucun NPP du parti n'est disponible pour parrainer un projet ici. Il faut un législateur régional siégeant sans projet actif ni proposition de gouverneur en attente.",
+      "noEligiblePartyNpp": "Aucun législateur du parti éligible n'est disponible. Il doit siéger dans cette région et ne pas avoir de projet en cours.",
+      "activeBillProposalBlocked": "Vous avez déjà un projet en cours. Vous pouvez préparer ce brouillon, mais attendez la résolution de l'autre avant de déposer.",
+      "startingHelp": "Commencez par un domaine politique, une métrique à modifier ou un projet personnalisé purement narratif.",
+      "noEffects": "Les projets personnalisés ne contiennent que du texte narratif. Ils n'ont aucune disposition et ne modifient ni budget ni métrique.",
+      "messageBody": "Corps du message",
+      "characterCount": "{count, number} / {limit, number} caractères",
+      "statePartyBillCost": "Le dépôt coûte 4 à 8 points de Force Politique du parti d'État, selon les actions récentes du parti. Les coûts d'influence nationale s'appliquent le cas échéant.",
+      "statePartyStrengthCostLine": "Coût : 4 à 8 Force Politique d'État + {npi} influence nationale · Vote : 48 heures",
+      "statePartyStrengthCostHeader": "Coûte 4 à 8 de Force Politique du parti d'État et {npi} d'influence nationale à la taille actuelle du brouillon.",
+      "changeStartingPoint": "Changer le point de départ",
+      "required": "Ajoutez un titre et un corps de message.",
+      "byDomain": "Par domaine",
+      "byMetric": "Par métrique",
+      "tooLong": "Utilisez au maximum {limit, number} caractères."
+    },
+    "playerAd": {
+      "hide": "Masquer cette publicité",
+      "hiding": "Masquage de la publicité…",
+      "hideFailed": "Impossible de masquer cette publicité. Vérifiez votre connexion ou reconnectez-vous."
+    }
+  }
+}
