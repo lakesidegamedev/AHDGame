@@ -84,4 +84,11 @@ describe("costPassThroughMultiplier", () => {
       COST_PASS_THROUGH_CAP
     );
   });
+
+  it("includes strategy-only commodities (pharmaceuticals, consumer_goods, fertilizers)", () => {
+    const r = ratios({ energy: 4, chemicals: 4, oil: 4, plastics: 4, steel: 4, freight: 4 });
+    expect(costPassThroughMultiplier("pharmaceuticals", r)).toBeGreaterThan(1);
+    expect(costPassThroughMultiplier("consumer_goods", r)).toBeGreaterThan(1);
+    expect(costPassThroughMultiplier("fertilizers", r)).toBeGreaterThan(1);
+  });
 });
