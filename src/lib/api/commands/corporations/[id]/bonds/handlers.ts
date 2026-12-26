@@ -7,7 +7,7 @@ import { requireCorporationActionsEnabled } from "@/lib/api/requireCorporationAc
 import { parseJsonBody } from "@/lib/api/validate";
 import { corporateCreditSchema } from "@/lib/api/schemas/bonds";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
-import { getGameState } from "@/lib/gameState";
+import { getCachedGameStateCore, getGameState } from "@/lib/gameState";
 import { resolveCorporation, requireCeo } from "@/lib/api/corporations/resolveQuery";
 import { isCeoActor } from "@/lib/corporations/ceoActor";
 import type { Bond } from "@/lib/db/types/bond";
@@ -101,7 +101,10 @@ export async function GET(request: Request, { params }: RouteParams) {
     const { id } = await params;
     const db = await getDb();
 
-    const [resolved, gameState] = await Promise.all([resolveCorporation(db, id), getGameState()]);
+    const [resolved, gameState] = await Promise.all([
+      resolveCorporation(db, id),
+      getCachedGameStateCore(db),
+    ]);
     if (!resolved.ok) return resolved.response;
     const { corporation } = resolved;
     const currentTurn = gameState?.currentTurn ?? 1;

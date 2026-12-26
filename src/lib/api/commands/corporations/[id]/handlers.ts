@@ -6,7 +6,7 @@ import { handleRouteError } from "@/lib/api/errors";
 import { requireCorporationActionsEnabled } from "@/lib/api/requireCorporationActions";
 import { requireCeo, resolveCorporation } from "@/lib/api/corporations/resolveQuery";
 import { isCeoActor } from "@/lib/corporations/ceoActor";
-import { getGameState } from "@/lib/gameState";
+import { getCachedGameStateCore } from "@/lib/gameState";
 import { getAuthUser } from "@/lib/auth";
 import { viewerHoldsShares } from "@/lib/corporations/viewerShareholding";
 import { loadCorporationDetailView } from "@/lib/corporations/queries/corporationDetail";
@@ -81,7 +81,7 @@ export async function loadCorporationDetailPayload(
 ): Promise<CorporationDetailLoadResult> {
   const db = await getDb();
   const [gameState, config, resolved, authUser] = await Promise.all([
-    getGameState(),
+    getCachedGameStateCore(db),
     // Private supply-agreements gate - a governor-set gameConfig flag ("default"
     // doc), surfaced on the corp payload so the CEO panel can show/hide without
     // an extra round-trip.

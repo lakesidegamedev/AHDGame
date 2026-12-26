@@ -51,7 +51,7 @@ import {
   loadValuationFxRates,
   resolveCorpLiquidCurrencyCode,
 } from "@/lib/currency/corporationCapital";
-import { getGameState } from "@/lib/gameState";
+import { getCachedGameStateCore } from "@/lib/gameState";
 import { loadCountryNameOverrides } from "@/lib/country/countryIdentity";
 import { corporationPathIdFromDoc } from "@/lib/api/corporations/resolveQuery";
 import type { CentralBank } from "@/lib/db/types/centralBank";
@@ -138,7 +138,7 @@ async function handleGET() {
     const [policy, registered, gameState, banks, nameOverrides] = await Promise.all([
       loadBankingPolicy(db),
       getRegisteredCountryIds(db),
-      getGameState(db),
+      getCachedGameStateCore(db),
       centralBanksCollection(db)
         .find({})
         .project<

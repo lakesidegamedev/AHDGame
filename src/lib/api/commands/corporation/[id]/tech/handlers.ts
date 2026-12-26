@@ -20,7 +20,7 @@ import { getDb } from "@/lib/mongodb";
 import { handleRouteError } from "@/lib/api/errors";
 import { resolveCorporation } from "@/lib/api/corporations/resolveQuery";
 import { isCeoActor } from "@/lib/corporations/ceoActor";
-import { getGameState } from "@/lib/gameState";
+import { getCachedGameStateCore } from "@/lib/gameState";
 import { getAuthUser } from "@/lib/auth";
 import {
   STRENGTH_UPKEEP_STAGE,
@@ -105,7 +105,7 @@ async function handleGET(_request: Request, { params }: RouteParams) {
     const { id } = await params;
     const db = await getDb();
 
-    const gameState = await getGameState();
+    const gameState = await getCachedGameStateCore(db);
 
     const resolved = await resolveCorporation(db, id);
     if (!resolved.ok) return resolved.response;

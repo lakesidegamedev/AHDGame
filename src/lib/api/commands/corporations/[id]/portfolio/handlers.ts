@@ -16,7 +16,7 @@ import { BOND_UNIT_FACE_VALUE, BOND_MATURITY_LABELS } from "@/lib/db/types/bond"
 import type { BondMaturityTurns } from "@/lib/db/types/bond";
 import { perTurnCouponPayment } from "@/lib/constants/bonds";
 import { getBondIssuerDisplayName } from "@/lib/bonds/sovereign";
-import { getGameState } from "@/lib/gameState";
+import { getCachedGameStateCore } from "@/lib/gameState";
 import { getPublicShareQuote } from "@/lib/corporations/marketQuote";
 import { findImfFacilityReceivablesForLender } from "@/lib/corporations/imfPortfolioReceivables";
 import { computeCorporationLiabilityValueAnchor } from "@/lib/corporations/netWorth";
@@ -45,7 +45,7 @@ export async function GET(request: Request, { params }: RouteParams) {
   try {
     const { id } = await params;
     const db = await getDb();
-    const currentTurn = (await getGameState())?.currentTurn ?? 0;
+    const currentTurn = (await getCachedGameStateCore(db))?.currentTurn ?? 0;
 
     const resolved = await resolveCorporation(db, id);
     if (!resolved.ok) return resolved.response;
