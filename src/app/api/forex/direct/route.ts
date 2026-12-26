@@ -81,6 +81,9 @@ export async function POST(request: Request) {
       { projection: { _id: 1, userId: 1, name: 1, sequentialId: 1 } }
     );
     if (!target) throw notFound("Target character not found");
+    if (target.userId && character.userId && target.userId.equals(character.userId)) {
+      throw badRequest("Direct currency trades between characters of the same account are not allowed");
+    }
 
     // New characters cannot move money via direct trades for their first 48 turns
     // (anti-abuse — a skewed-rate direct trade is otherwise a disguised transfer).

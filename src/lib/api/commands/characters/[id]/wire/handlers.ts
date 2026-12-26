@@ -97,6 +97,10 @@ export async function POST(request: Request, { params }: RouteParams) {
         return errorResponse(404, "Recipient not found");
       }
 
+      if (target.userId && sender.userId && target.userId.equals(sender.userId)) {
+        return errorResponse(400, "You cannot wire funds between characters of the same account");
+      }
+
       // Personal cash may be wired internationally when forex is enabled: the currency
       // travels with the transfer (the recipient is credited in the same currency
       // bucket), so no FX conversion is involved and the anchor-denominated daily cap

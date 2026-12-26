@@ -46,11 +46,12 @@ beforeEach(async () => {
     user: { userId: userId.toString() },
   } as never);
   db.collectionMocks["users"]!.findOne.mockResolvedValue({ _id: userId, activeCharacterId: ceoId });
-  db.collectionMocks["characters"]!.findOne.mockResolvedValue({
-    _id: ceoId,
-    userId,
-    countryId: "US",
-    name: "CEO",
+  const sellerUserId = new ObjectId();
+  db.collectionMocks["characters"]!.findOne.mockImplementation(async (filter: { _id?: ObjectId }) => {
+    if (filter?._id?.equals(sellerId)) {
+      return { _id: sellerId, userId: sellerUserId, countryId: "US", name: "Seller" };
+    }
+    return { _id: ceoId, userId, countryId: "US", name: "CEO" };
   });
   db.collectionMocks["gameState"]!.findOne.mockResolvedValue({ _id: "current", currentTurn: 200 });
   // Filling a SELL order → the CEO acquires; over-cap history.
