@@ -5,7 +5,9 @@ import Image from "next/image";
 import { Check, LayoutList, Shuffle, Sparkles, Users } from "lucide-react";
 import type { CreateCharacterClientViewContext } from "./CreateCharacterClient";
 
-import { Input, Skeleton, Modal } from "@/components/ui";
+import { Input } from "@/components/ui/Input";
+import { Modal } from "@/components/ui/Modal";
+import { Skeleton } from "@/components/ui/Skeleton";
 
 import { bypassNextImageOptimization } from "@/lib/images/bypassImageOptimization";
 import { ideologyLabel } from "@/lib/registration/alignment";

@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import { CheckCircle2, Camera, X } from "lucide-react";
-import { Button } from "@/components/ui";
+import { Button } from "@/components/ui/Button";
 import { bypassNextImageOptimization } from "@/lib/images/bypassImageOptimization";
 import { getEconomicPositionName, getSocialPositionName } from "@/lib/utils/politics";
 import { medianVoterLeanLabel } from "@/lib/regionLean/medianVoterLean";

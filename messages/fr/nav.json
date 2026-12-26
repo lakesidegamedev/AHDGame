@@ -729,12 +729,12 @@
       }
     },
     "campaignMenu": {
-      "label": "Campagne",
+      "label": "Actions",
       "actions": "Actions",
       "actionsNote": "Campagne, pub, levée, sondage. Monte vos stats",
       "manager": "Gestionnaire de campagne",
       "managerNote": "Tous les scrutins du pays. Soutenez ou attaquez",
-      "menuAria": "Campagne"
+      "menuAria": "Actions"
     },
     "gameShare": {
       "share": "Partager",

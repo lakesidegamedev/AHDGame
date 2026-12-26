@@ -5,7 +5,7 @@ import { AdvisoryStrip } from "@/components/country/AdvisoryStrip";
 import { buildProfileAdvisories } from "./components/profileAdvisories";
 import { partiesUrl } from "@/lib/urls";
 import { loadNationalGdpPerCapita } from "@/lib/campaigns/nationalGdpBasis";
-import { Skeleton } from "@/components/ui";
+import { Skeleton } from "@/components/ui/Skeleton";
 import {
   CareerHistorySection,
   FirstDaysSection,
