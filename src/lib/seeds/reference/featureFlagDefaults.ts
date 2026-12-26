@@ -114,13 +114,14 @@ export const FRESH_WORLD_GAME_CONFIG_FLAGS = {
   treasuryCashLedgerEnabled: true,
   sovereignIssuanceConsolidationEnabled: true,
   sovereignRolloverConsolidationEnabled: true,
+  sovereignEarlyCallEnabled: true,
   sovereignCouponGroupedAccrualEnabled: true,
   domesticSovereignBondCoverageEnabled: true,
   prospectingEnabled: true,
   contractIssuanceEnabled: true,
   campaignEraPriceLevelEnabled: true,
   regionalConditionsOverviewEnabled: true,
-  firstJoinerBecomesPartyChair: true,
+  firstJoinerBecomesPartyChair: false,
   // Import tariffs in the funded producer market. Fresh worlds only: a running
   // world switches it on as a deliberate staged change.
   producerTariffStage: 1,

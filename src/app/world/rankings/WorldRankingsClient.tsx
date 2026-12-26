@@ -3,6 +3,8 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { CountryFlag } from "@/components/CountryFlag";
+import { Skeleton } from "@/components/ui";
+import { countryUrl } from "@/lib/urls";
 import { COUNTRY_CLIENT_CONFIGS } from "@/lib/constants/countryClientConfig";
 import { metricCategories, type MetricDefinition } from "@/lib/constants/metricDefinitions";
 import type { CountryId } from "@/lib/constants/countriesCore";
@@ -168,7 +170,7 @@ export default function WorldRankingsClient() {
           The world figures did not load. Reload the page to try again.
         </div>
       ) : state.status === "loading" ? (
-        <div className="h-72 animate-pulse rounded-xl bg-card-muted/60" aria-hidden />
+        <Skeleton className="h-72 w-full rounded-xl" />
       ) : (
         <>
           <div className="flex flex-wrap items-end gap-4">
@@ -201,90 +203,113 @@ export default function WorldRankingsClient() {
           </div>
 
           <section
-            className="overflow-x-auto"
+            className="overflow-hidden rounded-xl border border-card-border bg-card shadow-card"
             aria-label={`Nations ranked by ${selectionLabel(selection)}`}
           >
-            <table className="w-full border-collapse text-body">
-              <thead>
-                <tr>
-                  <th scope="col" className={`${TH} w-12`}>
-                    Rank
-                  </th>
-                  <th scope="col" className={TH}>
-                    Nation
-                  </th>
-                  {selection.kind === "metric" && (
-                    <th scope="col" className={`${TH} text-right`}>
-                      {selectionLabel(selection)}
+            <div className="overflow-x-auto px-5 py-4">
+              <table className="w-full border-collapse text-body">
+                <thead>
+                  <tr>
+                    <th scope="col" className={`${TH} w-12`}>
+                      Rank
                     </th>
-                  )}
-                  <th scope="col" className={`${TH} text-right`}>
-                    Score
-                  </th>
-                  <th scope="col" className={`${TH} text-right`}>
-                    Compare
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {ranking.map((row) => {
-                  const isCompared = compared.includes(row.countryId);
-                  const isKnown = KNOWN_COUNTRIES.has(row.countryId);
-                  return (
-                    <tr key={row.countryId} className="transition-colors hover:bg-card-elevated/40">
-                      <td className={`${TD} font-mono text-body font-bold tabular-nums`}>
-                        {row.rank ?? "—"}
-                      </td>
-                      <td className={TD}>
-                        <div className="flex items-center gap-2.5">
-                          {isKnown ? (
-                            <CountryFlag country={row.countryId as CountryId} size="md" />
-                          ) : null}
-                          <span className="font-medium text-foreground">{row.name}</span>
-                        </div>
-                      </td>
-                      {selection.kind === "metric" && (
-                        <td className={`${TD} text-right tabular-nums text-foreground`}>
-                          {formatValue(row.value, metricDefinition)}
-                        </td>
-                      )}
-                      <td className={`${TD} text-right tabular-nums text-muted`}>
-                        {row.score === null ? "—" : Math.round(row.score)}
-                      </td>
-                      <td className={`${TD} text-right`}>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setCompared((current) =>
-                              toggleCompared(current, row.countryId, MAX_COMPARE_NATIONS)
-                            )
-                          }
-                          aria-pressed={isCompared}
-                          className={`rounded-md border px-2.5 py-1 text-body-sm font-medium transition-colors ${
-                            isCompared
-                              ? "border-card-border bg-card-elevated text-foreground"
-                              : "border-transparent text-muted hover:bg-card-muted hover:text-foreground"
+                    <th scope="col" className={TH}>
+                      Nation
+                    </th>
+                    {selection.kind === "metric" && (
+                      <th scope="col" className={`${TH} text-right`}>
+                        {selectionLabel(selection)}
+                      </th>
+                    )}
+                    <th scope="col" className={`${TH} text-right`}>
+                      Score
+                    </th>
+                    <th scope="col" className={`${TH} text-right`}>
+                      Compare
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {ranking.map((row) => {
+                    const isCompared = compared.includes(row.countryId);
+                    const isKnown = KNOWN_COUNTRIES.has(row.countryId);
+                    return (
+                      <tr
+                        key={row.countryId}
+                        className="transition-colors hover:bg-card-elevated/40"
+                      >
+                        <td
+                          className={`${TD} font-mono text-body font-bold tabular-nums ${
+                            row.rank === 1
+                              ? "text-gold"
+                              : row.rank != null && row.rank <= 3
+                                ? "text-foreground"
+                                : "text-muted"
                           }`}
                         >
-                          {isCompared ? "Selected" : "Compare"}
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-            <p className="mt-2 text-body-sm text-muted">
-              Every nation with national figures is listed, {countries.length} in all. A dash means
-              the nation has no score for this statistic yet, so it is unranked rather than last.
-              The overall score is the average of a nation&apos;s category scores, and a category
-              score is the average of its scored statistics. It is not a plain average of every
-              statistic, and a score can change when the era&apos;s scoring bands move even if the
-              figure itself has not.
-            </p>
+                          {row.rank ?? "-"}
+                        </td>
+                        <td className={TD}>
+                          <div className="flex items-center gap-2.5">
+                            {isKnown ? (
+                              <Link
+                                href={countryUrl(row.countryId)}
+                                className="inline-flex items-center gap-2.5 font-medium text-foreground hover:text-primary hover:underline"
+                              >
+                                <CountryFlag country={row.countryId as CountryId} size="md" />
+                                <span>{row.name}</span>
+                              </Link>
+                            ) : (
+                              <span className="font-medium text-foreground">{row.name}</span>
+                            )}
+                          </div>
+                        </td>
+                        {selection.kind === "metric" && (
+                          <td className={`${TD} text-right tabular-nums text-foreground`}>
+                            {formatValue(row.value, metricDefinition)}
+                          </td>
+                        )}
+                        <td className={`${TD} text-right tabular-nums text-muted`}>
+                          {row.score === null ? "-" : Math.round(row.score)}
+                        </td>
+                        <td className={`${TD} text-right`}>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setCompared((current) =>
+                                toggleCompared(current, row.countryId, MAX_COMPARE_NATIONS)
+                              )
+                            }
+                            aria-pressed={isCompared}
+                            className={`rounded-md border px-2.5 py-1 text-body-sm font-medium transition-colors ${
+                              isCompared
+                                ? "border-primary/40 bg-primary/15 text-primary"
+                                : "border-card-border text-muted hover:bg-card-muted hover:text-foreground"
+                            }`}
+                          >
+                            {isCompared ? "Selected" : "Compare"}
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+              <p className="mt-3 text-body-sm text-muted">
+                Every nation with national figures is listed, {countries.length} in all. A dash
+                means the nation has no score for this statistic yet, so it is unranked rather than
+                last. The overall score is the average of a nation&apos;s category scores, and a
+                category score is the average of its scored statistics. It is not a plain average of
+                every statistic, and a score can change when the era&apos;s scoring bands move even
+                if the figure itself has not.
+              </p>
+            </div>
           </section>
 
-          <section className="space-y-3" aria-label="Compare nations">
+          <section
+            className="space-y-3 rounded-xl border border-card-border bg-card p-5 shadow-card"
+            aria-label="Compare nations"
+          >
             <div className="flex flex-wrap items-baseline justify-between gap-3">
               <h2 className="text-heading font-semibold tracking-tight text-foreground">
                 Compare nations
@@ -310,9 +335,19 @@ export default function WorldRankingsClient() {
                 compared.map((countryId) => (
                   <span
                     key={countryId}
-                    className="inline-flex items-center gap-2 rounded-full border border-card-border bg-card px-3 py-1 text-body-sm text-foreground"
+                    className="inline-flex items-center gap-2 rounded-full border border-card-border bg-card-muted px-3 py-1 text-body-sm text-foreground"
                   >
-                    {byCountryId.get(countryId)?.name ?? countryId}
+                    {KNOWN_COUNTRIES.has(countryId) ? (
+                      <Link
+                        href={countryUrl(countryId)}
+                        className="inline-flex items-center gap-1.5 hover:text-primary hover:underline"
+                      >
+                        <CountryFlag country={countryId as CountryId} size="sm" />
+                        <span>{byCountryId.get(countryId)?.name ?? countryId}</span>
+                      </Link>
+                    ) : (
+                      <span>{byCountryId.get(countryId)?.name ?? countryId}</span>
+                    )}
                     <button
                       type="button"
                       onClick={() => setCompared((current) => toggleCompared(current, countryId))}
@@ -353,7 +388,17 @@ export default function WorldRankingsClient() {
                       </th>
                       {compared.map((countryId) => (
                         <th key={countryId} scope="col" className={`${TH} text-right`}>
-                          {byCountryId.get(countryId)?.name ?? countryId}
+                          {KNOWN_COUNTRIES.has(countryId) ? (
+                            <Link
+                              href={countryUrl(countryId)}
+                              className="inline-flex items-center justify-end gap-1.5 text-foreground hover:text-primary hover:underline"
+                            >
+                              <CountryFlag country={countryId as CountryId} size="sm" />
+                              <span>{byCountryId.get(countryId)?.name ?? countryId}</span>
+                            </Link>
+                          ) : (
+                            (byCountryId.get(countryId)?.name ?? countryId)
+                          )}
                         </th>
                       ))}
                     </tr>

@@ -10,18 +10,24 @@ export function MobileSummary({
   open,
   onToggle,
   controlsId,
+  desktopCompact = false,
 }: {
   cells: FigureCell[];
   total: number;
   open: boolean;
   onToggle: () => void;
   controlsId: string;
+  desktopCompact?: boolean;
 }) {
   if (total === 0) return null;
   return (
-    <div className="flex flex-col gap-2.5 lg:hidden">
+    <div className={desktopCompact ? "flex flex-col gap-2.5" : "flex flex-col gap-2.5 lg:hidden"}>
       {cells.length > 0 && (
-        <dl className="m-0 grid grid-cols-2 gap-px overflow-hidden rounded-[var(--corp-rad,6px)] border border-card-border bg-card-border">
+        <dl
+          className={`m-0 grid grid-cols-2 gap-px overflow-hidden rounded-[var(--corp-rad,6px)] border border-card-border bg-card-border ${
+            desktopCompact ? "lg:grid-cols-4" : ""
+          }`}
+        >
           {cells.map((c) => (
             <div
               key={c.key}
@@ -43,7 +49,7 @@ export function MobileSummary({
         aria-expanded={open}
         aria-controls={controlsId}
         onClick={onToggle}
-        className="inline-flex min-h-9 items-center justify-center rounded-[calc(var(--corp-rad,6px)-2px)] border border-card-border px-3 text-body-sm font-semibold text-foreground hover:bg-card-elevated"
+        className="inline-flex min-h-8 items-center justify-center self-start rounded-[calc(var(--corp-rad,6px)-2px)] border border-card-border px-3 text-body-sm font-semibold text-foreground hover:bg-card-elevated"
       >
         {open ? "Fewer figures" : `All ${total} figures`}
       </button>

@@ -116,21 +116,21 @@ describe("PoliticiansClient ranked list", () => {
         initialStats={{ playerCount: roster.length, nppCount: 0 }}
       />
     );
-    expect(screen.getAllByRole("link")).toHaveLength(50);
+    expect(screen.getAllByTestId("politician-row")).toHaveLength(50);
     expect(screen.getByText("102 of 102")).toBeTruthy();
     expect(screen.queryByText("Person 102")).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "Show more" }));
-    expect(screen.getAllByRole("link")).toHaveLength(100);
+    expect(screen.getAllByTestId("politician-row")).toHaveLength(100);
     fireEvent.click(screen.getByRole("button", { name: "Show more" }));
     expect(screen.getByText("Person 102")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Show more" })).toBeNull();
 
     const search = screen.getByRole("textbox");
     fireEvent.change(search, { target: { value: "Person" } });
-    expect(screen.getAllByRole("link")).toHaveLength(50);
+    expect(screen.getAllByTestId("politician-row")).toHaveLength(50);
     fireEvent.change(search, { target: { value: "Person 102" } });
-    expect(screen.getAllByRole("link")).toHaveLength(1);
+    expect(screen.getAllByTestId("politician-row")).toHaveLength(1);
     expect(screen.getByText("Person 102")).toBeTruthy();
   });
 

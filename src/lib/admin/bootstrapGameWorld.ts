@@ -474,11 +474,22 @@ export async function bootstrapGameWorld(options: BootstrapOptions) {
   }
 
   const gameState = await initializeGameState();
+  const bootstrapStatePatch: Record<string, unknown> = {};
   if (gameState.startingPartiesMode !== startingParties) {
-    await gameStateCollection(db).updateOne(
-      { _id: "current" },
-      { $set: { startingPartiesMode: startingParties } }
-    );
+    bootstrapStatePatch.startingPartiesMode = startingParties;
+  }
+  const { isAnnualAppropriationsDefaultPreset } = await import("@/lib/appropriations/runtimeScope");
+  if (isAnnualAppropriationsDefaultPreset(preset)) {
+    if (gameState.appropriationsEnabled === undefined) {
+      bootstrapStatePatch.appropriationsEnabled = true;
+      bootstrapStatePatch.appropriationsStartTurn = Math.max(1, gameState.currentTurn ?? 1);
+    }
+    if (gameState.annualAppropriationsEnforcementEnabled === undefined) {
+      bootstrapStatePatch.annualAppropriationsEnforcementEnabled = true;
+    }
+  }
+  if (Object.keys(bootstrapStatePatch).length > 0) {
+    await gameStateCollection(db).updateOne({ _id: "current" }, { $set: bootstrapStatePatch });
   }
   // On an empty database the metric seed writers ran before this doc existed,
   // so their income vintage stamps were dropped. seedAllCountryData above wrote

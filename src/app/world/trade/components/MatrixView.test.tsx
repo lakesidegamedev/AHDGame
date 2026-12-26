@@ -26,8 +26,8 @@ const ledger = {
 describe("MatrixView", () => {
   it("renders a diagonal placeholder and signed off-diagonal cells", () => {
     const { container } = render(<MatrixView ledger={ledger} />);
-    // Diagonal cells render an em dash.
-    expect(container.textContent).toContain("—");
+    // Diagonal cells render a dash placeholder.
+    expect(container.textContent).toContain("-");
     // A surplus cell carries a + sign; a deficit cell a − sign.
     expect(container.textContent).toContain("+");
     expect(container.textContent).toContain("−");

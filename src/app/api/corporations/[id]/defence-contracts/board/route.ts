@@ -12,7 +12,7 @@ import { parseJsonBody } from "@/lib/api/validate";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { resolveCorporation } from "@/lib/api/corporations/resolveQuery";
 import { signBoardOffer } from "@/lib/military/procurementBoard/sign";
-import { getGameState } from "@/lib/gameState";
+import { getCachedGameStateCore } from "@/lib/gameState";
 import { resolveGameYear } from "@/lib/era/era";
 import { getStartingYearForPreset, TURNS_PER_YEAR } from "@/lib/constants/turnTime";
 import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
@@ -45,7 +45,7 @@ export async function POST(request: Request, { params }: RouteParams) {
       return errorResponse(403, "Only this corporation's CEO may sign a defence requirement.");
     }
 
-    const state = await getGameState(db);
+    const state = await getCachedGameStateCore(db);
     const currentTurn = state?.currentTurn ?? 1;
     const preset = state?.preset ?? DEFAULT_SEED_PRESET;
     const year =

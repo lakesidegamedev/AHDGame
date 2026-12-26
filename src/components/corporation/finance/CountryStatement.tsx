@@ -1,5 +1,3 @@
-"use client";
-
 import { StatementGroup, StatementLine, StatementTable } from "../dense/DenseKit";
 import type { Financials } from "../CorporationPageTypes";
 

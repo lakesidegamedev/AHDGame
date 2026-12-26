@@ -57,6 +57,9 @@ export interface UnionDetail {
     massGain: number;
   } | null;
   currentTurn: number;
+  membershipStrength?: number;
+  candidateEndorsements?: UnionCandidateEndorsementView[];
+  endorsableElections?: EndorsableElectionView[];
 }
 
 /** Union-wide membership rollup: covered headcount and density over the sectors this union stands in. */
@@ -116,6 +119,32 @@ export interface ActionableBill {
   billTitle: string;
   status: string;
   stance: "endorse" | "oppose" | null;
+}
+
+export interface UnionCandidateEndorsementView {
+  id: string;
+  electionId: string;
+  electionLabel: string;
+  candidateId: string;
+  candidateName: string;
+  effectDelta: number;
+  isBackfire: boolean;
+  endorsedTurn: number;
+  status?: "active" | "withdrawn";
+  betrayedAtTurn?: number;
+  betrayedBillId?: string;
+  betrayedBillTitle?: string;
+}
+
+export interface EndorsableElectionView {
+  electionId: string;
+  label: string;
+  candidates: Array<{
+    candidateId: string;
+    candidateName: string;
+    partyName: string;
+    economicPosition: number;
+  }>;
 }
 
 export interface EndorsementRow {

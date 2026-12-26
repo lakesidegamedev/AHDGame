@@ -132,7 +132,7 @@ function ScotusNominationDetailContent() {
         <div className="rounded-xl border border-card-border bg-card shadow-panel p-6 space-y-4">
           <div className="flex flex-wrap items-center gap-2">
             {nom.status === "active" ? (
-              <span className="rounded-full border border-yellow-500/30 bg-yellow-500/10 px-3 py-1 text-body-sm font-semibold text-yellow-400">
+              <span className="rounded-full border border-warning/30 bg-warning/10 px-3 py-1 text-body-sm font-semibold text-warning">
                 Voting open
               </span>
             ) : nom.status === "confirmed" ? (
@@ -197,7 +197,7 @@ function ScotusNominationDetailContent() {
             <h3 className="text-body-lg font-semibold">Senate vote</h3>
             {nom.votingEndsAt && nom.status === "active" && (
               <span
-                className={`text-body-sm tabular-nums font-mono ${countdown === "Expired" ? "text-error" : "text-yellow-400"}`}
+                className={`text-body-sm tabular-nums font-mono ${countdown === "Expired" ? "text-error" : "text-warning"}`}
               >
                 ⏱ {countdown}
               </span>

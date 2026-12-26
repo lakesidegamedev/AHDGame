@@ -23,6 +23,7 @@ import { createNotification } from "@/lib/notifications";
 import { logEconomicAction } from "@/lib/corporations/economicActionLog";
 import { getCorpFxRate, resolveCorpLiquidCurrencyCode } from "@/lib/currency/corporationCapital";
 import { getMarketSystemModeForDb, marketAtLeast } from "@/lib/market/featureFlag";
+import { invalidateSectorSnapshotCache } from "@/lib/corporations/sectorSnapshotCache";
 import { loadCommandEconomyBlockedCountries } from "@/lib/economy/queries/commandEconomyMarketGate";
 import {
   attemptPlantSectorSplit,
@@ -292,6 +293,10 @@ export async function POST(request: Request, { params }: RouteParams) {
           })
         );
       }
+
+      await afterCommit(db, () => {
+        invalidateSectorSnapshotCache(db);
+      });
 
       return NextResponse.json({
         success: true,

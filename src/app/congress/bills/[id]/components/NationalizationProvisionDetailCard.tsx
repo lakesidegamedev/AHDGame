@@ -79,7 +79,7 @@ export function NationalizationProvisionDetailCard({
           {c.triggers.map((t) => (
             <span
               key={t}
-              className="rounded-full border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-body-sm text-amber-400 capitalize"
+              className="rounded-full border border-warning/30 bg-warning/10 px-1.5 py-0.5 text-body-sm text-warning capitalize"
             >
               {t}
             </span>
@@ -125,7 +125,7 @@ export function NationalizationProvisionDetailCard({
 
 function ApproximateNote() {
   return (
-    <div className="mb-1.5 rounded border border-amber-500/30 bg-amber-500/10 px-1.5 py-1 text-body-sm text-amber-400">
+    <div className="mb-1.5 rounded border border-warning/30 bg-warning/10 px-1.5 py-1 text-body-sm text-warning">
       Approximate — reconstructed from a backup near passage (a gap in backup coverage means the
       exact passage-time figures weren&apos;t recoverable).
     </div>

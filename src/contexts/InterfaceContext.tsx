@@ -102,7 +102,11 @@ export function InterfaceProvider({
   useEffect(() => {
     const localMode = storedMode();
     if (localMode) {
-      setMode(localMode);
+      if (localMode !== initialMode) {
+        setMode(localMode);
+      } else {
+        applyMode(localMode);
+      }
     } else {
       applyMode(initialMode);
     }
@@ -111,16 +115,16 @@ export function InterfaceProvider({
   useEffect(() => {
     if (loading || authFetchError !== "none") return;
 
-    if (user) {
-      setMode(user.enableExperimentalUI === false ? "classic" : "modern");
-      return;
+    const nextMode: InterfaceMode = user
+      ? user.enableExperimentalUI === false
+        ? "classic"
+        : "modern"
+      : "modern";
+    // Skip rewriting localStorage/cookie when the resolved mode already matches.
+    if (nextMode !== mode) {
+      setMode(nextMode);
     }
-
-    // Signed-out pages do not have an account preference. Keep the public
-    // surface on the current design rather than leaking a previous session's
-    // private preference through the login or registration experience.
-    setMode("modern");
-  }, [authFetchError, loading, setMode, user]);
+  }, [authFetchError, loading, mode, setMode, user]);
   /* eslint-enable react-hooks/set-state-in-effect */
 
   const value = useMemo(() => ({ mode, setMode }), [mode, setMode]);

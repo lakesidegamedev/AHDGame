@@ -1,6 +1,8 @@
 import type { BankCharterType } from "@/lib/db/types/bank";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import type { CreditBandId, LendingProfileId } from "@/lib/banking/rules/creditBands";
+import type { BorrowerCreditTier, RiskTierLendingPolicy } from "@/lib/banking/rules/riskTierPolicy";
+import type { SolvencyRunway } from "@/lib/banking/rules/solvencyRunway";
 import type { BankOutlook } from "@/lib/banking/outlook";
 import type { BankTreasuryOverview } from "@/lib/banking/bankTreasury";
 import type { SovereignCouponIssuerArrears } from "@/lib/banking/sovereignCouponIssuerArrears";
@@ -156,6 +158,7 @@ export type ConsolePayload = {
     requiredReserves: number;
     upstreamCapacity: number;
     lendingProfile: LendingProfileId;
+    riskTierPolicy?: RiskTierLendingPolicy;
     discountWindowDebt: number;
     discountWindowArrears: number;
     cbMarginArrears: number;
@@ -167,6 +170,10 @@ export type ConsolePayload = {
     confidence: number | null;
     warningBand: "green" | "amber" | "red" | null;
     panicTurns: number;
+    /** Turn when the bank entered insolvency cure countdown (null/undefined when solvent). */
+    insolventSinceTurn?: number | null;
+    /** Turn when the bank entered undercapitalized recap countdown (null/undefined when adequate). */
+    undercapitalizedSinceTurn?: number | null;
     branchCapacityShare: number;
     requireApproval: boolean;
     depositCeiling: number;
@@ -201,7 +208,30 @@ export type ConsolePayload = {
     termTurns: number;
     status: string;
     arrearsTurns: number;
+    defaultedAtTurn?: number | null;
+    defaultReason?: string | null;
+    writtenOffAmount?: number | null;
+    writtenOffAtTurn?: number | null;
+    restructuredAtTurn?: number | null;
+    borrowerCreditFlag?: {
+      active: boolean;
+      penaltyUntilTurn: number | null;
+      defaultCount: number;
+    } | null;
+    borrowerDossier?: {
+      creditTier: BorrowerCreditTier;
+      defaultCount: number;
+      activePenalty: boolean;
+      penaltyUntilTurn: number | null;
+      penaltyTurnsRemaining: number;
+      outstandingDebtLoad: number;
+      activeLoanCount: number;
+      quotedRiskAdjustedApr: number;
+      tierSpreadAddOnPp: number;
+      creditRating: string | null;
+    } | null;
   }>;
+  solvencyRunway?: SolvencyRunway | null;
   householdBook: {
     rows: Array<{
       band: CreditBandId;

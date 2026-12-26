@@ -83,7 +83,6 @@ import {
 import type { FundedCountryBookRow } from "@/lib/market/producerMarket/fundedBookRules";
 
 import {
-  fundedBuildOps,
   publishIdleProducerSectors,
   type SettlementClose,
 } from "@/lib/market/producerMarket/settlement";
@@ -106,7 +105,13 @@ import {
   offtakeUnits,
   type CaptiveProduct,
 } from "@/lib/market/producerMarket/captiveDeliveryRules";
-import { bookPressure, plantPressure } from "@/lib/market/producerMarket/shortageGrowthRules";
+import { plantPressure } from "@/lib/market/producerMarket/shortageGrowthRules";
+import {
+  fundedBookPressureMap,
+  fundedBuildOps,
+} from "@/lib/market/producerMarket/fundedBuildCoalesce";
+import { buildShortageAskConfig } from "@/lib/market/producerMarket/shortageAskRules";
+import { isStateScopedCommodity } from "@/lib/market/rules/commodityMarketScope";
 import {
   fundedRecipePressure,
   type PressurePlant,
@@ -132,7 +137,7 @@ import {
   readFundedGroupCloseMeta,
 } from "@/lib/turn/corporation/fundedGroupSupplyHost";
 import { partitionBulkOpsById } from "@/lib/turn/corporation/partitionedBulkWrite";
-import { runInLanes } from "@/lib/turn/settlementLanes";
+import { runInLanes, writeBulkOperations } from "@/lib/turn/settlementLanes";
 
 import { producerHouseholdSourceCollection } from "@/lib/db/repositories/producerHouseholdSource";
 import { producerPublicCarryCollection } from "@/lib/db/repositories/producerPublicCarry";
@@ -163,15 +168,13 @@ export async function writeFundedTurnBatches<T extends Document>(
   collection: Collection<T>,
   ops: AnyBulkWriteOperation<T>[]
 ): Promise<void> {
-  const batchCount = Math.ceil(ops.length / 500);
-  if (batchCount === 0) return;
-  const batches = batchCount > 1 ? partitionBulkOpsById(ops, batchCount) : null;
-  if (!batches) {
-    await collection.bulkWrite(ops, { ordered: false });
-    return;
-  }
-  await runInLanes(batches, 8, async (batch) => {
-    await collection.bulkWrite(batch, { ordered: false });
+  if (ops.length === 0) return;
+  const laneCount = Math.min(12, Math.max(1, Math.ceil(ops.length / 500)));
+  const lanes = laneCount > 1 ? partitionBulkOpsById(ops, laneCount) : null;
+  if (!lanes) return void (await writeBulkOperations(collection, ops));
+  await runInLanes(lanes, lanes.length, async (lane) => {
+    for (let i = 0; i < lane.length; i += 1_000)
+      await writeBulkOperations(collection, lane.slice(i, i + 1_000));
   });
 }
 
@@ -301,16 +304,13 @@ export async function settleFundedProducerTurn(
       ...((context.input.env.askBuyerTieStage ?? 0) >= 2 ? { askCompetitorsMatch: true } : {}),
       ...((context.input.env.shortageAskStage ?? 0) >= 1 && context.lastOutcome?.bookPressure
         ? {
-            shortageAsk: {
+            shortageAsk: buildShortageAskConfig({
               pressureByLane: context.lastOutcome.bookPressure,
-              advertisingFromClearing: true,
-              ...(context.input.env.shortageAskMaxStep != null
-                ? { maxStep: context.input.env.shortageAskMaxStep }
-                : {}),
-              ...(context.input.env.priceMaxMultiplier != null
-                ? { maxMultiplier: context.input.env.priceMaxMultiplier }
-                : {}),
-            },
+              stateBalances: context.lookups.rawStateBalances,
+              isLocalScoped: (c) => c === "energy" || isStateScopedCommodity(c as never),
+              maxStep: context.input.env.shortageAskMaxStep,
+              maxMultiplier: context.input.env.priceMaxMultiplier,
+            }),
           }
         : {}),
       ...(context.lastOutcome?.laneClearingPrices
@@ -352,19 +352,15 @@ export async function settleFundedProducerTurn(
         const id = target.sectorId;
         const producer = byProducer.get(target.producerId)!;
         const opening = openingSectors.get(id)!;
-        const zeroStep = settledZeroSalesStep(producer, captive);
-        const taken = fundedTakenShare(
-          {
-            producerSettlement: {
-              soldUnits: producer.soldUnits,
-              offeredUnits: producer.offeredUnits,
-              products: producer.products,
-              worldEpoch: context.worldEpoch,
-              turn: context.turn,
-            },
-          },
-          context.worldEpoch
-        );
+        const offtake = offtakeUnits(producer);
+        const sold = captive ? offtake : producer.soldUnits;
+        const zeroStep = sold > 0 ? "reset" : producer.producedUnits > 0 ? "increment" : "hold";
+        const taken =
+          typeof producer.offeredUnits === "number" &&
+          Number.isFinite(producer.offeredUnits) &&
+          producer.offeredUnits > 0
+            ? Math.max(0, Math.min(1, offtake / producer.offeredUnits))
+            : null;
         const lowStep = fundedLowSaleStreakStep(taken);
         const field: Record<string, unknown> = {
           "producerSettlement.zeroSalesCounted": true,
@@ -726,11 +722,11 @@ async function completeFundedPublication(
   const buildFactor = context.input.env.shortageBuildFactor;
   const buildSpeedupOn = typeof buildFactor === "number" && buildFactor > 0 && buildFactor < 1;
   const restartOn = (context.input.env.fundedRestartStage ?? 0) >= 1;
-  const pressureNow =
+  const pressureByBookNow =
     context.shortageOn || restartOn || buildSpeedupOn
-      ? bookPressure(settled.result.orderOutcomes ?? [])
+      ? fundedBookPressureMap(settled.result.orderOutcomes ?? [])
       : undefined;
-  const pressureByBookNow = pressureNow ? new Map(Object.entries(pressureNow)) : undefined;
+  const pressureNow = pressureByBookNow ? Object.fromEntries(pressureByBookNow) : undefined;
   const sectorsWritten = Promise.allSettled(
     settled.result.sectorWritesCoalesced
       ? []

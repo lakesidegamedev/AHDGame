@@ -14,7 +14,7 @@ import { parseJsonBody } from "@/lib/api/validate";
 import { resolveCorporation } from "@/lib/api/corporations/resolveQuery";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { getCurrentTurn } from "@/lib/turn/currentTurn";
-import { getGameState } from "@/lib/gameState";
+import { getCachedGameStateCore, getGameState } from "@/lib/gameState";
 import {
   antitrustCaseDecisionSchema,
   antitrustCaseView,
@@ -40,16 +40,18 @@ export async function GET(_request: Request, { params }: RouteParams): Promise<N
     const db = await getDb();
     const resolved = await resolveCorporation(db, (await params).id);
     if (!resolved.ok) return resolved.response;
-    const gameState = await getGameState(db);
-    const [view, orders, currentTurn] = await Promise.all([
+    const [gameState, currentTurn] = await Promise.all([
+      getCachedGameStateCore(db),
+      getCurrentTurn(db),
+    ]);
+    const [view, orders] = await Promise.all([
       antitrustCaseView(
         db,
         resolved.corporation,
         new ObjectId(auth.user.userId),
         gameState?.currentYear ?? null
       ),
-      antitrustOrdersView(db, resolved.corporation),
-      getCurrentTurn(db),
+      antitrustOrdersView(db, resolved.corporation, currentTurn),
     ]);
     return NextResponse.json({ antitrustCase: view, orders, currentTurn });
   } catch (error) {

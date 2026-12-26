@@ -244,8 +244,8 @@ export const BOARD_TAB: CorpTab = {
 
 export const CEO_TAB: CorpTab = {
   id: "ceo",
-  label: "CEO Office",
-  tooltip: "CEO-only controls: strategy, dividends, salaries, and corporate actions",
+  label: "Desk",
+  tooltip: "Daily CEO desk: operating budgets, dividends, and sector operations",
   icon: (
     <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
       <path
@@ -263,3 +263,19 @@ export const CEO_TAB: CorpTab = {
     </svg>
   ),
 };
+
+export const CEO_POLICIES_TAB: CorpTab = {
+  id: "ceo-policies",
+  label: "Policies",
+  tooltip: "Set-and-forget rules: autopilot, internal supply, reserves, contracts, and labour",
+  icon: CEO_TAB.icon,
+};
+
+export const CEO_ACTIONS_TAB: CorpTab = {
+  id: "ceo-actions",
+  label: "Corporate Actions",
+  tooltip: "Major structural events: stock splits, mergers, identity, legal form, HQ, and exit",
+  icon: CEO_TAB.icon,
+};
+
+export const CEO_TABS: CorpTab[] = [CEO_TAB, CEO_POLICIES_TAB, CEO_ACTIONS_TAB];

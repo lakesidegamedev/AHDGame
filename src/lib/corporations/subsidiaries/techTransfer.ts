@@ -27,6 +27,41 @@ export type TechTransferCorp = Pick<
   | "frontierResearchSpent"
 >;
 
+export interface TransferableTechNodeWithType extends TechTreeNode {
+  /** Which operating sector type's tree surfaced this node (undefined for generic lane). */
+  sectorType?: OperatingSectorType;
+}
+
+/**
+ * Nodes the parent owns that a new subsidiary operating `subsidiaryTypes` can
+ * inherit: the parent's unlocked nodes inside any of the spun-off sector trees,
+ * minus the passed-decade baseline every new corporation is granted free.
+ */
+export function transferableTechNodesForTypes(
+  parent: TechTransferCorp,
+  subsidiaryTypes: readonly OperatingSectorType[],
+  currentYear: number
+): TransferableTechNodeWithType[] {
+  const owned = new Set(parent.unlockedTechNodeIds ?? []);
+  if (owned.size === 0 || subsidiaryTypes.length === 0) return [];
+  const uniqueTypes = [...new Set(subsidiaryTypes)];
+  const free = new Set(uniqueTypes.flatMap((type) => autoGrantedNodeIds(type, currentYear)));
+  const byId = new Map<string, TransferableTechNodeWithType>();
+  for (const type of uniqueTypes) {
+    for (const node of getTreeForType(type)) {
+      if (!owned.has(node.id) || free.has(node.id) || byId.has(node.id)) continue;
+      byId.set(node.id, {
+        ...node,
+        ...(node.lane === "sector" ? { sectorType: type } : {}),
+      });
+    }
+  }
+  return [...byId.values()].sort(
+    (a, b) =>
+      a.decadeId.localeCompare(b.decadeId) || a.lane.localeCompare(b.lane) || a.slot - b.slot
+  );
+}
+
 /**
  * Nodes the parent owns that the new subsidiary can inherit: the parent's
  * unlocked nodes inside the subsidiary's tree, minus the passed-decade

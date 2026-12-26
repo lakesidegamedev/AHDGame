@@ -36,6 +36,8 @@ import { campaignFundsField } from "./access";
 import { makePoliticalLedgerEntry } from "./ledger";
 import { makePacContributionTx } from "./financialTx";
 import { anchorToLocalAmount, pacRulesForCountry } from "./rules/config";
+import { PAC_CONTRIBUTION_CYCLE_TURNS, resolvePacContributionLaw } from "./rules/contributionLaws";
+import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import {
   clampDisbursementPct,
   disbursementPayouts,
@@ -119,8 +121,14 @@ async function settlePoliticalGroupsTurn(
   currentTurn: number,
   now: Date
 ): Promise<PoliticalGroupsTurnResult> {
-  const state = await getGameStateCore(db);
-  await syncCountryPoliticalGroups(db, "US", now, { includeSponsored: false });
+  const stateRead = getGameStateCore(db);
+  const syncRead = syncCountryPoliticalGroups(db, "US", now, { includeSponsored: false });
+  const pricingRead = loadPacPriceContext(db);
+  const forexRead = isForexEnabled();
+  void stateRead.catch(() => undefined);
+  void pricingRead.catch(() => undefined);
+  void forexRead.catch(() => undefined);
+  await syncRead;
   const groups = await politicalGroupsCollection(db).find({}).toArray();
   if (groups.length === 0) {
     return {
@@ -151,44 +159,146 @@ async function settlePoliticalGroupsTurn(
   );
 
   const sponsoredGroups = groups.filter((group) => isSponsoredGroup(group.kind));
-  if (sponsoredGroups.length > 0) {
-    const partyGroups = sponsoredGroups.filter((group) => group.kind === "party");
-    const unionGroups = sponsoredGroups.filter((group) => group.kind === "union");
-    const partyCountries = [...new Set(partyGroups.map((group) => group.countryId))];
-    const partySequentialIds = [
-      ...new Set(
-        partyGroups.map((group) => Number(group.sponsorPartyId)).filter((id) => Number.isFinite(id))
-      ),
-    ];
-    const unionIds = unionGroups
-      .map((group) => group.sponsorUnionId)
-      .filter((id): id is ObjectId => Boolean(id));
-    const [parties, unions] = await Promise.all([
-      partyGroups.length > 0
-        ? politicalPartiesCollection(db)
-            .find(
-              {
-                countryId: { $in: partyCountries },
-                sequentialId: { $in: partySequentialIds },
+  const partyGroups = sponsoredGroups.filter((group) => group.kind === "party");
+  const unionGroups = sponsoredGroups.filter((group) => group.kind === "union");
+  const partyCountries = [...new Set(partyGroups.map((group) => group.countryId))];
+  const partySequentialIds = [
+    ...new Set(
+      partyGroups.map((group) => Number(group.sponsorPartyId)).filter((id) => Number.isFinite(id))
+    ),
+  ];
+  const unionIds = unionGroups
+    .map((group) => group.sponsorUnionId)
+    .filter((id): id is ObjectId => Boolean(id));
+  const partiesRead =
+    partyGroups.length > 0
+      ? politicalPartiesCollection(db)
+          .find(
+            {
+              countryId: { $in: partyCountries },
+              sequentialId: { $in: partySequentialIds },
+            },
+            {
+              projection: {
+                _id: 1,
+                countryId: 1,
+                sequentialId: 1,
+                chairId: 1,
+                viceChairId: 1,
               },
-              {
-                projection: {
-                  _id: 1,
-                  countryId: 1,
-                  sequentialId: 1,
-                  chairId: 1,
-                  viceChairId: 1,
-                },
-              }
-            )
-            .toArray()
-        : [],
-      unionIds.length > 0
-        ? unionsCollection(db)
-            .find({ _id: { $in: unionIds } }, { projection: { _id: 1, ownerId: 1, ownerType: 1 } })
-            .toArray()
-        : [],
-    ]);
+            }
+          )
+          .toArray()
+      : Promise.resolve([]);
+  const unionsRead =
+    unionIds.length > 0
+      ? unionsCollection(db)
+          .find({ _id: { $in: unionIds } }, { projection: { _id: 1, ownerId: 1, ownerType: 1 } })
+          .toArray()
+      : Promise.resolve([]);
+  const offersRead = billSwayOffersCollection(db)
+    .find(
+      { groupId: { $in: groupIds }, status: { $in: ["pending", "active"] } },
+      {
+        projection: {
+          _id: 1,
+          groupId: 1,
+          countryId: 1,
+          billId: 1,
+          targetKind: 1,
+          targetId: 1,
+          targetName: 1,
+          ballotField: 1,
+          mode: 1,
+          direction: 1,
+          status: 1,
+          amount: 1,
+        },
+      }
+    )
+    .toArray();
+  const headVotesRead = politicalGroupHeadVotesCollection(db)
+    .find(
+      { groupId: { $in: groupIds } },
+      {
+        projection: {
+          groupId: 1,
+          voterKind: 1,
+          voterId: 1,
+          candidateCharacterId: 1,
+        },
+      }
+    )
+    .toArray();
+  const membershipsRead = headVotesRead.then((headVotes) => {
+    const headVoteGroupIds = [...new Set(headVotes.map((vote) => vote.groupId))];
+    return headVoteGroupIds.length > 0
+      ? politicalGroupMembershipsCollection(db)
+          .find(
+            { groupId: { $in: headVoteGroupIds } },
+            { projection: { groupId: 1, characterId: 1 } }
+          )
+          .toArray()
+      : Promise.resolve([]);
+  });
+  const relationshipsRead = offersRead.then((offers) => {
+    const offerGroupIds = [...new Set(offers.map((offer) => offer.groupId))];
+    return offerGroupIds.length > 0
+      ? politicalGroupRelationshipsCollection(db)
+          .find(
+            { groupId: { $in: offerGroupIds } },
+            { projection: { groupId: 1, countryId: 1, targetKind: 1, targetId: 1, score: 1 } }
+          )
+          .toArray()
+      : Promise.resolve([]);
+  });
+  const contributionsRead = politicalGroupContributionsCollection(db)
+    .find(
+      { groupId: { $in: groupIds } },
+      {
+        projection: {
+          groupId: 1,
+          contributorKind: 1,
+          contributorId: 1,
+          contributorName: 1,
+          totalContributed: 1,
+        },
+      }
+    )
+    .toArray();
+  const corporationTargetsRead = politicalCorporationTargetsCollection(db)
+    .find(
+      { groupId: { $in: groupIds } },
+      { projection: { groupId: 1, corporationId: 1, mode: 1, amount: 1, percent: 1 } }
+    )
+    .toArray();
+  const [
+    state,
+    parties,
+    unions,
+    contributions,
+    memberships,
+    corporationTargets,
+    headVotes,
+    offers,
+    relationships,
+    pricing,
+    forex,
+  ] = await Promise.all([
+    stateRead,
+    partiesRead,
+    unionsRead,
+    contributionsRead,
+    membershipsRead,
+    corporationTargetsRead,
+    headVotesRead,
+    offersRead,
+    relationshipsRead,
+    pricingRead,
+    forexRead,
+  ]);
+
+  if (sponsoredGroups.length > 0) {
     const partyByKey = new Map(
       parties.map((party) => [`${party.countryId}:${party.sequentialId}`, party])
     );
@@ -210,31 +320,7 @@ async function settlePoliticalGroupsTurn(
     }
   }
 
-  const [contributions, memberships, corporationTargets, headVotes, offers, relationships] =
-    await Promise.all([
-      politicalGroupContributionsCollection(db)
-        .find({ groupId: { $in: groupIds } })
-        .toArray(),
-      politicalGroupMembershipsCollection(db)
-        .find({ groupId: { $in: groupIds } }, { projection: { groupId: 1, characterId: 1 } })
-        .toArray(),
-      politicalCorporationTargetsCollection(db)
-        .find({ groupId: { $in: groupIds } })
-        .toArray(),
-      politicalGroupHeadVotesCollection(db)
-        .find({ groupId: { $in: groupIds } })
-        .toArray(),
-      billSwayOffersCollection(db)
-        .find({ groupId: { $in: groupIds }, status: { $in: ["pending", "active"] } })
-        .toArray(),
-      politicalGroupRelationshipsCollection(db)
-        .find({ groupId: { $in: groupIds } })
-        .toArray(),
-    ]);
-
-  const pricing = await loadPacPriceContext(db);
   const preset = state?.preset;
-  const forex = await isForexEnabled();
   const fundsField = campaignFundsField(forex);
 
   const contributionStates = new Map<string, ContributionState>();
@@ -276,9 +362,39 @@ async function settlePoliticalGroupsTurn(
       ...(nppCountries.length > 0 ? [{ ceoType: "npp", countryId: { $in: nppCountries } }] : []),
     ],
   };
-  const corporations =
+  const billIds = [...new Set(offers.map((offer) => offer.billId.toHexString()))].map(
+    (id) => new ObjectId(id)
+  );
+  const billsRead =
+    billIds.length > 0
+      ? billsCollection(db)
+          .find(
+            { _id: { $in: billIds } },
+            {
+              projection: {
+                _id: 1,
+                title: 1,
+                status: 1,
+                countryId: 1,
+                stateId: 1,
+                currentChamber: 1,
+                votingEndsAt: 1,
+                votingEndsOnTurn: 1,
+                otherChamberVotingEndsAt: 1,
+                otherChamberVotingEndsOnTurn: 1,
+                overrideVotingEndsAt: 1,
+                overrideVotingEndsOnTurn: 1,
+                votes: 1,
+                otherChamberVotes: 1,
+                vetoOverrideVotes: 1,
+              },
+            }
+          )
+          .toArray()
+      : Promise.resolve([]);
+  const corporationsRead =
     targetCorpIds.length > 0 || nppCountries.length > 0
-      ? await corporationsCollection(db)
+      ? corporationsCollection(db)
           .find(corporationQuery, {
             projection: {
               _id: 1,
@@ -290,55 +406,30 @@ async function settlePoliticalGroupsTurn(
             },
           })
           .toArray()
-      : [];
+      : Promise.resolve([]);
+  const [corporations, bills] = await Promise.all([corporationsRead, billsRead]);
   const corporationsById = new Map(corporations.map((corp) => [corp._id.toString(), corp]));
   const nppCorpIds = corporations.filter((corp) => corp.ceoType === "npp").map((corp) => corp._id);
-  const sectors =
+  const sectorRows =
     nppCorpIds.length > 0
       ? await corporateSectorsCollection(db)
-          .find(
-            { corporationId: { $in: nppCorpIds } },
-            { projection: { corporationId: 1, sectorType: 1 } }
-          )
+          .aggregate<{ _id: { corporationId: ObjectId; sectorType: string } }>([
+            { $match: { corporationId: { $in: nppCorpIds } } },
+            {
+              $group: {
+                _id: { corporationId: "$corporationId", sectorType: "$sectorType" },
+              },
+            },
+          ])
           .toArray()
       : [];
   const sectorsByCorp = new Map<string, Set<string>>();
-  for (const sector of sectors) {
-    const key = sector.corporationId.toString();
+  for (const row of sectorRows) {
+    const key = row._id.corporationId.toString();
     const set = sectorsByCorp.get(key) ?? new Set<string>();
-    set.add(sector.sectorType);
+    set.add(row._id.sectorType);
     sectorsByCorp.set(key, set);
   }
-
-  const billIds = [...new Set(offers.map((offer) => offer.billId.toHexString()))].map(
-    (id) => new ObjectId(id)
-  );
-  const bills = billIds.length
-    ? await billsCollection(db)
-        .find(
-          { _id: { $in: billIds } },
-          {
-            projection: {
-              _id: 1,
-              title: 1,
-              status: 1,
-              countryId: 1,
-              stateId: 1,
-              currentChamber: 1,
-              votingEndsAt: 1,
-              votingEndsOnTurn: 1,
-              otherChamberVotingEndsAt: 1,
-              otherChamberVotingEndsOnTurn: 1,
-              overrideVotingEndsAt: 1,
-              overrideVotingEndsOnTurn: 1,
-              votes: 1,
-              otherChamberVotes: 1,
-              vetoOverrideVotes: 1,
-            },
-          }
-        )
-        .toArray()
-    : [];
   const billById = new Map(bills.map((bill) => [bill._id.toString(), bill]));
 
   const membersByGroup = new Map<string, Set<string>>();
@@ -444,25 +535,81 @@ async function settlePoliticalGroupsTurn(
     }
   };
 
+  const pacLawState = await gameStateCollection(db)
+    .findOne({ _id: "current" }, { projection: { pacContributionLawsByCountry: 1 } })
+    .catch(() => null);
+  const pacLawsByCountry = pacLawState?.pacContributionLawsByCountry ?? null;
+
+  const corpCycleCapCountries = new Set<PoliticalGroup["countryId"]>();
+  const corpCycleCapActorIds = new Set<string>();
   for (const target of corporationTargets as PoliticalCorporationTarget[]) {
     const groupState = groupStates.get(target.groupId.toString());
     const corp = corporationsById.get(target.corporationId.toString());
     if (!groupState || !corp) continue;
+    const law = resolvePacContributionLaw(groupState.group.countryId, pacLawsByCountry);
+    if (law.allowCorporatePacContributions && law.perCycleContributionCapAnchor != null) {
+      corpCycleCapCountries.add(groupState.group.countryId);
+      corpCycleCapActorIds.add(corp._id.toString());
+    }
+  }
+  const corpCycleUsedByKey = new Map<string, number>();
+  if (corpCycleCapCountries.size > 0 && corpCycleCapActorIds.size > 0) {
+    const recentCorpContributions = await politicalGroupLedgerCollection(db)
+      .find(
+        {
+          countryId: { $in: [...corpCycleCapCountries] },
+          type: "contribution",
+          actorKind: "corporation",
+          actorId: { $in: [...corpCycleCapActorIds].map((id) => new ObjectId(id)) },
+          turn: { $gte: Math.max(0, currentTurn - PAC_CONTRIBUTION_CYCLE_TURNS + 1) },
+        },
+        { projection: { countryId: 1, actorId: 1, amount: 1 } }
+      )
+      .toArray();
+    for (const row of recentCorpContributions) {
+      if (!row.actorId || !row.countryId) continue;
+      const key = `${row.countryId}:${row.actorId.toString()}`;
+      corpCycleUsedByKey.set(key, (corpCycleUsedByKey.get(key) ?? 0) + (row.amount ?? 0));
+    }
+  }
+
+  for (const target of corporationTargets as PoliticalCorporationTarget[]) {
+    const groupState = groupStates.get(target.groupId.toString());
+    const corp = corporationsById.get(target.corporationId.toString());
+    if (!groupState || !corp) continue;
+    const contributionLaw = resolvePacContributionLaw(groupState.group.countryId, pacLawsByCountry);
+    if (!contributionLaw.allowCorporatePacContributions) continue;
     const rules = pacRulesForCountry(groupState.group.countryId);
     const localPerAnchor = pacLocalPerAnchor(
       { rates: pricing.rates, preset, priceLevel: pricing.priceLevel },
       groupState.group.countryId
     );
     const remainingCash = Math.max(0, corp.liquidCapital ?? 0);
+    let maxLocal = anchorToLocalAmount(
+      Math.min(rules.corpTargetMaxAnchor, contributionLaw.maxContributionAnchor),
+      localPerAnchor
+    );
+    const cycleKey = `${groupState.group.countryId}:${corp._id.toString()}`;
+    if (contributionLaw.perCycleContributionCapAnchor != null) {
+      const cycleCapLocal = anchorToLocalAmount(
+        contributionLaw.perCycleContributionCapAnchor,
+        localPerAnchor
+      );
+      const usedLocal = corpCycleUsedByKey.get(cycleKey) ?? 0;
+      maxLocal = Math.min(maxLocal, Math.max(0, cycleCapLocal - usedLocal));
+    }
     const amount = corporateTargetDonation({
       liquidCapital: remainingCash,
       mode: target.mode,
       amount: target.amount,
       percent: target.percent,
       percentCap: rules.corpTargetPercentCap,
-      maxLocal: anchorToLocalAmount(rules.corpTargetMaxAnchor, localPerAnchor),
+      maxLocal,
     });
     if (amount <= 0) continue;
+    if (contributionLaw.perCycleContributionCapAnchor != null) {
+      corpCycleUsedByKey.set(cycleKey, (corpCycleUsedByKey.get(cycleKey) ?? 0) + amount);
+    }
     addCorpDelta(corp._id, -amount);
     corp.liquidCapital = remainingCash - amount;
     groupState.treasury += amount;
@@ -504,9 +651,14 @@ async function settlePoliticalGroupsTurn(
         if (remainingCash <= 0) break;
         const groupState = groupStates.get(group._id.toString());
         if (!groupState) continue;
+        const contributionLaw = resolvePacContributionLaw(group.countryId, pacLawsByCountry);
+        if (!contributionLaw.allowCorporatePacContributions) continue;
         const rules = pacRulesForCountry(group.countryId);
         const localPerAnchor = pacLocalPerAnchor(pricing, group.countryId);
-        const requested = anchorToLocalAmount(rules.alignedNppIncomeAnchor, localPerAnchor);
+        const requested = anchorToLocalAmount(
+          Math.min(rules.alignedNppIncomeAnchor, contributionLaw.maxContributionAnchor),
+          localPerAnchor
+        );
         const amount = Math.max(0, Math.min(requested, Math.floor(remainingCash)));
         if (amount <= 0) continue;
         remainingCash -= amount;

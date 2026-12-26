@@ -29,6 +29,11 @@ export const advertisingAgreementProposalSchema = z
     buyerCorpId: schemas.objectId.optional(),
     allocationShareBps,
     durationTurns,
+    /**
+     * For intra-group parent -> media subsidiary proposals: activate immediately
+     * when true (default true for controlled media subsidiaries).
+     */
+    executeImmediately: z.boolean().optional(),
   })
   .refine((body) => (body.supplierCorpId ? !body.buyerCorpId : !!body.buyerCorpId), {
     message: "Provide exactly one of supplierCorpId or buyerCorpId",

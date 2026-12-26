@@ -119,9 +119,9 @@ describe("principal-first financed build cancellation", () => {
       {
         $set: {
           sectorType: "energy",
-          capitalStock: 250,
+          capitalStock: 6_250,
           plantCount: 1,
-          plantUnitRemainder: 50,
+          plantUnitRemainder: 1_250,
           plantWearUnits: 2,
           activeCapacityPercent: 50,
           buildDeliverySettledTurn: 12,
@@ -144,11 +144,11 @@ describe("principal-first financed build cancellation", () => {
       ownerRefund: 25000,
     });
     expect(await w.db.collection("corporateSectors").findOne({ _id: w.sectorId })).toMatchObject({
-      capitalStock: 250,
+      capitalStock: 6_250,
       plantCount: 1,
-      plantUnitRemainder: 0,
+      plantUnitRemainder: 1_200,
       plantWearUnits: 2,
-      operatingCapacityUnits: 125,
+      operatingCapacityUnits: 3_125,
       capacityBookAnchor: 200000,
       buildQueue: [],
     });

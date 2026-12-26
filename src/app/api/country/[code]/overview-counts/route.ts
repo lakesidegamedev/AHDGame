@@ -90,27 +90,33 @@ async function countPoliticians(db: Db, countryId: CountryId): Promise<number> {
  * Explore directory should surface the Command Economy dashboard link. Only
  * multi-SOE command countries do any work here; everyone else short-circuits.
  */
-async function resolveCommandEconomyActive(db: Db, countryId: CountryId): Promise<boolean> {
+const OVERVIEW_COUNTS_TTL_MS = 30_000;
+const overviewCountsCache = new Map<string, { expiresAt: number; data: OverviewCounts }>();
+const overviewCountsInflight = new Map<string, Promise<OverviewCounts>>();
+
+/** Test / admin seam: drop cached overview counts. */
+export function invalidateOverviewCountsCache(): void {
+  overviewCountsCache.clear();
+  overviewCountsInflight.clear();
+}
+
+async function resolveCommandEconomyActive(
+  db: Db,
+  countryId: CountryId,
+  sharedBudget: { economicFactors?: { marketizationLevel?: number } } | null | undefined
+): Promise<boolean> {
   if (!commandEconomyOffices(countryId)) return false;
-  const [config, state, budget] = await Promise.all([
+  const [config, state] = await Promise.all([
     gameConfigCollection(db).findOne(
       { _id: "default" },
       { projection: { commandEconomyEnabled: 1 } }
     ),
     gameStateCollection(db).findOne({ _id: "current" }, { projection: { currentYear: 1 } }),
-    federalBudgetCollection(db).findOne(
-      { _id: getNationalBudgetId(countryId) } as { _id: "federal" },
-      {
-        projection: { "economicFactors.marketizationLevel": 1 },
-      }
-    ),
   ]);
   const enabled = config?.commandEconomyEnabled === true;
   if (!enabled) return false;
   const currentYear = state?.currentYear ?? null;
-  // Prefer the persisted level over the era schedule: the stored-level registry
-  // is process-local, so this process must read the persisted value.
-  const persisted = budget?.economicFactors?.marketizationLevel;
+  const persisted = sharedBudget?.economicFactors?.marketizationLevel;
   const level =
     typeof persisted === "number" && Number.isFinite(persisted)
       ? persisted
@@ -135,24 +141,22 @@ async function resolveCommandEconomyActive(db: Db, countryId: CountryId): Promis
  */
 async function resolveFiscalFigures(
   db: Db,
-  countryId: CountryId
+  countryId: CountryId,
+  budget: {
+    gdp?: number;
+    gdpSmoothed?: number;
+    revenue?: { total: number };
+    spending?: { total: number };
+  } | null
 ): Promise<{ gdpMillions: number | null; budgetBalancePctGdp: number | null }> {
-  const [budget, gdpAgg] = await Promise.all([
-    federalBudgetCollection(db).findOne(
-      { _id: getNationalBudgetId(countryId) } as { _id: "federal" },
-      {
-        projection: { gdp: 1, gdpSmoothed: 1, "revenue.total": 1, "spending.total": 1 },
-      }
-    ),
-    statesCollection(db)
-      .aggregate<{ _id: null; gdpMillions: number }>([
-        { $match: { countryId } },
-        { $group: { _id: null, gdpMillions: { $sum: "$gdp" } } },
-      ])
-      .toArray(),
-  ]);
-
   if (!budget) return { gdpMillions: null, budgetBalancePctGdp: null };
+
+  const gdpAgg = await statesCollection(db)
+    .aggregate<{ _id: null; gdpMillions: number }>([
+      { $match: { countryId } },
+      { $group: { _id: null, gdpMillions: { $sum: "$gdp" } } },
+    ])
+    .toArray();
 
   const summedMillions = gdpAgg[0]?.gdpMillions;
   const liveMillions =
@@ -183,6 +187,21 @@ async function resolveColdWarDefcon(db: Db, countryId: CountryId): Promise<numbe
 }
 
 async function assembleOverviewCounts(db: Db, countryId: CountryId): Promise<OverviewCounts> {
+  // Fetch the national budget once and share it across command-economy and fiscal checks.
+  const budgetPromise = orNull(
+    federalBudgetCollection(db).findOne(
+      { _id: getNationalBudgetId(countryId) } as { _id: "federal" },
+      {
+        projection: {
+          gdp: 1,
+          gdpSmoothed: 1,
+          "revenue.total": 1,
+          "spending.total": 1,
+          "economicFactors.marketizationLevel": 1,
+        },
+      }
+    )
+  );
   const [
     parties,
     politicians,
@@ -220,13 +239,15 @@ async function assembleOverviewCounts(db: Db, countryId: CountryId): Promise<Ove
         .findOne({ _id: getBankId(countryId) }, { projection: { primeRate: 1 } })
         .then((bank) => bank?.primeRate ?? null)
     ),
-    orNull(resolveCommandEconomyActive(db, countryId)).then((v) => v ?? false),
+    orNull(budgetPromise.then((b) => resolveCommandEconomyActive(db, countryId, b))).then(
+      (v) => v ?? false
+    ),
     orNull(unionsCollection<Document>(db).countDocuments({ countryId })),
     orNull(
       referendumsCollection<Document>(db).countDocuments({ countryId, status: "campaigning" })
     ),
     orNull(referendumsCollection<Document>(db).countDocuments({ countryId })),
-    orNull(resolveFiscalFigures(db, countryId)),
+    orNull(budgetPromise.then((b) => resolveFiscalFigures(db, countryId, b as never))),
     orNull(resolveColdWarDefcon(db, countryId)),
     // Hulls and wings this nation owns. Gates the command link: no fleet, no row.
     orNull(
@@ -268,9 +289,36 @@ export async function GET(_request: Request, { params }: { params: Promise<{ cod
       return errorResponse(400, "Invalid country code");
     }
     const db = await getDb();
-    const counts = await assembleOverviewCounts(db, countryId);
+    let counts: OverviewCounts;
+    if (typeof db.databaseName !== "string" || db.databaseName.length === 0) {
+      counts = await assembleOverviewCounts(db, countryId);
+    } else {
+      const cacheKey = `${db.databaseName}:${countryId}`;
+      const now = Date.now();
+      const cached = overviewCountsCache.get(cacheKey);
+      if (cached && now < cached.expiresAt) {
+        counts = cached.data;
+      } else {
+        let inflight = overviewCountsInflight.get(cacheKey);
+        if (!inflight) {
+          inflight = assembleOverviewCounts(db, countryId)
+            .then((data) => {
+              overviewCountsCache.set(cacheKey, {
+                expiresAt: Date.now() + OVERVIEW_COUNTS_TTL_MS,
+                data,
+              });
+              return data;
+            })
+            .finally(() => {
+              overviewCountsInflight.delete(cacheKey);
+            });
+          overviewCountsInflight.set(cacheKey, inflight);
+        }
+        counts = await inflight;
+      }
+    }
     return NextResponse.json(counts, {
-      headers: { "Cache-Control": "no-store, max-age=0, no-transform" },
+      headers: { "Cache-Control": "no-store, max-age=0" },
     });
   } catch (error) {
     return handleRouteError(error);

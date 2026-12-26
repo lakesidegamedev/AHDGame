@@ -39,6 +39,7 @@ import { conflictCivilianLossHistoryCollection } from "./conflictCivilianLossHis
 import { conflictsCollection } from "./conflicts";
 import { congressLeadersCollection } from "./congressLeaders";
 import { congressionalDistrictsCollection } from "./congressionalDistricts";
+import { constitutionalChallengesCollection } from "./constitutionalChallenges";
 import { contestRoundsCollection } from "./contestRounds";
 import { corporateSectorsCollection } from "./corporateSectors";
 import { corporationCeoVotesCollection } from "./corporationCeoVotes";
@@ -112,6 +113,7 @@ const adapters: [name: string, open: (source: CollectionSource) => unknown][] = 
   ["conflicts", conflictsCollection],
   ["congressLeaders", congressLeadersCollection],
   ["congressionalDistricts", congressionalDistrictsCollection],
+  ["constitutionalChallenges", constitutionalChallengesCollection],
   ["contestRounds", contestRoundsCollection],
   ["corporateSectors", corporateSectorsCollection],
   ["corporationCeoVotes", corporationCeoVotesCollection],

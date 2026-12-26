@@ -98,7 +98,7 @@ describe("POST /api/character/loc/payment-mode", () => {
       currency: "USD",
       mode: "io",
       changedAtTurn: 100,
-      nextEligibleTurn: 124,
+      nextEligibleTurn: 112,
     });
     expect(updateOne).toHaveBeenCalledWith(
       expect.anything(),
@@ -150,12 +150,12 @@ describe("POST /api/character/loc/payment-mode", () => {
       },
     });
     setupDb();
-    vi.mocked(getCurrentTurn).mockResolvedValue(100); // 100 - 90 = 10 < 24
+    vi.mocked(getCurrentTurn).mockResolvedValue(100); // 100 - 90 = 10 < 12
 
     const res = await POST(makeRequest({ currency: "USD", mode: "pi" }));
     const body = await res.json();
     expect(res.status).toBe(409);
-    expect(body.nextEligibleTurn).toBe(114);
+    expect(body.nextEligibleTurn).toBe(102);
     expect(insertLocLedgerEntry).not.toHaveBeenCalled();
   });
 

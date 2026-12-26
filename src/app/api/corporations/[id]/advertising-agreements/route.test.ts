@@ -334,4 +334,64 @@ describe("POST advertising agreements", () => {
     });
     expect(db.collectionMocks.advertisingAgreements.insertOne).toHaveBeenCalledTimes(1);
   });
+
+  it("immediately executes an intra-group agreement with an NPP-run media subsidiary", async () => {
+    flagOn();
+    turnAt(120);
+    supplierSectors(["standard"]);
+    const nppMediaSub = {
+      _id: supplierId,
+      userId: new ObjectId("000000000000000000000000"),
+      type: "media",
+      ceoType: "npp",
+      totalShares: 1000,
+      shareholders: [{ corporationId: buyerId, shares: 1000 }],
+    };
+    const { resolveCorporation } = await import("@/lib/api/corporations/resolveQuery");
+    vi.mocked(resolveCorporation).mockImplementation(async (_db: unknown, id: string) => {
+      if (id === BUYER_ID) return { ok: true, corporation: { ...buyerCorp } } as never;
+      if (id === SUPPLIER_ID) return { ok: true, corporation: nppMediaSub } as never;
+      return {
+        ok: false,
+        response: Response.json({ error: "Corporation not found" }, { status: 404 }),
+      } as never;
+    });
+
+    db.collection("advertisingAgreements");
+    let inserted: Record<string, unknown> | null = null;
+    db.collectionMocks.advertisingAgreements.insertOne.mockImplementation(async (doc: unknown) => {
+      inserted = { ...(doc as Record<string, unknown>) };
+      return { insertedId: (doc as { _id: string })._id };
+    });
+    db.collectionMocks.advertisingAgreements.find.mockReturnValue(createAsyncIterableCursor([]));
+    db.collectionMocks.advertisingAgreements.findOne.mockImplementation(async () => inserted);
+    db.collectionMocks.advertisingAgreements.updateOne.mockImplementation(
+      async (_filter: unknown, update: { $set?: Record<string, unknown> }) => {
+        if (inserted && update.$set) {
+          inserted = { ...inserted, ...update.$set };
+        }
+        return { matchedCount: 1, modifiedCount: 1 };
+      }
+    );
+
+    const response = await POST(
+      postRequest({
+        supplierCorpId: SUPPLIER_ID,
+        allocationShareBps: 2500,
+        durationTurns: 24,
+      }),
+      { params: Promise.resolve({ id: BUYER_ID }) }
+    );
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body.success).toBe(true);
+    expect(body.executedIntraGroup).toBe(true);
+    expect(body.agreement).toMatchObject({
+      buyerCorpId: BUYER_ID,
+      supplierCorpId: SUPPLIER_ID,
+      allocationShareBps: 2500,
+      status: "active",
+    });
+  });
 });

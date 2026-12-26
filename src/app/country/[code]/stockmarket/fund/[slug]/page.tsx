@@ -3,8 +3,12 @@ import { apiErrorText } from "@/lib/errors/catalog";
 import { MARKET_TIMEFRAMES } from "@/lib/stockExchange/rules/calendar";
 
 import { use, useCallback, useEffect, useState, Suspense } from "react";
+import Link from "next/link";
 import BackButton from "@/components/BackButton";
+import { CountryFlag } from "@/components/CountryFlag";
 import { Skeleton } from "@/components/ui";
+import type { CountryId } from "@/lib/constants/countriesCore";
+import { countryUrl } from "@/lib/urls";
 import { useCurrency } from "@/contexts/CurrencyContext";
 import { NavChangeBadge } from "@/components/indexFunds/NavChangeBadge";
 import type { FundDetail } from "@/components/indexFunds/types";
@@ -24,7 +28,6 @@ import { SponsorshipCard } from "@/components/indexFunds/SponsorshipCard";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { fetchJson } from "@/lib/observability/fetchJson";
 import type { PriceChangeTimeframe } from "../../components/StockList";
-import { pillClass } from "@/components/ui/selectedState";
 
 export default function FundDetailPage({
   params,
@@ -203,12 +206,22 @@ function FundDetailPageInner({ params }: { params: Promise<{ code: string; slug:
             <h1 className="mt-3 text-heading sm:text-display font-semibold leading-tight tracking-tight">
               {fund.name}
             </h1>
-            <p className="mt-2.5 text-body-sm text-muted">
-              {fund.scope === "country" ? `${fund.countryId} broad index` : "Global index"} ·{" "}
-              {fund.anchorCurrencyCode} anchor
-              {fund.sectorType ? ` · ${fund.sectorType}` : ""} ·{" "}
-              {fund.holdings.length + (fund.bondHoldings?.length ?? 0)} constituents
-              {fund.lastRebalancedAt ? ` · rebalances every 24 turns` : ""}
+            <p className="mt-2.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-body-sm text-muted">
+              {fund.scope === "country" && fund.countryId ? (
+                <Link
+                  href={countryUrl(fund.countryId)}
+                  className="inline-flex items-center gap-1.5 font-medium text-foreground hover:text-primary hover:underline"
+                >
+                  <CountryFlag country={fund.countryId as CountryId} size="sm" />
+                  <span>{fund.countryId} broad index</span>
+                </Link>
+              ) : (
+                <span>Global index</span>
+              )}
+              <span>· {fund.anchorCurrencyCode} anchor</span>
+              {fund.sectorType ? <span>· {fund.sectorType}</span> : null}
+              <span>· {fund.holdings.length + (fund.bondHoldings?.length ?? 0)} constituents</span>
+              {fund.lastRebalancedAt ? <span>· rebalances every 24 turns</span> : null}
             </p>
           </div>
           <div className="shrink-0 text-left sm:text-right">
@@ -249,7 +262,7 @@ function FundDetailPageInner({ params }: { params: Promise<{ code: string; slug:
           onSuccess={() => void load()}
         />
 
-        {/* Stat strip — open hairline (no nested cards) */}
+        {/* Stat strip - open hairline (no nested cards) */}
         <div className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4 border-b border-card-border py-3">
           {[
             { label: "AUM", value: formatAmount(fund.aumAnchor, ccy) },
@@ -257,7 +270,7 @@ function FundDetailPageInner({ params }: { params: Promise<{ code: string; slug:
             { label: "Holders", value: summary.totalHolders.toLocaleString("en-US") },
             {
               label: "Backing ratio",
-              value: fund.backingRatio != null ? `${(fund.backingRatio * 100).toFixed(1)}%` : "—",
+              value: fund.backingRatio != null ? `${(fund.backingRatio * 100).toFixed(1)}%` : "-",
             },
           ].map((s) => (
             <div key={s.label} className="whitespace-nowrap">
@@ -278,8 +291,8 @@ function FundDetailPageInner({ params }: { params: Promise<{ code: string; slug:
         {/* Two-column grid: tabs left, sticky trade right */}
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_350px]">
           <div className="min-w-0 space-y-5">
-            {/* Card-style tab bar */}
-            <div className="flex flex-wrap gap-2" role="tablist">
+            {/* Hairline underline tab bar */}
+            <div className="flex gap-1 overflow-x-auto border-b border-card-border" role="tablist">
               {tabs.map((t) => {
                 const active = activeTab === t.key;
                 return (
@@ -288,18 +301,18 @@ function FundDetailPageInner({ params }: { params: Promise<{ code: string; slug:
                     onClick={() => setActiveTab(t.key)}
                     role="tab"
                     aria-selected={active}
-                    className={`inline-flex items-center gap-2 px-4 py-1.5 text-body-sm ${pillClass(active)}`}
+                    className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-3.5 py-2.5 text-body-sm font-medium transition-colors ${
+                      active
+                        ? "border-primary text-foreground"
+                        : "border-transparent text-muted hover:border-card-border hover:text-foreground"
+                    }`}
                   >
-                    {t.label}
+                    <span>{t.label}</span>
                     {t.count && (
                       <span
-                        className="rounded-full px-1.5 py-px font-mono text-body-sm font-bold"
-                        style={{
-                          background: active
-                            ? "color-mix(in srgb, var(--primary-foreground) 25%, transparent)"
-                            : "var(--card-elevated)",
-                          color: active ? "var(--primary-foreground)" : "var(--muted)",
-                        }}
+                        className={`rounded-full px-1.5 py-px font-mono text-body-sm tabular-nums ${
+                          active ? "bg-primary/15 text-primary" : "bg-card-muted text-muted"
+                        }`}
                       >
                         {t.count}
                       </span>
@@ -312,7 +325,7 @@ function FundDetailPageInner({ params }: { params: Promise<{ code: string; slug:
             {activeTab === "overview" && (
               <div className="animate-fade-in space-y-5">
                 {/* NAV chart card */}
-                <div className="overflow-hidden rounded-xl border border-card-border bg-card shadow-sm">
+                <div className="overflow-hidden rounded-xl border border-card-border bg-card shadow-card">
                   <FundNavChart history={navHistory} />
                 </div>
 

@@ -73,7 +73,7 @@ export const INVESTMENT_CHARTER_CAPITAL_FRACTION = 1 / 3;
  * cooldown only exists to stop a bank flipping charter every few turns to
  * arbitrage whichever facility happens to be cheaper.
  */
-export const CHARTER_SWITCH_COOLDOWN_TURNS = 24;
+export const CHARTER_SWITCH_COOLDOWN_TURNS = 12;
 
 export type CharterEligibilityResult = {
   eligible: boolean;

@@ -43,15 +43,18 @@ import { isSameCountry } from "@/lib/api/sameCountry";
 import {
   toIsoStringOrNull,
   getRegionState,
+  getCountryParties,
+  getRegionStatePartyOrgRows,
+  electorateProjectionPartiesFromDocs,
   getUserData,
   getCurrentPartyNav,
   getRegionDemographics,
-  getElectorateProjectionParties,
   getRegionTurnout,
   getStatePartyBudgets,
   getRegionPartyOrg,
   getRegionGovernmentApproval,
   getRegionPlayers,
+  getRegionPlayerCount,
   serializeRegionPlayers,
   getRegionNPPs,
   getRegionOfficials,
@@ -61,7 +64,6 @@ import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
 import { getRegionOfficialBuckets } from "@/lib/legislature/chamberOfficeType";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
-import { statesCollection } from "@/lib/db/repositories/states";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 import { demographicDefaultsCollection } from "@/lib/db/repositories/demographicDefaults";
 import { loadCountryLeanScale } from "@/lib/regionLean/loadCountryLeanScale";
@@ -87,8 +89,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   }
 
   const stateId = id;
-  const db = await getDb();
-  const state = await statesCollection(db).findOne({ _id: stateId, countryId: countryId });
+  const state = await getRegionState(stateId, countryId);
   if (!state) return {};
   const config = getCountryConfig(countryId);
   return {
@@ -104,42 +105,82 @@ async function renderUKRegion(regionCode: string) {
   if (!region) notFound();
 
   const stateId = regionCode;
-  // Parallelize all independent data fetching
+  // Wave 1: independent region, party, config, and world-clock reads.
   const db = await getDb();
   const [
     state,
     userData,
-    officials,
     players,
-    npps,
     demographicsData,
-    partyOrg,
     approvalData,
     turnoutData,
-    overview,
+    countryParties,
+    partyOrgRows,
     ukGameState,
+    ukGameConfig,
     ukDemographicDefaults,
   ] = await Promise.all([
     getRegionState(stateId, "UK"),
     getAuthUserWithCharacter(),
-    getRegionOfficials(stateId, "UK"),
-    getRegionPlayers(stateId),
-    getRegionNPPs(stateId, "UK"),
+    getRegionPlayers(stateId, "UK"),
     getRegionDemographics(stateId, "UK"),
-    getRegionPartyOrg(stateId, "UK"),
     getRegionGovernmentApproval(stateId, "UK"),
     getRegionTurnout(stateId, "UK"),
-    getStateOverview(db, { countryId: "UK", stateId }),
-    // Independent of every other query — batch it instead of a trailing RTT (O2).
+    getCountryParties("UK"),
+    getRegionStatePartyOrgRows(stateId, "UK"),
     gameStateCollection(db).findOne(
       { _id: "current" },
-      { projection: { preset: 1, currentYear: 1, startingYear: 1 } }
+      { projection: { preset: 1, currentYear: 1, startingYear: 1, currentTurn: 1 } }
+    ),
+    gameConfigCollection(db).findOne(
+      { _id: "default" },
+      { projection: { regionalConditionsOverviewEnabled: 1 } }
     ),
     demographicDefaultsCollection(db).findOne(
       { _id: stateId },
       { projection: { layer1PositionOverrides: 1, layer1TurnoutOverrides: 1 } }
     ),
   ]);
+
+  const ukActivePreset = ukGameState?.preset ?? DEFAULT_SEED_PRESET;
+  const ukPriorityContext = priorityWorldContext(ukGameState);
+
+  // Wave 2: reuse preloaded parties, statePartyOrg rows, state, and gameState.
+  const [officials, npps, partyOrg, overview, currentParty, ukBucketProfile, ukOfficeCanManage] =
+    await Promise.all([
+      getRegionOfficials(stateId, "UK", countryParties),
+      getRegionNPPs(stateId, "UK", countryParties),
+      getRegionPartyOrg(stateId, "UK", { rows: partyOrgRows, parties: countryParties }),
+      getStateOverview(
+        db,
+        { countryId: "UK", stateId },
+        {
+          partyOrgRows,
+          parties: countryParties,
+          stateDoc: state,
+          gameStateDoc: ukGameState ?? null,
+        }
+      ),
+      getCurrentPartyNav(userData?.character, countryParties),
+      loadProfileLegislativePriorities(
+        db,
+        getBucketProfileForRegion(
+          "UK",
+          stateId,
+          ukActivePreset,
+          null,
+          ukPriorityContext.yearContext,
+          ukDemographicDefaults?.layer1PositionOverrides,
+          ukDemographicDefaults?.layer1TurnoutOverrides
+        ),
+        "UK",
+        stateId,
+        ukPriorityContext.priorityYear
+      ),
+      userData?.character?._id
+        ? resolveOfficeAccess(db, "UK", stateId, userData.character._id).then((a) => a.canManage)
+        : Promise.resolve(false),
+    ]);
 
   const { demographics } = demographicsData;
   const governmentApproval = approvalData?.approval ?? null;
@@ -165,8 +206,8 @@ async function renderUKRegion(regionCode: string) {
 
   const serializedState = state
     ? {
-        ...state,
         _id: state._id,
+        countryId: state.countryId,
         name: state.name,
         population: state.population,
         gdp: state.gdp,
@@ -181,26 +222,8 @@ async function renderUKRegion(regionCode: string) {
     : null;
 
   const serializedPartyOrg = serializePartyOrg(partyOrg, false);
-  const currentParty = await getCurrentPartyNav(userData?.character);
 
-  const ukActivePreset = ukGameState?.preset ?? DEFAULT_SEED_PRESET;
-  const ukPriorityContext = priorityWorldContext(ukGameState);
   const censusData = getRegionCensusData("UK", stateId, ukActivePreset);
-  const ukBucketProfile = await loadProfileLegislativePriorities(
-    db,
-    getBucketProfileForRegion(
-      "UK",
-      stateId,
-      ukActivePreset,
-      null,
-      ukPriorityContext.yearContext,
-      ukDemographicDefaults?.layer1PositionOverrides,
-      ukDemographicDefaults?.layer1TurnoutOverrides
-    ),
-    "UK",
-    stateId,
-    ukPriorityContext.priorityYear
-  );
 
   const serializedMps = officials.map((o) => ({
     _id: o._id.toString(),
@@ -259,19 +282,7 @@ async function renderUKRegion(regionCode: string) {
     stateId === "NIR" ||
     stateId === "LON";
 
-  // Office-link visibility: holder OR authorized party officer of an NPP-held
-  // First Minister's office (state Chair/Vice; national Chair/Vice when neither).
-  const ukOfficeCanManage = userData?.character?._id
-    ? (await resolveOfficeAccess(db, "UK", stateId, userData.character._id)).canManage
-    : false;
-
-  // Bug #0668: treat a viewer from another country as unaffiliated for this UK
-  // region so cross-country party-id collisions don't surface party actions.
-  const gameConfig = await gameConfigCollection(db).findOne(
-    { _id: "default" },
-    { projection: { regionalConditionsOverviewEnabled: 1 } }
-  );
-  const regionalConditionsOverviewEnabled = await isRegionalConditionsOverviewEnabled(gameConfig);
+  const regionalConditionsOverviewEnabled = await isRegionalConditionsOverviewEnabled(ukGameConfig);
 
   const viewerPartyIdForRegion = isSameCountry(userData?.character, { countryId: "UK" })
     ? (userData?.character?.party ?? null)
@@ -315,43 +326,40 @@ async function renderUKRegion(regionCode: string) {
 
 async function renderGenericRegion(countryId: CountryId, regionCode: string) {
   const stateId = regionCode;
-  const state = await getRegionState(stateId, countryId);
-  if (!state) notFound();
-
-  // Parallelize all independent data fetching. gameState (preset) and gameConfig
-  // are independent of every other query and of each other, so they join the
-  // batch instead of bookending it with two extra sequential round trips (O2).
   const db = await getDb();
+
+  // Wave 1: state (cached with generateMetadata) plus all independent region,
+  // party, config, world-clock, SEZ, and lean-scale reads.
   const [
+    state,
     userData,
-    officials,
     approvalData,
     players,
-    npps,
+    playerCount,
     demographicsData,
-    partyOrg,
     turnoutData,
-    overview,
     partyBudgetsByPartyId,
-    regLedger,
+    countryParties,
+    partyOrgRows,
     gameStateDoc,
     gameConfig,
     demographicDefaults,
+    leanScale,
+    specialEconomicZoneStateId,
   ] = await Promise.all([
+    getRegionState(stateId, countryId),
     getUserData(),
-    getRegionOfficials(stateId, countryId),
     getRegionGovernmentApproval(stateId, countryId),
-    getRegionPlayers(stateId),
-    getRegionNPPs(stateId, countryId),
+    getRegionPlayers(stateId, countryId),
+    getRegionPlayerCount(stateId, countryId),
     getRegionDemographics(stateId, countryId),
-    getRegionPartyOrg(stateId, countryId),
     getRegionTurnout(stateId, countryId),
-    getStateOverview(db, { countryId, stateId }),
     getStatePartyBudgets(db, countryId, stateId),
-    getStateRegLedger(db, { countryId, stateId }),
+    getCountryParties(countryId),
+    getRegionStatePartyOrgRows(stateId, countryId),
     gameStateCollection(db).findOne(
       { _id: "current" },
-      { projection: { preset: 1, currentYear: 1, startingYear: 1 } }
+      { projection: { preset: 1, currentYear: 1, startingYear: 1, currentTurn: 1 } }
     ),
     gameConfigCollection(db).findOne(
       { _id: "default" },
@@ -361,58 +369,67 @@ async function renderGenericRegion(countryId: CountryId, regionCode: string) {
       { _id: stateId },
       { projection: { layer1PositionOverrides: 1, layer1TurnoutOverrides: 1 } }
     ),
+    loadCountryLeanScale(db, countryId),
+    activeSpecialEconomicZone(db, countryId),
   ]);
+  if (!state) notFound();
 
   const activePreset = gameStateDoc?.preset ?? DEFAULT_SEED_PRESET;
   const priorityContext = priorityWorldContext(gameStateDoc);
+  const regionalConditionsOverviewEnabled = await isRegionalConditionsOverviewEnabled(gameConfig);
+  const regionParties = electorateProjectionPartiesFromDocs(countryParties);
 
-  // The remaining reads below all depend only on data this batch already
-  // returned, so they resolve together instead of as three separate round
-  // trips: viewer party, office access and the region's active parties.
+  // Wave 2: reuse preloaded parties, statePartyOrg rows, state, and gameState.
   const [
-    regionalConditionsOverviewEnabled,
+    officials,
+    npps,
+    partyOrg,
+    overview,
+    regLedger,
     currentParty,
     officeCanManage,
-    regionParties,
-    leanScale,
+    bucketProfile,
+    rawSenateVacancies,
   ] = await Promise.all([
-    // Pure config check — no round trip, kept in the batch for ordering.
-    Promise.resolve(isRegionalConditionsOverviewEnabled(gameConfig)),
-    // Viewer's party — used by the RegionDropdown to surface a "My Party" link
-    // to this region's party-branch page when the viewer is in this country.
-    getCurrentPartyNav(userData?.character),
-    // Whether the viewer may reach the regional executive's Office page — the
-    // human holder, OR an authorized party officer of an NPP-held office (state
-    // Chair/Vice, or national Chair/Vice when the state party has neither).
-    // Drives the "Office →" link visibility.
+    getRegionOfficials(stateId, countryId, countryParties),
+    getRegionNPPs(stateId, countryId, countryParties),
+    getRegionPartyOrg(stateId, countryId, { rows: partyOrgRows, parties: countryParties }),
+    getStateOverview(
+      db,
+      { countryId, stateId },
+      {
+        partyOrgRows,
+        parties: countryParties,
+        stateDoc: state,
+        gameStateDoc: gameStateDoc ?? null,
+      }
+    ),
+    getStateRegLedger(db, { countryId, stateId }, { rows: partyOrgRows, parties: countryParties }),
+    getCurrentPartyNav(userData?.character, countryParties),
     userData?.character?._id
       ? resolveOfficeAccess(db, countryId, state._id, userData.character._id).then(
           (access) => access.canManage
         )
       : Promise.resolve(false),
-    getElectorateProjectionParties(db, countryId),
-    loadCountryLeanScale(db, countryId),
-  ]);
-
-  // Per-bucket electorate profile for the Demographics tab. Derived from the
-  // same granular units the vote engine uses, so the tab cannot disagree with
-  // the result. Null for a region with no Layer-1 substrate — the tab keeps its
-  // archetype fallback there.
-  const bucketProfile = await loadProfileLegislativePriorities(
-    db,
-    getBucketProfileForRegion(
+    loadProfileLegislativePriorities(
+      db,
+      getBucketProfileForRegion(
+        countryId,
+        stateId,
+        activePreset,
+        null,
+        priorityContext.yearContext,
+        demographicDefaults?.layer1PositionOverrides,
+        demographicDefaults?.layer1TurnoutOverrides
+      ),
       countryId,
       stateId,
-      activePreset,
-      null,
-      priorityContext.yearContext,
-      demographicDefaults?.layer1PositionOverrides,
-      demographicDefaults?.layer1TurnoutOverrides
+      priorityContext.priorityYear
     ),
-    countryId,
-    stateId,
-    priorityContext.priorityYear
-  );
+    countryId === COUNTRY_CONFIGS.US.id && userData?.character?._id
+      ? getVacantUSSenateClasses(db, stateId)
+      : Promise.resolve([]),
+  ]);
 
   const governmentApproval = approvalData?.approval ?? null;
   const approvalBaseScore = approvalData?.baseApproval ?? null;
@@ -461,7 +478,7 @@ async function renderGenericRegion(countryId: CountryId, regionCode: string) {
     countryId === COUNTRY_CONFIGS.US.id &&
     viewerCharacterId &&
     governor?.characterId?.equals(viewerCharacterId)
-      ? await getVacantUSSenateClasses(db, stateId)
+      ? rawSenateVacancies
       : [];
 
   const serializedGovernor = governor
@@ -495,12 +512,52 @@ async function renderGenericRegion(countryId: CountryId, regionCode: string) {
   const { senatorTypes, houseRepTypes, stateSenatorTypes } = getRegionOfficialBuckets(countryId);
 
   const serializeOfficial = (o: (typeof officials)[number]) => ({
-    ...o,
     _id: o._id.toString(),
+    countryId: o.countryId,
+    state: o.state,
+    officeType: o.officeType,
+    senateClass: o.senateClass,
+    chamberClass: o.chamberClass,
+    district: o.district,
+    constituency: o.constituency,
+    constituencyId: o.constituencyId,
+    seatsHeld: o.seatsHeld,
     characterId: o.characterId?.toString() || null,
     nppId: o.nppId?.toString() || null,
+    characterName: o.characterName,
+    party: o.party,
+    partyAbbreviation: o.partyAbbreviation,
+    partyColor: o.partyColor,
+    partyName: o.partyName,
+    avatarUrl: o.avatarUrl,
+    borderKey: o.borderKey ?? null,
+    tintColor: o.tintColor ?? null,
     isNPP: o.isNPP ?? false,
+    isActing: o.isActing,
+    isAppointment: o.isAppointment,
+    seatSource: o.seatSource,
+    whipWithdrawn: o.whipWithdrawn,
+    electedAt: o.electedAt,
+    termEnds: o.termEnds,
+    characterSequentialId: o.characterSequentialId ?? null,
+    nppSequentialId: o.nppSequentialId ?? null,
+    createdAt: o.createdAt,
+    updatedAt: o.updatedAt,
   });
+
+  const serializedState = {
+    _id: state._id,
+    countryId: state.countryId,
+    name: state.name,
+    population: state.population,
+    votingEligiblePopulation: state.votingEligiblePopulation,
+    gdp: state.gdp,
+    houseDistricts: state.houseDistricts,
+    cachedEconomicLean: state.cachedEconomicLean,
+    cachedSocialLean: state.cachedSocialLean,
+    sectorSpecializations: state.sectorSpecializations,
+    topSectorsCache: state.topSectorsCache,
+  } as State;
 
   const serializedOfficials = {
     senators: officials.filter((o) => senatorTypes.has(o.officeType)).map(serializeOfficial),
@@ -549,7 +606,7 @@ async function renderGenericRegion(countryId: CountryId, regionCode: string) {
   const viewerPartyIdForRegion = isSameCountry(userData?.character, { countryId })
     ? (userData?.character?.party ?? null)
     : null;
-  const isSpecialEconomicZone = (await activeSpecialEconomicZone(db, countryId)) === stateId;
+  const isSpecialEconomicZone = specialEconomicZoneStateId === stateId;
 
   return (
     <div className="min-h-screen bg-background">
@@ -637,9 +694,10 @@ async function renderGenericRegion(countryId: CountryId, regionCode: string) {
         {/* Tabbed Content */}
         <Suspense fallback={<RegionTabsSkeleton />}>
           <StatePageTabs
-            state={state}
+            state={serializedState}
             officials={serializedOfficials}
             players={serializedPlayers}
+            playerCount={playerCount}
             npps={serializedNPPs}
             demographics={serializedDemographics}
             censusData={getRegionCensusData(countryId, state._id, activePreset)}

@@ -396,8 +396,6 @@ export default function SectorsTab({
         )}
       </Toolbar>
 
-      {leadPanels}
-
       {dossierType && (
         <div className="flex flex-col gap-6">
           <SectorTypeDossier
@@ -768,6 +766,8 @@ export default function SectorsTab({
           </>
         )}
       </DenseSection>
+
+      {leadPanels}
     </div>
   );
 }

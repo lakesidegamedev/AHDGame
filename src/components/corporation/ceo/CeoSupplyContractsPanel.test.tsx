@@ -143,6 +143,10 @@ describe("CeoSupplyContractsPanel", () => {
       await screen.findByRole("button", { name: /Auto-sell to retail pool: OFF/ })
     ).toBeTruthy();
 
+    fireEvent.click(
+      screen.getByRole("button", { name: "Send direct CEO-to-CEO contract request" })
+    );
+
     await waitFor(() =>
       expect(screen.getByRole("option", { name: /Walmart Stores \(WMT\)/ })).toBeTruthy()
     );
@@ -218,6 +222,9 @@ describe("CeoSupplyContractsPanel", () => {
       />
     );
 
+    fireEvent.click(
+      screen.getByRole("button", { name: "Send direct CEO-to-CEO contract request" })
+    );
     fireEvent.change(screen.getByLabelText("Contract commodity"), {
       target: { value: "steel" },
     });

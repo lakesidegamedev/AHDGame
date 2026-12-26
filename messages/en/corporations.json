@@ -1021,12 +1021,14 @@
         "kpiAttentionSub": "{pay} pay review · {pending} pending",
         "presets": {
           "growthEngine": "Growth Engine",
+          "groupSupply": "Group Supply",
           "cashCow": "Cash Cow",
           "stabilize": "Stabilize",
           "fullAutonomy": "Full Autonomy"
         },
         "presetHints": {
           "growthEngine": "Expansion objective, capital investment authorized, growth gates open, 0% dividend floor",
+          "groupSupply": "Supply the group objective, capital investment and retooling open, competitive group supply pricing, 0% dividend floor",
           "cashCow": "Profit objective, capital investment frozen, primary industry only, 50% dividend floor",
           "stabilize": "Stability objective, investment frozen, divest allowed, borrowing blocked",
           "fullAutonomy": "Clears active direction, standing gates, and dividend floor"
@@ -1068,7 +1070,7 @@
           "expansion": "Found new sectors and grow footprint where viable.",
           "regional": "Focus new builds in selected target regions.",
           "stability": "Defend cash reserves and reduce financial risk.",
-          "supply": "Grow capacity for the commodities the group needs most."
+          "supply": "Prioritize group commodity needs: expand and reopen needed capacity, retool toward shortages, and keep competitive supply pricing."
         },
         "drawerTabs": "Subsidiary management tabs",
         "tabMandate": "Mandate",

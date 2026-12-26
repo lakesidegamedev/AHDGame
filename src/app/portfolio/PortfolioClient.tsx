@@ -15,6 +15,8 @@ import { isTransientRequestFailure } from "@/lib/errors/transient";
 import { useCurrency } from "@/contexts/CurrencyContext";
 import { Skeleton } from "@/components/ui";
 import BackButton from "@/components/BackButton";
+import { AdvisoryStrip } from "@/components/country/AdvisoryStrip";
+import { buildPortfolioAdvisories } from "./portfolioAdvisories";
 import { StockHoldingValues, StockHoldingsView } from "@/components/portfolio/StockHoldingsView";
 import { PortfolioChart } from "@/components/charts/PortfolioChart";
 import {
@@ -30,6 +32,7 @@ import {
   IconFunds,
   IconLoans,
   IconTransfers,
+  IconTaxes,
   type PortfolioRailItem,
 } from "./components/PortfolioShell";
 import type { CurrencyCode } from "@/lib/constants/currencies";
@@ -94,7 +97,16 @@ interface MeCeoCorporation {
 }
 
 type Section =
-  "overview" | "cash" | "stocks" | "bonds" | "orders" | "trades" | "funds" | "transfers" | "loans";
+  | "overview"
+  | "cash"
+  | "stocks"
+  | "bonds"
+  | "orders"
+  | "trades"
+  | "funds"
+  | "transfers"
+  | "loans"
+  | "taxes";
 type ChartView = "total" | "breakdown";
 type SeriesView = "total" | "stocks" | "shortStocks" | "longStocks" | "bonds" | "cash" | "savings";
 
@@ -124,6 +136,7 @@ const VALID_SECTIONS: Section[] = [
   "funds",
   "transfers",
   "loans",
+  "taxes",
 ];
 
 // Back-compat: legacy ?tab= values still resolve to sections
@@ -493,7 +506,7 @@ function PortfolioPageInner({ initialPortfolio }: PortfolioClientProps) {
                   })
                   .finally(() => setLoading(false));
               }}
-              className="mt-4 rounded-lg border border-card-border px-4 py-2 text-body hover:bg-background"
+              className="mt-4 rounded-lg border border-card-border px-4 py-2 text-body hover:bg-card-elevated"
             >
               Retry
             </button>
@@ -601,6 +614,7 @@ function PortfolioPageInner({ initialPortfolio }: PortfolioClientProps) {
       value: formatAmount(combinedTotal),
       delta: deltas?.total ?? null,
       icon: <IconOverview />,
+      group: "Holdings",
     },
     {
       key: "cash",
@@ -608,6 +622,7 @@ function PortfolioPageInner({ initialPortfolio }: PortfolioClientProps) {
       value: formatAmount(cashOnHand),
       delta: deltas?.cash ?? null,
       icon: <IconCash />,
+      group: "Holdings",
       hidden: !currencyBalances,
     },
     {
@@ -616,6 +631,7 @@ function PortfolioPageInner({ initialPortfolio }: PortfolioClientProps) {
       value: formatAmount(totalValue),
       delta: deltas?.stocks ?? null,
       icon: <IconStocks />,
+      group: "Holdings",
     },
     {
       key: "bonds",
@@ -623,20 +639,7 @@ function PortfolioPageInner({ initialPortfolio }: PortfolioClientProps) {
       value: formatAmount(totalBondValue),
       delta: deltas?.bonds ?? null,
       icon: <IconBonds />,
-    },
-    {
-      key: "orders",
-      label: "My orders",
-      value: "",
-      delta: null,
-      icon: <IconStocks />,
-    },
-    {
-      key: "trades",
-      label: "Trade history",
-      value: "",
-      delta: null,
-      icon: <IconStocks />,
+      group: "Holdings",
     },
     {
       key: "funds",
@@ -644,7 +647,24 @@ function PortfolioPageInner({ initialPortfolio }: PortfolioClientProps) {
       value: formatAmount(fundHoldingsValue),
       delta: null,
       icon: <IconFunds />,
+      group: "Holdings",
       hidden: !fundsFeatureEnabled,
+    },
+    {
+      key: "orders",
+      label: "My orders",
+      value: "",
+      delta: null,
+      icon: <IconStocks />,
+      group: "Activity & tools",
+    },
+    {
+      key: "trades",
+      label: "Trade history",
+      value: "",
+      delta: null,
+      icon: <IconStocks />,
+      group: "Activity & tools",
     },
     {
       key: "loans",
@@ -655,6 +675,7 @@ function PortfolioPageInner({ initialPortfolio }: PortfolioClientProps) {
           : "No loan",
       delta: null,
       icon: <IconLoans />,
+      group: "Activity & tools",
       hidden: !locSnapshot,
     },
     {
@@ -663,8 +684,37 @@ function PortfolioPageInner({ initialPortfolio }: PortfolioClientProps) {
       value: formatAmount(cashOnHand),
       delta: null,
       icon: <IconTransfers />,
+      group: "Activity & tools",
+    },
+    {
+      key: "taxes",
+      label: "Taxes",
+      value:
+        incomeTaxStatement && incomeTaxStatement.unpaidTaxAnchor > 0
+          ? `${formatAmount(incomeTaxStatement.unpaidTaxAnchor)} owed`
+          : "Current",
+      delta: null,
+      icon: <IconTaxes />,
+      group: "Activity & tools",
+      hidden: !incomeTaxStatement,
     },
   ];
+
+  const arrearsTotal = locSnapshot
+    ? Object.values(locSnapshot.arrears ?? {}).reduce((sum, val) => sum + (val ?? 0), 0)
+    : 0;
+  const defaultedBondCount = bondHoldings.filter((b) => b.defaulted).length;
+  const portfolioAdvisories = buildPortfolioAdvisories({
+    garnishedPerTurnInternal: locSnapshot?.garnishedPerTurnInternal ?? 0,
+    drawFrozen: locSnapshot?.drawFrozen ?? false,
+    arrearsTotal,
+    locOutstandingInternal: locSnapshot?.outstandingInternal ?? 0,
+    locLimitInternal: locSnapshot?.perPlayerLimitInternal ?? 0,
+    unpaidTaxAnchor: incomeTaxStatement?.unpaidTaxAnchor ?? 0,
+    defaultedBondCount,
+    formatAmount,
+    onOpenSection: (target) => handleSectionChange(target),
+  });
 
   const handleWireSuccess = (newBalance: number, currency: CurrencyCode) => {
     // The wire API returns the remaining balance in the currency that was sent. If forex
@@ -699,15 +749,16 @@ function PortfolioPageInner({ initialPortfolio }: PortfolioClientProps) {
           active={activeSection}
           onSelect={handleSectionChange}
         >
-          {incomeTaxStatement && (activeSection === "overview" || activeSection === "cash") && (
-            <PlayerIncomeTaxStatement statement={incomeTaxStatement} />
-          )}
+          <AdvisoryStrip
+            items={portfolioAdvisories}
+            title="Portfolio signals"
+            subtitle="Detected from live balances — optional depending on strategy"
+          />
           {activeSection === "overview" && (
             <OverviewPane
               holdings={holdings}
               totalBondValue={totalBondValue}
               totalBondIncomePerTurn={totalBondIncomePerTurn}
-              garnishedPerTurnInternal={locSnapshot?.garnishedPerTurnInternal}
               history={history}
               chartView={chartView}
               setChartView={setChartView}
@@ -778,6 +829,10 @@ function PortfolioPageInner({ initialPortfolio }: PortfolioClientProps) {
               onSuccess={handleWireSuccess}
             />
           )}
+
+          {activeSection === "taxes" && incomeTaxStatement && (
+            <PlayerIncomeTaxStatement statement={incomeTaxStatement} />
+          )}
         </PortfolioShell>
       </main>
     </div>
@@ -790,7 +845,6 @@ function OverviewPane({
   holdings,
   totalBondValue,
   totalBondIncomePerTurn,
-  garnishedPerTurnInternal,
   history,
   chartView,
   setChartView,
@@ -800,7 +854,6 @@ function OverviewPane({
   holdings: Holding[];
   totalBondValue: number;
   totalBondIncomePerTurn: number;
-  garnishedPerTurnInternal?: number;
   history: HistoryPoint[];
   chartView: ChartView;
   setChartView: (v: ChartView) => void;
@@ -808,11 +861,10 @@ function OverviewPane({
   setSeriesView: (v: SeriesView) => void;
 }) {
   const { formatAmount } = useCurrency();
-  const isGarnished = (garnishedPerTurnInternal ?? 0) > 0;
   return (
     <>
       <StockHoldingValues holdings={holdings} />
-      <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+      <div className="grid grid-cols-2 gap-3">
         <StatCard label="Bond holdings" value={formatAmount(totalBondValue)} />
         <StatCard
           label="Bond income"
@@ -820,18 +872,6 @@ function OverviewPane({
           tone={incomeTone(totalBondIncomePerTurn)}
         />
       </div>
-      {isGarnished && (
-        <div className="flex items-start gap-3 rounded-lg border border-error/30 bg-error/5 px-4 py-3 text-body">
-          <span className="mt-0.5 shrink-0 text-error">&#9888;</span>
-          <div>
-            <span className="font-semibold text-error">Bond income is being garnished</span>
-            <span className="ml-1.5 text-muted">
-              ~{formatAmount(garnishedPerTurnInternal!)}/turn is captured by your LOC lender before
-              reaching your wallet. See the Loans tab for details.
-            </span>
-          </div>
-        </div>
-      )}
 
       {history.length >= 2 && (
         <div className="rounded-xl border border-card-border bg-card p-4 sm:p-6 shadow-sm">

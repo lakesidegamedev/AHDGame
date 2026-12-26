@@ -13,7 +13,7 @@ import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { COMMAND_CEILING } from "@/lib/constants/commandEconomyTables";
 import { scheduledMarketizationLevel } from "@/lib/economy/rules/commandEconomy";
 import { getNationalBudgetId } from "@/lib/bonds/sovereign";
-import { getGameState } from "@/lib/gameState";
+import { getCachedGameStateCore } from "@/lib/gameState";
 import { resolveJurisdiction } from "@/lib/monetaryGovernance/jurisdiction";
 import { bankToJurisdictionState } from "@/lib/monetaryGovernance/governanceShell";
 import { computeRateLimits } from "@/lib/centralBank/rateLimits";
@@ -183,7 +183,7 @@ export async function GET(_request: Request, context: RouteContext) {
     // EVERY bank, including the US Fed. Mirror the central-bank rate POST gate:
     // resolve this country's marketization level from the persisted value,
     // falling back to the era schedule.
-    const gameState = await getGameState(db);
+    const gameState = await getCachedGameStateCore(db);
     const rateBudget = commandEconomyEnabled
       ? await federalBudgetCollection(db).findOne(
           { _id: getNationalBudgetId(countryId) } as { _id: "federal" },

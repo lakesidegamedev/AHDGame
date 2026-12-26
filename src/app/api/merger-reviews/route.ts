@@ -5,7 +5,7 @@ import { requireBasicAuth } from "@/lib/api/requireAuth";
 import { handleRouteError } from "@/lib/api/errors";
 import type { MergerReview } from "@/lib/db/types/mergerReview";
 import { resolveMergerAuthority } from "@/lib/corporations/mergerReview/authority";
-import { getGameState } from "@/lib/gameState";
+import { getCachedGameStateCore } from "@/lib/gameState";
 import { autoResolveDecision } from "@/lib/corporations/mergerReview/constants";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { mergerReviewsCollection } from "@/lib/db/repositories/mergerReviews";
@@ -52,7 +52,7 @@ export async function GET() {
 
     const [myCorps, gameState] = await Promise.all([
       corporationsCollection(db).find({ userId }).project<{ _id: ObjectId }>({ _id: 1 }).toArray(),
-      getGameState(db),
+      getCachedGameStateCore(db),
     ]);
 
     const myCorpIds = myCorps.map((c) => c._id);

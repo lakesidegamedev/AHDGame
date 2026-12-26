@@ -1,7 +1,6 @@
 "use client";
 
 import type { ActionsViewMode } from "../actionsTypes";
-import { pillClass } from "@/components/ui/selectedState";
 
 interface ViewToggleProps {
   viewMode: ActionsViewMode;
@@ -11,12 +10,17 @@ interface ViewToggleProps {
 
 export default function ViewToggle({ viewMode, onViewModeChange, disabled }: ViewToggleProps) {
   return (
-    <div className="flex shrink-0 items-center rounded-full bg-card-muted p-0.5">
+    <div className="flex shrink-0 items-center rounded-lg border border-card-border bg-card-elevated p-0.5">
       <button
+        type="button"
         onClick={() => onViewModeChange("cards")}
         aria-pressed={viewMode === "cards"}
         disabled={disabled}
-        className={`flex items-center gap-1.5 px-2.5 py-1.5 text-body-sm ${pillClass(viewMode === "cards")}`}
+        className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 text-body-sm font-medium transition-colors ${
+          viewMode === "cards"
+            ? "bg-card text-foreground shadow-sm"
+            : "text-muted hover:text-foreground"
+        }`}
         title="Card view"
       >
         {/* Grid icon */}
@@ -36,10 +40,15 @@ export default function ViewToggle({ viewMode, onViewModeChange, disabled }: Vie
         <span className="hidden sm:inline">Cards</span>
       </button>
       <button
+        type="button"
         onClick={() => onViewModeChange("compact")}
         aria-pressed={viewMode === "compact"}
         disabled={disabled}
-        className={`flex items-center gap-1.5 px-2.5 py-1.5 text-body-sm ${pillClass(viewMode === "compact")}`}
+        className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 text-body-sm font-medium transition-colors ${
+          viewMode === "compact"
+            ? "bg-card text-foreground shadow-sm"
+            : "text-muted hover:text-foreground"
+        }`}
         title="Compact view"
       >
         {/* List icon */}

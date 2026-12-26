@@ -285,7 +285,7 @@ const negotiationEvent: ConflictEvent = {
   trigger: { onPhaseEnter: true, everyTurns: 24 },
   headline: "A Northern Ireland peace initiative opens",
   body: "London, Dublin, and Northern Ireland's political traditions face linked choices over security, consent, and negotiation.",
-  negotiation: { windowTurns: 8, decisionTree: negotiationTree() },
+  negotiation: { windowTurns: 24, decisionTree: negotiationTree() },
 };
 
 const implementationEvent: ConflictEvent = {
@@ -301,7 +301,7 @@ const implementationEvent: ConflictEvent = {
   headline: "Northern Ireland's parties must implement the public mandate",
   body: "The ballot authorized the settlement. Unionist and nationalist parties must now commit to institutions and decommissioning before an executive can form.",
   negotiation: {
-    windowTurns: 8,
+    windowTurns: 24,
     decisionTree: [
       {
         nodeId: "unionist_implementation",
@@ -378,7 +378,7 @@ const ratificationEvent: ConflictEvent = {
   },
   headline: "The Northern Ireland settlement faces ratification",
   body: "The negotiated text requires authorization in Westminster and the Dáil, then a public Northern Ireland referendum.",
-  negotiation: { windowTurns: 8, decisionTree: ratificationTree() },
+  negotiation: { windowTurns: 24, decisionTree: ratificationTree() },
 };
 
 const passive: RoleEffects = {

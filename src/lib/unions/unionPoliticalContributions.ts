@@ -5,17 +5,17 @@
  * Remaining budget is this turn's free cash flow (dues income minus the
  * service bill that actually ran). The head sets a percentage of that flow,
  * never a percentage of the treasury stock, so the same slider means the same
- * thing against a 48-turn year as against a dues credit. Capped at 50% of
+ * thing against a 48-turn year as against a dues credit. Capped at 25% of
  * free cash flow so a union cannot empty itself into campaign accounts.
  *
  * Members dislike dues being spent on politics. The approval penalty scales
- * with the slider and tops out at 5 points at the 50% cap.
+ * with the slider and tops out at 5 points at the 25% cap.
  */
 
 /** Highest share of free cash flow a union may send to organizers each turn. */
-export const MAX_POLITICAL_CONTRIBUTION_OF_FCF = 0.5;
+export const MAX_POLITICAL_CONTRIBUTION_OF_FCF = 0.25;
 
-/** Approval points lost when the slider is at the 50% cap. */
+/** Approval points lost when the slider is at the 25% cap. */
 export const MAX_POLITICAL_CONTRIBUTION_APPROVAL_PENALTY = 5;
 
 function finiteNonNegative(value: number | undefined): number {

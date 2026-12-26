@@ -4,7 +4,10 @@ import { InlineError } from "@/components/ui/InlineError";
 import { apiErrorText } from "@/lib/errors/catalog";
 import { useState } from "react";
 import Link from "next/link";
+import { Avatar } from "@/components/Avatar";
+import { PartyChip } from "@/app/congress/components/CongressShared";
 import { SectionLabel } from "@/components/ui";
+import type { CountryId } from "@/lib/constants/countriesCore";
 
 interface ShadowCabinetPosition {
   id: string;
@@ -14,6 +17,10 @@ interface ShadowCabinetPosition {
 interface ShadowAppointeeView {
   characterId: string;
   characterName: string;
+  href?: string;
+  avatarUrl?: string | null;
+  borderKey?: string | null;
+  tintColor?: string | null;
 }
 
 interface EligibleCharacterView {
@@ -24,11 +31,19 @@ interface EligibleCharacterView {
 
 interface ShadowCabinetSectionProps {
   countryCode: string;
+  countryId?: CountryId;
   positions: ShadowCabinetPosition[];
   /** positionId -> current shadow appointee. */
   appointees: Record<string, ShadowAppointeeView>;
   oppositionLeaderName: string | null;
+  oppositionLeaderHref?: string | null;
+  oppositionLeaderAvatarUrl?: string | null;
+  oppositionLeaderBorderKey?: string | null;
+  oppositionLeaderTintColor?: string | null;
   oppositionPartyName: string | null;
+  oppositionPartyId?: string | null;
+  oppositionPartyColor?: string | null;
+  oppositionPartyLogoUrl?: string | null;
   /** Only the resolved Leader of the Opposition sees appoint / clear controls. */
   viewerIsOppositionLeader: boolean;
   /** Candidate pool — supplied only when the viewer is the Opposition Leader. */
@@ -43,10 +58,18 @@ interface ShadowCabinetSectionProps {
  */
 export function ShadowCabinetSection({
   countryCode,
+  countryId,
   positions,
   appointees,
   oppositionLeaderName,
+  oppositionLeaderHref,
+  oppositionLeaderAvatarUrl,
+  oppositionLeaderBorderKey,
+  oppositionLeaderTintColor,
   oppositionPartyName,
+  oppositionPartyId,
+  oppositionPartyColor,
+  oppositionPartyLogoUrl,
   viewerIsOppositionLeader,
   eligibleCharacters,
 }: ShadowCabinetSectionProps) {
@@ -88,19 +111,56 @@ export function ShadowCabinetSection({
   return (
     <section className="rounded-2xl border border-card-border bg-card p-6 shadow-card">
       <SectionLabel>Shadow cabinet</SectionLabel>
-      <p className="-mt-2 mb-4 text-body-sm text-muted">
+      <div className="-mt-2 mb-4 flex flex-wrap items-center gap-x-2 gap-y-1.5 text-body-sm text-muted">
         {oppositionLeaderName ? (
-          <>
-            Named by {oppositionLeaderName}
-            {oppositionPartyName
-              ? `, Leader of the Opposition (${oppositionPartyName})`
-              : ", Leader of the Opposition"}
-            .{" "}
-          </>
+          <span className="inline-flex flex-wrap items-center gap-1.5">
+            <span>Named by</span>
+            {oppositionLeaderHref ? (
+              <Link
+                href={oppositionLeaderHref}
+                className="inline-flex items-center gap-1.5 font-semibold text-foreground hover:text-primary hover:underline"
+              >
+                <Avatar
+                  url={oppositionLeaderAvatarUrl}
+                  name={oppositionLeaderName}
+                  size="h-5 w-5"
+                  borderKey={oppositionLeaderBorderKey}
+                  tintColor={oppositionLeaderTintColor}
+                  initialClassName="text-body-sm"
+                />
+                <span>{oppositionLeaderName}</span>
+              </Link>
+            ) : (
+              <span className="inline-flex items-center gap-1.5 font-semibold text-foreground">
+                <Avatar
+                  url={oppositionLeaderAvatarUrl}
+                  name={oppositionLeaderName}
+                  size="h-5 w-5"
+                  borderKey={oppositionLeaderBorderKey}
+                  tintColor={oppositionLeaderTintColor}
+                  initialClassName="text-body-sm"
+                />
+                <span>{oppositionLeaderName}</span>
+              </span>
+            )}
+            <span>· Leader of the Opposition</span>
+            {oppositionPartyName && oppositionPartyId && countryId ? (
+              <PartyChip
+                partyName={oppositionPartyName}
+                partyColor={oppositionPartyColor ?? "#888888"}
+                partyId={oppositionPartyId}
+                countryId={countryId}
+                logoUrl={oppositionPartyLogoUrl}
+              />
+            ) : oppositionPartyName ? (
+              <span>({oppositionPartyName})</span>
+            ) : null}
+          </span>
         ) : null}
-        {filledCount} of {positions.length} posts shadowed · a ceremonial roster with no mechanical
-        effect.
-      </p>
+        <span>
+          {filledCount} of {positions.length} posts shadowed · ceremonial roster
+        </span>
+      </div>
 
       <InlineError error={error} className="mb-3 text-body-sm text-error" />
 
@@ -124,13 +184,21 @@ export function ShadowCabinetSection({
               className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-card-elevated px-4 py-3"
             >
               <div className="min-w-0">
-                <p className="text-body-sm font-medium text-foreground">Shadow {position.name}</p>
+                <p className="text-body-sm font-medium text-muted">Shadow {position.name}</p>
                 {appointee ? (
                   <Link
-                    href={`/character/${appointee.characterId}`}
-                    className="text-body-sm text-primary hover:underline"
+                    href={appointee.href ?? `/character/${appointee.characterId}`}
+                    className="mt-1 inline-flex items-center gap-2 text-body-sm font-semibold text-foreground hover:text-primary hover:underline"
                   >
-                    {appointee.characterName}
+                    <Avatar
+                      url={appointee.avatarUrl}
+                      name={appointee.characterName}
+                      size="h-6 w-6"
+                      borderKey={appointee.borderKey}
+                      tintColor={appointee.tintColor}
+                      initialClassName="text-body-sm"
+                    />
+                    <span className="truncate">{appointee.characterName}</span>
                   </Link>
                 ) : (
                   <p className="text-body-sm italic text-muted">Vacant</p>

@@ -26,7 +26,33 @@ import {
 import { TURNS_PER_DAY } from "@/lib/constants/turnTime";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
-export async function loadPublicSubsidiaryGroups(db: Db, corporationId?: string) {
+
+const GRAPH_TTL_MS = 30_000;
+
+interface CachedCorpGraph {
+  expiresAt: number;
+  corps: Awaited<ReturnType<typeof loadCorpGraph>>["corps"];
+  effectiveById: Awaited<ReturnType<typeof loadCorpGraph>>["effectiveById"];
+  parentById: Awaited<ReturnType<typeof loadCorpGraph>>["parentById"];
+  structure: Awaited<ReturnType<typeof loadCorpGraph>>["structure"];
+  fx: Awaited<ReturnType<typeof loadCorpGraph>>["fx"];
+}
+
+const graphCache = new Map<string, CachedCorpGraph>();
+const graphInflight = new Map<string, Promise<CachedCorpGraph>>();
+
+/** Test / admin seam: drop the cached corporation ownership graph. */
+export function invalidatePublicSubsidiaryGroupsCache(databaseName?: string): void {
+  if (databaseName) {
+    graphCache.delete(databaseName);
+    graphInflight.delete(databaseName);
+    return;
+  }
+  graphCache.clear();
+  graphInflight.clear();
+}
+
+async function loadCorpGraph(db: Db) {
   const [corps, reserved, fx] = await Promise.all([
     corporationsCollection(db)
       .find(
@@ -77,6 +103,33 @@ export async function loadPublicSubsidiaryGroups(db: Db, corporationId?: string)
       formalized: corp.subsidiaryFormalizedAtTurn != null,
     }))
   );
+  return { expiresAt: Date.now() + GRAPH_TTL_MS, corps, effectiveById, parentById, structure, fx };
+}
+
+async function getCorpGraph(db: Db): Promise<CachedCorpGraph> {
+  if (typeof db.databaseName !== "string" || db.databaseName.length === 0) {
+    return loadCorpGraph(db);
+  }
+  const key = db.databaseName;
+  const now = Date.now();
+  const cached = graphCache.get(key);
+  if (cached && now < cached.expiresAt) return cached;
+  const existing = graphInflight.get(key);
+  if (existing) return existing;
+  const promise = loadCorpGraph(db)
+    .then((graph) => {
+      graphCache.set(key, graph);
+      return graph;
+    })
+    .finally(() => {
+      graphInflight.delete(key);
+    });
+  graphInflight.set(key, promise);
+  return promise;
+}
+
+export async function loadPublicSubsidiaryGroups(db: Db, corporationId?: string) {
+  const { corps, effectiveById, parentById, structure, fx } = await getCorpGraph(db);
   const selectedRoot =
     corporationId &&
     (structure.membersByRootId.has(corporationId)

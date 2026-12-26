@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { COMMODITY_LABELS, type CommodityType } from "@/lib/constants/commoditiesCore";
 import { isRetailRoutedCommodity } from "@/lib/stores/rules/stock/sectorConfig";
 import type { SectorDetail } from "../CorporationPageTypes";
+import { DenseSection, InlineStatus, Segmented, SmallButton } from "../dense/DenseKit";
 
 const CONSUMER_PRODUCER_TYPES: ReadonlySet<string> = new Set([
   "agriculture",
@@ -129,6 +130,7 @@ export default function CeoSupplyContractsPanel({
   }));
   const [counterparties, setCounterparties] = useState<CounterpartyOption[]>([]);
   const [agreements, setAgreements] = useState<AgreementSummary[]>([]);
+  const [composerOpen, setComposerOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<{ tone: "ok" | "err"; text: string } | null>(null);
 
@@ -363,310 +365,290 @@ export default function CeoSupplyContractsPanel({
 
   const retailRouted = isRetailRoutedCommodity(composer.commodity);
 
+  const selectCls =
+    "h-8 w-full rounded-[calc(var(--corp-rad,6px)-2px)] border border-card-border bg-background px-2 text-body-sm text-foreground focus:border-foreground focus:outline-none";
+
   return (
-    <section
-      aria-labelledby="ceo-supply-contracts-heading"
-      className="space-y-5 rounded-xl border border-card-border bg-surface p-4"
+    <DenseSection
+      id="ceo-supply-contracts"
+      title={retailV2Enabled ? t("headingRetailV2") : t("headingLegacy")}
+      actions={
+        supplyAgreementsEnabled ? (
+          <SmallButton
+            tone={composerOpen ? "default" : "primary"}
+            aria-expanded={composerOpen}
+            onClick={() => setComposerOpen((prev) => !prev)}
+          >
+            {composerOpen ? t("actionCancel") : t("composerHeading")}
+          </SmallButton>
+        ) : undefined
+      }
     >
-      <div>
-        <h2 id="ceo-supply-contracts-heading" className="text-body-lg font-semibold">
-          {retailV2Enabled ? t("headingRetailV2") : t("headingLegacy")}
-        </h2>
-        <p className="mt-1 text-body-sm text-muted">
+      <div className="space-y-4 pt-1">
+        <p className="text-body-sm text-muted">
           {retailV2Enabled ? t("descriptionRetailV2") : t("descriptionLegacy")}
         </p>
-      </div>
 
-      {status && (
-        <p
-          role="status"
-          className={`text-body-sm ${status.tone === "err" ? "text-error" : "text-success"}`}
-        >
-          {status.text}
-        </p>
-      )}
+        <InlineStatus message={status?.text} tone={status?.tone === "err" ? "error" : "success"} />
 
-      {retailV2Enabled && consumerProducerSectors.length > 0 && (
-        <div className="space-y-2 rounded-lg border border-card-border bg-background p-3">
-          <div className="text-body-sm font-semibold">{t("poolHeading")}</div>
-          <p className="text-body-sm text-muted">{t("poolDescription")}</p>
-          <div className="divide-y divide-card-border">
-            {consumerProducerSectors.map((sector) => {
-              const enabled = poolState[sector._id] ?? sector.sellToRetailPool ?? true;
-              const isBusy = poolBusyId === sector._id;
-              return (
-                <div
-                  key={sector._id}
-                  className="flex flex-wrap items-center justify-between gap-2 py-2 text-body-sm"
-                >
-                  <div>
-                    <span className="font-medium">
-                      {sector.displayName || `${sector.stateName} ${sector.sectorLabel}`}
-                    </span>
-                    <span className="ml-2 text-muted">({sector.stateName})</span>
+        {retailV2Enabled && consumerProducerSectors.length > 0 && (
+          <div className="space-y-2 border-t border-card-border/60 pt-3">
+            <div className="text-body-sm font-semibold text-foreground">{t("poolHeading")}</div>
+            <p className="text-body-sm text-muted">{t("poolDescription")}</p>
+            <div className="divide-y divide-card-border/60">
+              {consumerProducerSectors.map((sector) => {
+                const enabled = poolState[sector._id] ?? sector.sellToRetailPool ?? true;
+                const isBusy = poolBusyId === sector._id;
+                return (
+                  <div
+                    key={sector._id}
+                    className="flex flex-wrap items-center justify-between gap-2 py-2 text-body-sm"
+                  >
+                    <div>
+                      <span className="font-medium text-foreground">
+                        {sector.displayName || `${sector.stateName} ${sector.sectorLabel}`}
+                      </span>
+                      <span className="ml-2 text-muted">({sector.stateName})</span>
+                    </div>
+                    <SmallButton
+                      tone={enabled ? "primary" : "default"}
+                      disabled={isBusy}
+                      aria-pressed={enabled}
+                      onClick={() => void toggleRetailPool(sector, !enabled)}
+                    >
+                      {isBusy ? t("poolSaving") : enabled ? t("poolToggleOn") : t("poolToggleOff")}
+                    </SmallButton>
                   </div>
-                  <button
-                    type="button"
-                    disabled={isBusy}
-                    aria-pressed={enabled}
-                    onClick={() => void toggleRetailPool(sector, !enabled)}
-                    className={`rounded-md border px-3 py-1 text-body-sm font-medium transition-colors ${
-                      enabled
-                        ? "border-primary bg-primary text-primary-foreground"
-                        : "border-card-border bg-surface text-muted"
-                    }`}
-                  >
-                    {isBusy ? t("poolSaving") : enabled ? t("poolToggleOn") : t("poolToggleOff")}
-                  </button>
-                </div>
-              );
-            })}
+                );
+              })}
+            </div>
           </div>
-        </div>
-      )}
+        )}
 
-      {supplyAgreementsEnabled && (
-        <div className="space-y-4">
-          <form
-            onSubmit={handlePropose}
-            className="space-y-3 rounded-lg border border-card-border bg-background p-3 text-body-sm"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="font-semibold">{t("composerHeading")}</span>
-              <div className="flex gap-1.5">
-                {(
-                  [
-                    { id: "buyer" as const, label: t("roleBuy") },
-                    { id: "seller" as const, label: t("roleSell") },
-                  ] as const
-                ).map((r) => (
-                  <button
-                    key={r.id}
-                    type="button"
-                    onClick={() => setComposer((prev) => ({ ...prev, role: r.id }))}
-                    className={`rounded-md border px-2.5 py-1 font-medium ${
-                      composer.role === r.id
-                        ? "border-primary bg-primary text-primary-foreground"
-                        : "border-card-border text-muted"
-                    }`}
-                  >
-                    {r.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="grid gap-3 sm:grid-cols-2">
-              <label className="space-y-1">
-                <span className="block font-medium">{t("commodityLabel")}</span>
-                <select
-                  aria-label={t("commodityAria")}
-                  value={composer.commodity}
-                  onChange={(e) =>
-                    setComposer((prev) => ({
-                      ...prev,
-                      commodity: e.target.value as CommodityType,
-                    }))
-                  }
-                  className="h-9 w-full rounded-md border border-card-border bg-surface px-2 text-foreground"
-                >
-                  {CONTRACT_COMMODITIES.map((c) => (
-                    <option key={c} value={c}>
-                      {COMMODITY_LABELS[c]}
-                    </option>
-                  ))}
-                </select>
-                {retailV2Enabled && (
-                  <span className="block text-muted">
-                    {retailRouted ? t("commodityHintRetail") : t("commodityHintDirect")}
-                  </span>
-                )}
-              </label>
-
-              <label className="space-y-1">
-                <span className="block font-medium">
-                  {composer.role === "buyer"
-                    ? t("counterpartyLabelSupplier")
-                    : t("counterpartyLabelBuyer")}
-                </span>
-                <select
-                  aria-label={t("counterpartyAria")}
-                  value={composer.counterpartyCorpId}
-                  onChange={(e) =>
-                    setComposer((prev) => ({ ...prev, counterpartyCorpId: e.target.value }))
-                  }
-                  className="h-9 w-full rounded-md border border-card-border bg-surface px-2 text-foreground"
-                >
-                  {counterparties.length === 0 ? (
-                    <option value="">{t("noCounterparties")}</option>
-                  ) : (
-                    counterparties.map((c) => (
-                      <option key={c.corpId} value={c.corpId}>
-                        {c.name}
-                        {c.ticker ? ` (${c.ticker})` : ""}
-                        {c.isNpp ? ` ${t("counterpartyNppTag")}` : ""} (
-                        {t("counterpartyPerDay", { units: c.estimatedUnitsPerDay })}
-                        {c.sellThrough != null
-                          ? t("counterpartyFill", { pct: Math.round(c.sellThrough * 100) })
-                          : ""}
-                        {c.glutDiscountLikelyAccepted ? t("counterpartyGlutHint") : ""})
-                      </option>
-                    ))
-                  )}
-                </select>
-              </label>
-            </div>
-
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <span className="block font-medium">{t("volumeLabel")}</span>
-                <div className="flex flex-wrap gap-1.5">
-                  {(
-                    [
-                      { id: "share_100" as const, label: t("volumeShare100") },
-                      { id: "share_50" as const, label: t("volumeShare50") },
-                      { id: "fixed" as const, label: t("volumeFixed") },
-                    ] as const
-                  ).map((opt) => (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => setComposer((prev) => ({ ...prev, volumeChoice: opt.id }))}
-                      className={`rounded-md border px-2.5 py-1 ${
-                        composer.volumeChoice === opt.id
-                          ? "border-primary bg-primary text-primary-foreground"
-                          : "border-card-border text-muted"
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  ))}
-                </div>
-                {composer.volumeChoice === "fixed" && (
-                  <input
-                    type="number"
-                    min={1}
-                    aria-label={t("volumeFixedAria")}
-                    value={composer.fixedUnits}
-                    onChange={(e) =>
-                      setComposer((prev) => ({ ...prev, fixedUnits: e.target.value }))
-                    }
-                    className="mt-1 h-8 w-36 rounded-md border border-card-border bg-surface px-2"
-                  />
-                )}
-              </div>
-
-              <div className="space-y-1.5">
-                <span className="block font-medium">{t("priceLabel")}</span>
-                <div className="flex flex-wrap gap-1.5">
-                  {PRICE_PRESETS.map((p) => (
-                    <button
-                      key={p.labelKey}
-                      type="button"
-                      onClick={() => setComposer((prev) => ({ ...prev, pricePremium: p.value }))}
-                      className={`rounded-md border px-2.5 py-1 ${
-                        Math.abs(composer.pricePremium - p.value) < 1e-6
-                          ? "border-primary bg-primary text-primary-foreground"
-                          : "border-card-border text-muted"
-                      }`}
-                    >
-                      {t(p.labelKey)}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
-
-            <div className="flex justify-end">
-              <button
-                type="submit"
-                disabled={busy || !composer.counterpartyCorpId}
-                className="rounded-md bg-primary px-4 py-1.5 font-medium text-primary-foreground disabled:opacity-50"
+        {supplyAgreementsEnabled && (
+          <div className="space-y-4">
+            {composerOpen && (
+              <form
+                onSubmit={handlePropose}
+                className="space-y-3 rounded-[calc(var(--corp-rad,6px)-2px)] border border-card-border bg-card-elevated/30 p-3 text-body-sm"
               >
-                {busy ? t("submitSending") : t("submitSend")}
-              </button>
-            </div>
-          </form>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-semibold text-foreground">{t("composerHeading")}</span>
+                  <Segmented
+                    ariaLabel={t("composerHeading")}
+                    options={[
+                      { value: "buyer", label: t("roleBuy") },
+                      { value: "seller", label: t("roleSell") },
+                    ]}
+                    value={composer.role}
+                    onChange={(role) => setComposer((prev) => ({ ...prev, role }))}
+                  />
+                </div>
 
-          {agreements.length > 0 && (
-            <div className="space-y-2">
-              <div className="text-body-sm font-semibold">
-                {t("activeListHeading", { count: agreements.length })}
-              </div>
-              <div className="divide-y divide-card-border rounded-lg border border-card-border bg-background">
-                {agreements.map((a) => {
-                  const offer = a.currentOffer;
-                  const isSupplier = a.supplierCorpId === corpId;
-                  const peerName = isSupplier
-                    ? (a.buyerCorpName ?? a.buyerCorpId)
-                    : (a.supplierCorpName ?? a.supplierCorpId);
-                  const lastProposer = offer?.proposedByCorpId ?? a.proposedByCorpId;
-                  const canAccept = a.status === "pending" && lastProposer !== corpId;
-                  const vol = formatVolumeTerms(
-                    offer?.volumeCap ?? a.volumeCap,
-                    offer?.volumeMode ?? a.volumeMode,
-                    offer?.outputShare ?? a.outputShare
-                  );
-                  const price = formatPriceTerms(
-                    offer?.priceMode ?? a.priceMode,
-                    offer?.pricePremium ?? a.pricePremium,
-                    offer?.fixedUnitPrice ?? a.fixedUnitPrice
-                  );
-                  return (
-                    <div
-                      key={a._id}
-                      className="flex flex-wrap items-center justify-between gap-2 p-2.5 text-body-sm"
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <label className="space-y-1">
+                    <span className="block font-medium text-foreground">{t("commodityLabel")}</span>
+                    <select
+                      aria-label={t("commodityAria")}
+                      value={composer.commodity}
+                      onChange={(e) =>
+                        setComposer((prev) => ({
+                          ...prev,
+                          commodity: e.target.value as CommodityType,
+                        }))
+                      }
+                      className={selectCls}
                     >
-                      <div>
-                        <span className="font-semibold">
-                          {COMMODITY_LABELS[a.commodity] ?? a.commodity}
-                        </span>{" "}
-                        <span className="text-muted">
-                          (
-                          {isSupplier
-                            ? t("directionSellingTo", { peer: peerName })
-                            : t("directionBuyingFrom", { peer: peerName })}
-                          )
-                        </span>
-                        <div className="text-muted">
-                          {vol} | {price} |{" "}
-                          <span className="capitalize">{t(STATUS_KEY[a.status])}</span>
+                      {CONTRACT_COMMODITIES.map((c) => (
+                        <option key={c} value={c}>
+                          {COMMODITY_LABELS[c]}
+                        </option>
+                      ))}
+                    </select>
+                    {retailV2Enabled && (
+                      <span className="block text-muted">
+                        {retailRouted ? t("commodityHintRetail") : t("commodityHintDirect")}
+                      </span>
+                    )}
+                  </label>
+
+                  <label className="space-y-1">
+                    <span className="block font-medium text-foreground">
+                      {composer.role === "buyer"
+                        ? t("counterpartyLabelSupplier")
+                        : t("counterpartyLabelBuyer")}
+                    </span>
+                    <select
+                      aria-label={t("counterpartyAria")}
+                      value={composer.counterpartyCorpId}
+                      onChange={(e) =>
+                        setComposer((prev) => ({ ...prev, counterpartyCorpId: e.target.value }))
+                      }
+                      className={selectCls}
+                    >
+                      {counterparties.length === 0 ? (
+                        <option value="">{t("noCounterparties")}</option>
+                      ) : (
+                        counterparties.map((c) => (
+                          <option key={c.corpId} value={c.corpId}>
+                            {c.name}
+                            {c.ticker ? ` (${c.ticker})` : ""}
+                            {c.isNpp ? ` ${t("counterpartyNppTag")}` : ""} (
+                            {t("counterpartyPerDay", { units: c.estimatedUnitsPerDay })}
+                            {c.sellThrough != null
+                              ? t("counterpartyFill", { pct: Math.round(c.sellThrough * 100) })
+                              : ""}
+                            {c.glutDiscountLikelyAccepted ? t("counterpartyGlutHint") : ""})
+                          </option>
+                        ))
+                      )}
+                    </select>
+                  </label>
+                </div>
+
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="space-y-1.5">
+                    <span className="block font-medium text-foreground">{t("volumeLabel")}</span>
+                    <div className="flex flex-wrap gap-1.5">
+                      {(
+                        [
+                          { id: "share_100" as const, label: t("volumeShare100") },
+                          { id: "share_50" as const, label: t("volumeShare50") },
+                          { id: "fixed" as const, label: t("volumeFixed") },
+                        ] as const
+                      ).map((opt) => (
+                        <SmallButton
+                          key={opt.id}
+                          tone={composer.volumeChoice === opt.id ? "primary" : "default"}
+                          onClick={() => setComposer((prev) => ({ ...prev, volumeChoice: opt.id }))}
+                        >
+                          {opt.label}
+                        </SmallButton>
+                      ))}
+                    </div>
+                    {composer.volumeChoice === "fixed" && (
+                      <input
+                        type="number"
+                        min={1}
+                        aria-label={t("volumeFixedAria")}
+                        value={composer.fixedUnits}
+                        onChange={(e) =>
+                          setComposer((prev) => ({ ...prev, fixedUnits: e.target.value }))
+                        }
+                        className="mt-1 h-7 w-36 rounded-[calc(var(--corp-rad,6px)-2px)] border border-card-border bg-background px-2 text-body-sm text-foreground focus:border-foreground focus:outline-none"
+                      />
+                    )}
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <span className="block font-medium text-foreground">{t("priceLabel")}</span>
+                    <div className="flex flex-wrap gap-1.5">
+                      {PRICE_PRESETS.map((p) => (
+                        <SmallButton
+                          key={p.labelKey}
+                          tone={
+                            Math.abs(composer.pricePremium - p.value) < 1e-6 ? "primary" : "default"
+                          }
+                          onClick={() =>
+                            setComposer((prev) => ({ ...prev, pricePremium: p.value }))
+                          }
+                        >
+                          {t(p.labelKey)}
+                        </SmallButton>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex justify-end">
+                  <SmallButton
+                    type="submit"
+                    tone="primary"
+                    disabled={busy || !composer.counterpartyCorpId}
+                  >
+                    {busy ? t("submitSending") : t("submitSend")}
+                  </SmallButton>
+                </div>
+              </form>
+            )}
+
+            {agreements.length > 0 && (
+              <div className="space-y-2 border-t border-card-border/60 pt-3">
+                <div className="text-body-sm font-semibold text-foreground">
+                  {t("activeListHeading", { count: agreements.length })}
+                </div>
+                <div className="divide-y divide-card-border/60">
+                  {agreements.map((a) => {
+                    const offer = a.currentOffer;
+                    const isSupplier = a.supplierCorpId === corpId;
+                    const peerName = isSupplier
+                      ? (a.buyerCorpName ?? a.buyerCorpId)
+                      : (a.supplierCorpName ?? a.supplierCorpId);
+                    const lastProposer = offer?.proposedByCorpId ?? a.proposedByCorpId;
+                    const canAccept = a.status === "pending" && lastProposer !== corpId;
+                    const vol = formatVolumeTerms(
+                      offer?.volumeCap ?? a.volumeCap,
+                      offer?.volumeMode ?? a.volumeMode,
+                      offer?.outputShare ?? a.outputShare
+                    );
+                    const price = formatPriceTerms(
+                      offer?.priceMode ?? a.priceMode,
+                      offer?.pricePremium ?? a.pricePremium,
+                      offer?.fixedUnitPrice ?? a.fixedUnitPrice
+                    );
+                    return (
+                      <div
+                        key={a._id}
+                        className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-body-sm"
+                      >
+                        <div>
+                          <span className="font-semibold text-foreground">
+                            {COMMODITY_LABELS[a.commodity] ?? a.commodity}
+                          </span>{" "}
+                          <span className="text-muted">
+                            (
+                            {isSupplier
+                              ? t("directionSellingTo", { peer: peerName })
+                              : t("directionBuyingFrom", { peer: peerName })}
+                            )
+                          </span>
+                          <div className="text-muted">
+                            {vol} | {price} |{" "}
+                            <span className="capitalize">{t(STATUS_KEY[a.status])}</span>
+                          </div>
+                        </div>
+                        <div className="flex gap-1.5">
+                          {canAccept && (
+                            <SmallButton
+                              tone="primary"
+                              disabled={busy}
+                              onClick={() => void respondAgreement(a, "accept")}
+                            >
+                              {t("actionAccept")}
+                            </SmallButton>
+                          )}
+                          {(a.status === "pending" || a.status === "active") && (
+                            <SmallButton
+                              disabled={busy}
+                              onClick={() => void respondAgreement(a, "cancel")}
+                            >
+                              {a.status === "pending"
+                                ? canAccept
+                                  ? t("actionDecline")
+                                  : t("actionWithdraw")
+                                : t("actionCancel")}
+                            </SmallButton>
+                          )}
                         </div>
                       </div>
-                      <div className="flex gap-1.5">
-                        {canAccept && (
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() => void respondAgreement(a, "accept")}
-                            className="rounded-md bg-primary px-2.5 py-1 font-medium text-primary-foreground"
-                          >
-                            {t("actionAccept")}
-                          </button>
-                        )}
-                        {(a.status === "pending" || a.status === "active") && (
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() => void respondAgreement(a, "cancel")}
-                            className="rounded-md border border-card-border px-2.5 py-1 text-muted hover:text-foreground"
-                          >
-                            {a.status === "pending"
-                              ? canAccept
-                                ? t("actionDecline")
-                                : t("actionWithdraw")
-                              : t("actionCancel")}
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
+                    );
+                  })}
+                </div>
               </div>
-            </div>
-          )}
-        </div>
-      )}
-    </section>
+            )}
+          </div>
+        )}
+      </div>
+    </DenseSection>
   );
 }

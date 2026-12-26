@@ -1,5 +1,5 @@
 import { CORPORATION_FOUNDING_COST, CORPORATION_STARTING_CAPITAL } from "../constants/corporations";
-import { getEraNominalAmount } from "../constants/sectorSeedEra";
+import { getEraNominalAmount, startingEndowmentMultiplier } from "../constants/sectorSeedEra";
 import { campaignLocalRate, type CampaignCurrencyRates } from "@/lib/campaigns/rules/currency";
 import type { CountryId } from "../constants/countries";
 import {
@@ -98,8 +98,9 @@ export function computeFoundingCosts({
   // starting cash is deflated to match, so an unscaled fee would put founding
   // out of reach of every character in the era. Defaults reproduce the modern
   // numbers exactly when no preset is supplied.
-  const baselineCapital = getEraNominalAmount(CORPORATION_STARTING_CAPITAL, preset);
-  const foundingCost = getEraNominalAmount(CORPORATION_FOUNDING_COST, preset);
+  const boost = startingEndowmentMultiplier(preset);
+  const baselineCapital = getEraNominalAmount(CORPORATION_STARTING_CAPITAL * boost, preset);
+  const foundingCost = getEraNominalAmount(CORPORATION_FOUNDING_COST * boost, preset);
   const extraCapitalOverBaselineAnchor = startingCapitalAnchor - baselineCapital;
   const mult = Math.max(1, confidenceMultiplier);
   // Round the two transfers separately, then split the personal cost for display.

@@ -41,7 +41,8 @@ import { hasPendingGroupTransitionBetween } from "@/lib/corporations/subsidiarie
 async function buildHostileTakeoverEligibility(
   db: Db,
   corporation: Corporation,
-  viewerUserId: string | null | undefined
+  viewerUserId: string | null | undefined,
+  sharedValuationFx?: Map<import("@/lib/constants/currencies").CurrencyCode, number>
 ) {
   if (!viewerUserId || corporation.countryOwnerId) return null;
 
@@ -58,13 +59,29 @@ async function buildHostileTakeoverEligibility(
   // The settlement map leaves the six bloc currencies (PLZ/CSK/HUF/YUD/BGL/ROL,
   // 102 corps) missing on purpose, which converted them at 1.0. See
   // corporationCapital.ts.
-  const fxByCurrency = await loadValuationFxRates(db);
+  const fxByCurrency = sharedValuationFx ?? (await loadValuationFxRates(db));
   for (const mc of myCorps) {
     const acqPct = acquirerOwnershipPercent(mc._id, corporation);
     if (acqPct > HOSTILE_TAKEOVER_OWNERSHIP_THRESHOLD_PERCENT) {
       const [outstandingBonds, parentCorp] = await Promise.all([
-        bondsCollection(db).find({ corporationId: corporation._id, matured: false }).toArray(),
-        corporationsCollection(db).findOne({ _id: mc._id }),
+        bondsCollection(db)
+          .find(
+            { corporationId: corporation._id, matured: false },
+            { projection: { _id: 1, totalIssued: 1 } }
+          )
+          .toArray(),
+        corporationsCollection(db).findOne(
+          { _id: mc._id },
+          {
+            projection: {
+              _id: 1,
+              liquidCapital: 1,
+              liquidCurrencyCode: 1,
+              countryId: 1,
+              pendingGroupTransitions: 1,
+            },
+          }
+        ),
       ]);
       const outstandingBondDebt = outstandingBonds.reduce((sum, b) => sum + b.totalIssued, 0);
       const parentFx = parentCorp ? fxRateForCorpFromMap(parentCorp, fxByCurrency) : 1;
@@ -144,11 +161,15 @@ export async function loadSubsidiaryContext(
   corporation: Corporation,
   viewerUserId: string | null | undefined,
   currentTurn: number,
-  viewerCharacterId?: string | null
+  viewerCharacterId?: string | null,
+  options?: {
+    valuationFxByCurrency?: Map<import("@/lib/constants/currencies").CurrencyCode, number>;
+    reservedPlaced?: Awaited<ReturnType<typeof loadReservedPositionsPlacedBy>>;
+  }
 ): Promise<SubsidiaryContextResult> {
   const controllingParent = getControllingCorporateParent(corporationForControl);
   // The parent-corp lookup, the subsidiary-candidates query, and the hostile-
-  // takeover eligibility build are independent — fan them out in one round
+  // takeover eligibility build are independent - fan them out in one round
   // trip instead of three sequential awaits.
   const [pDoc, subsidiaryCandidates, hostileTakeoverEligibility, reservedPlacedByThisCorp] =
     await Promise.all([
@@ -190,8 +211,15 @@ export async function loadSubsidiaryContext(
           subsidiaryFormalizedAtTurn: 1,
         })
         .toArray(),
-      buildHostileTakeoverEligibility(db, corporation, viewerUserId),
-      loadReservedPositionsPlacedBy(db, corporation._id),
+      buildHostileTakeoverEligibility(
+        db,
+        corporation,
+        viewerUserId,
+        options?.valuationFxByCurrency
+      ),
+      options?.reservedPlaced
+        ? Promise.resolve(options.reservedPlaced)
+        : loadReservedPositionsPlacedBy(db, corporation._id),
     ]);
 
   let parentCorporationPayload: ParentCorporationPayload | null = null;

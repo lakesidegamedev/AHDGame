@@ -18,7 +18,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ cod
     }
     const payload = await loadPolicyRecordPayload(countryId);
     return NextResponse.json(payload, {
-      headers: { "Cache-Control": "no-store, max-age=0, no-transform" },
+      headers: { "Cache-Control": "no-store, max-age=0" },
     });
   } catch (error) {
     return handleRouteError(error);

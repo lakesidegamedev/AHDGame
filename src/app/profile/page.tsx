@@ -1,15 +1,23 @@
 import { ProfileVotes } from "./ProfileVotes";
 import { Suspense } from "react";
 import { CountryCrisisNotice } from "@/components/crises/CountryCrisisNotice";
+import { AdvisoryStrip } from "@/components/country/AdvisoryStrip";
+import { buildProfileAdvisories } from "./components/profileAdvisories";
+import { partiesUrl } from "@/lib/urls";
 import { loadNationalGdpPerCapita } from "@/lib/campaigns/nationalGdpBasis";
-import { countImplementedSuggestions } from "@/lib/suggestions/completionAnnouncement";
+import { Skeleton } from "@/components/ui";
+import {
+  CareerHistorySection,
+  FirstDaysSection,
+  OnboardingChecklistSection,
+  ProfileSocialSection,
+} from "./components/ProfileStreamSections";
 import { resolveCampaignPriceLevel } from "@/lib/campaigns/rules/priceLevel";
 import {
   campaignLocalRate,
   loadCampaignCurrencyRates,
   loadCampaignPriceLevel,
 } from "@/lib/campaigns/campaignCurrency";
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { getLocale, getTranslations } from "next-intl/server";
@@ -70,7 +78,6 @@ import { CharacterStatsPanel } from "./components/CharacterStatsPanel";
 import type { CompassMarker } from "@/components/PoliticalCompass";
 import { ProfileAchievements } from "@/components/ProfileAchievements";
 import { checkPassiveProfileAchievements } from "@/lib/achievements/triggers";
-import { ProfileSocial } from "./components/ProfileSocial";
 import { ProfileHeader } from "./components/ProfileHeader";
 import { businessProfileView } from "@/lib/character/businessProfileView";
 import { ProfileTabs } from "@/components/profile/ProfileTabs";
@@ -82,25 +89,10 @@ import { resolveGeneralEra } from "@/lib/military/currentGeneralEra";
 import { PoliticalStanding } from "./components/PoliticalStanding";
 import { FinancialStrip } from "./components/FinancialStrip";
 import { MoneyHistoryPanel } from "./components/MoneyHistoryPanel";
-import { CareerHistory } from "./components/CareerHistory";
-import {
-  fetchPartyHistory,
-  fetchPartyNameChanges,
-  buildPartyTenures,
-  type PartyTenure,
-} from "@/lib/parties/historyQuery";
 import { ConstituencySelector } from "./components/ConstituencySelector";
 import { CeoCorporationCard } from "./components/CeoCorporationCard";
 import { ReplayTutorialButton } from "@/components/tutorial/ReplayTutorialButton";
-import { OnboardingFlaggedCard } from "./components/OnboardingFlaggedCard";
-import { isOnboardingDismissed, loadOnboardingChecklist } from "@/lib/onboarding/checklist";
-import { isWithinOnboardingWindow, recordOnboardingProgress } from "@/lib/onboarding/stepStamps";
-import { loadFirstDays, type FirstDaysData } from "@/lib/onboarding/firstDays";
-import { FirstDaysPanel } from "./components/FirstDaysPanel";
-import { partiesUrl } from "@/lib/urls";
-import { onboardingRewardAmount } from "@/lib/onboarding/reward";
-import { onboardingRewardLocalAmount } from "@/lib/onboarding/rules";
-import { CURRENCY_SYMBOLS, getCountryIdForCurrency } from "@/lib/constants/currencies";
+import { recordOnboardingProgress } from "@/lib/onboarding/stepStamps";
 import { StatAllocationBanner } from "./components/StatAllocationBanner";
 import { SectionHeader } from "./components/ProfileMeters";
 import {
@@ -133,7 +125,6 @@ import { statesCollection } from "@/lib/db/repositories/states";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
 import { imperialCharactersCollection } from "@/lib/db/repositories/imperialCharacters";
-import { exchangeRatesCollection } from "@/lib/db/repositories/exchangeRates";
 import { statePartyOrgCollection } from "@/lib/db/repositories/statePartyOrg";
 import { usersCollection } from "@/lib/db/repositories/users";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
@@ -142,14 +133,37 @@ import { supremeCourtSeatsCollection } from "@/lib/db/repositories/supremeCourtS
 
 const MIN_BASE_ACTIONS_PER_TURN = 4;
 
-async function getCharacterData(firstStepsRequested: boolean) {
+async function getCharacterData() {
   const user = await getAuthUser();
   if (!user) return null;
 
   const db = await getDb();
 
   // Resolve character by activeCharacterId if set (admin multi-character), fallback to userId
-  const userDoc = await usersCollection(db).findOne({ _id: new ObjectId(user.userId) });
+  const userDoc = await usersCollection(db).findOne(
+    { _id: new ObjectId(user.userId) },
+    {
+      projection: {
+        activeCharacterType: 1,
+        activeImperialCharacterId: 1,
+        activeCharacterId: 1,
+        patreonTier: 1,
+        patreonExpiresAt: 1,
+        patreonHighlightColor: 1,
+        patreonSince: 1,
+        patreonProfileBorder: 1,
+        supporterProvider: 1,
+        discordId: 1,
+        discordUsername: 1,
+        discordAvatar: 1,
+        avatarUrl: 1,
+        lastActivity: 1,
+        createdAt: 1,
+        role: 1,
+        isAdmin: 1,
+      },
+    }
+  );
 
   // Redirect to imperial profile when in imperial mode
   if (userDoc?.activeCharacterType === "imperial" && userDoc.activeImperialCharacterId) {
@@ -176,107 +190,99 @@ async function getCharacterData(firstStepsRequested: boolean) {
     viewerUser?.patreonTier ?? null,
     viewerUser?.patreonExpiresAt ?? null
   );
-  const [
-    homeState,
-    gameConfig,
-    party,
-    statePartyOrg,
-    ceoCorporation,
-    forexEnabled,
-    gameState,
-    partyHistoryEvents,
-  ] = await Promise.all([
-    statesCollection(db).findOne({ _id: character.homeState, countryId: character.countryId }),
-    gameConfigCollection(db).findOne({ _id: "default" }),
-    hasParty
-      ? (async () => {
-          const partySeqId = parseInt(character.party as string, 10);
-          if (isNaN(partySeqId)) return null;
-          const charCountry = character.countryId ?? "US";
-          return politicalPartiesCollection(db).findOne({
-            sequentialId: partySeqId,
-            countryId: charCountry,
-          });
-        })()
-      : Promise.resolve(null),
-    hasParty ? statePartyOrgCollection(db).findOne({ _id: statePartyKey }) : Promise.resolve(null),
-    corporationsCollection(db).findOne(
-      {
-        ceoId: character._id,
-        ceoVacant: { $ne: true },
-        imfInstitution: { $ne: true },
-      },
-      {
-        projection: {
-          name: 1,
-          sequentialId: 1,
-          logoUrl: 1,
-          brandColor: 1,
-          countryOwnerId: 1,
-          isNationalized: 1,
+  const [homeState, gameConfig, party, statePartyOrg, ceoCorporation, forexEnabled, gameState] =
+    await Promise.all([
+      statesCollection(db).findOne(
+        { _id: character.homeState, countryId: character.countryId },
+        {
+          projection: {
+            _id: 1,
+            name: 1,
+            population: 1,
+            gdp: 1,
+            cachedEconomicLean: 1,
+            cachedSocialLean: 1,
+          },
+        }
+      ),
+      gameConfigCollection(db).findOne({ _id: "default" }),
+      hasParty
+        ? (async () => {
+            const partySeqId = parseInt(character.party as string, 10);
+            if (isNaN(partySeqId)) return null;
+            const charCountry = character.countryId ?? "US";
+            return politicalPartiesCollection(db).findOne(
+              {
+                sequentialId: partySeqId,
+                countryId: charCountry,
+              },
+              {
+                projection: {
+                  _id: 1,
+                  sequentialId: 1,
+                  name: 1,
+                  abbreviation: 1,
+                  color: 1,
+                  economicPosition: 1,
+                  socialPosition: 1,
+                  nationalTaxRate: 1,
+                  chairId: 1,
+                  viceChairId: 1,
+                  whipId: 1,
+                  leaders: 1,
+                  leadership: 1,
+                },
+              }
+            );
+          })()
+        : Promise.resolve(null),
+      hasParty
+        ? statePartyOrgCollection(db).findOne(
+            { _id: statePartyKey },
+            { projection: { _id: 1, stateTaxRate: 1 } }
+          )
+        : Promise.resolve(null),
+      corporationsCollection(db).findOne(
+        {
+          ceoId: character._id,
+          ceoVacant: { $ne: true },
+          imfInstitution: { $ne: true },
         },
-      }
-    ),
-    isForexEnabled(),
-    gameStateCollection(db).findOne({ _id: "current" }),
-    fetchPartyHistory(db, character._id),
-  ]);
+        {
+          projection: {
+            name: 1,
+            sequentialId: 1,
+            logoUrl: 1,
+            brandColor: 1,
+            countryOwnerId: 1,
+            isNationalized: 1,
+          },
+        }
+      ),
+      isForexEnabled(),
+      gameStateCollection(db).findOne(
+        { _id: "current" },
+        {
+          projection: {
+            preset: 1,
+            currentTurn: 1,
+            currentYear: 1,
+            startingYear: 1,
+            createdAt: 1,
+            singleplayerConfig: 1,
+            manuallyEnabledSeats: 1,
+            iteration: 1,
+            nextScheduledTurn: 1,
+            turnsPerDay: 1,
+          },
+        }
+      ),
+    ]);
 
   // Record first-completion times for every onboarding step (whether or not
   // the card is shown), after the response so the page never waits on it.
   // No-op once a character is past its onboarding window.
   after(() => recordOnboardingProgress(db, character));
-
-  const firstDaysPromise: Promise<FirstDaysData | null> = loadFirstDays(
-    db,
-    character,
-    new Date(),
-    firstStepsRequested ? "requested" : "automatic"
-  ).catch(() => null);
-
-  // New-player onboarding checklist: derive step completion only while the
-  // card is actually shown (not dismissed, reward not yet claimed).
-  type OnboardingChecklistView = {
-    steps: Array<{
-      id: string;
-      title: string;
-      body: string;
-      link: string;
-      done: boolean;
-      optional?: boolean;
-    }>;
-    completedCount: number;
-    total: number;
-    rewardAmount: number;
-    rewardSymbol: string;
-  };
-  const onboardingChecklistPromise = (async (): Promise<OnboardingChecklistView | null> => {
-    if (isOnboardingDismissed(character) || character.onboarding?.rewardGrantedAt !== undefined) {
-      return null;
-    }
-    const checklist = await loadOnboardingChecklist(db, character);
-    const homeCurrency = getHomeCurrency(character, gameState?.preset);
-    const anchorCountry = getCountryIdForCurrency(homeCurrency);
-    const rateDoc = forexEnabled
-      ? await exchangeRatesCollection(db).findOne({ _id: anchorCountry })
-      : null;
-    return {
-      steps: checklist.steps,
-      completedCount: checklist.completedCount,
-      total: checklist.total,
-      rewardAmount: onboardingRewardLocalAmount(
-        Math.round(
-          onboardingRewardAmount(gameConfig?.startingFunds) *
-            resolveCampaignPriceLevel(gameConfig?.campaignEraPriceLevelEnabled, gameState?.preset)
-        ),
-        forexEnabled,
-        homeCurrency,
-        rateDoc?.rate,
-        gameState?.preset
-      ),
-      rewardSymbol: forexEnabled ? CURRENCY_SYMBOLS[homeCurrency] : "₳",
-    };
-  })();
 
   const statePopulation = homeState?.population ?? 0;
   const stateTaxRate = statePartyOrg?.stateTaxRate ?? 0;
@@ -325,9 +331,6 @@ async function getCharacterData(firstStepsRequested: boolean) {
 
   // Resolve party names for career history display using compound "countryId:seqId" keys
   // so the same sequentialId in different countries maps to the right name.
-  const careerPartyIds = [
-    ...new Set((character.careerHistory ?? []).map((e) => e.party).filter((p): p is string => !!p)),
-  ];
   // Conflict-path reads are independent of one another — one round, with the
   // posting load gated on the commission (an uncommissioned character has no
   // order of battle).
@@ -355,64 +358,23 @@ async function getCharacterData(firstStepsRequested: boolean) {
     };
   })();
 
-  const partyNames: Record<string, string> = {};
-  const careerPartiesPromise = (async () => {
-    const numericIds = careerPartyIds.map(Number).filter((n) => !isNaN(n));
-    if (numericIds.length === 0) return [];
-    return politicalPartiesCollection(db)
-      .find({ sequentialId: { $in: numericIds } })
-      .project({ sequentialId: 1, name: 1, countryId: 1 })
-      .toArray();
-  })();
-  const partyNameChangesPromise = fetchPartyNameChanges(db, partyHistoryEvents);
   const nationalNpiOrdinalRankPromise = getNationalNpiOrdinalRank(db, character);
-
-  const [careerParties, partyNameChanges] = await Promise.all([
-    careerPartiesPromise,
-    partyNameChangesPromise,
-  ]);
-  for (const p of careerParties) {
-    partyNames[`${p.countryId}:${p.sequentialId}`] = p.name;
-  }
-
-  // Extend partyNames with any old/new party ids referenced by membership
-  // events but not seen in careerHistory.
-  for (const ev of partyHistoryEvents) {
-    if (ev.oldPartyId && ev.oldPartyCountryId && ev.oldPartyName) {
-      partyNames[`${ev.oldPartyCountryId}:${ev.oldPartyId}`] = ev.oldPartyName;
-    }
-    if (ev.newPartyId && ev.newPartyCountryId && ev.newPartyName) {
-      partyNames[`${ev.newPartyCountryId}:${ev.newPartyId}`] = ev.newPartyName;
-    }
-  }
-  const partyHistory: PartyTenure[] = buildPartyTenures(
-    partyHistoryEvents,
-    {
-      partyId: character.party ?? "independent",
-      partyCountryId: character.countryId,
-      partyName: party?.name ?? null,
-      joinedAt: character.partyJoinedAt ?? null,
-      fallbackDate: new Date(),
-    },
-    partyNameChanges
-  );
+  const additionalCharacterPromise = isAdditionalCharacter(db, character);
 
   const [
-    firstDays,
-    onboardingChecklist,
     fundDistribution,
     nationalGdpPerCapita,
     [topNPI, topDonor],
     nationalNpiOrdinalRank,
     conflictExtras,
+    additionalCharacter,
   ] = await Promise.all([
-    firstDaysPromise,
-    onboardingChecklistPromise,
     fundDistributionPromise,
     nationalGdpPerCapitaPromise,
     topPromise,
     nationalNpiOrdinalRankPromise,
     conflictExtrasPromise,
+    additionalCharacterPromise,
   ]);
   const maxNPI = Math.max(1, topNPI[0]?.nationalInfluence ?? 1);
   const maxDonorLevel = Math.max(1, topDonor[0]?.donorBaseLevel ?? 1);
@@ -439,7 +401,7 @@ async function getCharacterData(firstStepsRequested: boolean) {
       accountCreatedAt: userDoc?.createdAt,
       profileCreatedAt: character.createdAt,
       historyStartedAt: gameState?.singleplayerConfig ? null : gameState?.createdAt,
-      additionalCharacter: await isAdditionalCharacter(db, character),
+      additionalCharacter,
     }),
     // Gate on active status exactly as the public profile does, or the owner
     // keeps badges and colors after the pledge lapses that others cannot see.
@@ -454,13 +416,9 @@ async function getCharacterData(firstStepsRequested: boolean) {
     }),
     supporterProvider: supporterActive ? (viewerUser?.supporterProvider ?? null) : null,
     countrySlug: charCountryId?.toLowerCase() ?? "us",
-    partyNames,
-    partyHistory,
     ceoCorporation,
     forexEnabled,
     nationalGdpPerCapita,
-    onboardingChecklist,
-    firstDays,
     nationalNpiOrdinalRank,
     ...conflictExtras,
     gameDateAnchor: gameState ? gameDateAnchorFromState(gameState) : undefined,
@@ -483,7 +441,7 @@ export default async function ProfilePage({
     getLocale(),
     searchParams,
   ]);
-  const data = await getCharacterData(query?.firstSteps === "1");
+  const data = await getCharacterData();
   if (!data) {
     // `getCharacterData` returns null for both "not authenticated" and
     // "authenticated but no character". Disambiguate so an authenticated
@@ -495,11 +453,82 @@ export default async function ProfilePage({
   }
 
   const db = await getDb();
-  const [financialData, unionContribution, campaignRates, campaignPriceLevel] = await Promise.all([
-    getFinancialData(data.character._id),
-    unionContributionIncomePerTurn(db, data.character._id),
+  const character = data.character;
+  const charCountry = character.countryId ?? "US";
+  const hasPartyAndDoc = data.hasParty && data.party != null;
+  const needsElectedSeat = Boolean(
+    character.currentOffice && CABINET_OFFICE_TYPES.has(character.currentOffice.type)
+  );
+  const [
+    financialData,
+    unionContribution,
+    campaignRates,
+    campaignPriceLevel,
+    chairBankRow,
+    cabinetSeats,
+    congressLeadershipRows,
+    justiceSeat,
+    electedSeat,
+    leadershipBonusOptions,
+    partyPoolAgg,
+  ] = await Promise.all([
+    getFinancialData(character._id),
+    unionContributionIncomePerTurn(db, character._id),
     loadCampaignCurrencyRates(db),
     loadCampaignPriceLevel(db),
+    centralBanksCollection(db).findOne(
+      { chairCharacterId: character._id },
+      { projection: { _id: 1 } }
+    ),
+    getCabinetMembersCollection(db)
+      .find(
+        { characterId: character._id },
+        { projection: { countryId: 1, positionId: 1, acting: 1 } }
+      )
+      .toArray(),
+    congressLeadersCollection(db)
+      .find({ characterId: character._id }, { projection: { role: 1 } })
+      .toArray(),
+    supremeCourtSeatsCollection(db).findOne(
+      { justiceCharacterId: character._id },
+      { projection: { _id: 1 } }
+    ),
+    needsElectedSeat
+      ? electedOfficialsCollection(db).findOne(
+          { characterId: character._id },
+          {
+            projection: {
+              officeType: 1,
+              state: 1,
+              seatsHeld: 1,
+              senateClass: 1,
+              constituency: 1,
+              constituencyId: 1,
+            },
+          }
+        )
+      : Promise.resolve(null),
+    hasPartyAndDoc ? loadLeadershipBonusOptions(db, character._id) : Promise.resolve(undefined),
+    hasPartyAndDoc
+      ? charactersCollection(db)
+          .aggregate<{ totalInfluence: number; memberCount: number }>([
+            {
+              $match: {
+                party: character.party,
+                countryId: charCountry,
+                isBanned: { $ne: true },
+              },
+            },
+            {
+              $group: {
+                _id: null,
+                totalInfluence: { $sum: "$partyInfluence" },
+                memberCount: { $sum: 1 },
+              },
+            },
+          ])
+          .toArray()
+      : Promise.resolve([]),
   ]);
   const {
     corporation,
@@ -510,7 +539,6 @@ export default async function ProfilePage({
   } = financialData;
 
   const {
-    character,
     homeState,
     party,
     hasParty,
@@ -532,13 +560,9 @@ export default async function ProfilePage({
     patreonProfileBorder,
     supporterProvider,
     countrySlug,
-    partyNames,
-    partyHistory,
     ceoCorporation,
     forexEnabled,
     nationalGdpPerCapita,
-    onboardingChecklist,
-    firstDays,
     nationalNpiOrdinalRank,
     gameDateAnchor,
     preset,
@@ -592,50 +616,7 @@ export default async function ProfilePage({
     gameConfig?.baseActionsPerTurn ?? 0,
     MIN_BASE_ACTIONS_PER_TURN
   );
-  /*
-   * Chair role lives on centralBanks.chairCharacterId and cabinet membership in
-   * the unified cabinetMembers collection — neither on currentOffice. Both
-   * bonuses stack on the elected seat; cabinet appointment overwrites
-   * currentOffice with a cabinet key, so the seat is recovered from
-   * electedOfficials. Mirrors actionRefresh so the displayed number matches.
-   */
-  const apDb = await getDb();
-  const [chairBankRow, cabinetSeats, congressLeadershipRows, justiceSeat] = await Promise.all([
-    centralBanksCollection(apDb).findOne(
-      { chairCharacterId: character._id },
-      { projection: { _id: 1 } }
-    ),
-    getCabinetMembersCollection(apDb)
-      .find(
-        { characterId: character._id },
-        { projection: { countryId: 1, positionId: 1, acting: 1 } }
-      )
-      .toArray(),
-    congressLeadersCollection(apDb)
-      .find({ characterId: character._id }, { projection: { role: 1 } })
-      .toArray(),
-    supremeCourtSeatsCollection(apDb).findOne(
-      { justiceCharacterId: character._id },
-      { projection: { _id: 1 } }
-    ),
-  ]);
   const cabinetSeat = cabinetSeats[0] ?? null;
-  const electedSeat =
-    character.currentOffice && CABINET_OFFICE_TYPES.has(character.currentOffice.type)
-      ? await electedOfficialsCollection(apDb).findOne(
-          { characterId: character._id },
-          {
-            projection: {
-              officeType: 1,
-              state: 1,
-              seatsHeld: 1,
-              senateClass: 1,
-              constituency: 1,
-              constituencyId: 1,
-            },
-          }
-        )
-      : null;
   const officeActionBonus = resolveOfficeActionBonus({
     currentOfficeType: character.currentOffice?.type,
     electedSeatOfficeType: electedSeat?.officeType,
@@ -647,7 +628,7 @@ export default async function ProfilePage({
     countryId: (character.countryId ?? "US") as CountryId,
   });
   const chairActionBonus = chairBankRow ? (gameConfig?.chairActionBonus ?? 3) : 0;
-  const roleBonuses = await loadCharacterRoleBonuses(apDb, {
+  const roleBonuses = await loadCharacterRoleBonuses(db, {
     character,
     congressLeadershipRoles: congressLeadershipRows.map((row) => row.role),
     isSeatedJustice: justiceSeat != null,
@@ -740,11 +721,7 @@ export default async function ProfilePage({
       party.economicPosition,
       party.socialPosition
     );
-    const lBonus = computeLeadershipBonus(
-      character._id,
-      party,
-      await loadLeadershipBonusOptions(await getDb(), character._id)
-    );
+    const lBonus = computeLeadershipBonus(character._id, party, leadershipBonusOptions);
     const piMaxPenalty = gameConfig?.partyInfluenceMaxPenalty ?? 4;
     const piPenalty = computeInfamyPenalty(infamy, piMaxPenalty);
     const piBaseRate = gameConfig?.partyInfluenceBaseRate ?? 3;
@@ -758,28 +735,8 @@ export default async function ProfilePage({
       decay: (character.partyInfluence ?? 0) * decayRate,
     };
 
-    const charCountry = character.countryId ?? "US";
-    const piDb = await getDb();
-    const poolAgg = await charactersCollection(piDb)
-      .aggregate<{ totalInfluence: number; memberCount: number }>([
-        {
-          $match: {
-            party: character.party,
-            countryId: charCountry,
-            isBanned: { $ne: true },
-          },
-        },
-        {
-          $group: {
-            _id: null,
-            totalInfluence: { $sum: "$partyInfluence" },
-            memberCount: { $sum: 1 },
-          },
-        },
-      ])
-      .toArray();
-    const totalInfluence = poolAgg[0]?.totalInfluence ?? 0;
-    const memberCount = poolAgg[0]?.memberCount ?? 1;
+    const totalInfluence = partyPoolAgg[0]?.totalInfluence ?? 0;
+    const memberCount = partyPoolAgg[0]?.memberCount ?? 1;
     const poolMultiplier = Math.max(
       gameConfig?.partyInfluencePoolMultiplier ?? 0,
       DEFAULT_PARTY_INFLUENCE_POOL_MULTIPLIER
@@ -828,27 +785,32 @@ export default async function ProfilePage({
       : event
   );
   const currentOfficeLabel = getOfficeLabel(character.currentOffice, character.countryId);
+  const profileAdvisories = buildProfileAdvisories({
+    actions: character.actions,
+    actionHoarding,
+    infamy,
+    favorability,
+    hasParty,
+    partiesHref: partiesUrl(character.countryId),
+  });
 
-  const firstCampaign =
-    firstDays && firstDays.campaigns < firstDays.campaignGoal
-      ? quoteCampaignAction(
-          {
-            politicalInfluence: character.politicalInfluence,
-            charisma: character.stats?.charisma,
-            intellect: character.stats?.intellect,
-          },
-          homeState && nationalGdpPerCapita !== undefined
-            ? {
-                gdpMillions: homeState.gdp,
-                population: homeState.population,
-                countryId: character.countryId,
-                preset,
-                nationalGdpPerCapita,
-              }
-            : undefined,
-          campaignPriceLevel
-        )
-      : null;
+  const firstCampaign = quoteCampaignAction(
+    {
+      politicalInfluence: character.politicalInfluence,
+      charisma: character.stats?.charisma,
+      intellect: character.stats?.intellect,
+    },
+    homeState && nationalGdpPerCapita !== undefined
+      ? {
+          gdpMillions: homeState.gdp,
+          population: homeState.population,
+          countryId: character.countryId,
+          preset,
+          nationalGdpPerCapita,
+        }
+      : undefined,
+    campaignPriceLevel
+  );
   const campaignCost = firstCampaign?.ok
     ? {
         actions: firstCampaign.apCost,
@@ -909,25 +871,30 @@ export default async function ProfilePage({
                 regionId={character.homeState}
               />
             </Suspense>
-            {firstDays ? (
-              <FirstDaysPanel
-                key={character._id.toString()}
-                data={firstDays}
-                year={gameYear}
-                campaignCost={campaignCost}
-                partiesHref={partiesUrl(character.countryId)}
-              />
-            ) : (
-              <Link href="/profile?firstSteps=1#first-steps" className={PROFILE_LINK_CLASS}>
-                {t("firstDays.link")}
-              </Link>
-            )}
-            <OnboardingFlaggedCard
-              checklist={isWithinOnboardingWindow(character) ? onboardingChecklist : null}
-              bannerDismissed={
-                !!character.onboardingDismissed || !isWithinOnboardingWindow(character)
-              }
+            <AdvisoryStrip
+              items={profileAdvisories}
+              title="Character signals"
+              subtitle="Detected from live state — optional depending on strategy"
             />
+            <Suspense fallback={null}>
+              <FirstDaysSection
+                db={db}
+                character={character}
+                firstStepsRequested={query?.firstSteps === "1"}
+                gameYear={gameYear}
+                campaignCost={campaignCost}
+                linkLabel={t("firstDays.link")}
+              />
+            </Suspense>
+            <Suspense fallback={null}>
+              <OnboardingChecklistSection
+                db={db}
+                character={character}
+                forexEnabled={forexEnabled}
+                gameConfig={gameConfig}
+                preset={preset}
+              />
+            </Suspense>
             {/* Persistent reminder when the one-time stat allocation was set aside */}
             {!character.statsAllocated && character.statAllocationDismissed && (
               <StatAllocationBanner />
@@ -1054,27 +1021,32 @@ export default async function ProfilePage({
               />
             )}
 
-            <ProfileSocial
-              discordId={discordId}
-              discordUsername={discordUsername}
-              discordAvatar={discordAvatar}
-              lastActivity={lastActivity}
-              implementedSuggestions={await countImplementedSuggestions(db, {
-                userId: character.userId ?? null,
-              })}
-            />
+            <Suspense fallback={<Skeleton className="h-32 w-full rounded-xl" />}>
+              <ProfileSocialSection
+                db={db}
+                userId={character.userId ?? null}
+                discordId={discordId}
+                discordUsername={discordUsername}
+                discordAvatar={discordAvatar}
+                lastActivity={lastActivity}
+              />
+            </Suspense>
 
-            <CareerHistory
-              character={{
-                careerHistory,
-                currentOffice: character.currentOffice,
-                countryId: character.countryId,
-              }}
-              currentOfficeLabel={currentOfficeLabel}
-              partyNames={partyNames}
-              gameDateAnchor={gameDateAnchor}
-              partyHistory={partyHistory}
-            />
+            <Suspense fallback={<Skeleton className="h-48 w-full rounded-xl" />}>
+              <CareerHistorySection
+                db={db}
+                characterId={character._id}
+                currentPartyId={character.party ?? "independent"}
+                currentPartyCountryId={character.countryId}
+                currentPartyName={party?.name ?? null}
+                partyJoinedAt={character.partyJoinedAt ?? null}
+                careerHistory={careerHistory}
+                currentOffice={character.currentOffice}
+                countryId={character.countryId}
+                currentOfficeLabel={currentOfficeLabel}
+                gameDateAnchor={gameDateAnchor}
+              />
+            </Suspense>
           </div>
         </div>
       </ProfileTabs>

@@ -15,8 +15,12 @@ vi.mock("@/lib/countryAccess", () => ({
   getEnabledCountryIds: vi.fn().mockResolvedValue(["US"]),
 }));
 
+const { mockGetGameState } = vi.hoisted(() => ({
+  mockGetGameState: vi.fn().mockResolvedValue({ currentTurn: 1 }),
+}));
 vi.mock("@/lib/gameState", () => ({
-  getGameState: vi.fn().mockResolvedValue({ currentTurn: 1 }),
+  getGameState: mockGetGameState,
+  getCachedGameStateCore: mockGetGameState,
 }));
 
 vi.mock("@/lib/currency/corporationCapital", () => ({

@@ -2,7 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { CountryFlag } from "@/components/CountryFlag";
 import { useCurrency } from "@/contexts/CurrencyContext";
+import type { CountryId } from "@/lib/constants/countriesCore";
 import type { ExchangeFilter } from "../types";
 import type { ExchangeMetaEntry } from "../stockMarketRouting";
 import { PILL_TRACK, pillClass } from "@/components/ui/selectedState";
@@ -78,11 +80,16 @@ export function ExchangeSelector({
                 key={key}
                 onClick={() => onSelect(key)}
                 aria-pressed={exchangeFilter === key}
-                className={`h-7 px-3 text-body-sm font-bold uppercase tracking-wider ${pillClass(
+                className={`inline-flex h-7 items-center gap-1.5 px-3 text-body-sm font-bold uppercase tracking-wider ${pillClass(
                   exchangeFilter === key
                 )}`}
               >
-                {key === "global" ? "Global" : val.title}
+                {key !== "global" && (
+                  <span aria-hidden="true" className="inline-flex shrink-0">
+                    <CountryFlag country={key as CountryId} size="sm" />
+                  </span>
+                )}
+                <span>{key === "global" ? "Global" : val.title}</span>
               </button>
             ))}
           </div>
@@ -124,7 +131,14 @@ export function ExchangeSelector({
                     : "text-muted hover:bg-card-elevated hover:text-foreground"
                 }`}
               >
-                <span className="font-bold uppercase tracking-wider">{label}</span>
+                <span className="inline-flex items-center gap-2 font-bold uppercase tracking-wider">
+                  {key !== "global" && (
+                    <span aria-hidden="true" className="inline-flex shrink-0">
+                      <CountryFlag country={key as CountryId} size="sm" />
+                    </span>
+                  )}
+                  <span>{label}</span>
+                </span>
                 <span className="tabular-nums text-muted">
                   {row
                     ? `${row.listings.toLocaleString("en-US")} · ${formatAmount(row.marketCap)}`
@@ -274,13 +288,18 @@ function MobileExchangeDropdown({
               onSelect(key);
               setOpen(false);
             }}
-            className={`w-full text-left px-3 py-2 text-body-sm font-bold uppercase tracking-wider transition-colors ${
+            className={`flex w-full items-center gap-2 px-3 py-2 text-left text-body-sm font-bold uppercase tracking-wider transition-colors ${
               active
                 ? "bg-card-elevated text-foreground"
                 : "text-muted hover:bg-card-elevated hover:text-foreground"
             }`}
           >
-            {label}
+            {key !== "global" && (
+              <span aria-hidden="true" className="inline-flex shrink-0">
+                <CountryFlag country={key as CountryId} size="sm" />
+              </span>
+            )}
+            <span>{label}</span>
           </button>
         );
       })}
@@ -298,6 +317,11 @@ function MobileExchangeDropdown({
         aria-label={`Exchange filter, currently ${currentLabel}`}
         className="flex h-8 items-center gap-1.5 rounded-md border border-card-border bg-card px-2.5 text-body-sm font-bold uppercase tracking-wider text-foreground"
       >
+        {exchangeFilter !== "global" && (
+          <span aria-hidden="true" className="inline-flex shrink-0">
+            <CountryFlag country={exchangeFilter as CountryId} size="sm" />
+          </span>
+        )}
         <span>{currentLabel}</span>
         <svg
           className={`h-3 w-3 text-muted transition-transform ${open ? "rotate-180" : ""}`}

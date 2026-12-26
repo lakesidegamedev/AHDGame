@@ -151,7 +151,7 @@ export async function GET() {
       {
         // Global signup/country-picker data (no per-user fields); cache at edge to avoid recomputing the full-collection player-count aggregation each request.
         headers: {
-          "Cache-Control": "public, s-maxage=60, stale-while-revalidate=60, no-transform",
+          "Cache-Control": "public, s-maxage=60, stale-while-revalidate=60",
         },
       }
     );

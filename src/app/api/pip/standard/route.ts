@@ -167,7 +167,7 @@ export async function GET() {
           })),
         },
       },
-      { headers: { "Cache-Control": "private, max-age=30, no-transform" } }
+      { headers: { "Cache-Control": "private, max-age=30" } }
     );
   } catch (error) {
     return handleRouteError(error);

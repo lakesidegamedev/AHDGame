@@ -70,9 +70,9 @@ describe("whole-order conversion construction refunds", () => {
     const quote = quoteConversionConstructionRefund(
       sector({
         sectorType: "energy",
-        capitalStock: 250,
+        capitalStock: 6_250,
         plantCount: 1,
-        plantUnitRemainder: 40,
+        plantUnitRemainder: 1_000,
         plantWearUnits: 0,
         activeCapacityPercent: 50,
       }),
@@ -80,10 +80,10 @@ describe("whole-order conversion construction refunds", () => {
       true
     );
     expect(quote.set).toMatchObject({
-      capitalStock: 250,
+      capitalStock: 6_250,
       plantCount: 1,
-      plantUnitRemainder: 0,
-      operatingCapacityUnits: 125,
+      plantUnitRemainder: 960,
+      operatingCapacityUnits: 3_125,
     });
   });
   it.each([NaN, -1, Infinity])("rejects invalid order cost %s", (costPaidAnchor) => {

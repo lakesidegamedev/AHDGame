@@ -34,16 +34,73 @@ const MAX_REG_ROWS_PER_TURN = 16;
  * `orgRegLedger`. Returns an honest unseeded result (no fabricated numbers)
  * when no party in the state has a defined `registration` value.
  */
+export interface StateRegLedgerPreloaded {
+  rows?: StatePartyOrg[];
+  parties?: PoliticalParty[];
+}
+
+const STATE_REG_LEDGER_CACHE_TTL_MS = 30_000;
+const stateRegLedgerCache = new WeakMap<
+  Db,
+  Map<string, { expiresAt: number; promise: Promise<StateRegLedgerResult> }>
+>();
+
+export function resetStateRegLedgerCacheForTests(db?: Db): void {
+  if (db) stateRegLedgerCache.delete(db);
+}
+
 export async function getStateRegLedger(
   db: Db,
-  args: { countryId: CountryId; stateId: string; lookbackTurns?: number }
+  args: { countryId: CountryId; stateId: string; lookbackTurns?: number },
+  preloaded?: StateRegLedgerPreloaded
+): Promise<StateRegLedgerResult> {
+  const lookback = args.lookbackTurns ?? REG_LEDGER_LOOKBACK_TURNS;
+  const dbName = typeof db.databaseName === "string" ? db.databaseName : "";
+  if (dbName.length === 0) {
+    // Skip caching unnamed mock DB instances used by tests.
+    return loadStateRegLedger(db, args, lookback, preloaded);
+  }
+  const key = `${dbName}:${args.countryId}:${args.stateId}:${lookback}`;
+  const now = Date.now();
+  let dbCache = stateRegLedgerCache.get(db);
+  if (!dbCache) {
+    dbCache = new Map();
+    stateRegLedgerCache.set(db, dbCache);
+  }
+  const cached = dbCache.get(key);
+  if (cached && cached.expiresAt > now) {
+    return cached.promise;
+  }
+  const promise = loadStateRegLedger(db, args, lookback, preloaded).catch((err) => {
+    const cur = stateRegLedgerCache.get(db);
+    if (cur?.get(key)?.promise === promise) cur.delete(key);
+    throw err;
+  });
+  dbCache.set(key, { expiresAt: now + STATE_REG_LEDGER_CACHE_TTL_MS, promise });
+  return promise;
+}
+
+async function loadStateRegLedger(
+  db: Db,
+  args: { countryId: CountryId; stateId: string; lookbackTurns?: number },
+  lookback: number,
+  preloaded?: StateRegLedgerPreloaded
 ): Promise<StateRegLedgerResult> {
   const { countryId, stateId } = args;
-  const lookback = args.lookbackTurns ?? REG_LEDGER_LOOKBACK_TURNS;
 
   const [rows, parties] = await Promise.all([
-    statePartyOrgCollection(db).find({ countryId, stateId }).toArray(),
-    politicalPartiesCollection(db).find({ countryId }).toArray(),
+    preloaded?.rows !== undefined
+      ? Promise.resolve(preloaded.rows)
+      : statePartyOrgCollection(db)
+          .find({ countryId, stateId })
+          .project<StatePartyOrg>({ partyId: 1, registration: 1 })
+          .toArray(),
+    preloaded?.parties !== undefined
+      ? Promise.resolve(preloaded.parties)
+      : politicalPartiesCollection(db)
+          .find({ countryId })
+          .project<PoliticalParty>({ sequentialId: 1, abbreviation: 1, color: 1, isDefunct: 1 })
+          .toArray(),
   ]);
 
   const partyBySeq = new Map(parties.map((p) => [String(p.sequentialId), p]));
@@ -84,6 +141,7 @@ export async function getStateRegLedger(
   // within-turn ordering is resolved here rather than by a blocking sort.
   const ledgerRows = await orgRegLedgerCollection(db)
     .find({ countryId, stateId, partyId: top.partyId, metric: "reg" })
+    .project<Pick<OrgRegLedger, "_id" | "turn" | "value">>({ _id: 1, turn: 1, value: 1 })
     .sort({ turn: -1 })
     .limit(lookback * MAX_REG_ROWS_PER_TURN)
     .toArray();

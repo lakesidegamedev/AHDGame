@@ -149,6 +149,20 @@ export interface InternationalOrganizationDef {
 export const ORG_PROPOSAL_VOTING_TURNS = 24;
 
 /**
+ * Expedited voting window for military intervention resolutions (`declare_war`,
+ * `join_conflict`) and their mirrored player-country war-entry bills. 6 turns =
+ * 6 real hours (~1.5 game months) so blocs respond promptly while still giving
+ * players across time zones time to vote.
+ */
+export const ORG_MILITARY_INTERVENTION_VOTING_TURNS = 6;
+
+/**
+ * Expedited chamber clock for mirrored `join_conflict` bills in NPP/autonomous
+ * member countries so AI members reach a war-entry decision within 2 turns.
+ */
+export const ORG_AUTONOMOUS_WAR_ENTRY_VOTE_TURNS = 2;
+
+/**
  * Per-country diplomatic-action budget for the International Organizations page.
  * Proposing/initiating an action costs 1; voting is free. Resets each turn.
  */

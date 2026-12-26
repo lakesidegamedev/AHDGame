@@ -236,13 +236,13 @@ export async function GET(request: Request) {
     return NextResponse.json(body, {
       headers: {
         "Cache-Control": noCache
-          ? "no-store, no-cache, must-revalidate, no-transform"
+          ? "no-store, no-cache, must-revalidate"
           : // Era gate is world-state-dependent; keep it private + short-lived
             // when the flag is on so a shared cache never serves one era's list
             // to another. Flag off keeps the original public caching.
             eraYear == null
-            ? "public, max-age=3600, stale-while-revalidate=86400, no-transform"
-            : "private, max-age=30, no-transform",
+            ? "public, max-age=3600, stale-while-revalidate=86400"
+            : "private, max-age=30",
       },
     });
   } catch (error) {

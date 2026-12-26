@@ -8,6 +8,8 @@
 import { apiErrorText } from "@/lib/errors/catalog";
 import { useCallback, useEffect, useState } from "react";
 import { RegimeChangeHistory } from "./RegimeChangeHistory";
+import { AdvisoryStrip, type CountryAdvisoryItem } from "@/components/country/AdvisoryStrip";
+import { Badge } from "@/components/ui/Badge";
 import { governmentSystemLabel } from "@/lib/military/peaceTerm";
 import { pillClass } from "@/components/ui/selectedState";
 import { formatScore } from "@/lib/ui/numbers";
@@ -435,6 +437,53 @@ export function RegimeHealthTab({ countryCode }: Props) {
   }
 
   const stageVisual = STAGE_VISUALS[data.stage] ?? STAGE_VISUALS.stable;
+  const scrollToSection = (id: string) => {
+    document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+  const regimeAdvisories: CountryAdvisoryItem[] = [];
+  if (data.activeDecision) {
+    const turnsLeft = Math.max(0, data.activeDecision.expiresAtTurn - data.currentTurn);
+    regimeAdvisories.push({
+      id: "active-decision",
+      tag: "Crisis",
+      tone: "error",
+      summary: `Decision required before turn ${data.activeDecision.expiresAtTurn} (${turnsLeft} ${turnsLeft === 1 ? "turn" : "turns"} left).`,
+      detail:
+        "Cracking down, conceding, or holding steady each carry distinct strategic trade-offs.",
+      actionLabel: "Review decision →",
+      onAction: () => scrollToSection("regime-decision"),
+    });
+  }
+  if (data.pendingReformDiscount && data.pendingReformDiscount.turn === data.currentTurn) {
+    regimeAdvisories.push({
+      id: "reform-discount",
+      tag: "Discount",
+      tone: "success",
+      summary: "Half-cost reform window active this turn.",
+      detail: "Intra-party cost is halved if you choose to run a reform now.",
+      actionLabel: "View reforms →",
+      onAction: () => scrollToSection("regime-reforms"),
+    });
+  }
+  if (
+    !data.activeDecision &&
+    (data.stage !== "stable" ||
+      data.scalars.popularLegitimacy < 40 ||
+      data.scalars.partyConfidence < 40)
+  ) {
+    const highStage = data.stage === "crisis" || data.stage === "internalChallenge";
+    regimeAdvisories.push({
+      id: "regime-stability",
+      tag: "Stability",
+      tone: "warning",
+      summary: `Legitimacy ${formatScore(data.scalars.popularLegitimacy, 1)} · party confidence ${formatScore(data.scalars.partyConfidence, 1)} (${STAGE_LABEL[data.stage] ?? data.stage}).`,
+      detail: highStage
+        ? "Optional: weigh targeted reforms or a voluntary constitutional transition."
+        : "Optional: review available reforms if you want to raise standing.",
+      actionLabel: highStage ? "Transition options →" : "View reforms →",
+      onAction: () => scrollToSection(highStage ? "regime-convention" : "regime-reforms"),
+    });
+  }
 
   return (
     <div className="space-y-4" data-testid="regime-health-tab">
@@ -447,9 +496,32 @@ export function RegimeHealthTab({ countryCode }: Props) {
         </div>
       )}
 
+      {/* Compact section jump strip so the long diagnostic view stays scannable */}
+      <nav
+        aria-label="Regime health sections"
+        className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-card-border pb-2 text-body-sm text-muted"
+      >
+        <a href="#regime-overview" className="hover:text-foreground">
+          Overview &amp; crisis
+        </a>
+        <a href="#regime-reforms" className="hover:text-foreground">
+          Reforms
+        </a>
+        <a href="#regime-convention" className="hover:text-foreground">
+          Constitutional transition
+        </a>
+      </nav>
+
+      <AdvisoryStrip
+        items={regimeAdvisories}
+        title="Recommended focus"
+        subtitle="Based on live regime state — optional depending on strategy"
+      />
+
       {/* Stage banner */}
       <section
-        className={`rounded-xl border ${stageVisual.borderClass} ${stageVisual.bgClass} p-5 shadow-card`}
+        id="regime-overview"
+        className={`scroll-mt-4 rounded-xl border ${stageVisual.borderClass} ${stageVisual.bgClass} p-5 shadow-card`}
         data-testid="regime-stage-banner"
       >
         <div className="flex flex-wrap items-baseline justify-between gap-3">
@@ -504,7 +576,8 @@ export function RegimeHealthTab({ countryCode }: Props) {
       {/* Active decision */}
       {data.activeDecision && (
         <section
-          className="rounded-xl border border-warning/40 bg-warning/5 p-5 shadow-card"
+          id="regime-decision"
+          className="scroll-mt-4 rounded-xl border border-warning/40 bg-warning/5 p-5 shadow-card"
           data-testid="regime-active-decision"
         >
           <div className="mb-3 flex items-start justify-between gap-3">
@@ -592,7 +665,8 @@ export function RegimeHealthTab({ countryCode }: Props) {
 
       {/* Reform actions */}
       <section
-        className="rounded-xl border border-card-border bg-card p-5 shadow-card"
+        id="regime-reforms"
+        className="scroll-mt-4 rounded-xl border border-card-border bg-card p-5 shadow-card"
         data-testid="regime-reform-actions"
       >
         <div className="mb-3 flex items-center justify-between gap-3">
@@ -624,7 +698,10 @@ export function RegimeHealthTab({ countryCode }: Props) {
                 <div className="flex items-center justify-between gap-3 p-2">
                   <button
                     type="button"
-                    onClick={() => setExpandedAction(isExpanded ? null : action)}
+                    onClick={() => {
+                      setErr(null);
+                      setExpandedAction(isExpanded ? null : action);
+                    }}
                     className="flex flex-1 items-center gap-2 text-left text-body text-foreground hover:text-primary"
                     aria-expanded={isExpanded}
                     data-testid={`regime-reform-toggle-${action}`}
@@ -671,17 +748,17 @@ export function RegimeHealthTab({ countryCode }: Props) {
                   </div>
                 </div>
                 {isPerParty && (
-                  <div className="px-2 pb-2 text-body-sm">
+                  <div className="border-t border-card-border/40 px-2.5 py-1.5 text-body-sm">
                     {data.bannedParties.length > 0 ? (
                       <label className="flex flex-wrap items-center gap-2">
-                        <span className="text-muted">Party to legalize</span>
+                        <span className="shrink-0 text-muted">Target party</span>
                         <select
                           value={legalizePartyId}
                           onChange={(e) =>
                             setLegalizePartyId(e.target.value === "" ? "" : Number(e.target.value))
                           }
                           disabled={busy !== null}
-                          className="min-w-0 flex-1 rounded border border-card-border bg-background px-2 py-1 text-body text-foreground"
+                          className="min-w-0 flex-1 rounded border border-card-border bg-background px-2 py-1 text-body-sm text-foreground"
                           data-testid="regime-legalize-party-picker"
                         >
                           <option value="">Pick a banned party…</option>
@@ -758,10 +835,16 @@ export function RegimeHealthTab({ countryCode }: Props) {
 
       {/* Convention */}
       <section
-        className="rounded-lg border border-card-border bg-card p-4"
+        id="regime-convention"
+        className="scroll-mt-4 rounded-xl border border-card-border bg-card p-5"
         data-testid="regime-convention"
       >
-        <h3 className="text-body-lg font-semibold text-foreground">Constitutional convention</h3>
+        <div className="flex flex-wrap items-center gap-2">
+          <h3 className="text-body-lg font-semibold text-foreground">Constitutional convention</h3>
+          <Badge color="warning" variant="subtle" className="text-body-sm">
+            Major · Irreversible
+          </Badge>
+        </div>
         {!data.convention ? (
           <div className="mt-2 space-y-3 text-body-sm text-muted">
             <p>
@@ -769,39 +852,43 @@ export function RegimeHealthTab({ countryCode }: Props) {
               state: you set the terms of the transition yourself instead of waiting for Stage 4 to
               force a collapse on worse terms.
             </p>
-            <div>
-              <p className="font-medium text-foreground/90">How it works</p>
-              <ol className="mt-1 list-decimal space-y-1 pl-5">
-                <li>
-                  <strong className="text-foreground">Announce.</strong> Popular legitimacy +15,
-                  intra-party confidence -10. The regime cannot collapse while the convention sits,
-                  and you have 48 turns to submit a draft.
-                </li>
-                <li>
-                  <strong className="text-foreground">Draft.</strong> Choose the new system of
-                  government
-                  {data.conventionDraftOptions && data.conventionDraftOptions.targets.length > 0
-                    ? ` (${data.conventionDraftOptions.targets.map(governmentSystemLabel).join(" or ")})`
-                    : ""}
-                  , the share of the new legislature reserved for the ruling party (0 to{" "}
-                  {data.conventionDraftOptions?.legacyReservationMax ?? 35}%), and how many turns
-                  after the draft deadline the first election is held (
-                  {(data.conventionDraftOptions?.electionDelays ?? [12, 24, 48]).join(", ")}).
-                </li>
-                <li>
-                  <strong className="text-foreground">Ratify.</strong> Ratification starts at the
-                  draft deadline. When the election delay runs out, the country converts: the ruling
-                  party loses its vote weighting, every party&apos;s approved or banned status is
-                  cleared, and a snap election is held.
-                </li>
-              </ol>
-            </div>
-            <p>
-              A convention with no draft by the deadline dissolves. It cannot be announced during
-              Stage 4 (collapse); only the Stage 4 decision is left then.
-            </p>
+            <details className="rounded-lg border border-card-border/70 bg-background/40 px-3.5 py-2.5">
+              <summary className="cursor-pointer font-medium text-foreground hover:text-primary">
+                How a constitutional convention works
+              </summary>
+              <div className="mt-2 space-y-2">
+                <ol className="list-decimal space-y-1 pl-5">
+                  <li>
+                    <strong className="text-foreground">Announce.</strong> Popular legitimacy +15,
+                    intra-party confidence -10. The regime cannot collapse while the convention
+                    sits, and you have 48 turns to submit a draft.
+                  </li>
+                  <li>
+                    <strong className="text-foreground">Draft.</strong> Choose the new system of
+                    government
+                    {data.conventionDraftOptions && data.conventionDraftOptions.targets.length > 0
+                      ? ` (${data.conventionDraftOptions.targets.map(governmentSystemLabel).join(" or ")})`
+                      : ""}
+                    , the share of the new legislature reserved for the ruling party (0 to{" "}
+                    {data.conventionDraftOptions?.legacyReservationMax ?? 35}%), and how many turns
+                    after the draft deadline the first election is held (
+                    {(data.conventionDraftOptions?.electionDelays ?? [12, 24, 48]).join(", ")}).
+                  </li>
+                  <li>
+                    <strong className="text-foreground">Ratify.</strong> Ratification starts at the
+                    draft deadline. When the election delay runs out, the country converts: the
+                    ruling party loses its vote weighting, every party&apos;s approved or banned
+                    status is cleared, and a snap election is held.
+                  </li>
+                </ol>
+                <p>
+                  A convention with no draft by the deadline dissolves. It cannot be announced
+                  during Stage 4 (collapse); only the Stage 4 decision is left then.
+                </p>
+              </div>
+            </details>
             {data.conventionDraftOptions && (
-              <p className="text-foreground/70">
+              <p className="text-foreground/75">
                 Defaults: <strong>{data.conventionDraftOptions.defaults.legacyReservation}%</strong>{" "}
                 reserved, first election{" "}
                 <strong>{data.conventionDraftOptions.defaults.electionDelayTurns} turns</strong>{" "}
@@ -811,7 +898,7 @@ export function RegimeHealthTab({ countryCode }: Props) {
             <button
               disabled={busy !== null || data.stage === "collapse"}
               onClick={() => void announceConvention()}
-              className="rounded border border-primary/40 bg-primary/10 px-3 py-1 text-body text-primary hover:bg-primary/20 disabled:opacity-40 disabled:cursor-not-allowed"
+              className="rounded-md border border-warning/40 bg-warning/10 px-3.5 py-1.5 text-body font-medium text-warning transition-colors hover:bg-warning/20 disabled:cursor-not-allowed disabled:opacity-40"
               data-testid="regime-convention-announce"
             >
               Announce constitutional convention

@@ -465,6 +465,9 @@ export default function PricingPanel({
           autoPricingStance: autoStance,
           pricingMode,
           runFullToStockpile: stockpileEnabled,
+          marketSupply: pricing.localMarketBalance?.supply ?? null,
+          marketDemand: pricing.localMarketBalance?.demand ?? null,
+          marketScopeLabel: pricing.localMarketBalance?.scope ?? null,
         })}
       />
 

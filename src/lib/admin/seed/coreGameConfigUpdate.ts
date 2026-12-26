@@ -62,6 +62,16 @@ export const STALE_PER_WORLD_GAME_CONFIG_UNSET: Readonly<Record<string, "">> = O
   householdSpendingPowerStartTurn: "",
   // Consumer economy phase-in start (operator-set turn on the old world).
   producerConsumerEconomyStartTurn: "",
+  // Opt-in M4 demand-scale ramp state and temporary tuning overrides belong to
+  // the outgoing economy (HoldTurns is kept as a duration knob).
+  producerDemandScaleRampStage: "",
+  producerDemandScaleRampPaused: "",
+  producerDemandScaleRampMax: "",
+  producerDemandScaleRampPlateaus: "",
+  producerDemandScaleRampConserveM2: "",
+  producerDemandScaleRampMaxRise: "",
+  producerDemandScaleRampMaxLead: "",
+  producerDemandScaleRampGlideShare: "",
   // Extraction rebalance phase-in start (operator-set turn on the old world).
   producerExtractionRebalanceStartTurn: "",
   // Live BOM capex pricing phase-in start (operator-set turn on the old world).

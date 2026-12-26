@@ -1,7 +1,8 @@
 import type { AnyBulkWriteOperation, Db } from "mongodb";
-import type { GovernorExecutiveOrder, StatePolicy } from "@/lib/db/types";
+import type { GovernorExecutiveOrder, LegislationType, StatePolicy } from "@/lib/db/types";
 import { withSessionDb } from "@/lib/db/sessionDb";
 import { buildOrderRevertPolicyFields } from "@/lib/governorOffice/orders/revertPolicy";
+import { applyTaxRateChange } from "@/lib/legislation/enactTaxRate";
 import { legislationTypesCollection } from "@/lib/db/repositories/legislationTypes";
 import { statePoliciesCollection } from "@/lib/db/repositories/statePolicies";
 import { governorExecutiveOrdersCollection } from "@/lib/db/repositories/governorExecutiveOrders";
@@ -27,7 +28,7 @@ export async function processGovernorExecutiveOrders(
       legislationTypesCollection(db)
         .find(
           { _id: { $in: [...new Set(active.map((order) => order.legislationTypeId))] } },
-          { projection: { policyOptions: 1 } }
+          { projection: { policyOptions: 1, taxSlider: 1, taxRateChange: 1, countryScope: 1 } }
         )
         .toArray(),
     ]);
@@ -42,6 +43,10 @@ export async function processGovernorExecutiveOrders(
     );
     const policyOps: AnyBulkWriteOperation<StatePolicy>[] = [];
     const orderOps: AnyBulkWriteOperation<GovernorExecutiveOrder>[] = [];
+    const expiredTaxReverts: Array<{
+      order: GovernorExecutiveOrder;
+      legislationType: LegislationType;
+    }> = [];
     let expired = 0,
       superseded = 0;
     const now = new Date();
@@ -69,18 +74,22 @@ export async function processGovernorExecutiveOrders(
         });
         superseded++;
       } else if (currentTurn >= order.expiresAtTurn) {
+        const legType = typeById.get(order.legislationTypeId) ?? null;
         policyOps.push({
           updateOne: {
             filter: { _id: policy!._id, "enactedBy.kind": "order", "enactedBy.id": order._id },
             update: {
-              $set: buildOrderRevertPolicyFields(
-                order,
-                typeById.get(order.legislationTypeId) ?? null,
-                currentTurn
-              ),
+              $set: buildOrderRevertPolicyFields(order, legType, currentTurn),
             },
           },
         });
+        if (
+          order.taxRateBefore !== undefined &&
+          legType &&
+          (legType.taxSlider || legType.taxRateChange)
+        ) {
+          expiredTaxReverts.push({ order, legislationType: legType });
+        }
         orderOps.push({
           updateOne: {
             filter: { _id: order._id, status: "active" },
@@ -99,6 +108,16 @@ export async function processGovernorExecutiveOrders(
       const result = await governorExecutiveOrdersCollection(db).bulkWrite(orderOps);
       if (result.matchedCount !== orderOps.length)
         throw new Error("Executive orders changed during expiry");
+    }
+    for (const { order, legislationType } of expiredTaxReverts) {
+      await applyTaxRateChange(
+        db,
+        legislationType,
+        order.taxRateBefore,
+        order.stateId,
+        0,
+        order.countryId
+      );
     }
     return { expired, superseded };
   });

@@ -11,7 +11,8 @@ export type PoliticalLedgerEntryType =
   | "sway_escrow"
   | "sway_payment"
   | "sway_refund"
-  | "sway_forfeited";
+  | "sway_forfeited"
+  | "audit_fine";
 
 export interface PoliticalGroup {
   _id: ObjectId;
@@ -79,6 +80,8 @@ export interface PoliticalGroupLedgerEntry {
   targetId?: ObjectId | string;
   targetName?: string;
   billId?: ObjectId;
+  citedBillId?: ObjectId;
+  citedBillTitle?: string;
   electionId?: ObjectId;
   candidateId?: ObjectId;
   memo?: string;

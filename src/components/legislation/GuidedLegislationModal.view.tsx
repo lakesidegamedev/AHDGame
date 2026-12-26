@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import type { GuidedLegislationModalViewContext } from "./GuidedLegislationModal";
 import type { SubsidyScope } from "./GuidedLegislationModal";
 import { OptionLeanBadges, TaxLeanBadges } from "./LegislationLeanBadges";
+import { LiveFiscalImpactPreviewPanel } from "./LiveFiscalImpactPreviewPanel";
 import { changeClass, metricDirectionClass, money } from "./guidedLegislationFormat";
 
 import type { CountryId } from "@/lib/constants/countriesCore";
@@ -92,6 +93,8 @@ export function renderGuidedLegislationModalView(
     hasActiveBill,
     isCustomBill,
     legacyTaxes,
+    liveTaxStepPreview,
+    liveDraftFiscalPreview,
     loadError,
     matchingFamilies,
     metric,
@@ -707,6 +710,10 @@ export function renderGuidedLegislationModalView(
                   {taxRate !== "" && Number.isFinite(taxRate) && (
                     <TaxLeanBadges estimate={taxEstimate} rate={taxRate} countryId={countryId} />
                   )}
+                  <LiveFiscalImpactPreviewPanel
+                    preview={liveTaxStepPreview}
+                    currencyCode={COUNTRY_CURRENCY_MAP[countryId]}
+                  />
                   <div className="flex gap-2">
                     <button
                       type="button"
@@ -1090,6 +1097,10 @@ export function renderGuidedLegislationModalView(
                       );
                     })}
                   </div>
+                  <LiveFiscalImpactPreviewPanel
+                    preview={liveDraftFiscalPreview}
+                    currencyCode={COUNTRY_CURRENCY_MAP[countryId]}
+                  />
                   <div className="grid gap-4 sm:grid-cols-2">
                     <label className="text-body-sm text-muted">
                       Bill title

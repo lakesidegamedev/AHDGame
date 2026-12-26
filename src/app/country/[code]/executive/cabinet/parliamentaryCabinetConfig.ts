@@ -66,7 +66,7 @@ export const PARLIAMENTARY_CABINET_CONFIGS: Record<
     chamberMemberLabel: "Member of Parliament",
     chamberName: "House of Commons",
     description:
-      "The Prime Minister appoints ministers to the Cabinet without parliamentary confirmation. Cabinet members lead government departments and collectively form the core of His Majesty's Government — key roles include the Chancellor of the Exchequer, Foreign Secretary, Home Secretary, and Secretaries of State for major policy areas. Ministers serve at the pleasure of the PM and can be dismissed at any time, but each Cabinet post can only be filled once every 24 turns.",
+      "The Prime Minister appoints ministers to the Cabinet without parliamentary confirmation. Cabinet members lead government departments and collectively form the core of His Majesty's Government, including the Chancellor of the Exchequer, Foreign Secretary, Home Secretary, and Secretaries of State for major policy areas. Ministers serve at the pleasure of the PM and can be dismissed at any time, but each Cabinet post can only be filled once every 12 turns.",
     hero: {
       src: getCountryFlagUrl("GB"),
       alt: "UK Government",
@@ -81,7 +81,7 @@ export const PARLIAMENTARY_CABINET_CONFIGS: Record<
     chamberMemberLabel: "Member of the Bundestag",
     chamberName: "Bundestag",
     description:
-      "The Chancellor appoints federal ministers to the cabinet without a separate Bundestag confirmation vote. Ministers steer fiscal, foreign, interior, defence, labour, transport, and environmental policy through coalition government and Bundestag confidence, and can be dismissed at any time, but each ministry can only be filled once every 24 turns.",
+      "The Chancellor appoints federal ministers to the cabinet without a separate Bundestag confirmation vote. Ministers steer fiscal, foreign, interior, defence, labour, transport, and environmental policy through coalition government and Bundestag confidence, and can be dismissed at any time, but each ministry can only be filled once every 12 turns.",
     hero: {
       src: "/api/images/hero/reichstag",
       alt: "Bundeskanzleramt and Reichstag",
@@ -96,7 +96,7 @@ export const PARLIAMENTARY_CABINET_CONFIGS: Record<
     chamberMemberLabel: "Diet member",
     chamberName: "National Diet (Shugiin or Sangiin)",
     description:
-      "The Prime Minister appoints ministers to the Cabinet of Japan without a separate Diet confirmation vote. Key roles include the Chief Cabinet Secretary, the Ministers of Finance and Justice, and the ministers responsible for foreign affairs, defense, the economy, and local administration. Ministers serve at the PM's pleasure and can be dismissed at any time, but each post can only be filled once every 24 turns.",
+      "The Prime Minister appoints ministers to the Cabinet of Japan without a separate Diet confirmation vote. Key roles include the Chief Cabinet Secretary, the Ministers of Finance and Justice, and the ministers responsible for foreign affairs, defense, the economy, and local administration. Ministers serve at the PM's pleasure and can be dismissed at any time, but each post can only be filled once every 12 turns.",
     hero: {
       src: "/api/images/hero/kantei",
       alt: "Naikaku Sori Daijin Kantei",
@@ -111,7 +111,7 @@ export const PARLIAMENTARY_CABINET_CONFIGS: Record<
     chamberMemberLabel: "Teachta Dála",
     chamberName: "Dáil Éireann",
     description:
-      "The Taoiseach nominates ministers to the Government of Ireland, formally appointed by the Uachtarán on the Taoiseach's advice without a separate Dáil confirmation vote. Ministers lead departments covering finance, foreign affairs, enterprise, health, education, housing, justice, and defence, operating through coalition government and Dáil confidence. Ministers serve at the Taoiseach's pleasure and can be dismissed at any time, but each ministry can only be filled once every 24 turns.",
+      "The Taoiseach nominates ministers to the Government of Ireland, formally appointed by the Uachtarán on the Taoiseach's advice without a separate Dáil confirmation vote. Ministers lead departments covering finance, foreign affairs, enterprise, health, education, housing, justice, and defence, operating through coalition government and Dáil confidence. Ministers serve at the Taoiseach's pleasure and can be dismissed at any time, but each ministry can only be filled once every 12 turns.",
     hero: {
       // Use the IE flag until a dedicated Government Buildings hero image is
       // registered in the /api/images/hero/[slug] route (backlog polish item).
@@ -129,7 +129,7 @@ export const PARLIAMENTARY_CABINET_CONFIGS: Record<
     chamberMemberLabel: "NPC Delegate",
     chamberName: "National People's Congress (NPC)",
     description:
-      "The Premier appoints ministers to the State Council without a separate NPC confirmation vote. Key roles include the Vice Premier, State Councillors, and the ministers of foreign affairs, finance, defense, public security, commerce, education, and health. Ministers can be dismissed at any time, but each post can only be filled once every 24 turns.",
+      "The Premier appoints ministers to the State Council without a separate NPC confirmation vote. Key roles include the Vice Premier, State Councillors, and the ministers of foreign affairs, finance, defense, public security, commerce, education, and health. Ministers can be dismissed at any time, but each post can only be filled once every 12 turns.",
     hero: {
       src: "/api/images/hero/zhongnanhai",
       alt: "Xinhua Gate of Zhongnanhai, Beijing",
@@ -144,7 +144,7 @@ export const PARLIAMENTARY_CABINET_CONFIGS: Record<
     chamberMemberLabel: "Supreme Soviet Deputy",
     chamberName: "Supreme Soviet",
     description:
-      "The Chairman of the Council of Ministers appoints ministers from the deputies of the Supreme Soviet without a separate confirmation vote. Key seats include the First Deputy Chairman, the Chairman of Gosplan, the Council's liaison to Gosbank, and the ministers of foreign affairs, defence, finance, foreign and internal trade, agriculture, and heavy industry. Ministers can be dismissed at any time, but each post can only be filled once every 24 turns.",
+      "The Chairman of the Council of Ministers appoints ministers from the deputies of the Supreme Soviet without a separate confirmation vote. Key seats include the First Deputy Chairman, the Chairman of Gosplan, the Council's liaison to Gosbank, and the ministers of foreign affairs, defence, finance, foreign and internal trade, agriculture, and heavy industry. Ministers can be dismissed at any time, but each post can only be filled once every 12 turns.",
     hero: {
       src: "/api/images/hero/kremlin",
       alt: "The Moscow Kremlin — seat of the Council of Ministers",
@@ -159,7 +159,7 @@ export const PARLIAMENTARY_CABINET_CONFIGS: Record<
     chamberMemberLabel: "Volkskammer Deputy",
     chamberName: "Volkskammer",
     description:
-      "The General Secretary appoints ministers to the Council of Ministers (Ministerrat der DDR) from the deputies of the Volkskammer without a separate confirmation vote. Key seats include the First Deputy Chairman, the Chairman of the State Planning Commission, the Council's liaison to the Staatsbank, the Minister of Internal Affairs, and the ministers of foreign affairs, national defence, finance, foreign and internal trade, and agriculture. Ministers can be dismissed at any time, but each post can only be filled once every 24 turns.",
+      "The General Secretary appoints ministers to the Council of Ministers (Ministerrat der DDR) from the deputies of the Volkskammer without a separate confirmation vote. Key seats include the First Deputy Chairman, the Chairman of the State Planning Commission, the Council's liaison to the Staatsbank, the Minister of Internal Affairs, and the ministers of foreign affairs, national defence, finance, foreign and internal trade, and agriculture. Ministers can be dismissed at any time, but each post can only be filled once every 12 turns.",
     hero: {
       src: "/api/images/hero/altes-stadthaus",
       alt: "Altes Stadthaus, Berlin — seat of the Council of Ministers",
@@ -174,7 +174,7 @@ export const PARLIAMENTARY_CABINET_CONFIGS: Record<
     chamberMemberLabel: "Member of the Scottish Parliament",
     chamberName: "Scottish Parliament (Holyrood)",
     description:
-      "The First Minister appoints Cabinet Secretaries to the Scottish Government from Bute House without a separate Holyrood confirmation vote. Cabinet Secretaries lead directorates covering finance, external affairs, justice and home affairs, health, education, the economy, communities, transport, net zero, and social justice, governing through a Holyrood majority. They serve at the First Minister's pleasure and can be dismissed at any time, but each post can only be filled once every 24 turns.",
+      "The First Minister appoints Cabinet Secretaries to the Scottish Government from Bute House without a separate Holyrood confirmation vote. Cabinet Secretaries lead directorates covering finance, external affairs, justice and home affairs, health, education, the economy, communities, transport, net zero, and social justice, governing through a Holyrood majority. They serve at the First Minister's pleasure and can be dismissed at any time, but each post can only be filled once every 12 turns.",
     hero: {
       src: "/api/images/hero/bute-house",
       alt: "Bute House, Edinburgh",
@@ -189,7 +189,7 @@ export const PARLIAMENTARY_CABINET_CONFIGS: Record<
     chamberMemberLabel: "Member of the Senedd",
     chamberName: "Senedd Cymru (Welsh Parliament)",
     description:
-      "The First Minister appoints Cabinet Secretaries to the Welsh Government without a separate Senedd confirmation vote. Cabinet Secretaries lead groups covering finance, external affairs and the constitution, justice and home affairs, health, education, the economy and Welsh language, housing, transport, climate change, and social justice, governing through a Senedd majority. They serve at the First Minister's pleasure and can be dismissed at any time, but each post can only be filled once every 24 turns.",
+      "The First Minister appoints Cabinet Secretaries to the Welsh Government without a separate Senedd confirmation vote. Cabinet Secretaries lead groups covering finance, external affairs and the constitution, justice and home affairs, health, education, the economy and Welsh language, housing, transport, climate change, and social justice, governing through a Senedd majority. They serve at the First Minister's pleasure and can be dismissed at any time, but each post can only be filled once every 12 turns.",
     hero: {
       src: "/api/images/hero/senedd",
       alt: "Senedd, Cardiff",

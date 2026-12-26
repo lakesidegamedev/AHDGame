@@ -169,6 +169,12 @@ export interface SpawnNppCorporationInput {
   countryId: CountryId;
   /** State code where the corporation is headquartered and operates */
   headquartersState: string;
+  /**
+   * Optional additional region IDs receiving matching-type opening sectors for
+   * this corporation (e.g. a contiguous regional footprint). Duplicates and
+   * `headquartersState` are skipped.
+   */
+  additionalSectorStates?: readonly string[];
   /** Starting liquid capital in the country's local currency (default: 2_000_000) */
   startingCapital?: number;
   /** Starting revenue for the initial sector (default: the standard opening plant for the lane) */
@@ -726,6 +732,42 @@ export async function spawnNppCorporation(
     now,
   });
 
+  const extraStates = [...new Set(input.additionalSectorStates ?? [])].filter(
+    (stateId) => stateId !== headquartersState
+  );
+  if (extraStates.length > 0) {
+    const extraStateDocs = await statesCollection(db)
+      .find({ _id: { $in: extraStates } })
+      .toArray();
+    const extraStateById = new Map(extraStateDocs.map((doc) => [doc._id, doc]));
+    for (const extraStateId of extraStates) {
+      const extraState = extraStateById.get(extraStateId);
+      if (!extraState) {
+        throw new Error(`State "${extraStateId}" not found`);
+      }
+      if (extraState.countryId !== countryId) {
+        throw new Error(
+          `State "${extraStateId}" belongs to country "${extraState.countryId}", not "${countryId}"`
+        );
+      }
+    }
+    for (const extraStateId of extraStates) {
+      await grantNppSector(db, {
+        corpDoc,
+        stateId: extraStateId,
+        countryId,
+        type,
+        startingRevenue,
+        startingCapacityUnitsStandard: startingUnits,
+        profitMargin,
+        initialStrategyId: input.initialStrategyId,
+        foundedAtTurn: input.foundedAtTurn,
+        plantsEnabled,
+        now,
+      });
+    }
+  }
+
   return {
     corporationId: corpId.toString(),
     sequentialId,
@@ -764,6 +806,21 @@ export async function batchSpawnNppCorporations(
     /** HQ state (default: country capital from NPP_CAPITAL_STATES) */
     headquartersState?: string;
     /**
+     * Optional per-competitor HQ regions cycled round-robin so multiple
+     * seeded competitors distribute across regional markets instead of all
+     * opening in one capital region. Falls back to `headquartersState`.
+     */
+    headquartersStates?: readonly string[];
+    /**
+     * Optional per-competitor HQ + contiguous additional sector state plans,
+     * indexed round-robin across competitors. Takes precedence over
+     * `headquartersStates` and `headquartersState`.
+     */
+    headquartersPlans?: readonly {
+      headquartersState: string;
+      additionalSectorStates?: readonly string[];
+    }[];
+    /**
      * How many competing corps to spawn per sector type (default: 1). Each
      * one opens at the same standard size, so several per sector model real
      * intra-sector competition.
@@ -788,6 +845,10 @@ export async function batchSpawnNppCorporations(
   }
 
   const hqState = options?.headquartersState ?? defaultHq;
+  const hqPool =
+    options?.headquartersStates && options.headquartersStates.length > 0
+      ? options.headquartersStates
+      : [hqState];
 
   const sectorMarkets: Array<{
     type: CorporationType;
@@ -819,12 +880,19 @@ export async function batchSpawnNppCorporations(
       ]);
 
       try {
+        const planEntry =
+          options?.headquartersPlans && options.headquartersPlans.length > 0
+            ? options.headquartersPlans[i % options.headquartersPlans.length]!
+            : undefined;
         const result = await spawnNppCorporation(db, {
           name,
           realName: "sector",
           type,
           countryId,
-          headquartersState: hqState,
+          headquartersState: planEntry?.headquartersState ?? hqPool[i % hqPool.length]!,
+          ...(planEntry?.additionalSectorStates?.length
+            ? { additionalSectorStates: planEntry.additionalSectorStates }
+            : {}),
           startingCapital: options?.startingCapital,
           initialStrategyId: options?.initialStrategyId,
           maximumStartingRevenue: options?.maximumStartingRevenue,

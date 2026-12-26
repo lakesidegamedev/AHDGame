@@ -17,6 +17,8 @@ import {
   resolveMarketMakerSpend,
 } from "@/lib/currency/rules/marketMakerQuote";
 import { formatCurrencyFaceAmount } from "@/lib/currency/formatCurrencyFaceAmount";
+import { CountryFlag } from "@/components/CountryFlag";
+import { CURRENCY_FLAG_CODE } from "@/components/forex/currencyDisplay";
 import { requestCharacterStatsRefetch } from "@/lib/characterStatsSync";
 import { useDialogA11y } from "@/components/ui";
 import { formatLimitRate } from "./formatters";
@@ -211,29 +213,42 @@ export function CurrencyTradeModal({
         </div>
 
         {/* Method tabs */}
-        <div className="flex border-b border-card-border">
-          {(["market", "limit"] as TradeMethod[]).map((m) => (
-            <button
-              key={m}
-              onClick={() => setMethod(m)}
-              className={`rounded-full flex-1 py-1.5 text-body-sm font-medium transition-colors ${
-                method === m
-                  ? "bg-primary text-primary-foreground"
-                  : "text-muted hover:text-foreground hover:bg-card-elevated"
-              }`}
-            >
-              {METHOD_LABEL[m]}
-            </button>
-          ))}
+        <div className="flex border-b border-card-border px-5">
+          {(["market", "limit"] as TradeMethod[]).map((m) => {
+            const active = method === m;
+            return (
+              <button
+                key={m}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setMethod(m)}
+                className={`flex-1 border-b-2 py-2.5 text-body-sm font-medium transition-colors ${
+                  active
+                    ? "border-primary text-foreground"
+                    : "border-transparent text-muted hover:border-card-border hover:text-foreground"
+                }`}
+              >
+                {METHOD_LABEL[m]}
+              </button>
+            );
+          })}
         </div>
 
         <form onSubmit={handleSubmit} className="p-5 space-y-4">
-          <p className="text-body-sm text-muted">{METHOD_DESC[method]}</p>
+          <p className="text-caption text-muted">{METHOD_DESC[method]}</p>
 
           {/* Currency pair */}
-          <div className="flex items-center gap-2">
-            <div className="flex-1">
-              <label className="text-body-sm font-medium text-muted mb-1 block">From</label>
+          <div className="flex items-start gap-2">
+            <div className="flex-1 min-w-0">
+              <label className="mb-1 flex items-center gap-1.5 text-caption font-medium uppercase tracking-[0.06em] text-muted">
+                <span aria-hidden="true" className="inline-flex shrink-0">
+                  <CountryFlag
+                    country={(CURRENCY_FLAG_CODE[from] ?? from).toUpperCase()}
+                    size="sm"
+                  />
+                </span>
+                <span>From</span>
+              </label>
               <select
                 value={from}
                 onChange={(e) => {
@@ -243,7 +258,7 @@ export function CurrencyTradeModal({
                   if (newFrom === to) setTo(from);
                   setFrom(newFrom);
                 }}
-                className="w-full rounded-lg border border-card-border bg-card-elevated px-3 py-2 text-body font-medium text-foreground focus:border-primary focus:outline-none"
+                className="h-9 w-full rounded-md border border-card-border bg-background px-2.5 font-mono text-body-sm font-medium text-foreground focus:border-primary focus:outline-none"
               >
                 {available.map((c) => (
                   <option key={c} value={c}>
@@ -251,7 +266,7 @@ export function CurrencyTradeModal({
                   </option>
                 ))}
               </select>
-              <div className="mt-1 text-body-sm text-muted">
+              <div className="mt-1 font-mono text-caption tabular-nums text-muted">
                 Balance: {formatCurrencyFaceAmount(personalBalance ?? 0, from)}
               </div>
             </div>
@@ -259,18 +274,24 @@ export function CurrencyTradeModal({
             <button
               type="button"
               onClick={swap}
-              className="mt-4 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-card-border bg-card-elevated text-muted hover:text-foreground transition-colors text-body"
+              className="mt-6 flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-card-border bg-background text-body text-muted transition-colors hover:bg-card-elevated hover:text-foreground"
               title="Swap currencies"
+              aria-label="Swap currencies"
             >
               ⇄
             </button>
 
-            <div className="flex-1">
-              <label className="text-body-sm font-medium text-muted mb-1 block">To</label>
+            <div className="flex-1 min-w-0">
+              <label className="mb-1 flex items-center gap-1.5 text-caption font-medium uppercase tracking-[0.06em] text-muted">
+                <span aria-hidden="true" className="inline-flex shrink-0">
+                  <CountryFlag country={(CURRENCY_FLAG_CODE[to] ?? to).toUpperCase()} size="sm" />
+                </span>
+                <span>To</span>
+              </label>
               <select
                 value={to}
                 onChange={(e) => setTo(e.target.value as CurrencyCode)}
-                className="w-full rounded-lg border border-card-border bg-card-elevated px-3 py-2 text-body font-medium text-foreground focus:border-primary focus:outline-none"
+                className="h-9 w-full rounded-md border border-card-border bg-background px-2.5 font-mono text-body-sm font-medium text-foreground focus:border-primary focus:outline-none"
               >
                 {available
                   .filter((c) => c !== from)
@@ -280,45 +301,65 @@ export function CurrencyTradeModal({
                     </option>
                   ))}
               </select>
-              <div className="mt-1 text-body-sm text-muted">
-                Rate: {crossRate >= 10 ? crossRate.toFixed(2) : crossRate.toFixed(4)} {to}/{from}
+              <div className="mt-1 font-mono text-caption tabular-nums text-muted">
+                1 {from} = {crossRate >= 10 ? crossRate.toFixed(2) : crossRate.toFixed(4)} {to}
               </div>
             </div>
           </div>
 
-          {/* Amount slider */}
-          <div>
-            <div className="flex items-center justify-between mb-1">
+          {/* Exact amount input + slider */}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-2">
               <label
-                htmlFor={`${idBase}-amount`}
-                className="text-body-sm font-medium text-muted block"
+                htmlFor={`${idBase}-exact-amount`}
+                className="text-caption font-medium uppercase tracking-[0.06em] text-muted"
               >
                 Amount ({from})
               </label>
-              <span className="text-body-sm font-medium tabular-nums">
-                {formatCurrencyFaceAmount(amt, from)}
-              </span>
+              <div className="flex items-center gap-1">
+                {[0.25, 0.5].map((pct) => (
+                  <button
+                    key={pct}
+                    type="button"
+                    disabled={personalBalance <= 0}
+                    onClick={() => setAmount(String(Math.floor(personalBalance * pct * 100) / 100))}
+                    className="rounded border border-card-border bg-background px-1.5 py-0.5 font-mono text-caption text-muted transition-colors hover:bg-card-elevated hover:text-foreground disabled:opacity-40"
+                  >
+                    {Math.round(pct * 100)}%
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => setAmount(String(personalBalance))}
+                  className="rounded border border-primary/30 bg-primary/10 px-1.5 py-0.5 font-mono text-caption font-medium text-primary transition-colors hover:bg-primary/20"
+                >
+                  Max: {formatCurrencyFaceAmount(personalBalance, from)}
+                </button>
+              </div>
             </div>
+            <input
+              id={`${idBase}-exact-amount`}
+              type="number"
+              inputMode="decimal"
+              min="0"
+              max={personalBalance > 0 ? personalBalance : undefined}
+              step="any"
+              value={amount}
+              placeholder={`Enter amount in ${from}`}
+              onChange={(e) => setAmount(e.target.value)}
+              className="h-9 w-full rounded-md border border-card-border bg-background px-3 font-mono text-body-sm tabular-nums text-foreground placeholder:text-muted/60 focus:border-primary focus:outline-none"
+            />
             <input
               id={`${idBase}-amount`}
               type="range"
+              aria-label={`Slide amount in ${from}`}
               min={0}
               max={Math.max(personalBalance, 1)}
               step={1}
-              value={amt}
+              value={Math.min(amt, Math.max(personalBalance, 1))}
               onChange={(e) => setAmount(e.target.value)}
-              className="w-full h-2 rounded-lg appearance-none cursor-pointer bg-card-border accent-primary"
+              className="h-1.5 w-full cursor-pointer appearance-none rounded-lg bg-card-border accent-primary"
             />
-            <div className="flex justify-between mt-1">
-              <span className="text-body-sm text-muted">0</span>
-              <button
-                type="button"
-                onClick={() => setAmount(String(personalBalance))}
-                className="text-body-sm text-primary hover:underline"
-              >
-                Max: {formatCurrencyFaceAmount(personalBalance, from)}
-              </button>
-            </div>
           </div>
 
           {/* Limit rate input */}

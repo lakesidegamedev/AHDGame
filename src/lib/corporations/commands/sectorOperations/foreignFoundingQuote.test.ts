@@ -140,7 +140,8 @@ describe("foreign-host founding quote equals charge", () => {
       expect(
         Math.abs(
           sector!.revenue / hostRate -
-            25 * revenuePerCapacityUnitForStrategy("manufacturing", "standard", 1)
+            foundingStarterUnits("manufacturing") *
+              revenuePerCapacityUnitForStrategy("manufacturing", "standard", 1)
         )
       ).toBeLessThan(0.5 / hostRate + 1e-9);
     }

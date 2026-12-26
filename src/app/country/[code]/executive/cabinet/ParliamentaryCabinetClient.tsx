@@ -3,6 +3,7 @@
 import { useEffect, useCallback, useReducer, useState } from "react";
 import Link from "next/link";
 import { HeroImage } from "@/components/HeroImage";
+import { CountryFlag } from "@/components/CountryFlag";
 import { OfficeholderPortrait } from "@/components/OfficeholderPortrait";
 import { Skeleton, Button } from "@/components/ui";
 import { PartyChip } from "@/app/congress/components/CongressShared";
@@ -144,6 +145,7 @@ export default function ParliamentaryCabinetClient({ config }: Props) {
 
   const { showToast } = useToast();
   const [activeTab, setActiveTab] = useState<CabinetTabKey>("overview");
+  const [rosterFilter, setRosterFilter] = useState<"all" | "filled" | "vacant" | "cooldown">("all");
   const [error, setError] = useState<string | null>(null);
   const [state, dispatch] = useReducer(reducer, {
     data: null,
@@ -323,9 +325,10 @@ export default function ParliamentaryCabinetClient({ config }: Props) {
           <nav className="flex flex-wrap items-center gap-2 text-body">
             <Link
               href={governmentLinkPath}
-              className="text-muted hover:text-foreground transition-colors"
+              className="inline-flex items-center gap-1.5 text-muted transition-colors hover:text-foreground hover:underline"
             >
-              ← Government
+              <CountryFlag country={countryId} size="sm" />
+              <span>← Government</span>
             </Link>
           </nav>
 
@@ -386,88 +389,192 @@ export default function ParliamentaryCabinetClient({ config }: Props) {
             />
           )}
 
-          {activeTab === "overview" && (
-            <>
-              <p className="text-body text-muted mb-6 max-w-2xl">{description}</p>
+          {activeTab === "overview" &&
+            (() => {
+              const allPositions = state.data!.positions;
+              const hogPosition = allPositions.find((p) => p.isHeadOfGovernment) ?? null;
+              const portfolioPositions = allPositions.filter((p) => !p.isHeadOfGovernment);
+              const isCooldownActive = (pos: Position) =>
+                Boolean(
+                  !pos.member && pos.cooldownUntil && new Date(pos.cooldownUntil) > new Date()
+                );
+              const vacantCount = portfolioPositions.filter((p) => !p.member).length;
+              const cooldownCount = portfolioPositions.filter(isCooldownActive).length;
+              const filledPortfolioCount = portfolioPositions.filter((p) => p.member).length;
+              const visiblePortfolios = portfolioPositions.filter((pos) => {
+                if (rosterFilter === "filled") return Boolean(pos.member);
+                if (rosterFilter === "vacant") return !pos.member;
+                if (rosterFilter === "cooldown") return isCooldownActive(pos);
+                return true;
+              });
+              const filterOptions: Array<{
+                key: "all" | "filled" | "vacant" | "cooldown";
+                label: string;
+                count: number;
+              }> = [
+                { key: "all", label: "All", count: portfolioPositions.length },
+                { key: "filled", label: "Filled", count: filledPortfolioCount },
+                { key: "vacant", label: "Vacant", count: vacantCount },
+                ...(cooldownCount > 0
+                  ? [{ key: "cooldown" as const, label: "Cooldown", count: cooldownCount }]
+                  : []),
+              ];
 
-              <section>
-                <h2 className="text-body font-semibold text-muted mb-4">Cabinet positions</h2>
-                <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
-                  {/* Render the API roster — it is year-resolved (era-gated
-                      seats filtered, era names substituted), unlike the static
-                      config.positions. */}
-                  {state.data!.positions.map((pos) => {
-                    const positionData = pos;
-                    const member = positionData.member ?? null;
-                    const cooldownUntil = positionData.cooldownUntil ?? null;
-                    const isOnCooldown = cooldownUntil && new Date(cooldownUntil) > new Date();
-                    const isLoading = state.actionLoading[pos.id] ?? false;
+              const renderSeatCard = (pos: Position, spotlight = false) => {
+                const member = pos.member ?? null;
+                const cooldownUntil = pos.cooldownUntil ?? null;
+                const isOnCooldown = isCooldownActive(pos);
+                const isLoading = state.actionLoading[pos.id] ?? false;
 
-                    return (
-                      <div
-                        key={pos.id}
-                        className="rounded-xl border border-card-border bg-card p-4 shadow-card"
-                      >
-                        <OfficeholderPortrait
-                          role={<h3 className="font-semibold text-muted">{pos.name}</h3>}
-                          holder={
-                            member && {
-                              ...member,
-                              name: member.characterName,
-                              href: member.characterId
-                                ? `/character/${member.sequentialId ?? member.characterId}`
-                                : undefined,
-                            }
-                          }
-                          detail={member && !member.characterId ? "(NPP)" : undefined}
-                        />
-                        <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
-                          {member?.partyName && member.partyColor && (
-                            <PartyChip
-                              partyName={member.partyName}
-                              partyColor={member.partyColor}
-                              partyId={member.party}
-                              logoUrl={member.partyLogoUrl}
-                              countryId={countryId}
+                return (
+                  <div
+                    key={pos.id}
+                    className={`flex flex-col overflow-hidden rounded-xl border bg-card shadow-card transition-colors ${
+                      spotlight
+                        ? "border-primary/40"
+                        : member
+                          ? "border-card-border"
+                          : isOnCooldown
+                            ? "border-warning/35"
+                            : "border-card-border/80 bg-card-muted/20"
+                    }`}
+                  >
+                    <div
+                      className={`flex flex-1 flex-col p-4 ${spotlight ? "sm:flex-row sm:items-center sm:justify-between sm:gap-5" : ""}`}
+                    >
+                      {spotlight ? (
+                        <>
+                          <div className="min-w-0 flex-1">
+                            <div className="mb-2 flex flex-wrap items-center gap-2">
+                              <h3 className="text-body-lg font-semibold uppercase tracking-wider text-muted">
+                                {pos.name}
+                              </h3>
+                              <span className="shrink-0 rounded-full border border-primary/40 bg-primary/15 px-2 py-0.5 text-body-sm font-semibold text-primary">
+                                Head of government
+                              </span>
+                            </div>
+                            <OfficeholderPortrait
+                              compact
+                              holder={
+                                member && {
+                                  ...member,
+                                  name: member.characterName,
+                                  href: member.characterId
+                                    ? `/character/${member.sequentialId ?? member.characterId}`
+                                    : undefined,
+                                }
+                              }
+                              detail={member && !member.characterId ? "(NPP)" : undefined}
                             />
-                          )}
-                          {isOnCooldown && !member && (
-                            <span className="text-amber-600 text-body">
-                              Cooldown: {formatCooldownRemaining(cooldownUntil!)}
-                            </span>
-                          )}
+                            {member?.partyName && member.partyColor && (
+                              <div className="mt-2 pl-10">
+                                <PartyChip
+                                  partyName={member.partyName}
+                                  partyColor={member.partyColor}
+                                  partyId={member.party}
+                                  logoUrl={member.partyLogoUrl}
+                                  countryId={countryId}
+                                />
+                              </div>
+                            )}
+                          </div>
+                        </>
+                      ) : (
+                        <div className="min-w-0 flex-1">
+                          <div className="mb-2 flex items-center justify-between gap-2">
+                            <h3 className="truncate text-body-lg font-semibold text-muted">
+                              {pos.name}
+                            </h3>
+                            {member ? (
+                              <span className="shrink-0 rounded-full border border-success/35 bg-success/10 px-2 py-0.5 text-body-sm font-medium text-success">
+                                Filled
+                              </span>
+                            ) : isOnCooldown ? (
+                              <span className="shrink-0 rounded-full border border-warning/35 bg-warning/10 px-2 py-0.5 text-body-sm font-medium text-warning">
+                                Cooldown
+                              </span>
+                            ) : (
+                              <span className="shrink-0 rounded-full border border-card-border bg-card-muted px-2 py-0.5 text-body-sm font-medium text-muted">
+                                Vacant
+                              </span>
+                            )}
+                          </div>
+                          <OfficeholderPortrait
+                            compact
+                            holder={
+                              member && {
+                                ...member,
+                                name: member.characterName,
+                                href: member.characterId
+                                  ? `/character/${member.sequentialId ?? member.characterId}`
+                                  : undefined,
+                              }
+                            }
+                            detail={member && !member.characterId ? "(NPP)" : undefined}
+                          />
+                          <div className="mt-2.5 flex flex-wrap items-center gap-2 pl-10">
+                            {member?.partyName && member.partyColor && (
+                              <PartyChip
+                                partyName={member.partyName}
+                                partyColor={member.partyColor}
+                                partyId={member.party}
+                                logoUrl={member.partyLogoUrl}
+                                countryId={countryId}
+                              />
+                            )}
+                            {isOnCooldown && !member && (
+                              <span className="text-body-sm text-warning">
+                                Cooldown: {formatCooldownRemaining(cooldownUntil!)}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    {(!pos.isHeadOfGovernment ||
+                      (state.data!.isPrimeMinister && !pos.isHeadOfGovernment)) && (
+                      <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-card-border/60 bg-card-muted/30 px-4 py-2.5">
+                        {!pos.isHeadOfGovernment ? (
+                          <Link
+                            href={`${governmentLinkPath}/cabinet/${pos.id}/office`}
+                            className="text-body-sm font-medium text-primary hover:underline"
+                          >
+                            View office →
+                          </Link>
+                        ) : (
+                          <span />
+                        )}
+                        <div className="flex flex-wrap items-center gap-2">
                           {state.data!.isPrimeMinister &&
                             !member &&
                             !isOnCooldown &&
-                            positionData &&
-                            !positionData.isHeadOfGovernment && (
+                            !pos.isHeadOfGovernment && (
                               <Button
                                 variant="secondary"
-                                onClick={() => handleOpenAppointModal(positionData)}
+                                onClick={() => handleOpenAppointModal(pos)}
                                 disabled={isLoading}
                               >
                                 {isLoading ? "..." : "Appoint"}
                               </Button>
                             )}
-                          {state.data!.isPrimeMinister &&
-                            member &&
-                            !positionData?.isHeadOfGovernment && (
-                              <Button
-                                variant="secondary"
-                                onClick={() => handleFire(pos.id)}
-                                disabled={isLoading}
-                                aria-label={`Remove ${member.characterName} from ${pos.name}`}
-                                className="shrink-0 text-red-600 border-red-200 hover:bg-red-50 hover:text-red-700"
-                              >
-                                {isLoading ? "..." : "Fire"}
-                              </Button>
-                            )}
+                          {state.data!.isPrimeMinister && member && !pos.isHeadOfGovernment && (
+                            <Button
+                              variant="secondary"
+                              onClick={() => handleFire(pos.id)}
+                              disabled={isLoading}
+                              aria-label={`Remove ${member.characterName} from ${pos.name}`}
+                              className="shrink-0 border-error/40 text-error hover:bg-error/10 hover:text-error"
+                            >
+                              {isLoading ? "..." : "Fire"}
+                            </Button>
+                          )}
                           {/* Issue #859: only the holder may resign their own
                               seat. UK surface only. */}
                           {countryHasFeature("ukUi", config.countryId) &&
                             member?.characterId &&
                             state.data!.myPositionId === pos.id &&
-                            !positionData?.isHeadOfGovernment && (
+                            !pos.isHeadOfGovernment && (
                               <Button
                                 variant="secondary"
                                 onClick={() => handleResign(pos.id)}
@@ -479,55 +586,100 @@ export default function ParliamentaryCabinetClient({ config }: Props) {
                               </Button>
                             )}
                         </div>
-
-                        {/* The head-of-government seat is auto-assigned, not a
-                        portfolio ministry — it has no ministerial office page. */}
-                        {!positionData?.isHeadOfGovernment && (
-                          <Link
-                            href={`${governmentLinkPath}/cabinet/${pos.id}/office`}
-                            className="mt-2 block text-body-sm text-primary hover:underline"
-                          >
-                            View office →
-                          </Link>
-                        )}
                       </div>
-                    );
-                  })}
-                </div>
-              </section>
+                    )}
+                  </div>
+                );
+              };
 
-              {/* Issue #859 mechanics: reshuffle token + roster editor for the
-                  PM, holder-only resignation above, PM-only whip controls
-                  below. UK surface only; other parliamentary countries keep
-                  the appoint/fire flow unchanged. */}
-              {countryHasFeature("ukUi", config.countryId) && (
+              return (
                 <>
-                  <ReshufflePanel
-                    countryId={countryId}
-                    seats={state.data!.positions.map((position) => ({
-                      id: position.id,
-                      name: position.name,
-                      isHeadOfGovernment: position.isHeadOfGovernment,
-                      member: position.member
-                        ? {
-                            characterName: position.member.characterName,
-                            isNPP: position.member.isNPP,
-                          }
-                        : null,
-                    }))}
-                    available={state.data!.reshuffle?.available ?? false}
-                    reason={state.data!.reshuffle?.reason ?? "reshuffle status unavailable"}
-                    isPrimeMinister={state.data!.isPrimeMinister}
-                    candidates={state.eligibleCharacters}
-                    candidatesLoading={state.charactersLoading}
-                    onLoadCandidates={fetchEligibleCharacters}
-                    onSubmitted={fetchData}
-                  />
-                  {state.data!.isPrimeMinister && <WhipPanel countryId={countryId} />}
+                  <p className="max-w-3xl text-body text-muted">{description}</p>
+
+                  {hogPosition && (
+                    <section aria-label="Head of government">
+                      {renderSeatCard(hogPosition, true)}
+                    </section>
+                  )}
+
+                  <section className="space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <h2 className="text-body font-semibold text-foreground">Cabinet positions</h2>
+                      {portfolioPositions.length > 0 && (
+                        <div
+                          className="flex flex-wrap items-center gap-1.5"
+                          role="group"
+                          aria-label="Filter cabinet positions"
+                        >
+                          {filterOptions.map((opt) => {
+                            const active = rosterFilter === opt.key;
+                            return (
+                              <button
+                                key={opt.key}
+                                type="button"
+                                aria-pressed={active}
+                                onClick={() => setRosterFilter(opt.key)}
+                                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-body-sm font-medium transition-colors ${
+                                  active
+                                    ? "border-primary/50 bg-primary/15 text-primary"
+                                    : "border-card-border bg-card text-muted hover:bg-card-elevated hover:text-foreground"
+                                }`}
+                              >
+                                {opt.label}
+                                <span className="font-mono opacity-80">{opt.count}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                    {visiblePortfolios.length === 0 && portfolioPositions.length > 0 ? (
+                      <div className="rounded-xl border border-card-border bg-card p-6 text-center text-body text-muted">
+                        No cabinet positions match this filter.
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                        {/* Render the API roster — it is year-resolved (era-gated
+                            seats filtered, era names substituted), unlike the static
+                            config.positions. */}
+                        {visiblePortfolios.map((pos) => renderSeatCard(pos, false))}
+                      </div>
+                    )}
+                  </section>
+
+                  {/* Issue #859 mechanics: reshuffle token + roster editor for the
+                      PM, holder-only resignation above, PM-only whip controls
+                      below. UK surface only; other parliamentary countries keep
+                      the appoint/fire flow unchanged. */}
+                  {countryHasFeature("ukUi", config.countryId) && (
+                    <>
+                      <ReshufflePanel
+                        countryId={countryId}
+                        seats={state.data!.positions.map((position) => ({
+                          id: position.id,
+                          name: position.name,
+                          isHeadOfGovernment: position.isHeadOfGovernment,
+                          member: position.member
+                            ? {
+                                characterName: position.member.characterName,
+                                isNPP: position.member.isNPP,
+                              }
+                            : null,
+                        }))}
+                        available={state.data!.reshuffle?.available ?? false}
+                        reason={state.data!.reshuffle?.reason ?? "reshuffle status unavailable"}
+                        isPrimeMinister={state.data!.isPrimeMinister}
+                        candidates={state.eligibleCharacters}
+                        candidatesLoading={state.charactersLoading}
+                        onLoadCandidates={fetchEligibleCharacters}
+                        onSubmitted={fetchData}
+                      />
+                      {state.data!.isPrimeMinister && <WhipPanel countryId={countryId} />}
+                    </>
+                  )}
                 </>
-              )}
-            </>
-          )}
+              );
+            })()}
         </main>
       </div>
 

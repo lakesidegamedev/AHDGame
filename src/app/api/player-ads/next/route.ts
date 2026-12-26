@@ -65,7 +65,7 @@ async function selectAd() {
 
 export const GET = withNoStore(async function GET() {
   const response = await selectAd();
-  response.headers.set("Cache-Control", "private, no-store, no-transform");
+  response.headers.set("Cache-Control", "private, no-store");
   response.headers.append("Vary", "Cookie");
   return response;
 });

@@ -323,7 +323,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ code
         governanceStyle,
         metrics,
       },
-      { headers: { "Cache-Control": "no-store, no-transform" } }
+      { headers: { "Cache-Control": "no-store" } }
     );
   } catch (error) {
     return handleRouteError(error);

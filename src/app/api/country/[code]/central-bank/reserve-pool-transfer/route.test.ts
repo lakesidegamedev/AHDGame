@@ -115,7 +115,7 @@ describe("POST /api/country/[code]/central-bank/reserve-pool-transfer", () => {
     expect(db.collection("bankMoneyMoves").docs).toHaveLength(0);
   });
 
-  it("enforces the once-per-day cooldown for chairs", async () => {
+  it("enforces the 12-turn cooldown for chairs", async () => {
     await setup({
       bank: makeBank({ lastReservePoolTransferTurn: 90 }),
     });
@@ -124,7 +124,7 @@ describe("POST /api/country/[code]/central-bank/reserve-pool-transfer", () => {
     const json = await response.json();
 
     expect(response.status).toBe(400);
-    expect(json.error).toMatch(/once every 24 turns/i);
+    expect(json.error).toMatch(/once every 12 turns/i);
     expect(db.collection("bankMoneyMoves").docs).toHaveLength(0);
   });
 

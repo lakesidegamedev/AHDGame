@@ -6,7 +6,7 @@ import { requireAuthWithCharacter } from "@/lib/api/requireAuth";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { parseJsonBody, schemas } from "@/lib/api/validate";
-import { getGameState } from "@/lib/gameState";
+import { getCachedGameStateCore, getGameState } from "@/lib/gameState";
 import { getCabinetPositionById } from "@/lib/constants";
 import {
   describeBankOfficeConflict,
@@ -25,7 +25,7 @@ export async function GET() {
     if (!authResult.ok) return authResult.response;
 
     const db = await getDb();
-    const gameState = await getGameState();
+    const gameState = await getCachedGameStateCore(db);
     const currentTurn = gameState?.currentTurn ?? 0;
     const character = authResult.user.character;
 

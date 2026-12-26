@@ -221,7 +221,7 @@ export function PartySection({
                         <span className="text-body-sm text-muted italic shrink-0">Uncontested</span>
                       )}
                       {isAdvancing && !isUncontested && inPrimary && (
-                        <span className="rounded-full bg-green-500/20 border border-green-500/40 px-1.5 py-0.5 text-body-sm text-green-400 shrink-0 font-medium">
+                        <span className="rounded-full bg-success/15 border border-success/40 px-1.5 py-0.5 text-body-sm text-success shrink-0 font-medium">
                           {isGuaranteedAdvance ? "Advancing" : "Projected to advance"}
                         </span>
                       )}

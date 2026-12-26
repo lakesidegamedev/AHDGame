@@ -459,7 +459,7 @@ const responseOutcomes: GlobalResponseOutcome[] = [
 
 function responseEvent(phase: string): ConflictEvent {
   const response: EventResponseDefinition = {
-    windowTurns: 12,
+    windowTurns: 24,
     decisionTrees: responseTrees(phase),
     defaultOptionIdByRole: {
       belligerent: "defer",
@@ -477,7 +477,7 @@ function responseEvent(phase: string): ConflictEvent {
     kind: "authored",
     severity: phase === "pandemic" ? "critical" : "major",
     affects: "all",
-    trigger: { onPhaseEnter: true, everyTurns: 12 },
+    trigger: { onPhaseEnter: true, everyTurns: 24 },
     headline: "Governments coordinate the pandemic response",
     body: "Containment, fiscal support, research, manufacturing, and distribution choices will shape the next wave.",
     response,

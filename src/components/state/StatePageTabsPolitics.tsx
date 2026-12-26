@@ -113,6 +113,7 @@ export function PoliticsTab({
   state,
   officials,
   players,
+  playerCount,
   npps,
   calculatedLeans,
   partyOrg,
@@ -140,6 +141,7 @@ export function PoliticsTab({
     } | null;
   };
   players: SerializedPlayer[];
+  playerCount?: number;
   npps: NPPDisplaySimple[];
   calculatedLeans: { economicLean: number; socialLean: number } | null;
   partyOrg: PartyOrgDisplay[];
@@ -347,6 +349,8 @@ export function PoliticsTab({
     (officials.governor ? 1 : 0);
   const activeParties = partyOrg.filter((p) => p.organization > 0).length;
 
+  const totalPlayers = playerCount ?? players.length;
+
   const officialsSections = (
     <section aria-labelledby="politics-officials-title">
       <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
@@ -355,7 +359,7 @@ export function PoliticsTab({
         </h2>
         <p className="text-body-sm text-muted">
           {totalOfficials} elected, {activeParties} active part{activeParties === 1 ? "y" : "ies"},{" "}
-          {players.length} player{players.length === 1 ? "" : "s"} based in this{" "}
+          {totalPlayers} player{totalPlayers === 1 ? "" : "s"} based in this{" "}
           {config.regionLabel.toLowerCase()}
         </p>
       </div>

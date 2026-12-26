@@ -85,24 +85,18 @@ import { organizationLegislationCollection } from "@/lib/db/repositories/organiz
 import { producerMarketOutcomesCollection } from "@/lib/db/repositories/producerMarketOutcomes";
 import type { ProcessCommodityPriceTurnStageContext } from "@/lib/turn/commodityPriceTurn";
 
-export async function loadCommodityTradeContext(
-  db: Db,
-  turn: number,
-  initialReads: Promise<unknown>
-) {
+export async function loadCommodityTradeContext(db: Db, turn: number) {
   return Promise.all([
     loadActiveFtaPairs(db),
     organizationMembershipsCollection(db)
       .find({}, { projection: { countryId: 1, organizationId: 1 } })
       .toArray(),
     tariffsCollection(db).find({}).toArray(),
-    initialReads
-      .then(() => reconcileSignedEmbargoBills(db, turn))
-      .then(() =>
-        tradeEmbargoesCollection(db)
-          .find({ $or: [{ expiresTurn: { $exists: false } }, { expiresTurn: { $gte: turn } }] })
-          .toArray()
-      ),
+    reconcileSignedEmbargoBills(db, turn).then(() =>
+      tradeEmbargoesCollection(db)
+        .find({ $or: [{ expiresTurn: { $exists: false } }, { expiresTurn: { $gte: turn } }] })
+        .toArray()
+    ),
     organizationLegislationCollection<{ directiveKey?: string }>(db)
       .find(
         {

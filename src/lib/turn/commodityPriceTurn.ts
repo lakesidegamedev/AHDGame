@@ -434,9 +434,9 @@ async function prepareProcessCommodityPriceTurn(turn: number) {
       .toArray(),
     presetStateRead,
   ]);
-  const tradeContextRead = Promise.allSettled([
-    loadCommodityTradeContext(db, turn, initialReads),
-  ]).then(([result]) => result);
+  const tradeContextRead = Promise.allSettled([loadCommodityTradeContext(db, turn)]).then(
+    ([result]) => result
+  );
   // Start epoch/mode-dependent reads as soon as config + gameState resolve,
   // overlapping with the heavier initialReads collections.
   const configAndStateRead = Promise.all([ledgerConfigRead, marketSystemModeRead, presetStateRead]);

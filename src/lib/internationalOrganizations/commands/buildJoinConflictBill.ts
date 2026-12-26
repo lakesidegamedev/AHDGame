@@ -7,9 +7,10 @@ import { getCurrentTurn } from "@/lib/turn/currentTurn";
 import { getJointSittingOfficeTypes } from "@/lib/legislature/chamberOfficeType";
 import { notifyChambersVoteOpen } from "@/lib/turn/billLifecycle/lifecycleHelpers";
 import { billsCollection } from "@/lib/db/repositories/bills";
-
-/** Both chambers get the same 24-turn clock — they are voting at the same time. */
-const JOIN_CONFLICT_VOTE_HOURS = 24;
+import {
+  ORG_AUTONOMOUS_WAR_ENTRY_VOTE_TURNS,
+  ORG_MILITARY_INTERVENTION_VOTING_TURNS,
+} from "@/lib/constants/internationalOrganizations";
 
 /**
  * Mint the mirrored bill a passed `join_conflict` resolution spawns in one member's
@@ -27,8 +28,14 @@ export async function buildJoinConflictBill(params: {
   conflictName: string;
   organizationId: string;
   provision: JoinConflictProvision;
+  voteTurns?: number;
 }): Promise<ObjectId> {
   const { db, countryId, preset, sponsor, conflictName, organizationId, provision } = params;
+  const voteTurns =
+    params.voteTurns ??
+    (sponsor.isNpp === true
+      ? ORG_AUTONOMOUS_WAR_ENTRY_VOTE_TURNS
+      : ORG_MILITARY_INTERVENTION_VOTING_TURNS);
   const existing = await billsCollection(db).findOne(
     {
       countryId,
@@ -47,8 +54,8 @@ export async function buildJoinConflictBill(params: {
   const lowerKey = config.legislature.lowerChamber.key;
   const now = new Date();
   const currentTurn = await getCurrentTurn(db);
-  const endsAt = new Date(now.getTime() + JOIN_CONFLICT_VOTE_HOURS * 60 * 60 * 1000);
-  const endsOnTurn = currentTurn + JOIN_CONFLICT_VOTE_HOURS;
+  const endsAt = new Date(now.getTime() + voteTurns * 60 * 60 * 1000);
+  const endsOnTurn = currentTurn + voteTurns;
   const billId = new ObjectId();
 
   const bill = {

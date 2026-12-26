@@ -238,7 +238,7 @@ export function AskMap({ source, fullAskUrl }: { source: string; fullAskUrl: str
   if (spec === null || url === "failed") return <Failed what="map" fullAskUrl={fullAskUrl} />;
   if (url === null) return <Skeleton label="Drawing map…" />;
   // eslint-disable-next-line @next/next/no-img-element -- a generated SVG blob, not an optimizable asset
-  return <img src={url} alt="Map" className="my-3 w-full rounded-xl" />;
+  return <img src={url} alt="Map" loading="lazy" className="my-3 w-full rounded-xl" />;
 }
 
 export function AskDiagram({ fullAskUrl }: { fullAskUrl: string }) {

@@ -13,7 +13,7 @@ import { listActiveConflicts } from "@/lib/db/collections/conflicts";
 import { RESERVE_THEATER_ID } from "@/lib/military/theaters";
 import { belligerentSideOf } from "@/lib/military/conflictVisibility";
 import { DEFENSE_POSITION_BY_COUNTRY } from "@/lib/constants/military";
-import { getGameState } from "@/lib/gameState";
+import { getCachedGameStateCore } from "@/lib/gameState";
 import type { MilitaryUnit } from "@/lib/db/types/militaryUnit";
 import type { CountryId } from "@/lib/constants/countries";
 import { occupationOf } from "@/lib/military/occupation";
@@ -37,7 +37,7 @@ export default async function CombatCommandPage() {
   // units by String(_id), so a string _id is what it expects at runtime.
   const units = rawUnits.map((u) => ({ ...u, _id: String(u._id) })) as unknown as MilitaryUnit[];
 
-  const gameState = await getGameState();
+  const gameState = await getCachedGameStateCore();
   const currentTurn = gameState?.currentTurn ?? 1;
   const defensePositionId = DEFENSE_POSITION_BY_COUNTRY[country as CountryId] ?? "";
 

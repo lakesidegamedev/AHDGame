@@ -86,6 +86,27 @@ export const STALE_TURN_FENCE_RESET = Object.freeze({
   processingEngineVersion: null,
 });
 
+/** Match an idle world carrying any leftover turn-runner fence or hold field. */
+export const IDLE_TURN_FENCE_FILTER = Object.freeze({
+  _id: "current" as never,
+  isProcessing: { $ne: true },
+  $or: [
+    { processingTargetTurn: { $ne: null } },
+    { processingStartedAt: { $ne: null } },
+    { processingHeartbeatAt: { $ne: null } },
+    { processingHolderId: { $ne: null } },
+    { processingAbandonedAt: { $ne: null } },
+    { processingPhase: { $ne: null } },
+    { processingPhaseStatuses: { $ne: null } },
+    { processingPhaseResults: { $ne: null } },
+    { processingHoldReason: { $ne: null } },
+    { processingHeldPhases: { $ne: null } },
+    { processingHeldAt: { $ne: null } },
+    { processingEngine: { $ne: null } },
+    { processingEngineVersion: { $ne: null } },
+  ],
+});
+
 export interface ResetAndBootstrapOptions {
   /** 1991 only: leave political offices vacant for player-created parties. */
   startingParties?: StartingPartiesMode;
@@ -668,16 +689,11 @@ export async function resetAndBootstrapGameWorld(
       // Residue scan, before the world can run a turn and before any baseline is
       // captured. A violation keeps the run partial and the turn system refuses to
       // start until a clean reset replaces gameConfig.lastReset.
-      // An idle turn fence left by a failed turn in the replaced world targets a turn
-      // the fresh world never reaches. A held lock (`isProcessing`) is left alone.
-      await gameStateCollection<Document>(db).updateOne(
-        {
-          _id: "current" as never,
-          isProcessing: { $ne: true },
-          processingTargetTurn: { $ne: null },
-        },
-        { $set: STALE_TURN_FENCE_RESET }
-      );
+      // An idle turn fence or hold left by a failed turn in the replaced world targets
+      // state the fresh world never created. A held lock (`isProcessing`) is left alone.
+      await gameStateCollection<Document>(db).updateOne(IDLE_TURN_FENCE_FILTER, {
+        $set: STALE_TURN_FENCE_RESET,
+      });
       phaseReached = "residue scan";
       try {
         const violations = await runResidueScan(db, {

@@ -4,6 +4,7 @@ import type { Character } from "@/lib/db/types/character";
 import type { NPP } from "@/lib/db/types/npp";
 import type { ResetLawProvision } from "@/lib/db/types/legislation";
 import { finalV2Voters, v2EnactmentApproval, type VoterChoice } from "./rules/voterReactions";
+import { NAY_VOTE_APPROVAL_WEIGHT } from "@/lib/legislature/rules/nayVoteApproval";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { nppsCollection } from "@/lib/db/repositories/npps";
 
@@ -51,7 +52,7 @@ export async function applyVoterApprovalImpacts(
     bill.vetoOverrideVotes,
     bill.overrideVotes,
   ])) {
-    const direction = voter.vote === "for" ? 1 : -1;
+    const direction = voter.vote === "for" ? 1 : -NAY_VOTE_APPROVAL_WEIGHT;
     const fields = Object.fromEntries(
       Object.entries(impacts).map(([bucket, amount]) => [
         `bucketApprovals.${bucket}`,

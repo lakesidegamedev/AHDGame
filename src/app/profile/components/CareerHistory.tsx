@@ -12,7 +12,6 @@ import { EmptyState } from "@/components/ui";
 import { Modal } from "@/components/ui";
 import { SectionHeader } from "./ProfileMeters";
 import { PROFILE_LINK_CLASS } from "./profileStyles";
-import { pillClass } from "@/components/ui/selectedState";
 
 type CareerT = ReturnType<typeof useTranslations>;
 
@@ -311,18 +310,32 @@ function TabStrip({
     other: t("tabOther"),
   };
   return (
-    <div className="mb-1 flex flex-wrap gap-1 border-b border-card-border/60 pb-2">
-      {tabs.map((tab) => (
-        <button
-          key={tab}
-          type="button"
-          aria-pressed={active === tab}
-          onClick={() => onSelect(tab)}
-          className={`px-3 py-1.5 text-body-sm ${pillClass(active === tab)}`}
-        >
-          {tabLabels[tab]} <span className="tabular-nums opacity-70">{counts[tab]}</span>
-        </button>
-      ))}
+    <div className="mb-1 flex gap-0.5 overflow-x-auto border-b border-card-border">
+      {tabs.map((tab) => {
+        const isActive = active === tab;
+        return (
+          <button
+            key={tab}
+            type="button"
+            aria-pressed={isActive}
+            onClick={() => onSelect(tab)}
+            className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-3 py-2 text-body-sm font-medium transition-colors ${
+              isActive
+                ? "border-primary text-foreground"
+                : "border-transparent text-muted hover:border-card-border hover:text-foreground"
+            }`}
+          >
+            <span>{tabLabels[tab]}</span>
+            <span
+              className={`rounded-full px-1.5 py-px font-mono text-caption tabular-nums ${
+                isActive ? "bg-primary/15 text-primary" : "bg-card-elevated text-muted"
+              }`}
+            >
+              {counts[tab]}
+            </span>
+          </button>
+        );
+      })}
     </div>
   );
 }

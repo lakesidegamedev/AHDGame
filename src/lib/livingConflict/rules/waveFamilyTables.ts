@@ -198,7 +198,7 @@ export const WAVE_FAMILY_TABLES: Record<string, WaveFamilyTable> = {
       ...SLOW,
       startPressure: 35,
       peakAt: 55,
-      windowTurns: 12,
+      windowTurns: 24,
       onsetEveryTurns: 2,
       repairStep: 3,
     },

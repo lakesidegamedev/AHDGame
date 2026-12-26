@@ -28,6 +28,7 @@ import { getMessageStyle } from "@/lib/utils/formattersCore";
 import type { CharacterBasic, ElectionDisplay, GameStateDisplay } from "@/lib/db/types/display";
 import type { CompositionResponse } from "@/lib/elections/electionResponseTypes";
 import { EmptyState } from "@/components/ui";
+import { CountryFlag } from "@/components/CountryFlag";
 import { isMapAvailable, selectElectionGroups } from "@/app/elections/components/electionsMapModel";
 import { useHasSession } from "@/contexts/AuthDataContext";
 import {
@@ -319,7 +320,7 @@ export default function ElectionsClient({ code, initialElections }: ElectionsCli
         (e) => isCommonsGeneralElection(e.electionType) && e.candidates.length > 0
       );
       if (contested.length === 0) return null;
-      return (
+      const content = (
         <div className="space-y-4">
           {contested.map((election) => {
             const carveUp = buildCommonsCarveUpSlices(election);
@@ -340,6 +341,15 @@ export default function ElectionsClient({ code, initialElections }: ElectionsCli
           })}
         </div>
       );
+      if (contested.length === 1) return content;
+      return (
+        <details className="rounded-xl border border-card-border bg-card/50 p-4">
+          <summary className="cursor-pointer text-body-sm font-medium text-foreground hover:text-primary">
+            Demographic carve-ups &amp; manifestos ({contested.length} contested races)
+          </summary>
+          <div className="mt-4">{content}</div>
+        </details>
+      );
     },
     [countryId, filtered, code, manifestos]
   );
@@ -347,11 +357,23 @@ export default function ElectionsClient({ code, initialElections }: ElectionsCli
   return (
     <div className="min-h-screen bg-background pb-16">
       {confirmDialog}
-      <main className="mx-auto min-w-0 max-w-7xl space-y-8 overflow-x-hidden px-4 py-8 sm:px-6 sm:py-12">
+      <main className="mx-auto min-w-0 max-w-7xl space-y-6 overflow-x-hidden px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
         {loading ? (
           <ElectionsSkeleton />
         ) : (
           <>
+            <div className="flex items-center gap-2 text-body-sm text-muted">
+              <Link
+                href={`/country/${code.toLowerCase()}`}
+                className="inline-flex items-center gap-1.5 transition-colors hover:text-foreground hover:underline"
+              >
+                <CountryFlag country={countryId} size="sm" />
+                <span>← {countryName}</span>
+              </Link>
+              <span>/</span>
+              <span className="font-medium text-foreground">Elections</span>
+            </div>
+
             <ElectionsHero countryName={countryName} summary={summary} showStats />
 
             {message && (
@@ -402,16 +424,39 @@ export default function ElectionsClient({ code, initialElections }: ElectionsCli
               onView={(view) => navigate({ view }, "push")}
             />
 
-            {usesPublicCampaignManifestos(countryId) &&
-              manifestoCampaigns.map((election) => (
+            {usesPublicCampaignManifestos(countryId) && manifestoCampaigns.length > 0 && (
+              <div className="space-y-2">
                 <ManifestoFlavorBar
-                  key={election.id}
                   countryCode={code}
-                  electionId={election.id}
+                  electionId={manifestoCampaigns[0].id}
                   data={manifestos}
-                  authoringClosed={election.status === "active" && election.inPrimary === false}
+                  authoringClosed={
+                    manifestoCampaigns[0].status === "active" &&
+                    manifestoCampaigns[0].inPrimary === false
+                  }
                 />
-              ))}
+                {manifestoCampaigns.length > 1 && (
+                  <details className="rounded-xl border border-card-border bg-card/50 px-4 py-2.5">
+                    <summary className="cursor-pointer text-body-sm font-medium text-muted hover:text-foreground">
+                      Other active manifestos ({manifestoCampaigns.length - 1})
+                    </summary>
+                    <div className="mt-3 space-y-2">
+                      {manifestoCampaigns.slice(1).map((election) => (
+                        <ManifestoFlavorBar
+                          key={election.id}
+                          countryCode={code}
+                          electionId={election.id}
+                          data={manifestos}
+                          authoringClosed={
+                            election.status === "active" && election.inPrimary === false
+                          }
+                        />
+                      ))}
+                    </div>
+                  </details>
+                )}
+              </div>
+            )}
 
             {composition && compositionChamber && (
               <ChamberComposition

@@ -116,14 +116,59 @@ export async function loadPortfolioHoldings(
   db: Db,
   corporation: Corporation,
   currentTurn: number,
-  fxByCurrency: Map<CurrencyCode, number>
+  fxByCurrency: Map<CurrencyCode, number>,
+  options?: {
+    valuationFxByCurrency?: Map<CurrencyCode, number>;
+    reservedPlaced?: Awaited<ReturnType<typeof loadReservedPositionsPlacedBy>>;
+  }
 ): Promise<PortfolioHoldings> {
-  const [outstandingBonds, heldBondsRaw] = await Promise.all([
-    bondsCollection(db).find({ corporationId: corporation._id, matured: false }).toArray(),
-    bondsCollection(db)
-      .find({ "holders.corporationId": corporation._id, matured: false })
-      .toArray(),
-  ]);
+  const [outstandingBonds, heldBondsRaw, portfolioFxByCurrency, fundPortfolio, reserved] =
+    await Promise.all([
+      bondsCollection(db)
+        .find(
+          { corporationId: corporation._id, matured: false },
+          {
+            projection: {
+              _id: 1,
+              corporationId: 1,
+              totalIssued: 1,
+              couponRate: 1,
+              currencyCode: 1,
+              countryId: 1,
+              matured: 1,
+              defaulted: 1,
+            },
+          }
+        )
+        .toArray(),
+      bondsCollection(db)
+        .find(
+          { "holders.corporationId": corporation._id, matured: false },
+          {
+            projection: {
+              _id: 1,
+              corporationId: 1,
+              issuerType: 1,
+              issuerName: 1,
+              countryId: 1,
+              currencyCode: 1,
+              couponRate: 1,
+              marketPrice: 1,
+              maturityTurn: 1,
+              defaulted: 1,
+              holders: { $elemMatch: { corporationId: corporation._id } },
+            },
+          }
+        )
+        .toArray(),
+      options?.valuationFxByCurrency
+        ? Promise.resolve(options.valuationFxByCurrency)
+        : loadValuationFxRates(db),
+      loadCorporationFundPortfolio(db, corporation._id),
+      options?.reservedPlaced
+        ? Promise.resolve(options.reservedPlaced)
+        : loadReservedPositionsPlacedBy(db, corporation._id),
+    ]);
 
   const heldBondIssuerCorpIds = [
     ...new Set(heldBondsRaw.filter((b) => b.corporationId).map((b) => b.corporationId.toString())),
@@ -140,7 +185,6 @@ export async function loadPortfolioHoldings(
   const heldBondIssuerMap = new Map(heldBondIssuerCorps.map((c) => [c._id.toString(), c.name]));
 
   const GAME_DAYS_PER_YEAR_RATIO = TURNS_PER_YEAR / TURNS_PER_DAY;
-  const portfolioFxByCurrency = await loadValuationFxRates(db);
   const heldBondsSummary: HeldBondSummary[] = heldBondsRaw.map((bond) => {
     // `holders` is required by the Bond type, but legacy rows can arrive without it;
     // an unguarded `.find` throws. A bond with no holder rows contributes nothing.
@@ -181,11 +225,9 @@ export async function loadPortfolioHoldings(
     };
   });
 
-  const fundPortfolio = await loadCorporationFundPortfolio(db, corporation._id);
   const totalBondHoldingsValue = heldBondsSummary.reduce((sum, b) => sum + b.currentValueAnchor, 0);
   const dailyCouponIncome = heldBondsSummary.reduce((sum, b) => sum + b.dailyIncomeAnchor, 0);
 
-  const reserved = await loadReservedPositionsPlacedBy(db, corporation._id);
   const reservedByTarget = new Map(reserved.map((r) => [r.targetCorpId.toString(), r.shares]));
   const heldCorps = await corporationsCollection(db)
     .find({
@@ -194,7 +236,13 @@ export async function loadPortfolioHoldings(
         { _id: { $in: reserved.map((r) => r.targetCorpId) } },
       ],
     })
-    .project({ _id: 1, sharePrice: 1, shareholders: 1, countryId: 1, liquidCurrencyCode: 1 })
+    .project({
+      _id: 1,
+      sharePrice: 1,
+      shareholders: { $elemMatch: { corporationId: corporation._id } },
+      countryId: 1,
+      liquidCurrencyCode: 1,
+    })
     .toArray();
 
   let totalStockHoldingsValue = 0;

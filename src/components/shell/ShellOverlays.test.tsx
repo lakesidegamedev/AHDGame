@@ -1,6 +1,17 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
+vi.mock("next/dynamic", () => ({
+  default: (loader: () => Promise<unknown>) => {
+    const src = loader.toString();
+    const label = src.includes("AskDrawer")
+      ? "AskDrawer"
+      : src.includes("BugReportFab")
+        ? "BugReportFab"
+        : "DynamicOverlay";
+    return () => <i data-c={label} />;
+  },
+}));
 vi.mock("@/components/AdSlot", () => ({ AdSlot: () => <i data-c="AdSlot" /> }));
 vi.mock("@/components/askDrawer/AskDrawer", () => ({ AskDrawer: () => <i data-c="AskDrawer" /> }));
 vi.mock("@/components/AuthConnectivityGate", () => ({

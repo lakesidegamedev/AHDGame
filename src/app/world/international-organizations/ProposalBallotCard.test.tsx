@@ -112,6 +112,28 @@ describe("proposal ballot card", () => {
     }
   );
 
+  it("uses the ballot's own turn window when a military intervention uses an expedited clock", () => {
+    render(
+      <ProposalBallotCard
+        org={{ members } as unknown as OrgSummary}
+        legislation={{
+          ...legislation,
+          type: "join_conflict",
+          proposedOnTurn: 500,
+          closesOnTurn: 506,
+        }}
+        viewerCountry="US"
+        electorate="hasVote"
+        turnsLeft={1}
+        votingWindowTurns={24}
+        onVote={vi.fn().mockResolvedValue(undefined)}
+      >
+        <h5>Expedited intervention</h5>
+      </ProposalBallotCard>
+    );
+    expect(screen.getByText("5/6 turns")).toBeTruthy();
+  });
+
   it.each([
     [null, "Only foreign ministers of member states may vote."],
     ["DE", "Only foreign ministers of member states may vote."],

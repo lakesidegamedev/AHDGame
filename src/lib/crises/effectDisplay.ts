@@ -25,6 +25,12 @@ export interface EffectDisplayContext {
   /** Regional GDP in the viewer's currency, to turn a GDP share into money. */
   gdpAmount?: number;
   formatCurrency?: (amount: number) => string;
+  /**
+   * Live multiplier (0..1) applied to ongoing `tick` and `decay` effects when
+   * rendering an active crisis (e.g. turn-ramp decay × v2 severity factor).
+   * One-shot `flat` and `gdpLoss` effects are unaffected.
+   */
+  liveScale?: number;
 }
 
 /**
@@ -149,16 +155,22 @@ export function describeCrisisEffect(
   effect: CrisisEffect,
   context: EffectDisplayContext = {}
 ): CrisisEffectDisplay {
-  const definition = metricDefinition(effect);
-  const target = targetFor(effect);
-  const amount = amountFor(effect, definition, context);
-  const cadence = cadenceFor(effect);
+  const scaledEffect =
+    typeof context.liveScale === "number" &&
+    Number.isFinite(context.liveScale) &&
+    (effect.effectType === "tick" || effect.effectType === "decay")
+      ? { ...effect, value: effect.value * Math.max(0, context.liveScale) }
+      : effect;
+  const definition = metricDefinition(scaledEffect);
+  const target = targetFor(scaledEffect);
+  const amount = amountFor(scaledEffect, definition, context);
+  const cadence = cadenceFor(scaledEffect);
   return {
     target,
     amount,
     cadence,
-    tone: toneFor(effect, definition),
-    detail: effect.label,
+    tone: toneFor(scaledEffect, definition),
+    detail: scaledEffect.label,
     text: `${target} ${amount}, ${cadence}`,
   };
 }

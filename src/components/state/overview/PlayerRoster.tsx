@@ -59,31 +59,40 @@ export function PlayerRoster({ countryId, stateId }: { countryId: CountryId; sta
     {
       key: "player",
       header: "Player",
-      render: (p) => (
-        <div className="flex items-center gap-3">
-          <Avatar
-            url={p.avatarUrl}
-            name={p.name}
-            size="h-8 w-8"
-            borderKey={p.borderKey}
-            tintColor={p.tintColor}
-          />
-          <div className="min-w-0">
-            <div className="flex items-center gap-1.5">
-              <Link
-                href={buildCharacterHref({ sequentialId: p.sequentialId ?? undefined, _id: p.id })}
-                className="truncate font-medium text-foreground hover:underline underline-offset-4"
-              >
-                {p.name}
-              </Link>
-              {p.isAdmin && <span className="shrink-0 text-body-sm text-muted">Admin</span>}
-              {p.isModerator && !p.isAdmin && (
-                <span className="shrink-0 text-body-sm text-muted">Moderator</span>
-              )}
+      render: (p) => {
+        const href = buildCharacterHref({ sequentialId: p.sequentialId ?? undefined, _id: p.id });
+        return (
+          <div className="flex items-center gap-3">
+            <Link
+              href={href}
+              className="shrink-0 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              aria-label={p.name}
+            >
+              <Avatar
+                url={p.avatarUrl}
+                name={p.name}
+                size="h-8 w-8"
+                borderKey={p.borderKey}
+                tintColor={p.tintColor}
+              />
+            </Link>
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5">
+                <Link
+                  href={href}
+                  className="truncate font-medium text-foreground underline-offset-4 hover:text-primary hover:underline"
+                >
+                  {p.name}
+                </Link>
+                {p.isAdmin && <span className="shrink-0 text-body-sm text-muted">Admin</span>}
+                {p.isModerator && !p.isAdmin && (
+                  <span className="shrink-0 text-body-sm text-muted">Moderator</span>
+                )}
+              </div>
             </div>
           </div>
-        </div>
-      ),
+        );
+      },
     },
     {
       key: "influence",

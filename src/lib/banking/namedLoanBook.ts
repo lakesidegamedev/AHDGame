@@ -441,6 +441,7 @@ export async function serviceNamedLoanBook(
         turn,
         creditTarget: target,
         bankId: corp._id.toString(),
+        autoBlacklist: true,
       });
       if (preloaded) preloaded.available = Math.max(0, preloaded.available - decision.payment);
       decisions.push({ loan, decision, transition, borrowerKey: key });

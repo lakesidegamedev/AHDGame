@@ -56,6 +56,7 @@ import {
 import { personalStatTenureRetentionForCandidate } from "@/lib/elections/rules/tenureRetention";
 import { buildPersuasionDriver } from "./persuasionDrivers";
 import { unionLabourCandidateMultiplier } from "@/lib/elections/rules/unionMobilization";
+import { computeUnionEndorsementUnitMultiplier } from "@/lib/unions/rules/candidateEndorsements";
 import type { EnrichedCandidate, DistributeVotesOptions, AppealWeightTrace } from "./types";
 import { democraticHealthMultiplierForCandidate } from "./democraticHealth";
 import {
@@ -187,7 +188,12 @@ function appealWeight(
   const accountabilityCandMod =
     options?.governingAccountabilityModifierByCandidate?.get(ec.candidateId) ?? 1;
   const unfairMapMod = options?.unfairMapBacklashModifierByParty?.get(ec.party) ?? 1;
+  const snapLegitimacyMod = options?.snapLegitimacyModifierByParty?.get(ec.party) ?? 1;
   const unionLabourMod = unionLabourCandidateMultiplier(options?.stateUnionSignal, posEP);
+  const unionEndorsementMod = computeUnionEndorsementUnitMultiplier(
+    options?.unionEndorsementsByCandidate?.get(ec.candidateId),
+    groupId
+  );
 
   // Registration already governs how hard a party's voters are to peel away
   // in Step 2 (5% to 20%); avoid double-counting it as a second 1.0..1.3x
@@ -259,7 +265,9 @@ function appealWeight(
       accountabilityPartyMod *
       accountabilityCandMod *
       unfairMapMod *
+      snapLegitimacyMod *
       unionLabourMod *
+      unionEndorsementMod *
       regBaseline *
       stateOrgMult *
       homeStateMult *
@@ -286,7 +294,9 @@ function appealWeight(
       accountabilityPartyMod *
       accountabilityCandMod *
       unfairMapMod *
+      snapLegitimacyMod *
       unionLabourMod *
+      unionEndorsementMod *
       regBaseline *
       stateOrgMult *
       homeStateMult *

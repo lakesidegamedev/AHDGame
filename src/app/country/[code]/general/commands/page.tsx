@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { getAuthUserWithCharacter } from "@/lib/auth";
 import { getDb } from "@/lib/mongodb";
-import { getGameState } from "@/lib/gameState";
+import { getCachedGameStateCore } from "@/lib/gameState";
 import { getMilitaryCommands } from "@/lib/db/collections/militaryCommands";
 import { getMilitaryFormations } from "@/lib/db/collections/militaryFormations";
 import { getMilitaryUnitsCollection } from "@/lib/db/collections/militaryUnits";
@@ -36,7 +36,7 @@ export default async function CommandingGeneralPage({
   const countryId = code.toUpperCase() as CountryId;
   if (!COUNTRY_CONFIGS[countryId]) notFound();
 
-  const gameState = await getGameState();
+  const gameState = await getCachedGameStateCore();
   if (!gameState) notFound();
 
   const authUser = await getAuthUserWithCharacter();
