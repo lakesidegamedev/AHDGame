@@ -29,6 +29,7 @@ export const AUTH_OUTCOMES = new Map([
   ["requireLakesideToken", "permission"],
   ["requireSingleplayer", "denial"],
   ["requireConfirmedSecretary", "denial"],
+  ["requireSupportPreviewServiceAuth", "denial"],
 ]);
 
 export const ASYNC_GUARDS = new Set([
@@ -38,6 +39,14 @@ export const ASYNC_GUARDS = new Set([
   "parseAndVerifyPatreonWebhook",
   "parseJsonBody",
   "parseFormData",
+  "getAuthUser",
+  "getAuthUserWithCharacter",
+  "getAuthUserFromToken",
+  "getAuthAdmin",
+  "getAuthModerator",
+  "verifyAuth",
+  "verifyAuthToken",
+  "validateUserApiKey",
 ]);
 
 const PROMISE_COMBINATORS = new Set(["all", "allSettled", "race", "any"]);

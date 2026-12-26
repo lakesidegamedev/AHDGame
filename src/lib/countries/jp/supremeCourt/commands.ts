@@ -84,6 +84,32 @@ export async function fileJapanCourtCase(
       title = order.orderName;
     }
     const id = japanCourtCaseId(input.kind, input.targetId.toHexString());
+    const existing = await courtCases(db).findOne(
+      { _id: id },
+      { projection: { status: 1, result: 1 } }
+    );
+    if (existing) {
+      if (existing.status === "decided" && existing.result?.judgment === "no-quorum") {
+        await courtCases(db).replaceOne(
+          { _id: id, status: "decided", "result.judgment": "no-quorum" },
+          {
+            _id: id,
+            kind: "case",
+            targetKind: input.kind,
+            targetId: input.targetId,
+            title,
+            grounds: input.grounds,
+            filedBy: actor._id,
+            petitionerName: actor.name,
+            filedTurn: turn,
+            closesTurn,
+            status: "open",
+          }
+        );
+        return { id, closesTurn };
+      }
+      throw conflict("The court has already received a case on this decision.");
+    }
     const filed = await courtCases(db).updateOne(
       { _id: id },
       {

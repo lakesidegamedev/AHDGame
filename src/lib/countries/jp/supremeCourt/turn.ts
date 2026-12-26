@@ -1,5 +1,6 @@
 import type { AnyBulkWriteOperation, Db } from "mongodb";
 import { getFullSimulationCountryIds } from "@/lib/country/countryTier";
+import { syncFederalBudgetSpending } from "@/lib/budget/spending";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { enactedLawsCollection } from "@/lib/db/repositories/enactedLaws";
 import { japanSupremeCourtCollection } from "@/lib/db/repositories/japanSupremeCourt";
@@ -98,11 +99,13 @@ export async function resolveJapanCourtTurn(db: Db, currentTurn: number, now: Da
         },
       });
     }
-    if (vacatedLaws.length)
+    if (vacatedLaws.length) {
       await enactedLawsCollection(db).updateMany(
         { ...japanReviewableLaws, _id: { $in: vacatedLaws } },
         { $set: { repealedAt: now } }
       );
+      await syncFederalBudgetSpending(db, JAPAN_COURT_COUNTRY);
+    }
     if (vacatedOrders.length)
       await ministerialOrdersCollection(db).updateMany(
         { ...japanReviewableOrders, _id: { $in: vacatedOrders } },
