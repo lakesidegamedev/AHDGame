@@ -1,19 +1,27 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { CountryFlag } from "@/components/CountryFlag";
+import { AdvisoryStrip, type CountryAdvisoryItem } from "@/components/country/AdvisoryStrip";
+import { Button, CardSkeleton, Skeleton } from "@/components/ui";
+import type { CountryId } from "@/lib/constants/countriesCore";
 import { apiErrorText } from "@/lib/errors/catalog";
-import type { FrontierRaceView } from "@/lib/frontierRaces/service";
 import type { FundingOptions } from "@/lib/frontierRaces/access";
 import {
   CORPORATION_RD_PER_POINT,
   LICENCE_STRENGTH,
   SUNSET_TURNS,
 } from "@/lib/frontierRaces/rules";
+import type { FrontierRaceView } from "@/lib/frontierRaces/service";
+import { countryUrl } from "@/lib/urls";
 
 interface Payload {
   races: FrontierRaceView[];
   options: FundingOptions | null;
 }
+
+type StatusFilter = "all" | "open" | "pending" | "won";
 
 function pct(value: number): string {
   return `${Math.round(value * 100)}%`;
@@ -31,11 +39,33 @@ function RaceCard({
   const [points, setPoints] = useState(50);
   const [corporationId, setCorporationId] = useState(options?.corporations[0]?.id ?? "");
   const [pending, setPending] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<{ tone: "success" | "error"; text: string } | null>(
+    null
+  );
+
+  const selectedCorpId = corporationId || options?.corporations[0]?.id || "";
+  const canFund =
+    race.status === "open" &&
+    options !== null &&
+    (options.country !== null || options.corporations.length > 0);
+
+  const railClass =
+    race.status === "open"
+      ? "border-l-2 border-l-primary"
+      : race.status === "won"
+        ? "border-l-2 border-l-success"
+        : "border-l-2 border-l-card-border";
+
+  const statusBadgeClass =
+    race.status === "open"
+      ? "border-primary/30 bg-primary/10 text-primary"
+      : race.status === "won"
+        ? "border-success/30 bg-success/10 text-success"
+        : "border-card-border bg-card-elevated text-muted";
 
   const fund = async (kind: "country" | "corporation") => {
     setPending(true);
-    setMessage(null);
+    setFeedback(null);
     try {
       const res = await fetch("/api/frontier-races/fund", {
         method: "POST",
@@ -44,77 +74,128 @@ function RaceCard({
           raceId: race.id,
           kind,
           points,
-          ...(kind === "corporation" ? { corporationId } : {}),
+          ...(kind === "corporation" ? { corporationId: selectedCorpId } : {}),
         }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setMessage(apiErrorText(data, "Could not fund this programme"));
+        setFeedback({
+          tone: "error",
+          text: apiErrorText(data, "Could not fund this programme"),
+        });
         return;
       }
-      setMessage(`Funded ${data.points} points. Your total is ${data.total}.`);
+      setFeedback({
+        tone: "success",
+        text: `Funded ${data.points} points. Your total is ${data.total}.`,
+      });
       onFunded();
     } catch {
-      setMessage("Could not reach the server");
+      setFeedback({ tone: "error", text: "Could not reach the server" });
     } finally {
       setPending(false);
     }
   };
 
   return (
-    <section className="rounded-lg border border-border bg-card p-4" aria-label={race.label}>
-      <header className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="text-heading font-semibold">{race.label}</h2>
-        <span className="text-body text-muted-foreground">
-          {race.status === "pending" && `Opens ${race.opensYear}`}
-          {race.status === "open" && "Open"}
-          {race.status === "won" && "Won"}
-        </span>
+    <section
+      className={`rounded-xl border border-card-border bg-card p-5 shadow-card ${railClass}`}
+      aria-label={race.label}
+    >
+      <header className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-heading font-semibold text-foreground">{race.label}</h2>
+            <span
+              className={`inline-flex items-center rounded-full border px-2 py-0.5 text-body-sm font-medium ${statusBadgeClass}`}
+            >
+              {race.status === "pending" && `Opens ${race.opensYear}`}
+              {race.status === "open" && "Open"}
+              {race.status === "won" && "Won"}
+            </span>
+          </div>
+          <p className="mt-1 text-body text-muted">
+            Prize: <span className="font-medium text-foreground">{race.method}</span>
+          </p>
+        </div>
+        <div className="shrink-0 rounded-lg border border-card-border bg-card-elevated px-3 py-1.5 text-right">
+          <div className="text-body-sm text-muted">Threshold</div>
+          <div className="font-mono text-body font-semibold tabular-nums text-foreground">
+            {race.threshold.toLocaleString()} pts to win
+          </div>
+        </div>
       </header>
-      <p className="mt-1 text-body text-muted-foreground">
-        Prize: {race.method}. {race.threshold.toLocaleString()} points to win.
-      </p>
 
       {race.winner && (
-        <p className="mt-2 text-body font-medium text-success">
-          {race.winner.name} finished first and holds the method. Rivals with a real stake get a
-          weaker licence {SUNSET_TURNS} turns later, at {pct(LICENCE_STRENGTH)} strength.
-        </p>
+        <div className="mt-3 rounded-lg border border-success/30 bg-success/10 px-3.5 py-2.5 text-body text-success">
+          <span className="font-semibold">{race.winner.name}</span> finished first and holds the
+          method. Rivals with a real stake get a weaker licence {SUNSET_TURNS} turns later, at{" "}
+          {pct(LICENCE_STRENGTH)} strength.
+        </div>
       )}
 
       {race.leaderboard.length > 0 ? (
-        <ol className="mt-3 space-y-1.5">
+        <ol className="mt-4 space-y-2.5">
           {race.leaderboard.map((row) => (
             <li key={`${row.kind}:${row.id}`} className="text-body">
-              <div className="flex justify-between gap-2">
-                <span>
-                  {row.rank}. {row.name}{" "}
-                  <span className="text-body-sm text-muted-foreground">
-                    {row.kind === "country" ? "nation" : "corporation"}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex min-w-0 items-center gap-2">
+                  <span className="w-5 shrink-0 text-right font-mono text-body-sm tabular-nums text-muted">
+                    {row.rank}.
                   </span>
-                </span>
-                <span className="tabular-nums">
-                  {row.points.toLocaleString()} ({pct(row.progress)})
+                  {row.kind === "country" ? (
+                    <>
+                      <CountryFlag country={row.id as CountryId} size="sm" />
+                      <Link
+                        href={countryUrl(row.id as CountryId)}
+                        className="truncate font-medium text-foreground transition-colors hover:text-primary hover:underline"
+                      >
+                        {row.name}
+                      </Link>
+                      <span className="shrink-0 rounded border border-card-border bg-card-elevated px-1.5 py-0.5 text-body-sm text-muted">
+                        Nation
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <Link
+                        href={`/corporation/${row.id}`}
+                        className="truncate font-medium text-foreground transition-colors hover:text-primary hover:underline"
+                      >
+                        {row.name}
+                      </Link>
+                      <span className="shrink-0 rounded border border-card-border bg-card-elevated px-1.5 py-0.5 text-body-sm text-muted">
+                        Corporation
+                      </span>
+                    </>
+                  )}
+                </div>
+                <span className="shrink-0 font-mono text-body-sm font-medium tabular-nums text-foreground">
+                  {row.points.toLocaleString()}{" "}
+                  <span className="text-muted">({pct(row.progress)})</span>
                 </span>
               </div>
-              <div className="mt-0.5 h-1.5 rounded bg-muted">
+              <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-track">
                 <div
-                  className="h-1.5 rounded bg-primary"
-                  style={{ width: `${Math.round(row.progress * 100)}%` }}
+                  className={`h-full rounded-full transition-all ${
+                    race.status === "won" && row.rank === 1 ? "bg-success" : "bg-primary"
+                  }`}
+                  style={{ width: `${Math.min(100, Math.round(row.progress * 100))}%` }}
                 />
               </div>
             </li>
           ))}
         </ol>
       ) : (
-        <p className="mt-3 text-body text-muted-foreground">Nobody has funded this yet.</p>
+        <p className="mt-4 rounded-lg border border-card-border bg-card-muted px-3.5 py-3 text-body text-muted">
+          Nobody has funded this programme yet.
+        </p>
       )}
 
-      {race.status === "open" &&
-        options &&
-        (options.country || options.corporations.length > 0) && (
-          <div className="mt-4 space-y-2 border-t border-border pt-3 text-body">
-            <label className="flex items-center gap-2">
+      {canFund && options && (
+        <div className="mt-4 space-y-3 border-t border-card-border pt-4 text-body">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <label className="flex items-center gap-2 text-body font-medium text-foreground">
               Points
               <input
                 type="number"
@@ -124,27 +205,35 @@ function RaceCard({
                 onChange={(e) =>
                   setPoints(Math.max(1, Math.min(1000, Number(e.target.value) || 1)))
                 }
-                className="w-24 rounded border border-border bg-background px-2 py-1"
+                className="w-24 rounded-lg border border-card-border bg-card-elevated px-2.5 py-1.5 font-mono tabular-nums text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
               />
             </label>
             {options.country && (
-              <button
-                type="button"
-                disabled={pending}
-                onClick={() => fund("country")}
-                className="rounded bg-primary px-3 py-1.5 text-primary-foreground disabled:bg-card-border disabled:text-muted"
-              >
+              <span className="font-mono text-body-sm tabular-nums text-muted">
+                Treasury cost:{" "}
+                <strong className="text-foreground">
+                  {(points * options.country.costPerPointLocal).toLocaleString()}{" "}
+                  {options.country.currency}
+                </strong>
+              </span>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {options.country && (
+              <Button variant="primary" disabled={pending} onClick={() => void fund("country")}>
                 Fund for {options.country.name} (treasury cost{" "}
                 {(points * options.country.costPerPointLocal).toLocaleString()}{" "}
                 {options.country.currency})
-              </button>
+              </Button>
             )}
             {options.corporations.length > 0 && (
               <div className="flex flex-wrap items-center gap-2">
                 <select
-                  value={corporationId}
+                  aria-label="Corporation"
+                  value={selectedCorpId}
                   onChange={(e) => setCorporationId(e.target.value)}
-                  className="rounded border border-border bg-background px-2 py-1"
+                  className="rounded-lg border border-card-border bg-card-elevated px-2.5 py-1.5 text-body text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                 >
                   {options.corporations.map((corp) => (
                     <option key={corp.id} value={corp.id}>
@@ -152,19 +241,31 @@ function RaceCard({
                     </option>
                   ))}
                 </select>
-                <button
-                  type="button"
-                  disabled={pending || !corporationId}
-                  onClick={() => fund("corporation")}
-                  className="rounded bg-primary px-3 py-1.5 text-primary-foreground disabled:bg-card-border disabled:text-muted"
+                <Button
+                  variant="secondary"
+                  disabled={pending || !selectedCorpId}
+                  onClick={() => void fund("corporation")}
                 >
                   Fund from R&amp;D ({(points * CORPORATION_RD_PER_POINT).toLocaleString()} points)
-                </button>
+                </Button>
               </div>
             )}
-            {message && <p role="status">{message}</p>}
           </div>
-        )}
+
+          {feedback && (
+            <p
+              role="status"
+              className={`rounded-lg border px-3 py-2 text-body-sm ${
+                feedback.tone === "success"
+                  ? "border-success/30 bg-success/10 text-success"
+                  : "border-error/30 bg-error/10 text-error"
+              }`}
+            >
+              {feedback.text}
+            </p>
+          )}
+        </div>
+      )}
     </section>
   );
 }
@@ -172,6 +273,7 @@ function RaceCard({
 export function FrontierRacesClient() {
   const [data, setData] = useState<Payload | null>(null);
   const [failed, setFailed] = useState(false);
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
 
   const load = useCallback(async () => {
     try {
@@ -188,20 +290,178 @@ export function FrontierRacesClient() {
     void load();
   }, [load]);
 
+  const counts = useMemo(() => {
+    const races = data?.races ?? [];
+    return {
+      all: races.length,
+      open: races.filter((r) => r.status === "open").length,
+      pending: races.filter((r) => r.status === "pending").length,
+      won: races.filter((r) => r.status === "won").length,
+    };
+  }, [data]);
+
+  const advisories = useMemo<CountryAdvisoryItem[]>(() => {
+    if (!data?.options || counts.open === 0) return [];
+    const hasCountry = data.options.country !== null;
+    const hasCorps = data.options.corporations.length > 0;
+    if (!hasCountry && !hasCorps) return [];
+    const sources: string[] = [];
+    if (hasCountry) sources.push("the treasury");
+    if (hasCorps) sources.push("R&D points");
+    return [
+      {
+        id: "open-funding",
+        tag: "Funding",
+        tone: "info",
+        summary: `${counts.open} open ${counts.open === 1 ? "programme is" : "programmes are"} ready to fund from ${sources.join(" or ")}.`,
+        detail:
+          "First to hit the threshold claims the method; rivals with at least a quarter of the threshold earn a weaker licence after the sunset window.",
+        actionLabel: "Show open",
+        onAction: () => setStatusFilter("open"),
+      },
+    ];
+  }, [data, counts.open]);
+
+  const visibleRaces = useMemo(() => {
+    const races = data?.races ?? [];
+    if (statusFilter === "all") return races;
+    return races.filter((r) => r.status === statusFilter);
+  }, [data, statusFilter]);
+
+  const tabs: { id: StatusFilter; label: string; count: number }[] = [
+    { id: "all", label: "All", count: counts.all },
+    { id: "open", label: "Open", count: counts.open },
+    { id: "pending", label: "Upcoming", count: counts.pending },
+    { id: "won", label: "Completed", count: counts.won },
+  ];
+
   return (
-    <main className="mx-auto max-w-3xl space-y-4 p-4">
-      <h1 className="text-heading font-bold">Frontier programme races</h1>
-      <p className="text-body text-muted-foreground">
-        Nations fund programmes from the treasury and corporations from research points. The first
-        to reach a programme&apos;s threshold takes the method and the national credit. Rivals that
-        funded at least a quarter of the threshold lose some approval at home, then receive a weaker
-        licence once the sunset period ends.
-      </p>
-      {failed && <p className="text-body text-destructive">Could not load the races.</p>}
-      {!data && !failed && <p className="text-body text-muted-foreground">Loading.</p>}
-      {data?.races.map((race) => (
-        <RaceCard key={race.id} race={race} options={data.options} onFunded={load} />
-      ))}
-    </main>
+    <div className="min-h-screen bg-background pb-16">
+      <main className="mx-auto max-w-5xl space-y-6 px-4 py-8 sm:px-6">
+        <header className="space-y-2">
+          <nav
+            className="flex items-center gap-1.5 text-body-sm text-muted"
+            aria-label="Breadcrumb"
+          >
+            <Link href="/world" className="transition-colors hover:text-foreground">
+              World
+            </Link>
+            <span aria-hidden>/</span>
+            <span className="font-medium text-foreground">Frontier programme races</span>
+          </nav>
+          <h1 className="text-display font-bold tracking-tight text-foreground">
+            Frontier programme races
+          </h1>
+          <p className="max-w-3xl text-body text-muted">
+            Nations fund programmes from the treasury and corporations from research points. The
+            first to reach a programme&apos;s threshold takes the method and the national credit.
+            Rivals that funded at least a quarter of the threshold lose some approval at home, then
+            receive a weaker licence once the sunset period ends.
+          </p>
+        </header>
+
+        {data && (
+          <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-card-border bg-card-border sm:grid-cols-4">
+            {[
+              { label: "Total programmes", value: counts.all },
+              { label: "Open now", value: counts.open },
+              { label: "Upcoming", value: counts.pending },
+              { label: "Completed", value: counts.won },
+            ].map((tile) => (
+              <div key={tile.label} className="bg-card px-4 py-3">
+                <div className="text-body-sm text-muted">{tile.label}</div>
+                <div className="mt-1 font-mono text-heading font-semibold tabular-nums text-foreground">
+                  {tile.value}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {advisories.length > 0 && (
+          <AdvisoryStrip items={advisories} title="Actionable programmes" subtitle="" />
+        )}
+
+        {data && (
+          <div
+            role="tablist"
+            aria-label="Filter programmes by status"
+            className="flex gap-5 overflow-x-auto border-b border-card-border"
+          >
+            {tabs.map((tab) => {
+              const active = statusFilter === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setStatusFilter(tab.id)}
+                  className={`flex shrink-0 items-center gap-2 whitespace-nowrap border-b-2 px-1 pb-2.5 pt-1 text-body font-medium transition-colors ${
+                    active
+                      ? "border-primary text-foreground"
+                      : "border-transparent text-muted hover:text-foreground"
+                  }`}
+                >
+                  <span>{tab.label}</span>
+                  <span className="font-mono text-body-sm tabular-nums text-muted">
+                    {tab.count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {failed && (
+          <div className="rounded-xl border border-error/30 bg-error/10 p-6 text-center">
+            <p className="text-body font-medium text-error">Could not load the races.</p>
+            <div className="mt-3">
+              <Button variant="secondary" onClick={() => void load()}>
+                Retry
+              </Button>
+            </div>
+          </div>
+        )}
+
+        {!data && !failed && (
+          <div className="space-y-4">
+            <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-card-border bg-card-border sm:grid-cols-4">
+              {Array.from({ length: 4 }).map((_, i) => (
+                <div key={i} className="space-y-2 bg-card px-4 py-3">
+                  <Skeleton className="h-3.5 w-24" />
+                  <Skeleton className="h-6 w-12" />
+                </div>
+              ))}
+            </div>
+            <CardSkeleton className="space-y-3">
+              <Skeleton className="h-6 w-56" />
+              <Skeleton className="h-4 w-72" />
+              <Skeleton className="h-12 w-full" />
+              <Skeleton className="h-12 w-full" />
+            </CardSkeleton>
+            <CardSkeleton className="space-y-3">
+              <Skeleton className="h-6 w-48" />
+              <Skeleton className="h-4 w-64" />
+              <Skeleton className="h-12 w-full" />
+            </CardSkeleton>
+          </div>
+        )}
+
+        {data && visibleRaces.length === 0 && (
+          <div className="rounded-xl border border-card-border bg-card p-8 text-center text-body text-muted">
+            No programmes match this filter.
+          </div>
+        )}
+
+        {data && visibleRaces.length > 0 && (
+          <div className="space-y-4">
+            {visibleRaces.map((race) => (
+              <RaceCard key={race.id} race={race} options={data.options} onFunded={load} />
+            ))}
+          </div>
+        )}
+      </main>
+    </div>
   );
 }
