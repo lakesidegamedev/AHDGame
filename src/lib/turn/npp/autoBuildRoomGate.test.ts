@@ -17,7 +17,13 @@ const PLANTS = {
   costOfLivingOf: () => null,
 } as const;
 
-function run(args: { autopilot: boolean; stage?: number; room: number | null }) {
+function run(args: {
+  autopilot: boolean;
+  stage?: number;
+  room: number | null;
+  priceRatio?: number;
+  saturation?: number | null;
+}) {
   const corp = {
     _id: new ObjectId(),
     type: "energy",
@@ -54,7 +60,10 @@ function run(args: { autopilot: boolean; stage?: number; room: number | null }) 
       }) as unknown as CorporateSector
   );
   const pools = specs.map(([sectorType, stateId]) => candidate({ sectorType, stateId } as never));
-  const signals: PlacementSignals = { unmetDemandUnitsOf: () => args.room };
+  const signals: PlacementSignals = {
+    unmetDemandUnitsOf: () => args.room,
+    ...(args.saturation !== undefined ? { marketSaturationOf: () => args.saturation! } : {}),
+  };
   const decision = makeNppCorpDecision(
     {
       corp,
@@ -66,7 +75,7 @@ function run(args: { autopilot: boolean; stage?: number; room: number | null }) 
     },
     candidatesByCountry(pools),
     new Set(),
-    () => 2,
+    () => args.priceRatio ?? 1,
     PLANTS,
     signals
   );
@@ -94,6 +103,21 @@ describe("automatic build room gate", () => {
       expect((decision.reinvestments ?? []).length).toBeGreaterThan(0);
     });
   }
+
+  it("computer-run: builds through a zero local room reading during a critical unsaturated shortage", () => {
+    const decision = run({ autopilot: false, room: 0, priceRatio: 2.0, saturation: 1.0 });
+    expect((decision.reinvestments ?? []).length).toBeGreaterThan(0);
+  });
+
+  it("computer-run: still refuses zero local room when the local cell is saturated", () => {
+    const decision = run({ autopilot: false, room: 0, priceRatio: 2.0, saturation: 0.5 });
+    expect(decision.reinvestments ?? []).toEqual([]);
+  });
+
+  it("autopilot: still refuses zero local room even during a critical shortage", () => {
+    const decision = run({ autopilot: true, room: 0, priceRatio: 2.0, saturation: 1.0 });
+    expect(decision.reinvestments ?? []).toEqual([]);
+  });
 });
 
 describe("evaluateAutoBuildRoomGate", () => {
