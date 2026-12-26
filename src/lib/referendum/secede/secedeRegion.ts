@@ -44,6 +44,7 @@ export interface SecedeRegionArgs {
   regionId: string;
   fromCountryId: CountryId;
   currentTurn: number;
+  exitTerms?: import("@/lib/referendum/rules/exitNegotiation").ExitTerms;
 }
 
 export interface SecedeRegionResult {
@@ -107,7 +108,7 @@ async function secedeRegionInTransaction(
 
   // 2-3. Stand up the data + economy.
   const expanded = await expandToSubRegions(db, toCountryId);
-  await promoteEconomyToNational(db, fromCountryId, toCountryId, currentTurn);
+  await promoteEconomyToNational(db, fromCountryId, toCountryId, currentTurn, args.exitTerms);
   await promoteResetV2ForIndependence(db, toCountryId, currentTurn);
 
   if (isResetV2Successor(toCountryId)) {

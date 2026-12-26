@@ -1,5 +1,7 @@
 import type { ObjectId } from "mongodb";
 import type { CountryId } from "@/lib/constants/countriesCoreTables";
+import type { ExitNegotiationState } from "@/lib/referendum/rules/exitNegotiation";
+import type { SovereigntyCrisisState } from "@/lib/referendum/rules/sovereigntyCrisis";
 
 export type ReferendumStatus =
   | "requested"
@@ -7,7 +9,9 @@ export type ReferendumStatus =
   | "granted"
   | "campaigning"
   | "polling"
+  | "negotiating"
   | "actuating"
+  | "crisis"
   | "completed"
   | "settled"
   | "cancelled";
@@ -117,6 +121,15 @@ export interface Referendum {
 
   /** Set on decline/settled — gates the next request via the eligibility check. */
   cooldownReadyAtTurn: number | null;
+  /** Optional statutory supermajority/turnout bars requested at grant time. */
+  yesThresholdPct?: number;
+  turnoutThresholdPct?: number;
+  /** When true, a Yes vote enters bilateral exit negotiation and failed consent opens a crisis. */
+  negotiationEnabled?: boolean;
+  /** Bilateral Articles of Separation negotiation state. */
+  exitNegotiation?: ExitNegotiationState;
+  /** Post-rejection or deadlock constitutional crisis state. */
+  sovereigntyCrisis?: SovereigntyCrisisState;
 
   createdAt: Date;
   updatedAt: Date;

@@ -688,7 +688,7 @@ export async function onBillEnacted(
   // Reunification consent bills post their own bespoke referendum-process events
   // (see referendumWebhooks); skip the generic "Bill Enacted" notice to avoid a
   // duplicate post for the same event.
-  if (bill.category !== "reunification") {
+  if (bill.category !== "reunification" && bill.category !== "independence") {
     await afterCommit(db, async () => {
       const enactmentScopeLabel = isNationalBill ? "Federal" : "Regional";
       const voteSplit = billChamberVoteSplits(

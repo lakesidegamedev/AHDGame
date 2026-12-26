@@ -602,6 +602,8 @@ export interface Bill {
     regionId: string;
     yesShare: number;
     partyPositions: Array<{ partyId: string; side: "yes" | "no" }>;
+    negotiatedTermsRevision?: number;
+    termsSnapshot?: import("@/lib/referendum/rules/exitNegotiation").ExitTerms;
   };
   /** Country the bill was proposed in. Required for trade bills; set for all new bills. */
   countryId?: CountryId;

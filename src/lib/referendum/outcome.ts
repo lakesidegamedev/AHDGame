@@ -28,6 +28,10 @@ import {
   sovereigntyRegionLabel,
 } from "@/lib/referendum/rules/sovereigntyRegions";
 import {
+  DEFAULT_EXIT_TERMS,
+  EXIT_NEGOTIATION_WINDOW_TURNS,
+} from "@/lib/referendum/rules/exitNegotiation";
+import {
   CONVERSION_WINDOW_TURNS,
   SETTLED_COOLDOWN_TURNS,
   SETTLED_DESIRE_TARGET,
@@ -107,6 +111,37 @@ async function applyReferendumOutcomeInTransaction(
   if (claimed.modifiedCount === 0) return false;
 
   if (outcome.passed) {
+    if (ref.negotiationEnabled === true) {
+      const nextNeg = {
+        status: "open" as const,
+        revision: 1,
+        deadlineTurn: currentTurn + EXIT_NEGOTIATION_WINDOW_TURNS,
+        proposedBy: "regional" as const,
+        acceptedBy: {},
+        terms: DEFAULT_EXIT_TERMS,
+      };
+      await refs.updateOne(
+        { _id: ref._id },
+        {
+          $set: {
+            status: "negotiating",
+            result,
+            exitNegotiation: nextNeg,
+            updatedAt: now,
+          },
+        }
+      );
+      await recordWireEvent(db, {
+        referendumId: ref._id!,
+        countryId: ref.countryId,
+        regionId: ref.regionId,
+        turn: currentTurn,
+        kind: "vote",
+        side: "yes",
+        summary: `Carried at the ballot box (${Math.round(outcome.finalYesShare)}% Yes). Exit negotiations opened.`,
+      }).catch(() => {});
+      return true;
+    }
     // Both kinds open a conversion window with parliamentary consent. Reunification
     // always needs Westminster consent and also needs Dáil consent when Ireland is
     // already player enabled. Independence needs only Westminster consent.
