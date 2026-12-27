@@ -12,6 +12,7 @@ import type { SeedPresetId } from "./turnTime";
 import { FISCAL_ANCHORS_1991 } from "./fiscalAnchors1991";
 import { BGN_PER_EUR } from "@/lib/currency/rules/euroAdoption";
 import { RU_2027_RUB_PER_USD } from "@/lib/currency/rules/rubleTransition";
+import { UKR_2027_UAH_PER_USD } from "@/lib/currency/rules/hryvniaTransition";
 import { JP_ECONOMY } from "@/lib/countries/jp/economy";
 import { US_ECONOMY } from "@/lib/countries/us/economy";
 import { UK_ECONOMY } from "@/lib/countries/uk/economy";
@@ -82,6 +83,7 @@ export const ZOD_CURRENCY_ENUM: [CurrencyCode, CurrencyCode, ...CurrencyCode[]] 
   "CSK",
   "SUR",
   "RUB",
+  "UAH",
   "FRF",
   "ITL",
   "ESP",
@@ -120,6 +122,7 @@ export const ZOD_ACTIVE_CURRENCY_ENUM: [CurrencyCode, CurrencyCode, ...CurrencyC
   "NGN",
   "SUR",
   "RUB",
+  "UAH",
   "DDM",
   "FRF",
   "ITL",
@@ -514,6 +517,7 @@ export const INITIAL_RATES_2027: Partial<Record<CountryId, number>> = {
   CN: 7.1975,
   NG: 1478.97,
   RU: RU_2027_RUB_PER_USD,
+  UKR: UKR_2027_UAH_PER_USD,
   // Placeholder for forex invariants; DD is not seeded in this preset.
   DD: 2.22,
   FR: 4.2,

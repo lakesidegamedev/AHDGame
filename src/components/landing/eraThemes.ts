@@ -264,7 +264,7 @@ const NATIONS_2023 = NATIONS_2019;
 
 /**
  * Curated display roster for 2027: name and order only; tier is derived. The
- * two player countries come first, then the seven computer-run full
+ * two player countries come first, then the eight computer-run full
  * simulations, then the thirteen background countries.
  */
 const NATIONS_2027 = [
@@ -277,6 +277,7 @@ const NATIONS_2027 = [
   n("RU", "Russia"),
   n("FR", "France"),
   n("BR", "Brazil"),
+  n("UKR", "Ukraine"),
   n("IT", "Italy"),
   n("ES", "Spain"),
   n("SE", "Sweden"),
@@ -551,7 +552,7 @@ export const ERA_CONFIGS: Record<EraId, EraConfig> = {
         "Trade commodities and currencies, the Canadian dollar and the modern Turkish lira included, and 10 and 30 year government bonds.",
     },
     worldSectionDek:
-      "{playableCount} of these nations are open to players. The United Kingdom, Germany, Japan, China, Russia, France and Brazil run full simulations of their own, and thirteen more run in the background. Drag the globe to explore.",
+      "{playableCount} of these nations are open to players. The United Kingdom, Germany, Japan, China, Russia, France, Brazil and Ukraine run full simulations of their own, and thirteen more run in the background. Drag the globe to explore.",
     closingHeadline: "Pick a country and a role.",
     closingDek: "A turn resolves every hour, and the world keeps running while you are offline.",
     closingCta: "Get started",

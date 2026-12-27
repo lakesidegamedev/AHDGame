@@ -87,6 +87,7 @@ export const COUNTRY_ORDER: CountryId[] = [
   "FI",
   "DD",
   "CA",
+  "UKR",
 ];
 
 /**

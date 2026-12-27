@@ -35,10 +35,11 @@ describe("Phase 3 Integration - All configured countries", () => {
       "FI",
       "DD",
       "CA",
+      "UKR",
     ]);
-    // 25, not 27: BLR and BAL are latent (constituent Soviet union republics,
+    // 26, not 28: BLR and BAL are latent (constituent Soviet union republics,
     // seeded as RU regions BEL/BLT), so they are configured but not ordered.
-    expect(COUNTRY_ORDER.length).toBe(25);
+    expect(COUNTRY_ORDER.length).toBe(26);
   });
 
   // `LegislatureConfig.upperChamber` is optional, so the per-country checks

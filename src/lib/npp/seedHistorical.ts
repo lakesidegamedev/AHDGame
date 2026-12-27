@@ -137,6 +137,12 @@ export const SLUG_TO_NAME: Record<string, string> = {
   ru_ldpr: "Liberal Democratic Party of Russia",
   ru_srzp: "A Just Russia - For Truth",
   ru_np: "New People",
+  // ── 2027 independent Ukraine parties ──────────────────────────────────────
+  ukr_sn: "Servant of the People",
+  ukr_es: "European Solidarity",
+  ukr_bat: "Batkivshchyna",
+  ukr_holos: "Holos",
+  ukr_pzzh: "Platform for Life and Peace",
   // ── 2027 French Fifth Republic parties ────────────────────────────────────
   fr_rn: "Rassemblement national",
   fr_re: "Renaissance",
@@ -834,6 +840,8 @@ export async function seedFromSeats(
       // Russian Federation State Duma and Federation Council multi-seat blocs.
       seat.officeType === "dumaDeputy" ||
       seat.officeType === "federationCouncilMember" ||
+      // Ukraine Verkhovna Rada multi-seat regional blocs (2027-default).
+      seat.officeType === "radaDeputy" ||
       // Brazilian Federal Senate multi-seat macro-region blocs (2027-default).
       (seat.officeType === "senate" && seat.seatsHeld != null)
     ) {

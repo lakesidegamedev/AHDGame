@@ -210,6 +210,7 @@ describe("2027 landing tiers", () => {
     expect(tierOf("643")).toBe("economic"); // Russia
     expect(tierOf("250")).toBe("economic"); // France
     expect(tierOf("076")).toBe("economic"); // Brazil
+    expect(tierOf("804")).toBe("economic"); // Ukraine
   });
 
   it("leaves the thirteen background countries out of the named tiers", () => {
@@ -238,11 +239,11 @@ describe("2027 landing tiers", () => {
     }
   });
 
-  it("names exactly two player, seven economic and no battleground features", () => {
+  it("names exactly two player, eight economic and no battleground features", () => {
     // bi: overlay keys duplicate their owners, so count real map features only.
     const real = [...lookup.entries()].filter(([key]) => !key.startsWith("bi:"));
     expect(real.filter(([, tier]) => tier === "player")).toHaveLength(2);
-    expect(real.filter(([, tier]) => tier === "economic")).toHaveLength(7);
+    expect(real.filter(([, tier]) => tier === "economic")).toHaveLength(8);
     expect(real.filter(([, tier]) => tier === "battleground")).toHaveLength(0);
   });
 

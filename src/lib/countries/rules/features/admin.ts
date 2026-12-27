@@ -13,6 +13,7 @@ export const ADMIN_FEATURES = {
   roAdmin: ["RO"],
   ruAdmin: ["RU"],
   ukAdmin: ["UK"],
+  ukrAdmin: ["UKR"],
   usAdmin: ["US"],
   yuAdmin: ["YU"],
 } as const satisfies Record<string, readonly CountryId[]>;

@@ -44,6 +44,7 @@ export type CurrencyCode =
   | "CSK"
   | "SUR"
   | "RUB"
+  | "UAH"
   | "FRF"
   | "ITL"
   | "ESP"
@@ -126,6 +127,7 @@ export const CURRENCY_ANCHOR_COUNTRY: Record<CurrencyCode, CountryId> = {
   CSK: "CS",
   SUR: "RU", // Soviet ruble — anchor is the USSR/Russia entity (shared by RU + BY + BAL)
   RUB: "RU", // Modern Russian ruble — same RU anchor, active only in the 2027 preset (see getSeedCurrencyCode)
+  UAH: "UKR", // Modern Ukrainian hryvnia — active only in the 2027 preset (see getSeedCurrencyCode)
   FRF: "FR",
   ITL: "IT",
   ESP: "ES",
@@ -186,6 +188,7 @@ export const FOREX_ACTIVE_CURRENCIES: CurrencyCode[] = [
   "NGN",
   "SUR",
   "RUB",
+  "UAH",
   "DDM",
   "FRF",
   "ITL",
@@ -229,6 +232,7 @@ export const CURRENCY_SYMBOLS: Record<CurrencyCode, string> = {
   CSK: "Kčs",
   SUR: "руб",
   RUB: "₽",
+  UAH: "₴",
   FRF: "₣",
   ITL: "₤",
   ESP: "₧",

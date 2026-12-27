@@ -52,6 +52,7 @@ import { NG_GOVERNORS_2019 } from "@/lib/countries/ng/data/historicalSeats2019";
 import { SU_SUPREME_SOVIET_1953 } from "@/lib/countries/ru/data/historicalSeats1953";
 import { SU_SUPREME_SOVIET_1979 } from "@/lib/countries/ru/data/historicalSeats1979";
 import { RU_2027_SEATS } from "@/lib/countries/ru/data/historicalSeats2027";
+import { UKR_2027_SEATS } from "@/lib/countries/ukr/data/historicalSeats2027";
 import { FR_2027_SEATS } from "@/lib/countries/fr/data/historicalSeats2027";
 import { BR_2027_NATIONAL_SEATS } from "@/lib/countries/br/data/historicalSeats2027";
 import { UK_COMMONS_1987 } from "@/lib/countries/uk/data/historicalSeats1987";
@@ -475,6 +476,7 @@ export const SEAT_GROUPS_2027: SeatGroups = {
   // Canada seats its Commons only once the roster includes it.
   ...(tierFor("2027-default", "CA") === "absent" ? {} : { CA: CA_COMMONS_2027 }),
   ...(tierFor("2027-default", "RU") === "absent" ? {} : { RU: RU_2027_SEATS }),
+  ...(tierFor("2027-default", "UKR") === "absent" ? {} : { UKR: UKR_2027_SEATS }),
   ...(tierFor("2027-default", "FR") === "absent" ? {} : { FR: FR_2027_SEATS }),
 };
 

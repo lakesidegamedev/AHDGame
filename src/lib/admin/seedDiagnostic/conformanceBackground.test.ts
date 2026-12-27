@@ -36,6 +36,7 @@ it("checks the opening size of a fully simulated 2027 country", async () => {
     "sectors.RU.openingSize",
     "sectors.FR.openingSize",
     "sectors.BR.openingSize",
+    "sectors.UKR.openingSize",
   ]) {
     expect(checks.find((check) => check.id === id)?.severity, id).toBe("ok");
   }

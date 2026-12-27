@@ -116,10 +116,10 @@ const ERA_ROSTER_LITERAL = {
       "BG",
       "YU",
     ],
-    npp: ["ES"],
+    npp: ["ES", "UKR"],
     // Seeded by the Warsaw-Pact pack (bootstrapGameWorld, behind the
     // isEasternBlocEra gate) but held out of COUNTRY_ORDER on purpose.
-    latent: ["UKR", "BLR", "BAL"],
+    latent: ["BLR", "BAL"],
     vacantChambers: [
       "UK.commons",
       "JP.shugiin",
@@ -139,10 +139,10 @@ const ERA_ROSTER_LITERAL = {
     default: "absent",
     player: ["US", "UK", "RU", "DD"],
     econ: ["FR", "IT", "ES", "SE", "TR", "DE", "JP", "CN", "BR", "NG", "IE", "AT", "FI", "GR"],
-    npp: ["PL", "CS", "HU", "RO", "BG", "YU"],
+    npp: ["PL", "CS", "HU", "RO", "BG", "YU", "UKR"],
     // Seeded by the Warsaw-Pact pack (bootstrapGameWorld, behind the
     // isEasternBlocEra gate) but held out of COUNTRY_ORDER on purpose.
-    latent: ["UKR", "BLR", "BAL"],
+    latent: ["BLR", "BAL"],
     vacantChambers: [
       "US.house",
       "US.senate",
@@ -247,7 +247,7 @@ const ERA_ROSTER_LITERAL = {
   "2027-default": {
     default: "absent",
     player: ["US", "CA"],
-    npp: ["UK", "DE", "JP", "CN", "RU", "FR", "BR"],
+    npp: ["UK", "DE", "JP", "CN", "RU", "FR", "BR", "UKR"],
     // Canada's Premiers and provincial legislatures fill at their first elections.
     vacantChambers: ["CA.governor", "CA.provincialLegislature"],
     background: ["IE", "NG", "PL", "HU", "RO", "BG", "IT", "ES", "SE", "TR", "AT", "FI", "GR"],

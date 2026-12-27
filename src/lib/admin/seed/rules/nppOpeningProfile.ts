@@ -71,6 +71,12 @@ const PROFILE_SHAPES_2027: Partial<Record<CountryId, readonly SlotShape[]>> = {
     { sectorCount: 2, plantsPerSector: 2 },
     { sectorCount: 2, plantsPerSector: 1 },
   ],
+  // Compact footprint to keep 100–150 turn local worldsims fast.
+  UKR: [
+    { sectorCount: 2, plantsPerSector: 2 },
+    { sectorCount: 2, plantsPerSector: 1 },
+    { sectorCount: 1, plantsPerSector: 2 },
+  ],
   FR: [
     { sectorCount: 3, plantsPerSector: 2 },
     { sectorCount: 3, plantsPerSector: 2 },

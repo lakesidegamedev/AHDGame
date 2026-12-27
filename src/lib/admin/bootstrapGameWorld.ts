@@ -46,6 +46,8 @@ import {
   ensureFRElections,
   ensureFRSenateElections,
   ensureFRPresidentialElection,
+  ensureUKRRadaElections,
+  ensureUKRPresidentialElection,
   ensureBRSenateElections,
   ensureBRPresidentialElection,
   ensureITElections,
@@ -85,9 +87,12 @@ import {
   seedBRGovernmentFormation,
   seedBrBudgets,
   seedFRGovernmentFormation,
+  seedUKRGovernmentFormation,
   seedRUGovernmentFormation,
   seedCnBudgets,
   seedRuBudgets,
+  seedUkrBudgets,
+  seedRussiaUkraineWar2027,
   seedFrBudgets,
   seedItBudgets,
   seedEsBudgets,
@@ -287,6 +292,7 @@ export async function bootstrapGameWorld(options: BootstrapOptions) {
   // pack below owns the modern RU budget and sovereign issuer instead.
   if (preset !== "2019-default")
     await seedRuBudgets(db, resetReference, log, preset, includeColdWarRepublics);
+  await seedUkrBudgets(db, resetReference, log, preset);
   await seedFrBudgets(db, resetReference, log, preset);
   await seedItBudgets(db, resetReference, log, preset);
   await seedEsBudgets(db, resetReference, log, preset);
@@ -635,8 +641,8 @@ export async function bootstrapGameWorld(options: BootstrapOptions) {
     // Presidium in Cold-War RU, Prime Minister in 2027 RU/FR): the historical
     // gate above may have been taken. Idempotent + country-scoped.
     const extraExecutiveSpecs: Array<{
-      countryId: "RU" | "FR";
-      feature: "ruAdmin" | "frAdmin";
+      countryId: "RU" | "FR" | "UKR";
+      feature: "ruAdmin" | "frAdmin" | "ukrAdmin";
       officeTypes: string[];
     }> = [
       {
@@ -648,6 +654,11 @@ export async function bootstrapGameWorld(options: BootstrapOptions) {
         countryId: "FR",
         feature: "frAdmin",
         officeTypes: ["primeMinister"],
+      },
+      {
+        countryId: "UKR",
+        feature: "ukrAdmin",
+        officeTypes: ["president", "primeMinister"],
       },
     ];
     for (const spec of extraExecutiveSpecs) {
@@ -669,10 +680,11 @@ export async function bootstrapGameWorld(options: BootstrapOptions) {
     }
 
     // Formation docs must follow the executive seed so the Premier / President
-    // NPP exists to link (RU/FR start FORMED; BR links the seated PT president).
+    // NPP exists to link (RU/FR/UKR start FORMED; BR links the seated PT president).
     await seedRUGovernmentFormation(db, log, preset);
     await seedFRGovernmentFormation(db, log, preset);
     await seedBRGovernmentFormation(db, log, preset);
+    await seedUKRGovernmentFormation(db, log, preset);
   }
 
   // Econ-tier democracies (FR/IT/ES/SE/TR) run election cycles but have no
@@ -816,6 +828,10 @@ export async function bootstrapGameWorld(options: BootstrapOptions) {
             await ensureFRElections(now);
             await ensureFRSenateElections(now);
             await ensureFRPresidentialElection(now);
+          }),
+          forCountry("UKR", async () => {
+            await ensureUKRRadaElections(now);
+            await ensureUKRPresidentialElection(now);
           }),
           forCountry("IT", async () => {
             await ensureITElections(now);
@@ -1017,6 +1033,10 @@ export async function bootstrapGameWorld(options: BootstrapOptions) {
       const { seedCaElectionBench } = await import("@/lib/countries/ca/seedElectionBench");
       await seedCaElectionBench(db, preset, log);
     }
+  }
+
+  if (preset === "2027-default") {
+    await guarded("seedRussiaUkraineWar2027", () => seedRussiaUkraineWar2027(db, log, preset));
   }
 
   const [stateCount, seatCount, electionCount, officialCount, partyBudgetCount] = await Promise.all(

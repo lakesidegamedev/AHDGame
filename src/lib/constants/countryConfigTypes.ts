@@ -673,6 +673,8 @@ export type EraCountryConfigOverride = Partial<
     | "majorPartyIds"
     | "currencyCode"
     | "usdExchangeRate"
+    | "centralBank"
+    | "heroImage"
     | "centralGovernmentLabel"
     | "exchangeName"
     | "exchangeKind"

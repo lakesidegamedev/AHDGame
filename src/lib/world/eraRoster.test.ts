@@ -13,7 +13,7 @@ import {
 const ALL = Object.keys(COUNTRY_CONFIGS) as CountryId[];
 
 describe("S1 — era roster totality", () => {
-  it("runs the 2027 world as two player, seven NPP-run and thirteen background countries", () => {
+  it("runs the 2027 world as two player, eight NPP-run and thirteen background countries", () => {
     expect(countriesByTier("2027-default", "player")).toEqual(["US", "CA"]);
     expect([...countriesByTier("2027-default", "npp")].sort()).toEqual([
       "BR",
@@ -23,6 +23,7 @@ describe("S1 — era roster totality", () => {
       "JP",
       "RU",
       "UK",
+      "UKR",
     ]);
     expect(countriesByTier("2027-default", "econ")).toEqual([]);
     expect([...countriesByTier("2027-default", "background")].sort()).toEqual(
@@ -120,12 +121,12 @@ describe("S1 — era roster totality", () => {
     expect(shouldNotBeRegistered).toEqual([]);
   });
 
-  it("latent means seeded but unregistered — UKR/BLR/BAL in the Cold-War eras only", () => {
-    // The Warsaw-Pact seed pack runs behind `isEasternBlocEra`, so these three
-    // are written in 1953/1979 and nowhere else. Absent later is therefore about
-    // presence in the world, not a claim they stopped existing.
+  it("latent means seeded but unregistered — BLR/BAL in the Cold-War eras only", () => {
+    // The Warsaw-Pact seed pack runs behind `isEasternBlocEra`. UKR is now
+    // registered in COUNTRY_ORDER (independent in 2027), while BLR/BAL stay latent.
     for (const preset of ["1953-default", "1979-default"] as const) {
-      expect([...countriesByTier(preset, "latent")].sort(), preset).toEqual(["BAL", "BLR", "UKR"]);
+      expect([...countriesByTier(preset, "latent")].sort(), preset).toEqual(["BAL", "BLR"]);
+      expect(tierFor(preset, "UKR"), `${preset}/UKR`).toBe("npp");
     }
     for (const preset of ["1991-default", "2019-default"] as const) {
       expect(countriesByTier(preset, "latent"), preset).toEqual([]);

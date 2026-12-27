@@ -41,6 +41,12 @@ import {
   RU_PUBLIC_USER_OID,
   RU_PUBLIC_SEQUENTIAL_ID,
 } from "@/lib/countries/ru/data/ruCorporations";
+import {
+  UKR_PUBLIC_CORPORATION_OID,
+  UKR_PUBLIC_CEO_OID,
+  UKR_PUBLIC_USER_OID,
+  UKR_PUBLIC_SEQUENTIAL_ID,
+} from "@/lib/countries/ukr/data/ukrCorporations";
 
 // One spec per seeded sovereign issuer. Each country's corporation/CEO/user
 // ObjectIds and reserved sequentialId must be globally unique — a duplicate
@@ -96,6 +102,13 @@ const SOVEREIGN_ISSUERS = [
     ceo: RU_PUBLIC_CEO_OID,
     user: RU_PUBLIC_USER_OID,
     seq: RU_PUBLIC_SEQUENTIAL_ID,
+  },
+  {
+    countryId: "UKR",
+    corp: UKR_PUBLIC_CORPORATION_OID,
+    ceo: UKR_PUBLIC_CEO_OID,
+    user: UKR_PUBLIC_USER_OID,
+    seq: UKR_PUBLIC_SEQUENTIAL_ID,
   },
 ];
 

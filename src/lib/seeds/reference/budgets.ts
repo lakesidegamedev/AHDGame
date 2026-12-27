@@ -63,6 +63,7 @@ import { US_NATIONAL_BUDGET_2027 } from "@/lib/countries/us/data/nationalBudget2
 import { HU_NATIONAL_BUDGET_2027 } from "@/lib/countries/hu/data/nationalBudget2027";
 import { BG_NATIONAL_BUDGET_2027 } from "@/lib/countries/bg/data/nationalBudget2027";
 import { CA_NATIONAL_BUDGET_2027 } from "@/lib/countries/ca/data/nationalBudget2027";
+import { UKR_NATIONAL_BUDGET_2027 } from "@/lib/countries/ukr/data/nationalBudget2027";
 import { US_NATIONAL_BUDGET_2007 } from "@/lib/countries/us/data/nationalBudget2007";
 import { US_NATIONAL_BUDGET_1999 } from "@/lib/countries/us/data/nationalBudget1999";
 import { US_NATIONAL_BUDGET_1991 } from "@/lib/countries/us/data/nationalBudget1991";
@@ -167,6 +168,12 @@ import {
   RU_PUBLIC_USER_OID,
   RU_PUBLIC_SEQUENTIAL_ID,
 } from "@/lib/countries/ru/data/ruCorporations";
+import {
+  UKR_PUBLIC_CORPORATION_OID,
+  UKR_PUBLIC_CEO_OID,
+  UKR_PUBLIC_USER_OID,
+  UKR_PUBLIC_SEQUENTIAL_ID,
+} from "@/lib/countries/ukr/data/ukrCorporations";
 import {
   DD_PUBLIC_CORPORATION_OID,
   DD_PUBLIC_CEO_OID,
@@ -287,6 +294,7 @@ export interface NationalBudgetSeedConfig {
     | "NGN"
     | "SUR"
     | "RUB"
+    | "UAH"
     | "PLN"
     | "RON"
     | "BGN"
@@ -2141,6 +2149,7 @@ export const NATIONAL_BUDGET_SEED_CONFIGS_2027: NationalBudgetSeedConfig[] = [
   HU_NATIONAL_BUDGET_2027,
   BG_NATIONAL_BUDGET_2027,
   CA_NATIONAL_BUDGET_2027,
+  UKR_NATIONAL_BUDGET_2027,
   ...MODERN_NATIONAL_BUDGETS_2027,
 ];
 
@@ -3956,6 +3965,19 @@ export function generateCountryOwnedSeedData(
             sequentialId: RU_PUBLIC_CORPORATION_SEQUENTIAL_ID,
             name: "Russian Federation",
             headquartersState: "CEN",
+          },
+        ]
+      : []),
+    ...(preset === "2027-default"
+      ? [
+          {
+            countryId: "UKR" as const,
+            oid: UKR_PUBLIC_CORPORATION_OID,
+            ceoOid: UKR_PUBLIC_CEO_OID,
+            userOid: UKR_PUBLIC_USER_OID,
+            sequentialId: UKR_PUBLIC_SEQUENTIAL_ID,
+            name: "Ukraine",
+            headquartersState: "UKR_KYI",
           },
         ]
       : []),

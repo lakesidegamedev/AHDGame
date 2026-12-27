@@ -125,6 +125,9 @@ export {
 } from "./seedCN";
 export { seedCnBudgets } from "./seedCnBudgets";
 export { seedRuBudgets } from "@/lib/countries/ru/seedRuBudgets";
+export { seedUkrBudgets } from "./seedUkrBudgets";
+export { seedUKR2027, seedUKRGovernmentFormation } from "./seedUKR2027";
+export { seedRussiaUkraineWar2027 } from "./seedRussiaUkraineWar2027";
 export { seedFrBudgets } from "./seedFrBudgets";
 export { seedItBudgets } from "./seedItBudgets";
 export { seedEsBudgets } from "./seedEsBudgets";

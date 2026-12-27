@@ -810,6 +810,20 @@ export const ORDERS_OF_BATTLE_BY_ERA: Partial<
       { branchId: "aerea", type: "Air Defense Wing", count: 1 },
       { branchId: "aerea", type: "Drone Command", count: 1 },
     ],
+    /** Armed Forces of Ukraine 2027 (wartime continuity calibration: Ground, Air, Naval). */
+    UKR: [
+      { branchId: "ground", type: "Infantry Division", count: 5 },
+      { branchId: "ground", type: "Armored Division", count: 1 },
+      { branchId: "ground", type: "Mechanized Brigade", count: 4 },
+      { branchId: "ground", type: "Artillery Regiment", count: 3 },
+      { branchId: "ground", type: "Air Defense Battalion", count: 2 },
+      { branchId: "ground", type: "Counter-Drone Battalion", count: 2 },
+      { branchId: "navy", type: "Frigate Squadron", count: 1 },
+      { branchId: "airforce", type: "Fighter Wing", count: 2 },
+      { branchId: "airforce", type: "Air Defense Wing", count: 2 },
+      { branchId: "airforce", type: "Drone Command", count: 3 },
+      { branchId: "airforce", type: "Loitering Munition Wing", count: 2 },
+    ],
   },
 };
 

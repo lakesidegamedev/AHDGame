@@ -58,6 +58,10 @@ export {
 } from "./countries/betaParliaments";
 export { ensureFRPresidentialElection } from "@/lib/countries/fr/elections/perpetual";
 export {
+  ensureUKRRadaElections,
+  ensureUKRPresidentialElection,
+} from "@/lib/countries/ukr/elections/perpetual";
+export {
   ensureBRElections,
   ensureBRSenateElections,
   ensureBRGovernorElections,

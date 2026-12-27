@@ -98,6 +98,8 @@ import {
   ensureBGElections,
   ensureYUElections,
   ensureUKRElections,
+  ensureUKRRadaElections,
+  ensureUKRPresidentialElection,
   ensureBLRElections,
   ensureBALElections,
   ensureSCOGovernorElections,
@@ -459,7 +461,11 @@ export const COUNTRY_ELECTION_PHASES: Partial<Record<CountryId, CountryElectionP
   YU: [{ name: "yuFederalAssemblyElections", fn: ensureYUElections }],
   // Union republics - republican Supreme Soviets. Same registry shape as the
   // satellites, different canonical anchor (see ensureUKRElections).
-  UKR: [{ name: "ukrSupremeSovietElections", fn: ensureUKRElections }],
+  UKR: [
+    { name: "ukrSupremeSovietElections", fn: ensureUKRElections },
+    { name: "ukrRadaElections", fn: ensureUKRRadaElections },
+    { name: "ukrPresidentialElection", fn: ensureUKRPresidentialElection },
+  ],
   BLR: [{ name: "blrSupremeSovietElections", fn: ensureBLRElections }],
   BAL: [{ name: "balSupremeSovietElections", fn: ensureBALElections }],
   // NG phases are no-ops while NG is `coming-soon` (gated in each ensure fn);
