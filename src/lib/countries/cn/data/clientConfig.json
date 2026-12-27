@@ -118,6 +118,56 @@
     "usdExchangeRate": 0.138
   },
   "eraOverrides": {
+    "2027-default": {
+      "descriptor": "A unitary state led by the General Secretary of the Chinese Communist Party, serving concurrently as President alongside the Premier, State Council, and 2,980-seat National People's Congress.",
+      "officeTypes": [
+        {
+          "key": "premier",
+          "label": "Premier",
+          "isExecutive": true,
+          "isSubNational": false,
+          "labelPlural": "Premiers"
+        },
+        {
+          "key": "president",
+          "label": "General Secretary & President",
+          "isExecutive": true,
+          "isSubNational": false,
+          "isHeadOfState": true,
+          "labelPlural": "General Secretaries & Presidents"
+        },
+        {
+          "key": "npcDelegate",
+          "label": "NPC Delegate",
+          "chamberKey": "npc",
+          "isExecutive": false,
+          "isSubNational": false,
+          "labelPlural": "NPC Delegates"
+        },
+        {
+          "key": "peoplesCongress",
+          "label": "Provincial Delegate",
+          "chamberKey": "peoplesCongress",
+          "isExecutive": false,
+          "isSubNational": true,
+          "labelPlural": "Provincial Delegates"
+        },
+        {
+          "key": "governor",
+          "label": "Governor",
+          "isExecutive": false,
+          "isSubNational": true,
+          "labelPlural": "Governors"
+        },
+        {
+          "key": "centralBankChair",
+          "label": "Governor of the PBoC",
+          "isExecutive": false,
+          "isSubNational": false,
+          "labelPlural": "Governors of the PBoC"
+        }
+      ]
+    },
     "1991-default": { "usdExchangeRate": 0.18796992481203006 },
     "1953-default": {
       "legislature": {

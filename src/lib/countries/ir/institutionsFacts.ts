@@ -56,7 +56,7 @@ export const IR_CONFIG: CountryConfig = {
       isHeadOfState: true,
       isSubNational: false,
       actionBonus: 5,
-      partyStrengthWeight: 0,
+      partyStrengthWeight: 1,
     },
     {
       key: "president",
