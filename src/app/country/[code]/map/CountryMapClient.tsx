@@ -11,6 +11,7 @@ import { SectionLabel } from "@/components/ui/SectionLabel";
 import { type CountryId } from "@/lib/constants/countriesCore";
 import type { MapOverviewResponse } from "@/lib/map/overviewTypes";
 import { regionUrl } from "@/lib/urls";
+import { formatCount, formatPercent } from "@/lib/ui/numbers";
 import { mapVariantFor } from "@/lib/world/mapVariant";
 import type { CountryMapViewConfig } from "./mapViewConfig";
 import { MapFallback } from "./components/MapFallback";
@@ -196,19 +197,21 @@ function CountryMapContent({
               <div className="rounded-lg bg-card-muted/50 p-3">
                 <p className="text-body-sm text-muted">Population</p>
                 <p className="mt-1 font-mono text-body font-semibold">
-                  {region.population.toLocaleString("en-US")}
+                  {formatCount(region.population)}
                 </p>
               </div>
               <div className="rounded-lg bg-card-muted/50 p-3">
                 <p className="text-body-sm text-muted">Seats</p>
                 <p className="mt-1 font-mono text-body font-semibold">
-                  {region.seats.toLocaleString("en-US")}
+                  {formatCount(region.seats)}
                 </p>
               </div>
               <div className="rounded-lg bg-card-muted/50 p-3">
                 <p className="text-body-sm text-muted">{approval ? "Approval" : "Lean"}</p>
                 <p className="mt-1 font-mono text-body font-semibold">
-                  {approval ? `${approval.approval.toFixed(1)}%` : (lean?.label ?? "Not available")}
+                  {approval
+                    ? formatPercent(approval.approval, 1)
+                    : (lean?.label ?? "Not available")}
                 </p>
               </div>
             </div>
