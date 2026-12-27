@@ -28,6 +28,7 @@ import type { TreasuryIdentity } from "@/lib/constants/treasuryIdentity";
 import { budgetUsdEquivalentFromRate } from "@/lib/currency/budgetUsdEquivalentFromRate";
 import { currencySymbolSep } from "@/lib/currency/symbolSep";
 import { useWorldFlags } from "@/hooks/useWorldFlags";
+import { resolveCountryDisplayCurrency } from "@/lib/utils/formattersCore";
 import { budgetApiUrl } from "@/lib/urls";
 import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
 import { getCurrencyPrefix } from "@/lib/utils/budgetCalculations";
@@ -173,7 +174,7 @@ export function NationalBudgetClient({
   executiveLabel: string;
 }) {
   const tBreakdown = useTranslations("appropriations.budgetBreakdown");
-  const { loaded: worldFlagsLoaded } = useWorldFlags();
+  const { loaded: worldFlagsLoaded, preset } = useWorldFlags();
 
   const [data, setData] = useState<BudgetData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -208,8 +209,9 @@ export function NationalBudgetClient({
     };
   }, [countryId, selectedFY, reloadNonce]);
 
-  const nativeCurrencyCode = data?.budget.currencyCode ?? COUNTRY_CURRENCY_MAP[countryId];
-  const fallbackPrefix = getCurrencyPrefix(countryId, data?.budget.currencyCode);
+  const nativeCurrencyCode =
+    data?.budget.currencyCode ?? resolveCountryDisplayCurrency(countryId, preset);
+  const fallbackPrefix = getCurrencyPrefix(countryId, data?.budget.currencyCode, preset);
   const budgetFmt = useBudgetCurrencyFormat(nativeCurrencyCode, fallbackPrefix);
   const moneyPrefix = budgetFmt.displaySymbol;
   const scaleMoney = (n: number) => budgetFmt.convertLocalToDisplay(n);

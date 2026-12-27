@@ -12,7 +12,7 @@ import { Avatar } from "@/components/Avatar";
 import { CountryFlag } from "@/components/CountryFlag";
 import { StateFlag } from "@/components/StateFlag";
 import { Skeleton } from "@/components/ui/Skeleton";
-import { formatPartyCountryMoney } from "@/lib/utils/formattersCore";
+import { usePartyCountryMoney } from "@/hooks/useCountryCurrency";
 import { formatPercent, formatScore } from "@/lib/ui/numbers";
 import { PartyChip } from "@/app/congress/components/CongressShared";
 import { countryUrl, politiciansApiUrl, regionUrl } from "@/lib/urls";
@@ -92,6 +92,7 @@ const SELECT_CLASS =
   "rounded-lg border border-card-border bg-background/50 px-3 py-1.5 text-body-sm font-medium focus:border-primary/60 focus:outline-none transition-all cursor-pointer hover:bg-card-elevated";
 
 export default function PoliticiansClient({ initialPoliticians, initialStats }: Props) {
+  const formatPartyCountryMoney = usePartyCountryMoney();
   const { code } = useParams<{ code: string }>();
   const effectiveCountry = code?.toLowerCase() ?? "us";
   const [countryRoster, setCountryRoster] = useState<CountryRoster>(() => ({

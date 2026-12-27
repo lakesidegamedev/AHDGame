@@ -15,7 +15,7 @@ import {
   regimeStatusLabel,
 } from "@/components/party/partyPageStyles";
 import { Party } from "../partiesTypes";
-import { formatPartyCountryMoney } from "@/lib/utils/formattersCore";
+import { usePartyCountryMoney } from "@/hooks/useCountryCurrency";
 
 interface PartyCardProps {
   party: Party;
@@ -32,10 +32,11 @@ export function PartyCard({
   totalMembers,
   momentum,
 }: PartyCardProps) {
+  const fmtPartyCountryMoney = usePartyCountryMoney();
   const share = totalMembers ? (party.memberCount / totalMembers) * 100 : 0;
   const tier = party.tier ?? (party.isDefault ? "major" : "minor");
   const regimeLabel = regimeStatusLabel(party.regimeStatus);
-  const treasury = formatPartyCountryMoney(party.treasury, party.countryId);
+  const treasury = fmtPartyCountryMoney(party.treasury, party.countryId);
   const href = `/country/${effectiveCountry}/parties/${party.id}`;
 
   return (

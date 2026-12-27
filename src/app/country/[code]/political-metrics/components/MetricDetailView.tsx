@@ -19,17 +19,21 @@ import { RelevantLegislationPanel } from "./RelevantLegislationPanel";
 import { StatusBadge } from "./StatusBadge";
 import { scoreTone } from "./tones";
 import { getCurrencyPrefix } from "@/lib/utils/budgetCalculations";
+import { useWorldFlags } from "@/hooks/useWorldFlags";
 
 type PMMetric = PMCategory["metrics"][number];
 
 /** SP6: format an evidence row (a "$" prefix becomes the country currency). */
 function formatEvidenceValue(
   row: { value: number; format: { prefix?: string; suffix?: string; decimals?: number } },
-  countryId: string
+  countryId: string,
+  preset?: string | null
 ): string {
   const decimals = row.format.decimals ?? 1;
   const prefix =
-    row.format.prefix === "$" ? getCurrencyPrefix(countryId) : (row.format.prefix ?? "");
+    row.format.prefix === "$"
+      ? getCurrencyPrefix(countryId, undefined, preset)
+      : (row.format.prefix ?? "");
   return `${prefix}${row.value.toLocaleString("en-US", {
     minimumFractionDigits: decimals,
     maximumFractionDigits: decimals,
@@ -49,6 +53,7 @@ export function MetricDetailView({
   onBackToCategory: () => void;
   onOpenMetric: (metricId: string) => void;
 }) {
+  const preset = useWorldFlags().preset;
   const tone = scoreTone(metric.value);
   const related = category.metrics.filter((m) => m.id !== metric.id);
   const movement = movementSince(metric.value, metricAtSnapshot(metric, 0));
@@ -209,7 +214,7 @@ export function MetricDetailView({
                   )}
                 </span>
                 <span className="font-semibold tabular-nums text-foreground">
-                  {formatEvidenceValue(row, data.countryId)}
+                  {formatEvidenceValue(row, data.countryId, preset)}
                   {row.trend != null && Math.abs(row.trend) >= 0.05 && (
                     <span
                       className={`ml-1.5 text-body-sm ${evidenceTrendClass(row.id, row.trend)}`}

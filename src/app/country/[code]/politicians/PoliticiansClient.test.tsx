@@ -10,6 +10,9 @@ const route = vi.hoisted(() => ({ code: "us" }));
 vi.mock("next/navigation", () => ({
   useParams: () => route,
 }));
+vi.mock("@/hooks/useWorldFlags", () => ({
+  useWorldFlags: () => ({ preset: "2019-default" }),
+}));
 
 afterEach(() => {
   cleanup();

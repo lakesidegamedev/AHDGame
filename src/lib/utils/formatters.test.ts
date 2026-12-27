@@ -47,6 +47,12 @@ describe("formatPartyCountryMoney", () => {
     expect(formatPartyCountryMoney(1_000_000, "JP")).toMatch(/¥/);
   });
 
+  it("uses the preset-aware home currency (euro-adopted 2027 world shows EUR for Italy)", () => {
+    expect(formatPartyCountryMoney(1_000_000, "IT", "2027-default")).toMatch(/€/);
+    expect(formatPartyCountryMoney(1_000_000, "IT", "2019-default")).toContain("ITL");
+    expect(formatPartyCountryMoney(1_000_000, "IT")).toContain("ITL");
+  });
+
   it("resolves runtime-activated seceded countries (SCO/WAL → sterling)", () => {
     expect(formatPartyCountryMoney(250_000, "SCO")).toMatch(/£/);
     expect(formatPartyCountryMoney(250_000, "sco")).toMatch(/£/);
