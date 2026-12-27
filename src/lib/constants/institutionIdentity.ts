@@ -9,7 +9,7 @@ import { UK_IDENTITY } from "@/lib/countries/uk/identity";
 import { DE_IDENTITY } from "@/lib/countries/de/identity";
 import { CN_IDENTITY } from "@/lib/countries/cn/identity";
 import { IE_IDENTITY } from "@/lib/countries/ie/identity";
-import { RU_IDENTITY, RU_IDENTITY_2027 } from "@/lib/countries/ru/identity";
+import { RU_IDENTITY } from "@/lib/countries/ru/identity";
 import { DD_IDENTITY } from "@/lib/countries/dd/identity";
 import { NG_IDENTITY } from "@/lib/countries/ng/identity";
 import { BR_IDENTITY } from "@/lib/countries/br/identity";
@@ -30,7 +30,7 @@ import { CS_IDENTITY } from "@/lib/countries/cs/identity";
 import { SCO_IDENTITY } from "@/lib/countries/sco/identity";
 import { WAL_IDENTITY } from "@/lib/countries/wal/identity";
 import { BLR_IDENTITY } from "@/lib/countries/blr/identity";
-import { UKR_IDENTITY, UKR_IDENTITY_2027 } from "@/lib/countries/ukr/identity";
+import { UKR_IDENTITY } from "@/lib/countries/ukr/identity";
 import { BAL_IDENTITY } from "@/lib/countries/bal/identity";
 import { CA_IDENTITY } from "@/lib/countries/ca/identity";
 import { QC_IDENTITY } from "@/lib/countries/qc/identity";
@@ -137,14 +137,16 @@ export const EXECUTIVE_TEXT: Record<CountryId, IdentityText> = {
   ZA: ZA_IDENTITY.executiveText,
 };
 
+import { getEraCountryIdentity } from "@/lib/countries/eraIdentities";
+
 export function getExecutiveIdentity(countryId: CountryId, preset?: string): InstitutionIdentity {
-  if (preset === "2027-default" && (countryId === "RU" || countryId === "UKR")) {
-    const src = countryId === "RU" ? RU_IDENTITY_2027 : UKR_IDENTITY_2027;
+  const era = getEraCountryIdentity(countryId, preset);
+  if (era) {
     return {
-      ...src.executiveText,
-      palette: src.national.palette,
-      accent: src.national.accent,
-      accentSoft: src.national.accentSoft,
+      ...era.executiveText,
+      palette: era.national.palette,
+      accent: era.national.accent,
+      accentSoft: era.national.accentSoft,
     };
   }
   return composeFromNational(countryId, EXECUTIVE_TEXT[countryId] ?? EXECUTIVE_TEXT.US);
@@ -199,13 +201,13 @@ export const POLICY_TEXT: Record<CountryId, IdentityText> = {
 };
 
 export function getPolicyIdentity(countryId: CountryId, preset?: string): InstitutionIdentity {
-  if (preset === "2027-default" && (countryId === "RU" || countryId === "UKR")) {
-    const src = countryId === "RU" ? RU_IDENTITY_2027 : UKR_IDENTITY_2027;
+  const era = getEraCountryIdentity(countryId, preset);
+  if (era) {
     return {
-      ...src.policyText,
-      palette: src.national.palette,
-      accent: src.national.accent,
-      accentSoft: src.national.accentSoft,
+      ...era.policyText,
+      palette: era.national.palette,
+      accent: era.national.accent,
+      accentSoft: era.national.accentSoft,
     };
   }
   return composeFromNational(countryId, POLICY_TEXT[countryId] ?? POLICY_TEXT.US);

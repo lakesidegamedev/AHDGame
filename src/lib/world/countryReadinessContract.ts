@@ -19,7 +19,11 @@ import { getStartingYearForPreset } from "@/lib/constants/turnTime";
 import { getReadinessExpectations } from "@/lib/constants/readinessExpectations";
 import { getCabinetPositions } from "@/lib/constants/cabinetMechanics";
 import { getPresetMonetaryScope } from "@/lib/monetaryPolicy/presetMonetaryScope";
-import { MARKETIZATION_SCHEDULE } from "@/lib/constants/marketizationSchedule";
+import {
+  adjustEconomyForStartingYear,
+  isPlannedInStartingYear,
+  MARKETIZATION_SCHEDULE,
+} from "@/lib/constants/marketizationSchedule";
 import { getNationalBudgetSeedConfigsForPreset } from "@/lib/seeds/reference/budgets";
 import { COUNTRY_BILL_PHASES, COUNTRY_ELECTION_PHASES } from "@/lib/turn/countryPhases";
 import {
@@ -356,14 +360,6 @@ export function resolveReadinessArchetypes(input: ArchetypeResolutionInput): Rea
   return archetypes;
 }
 
-function isPlannedInPreset(countryId: CountryId, presetId: string): boolean {
-  const schedule = MARKETIZATION_SCHEDULE[countryId];
-  if (!schedule || schedule.length === 0) return false;
-  const startingYear = getStartingYearForPreset(presetId);
-  if (startingYear == null) return true;
-  return schedule.some((step) => startingYear <= step.throughYear);
-}
-
 export function resolveReadinessArchetypesForCountry(
   countryId: CountryId,
   presetId: string
@@ -371,18 +367,15 @@ export function resolveReadinessArchetypesForCountry(
   const config = getCountryConfig(countryId, presetId);
   if (!config) throw new Error(`Invalid country ID: ${countryId}`);
   const entity = getWorldEntityOrThrow(presetId, countryId);
-  const planned = isPlannedInPreset(countryId, presetId);
   const startingYear = getStartingYearForPreset(presetId);
-  const economicArchetype: WorldEconomicArchetype =
-    !planned &&
-    entity.economicArchetype === "planned" &&
-    startingYear != null &&
-    startingYear >= 1992
-      ? "market"
-      : entity.economicArchetype;
+  const planned = isPlannedInStartingYear(countryId, startingYear);
   return resolveReadinessArchetypes({
     governmentType: config.governmentType,
-    economicArchetype,
+    economicArchetype: adjustEconomyForStartingYear(
+      countryId,
+      startingYear,
+      entity.economicArchetype
+    ),
     hasMarketizationSchedule: planned,
   });
 }

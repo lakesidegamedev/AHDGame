@@ -8,6 +8,7 @@ import {
   COUNTRY_CLIENT_CONFIGS,
   getCountryClientConfig,
 } from "@/lib/constants/countryClientConfig";
+import { getEraSharedBankId } from "@/lib/countries/eraSharedBanks";
 import { INTERNATIONAL_ORGANIZATIONS } from "@/lib/constants/internationalOrganizations";
 import type { CentralBank } from "@/lib/db/types/centralBank";
 import type { OrganizationMembership } from "@/lib/db/types/internationalOrganization";
@@ -21,10 +22,11 @@ function startingYearForPreset(preset?: string): number | undefined {
 }
 
 export function getBankId(countryId: CountryId, preset?: string): string {
-  if (preset === "2027-default" && (countryId === "FR" || countryId === "IT")) {
-    return "ECB";
-  }
-  return COUNTRY_CLIENT_CONFIGS[countryId]?.centralBank.sharedBankId ?? countryId;
+  return (
+    getEraSharedBankId(countryId, preset) ??
+    COUNTRY_CLIENT_CONFIGS[countryId]?.centralBank.sharedBankId ??
+    countryId
+  );
 }
 
 /**
