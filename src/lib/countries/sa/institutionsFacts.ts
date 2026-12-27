@@ -23,6 +23,11 @@ export const SA_CONFIG: CountryConfig = {
   governmentType: "onePartyState",
   confidenceVoteMechanism: false,
   governmentTypeLabel: "Absolute Monarchy",
+  hasLeaderConfidenceModel: true,
+  collapseTargetSystem: "parliamentaryMonarchy",
+  collapseTargetAllowlist: ["parliamentaryMonarchy", "parliamentaryRepublic", "presidential"],
+  legacyReservationDefault: 0.15,
+  electionDelayDefault: 12,
   rulingPartyId: 1,
   coalitionThreshold: 76,
   legislature: {

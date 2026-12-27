@@ -656,6 +656,8 @@ export type EraCountryConfigOverride = Partial<
     | "executiveRealmPhrase"
     | "governmentType"
     | "governmentTypeLabel"
+    | "hasLeaderConfidenceModel"
+    | "confidenceVoteMechanism"
     | "coalitionThreshold"
     | "legislature"
     | "subNationalChamber"

@@ -597,7 +597,7 @@ export function GameResetControls() {
             />
             <span className="text-body-sm">
               <span className="font-semibold text-foreground">
-                RP Mode (28 regions, 20 open nations, 1 account)
+                Realpolitik Mode (28 regions, 20 open nations)
               </span>
               <span className="mt-0.5 block text-muted">
                 Collapses active 2027 nations into 28 macro-regions and runs Canada, Poland, and

@@ -99,7 +99,7 @@
     "usdExchangeRate": 0.0012
   },
   "eraOverrides": {
-    "2027-default": { "usdExchangeRate": 1.0869565217391304 },
+    "2027-default": { "currencyCode": "EUR", "usdExchangeRate": 1.0869565217391304 },
     "1991-default": { "usdExchangeRate": 0.0008060529200610472 },
     "1953-default": {
       "legislature": {

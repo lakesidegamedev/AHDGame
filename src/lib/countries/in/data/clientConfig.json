@@ -19,13 +19,10 @@
     "mapPath": "/country/in/map",
     "currencyCode": "INR",
     "centralGovernmentLabel": "Union Budget",
+    "exchangeName": "NSE",
     "financeMinisterCabinetId": "minister_of_finance",
     "majorPartyIds": ["in_bjp", "in_inc"],
-    "partyCreationNPPs": {
-      "statesRequired": 2,
-      "lockHomeState": false,
-      "nppsPerState": 1
-    },
+    "partyCreationNPPs": { "statesRequired": 2, "lockHomeState": false, "nppsPerState": 1 },
     "legislature": {
       "name": "Parliament of India",
       "path": "/country/in/legislature",
@@ -92,17 +89,14 @@
       "headOfGovernment": "parliamentary",
       "headOfState": "ceremonial"
     },
-    "lowerElectionSystem": {
-      "snapElectionsAllowed": true
-    },
+    "lowerElectionSystem": { "snapElectionsAllowed": true },
     "centralBank": {
       "name": "Reserve Bank of India",
       "abbreviation": "RBI",
       "heroImage": "https://flagcdn.com/w640/in.png",
       "defaultPrimeRate": 6.5
     },
-    "usdExchangeRate": 0.011976047904191617,
-    "exchangeName": "NSE"
+    "usdExchangeRate": 0.011976047904191617
   },
   "nationalAddressName": "President's Address to Parliament"
 }

@@ -18,6 +18,10 @@ export const TR_2027: CountryEraOverride = {
   preset: "2027-default",
   config: {
     currencyCode: "TRY",
+    executiveTitle: "President",
+    headOfStateTitle: "President",
+    governmentType: "presidential",
+    governmentTypeLabel: "Presidential Republic",
     coalitionThreshold: 301,
     legislature: {
       name: "Grand National Assembly",
@@ -33,9 +37,14 @@ export const TR_2027: CountryEraOverride = {
         elected: true,
       },
     },
+    electionSystems: {
+      lowerChamber: "pr_dhondt",
+      headOfGovernment: "fptp",
+      headOfState: "fptp",
+    },
     tagline:
       "A Eurasian G20 republic balancing a large industrial base, persistent inflation, and regional security commitments.",
     descriptor:
-      "A republic anchored by the unicameral 600-seat Grand National Assembly (TBMM), following the 2023 general election roster.",
+      "A presidential republic anchored by a directly elected President and the unicameral 600-seat Grand National Assembly (TBMM), following the 2023 general election roster.",
   },
 };

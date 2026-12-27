@@ -66,7 +66,7 @@ it("uses the active preset for a legacy election without a stored year", async (
   });
 
   expect(response.status).toBe(200);
-  expect((await response.json()).label).toBe("1955 London House of Commons");
+  expect((await response.json()).label).toBe("1955 London Parliamentary");
 });
 
 it("renders candidate parties by name when the tally stores party ids", async () => {

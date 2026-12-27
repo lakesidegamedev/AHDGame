@@ -65,6 +65,7 @@
   },
   "eraOverrides": {
     "2027-default": {
+      "governmentType": "presidential",
       "legislature": {
         "name": "Grand National Assembly",
         "lowerChamber": {

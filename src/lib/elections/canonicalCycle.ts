@@ -491,6 +491,19 @@ export function canonicalTurnsForCycle(params: CanonicalCycleParams): CanonicalC
           startTurn: cycle === 1 ? 1 : endTurn - dur.durationHours,
         };
       }
+      if (countryHasFeature("trElections", countryId)) {
+        if (anchors.trPresident == null) return null;
+        const TR_PRESIDENT_CYCLE_TURNS = 240;
+        const endTurn =
+          cycle === 1
+            ? anchors.trPresident
+            : anchors.trPresident + (cycle - 1) * TR_PRESIDENT_CYCLE_TURNS;
+        return {
+          endTurn,
+          primaryEndTurn: endTurn - dur.generalDurationHours,
+          startTurn: cycle === 1 ? 1 : endTurn - dur.durationHours,
+        };
+      }
       if (countryHasFeature("frElections", countryId)) {
         if (anchors.frPresident == null) return null;
         const FR_PRESIDENT_CYCLE_TURNS = 240;
@@ -906,16 +919,33 @@ export function pickNextCanonicalCycle(
   if (params.ctx?.preIterationActive) {
     const probe = canonicalTurnsForCycle({ ...params, cycle: 1 });
     if (!probe) return null;
+    const isRp = params.ctx.regionMode === "rp";
+    const primaryHours = params.ctx.foundingPrimaryHours ?? (isRp ? 0 : FOUNDING_PRIMARY_HOURS);
+    const generalHours = params.ctx.foundingGeneralHours ?? (isRp ? 12 : FOUNDING_GENERAL_HOURS);
     const startTurn = currentTurn;
-    const primaryEndTurn = currentTurn + FOUNDING_PRIMARY_HOURS;
-    const endTurn = primaryEndTurn + FOUNDING_GENERAL_HOURS;
+    const primaryEndTurn = currentTurn + primaryHours;
+    const endTurn = primaryEndTurn + generalHours;
     return { cycle: 0, startTurn, primaryEndTurn, endTurn };
   }
+
+  const isRpMode = params.ctx?.regionMode === "rp";
 
   for (let i = 0; i < maxSkip; i++) {
     const cycle = prevCycle + 1 + i;
     const turns = canonicalTurnsForCycle({ ...params, cycle });
     if (!turns) return null;
+
+    if (isRpMode) {
+      const generalHours = 12;
+      const startTurn = turns.endTurn - generalHours;
+      const primaryEndTurn = startTurn;
+      const endTurn = Math.max(turns.endTurn, startTurn + generalHours);
+      const generalHoursLeft = endTurn - Math.max(primaryEndTurn, currentTurn);
+      if (generalHoursLeft >= Math.min(minGeneralHours, generalHours)) {
+        return { cycle, startTurn, primaryEndTurn, endTurn };
+      }
+      continue;
+    }
 
     const { startTurn, primaryEndTurn, endTurn } = turns;
     const effectivePrimaryStart = Math.max(startTurn, currentTurn);

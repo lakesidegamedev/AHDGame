@@ -56,9 +56,11 @@ export const FR_2027: CountryEraOverride = {
     electionSystems: {
       lowerChamber: "pr_hareQuota",
       upperChamber: "pr_hareQuota",
+      headOfGovernment: "parliamentary",
       headOfState: "fptp",
     },
     majorPartyIds: ["rn", "re", "lfi", "ps", "lr", "eelv", "pcf"],
+    currencyCode: "EUR",
     usdExchangeRate: 1 / 0.92,
     centralGovernmentLabel: "State Budget",
     executiveLabel: "Élysée",

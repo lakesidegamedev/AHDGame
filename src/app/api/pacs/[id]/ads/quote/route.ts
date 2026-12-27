@@ -4,7 +4,9 @@ import { getDb } from "@/lib/mongodb";
 import { requireBasicAuth } from "@/lib/api/requireAuth";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { quotePacAds } from "@/lib/pacs/commands/ads";
+import type { CountryId } from "@/lib/constants/countriesCore";
 import { formatElectionTypeLabel } from "@/lib/utils/electionLabels";
+import { formatRaceRegion } from "@/lib/utils/raceLocationLabel";
 
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -50,7 +52,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
       candidate: {
         candidateId: quote.candidate._id.toString(),
         electionId: quote.election._id.toString(),
-        electionName: `${quote.election.state} ${formatElectionTypeLabel(quote.election.electionType, quote.election.countryId)}`,
+        electionName: `${formatRaceRegion(quote.election.state, (quote.election.countryId ?? "US") as CountryId)} ${formatElectionTypeLabel(quote.election.electionType, quote.election.countryId)}`,
         stateId,
       },
       raceSpend: quote.raceSpend,

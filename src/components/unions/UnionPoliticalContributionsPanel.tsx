@@ -2,7 +2,10 @@
 
 import { useEffect, useState } from "react";
 import { Slider } from "@/components/ui/Slider";
-import { COUNTRY_CURRENCY_MAP, type CurrencyCode } from "@/lib/constants/currencyCodes";
+import { type CurrencyCode } from "@/lib/constants/currencyCodes";
+import { getSeedCurrencyCode } from "@/lib/currency/rules/seedCurrencyCode";
+import { useWorldFlags } from "@/hooks/useWorldFlags";
+import type { CountryId } from "@/lib/constants/countriesCore";
 import { formatLocalAmountFull } from "@/lib/utils/formattersCore";
 import { approvalTarget, duesIncomePerTurn, servicesCostPerTurn } from "@/lib/unions/unionDues";
 import type { UnionServiceId } from "@/lib/unions/unionServices";
@@ -58,8 +61,8 @@ export function UnionPoliticalContributionsPanel({
     setDraftPct(clampPoliticalContributionPct(politicalContributionPct));
   }, [politicalContributionPct]);
 
-  const currency = (COUNTRY_CURRENCY_MAP[countryId as keyof typeof COUNTRY_CURRENCY_MAP] ??
-    "USD") as CurrencyCode;
+  const worldFlags = useWorldFlags();
+  const currency = getSeedCurrencyCode(countryId as CountryId, worldFlags.preset);
   const cash = (value: number) => formatLocalAmountFull(value, currency);
 
   const duesIncome = duesIncomePerTurn(members, duesPerWorkerAnnual);

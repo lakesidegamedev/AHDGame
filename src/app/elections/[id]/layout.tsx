@@ -5,28 +5,14 @@ import { getDb } from "@/lib/mongodb";
 import type { Election } from "@/lib/db/types/election";
 import { isSeatId } from "@/lib/elections/resolveElection";
 import { electionsCollection } from "@/lib/db/repositories/elections";
+import type { CountryId } from "@/lib/constants/countriesCore";
+import { formatElectionTypeLabel } from "@/lib/utils/electionLabels";
+import { formatRaceRegion } from "@/lib/utils/raceLocationLabel";
 
 interface LayoutProps {
   children: React.ReactNode;
   params: Promise<{ id: string }>;
 }
-
-const ELECTION_TYPE_LABELS: Record<string, string> = {
-  president: "Presidential Election",
-  special_president: "Special Presidential Election",
-  senate: "Senate Election",
-  house: "House Election",
-  governor: "Governor Election",
-  stateSenate: "State Senate Election",
-  commons: "General Election",
-  primeMinister: "Prime Minister Election",
-  holyrood: "Holyrood Election",
-  senedd: "Senedd Election",
-  dail: "Dáil Éireann Election",
-  seanad: "Seanad Éireann Election",
-  uachtaran: "Uachtarán na hÉireann Election",
-  localCouncil: "Local Council Election",
-};
 
 export async function generateMetadata({
   params,
@@ -51,14 +37,15 @@ export async function generateMetadata({
       : null;
   if (!election) return {};
 
-  const typeLabel = ELECTION_TYPE_LABELS[election.electionType] ?? "Election";
-  const stateStr =
-    election.state &&
-    !["president", "special_president", "commons", "primeMinister", "uachtaran"].includes(
+  const countryId = (election.countryId ?? "US") as CountryId;
+  const typeLabel = `${formatElectionTypeLabel(election.electionType, countryId)} Election`;
+  const isNationwide =
+    !election.state ||
+    election.state.toUpperCase() === countryId.toUpperCase() ||
+    ["president", "special_president", "commons", "primeMinister", "uachtaran"].includes(
       election.electionType
-    )
-      ? ` — ${election.state}`
-      : "";
+    );
+  const stateStr = isNationwide ? "" : ` - ${formatRaceRegion(election.state, countryId)}`;
   const title = `${typeLabel}${stateStr} | A House Divided`;
   const description = `Follow the ${typeLabel.toLowerCase()}${stateStr} in A House Divided, the real-time political simulation game.`;
 

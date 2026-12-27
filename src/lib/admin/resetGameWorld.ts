@@ -146,6 +146,8 @@ async function resetGameWorldInScope(
       iteration: options.iteration,
       iterationHistory: outgoing?.iterationHistory,
       preIteration,
+      foundingPrimaryHours: options.foundingPrimaryHours,
+      foundingGeneralHours: options.foundingGeneralHours,
     },
     configBefore,
     log

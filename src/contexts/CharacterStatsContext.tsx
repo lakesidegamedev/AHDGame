@@ -59,6 +59,7 @@ export interface CampaignIncomeBreakdown {
 export interface CharacterStats {
   /** The character these figures belong to; lets a refetch detect a switch made elsewhere. */
   characterId?: string;
+  countryId?: string;
   name: string;
   actions: number;
   /** Per-turn action cap, scaled by the character's Energy stat (200–250). */

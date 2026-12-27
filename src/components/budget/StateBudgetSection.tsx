@@ -21,9 +21,11 @@ interface StateBudgetSectionProps {
 }
 
 import { type CountryId } from "@/lib/constants/countriesCore";
+import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencyCodes";
 import { getCountryClientConfig } from "@/lib/constants/countryClientConfig";
 import { checkTaxLine, reconcileRevenueLines } from "@/lib/budget/rules/stateRevenueLines";
 import { getCurrencyPrefix } from "@/lib/utils/budgetCalculations";
+import { useBudgetCurrencyFormat } from "./useBudgetCurrencyFormat";
 
 const TAX_BASE_LABELS: Record<string, string> = {
   incomeTax: "Taxable Income",
@@ -69,12 +71,12 @@ export function StateBudgetSection({ stateId, countryId, regionCode }: StateBudg
       .catch(() => setLoading(false));
   }, [stateId, countryId, regionCode]);
 
-  const prefix = getCurrencyPrefix(countryId);
-  const formatMoney = (n: number) => {
-    if (n >= 1e12) return `${prefix}${(n / 1e12).toFixed(1)}T`;
-    if (n >= 1e9) return `${prefix}${(n / 1e9).toFixed(1)}B`;
-    return `${prefix}${(n / 1e6).toFixed(1)}M`;
-  };
+  const derivedCurrencyCode =
+    (data?.budget as { currencyCode?: string } | undefined)?.currencyCode ??
+    COUNTRY_CURRENCY_MAP[countryId.toUpperCase() as CountryId] ??
+    undefined;
+  const budgetFmt = useBudgetCurrencyFormat(derivedCurrencyCode, getCurrencyPrefix(countryId));
+  const formatMoney = (n: number) => budgetFmt.formatCompact(n, { oneDecimal: true });
 
   if (loading) {
     return <p className="text-muted">Loading budget...</p>;
@@ -101,18 +103,35 @@ export function StateBudgetSection({ stateId, countryId, regionCode }: StateBudg
 
       {/* Summary Cards */}
       <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
-        <BudgetSummaryCard label="Revenue" value={budget.revenue.total} countryId={countryId} />
-        <BudgetSummaryCard label="Spending" value={budget.spending.total} countryId={countryId} />
+        <BudgetSummaryCard
+          label="Revenue"
+          value={budget.revenue.total}
+          currencyCode={derivedCurrencyCode}
+          countryId={countryId}
+        />
+        <BudgetSummaryCard
+          label="Spending"
+          value={budget.spending.total}
+          currencyCode={derivedCurrencyCode}
+          countryId={countryId}
+        />
         <BudgetSummaryCard
           label="Annual surplus / deficit"
           value={netBalance}
           variant={netBalance >= 0 ? "surplus" : "deficit"}
+          currencyCode={derivedCurrencyCode}
           countryId={countryId}
         />
-        <BudgetSummaryCard label="Cash balance" value={budget.balance} countryId={countryId} />
+        <BudgetSummaryCard
+          label="Cash balance"
+          value={budget.balance}
+          currencyCode={derivedCurrencyCode}
+          countryId={countryId}
+        />
         <BudgetSummaryCard
           label="Debt"
           value={budget.financing?.principal ?? 0}
+          currencyCode={derivedCurrencyCode}
           countryId={countryId}
         />
       </div>

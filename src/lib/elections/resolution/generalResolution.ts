@@ -26,6 +26,7 @@ import { resolvePresidentElection } from "@/lib/elections/resolution/presidentRe
 import { usesTwoRoundSpecialPresident } from "@/lib/elections/rules/twoRoundPresident";
 import { usesNationalUsPresidentialVote } from "@/lib/countries/us/elections/presidentialAmendment";
 import { resolveNGPresidentElection } from "@/lib/elections/resolution/ngPresidentResolution";
+import { resolveDirectNationalPresidentElection } from "@/lib/elections/resolution/directNationalPresidentResolution";
 import { COUNTRIES_WITH_BESPOKE_PRESIDENTIAL_ELECTIONS } from "@/lib/constants/countries";
 import {
   spawnHouseElection,
@@ -293,12 +294,12 @@ export async function resolveOneGeneralElection(
     // the `headOfState` method alone cannot separate an executive `president`
     // from a ceremonial `uachtaran` (both are `fptp`/direct at that position).
     if (election.electionType === "president") {
-      const bespoke =
-        election.countryId != null &&
-        COUNTRIES_WITH_BESPOKE_PRESIDENTIAL_ELECTIONS.has(election.countryId);
-      const presidentResolved = bespoke
-        ? await resolveNGPresidentElection(db, election, tally, now, currentTurn)
-        : await resolvePresidentElection(db, election, tally, now, currentTurn);
+      const countryId = election.countryId ?? "US";
+      const presidentResolved = countryHasFeature("usLib", countryId)
+        ? await resolvePresidentElection(db, election, tally, now, currentTurn)
+        : COUNTRIES_WITH_BESPOKE_PRESIDENTIAL_ELECTIONS.has(countryId)
+          ? await resolveNGPresidentElection(db, election, tally, now, currentTurn)
+          : await resolveDirectNationalPresidentElection(db, election, tally, now, currentTurn);
       if (presidentResolved) {
         await electionsCollection(db).updateOne(
           { _id: election._id },

@@ -5,7 +5,9 @@ import { Input } from "@/components/ui/Input";
 import { Slider } from "@/components/ui/Slider";
 import { getMessageStyle } from "@/lib/utils/formattersCore";
 import { useToast } from "@/contexts/ToastContext";
-import { COUNTRY_CURRENCY_MAP, CURRENCY_SYMBOLS } from "@/lib/constants/currencyCodes";
+import { CURRENCY_SYMBOLS } from "@/lib/constants/currencyCodes";
+import { getSeedCurrencyCode } from "@/lib/currency/rules/seedCurrencyCode";
+import { useWorldFlags } from "@/hooks/useWorldFlags";
 import { partyApiUrl } from "@/lib/urls";
 import type {
   PartyData,
@@ -101,7 +103,8 @@ export function TreasuryPanel({
   const partyBaseUrl = partyApiUrl(countryId, party.id);
   const { showToast } = useToast();
   const { baseRates } = useCurrency();
-  const partyCurrencyCode = COUNTRY_CURRENCY_MAP[party.countryId];
+  const worldFlags = useWorldFlags();
+  const partyCurrencyCode = getSeedCurrencyCode(party.countryId, worldFlags.preset);
   const presetOptions = useMemo(() => getTreasuryPresetOptions(), []);
   const targetSections = useTurnoutTargetSections(countryId);
   const reserveDisplayValues = useMemo(

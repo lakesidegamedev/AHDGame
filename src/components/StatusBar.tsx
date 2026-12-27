@@ -9,7 +9,10 @@ import {
   formatRealTimeCountdown,
   rawTurnToLarpDate,
 } from "@/lib/utils/formattersCore";
-import { CURRENCY_SYMBOLS, type CurrencyCode } from "@/lib/constants/currencyCodes";
+import { getEraAwareCurrencySymbol, type CurrencyCode } from "@/lib/constants/currencyCodes";
+import { getSeedCurrencyCode } from "@/lib/currency/rules/seedCurrencyCode";
+import { useWorldFlags } from "@/hooks/useWorldFlags";
+import type { CountryId } from "@/lib/constants/countriesCore";
 import { useCurrency } from "@/contexts/CurrencyContext";
 import { useRefetchNav, useHasSession } from "@/contexts/AuthDataContext";
 import { noteServerCharacter } from "@/lib/activeCharacterGuard";
@@ -86,12 +89,20 @@ export function StatusBar({
   // Only the refetch - StatusBar renders nothing from the nav payload; it is
   // the one component that already watches the turn counter.
   const refetchNav = useRefetchNav();
+  const worldFlags = useWorldFlags();
   const isInternalMode = displayCurrencyPreference === "internal";
-  const homeCurrencyCode = (stats?.homeCurrency as CurrencyCode | undefined) ?? "USD";
+  const homeCurrencyCode: CurrencyCode = stats?.countryId
+    ? getSeedCurrencyCode(stats.countryId as CountryId, worldFlags.preset)
+    : ((stats?.homeCurrency as CurrencyCode | undefined) ?? "USD");
+  const homeCurrencySymbol = getEraAwareCurrencySymbol(
+    homeCurrencyCode,
+    worldFlags.preset,
+    worldFlags.eurozoneEnabled,
+    stats?.countryId as CountryId | undefined
+  );
   const compactFaceHome = (homeAmount: number) =>
-    formatCurrencyCompactChip(homeAmount, CURRENCY_SYMBOLS[homeCurrencyCode] ?? "$");
-  const fullFaceHome = (homeAmount: number) =>
-    formatCurrencyFull(homeAmount, CURRENCY_SYMBOLS[homeCurrencyCode] ?? "$");
+    formatCurrencyCompactChip(homeAmount, homeCurrencySymbol);
+  const fullFaceHome = (homeAmount: number) => formatCurrencyFull(homeAmount, homeCurrencySymbol);
   const compactInternal = (internalAmount: number, nativeCurrencyCode?: CurrencyCode) =>
     isInternalMode
       ? formatCurrencyCompactChip(internalAmount, "₳")
@@ -398,7 +409,11 @@ export function StatusBar({
                     className="inline-flex min-w-0 shrink-0 items-center gap-1.5 sm:gap-2"
                   >
                     <svg
-                      className={`h-3.5 w-3.5 shrink-0 ${gameState.isActive ? "text-primary" : "text-warning"}`}
+                      className={`h-3.5 w-3.5 shrink-0 ${
+                        gameState.isActive || (!gameState.pausedAt && gameState.nextScheduledTurn)
+                          ? "text-primary"
+                          : "text-warning"
+                      }`}
                       fill="none"
                       viewBox="0 0 24 24"
                       stroke="currentColor"
@@ -421,6 +436,13 @@ export function StatusBar({
                       ) : (
                         <span className="shrink-0 text-muted">Player paced</span>
                       )
+                    ) : !gameState.pausedAt && gameState.nextScheduledTurn ? (
+                      <span className="shrink-0 text-primary">
+                        {getTimeUntilNextTurn() !== "Processing..." && (
+                          <span className="hidden sm:inline">Starts in </span>
+                        )}
+                        <span className="tabular-nums">{getTimeUntilNextTurn()}</span>
+                      </span>
                     ) : (
                       <span className="shrink-0 text-warning">Paused</span>
                     )}

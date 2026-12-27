@@ -10,6 +10,14 @@ import { allocateSeats } from "@/lib/elections/resolution/seatAllocation";
 import { shouldRouteUsHouseBillDirectlyToExecutive } from "@/lib/billLifecycle";
 import { allocateListSeatsPerLand } from "@/lib/countries/de/elections/germanyAMS";
 import { getJpSangiinClassSeats } from "@/lib/countries/jp/data/jpSeats";
+import {
+  COUNTRIES_WITH_PRESIDENTIAL_ELECTION_CYCLES,
+  getCountryConfig,
+} from "@/lib/constants/countries";
+import { usesLegacyPresidentialCampaign } from "@/lib/countries/ru/rules/presidentialCampaign";
+import { pickNextCanonicalCycle, canonicalTurnsForCycle } from "@/lib/elections/canonicalCycle";
+import { cycleAnchorContextFromGameState } from "@/lib/elections/cycleAnchorContext";
+import { evaluateEntryChecks, closedFilingLine } from "@/lib/elections/entryPreview";
 
 describe("US 1A RP apportionment", () => {
   const usMacroRegions = [
@@ -174,5 +182,122 @@ describe("Unicameral US RP bill routing", () => {
         regionMode: "rp",
       })
     ).toBe(false);
+  });
+});
+
+describe("RP 12-turn general-only scheduling and direct presidential routing", () => {
+  it("uses 0-turn primary and 12-turn general in RP founding mode", () => {
+    const ctx = cycleAnchorContextFromGameState({
+      startingYear: 2027,
+      preset: "2027-default",
+      regionMode: "rp",
+      preIteration: { active: true } as never,
+    });
+    const picked = pickNextCanonicalCycle({
+      electionType: "president",
+      countryId: "FR",
+      prevCycle: 0,
+      currentTurn: 1,
+      ctx,
+    });
+    expect(picked).toEqual({ cycle: 0, startTurn: 1, primaryEndTurn: 1, endTurn: 13 });
+  });
+
+  it("uses 12-turn general-only window in RP regular mode", () => {
+    const ctx = cycleAnchorContextFromGameState({
+      startingYear: 2027,
+      preset: "2027-default",
+      regionMode: "rp",
+    });
+    const picked = pickNextCanonicalCycle({
+      electionType: "president",
+      countryId: "TR",
+      prevCycle: 0,
+      currentTurn: 1,
+      ctx,
+    });
+    expect(picked).not.toBeNull();
+    expect(picked!.primaryEndTurn).toBe(picked!.startTurn);
+    expect(picked!.endTurn - picked!.startTurn).toBe(12);
+    expect(picked!.endTurn).toBe((2028 - 2027 + 1) * 48);
+  });
+
+  it("gates TR president anchor to 2027-default only", () => {
+    expect(
+      canonicalTurnsForCycle({
+        electionType: "president",
+        countryId: "TR",
+        cycle: 1,
+        ctx: { startingYear: 2027, preset: "2027-default" },
+      })?.endTurn
+    ).toBe(96);
+    expect(
+      canonicalTurnsForCycle({
+        electionType: "president",
+        countryId: "TR",
+        cycle: 1,
+        ctx: { startingYear: 2019, preset: "2019-default" },
+      })
+    ).toBeNull();
+  });
+
+  it("restricts legacy presidential campaign engine to US and bespoke countries (NG)", () => {
+    expect(usesLegacyPresidentialCampaign({ electionType: "president", countryId: "US" })).toBe(
+      true
+    );
+    expect(usesLegacyPresidentialCampaign({ electionType: "president", countryId: "NG" })).toBe(
+      true
+    );
+    for (const c of ["IR", "MX", "KR", "TW", "FR", "RU", "UKR", "TR", "BR"]) {
+      expect(usesLegacyPresidentialCampaign({ electionType: "president", countryId: c })).toBe(
+        false
+      );
+    }
+  });
+
+  it("registers all direct presidential countries in COUNTRIES_WITH_PRESIDENTIAL_ELECTION_CYCLES", () => {
+    for (const c of ["US", "BR", "MX", "NG", "IR", "KR", "TW", "FR", "RU", "UKR", "TR"] as const) {
+      expect(COUNTRIES_WITH_PRESIDENTIAL_ELECTION_CYCLES.has(c)).toBe(true);
+    }
+  });
+
+  it("configures FR 2027, KR, and TW with parliamentary headOfGovernment and TR 2027 as presidential", () => {
+    expect(getCountryConfig("FR", "2027-default").electionSystems.headOfGovernment).toBe(
+      "parliamentary"
+    );
+    expect(getCountryConfig("KR", "2027-default").electionSystems.headOfGovernment).toBe("fptp");
+    expect(getCountryConfig("TW", "2027-default").electionSystems.headOfGovernment).toBe("fptp");
+    const tr2027 = getCountryConfig("TR", "2027-default");
+    expect(tr2027.governmentType).toBe("presidential");
+    expect(tr2027.executiveTitle).toBe("President");
+    expect(tr2027.electionSystems.lowerChamber).toBe("pr_dhondt");
+    expect(tr2027.electionSystems.headOfGovernment).toBe("fptp");
+    expect(tr2027.electionSystems.headOfState).toBe("fptp");
+  });
+
+  it("allows filing during general-only races in entryPreview", () => {
+    const checks = evaluateEntryChecks({
+      open: true,
+      primaryEnded: true,
+      generalOnly: true,
+      raceCountry: "FR",
+      characterCountry: "FR",
+      homeStateBlocked: false,
+      homeState: "FR_ALL",
+      raceState: "FR_ALL",
+      homeStateDeferred: false,
+      termLimitReached: false,
+      senateClassHeld: null,
+      raceSenateClass: null,
+      holdsCommonsSeat: false,
+      alreadyEntered: false,
+      withdrew: false,
+      otherRace: null,
+      deferredRules: [],
+    });
+    expect(checks.find((c) => c.id === "filingOpen")?.status).toBe("pass");
+    expect(closedFilingLine(10, { generalOnly: true, endTurn: 22 })).toBe(
+      "Filing for this race closed on turn 22."
+    );
   });
 });

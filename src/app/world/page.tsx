@@ -1,7 +1,8 @@
 import { Metadata } from "next";
 import type { CountryId, CountryStatus } from "@/lib/constants/countries";
 import { getAllCountryAccess } from "@/lib/countryAccess";
-import { COUNTRY_CLIENT_CONFIGS } from "@/lib/constants/countryClientConfig";
+import { isRpBackgroundCountry } from "@/lib/world/rp/rpModeManifest";
+import { getCountryClientConfig } from "@/lib/constants/countryClientConfig";
 import { resolveCountryAvailability } from "@/lib/countryAvailability";
 import { WORLD_ROADMAP_COUNTRIES } from "@/lib/worldCountryRegistry";
 import type { NationRow } from "./components/NationsTable";
@@ -56,13 +57,14 @@ export default async function WorldPage() {
   // Availability depends on the full country registry. Resolve it here so the
   // client table receives plain values instead of shipping that registry.
   const rows: NationRow[] = (Object.keys(countryAccess) as CountryId[]).map((id) => {
-    const config = COUNTRY_CLIENT_CONFIGS[id];
+    const config = getCountryClientConfig(id, preset);
     return {
       id,
       availability: resolveCountryAvailability(id, countryAccess[id]),
       snapshot: nationSnapshots[id],
       governmentTypeLabel: config.governmentTypeLabel,
       executiveTitle: config.executiveTitle,
+      backgroundCountry: isRpBackgroundCountry(preset, id, gameState?.regionMode),
     };
   });
   return (

@@ -15,7 +15,9 @@ import { useCurrency } from "@/contexts/CurrencyContext";
 import { useToast } from "@/contexts/ToastContext";
 import { useLocalCurrency } from "@/hooks/useLocalCurrency";
 import type { OperatingSectorType } from "@/lib/constants/corporationsClient";
-import { COUNTRY_CURRENCY_MAP, type CurrencyCode } from "@/lib/constants/currencyCodes";
+import { getSeedCurrencyCode } from "@/lib/currency/rules/seedCurrencyCode";
+import { useWorldFlags } from "@/hooks/useWorldFlags";
+import { type CurrencyCode } from "@/lib/constants/currencyCodes";
 import { type CountryId } from "@/lib/constants/countriesCore";
 
 import { plantsOfRoom } from "./plantsPresentation";
@@ -504,8 +506,9 @@ function useExpandMarketModalContext({
   const selectedFacility = facilityVocabulary(selectedType);
   const selectedFacilityAction =
     selectedFacility.buildVerb.charAt(0).toUpperCase() + selectedFacility.buildVerb.slice(1);
+  const worldFlags = useWorldFlags();
   const activeMarketCurrency = activeSuggestion
-    ? (COUNTRY_CURRENCY_MAP[activeSuggestion.countryId as CountryId] ?? "USD")
+    ? getSeedCurrencyCode(activeSuggestion.countryId as CountryId, worldFlags.preset)
     : "USD";
   const formatMarketAmount = (amount: number, currencyCode: CurrencyCode = activeMarketCurrency) =>
     formatAmount(amount, currencyCode);

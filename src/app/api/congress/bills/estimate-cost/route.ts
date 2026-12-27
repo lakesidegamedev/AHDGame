@@ -18,6 +18,8 @@ import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { getEnabledCountryIdsFromDb } from "@/lib/countryAccess";
 import { validateBudgetImpact } from "@/lib/budget/validation";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
+import { getSeedCurrencyCode } from "@/lib/constants/currencies";
+import { getGameStatePresetOrDefault } from "@/lib/db/collections/gameState";
 import type { Bill } from "@/lib/db/types/legislation";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 
@@ -66,7 +68,7 @@ export async function POST(request: Request) {
 
     const budget = await federalBudgetCollection(db).findOne(
       { _id: budgetId },
-      { projection: { gdp: 1 } }
+      { projection: { gdp: 1, currencyCode: 1 } }
     );
     const gdp = budget?.gdp ?? 0;
     const pctOfGdp = gdp > 0 ? (result.costAmount / gdp) * 100 : 0;
@@ -78,7 +80,9 @@ export async function POST(request: Request) {
       newTotalSpending: result.newTotalSpending,
       newDebt: result.newDebt ?? null,
       warning: result.warning ?? null,
-      currencyCode: COUNTRY_CONFIGS[countryId]?.currencyCode ?? "USD",
+      currencyCode:
+        budget?.currencyCode ??
+        getSeedCurrencyCode(countryId, await getGameStatePresetOrDefault(db)),
     });
   } catch (error) {
     return handleRouteError(error, { request, route: "congress/bills/estimate-cost" });

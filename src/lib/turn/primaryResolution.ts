@@ -4,6 +4,7 @@
  * constituency contests keep their normal party nomination limit.
  */
 import { nativeAssemblyPrimaryAdvanceLimit } from "@/lib/elections/resolution/assemblyPrimaryProgression";
+import { isUnlimitedPartyCandidatesElection } from "@/lib/elections/rules/generalOnly";
 import { isBrazilIndirectPresidentialElection } from "@/lib/countries/br/rules/presidential";
 import {
   bindBallotElectorate,
@@ -188,8 +189,8 @@ export async function resolvePrimariesIfNeeded(
   // Tallies for every past-primary race (not just presidential): the gate below
   // keys on `primaryResults` so we never re-init a general-phase tally, and the
   // presidential path still reads primaryDelegates from the same map.
-  const [parties, allCandidates, statePartyOrgs, pastPrimaryTallies, stateDocs] = await Promise.all(
-    [
+  const [parties, allCandidates, statePartyOrgs, pastPrimaryTallies, stateDocs, gameStateDoc] =
+    await Promise.all([
       politicalPartiesCollection<PoliticalPartyType>(db).find({}).toArray(),
       electionCandidatesCollection(db)
         .find({ electionId: { $in: electionIds }, status: "active" })
@@ -212,8 +213,13 @@ export async function resolvePrimariesIfNeeded(
             })
             .toArray()
         : Promise.resolve([] as State[]),
-    ]
-  );
+      gameStateCollection<{ _id: string; preset?: string; regionMode?: string }>(db).findOne(
+        { _id: "current" },
+        { projection: { preset: 1, regionMode: 1 } }
+      ),
+    ]);
+  const regionMode = gameStateDoc?.regionMode;
+  const presPreset = hasPresident ? gameStateDoc?.preset : undefined;
   const tallyByElection = new Map(pastPrimaryTallies.map((t) => [t.electionId.toString(), t]));
   const pairedPresidentialIds = new Set(
     (await findUsPresidentialPairIds(db, pastPrimary)).map((id) => id.toString())
@@ -333,12 +339,13 @@ export async function resolvePrimariesIfNeeded(
     }
     const partyCounts = new Map<string, number>();
     for (const c of candidates) partyCounts.set(c.party, (partyCounts.get(c.party) ?? 0) + 1);
-    const maxAdvancing =
-      nativeAssemblyPrimaryAdvanceLimit(election, candidates.length) ??
-      getPrimaryWinnersForElection(
-        (election.countryId ?? "US") as CountryId,
-        election.electionType
-      );
+    const maxAdvancing = isUnlimitedPartyCandidatesElection(election, regionMode)
+      ? Number.POSITIVE_INFINITY
+      : (nativeAssemblyPrimaryAdvanceLimit(election, candidates.length) ??
+        getPrimaryWinnersForElection(
+          (election.countryId ?? "US") as CountryId,
+          election.electionType
+        ));
     // Already stamped — never re-init (would wipe general-phase vote accumulation).
     if (tally?.primaryResults) continue;
     const needsElimination = [...partyCounts.values()].some((v) => v > maxAdvancing);
@@ -425,17 +432,6 @@ export async function resolvePrimariesIfNeeded(
   ]);
   const charMap = enrichmentPreload.charactersById;
   applyStandingAds(allResolvingCandidates, charMap);
-
-  // Active preset for delegate-majority thresholds (convention path). Fetched
-  // once for the whole resolution pass; only presidential races consume it.
-  const presPreset = hasPresident
-    ? (
-        await gameStateCollection<{ _id: string; preset?: string }>(db).findOne(
-          { _id: "current" },
-          { projection: { preset: 1 } }
-        )
-      )?.preset
-    : undefined;
 
   const advertisedRegions = new Set(
     resolvingElections

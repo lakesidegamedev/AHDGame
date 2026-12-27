@@ -7,7 +7,12 @@ import {
   lookupStateResourceCapacity,
   type StateResourceCapacityEntry,
 } from "@/lib/seeds/reference/stateResourceCapacity";
-import { isRpActiveCountry, isRpMode, type RegionMode } from "@/lib/world/rp/rpModeManifest";
+import {
+  isRpActiveCountry,
+  isRpMode,
+  rpRegionIdForSource,
+  type RegionMode,
+} from "@/lib/world/rp/rpModeManifest";
 import { rollupResourceCapacityForRp } from "@/lib/world/rp/rpRegionRollup";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { stateResourceCapacityCollection } from "@/lib/db/repositories/stateResourceCapacity";
@@ -59,7 +64,16 @@ export async function seedStateResourceCapacity(
   if (isRpMode(regionMode)) {
     const activeInDb = new Set(states.map((s) => s.countryId).filter(isRpActiveCountry));
     for (const cid of activeInDb) {
-      rpCapacityByCountry.set(cid, rollupResourceCapacityForRp(cid, capacityMap));
+      const filtered: Record<string, StateResourceCapacityEntry> = {};
+      for (const [key, entry] of Object.entries(capacityMap)) {
+        if (entry.countryId !== cid) continue;
+        const colonIdx = key.indexOf(":");
+        const stateId = colonIdx >= 0 ? key.slice(colonIdx + 1) : key;
+        // Skip historical-only keys (for example Cold-War Soviet SSRs on 2027 Russia).
+        if (!rpRegionIdForSource(cid, stateId)) continue;
+        filtered[key] = entry;
+      }
+      rpCapacityByCountry.set(cid, rollupResourceCapacityForRp(cid, filtered));
     }
   }
   const republicCapacity =

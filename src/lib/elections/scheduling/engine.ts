@@ -27,6 +27,7 @@ import { type CountryId } from "@/lib/constants/countries";
 import { DEFAULT_DURATIONS } from "@/lib/constants/electionDurations";
 import { electionDurationsForCountry } from "@/lib/elections/rules/electionDurations";
 import { pickNextCanonicalCycle, turnToWallClock } from "@/lib/elections/canonicalCycle";
+import { isGeneralOnlyElection } from "@/lib/elections/rules/generalOnly";
 import {
   cycleAnchorContextFromGameState,
   type CycleAnchorContext,
@@ -497,18 +498,34 @@ export function buildCanonicalSpawn(params: {
   // A seceded standup's cycle-1 race uses a fixed-length window ending at the
   // canonical anchor, not the turn-1 game-start bootstrap (which it never lived
   // through). For cycle ≥2 the canonical startTurn is already endTurn − duration.
-  const canonicalStartTurn =
-    freshStandup && spawn.cycle === 1 ? spawn.endTurn - dur.durationHours : spawn.startTurn;
+  const isRpMode = ctx.regionMode === "rp";
+  const canonicalStartTurn = isRpMode
+    ? spawn.startTurn
+    : freshStandup && spawn.cycle === 1
+      ? spawn.endTurn - dur.durationHours
+      : spawn.startTurn;
 
   // When opening immediately, the primary starts at `currentTurn`/`now` and the
   // race is `active`; otherwise honor the (possibly standup-corrected) startTurn.
-  const openNow = openPrimaryImmediately === true;
+  // In RP general-only mode keep startTurn aligned with primaryEndTurn so the
+  // race opens with primaryDurationHours = 0 and a 12-turn general window.
+  const openNow = !isRpMode && openPrimaryImmediately === true;
   const startTurn = openNow ? currentTurn : canonicalStartTurn;
   const startTime = openNow ? now : turnToWallClock(canonicalStartTurn, now, currentTurn);
   const primaryEndTime = turnToWallClock(spawn.primaryEndTurn, now, currentTurn);
   const endTime = turnToWallClock(spawn.endTurn, now, currentTurn);
   const status: "active" | "upcoming" =
     openNow || canonicalStartTurn <= currentTurn ? "active" : "upcoming";
+  const isGeneralOnly = isGeneralOnlyElection({
+    startTurn,
+    primaryEndTurn: spawn.primaryEndTurn,
+  });
+  const primaryDurationHours = isRpMode
+    ? Math.max(0, spawn.primaryEndTurn - startTurn)
+    : isGeneralOnly
+      ? 0
+      : dur.durationHours - dur.generalDurationHours;
+  const durationHours = isRpMode ? Math.max(0, spawn.endTurn - startTurn) : dur.durationHours;
 
   const doc: Omit<Election, "_id"> = {
     electionType,
@@ -533,8 +550,8 @@ export function buildCanonicalSpawn(params: {
     startTurn,
     primaryEndTurn: spawn.primaryEndTurn,
     endTurn: spawn.endTurn,
-    durationHours: dur.durationHours,
-    primaryDurationHours: dur.durationHours - dur.generalDurationHours,
+    durationHours,
+    primaryDurationHours,
     // Rules freeze: the race keeps the ruleset it opened under for its whole
     // cycle, so mid-race deploys cannot change how it counts.
     ...(electionType === "president"

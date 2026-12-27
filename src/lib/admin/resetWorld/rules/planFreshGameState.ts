@@ -21,6 +21,8 @@ export interface FreshGameStateInputs {
   iteration?: GameIteration;
   iterationHistory?: GameIteration[];
   preIteration: boolean;
+  foundingPrimaryHours?: number;
+  foundingGeneralHours?: number;
   regionMode?: RegionMode;
 }
 
@@ -35,6 +37,8 @@ export function planFreshGameState({
   iteration,
   iterationHistory,
   preIteration,
+  foundingPrimaryHours,
+  foundingGeneralHours,
   regionMode = "full",
 }: FreshGameStateInputs) {
   const enforce2027Appropriations = isAnnualAppropriationsDefaultPreset(preset);
@@ -93,7 +97,18 @@ export function planFreshGameState({
       iterationHistory: orderIterations(iterationHistory ?? [], [iteration]),
     }),
     preIterationTurns: 0,
-    ...(preIteration && { preIteration: { active: true, startedTurn: 1 } }),
+    ...(preIteration && {
+      preIteration: {
+        active: true,
+        startedTurn: 1,
+        ...(Number.isInteger(foundingPrimaryHours) && foundingPrimaryHours! > 0
+          ? { primaryHours: foundingPrimaryHours }
+          : {}),
+        ...(Number.isInteger(foundingGeneralHours) && foundingGeneralHours! > 0
+          ? { generalHours: foundingGeneralHours }
+          : {}),
+      },
+    }),
   } satisfies Partial<GameState>;
 
   const unset: Record<string, ""> = {

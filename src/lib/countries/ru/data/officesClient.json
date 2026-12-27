@@ -87,6 +87,7 @@
   "eraOverrides": {
     "2027-default": {
       "governmentType": "presidential",
+      "regionLabel": "Region",
       "legislature": {
         "name": "Federal Assembly",
         "lowerChamber": {
@@ -105,6 +106,7 @@
           "elected": false
         }
       },
+      "subNationalChamber": null,
       "officeTypes": [
         {
           "key": "president",

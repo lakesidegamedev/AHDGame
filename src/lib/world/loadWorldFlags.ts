@@ -73,8 +73,10 @@ export function resetWorldFlagsCacheForTests(): void {
 function foundingRound(gs: Pick<GameState, "preIteration"> | null) {
   const round = gs?.preIteration;
   if (!round?.active || !Number.isInteger(round.startedTurn)) return null;
-  const primaryEndTurn = round.startedTurn + FOUNDING_PRIMARY_HOURS;
-  return { primaryEndTurn, generalEndTurn: primaryEndTurn + FOUNDING_GENERAL_HOURS };
+  const primaryHours = round.primaryHours ?? FOUNDING_PRIMARY_HOURS;
+  const generalHours = round.generalHours ?? FOUNDING_GENERAL_HOURS;
+  const primaryEndTurn = round.startedTurn + primaryHours;
+  return { primaryEndTurn, generalEndTurn: primaryEndTurn + generalHours };
 }
 
 export async function loadWorldFlags(db: Db): Promise<WorldFlagsPayload> {

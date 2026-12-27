@@ -2,7 +2,10 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import type { Db } from "mongodb";
 import { decodeSectorSnapshots, decodeCorporationSnapshots } from "@/lib/db/sectorSnapshot";
 import type { CurrencyCode } from "@/lib/constants/currencies";
-import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencies";
+import { getSeedCurrencyCode } from "@/lib/constants/currencies";
+import type { CountryId } from "@/lib/constants/countries";
+import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
+import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { writeGovBudgetLocal } from "@/lib/currency/govBudgetFields";
 import { getActiveSubsidies, corpQualifiesForSubsidy } from "@/lib/subsidies/subsidyEffects";
 import {
@@ -56,59 +59,71 @@ export async function loadAnnualSubsidyCostMaps(db: Db): Promise<AnnualSubsidyCo
 
 async function computeAnnualSubsidyCostMaps(db: Db): Promise<AnnualSubsidyCostMaps> {
   const grants = getActiveSubsidies(db);
-  const [subsidies, corporations, sectors, fxByCurrency, marketMode] = await Promise.all([
-    grants,
-    corporationsCollection(db)
-      .find<Buffer>(
-        {},
-        {
-          raw: true,
-          batchSize: 4000,
-          projection: { headquartersState: 1, countryId: 1, liquidCurrencyCode: 1 },
-        }
-      )
-      .toArray()
-      .then(decodeCorporationSnapshots),
-    grants.then((active) => {
-      if (!active.length) return [];
-      // A state grant follows the site, regardless of its owner's country.
-      // Keep the full eligibility check below, including for legacy grants.
-      const states = new Set<string>();
-      const countries = new Set<(typeof active)[number]["countryId"]>();
-      let complete = true;
-      for (const grant of active) {
-        if (grant.scope === "state" && typeof grant.stateId === "string") states.add(grant.stateId);
-        else if (grant.scope !== "state" && typeof grant.countryId === "string")
-          countries.add(grant.countryId);
-        else complete = false;
-      }
-      const filter = complete
-        ? { $or: [{ stateId: { $in: [...states] } }, { countryId: { $in: [...countries] } }] }
-        : {};
-      return corporateSectorsCollection(db)
-        .find<Buffer>(filter, {
-          // Preserve collection order for fractional sums even when a
-          // territory index could visit the same sectors in a different order.
-          hint: { $natural: 1 },
-          raw: true,
-          batchSize: 20000,
-          projection: {
-            _id: 0,
-            corporationId: 1,
-            stateId: 1,
-            countryId: 1,
-            sectorType: 1,
-            revenue: 1,
-            realizedRevenue: 1,
-            strategyId: 1,
-          },
-        })
+  const [subsidies, corporations, sectors, fxByCurrency, marketMode, gameState] = await Promise.all(
+    [
+      grants,
+      corporationsCollection(db)
+        .find<Buffer>(
+          {},
+          {
+            raw: true,
+            batchSize: 4000,
+            projection: { headquartersState: 1, countryId: 1, liquidCurrencyCode: 1 },
+          }
+        )
         .toArray()
-        .then(decodeSectorSnapshots);
-    }),
-    loadFxRatesByCurrency(db),
-    getMarketSystemModeForDb(db),
-  ]);
+        .then(decodeCorporationSnapshots),
+      grants.then((active) => {
+        if (!active.length) return [];
+        // A state grant follows the site, regardless of its owner's country.
+        // Keep the full eligibility check below, including for legacy grants.
+        const states = new Set<string>();
+        const countries = new Set<(typeof active)[number]["countryId"]>();
+        let complete = true;
+        for (const grant of active) {
+          if (grant.scope === "state" && typeof grant.stateId === "string")
+            states.add(grant.stateId);
+          else if (grant.scope !== "state" && typeof grant.countryId === "string")
+            countries.add(grant.countryId);
+          else complete = false;
+        }
+        const filter = complete
+          ? { $or: [{ stateId: { $in: [...states] } }, { countryId: { $in: [...countries] } }] }
+          : {};
+        return corporateSectorsCollection(db)
+          .find<Buffer>(filter, {
+            // Preserve collection order for fractional sums even when a
+            // territory index could visit the same sectors in a different order.
+            hint: { $natural: 1 },
+            raw: true,
+            batchSize: 20000,
+            projection: {
+              _id: 0,
+              corporationId: 1,
+              stateId: 1,
+              countryId: 1,
+              sectorType: 1,
+              revenue: 1,
+              realizedRevenue: 1,
+              strategyId: 1,
+            },
+          })
+          .toArray()
+          .then(decodeSectorSnapshots);
+      }),
+      loadFxRatesByCurrency(db),
+      getMarketSystemModeForDb(db),
+      Promise.resolve()
+        .then(() => {
+          const col = gameStateCollection<{ _id: string; preset?: string }>(db);
+          return typeof col.findOne === "function"
+            ? col.findOne({ _id: "current" }, { projection: { preset: 1 } })
+            : null;
+        })
+        .catch(() => null),
+    ]
+  );
+  const preset = gameState?.preset ?? DEFAULT_SEED_PRESET;
   // P3.5: under plants, bill the subsidy off the basis its benefit lands on.
   const plantsEnabled = marketAtLeast(marketMode, "plants");
 
@@ -182,8 +197,7 @@ async function computeAnnualSubsidyCostMaps(db: Db): Promise<AnnualSubsidyCostMa
     // Budget spending fields are country-currency; a raw ₳ write would land
     // 1/fxRate of the true cost in weak-currency countries. Missing currency
     // or rate (forex off / unseeded) passes through unchanged.
-    const countryCurrency =
-      COUNTRY_CURRENCY_MAP[subsidy.countryId as keyof typeof COUNTRY_CURRENCY_MAP];
+    const countryCurrency = getSeedCurrencyCode(subsidy.countryId as CountryId, preset);
     const annualCost = writeGovBudgetLocal(
       annualCostAnchor,
       countryCurrency,

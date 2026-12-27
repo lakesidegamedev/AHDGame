@@ -31,6 +31,7 @@ import { useWorldFlags } from "@/hooks/useWorldFlags";
 import { budgetApiUrl } from "@/lib/urls";
 import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
 import { getCurrencyPrefix } from "@/lib/utils/budgetCalculations";
+import { useBudgetCurrencyFormat } from "@/components/budget/useBudgetCurrencyFormat";
 import { federalSurplus } from "@/lib/budget/federalSurplus";
 import { resolveRatioGdp } from "@/lib/budget/rules/gdpDenominator";
 import {
@@ -207,15 +208,20 @@ export function NationalBudgetClient({
     };
   }, [countryId, selectedFY, reloadNonce]);
 
-  const moneyPrefix = getCurrencyPrefix(countryId, data?.budget.currencyCode);
+  const nativeCurrencyCode = data?.budget.currencyCode ?? COUNTRY_CURRENCY_MAP[countryId];
+  const fallbackPrefix = getCurrencyPrefix(countryId, data?.budget.currencyCode);
+  const budgetFmt = useBudgetCurrencyFormat(nativeCurrencyCode, fallbackPrefix);
+  const moneyPrefix = budgetFmt.displaySymbol;
+  const scaleMoney = (n: number) => budgetFmt.convertLocalToDisplay(n);
   const isStaleCountryBudget =
     data?.budget?.countryId != null && data.budget.countryId !== countryId;
 
   const formatMoney = useMemo(() => {
     const sep = currencySymbolSep(moneyPrefix);
     return (n: number) => {
-      const sign = n < 0 ? "-" : "";
-      const abs = Math.abs(n);
+      const converted = budgetFmt.convertLocalToDisplay(n);
+      const sign = converted < 0 ? "-" : "";
+      const abs = Math.abs(converted);
       const body =
         abs >= 1e12
           ? `${(abs / 1e12).toFixed(1)}T`
@@ -224,13 +230,15 @@ export function NationalBudgetClient({
             : `${(abs / 1e6).toFixed(1)}M`;
       return `${sign}${moneyPrefix}${sep}${body}`;
     };
-  }, [moneyPrefix]);
+  }, [moneyPrefix, budgetFmt]);
 
   const formatUnitMoney = useMemo(() => {
     const sep = currencySymbolSep(moneyPrefix);
-    return (n: number) =>
-      `${moneyPrefix}${sep}${n.toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
-  }, [moneyPrefix]);
+    return (n: number) => {
+      const converted = budgetFmt.convertLocalToDisplay(n);
+      return `${moneyPrefix}${sep}${converted.toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
+    };
+  }, [moneyPrefix, budgetFmt]);
 
   if (loading || isStaleCountryBudget) {
     return (
@@ -711,6 +719,102 @@ export function NationalBudgetClient({
     treasuryCashLocal: budget.treasuryCashLocal ?? 0,
   });
 
+  const prevFyDisplayPoint = prevFyPoint
+    ? {
+        ...prevFyPoint,
+        revenue: scaleMoney(prevFyPoint.revenue),
+        spending: scaleMoney(prevFyPoint.spending),
+        gdp: scaleMoney(prevFyPoint.gdp),
+      }
+    : null;
+  const scaledRevenueLines = revenueLines.map((line) => ({
+    ...line,
+    amount: scaleMoney(line.amount),
+  }));
+  const scaledSpendingLines = spendingLines.map((line) => ({
+    ...line,
+    amount: scaleMoney(line.amount),
+  }));
+  const scaledRevenueLinesFinal: BreakdownLine[] = revenueLinesFinal.map((line) => ({
+    ...line,
+    amount: scaleMoney(line.amount),
+    ...(line.base != null ? { base: scaleMoney(line.base) } : {}),
+    ...(line.parts
+      ? { parts: line.parts.map((part) => ({ ...part, amount: scaleMoney(part.amount) })) }
+      : {}),
+  }));
+  const scaledSpendingLinesFinal: BreakdownLine[] = spendingLinesFinal.map((line) => ({
+    ...line,
+    amount: scaleMoney(line.amount),
+    ...(line.base != null ? { base: scaleMoney(line.base) } : {}),
+    ...(line.parts
+      ? { parts: line.parts.map((part) => ({ ...part, amount: scaleMoney(part.amount) })) }
+      : {}),
+    ...(line.grants
+      ? { grants: line.grants.map((grant) => ({ ...grant, amount: scaleMoney(grant.amount) })) }
+      : {}),
+  }));
+  const scaledLastSettlement = data.lastSettlement
+    ? {
+        ...data.lastSettlement,
+        ...(data.lastSettlement.previousClosing != null
+          ? { previousClosing: scaleMoney(data.lastSettlement.previousClosing) }
+          : {}),
+        opening: scaleMoney(data.lastSettlement.opening),
+        revenue: scaleMoney(data.lastSettlement.revenue),
+        authorityPaid: scaleMoney(data.lastSettlement.authorityPaid),
+        bondNet: scaleMoney(data.lastSettlement.bondNet),
+        financing: scaleMoney(data.lastSettlement.financing),
+        closing: scaleMoney(data.lastSettlement.closing),
+      }
+    : null;
+  const scaledDefenseFunding = data.defenseFunding
+    ? {
+        ...data.defenseFunding,
+        lineAnnual: scaleMoney(data.defenseFunding.lineAnnual),
+        accrualPerTurn: scaleMoney(data.defenseFunding.accrualPerTurn),
+        upkeepPerTurn: scaleMoney(data.defenseFunding.upkeepPerTurn),
+        shortfallPerTurn: scaleMoney(data.defenseFunding.shortfallPerTurn),
+        treasuryDrawPerTurn: scaleMoney(data.defenseFunding.treasuryDrawPerTurn),
+        potChangePerTurn: scaleMoney(data.defenseFunding.potChangePerTurn),
+        potBalance:
+          data.defenseFunding.potBalance != null
+            ? scaleMoney(data.defenseFunding.potBalance)
+            : null,
+      }
+    : null;
+  const scaledOrganizationContributions = data.organizationContributions
+    ? {
+        ...data.organizationContributions,
+        perTurn: scaleMoney(data.organizationContributions.perTurn),
+        lines: data.organizationContributions.lines.map((line) => ({
+          ...line,
+          perTurn: scaleMoney(line.perTurn),
+        })),
+      }
+    : null;
+  const scaledMaturityLadder = data.maturityLadder
+    ? {
+        ...data.maturityLadder,
+        totalPrincipal: scaleMoney(data.maturityLadder.totalPrincipal),
+        beyondPrincipal: scaleMoney(data.maturityLadder.beyondPrincipal),
+        totalCouponCost: scaleMoney(data.maturityLadder.totalCouponCost),
+        years: data.maturityLadder.years.map((year) => ({
+          ...year,
+          principal: scaleMoney(year.principal),
+          couponCost: scaleMoney(year.couponCost),
+        })),
+      }
+    : null;
+  const scaledSovereign = data.sovereign
+    ? {
+        ...data.sovereign,
+        ...(data.sovereign.ceilingHeadroom != null
+          ? { ceilingHeadroom: scaleMoney(data.sovereign.ceilingHeadroom) }
+          : {}),
+      }
+    : null;
+
   return (
     <div className="min-h-screen bg-background pb-16">
       <div className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6 lg:px-8">
@@ -733,26 +837,34 @@ export function NationalBudgetClient({
           statStrip={
             <FiscalStatStrip
               sym={moneyPrefix}
-              revenue={budget.revenue.total}
-              spending={budget.spending.total}
-              gdp={displayGdp}
-              ratioGdp={resolveRatioGdp(budget)}
+              revenue={scaleMoney(budget.revenue.total)}
+              spending={scaleMoney(budget.spending.total)}
+              gdp={scaleMoney(displayGdp)}
+              ratioGdp={scaleMoney(resolveRatioGdp(budget))}
               gdpGrowth={budget.economicFactors.gdpGrowth}
               debtToGdp={budget.debtToGdpRatio}
-              debtPrincipal={budget.debt.principal}
+              debtPrincipal={scaleMoney(budget.debt.principal)}
               rating={budget.creditRating}
-              treasuryReserve={treasuryBalance}
+              treasuryReserve={scaleMoney(treasuryBalance)}
               treasuryCashLedgerEnabled={isLive && data.treasuryCashLedgerEnabled === true}
-              treasuryCashLocal={budget.treasuryCashLocal ?? 0}
-              bankClaimsDueLocal={(budget.bankSovereignClaims ?? []).reduce(
-                (sum, claim) => sum + claim.amountLocal,
-                0
+              treasuryCashLocal={scaleMoney(budget.treasuryCashLocal ?? 0)}
+              bankClaimsDueLocal={scaleMoney(
+                (budget.bankSovereignClaims ?? []).reduce(
+                  (sum, claim) => sum + claim.amountLocal,
+                  0
+                )
               )}
               compare={compare}
-              prev={prevFyPoint}
+              prev={prevFyDisplayPoint}
               toUsd={
-                worldFlagsLoaded
-                  ? (n) => budgetUsdEquivalentFromRate(n, data?.usdExchangeRate)
+                worldFlagsLoaded &&
+                budgetFmt.displayCode !== "USD" &&
+                budgetFmt.displaySymbol !== "$"
+                  ? (n) =>
+                      budgetUsdEquivalentFromRate(
+                        budgetFmt.scaleFactor > 0 ? n / budgetFmt.scaleFactor : n,
+                        data?.usdExchangeRate
+                      )
                   : undefined
               }
             />
@@ -792,10 +904,10 @@ export function NationalBudgetClient({
           subtitle="Detected from live treasury state — optional if running deliberate policy"
         />
 
-        {isLive && data.lastSettlement && budget.treasuryCashLocal != null && (
+        {isLive && scaledLastSettlement && budget.treasuryCashLocal != null && (
           <TreasurySettlement
-            receipt={data.lastSettlement}
-            cash={budget.treasuryCashLocal}
+            receipt={scaledLastSettlement}
+            cash={scaleMoney(budget.treasuryCashLocal)}
             sym={moneyPrefix}
           />
         )}
@@ -807,23 +919,25 @@ export function NationalBudgetClient({
           <div className="space-y-4 border-t border-card-border/70 p-4">
             <FiscalMechanicsNote
               sym={moneyPrefix}
-              debtPrincipal={budget.debt.principal}
-              rawGdp={budget.gdp}
-              smoothedGdp={budget.gdpSmoothed}
-              revenue={budget.revenue.total}
-              spending={budget.spending.total}
-              debtInterest={budget.spending.debtInterest ?? 0}
+              debtPrincipal={scaleMoney(budget.debt.principal)}
+              rawGdp={scaleMoney(budget.gdp)}
+              smoothedGdp={budget.gdpSmoothed != null ? scaleMoney(budget.gdpSmoothed) : undefined}
+              revenue={scaleMoney(budget.revenue.total)}
+              spending={scaleMoney(budget.spending.total)}
+              debtInterest={scaleMoney(budget.spending.debtInterest ?? 0)}
             />
 
-            {isLive && data.defenseFunding ? (
+            {isLive && scaledDefenseFunding ? (
               <DefenseFundingNote
                 sym={moneyPrefix}
-                funding={data.defenseFunding}
-                soeNetPerTurn={data.stateEnterpriseNet ?? null}
-                organizationContributions={data.organizationContributions ?? null}
-                budgetBalancePerTurn={
-                  (budget.revenue.total - budget.spending.total) / TURNS_PER_YEAR
+                funding={scaledDefenseFunding}
+                soeNetPerTurn={
+                  data.stateEnterpriseNet != null ? scaleMoney(data.stateEnterpriseNet) : null
                 }
+                organizationContributions={scaledOrganizationContributions}
+                budgetBalancePerTurn={scaleMoney(
+                  (budget.revenue.total - budget.spending.total) / TURNS_PER_YEAR
+                )}
               />
             ) : null}
           </div>
@@ -877,14 +991,14 @@ export function NationalBudgetClient({
           <MinisterCallouts
             inputs={{
               sym: moneyPrefix,
-              revenueTotal: budget.revenue.total,
-              spendingTotal: budget.spending.total,
+              revenueTotal: scaleMoney(budget.revenue.total),
+              spendingTotal: scaleMoney(budget.spending.total),
               // Ratio basis, not the display level: these flags compare against
               // deficit and debt thresholds, so they must sit on the same
               // denominator as the stored `debtToGdpRatio` in the strip above.
-              gdp: resolveRatioGdp(budget),
-              debtPrincipal: budget.debt.principal,
-              debtCeiling: budget.debt.ceiling,
+              gdp: scaleMoney(resolveRatioGdp(budget)),
+              debtPrincipal: scaleMoney(budget.debt.principal),
+              debtCeiling: scaleMoney(budget.debt.ceiling),
               ceilingLabel: labels.ceilingLabel,
               gdpGrowth: budget.economicFactors.gdpGrowth,
               inflationRate: budget.economicFactors.inflationRate ?? 0,
@@ -895,10 +1009,10 @@ export function NationalBudgetClient({
         )}
 
         <FiscalFlow
-          revenue={revenueLines.map((r) => ({ label: r.label, value: r.amount }))}
-          spending={spendingLines.map((r) => ({ label: r.label, value: r.amount }))}
-          revenueTotal={budget.revenue.total}
-          spendingTotal={budget.spending.total}
+          revenue={scaledRevenueLines.map((r) => ({ label: r.label, value: r.amount }))}
+          spending={scaledSpendingLines.map((r) => ({ label: r.label, value: r.amount }))}
+          revenueTotal={scaleMoney(budget.revenue.total)}
+          spendingTotal={scaleMoney(budget.spending.total)}
           sym={moneyPrefix}
           fiscalYear={budget.fiscalYear}
           accent={treasuryIdentity.accent}
@@ -908,8 +1022,8 @@ export function NationalBudgetClient({
           <BudgetBreakdownPanel
             kind="revenue"
             title={labels.revenueTitle}
-            lines={revenueLinesFinal}
-            total={budget.revenue.total}
+            lines={scaledRevenueLinesFinal}
+            total={scaleMoney(budget.revenue.total)}
             sym={moneyPrefix}
             countryCode={countryId}
             grantRecipientLabel={grantRecipientLabel}
@@ -917,8 +1031,8 @@ export function NationalBudgetClient({
           <BudgetBreakdownPanel
             kind="spending"
             title={labels.spendingTitle}
-            lines={spendingLinesFinal}
-            total={budget.spending.total}
+            lines={scaledSpendingLinesFinal}
+            total={scaleMoney(budget.spending.total)}
             sym={moneyPrefix}
             countryCode={countryId}
             grantRecipientLabel={grantRecipientLabel}
@@ -928,14 +1042,14 @@ export function NationalBudgetClient({
         <div id="budget-debt" className="scroll-mt-4 grid gap-6 lg:grid-cols-2">
           <DebtCreditPanel
             sym={moneyPrefix}
-            principal={budget.debt.principal}
+            principal={scaleMoney(budget.debt.principal)}
             interestRate={sovereignRate.effectiveRate}
             bookedRate={budget.debt.interestRate}
-            debtInterest={budget.spending.debtInterest}
-            ceiling={budget.debt.ceiling}
+            debtInterest={scaleMoney(budget.spending.debtInterest)}
+            ceiling={scaleMoney(budget.debt.ceiling)}
             ceilingLabel={labels.ceilingLabel}
             debtToGdp={budget.debtToGdpRatio}
-            ratioGdp={resolveRatioGdp(budget)}
+            ratioGdp={scaleMoney(resolveRatioGdp(budget))}
             rating={budget.creditRating}
             trend={fyHistory.map((p) => p.debtToGdp * 100)}
             trendRange={
@@ -970,13 +1084,14 @@ export function NationalBudgetClient({
             <SovereignBuybackPanel
               countryId={countryId}
               sym={moneyPrefix}
+              scaleFactor={budgetFmt.scaleFactor}
               reloadNonce={reloadNonce}
               onBuybackComplete={() => setReloadNonce((n) => n + 1)}
             />
           )}
 
-          {data.maturityLadder && data.maturityLadder.totalPrincipal > 0 && (
-            <MaturityLadderPanel ladder={data.maturityLadder} sym={moneyPrefix} />
+          {scaledMaturityLadder && scaledMaturityLadder.totalPrincipal > 0 && (
+            <MaturityLadderPanel ladder={scaledMaturityLadder} sym={moneyPrefix} />
           )}
 
           {resolveRatioGdp(budget) > 0 && (
@@ -999,8 +1114,8 @@ export function NationalBudgetClient({
         />
 
         <div id="budget-debt" className="scroll-mt-4 grid gap-6 lg:grid-cols-2">
-          {isLive && data.sovereign && (
-            <SovereignHealthPanel sym={moneyPrefix} sovereign={data.sovereign} />
+          {isLive && scaledSovereign && (
+            <SovereignHealthPanel sym={moneyPrefix} sovereign={scaledSovereign} />
           )}
           <GrantsPanel
             title={grantLabel}
@@ -1008,9 +1123,9 @@ export function NationalBudgetClient({
             grants={stateGrantBreakdown.map((g) => ({
               id: g.stateId,
               name: g.stateName,
-              amount: g.federalGrants,
+              amount: scaleMoney(g.federalGrants),
             }))}
-            total={budget.spending.stateGrants}
+            total={scaleMoney(budget.spending.stateGrants)}
             sym={moneyPrefix}
           />
         </div>

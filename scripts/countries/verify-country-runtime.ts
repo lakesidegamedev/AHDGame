@@ -591,7 +591,7 @@ const ABSENT_BY_REGISTRY: Array<[string, string, readonly string[]]> = [
   [
     "STATE_DISPLAY_NAMES",
     "no display-name map; the map falls back to compactRegionCode",
-    ["US", "RU", "DD", "NG", "SCO", "WAL", "QC", "AB", "RTX", "RCA", "NEN", "UKR"],
+    ["US", "SCO", "WAL", "QC", "AB", "RTX", "RCA", "NEN"],
   ],
   [
     "METRIC_PRESET_BUNDLES",
@@ -1508,6 +1508,10 @@ for (const cc of [
   "CS",
   "BLR",
   "BAL",
+  "RU",
+  "DD",
+  "NG",
+  "UKR",
 ]) {
   DERIVED_UPSTREAM[cc] = {
     STATE_DISPLAY_NAMES: "derived from the region roster in commodityRegionMappings.ts",

@@ -97,7 +97,7 @@ export async function initPresidentVoteTally(
     // the matched document's (immutable-field MongoServerError).
     _id: existing?._id ?? electionId,
     electionId,
-    state: "US",
+    state: countryId,
     totalVotes,
     candidateNames,
     candidateParties,

@@ -329,7 +329,6 @@ export async function bootstrapGameWorld(options: BootstrapOptions) {
         commandEconomyEnabled,
         commandEconomyEnabledBy: "system:bootstrap",
         commandEconomyEnabledAt: new Date().toISOString(),
-        ...(regionMode === "rp" ? { secondProfileEnabled: false } : {}),
       },
     },
     { upsert: true }
@@ -464,7 +463,7 @@ export async function bootstrapGameWorld(options: BootstrapOptions) {
   await seedSeats(db, resetReference, log, preset, regionMode);
   // US-only, preset-gated. No-ops until per-preset SCOTUS content exists.
   await seedScotus(db, log, preset, resetReference);
-  await seedNGGovernors(db, resetReference, log, preset);
+  await seedNGGovernors(db, resetReference, log, preset, regionMode);
   await seedPartyBudgets(db, resetReference, log);
   // Reg/Org bootstrap: every per-(state, party) `statePartyOrg` row exists
   // by this point. Seed registration shares + non-party pool from the
@@ -1258,7 +1257,7 @@ export async function bootstrapGameWorld(options: BootstrapOptions) {
     await seedModernPartyBench(db, preset, log);
     const { seedModernOpeningCandidates } = await import("@/lib/npp/seedModernOpeningCandidates");
     await seedModernOpeningCandidates(db, preset, now, log);
-    if (startingParties === "default") {
+    if (startingParties === "default" && !isRpBackgroundCountry(preset, "CA", regionMode)) {
       const { seedCaOpeningGovernment } = await import("@/lib/countries/ca/seedOpeningGovernment");
       await seedCaOpeningGovernment(db, preset, log);
       const { seedCaElectionBench } = await import("@/lib/countries/ca/seedElectionBench");

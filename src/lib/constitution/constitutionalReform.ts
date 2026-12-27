@@ -5,16 +5,32 @@
  * reform history, and schedules a transition election under the new charter.
  */
 import type { Db } from "mongodb";
-import { getCountryConfig, type CountryId } from "@/lib/constants/countries";
-import { getCountryState, updateCountryState } from "@/lib/countryState";
+import { getCountryConfig, type CountryId, type GovernmentType } from "@/lib/constants/countries";
+import { getCountryState, getCountryStateCollection, updateCountryState } from "@/lib/countryState";
+import { invalidateCachedCountryState } from "@/lib/countryState/cache";
+import { afterCommit, unboundDb } from "@/lib/db/sessionDb";
 import { triggerSystemConversion } from "@/lib/onePartyState/systemConversion";
 import { recordCountryEvent } from "@/lib/turn/history/recordCountryEvent";
 import { createSystemNewsPost } from "@/lib/news";
 import { logger } from "@/lib/observability/logger";
+import { governmentSystemLabel } from "@/lib/military/peaceTerm";
 import type { ConstitutionalReformProvision } from "@/lib/db/types/legislation";
 import { CONSTITUTIONAL_REFORM_LABELS } from "./constitutionalReformRules";
 
 const TRANSITION_ELECTION_DELAY_TURNS = 12;
+
+function reformGovernmentTypeLabel(target: GovernmentType): string {
+  switch (target) {
+    case "parliamentaryRepublic":
+      return "Parliamentary Republic";
+    case "parliamentaryMonarchy":
+      return "Parliamentary Monarchy";
+    case "presidential":
+      return "Presidential Republic";
+    default:
+      return governmentSystemLabel(target);
+  }
+}
 
 export async function applyConstitutionalReformProvision(
   db: Db,
@@ -46,6 +62,7 @@ export async function applyConstitutionalReformProvision(
       electionAtTurn,
     });
   } else {
+    const labelOverride = reformGovernmentTypeLabel(provision.targetGovernmentType);
     await updateCountryState(db, countryId, {
       governmentType: provision.targetGovernmentType,
       hasLeaderConfidenceModel: false,
@@ -56,6 +73,12 @@ export async function applyConstitutionalReformProvision(
         path: "voluntary",
       },
     });
+    await getCountryStateCollection(db).updateOne(
+      { _id: countryId },
+      { $set: { governmentTypeLabelOverride: labelOverride, updatedAt: new Date() } }
+    );
+    invalidateCachedCountryState(db, countryId);
+    await afterCommit(db, () => invalidateCachedCountryState(unboundDb(db), countryId));
 
     await recordCountryEvent(db, {
       countryId,

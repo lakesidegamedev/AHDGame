@@ -257,6 +257,10 @@ export interface GameState {
     startedTurn: number;
     /** Raw `currentTurn` at which the founding phase completed. */
     completedTurn?: number;
+    /** Optional override for founding primary duration (turns); defaults to 24. */
+    primaryHours?: number;
+    /** Optional override for founding general duration (turns); defaults to 24. */
+    generalHours?: number;
   };
   /**
    * Additive turn offset that decouples the displayed calendar from the raw

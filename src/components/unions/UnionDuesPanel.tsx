@@ -2,11 +2,10 @@
 
 import { useEffect, useState } from "react";
 import { Slider } from "@/components/ui/Slider";
-import {
-  COUNTRY_CURRENCY_MAP,
-  CURRENCY_SYMBOLS,
-  type CurrencyCode,
-} from "@/lib/constants/currencyCodes";
+import { CURRENCY_SYMBOLS, type CurrencyCode } from "@/lib/constants/currencyCodes";
+import { getSeedCurrencyCode } from "@/lib/currency/rules/seedCurrencyCode";
+import { useWorldFlags } from "@/hooks/useWorldFlags";
+import type { CountryId } from "@/lib/constants/countriesCore";
 import {
   approvalTarget,
   duesIncomePerTurn,
@@ -81,8 +80,8 @@ export function UnionDuesPanel({
     setDraft(duesPerWorkerAnnual);
   }, [duesPerWorkerAnnual]);
 
-  const currency = (COUNTRY_CURRENCY_MAP[countryId as keyof typeof COUNTRY_CURRENCY_MAP] ??
-    "USD") as CurrencyCode;
+  const worldFlags = useWorldFlags();
+  const currency = getSeedCurrencyCode(countryId as CountryId, worldFlags.preset);
   /** Money reads as money: currency symbol, with cents kept while the figure is small. */
   const cash = (value: number) => money(value, currency);
   const wageKnown = annualWage > 0;

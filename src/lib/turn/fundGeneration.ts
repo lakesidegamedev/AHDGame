@@ -231,7 +231,7 @@ export async function processFundGeneration(
                   subjectId: character._id,
                   subjectName: character.name,
                   amount: totalFundGeneration,
-                  currencyCode: getHomeCurrency(character),
+                  currencyCode: getHomeCurrency(character, preset),
                   meta: { source: "income" },
                 });
               }
@@ -270,7 +270,7 @@ export async function processFundGeneration(
                 subjectId: character._id,
                 subjectName: character.name,
                 amount: characterReceives,
-                currencyCode: getHomeCurrency(character),
+                currencyCode: getHomeCurrency(character, preset),
                 meta: { source: "income" },
               });
             }

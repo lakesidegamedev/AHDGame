@@ -1,7 +1,11 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { ObjectId } from "mongodb";
 import { getAuthUser } from "@/lib/auth";
 import { getDb } from "@/lib/mongodb";
+import { authConfig } from "@/lib/config/auth";
+import { applyPendingWorldAccessGrant, isUserAdmittedToWorld } from "@/lib/auth/worldAccess";
+import { usersCollection } from "@/lib/db/repositories/users";
 import { loadIntakeStatus, type IntakeStatus } from "@/lib/auth/intakeStatus";
 import { IntakeClosedPanel } from "@/components/intake/IntakeClosedPanel";
 import CreateCharacterClient from "./CreateCharacterClient";
@@ -18,8 +22,31 @@ export default async function CreateCharacterPage() {
 
   let intake: IntakeStatus | null = null;
   try {
-    intake = await loadIntakeStatus(await getDb());
-  } catch {
+    const db = await getDb();
+    if (authConfig.worldAccessGateEnabled() && !user.isAdmin && user.role !== "moderator") {
+      const userDoc = await usersCollection(db).findOne({ _id: new ObjectId(user.userId) });
+      const resolved = userDoc ? await applyPendingWorldAccessGrant(db, userDoc) : null;
+      if (
+        !resolved ||
+        !isUserAdmittedToWorld({
+          role: typeof resolved.role === "string" ? resolved.role : undefined,
+          isAdmin: resolved.isAdmin === true,
+          worldAccessGrantedAt: resolved.worldAccessGrantedAt as Date | null | undefined,
+        })
+      ) {
+        redirect("/access");
+      }
+    }
+    intake = await loadIntakeStatus(db);
+  } catch (error) {
+    if (
+      error &&
+      typeof error === "object" &&
+      "digest" in error &&
+      String((error as { digest?: unknown }).digest).startsWith("NEXT_REDIRECT")
+    ) {
+      throw error;
+    }
     // Fail open to the form: POST /api/auth/character still enforces the gate,
     // and the form now explains a closed response instead of failing silently.
   }

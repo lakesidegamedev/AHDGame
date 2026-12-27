@@ -6,6 +6,7 @@ import {
   censusCachedStateLean,
 } from "@/lib/demographics/cachedStateLean";
 import { censusStateLean } from "@/lib/demographics/censusLean";
+import { RP_MACRO_REGIONS } from "@/lib/world/rp/rpModeManifest";
 import { demographicCategories } from "@/lib/seeds/calibration/groupModelCategories";
 import { registerAndGenerate, stateCensusData } from "@/lib/seeds/stateDemographics";
 import { stateCensusData1953 } from "@/lib/countries/us/data/usStateCensusData1953";
@@ -136,5 +137,23 @@ describe("calculateStateLeanForCache", () => {
     expect(() => calculateStateLeanForCache(demographics, demographicCategories, context)).toThrow(
       "No census electorate for ZZ region NOWHERE"
     );
+  });
+
+  it("derives finite leans for all 28 RP macro-regions in 2027-default", () => {
+    const demographics = registerAndGenerate("CA", stateCensusData.CA!, "2019");
+    const entries = Object.entries(RP_MACRO_REGIONS).flatMap(([countryId, regions]) =>
+      regions.map((region) => ({ countryId, stateId: region.id }))
+    );
+    expect(entries).toHaveLength(28);
+    for (const entry of entries) {
+      const lean = censusCachedStateLean(demographics, {
+        countryId: entry.countryId,
+        stateId: entry.stateId,
+        preset: "2027-default",
+      });
+      expect(lean, `${entry.countryId}:${entry.stateId}`).not.toBeNull();
+      expect(Number.isFinite(lean!.economicLean), `${entry.stateId} economic`).toBe(true);
+      expect(Number.isFinite(lean!.socialLean), `${entry.stateId} social`).toBe(true);
+    }
   });
 });

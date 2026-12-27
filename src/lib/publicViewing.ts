@@ -27,6 +27,7 @@ export const ALWAYS_PUBLIC_API_PREFIXES: readonly string[] = [
   "/api/v1/", // versioned public API surface
   "/api/discord-bot/", // Discord bot — own bot token
   "/api/auth/", // login / OAuth / session — must work before auth exists
+  "/api/internal/world-access/", // world access admin bridge (own bearer token)
   "/api/analytics/", // anonymous pageview logging
   "/api/webhooks/", // external callbacks — signature-verified
   "/api/cron/", // scheduled jobs — own cron secret

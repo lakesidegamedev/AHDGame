@@ -5,6 +5,10 @@ import { describe, expect, it, vi, afterEach } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { UnionFundTreasuryPanel } from "./UnionFundTreasuryPanel";
 
+vi.mock("@/hooks/useWorldFlags", () => ({
+  useWorldFlags: () => ({ preset: "1991-default", eurozoneEnabled: false, loaded: true }),
+}));
+
 afterEach(() => vi.restoreAllMocks());
 
 function panel(overrides: Partial<React.ComponentProps<typeof UnionFundTreasuryPanel>> = {}) {

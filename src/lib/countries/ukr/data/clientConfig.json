@@ -104,6 +104,7 @@
       "exchangeName": "Ukrainian Stock Exchange",
       "exchangeKind": "market",
       "rulingPartyId": null,
+      "hasLeaderConfidenceModel": false,
       "majorPartyIds": ["sn", "es", "bat", "holos", "pzzh"],
       "legislature": {
         "name": "Verkhovna Rada",

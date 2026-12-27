@@ -19,9 +19,11 @@ import type { CountryId } from "@/lib/constants/countriesCore";
 import { partyUrl, regionUrl } from "@/lib/urls";
 import { getTimerUrgencyStyle } from "@/lib/utils/formattersCore";
 import type { CandidateDisplay, ElectionDisplay } from "@/lib/db/types/display";
-import { ELECTION_STATE_NAMES, isCompetitiveElection } from "@/app/elections/electionsHelpers";
+import { isCompetitiveElection } from "@/app/elections/electionsHelpers";
 import type { EntryAction } from "@/lib/elections/entryEligibility";
-import { isByElectionType } from "@/lib/utils/electionLabels";
+import { isGeneralOnlyElection } from "@/lib/elections/rules/generalOnly";
+import { formatElectionTypeLabel, isByElectionType } from "@/lib/utils/electionLabels";
+import { formatRaceRegion } from "@/lib/utils/raceLocationLabel";
 import { relevantDeadlineTurn } from "../electionsSelectors";
 import { CLOSE_RACE_RULE_TEXT } from "@/lib/elections/rules/closeRace";
 
@@ -32,14 +34,27 @@ const CLASS_ROMAN: Record<number, string> = { 1: "I", 2: "II", 3: "III" };
  * by-election shares its office section and region with the regular race,
  * so it is tagged to tell the two rows apart.
  */
-export function RegionCell({ election }: { election: ElectionDisplay }) {
-  const regionName = ELECTION_STATE_NAMES[election.state] ?? election.state;
+export function RegionCell({
+  election,
+  showElectionType = false,
+}: {
+  election: ElectionDisplay;
+  showElectionType?: boolean;
+}) {
+  const countryId = election.countryId as CountryId;
+  const regionName = formatRaceRegion(election.state, countryId);
   const cls = election.senateClass ?? election.chamberClass ?? null;
   const seats = election.totalSeats && election.totalSeats > 1 ? election.totalSeats : null;
   const isNational = election.state.toUpperCase() === election.countryId.toUpperCase();
 
   return (
     <div className="min-w-0">
+      {showElectionType && (
+        <span className="mr-2 font-medium text-foreground">
+          {formatElectionTypeLabel(election.electionType, countryId)}
+          <span className="mx-1.5 text-muted opacity-60">·</span>
+        </span>
+      )}
       {isNational ? (
         <span className="font-medium text-foreground">{regionName}</span>
       ) : (
@@ -79,6 +94,13 @@ export function PhaseCell({ election }: { election: ElectionDisplay }) {
   }
   if (election.status === "completed") {
     return <Chip tone="muted">Completed</Chip>;
+  }
+  if (isGeneralOnlyElection(election)) {
+    return contested ? (
+      <Chip tone="success">General</Chip>
+    ) : (
+      <Chip tone="success">General · Filing open</Chip>
+    );
   }
   if (election.inPrimary) {
     return contested ? (

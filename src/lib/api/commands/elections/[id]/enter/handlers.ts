@@ -1,4 +1,3 @@
-import { displayCanadianRegionCode } from "@/lib/countries/ca/regionCodes";
 import { z } from "zod";
 import { isBgFoundingCampaign } from "@/lib/countries/bg/rules/foundingCampaign1990";
 import {
@@ -14,8 +13,14 @@ import {
 } from "@/lib/countries/hu/playerFiling1991";
 import { NextResponse } from "next/server";
 import { isSpecialCommonsElection, officeKeyForElectionType } from "@/lib/utils/electionLabels";
+import { formatRaceInRegion, formatRaceRegion } from "@/lib/utils/raceLocationLabel";
+import {
+  isGeneralOnlyElection,
+  isUnlimitedPartyCandidatesElection,
+} from "@/lib/elections/rules/generalOnly";
+import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { ApiError, handleRouteError, errorResponse } from "@/lib/api/errors";
-import { MongoServerError, ObjectId } from "mongodb";
+import { MongoServerError, ObjectId, type Db } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import { recordAudit } from "@/lib/audit/recordAudit";
 import { checkRateLimit, ELECTION_LIMITS, rateLimitResponse } from "@/lib/api/rateLimit";
@@ -146,6 +151,8 @@ export async function POST(request: Request, { params }: RouteParams) {
 
     const election = resolved.election;
     const electionObjectId = election._id;
+    const generalOnly = isGeneralOnlyElection(election);
+    let unlimitedPartyCandidates = generalOnly;
     if (
       election.specialPresidentRound === 2 &&
       usesNationalUsPresidentialVote(election.usPresidentialMethod)
@@ -163,6 +170,10 @@ export async function POST(request: Request, { params }: RouteParams) {
       (election.electionType === "shugiin" || election.electionType === "snap_shugiin") &&
       election.japanShugiinRules?.ruleVersion === "mixed-1994-v1";
     const bgFounding = isBgFoundingCampaign(election);
+    if ((japanMixed || hu2014) && !generalOnly) {
+      const regionMode = await readRegionMode(db);
+      unlimitedPartyCandidates = isUnlimitedPartyCandidatesElection(election, regionMode);
+    }
     let huDistrictId: string | undefined;
     let japanDistrictId: string | undefined;
     let japanShugiinListOrder: number | undefined;
@@ -229,7 +240,7 @@ export async function POST(request: Request, { params }: RouteParams) {
             "Japanese Shugiin filing guards are unavailable; try again later."
           );
         }
-        if (japanDistrictId && character.party !== "independent") {
+        if (japanDistrictId && character.party !== "independent" && !unlimitedPartyCandidates) {
           const occupied = await electionCandidatesCollection(db).findOne({
             electionId: electionObjectId,
             party: character.party,
@@ -242,7 +253,7 @@ export async function POST(request: Request, { params }: RouteParams) {
               "Your party already has a nominee in this Shugiin constituency."
             );
         }
-        if (japanShugiinListOrder != null) {
+        if (japanShugiinListOrder != null && !unlimitedPartyCandidates) {
           const occupied = await electionCandidatesCollection(db).findOne({
             electionId: electionObjectId,
             party: character.party,
@@ -280,8 +291,10 @@ export async function POST(request: Request, { params }: RouteParams) {
     const { effectiveNow: now, currentTurn } = await getGameTime();
     // Turn-first (drift-immune) with Date fallback; a race with no primary
     // boundary at all is treated as "primary not ended" (entry pre-primary).
-    const primaryEnded =
-      typeof election.primaryEndTurn === "number"
+    // General-only races keep filing open until the election ends.
+    const primaryEnded = generalOnly
+      ? currentTurn >= (election.endTurn ?? Number.POSITIVE_INFINITY)
+      : typeof election.primaryEndTurn === "number"
         ? currentTurn >= election.primaryEndTurn
         : Boolean(election.primaryEndTime && now > new Date(election.primaryEndTime));
     const electionCountry = (election.countryId ?? COUNTRY_CONFIGS.US.id) as CountryId;
@@ -304,8 +317,13 @@ export async function POST(request: Request, { params }: RouteParams) {
           )
         : null;
 
-    // All candidates must declare during the primary phase
-    if (
+    // All candidates must declare during the primary phase (or before endTurn for general-only races).
+    if (generalOnly) {
+      if (primaryEnded) {
+        logRequest("POST", path, 400, Date.now() - start);
+        return errorResponse(400, "The filing period for this election has ended.");
+      }
+    } else if (
       primaryEnded &&
       (election.primaryEndTime ||
         (usKind === "us_presidential_primary" && typeof election.primaryEndTurn === "number"))
@@ -441,7 +459,7 @@ export async function POST(request: Request, { params }: RouteParams) {
       logRequest("POST", path, 403, Date.now() - start);
       return errorResponse(
         403,
-        `You can only run for office in your home state (${displayCanadianRegionCode(character.homeState)}). This election is in ${displayCanadianRegionCode(election.state)}.`
+        `You can only run for office in your home state (${formatRaceRegion(character.homeState, characterCountry as CountryId)}). This election is in ${formatRaceRegion(election.state, electionCountry)}.`
       );
     }
 
@@ -546,7 +564,11 @@ export async function POST(request: Request, { params }: RouteParams) {
         );
         if (blocking) {
           const { election: conflictElection } = blocking;
-          const desc = `${conflictElection.electionType} race in ${conflictElection.state}`;
+          const desc = formatRaceInRegion(
+            conflictElection.electionType,
+            conflictElection.state,
+            (conflictElection.countryId ?? electionCountry) as CountryId
+          );
           logRequest("POST", path, 400, Date.now() - start);
           throw new ApiError(
             400,
@@ -630,7 +652,7 @@ export async function POST(request: Request, { params }: RouteParams) {
         } else if (usKind !== null) {
           ({ insertedId } = await fileUsDualCandidacy(transactionDb, candidateDoc, currentTurn));
         } else {
-          if (hu2014) {
+          if (hu2014 && !unlimitedPartyCandidates) {
             const existingNominee = await electionCandidatesCollection(transactionDb).findOne({
               electionId: electionObjectId,
               countryId: "HU",
@@ -727,7 +749,11 @@ export async function POST(request: Request, { params }: RouteParams) {
         );
         if (blockingAfterRace) {
           const { election: conflictElection } = blockingAfterRace;
-          const desc = `${conflictElection.electionType} race in ${conflictElection.state}`;
+          const desc = formatRaceInRegion(
+            conflictElection.electionType,
+            conflictElection.state,
+            (conflictElection.countryId ?? electionCountry) as CountryId
+          );
           logRequest("POST", path, 400, Date.now() - start);
           return errorResponse(
             400,
@@ -747,6 +773,7 @@ export async function POST(request: Request, { params }: RouteParams) {
       console.error("Achievement check failed:", e);
     }
 
+    const raceLabel = formatRaceInRegion(election.electionType, election.state, electionCountry);
     recordAudit({
       source: "api",
       action: "election.enter",
@@ -754,7 +781,7 @@ export async function POST(request: Request, { params }: RouteParams) {
       subject: {
         type: "election",
         id: electionObjectId,
-        name: `${election.electionType} in ${election.state}`,
+        name: raceLabel,
       },
       refs: { electionId: electionObjectId },
       meta: {
@@ -770,13 +797,25 @@ export async function POST(request: Request, { params }: RouteParams) {
     logRequest("POST", path, 200, Date.now() - start);
     return NextResponse.json({
       success: true,
-      message: `${character.name} has entered the ${election.electionType} race in ${election.state}`,
+      message: `${character.name} has entered the ${raceLabel}`,
       candidateId: filedCandidateId.toString(),
       electionType: election.electionType,
-      phase: "primary",
+      phase: generalOnly ? "general" : "primary",
     });
   } catch (error) {
     logRequest("POST", path, 500, Date.now() - start);
     return handleRouteError(error);
+  }
+}
+
+async function readRegionMode(db: Db): Promise<string | null> {
+  try {
+    const gs = await gameStateCollection(db).findOne(
+      { _id: "current" },
+      { projection: { regionMode: 1 } }
+    );
+    return gs?.regionMode ?? null;
+  } catch {
+    return null;
   }
 }

@@ -19,11 +19,26 @@
  */
 import type { Db } from "mongodb";
 import { COUNTRY_CONFIGS, type CountryId, type GovernmentType } from "@/lib/constants/countries";
-import { updateCountryState } from "@/lib/countryState";
+import { getCountryStateCollection, updateCountryState } from "@/lib/countryState";
+import { invalidateCachedCountryState } from "@/lib/countryState/cache";
+import { afterCommit, unboundDb } from "@/lib/db/sessionDb";
 import { getRegimeEscalationCollection } from "@/lib/db/collections/regimeEscalation";
 import { recordCountryEvent } from "@/lib/turn/history/recordCountryEvent";
 import { governmentSystemLabel } from "@/lib/military/peaceTerm";
 import { clearAllRegimeStatusForCountry } from "./regimeStatusReset";
+
+function convertedGovernmentTypeLabel(target: GovernmentType): string {
+  switch (target) {
+    case "parliamentaryRepublic":
+      return "Parliamentary Republic";
+    case "parliamentaryMonarchy":
+      return "Parliamentary Monarchy";
+    case "presidential":
+      return "Presidential Republic";
+    default:
+      return governmentSystemLabel(target);
+  }
+}
 
 /** The country's player-facing name, falling back to its code. */
 const countryName = (id: CountryId): string => COUNTRY_CONFIGS[id]?.name ?? id;
@@ -62,11 +77,18 @@ export async function triggerSystemConversion(
   inputs: ConversionInputs
 ): Promise<void> {
   // 1. Flip governmentType and clear the OPS-only knobs.
+  const labelOverride = convertedGovernmentTypeLabel(inputs.targetSystem);
   await updateCountryState(db, countryId, {
     governmentType: inputs.targetSystem,
     opsVoteMultipliers: null,
     hasLeaderConfidenceModel: false,
   });
+  await getCountryStateCollection(db).updateOne(
+    { _id: countryId },
+    { $set: { governmentTypeLabelOverride: labelOverride, updatedAt: new Date() } }
+  );
+  invalidateCachedCountryState(db, countryId);
+  await afterCommit(db, () => invalidateCachedCountryState(unboundDb(db), countryId));
 
   // 2. Clear regimeStatus on every party in the country.
   await clearAllRegimeStatusForCountry(db, countryId);

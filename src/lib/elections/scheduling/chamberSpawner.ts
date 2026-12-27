@@ -82,7 +82,13 @@ function buildSnapShiftedSpawn(
   });
   if (!plan) return null;
   const { spawn } = plan;
-  const startTurn = spec.openPrimaryImmediately ? currentTurn : spawn.startTurn;
+  const isRpMode = ctx.regionMode === "rp";
+  const openNow = !isRpMode && spec.openPrimaryImmediately;
+  const startTurn = openNow ? currentTurn : spawn.startTurn;
+  const primaryDurationHours = isRpMode
+    ? Math.max(0, spawn.primaryEndTurn - startTurn)
+    : dur.durationHours - dur.generalDurationHours;
+  const durationHours = isRpMode ? Math.max(0, spawn.endTurn - startTurn) : dur.durationHours;
   return {
     countryId,
     electionType,
@@ -95,14 +101,14 @@ function buildSnapShiftedSpawn(
     }),
     status: startTurn <= currentTurn ? "active" : "upcoming",
     totalSeats: prev?.totalSeats ?? seats,
-    startTime: spec.openPrimaryImmediately ? now : turnToWallClock(startTurn, now, currentTurn),
+    startTime: openNow ? now : turnToWallClock(startTurn, now, currentTurn),
     primaryEndTime: turnToWallClock(spawn.primaryEndTurn, now, currentTurn),
     endTime: turnToWallClock(spawn.endTurn, now, currentTurn),
     startTurn,
     primaryEndTurn: spawn.primaryEndTurn,
     endTurn: spawn.endTurn,
-    durationHours: dur.durationHours,
-    primaryDurationHours: dur.durationHours - dur.generalDurationHours,
+    durationHours,
+    primaryDurationHours,
     createdAt: now,
     updatedAt: now,
   };

@@ -7,7 +7,6 @@ import { parseJsonBody } from "@/lib/api/validate";
 import { createAdminLog } from "@/lib/adminLog";
 import { authConfig } from "@/lib/config/auth";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
-import { gameStateCollection } from "@/lib/db/repositories/gameState";
 
 const patchSchema = z.object({
   enabled: z.boolean(),
@@ -80,15 +79,6 @@ export async function PATCH(request: Request) {
 
     if (mode === "second-profile") {
       if (enabled) {
-        const gameState = await gameStateCollection<{ _id: string; regionMode?: "full" | "rp" }>(
-          db
-        ).findOne({ _id: "current" }, { projection: { regionMode: 1 } });
-        if (gameState?.regionMode === "rp") {
-          return errorResponse(
-            409,
-            "Second profile mode cannot be enabled while RP mode is active."
-          );
-        }
         await gameConfigCollection(db).updateOne(
           { _id: "default" },
           {

@@ -326,6 +326,83 @@ describe("rpRegionRollup", () => {
     expect(rolledPools[0].lastUpdatedTurn).toBe(3);
   });
 
+  it("guards missing timestamps when rolling up party orgs, demographics, and registration pools", () => {
+    const popByState = { NY: 20_000_000, ME: 1_000_000 };
+    const updated = new Date("2027-01-01T12:00:00Z");
+
+    const rolledOrgs = rollupPartyOrgForRp(
+      "US",
+      [
+        {
+          _id: "US_NY_DEM",
+          countryId: "US",
+          stateId: "NY",
+          partyId: "DEM",
+          organization: 50,
+          chairId: null,
+          viceChairId: null,
+          treasurerId: null,
+          treasury: 100,
+          stateTaxRate: 5,
+          politicalStrength: 10,
+          hasPresence: true,
+          updatedAt: updated,
+        } as StatePartyOrg,
+        {
+          _id: "US_ME_DEM",
+          countryId: "US",
+          stateId: "ME",
+          partyId: "DEM",
+          organization: 30,
+          chairId: null,
+          viceChairId: null,
+          treasurerId: null,
+          treasury: 50,
+          stateTaxRate: 5,
+          politicalStrength: 5,
+          hasPresence: true,
+        } as StatePartyOrg,
+      ],
+      popByState
+    );
+    expect(rolledOrgs).toHaveLength(1);
+    expect(rolledOrgs[0].updatedAt).toEqual(updated);
+    expect(rolledOrgs[0].createdAt).toEqual(updated);
+
+    const rolledDemos = rollupDemographicsForRp(
+      "US",
+      [
+        {
+          _id: "NY",
+          countryId: "US",
+          categoryWeights: { urban: 80, rural: 20 },
+        } as unknown as StateDemographics,
+      ],
+      popByState
+    );
+    expect(rolledDemos).toHaveLength(1);
+    expect(rolledDemos[0].lastUpdated).toBeInstanceOf(Date);
+    expect(Number.isNaN(rolledDemos[0].lastUpdated.getTime())).toBe(false);
+
+    const rolledPools = rollupRegistrationPoolsForRp(
+      "US",
+      [
+        {
+          _id: "US_NY",
+          countryId: "US",
+          stateId: "NY",
+          independent: 20,
+          unregistered: 10,
+        } as StateRegistrationPool,
+      ],
+      popByState
+    );
+    expect(rolledPools).toHaveLength(1);
+    expect(rolledPools[0].lastUpdatedTurn).toBe(0);
+    expect(rolledPools[0].updatedAt).toBeInstanceOf(Date);
+    expect(rolledPools[0].createdAt).toEqual(rolledPools[0].updatedAt);
+  });
+
   it("scales opening profiles to conserve plants across fewer regions", () => {
     const usScaled = scaleRpOpeningProfile(
       { sectorCount: 6, plantsPerSector: 4, startingCapitalAnchor: 12_000_000 },
