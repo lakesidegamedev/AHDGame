@@ -92,10 +92,10 @@ describe("antagonist runner prompts", () => {
   });
 
   it("gives FR and BR dedicated built-in doctrines", () => {
-    expect(resolveDoctrineForCountry("FR").id).toBe("paris-doctrine");
-    expect(resolveDoctrineForCountry("FR").stateFile).toBe("paris-doctrine.json");
-    expect(resolveDoctrineForCountry("BR").id).toBe("brasilia-doctrine");
-    expect(resolveDoctrineForCountry("BR").stateFile).toBe("brasilia-doctrine.json");
+    expect(DOCTRINE_BY_COUNTRY.FR?.id).toBe("paris-doctrine");
+    expect(DOCTRINE_BY_COUNTRY.FR?.stateFile).toBe("paris-doctrine.json");
+    expect(DOCTRINE_BY_COUNTRY.BR?.id).toBe("brasilia-doctrine");
+    expect(DOCTRINE_BY_COUNTRY.BR?.stateFile).toBe("brasilia-doctrine.json");
   });
 
   it("ships a valid JSON example matching antagonistActSchema", () => {

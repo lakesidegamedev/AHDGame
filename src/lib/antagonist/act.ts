@@ -47,7 +47,6 @@ import type {
 } from "@/lib/nppAutonomy/foreignPolicyShared";
 import { imposeEmbargo, liftEmbargo } from "@/lib/trade/commands/embargoCommands";
 import { TRADE_EMBARGO_MAX_DURATION_TURNS } from "@/lib/trade/constants";
-import { nationalizeSector } from "@/lib/nationalization/ownershipTransition";
 import {
   DIPLOMATIC_THREAD_INTENTS,
   ULTIMATUM_CONSEQUENCES,
@@ -178,14 +177,6 @@ export const antagonistActionSchema = z.discriminatedUnion("type", [
     body: z.string().trim().min(1).max(1200).optional(),
   }),
   z.object({
-    type: z.literal("host_org_summit"),
-    organizationId: z.string().trim().min(1),
-    theme: z.enum(["security", "trade", "climate_ai", "emergency_crisis"]),
-    title: z.string().trim().min(3).max(140),
-    communique: z.string().trim().min(4).max(1200),
-    attendees: z.array(countryCodeSchema).max(20).optional(),
-  }),
-  z.object({
     type: z.literal("nationalize_foreign_asset"),
     sectorId: z.string().trim().min(1).optional(),
     targetSectorId: z.string().trim().min(1).optional(),
@@ -193,6 +184,9 @@ export const antagonistActionSchema = z.discriminatedUnion("type", [
     corporationId: z.string().trim().min(1).optional(),
     targetCountryId: countryCodeSchema.optional(),
     compensationTier: z.enum(["fair", "discounted", "seizure"]).optional(),
+  }),
+  z.object({
+    type: z.literal("send_diplomatic_thread"),
     targetCountryId: countryCodeSchema,
     intent: z.enum(DIPLOMATIC_THREAD_INTENTS),
     subject: z.string().trim().min(2).max(140),
