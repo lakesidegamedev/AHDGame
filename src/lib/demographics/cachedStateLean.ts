@@ -4,7 +4,7 @@ import { buildGranularElectorateSubstrate } from "@/lib/demographics/granularEle
 import { electorateMeanLean, type ElectorateLean } from "./electorateLean";
 import { RP_MACRO_REGIONS, isRpRegionId } from "@/lib/world/rp/rpModeManifest";
 import { getCountryLayer1Model } from "@/lib/seeds/international";
-import { US_STATES } from "@/lib/constants/states";
+import { US_STATES } from "@/lib/countries/us/usStateCodes";
 import { eraForPreset } from "@/lib/seeds/presetSelector";
 
 export interface CachedStateLeanContext {
@@ -21,7 +21,7 @@ function macroRegionMemberIds(countryId: string, stateId: string, preset?: strin
   const def = RP_MACRO_REGIONS[countryId]?.find((region) => region.id === stateId);
   if (!def) return [];
   if (def.members !== "*") return [...def.members];
-  if (countryId === "US") return US_STATES.map((state) => state.id);
+  if (countryId === "US") return [...US_STATES];
   const era = eraForPreset(preset ?? "2027-default");
   const model = getCountryLayer1Model(countryId, era);
   return model ? Object.keys(model.census) : [];
