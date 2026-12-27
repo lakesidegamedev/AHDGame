@@ -64,9 +64,7 @@ export default async function WorldPage() {
       snapshot: nationSnapshots[id],
       governmentTypeLabel: config.governmentTypeLabel,
       executiveTitle: config.executiveTitle,
-      backgroundCountry:
-        isRpBackgroundCountry(preset, id, gameState?.regionMode) ||
-        countryAccess[id].status === "background",
+      backgroundCountry: isRpBackgroundCountry(preset, id, gameState?.regionMode),
     };
   });
   return (

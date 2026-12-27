@@ -169,7 +169,9 @@ describe("worldAccess viral invite chain", () => {
     await db.collection("users").insertOne(arrivingUser);
     const updated = await applyPendingWorldAccessGrant(db, arrivingUser);
     expect(updated.role).toBe("moderator");
-    expect(updated.worldAccessGrantedAt).toBeInstanceOf(Date);
+    expect((updated as { worldAccessGrantedAt?: unknown }).worldAccessGrantedAt).toBeInstanceOf(
+      Date
+    );
 
     const ownedCodes = await db
       .collection("worldAccessCodes")

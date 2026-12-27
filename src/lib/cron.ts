@@ -358,10 +358,11 @@ function installSchedule(
               if (!currentState.isActive) {
                 const now = new Date();
                 const threshold = new Date(now.getTime() + 60_000);
+                const scheduledTurn = currentState.nextScheduledTurn;
                 const dueForScheduledLaunch =
                   !currentState.pausedAt &&
-                  currentState.nextScheduledTurn instanceof Date &&
-                  currentState.nextScheduledTurn.getTime() <= threshold.getTime();
+                  scheduledTurn instanceof Date &&
+                  scheduledTurn.getTime() <= threshold.getTime();
                 if (!dueForScheduledLaunch) {
                   logger.info("Cron", "Turn system is not active, skipping turn");
                   return "skipped";
@@ -389,7 +390,7 @@ function installSchedule(
                   return "skipped";
                 }
                 logger.info("Cron", "Scheduled launch time reached; activating turn system", {
-                  scheduledAt: currentState.nextScheduledTurn.toISOString(),
+                  scheduledAt: scheduledTurn.toISOString(),
                 });
               }
 

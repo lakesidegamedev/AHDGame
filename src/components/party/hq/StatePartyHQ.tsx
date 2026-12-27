@@ -15,7 +15,6 @@ import { orgTier, toneColor } from "./orgTier";
 import { CURRENCY_SYMBOLS } from "@/lib/constants/currencyCodes";
 import { getSeedCurrencyCode } from "@/lib/currency/rules/seedCurrencyCode";
 import { useWorldFlags } from "@/hooks/useWorldFlags";
-import type { CountryId } from "@/lib/constants/countriesCore";
 import { apiErrorText } from "@/lib/errors/catalog";
 import { fmtMoney } from "./formatters";
 import { pillClass } from "@/components/ui/selectedState";

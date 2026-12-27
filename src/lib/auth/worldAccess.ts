@@ -12,7 +12,8 @@ const CODE_GROUP_LENGTH = 4;
 
 export type WorldAccessCodeKind = "admin" | "invite";
 
-export interface WorldAccessCodeDoc extends Document {
+export interface WorldAccessCodeDoc {
+  _id?: ObjectId;
   code: string;
   kind: WorldAccessCodeKind;
   ownerUserId?: string;

@@ -376,7 +376,7 @@ describe("rpRegionRollup", () => {
           _id: "NY",
           countryId: "US",
           categoryWeights: { urban: 80, rural: 20 },
-        } as StateDemographics,
+        } as unknown as StateDemographics,
       ],
       popByState
     );

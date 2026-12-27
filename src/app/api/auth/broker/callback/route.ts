@@ -149,7 +149,7 @@ export async function GET(request: Request) {
   const users = usersCollection<Document>(db);
   const now = new Date();
 
-  let userDoc = await users.findOne({ _id: userOid });
+  let userDoc: Document | null = await users.findOne({ _id: userOid });
   if (userDoc?.isBanned === true) {
     const reason = encodeURIComponent(
       typeof userDoc.banReason === "string" && userDoc.banReason
@@ -219,26 +219,26 @@ export async function GET(request: Request) {
     }
   }
 
-  userDoc = await applyPendingWorldAccessGrant(db, userDoc);
+  const activeUserDoc = await applyPendingWorldAccessGrant(db, userDoc);
 
-  const effectiveRole = typeof userDoc.role === "string" ? userDoc.role : "player";
-  const effectiveIsAdmin = userDoc.isAdmin === true || effectiveRole === "admin";
+  const effectiveRole = typeof activeUserDoc.role === "string" ? activeUserDoc.role : "player";
+  const effectiveIsAdmin = activeUserDoc.isAdmin === true || effectiveRole === "admin";
   const hasWorldAccess = isUserAdmittedToWorld({
     role: effectiveRole,
     isAdmin: effectiveIsAdmin,
-    worldAccessGrantedAt: userDoc.worldAccessGrantedAt as Date | null | undefined,
+    worldAccessGrantedAt: activeUserDoc.worldAccessGrantedAt as Date | null | undefined,
   });
 
   const existingChar = await charactersCollection(db).findOne(
-    userDoc.activeCharacterId
-      ? { _id: userDoc.activeCharacterId, userId: userOid }
+    activeUserDoc.activeCharacterId
+      ? { _id: activeUserDoc.activeCharacterId, userId: userOid }
       : { userId: userOid },
     { projection: { _id: 1 } }
   );
   const hasCharacter = Boolean(existingChar);
 
   const issued = await resolveReauthIssuedAt(
-    userDoc.authRevokedAt instanceof Date ? userDoc.authRevokedAt : undefined
+    activeUserDoc.authRevokedAt instanceof Date ? activeUserDoc.authRevokedAt : undefined
   );
   if (!issued.ok) {
     return clearStateCookie(redirectTo("/login?error=broker_exchange"));
@@ -246,8 +246,8 @@ export async function GET(request: Request) {
 
   const token = await new SignJWT({
     userId: userIdStr,
-    email: typeof userDoc.email === "string" ? userDoc.email : incomingEmail,
-    username: typeof userDoc.username === "string" ? userDoc.username : usernameLower,
+    email: typeof activeUserDoc.email === "string" ? activeUserDoc.email : incomingEmail,
+    username: typeof activeUserDoc.username === "string" ? activeUserDoc.username : usernameLower,
     role: effectiveRole,
     isAdmin: effectiveIsAdmin,
   })
