@@ -1,5 +1,6 @@
 import type { PartySeed } from "@/lib/seeds/reference/politicalParties";
 import { PARTY_ROSTERS_2027 } from "@/lib/seeds/partyRosters2027";
+import { PARTY_ROSTERS_2019 } from "@/lib/seeds/partyRosters2019";
 
 /**
  * Greece default political parties.
@@ -8,6 +9,7 @@ import { PARTY_ROSTERS_2027 } from "@/lib/seeds/partyRosters2027";
  */
 export const grParties: PartySeed[] = [
   ...(PARTY_ROSTERS_2027.GR ?? []),
+  ...(PARTY_ROSTERS_2019.GR ?? []),
   // ─── 1979 Third Republic (continuous into 1991) ────────────────────────
   {
     seedOrder: 1,

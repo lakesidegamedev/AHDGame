@@ -19,6 +19,7 @@ import {
   RU_UN_MEMBER_SINCE,
   RU_WORLD_REGION,
 } from "./geographyFacts";
+import { ruRegionCensusData2019 } from "./data/ruRegionCensusData2019";
 
 /**
  * Where Russia is, and who lives there.
@@ -38,6 +39,7 @@ const regionNames: Record<string, string> = Object.fromEntries(
 );
 
 const censusBundles = {
+  "2019-default": ruRegionCensusData2019,
   "1953-default": { ...ruRegionCensusData1953, ...buildColdWarRepublicCensus("1953-default") },
   "1979-default": { ...ruRegionCensusData, ...buildColdWarRepublicCensus("1979-default") },
   "2027-default": ruRegionCensusData2027,

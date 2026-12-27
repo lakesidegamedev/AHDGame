@@ -1,5 +1,6 @@
 import type { PartySeed } from "@/lib/seeds/reference/politicalParties";
 import { PARTY_ROSTERS_2027 } from "@/lib/seeds/partyRosters2027";
+import { PARTY_ROSTERS_2019 } from "@/lib/seeds/partyRosters2019";
 
 /**
  * Italy default political parties (First Republic).
@@ -11,6 +12,7 @@ import { PARTY_ROSTERS_2027 } from "@/lib/seeds/partyRosters2027";
  */
 export const itParties: PartySeed[] = [
   ...(PARTY_ROSTERS_2027.IT ?? []),
+  ...(PARTY_ROSTERS_2019.IT ?? []),
   {
     seedOrder: 1,
     countryId: "IT",

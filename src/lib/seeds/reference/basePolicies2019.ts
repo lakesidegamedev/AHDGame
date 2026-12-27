@@ -15,8 +15,8 @@
  * `COUNTRY_POLICY_CONFIGS` because `budgets.ts` reads them for the 1979 and
  * 1991 budget seeds; do not delete them here.
  *
- * Post-communist legislation for PL/HU/RO/BG is out of scope; when authored,
- * its blocks belong in this file.
+ * Post-communist 2019 blocks cover PL/HU/RO/BG/RU with the modern 2019 region
+ * rosters; country-scoped legislation supplies their tax/spending instruments.
  */
 import type { CountryPolicyConfig } from "./basePolicies";
 import { states } from "../../countries/us/data/usStates";
@@ -33,6 +33,7 @@ import { trRegions } from "@/lib/countries/tr/data/trRegions";
 import { grRegions } from "@/lib/countries/gr/data/grRegions";
 import { atRegions } from "@/lib/countries/at/data/atRegions";
 import { fiRegions } from "@/lib/countries/fi/data/fiRegions";
+import { modernRegions2019 } from "./modernRegions2019";
 
 export const COUNTRY_POLICY_CONFIGS_2019: Record<string, CountryPolicyConfig> = {
   us: {
@@ -954,5 +955,38 @@ export const COUNTRY_POLICY_CONFIGS_2019: Record<string, CountryPolicyConfig> = 
       tr_local_grants: 3,
     },
     regions: trRegions,
+  },
+  // Post-communist 2019 states: same modern roster shape as the 2027 policy map.
+  // Tax and spending instruments live in their country-scoped legislation types;
+  // defaults empty means the seeded center option, not absent policy records.
+  hu: {
+    nationalStateId: "hu_national",
+    defaults: {},
+    optionIndexes: {},
+    regions: modernRegions2019("HU"),
+  },
+  pl: {
+    nationalStateId: "pl_national",
+    defaults: {},
+    optionIndexes: {},
+    regions: modernRegions2019("PL"),
+  },
+  ro: {
+    nationalStateId: "ro_national",
+    defaults: {},
+    optionIndexes: {},
+    regions: modernRegions2019("RO"),
+  },
+  bg: {
+    nationalStateId: "bg_national",
+    defaults: {},
+    optionIndexes: {},
+    regions: modernRegions2019("BG"),
+  },
+  ru: {
+    nationalStateId: "ru_national",
+    defaults: {},
+    optionIndexes: {},
+    regions: modernRegions2019("RU"),
   },
 };

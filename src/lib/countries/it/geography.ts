@@ -18,6 +18,8 @@ import {
   IT_UN_MEMBER_SINCE,
   IT_WORLD_REGION,
 } from "./geographyFacts";
+import { itRegionCensusData2019 } from "./data/itRegionCensusData2019";
+import { itMetricPresets2019 } from "./data/itMetricPresets2019";
 
 /**
  * Where Italy is, and who lives there.
@@ -38,12 +40,14 @@ const regionNames: Record<string, string> = Object.fromEntries(
 );
 
 const censusBundles = {
+  "2019-default": itRegionCensusData2019,
   "1953-default": itRegionCensusData1953,
   "1979-default": itRegionCensusData,
   "2027-default": itRegionCensusData2027,
 };
 
 const metricPresetBundles = {
+  "2019-default": itMetricPresets2019,
   "1953-default": itMetricPresets1953,
   "2027-default": itMetricPresets2027,
 };

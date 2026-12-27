@@ -1,5 +1,6 @@
 import type { PartySeed } from "@/lib/seeds/reference/politicalParties";
 import { PARTY_ROSTERS_2027 } from "@/lib/seeds/partyRosters2027";
+import { PARTY_ROSTERS_2019 } from "@/lib/seeds/partyRosters2019";
 
 /**
  * Turkey default political parties.
@@ -16,6 +17,7 @@ import { PARTY_ROSTERS_2027 } from "@/lib/seeds/partyRosters2027";
  */
 export const trParties: PartySeed[] = [
   ...(PARTY_ROSTERS_2027.TR ?? []),
+  ...(PARTY_ROSTERS_2019.TR ?? []),
   // ─── 1953 DP era ───────────────────────────────────────────────────────
   {
     seedOrder: 10,

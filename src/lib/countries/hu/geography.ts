@@ -14,6 +14,7 @@ import {
   HU_UN_MEMBER_SINCE,
   HU_WORLD_REGION,
 } from "./geographyFacts";
+import { huRegionCensusData2019 } from "./data/huRegionCensusData2019";
 
 /**
  * Where Hungary is, and who lives there.
@@ -35,6 +36,7 @@ const regionNames: Record<string, string> = Object.fromEntries(
 );
 
 const censusBundles = {
+  "2019-default": huRegionCensusData2019,
   "1953-default": huRegionCensusData1953,
   "2027-default": huRegionCensusData2027,
 };

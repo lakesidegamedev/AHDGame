@@ -1,5 +1,6 @@
 import type { PartySeed } from "@/lib/seeds/reference/politicalParties";
 import { PARTY_ROSTERS_2027 } from "@/lib/seeds/partyRosters2027";
+import { PARTY_ROSTERS_2019 } from "@/lib/seeds/partyRosters2019";
 
 /**
  * Sweden default political parties.
@@ -17,6 +18,7 @@ import { PARTY_ROSTERS_2027 } from "@/lib/seeds/partyRosters2027";
  */
 export const seParties: PartySeed[] = [
   ...(PARTY_ROSTERS_2027.SE ?? []),
+  ...(PARTY_ROSTERS_2019.SE ?? []),
   {
     seedOrder: 1,
     countryId: "SE",

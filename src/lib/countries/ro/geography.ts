@@ -14,6 +14,7 @@ import {
   RO_UN_MEMBER_SINCE,
   RO_WORLD_REGION,
 } from "./geographyFacts";
+import { roRegionCensusData2019 } from "./data/roRegionCensusData2019";
 
 /**
  * Where Romania is, and who lives there.
@@ -33,6 +34,7 @@ const regionNames: Record<string, string> = Object.fromEntries(
 );
 
 const censusBundles = {
+  "2019-default": roRegionCensusData2019,
   "1953-default": roRegionCensusData1953,
   "2027-default": roRegionCensusData2027,
 };

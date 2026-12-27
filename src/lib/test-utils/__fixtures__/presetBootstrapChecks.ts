@@ -122,4 +122,85 @@ export function registerPresetBootstrapChecks(preset: ShippingPreset) {
     if (preset === "1953-default") expect(eastGermanParties).toBeGreaterThan(0);
     else expect(eastGermanParties).toBe(0);
   });
+
+  if (preset === "2019-default") {
+    it("seeds complete 2019 substrate for every enabled country", async () => {
+      const { db } = built;
+      const countries = [
+        "US",
+        "UK",
+        "JP",
+        "DE",
+        "IE",
+        "BR",
+        "CN",
+        "NG",
+        "HU",
+        "PL",
+        "RO",
+        "BG",
+        "RU",
+        "FR",
+        "IT",
+        "ES",
+        "SE",
+        "TR",
+        "GR",
+        "AT",
+        "FI",
+      ] as const;
+      const failures: string[] = [];
+      for (const countryId of countries) {
+        const regions = await db.collection("states").find({ countryId }).toArray();
+        const stateIds = regions.map((r) => String(r._id));
+        if (regions.length === 0) {
+          failures.push(`${countryId}: no states`);
+          continue;
+        }
+        const checks: Array<[string, number, number]> = [
+          [
+            "politicalParties",
+            await db.collection("politicalParties").countDocuments({ countryId }),
+            1,
+          ],
+          ["statePartyOrg", await db.collection("statePartyOrg").countDocuments({ countryId }), 1],
+          [
+            "stateDemographics",
+            await db.collection("stateDemographics").countDocuments({ countryId }),
+            regions.length,
+          ],
+          [
+            "stateRegistrationPool",
+            await db.collection("stateRegistrationPool").countDocuments({ countryId }),
+            regions.length,
+          ],
+          [
+            "politicalMetrics",
+            await db.collection("politicalMetrics").countDocuments({ countryId }),
+            regions.length,
+          ],
+          [
+            "regionDemographics",
+            await db.collection("regionDemographics").countDocuments({ _id: { $in: stateIds } }),
+            regions.length,
+          ],
+          [
+            "macroMetrics",
+            await db.collection("macroMetrics").countDocuments({ _id: { $in: stateIds } }),
+            regions.length,
+          ],
+          [
+            "stateBaselines",
+            await db.collection("stateBaselines").countDocuments({ _id: { $in: stateIds } }),
+            regions.length,
+          ],
+          ["federalBudget", await db.collection("federalBudget").countDocuments({ countryId }), 1],
+        ];
+        for (const [name, actual, minimum] of checks) {
+          if (actual < minimum) failures.push(`${countryId}: ${name}=${actual} < ${minimum}`);
+        }
+      }
+      expect(failures, failures.join("; ")).toEqual([]);
+    });
+  }
 }

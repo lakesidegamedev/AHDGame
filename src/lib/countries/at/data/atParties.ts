@@ -1,5 +1,6 @@
 import type { PartySeed } from "@/lib/seeds/reference/politicalParties";
 import { PARTY_ROSTERS_2027 } from "@/lib/seeds/partyRosters2027";
+import { PARTY_ROSTERS_2019 } from "@/lib/seeds/partyRosters2019";
 
 /**
  * Austria default political parties.
@@ -15,6 +16,7 @@ import { PARTY_ROSTERS_2027 } from "@/lib/seeds/partyRosters2027";
  */
 export const atParties: PartySeed[] = [
   ...(PARTY_ROSTERS_2027.AT ?? []),
+  ...(PARTY_ROSTERS_2019.AT ?? []),
   // ─── 1979 Kreisky era (continuous into 1991) ───────────────────────────
   {
     seedOrder: 1,

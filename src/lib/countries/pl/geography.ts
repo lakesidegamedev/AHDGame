@@ -14,6 +14,7 @@ import {
   PL_UN_MEMBER_SINCE,
   PL_WORLD_REGION,
 } from "./geographyFacts";
+import { plRegionCensusData2019 } from "./data/plRegionCensusData2019";
 
 /**
  * Where Poland is, and who lives there.
@@ -33,6 +34,7 @@ const regionNames: Record<string, string> = Object.fromEntries(
 );
 
 const censusBundles = {
+  "2019-default": plRegionCensusData2019,
   "1953-default": plRegionCensusData1953,
   "2027-default": plRegionCensusData2027,
 };

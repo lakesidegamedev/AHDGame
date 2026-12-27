@@ -1,5 +1,6 @@
 import type { PartySeed } from "@/lib/seeds/reference/politicalParties";
 import { PARTY_ROSTERS_2027 } from "@/lib/seeds/partyRosters2027";
+import { PARTY_ROSTERS_2019 } from "@/lib/seeds/partyRosters2019";
 
 /**
  * Spain default political parties.
@@ -16,6 +17,7 @@ import { PARTY_ROSTERS_2027 } from "@/lib/seeds/partyRosters2027";
  */
 export const esParties: PartySeed[] = [
   ...(PARTY_ROSTERS_2027.ES ?? []),
+  ...(PARTY_ROSTERS_2019.ES ?? []),
   // ─── 1953 Franco dictatorship ──────────────────────────────────────────
   {
     seedOrder: 10,

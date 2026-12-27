@@ -21,6 +21,7 @@ import { build1999RegistrationSeeds } from "@/lib/countries/us/data/usRegistrati
 import { build2007RegistrationSeeds } from "@/lib/countries/us/data/usRegistrationLanes2007";
 import { build2023RegistrationSeeds } from "@/lib/countries/us/data/usRegistrationLanes2023";
 import { build2027RegistrationSeeds } from "@/lib/seeds/registration/registrationLanes2027";
+import { build2019RegistrationSeeds } from "@/lib/seeds/registration/registrationLanes2019";
 import type { CountryId } from "@/lib/constants/countries";
 import {
   isRpDemotedCountry,
@@ -52,7 +53,10 @@ interface SeedResult {
  * (e.g. 2019 Reg shares in a 1991 game).
  */
 function selectSeedBundle(presetId: string): StateRegistrationSeed[] | null {
-  if (presetId === "2019-default" || presetId === "empty" || presetId === "2019-no-parties") {
+  if (presetId === "2019-default") {
+    return build2019RegistrationSeeds();
+  }
+  if (presetId === "empty" || presetId === "2019-no-parties") {
     return buildAllRegistrationSeeds();
   }
   if (presetId === "1953-default") {
@@ -260,26 +264,51 @@ export async function seedRegistrationLanes(
     }
 
     // Update each party's statePartyOrg row with its org+reg from the seed.
+    const preserveOrg =
+      presetId === "2019-default" && ["IE", "BR", "NG", "CN"].includes(row.countryId);
     for (const share of row.parties) {
       const sequentialId = countryLookup.get(share.abbr.toUpperCase());
       if (!sequentialId) {
         result.warnings.push(
-          `${row.countryId}/${row.stateId}: party abbr "${share.abbr}" not found in DB — skipping party`
+          `${row.countryId}/${row.stateId}: party abbr "${share.abbr}" not found — skipping party`
         );
         continue;
       }
       const docId = `${row.stateId}_${sequentialId}`;
+      const setFields: Record<string, unknown> = {
+        registration: share.reg,
+        updatedAt: now,
+      };
+      if (!preserveOrg) setFields.organization = share.org;
+      const update =
+        presetId === "2019-default"
+          ? {
+              $set: {
+                countryId: row.countryId,
+                stateId: row.stateId,
+                partyId: sequentialId,
+                ...setFields,
+              },
+              $setOnInsert: {
+                chairId: null,
+                viceChairId: null,
+                treasurerId: null,
+                treasury: 0,
+                stateTaxRate: 0,
+                politicalStrength: 0,
+                hasPresence: true,
+                consecutiveLosses: 0,
+                createdAt: now,
+                ...(preserveOrg ? { organization: share.org } : {}),
+              },
+            }
+          : { $set: setFields };
       const writeResult = await statePartyOrgCollection(db).updateOne(
         { _id: docId },
-        {
-          $set: {
-            organization: share.org,
-            registration: share.reg,
-            updatedAt: now,
-          },
-        }
+        update,
+        presetId === "2019-default" ? { upsert: true } : undefined
       );
-      if (writeResult.matchedCount === 0) {
+      if (writeResult.matchedCount === 0 && (writeResult.upsertedCount ?? 0) === 0) {
         result.warnings.push(
           `${row.countryId}/${row.stateId}: no statePartyOrg row for ${share.abbr} (${docId})`
         );

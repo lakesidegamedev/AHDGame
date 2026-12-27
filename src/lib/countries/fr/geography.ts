@@ -18,6 +18,8 @@ import {
   FR_UN_MEMBER_SINCE,
   FR_WORLD_REGION,
 } from "./geographyFacts";
+import { frRegionCensusData2019 } from "./data/frRegionCensusData2019";
+import { frMetricPresets2019 } from "./data/frMetricPresets2019";
 
 /**
  * Where France is, and who lives there.
@@ -40,12 +42,14 @@ const regionNames: Record<string, string> = Object.fromEntries(
 );
 
 const censusBundles = {
+  "2019-default": frRegionCensusData2019,
   "1953-default": frRegionCensusData1953,
   "1979-default": frRegionCensusData1979,
   "2027-default": frRegionCensusData2027,
 };
 
 const metricPresetBundles = {
+  "2019-default": frMetricPresets2019,
   "1953-default": frMetricPresets1953,
 };
 

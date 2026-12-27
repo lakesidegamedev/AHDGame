@@ -1,5 +1,6 @@
 import type { PartySeed } from "@/lib/seeds/reference/politicalParties";
 import { PARTY_ROSTERS_2027 } from "@/lib/seeds/partyRosters2027";
+import { PARTY_ROSTERS_2019 } from "@/lib/seeds/partyRosters2019";
 
 /**
  * France default political parties.
@@ -15,6 +16,7 @@ import { PARTY_ROSTERS_2027 } from "@/lib/seeds/partyRosters2027";
  */
 export const frParties: PartySeed[] = [
   ...(PARTY_ROSTERS_2027.FR ?? []),
+  ...(PARTY_ROSTERS_2019.FR ?? []),
   // ─── 1953 Fourth Republic ──────────────────────────────────────────────
   {
     seedOrder: 10,
