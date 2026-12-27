@@ -104,6 +104,7 @@
       "currencyCode": "EUR",
       "exchangeName": "Borsa Italiana",
       "exchangeKind": "market",
+      "majorPartyIds": ["fdi", "pd", "m5s", "lega", "fi", "avs"],
       "legislature": {
         "name": "Parliament",
         "path": "/country/it/legislature",
