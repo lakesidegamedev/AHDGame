@@ -35,6 +35,8 @@ import { AB_ECONOMY } from "@/lib/countries/ab/economy";
 import { RTX_ECONOMY } from "@/lib/countries/rtx/economy";
 import { NEN_ECONOMY } from "@/lib/countries/nen/economy";
 import { RCA_ECONOMY } from "@/lib/countries/rca/economy";
+import { IN_ECONOMY } from "@/lib/countries/in/economy";
+import { AU_ECONOMY } from "@/lib/countries/au/economy";
 
 /**
  * Political Strength reserve and pressure-ladder constants for Phase 3.
@@ -107,6 +109,8 @@ export const TREASURY_PS_RATE_BY_COUNTRY: Record<CountryId, { national: number; 
   RTX: RTX_ECONOMY.tax.treasuryPsRate,
   NEN: NEN_ECONOMY.tax.treasuryPsRate,
   RCA: RCA_ECONOMY.tax.treasuryPsRate,
+  IN: IN_ECONOMY.tax.treasuryPsRate,
+  AU: AU_ECONOMY.tax.treasuryPsRate,
 } as const;
 
 // ─── Pressure ladder ────────────────────────────────────────────────────────
@@ -250,6 +254,8 @@ export const REGION_COUNT_BY_COUNTRY: Record<CountryId, number> = {
   RTX: 6, // 6 authored regions (seeded at independence)
   NEN: 6, // 6 authored regions (seeded at independence)
   RCA: 6, // 6 authored regions (seeded at independence)
+  IN: 6, // 6 authored macro-regions (2027-default)
+  AU: 8, // 6 states + 2 territories (2027-default)
 } as const;
 
 /**

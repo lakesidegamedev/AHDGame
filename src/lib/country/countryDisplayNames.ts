@@ -49,6 +49,8 @@ const COUNTRY_NAMES: Record<CountryId, string> = {
   AT: "Austria",
   FI: "Finland",
   DD: "East Germany",
+  IN: "India",
+  AU: "Australia",
 };
 
 const COUNTRY_ERA_NAMES: Record<string, Partial<Record<CountryId, string>>> = {

@@ -64,6 +64,8 @@ import { HU_NATIONAL_BUDGET_2027 } from "@/lib/countries/hu/data/nationalBudget2
 import { BG_NATIONAL_BUDGET_2027 } from "@/lib/countries/bg/data/nationalBudget2027";
 import { CA_NATIONAL_BUDGET_2027 } from "@/lib/countries/ca/data/nationalBudget2027";
 import { UKR_NATIONAL_BUDGET_2027 } from "@/lib/countries/ukr/data/nationalBudget2027";
+import { IN_NATIONAL_BUDGET_2027 } from "@/lib/countries/in/data/nationalBudget2027";
+import { AU_NATIONAL_BUDGET_2027 } from "@/lib/countries/au/data/nationalBudget2027";
 import { US_NATIONAL_BUDGET_2007 } from "@/lib/countries/us/data/nationalBudget2007";
 import { US_NATIONAL_BUDGET_1999 } from "@/lib/countries/us/data/nationalBudget1999";
 import { US_NATIONAL_BUDGET_1991 } from "@/lib/countries/us/data/nationalBudget1991";
@@ -175,6 +177,18 @@ import {
   UKR_PUBLIC_SEQUENTIAL_ID,
 } from "@/lib/countries/ukr/data/ukrCorporations";
 import {
+  IN_PUBLIC_CORPORATION_OID,
+  IN_PUBLIC_CEO_OID,
+  IN_PUBLIC_USER_OID,
+  IN_PUBLIC_SEQUENTIAL_ID,
+} from "@/lib/countries/in/data/inCorporations";
+import {
+  AU_PUBLIC_CORPORATION_OID,
+  AU_PUBLIC_CEO_OID,
+  AU_PUBLIC_USER_OID,
+  AU_PUBLIC_SEQUENTIAL_ID,
+} from "@/lib/countries/au/data/auCorporations";
+import {
   DD_PUBLIC_CORPORATION_OID,
   DD_PUBLIC_CEO_OID,
   DD_PUBLIC_USER_OID,
@@ -184,6 +198,8 @@ import { getCountryConfig } from "@/lib/constants/countries";
 import { computeStateEnterpriseSeedRevenue } from "@/lib/seeds/reference/stateEnterpriseSizing";
 import { getStateResourceCapacity, lookupStateResourceCapacity } from "./stateResourceCapacity";
 import { CA_ECONOMY } from "@/lib/countries/ca/economy";
+import { IN_ECONOMY } from "@/lib/countries/in/economy";
+import { AU_ECONOMY } from "@/lib/countries/au/economy";
 
 /**
  * Default legal structure stamped on each country's sovereign issuer corporation.
@@ -234,6 +250,8 @@ export const SOVEREIGN_CORP_LEGAL_STRUCTURE: Partial<Record<CountryId, LegalStru
   GR: GR_ECONOMY.sovereignCorpLegalStructure,
   AT: AT_ECONOMY.sovereignCorpLegalStructure,
   FI: FI_ECONOMY.sovereignCorpLegalStructure,
+  IN: IN_ECONOMY.sovereignCorpLegalStructure,
+  AU: AU_ECONOMY.sovereignCorpLegalStructure,
 };
 
 const budgetLegislationById = new Map(legislationTypes.map((type) => [type._id, type] as const));
@@ -266,7 +284,9 @@ type SupportedBudgetCountryId =
   | "UKR"
   | "CS"
   | "BAL"
-  | "CA";
+  | "CA"
+  | "IN"
+  | "AU";
 type SupportedNationalBudget = Omit<FederalBudget, "updatedAt">;
 
 export interface NationalBudgetSeedConfig {
@@ -314,7 +334,9 @@ export interface NationalBudgetSeedConfig {
     | "YUD"
     | "BGL"
     | "CSK"
-    | "CAD";
+    | "CAD"
+    | "INR"
+    | "AUD";
   economicFactors: SupportedNationalBudget["economicFactors"];
   taxBaseRatios: {
     taxableIncome: number;
@@ -2150,6 +2172,8 @@ export const NATIONAL_BUDGET_SEED_CONFIGS_2027: NationalBudgetSeedConfig[] = [
   BG_NATIONAL_BUDGET_2027,
   CA_NATIONAL_BUDGET_2027,
   UKR_NATIONAL_BUDGET_2027,
+  IN_NATIONAL_BUDGET_2027,
+  AU_NATIONAL_BUDGET_2027,
   ...MODERN_NATIONAL_BUDGETS_2027,
 ];
 
@@ -3978,6 +4002,24 @@ export function generateCountryOwnedSeedData(
             sequentialId: UKR_PUBLIC_SEQUENTIAL_ID,
             name: "Ukraine",
             headquartersState: "UKR_KYI",
+          },
+          {
+            countryId: "IN" as const,
+            oid: IN_PUBLIC_CORPORATION_OID,
+            ceoOid: IN_PUBLIC_CEO_OID,
+            userOid: IN_PUBLIC_USER_OID,
+            sequentialId: IN_PUBLIC_SEQUENTIAL_ID,
+            name: "India",
+            headquartersState: "IN_NOR",
+          },
+          {
+            countryId: "AU" as const,
+            oid: AU_PUBLIC_CORPORATION_OID,
+            ceoOid: AU_PUBLIC_CEO_OID,
+            userOid: AU_PUBLIC_USER_OID,
+            sequentialId: AU_PUBLIC_SEQUENTIAL_ID,
+            name: "Australia",
+            headquartersState: "AU_ACT",
           },
         ]
       : []),

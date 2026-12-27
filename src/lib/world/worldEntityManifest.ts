@@ -775,10 +775,15 @@ const POST_COLD_WAR_ECONOMY: CountryId[] = [
 function accessMap(
   player: readonly CountryId[],
   economy: readonly CountryId[],
-  hidden: readonly CountryId[] = []
+  hidden: readonly CountryId[] = [],
+  presetId?: string
 ): Partial<Record<CountryId, LegacyCountryAccess>> {
   const classified = new Set<CountryId>([...player, ...economy, ...hidden]);
-  const remaining = COUNTRY_ORDER.filter((countryId) => !classified.has(countryId));
+  const remaining = COUNTRY_ORDER.filter(
+    (countryId) =>
+      !classified.has(countryId) &&
+      (!presetId || !isShippingPreset(presetId) || tierFor(presetId, countryId) !== "absent")
+  );
   return Object.fromEntries([
     ...player.map((countryId) => [countryId, "player"] as const),
     ...economy.map((countryId) => [countryId, "economy-preview"] as const),
@@ -941,7 +946,9 @@ function classify2027SeededCountries(
     countryHasFeature("trAdmin", entry.entityId) ||
     countryHasFeature("itAdmin", entry.entityId) ||
     countryHasFeature("seAdmin", entry.entityId) ||
-    countryHasFeature("ngAdmin", entry.entityId)
+    countryHasFeature("ngAdmin", entry.entityId) ||
+    countryHasFeature("inAdmin", entry.entityId) ||
+    countryHasFeature("auAdmin", entry.entityId)
       ? {
           ...entry,
           simulationTier: "full-autonomous" as const,
@@ -958,7 +965,10 @@ export const WORLD_ENTITY_MANIFESTS: Readonly<Record<string, WorldEntityPresetMa
       expandManifestWithBackgroundCountries({
         presetId: "1953-default",
         entries: apply1953Tier1MatrixAdjustments([
-          ...entriesFromAccess("1953-default", accessMap(COLD_WAR_PLAYER, COLD_WAR_ECONOMY)),
+          ...entriesFromAccess(
+            "1953-default",
+            accessMap(COLD_WAR_PLAYER, COLD_WAR_ECONOMY, [], "1953-default")
+          ),
           ...europeanSphereMacroEntries("1953-default"),
           ...asianMiddleEastSphereMacroEntries("1953-default"),
           ...africaAmericasSphereMacroEntries("1953-default"),

@@ -310,4 +310,20 @@ export const COUNTRY_DISPLAY_LABELS: Record<CountryId, CountryDisplayLabel> = {
     regionLabel: "Region",
     regionLabelPlural: "Regions",
   },
+  IN: {
+    name: "India",
+    exchangeName: "NSE",
+    flagEmoji: "🇮🇳",
+    executiveLabel: "New Delhi",
+    regionLabel: "Macro-Region",
+    regionLabelPlural: "Macro-Regions",
+  },
+  AU: {
+    name: "Australia",
+    exchangeName: "ASX",
+    flagEmoji: "🇦🇺",
+    executiveLabel: "Canberra",
+    regionLabel: "State or Territory",
+    regionLabelPlural: "States and Territories",
+  },
 };

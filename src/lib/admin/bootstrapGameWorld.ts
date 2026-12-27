@@ -100,9 +100,13 @@ import {
   seedTRGovernmentFormation,
   seedITGovernmentFormation,
   seedSEGovernmentFormation,
+  seedINGovernmentFormation,
+  seedAUGovernmentFormation,
   seedCnBudgets,
   seedRuBudgets,
   seedUkrBudgets,
+  seedInBudgets,
+  seedAuBudgets,
   seedRussiaUkraineWar2027,
   seedFrBudgets,
   seedItBudgets,
@@ -304,6 +308,8 @@ export async function bootstrapGameWorld(options: BootstrapOptions) {
   if (preset !== "2019-default")
     await seedRuBudgets(db, resetReference, log, preset, includeColdWarRepublics);
   await seedUkrBudgets(db, resetReference, log, preset);
+  await seedInBudgets(db, resetReference, log, preset);
+  await seedAuBudgets(db, resetReference, log, preset);
   await seedFrBudgets(db, resetReference, log, preset);
   await seedItBudgets(db, resetReference, log, preset);
   await seedEsBudgets(db, resetReference, log, preset);
@@ -653,8 +659,17 @@ export async function bootstrapGameWorld(options: BootstrapOptions) {
     // 2027): the historical gate above may have been taken. Idempotent +
     // country-scoped.
     const extraExecutiveSpecs: Array<{
-      countryId: "RU" | "FR" | "UKR" | "PL" | "TR" | "IT" | "SE";
-      feature: "ruAdmin" | "frAdmin" | "ukrAdmin" | "plAdmin" | "trAdmin" | "itAdmin" | "seAdmin";
+      countryId: "RU" | "FR" | "UKR" | "PL" | "TR" | "IT" | "SE" | "IN" | "AU";
+      feature:
+        | "ruAdmin"
+        | "frAdmin"
+        | "ukrAdmin"
+        | "plAdmin"
+        | "trAdmin"
+        | "itAdmin"
+        | "seAdmin"
+        | "inAdmin"
+        | "auAdmin";
       officeTypes: string[];
     }> = [
       {
@@ -692,6 +707,16 @@ export async function bootstrapGameWorld(options: BootstrapOptions) {
         feature: "seAdmin",
         officeTypes: ["primeMinister"],
       },
+      {
+        countryId: "IN",
+        feature: "inAdmin",
+        officeTypes: ["president", "primeMinister"],
+      },
+      {
+        countryId: "AU",
+        feature: "auAdmin",
+        officeTypes: ["governorGeneral", "primeMinister"],
+      },
     ];
     for (const spec of extraExecutiveSpecs) {
       const seats = getPresetSeats(preset).filter(
@@ -721,6 +746,8 @@ export async function bootstrapGameWorld(options: BootstrapOptions) {
     await seedTRGovernmentFormation(db, log, preset);
     await seedITGovernmentFormation(db, log, preset);
     await seedSEGovernmentFormation(db, log, preset);
+    await seedINGovernmentFormation(db, log, preset);
+    await seedAUGovernmentFormation(db, log, preset);
   }
 
   // Econ-tier democracies (FR/IT/ES/SE/TR) run election cycles but have no

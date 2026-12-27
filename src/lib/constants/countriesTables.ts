@@ -99,12 +99,16 @@ import {
   CA_CONFIG,
   CA_REGIONAL_BILL_ASSENT_OFFICE_KEY,
 } from "@/lib/countries/ca/institutionsFacts";
+import { IN_CONFIG } from "@/lib/countries/in/institutionsFacts";
+import { AU_CONFIG } from "@/lib/countries/au/institutionsFacts";
 import { QC_CONFIG } from "@/lib/countries/qc/institutionsFacts";
 import { AB_CONFIG } from "@/lib/countries/ab/institutionsFacts";
 import { RTX_CONFIG } from "@/lib/countries/rtx/institutionsFacts";
 import { NEN_CONFIG } from "@/lib/countries/nen/institutionsFacts";
 import { RCA_CONFIG } from "@/lib/countries/rca/institutionsFacts";
 import { CA_IDENTITY } from "@/lib/countries/ca/identity";
+import { IN_IDENTITY } from "@/lib/countries/in/identity";
+import { AU_IDENTITY } from "@/lib/countries/au/identity";
 
 export const COUNTRY_CONFIGS: Record<CountryId, CountryConfig> = {
   US: US_CONFIG,
@@ -233,6 +237,8 @@ export const COUNTRY_CONFIGS: Record<CountryId, CountryConfig> = {
   RTX: RTX_CONFIG,
   NEN: NEN_CONFIG,
   RCA: RCA_CONFIG,
+  IN: IN_CONFIG,
+  AU: AU_CONFIG,
 };
 
 /**
@@ -506,6 +512,8 @@ export const NATIONAL_ADDRESS_NAME: Partial<Record<CountryId, string>> = {
   JP: JP_IDENTITY.addressNames?.national,
   IE: IE_IDENTITY.addressNames?.national,
   CA: CA_IDENTITY.addressNames?.national,
+  IN: IN_IDENTITY.addressNames?.national,
+  AU: AU_IDENTITY.addressNames?.national,
 };
 
 /**

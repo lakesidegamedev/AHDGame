@@ -54,7 +54,9 @@ export type CurrencyCode =
   | "GRD"
   | "ATS"
   | "FIM"
-  | "DDM";
+  | "DDM"
+  | "INR"
+  | "AUD";
 
 /** Map country → home currency. Authoritative source for this mapping. */
 export const COUNTRY_CURRENCY_MAP: Record<CountryId, CurrencyCode> = {
@@ -96,6 +98,8 @@ export const COUNTRY_CURRENCY_MAP: Record<CountryId, CurrencyCode> = {
   RTX: "USD", // shares the US dollar (anchor stays US)
   NEN: "USD", // shares the US dollar (anchor stays US)
   RCA: "USD", // shares the US dollar (anchor stays US)
+  IN: "INR",
+  AU: "AUD",
 };
 
 /**
@@ -138,6 +142,8 @@ export const CURRENCY_ANCHOR_COUNTRY: Record<CurrencyCode, CountryId> = {
   ATS: "AT",
   FIM: "FI",
   DDM: "DD",
+  INR: "IN",
+  AUD: "AU",
 };
 
 /**
@@ -173,6 +179,8 @@ export const FOREX_ACTIVE_COUNTRIES: CountryId[] = [
   "GR",
   "AT",
   "FI",
+  "IN",
+  "AU",
 ];
 
 /** Only currencies that participate in forex */
@@ -208,6 +216,8 @@ export const FOREX_ACTIVE_CURRENCIES: CurrencyCode[] = [
   "PLN",
   "RON",
   "BGN",
+  "INR",
+  "AUD",
 ];
 
 /** Human-readable currency symbols for display */
@@ -243,6 +253,8 @@ export const CURRENCY_SYMBOLS: Record<CurrencyCode, string> = {
   ATS: "öS",
   FIM: "mk",
   DDM: "M",
+  INR: "₹",
+  AUD: "A$",
 };
 
 /** Presets where the Eurozone currency union had not yet been formed.

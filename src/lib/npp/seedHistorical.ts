@@ -180,6 +180,20 @@ export const SLUG_TO_NAME: Record<string, string> = {
   se_kd: "Kristdemokraterna",
   se_mp: "Miljöpartiet de gröna",
   se_l: "Liberalerna",
+  // ── 2027 Republic of India parties ────────────────────────────────────────
+  in_bjp: "Bharatiya Janata Party",
+  in_inc: "Indian National Congress",
+  in_sp: "Samajwadi Party",
+  in_aitc: "All India Trinamool Congress",
+  in_dmk: "Dravida Munnetra Kazhagam",
+  in_tdp: "Telugu Desam Party",
+  in_jdu: "Janata Dal (United)",
+  in_other: "Other Parties & Independents",
+  // ── 2027 Commonwealth of Australia parties ────────────────────────────────
+  au_alp: "Australian Labor Party",
+  au_lnp: "Liberal-National Coalition",
+  au_grn: "Australian Greens",
+  au_ind: "Crossbench & Independents",
   dd_sed: "Sozialistische Einheitspartei Deutschlands",
   dd_cdu: "Christlich-Demokratische Union (Ost)",
   dd_ldpd: "Liberal-Demokratische Partei Deutschlands",
@@ -428,6 +442,8 @@ export function buildOfficeType(seat: HistoricalSeat): OfficeType | null {
       return { type: "president" };
     case "primeMinister":
       return { type: "primeMinister" };
+    case "governorGeneral":
+      return { type: "governorGeneral" };
     case "vicePresident":
       // National executive — no sub-national state (seat.state carries the country code).
       return { type: "vicePresident" };
@@ -494,6 +510,9 @@ export function buildOfficeType(seat: HistoricalSeat): OfficeType | null {
     case "dumaDeputy":
     case "federationCouncilMember":
     case "sejmDeputy":
+    case "lokSabhaMp":
+    case "rajyaSabhaMp":
+    case "mp":
       // Beta-parliament office-type keys (FR/IT/ES/SE/TR + ES 1953 Cortes).
       // Multi-seat regional PR; seatsHeld varies per region.
       return { type: seat.officeType, state: seat.state, seatsHeld: seat.seatsHeld ?? 1 };
@@ -874,6 +893,11 @@ export async function seedFromSeats(
       seat.officeType === "radaDeputy" ||
       // Poland Sejm multi-seat regional blocs (2027-default).
       seat.officeType === "sejmDeputy" ||
+      // India Lok Sabha & Rajya Sabha multi-seat regional blocs (2027-default).
+      seat.officeType === "lokSabhaMp" ||
+      seat.officeType === "rajyaSabhaMp" ||
+      // Australia House of Representatives multi-seat regional blocs (2027-default).
+      seat.officeType === "mp" ||
       // Brazilian Federal Senate multi-seat macro-region blocs (2027-default).
       (seat.officeType === "senate" && seat.seatsHeld != null)
     ) {

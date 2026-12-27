@@ -135,6 +135,8 @@ export async function seedRegistrationLanes(
     RTX: new Map(),
     NEN: new Map(),
     RCA: new Map(),
+    IN: new Map(),
+    AU: new Map(),
   };
   for (const p of allParties) {
     const map = abbrLookup[p.countryId];

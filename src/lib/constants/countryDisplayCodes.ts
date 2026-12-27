@@ -6,6 +6,7 @@
  */
 export const COUNTRY_DISPLAY_CODES: Readonly<Record<string, string>> = {
   AT: "AT",
+  AU: "AU",
   BAL: "BAL",
   BG: "BG",
   BLR: "BLR",
@@ -21,6 +22,7 @@ export const COUNTRY_DISPLAY_CODES: Readonly<Record<string, string>> = {
   GR: "GR",
   HU: "HU",
   IE: "IE",
+  IN: "IN",
   IT: "IT",
   JP: "JP",
   NG: "NG",

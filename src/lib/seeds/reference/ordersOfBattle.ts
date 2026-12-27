@@ -47,6 +47,8 @@ import { BLR_ORDERS_OF_BATTLE } from "@/lib/countries/blr/institutionsFacts";
 import { UKR_ORDERS_OF_BATTLE } from "@/lib/countries/ukr/institutionsFacts";
 import { BAL_ORDERS_OF_BATTLE } from "@/lib/countries/bal/institutionsFacts";
 import { CA_ORDERS_OF_BATTLE } from "@/lib/countries/ca/institutionsFacts";
+import { IN_ORDERS_OF_BATTLE } from "@/lib/countries/in/institutionsFacts";
+import { AU_ORDERS_OF_BATTLE } from "@/lib/countries/au/institutionsFacts";
 
 export interface OrderOfBattleEntry {
   /** Must match a Branch id for this country (`MILITARY_BRANCHES_BY_COUNTRY`). */
@@ -117,6 +119,8 @@ export const ORDERS_OF_BATTLE: Partial<Record<CountryId, OrderOfBattleEntry[]>> 
    */
   IE: IE_ORDERS_OF_BATTLE,
   CA: CA_ORDERS_OF_BATTLE,
+  IN: IN_ORDERS_OF_BATTLE,
+  AU: AU_ORDERS_OF_BATTLE,
   /**
    * Straight out of Korea: infantry mass, almost no armour, a coastal navy that
    * barely existed, and a MiG-15 air force that had just fought the USAF. The
@@ -891,6 +895,10 @@ export const ORDERS_OF_BATTLE_BY_ERA: Partial<
       { branchId: "airforce", type: "Fighter Wing", count: 2 },
       { branchId: "airforce", type: "Drone Command", count: 1 },
     ],
+    /** Indian Armed Forces 2027 (Army, Navy, Air Force). */
+    IN: IN_ORDERS_OF_BATTLE,
+    /** Australian Defence Force 2027 (Army, Royal Australian Navy, Royal Australian Air Force). */
+    AU: AU_ORDERS_OF_BATTLE,
   },
 };
 

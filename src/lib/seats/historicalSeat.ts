@@ -34,6 +34,10 @@ export interface HistoricalSeat {
     | "federationCouncilMember"
     | "radaDeputy"
     | "sejmDeputy"
+    | "lokSabhaMp"
+    | "rajyaSabhaMp"
+    | "mp"
+    | "governorGeneral"
     // Beta-parliament office-type keys (FR/IT/ES/SE/TR + ES 1953 Cortes).
     | "deputy"
     | "senator"

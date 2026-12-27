@@ -74,6 +74,9 @@ const SEATS_HELD_OFFICE_TYPES = new Set([
   "procurador",
   "caCommons",
   "sejmDeputy",
+  "lokSabhaMp",
+  "rajyaSabhaMp",
+  "mp",
 ]);
 
 /**

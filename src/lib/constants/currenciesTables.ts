@@ -60,6 +60,8 @@ import { AB_ECONOMY } from "@/lib/countries/ab/economy";
 import { RTX_ECONOMY } from "@/lib/countries/rtx/economy";
 import { NEN_ECONOMY } from "@/lib/countries/nen/economy";
 import { RCA_ECONOMY } from "@/lib/countries/rca/economy";
+import { IN_ECONOMY } from "@/lib/countries/in/economy";
+import { AU_ECONOMY } from "@/lib/countries/au/economy";
 
 /** Zod-compatible tuple for CurrencyCode validation */
 export const ZOD_CURRENCY_ENUM: [CurrencyCode, CurrencyCode, ...CurrencyCode[]] = [
@@ -94,6 +96,8 @@ export const ZOD_CURRENCY_ENUM: [CurrencyCode, CurrencyCode, ...CurrencyCode[]] 
   "ATS",
   "FIM",
   "DDM",
+  "INR",
+  "AUD",
 ];
 
 /**
@@ -142,6 +146,8 @@ export const ZOD_ACTIVE_CURRENCY_ENUM: [CurrencyCode, CurrencyCode, ...CurrencyC
   "PLN",
   "RON",
   "BGN",
+  "INR",
+  "AUD",
 ];
 
 // ── Spread schedule ──────────────────────────────────────────────────────────
@@ -542,6 +548,8 @@ export const INITIAL_RATES_2027: Partial<Record<CountryId, number>> = {
   RTX: 1.0, // USD: shares the US rate (not forex-active)
   NEN: 1.0, // USD: shares the US rate (not forex-active)
   RCA: 1.0, // USD: shares the US rate (not forex-active)
+  IN: 83.5, // INR/USD continuity calibration
+  AU: 1.52, // AUD/USD continuity calibration
 };
 
 /**
@@ -617,6 +625,8 @@ export const ECONOMIC_BASELINES: Partial<Record<CountryId, EconomicBaseline>> = 
   BR: BR_ECONOMY.economicBaseline,
   CN: CN_ECONOMY.economicBaseline,
   NG: NG_ECONOMY.economicBaseline,
+  IN: IN_ECONOMY.economicBaseline,
+  AU: AU_ECONOMY.economicBaseline,
 };
 
 /**
@@ -663,6 +673,8 @@ export const MONETARY_BASELINES: Record<CountryId, MonetaryBaseline> = {
   RTX: RTX_ECONOMY.monetary.baseline, // mirrors the US (US-dollar zone)
   NEN: NEN_ECONOMY.monetary.baseline, // mirrors the US (US-dollar zone)
   RCA: RCA_ECONOMY.monetary.baseline, // mirrors the US (US-dollar zone)
+  IN: IN_ECONOMY.monetary.baseline,
+  AU: AU_ECONOMY.monetary.baseline,
 };
 
 // ── FX Intervention (chair standing policy) ─────────────────────────────────

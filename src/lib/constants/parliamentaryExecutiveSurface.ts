@@ -12,6 +12,8 @@ import { UK_IDENTITY } from "@/lib/countries/uk/identity";
 import { DE_IDENTITY } from "@/lib/countries/de/identity";
 import { IE_IDENTITY } from "@/lib/countries/ie/identity";
 import { CA_IDENTITY } from "@/lib/countries/ca/identity";
+import { IN_IDENTITY } from "@/lib/countries/in/identity";
+import { AU_IDENTITY } from "@/lib/countries/au/identity";
 
 export interface ParliamentaryExecutivePlaque {
   title: string;
@@ -48,6 +50,8 @@ export const SURFACES: Partial<Record<CountryId, ParliamentaryExecutiveSurface>>
   JP: JP_IDENTITY.parliamentarySurface,
   IE: IE_IDENTITY.parliamentarySurface,
   CA: CA_IDENTITY.parliamentarySurface,
+  IN: IN_IDENTITY.parliamentarySurface,
+  AU: AU_IDENTITY.parliamentarySurface,
 };
 
 /** "Prime Minister" → "PM" — derived seal glyph for unconfigured countries. */

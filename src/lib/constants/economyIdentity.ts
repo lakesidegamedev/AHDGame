@@ -20,6 +20,8 @@ import { IE_IDENTITY } from "@/lib/countries/ie/identity";
 import { NG_IDENTITY } from "@/lib/countries/ng/identity";
 import { BR_IDENTITY } from "@/lib/countries/br/identity";
 import { CA_IDENTITY } from "@/lib/countries/ca/identity";
+import { IN_IDENTITY } from "@/lib/countries/in/identity";
+import { AU_IDENTITY } from "@/lib/countries/au/identity";
 
 export interface EconomyIdentity {
   /** Watermark / chop glyph (经 / US / …). */
@@ -50,6 +52,8 @@ export const ECONOMY_TEXT: Partial<Record<CountryId, Omit<EconomyIdentity, "acce
   CA: CA_IDENTITY.economyText,
   BR: BR_IDENTITY.economyText,
   NG: NG_IDENTITY.economyText,
+  IN: IN_IDENTITY.economyText,
+  AU: AU_IDENTITY.economyText,
 };
 
 const DEFAULT_ECONOMY_TEXT: Omit<EconomyIdentity, "accent"> = {

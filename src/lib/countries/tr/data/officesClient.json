@@ -64,6 +64,18 @@
     "upperElectionSystem": { "snapElectionsAllowed": false }
   },
   "eraOverrides": {
+    "2027-default": {
+      "legislature": {
+        "name": "Grand National Assembly",
+        "lowerChamber": {
+          "key": "milletMeclisi",
+          "name": "Grand National Assembly",
+          "shortName": "TBMM",
+          "seats": 600,
+          "description": "600 deputies elected by proportional representation across multi-member districts to five-year terms (2018 constitutional reform)."
+        }
+      }
+    },
     "1953-default": {
       "legislature": {
         "name": "Grand National Assembly",

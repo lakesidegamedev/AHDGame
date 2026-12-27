@@ -264,6 +264,20 @@ export const COUNTRY_NAV_LABELS: Record<CountryId, Omit<CountryNavLabels, "id">>
     legislatureName: "Volkskammer",
     legislaturePath: "/country/dd/legislature",
   },
+  IN: {
+    governmentType: "parliamentaryRepublic",
+    executiveLabel: "New Delhi",
+    executivePath: "/country/in/executive",
+    legislatureName: "Parliament of India",
+    legislaturePath: "/country/in/legislature",
+  },
+  AU: {
+    governmentType: "parliamentaryMonarchy",
+    executiveLabel: "Canberra",
+    executivePath: "/country/au/executive",
+    legislatureName: "Parliament of Australia",
+    legislaturePath: "/country/au/legislature",
+  },
 };
 
 export function getCountryNavLabels(id: CountryId): CountryNavLabels {
