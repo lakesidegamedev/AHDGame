@@ -17,6 +17,7 @@ export const IT_2027: CountryEraOverride = {
     usdExchangeRate: 1.0869565217391304,
     exchangeName: "Borsa Italiana",
     exchangeKind: "market",
+    majorPartyIds: ["fdi", "pd", "m5s", "lega", "fi", "avs"],
     centralBank: {
       name: "European Central Bank",
       abbreviation: "ECB",
@@ -55,6 +56,8 @@ export const IT_2027: CountryEraOverride = {
       headOfGovernment: "parliamentary",
       headOfState: "ceremonial",
     },
+    tagline:
+      "A G7 Eurozone manufacturing power balancing coalition stability, aging demographics, and high sovereign debt.",
     descriptor:
       "A parliamentary republic where a Prime Minister governs at the confidence of a 400-seat Chamber and a 200-seat Senate following the 2020 constitutional reform.",
   },
