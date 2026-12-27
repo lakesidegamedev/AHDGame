@@ -181,10 +181,10 @@ export const WAVE_FAMILY_TABLES: Record<string, WaveFamilyTable> = {
     scale: HARM_SCALE,
   },
   [GRID_CASCADE_KEY]: {
-    fromYear: 2027,
+    fromYear: 2029,
     opening: {
-      baseAnnual: 0.03,
-      capAnnual: 0.3,
+      baseAnnual: 0.012,
+      capAnnual: 0.14,
       gates: [
         { signal: "utilities", max: 60 },
         { signal: "yearFraction", min: 0.4, max: 0.7 },
@@ -205,10 +205,10 @@ export const WAVE_FAMILY_TABLES: Record<string, WaveFamilyTable> = {
     scale: HARM_SCALE,
   },
   [CRITICAL_MINERALS_KEY]: {
-    fromYear: 2027,
+    fromYear: 2028,
     opening: {
-      baseAnnual: 0.025,
-      capAnnual: 0.25,
+      baseAnnual: 0.012,
+      capAnnual: 0.12,
       gates: [
         { signal: "tension", min: 35 },
         { signal: "rdIntensity", min: 1.5 },
@@ -240,10 +240,10 @@ export const WAVE_FAMILY_TABLES: Record<string, WaveFamilyTable> = {
     scale: HARM_SCALE,
   },
   [ARCTIC_OPENING_KEY]: {
-    fromYear: 2027,
+    fromYear: 2029,
     opening: {
-      baseAnnual: 0.02,
-      capAnnual: 0.22,
+      baseAnnual: 0.01,
+      capAnnual: 0.12,
       onlyCountries: ["US", "RU", "SE", "FI"],
       gates: [{ signal: "stewardship", max: 60 }],
       stressors: [
@@ -300,10 +300,10 @@ export const WAVE_FAMILY_TABLES: Record<string, WaveFamilyTable> = {
     scale: { contained: 1.5, softened: 1, adapted: 0.7, unchecked: 0.2 },
   },
   [ELECTION_INTEGRITY_KEY]: {
-    fromYear: 2027,
+    fromYear: 2028,
     opening: {
-      baseAnnual: 0.02,
-      capAnnual: 0.25,
+      baseAnnual: 0.01,
+      capAnnual: 0.12,
       gates: [{ signal: "integrity", max: 55 }],
       stressors: [
         { signal: "integrity", from: 55, to: 20, weight: 0.12 },

@@ -140,6 +140,7 @@ export function buildAntagonistSystemPrompt(countryId: string): string {
     "Avoid em dashes and en dashes in all text. Respond strictly with one JSON object containing keys: action (object with type and required fields), rationale (concise string under 400 chars), and policyGoals (array of up to 3 concise strings under 120 chars each naming current foreign-policy priorities).",
     "ONLY use an exact action.type literal from the allowed list below. NEVER invent action names such as diplomatic_outreach.",
     "Use set_strategic_goal for multi-turn arcs, send_diplomatic_note to coordinate with partners or warn rivals, and set_legislative_agenda to steer coalition priorities on legislation v2.",
+    "Do not quickly accept a white peace: prefer continuing operations, countering with concrete demands, or coordinating allies unless war weariness is severe or the front is collapsing.",
     "Choose no_action when holding position is strategically optimal, no listed action fits, or remaining action budget is zero.",
     "Allowed action types and fields:",
     formatActionSchemaLines(),

@@ -115,6 +115,30 @@ const SUCCESSION_RULES: Readonly<Record<string, SuccessionRule>> = {
     actingOffice: "primeMinister",
     actingLabel: "Prime Minister",
   }),
+  "UKR:presidential": rule("president", {
+    ...DIRECT_ELECTION,
+    actingOffice: "primeMinister",
+    actingLabel: "Prime Minister",
+  }),
+  "KR:presidential": rule("president", {
+    ...DIRECT_ELECTION,
+    actingOffice: "primeMinister",
+    actingLabel: "Prime Minister",
+  }),
+  "TW:presidential": rule("president", {
+    ...DEPUTY_PERMANENT,
+    actingOffice: "vicePresident",
+    actingLabel: "Vice President",
+  }),
+  "IR:presidential": rule("president", {
+    ...DIRECT_ELECTION,
+    actingOffice: "vicePresident",
+    actingLabel: "First Vice President",
+  }),
+  "MX:presidential": rule("president", {
+    ...LEGISLATURE_VOTE,
+    actingLabel: "President of Congress",
+  }),
   "RO:presidential": rule("president", {
     ...DIRECT_ELECTION,
     actingLabel: "President of the Senate",
@@ -126,12 +150,15 @@ const SUCCESSION_RULES: Readonly<Record<string, SuccessionRule>> = {
 
   "UK:parliamentaryMonarchy": pm(),
   "CA:parliamentaryMonarchy": pm(),
+  "AU:parliamentaryMonarchy": pm(),
   "JP:parliamentaryMonarchy": pm(),
   "ES:parliamentaryMonarchy": pm(),
   "SE:parliamentaryMonarchy": pm(),
   "GR:parliamentaryMonarchy": pm(),
   "DE:parliamentaryRepublic": rule("chancellor", FORMATION),
   "AT:parliamentaryRepublic": pm(),
+  "IN:parliamentaryRepublic": pm(),
+  "ZA:parliamentaryRepublic": pm("president"),
   "IE:parliamentaryRepublic": rule("taoiseach", {
     ...FORMATION,
     actingOffice: "tanaiste",
@@ -158,6 +185,7 @@ const SUCCESSION_RULES: Readonly<Record<string, SuccessionRule>> = {
 
   "CN:onePartyState": partyChief("premier", "Vice Premier"),
   "RU:onePartyState": partyChief("premier", "First Deputy Premier"),
+  "SA:onePartyState": partyChief("primeMinister", "Deputy Prime Minister"),
   "HU:onePartyState": partyChief("generalSecretary", "Politburo secretary"),
   "PL:onePartyState": partyChief("firstSecretary", "Politburo secretary"),
   "RO:onePartyState": partyChief("generalSecretary", "Politburo secretary"),

@@ -290,6 +290,34 @@ export async function listEligibleAntagonistCountries(
         candidates.add(id);
       }
     }
+
+    // Presidential systems (notably US) often record the seated head only on
+    // `electedOfficials` rather than on `governmentFormations`, so discover
+    // NPP-led executives there too while still yielding to player heads and
+    // respecting RP background exclusions.
+    const officialHeads = await electedOfficialsCollection<{
+      countryId?: string;
+      characterId?: ObjectId | null;
+      nppId?: ObjectId | null;
+    }>(db)
+      .find(
+        {
+          officeType: { $in: [...EXECUTIVE_FALLBACK_OFFICE_TYPES] },
+          $or: [{ nppId: { $ne: null } }, { characterId: { $ne: null } }],
+        },
+        { projection: { countryId: 1, characterId: 1, nppId: 1 } }
+      )
+      .limit(200)
+      .toArray();
+    for (const row of officialHeads) {
+      const id = row.countryId as CountryId | undefined;
+      if (!id || !(id in COUNTRY_CONFIGS)) continue;
+      if (isRpBackgroundCountry(resolvedPreset, id, resolvedRegionMode)) continue;
+      if (row.characterId != null) continue;
+      if (row.nppId != null && !candidates.has(id)) {
+        candidates.add(id);
+      }
+    }
   }
 
   const eligible: CountryId[] = [];
