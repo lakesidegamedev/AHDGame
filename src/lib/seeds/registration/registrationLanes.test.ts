@@ -212,7 +212,7 @@ describe("2027 registration bootstrap seeds", () => {
 
     const countries = new Set(seeds.map((row) => row.countryId));
     expect(countries.has("FR")).toBe(true);
-    expect(countries.has("UA") || countries.has("UKR")).toBe(true);
+    expect(countries.has("UKR")).toBe(true);
     expect(countries.has("IN")).toBe(true);
     expect(countries.has("ZA")).toBe(true);
   });

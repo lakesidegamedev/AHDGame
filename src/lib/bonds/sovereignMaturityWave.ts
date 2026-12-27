@@ -220,7 +220,7 @@ export async function loadSovereignMaturityWave(
   ] = await Promise.all([
     loadBudgets(),
     centralBanksCollection<Pick<CentralBank, "_id" | "primeRate">>(db)
-      .find({ _id: { $in: countryIds.map(getBankId) } }, { projection: { primeRate: 1 } })
+      .find({ _id: { $in: countryIds.map((countryId) => getBankId(countryId)) } }, { projection: { primeRate: 1 } })
       .toArray(),
     bondMarketPoolsCollection<BondMarketPool>(db)
       .find({ _id: { $in: currencies } }, { projection: { appetiteByCountry: 1 } })
