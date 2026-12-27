@@ -122,10 +122,14 @@ export function buildCountryRoster(
     // that does not exist yet in this era is dropped — the era gate wins over
     // authored content.
     const authoredPicks: UnitArchetype[] = [];
+    const authoredNames: (string | undefined)[] = [];
     for (const entry of entries) {
       const archetype = types.find((x) => x.type === entry.type);
       if (!archetype) continue;
-      for (let i = 0; i < entry.count; i++) authoredPicks.push(archetype);
+      for (let i = 0; i < entry.count; i++) {
+        authoredPicks.push(archetype);
+        authoredNames.push(entry.names?.[i]);
+      }
     }
 
     // Keyed on authoredPicks, NOT entries: if every authored archetype for this
@@ -151,7 +155,10 @@ export function buildCountryRoster(
       const generatedName = `${ORDINALS[Math.floor(r() * ORDINALS.length)]} ${DESIG[Math.floor(r() * DESIG.length)]} ${t.type}`;
       const typeIdx = seenByType.get(t.type) ?? 0;
       seenByType.set(t.type, typeIdx + 1);
-      const name = resolveNamedUnit2027(countryId, br.id, t.type, typeIdx, era) ?? generatedName;
+      const name =
+        (isAuthored ? authoredNames[i] : undefined) ??
+        resolveNamedUnit2027(countryId, br.id, t.type, typeIdx, era) ??
+        generatedName;
       units.push({
         countryId: countryId as CountryId,
         branchId: br.id,

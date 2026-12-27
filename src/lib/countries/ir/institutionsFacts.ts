@@ -32,7 +32,7 @@ export const IR_CONFIG: CountryConfig = {
       shortName: "Majlis",
       seats: 290,
       description:
-        "290-member unicameral Islamic Consultative Assembly (Majlis) elected for four-year terms.",
+        "290-member unicameral Islamic Consultative Assembly (Majlis), including 5 seats reserved for recognized religious minorities, elected for four-year terms.",
       elected: true,
     },
   },
@@ -81,7 +81,7 @@ export const IR_CONFIG: CountryConfig = {
       partyStrengthWeight: 0,
     },
   ],
-  majorPartyIds: ["ir_prin", "ir_ref"],
+  majorPartyIds: ["PRN", "REF"],
   partyCreationNPPs: {
     statesRequired: 2,
     lockHomeState: false,
@@ -113,27 +113,183 @@ export const IR_CONFIG: CountryConfig = {
 };
 
 export const IR_ORDERS_OF_BATTLE: OrderOfBattleEntry[] = [
-  { branchId: "army", type: "Infantry Division", count: 4 },
-  { branchId: "army", type: "Armored Division", count: 3 },
-  { branchId: "army", type: "Mechanized Brigade", count: 4 },
-  { branchId: "army", type: "Artillery Regiment", count: 4 },
-  { branchId: "army", type: "Air Defense Battalion", count: 2 },
-  { branchId: "army", type: "Special Forces Group", count: 2 },
-  { branchId: "navy", type: "Frigate Squadron", count: 4 },
-  { branchId: "navy", type: "Attack Submarine", count: 3 },
-  { branchId: "navy", type: "Amphibious Group", count: 1 },
-  { branchId: "airforce", type: "Fighter Wing", count: 4 },
-  { branchId: "airforce", type: "Bomber Squadron", count: 1 },
-  { branchId: "airforce", type: "Airlift Wing", count: 1 },
-  { branchId: "airforce", type: "Air Defense Wing", count: 4 },
-  { branchId: "airforce", type: "Drone Command", count: 2 },
-  { branchId: "airforce", type: "Loitering Munition Wing", count: 2 },
+  {
+    branchId: "army",
+    type: "Infantry Division",
+    count: 3,
+    names: [
+      "21st Hamzeh Seyed-ol-Shohada Division",
+      "64th Urmia Infantry Division",
+      "77th Samen-ol-Aemmeh Division (Khorasan)",
+    ],
+  },
+  {
+    branchId: "army",
+    type: "Armored Division",
+    count: 2,
+    names: ["16th Qazvin Armored Division", "92nd Khuzestan Armored Division"],
+  },
+  {
+    branchId: "army",
+    type: "Mechanized Brigade",
+    count: 3,
+    names: [
+      "23rd Takavar Brigade (Parandak)",
+      "25th Rapid Reaction Brigade",
+      "58th Zolfaghar Commando Brigade",
+    ],
+  },
+  {
+    branchId: "army",
+    type: "Artillery Regiment",
+    count: 3,
+    names: [
+      "11th Maragheh Artillery Group",
+      "33rd Parandak Artillery Group",
+      "44th Isfahan Artillery Group",
+    ],
+  },
+  {
+    branchId: "army",
+    type: "Special Forces Group",
+    count: 1,
+    names: ["65th NOHED Airborne Special Forces Brigade"],
+  },
+  {
+    branchId: "irgc_ground",
+    type: "Infantry Division",
+    count: 1,
+    names: ["27th Mohammad Rasulullah Division (IRGC)"],
+  },
+  {
+    branchId: "irgc_ground",
+    type: "Armored Division",
+    count: 1,
+    names: ["8th Najaf-e Ashraf Armored Division (IRGC)"],
+  },
+  {
+    branchId: "irgc_ground",
+    type: "Mechanized Brigade",
+    count: 2,
+    names: ["19th Fajr Mechanized Brigade (IRGC)", "31st Ashura Division (IRGC)"],
+  },
+  {
+    branchId: "irgc_ground",
+    type: "Special Forces Group",
+    count: 1,
+    names: ["Sabereen Special Forces Brigade (IRGC)"],
+  },
+  {
+    branchId: "navy",
+    type: "Frigate Squadron",
+    count: 3,
+    names: [
+      "1st Naval District Frigate Squadron (Bandar Abbas)",
+      "2nd Naval District Escort Squadron (Bushehr)",
+      "4th Caspian Fleet Squadron (Bandar Anzali)",
+    ],
+  },
+  {
+    branchId: "navy",
+    type: "Attack Submarine",
+    count: 2,
+    names: ["Kilo-Class Submarine Squadron (NEDAJA)", "Fateh Coastal Submarine Flotilla"],
+  },
+  {
+    branchId: "navy",
+    type: "Amphibious Group",
+    count: 1,
+    names: ["3rd Makran Amphibious Group (Konarak)"],
+  },
+  {
+    branchId: "irgc_navy",
+    type: "Frigate Squadron",
+    count: 2,
+    names: ["IRGCN 1st Hormuz Fast Attack District", "IRGCN 2nd Bushehr Coastal Defense District"],
+  },
+  {
+    branchId: "irgc_navy",
+    type: "Attack Submarine",
+    count: 1,
+    names: ["IRGCN Ghadir Midget Submarine Flotilla"],
+  },
+  {
+    branchId: "airforce",
+    type: "Fighter Wing",
+    count: 4,
+    names: [
+      "1st Mehrabad Tactical Fighter Base",
+      "2nd Tabriz Tactical Fighter Base",
+      "8th Isfahan Tactical Fighter Base",
+      "9th Bandar Abbas Tactical Fighter Base",
+    ],
+  },
+  {
+    branchId: "airforce",
+    type: "Bomber Squadron",
+    count: 1,
+    names: ["3rd Hamadan Strike Squadron (Nojeh)"],
+  },
+  {
+    branchId: "airforce",
+    type: "Airlift Wing",
+    count: 1,
+    names: ["7th Shiraz Transport Wing"],
+  },
+  {
+    branchId: "airforce",
+    type: "Air Defense Wing",
+    count: 3,
+    names: [
+      "Khatam-al Anbiya Air Defense Zone (North)",
+      "Khatam-al Anbiya Air Defense Zone (South)",
+      "Khatam-al Anbiya Air Defense Zone (Central)",
+    ],
+  },
+  {
+    branchId: "irgc_aerospace",
+    type: "Ballistic Missile Brigade",
+    count: 2,
+    names: ["IRGC Al-Ghadir Missile Command", "IRGC Kermanshah Missile Brigade"],
+  },
+  {
+    branchId: "irgc_aerospace",
+    type: "Cruise Missile Regiment",
+    count: 1,
+    names: ["IRGC Aerospace Long-Range Cruise Regiment"],
+  },
 ];
 
 export const IR_MILITARY_BRANCHES: Branch[] = [
-  { id: "army", name: "Islamic Republic of Iran Army", abbr: "NEZAJA", domain: "ground" },
-  { id: "navy", name: "Islamic Republic of Iran Navy", abbr: "NEDAJA", domain: "naval" },
-  { id: "airforce", name: "Islamic Republic of Iran Air Force", abbr: "NAHAJA", domain: "air" },
+  { id: "army", name: "Islamic Republic of Iran Army (Artesh)", abbr: "NEZAJA", domain: "ground" },
+  {
+    id: "irgc_ground",
+    name: "IRGC Ground Forces",
+    abbr: "NEZSA",
+    domain: "ground",
+    establishedYear: 1985,
+  },
+  { id: "navy", name: "Islamic Republic of Iran Navy (Artesh)", abbr: "NEDAJA", domain: "naval" },
+  {
+    id: "irgc_navy",
+    name: "IRGC Navy",
+    abbr: "NEDSA",
+    domain: "naval",
+    establishedYear: 1985,
+  },
+  {
+    id: "airforce",
+    name: "Islamic Republic of Iran Air Force (Artesh)",
+    abbr: "NAHAJA",
+    domain: "air",
+  },
+  {
+    id: "irgc_aerospace",
+    name: "IRGC Aerospace Force",
+    abbr: "NEHFASA",
+    domain: "rocket",
+    establishedYear: 1985,
+  },
 ];
 
 export const IR_CABINET_SEAT_IDS = {

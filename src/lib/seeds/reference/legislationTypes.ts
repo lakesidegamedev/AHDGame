@@ -30,6 +30,10 @@ import { inLegislationTypes } from "@/lib/countries/in/data/inLegislationTypes";
 import { auLegislationTypes } from "@/lib/countries/au/data/auLegislationTypes";
 import { krLegislationTypes } from "@/lib/countries/kr/data/krLegislationTypes";
 import { twLegislationTypes } from "@/lib/countries/tw/data/twLegislationTypes";
+import { saLegislationTypes } from "@/lib/countries/sa/data/saLegislationTypes";
+import { irLegislationTypes } from "@/lib/countries/ir/data/irLegislationTypes";
+import { mxLegislationTypes } from "@/lib/countries/mx/data/mxLegislationTypes";
+import { zaLegislationTypes } from "@/lib/countries/za/data/zaLegislationTypes";
 import { mechanicalLegislationTypes } from "@/lib/mechanicalLaws/legislation";
 import { modernEraLegislationTypes } from "../shared/modernEraLegislation";
 import { withLawAdministration } from "@/lib/governmentFinance/lawAdministrationCatalog";
@@ -93,6 +97,11 @@ const rawLegislationTypes: LegislationType[] = [
   ...auLegislationTypes,
   ...krLegislationTypes,
   ...twLegislationTypes,
+  // 2027 Realpolitik country-specific statute books (SA, IR, MX, ZA).
+  ...saLegislationTypes,
+  ...irLegislationTypes,
+  ...mxLegislationTypes,
+  ...zaLegislationTypes,
 ];
 
 /**

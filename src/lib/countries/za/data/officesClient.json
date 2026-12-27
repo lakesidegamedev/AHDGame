@@ -9,7 +9,15 @@
         "name": "National Assembly",
         "shortName": "Assembly",
         "seats": 400,
-        "description": "400-member National Assembly elected by closed-list proportional representation for five-year terms, which also elects the President."
+        "description": "400-member National Assembly elected by closed-list proportional representation (200 regional, 200 national compensatory) for five-year terms, which also elects the President."
+      },
+      "upperChamber": {
+        "key": "ncop",
+        "name": "National Council of Provinces",
+        "shortName": "NCOP",
+        "seats": 90,
+        "description": "90-member upper chamber comprising 10 delegates (6 permanent, 4 special) appointed by each of South Africa's 9 provincial legislatures.",
+        "elected": false
       }
     },
     "officeTypes": [
