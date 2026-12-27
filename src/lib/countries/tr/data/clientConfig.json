@@ -100,7 +100,10 @@
   },
   "eraOverrides": {
     "2027-default": {
-      "descriptor": "A republic anchored by the unicameral 600-seat Grand National Assembly (TBMM), following the 2023 general election roster.",
+      "executiveTitle": "President",
+      "governmentType": "presidential",
+      "governmentTypeLabel": "Presidential Republic",
+      "descriptor": "A presidential republic anchored by a directly elected President and the unicameral 600-seat Grand National Assembly (TBMM), following the 2023 general election roster.",
       "currencyCode": "TRY",
       "legislature": {
         "name": "Grand National Assembly",
@@ -113,6 +116,11 @@
           "seats": 600,
           "description": "600 deputies elected by proportional representation across multi-member districts to five-year terms (2018 constitutional reform)."
         }
+      },
+      "electionSystems": {
+        "lowerChamber": "pr_dhondt",
+        "headOfGovernment": "fptp",
+        "headOfState": "fptp"
       }
     },
     "1991-default": { "usdExchangeRate": 0.00023970377407599706 },

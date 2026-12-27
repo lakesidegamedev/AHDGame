@@ -303,10 +303,7 @@ export function buildMobileDock({
     const localLinksForSingleRegion: DesktopNavLink[] = [];
     if (singleRegionCountry && homeState && stateHref) {
       const stateMenuLinks = menus.state
-        ? [
-            ...menus.state.groups.flatMap((group) => group.items),
-            ...menus.state.shortcuts,
-          ]
+        ? [...menus.state.groups.flatMap((group) => group.items), ...menus.state.shortcuts]
         : [];
       const seenLocalHrefs = new Set<string>();
       for (const item of stateMenuLinks) {
@@ -325,9 +322,7 @@ export function buildMobileDock({
           item.href.includes("tab=economy")
         ) {
           localLinksForSingleRegion.push(
-            item.id === "economy"
-              ? { ...item, label: "Local Market / Sectors" }
-              : item
+            item.id === "economy" ? { ...item, label: "Local Market / Sectors" } : item
           );
         }
       }

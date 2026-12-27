@@ -12,9 +12,7 @@ import { OMNIBUS_YEARS, numberToTitleWord } from "@/lib/appropriations/rules/omn
 import type { OmnibusFiscalSummary } from "@/lib/appropriations/rules/fiscalPackage";
 import type { SupplyStatement } from "@/lib/appropriations/rules/statement";
 import { formatPercent } from "@/lib/ui/numbers";
-import {
-  usesCompactBudgetScale,
-} from "./supplyMoneyFormat";
+import { usesCompactBudgetScale } from "./supplyMoneyFormat";
 import { useBudgetCurrencyFormat } from "./useBudgetCurrencyFormat";
 
 const SEGMENT_LABEL_KEYS: Record<string, string> = {
@@ -131,8 +129,7 @@ export function AppropriationsMasthead({
     )
   );
   const budgetFmt = useBudgetCurrencyFormat(statement.currencyCode);
-  const fmt = (val: number | null | undefined) =>
-    budgetFmt.formatCompact(val, { compactScale });
+  const fmt = (val: number | null | undefined) => budgetFmt.formatCompact(val, { compactScale });
   const fmtSigned = (val: number | null | undefined) =>
     budgetFmt.formatCompact(val, { compactScale, signed: true });
   const exact = (val: number | null | undefined) => budgetFmt.formatFull(val);

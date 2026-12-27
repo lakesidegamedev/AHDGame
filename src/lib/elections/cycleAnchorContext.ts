@@ -818,7 +818,10 @@ export function getCycleAnchors(ctx: CycleAnchorContext): CycleAnchors {
  */
 export function cycleAnchorContextFromGameState(
   gameState:
-    | Pick<GameState, "startingYear" | "preset" | "preIterationTurns" | "preIteration" | "regionMode">
+    | Pick<
+        GameState,
+        "startingYear" | "preset" | "preIterationTurns" | "preIteration" | "regionMode"
+      >
     | null
     | undefined
 ): CycleAnchorContext {

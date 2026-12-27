@@ -849,12 +849,17 @@ export function NationalBudgetClient({
               treasuryCashLedgerEnabled={isLive && data.treasuryCashLedgerEnabled === true}
               treasuryCashLocal={scaleMoney(budget.treasuryCashLocal ?? 0)}
               bankClaimsDueLocal={scaleMoney(
-                (budget.bankSovereignClaims ?? []).reduce((sum, claim) => sum + claim.amountLocal, 0)
+                (budget.bankSovereignClaims ?? []).reduce(
+                  (sum, claim) => sum + claim.amountLocal,
+                  0
+                )
               )}
               compare={compare}
               prev={prevFyDisplayPoint}
               toUsd={
-                worldFlagsLoaded && budgetFmt.displayCode !== "USD" && budgetFmt.displaySymbol !== "$"
+                worldFlagsLoaded &&
+                budgetFmt.displayCode !== "USD" &&
+                budgetFmt.displaySymbol !== "$"
                   ? (n) =>
                       budgetUsdEquivalentFromRate(
                         budgetFmt.scaleFactor > 0 ? n / budgetFmt.scaleFactor : n,
@@ -926,7 +931,9 @@ export function NationalBudgetClient({
               <DefenseFundingNote
                 sym={moneyPrefix}
                 funding={scaledDefenseFunding}
-                soeNetPerTurn={data.stateEnterpriseNet != null ? scaleMoney(data.stateEnterpriseNet) : null}
+                soeNetPerTurn={
+                  data.stateEnterpriseNet != null ? scaleMoney(data.stateEnterpriseNet) : null
+                }
                 organizationContributions={scaledOrganizationContributions}
                 budgetBalancePerTurn={scaleMoney(
                   (budget.revenue.total - budget.spending.total) / TURNS_PER_YEAR

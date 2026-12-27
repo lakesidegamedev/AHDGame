@@ -30,7 +30,10 @@ export async function POST(request: Request) {
     });
     return NextResponse.json({ ok: true, codes }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
-    if (error instanceof Error && (error.message.includes("already exists") || error.message.includes("Custom code"))) {
+    if (
+      error instanceof Error &&
+      (error.message.includes("already exists") || error.message.includes("Custom code"))
+    ) {
       return errorResponse(400, error.message);
     }
     return handleRouteError(error);

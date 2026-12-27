@@ -10,10 +10,7 @@ import {
 } from "@/lib/constants/currencyCodes";
 import { displayQuote, validDisplayRate } from "@/lib/currency/rules/display";
 import { currencySymbolSep } from "@/lib/currency/symbolSep";
-import {
-  formatFundsCompact,
-  formatFundsCompact1dp,
-} from "@/lib/utils/formattersCore";
+import { formatFundsCompact, formatFundsCompact1dp } from "@/lib/utils/formattersCore";
 import { currencySymbolFor } from "./supplyMoneyFormat";
 
 export interface BudgetCompactFormatOptions {

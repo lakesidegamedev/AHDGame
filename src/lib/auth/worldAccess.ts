@@ -57,7 +57,7 @@ export interface PublicInviteCode {
   chainDepth: number;
 }
 
-let indexedDbs = new WeakSet<object>();
+const indexedDbs = new WeakSet<object>();
 
 /** Build the public redeem URL without regular expressions. */
 export function buildAccessShareUrl(code: string): string {
@@ -252,7 +252,8 @@ export async function applyPendingWorldAccessGrant<T extends Document>(
       userId,
       username,
       quota: 1,
-      chainDepth: typeof userDoc.worldAccessChainDepth === "number" ? userDoc.worldAccessChainDepth : 0,
+      chainDepth:
+        typeof userDoc.worldAccessChainDepth === "number" ? userDoc.worldAccessChainDepth : 0,
       createdBy: "system:staff",
     });
     return userDoc;
@@ -280,10 +281,7 @@ export async function applyPendingWorldAccessGrant<T extends Document>(
   }
 
   await usersCollection<Document>(db).updateOne({ _id: userDoc._id }, { $set: updateSet });
-  await grants.updateOne(
-    { _id: grant._id },
-    { $set: { claimedAt: now, claimedUserId: userId } }
-  );
+  await grants.updateOne({ _id: grant._id }, { $set: { claimedAt: now, claimedUserId: userId } });
   await ensurePersonalInviteCodes(db, {
     userId,
     username,
@@ -333,7 +331,8 @@ export async function redeemWorldAccessCode(
       userId: input.userId,
       username: input.username,
       quota: 1,
-      chainDepth: typeof userDoc.worldAccessChainDepth === "number" ? userDoc.worldAccessChainDepth : 0,
+      chainDepth:
+        typeof userDoc.worldAccessChainDepth === "number" ? userDoc.worldAccessChainDepth : 0,
     });
     return { ok: true, alreadyGranted: true, inviteCodes };
   }
@@ -374,9 +373,7 @@ export async function redeemWorldAccessCode(
   }
 
   const nextDepth = (claimed.chainDepth ?? 0) + 1;
-  const grantedBy = claimed.ownerUsername
-    ? `invite:${claimed.ownerUsername}`
-    : claimed.createdBy;
+  const grantedBy = claimed.ownerUsername ? `invite:${claimed.ownerUsername}` : claimed.createdBy;
   const setFields: Record<string, unknown> = {
     worldAccessGrantedAt: now,
     worldAccessGrantedBy: grantedBy,
@@ -418,7 +415,15 @@ export async function mintWorldAccessCodes(
     note?: string;
     actor: string;
   }
-): Promise<Array<{ code: string; shareUrl: string; maxUses: number; grantsInviteQuota: number; note?: string }>> {
+): Promise<
+  Array<{
+    code: string;
+    shareUrl: string;
+    maxUses: number;
+    grantsInviteQuota: number;
+    note?: string;
+  }>
+> {
   await ensureWorldAccessIndexes(db);
   const count = Math.max(1, Math.min(100, Math.floor(input.count ?? 1)));
   const maxUses = Math.max(1, Math.min(10000, Math.floor(input.maxUses ?? 1)));
@@ -428,7 +433,8 @@ export async function mintWorldAccessCodes(
   if (input.customCode) {
     if (count !== 1) throw new Error("Custom code can only be used with count = 1");
     normalizedCustom = normalizeAccessCode(input.customCode);
-    if (!normalizedCustom) throw new Error("Custom code must be 4 to 40 letters, numbers, dashes, or underscores");
+    if (!normalizedCustom)
+      throw new Error("Custom code must be 4 to 40 letters, numbers, dashes, or underscores");
   }
 
   const codes = worldAccessCodesCollection<WorldAccessCodeDoc>(db);
@@ -637,22 +643,24 @@ export async function getWorldAccessStatus(
   const users = usersCollection<Document>(db);
   const limit = Math.max(1, Math.min(100, Math.floor(input.limit ?? 20)));
 
-  const [admittedUsers, totalCodes, activeCodes, pendingGrants, recentCodeDocs] = await Promise.all([
-    users.countDocuments({
-      $or: [
-        { worldAccessGrantedAt: { $exists: true, $ne: null } },
-        { isAdmin: true },
-        { role: { $in: ["admin", "moderator"] } },
-      ],
-    }),
-    codes.countDocuments({}),
-    codes.countDocuments({
-      revokedAt: null,
-      $expr: { $lt: ["$usesCount", "$maxUses"] },
-    }),
-    grants.countDocuments({ revokedAt: null, claimedAt: { $exists: false } }),
-    codes.find({}).sort({ createdAt: -1 }).limit(limit).toArray(),
-  ]);
+  const [admittedUsers, totalCodes, activeCodes, pendingGrants, recentCodeDocs] = await Promise.all(
+    [
+      users.countDocuments({
+        $or: [
+          { worldAccessGrantedAt: { $exists: true, $ne: null } },
+          { isAdmin: true },
+          { role: { $in: ["admin", "moderator"] } },
+        ],
+      }),
+      codes.countDocuments({}),
+      codes.countDocuments({
+        revokedAt: null,
+        $expr: { $lt: ["$usesCount", "$maxUses"] },
+      }),
+      grants.countDocuments({ revokedAt: null, claimedAt: { $exists: false } }),
+      codes.find({}).sort({ createdAt: -1 }).limit(limit).toArray(),
+    ]
+  );
 
   let codeLookup: Document | null = null;
   if (input.code) {

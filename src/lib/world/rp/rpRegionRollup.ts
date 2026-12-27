@@ -673,7 +673,9 @@ export function rollupRegistrationPoolsForRp(
       ),
       lastUpdatedTurn: Math.max(
         0,
-        ...items.map((item) => (typeof item.lastUpdatedTurn === "number" ? item.lastUpdatedTurn : 0))
+        ...items.map((item) =>
+          typeof item.lastUpdatedTurn === "number" ? item.lastUpdatedTurn : 0
+        )
       ),
       createdAt,
       updatedAt,

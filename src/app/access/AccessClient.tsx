@@ -48,9 +48,7 @@ export function AccessClient({
   const [error, setError] = useState("");
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
-  const returnPath = initialCode
-    ? `/access?code=${encodeURIComponent(initialCode)}`
-    : "/access";
+  const returnPath = initialCode ? `/access?code=${encodeURIComponent(initialCode)}` : "/access";
   const signInHref = brokerSsoEnabled
     ? `/api/auth/broker/login?returnTo=${encodeURIComponent(returnPath)}`
     : `/login?returnTo=${encodeURIComponent(returnPath)}`;
@@ -102,11 +100,7 @@ export function AccessClient({
           Realpolitik Mode · 2027
         </p>
         <h1 className="mt-2 text-display font-semibold tracking-tight text-foreground">
-          {!signedIn
-            ? "Enter Realpolitik Mode"
-            : granted
-              ? "You are in"
-              : "Redeem an access code"}
+          {!signedIn ? "Enter Realpolitik Mode" : granted ? "You are in" : "Redeem an access code"}
         </h1>
 
         {!signedIn ? (
@@ -217,7 +211,7 @@ export function AccessClient({
                           <span
                             className={`rounded-full px-2 py-0.5 text-body-sm font-medium ${
                               invite.available
-                                ? "bg-green-500/15 text-green-400"
+                                ? "bg-positive/15 text-positive"
                                 : "bg-muted/20 text-muted"
                             }`}
                           >

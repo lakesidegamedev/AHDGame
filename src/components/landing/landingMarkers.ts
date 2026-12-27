@@ -37,8 +37,14 @@ export const LANDING_MARKERS: Record<string, LandingMarkerGeo> = {
   MX: { label: "Mexico", lonLat: [-102.5, 23.6] },
 };
 
+const POST_1991_PIN_LABEL: Readonly<Record<string, string>> = {
+  RU: "Russia",
+};
+
 /** Resolve the era-appropriate globe pin label (Russia from 1992 onward, USSR before). */
 export function landingMarkerLabel(id: string, fallback: string, year?: number): string {
-  if (id === "RU" && year !== undefined && year >= 1992) return "Russia";
+  if (year !== undefined && year >= 1992 && id in POST_1991_PIN_LABEL) {
+    return POST_1991_PIN_LABEL[id];
+  }
   return fallback;
 }

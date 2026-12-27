@@ -1037,12 +1037,7 @@ describe("RP macro-region electorate derivation", () => {
     let checked = 0;
     for (const [countryId, regions] of Object.entries(RP_MACRO_REGIONS)) {
       for (const region of regions) {
-        const derived = deriveGranularElectorateUnits(
-          countryId,
-          region.id,
-          "2027-default",
-          null
-        );
+        const derived = deriveGranularElectorateUnits(countryId, region.id, "2027-default", null);
         expect(derived, `${countryId}:${region.id} derived`).not.toBeNull();
         expect(derived!.units.length, `${countryId}:${region.id} units`).toBeGreaterThan(0);
         const shareSum = derived!.units.reduce((sum, u) => sum + u.share, 0);
@@ -1059,11 +1054,9 @@ describe("RP macro-region electorate derivation", () => {
   });
 
   it("populates electorateUnitsByRegion for IN:IN_ALL (live approval weighting regression)", () => {
-    const groups = electorateUnitsByRegion(
-      [{ _id: "IN_ALL", countryId: "IN" }],
-      new Map(),
-      { preset: "2027-default" }
-    );
+    const groups = electorateUnitsByRegion([{ _id: "IN_ALL", countryId: "IN" }], new Map(), {
+      preset: "2027-default",
+    });
     const inGroups = groups.get("IN:IN_ALL");
     expect(inGroups).toBeDefined();
     expect(inGroups!.length).toBeGreaterThan(0);

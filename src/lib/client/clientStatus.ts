@@ -352,7 +352,12 @@ export async function handleClientStatus(request: Request) {
           funds: 0,
           campaignFundsStored: 0,
           cashOnHand: getTotalPersonalLiquidWealth(imperial, forexEnabled, forexRates),
-          personalHomeLiquid: getTotalPersonalLiquidWealth(imperial, forexEnabled, undefined, preset),
+          personalHomeLiquid: getTotalPersonalLiquidWealth(
+            imperial,
+            forexEnabled,
+            undefined,
+            preset
+          ),
           homeCurrency: getHomeCurrency(imperial, preset),
           projectedIncome: 0,
           campaignIncomeBreakdown: null,

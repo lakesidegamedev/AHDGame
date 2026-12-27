@@ -127,10 +127,19 @@ function hydrateValue(value: unknown, key?: string): unknown {
   if (value && typeof value === "object") {
     const obj = value as Record<string, unknown>;
     const keys = Object.keys(obj);
-    if (keys.length === 1 && keys[0] === "$oid" && typeof obj.$oid === "string" && isHex24(obj.$oid)) {
+    if (
+      keys.length === 1 &&
+      keys[0] === "$oid" &&
+      typeof obj.$oid === "string" &&
+      isHex24(obj.$oid)
+    ) {
       return new ObjectId(obj.$oid);
     }
-    if (keys.length === 1 && keys[0] === "$date" && (typeof obj.$date === "string" || typeof obj.$date === "number")) {
+    if (
+      keys.length === 1 &&
+      keys[0] === "$date" &&
+      (typeof obj.$date === "string" || typeof obj.$date === "number")
+    ) {
       const dt = new Date(obj.$date);
       if (!Number.isNaN(dt.getTime())) return dt;
     }
@@ -170,7 +179,10 @@ export async function POST(request: Request) {
       if (blocked) return errorResponse(400, `Operator ${blocked} is not permitted`);
     }
 
-    if ((action === "updateMany" || action === "deleteMany") && Object.keys(filterInput).length === 0) {
+    if (
+      (action === "updateMany" || action === "deleteMany") &&
+      Object.keys(filterInput).length === 0
+    ) {
       return errorResponse(400, `${action} requires a non-empty filter`);
     }
 

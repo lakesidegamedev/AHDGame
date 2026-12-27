@@ -13,9 +13,7 @@ import {
   type OmnibusProgramStart,
 } from "@/lib/appropriations/rules/fiscalPackage";
 import { BonusImpactPills, EffectStrengthMeter } from "./BonusImpactPills";
-import {
-  usesCompactBudgetScale,
-} from "./supplyMoneyFormat";
+import { usesCompactBudgetScale } from "./supplyMoneyFormat";
 import { useBudgetCurrencyFormat } from "./useBudgetCurrencyFormat";
 
 const field =

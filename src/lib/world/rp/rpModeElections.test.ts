@@ -242,10 +242,16 @@ describe("RP 12-turn general-only scheduling and direct presidential routing", (
   });
 
   it("restricts legacy presidential campaign engine to US and bespoke countries (NG)", () => {
-    expect(usesLegacyPresidentialCampaign({ electionType: "president", countryId: "US" })).toBe(true);
-    expect(usesLegacyPresidentialCampaign({ electionType: "president", countryId: "NG" })).toBe(true);
+    expect(usesLegacyPresidentialCampaign({ electionType: "president", countryId: "US" })).toBe(
+      true
+    );
+    expect(usesLegacyPresidentialCampaign({ electionType: "president", countryId: "NG" })).toBe(
+      true
+    );
     for (const c of ["IR", "MX", "KR", "TW", "FR", "RU", "UKR", "TR", "BR"]) {
-      expect(usesLegacyPresidentialCampaign({ electionType: "president", countryId: c })).toBe(false);
+      expect(usesLegacyPresidentialCampaign({ electionType: "president", countryId: c })).toBe(
+        false
+      );
     }
   });
 

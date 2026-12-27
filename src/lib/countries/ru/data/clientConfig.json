@@ -130,7 +130,11 @@
   },
   "eraOverrides": {
     "2027-default": {
+      "flagEmoji": "🇷🇺",
+      "regionLabel": "Region",
+      "regionLabelPlural": "Regions",
       "executiveTitle": "President",
+      "executiveRealmPhrase": "the Russian Federation",
       "executiveLabel": "Presidential Administration",
       "governmentType": "presidential",
       "governmentTypeLabel": "Presidential Federation",
@@ -141,6 +145,7 @@
       "exchangeName": "Moscow Exchange",
       "exchangeKind": "market",
       "rulingPartyId": null,
+      "hasLeaderConfidenceModel": false,
       "majorPartyIds": ["er", "kprf", "ldpr", "srzp", "np"],
       "legislature": {
         "name": "Federal Assembly",
@@ -162,6 +167,7 @@
           "elected": false
         }
       },
+      "subNationalChamber": null,
       "officeTypes": [
         {
           "key": "president",

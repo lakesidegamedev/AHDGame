@@ -19,6 +19,7 @@
     "mapPath": "/country/in/map",
     "currencyCode": "INR",
     "centralGovernmentLabel": "Union Budget",
+    "exchangeName": "NSE",
     "financeMinisterCabinetId": "minister_of_finance",
     "majorPartyIds": ["in_bjp", "in_inc"],
     "partyCreationNPPs": { "statesRequired": 2, "lockHomeState": false, "nppsPerState": 1 },

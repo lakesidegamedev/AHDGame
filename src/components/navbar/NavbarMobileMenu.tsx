@@ -533,9 +533,7 @@ export function NavbarMobileMenu({
 
                 {homeState && isSingleRegionHomeState(homeState) && (
                   <>
-                    <div className="px-3 pt-2 pb-1 text-body-sm font-medium text-muted">
-                      Local
-                    </div>
+                    <div className="px-3 pt-2 pb-1 text-body-sm font-medium text-muted">Local</div>
                     <Link
                       href={`${regionUrl(homeState.countryId, homeState.id)}?tab=economy`}
                       onClick={onClose}

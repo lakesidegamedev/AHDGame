@@ -121,8 +121,7 @@ export async function GET(request: Request) {
   }
 
   const identity = (redeemBody as { identity?: unknown } | null)?.identity as
-    | { provider?: unknown; id?: unknown; username?: unknown; email?: unknown }
-    | undefined;
+    { provider?: unknown; id?: unknown; username?: unknown; email?: unknown } | undefined;
   if (
     !identity ||
     identity.provider !== "ahd" ||
@@ -165,7 +164,9 @@ export async function GET(request: Request) {
     if (!conflict) return;
     const suffix = String(conflict._id).slice(-6);
     const replacement =
-      field === "username" ? `${value}_old_${suffix}` : `renamed_${String(conflict._id)}@accounts.local`;
+      field === "username"
+        ? `${value}_old_${suffix}`
+        : `renamed_${String(conflict._id)}@accounts.local`;
     await users.updateOne(
       { _id: conflict._id },
       { $set: { [field]: replacement, updatedAt: now } }

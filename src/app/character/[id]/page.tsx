@@ -602,7 +602,10 @@ export default async function CharacterPage({ params }: PageProps) {
       color: COMPASS_PARTY_MARKER,
     });
   }
-  if (typeof homeState?.cachedEconomicLean === "number" && typeof homeState?.cachedSocialLean === "number") {
+  if (
+    typeof homeState?.cachedEconomicLean === "number" &&
+    typeof homeState?.cachedSocialLean === "number"
+  ) {
     compassMarkers.push({
       economic: homeState.cachedEconomicLean,
       social: homeState.cachedSocialLean,

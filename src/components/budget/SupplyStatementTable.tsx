@@ -19,9 +19,7 @@ import {
   formatBonusMagnitude,
   shortMetricLabel,
 } from "./BonusImpactPills";
-import {
-  usesCompactBudgetScale,
-} from "./supplyMoneyFormat";
+import { usesCompactBudgetScale } from "./supplyMoneyFormat";
 import { useBudgetCurrencyFormat } from "./useBudgetCurrencyFormat";
 
 type StatementLine = SupplyStatement["lines"][number];

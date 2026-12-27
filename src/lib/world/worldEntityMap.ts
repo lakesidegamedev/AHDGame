@@ -1,10 +1,5 @@
 import { WORLD_COUNTRY_ISO_TO_ID } from "@/lib/worldCountryRegistry";
-import {
-  RP_PRESET_ID,
-  isRpDemotedCountry,
-  isRpMode,
-  type RegionMode,
-} from "./rp/rpModeManifest";
+import { RP_PRESET_ID, isRpDemotedCountry, isRpMode, type RegionMode } from "./rp/rpModeManifest";
 import {
   getWorldEntityPresetManifest,
   type WorldEntityManifestEntry,

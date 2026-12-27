@@ -143,10 +143,7 @@ export function EarmarkRidersPanel({ billId, currencyCode, onUpdated }: EarmarkR
             <span className="font-mono tabular-nums">
               {budgetFmt.formatCompact(data.totalEarmarkLocal)}
             </span>{" "}
-            of{" "}
-            <span className="font-mono tabular-nums">
-              {budgetFmt.formatCompact(capLocal)}
-            </span>{" "}
+            of <span className="font-mono tabular-nums">{budgetFmt.formatCompact(capLocal)}</span>{" "}
             cap (5% max)
           </p>
         </div>

@@ -47,7 +47,9 @@ describe("broker SSO routes", () => {
   it("redirects /login to broker with a host-only state cookie", async () => {
     const { GET } = await import("./login/route");
     const response = await GET(
-      new Request("https://world.ahousedividedgame.com/api/auth/broker/login?returnTo=/access%3Fcode%3DABC123")
+      new Request(
+        "https://world.ahousedividedgame.com/api/auth/broker/login?returnTo=/access%3Fcode%3DABC123"
+      )
     );
     expect(response.status).toBe(307);
     const location = response.headers.get("location") ?? "";

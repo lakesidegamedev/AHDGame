@@ -758,7 +758,11 @@ export function NationalPartyInfluencePanel({
                               {electionsInState.length === 0 && (
                                 <p className="mt-1 text-body-sm text-muted">
                                   No active elections in{" "}
-                                  {getStateDisplayName(selectedState, countryUpper, data.stateNames)}
+                                  {getStateDisplayName(
+                                    selectedState,
+                                    countryUpper,
+                                    data.stateNames
+                                  )}
                                 </p>
                               )}
                             </div>

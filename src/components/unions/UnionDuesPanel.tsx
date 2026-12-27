@@ -2,10 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Slider } from "@/components/ui/Slider";
-import {
-  CURRENCY_SYMBOLS,
-  type CurrencyCode,
-} from "@/lib/constants/currencyCodes";
+import { CURRENCY_SYMBOLS, type CurrencyCode } from "@/lib/constants/currencyCodes";
 import { getSeedCurrencyCode } from "@/lib/currency/rules/seedCurrencyCode";
 import { useWorldFlags } from "@/hooks/useWorldFlags";
 import type { CountryId } from "@/lib/constants/countriesCore";

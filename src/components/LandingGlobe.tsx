@@ -69,7 +69,7 @@ export function LandingGlobe({
   markersFromSm?: boolean;
   navigationDisabled?: boolean;
   allowBareZoom?: boolean;
-  /** Era year used to resolve era-specific pin labels (e.g. Russia vs USSR). */
+  /** Era year for pin labels. */
   eraYear?: number;
   /** Fires once, after the first frame is on the canvas. */
   onReady?: () => void;

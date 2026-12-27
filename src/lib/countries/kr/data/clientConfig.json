@@ -19,6 +19,7 @@
     "mapPath": "/country/kr/map",
     "currencyCode": "KRW",
     "centralGovernmentLabel": "National Budget",
+    "exchangeName": "KRX",
     "financeMinisterCabinetId": "minister_of_economy_and_finance",
     "majorPartyIds": ["kr_dpk", "kr_ppp"],
     "partyCreationNPPs": { "statesRequired": 2, "lockHomeState": false, "nppsPerState": 1 },

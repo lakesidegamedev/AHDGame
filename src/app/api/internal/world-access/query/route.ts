@@ -84,10 +84,19 @@ function hydrateValue(value: unknown, key?: string): unknown {
   if (value && typeof value === "object") {
     const obj = value as Record<string, unknown>;
     const keys = Object.keys(obj);
-    if (keys.length === 1 && keys[0] === "$oid" && typeof obj.$oid === "string" && isHex24(obj.$oid)) {
+    if (
+      keys.length === 1 &&
+      keys[0] === "$oid" &&
+      typeof obj.$oid === "string" &&
+      isHex24(obj.$oid)
+    ) {
       return new ObjectId(obj.$oid);
     }
-    if (keys.length === 1 && keys[0] === "$date" && (typeof obj.$date === "string" || typeof obj.$date === "number")) {
+    if (
+      keys.length === 1 &&
+      keys[0] === "$date" &&
+      (typeof obj.$date === "string" || typeof obj.$date === "number")
+    ) {
       const dt = new Date(obj.$date);
       if (!Number.isNaN(dt.getTime())) return dt;
     }
@@ -174,11 +183,15 @@ export async function POST(request: Request) {
         }
       }
       const pipeline = rawPipeline.map((stage) => hydrateValue(stage) as Document);
-      const hasLimit = pipeline.some((stage) => Object.prototype.hasOwnProperty.call(stage, "$limit"));
+      const hasLimit = pipeline.some((stage) =>
+        Object.prototype.hasOwnProperty.call(stage, "$limit")
+      );
       if (!hasLimit) {
         pipeline.push({ $limit: limit });
       }
-      const docs = await col.aggregate(pipeline, { allowDiskUse: false, maxTimeMS: 10000 }).toArray();
+      const docs = await col
+        .aggregate(pipeline, { allowDiskUse: false, maxTimeMS: 10000 })
+        .toArray();
       return NextResponse.json(
         {
           ok: true,

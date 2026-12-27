@@ -92,12 +92,7 @@ export function PulseStrip({ countryId, pulse }: PulseStripProps) {
   const worldFlags = useWorldFlags();
   const id = countryId.toUpperCase() as CountryId;
   const code = getSeedCurrencyCode(id, worldFlags.preset);
-  const prefix = getEraAwareCurrencySymbol(
-    code,
-    worldFlags.preset,
-    worldFlags.eurozoneEnabled,
-    id
-  );
+  const prefix = getEraAwareCurrencySymbol(code, worldFlags.preset, worldFlags.eurozoneEnabled, id);
   const regionWord = (COUNTRY_REGION_LABELS[id]?.singular ?? "State").toLowerCase();
 
   const growth = pulse.gdpGrowth.value;

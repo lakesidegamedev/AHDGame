@@ -317,7 +317,9 @@ describe("successor-country profile server rendering", () => {
               rpgStatsEnabled: false,
             },
           ],
-          gameConfig: [{ _id: "default", baseActionsPerTurn: 4, campaignLiveGdpBasisEnabled: true }],
+          gameConfig: [
+            { _id: "default", baseActionsPerTurn: 4, campaignLiveGdpBasisEnabled: true },
+          ],
           politicalParties: [],
         })
       );

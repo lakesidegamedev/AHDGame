@@ -81,9 +81,7 @@ describe("toastErrorText", () => {
     expect(toastErrorText({ error: "Not enough cash", code: "BAD_REQUEST" }, "x")).toBe(
       "Not enough cash"
     );
-    expect(toastErrorText({ error: "Already filed", code: "CONFLICT" }, "x")).toBe(
-      "Already filed"
-    );
+    expect(toastErrorText({ error: "Already filed", code: "CONFLICT" }, "x")).toBe("Already filed");
     expect(toastErrorText({ error: "Not allowed", code: "FORBIDDEN" }, "x")).toBe("Not allowed");
     expect(toastErrorText({ error: "Invalid input", code: "VALIDATION_FAILED" }, "x")).toBe(
       "Invalid input"
@@ -97,9 +95,9 @@ describe("toastErrorText", () => {
         "x"
       )
     ).toBe("Something went wrong. Please try again. (ref 01234567)");
-    expect(
-      toastErrorText({ error: "Down", code: "SERVICE_UNAVAILABLE" }, "x")
-    ).toBe("Something went wrong. Please try again.");
+    expect(toastErrorText({ error: "Down", code: "SERVICE_UNAVAILABLE" }, "x")).toBe(
+      "Something went wrong. Please try again."
+    );
   });
 
   it("uses the fallback when no message is present", () => {

@@ -41,6 +41,7 @@ vi.mock("@/contexts/CharacterStatsContext", () => ({
 }));
 vi.mock("@/hooks/useGameEvents", () => ({
   useGameTurnStatus: () => mocks.gameState,
+  useGameEvents: () => {},
 }));
 
 import { StatusBar } from "../StatusBar";

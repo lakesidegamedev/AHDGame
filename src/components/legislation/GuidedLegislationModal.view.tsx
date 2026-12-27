@@ -700,10 +700,7 @@ export function renderGuidedLegislationModalView(
                         className={`text-body font-medium ${taxRevenueDelta > 0 ? "text-success" : "text-error"}`}
                       >
                         Projected annual revenue change: {taxRevenueDelta > 0 ? "+" : "−"}
-                        {formatLocalAmount(
-                          Math.abs(taxRevenueDelta),
-                          countryCurrencyCode
-                        )}
+                        {formatLocalAmount(Math.abs(taxRevenueDelta), countryCurrencyCode)}
                         /yr
                       </p>
                     )}
@@ -919,10 +916,7 @@ export function renderGuidedLegislationModalView(
                           className={`mt-1 text-body font-medium ${taxRevenueDelta > 0 ? "text-success" : "text-error"}`}
                         >
                           Projected annual revenue change: {taxRevenueDelta > 0 ? "+" : "−"}
-                          {formatLocalAmount(
-                            Math.abs(taxRevenueDelta),
-                            countryCurrencyCode
-                          )}
+                          {formatLocalAmount(Math.abs(taxRevenueDelta), countryCurrencyCode)}
                           /yr
                         </p>
                       ) : null}

@@ -10,6 +10,7 @@ import {
   isUserAdmittedToWorld,
   type PublicInviteCode,
 } from "@/lib/auth/worldAccess";
+import { logger } from "@/lib/observability/logger";
 import { AccessClient } from "./AccessClient";
 
 export const dynamic = "force-dynamic";
@@ -75,7 +76,7 @@ export default async function AccessPage({
       }
     }
   } catch (error) {
-    console.error("Failed to load world access state:", error);
+    logger.error("access", "Failed to load world access state", { error });
   }
 
   return (

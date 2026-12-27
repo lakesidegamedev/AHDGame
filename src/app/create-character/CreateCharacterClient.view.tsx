@@ -766,7 +766,9 @@ export function renderCreateCharacterClientView(
         <div className="mx-auto grid max-w-7xl grid-cols-1 gap-6 px-4 py-6 sm:px-6 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
           {/* ── Working column ──────────────────────────────────────────── */}
           <div className="min-w-0">
-            {secondProfileCooldownBanner && <div className="mb-4">{secondProfileCooldownBanner}</div>}
+            {secondProfileCooldownBanner && (
+              <div className="mb-4">{secondProfileCooldownBanner}</div>
+            )}
             {chatMode ? (
               <ConversationShell
                 steps={conversationSteps}

@@ -40,16 +40,12 @@ export async function GET(request: Request) {
   redirectTarget.searchParams.set("return", callbackUrl.toString());
 
   const response = NextResponse.redirect(redirectTarget, { headers: PRIVATE_HEADERS });
-  response.cookies.set(
-    BROKER_STATE_COOKIE,
-    JSON.stringify({ state, returnTo }),
-    {
-      httpOnly: true,
-      sameSite: "lax",
-      secure: runtimeConfig.nodeEnv() === "production" || baseUrl.startsWith("https://"),
-      path: "/api/auth/broker/callback",
-      maxAge: 300,
-    }
-  );
+  response.cookies.set(BROKER_STATE_COOKIE, JSON.stringify({ state, returnTo }), {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: runtimeConfig.nodeEnv() === "production" || baseUrl.startsWith("https://"),
+    path: "/api/auth/broker/callback",
+    maxAge: 300,
+  });
   return response;
 }

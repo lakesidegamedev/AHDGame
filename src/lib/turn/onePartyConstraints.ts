@@ -13,9 +13,7 @@ import type { CountryState } from "@/lib/db/types/countryState";
 type ConfigShape = Pick<CountryConfig, "governmentType">;
 type RuntimeStateShape = Pick<CountryState, "governmentType"> | null | undefined;
 type RuntimeMultiplierShape =
-  | Pick<CountryState, "governmentType" | "opsVoteMultipliers">
-  | null
-  | undefined;
+  Pick<CountryState, "governmentType" | "opsVoteMultipliers"> | null | undefined;
 type PartyShape = Pick<PoliticalParty, "regimeStatus"> | null;
 
 function effectiveGovernmentType(config: ConfigShape, runtimeState?: RuntimeStateShape) {

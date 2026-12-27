@@ -66,9 +66,7 @@ export default function WorldClient({
   // are not in the game yet.
   const playableRows = allRows.filter((row) => row.availability.accessMode === "full");
   const econOnlyRows = allRows
-    .filter(
-      (row) => row.availability.accessMode === "econ-only" && !row.backgroundCountry
-    )
+    .filter((row) => row.availability.accessMode === "econ-only" && !row.backgroundCountry)
     .sort((a, b) => a.availability.sortOrder - b.availability.sortOrder);
   const hiddenRows = allRows.filter((row) => row.availability.accessMode === "hidden");
   const openRows = [...playableRows, ...econOnlyRows];

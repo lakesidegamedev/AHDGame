@@ -79,7 +79,7 @@ export function validateSecondProfileAgeGate(
   input: CharacterLimitInput & {
     existingCharacterCreatedAts?: readonly (Date | null | undefined)[];
     accountCreatedAt?: Date | null;
-    now?: Date;
+    now: Date;
   }
 ): SecondProfileAgeGateResult {
   if (input.isAdmin || input.isTestMode || !input.secondProfileEnabled) {
@@ -96,14 +96,18 @@ export function validateSecondProfileAgeGate(
       }
     }
   }
-  if (!anchor && input.accountCreatedAt instanceof Date && !Number.isNaN(input.accountCreatedAt.getTime())) {
+  if (
+    !anchor &&
+    input.accountCreatedAt instanceof Date &&
+    !Number.isNaN(input.accountCreatedAt.getTime())
+  ) {
     anchor = input.accountCreatedAt;
   }
   if (!anchor) {
     return { ok: true, unlockAt: null };
   }
   const unlockAt = new Date(anchor.getTime() + SECOND_PROFILE_MIN_ACCOUNT_AGE_MS);
-  const now = input.now ?? new Date();
+  const now = input.now;
   if (now.getTime() < unlockAt.getTime()) {
     const remainingHours = Math.max(1, Math.ceil((unlockAt.getTime() - now.getTime()) / 3_600_000));
     return {

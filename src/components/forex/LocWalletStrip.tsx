@@ -23,6 +23,7 @@ interface LocMeResponse {
  */
 export function LocWalletStrip({ countryId }: { countryId: CountryId }) {
   const { formatAmount } = useCurrency();
+  const worldFlags = useWorldFlags();
   const [data, setData] = useState<LocMeResponse | null>(null);
 
   useEffect(() => {
@@ -40,7 +41,6 @@ export function LocWalletStrip({ countryId }: { countryId: CountryId }) {
 
   if (!data) return null;
 
-  const worldFlags = useWorldFlags();
   const ccy = getSeedCurrencyCode(countryId, worldFlags.preset);
   const href = `${centralBankUrl(countryId)}?tab=loc`;
   const primeLabel =

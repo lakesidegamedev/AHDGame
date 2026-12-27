@@ -59,67 +59,70 @@ export async function loadAnnualSubsidyCostMaps(db: Db): Promise<AnnualSubsidyCo
 
 async function computeAnnualSubsidyCostMaps(db: Db): Promise<AnnualSubsidyCostMaps> {
   const grants = getActiveSubsidies(db);
-  const [subsidies, corporations, sectors, fxByCurrency, marketMode, gameState] = await Promise.all([
-    grants,
-    corporationsCollection(db)
-      .find<Buffer>(
-        {},
-        {
-          raw: true,
-          batchSize: 4000,
-          projection: { headquartersState: 1, countryId: 1, liquidCurrencyCode: 1 },
-        }
-      )
-      .toArray()
-      .then(decodeCorporationSnapshots),
-    grants.then((active) => {
-      if (!active.length) return [];
-      // A state grant follows the site, regardless of its owner's country.
-      // Keep the full eligibility check below, including for legacy grants.
-      const states = new Set<string>();
-      const countries = new Set<(typeof active)[number]["countryId"]>();
-      let complete = true;
-      for (const grant of active) {
-        if (grant.scope === "state" && typeof grant.stateId === "string") states.add(grant.stateId);
-        else if (grant.scope !== "state" && typeof grant.countryId === "string")
-          countries.add(grant.countryId);
-        else complete = false;
-      }
-      const filter = complete
-        ? { $or: [{ stateId: { $in: [...states] } }, { countryId: { $in: [...countries] } }] }
-        : {};
-      return corporateSectorsCollection(db)
-        .find<Buffer>(filter, {
-          // Preserve collection order for fractional sums even when a
-          // territory index could visit the same sectors in a different order.
-          hint: { $natural: 1 },
-          raw: true,
-          batchSize: 20000,
-          projection: {
-            _id: 0,
-            corporationId: 1,
-            stateId: 1,
-            countryId: 1,
-            sectorType: 1,
-            revenue: 1,
-            realizedRevenue: 1,
-            strategyId: 1,
-          },
-        })
+  const [subsidies, corporations, sectors, fxByCurrency, marketMode, gameState] = await Promise.all(
+    [
+      grants,
+      corporationsCollection(db)
+        .find<Buffer>(
+          {},
+          {
+            raw: true,
+            batchSize: 4000,
+            projection: { headquartersState: 1, countryId: 1, liquidCurrencyCode: 1 },
+          }
+        )
         .toArray()
-        .then(decodeSectorSnapshots);
-    }),
-    loadFxRatesByCurrency(db),
-    getMarketSystemModeForDb(db),
-    Promise.resolve()
-      .then(() => {
-        const col = gameStateCollection<{ _id: string; preset?: string }>(db);
-        return typeof col.findOne === "function"
-          ? col.findOne({ _id: "current" }, { projection: { preset: 1 } })
-          : null;
-      })
-      .catch(() => null),
-  ]);
+        .then(decodeCorporationSnapshots),
+      grants.then((active) => {
+        if (!active.length) return [];
+        // A state grant follows the site, regardless of its owner's country.
+        // Keep the full eligibility check below, including for legacy grants.
+        const states = new Set<string>();
+        const countries = new Set<(typeof active)[number]["countryId"]>();
+        let complete = true;
+        for (const grant of active) {
+          if (grant.scope === "state" && typeof grant.stateId === "string")
+            states.add(grant.stateId);
+          else if (grant.scope !== "state" && typeof grant.countryId === "string")
+            countries.add(grant.countryId);
+          else complete = false;
+        }
+        const filter = complete
+          ? { $or: [{ stateId: { $in: [...states] } }, { countryId: { $in: [...countries] } }] }
+          : {};
+        return corporateSectorsCollection(db)
+          .find<Buffer>(filter, {
+            // Preserve collection order for fractional sums even when a
+            // territory index could visit the same sectors in a different order.
+            hint: { $natural: 1 },
+            raw: true,
+            batchSize: 20000,
+            projection: {
+              _id: 0,
+              corporationId: 1,
+              stateId: 1,
+              countryId: 1,
+              sectorType: 1,
+              revenue: 1,
+              realizedRevenue: 1,
+              strategyId: 1,
+            },
+          })
+          .toArray()
+          .then(decodeSectorSnapshots);
+      }),
+      loadFxRatesByCurrency(db),
+      getMarketSystemModeForDb(db),
+      Promise.resolve()
+        .then(() => {
+          const col = gameStateCollection<{ _id: string; preset?: string }>(db);
+          return typeof col.findOne === "function"
+            ? col.findOne({ _id: "current" }, { projection: { preset: 1 } })
+            : null;
+        })
+        .catch(() => null),
+    ]
+  );
   const preset = gameState?.preset ?? DEFAULT_SEED_PRESET;
   // P3.5: under plants, bill the subsidy off the basis its benefit lands on.
   const plantsEnabled = marketAtLeast(marketMode, "plants");

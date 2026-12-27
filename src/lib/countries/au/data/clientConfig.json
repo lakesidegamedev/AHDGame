@@ -19,6 +19,7 @@
     "mapPath": "/country/au/map",
     "currencyCode": "AUD",
     "centralGovernmentLabel": "Federal Budget",
+    "exchangeName": "ASX",
     "financeMinisterCabinetId": "treasurer",
     "majorPartyIds": ["au_alp", "au_lnp"],
     "partyCreationNPPs": { "statesRequired": 2, "lockHomeState": false, "nppsPerState": 1 },

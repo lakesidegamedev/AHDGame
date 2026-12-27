@@ -414,6 +414,7 @@ export const GET = withNoStore(async () => {
         c.createdAt instanceof Date ? c.createdAt : null
       ),
       accountCreatedAt: user?.createdAt instanceof Date ? user.createdAt : null,
+      now: new Date(),
     });
     const secondProfileUnlockAt = secondProfileAgeCheck.ok
       ? null

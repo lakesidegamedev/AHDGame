@@ -102,8 +102,7 @@ export function StatusBar({
   );
   const compactFaceHome = (homeAmount: number) =>
     formatCurrencyCompactChip(homeAmount, homeCurrencySymbol);
-  const fullFaceHome = (homeAmount: number) =>
-    formatCurrencyFull(homeAmount, homeCurrencySymbol);
+  const fullFaceHome = (homeAmount: number) => formatCurrencyFull(homeAmount, homeCurrencySymbol);
   const compactInternal = (internalAmount: number, nativeCurrencyCode?: CurrencyCode) =>
     isInternalMode
       ? formatCurrencyCompactChip(internalAmount, "₳")

@@ -56,7 +56,11 @@ function hydratePatchDates(value: unknown): unknown {
   if (value && typeof value === "object") {
     const obj = value as Record<string, unknown>;
     const keys = Object.keys(obj);
-    if (keys.length === 1 && keys[0] === "$date" && (typeof obj.$date === "string" || typeof obj.$date === "number")) {
+    if (
+      keys.length === 1 &&
+      keys[0] === "$date" &&
+      (typeof obj.$date === "string" || typeof obj.$date === "number")
+    ) {
       const dt = new Date(obj.$date);
       if (!Number.isNaN(dt.getTime())) return dt;
     }
@@ -166,7 +170,9 @@ export async function POST(request: Request) {
         { $set: cleanPatch },
         { upsert: true }
       );
-      const keys = Object.keys(cleanPatch).filter((k) => k !== "updatedAt").join(", ");
+      const keys = Object.keys(cleanPatch)
+        .filter((k) => k !== "updatedAt")
+        .join(", ");
       await logAction(db, { actor, action, summary: `Updated gameConfig fields: ${keys}`, reason });
       return NextResponse.json(
         {
@@ -198,7 +204,9 @@ export async function POST(request: Request) {
       if (result.matchedCount === 0) {
         return errorResponse(404, `countryState ${normalizedCountry} not found`);
       }
-      const keys = Object.keys(cleanPatch).filter((k) => k !== "updatedAt").join(", ");
+      const keys = Object.keys(cleanPatch)
+        .filter((k) => k !== "updatedAt")
+        .join(", ");
       await logAction(db, {
         actor,
         action,
@@ -235,7 +243,12 @@ export async function POST(request: Request) {
     );
     invalidateGameStateCache();
     const keys = Object.keys(cleanPatch).join(", ");
-    await logAction(db, { actor, action, summary: `Updated gameState.preIteration fields: ${keys}`, reason });
+    await logAction(db, {
+      actor,
+      action,
+      summary: `Updated gameState.preIteration fields: ${keys}`,
+      reason,
+    });
     return NextResponse.json(
       {
         ok: true,

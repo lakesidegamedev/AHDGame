@@ -390,10 +390,7 @@ export async function POST(req: NextRequest) {
       throw error;
     }
 
-    const regionLabel = formatRaceRegion(
-      stateId,
-      (user.character.countryId ?? "US") as CountryId
-    );
+    const regionLabel = formatRaceRegion(stateId, (user.character.countryId ?? "US") as CountryId);
     return NextResponse.json({
       success: true,
       message:

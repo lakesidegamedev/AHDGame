@@ -138,10 +138,7 @@ export async function createCharacterForAccount(userId: string, data: CreateChar
     _id: string;
     resetWorldId?: string;
     worldEpochId?: string;
-  }>(db).findOne(
-    { _id: "current" },
-    { projection: { resetWorldId: 1, worldEpochId: 1 } }
-  );
+  }>(db).findOne({ _id: "current" }, { projection: { resetWorldId: 1, worldEpochId: 1 } });
   const creationWorldId = String(
     creationWorld?.resetWorldId ?? creationWorld?.worldEpochId ?? "legacy"
   );
@@ -488,10 +485,7 @@ export async function createCharacterForAccount(userId: string, data: CreateChar
         // cannot bypass either gate or race into the same nation.
         if (!isAdmin && !isTestMode && secondProfileEnabled) {
           const existingChars = await charactersCollection(db)
-            .find(
-              { userId: new ObjectId(userId) },
-              { projection: { countryId: 1, createdAt: 1 } }
-            )
+            .find({ userId: new ObjectId(userId) }, { projection: { countryId: 1, createdAt: 1 } })
             .toArray();
           const ageCheck = validateSecondProfileAgeGate({
             isAdmin,
@@ -500,8 +494,8 @@ export async function createCharacterForAccount(userId: string, data: CreateChar
             existingCharacterCreatedAts: existingChars.map((c) =>
               c.createdAt instanceof Date ? c.createdAt : null
             ),
-            accountCreatedAt:
-              currentUser.createdAt instanceof Date ? currentUser.createdAt : null,
+            accountCreatedAt: currentUser.createdAt instanceof Date ? currentUser.createdAt : null,
+            now: new Date(),
           });
           if (!ageCheck.ok) {
             return errorResponse(429, ageCheck.error, {

@@ -19,9 +19,7 @@ const variantStyles: Record<
     border: "border-success/40",
     accent: "border-l-success",
     iconColor: "text-success",
-    icon: (
-      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-    ),
+    icon: <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />,
   },
   error: {
     border: "border-error/40",

@@ -345,7 +345,8 @@ export function StatePartyHQ({
         return;
       }
 
-      const cashPart = spentCash > 0 ? ` and ${fmtLocalMoney(spentCash, countryId, worldFlags.preset)}` : "";
+      const cashPart =
+        spentCash > 0 ? ` and ${fmtLocalMoney(spentCash, countryId, worldFlags.preset)}` : "";
       showToast(
         failed > 0
           ? `Built organization in ${done} states with national party PS${cashPart} · ${failed} incomplete${firstError ? `: ${firstError}` : ""}`
@@ -493,7 +494,9 @@ export function StatePartyHQ({
                 {estimate.totalCash > 0 ? (
                   <>
                     {" · "}
-                    <b className="tabular-nums">{fmtLocalMoney(estimate.totalCash, countryId, worldFlags.preset)}</b>
+                    <b className="tabular-nums">
+                      {fmtLocalMoney(estimate.totalCash, countryId, worldFlags.preset)}
+                    </b>
                     {natTreasury !== undefined ? (
                       <span className="text-muted">
                         {" "}

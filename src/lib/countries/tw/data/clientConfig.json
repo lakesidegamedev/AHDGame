@@ -19,6 +19,7 @@
     "mapPath": "/country/tw/map",
     "currencyCode": "TWD",
     "centralGovernmentLabel": "Central Government Budget",
+    "exchangeName": "TWSE",
     "financeMinisterCabinetId": "minister_of_finance",
     "majorPartyIds": ["tw_dpp", "tw_kmt"],
     "partyCreationNPPs": { "statesRequired": 2, "lockHomeState": false, "nppsPerState": 1 },

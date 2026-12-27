@@ -291,9 +291,6 @@ describe("universal country omnibus fiscal context and reconciliation", () => {
     expect(ctx?.revenue.currencyCode).toBe("EUR");
     const expected = annualSubsidyCostFromDailyRevenue(10_000_000);
     expect(ctx?.subsidies.economyWide.annualCostAt100All).toBeCloseTo(expected, 2);
-    expect(costMaps.nationalCostByBudgetId.get(getNationalBudgetId("IT"))).toBeCloseTo(
-      expected,
-      2
-    );
+    expect(costMaps.nationalCostByBudgetId.get(getNationalBudgetId("IT"))).toBeCloseTo(expected, 2);
   });
 });

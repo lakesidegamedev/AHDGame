@@ -148,7 +148,8 @@ export async function GET(request: Request) {
         .toArray(),
     ]);
 
-    const currentTurn = typeof gameStateDoc?.currentTurn === "number" ? gameStateDoc.currentTurn : 0;
+    const currentTurn =
+      typeof gameStateDoc?.currentTurn === "number" ? gameStateDoc.currentTurn : 0;
 
     const charsByCountry: Record<string, number> = {};
     for (const row of charsByCountryRows) {
@@ -173,7 +174,8 @@ export async function GET(request: Request) {
     >();
 
     for (const doc of activeElectionDocs) {
-      const countryId = typeof doc.countryId === "string" && doc.countryId ? doc.countryId : "UNKNOWN";
+      const countryId =
+        typeof doc.countryId === "string" && doc.countryId ? doc.countryId : "UNKNOWN";
       let bucket = electionBuckets.get(countryId);
       if (!bucket) {
         bucket = {
@@ -274,7 +276,12 @@ export async function GET(request: Request) {
           code: doc.code,
           usesCount: doc.usesCount ?? 0,
           maxUses: doc.maxUses ?? 1,
-          label: typeof doc.label === "string" ? doc.label : typeof doc.note === "string" ? doc.note : null,
+          label:
+            typeof doc.label === "string"
+              ? doc.label
+              : typeof doc.note === "string"
+                ? doc.note
+                : null,
         })),
       },
     };

@@ -295,12 +295,11 @@ export async function resolveOneGeneralElection(
     // from a ceremonial `uachtaran` (both are `fptp`/direct at that position).
     if (election.electionType === "president") {
       const countryId = election.countryId ?? "US";
-      const presidentResolved =
-        countryId === "US"
-          ? await resolvePresidentElection(db, election, tally, now, currentTurn)
-          : COUNTRIES_WITH_BESPOKE_PRESIDENTIAL_ELECTIONS.has(countryId)
-            ? await resolveNGPresidentElection(db, election, tally, now, currentTurn)
-            : await resolveDirectNationalPresidentElection(db, election, tally, now, currentTurn);
+      const presidentResolved = countryHasFeature("usLib", countryId)
+        ? await resolvePresidentElection(db, election, tally, now, currentTurn)
+        : COUNTRIES_WITH_BESPOKE_PRESIDENTIAL_ELECTIONS.has(countryId)
+          ? await resolveNGPresidentElection(db, election, tally, now, currentTurn)
+          : await resolveDirectNationalPresidentElection(db, election, tally, now, currentTurn);
       if (presidentResolved) {
         await electionsCollection(db).updateOne(
           { _id: election._id },

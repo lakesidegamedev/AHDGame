@@ -62,8 +62,10 @@ export const GET = withNoStore(async () => {
     return NextResponse.json({
       gateEnabled,
       granted,
-      grantedBy: typeof userDoc.worldAccessGrantedBy === "string" ? userDoc.worldAccessGrantedBy : null,
-      codeUsed: typeof userDoc.worldAccessCodeUsed === "string" ? userDoc.worldAccessCodeUsed : null,
+      grantedBy:
+        typeof userDoc.worldAccessGrantedBy === "string" ? userDoc.worldAccessGrantedBy : null,
+      codeUsed:
+        typeof userDoc.worldAccessCodeUsed === "string" ? userDoc.worldAccessCodeUsed : null,
       chainDepth:
         typeof userDoc.worldAccessChainDepth === "number" ? userDoc.worldAccessChainDepth : 0,
       inviteCodes,

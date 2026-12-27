@@ -17,9 +17,7 @@ import type {
   ProjectedTaxLever,
 } from "@/lib/appropriations/rules/fiscalPackage";
 import { formatPercent } from "@/lib/ui/numbers";
-import {
-  usesCompactBudgetScale,
-} from "./supplyMoneyFormat";
+import { usesCompactBudgetScale } from "./supplyMoneyFormat";
 import { useBudgetCurrencyFormat } from "./useBudgetCurrencyFormat";
 
 const GROUPS: readonly OmnibusTaxGroup[] = [

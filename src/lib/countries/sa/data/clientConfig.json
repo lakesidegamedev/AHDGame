@@ -19,8 +19,10 @@
     "mapPath": "/country/sa/map",
     "currencyCode": "SAR",
     "centralGovernmentLabel": "National Budget",
+    "exchangeName": "Tadawul",
     "financeMinisterCabinetId": "minister_of_finance",
     "rulingPartyId": 1,
+    "hasLeaderConfidenceModel": true,
     "majorPartyIds": ["sa_royal", "sa_tech"],
     "partyCreationNPPs": { "statesRequired": 2, "lockHomeState": false, "nppsPerState": 1 },
     "legislature": {

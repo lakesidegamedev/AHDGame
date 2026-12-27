@@ -23,6 +23,9 @@ vi.mock("@/lib/campaignTargeting/audience", () => ({
 }));
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
+vi.mock("@/lib/gameState", () => ({
+  getCachedGameStateCore: vi.fn().mockResolvedValue({ currentTurn: 100, preset: "1991-default" }),
+}));
 vi.mock("@/lib/time/gameTime", async (importActual) => ({
   ...(await importActual<typeof import("@/lib/time/gameTime")>()),
   getGameTime: vi.fn().mockResolvedValue({

@@ -179,10 +179,7 @@ function useSharePurchaseModalContext({
   }
 
   // ─── Currency / rates ─────────────────────────────────────────────────────────
-  const corpCurrency = getSeedCurrencyCode(
-    corporation.countryId as CountryId,
-    worldFlags.preset
-  );
+  const corpCurrency = getSeedCurrencyCode(corporation.countryId as CountryId, worldFlags.preset);
 
   const exchangeRates = forexRates;
   const homeCurrencyCode = (myHomeCurrency ?? "USD") as CurrencyCode;

@@ -603,9 +603,9 @@ const NATIONS_2027_REALPOLITIK: EraNation[] = [
     name: NATIONS_2027.find((entry) => entry.id === id)?.name ?? id,
     tier: "player" as const,
   })),
-  ...NATIONS_2027.filter((entry) => RP_DEMOTED_SET.has(entry.id) || !RP_ACTIVE_SET.has(entry.id)).map(
-    (entry) => ({ id: entry.id, name: entry.name, tier: "background" as const })
-  ),
+  ...NATIONS_2027.filter(
+    (entry) => RP_DEMOTED_SET.has(entry.id) || !RP_ACTIVE_SET.has(entry.id)
+  ).map((entry) => ({ id: entry.id, name: entry.name, tier: "background" as const })),
 ];
 
 const ACCESS_2027_REALPOLITIK: Record<string, EraAccess> = Object.fromEntries(

@@ -740,6 +740,7 @@ export async function GET() {
           c.createdAt instanceof Date ? c.createdAt : null
         ),
         accountCreatedAt: user.createdAt instanceof Date ? user.createdAt : null,
+        now: new Date(),
       });
       secondProfileUnlockAt = ageCheck.ok ? null : ageCheck.unlockAt.toISOString();
 

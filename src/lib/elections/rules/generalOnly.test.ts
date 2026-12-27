@@ -1,8 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  isGeneralOnlyElection,
-  isUnlimitedPartyCandidatesElection,
-} from "./generalOnly";
+import { isGeneralOnlyElection, isUnlimitedPartyCandidatesElection } from "./generalOnly";
 
 describe("generalOnly helpers", () => {
   it("detects general-only elections by primaryDurationHours === 0", () => {
@@ -19,17 +16,15 @@ describe("generalOnly helpers", () => {
   });
 
   it("allows unlimited party candidates for general-only races or RP mode", () => {
-    expect(
-      isUnlimitedPartyCandidatesElection({ startTurn: 10, primaryEndTurn: 10 }, "full")
-    ).toBe(true);
-    expect(
-      isUnlimitedPartyCandidatesElection({ startTurn: 10, primaryEndTurn: 34 }, "rp")
-    ).toBe(true);
-    expect(
-      isUnlimitedPartyCandidatesElection({ startTurn: 10, primaryEndTurn: 34 }, "full")
-    ).toBe(false);
-    expect(
-      isUnlimitedPartyCandidatesElection({ primaryDurationHours: 24 }, undefined)
-    ).toBe(false);
+    expect(isUnlimitedPartyCandidatesElection({ startTurn: 10, primaryEndTurn: 10 }, "full")).toBe(
+      true
+    );
+    expect(isUnlimitedPartyCandidatesElection({ startTurn: 10, primaryEndTurn: 34 }, "rp")).toBe(
+      true
+    );
+    expect(isUnlimitedPartyCandidatesElection({ startTurn: 10, primaryEndTurn: 34 }, "full")).toBe(
+      false
+    );
+    expect(isUnlimitedPartyCandidatesElection({ primaryDurationHours: 24 }, undefined)).toBe(false);
   });
 });

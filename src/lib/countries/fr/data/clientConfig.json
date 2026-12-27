@@ -122,6 +122,12 @@
           "elected": true
         }
       },
+      "electionSystems": {
+        "lowerChamber": "pr_hareQuota",
+        "upperChamber": "pr_hareQuota",
+        "headOfGovernment": "parliamentary",
+        "headOfState": "fptp"
+      },
       "usdExchangeRate": 1.0869565217391304
     },
     "1991-default": { "usdExchangeRate": 0.17723844774567454 },

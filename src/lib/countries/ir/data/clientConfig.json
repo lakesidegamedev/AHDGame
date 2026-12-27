@@ -19,6 +19,7 @@
     "mapPath": "/country/ir/map",
     "currencyCode": "IRR",
     "centralGovernmentLabel": "National Budget",
+    "exchangeName": "TSE",
     "financeMinisterCabinetId": "minister_of_economic_affairs_and_finance",
     "majorPartyIds": ["ir_prin", "ir_ref"],
     "partyCreationNPPs": { "statesRequired": 2, "lockHomeState": false, "nppsPerState": 1 },
