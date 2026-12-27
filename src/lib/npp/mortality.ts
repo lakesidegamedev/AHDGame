@@ -7,7 +7,7 @@
  * @see processNppMortality
  */
 
-import type { Db, ObjectId } from "mongodb";
+import type { Db, Document, ObjectId } from "mongodb";
 import { MS_PER_TURN, TURNS_PER_YEAR } from "@/lib/constants/turnTime";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import type { NPP } from "@/lib/db/types/npp";
@@ -490,9 +490,7 @@ async function carrySuccessorBallots(
     const newKey = `npp_${successor._id.toHexString()}`;
     for (const { collection, fields } of SUCCESSOR_BALLOT_FIELDS) {
       const handle =
-        collection === "bills"
-          ? (billsCollection(db) as unknown as Collection<Document>)
-          : (stateBillsCollection(db) as unknown as Collection<Document>);
+        collection === "bills" ? billsCollection<Document>(db) : stateBillsCollection<Document>(db);
       for (const field of fields) {
         const docs = await handle
           .find({ [`${field}.${oldKey}`]: { $exists: true } }, { projection: { _id: 1 } })
