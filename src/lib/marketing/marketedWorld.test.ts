@@ -37,9 +37,9 @@ describe("marketedWorld", () => {
     expect(roster.econ).not.toContain("US");
   });
 
-  it("describes the current 25-country world by default", () => {
+  it("describes the current 27-country world by default", () => {
     const world = fallbackMarketedWorld();
-    expect(world.presentCountryCount).toBe(25);
+    expect(world.presentCountryCount).toBe(27);
     expect(world.playable.map(({ id }) => id).sort()).toEqual(["CA", "US"]);
     expect(world.simulatedNpp.map(({ id }) => id).sort()).toEqual([
       "AU",
@@ -50,11 +50,13 @@ describe("marketedWorld", () => {
       "IN",
       "IT",
       "JP",
+      "KR",
       "NG",
       "PL",
       "RU",
       "SE",
       "TR",
+      "TW",
       "UK",
       "UKR",
     ]);

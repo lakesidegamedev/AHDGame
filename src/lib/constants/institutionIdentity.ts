@@ -40,6 +40,8 @@ import { NEN_IDENTITY } from "@/lib/countries/nen/identity";
 import { RCA_IDENTITY } from "@/lib/countries/rca/identity";
 import { IN_IDENTITY } from "@/lib/countries/in/identity";
 import { AU_IDENTITY } from "@/lib/countries/au/identity";
+import { KR_IDENTITY } from "@/lib/countries/kr/identity";
+import { TW_IDENTITY } from "@/lib/countries/tw/identity";
 
 /**
  * Institution identity overlays for the country-pages masthead family
@@ -123,6 +125,8 @@ export const EXECUTIVE_TEXT: Record<CountryId, IdentityText> = {
   RCA: RCA_IDENTITY.executiveText,
   IN: IN_IDENTITY.executiveText,
   AU: AU_IDENTITY.executiveText,
+  KR: KR_IDENTITY.executiveText,
+  TW: TW_IDENTITY.executiveText,
 };
 
 export function getExecutiveIdentity(countryId: CountryId): InstitutionIdentity {
@@ -169,6 +173,8 @@ export const POLICY_TEXT: Record<CountryId, IdentityText> = {
   RCA: RCA_IDENTITY.policyText,
   IN: IN_IDENTITY.policyText,
   AU: AU_IDENTITY.policyText,
+  KR: KR_IDENTITY.policyText,
+  TW: TW_IDENTITY.policyText,
 };
 
 export function getPolicyIdentity(countryId: CountryId): InstitutionIdentity {

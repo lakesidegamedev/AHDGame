@@ -37,6 +37,8 @@ export interface HistoricalSeat {
     | "lokSabhaMp"
     | "rajyaSabhaMp"
     | "mp"
+    | "nationalAssemblyMp"
+    | "legislativeYuanMp"
     | "governorGeneral"
     // Beta-parliament office-type keys (FR/IT/ES/SE/TR + ES 1953 Cortes).
     | "deputy"

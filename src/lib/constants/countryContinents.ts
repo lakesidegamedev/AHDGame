@@ -36,6 +36,8 @@ import { NEN_CONTINENT } from "@/lib/countries/nen/geographyFacts";
 import { RCA_CONTINENT } from "@/lib/countries/rca/geographyFacts";
 import { IN_CONTINENT } from "@/lib/countries/in/geographyFacts";
 import { AU_CONTINENT } from "@/lib/countries/au/geographyFacts";
+import { KR_CONTINENT } from "@/lib/countries/kr/geographyFacts";
+import { TW_CONTINENT } from "@/lib/countries/tw/geographyFacts";
 
 export type Continent =
   "North America" | "South America" | "Europe" | "Africa" | "Asia" | "Oceania";
@@ -93,4 +95,6 @@ export const COUNTRY_CONTINENT: Record<CountryId, Continent> = {
   RCA: RCA_CONTINENT,
   IN: IN_CONTINENT,
   AU: AU_CONTINENT,
+  KR: KR_CONTINENT,
+  TW: TW_CONTINENT,
 };

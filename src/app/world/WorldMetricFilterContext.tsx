@@ -72,6 +72,8 @@ const COUNTRY_ID_TO_ISO: Record<CountryId, string> = {
   WAL: "826", // shares GB code; not rendered until secession (absent from COUNTRY_ORDER)
   IN: "356",
   AU: "036",
+  KR: "410",
+  TW: "158",
 };
 
 /** One nation as the world metrics API returns it. */

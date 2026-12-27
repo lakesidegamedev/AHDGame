@@ -48,7 +48,9 @@ export type CountryId =
   | "RCA"
   | "NEN"
   | "IN"
-  | "AU";
+  | "AU"
+  | "KR"
+  | "TW";
 
 /**
  * Discrete government system enum driving executive and election mechanics.
@@ -92,6 +94,8 @@ export const COUNTRY_ORDER: CountryId[] = [
   "UKR",
   "IN",
   "AU",
+  "KR",
+  "TW",
 ];
 
 /**
@@ -151,6 +155,8 @@ export const PREFIXED_REGION_ID_COUNTRIES: ReadonlySet<CountryId> = new Set<Coun
   "BAL",
   "IN",
   "AU",
+  "KR",
+  "TW",
 ]);
 
 /** Vote-to-seat/office allocation method for one political position.

@@ -123,6 +123,16 @@ const PROFILE_SHAPES_2027: Partial<Record<CountryId, readonly SlotShape[]>> = {
     { sectorCount: 2, plantsPerSector: 1 },
     { sectorCount: 1, plantsPerSector: 2 },
   ],
+  KR: [
+    { sectorCount: 2, plantsPerSector: 2 },
+    { sectorCount: 2, plantsPerSector: 1 },
+    { sectorCount: 1, plantsPerSector: 2 },
+  ],
+  TW: [
+    { sectorCount: 2, plantsPerSector: 2 },
+    { sectorCount: 2, plantsPerSector: 1 },
+    { sectorCount: 1, plantsPerSector: 2 },
+  ],
 };
 
 const DEFAULT_PROFILE_SHAPES_2027: readonly SlotShape[] = [

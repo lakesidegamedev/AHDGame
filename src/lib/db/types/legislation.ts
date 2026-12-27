@@ -1168,7 +1168,9 @@ export interface LegislationType {
     | "rca"
     | "nen"
     | "in"
-    | "au";
+    | "au"
+    | "kr"
+    | "tw";
 
   /**
    * Political-legislation v2 (spec §6): the typed law's metric targets,

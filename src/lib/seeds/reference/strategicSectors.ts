@@ -16,6 +16,8 @@ import { NEN_ECONOMY } from "@/lib/countries/nen/economy";
 import { RCA_ECONOMY } from "@/lib/countries/rca/economy";
 import { IN_ECONOMY } from "@/lib/countries/in/economy";
 import { AU_ECONOMY } from "@/lib/countries/au/economy";
+import { KR_ECONOMY } from "@/lib/countries/kr/economy";
+import { TW_ECONOMY } from "@/lib/countries/tw/economy";
 
 /**
  * Per-country default strategic sectors (spec §6.3). Designating a sector type
@@ -39,4 +41,6 @@ export const DEFAULT_STRATEGIC_SECTORS: Partial<Record<CountryId, OperatingSecto
   NG: NG_ECONOMY.strategicSectors,
   IN: IN_ECONOMY.strategicSectors,
   AU: AU_ECONOMY.strategicSectors,
+  KR: KR_ECONOMY.strategicSectors,
+  TW: TW_ECONOMY.strategicSectors,
 };

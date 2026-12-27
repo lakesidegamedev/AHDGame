@@ -39,6 +39,8 @@ import { NEN_CABINET_SEAT_IDS } from "@/lib/countries/nen/institutionsFacts";
 import { RCA_CABINET_SEAT_IDS } from "@/lib/countries/rca/institutionsFacts";
 import { IN_CABINET_SEAT_IDS } from "@/lib/countries/in/institutionsFacts";
 import { AU_CABINET_SEAT_IDS } from "@/lib/countries/au/institutionsFacts";
+import { KR_CABINET_SEAT_IDS } from "@/lib/countries/kr/institutionsFacts";
+import { TW_CABINET_SEAT_IDS } from "@/lib/countries/tw/institutionsFacts";
 
 /**
  * The built-in organizations seeded at game start. Player-created orgs use
@@ -890,6 +892,8 @@ export const FOREIGN_AFFAIRS_POSITION_BY_COUNTRY: Record<CountryId, string | nul
   RCA: RCA_CABINET_SEAT_IDS.foreignAffairs,
   IN: IN_CABINET_SEAT_IDS.foreignAffairs,
   AU: AU_CABINET_SEAT_IDS.foreignAffairs,
+  KR: KR_CABINET_SEAT_IDS.foreignAffairs,
+  TW: TW_CABINET_SEAT_IDS.foreignAffairs,
 };
 
 /**
@@ -940,4 +944,6 @@ export const TRADE_MINISTER_POSITION_BY_COUNTRY: Record<CountryId, string | null
   RCA: RCA_CABINET_SEAT_IDS.tradeMinister,
   IN: IN_CABINET_SEAT_IDS.tradeMinister,
   AU: AU_CABINET_SEAT_IDS.tradeMinister,
+  KR: KR_CABINET_SEAT_IDS.tradeMinister,
+  TW: TW_CABINET_SEAT_IDS.tradeMinister,
 };

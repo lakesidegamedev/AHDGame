@@ -36,6 +36,8 @@ import { getRcaModel } from "@/lib/countries/rca/layer1Model";
 import { getNenModel } from "@/lib/countries/nen/layer1Model";
 import { getInModel } from "@/lib/countries/in/layer1Model";
 import { getAuModel } from "@/lib/countries/au/layer1Model";
+import { getKrModel } from "@/lib/countries/kr/layer1Model";
+import { getTwModel } from "@/lib/countries/tw/layer1Model";
 import { getSuccessor1991Model, type Successor1991CountryId } from "./successor1991";
 
 export { buildModelRegionDemographics } from "./derive";
@@ -78,6 +80,8 @@ const LAYER1_MODEL_BUILDERS: Record<string, (era: EraId) => CountryLayer1Model |
   NEN: getNenModel,
   IN: getInModel,
   AU: getAuModel,
+  KR: getKrModel,
+  TW: getTwModel,
 };
 
 /**

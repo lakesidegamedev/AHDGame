@@ -59,6 +59,18 @@ import {
   AU_PUBLIC_USER_OID,
   AU_PUBLIC_SEQUENTIAL_ID,
 } from "@/lib/countries/au/data/auCorporations";
+import {
+  KR_PUBLIC_CORPORATION_OID,
+  KR_PUBLIC_CEO_OID,
+  KR_PUBLIC_USER_OID,
+  KR_PUBLIC_SEQUENTIAL_ID,
+} from "@/lib/countries/kr/data/krCorporations";
+import {
+  TW_PUBLIC_CORPORATION_OID,
+  TW_PUBLIC_CEO_OID,
+  TW_PUBLIC_USER_OID,
+  TW_PUBLIC_SEQUENTIAL_ID,
+} from "@/lib/countries/tw/data/twCorporations";
 
 // One spec per seeded sovereign issuer. Each country's corporation/CEO/user
 // ObjectIds and reserved sequentialId must be globally unique — a duplicate
@@ -135,6 +147,20 @@ const SOVEREIGN_ISSUERS = [
     ceo: AU_PUBLIC_CEO_OID,
     user: AU_PUBLIC_USER_OID,
     seq: AU_PUBLIC_SEQUENTIAL_ID,
+  },
+  {
+    countryId: "KR",
+    corp: KR_PUBLIC_CORPORATION_OID,
+    ceo: KR_PUBLIC_CEO_OID,
+    user: KR_PUBLIC_USER_OID,
+    seq: KR_PUBLIC_SEQUENTIAL_ID,
+  },
+  {
+    countryId: "TW",
+    corp: TW_PUBLIC_CORPORATION_OID,
+    ceo: TW_PUBLIC_CEO_OID,
+    user: TW_PUBLIC_USER_OID,
+    seq: TW_PUBLIC_SEQUENTIAL_ID,
   },
 ];
 

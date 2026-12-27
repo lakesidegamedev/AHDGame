@@ -36,6 +36,8 @@ import { NEN_IDENTITY } from "@/lib/countries/nen/identity";
 import { RCA_IDENTITY } from "@/lib/countries/rca/identity";
 import { IN_IDENTITY } from "@/lib/countries/in/identity";
 import { AU_IDENTITY } from "@/lib/countries/au/identity";
+import { KR_IDENTITY } from "@/lib/countries/kr/identity";
+import { TW_IDENTITY } from "@/lib/countries/tw/identity";
 
 /**
  * Per-country configuration for the shared executive shell (instrument strip
@@ -110,6 +112,8 @@ export const EXECUTIVE_SURFACE: Record<CountryId, ExecutiveSurfaceConfig> = {
   RCA: RCA_IDENTITY.executiveSurface,
   IN: IN_IDENTITY.executiveSurface,
   AU: AU_IDENTITY.executiveSurface,
+  KR: KR_IDENTITY.executiveSurface,
+  TW: TW_IDENTITY.executiveSurface,
 };
 
 export function getExecutiveSurface(countryId: CountryId): ExecutiveSurfaceConfig {

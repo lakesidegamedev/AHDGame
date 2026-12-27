@@ -933,7 +933,7 @@ function classify1991SeededCountries(
   );
 }
 
-/** Russia, France, Brazil, Ukraine, Poland, Turkey, Italy, Sweden, and Nigeria run as full-autonomous market simulations in 2027-default. */
+/** Russia, France, Brazil, Ukraine, Poland, Turkey, Italy, Sweden, Nigeria, India, Australia, South Korea, and Taiwan run as full-autonomous market simulations in 2027-default. */
 function classify2027SeededCountries(
   entries: readonly WorldEntityManifestEntry[]
 ): WorldEntityManifestEntry[] {
@@ -948,7 +948,9 @@ function classify2027SeededCountries(
     countryHasFeature("seAdmin", entry.entityId) ||
     countryHasFeature("ngAdmin", entry.entityId) ||
     countryHasFeature("inAdmin", entry.entityId) ||
-    countryHasFeature("auAdmin", entry.entityId)
+    countryHasFeature("auAdmin", entry.entityId) ||
+    countryHasFeature("krAdmin", entry.entityId) ||
+    countryHasFeature("twAdmin", entry.entityId)
       ? {
           ...entry,
           simulationTier: "full-autonomous" as const,

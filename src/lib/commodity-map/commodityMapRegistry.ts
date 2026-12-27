@@ -43,6 +43,8 @@ import { NEN_MAP_REGISTRY } from "@/lib/countries/nen/geographyFacts";
 import { RCA_MAP_REGISTRY } from "@/lib/countries/rca/geographyFacts";
 import { IN_MAP_REGISTRY } from "@/lib/countries/in/geographyFacts";
 import { AU_MAP_REGISTRY } from "@/lib/countries/au/geographyFacts";
+import { KR_MAP_REGISTRY } from "@/lib/countries/kr/geographyFacts";
+import { TW_MAP_REGISTRY } from "@/lib/countries/tw/geographyFacts";
 
 export interface CountryMapConfig {
   /** Country ID */
@@ -127,6 +129,8 @@ export const COUNTRY_MAP_REGISTRY: Record<CountryId, CountryMapConfig> = {
   RCA: RCA_MAP_REGISTRY,
   IN: IN_MAP_REGISTRY,
   AU: AU_MAP_REGISTRY,
+  KR: KR_MAP_REGISTRY,
+  TW: TW_MAP_REGISTRY,
 };
 
 /**

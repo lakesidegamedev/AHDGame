@@ -101,6 +101,8 @@ import {
 } from "@/lib/countries/ca/institutionsFacts";
 import { IN_CONFIG } from "@/lib/countries/in/institutionsFacts";
 import { AU_CONFIG } from "@/lib/countries/au/institutionsFacts";
+import { KR_CONFIG } from "@/lib/countries/kr/institutionsFacts";
+import { TW_CONFIG } from "@/lib/countries/tw/institutionsFacts";
 import { QC_CONFIG } from "@/lib/countries/qc/institutionsFacts";
 import { AB_CONFIG } from "@/lib/countries/ab/institutionsFacts";
 import { RTX_CONFIG } from "@/lib/countries/rtx/institutionsFacts";
@@ -109,6 +111,8 @@ import { RCA_CONFIG } from "@/lib/countries/rca/institutionsFacts";
 import { CA_IDENTITY } from "@/lib/countries/ca/identity";
 import { IN_IDENTITY } from "@/lib/countries/in/identity";
 import { AU_IDENTITY } from "@/lib/countries/au/identity";
+import { KR_IDENTITY } from "@/lib/countries/kr/identity";
+import { TW_IDENTITY } from "@/lib/countries/tw/identity";
 
 export const COUNTRY_CONFIGS: Record<CountryId, CountryConfig> = {
   US: US_CONFIG,
@@ -239,6 +243,8 @@ export const COUNTRY_CONFIGS: Record<CountryId, CountryConfig> = {
   RCA: RCA_CONFIG,
   IN: IN_CONFIG,
   AU: AU_CONFIG,
+  KR: KR_CONFIG,
+  TW: TW_CONFIG,
 };
 
 /**
@@ -514,6 +520,8 @@ export const NATIONAL_ADDRESS_NAME: Partial<Record<CountryId, string>> = {
   CA: CA_IDENTITY.addressNames?.national,
   IN: IN_IDENTITY.addressNames?.national,
   AU: AU_IDENTITY.addressNames?.national,
+  KR: KR_IDENTITY.addressNames?.national,
+  TW: TW_IDENTITY.addressNames?.national,
 };
 
 /**

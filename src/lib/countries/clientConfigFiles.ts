@@ -74,6 +74,10 @@ import inClient from "./in/data/clientConfig.json";
 import inOffices from "./in/data/officesClient.json";
 import auClient from "./au/data/clientConfig.json";
 import auOffices from "./au/data/officesClient.json";
+import krClient from "./kr/data/clientConfig.json";
+import krOffices from "./kr/data/officesClient.json";
+import twClient from "./tw/data/clientConfig.json";
+import twOffices from "./tw/data/officesClient.json";
 
 /**
  * Every configured country, in registry order. Includes the latent secession
@@ -117,6 +121,8 @@ export const CLIENT_COUNTRY_IDS: readonly CountryId[] = [
   "RCA",
   "IN",
   "AU",
+  "KR",
+  "TW",
 ];
 
 function restoreClearedValue(value: unknown): unknown {
@@ -171,6 +177,8 @@ export const CLIENT_FILES = {
   RCA: rcaClient,
   IN: inClient,
   AU: auClient,
+  KR: krClient,
+  TW: twClient,
 } as Record<CountryId, CountryClientFile>;
 
 export const OFFICE_FILES = {
@@ -211,4 +219,6 @@ export const OFFICE_FILES = {
   RCA: rcaOffices,
   IN: inOffices,
   AU: auOffices,
+  KR: krOffices,
+  TW: twOffices,
 } as Record<CountryId, CountryOfficesFile>;

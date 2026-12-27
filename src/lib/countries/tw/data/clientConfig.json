@@ -1,0 +1,84 @@
+{
+  "config": {
+    "id": "TW",
+    "name": "Taiwan",
+    "code": "TW",
+    "status": "coming-soon",
+    "flagEmoji": "🇹🇼",
+    "regionLabel": "Macro-Region",
+    "regionLabelPlural": "Macro-Regions",
+    "executiveTitle": "President",
+    "executiveRealmPhrase": "Taiwan",
+    "executiveLabel": "Taipei",
+    "executivePath": "/country/tw/executive",
+    "governmentType": "presidential",
+    "governmentTypeLabel": "Semi-Presidential Republic",
+    "descriptor": "A semi-presidential republic with a directly elected President, an appointed Premier, and the unicameral 113-seat Legislative Yuan.",
+    "heroImage": "https://flagcdn.com/w640/tw.png",
+    "overviewPath": "/country/tw",
+    "mapPath": "/country/tw/map",
+    "currencyCode": "TWD",
+    "centralGovernmentLabel": "Central Government Budget",
+    "financeMinisterCabinetId": "minister_of_finance",
+    "majorPartyIds": ["tw_dpp", "tw_kmt"],
+    "partyCreationNPPs": { "statesRequired": 2, "lockHomeState": false, "nppsPerState": 1 },
+    "legislature": {
+      "name": "Legislative Yuan",
+      "path": "/country/tw/legislature",
+      "bicameral": false,
+      "lowerChamber": {
+        "key": "legislativeYuan",
+        "name": "Legislative Yuan",
+        "shortName": "Yuan",
+        "seats": 113,
+        "description": "113-member unicameral Legislative Yuan elected via parallel mixed-member voting for four-year terms."
+      }
+    },
+    "officeTypes": [
+      {
+        "key": "president",
+        "label": "President",
+        "isExecutive": true,
+        "isSubNational": false,
+        "isHeadOfState": true,
+        "labelPlural": "Presidents"
+      },
+      {
+        "key": "premier",
+        "label": "Premier",
+        "isExecutive": true,
+        "isSubNational": false,
+        "labelPlural": "Premiers"
+      },
+      {
+        "key": "legislativeYuanMp",
+        "label": "Member of the Legislative Yuan",
+        "chamberKey": "legislativeYuan",
+        "isExecutive": false,
+        "isSubNational": false,
+        "labelPlural": "Members of the Legislative Yuan"
+      },
+      {
+        "key": "centralBankChair",
+        "label": "Governor of the CBC",
+        "isExecutive": false,
+        "isSubNational": false,
+        "labelPlural": "Governors of the CBC"
+      }
+    ],
+    "electionSystems": {
+      "lowerChamber": "pr_hareQuota",
+      "headOfGovernment": "parliamentary",
+      "headOfState": "fptp"
+    },
+    "lowerElectionSystem": { "snapElectionsAllowed": true },
+    "centralBank": {
+      "name": "Central Bank of the Republic of China (Taiwan)",
+      "abbreviation": "CBC",
+      "heroImage": "https://flagcdn.com/w640/tw.png",
+      "defaultPrimeRate": 2
+    },
+    "usdExchangeRate": 0.03125
+  },
+  "nationalAddressName": "President's Address to the Legislative Yuan"
+}

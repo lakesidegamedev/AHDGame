@@ -247,7 +247,7 @@ const ERA_ROSTER_LITERAL = {
   "2027-default": {
     default: "absent",
     player: ["US", "CA"],
-    // PL is starred player-eligible via `enabledForPlayers` without a reseed.
+    // PL and KR are starred player-eligible via `enabledForPlayers` without a reseed.
     npp: [
       "UK",
       "DE",
@@ -264,6 +264,8 @@ const ERA_ROSTER_LITERAL = {
       "NG",
       "IN",
       "AU",
+      "KR",
+      "TW",
     ],
     // Canada's Premiers and provincial legislatures fill at their first elections.
     vacantChambers: ["CA.governor", "CA.provincialLegislature"],

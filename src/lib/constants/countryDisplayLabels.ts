@@ -326,4 +326,20 @@ export const COUNTRY_DISPLAY_LABELS: Record<CountryId, CountryDisplayLabel> = {
     regionLabel: "State or Territory",
     regionLabelPlural: "States and Territories",
   },
+  KR: {
+    name: "South Korea",
+    exchangeName: "KRX",
+    flagEmoji: "🇰🇷",
+    executiveLabel: "Seoul",
+    regionLabel: "Macro-Region",
+    regionLabelPlural: "Macro-Regions",
+  },
+  TW: {
+    name: "Taiwan",
+    exchangeName: "TWSE",
+    flagEmoji: "🇹🇼",
+    executiveLabel: "Taipei",
+    regionLabel: "Macro-Region",
+    regionLabelPlural: "Macro-Regions",
+  },
 };

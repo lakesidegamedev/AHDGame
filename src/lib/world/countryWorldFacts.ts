@@ -41,6 +41,8 @@ import { NEN_WORLD_REGION } from "@/lib/countries/nen/geographyFacts";
 import { RCA_WORLD_REGION } from "@/lib/countries/rca/geographyFacts";
 import { IN_WORLD_REGION, IN_UN_MEMBER_SINCE } from "@/lib/countries/in/geographyFacts";
 import { AU_WORLD_REGION, AU_UN_MEMBER_SINCE } from "@/lib/countries/au/geographyFacts";
+import { KR_WORLD_REGION, KR_UN_MEMBER_SINCE } from "@/lib/countries/kr/geographyFacts";
+import { TW_WORLD_REGION } from "@/lib/countries/tw/geographyFacts";
 
 /** Coverage region for CountryConfig-backed entities (1953 gate + diagnostics). */
 export const COUNTRY_REGIONS: Record<CountryId, WorldEntityRegion> = {
@@ -81,6 +83,8 @@ export const COUNTRY_REGIONS: Record<CountryId, WorldEntityRegion> = {
   RCA: RCA_WORLD_REGION,
   IN: IN_WORLD_REGION,
   AU: AU_WORLD_REGION,
+  KR: KR_WORLD_REGION,
+  TW: TW_WORLD_REGION,
 };
 
 /** UN admission year priors for CountryConfig sovereigns (strong defaults). */
@@ -119,4 +123,5 @@ export const COUNTRY_UN_MEMBER_SINCE: Partial<Record<CountryId, number>> = {
   CA: CA_UN_MEMBER_SINCE,
   IN: IN_UN_MEMBER_SINCE,
   AU: AU_UN_MEMBER_SINCE,
+  KR: KR_UN_MEMBER_SINCE,
 };

@@ -13,6 +13,8 @@ import { NEN_ECONOMY } from "@/lib/countries/nen/economy";
 import { RCA_ECONOMY } from "@/lib/countries/rca/economy";
 import { IN_ECONOMY } from "@/lib/countries/in/economy";
 import { AU_ECONOMY } from "@/lib/countries/au/economy";
+import { KR_ECONOMY } from "@/lib/countries/kr/economy";
+import { TW_ECONOMY } from "@/lib/countries/tw/economy";
 import { OPERATING_SECTOR_TYPES } from "@/lib/constants/corporations";
 import type { OperatingSectorType } from "@/lib/constants/corporations";
 import type { CountryId } from "@/lib/constants/countries";
@@ -94,6 +96,8 @@ export const COUNTRY_SECTOR_WEIGHTS_1991: Record<CountryId, SectorWeightMap> = {
   RCA: RCA_ECONOMY.sectorWeights.byEra["1991"],
   IN: IN_ECONOMY.sectorWeights.base,
   AU: AU_ECONOMY.sectorWeights.base,
+  KR: KR_ECONOMY.sectorWeights.base,
+  TW: TW_ECONOMY.sectorWeights.base,
 };
 
 /**

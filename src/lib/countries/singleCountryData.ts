@@ -52,6 +52,8 @@ export const CONVERTED: readonly CountryId[] = [
   "RCA",
   "IN",
   "AU",
+  "KR",
+  "TW",
 ];
 
 /**

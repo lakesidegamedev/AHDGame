@@ -49,6 +49,8 @@ import { NEN_ECONOMY } from "@/lib/countries/nen/economy";
 import { RCA_ECONOMY } from "@/lib/countries/rca/economy";
 import { IN_ECONOMY } from "@/lib/countries/in/economy";
 import { AU_ECONOMY } from "@/lib/countries/au/economy";
+import { KR_ECONOMY } from "@/lib/countries/kr/economy";
+import { TW_ECONOMY } from "@/lib/countries/tw/economy";
 
 type SectorWeightMap = Partial<Record<OperatingSectorType, number>>;
 
@@ -139,6 +141,8 @@ export const COUNTRY_SECTOR_WEIGHTS: Record<CountryId, SectorWeightMap> = {
   RCA: RCA_ECONOMY.sectorWeights.base,
   IN: IN_ECONOMY.sectorWeights.base,
   AU: AU_ECONOMY.sectorWeights.base,
+  KR: KR_ECONOMY.sectorWeights.base,
+  TW: TW_ECONOMY.sectorWeights.base,
 };
 
 export const STATE_SECTOR_WEIGHT_OVERRIDES: Partial<Record<string, SectorWeightMap>> = {

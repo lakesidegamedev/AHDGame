@@ -278,6 +278,20 @@ export const COUNTRY_NAV_LABELS: Record<CountryId, Omit<CountryNavLabels, "id">>
     legislatureName: "Parliament of Australia",
     legislaturePath: "/country/au/legislature",
   },
+  KR: {
+    governmentType: "presidential",
+    executiveLabel: "Seoul",
+    executivePath: "/country/kr/executive",
+    legislatureName: "National Assembly",
+    legislaturePath: "/country/kr/legislature",
+  },
+  TW: {
+    governmentType: "presidential",
+    executiveLabel: "Taipei",
+    executivePath: "/country/tw/executive",
+    legislatureName: "Legislative Yuan",
+    legislaturePath: "/country/tw/legislature",
+  },
 };
 
 export function getCountryNavLabels(id: CountryId): CountryNavLabels {

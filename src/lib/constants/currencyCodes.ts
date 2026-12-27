@@ -56,7 +56,9 @@ export type CurrencyCode =
   | "FIM"
   | "DDM"
   | "INR"
-  | "AUD";
+  | "AUD"
+  | "KRW"
+  | "TWD";
 
 /** Map country → home currency. Authoritative source for this mapping. */
 export const COUNTRY_CURRENCY_MAP: Record<CountryId, CurrencyCode> = {
@@ -100,6 +102,8 @@ export const COUNTRY_CURRENCY_MAP: Record<CountryId, CurrencyCode> = {
   RCA: "USD", // shares the US dollar (anchor stays US)
   IN: "INR",
   AU: "AUD",
+  KR: "KRW",
+  TW: "TWD",
 };
 
 /**
@@ -144,6 +148,8 @@ export const CURRENCY_ANCHOR_COUNTRY: Record<CurrencyCode, CountryId> = {
   DDM: "DD",
   INR: "IN",
   AUD: "AU",
+  KRW: "KR",
+  TWD: "TW",
 };
 
 /**
@@ -181,6 +187,8 @@ export const FOREX_ACTIVE_COUNTRIES: CountryId[] = [
   "FI",
   "IN",
   "AU",
+  "KR",
+  "TW",
 ];
 
 /** Only currencies that participate in forex */
@@ -218,6 +226,8 @@ export const FOREX_ACTIVE_CURRENCIES: CurrencyCode[] = [
   "BGN",
   "INR",
   "AUD",
+  "KRW",
+  "TWD",
 ];
 
 /** Human-readable currency symbols for display */
@@ -255,6 +265,8 @@ export const CURRENCY_SYMBOLS: Record<CurrencyCode, string> = {
   DDM: "M",
   INR: "₹",
   AUD: "A$",
+  KRW: "₩",
+  TWD: "NT$",
 };
 
 /** Presets where the Eurozone currency union had not yet been formed.

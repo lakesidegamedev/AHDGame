@@ -77,6 +77,8 @@ const SEATS_HELD_OFFICE_TYPES = new Set([
   "lokSabhaMp",
   "rajyaSabhaMp",
   "mp",
+  "nationalAssemblyMp",
+  "legislativeYuanMp",
 ]);
 
 /**
