@@ -167,7 +167,13 @@ async function removeImpeachedGovernorInTransaction(
 
   if (removed.matchedCount !== 1)
     throw conflict("The impeachment target no longer holds this office");
-  await recordRemovalOnCharacter(db, countryId, { type: "governor" }, targetCharacterId, now);
+  await recordRemovalOnCharacter(
+    db,
+    countryId,
+    { type: "governor", state },
+    targetCharacterId,
+    now
+  );
 }
 
 /** Vacate only the confirmed appointment named by the case. */
