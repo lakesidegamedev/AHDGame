@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextResponse } from "next/server";
 import { requireBasicAuth } from "@/lib/api/requireAuth";
-import { checkRateLimit } from "@/lib/api/rateLimit";
+import { durableRateLimit } from "@/lib/api/rateLimit.mongo";
 import { getDb } from "@/lib/mongodb";
 import { translateTexts } from "@/lib/translation/service";
 import { POST } from "./route";
@@ -10,8 +10,11 @@ vi.mock("@/lib/api/requireAuth", () => ({
   requireBasicAuth: vi.fn(),
 }));
 
+vi.mock("@/lib/api/rateLimit.mongo", () => ({
+  durableRateLimit: vi.fn(),
+}));
+
 vi.mock("@/lib/api/rateLimit", () => ({
-  checkRateLimit: vi.fn(),
   rateLimitResponse: vi.fn((retryAfter?: number) =>
     NextResponse.json({ error: "Rate limited", code: "rate_limited", retryAfter }, { status: 429 })
   ),
@@ -32,10 +35,10 @@ describe("POST /api/translate", () => {
       ok: true,
       user: { userId: "user-123" } as never,
     });
-    vi.mocked(checkRateLimit).mockReturnValue({
+    vi.mocked(durableRateLimit).mockResolvedValue({
       ok: true,
-      limit: 60,
-      remaining: 59,
+      limit: 20,
+      remaining: 19,
       resetAt: Date.now() + 60_000,
     });
     vi.mocked(getDb).mockResolvedValue({} as never);
@@ -59,9 +62,9 @@ describe("POST /api/translate", () => {
   });
 
   it("enforces per-user rate limit", async () => {
-    vi.mocked(checkRateLimit).mockReturnValue({
+    vi.mocked(durableRateLimit).mockResolvedValue({
       ok: false,
-      limit: 60,
+      limit: 20,
       remaining: 0,
       resetAt: Date.now() + 10_000,
       retryAfter: 10,
@@ -75,7 +78,7 @@ describe("POST /api/translate", () => {
       })
     );
 
-    expect(checkRateLimit).toHaveBeenCalledWith("translate:user:user-123", 60, 60_000);
+    expect(durableRateLimit).toHaveBeenCalledWith("translate:user:user-123", 20, 60_000);
     expect(res.status).toBe(429);
   });
 

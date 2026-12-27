@@ -136,6 +136,11 @@ const MARKET_AND_TREASURY_RECORDS_INDEXES: readonly {
     key: { sourceCountry: 1, targetCountry: 1, expiresTurn: 1 },
     options: { name: "tradeEmbargoes_source_target_expiry" },
   },
+  {
+    collection: "tradeEmbargoes",
+    key: { targetCountry: 1, expiresTurn: 1 },
+    options: { name: "tradeEmbargoes_target_expiry" },
+  },
   // The corporation turn reads standing and still-active restrictions together.
   {
     collection: "foreignOperationsRestrictions",

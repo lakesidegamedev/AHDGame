@@ -24,9 +24,10 @@ interface CivilianLossHistory extends ConflictCivilianLossResult {
   createdAt: Date;
 }
 
-const indexReadiness = new WeakMap<Db, Promise<void>>();
+import { createDbScopedCache } from "@/lib/db/clientScopedCache";
+const indexReadiness = createDbScopedCache<Promise<void>>();
 async function ensureCivilianLossIndexes(db: Db): Promise<void> {
-  let ready = indexReadiness.get(db);
+  let ready = indexReadiness.peek(db);
   if (!ready) {
     ready = crisisInteractionsCollection(db)
       .createIndex(

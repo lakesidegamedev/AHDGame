@@ -6,6 +6,7 @@ import { parseJsonBody } from "@/lib/api/validate";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { rejectDuringTurn } from "@/lib/api/rejectDuringTurn";
 import { withAtomicEconomicCommand } from "@/lib/api/withAtomicEconomicCommand";
+import { assertSameOrigin } from "@/lib/api/assertSameOrigin";
 import { errorResponse, handleRouteError } from "@/lib/api/errors";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import {
@@ -62,6 +63,8 @@ export async function GET(_request: Request, context: RouteContext) {
  */
 export async function POST(request: Request, context: RouteContext) {
   try {
+    const originError = assertSameOrigin(request);
+    if (originError) return originError;
     const auth = await requireAuth();
     if (!auth.ok) return auth.response;
 

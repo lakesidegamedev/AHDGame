@@ -48,6 +48,7 @@ export { anchorToCorpCapital, corpCapitalToAnchor, requireCurrencyRate };
 const FX_RATE_CACHE_TTL_MS = 15_000;
 const LIVE_RATE_PROJECTION = { _id: 1, currencyCode: 1, rate: 1 } as const;
 
+import { createDbScopedCache } from "@/lib/db/clientScopedCache";
 type FxRateCacheEntry = {
   expiresAt: number;
   rates: Map<CurrencyCode, number>;
@@ -58,7 +59,7 @@ interface ScopedFxRateCache {
   entry?: FxRateCacheEntry;
   pending?: Promise<Map<CurrencyCode, number>>;
 }
-let fxRateCaches = new WeakMap<Db, ScopedFxRateCache>();
+const fxRateCaches = createDbScopedCache<ScopedFxRateCache>();
 
 export interface CorpCapitalCurrencyInfo {
   countryId?: string | null;
@@ -300,7 +301,7 @@ export async function loadFxRatesByCurrency(db: Db): Promise<Map<CurrencyCode, n
     { projection: { worldEpochId: 1 } }
   );
   const epoch = world?.worldEpochId ?? "legacy";
-  let cache = fxRateCaches.get(db);
+  let cache = fxRateCaches.peek(db);
   if (!cache || cache.epoch !== epoch) {
     cache = { epoch };
     fxRateCaches.set(db, cache);
@@ -393,7 +394,7 @@ export async function loadFxRatesRecord(db: Db): Promise<Partial<Record<Currency
 
 export function resetCorpFxRateCacheForTests(): void {
   if (process.env.NODE_ENV !== "test") return;
-  fxRateCaches = new WeakMap();
+  fxRateCaches.clear();
 }
 
 export function invalidateCorpFxRateCache(db: Db): void {

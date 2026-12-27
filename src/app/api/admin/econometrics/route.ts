@@ -3,6 +3,8 @@
 // Auth: requireAdmin (junior devs may GET; POST requires admin).
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
+import { BoundedLruMap } from "@/lib/db/clientScopedCache";
 import { errorResponse, handleRouteError } from "@/lib/api/errors";
 import { requireAdmin } from "@/lib/api/requireAdmin";
 import { parseJsonBody } from "@/lib/api/validate";
@@ -71,10 +73,19 @@ const PostSchema = z.discriminatedUnion("action", [
   }),
 ]);
 
+const ECONOMETRICS_CACHE_TTL_MS = 10 * 60_000;
+const econometricsGetCache = new BoundedLruMap<
+  string,
+  { expiresAt: number; payload: Record<string, unknown> }
+>(24);
+
 export async function GET(request: Request) {
   try {
     const auth = await requireAdmin();
     if (!auth.ok) return auth.response;
+
+    const rateLimit = checkRateLimit(`admin:econometrics:get:${auth.admin.userId}`, 10, 60_000);
+    if (!rateLimit.ok) return rateLimitResponse(rateLimit.retryAfter);
 
     const { searchParams } = new URL(request.url);
     const parsed = QuerySchema.safeParse({
@@ -99,6 +110,13 @@ export async function GET(request: Request) {
 
     const countries = loaded.map((c) => ({ countryId: c.countryId, base: c.base }));
     const countryIds = loaded.map((c) => c.countryId);
+    const cacheKey = `${year}:${turns}:${[...countryIds].sort().join(",")}`;
+    const now = Date.now();
+    const cached = econometricsGetCache.get(cacheKey);
+    if (cached && cached.expiresAt > now) {
+      return NextResponse.json(cached.payload);
+    }
+    econometricsGetCache.prune((entry) => entry.expiresAt <= now);
 
     const lawReport = runPoliticalLawRoiAudit({ countries, year });
     const spendReport = runSpendingElasticityAudit({ turns });
@@ -118,7 +136,7 @@ export async function GET(request: Request) {
     });
     const gate = evaluateBalanceGate(suiteReport);
 
-    return NextResponse.json({
+    const payload = {
       year,
       turns,
       countries: countryIds,
@@ -137,7 +155,12 @@ export async function GET(request: Request) {
       showdowns: comparativeReport.showdowns.slice(0, 10),
       deficitTrapLaws: approvalReport.deficitTrapLaws.slice(0, 10),
       flags: suiteReport.allFlags.slice(0, 150),
+    };
+    econometricsGetCache.set(cacheKey, {
+      expiresAt: now + ECONOMETRICS_CACHE_TTL_MS,
+      payload,
     });
+    return NextResponse.json(payload);
   } catch (error) {
     return handleRouteError(error);
   }
@@ -147,6 +170,9 @@ export async function POST(request: Request) {
   try {
     const auth = await requireAdmin();
     if (!auth.ok) return auth.response;
+
+    const rateLimit = checkRateLimit(`admin:econometrics:post:${auth.admin.userId}`, 20, 60_000);
+    if (!rateLimit.ok) return rateLimitResponse(rateLimit.retryAfter);
 
     const parsed = await parseJsonBody(request, PostSchema);
     if (!parsed.success) {

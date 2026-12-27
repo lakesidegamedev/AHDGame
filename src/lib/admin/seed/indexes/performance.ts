@@ -250,6 +250,14 @@ const HOT_LEGACY_INDEX_SPECS: readonly {
     },
   },
   {
+    collection: "corporateSectors",
+    key: { representingUnionId: 1 },
+    options: {
+      name: "corporateSectors_representingUnionId_null_partial",
+      partialFilterExpression: { representingUnionId: null },
+    },
+  },
+  {
     collection: "corporations",
     key: { "shareholders.corporationId": 1 },
     options: { name: "corporations_shareholders_corporationId", sparse: true },

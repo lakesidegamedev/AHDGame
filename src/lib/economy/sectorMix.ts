@@ -37,19 +37,21 @@ import { statesCollection } from "@/lib/db/repositories/states";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
 import { commodityPricesCollection } from "@/lib/db/repositories/commodityPrices";
 import type { CurrencyCode } from "@/lib/constants/currencies";
+import { BoundedLruMap, createDbScopedCache } from "@/lib/db/clientScopedCache";
 import { registerSectorCacheInvalidator } from "@/lib/corporations/sectorSnapshotCache";
 
 const SECTOR_MIX_CACHE_TTL_MS = 30_000;
-const sectorMixCache = new WeakMap<
-  Db,
-  Map<
-    string,
-    {
-      expiresAt: number;
-      promise: Promise<CountrySectorMixEntry[]>;
-    }
-  >
->();
+const MAX_SECTOR_MIX_ENTRIES = 256;
+const sectorMixCache = createDbScopedCache(
+  () =>
+    new BoundedLruMap<
+      string,
+      {
+        expiresAt: number;
+        promise: Promise<CountrySectorMixEntry[]>;
+      }
+    >(MAX_SECTOR_MIX_ENTRIES)
+);
 
 registerSectorCacheInvalidator((db) => {
   sectorMixCache.delete(db);
@@ -57,6 +59,7 @@ registerSectorCacheInvalidator((db) => {
 
 export function resetSectorMixCacheForTests(db?: Db): void {
   if (db) sectorMixCache.delete(db);
+  else sectorMixCache.clear();
 }
 
 export interface SectorMixPreloaded {
@@ -601,19 +604,16 @@ export async function aggregateCountrySectorMix(
   const epochKey = worldState?.worldEpochId ?? "";
   const cacheKey = `${db.databaseName ?? ""}:${epochKey}:${turnKey}:${countryId}`;
   const now = Date.now();
-  let dbCache = sectorMixCache.get(db);
-  if (!dbCache) {
-    dbCache = new Map();
-    sectorMixCache.set(db, dbCache);
-  }
+  const dbCache = sectorMixCache.get(db);
   const cached = dbCache.get(cacheKey);
   if (cached && cached.expiresAt > now) {
     return cached.promise;
   }
+  dbCache.prune((entry) => entry.expiresAt <= now);
 
   const promise = computeCountrySectorMix(db, countryId, worldState, preloaded).catch((err) => {
-    if (sectorMixCache.get(db)?.get(cacheKey)?.promise === promise) {
-      sectorMixCache.get(db)?.delete(cacheKey);
+    if (sectorMixCache.peek(db)?.get(cacheKey)?.promise === promise) {
+      sectorMixCache.peek(db)?.delete(cacheKey);
     }
     throw err;
   });

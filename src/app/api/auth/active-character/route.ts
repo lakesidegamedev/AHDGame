@@ -8,6 +8,7 @@ import { NextResponse } from "next/server";
 import { withNoStore } from "@/lib/api/withNoStore";
 import { getDb } from "@/lib/mongodb";
 import { requireBasicAuth } from "@/lib/api/requireAuth";
+import { assertSameOrigin } from "@/lib/api/assertSameOrigin";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { parseJsonBody, schemas } from "@/lib/api/validate";
 import { ObjectId } from "mongodb";
@@ -45,6 +46,8 @@ function hashIp(ip: string): string | undefined {
 
 async function handlePATCH(request: Request) {
   try {
+    const originError = assertSameOrigin(request);
+    if (originError) return originError;
     const auth = await requireBasicAuth();
     if (!auth.ok) return auth.response;
 

@@ -9,6 +9,7 @@ import { getDb } from "@/lib/mongodb";
 import { requireAuthWithCharacter } from "@/lib/api/requireAuth";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { invalidateCachedUser } from "@/lib/auth/userDocCache";
+import { assertSameOrigin } from "@/lib/api/assertSameOrigin";
 import { handleRouteError } from "@/lib/api/errors";
 import { retireCharacter } from "@/lib/retireCharacter";
 import { buildRetireRecapOpts } from "@/lib/recap/retireRecapOpts";
@@ -17,8 +18,10 @@ import { setCharacterGateCookie } from "@/lib/auth/characterGateCookie";
 import { ObjectId } from "mongodb";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 
-export async function POST() {
+export async function POST(request: Request) {
   try {
+    const originError = assertSameOrigin(request);
+    if (originError) return originError;
     const auth = await requireAuthWithCharacter();
     if (!auth.ok) return auth.response;
 

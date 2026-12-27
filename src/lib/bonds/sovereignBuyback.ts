@@ -872,7 +872,9 @@ async function runSovereignBuybackInSession(
   await federalBudgetCollection(db).updateOne(
     { _id: budgetId },
     {
-      $inc: { treasuryBalance: -quote.totalCashCostLocal },
+      ...(ledgerKind === "treasuryBalance"
+        ? { $inc: { treasuryBalance: -quote.totalCashCostLocal } }
+        : {}),
       $set: {
         debt: debtUpdate.debt,
         spending: debtUpdate.spending,

@@ -10,6 +10,8 @@ import {
   politicalGroupsCollection,
 } from "@/lib/db/repositories/politicalGroups";
 import { charactersCollection } from "@/lib/db/repositories/characters";
+import { isCeoActor } from "@/lib/corporations/ceoActor";
+import { corporateDiscretionaryCashGuard } from "@/lib/corporations/rules/discretionaryCash";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { isForexEnabled } from "@/lib/currency/featureFlag";
 import { localCampaignBalance } from "@/lib/currency/campaignBalance";
@@ -492,7 +494,13 @@ export async function contributeToPoliticalGroup(
     } else {
       const corp = await corporationsCollection(db).findOne({ _id: contributorId }, opts);
       if (!corp) throw notFound("Corporation not found");
-      if ((corp.ceoType ?? "character") !== "character" || !corp.ceoId.equals(character._id)) {
+      if (
+        corp.countryOwnerId != null ||
+        !isCeoActor(corp, {
+          userId: character.userId?.toString() ?? "",
+          activeCharacterId: character._id.toString(),
+        })
+      ) {
         throw forbidden("Only the corporation's player CEO can contribute on its behalf.");
       }
       if (corp.countryId !== group.countryId) {
@@ -502,7 +510,14 @@ export async function contributeToPoliticalGroup(
         throw conflict("The corporation does not have enough liquid capital.");
       }
       const debit = await corporationsCollection(db).updateOne(
-        { _id: corp._id, liquidCapital: { $gte: input.amount } },
+        {
+          _id: corp._id,
+          liquidCapital: { $gte: input.amount },
+          primaryUnderwritingIncomingFunding: { $exists: false },
+          bankUnderwritingFunding: { $exists: false },
+          headquartersRelocationBondFunding: { $exists: false },
+          ...corporateDiscretionaryCashGuard(),
+        },
         { $inc: { liquidCapital: -input.amount }, $set: { updatedAt: now } },
         opts
       );
@@ -634,7 +649,13 @@ export async function castPoliticalGroupHeadVote(
       _id: new ObjectId(input.corporationId),
     });
     if (!corp) throw notFound("Corporation not found");
-    if ((corp.ceoType ?? "character") !== "character" || !corp.ceoId.equals(character._id)) {
+    if (
+      corp.countryOwnerId != null ||
+      !isCeoActor(corp, {
+        userId: character.userId?.toString() ?? "",
+        activeCharacterId: character._id.toString(),
+      })
+    ) {
       throw forbidden("Only the corporation's player CEO can vote on its behalf.");
     }
     if (corp.countryId !== group.countryId) {

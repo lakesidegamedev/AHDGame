@@ -18,6 +18,7 @@ import { newsReactionsCollection } from "@/lib/db/repositories/newsReactions";
 
 export type NewsSort = "newest" | "popular";
 
+import { BoundedLruMap, createDbScopedCache } from "@/lib/db/clientScopedCache";
 const NEWS_FEED_CACHE_TTL_MS = 15_000;
 const MAX_NEWS_FEED_CACHE_ENTRIES = 25;
 
@@ -27,10 +28,13 @@ type CachedNewsFeed = {
   expiresAt: number;
 };
 
-const newsFeedCache = new WeakMap<Db, Map<string, CachedNewsFeed>>();
+const newsFeedCache = createDbScopedCache(
+  () => new BoundedLruMap<string, CachedNewsFeed>(MAX_NEWS_FEED_CACHE_ENTRIES)
+);
 
 export function invalidateNewsFeedCache(db?: Db): void {
   if (db) newsFeedCache.delete(db);
+  else newsFeedCache.clear();
 }
 
 export interface GetNewsFeedInput {
@@ -56,8 +60,8 @@ export async function getNewsFeed(
   const cacheKey = `${feedParam}:${sortParam}:${normalizedCategory}:${limit}:${offset}:${normalizedAuthorId}`;
   const now = Date.now();
 
-  let bucket = newsFeedCache.get(db);
-  let cached = bucket?.get(cacheKey);
+  const bucket = newsFeedCache.get(db);
+  let cached = bucket.get(cacheKey);
   if (!cached || cached.expiresAt <= now) {
     const query: Record<string, unknown> = { parentId: { $exists: false } };
     if (feedParam === "wire") {
@@ -104,14 +108,6 @@ export async function getNewsFeed(
         : await news.find(visible).sort({ createdAt: -1 }).skip(offset).limit(limit).toArray();
 
     const authorPresentationMap = await getAuthorPresentationMap(db, posts);
-    if (!bucket) {
-      bucket = new Map();
-      newsFeedCache.set(db, bucket);
-    }
-    if (bucket.size >= MAX_NEWS_FEED_CACHE_ENTRIES && !bucket.has(cacheKey)) {
-      const oldestKey = bucket.keys().next().value;
-      if (oldestKey !== undefined) bucket.delete(oldestKey);
-    }
     cached = {
       posts,
       authorPresentationMap,

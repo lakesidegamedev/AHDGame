@@ -37,6 +37,7 @@ import {
   buildPlayerSuggestionDiscordEmbed,
   DISCORD_COLORS,
   editNewsEvent,
+  isAllowedDiscordWebhookUrl,
   notifyNewSuggestionDiscord,
   sendDiscordWebhookMultiple,
   sendNewsEvent,
@@ -333,5 +334,28 @@ describe("player suggestion branded card", () => {
       icon_url: "https://cdn.discordapp.com/a.png",
     });
     expect(buildPlayerSuggestionDiscordEmbed(input).author).toBeUndefined();
+  });
+});
+
+describe("isAllowedDiscordWebhookUrl", () => {
+  it("accepts standard Discord HTTPS webhook URLs", () => {
+    expect(isAllowedDiscordWebhookUrl("https://discord.com/api/webhooks/123/abc")).toBe(true);
+    expect(isAllowedDiscordWebhookUrl("https://canary.discord.com:443/api/webhooks/123/abc")).toBe(
+      true
+    );
+  });
+
+  it("rejects non-default ports, credentials, query/hash, traversal, and foreign hosts", () => {
+    expect(isAllowedDiscordWebhookUrl("https://discord.com:8443/api/webhooks/123/abc")).toBe(false);
+    expect(isAllowedDiscordWebhookUrl("https://user:pass@discord.com/api/webhooks/123/abc")).toBe(
+      false
+    );
+    expect(isAllowedDiscordWebhookUrl("https://discord.com/api/webhooks/123/abc?wait=true")).toBe(
+      false
+    );
+    expect(isAllowedDiscordWebhookUrl("https://discord.com/api/webhooks/123/abc#frag")).toBe(false);
+    expect(isAllowedDiscordWebhookUrl("https://discord.com/api/webhooks/../users/@me")).toBe(false);
+    expect(isAllowedDiscordWebhookUrl("https://evil.example/api/webhooks/123/abc")).toBe(false);
+    expect(isAllowedDiscordWebhookUrl("http://discord.com/api/webhooks/123/abc")).toBe(false);
   });
 });

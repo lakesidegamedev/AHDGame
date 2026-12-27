@@ -2,6 +2,7 @@ import { cache } from "react";
 import { logger } from "@/lib/observability/logger";
 import type { Db } from "mongodb";
 import { getDb } from "@/lib/mongodb";
+import { BoundedLruMap, createDbScopedCache, type DbScopedCache } from "@/lib/db/clientScopedCache";
 import type { Character } from "@/lib/db/types/character";
 import type { StateDemographics } from "@/lib/db/types/demographics";
 import type { NPP } from "@/lib/db/types/npp";
@@ -332,29 +333,40 @@ type RegionPlayerEntry = Awaited<ReturnType<typeof loadRegionPlayers>>;
 type RegionNppEntry = Awaited<ReturnType<typeof loadRegionNPPs>>;
 type RegionOfficialsEntry = Awaited<ReturnType<typeof loadRegionOfficials>>;
 
-const regionPartyOrgCache = new WeakMap<
-  Db,
-  Map<string, { expiresAt: number; promise: Promise<RegionPartyOrgEntry> }>
->();
-const regionPlayersCache = new WeakMap<
-  Db,
-  Map<string, { expiresAt: number; promise: Promise<RegionPlayerEntry> }>
->();
-const regionPlayerCountCache = new WeakMap<
-  Db,
-  Map<string, { expiresAt: number; promise: Promise<number> }>
->();
-const regionNppsCache = new WeakMap<
-  Db,
-  Map<string, { expiresAt: number; promise: Promise<RegionNppEntry> }>
->();
-const regionOfficialsCache = new WeakMap<
-  Db,
-  Map<string, { expiresAt: number; promise: Promise<RegionOfficialsEntry> }>
->();
+const MAX_REGION_CACHE_ENTRIES = 256;
+const regionPartyOrgCache = createDbScopedCache(
+  () =>
+    new BoundedLruMap<string, { expiresAt: number; promise: Promise<RegionPartyOrgEntry> }>(
+      MAX_REGION_CACHE_ENTRIES
+    )
+);
+const regionPlayersCache = createDbScopedCache(
+  () =>
+    new BoundedLruMap<string, { expiresAt: number; promise: Promise<RegionPlayerEntry> }>(
+      MAX_REGION_CACHE_ENTRIES
+    )
+);
+const regionPlayerCountCache = createDbScopedCache(
+  () =>
+    new BoundedLruMap<string, { expiresAt: number; promise: Promise<number> }>(
+      MAX_REGION_CACHE_ENTRIES
+    )
+);
+const regionNppsCache = createDbScopedCache(
+  () =>
+    new BoundedLruMap<string, { expiresAt: number; promise: Promise<RegionNppEntry> }>(
+      MAX_REGION_CACHE_ENTRIES
+    )
+);
+const regionOfficialsCache = createDbScopedCache(
+  () =>
+    new BoundedLruMap<string, { expiresAt: number; promise: Promise<RegionOfficialsEntry> }>(
+      MAX_REGION_CACHE_ENTRIES
+    )
+);
 
 function withRegionTtlCache<T>(
-  cacheMap: WeakMap<Db, Map<string, { expiresAt: number; promise: Promise<T> }>>,
+  cacheMap: DbScopedCache<BoundedLruMap<string, { expiresAt: number; promise: Promise<T> }>>,
   db: Db,
   key: string,
   loader: () => Promise<T>
@@ -366,17 +378,14 @@ function withRegionTtlCache<T>(
   }
   const fullKey = `${dbName}:${key}`;
   const now = Date.now();
-  let dbCache = cacheMap.get(db);
-  if (!dbCache) {
-    dbCache = new Map();
-    cacheMap.set(db, dbCache);
-  }
+  const dbCache = cacheMap.get(db);
   const cached = dbCache.get(fullKey);
   if (cached && cached.expiresAt > now) {
     return cached.promise;
   }
+  dbCache.prune((entry) => entry.expiresAt <= now);
   const promise = loader().catch((err) => {
-    const cur = cacheMap.get(db);
+    const cur = cacheMap.peek(db);
     if (cur?.get(fullKey)?.promise === promise) cur.delete(fullKey);
     throw err;
   });
@@ -386,22 +395,27 @@ function withRegionTtlCache<T>(
 
 export function resetRegionPartyOrgCacheForTests(db?: Db): void {
   if (db) regionPartyOrgCache.delete(db);
+  else regionPartyOrgCache.clear();
 }
 
 export function resetRegionPlayersCacheForTests(db?: Db): void {
   if (db) regionPlayersCache.delete(db);
+  else regionPlayersCache.clear();
 }
 
 export function resetRegionPlayerCountCacheForTests(db?: Db): void {
   if (db) regionPlayerCountCache.delete(db);
+  else regionPlayerCountCache.clear();
 }
 
 export function resetRegionNPPsCacheForTests(db?: Db): void {
   if (db) regionNppsCache.delete(db);
+  else regionNppsCache.clear();
 }
 
 export function resetRegionOfficialsCacheForTests(db?: Db): void {
   if (db) regionOfficialsCache.delete(db);
+  else regionOfficialsCache.clear();
 }
 
 async function loadRegionPartyOrg(

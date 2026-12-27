@@ -13,6 +13,7 @@ vi.mock("@/lib/vpn/detection", () => ({
   classifyIp: vi.fn(async () => "clean"),
 }));
 
+import { AUTH_COOKIE_NAME } from "./lib/authCookieName";
 import { proxy } from "./proxy";
 
 function adminWrite(headers: Record<string, string> = {}) {
@@ -68,5 +69,25 @@ describe("proxy admin CSRF guard (W3-P1-5)", () => {
       })
     );
     expect(res.status).toBe(403);
+  });
+
+  it("rejects Origin: null on mutating admin requests", async () => {
+    const res = await proxy(
+      adminWrite({
+        origin: "null",
+      })
+    );
+    expect(res.status).toBe(403);
+    expect(res.headers.get("cache-control")).toBe("private, no-store");
+  });
+
+  it("rejects cookie-authenticated admin writes missing Origin, Referer, and Sec-Fetch-Site", async () => {
+    const res = await proxy(
+      adminWrite({
+        cookie: `${AUTH_COOKIE_NAME}=fake-cookie`,
+      })
+    );
+    expect(res.status).toBe(403);
+    expect(res.headers.get("cache-control")).toBe("private, no-store");
   });
 });
