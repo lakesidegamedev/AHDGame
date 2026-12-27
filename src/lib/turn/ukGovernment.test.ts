@@ -121,14 +121,16 @@ const mockPMAppointmentVotes = {
   find: vi.fn().mockReturnValue({ toArray: vi.fn().mockResolvedValue([]) }),
   findOne: vi.fn(),
   findOneAndUpdate: vi.fn(),
-  updateOne: vi.fn().mockResolvedValue({ modifiedCount: 1 }),
+  updateOne: vi.fn().mockResolvedValue({ matchedCount: 1, modifiedCount: 1 }),
+  bulkWrite: vi.fn().mockResolvedValue({ matchedCount: 1, modifiedCount: 1 }),
   updateMany: vi.fn().mockResolvedValue({ modifiedCount: 0 }),
 };
 const mockNewNoConfidenceVotes = {
   find: vi.fn(),
   findOne: vi.fn(),
   findOneAndUpdate: vi.fn(),
-  updateOne: vi.fn().mockResolvedValue({ modifiedCount: 1 }),
+  updateOne: vi.fn().mockResolvedValue({ matchedCount: 1, modifiedCount: 1 }),
+  bulkWrite: vi.fn().mockResolvedValue({ matchedCount: 1, modifiedCount: 1 }),
   updateMany: vi.fn().mockResolvedValue({ modifiedCount: 0 }),
 };
 const mockGovernmentFormations = {
@@ -211,7 +213,10 @@ describe("autoAyeNPPsForAppointment", () => {
     await autoAyeNPPsForAppointment(db as unknown as import("mongodb").Db, voteId);
 
     expect(mockPMAppointmentVotes.updateOne).toHaveBeenCalledWith(
-      { _id: voteId, [`votes.npp_${nppId.toString()}`]: { $exists: false } },
+      expect.objectContaining({
+        _id: voteId,
+        [`votes.npp_${nppId.toString()}`]: { $exists: false },
+      }),
       expect.objectContaining({
         $set: expect.objectContaining({ [`votes.npp_${nppId.toString()}`]: "aye" }),
         $inc: { votesFor: 2 },
@@ -276,8 +281,8 @@ describe("autoAyeNPPsForAppointment", () => {
 
     // Both coalition NPPs should have been ayes, opposition skipped
     const calls = mockPMAppointmentVotes.updateOne.mock.calls;
-    const keys = calls.map((c: unknown[]) =>
-      Object.keys((c[1] as { $set: Record<string, unknown> }).$set).find((k) =>
+    const keys = calls.flatMap((c: unknown[]) =>
+      Object.keys((c[1] as { $set: Record<string, unknown> }).$set).filter((k) =>
         k.startsWith("votes.")
       )
     );
@@ -331,7 +336,10 @@ describe("autoAyeNPPsForAppointment", () => {
     await autoAyeNPPsForAppointment(db as unknown as import("mongodb").Db, voteId);
 
     expect(mockPMAppointmentVotes.updateOne).toHaveBeenCalledWith(
-      { _id: voteId, [`votes.npp_${nppId.toString()}`]: { $exists: false } },
+      expect.objectContaining({
+        _id: voteId,
+        [`votes.npp_${nppId.toString()}`]: { $exists: false },
+      }),
       expect.objectContaining({
         $set: expect.objectContaining({ [`votes.npp_${nppId.toString()}`]: "nay" }),
         $inc: { votesAgainst: 1 },
