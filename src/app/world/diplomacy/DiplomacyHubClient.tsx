@@ -49,6 +49,16 @@ const STATUS_BADGE_COLOR = {
   neutral: "default",
 } as const;
 
+const ORG_ACTION_OPTIONS = [
+  "peacekeeping_mission",
+  "arms_embargo",
+  "financial_sanctions",
+  "ceasefire_demand",
+  "joint_exercise",
+  "suspend_member",
+  "expel_member",
+] as const;
+
 const SANCTION_KIND_LABELS: Record<string, string> = {
   bilateral_embargo: "Bilateral embargo",
   org_embargo: "Org embargo",
@@ -84,6 +94,16 @@ export default function DiplomacyHubClient({ initialData }: { initialData: Diplo
     tone: "success" | "error";
     text: string;
   } | null>(null);
+  const [speechOrg, setSpeechOrg] = useState("UN");
+  const [speechBallot, setSpeechBallot] = useState("");
+  const [speechStance, setSpeechStance] = useState<"yes" | "no" | "abstain" | "veto">("yes");
+  const [speechText, setSpeechText] = useState("");
+  const [orgActionId, setOrgActionId] = useState("UN");
+  const [orgActionKind, setOrgActionKind] =
+    useState<(typeof ORG_ACTION_OPTIONS)[number]>("peacekeeping_mission");
+  const [orgActionTitle, setOrgActionTitle] = useState("");
+  const [orgActionRationale, setOrgActionRationale] = useState("");
+  const [orgActionTarget, setOrgActionTarget] = useState("");
 
   const filteredRelations = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -238,6 +258,73 @@ export default function DiplomacyHubClient({ initialData }: { initialData: Diplo
       setActionFeedback({
         tone: "success",
         text: `Secondary sanctions imposed on ${intermediaryCountry} (${commodity}).`,
+      });
+      await refreshHub();
+    } finally {
+      setActionBusy(false);
+    }
+  }
+
+  async function submitVoteSpeech() {
+    setActionBusy(true);
+    setActionFeedback(null);
+    try {
+      const res = await fetch("/api/world/diplomacy/orgs/speeches", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          organizationId: speechOrg,
+          ballotId: speechBallot || "general-debate",
+          stance: speechStance,
+          speech: speechText,
+        }),
+      });
+      const body = (await res.json().catch(() => null)) as { error?: string } | null;
+      if (!res.ok) {
+        setActionFeedback({ tone: "error", text: body?.error ?? "Failed to record speech." });
+        return;
+      }
+      setSpeechText("");
+      setActionFeedback({
+        tone: "success",
+        text:
+          speechStance === "veto"
+            ? "Floor veto statement recorded and published."
+            : "Explanation of Vote recorded.",
+      });
+      await refreshHub();
+    } finally {
+      setActionBusy(false);
+    }
+  }
+
+  async function submitOrgAction() {
+    setActionBusy(true);
+    setActionFeedback(null);
+    try {
+      const res = await fetch("/api/world/diplomacy/orgs/actions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          organizationId: orgActionId,
+          kind: orgActionKind,
+          title: orgActionTitle,
+          rationale: orgActionRationale,
+          ...(orgActionTarget.trim()
+            ? { targetCountryId: orgActionTarget.trim().toUpperCase() }
+            : {}),
+        }),
+      });
+      const body = (await res.json().catch(() => null)) as { error?: string } | null;
+      if (!res.ok) {
+        setActionFeedback({ tone: "error", text: body?.error ?? "Failed to enact org action." });
+        return;
+      }
+      setOrgActionTitle("");
+      setOrgActionRationale("");
+      setActionFeedback({
+        tone: "success",
+        text: `${orgActionId} enacted ${orgActionKind.replace(/_/g, " ")}.`,
       });
       await refreshHub();
     } finally {
@@ -1119,70 +1206,295 @@ export default function DiplomacyHubClient({ initialData }: { initialData: Diplo
         )}
 
         {tab === "orgs" && (
-          <div className="grid gap-6 lg:grid-cols-2">
-            <Card
-              title="Pending organization ballots"
-              action={
-                <Link
-                  href="/world/international-organizations"
-                  className="text-body-sm text-primary hover:underline"
-                >
-                  All orgs →
-                </Link>
-              }
-            >
-              {data.pendingBallots.length === 0 ? (
-                <EmptyState
-                  title="No pending ballots"
-                  description="International organizations currently have no open votes."
-                />
-              ) : (
-                <div className="space-y-2">
-                  {data.pendingBallots.map((b) => (
-                    <Link
-                      key={b.id}
-                      href={`/world/international-organizations/${b.organizationId}/overview`}
-                      className="flex items-center justify-between rounded-lg border border-card-border bg-card-muted px-3 py-2.5 hover:border-primary/40"
-                    >
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <Badge color="info">{b.organizationId}</Badge>
-                          <span className="truncate font-medium text-foreground">{b.title}</span>
-                        </div>
-                        <div className="mt-0.5 text-body-sm text-muted">
-                          {b.kind} · {b.voteCount} votes
-                          {b.closesOnTurn !== null ? ` · closes turn ${b.closesOnTurn}` : ""}
-                        </div>
-                      </div>
-                      <span className="text-muted">→</span>
-                    </Link>
-                  ))}
-                </div>
-              )}
-            </Card>
-            <Card title="Diplomatic wire">
-              {data.wire.length === 0 ? (
-                <EmptyState
-                  title="No diplomatic bulletins"
-                  description="Official statements, embargoes, and conflict updates will appear here."
-                />
-              ) : (
+          <div className="space-y-6">
+            <div className="grid gap-6 lg:grid-cols-2">
+              <Card title="Floor speech / Explanation of Vote">
                 <div className="space-y-3">
-                  {data.wire.map((item) => (
-                    <div
-                      key={item.id}
-                      className="border-b border-card-border pb-3 last:border-b-0 last:pb-0"
+                  <div className="grid grid-cols-3 gap-2">
+                    <input
+                      type="text"
+                      value={speechOrg}
+                      onChange={(e) => setSpeechOrg(e.target.value.toUpperCase())}
+                      placeholder="Org (UN, NATO...)"
+                      className="rounded-lg border border-card-border bg-card-muted px-2.5 py-2 text-body-sm text-foreground"
+                    />
+                    <input
+                      type="text"
+                      value={speechBallot}
+                      onChange={(e) => setSpeechBallot(e.target.value)}
+                      placeholder="Ballot ID (optional)"
+                      className="rounded-lg border border-card-border bg-card-muted px-2.5 py-2 text-body-sm text-foreground"
+                    />
+                    <select
+                      value={speechStance}
+                      onChange={(e) =>
+                        setSpeechStance(e.target.value as "yes" | "no" | "abstain" | "veto")
+                      }
+                      className="rounded-lg border border-card-border bg-card-muted px-2.5 py-2 text-body-sm text-foreground"
                     >
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="font-medium text-foreground">{item.title}</span>
-                        <Badge color="default">{item.category}</Badge>
-                      </div>
-                      <p className="mt-1 text-body-sm text-muted">{item.excerpt}</p>
-                    </div>
-                  ))}
+                      <option value="yes">Yes</option>
+                      <option value="no">No</option>
+                      <option value="abstain">Abstain</option>
+                      <option value="veto">Hard Veto (P5)</option>
+                    </select>
+                  </div>
+                  <textarea
+                    value={speechText}
+                    onChange={(e) => setSpeechText(e.target.value)}
+                    placeholder="Record your floor statement or veto rationale (sanitized automatically)..."
+                    rows={3}
+                    maxLength={600}
+                    className="w-full rounded-lg border border-card-border bg-card-muted px-3 py-2 text-body text-foreground placeholder:text-muted"
+                  />
+                  <Button
+                    size="sm"
+                    onClick={submitVoteSpeech}
+                    isLoading={actionBusy}
+                    disabled={!speechText.trim()}
+                  >
+                    Record floor speech
+                  </Button>
                 </div>
-              )}
-            </Card>
+              </Card>
+
+              <Card title="Org enforcement & peacekeeping">
+                <div className="space-y-3">
+                  <div className="grid grid-cols-3 gap-2">
+                    <input
+                      type="text"
+                      value={orgActionId}
+                      onChange={(e) => setOrgActionId(e.target.value.toUpperCase())}
+                      placeholder="Org (UN, NATO...)"
+                      className="rounded-lg border border-card-border bg-card-muted px-2.5 py-2 text-body-sm text-foreground"
+                    />
+                    <select
+                      value={orgActionKind}
+                      onChange={(e) =>
+                        setOrgActionKind(e.target.value as (typeof ORG_ACTION_OPTIONS)[number])
+                      }
+                      className="rounded-lg border border-card-border bg-card-muted px-2.5 py-2 text-body-sm text-foreground"
+                    >
+                      {ORG_ACTION_OPTIONS.map((k) => (
+                        <option key={k} value={k}>
+                          {k.replace(/_/g, " ")}
+                        </option>
+                      ))}
+                    </select>
+                    <input
+                      type="text"
+                      value={orgActionTarget}
+                      onChange={(e) => setOrgActionTarget(e.target.value)}
+                      placeholder="Target (e.g. RU)"
+                      className="rounded-lg border border-card-border bg-card-muted px-2.5 py-2 text-body-sm text-foreground"
+                    />
+                  </div>
+                  <input
+                    type="text"
+                    value={orgActionTitle}
+                    onChange={(e) => setOrgActionTitle(e.target.value)}
+                    placeholder="Resolution title"
+                    className="w-full rounded-lg border border-card-border bg-card-muted px-3 py-2 text-body-sm text-foreground"
+                  />
+                  <textarea
+                    value={orgActionRationale}
+                    onChange={(e) => setOrgActionRationale(e.target.value)}
+                    placeholder="Mandate / rationale..."
+                    rows={2}
+                    className="w-full rounded-lg border border-card-border bg-card-muted px-3 py-2 text-body-sm text-foreground"
+                  />
+                  <Button
+                    size="sm"
+                    onClick={submitOrgAction}
+                    isLoading={actionBusy}
+                    disabled={!orgActionTitle.trim() || !orgActionRationale.trim()}
+                  >
+                    Enact org action
+                  </Button>
+                </div>
+              </Card>
+            </div>
+
+            <div className="grid gap-6 lg:grid-cols-2">
+              <Card title={`Active enforcement & peacekeeping (${data.orgActions.length})`}>
+                {data.orgActions.length === 0 ? (
+                  <EmptyState
+                    title="No active mandates"
+                    description="Peacekeeping missions, arms embargoes, ceasefire demands, and suspensions appear here."
+                  />
+                ) : (
+                  <div className="space-y-2">
+                    {data.orgActions.map((a) => (
+                      <div
+                        key={a.id}
+                        className="rounded-lg border border-card-border bg-card-muted px-3 py-2 text-body-sm"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-semibold text-foreground">{a.title}</span>
+                          <Badge color="warning">{a.kind.replace(/_/g, " ")}</Badge>
+                        </div>
+                        <div className="mt-0.5 text-muted">
+                          {a.organizationId} · by {a.proposedByCountry}
+                          {a.targetCountryId ? ` → ${a.targetCountryId}` : ""}
+                          {a.expiresTurn !== null ? ` · expires turn ${a.expiresTurn}` : ""}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </Card>
+
+              <Card title={`Compliance alerts (${data.orgCompliance.length})`}>
+                {data.orgCompliance.length === 0 ? (
+                  <EmptyState
+                    title="All members compliant"
+                    description="Dues arrears, pledge shortfalls, suspensions, and expulsion eligibility appear here."
+                  />
+                ) : (
+                  <div className="space-y-2">
+                    {data.orgCompliance.map((c) => (
+                      <div
+                        key={c.id}
+                        className="rounded-lg border border-card-border bg-card-muted px-3 py-2 text-body-sm"
+                      >
+                        <div className="flex items-center justify-between">
+                          <span className="font-mono font-semibold text-foreground">
+                            {c.organizationId} · {c.countryId}
+                          </span>
+                          <Badge color="error">{c.stage.replace(/_/g, " ")}</Badge>
+                        </div>
+                        <div className="mt-0.5 text-muted">
+                          Strikes: {c.strikes} · {c.reasons.join(" ")}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </Card>
+            </div>
+
+            <div className="grid gap-6 lg:grid-cols-2">
+              <Card title={`Floor speeches & hard vetoes (${data.orgSpeeches.length})`}>
+                {data.orgSpeeches.length === 0 ? (
+                  <EmptyState
+                    title="No floor speeches recorded"
+                    description="Vote statements and binding P5 vetoes appear here."
+                  />
+                ) : (
+                  <div className="space-y-2.5">
+                    {data.orgSpeeches.slice(0, 12).map((s) => (
+                      <div
+                        key={s.id}
+                        className="border-b border-card-border pb-2.5 last:border-b-0 last:pb-0 text-body-sm"
+                      >
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Badge color={s.isHardVeto ? "error" : "info"}>
+                            {s.isHardVeto ? "HARD VETO" : s.stance}
+                          </Badge>
+                          <span className="font-mono font-semibold text-foreground">
+                            {s.organizationId} · {s.countryId}
+                          </span>
+                          <span className="text-muted">turn {s.turn}</span>
+                        </div>
+                        <p className="mt-1 text-foreground">&ldquo;{s.speech}&rdquo;</p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </Card>
+
+              <Card title={`Summits & communiqués (${data.orgSummits.length})`}>
+                {data.orgSummits.length === 0 ? (
+                  <EmptyState
+                    title="No summit communiqués"
+                    description="Hosted security, trade, climate/AI, and crisis summits appear here."
+                  />
+                ) : (
+                  <div className="space-y-2.5">
+                    {data.orgSummits.map((s) => (
+                      <div
+                        key={s.id}
+                        className="rounded-lg border border-card-border bg-card-muted p-3 text-body-sm"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-semibold text-foreground">{s.title}</span>
+                          <Badge color="info">{s.theme.replace(/_/g, " ")}</Badge>
+                        </div>
+                        <div className="text-muted">
+                          {s.organizationId} · hosted by {s.hostCountry} (turn {s.turn})
+                        </div>
+                        <p className="mt-1 text-foreground">{s.communique}</p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </Card>
+            </div>
+
+            <div className="grid gap-6 lg:grid-cols-2">
+              <Card
+                title="Pending organization ballots"
+                action={
+                  <Link
+                    href="/world/international-organizations"
+                    className="text-body-sm text-primary hover:underline"
+                  >
+                    All orgs →
+                  </Link>
+                }
+              >
+                {data.pendingBallots.length === 0 ? (
+                  <EmptyState
+                    title="No pending ballots"
+                    description="International organizations currently have no open votes."
+                  />
+                ) : (
+                  <div className="space-y-2">
+                    {data.pendingBallots.map((b) => (
+                      <Link
+                        key={b.id}
+                        href={`/world/international-organizations/${b.organizationId}/overview`}
+                        className="flex items-center justify-between rounded-lg border border-card-border bg-card-muted px-3 py-2.5 hover:border-primary/40"
+                      >
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <Badge color="info">{b.organizationId}</Badge>
+                            <span className="truncate font-medium text-foreground">{b.title}</span>
+                          </div>
+                          <div className="mt-0.5 text-body-sm text-muted">
+                            {b.kind} · {b.voteCount} votes
+                            {b.closesOnTurn !== null ? ` · closes turn ${b.closesOnTurn}` : ""}
+                          </div>
+                        </div>
+                        <span className="text-muted">→</span>
+                      </Link>
+                    ))}
+                  </div>
+                )}
+              </Card>
+              <Card title="Diplomatic wire">
+                {data.wire.length === 0 ? (
+                  <EmptyState
+                    title="No diplomatic bulletins"
+                    description="Official statements, embargoes, and conflict updates will appear here."
+                  />
+                ) : (
+                  <div className="space-y-3">
+                    {data.wire.map((item) => (
+                      <div
+                        key={item.id}
+                        className="border-b border-card-border pb-3 last:border-b-0 last:pb-0"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-medium text-foreground">{item.title}</span>
+                          <Badge color="default">{item.category}</Badge>
+                        </div>
+                        <p className="mt-1 text-body-sm text-muted">{item.excerpt}</p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </Card>
+            </div>
           </div>
         )}
       </div>

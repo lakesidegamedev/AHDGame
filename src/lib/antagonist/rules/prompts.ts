@@ -63,6 +63,14 @@ export const ANTAGONIST_ACTION_SCHEMA_SPEC: Readonly<Record<AntagonistActionKind
       'targetCountryId (2-3 letter code), amountAnchor (positive number within donor GDP cap), purpose ("defense_procurement"|"materiel_support"|"expeditionary_grant"), note (string <=400 chars), optional conflictId',
     impose_secondary_sanction:
       'targetCountryId (2-3 letter code), optional commodity (valid commodity id or "all"), optional durationTurns (int)',
+    attach_vote_speech:
+      'organizationId (string), ballotId (string), stance ("yes"|"no"|"abstain"|"veto"), speech (string <=600 chars)',
+    propose_org_amendment:
+      'organizationId (string), parentBallotId (string), changeKind ("narrow_scope"|"adjust_duration"|"soften_to_talks"|"increase_enforcement"), summary (string <=400 chars)',
+    org_enforcement_action:
+      'organizationId (string), kind ("peacekeeping_mission"|"arms_embargo"|"financial_sanctions"|"ceasefire_demand"|"joint_exercise"|"suspend_member"|"expel_member"), title (string <=140 chars), rationale (string <=600 chars), optional targetCountryId, optional conflictId, optional durationTurns (6..240)',
+    host_org_summit:
+      'organizationId (string), theme ("security"|"trade"|"climate_ai"|"emergency_crisis"), title (string <=140 chars), communique (string <=1200 chars), attendees (array of country codes)',
     nuclear_strike: "optional targetCountryId",
     no_action: "no additional fields",
   });

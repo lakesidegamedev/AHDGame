@@ -24,6 +24,18 @@ import { bilateralStandingCollection } from "@/lib/db/repositories/bilateralStan
 import { diplomaticMediationsCollection } from "@/lib/db/repositories/diplomaticMediations";
 import { diplomaticThreadsCollection } from "@/lib/db/repositories/diplomaticThreads";
 import { lendLeaseTransfersCollection } from "@/lib/db/repositories/lendLeaseTransfers";
+import type {
+  OrgActionRecordDoc,
+  OrgAmendmentDoc,
+  OrgComplianceDoc,
+  OrgSummitDoc,
+  OrgVoteSpeechDoc,
+} from "@/lib/db/types/orgEnhancements";
+import { orgActionRecordsCollection } from "@/lib/db/repositories/orgActions";
+import { orgAmendmentsCollection } from "@/lib/db/repositories/orgAmendments";
+import { orgComplianceCollection } from "@/lib/db/repositories/orgCompliance";
+import { orgSummitsCollection } from "@/lib/db/repositories/orgSummits";
+import { orgVoteSpeechesCollection } from "@/lib/db/repositories/orgVoteSpeeches";
 import {
   detectSanctionsEvasionChannels,
   type SanctionsEvasionChannel,
@@ -172,6 +184,53 @@ export interface DiplomacyHubSnapshot {
   standingByPair: Record<string, number>;
   mediations: DiplomacyHubMediation[];
   lendLease: DiplomacyHubLendLease[];
+  orgSpeeches: Array<{
+    id: string;
+    organizationId: string;
+    ballotId: string;
+    countryId: string;
+    stance: string;
+    speech: string;
+    isHardVeto: boolean;
+    turn: number;
+  }>;
+  orgAmendments: Array<{
+    id: string;
+    organizationId: string;
+    parentBallotId: string;
+    proposedByCountry: string;
+    changeKind: string;
+    summary: string;
+    status: string;
+    turn: number;
+  }>;
+  orgActions: Array<{
+    id: string;
+    organizationId: string;
+    kind: string;
+    proposedByCountry: string;
+    targetCountryId: string | null;
+    title: string;
+    status: string;
+    expiresTurn: number | null;
+  }>;
+  orgSummits: Array<{
+    id: string;
+    organizationId: string;
+    hostCountry: string;
+    theme: string;
+    title: string;
+    communique: string;
+    turn: number;
+  }>;
+  orgCompliance: Array<{
+    id: string;
+    organizationId: string;
+    countryId: string;
+    stage: string;
+    strikes: number;
+    reasons: string[];
+  }>;
   countryIds: CountryId[];
 }
 
@@ -300,6 +359,11 @@ export async function loadDiplomacyHub(db: Db): Promise<DiplomacyHubSnapshot> {
     standings,
     mediations,
     lendLeaseRows,
+    orgSpeeches,
+    orgAmendments,
+    orgActions,
+    orgSummits,
+    orgCompliance,
   ] = await Promise.all([
     coldWarTensionCollection<{ level?: number; value?: number }>(db).findOne({}),
     conflictsCollection<ConflictDoc>(db)
@@ -414,6 +478,27 @@ export async function loadDiplomacyHub(db: Db): Promise<DiplomacyHubSnapshot> {
       .find({})
       .sort({ createdAt: -1 })
       .limit(30)
+      .toArray(),
+    orgVoteSpeechesCollection<OrgVoteSpeechDoc>(db)
+      .find({})
+      .sort({ createdAt: -1 })
+      .limit(40)
+      .toArray(),
+    orgAmendmentsCollection<OrgAmendmentDoc>(db)
+      .find({})
+      .sort({ createdAt: -1 })
+      .limit(30)
+      .toArray(),
+    orgActionRecordsCollection<OrgActionRecordDoc>(db)
+      .find({ status: "active" })
+      .sort({ createdAt: -1 })
+      .limit(40)
+      .toArray(),
+    orgSummitsCollection<OrgSummitDoc>(db).find({}).sort({ createdAt: -1 }).limit(20).toArray(),
+    orgComplianceCollection<OrgComplianceDoc>(db)
+      .find({ stage: { $ne: "compliant" } })
+      .sort({ strikes: -1 })
+      .limit(40)
       .toArray(),
   ]);
 
@@ -616,6 +701,53 @@ export async function loadDiplomacyHub(db: Db): Promise<DiplomacyHubSnapshot> {
       amountAnchor: l.amountAnchor,
       purpose: l.purpose,
       turn: l.turn,
+    })),
+    orgSpeeches: orgSpeeches.map((s) => ({
+      id: s._id.toString(),
+      organizationId: s.organizationId,
+      ballotId: s.ballotId,
+      countryId: s.countryId,
+      stance: s.stance,
+      speech: s.speech,
+      isHardVeto: s.isHardVeto,
+      turn: s.turn,
+    })),
+    orgAmendments: orgAmendments.map((a) => ({
+      id: a._id.toString(),
+      organizationId: a.organizationId,
+      parentBallotId: a.parentBallotId,
+      proposedByCountry: a.proposedByCountry,
+      changeKind: a.changeKind,
+      summary: a.summary,
+      status: a.status,
+      turn: a.turn,
+    })),
+    orgActions: orgActions.map((a) => ({
+      id: a._id.toString(),
+      organizationId: a.organizationId,
+      kind: a.kind,
+      proposedByCountry: a.proposedByCountry,
+      targetCountryId: a.targetCountryId ?? null,
+      title: a.title,
+      status: a.status,
+      expiresTurn: a.expiresTurn,
+    })),
+    orgSummits: orgSummits.map((s) => ({
+      id: s._id.toString(),
+      organizationId: s.organizationId,
+      hostCountry: s.hostCountry,
+      theme: s.theme,
+      title: s.title,
+      communique: s.communique,
+      turn: s.turn,
+    })),
+    orgCompliance: orgCompliance.map((c) => ({
+      id: c._id,
+      organizationId: c.organizationId,
+      countryId: c.countryId,
+      stage: c.stage,
+      strikes: c.strikes,
+      reasons: c.reasons,
     })),
     countryIds,
   };

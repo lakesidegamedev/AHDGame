@@ -109,6 +109,22 @@ export interface ResolutionPassageInput {
 }
 
 /**
+ * True when a permanent member (human OR full-sim AI/NPP/Evil Keir) casts a
+ * binding hard veto on an organization ballot. Applies immediately with no
+ * extra shadow gate or feature flag.
+ */
+export function isHardVetoVote(params: {
+  organizationId: string;
+  countryId: string;
+  stance: "yes" | "no" | "abstain" | "veto";
+  permanentMembers?: readonly string[];
+}): boolean {
+  if (params.stance !== "no" && params.stance !== "veto") return false;
+  const p5 = params.permanentMembers ?? [];
+  return p5.includes(params.countryId);
+}
+
+/**
  * Decide whether a resolution passes at its close turn.
  *
  * - `free_trade_agreement`: unanimous "yes" from every named party (an FTA binds

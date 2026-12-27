@@ -56,6 +56,13 @@ import {
 } from "@/lib/diplomacy/commands/diplomaticThreads";
 import { executeLendLeaseTransfer } from "@/lib/diplomacy/commands/lendLease";
 import { LEND_LEASE_PURPOSES, type LendLeasePurpose } from "@/lib/diplomacy/rules/lendLease";
+import { ORG_ACTION_KINDS, type OrgActionKind } from "@/lib/db/types/orgEnhancements";
+import {
+  enactOrgEnforcementAction,
+  hostOrgSummit,
+  proposeOrgAmendment,
+  recordOrgVoteSpeech,
+} from "@/lib/internationalOrganizations/commands/orgEnhancements";
 import { logWireEvent } from "@/lib/wireEvent";
 import { isEvilKeirTargetedCountry, resolveEvilKeirConfig } from "./rules/config";
 import {
@@ -206,6 +213,43 @@ export const antagonistActionSchema = z.discriminatedUnion("type", [
     targetCountryId: countryCodeSchema,
     commodity: z.string().trim().min(1).max(64).optional(),
     durationTurns: z.number().int().min(1).max(TRADE_EMBARGO_MAX_DURATION_TURNS).optional(),
+  }),
+  z.object({
+    type: z.literal("attach_vote_speech"),
+    organizationId: z.string().trim().min(1),
+    ballotId: z.string().trim().min(1),
+    stance: z.enum(["yes", "no", "abstain", "veto"]),
+    speech: z.string().trim().min(2).max(600),
+  }),
+  z.object({
+    type: z.literal("propose_org_amendment"),
+    organizationId: z.string().trim().min(1),
+    parentBallotId: z.string().trim().min(1),
+    changeKind: z.enum([
+      "narrow_scope",
+      "adjust_duration",
+      "soften_to_talks",
+      "increase_enforcement",
+    ]),
+    summary: z.string().trim().min(4).max(400),
+  }),
+  z.object({
+    type: z.literal("org_enforcement_action"),
+    organizationId: z.string().trim().min(1),
+    kind: z.enum(ORG_ACTION_KINDS),
+    title: z.string().trim().min(3).max(140),
+    rationale: z.string().trim().min(3).max(600),
+    targetCountryId: countryCodeSchema.optional(),
+    conflictId: z.string().trim().min(1).optional(),
+    durationTurns: z.number().int().min(6).max(240).optional(),
+  }),
+  z.object({
+    type: z.literal("host_org_summit"),
+    organizationId: z.string().trim().min(1),
+    theme: z.enum(["security", "trade", "climate_ai", "emergency_crisis"]),
+    title: z.string().trim().min(3).max(140),
+    communique: z.string().trim().min(4).max(1200),
+    attendees: z.array(countryCodeSchema).max(20).optional(),
   }),
   z.object({
     type: z.literal("nuclear_strike"),
@@ -1339,6 +1383,76 @@ export async function executeAntagonistAction(
       note = res.ok ? `Imposed secondary sanction embargo ${res.embargoId.toString()}.` : res.error;
       executionStatus = acted ? "executed" : "rejected";
     }
+  } else if (action.type === "attach_vote_speech") {
+    const res = await recordOrgVoteSpeech(db, {
+      organizationId: action.organizationId,
+      ballotId: action.ballotId,
+      countryId,
+      actorId: head._id.toString(),
+      actorName: head.name,
+      stance: action.stance,
+      speech: action.speech,
+      currentTurn,
+      now,
+    });
+    acted = res.ok;
+    note = res.ok
+      ? `${res.record.isHardVeto ? "Hard veto" : "Vote speech"} recorded on ${action.ballotId}.`
+      : res.error;
+    executionStatus = acted ? "executed" : "rejected";
+  } else if (action.type === "propose_org_amendment") {
+    const res = await proposeOrgAmendment(db, {
+      organizationId: action.organizationId,
+      parentBallotId: action.parentBallotId,
+      countryId,
+      actorId: head._id.toString(),
+      actorName: head.name,
+      changeKind: action.changeKind,
+      summary: action.summary,
+      currentTurn,
+      now,
+    });
+    acted = res.ok;
+    note = res.ok ? `Tabled amendment ${res.amendment._id.toString()}.` : res.error;
+    executionStatus = acted ? "executed" : "rejected";
+  } else if (action.type === "org_enforcement_action") {
+    const targetCountryId = isValidCountry(action.targetCountryId)
+      ? action.targetCountryId
+      : undefined;
+    const res = await enactOrgEnforcementAction(db, {
+      organizationId: action.organizationId,
+      kind: action.kind as OrgActionKind,
+      proposedByCountry: countryId,
+      targetCountryId,
+      conflictId: action.conflictId,
+      title: action.title,
+      rationale: action.rationale,
+      durationTurns: action.durationTurns,
+      actorId: head._id.toString(),
+      actorName: head.name,
+      currentTurn,
+      now,
+    });
+    acted = res.ok;
+    note = res.ok ? `Enacted ${action.kind} (${res.action._id.toString()}).` : res.error;
+    executionStatus = acted ? "executed" : "rejected";
+  } else if (action.type === "host_org_summit") {
+    const attendees = (action.attendees ?? []).filter((c): c is CountryId => isValidCountry(c));
+    const res = await hostOrgSummit(db, {
+      organizationId: action.organizationId,
+      hostCountry: countryId,
+      theme: action.theme,
+      title: action.title,
+      communique: action.communique,
+      attendees,
+      actorId: head._id.toString(),
+      actorName: head.name,
+      currentTurn,
+      now,
+    });
+    acted = res.ok;
+    note = res.ok ? `Hosted summit ${res.summit._id.toString()}.` : res.error;
+    executionStatus = acted ? "executed" : "rejected";
   }
 
   const decisionId = await recordEvilKeirDecision({

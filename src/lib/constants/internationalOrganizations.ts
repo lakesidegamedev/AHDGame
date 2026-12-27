@@ -325,6 +325,9 @@ const NATO_MODERN_2017: OrgMemberId[] = [...NATO_MODERN_2009, "ME"];
  */
 const NAM_CHAIR_TERM_TURNS = 144;
 
+/** Permanent five UN Security Council veto holders (human and AI/NPP alike). */
+export const UN_SECURITY_COUNCIL_P5: readonly CountryId[] = ["US", "UK", "FR", "RU", "CN"];
+
 export const INTERNATIONAL_ORGANIZATIONS: Record<
   BuiltInInternationalOrganizationId,
   InternationalOrganizationDef
