@@ -69,7 +69,8 @@ import { bankLoansCollection } from "@/lib/db/repositories/bankLoans";
 import type { BankLoan } from "@/lib/db/types/bank";
 import { BOND_MATURITY_LABELS } from "@/lib/db/types/bond";
 import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
-import { getCountryConfig } from "@/lib/constants/countries";
+import { getBankId, resolveDefaultPrimeRate } from "@/lib/centralBank/helpers";
+import { getGameStatePresetOrDefault } from "@/lib/db/collections/gameState";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import {
   anchorToCorpCapital,
@@ -234,9 +235,10 @@ export async function GET(request: Request, { params }: RouteParams) {
 
     // Get prime rate for HQ country
     const countryId = corporation.countryId;
-    const centralBank = centralBanks.find((bank) => bank.countryId === countryId);
-    const primeRate =
-      centralBank?.primeRate ?? getCountryConfig(countryId)?.centralBank?.defaultPrimeRate ?? 0.05;
+    const preset = await getGameStatePresetOrDefault(db);
+    const bankId = getBankId(countryId, preset);
+    const centralBank = centralBanks.find((bank) => String(bank._id) === bankId);
+    const primeRate = centralBank?.primeRate ?? resolveDefaultPrimeRate(countryId, preset);
     const deflationSpreadPct = deflationCreditSpreadPct(expectedInflation);
     const effectiveCouponRate = getBondCouponRate(
       primeRate,
@@ -935,11 +937,10 @@ export async function POST(request: Request, { params }: RouteParams) {
       );
 
       const countryId = corporation.countryId;
-      const centralBank = centralBanks.find((bank) => bank.countryId === countryId);
-      const primeRate =
-        centralBank?.primeRate ??
-        getCountryConfig(countryId)?.centralBank?.defaultPrimeRate ??
-        0.05;
+      const preset = await getGameStatePresetOrDefault(db);
+      const bankId = getBankId(countryId, preset);
+      const centralBank = centralBanks.find((bank) => String(bank._id) === bankId);
+      const primeRate = centralBank?.primeRate ?? resolveDefaultPrimeRate(countryId, preset);
       const couponRate = getBondCouponRate(
         primeRate,
         creditResult.rating,

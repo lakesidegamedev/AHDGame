@@ -42,9 +42,10 @@ import {
   planSovereignTranches,
   SOVEREIGN_MIN_TRANCHE_UNITS,
 } from "@/lib/bonds/sovereignIssueDiagnostics";
-import { COUNTRY_CONFIGS, getCountryConfig, type CountryId } from "@/lib/constants/countries";
+import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { getRegisteredCountryIds } from "@/lib/country/registeredCountries";
-import { getBankId } from "@/lib/centralBank/helpers";
+import { getBankId, resolveDefaultPrimeRate } from "@/lib/centralBank/helpers";
+import { getGameStatePresetOrDefault } from "@/lib/db/collections/gameState";
 
 export { sovereignMaturityCentralBankId } from "./sovereignMaturityPayoutTargets";
 import { appropriationsStartTurn } from "@/lib/appropriations/config";
@@ -271,10 +272,11 @@ async function issueSovereignBondSeries(
   if (issueAmount < BOND_UNIT_FACE_VALUE) return null;
 
   const budgetId = getNationalBudgetId(countryId);
+  const preset = await getGameStatePresetOrDefault(db);
   const [budget, centralBank, countryCorporation, democraticSpreadPp] = await Promise.all([
     federalBudgetCollection(db).findOne({ _id: budgetId }),
     centralBanksCollection(db).findOne(
-      { _id: getBankId(countryId) },
+      { _id: getBankId(countryId, preset) },
       {
         projection: {
           primeRate: 1,
@@ -294,8 +296,7 @@ async function issueSovereignBondSeries(
     Math.floor(issueAmount / BOND_UNIT_FACE_VALUE) * BOND_UNIT_FACE_VALUE;
   if (normalizedIssueAmount < BOND_UNIT_FACE_VALUE) return null;
 
-  const primeRate =
-    centralBank?.primeRate ?? getCountryConfig(countryId).centralBank.defaultPrimeRate;
+  const primeRate = centralBank?.primeRate ?? resolveDefaultPrimeRate(countryId, preset);
 
   const { bondDoc } = buildSovereignBondDoc({
     countryId,
@@ -538,7 +539,8 @@ export async function issueScheduledSovereignBondSeries(
   if (!shouldIssueQuarterlySovereignBondSeries(turn)) {
     return 0;
   }
-  const longTenors = presetUsesLongSovereignTenors(options.preset);
+  const activePreset = options.preset ?? (await getGameStatePresetOrDefault(db));
+  const longTenors = presetUsesLongSovereignTenors(activePreset);
 
   const [issuanceGate, configuredCountries, accounting, pools, spreadState] = await Promise.all([
     gameConfigCollection(db).findOne(
@@ -688,7 +690,9 @@ export async function issueScheduledSovereignBondSeries(
     for (const countryId of sovereignCountries)
       rateHistoryByCountry.set(
         countryId,
-        (bankById.get(getBankId(countryId))?.interestRateHistory ?? []).map((point) => point.rate)
+        (bankById.get(getBankId(countryId, activePreset))?.interestRateHistory ?? []).map(
+          (point) => point.rate
+        )
       );
   }
   const planCountry = (countryId: CountryId): ScheduledSovereignSeries | undefined => {
@@ -725,13 +729,12 @@ export async function issueScheduledSovereignBondSeries(
     );
     if (existingSeries) return;
 
-    const centralBank = bankById.get(getBankId(countryId)) ?? null;
+    const centralBank = bankById.get(getBankId(countryId, activePreset)) ?? null;
     const countryCorporation = corporationByCountry.get(countryId) ?? null;
     const democraticSpreadPp = spreadByCountry.get(countryId) ?? 0;
     const budgetDoc = budget;
 
-    const primeRate =
-      centralBank?.primeRate ?? getCountryConfig(countryId).centralBank.defaultPrimeRate;
+    const primeRate = centralBank?.primeRate ?? resolveDefaultPrimeRate(countryId, activePreset);
     // A finance minister's profile always wins. Without one, worlds with long
     // tenors hand the mix to the debt manager, which lengthens maturity when
     // rates are low against their history; other worlds keep the fixed ladder.

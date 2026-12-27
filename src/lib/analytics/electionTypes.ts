@@ -94,6 +94,7 @@ export const ANALYTICS_ELECTION_TYPES: ReadonlySet<string> = new Set([
   "lokSabha",
   "rajyaSabha",
   "auHouse",
+  "auSenate",
   "krNationalAssembly",
   "legislativeYuan",
   "majlisAlShura",

@@ -10,7 +10,7 @@ import type { CountryId } from "@/lib/constants/countries";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { NPV_ANNUAL_DISCOUNT_RATE, TURNS_PER_DAY } from "@/lib/constants/corporations";
 import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
-import { getCountryConfig } from "@/lib/constants/countries";
+import { resolveDefaultPrimeRate } from "@/lib/centralBank/helpers";
 import {
   calculateCreditScore,
   CORPORATE_CREDIT_MATURITY_HORIZON_TURNS,
@@ -57,7 +57,8 @@ export function sumCorporateSectorNpv(
   corp?: CorpCapitalCurrencyInfo | null,
   fxByCurrency?: ReadonlyMap<CurrencyCode, number>,
   /** True when marketSystemMode >= "plants" — drops the phantom growth-cost deduction. */
-  plantsEnabled = false
+  plantsEnabled = false,
+  preset?: string
 ): number {
   const id = corporationId.toString();
   const code = corp ? resolveCorpLiquidCurrencyCode(corp) : undefined;
@@ -67,11 +68,10 @@ export function sumCorporateSectorNpv(
     if (s.corporationId.toString() !== id) continue;
     const sectorCountryId = s.countryId;
     // Skip sectors missing countryId — legacy documents created before this field was required.
-    // Omitting them underestimates NPV slightly but avoids a TypeError on getCountryConfig(undefined).
+    // Omitting them underestimates NPV slightly but avoids a TypeError on resolveDefaultPrimeRate(undefined).
     if (!sectorCountryId) continue;
     const primeRate =
-      primeRateByCountry.get(sectorCountryId) ??
-      getCountryConfig(sectorCountryId).centralBank.defaultPrimeRate;
+      primeRateByCountry.get(sectorCountryId) ?? resolveDefaultPrimeRate(sectorCountryId, preset);
     const { dailyProfitAnchor } = sectorDailyProfitAnchor(s, {
       plantsEnabled,
       growthCost: { kind: "recomputed", primeRate },
@@ -105,7 +105,8 @@ export function sumCorporateSectorPerTurnIncome(
   corp?: CorpCapitalCurrencyInfo | null,
   fxByCurrency?: ReadonlyMap<CurrencyCode, number>,
   /** True when marketSystemMode >= "plants" — drops the phantom growth-cost deduction. */
-  plantsEnabled = false
+  plantsEnabled = false,
+  preset?: string
 ): number {
   const id = corporationId.toString();
   const code = corp ? resolveCorpLiquidCurrencyCode(corp) : undefined;
@@ -117,8 +118,7 @@ export function sumCorporateSectorPerTurnIncome(
     // Skip sectors missing countryId — same guard as sumCorporateSectorNpv.
     if (!sectorCountryId) continue;
     const primeRate =
-      primeRateByCountry.get(sectorCountryId) ??
-      getCountryConfig(sectorCountryId).centralBank.defaultPrimeRate;
+      primeRateByCountry.get(sectorCountryId) ?? resolveDefaultPrimeRate(sectorCountryId, preset);
     const { dailyProfitAnchor } = sectorDailyProfitAnchor(s, {
       plantsEnabled,
       growthCost: { kind: "recomputed", primeRate },

@@ -14,6 +14,7 @@ interface SpoilerCandidate {
 export interface SpoilerTransferOptions {
   countryId?: CountryId;
   parentRegionId?: string;
+  preset?: string;
   spoilerRate?: number;
   useOrgAwareSpoiler?: boolean;
 }
@@ -54,7 +55,11 @@ export function applyFptpSpoilerTransfers(
   partyOrganization: ReadonlyMap<string, number>,
   options: SpoilerTransferOptions = {}
 ): void {
-  const majorPartySet = getMajorPartiesForRegion(options.countryId ?? "US", options.parentRegionId);
+  const majorPartySet = getMajorPartiesForRegion(
+    options.countryId ?? "US",
+    options.parentRegionId,
+    options.preset
+  );
   const { major, third } = partitionMajorParties(
     candidates,
     majorPartySet,

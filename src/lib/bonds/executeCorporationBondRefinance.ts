@@ -19,7 +19,8 @@ import { loadCountryExpectedInflationForBonds } from "@/lib/bonds/expectedInflat
 import { getMarketSystemModeForDb, marketAtLeast } from "@/lib/market/featureFlag";
 import { MAX_BOND_DEFAULT_REFINANCES } from "@/lib/constants/bonds";
 import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
-import { getCountryConfig } from "@/lib/constants/countries";
+import { getBankId, resolveDefaultPrimeRate } from "@/lib/centralBank/helpers";
+import { getGameStatePresetOrDefault } from "@/lib/db/collections/gameState";
 import { logWireEvent, wireHeadlineBond } from "@/lib/wireEvent";
 import {
   corpLiquidCapitalToAnchor,
@@ -197,9 +198,10 @@ async function settleInTransaction(
   const annualIncome = (latestHistory?.income ?? 0) * TURNS_PER_YEAR;
 
   const countryId = corporation.countryId;
-  const centralBank = centralBanks.find((bank) => bank.countryId === countryId);
-  const primeRate =
-    centralBank?.primeRate ?? getCountryConfig(countryId).centralBank.defaultPrimeRate;
+  const preset = await getGameStatePresetOrDefault(db);
+  const bankId = getBankId(countryId, preset);
+  const centralBank = centralBanks.find((bank) => String(bank._id) === bankId);
+  const primeRate = centralBank?.primeRate ?? resolveDefaultPrimeRate(countryId, preset);
   const expectedInflation = await loadCountryExpectedInflationForBonds(db, countryId);
 
   const { couponRate } = previewRefinanceIssuance({

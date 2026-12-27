@@ -158,3 +158,89 @@ export const UKR_IDENTITY: CountryIdentity = {
   executiveSeal,
   executiveSurface,
 };
+
+/** Modern independent Ukraine identity used in 2027-default worlds. */
+const national2027: NationalIdentity = {
+  glyph: "UA",
+  serif: "mono",
+  motif: "gearStar",
+  name: "Ukrainian State Enterprise",
+  native: "Державне підприємство України",
+  registry: "Ukraine · State Asset Registry",
+  ministry: "STATE PROPERTY FUND",
+  publicSeal: "PUBLIC REGISTER",
+  hqCity: "Kyiv",
+  palette: ["#103057", "#0b223d", "#061424"],
+  accent: "#ffd500",
+  accentSoft: "#ffe566",
+  accentName: "Ukraine blue & gold",
+};
+
+const treasuryText2027: Omit<TreasuryIdentity, "palette" | "accent" | "accentSoft"> = {
+  glyph: "UA",
+  serif: "mono",
+  budgetTitle: "State Budget",
+  ministry: "MINISTRY OF FINANCE",
+  publicSeal: "PUBLIC RECORD",
+  registry: "Ukraine · Ministry of Finance",
+  native: "Україна · Міністерство фінансів",
+};
+
+const executiveText2027: IdentityText = {
+  glyph: "UA",
+  serif: "mono",
+  registry: "Ukraine · Office of the President",
+  title: "Bankova",
+};
+
+const policyText2027: IdentityText = {
+  glyph: "§",
+  serif: "mono",
+  registry: "Code of Law · Ukraine",
+  title: "National Policy",
+};
+
+const executiveSeal2027: ExecutiveSeal = {
+  src: "https://upload.wikimedia.org/wikipedia/commons/thumb/9/95/Lesser_Coat_of_Arms_of_Ukraine.svg/330px-Lesser_Coat_of_Arms_of_Ukraine.svg.png",
+  alt: "Coat of Arms of Ukraine",
+};
+
+const executiveSurface2027: ExecutiveSurfaceConfig = {
+  clock: {
+    kind: "election",
+    label: "Term Clock",
+    countdownNoun: "next presidential election",
+  },
+  actLabels: {
+    signed: "SIGNED",
+    vetoed: "VETOED",
+    onDesk: "ON DESK",
+    order: "DECREE",
+    confirmed: "CONFIRMED",
+    nominated: "NOMINATED",
+    acting: "ACTING",
+  },
+  deskKind: "orders",
+  deskLabel: "Decrees",
+  rosterTitle: "Cabinet of Ministers",
+  heroImage: "/api/images/hero/ukraine",
+  heroAlt: "Verkhovna Rada, Kyiv",
+};
+
+const commandFlavor2027: CountryCommandFlavor = {
+  glyph: "UA",
+  command: "ARMED FORCES OF UKRAINE",
+  strip: "ACTIVE THEATERS",
+  acc: "#ffd500",
+};
+
+export const UKR_IDENTITY_2027: CountryIdentity = {
+  commandFlavor: commandFlavor2027,
+  displayName: "Ukraine",
+  national: national2027,
+  treasuryText: treasuryText2027,
+  executiveText: executiveText2027,
+  policyText: policyText2027,
+  executiveSeal: executiveSeal2027,
+  executiveSurface: executiveSurface2027,
+};

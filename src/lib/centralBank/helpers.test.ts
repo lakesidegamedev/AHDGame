@@ -6,6 +6,7 @@ import {
   buildCentralBankBootstrapUpdate,
   buildPrimeRateByCountry,
   getBankId,
+  resolveDefaultPrimeRate,
   getCentralBankScope,
   getMonetaryPolicyScope,
   getConfiguredSharedBankMemberCountries,
@@ -60,6 +61,24 @@ describe("getBankId", () => {
     expect(getBankId(COUNTRY_CONFIGS.US.id)).toBe("US");
     expect(getBankId(COUNTRY_CONFIGS.UK.id)).toBe("UK");
     expect(getBankId(COUNTRY_CONFIGS.JP.id)).toBe("JP");
+  });
+
+  it("maps FR and IT to ECB only in 2027-default while preserving pre-Euro banks", () => {
+    expect(getBankId("FR", "2027-default")).toBe("ECB");
+    expect(getBankId("IT", "2027-default")).toBe("ECB");
+    expect(getBankId("FR", "1991-default")).toBe("FR");
+    expect(getBankId("IT", "1991-default")).toBe("IT");
+    expect(getBankId("FR")).toBe("FR");
+    expect(getBankId("IT")).toBe("IT");
+  });
+});
+
+describe("resolveDefaultPrimeRate", () => {
+  it("uses the 2027 ECB opening rate for FR and IT without changing legacy defaults", () => {
+    expect(resolveDefaultPrimeRate("FR", "2027-default")).toBe(2);
+    expect(resolveDefaultPrimeRate("IT", "2027-default")).toBe(2);
+    expect(resolveDefaultPrimeRate("FR")).toBe(9.5);
+    expect(resolveDefaultPrimeRate("IT")).toBe(12);
   });
 });
 
