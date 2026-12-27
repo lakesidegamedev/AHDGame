@@ -116,6 +116,7 @@ export function StateLegislatureClient({
   const [billsLoading, setBillsLoading] = useState(false);
   const [billsLoaded, setBillsLoaded] = useState(false);
   const [canPropose, setCanPropose] = useState(false);
+  const [hasActiveBill, setHasActiveBill] = useState(false);
 
   const fetchLegislature = useCallback(async () => {
     setLoading(true);
@@ -154,6 +155,7 @@ export function StateLegislatureClient({
           const billsData = await billsRes.json();
           setBills(billsData.bills);
           setBlockedProvisions(billsData.blockedProvisions ?? []);
+          setHasActiveBill(Boolean(billsData.hasActiveBill));
           setBillsLoaded(true);
         }
       } finally {
@@ -321,6 +323,7 @@ export function StateLegislatureClient({
             partyNppUsesStateStrength={partyNppUsesStateStrength}
             bills={bills}
             canPropose={canPropose}
+            hasActiveBill={hasActiveBill}
             canVote={canPropose}
             stateId={stateId}
             countryId={countryId}
