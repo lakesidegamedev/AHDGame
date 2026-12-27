@@ -1,5 +1,9 @@
 import { describe, it, expect } from "vitest";
-import { computeGoverningAgenda, type GoverningAgendaInputs } from "./governingAgenda";
+import {
+  applyCoalitionAgendaDirective,
+  computeGoverningAgenda,
+  type GoverningAgendaInputs,
+} from "./governingAgenda";
 import { GOVERNING_ARCHETYPE_CLAMP } from "./governingArchetype";
 import type { NPPPersonality } from "@/lib/db/types/npp";
 
@@ -285,6 +289,46 @@ describe("computeGoverningAgenda", () => {
     it("never invents a new domain to cut out of thin air", () => {
       const a = computeGoverningAgenda(base({ debtToGdpRatio: 2.5 })); // worst (CCC) tier, no other signal
       expect(a.items).toEqual([]);
+    });
+  });
+
+  describe("applyCoalitionAgendaDirective", () => {
+    it("overrides existing auto-proposals when overrideAutoproposals is true", () => {
+      const existing = computeGoverningAgenda(
+        base({ conditions: { weakDomains: { healthcare: 0.8 } }, currentTurn: 10 })
+      );
+      const next = applyCoalitionAgendaDirective({
+        existing,
+        items: [{ domain: "trade", direction: "raise", priority: 1, target: 75 }],
+        overrideAutoproposals: true,
+        currentTurn: 20,
+        expiresTurn: 68,
+        rationale: "Prioritize trade defense",
+      });
+      expect(next.items).toEqual([
+        { domain: "trade", direction: "raise", target: 75, priority: 1 },
+      ]);
+      expect(next.directive).toEqual({
+        source: "evil-keir",
+        setTurn: 20,
+        expiresTurn: 68,
+        overrideAutoproposals: true,
+        rationale: "Prioritize trade defense",
+      });
+    });
+
+    it("merges ahead of existing items when overrideAutoproposals is false", () => {
+      const existing = computeGoverningAgenda(
+        base({ conditions: { weakDomains: { healthcare: 0.8 } }, currentTurn: 10 })
+      );
+      const next = applyCoalitionAgendaDirective({
+        existing,
+        items: [{ domain: "defense", direction: "raise", priority: 1 }],
+        overrideAutoproposals: false,
+        currentTurn: 22,
+      });
+      expect(next.items[0].domain).toBe("defense");
+      expect(next.items.some((i) => i.domain === "healthcare")).toBe(true);
     });
   });
 });

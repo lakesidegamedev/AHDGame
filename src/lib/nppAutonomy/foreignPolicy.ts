@@ -4,7 +4,12 @@ import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { type OrganizationCategory } from "@/lib/constants/orgCategory";
 import { NATIONAL_TERMINAL_STATUSES } from "@/lib/congress/billProposalLimits";
 import type { EvilKeirConfig, NppForeignPolicyStage } from "@/lib/db/types/gameState";
-import { isEvilKeirActiveForCountry, resolveEvilKeirConfig } from "@/lib/antagonist/rules/config";
+import {
+  hasPlayerHeadOfGovernment,
+  isEvilKeirActiveForCountry,
+  isNppGovernedWithoutPlayerHead,
+  resolveEvilKeirConfig,
+} from "@/lib/antagonist/rules/config";
 import { countryGameStatesCollection } from "@/lib/db/repositories/countryGameStates";
 import type { BillStatus } from "@/lib/db/types/legislation";
 import { loadOrganizationDefWithPowers } from "@/lib/internationalOrganizations/service";
@@ -432,9 +437,14 @@ async function loadContext(
       : 0;
 
   const evilKeirConfig = resolveEvilKeirConfig(gameState?.evilKeirConfig);
+  const hasPlayerHead = hasPlayerHeadOfGovernment(government);
+  const isNppGoverned = isNppGovernedWithoutPlayerHead(government);
   let externalControllerActive = false;
-  if (evilKeirConfig.enabled && evilKeirConfig.mode === "active") {
-    externalControllerActive = isEvilKeirActiveForCountry(evilKeirConfig, countryId, null);
+  if (evilKeirConfig.enabled && evilKeirConfig.mode === "active" && !hasPlayerHead) {
+    externalControllerActive = isEvilKeirActiveForCountry(evilKeirConfig, countryId, null, {
+      hasPlayerHead,
+      isNppGoverned,
+    });
     if (!externalControllerActive) {
       const countryState = await countryGameStatesCollection(db).findOne(
         { _id: countryId },
@@ -443,7 +453,8 @@ async function loadContext(
       externalControllerActive = isEvilKeirActiveForCountry(
         evilKeirConfig,
         countryId,
-        countryState?.externalForeignPolicyController
+        countryState?.externalForeignPolicyController,
+        { hasPlayerHead, isNppGoverned }
       );
     }
   }
@@ -453,6 +464,7 @@ async function loadContext(
     currentTurn,
     mode: foreignPolicyModeFrom(gameState?.nppForeignPolicyMode),
     stage: foreignPolicyStageFrom(gameState?.nppForeignPolicyStage),
+    playerLed: hasPlayerHead,
     externalControllerActive,
     head,
     alignments,
@@ -528,6 +540,17 @@ export async function processAutonomousForeignPolicy(
       choice: null,
       ballotsCast: 0,
       skipReason: "off",
+    };
+  }
+  if (context.playerLed) {
+    return {
+      ran: false,
+      mode: context.mode,
+      acted: false,
+      decisionRecorded: false,
+      choice: null,
+      ballotsCast: 0,
+      skipReason: "player-led",
     };
   }
   if (context.externalControllerActive) {

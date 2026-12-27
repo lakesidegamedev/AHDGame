@@ -75,9 +75,11 @@ export type AntagonistLlmResult =
 const CHECKED_TEXT_FIELDS = [
   "rationale",
   "title",
+  "subject",
   "message",
   "headline",
   "body",
+  "note",
   "justification",
 ] as const;
 

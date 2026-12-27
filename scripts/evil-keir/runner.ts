@@ -31,6 +31,7 @@ interface RunnerState {
 interface CliOptions {
   once: boolean;
   shadow: boolean;
+  auto: boolean;
   countries: CountryId[];
   concurrency: number;
   stateDir: string;
@@ -57,6 +58,7 @@ function parseCountryList(raw: string): CountryId[] {
 function parseCliArgs(argv: string[]): CliOptions {
   let once = false;
   let shadow = false;
+  let auto = process.env.EVIL_KEIR_AUTO === "true";
   const envCountries = process.env.EVIL_KEIR_COUNTRIES?.trim();
   let countries: CountryId[] = envCountries
     ? parseCountryList(envCountries)
@@ -72,6 +74,8 @@ function parseCliArgs(argv: string[]): CliOptions {
       once = true;
     } else if (arg === "--shadow") {
       shadow = true;
+    } else if (arg === "--auto") {
+      auto = true;
     } else if (arg === "--country" && argv[i + 1]) {
       countries = parseCountryList(argv[i + 1]);
       i += 1;
@@ -102,6 +106,7 @@ function parseCliArgs(argv: string[]): CliOptions {
   return {
     once,
     shadow,
+    auto,
     countries,
     concurrency,
     stateDir,
@@ -195,8 +200,17 @@ async function runCountryOnce(
   const brief = (await briefRes.json()) as {
     currentTurn?: number;
     evilKeirConfig?: { enabled?: boolean; mode?: string };
+    control?: { isTargeted?: boolean; skipReason?: string | null };
   };
 
+  if (brief.control?.skipReason === "player-led") {
+    console.log(`[evil-keir:${countryId}] skipped (player-led)`);
+    return;
+  }
+  if (!options.shadow && brief.control?.isTargeted === false) {
+    console.log(`[evil-keir:${countryId}] skipped (${brief.control.skipReason ?? "not-targeted"})`);
+    return;
+  }
   if (!options.shadow && (!brief.evilKeirConfig?.enabled || brief.evilKeirConfig?.mode === "off")) {
     console.log(`[evil-keir:${countryId}] skipped (config disabled or off)`);
     return;
@@ -294,8 +308,24 @@ async function main(): Promise<void> {
   }
 
   const options = parseCliArgs(process.argv.slice(2));
+  const resolvePassCountries = async (): Promise<CountryId[]> => {
+    if (!options.auto) return options.countries;
+    const res = await fetch(`${options.baseUrl}/api/internal/antagonist/eligible`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!res.ok) {
+      console.error(`[evil-keir] eligible discovery failed with HTTP ${res.status}`);
+      return options.countries;
+    }
+    const data = (await res.json()) as { countries?: string[] };
+    const discovered = (data.countries ?? []).filter(
+      (code): code is CountryId => code in COUNTRY_CONFIGS
+    );
+    return discovered.length > 0 ? discovered : options.countries;
+  };
   const runPass = async () => {
-    await runWithConcurrency(options.countries, options.concurrency, (countryId) =>
+    const passCountries = await resolvePassCountries();
+    await runWithConcurrency(passCountries, options.concurrency, (countryId) =>
       runCountryOnce(countryId, token, options)
     );
   };

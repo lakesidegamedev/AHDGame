@@ -25,6 +25,9 @@ export const ANTAGONIST_ACTION_KINDS = [
   "peace_offer_counter",
   "state_announcement",
   "wire_communique",
+  "set_legislative_agenda",
+  "set_strategic_goal",
+  "send_diplomatic_note",
   "nuclear_strike",
   "no_action",
 ] as const;
@@ -92,6 +95,9 @@ const BASE_COOLDOWN_TURNS: Readonly<Record<AntagonistActionKind, number>> = Obje
   crisis_lever: 4,
   state_announcement: 4,
   wire_communique: 4,
+  set_legislative_agenda: 6,
+  set_strategic_goal: 2,
+  send_diplomatic_note: 2,
   nuclear_strike: 48,
 });
 
@@ -119,6 +125,9 @@ function actionCooldownFamily(kind: string): string | null {
     return "peace_offer";
   }
   if (kind === "state_announcement" || kind === "wire_communique") return "communique";
+  if (kind === "set_legislative_agenda") return "agenda";
+  if (kind === "set_strategic_goal") return "strategic_goal";
+  if (kind === "send_diplomatic_note") return "diplomatic_note";
   return kind;
 }
 

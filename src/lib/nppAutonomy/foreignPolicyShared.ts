@@ -61,7 +61,9 @@ export interface ForeignPolicyResult {
   choice: ForeignPolicyChoice | null;
   /** Ballots cast this turn, which do not compete for the action slot. */
   ballotsCast: number;
-  skipReason?: "inactive" | "off" | "no-government" | "no-choice" | "external-controller";
+  /** Optional skip reason when foreign policy cannot run (e.g. `"player-led"`). */
+  skipReason?:
+    "inactive" | "off" | "no-government" | "no-choice" | "external-controller" | "player-led";
 }
 
 export interface OpinionFactor {
@@ -82,6 +84,8 @@ export interface ForeignPolicyContext {
   currentTurn: number;
   mode: ForeignPolicyMode;
   stage: NppForeignPolicyStage;
+  /** True when a human player character holds the head-of-government seat. */
+  playerLed?: boolean;
   externalControllerActive?: boolean;
   head: NPP;
   alignments: CountryAlignment[];

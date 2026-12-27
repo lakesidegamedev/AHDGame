@@ -69,6 +69,8 @@ function seedPendingCnWorld(db: MockDb, evilKeirConfig: Record<string, unknown>)
     "newsPosts",
     "nppForeignPolicyDecisions",
     "electedOfficials",
+    "countryGameStates",
+    "countryAlignments",
   ]) {
     const mockFind = db.collection(name).find();
     mockFind.sort = vi.fn().mockReturnValue(mockFind);
@@ -371,5 +373,235 @@ describe("antagonist CN pending-government head resolution", () => {
     expect(outcome.status).toBe(200);
     expect(outcome.body).toMatchObject({ ok: true, executed: false, executionStatus: "rejected" });
     expect(nationalizeSectorMock).not.toHaveBeenCalled();
+  });
+
+  it("persists coalition agenda directives via set_legislative_agenda and v2 tariff fallback", async () => {
+    seedPendingCnWorld(db, {
+      enabled: true,
+      mode: "active",
+      aggression: "opportunistic",
+      countries: ["CN", "RU", "UK"],
+      dailyActionCap: 4,
+      nukeLockoutTurn: 48,
+    });
+    const headId = new ObjectId();
+    db.collection("gameState").findOne.mockResolvedValue({
+      _id: "current",
+      currentTurn: 10,
+      currentYear: 2027,
+      preset: "2027-default",
+      resetWorldId: "w1",
+      metricsSystemVersion: "v2",
+      legislationSystemVersion: "v2",
+      resetVersionSeeds: {
+        metrics: {
+          worldId: "w1",
+          revision: 3,
+          sourceTurn: 1,
+          completedAt: "2027-01-01T00:00:00.000Z",
+          verificationHash: "abc",
+        },
+        legislation: {
+          worldId: "w1",
+          revision: 6,
+          sourceTurn: 1,
+          completedAt: "2027-01-01T00:00:00.000Z",
+          verificationHash: "def",
+        },
+      },
+      nppForeignPolicyStage: "war",
+      evilKeirConfig: {
+        enabled: true,
+        mode: "active",
+        aggression: "opportunistic",
+        countries: ["CN", "RU", "UK"],
+        dailyActionCap: 4,
+        nukeLockoutTurn: 48,
+      },
+    });
+    db.collection("governmentFormations").findOne.mockResolvedValue({
+      _id: "UK",
+      countryId: "UK",
+      status: "formed",
+      pmNppId: headId,
+      governingAgenda: {
+        items: [{ domain: "healthcare", direction: "raise", target: 65, priority: 0.7 }],
+        archetype: "steward",
+        computedTurn: 1,
+      },
+    });
+    db.collection("npps").findOne.mockResolvedValue({ _id: headId, name: "UK PM" });
+
+    const agendaRes = await executeAntagonistAction(db as unknown as Db, "UK", {
+      action: {
+        type: "set_legislative_agenda",
+        items: [{ domain: "industrial_policy", direction: "raise", priority: 1, target: 80 }],
+        overrideAutoproposals: true,
+        durationTurns: 48,
+      },
+      rationale: "Prioritize semiconductor resilience.",
+    });
+    expect(agendaRes.status).toBe(200);
+    expect(agendaRes.body).toMatchObject({ ok: true, executed: true, executionStatus: "executed" });
+    expect(db.collection("governmentFormations").updateOne).toHaveBeenCalledWith(
+      { _id: "UK" },
+      expect.objectContaining({
+        $set: expect.objectContaining({
+          governingAgenda: expect.objectContaining({
+            items: [{ domain: "industrial_policy", direction: "raise", target: 80, priority: 1 }],
+            directive: expect.objectContaining({
+              source: "evil-keir",
+              overrideAutoproposals: true,
+              expiresTurn: 58,
+            }),
+          }),
+        }),
+      })
+    );
+
+    const tariffRes = await executeAntagonistAction(db as unknown as Db, "UK", {
+      action: { type: "raise_tariff", targetCountryId: "US" },
+      rationale: "Reciprocal trade defense on v2.",
+    });
+    expect(tariffRes.status).toBe(200);
+    expect(tariffRes.body).toMatchObject({
+      ok: true,
+      executed: true,
+      executionStatus: "executed",
+      agendaFallback: true,
+    });
+    expect(db.collection("bills").insertOne).not.toHaveBeenCalled();
+  });
+
+  it("persists strategic goals and delivers AI-to-AI diplomatic notes", async () => {
+    seedPendingCnWorld(db, {
+      enabled: true,
+      mode: "active",
+      aggression: "opportunistic",
+      countries: ["CN", "RU"],
+      dailyActionCap: 4,
+      nukeLockoutTurn: 48,
+    });
+    const headId = new ObjectId();
+    db.collection("governmentFormations").findOne.mockResolvedValue({
+      _id: "CN",
+      status: "formed",
+      presidentNppId: headId,
+    });
+    db.collection("npps").findOne.mockResolvedValue({ _id: headId, name: "CN President" });
+    db.collection("countryGameStates").findOne.mockImplementation(
+      async (query: { _id: string }) => ({
+        _id: query._id,
+        antagonistStrategicGoals: [],
+        antagonistDiplomaticInbox: [],
+        antagonistDiplomaticOutbox: [],
+      })
+    );
+
+    const goalRes = await executeAntagonistAction(db as unknown as Db, "CN", {
+      action: {
+        type: "set_strategic_goal",
+        targetCountryId: "RU",
+        kind: "coordinate_partner",
+        priority: 5,
+        status: "active",
+        note: "Align energy and UN posture.",
+      },
+      rationale: "Multi-turn coordination arc.",
+    });
+    expect(goalRes.status).toBe(200);
+    expect(goalRes.body).toMatchObject({ ok: true, executed: true, executionStatus: "executed" });
+
+    const noteRes = await executeAntagonistAction(db as unknown as Db, "CN", {
+      action: {
+        type: "send_diplomatic_note",
+        targetCountryId: "RU",
+        kind: "un_coordination",
+        subject: "UN Vote Coordination",
+        message: "Propose aligned opposition to new sanctions resolution.",
+        ttlTurns: 24,
+      },
+      rationale: "Coordinate with Moscow.",
+    });
+    expect(noteRes.status).toBe(200);
+    expect(noteRes.body).toMatchObject({ ok: true, executed: true, executionStatus: "executed" });
+    expect(db.collection("countryGameStates").updateOne).toHaveBeenCalledWith(
+      { _id: "RU" },
+      expect.objectContaining({
+        $set: expect.objectContaining({
+          antagonistDiplomaticInbox: [
+            expect.objectContaining({
+              fromCountryId: "CN",
+              toCountryId: "RU",
+              kind: "un_coordination",
+              subject: "UN Vote Coordination",
+            }),
+          ],
+        }),
+      })
+    );
+  });
+
+  it("auto-enables Evil Keir for NPP-governed US/CA and stands down for player-led head", async () => {
+    seedPendingCnWorld(db, {
+      enabled: true,
+      mode: "active",
+      aggression: "opportunistic",
+      countries: ["CN", "RU"],
+      dailyActionCap: 4,
+      nukeLockoutTurn: 48,
+      autoIncludeNppGoverned: true,
+    });
+    const usHeadId = new ObjectId();
+    const playerCharId = new ObjectId();
+
+    // Case 1: NPP-led US gets Evil Keir automatically
+    db.collection("governmentFormations").findOne.mockResolvedValue({
+      _id: "US",
+      status: "formed",
+      presidentNppId: usHeadId,
+      presidentCharacterId: null,
+    });
+    db.collection("npps").findOne.mockResolvedValue({
+      _id: usHeadId,
+      name: "NPP US President",
+    });
+
+    const nppBrief = await buildAntagonistBrief(db as unknown as Db, "US");
+    expect(nppBrief.control).toMatchObject({
+      isTargeted: true,
+      isActiveForCountry: true,
+      isNppGoverned: true,
+      hasPlayerHead: false,
+      skipReason: null,
+    });
+    const nppAct = await executeAntagonistAction(db as unknown as Db, "US", {
+      action: { type: "wire_communique", headline: "US Reaffirms Deterrence" },
+      rationale: "Auto AI leadership for NPP-led US.",
+    });
+    expect(nppAct.status).toBe(200);
+    expect(nppAct.body).toMatchObject({ ok: true, executed: true });
+
+    // Case 2: Player-led CA stands down cleanly
+    db.collection("governmentFormations").findOne.mockResolvedValue({
+      _id: "CA",
+      status: "formed",
+      pmCharacterId: playerCharId,
+      pmNppId: null,
+    });
+    const playerBrief = await buildAntagonistBrief(db as unknown as Db, "CA");
+    expect(playerBrief.control).toMatchObject({
+      isTargeted: false,
+      isActiveForCountry: false,
+      isNppGoverned: false,
+      hasPlayerHead: true,
+      skipReason: "player-led",
+    });
+    const playerAct = await executeAntagonistAction(db as unknown as Db, "CA", {
+      action: { type: "wire_communique", headline: "Should Stand Down" },
+      rationale: "Player leads CA.",
+    });
+    expect(playerAct.status).toBe(409);
+    expect(playerAct.body).toMatchObject({ ok: false, skipReason: "player-led" });
   });
 });
