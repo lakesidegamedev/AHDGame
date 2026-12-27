@@ -17,8 +17,6 @@ import {
   GR_UN_MEMBER_SINCE,
   GR_WORLD_REGION,
 } from "./geographyFacts";
-import { grRegionCensusData2019 } from "./data/grRegionCensusData2019";
-import { grMetricPresets2019 } from "./data/grMetricPresets2019";
 
 /**
  * Where Greece is, and who lives there.
@@ -40,12 +38,10 @@ const regionNames: Record<string, string> = Object.fromEntries(
 );
 
 const censusBundles = {
-  "2019-default": grRegionCensusData2019,
   "2027-default": grRegionCensusData2027,
 };
 
 const metricPresetBundles = {
-  "2019-default": grMetricPresets2019,
   "1953-default": grMetricPresets1953,
   "1991-default": grMetricPresets1991,
   "2027-default": grMetricPresets2027,

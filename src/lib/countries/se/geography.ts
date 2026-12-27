@@ -18,7 +18,6 @@ import {
   SE_UN_MEMBER_SINCE,
   SE_WORLD_REGION,
 } from "./geographyFacts";
-import { seMetricPresets2019 } from "./data/seMetricPresets2019";
 
 /**
  * Where Sweden is, and who lives there.
@@ -47,7 +46,6 @@ const censusBundles = {
 };
 
 const metricPresetBundles = {
-  "2019-default": seMetricPresets2019,
   "1953-default": seMetricPresets1953,
 };
 

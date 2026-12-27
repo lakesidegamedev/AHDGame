@@ -14,7 +14,6 @@ import {
   BG_UN_MEMBER_SINCE,
   BG_WORLD_REGION,
 } from "./geographyFacts";
-import { bgRegionCensusData2019 } from "./data/bgRegionCensusData2019";
 
 /**
  * Heavy: imports all era data as values. For a single string, import
@@ -28,7 +27,6 @@ const regionNames: Record<string, string> = Object.fromEntries(
 );
 
 const censusBundles = {
-  "2019-default": bgRegionCensusData2019,
   "1953-default": bgRegionCensusData1953,
   "2027-default": bgRegionCensusData2027,
 };

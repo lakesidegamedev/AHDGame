@@ -17,8 +17,6 @@ import {
   AT_UN_MEMBER_SINCE,
   AT_WORLD_REGION,
 } from "./geographyFacts";
-import { atRegionCensusData2019 } from "./data/atRegionCensusData2019";
-import { atMetricPresets2019 } from "./data/atMetricPresets2019";
 
 /**
  * Where Austria is, and who lives there.
@@ -40,12 +38,10 @@ const regionNames: Record<string, string> = Object.fromEntries(
 );
 
 const censusBundles = {
-  "2019-default": atRegionCensusData2019,
   "2027-default": atRegionCensusData2027,
 };
 
 const metricPresetBundles = {
-  "2019-default": atMetricPresets2019,
   "1953-default": atMetricPresets1953,
   "1991-default": atMetricPresets1991,
   "2027-default": atMetricPresets2027,

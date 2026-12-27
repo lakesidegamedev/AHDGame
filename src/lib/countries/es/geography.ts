@@ -19,8 +19,6 @@ import {
   ES_UN_MEMBER_SINCE,
   ES_WORLD_REGION,
 } from "./geographyFacts";
-import { esRegionCensusData2019 } from "./data/esRegionCensusData2019";
-import { esMetricPresets2019 } from "./data/esMetricPresets2019";
 
 /**
  * Where Spain is, and who lives there.
@@ -42,14 +40,12 @@ const regionNames: Record<string, string> = Object.fromEntries(
 );
 
 const censusBundles = {
-  "2019-default": esRegionCensusData2019,
   "1953-default": esRegionCensusData1953,
   "1979-default": esRegionCensusData,
   "2027-default": esRegionCensusData2027,
 };
 
 const metricPresetBundles = {
-  "2019-default": esMetricPresets2019,
   "1953-default": esMetricPresets1953,
   "2027-default": esMetricPresets2027,
 };

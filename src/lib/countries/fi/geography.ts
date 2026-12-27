@@ -17,8 +17,6 @@ import {
   FI_UN_MEMBER_SINCE,
   FI_WORLD_REGION,
 } from "./geographyFacts";
-import { fiRegionCensusData2019 } from "./data/fiRegionCensusData2019";
-import { fiMetricPresets2019 } from "./data/fiMetricPresets2019";
 
 /**
  * Where Finland is, and who lives there.
@@ -40,12 +38,10 @@ const regionNames: Record<string, string> = Object.fromEntries(
 );
 
 const censusBundles = {
-  "2019-default": fiRegionCensusData2019,
   "2027-default": fiRegionCensusData2027,
 };
 
 const metricPresetBundles = {
-  "2019-default": fiMetricPresets2019,
   "1953-default": fiMetricPresets1953,
   "1991-default": fiMetricPresets1991,
   "2027-default": fiMetricPresets2027,
