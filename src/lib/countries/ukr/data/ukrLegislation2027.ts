@@ -24,7 +24,7 @@ const SPECS: readonly CountryLaw2027Spec[] = [
     budgetCategory: "defense",
     gdpCostFractions: [0.02, 0.012, 0.006, 0.003, 0.001],
     effects: [
-      { metricCategoryId: "governance", metricId: "militaryReadiness", weight: 0.7 },
+      { metricCategoryId: "governance", metricId: "publicTrust", weight: 0.35 },
       { metricCategoryId: "economic", metricId: "laborParticipation", weight: -0.3 },
       { metricCategoryId: "social", metricId: "socialCohesion", weight: -0.2 },
       { metricCategoryId: "governance", metricId: "budgetBalance", weight: -0.4 },
@@ -57,9 +57,9 @@ const SPECS: readonly CountryLaw2027Spec[] = [
     budgetCategory: "defense",
     gdpCostFractions: [0.018, 0.012, 0.006, 0.0025, 0.0005],
     effects: [
-      { metricCategoryId: "governance", metricId: "militaryReadiness", weight: 0.6 },
-      { metricCategoryId: "economic", metricId: "manufacturingCompetitiveness", weight: 0.4 },
-      { metricCategoryId: "economic", metricId: "rdIntensity", weight: 0.35 },
+      { metricCategoryId: "economic", metricId: "manufacturingCompetitiveness", weight: 0.5 },
+      { metricCategoryId: "economic", metricId: "rdIntensity", weight: 0.45 },
+      { metricCategoryId: "economic", metricId: "exportDependency", weight: 0.3 },
       { metricCategoryId: "governance", metricId: "budgetBalance", weight: -0.35 },
       { metricCategoryId: "economic", metricId: "economicFreedom", weight: -0.2 },
     ],
@@ -90,8 +90,8 @@ const SPECS: readonly CountryLaw2027Spec[] = [
     budgetCategory: "infrastructure",
     gdpCostFractions: [0.014, 0.009, 0.0045, 0.0015, 0],
     effects: [
-      { metricCategoryId: "infrastructure", metricId: "powerGridReliability", weight: 0.6 },
-      { metricCategoryId: "environment", metricId: "renewableEnergy", weight: 0.35 },
+      { metricCategoryId: "environment", metricId: "renewableEnergy", weight: 0.5 },
+      { metricCategoryId: "environment", metricId: "energyTransitionProgress", weight: 0.4 },
       { metricCategoryId: "social", metricId: "socialCohesion", weight: 0.25 },
       { metricCategoryId: "governance", metricId: "budgetBalance", weight: -0.35 },
       { metricCategoryId: "economic", metricId: "economicFreedom", weight: -0.2 },
@@ -122,7 +122,6 @@ const SPECS: readonly CountryLaw2027Spec[] = [
     committee: "Legal Policy",
     effects: [
       { metricCategoryId: "governance", metricId: "governmentTransparency", weight: 0.6 },
-      { metricCategoryId: "governance", metricId: "corruptionIndex", weight: -0.5 },
       { metricCategoryId: "economic", metricId: "investorConfidence", weight: 0.4 },
       { metricCategoryId: "governance", metricId: "publicTrust", weight: 0.3 },
     ],
@@ -153,9 +152,9 @@ const SPECS: readonly CountryLaw2027Spec[] = [
     budgetCategory: "infrastructure",
     gdpCostFractions: [0.015, 0.01, 0.005, 0.002, 0],
     effects: [
-      { metricCategoryId: "infrastructure", metricId: "roadCondition", weight: 0.5 },
-      { metricCategoryId: "social", metricId: "housingSupplyGrowth", weight: 0.5 },
-      { metricCategoryId: "economic", metricId: "productivityGrowth", weight: 0.3 },
+      { metricCategoryId: "social", metricId: "housingSupplyGrowth", weight: 0.55 },
+      { metricCategoryId: "economic", metricId: "manufacturingCompetitiveness", weight: 0.35 },
+      { metricCategoryId: "economic", metricId: "investorConfidence", weight: 0.3 },
       { metricCategoryId: "governance", metricId: "budgetBalance", weight: -0.4 },
       { metricCategoryId: "economic", metricId: "economicFreedom", weight: -0.2 },
     ],
@@ -186,10 +185,11 @@ const SPECS: readonly CountryLaw2027Spec[] = [
     budgetCategory: "socialSecurity",
     gdpCostFractions: [0.01, 0.0065, 0.0035, 0.0015, 0],
     effects: [
-      { metricCategoryId: "social", metricId: "socialCohesion", weight: 0.5 },
-      { metricCategoryId: "healthcare", metricId: "affordabilityIndex", weight: 0.3 },
-      { metricCategoryId: "economic", metricId: "laborParticipation", weight: 0.25 },
+      { metricCategoryId: "healthcare", metricId: "affordabilityIndex", weight: 0.45 },
+      { metricCategoryId: "healthcare", metricId: "mentalHealthAccess", weight: 0.35 },
+      { metricCategoryId: "economic", metricId: "laborParticipation", weight: 0.3 },
       { metricCategoryId: "governance", metricId: "budgetBalance", weight: -0.3 },
+      { metricCategoryId: "economic", metricId: "economicFreedom", weight: -0.2 },
     ],
     optionNames: [
       "Comprehensive Veterans Charter",

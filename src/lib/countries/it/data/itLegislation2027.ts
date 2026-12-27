@@ -24,9 +24,9 @@ const SPECS: readonly CountryLaw2027Spec[] = [
     budgetCategory: "infrastructure",
     gdpCostFractions: [0.009, 0.006, 0.003, 0.001, 0],
     effects: [
-      { metricCategoryId: "infrastructure", metricId: "roadCondition", weight: 0.5 },
-      { metricCategoryId: "infrastructure", metricId: "publicTransit", weight: 0.4 },
-      { metricCategoryId: "economic", metricId: "productivityGrowth", weight: 0.3 },
+      { metricCategoryId: "economic", metricId: "manufacturingCompetitiveness", weight: 0.45 },
+      { metricCategoryId: "economic", metricId: "exportDependency", weight: 0.35 },
+      { metricCategoryId: "social", metricId: "housingSupplyGrowth", weight: 0.3 },
       { metricCategoryId: "governance", metricId: "budgetBalance", weight: -0.35 },
       { metricCategoryId: "economic", metricId: "economicFreedom", weight: -0.2 },
     ],
@@ -57,7 +57,6 @@ const SPECS: readonly CountryLaw2027Spec[] = [
     effects: [
       { metricCategoryId: "governance", metricId: "budgetBalance", weight: 0.5 },
       { metricCategoryId: "economic", metricId: "investorConfidence", weight: 0.4 },
-      { metricCategoryId: "economic", metricId: "productivityGrowth", weight: -0.25 },
       { metricCategoryId: "social", metricId: "socialCohesion", weight: -0.2 },
       { metricCategoryId: "economic", metricId: "economicFreedom", weight: -0.2 },
     ],
@@ -151,10 +150,10 @@ const SPECS: readonly CountryLaw2027Spec[] = [
     budgetCategory: "socialSecurity",
     gdpCostFractions: [0.008, 0.005, 0.0025, 0.001, 0],
     effects: [
-      { metricCategoryId: "population", metricId: "populationGrowth", weight: 0.4 },
-      { metricCategoryId: "economic", metricId: "laborParticipation", weight: 0.4 },
-      { metricCategoryId: "social", metricId: "socialCohesion", weight: 0.3 },
+      { metricCategoryId: "economic", metricId: "laborParticipation", weight: 0.45 },
+      { metricCategoryId: "population", metricId: "birthRate", weight: 0.35 },
       { metricCategoryId: "governance", metricId: "budgetBalance", weight: -0.35 },
+      { metricCategoryId: "economic", metricId: "economicFreedom", weight: -0.2 },
     ],
     optionNames: [
       "Universal Family Guarantee",
@@ -183,9 +182,8 @@ const SPECS: readonly CountryLaw2027Spec[] = [
     budgetCategory: "infrastructure",
     gdpCostFractions: [0.007, 0.0045, 0.002, 0.0005, 0],
     effects: [
-      { metricCategoryId: "environment", metricId: "renewableEnergy", weight: 0.5 },
-      { metricCategoryId: "infrastructure", metricId: "powerGridReliability", weight: 0.4 },
-      { metricCategoryId: "environment", metricId: "energyTransitionProgress", weight: 0.3 },
+      { metricCategoryId: "environment", metricId: "renewableEnergy", weight: 0.55 },
+      { metricCategoryId: "environment", metricId: "energyTransitionProgress", weight: 0.4 },
       { metricCategoryId: "governance", metricId: "budgetBalance", weight: -0.3 },
       { metricCategoryId: "economic", metricId: "economicFreedom", weight: -0.2 },
     ],

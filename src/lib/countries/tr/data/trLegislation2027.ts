@@ -25,7 +25,7 @@ const SPECS: readonly CountryLaw2027Spec[] = [
       { metricCategoryId: "economic", metricId: "investorConfidence", weight: 0.5 },
       { metricCategoryId: "governance", metricId: "budgetBalance", weight: 0.4 },
       { metricCategoryId: "economic", metricId: "costOfLiving", weight: 0.3 },
-      { metricCategoryId: "economic", metricId: "productivityGrowth", weight: -0.2 },
+      { metricCategoryId: "economic", metricId: "smallBusinessFormation", weight: -0.15 },
       { metricCategoryId: "economic", metricId: "economicFreedom", weight: -0.2 },
     ],
     optionNames: [
@@ -55,9 +55,8 @@ const SPECS: readonly CountryLaw2027Spec[] = [
     budgetCategory: "defense",
     gdpCostFractions: [0.008, 0.005, 0.0025, 0.001, 0],
     effects: [
-      { metricCategoryId: "governance", metricId: "militaryReadiness", weight: 0.6 },
-      { metricCategoryId: "economic", metricId: "manufacturingCompetitiveness", weight: 0.3 },
-      { metricCategoryId: "economic", metricId: "rdIntensity", weight: 0.3 },
+      { metricCategoryId: "economic", metricId: "manufacturingCompetitiveness", weight: 0.5 },
+      { metricCategoryId: "economic", metricId: "rdIntensity", weight: 0.4 },
       { metricCategoryId: "governance", metricId: "budgetBalance", weight: -0.3 },
       { metricCategoryId: "economic", metricId: "economicFreedom", weight: -0.2 },
     ],
@@ -88,7 +87,7 @@ const SPECS: readonly CountryLaw2027Spec[] = [
     budgetCategory: "infrastructure",
     gdpCostFractions: [0.009, 0.006, 0.003, 0.001, 0],
     effects: [
-      { metricCategoryId: "infrastructure", metricId: "roadCondition", weight: 0.4 },
+      { metricCategoryId: "environment", metricId: "naturalDisasterPreparedness", weight: 0.55 },
       { metricCategoryId: "social", metricId: "housingSupplyGrowth", weight: 0.4 },
       { metricCategoryId: "governance", metricId: "publicTrust", weight: 0.3 },
       { metricCategoryId: "governance", metricId: "budgetBalance", weight: -0.4 },
@@ -122,8 +121,8 @@ const SPECS: readonly CountryLaw2027Spec[] = [
     gdpCostFractions: [0.007, 0.0045, 0.002, 0.0005, 0],
     effects: [
       { metricCategoryId: "environment", metricId: "renewableEnergy", weight: 0.5 },
-      { metricCategoryId: "environment", metricId: "energyTransitionProgress", weight: 0.4 },
-      { metricCategoryId: "infrastructure", metricId: "powerGridReliability", weight: 0.3 },
+      { metricCategoryId: "environment", metricId: "energyTransitionProgress", weight: 0.45 },
+      { metricCategoryId: "economic", metricId: "exportDependency", weight: 0.25 },
       { metricCategoryId: "governance", metricId: "budgetBalance", weight: -0.3 },
       { metricCategoryId: "economic", metricId: "economicFreedom", weight: -0.2 },
     ],
@@ -156,7 +155,7 @@ const SPECS: readonly CountryLaw2027Spec[] = [
     effects: [
       { metricCategoryId: "economic", metricId: "manufacturingCompetitiveness", weight: 0.5 },
       { metricCategoryId: "economic", metricId: "exportDependency", weight: 0.3 },
-      { metricCategoryId: "economic", metricId: "productivityGrowth", weight: 0.3 },
+      { metricCategoryId: "economic", metricId: "rdIntensity", weight: 0.3 },
       { metricCategoryId: "governance", metricId: "budgetBalance", weight: -0.25 },
       { metricCategoryId: "economic", metricId: "economicFreedom", weight: -0.2 },
     ],
@@ -247,9 +246,8 @@ const SPECS: readonly CountryLaw2027Spec[] = [
     budgetCategory: "socialSecurity",
     gdpCostFractions: [0.006, 0.004, 0.002, 0.0005, 0],
     effects: [
-      { metricCategoryId: "social", metricId: "housingSupplyGrowth", weight: 0.5 },
-      { metricCategoryId: "economic", metricId: "povertyRate", weight: -0.3 },
-      { metricCategoryId: "social", metricId: "socialCohesion", weight: 0.3 },
+      { metricCategoryId: "social", metricId: "housingSupplyGrowth", weight: 0.6 },
+      { metricCategoryId: "economic", metricId: "laborParticipation", weight: 0.25 },
       { metricCategoryId: "governance", metricId: "budgetBalance", weight: -0.3 },
       { metricCategoryId: "economic", metricId: "economicFreedom", weight: -0.2 },
     ],
