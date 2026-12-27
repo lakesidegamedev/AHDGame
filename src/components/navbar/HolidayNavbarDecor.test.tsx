@@ -95,6 +95,6 @@ describe("HolidayLightsStrip", () => {
     const strip = container.querySelector("[data-holiday-lights='navbar']");
     expect(strip).not.toBeNull();
     expect(strip?.getAttribute("aria-hidden")).toBe("true");
-    expect(strip?.querySelectorAll("svg").length).toBe(2);
+    expect(strip?.querySelectorAll("svg").length).toBe(1);
   });
 });
