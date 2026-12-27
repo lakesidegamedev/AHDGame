@@ -561,14 +561,15 @@ export async function loadDiplomacyHub(db: Db): Promise<DiplomacyHubSnapshot> {
     const activeCountryIds = Object.keys(COUNTRY_CONFIGS).filter((code) =>
       WESTERN_SANCTIONS_BLOC.has(code)
     );
+    const lockoutTarget = "RU";
     for (const origin of activeCountryIds) {
-      if (origin === "RU") continue;
-      if (activePairKeys.has(pairKey(origin, "RU"))) continue;
+      if (origin === lockoutTarget) continue;
+      if (activePairKeys.has(pairKey(origin, lockoutTarget))) continue;
       sanctions.push({
-        id: `lockout-2027:${origin}:RU`,
+        id: `lockout-2027:${origin}:${lockoutTarget}`,
         kind: "investment_lockout",
         sourceCountry: origin,
-        targetCountry: "RU",
+        targetCountry: lockoutTarget,
         commodity: "all",
         direction: "both",
         origin: "2027-sanctions",

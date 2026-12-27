@@ -59,9 +59,10 @@ export async function loadDiplomacyMapOverlay(db: Db): Promise<DiplomacyMapOverl
 
   const is2027World = preset === "2027-default" || (preset == null && currentYear >= 2027);
   if (is2027World) {
-    sanctionTargetIds.add("RU");
+    const lockoutTarget = "RU";
+    sanctionTargetIds.add(lockoutTarget);
     for (const code of Object.keys(COUNTRY_CONFIGS)) {
-      if (code !== "RU" && WESTERN_SANCTIONS_BLOC.has(code)) {
+      if (code !== lockoutTarget && WESTERN_SANCTIONS_BLOC.has(code)) {
         sanctionSourceIds.add(code);
       }
     }

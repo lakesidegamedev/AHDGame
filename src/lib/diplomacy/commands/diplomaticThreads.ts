@@ -364,22 +364,32 @@ export async function processExpiredUltimatums(
     .limit(50)
     .toArray();
 
-  let ultimatumsFired = 0;
-  for (const ultimatum of expiredUltimatums) {
-    // Claim once atomically so retries never double-fire the consequence.
-    const claimed = await threadsCol.findOneAndUpdate(
-      { _id: ultimatum._id, status: "open" },
+  // Claim all matched ultimatums atomically in a single bulk write so retries
+  // never double-fire and the turn loop avoids per-row Mongo writes.
+  let claimedUltimatums = expiredUltimatums;
+  if (expiredUltimatums.length > 0) {
+    const candidateIds = expiredUltimatums.map((u) => u._id);
+    const claimRes = await threadsCol.updateMany(
+      { _id: { $in: candidateIds }, status: "open" },
       {
         $set: {
           status: "expired_fired",
           resolvedTurn: currentTurn,
           updatedAt: now,
         },
-      },
-      { returnDocument: "after" }
+      }
     );
-    if (!claimed) continue;
+    if (claimRes.modifiedCount === 0) {
+      claimedUltimatums = [];
+    }
+  }
 
+  let ultimatumsFired = 0;
+  const noteOps: Array<{
+    updateOne: { filter: { _id: ObjectId }; update: { $set: { resolutionNote: string } } };
+  }> = [];
+
+  for (const ultimatum of claimedUltimatums) {
     const consequence = ultimatum.ultimatumConsequence;
     let note = "Ultimatum expired without response.";
     if (consequence?.kind === "embargo_all" || consequence?.kind === "embargo_commodity") {
@@ -411,7 +421,9 @@ export async function processExpiredUltimatums(
       note = `Ultimatum expired: ${ultimatum.fromCountry} formally condemned ${ultimatum.toCountry}.`;
     }
 
-    await threadsCol.updateOne({ _id: ultimatum._id }, { $set: { resolutionNote: note } });
+    noteOps.push({
+      updateOne: { filter: { _id: ultimatum._id }, update: { $set: { resolutionNote: note } } },
+    });
     await adjustBilateralStanding(
       db,
       ultimatum.fromCountry,
@@ -424,6 +436,10 @@ export async function processExpiredUltimatums(
     await logWireEvent("country_brief", `${headline}: ${note}`);
     await createSystemNewsPost(note, "executive", { title: headline, db });
     ultimatumsFired += 1;
+  }
+
+  if (noteOps.length > 0) {
+    await threadsCol.bulkWrite(noteOps, { ordered: false });
   }
 
   const closedRes = await threadsCol.updateMany(

@@ -77,13 +77,15 @@ export default function DiplomacyHubClient({ initialData }: { initialData: Diplo
     "declare_war"
   );
   const [previewActor, setPreviewActor] = useState(initialData.countryIds[0] ?? "US");
-  const [previewTarget, setPreviewTarget] = useState(
-    initialData.countryIds.find((c) => c !== "US") ?? "RU"
-  );
+  const defaultTarget =
+    initialData.countryIds.find((c) => c !== initialData.countryIds[0]) ??
+    initialData.countryIds[1] ??
+    "RU";
+  const [previewTarget, setPreviewTarget] = useState(defaultTarget);
   const [previewLoading, setPreviewLoading] = useState(false);
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [previewResult, setPreviewResult] = useState<DiplomacyPreviewResult | null>(null);
-  const [threadTo, setThreadTo] = useState(initialData.countryIds.find((c) => c !== "US") ?? "RU");
+  const [threadTo, setThreadTo] = useState(defaultTarget);
   const [threadIntent, setThreadIntent] = useState<(typeof THREAD_INTENT_OPTIONS)[number]>("note");
   const [threadSubject, setThreadSubject] = useState("");
   const [threadBody, setThreadBody] = useState("");

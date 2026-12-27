@@ -47,9 +47,10 @@ describe("processExpiredUltimatums", () => {
 
     const threadsCol = db.collection("diplomaticThreads");
     threadsCol.find().toArray.mockResolvedValue([ultimatum]);
-    threadsCol.findOneAndUpdate = vi.fn().mockResolvedValue(ultimatum);
-    threadsCol.updateOne.mockResolvedValue({ modifiedCount: 1 });
-    threadsCol.updateMany.mockResolvedValue({ modifiedCount: 0 });
+    threadsCol.bulkWrite = vi.fn().mockResolvedValue({ modifiedCount: 1 });
+    threadsCol.updateMany
+      .mockResolvedValueOnce({ modifiedCount: 1 })
+      .mockResolvedValueOnce({ modifiedCount: 0 });
     db.collection("bilateralPacts").updateMany.mockResolvedValue({ modifiedCount: 0 });
     db.collection("bilateralStanding").findOne.mockResolvedValue({ score: 0 });
     db.collection("bilateralStanding").updateOne.mockResolvedValue({ modifiedCount: 1 });

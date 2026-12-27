@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getDb } from "@/lib/mongodb";
 import { errorResponse } from "@/lib/api/errors";
+import { requireAuth } from "@/lib/api/requireAuth";
 import { parseJsonBody } from "@/lib/api/validate";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { ALERT_POSTURES, type AlertPosture } from "@/lib/constants/orgPosture";
@@ -53,6 +54,9 @@ const previewSchema = z.discriminatedUnion("action", [
 ]);
 
 export async function POST(request: Request) {
+  const auth = await requireAuth();
+  if (!auth.ok) return auth.response;
+
   const parsed = await parseJsonBody(request, previewSchema);
   if (!parsed.success) {
     return errorResponse(parsed.status, parsed.error);
