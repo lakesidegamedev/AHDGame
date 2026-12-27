@@ -208,9 +208,7 @@ function CountryMapContent({
               <div className="rounded-lg bg-card-muted/50 p-3">
                 <p className="text-body-sm text-muted">{approval ? "Approval" : "Lean"}</p>
                 <p className="mt-1 font-mono text-body font-semibold">
-                  {approval
-                    ? `${approval.approval.toFixed(1)}%`
-                    : (lean?.label ?? "Not available")}
+                  {approval ? `${approval.approval.toFixed(1)}%` : (lean?.label ?? "Not available")}
                 </p>
               </div>
             </div>

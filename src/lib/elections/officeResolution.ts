@@ -58,7 +58,7 @@ const SPECIAL_TO_REGULAR: Readonly<Record<string, string>> = {
 
 const ELECTION_TYPE_TO_CHAMBER_ALIAS: Readonly<Record<string, string>> = {
   mxDeputies: "chamberOfDeputies",
-  mxSenate: "senate",
+  mxSenate: "mxSenate",
   zaNationalAssembly: "nationalAssembly",
   auHouse: "houseOfRepresentatives",
   krNationalAssembly: "nationalAssembly",

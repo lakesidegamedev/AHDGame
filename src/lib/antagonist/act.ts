@@ -47,6 +47,7 @@ import type {
 } from "@/lib/nppAutonomy/foreignPolicyShared";
 import { RESET_V2_READY } from "@/lib/resetVersions/availability";
 import { resetSystemVersionsForCountry } from "@/lib/resetVersions/rules";
+import { logger } from "@/lib/observability/logger";
 import { imposeEmbargo, liftEmbargo } from "@/lib/trade/commands/embargoCommands";
 import { TRADE_EMBARGO_MAX_DURATION_TURNS } from "@/lib/trade/constants";
 import { logWireEvent } from "@/lib/wireEvent";
@@ -935,7 +936,18 @@ export async function executeAntagonistAction(
 
   const isLegislationV2 =
     resetSystemVersionsForCountry(
-      gameState as unknown as Parameters<typeof resetSystemVersionsForCountry>[0],
+      gameState
+        ? {
+            preset: gameState.preset,
+            metricsSystemVersion: gameState.metricsSystemVersion,
+            legislationSystemVersion: gameState.legislationSystemVersion,
+            cabinetSystemVersion: gameState.cabinetSystemVersion,
+            demographicsSystemVersion: gameState.demographicsSystemVersion,
+            resetWorldId: gameState.resetWorldId,
+            resetVersionSeeds: gameState.resetVersionSeeds,
+            resetSystemSelections: gameState.resetSystemSelections,
+          }
+        : null,
       RESET_V2_READY,
       countryId
     ).legislation === "v2";
@@ -1393,10 +1405,9 @@ export async function executeAntagonistAction(
         try {
           await generateStockExchangeSnapshots(currentTurn, db);
         } catch (snapErr) {
-          console.error(
-            "[antagonist/nationalize] stock-exchange snapshot refresh failed:",
-            snapErr
-          );
+          logger.error("antagonist/nationalize", "stock-exchange snapshot refresh failed", {
+            error: snapErr,
+          });
         }
         try {
           await logWireEvent(

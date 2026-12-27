@@ -12,6 +12,7 @@ export const IR_CONFIG: CountryConfig = {
   name: "Iran",
   flagEmoji: "🇮🇷",
   code: "IR",
+  exchangeName: "TSE",
   socialAxisBaseline: 3,
   regionLabel: "Macro-Region",
   regionLabelPlural: "Macro-Regions",
@@ -136,7 +137,7 @@ export const IR_MILITARY_BRANCHES: Branch[] = [
 ];
 
 export const IR_CABINET_SEAT_IDS = {
-  energy: "minister_of_petroleum",
+  energy: undefined,
   infrastructure: undefined,
   defense: "minister_of_defence",
   foreignAffairs: "minister_of_foreign_affairs",

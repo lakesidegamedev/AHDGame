@@ -11,6 +11,7 @@ export const KR_CONFIG: CountryConfig = {
   name: "South Korea",
   flagEmoji: "🇰🇷",
   code: "KR",
+  exchangeName: "KRX",
   socialAxisBaseline: 0,
   regionLabel: "Macro-Region",
   regionLabelPlural: "Macro-Regions",

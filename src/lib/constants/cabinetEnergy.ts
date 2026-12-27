@@ -16,8 +16,6 @@ import { AB_CABINET_SEAT_IDS } from "@/lib/countries/ab/institutionsFacts";
 import { RTX_CABINET_SEAT_IDS } from "@/lib/countries/rtx/institutionsFacts";
 import { NEN_CABINET_SEAT_IDS } from "@/lib/countries/nen/institutionsFacts";
 import { RCA_CABINET_SEAT_IDS } from "@/lib/countries/rca/institutionsFacts";
-import { SA_CABINET_SEAT_IDS } from "@/lib/countries/sa/institutionsFacts";
-import { IR_CABINET_SEAT_IDS } from "@/lib/countries/ir/institutionsFacts";
 
 export interface EnergySourceDef {
   id: EnergySource;
@@ -124,8 +122,6 @@ export const ENERGY_POSITION_BY_COUNTRY: Partial<Record<CountryId, string>> = {
   RTX: RTX_CABINET_SEAT_IDS.energy,
   NEN: NEN_CABINET_SEAT_IDS.energy,
   RCA: RCA_CABINET_SEAT_IDS.energy,
-  SA: SA_CABINET_SEAT_IDS.energy,
-  IR: IR_CABINET_SEAT_IDS.energy,
   // Power generation sat under heavy industry in the command-economy
   // abstraction. This seat is also an estates seat, so FlagshipRouter renders it
   // with the existing `Estates | Generation` toggle (the UK environment_secretary

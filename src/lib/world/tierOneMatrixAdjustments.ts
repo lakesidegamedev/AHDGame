@@ -353,19 +353,22 @@ function apply1953Tier1MatrixAdjustments(
     byId.set(entityId, {
       ...entry,
       ...sphere.dependency,
-      simulationTier: "full-autonomous",
+      simulationTier: entityId === "UKR" ? "historical-presence" : "full-autonomous",
       economicArchetype: "planned",
       sphere: {
         canSponsor: false,
         primarySphereId: sphere.primarySphereId,
         relationships: sphere.relationships,
       },
-      readiness: {
-        autonomous: "ready",
-        player: "ready",
-        hardBlockers: [],
-        flavorGaps: ["bespokeEvents", "artAssets", "wikiMaterial"],
-      },
+      readiness:
+        entityId === "UKR"
+          ? entry.readiness
+          : {
+              autonomous: "ready",
+              player: "ready",
+              hardBlockers: [],
+              flavorGaps: ["bespokeEvents", "artAssets", "wikiMaterial"],
+            },
       tierReclassification: undefined,
     });
   }

@@ -11,6 +11,7 @@ export const IN_CONFIG: CountryConfig = {
   name: "India",
   flagEmoji: "🇮🇳",
   code: "IN",
+  exchangeName: "NSE",
   socialAxisBaseline: 1,
   regionLabel: "Macro-Region",
   regionLabelPlural: "Macro-Regions",

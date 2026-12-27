@@ -425,7 +425,6 @@ describe("antagonist CN pending-government head resolution", () => {
       pmNppId: headId,
       governingAgenda: {
         items: [{ domain: "healthcare", direction: "raise", target: 65, priority: 0.7 }],
-        archetype: "steward",
         computedTurn: 1,
       },
     });
