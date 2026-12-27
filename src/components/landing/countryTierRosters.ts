@@ -114,7 +114,7 @@ export const ECONOMIC_POWER_FEATURE_IDS_BY_PRESET: Readonly<Record<string, reado
     "276", // DE
     "372", // IE
   ],
-  // UK, DE, JP, CN, RU, FR, BR, UKR, PL, TR, IT, SE, NG, IN, AU, KR and TW are NPP-run full simulations in 2027. The 8 background countries, Ireland included, are background-macro economies in the manifest, not economic powers. Re-derived from the manifest by countryTiers.test.ts.
+  // UK, DE, JP, CN, RU, FR, BR, UKR, PL, TR, IT, SE, NG, IN, AU, KR, TW, SA and IR are NPP-run full simulations in 2027. The 8 background countries, Ireland included, are background-macro economies in the manifest, not economic powers. Re-derived from the manifest by countryTiers.test.ts.
   "2027-default": [
     "036", // AU
     "076", // BR
@@ -123,12 +123,14 @@ export const ECONOMIC_POWER_FEATURE_IDS_BY_PRESET: Readonly<Record<string, reado
     "250", // FR
     "276", // DE
     "356", // IN
+    "364", // IR
     "380", // IT
     "392", // JP
     "410", // KR
     "566", // NG
     "616", // PL
     "643", // RU
+    "682", // SA
     "752", // SE
     "792", // TR
     "804", // UKR

@@ -39,6 +39,9 @@ export interface HistoricalSeat {
     | "mp"
     | "nationalAssemblyMp"
     | "legislativeYuanMp"
+    | "majlisAlShuraMember"
+    | "majlisMp"
+    | "king"
     | "governorGeneral"
     // Beta-parliament office-type keys (FR/IT/ES/SE/TR + ES 1953 Cortes).
     | "deputy"

@@ -68,6 +68,8 @@ import { IN_NATIONAL_BUDGET_2027 } from "@/lib/countries/in/data/nationalBudget2
 import { AU_NATIONAL_BUDGET_2027 } from "@/lib/countries/au/data/nationalBudget2027";
 import { KR_NATIONAL_BUDGET_2027 } from "@/lib/countries/kr/data/nationalBudget2027";
 import { TW_NATIONAL_BUDGET_2027 } from "@/lib/countries/tw/data/nationalBudget2027";
+import { SA_NATIONAL_BUDGET_2027 } from "@/lib/countries/sa/data/nationalBudget2027";
+import { IR_NATIONAL_BUDGET_2027 } from "@/lib/countries/ir/data/nationalBudget2027";
 import { US_NATIONAL_BUDGET_2007 } from "@/lib/countries/us/data/nationalBudget2007";
 import { US_NATIONAL_BUDGET_1999 } from "@/lib/countries/us/data/nationalBudget1999";
 import { US_NATIONAL_BUDGET_1991 } from "@/lib/countries/us/data/nationalBudget1991";
@@ -203,6 +205,18 @@ import {
   TW_PUBLIC_SEQUENTIAL_ID,
 } from "@/lib/countries/tw/data/twCorporations";
 import {
+  SA_PUBLIC_CORPORATION_OID,
+  SA_PUBLIC_CEO_OID,
+  SA_PUBLIC_USER_OID,
+  SA_PUBLIC_SEQUENTIAL_ID,
+} from "@/lib/countries/sa/data/saCorporations";
+import {
+  IR_PUBLIC_CORPORATION_OID,
+  IR_PUBLIC_CEO_OID,
+  IR_PUBLIC_USER_OID,
+  IR_PUBLIC_SEQUENTIAL_ID,
+} from "@/lib/countries/ir/data/irCorporations";
+import {
   DD_PUBLIC_CORPORATION_OID,
   DD_PUBLIC_CEO_OID,
   DD_PUBLIC_USER_OID,
@@ -216,6 +230,8 @@ import { IN_ECONOMY } from "@/lib/countries/in/economy";
 import { AU_ECONOMY } from "@/lib/countries/au/economy";
 import { KR_ECONOMY } from "@/lib/countries/kr/economy";
 import { TW_ECONOMY } from "@/lib/countries/tw/economy";
+import { SA_ECONOMY } from "@/lib/countries/sa/economy";
+import { IR_ECONOMY } from "@/lib/countries/ir/economy";
 
 /**
  * Default legal structure stamped on each country's sovereign issuer corporation.
@@ -270,6 +286,8 @@ export const SOVEREIGN_CORP_LEGAL_STRUCTURE: Partial<Record<CountryId, LegalStru
   AU: AU_ECONOMY.sovereignCorpLegalStructure,
   KR: KR_ECONOMY.sovereignCorpLegalStructure,
   TW: TW_ECONOMY.sovereignCorpLegalStructure,
+  SA: SA_ECONOMY.sovereignCorpLegalStructure,
+  IR: IR_ECONOMY.sovereignCorpLegalStructure,
 };
 
 const budgetLegislationById = new Map(legislationTypes.map((type) => [type._id, type] as const));
@@ -306,7 +324,9 @@ type SupportedBudgetCountryId =
   | "IN"
   | "AU"
   | "KR"
-  | "TW";
+  | "TW"
+  | "SA"
+  | "IR";
 type SupportedNationalBudget = Omit<FederalBudget, "updatedAt">;
 
 export interface NationalBudgetSeedConfig {
@@ -358,7 +378,9 @@ export interface NationalBudgetSeedConfig {
     | "INR"
     | "AUD"
     | "KRW"
-    | "TWD";
+    | "TWD"
+    | "SAR"
+    | "IRR";
   economicFactors: SupportedNationalBudget["economicFactors"];
   taxBaseRatios: {
     taxableIncome: number;
@@ -2198,6 +2220,8 @@ export const NATIONAL_BUDGET_SEED_CONFIGS_2027: NationalBudgetSeedConfig[] = [
   AU_NATIONAL_BUDGET_2027,
   KR_NATIONAL_BUDGET_2027,
   TW_NATIONAL_BUDGET_2027,
+  SA_NATIONAL_BUDGET_2027,
+  IR_NATIONAL_BUDGET_2027,
   ...MODERN_NATIONAL_BUDGETS_2027,
 ];
 
@@ -4062,6 +4086,24 @@ export function generateCountryOwnedSeedData(
             sequentialId: TW_PUBLIC_SEQUENTIAL_ID,
             name: "Taiwan",
             headquartersState: "TW_NOR",
+          },
+          {
+            countryId: "SA" as const,
+            oid: SA_PUBLIC_CORPORATION_OID,
+            ceoOid: SA_PUBLIC_CEO_OID,
+            userOid: SA_PUBLIC_USER_OID,
+            sequentialId: SA_PUBLIC_SEQUENTIAL_ID,
+            name: "Saudi Arabia",
+            headquartersState: "SA_RIY",
+          },
+          {
+            countryId: "IR" as const,
+            oid: IR_PUBLIC_CORPORATION_OID,
+            ceoOid: IR_PUBLIC_CEO_OID,
+            userOid: IR_PUBLIC_USER_OID,
+            sequentialId: IR_PUBLIC_SEQUENTIAL_ID,
+            name: "Iran",
+            headquartersState: "IR_TEH",
           },
         ]
       : []),

@@ -292,6 +292,20 @@ export const COUNTRY_NAV_LABELS: Record<CountryId, Omit<CountryNavLabels, "id">>
     legislatureName: "Legislative Yuan",
     legislaturePath: "/country/tw/legislature",
   },
+  SA: {
+    governmentType: "onePartyState",
+    executiveLabel: "Riyadh",
+    executivePath: "/country/sa/executive",
+    legislatureName: "Majlis al-Shura",
+    legislaturePath: "/country/sa/legislature",
+  },
+  IR: {
+    governmentType: "presidential",
+    executiveLabel: "Tehran",
+    executivePath: "/country/ir/executive",
+    legislatureName: "Majlis",
+    legislaturePath: "/country/ir/legislature",
+  },
 };
 
 export function getCountryNavLabels(id: CountryId): CountryNavLabels {

@@ -38,6 +38,8 @@ import { IN_IDENTITY } from "@/lib/countries/in/identity";
 import { AU_IDENTITY } from "@/lib/countries/au/identity";
 import { KR_IDENTITY } from "@/lib/countries/kr/identity";
 import { TW_IDENTITY } from "@/lib/countries/tw/identity";
+import { SA_IDENTITY } from "@/lib/countries/sa/identity";
+import { IR_IDENTITY } from "@/lib/countries/ir/identity";
 
 /**
  * National-identity layer for state-owned / National Corporation surfaces.
@@ -143,6 +145,8 @@ export const NATIONAL_IDENTITY: Record<CountryId, NationalIdentity> = {
   AU: AU_IDENTITY.national,
   KR: KR_IDENTITY.national,
   TW: TW_IDENTITY.national,
+  SA: SA_IDENTITY.national,
+  IR: IR_IDENTITY.national,
 };
 
 export function getNationalIdentity(countryId: CountryId): NationalIdentity {

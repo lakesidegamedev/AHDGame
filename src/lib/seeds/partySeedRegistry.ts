@@ -42,6 +42,8 @@ import { inParties } from "@/lib/countries/in/data/inParties";
 import { auParties } from "@/lib/countries/au/data/auParties";
 import { krParties } from "@/lib/countries/kr/data/krParties";
 import { twParties } from "@/lib/countries/tw/data/twParties";
+import { saParties } from "@/lib/countries/sa/data/saParties";
+import { irParties } from "@/lib/countries/ir/data/irParties";
 import { PARTY_ROSTERS_2019 } from "@/lib/seeds/partyRosters2019";
 import { isShippingPreset, tierFor } from "@/lib/world/eraRoster";
 import { SUCCESSOR_PARTIES_1991 } from "@/lib/seeds/reference/successorParties1991";
@@ -82,6 +84,8 @@ export const PARTY_SEED_MODULES: Partial<Record<CountryId, readonly PartySeed[]>
   AU: auParties,
   KR: krParties,
   TW: twParties,
+  SA: saParties,
+  IR: irParties,
 };
 
 /**

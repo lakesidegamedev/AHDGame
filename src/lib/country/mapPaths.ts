@@ -49,6 +49,8 @@ const COUNTRY_MAP_PATHS: Record<CountryId, string> = {
   AU: "/country/au/map",
   KR: "/country/kr/map",
   TW: "/country/tw/map",
+  SA: "/country/sa/map",
+  IR: "/country/ir/map",
 };
 
 export function getCountryMapPath(id: CountryId): string {

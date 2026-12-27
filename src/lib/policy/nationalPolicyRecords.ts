@@ -65,6 +65,8 @@ import { IN_ECONOMY } from "@/lib/countries/in/economy";
 import { AU_ECONOMY } from "@/lib/countries/au/economy";
 import { KR_ECONOMY } from "@/lib/countries/kr/economy";
 import { TW_ECONOMY } from "@/lib/countries/tw/economy";
+import { SA_ECONOMY } from "@/lib/countries/sa/economy";
+import { IR_ECONOMY } from "@/lib/countries/ir/economy";
 import { legislationTypesCollection } from "@/lib/db/repositories/legislationTypes";
 import { statePoliciesCollection } from "@/lib/db/repositories/statePolicies";
 import { governorExecutiveOrdersCollection } from "@/lib/db/repositories/governorExecutiveOrders";
@@ -132,6 +134,8 @@ export const LEGISLATION_COUNTRY_SCOPES: Record<
   AU: AU_ECONOMY.legislationScope,
   KR: KR_ECONOMY.legislationScope,
   TW: TW_ECONOMY.legislationScope,
+  SA: SA_ECONOMY.legislationScope,
+  IR: IR_ECONOMY.legislationScope,
 };
 
 /**

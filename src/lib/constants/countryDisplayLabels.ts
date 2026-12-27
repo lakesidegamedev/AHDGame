@@ -342,4 +342,20 @@ export const COUNTRY_DISPLAY_LABELS: Record<CountryId, CountryDisplayLabel> = {
     regionLabel: "Macro-Region",
     regionLabelPlural: "Macro-Regions",
   },
+  SA: {
+    name: "Saudi Arabia",
+    exchangeName: "Tadawul",
+    flagEmoji: "🇸🇦",
+    executiveLabel: "Riyadh",
+    regionLabel: "Macro-Region",
+    regionLabelPlural: "Macro-Regions",
+  },
+  IR: {
+    name: "Iran",
+    exchangeName: "TSE",
+    flagEmoji: "🇮🇷",
+    executiveLabel: "Tehran",
+    regionLabel: "Macro-Region",
+    regionLabelPlural: "Macro-Regions",
+  },
 };

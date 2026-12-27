@@ -39,6 +39,8 @@ import { IN_ECONOMY } from "@/lib/countries/in/economy";
 import { AU_ECONOMY } from "@/lib/countries/au/economy";
 import { KR_ECONOMY } from "@/lib/countries/kr/economy";
 import { TW_ECONOMY } from "@/lib/countries/tw/economy";
+import { SA_ECONOMY } from "@/lib/countries/sa/economy";
+import { IR_ECONOMY } from "@/lib/countries/ir/economy";
 
 /**
  * Political Strength reserve and pressure-ladder constants for Phase 3.
@@ -115,6 +117,8 @@ export const TREASURY_PS_RATE_BY_COUNTRY: Record<CountryId, { national: number; 
   AU: AU_ECONOMY.tax.treasuryPsRate,
   KR: KR_ECONOMY.tax.treasuryPsRate,
   TW: TW_ECONOMY.tax.treasuryPsRate,
+  SA: SA_ECONOMY.tax.treasuryPsRate,
+  IR: IR_ECONOMY.tax.treasuryPsRate,
 } as const;
 
 // ─── Pressure ladder ────────────────────────────────────────────────────────
@@ -262,6 +266,8 @@ export const REGION_COUNT_BY_COUNTRY: Record<CountryId, number> = {
   AU: 8, // 6 states + 2 territories (2027-default)
   KR: 6, // 6 authored macro-regions (2027-default)
   TW: 5, // 5 authored macro-regions (2027-default)
+  SA: 5, // 5 authored macro-regions (2027-default)
+  IR: 5, // 5 authored macro-regions (2027-default)
 } as const;
 
 /**

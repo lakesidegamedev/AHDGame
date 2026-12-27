@@ -64,6 +64,8 @@ import { IN_ECONOMY } from "@/lib/countries/in/economy";
 import { AU_ECONOMY } from "@/lib/countries/au/economy";
 import { KR_ECONOMY } from "@/lib/countries/kr/economy";
 import { TW_ECONOMY } from "@/lib/countries/tw/economy";
+import { SA_ECONOMY } from "@/lib/countries/sa/economy";
+import { IR_ECONOMY } from "@/lib/countries/ir/economy";
 
 /** Zod-compatible tuple for CurrencyCode validation */
 export const ZOD_CURRENCY_ENUM: [CurrencyCode, CurrencyCode, ...CurrencyCode[]] = [
@@ -102,6 +104,8 @@ export const ZOD_CURRENCY_ENUM: [CurrencyCode, CurrencyCode, ...CurrencyCode[]] 
   "AUD",
   "KRW",
   "TWD",
+  "SAR",
+  "IRR",
 ];
 
 /**
@@ -154,6 +158,8 @@ export const ZOD_ACTIVE_CURRENCY_ENUM: [CurrencyCode, CurrencyCode, ...CurrencyC
   "AUD",
   "KRW",
   "TWD",
+  "SAR",
+  "IRR",
 ];
 
 // ── Spread schedule ──────────────────────────────────────────────────────────
@@ -558,6 +564,8 @@ export const INITIAL_RATES_2027: Partial<Record<CountryId, number>> = {
   AU: 1.52, // AUD/USD continuity calibration
   KR: 1380, // KRW/USD continuity calibration
   TW: 32.0, // TWD/USD continuity calibration
+  SA: 3.75, // SAR/USD peg continuity calibration
+  IR: 42000, // IRR/USD official continuity calibration
 };
 
 /**
@@ -637,6 +645,8 @@ export const ECONOMIC_BASELINES: Partial<Record<CountryId, EconomicBaseline>> = 
   AU: AU_ECONOMY.economicBaseline,
   KR: KR_ECONOMY.economicBaseline,
   TW: TW_ECONOMY.economicBaseline,
+  SA: SA_ECONOMY.economicBaseline,
+  IR: IR_ECONOMY.economicBaseline,
 };
 
 /**
@@ -687,6 +697,8 @@ export const MONETARY_BASELINES: Record<CountryId, MonetaryBaseline> = {
   AU: AU_ECONOMY.monetary.baseline,
   KR: KR_ECONOMY.monetary.baseline,
   TW: TW_ECONOMY.monetary.baseline,
+  SA: SA_ECONOMY.monetary.baseline,
+  IR: IR_ECONOMY.monetary.baseline,
 };
 
 // ── FX Intervention (chair standing policy) ─────────────────────────────────

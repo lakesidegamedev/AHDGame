@@ -42,6 +42,8 @@ import { IN_IDENTITY } from "@/lib/countries/in/identity";
 import { AU_IDENTITY } from "@/lib/countries/au/identity";
 import { KR_IDENTITY } from "@/lib/countries/kr/identity";
 import { TW_IDENTITY } from "@/lib/countries/tw/identity";
+import { SA_IDENTITY } from "@/lib/countries/sa/identity";
+import { IR_IDENTITY } from "@/lib/countries/ir/identity";
 
 /**
  * Institution identity overlays for the country-pages masthead family
@@ -127,6 +129,8 @@ export const EXECUTIVE_TEXT: Record<CountryId, IdentityText> = {
   AU: AU_IDENTITY.executiveText,
   KR: KR_IDENTITY.executiveText,
   TW: TW_IDENTITY.executiveText,
+  SA: SA_IDENTITY.executiveText,
+  IR: IR_IDENTITY.executiveText,
 };
 
 export function getExecutiveIdentity(countryId: CountryId): InstitutionIdentity {
@@ -175,6 +179,8 @@ export const POLICY_TEXT: Record<CountryId, IdentityText> = {
   AU: AU_IDENTITY.policyText,
   KR: KR_IDENTITY.policyText,
   TW: TW_IDENTITY.policyText,
+  SA: SA_IDENTITY.policyText,
+  IR: IR_IDENTITY.policyText,
 };
 
 export function getPolicyIdentity(countryId: CountryId): InstitutionIdentity {

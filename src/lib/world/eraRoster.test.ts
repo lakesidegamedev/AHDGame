@@ -13,7 +13,7 @@ import {
 const ALL = Object.keys(COUNTRY_CONFIGS) as CountryId[];
 
 describe("S1 — era roster totality", () => {
-  it("runs the 2027 world as two player, seventeen NPP-run and eight background countries", () => {
+  it("runs the 2027 world as two player, nineteen NPP-run and eight background countries", () => {
     expect(countriesByTier("2027-default", "player")).toEqual(["US", "CA"]);
     expect([...countriesByTier("2027-default", "npp")].sort()).toEqual([
       "AU",
@@ -22,12 +22,14 @@ describe("S1 — era roster totality", () => {
       "DE",
       "FR",
       "IN",
+      "IR",
       "IT",
       "JP",
       "KR",
       "NG",
       "PL",
       "RU",
+      "SA",
       "SE",
       "TR",
       "TW",
@@ -69,7 +71,7 @@ describe("S1 — era roster totality", () => {
   });
 
   it("covers every CountryId across every shipping preset", () => {
-    expect(ALL).toHaveLength(39);
+    expect(ALL).toHaveLength(41);
     // Deliberate tripwires, not incidental. Adding a preset or a country should
     // fail here first, so whoever adds one is made to check that the roster
     // covers it rather than letting `tierFor` quietly answer "absent" forever.

@@ -55,6 +55,8 @@ import { IN_ADJACENCY_MAP } from "@/lib/countries/in/geographyFacts";
 import { AU_ADJACENCY_MAP } from "@/lib/countries/au/geographyFacts";
 import { KR_ADJACENCY_MAP } from "@/lib/countries/kr/geographyFacts";
 import { TW_ADJACENCY_MAP } from "@/lib/countries/tw/geographyFacts";
+import { SA_ADJACENCY_MAP } from "@/lib/countries/sa/geographyFacts";
+import { IR_ADJACENCY_MAP } from "@/lib/countries/ir/geographyFacts";
 
 export type AdjacencyMap = Record<string, readonly string[]>;
 
@@ -183,6 +185,8 @@ export const STATE_ADJACENCY: Readonly<Record<CountryId, AdjacencyMap>> = {
   AU: AU_ADJACENCY_MAP,
   KR: KR_ADJACENCY_MAP,
   TW: TW_ADJACENCY_MAP,
+  SA: SA_ADJACENCY_MAP,
+  IR: IR_ADJACENCY_MAP,
 };
 
 /**

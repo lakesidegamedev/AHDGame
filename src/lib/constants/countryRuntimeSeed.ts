@@ -147,4 +147,14 @@ export const COUNTRY_RUNTIME_SEED: Record<CountryId, CountryRuntimeSeed> = {
     rulingPartyId: null,
     hasLeaderConfidenceModel: false,
   },
+  SA: {
+    governmentType: "onePartyState",
+    rulingPartyId: 1,
+    hasLeaderConfidenceModel: false,
+  },
+  IR: {
+    governmentType: "presidential",
+    rulingPartyId: null,
+    hasLeaderConfidenceModel: false,
+  },
 };

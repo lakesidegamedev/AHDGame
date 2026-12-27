@@ -43,6 +43,8 @@ import { inRegions2027 } from "@/lib/countries/in/data/inRegions2027";
 import { auRegions2027 } from "@/lib/countries/au/data/auRegions2027";
 import { krRegions2027 } from "@/lib/countries/kr/data/krRegions2027";
 import { twRegions2027 } from "@/lib/countries/tw/data/twRegions2027";
+import { saRegions2027 } from "@/lib/countries/sa/data/saRegions2027";
+import { irRegions2027 } from "@/lib/countries/ir/data/irRegions2027";
 
 const COUNTRY_REGIONS: Readonly<Record<CountryId, readonly { _id: string }[]>> = {
   US: states1953,
@@ -84,6 +86,8 @@ const COUNTRY_REGIONS: Readonly<Record<CountryId, readonly { _id: string }[]>> =
   AU: auRegions2027,
   KR: krRegions2027,
   TW: twRegions2027,
+  SA: saRegions2027,
+  IR: irRegions2027,
 };
 
 const ALL_COUNTRIES = Object.keys(COUNTRY_REGIONS) as CountryId[];

@@ -220,6 +220,8 @@ describe("2027 landing tiers", () => {
     expect(tierOf("036")).toBe("economic"); // Australia
     expect(tierOf("410")).toBe("economic"); // South Korea
     expect(tierOf("158")).toBe("economic"); // Taiwan
+    expect(tierOf("682")).toBe("economic"); // Saudi Arabia
+    expect(tierOf("364")).toBe("economic"); // Iran
   });
 
   it("leaves the eight background countries out of the named tiers", () => {
@@ -233,11 +235,11 @@ describe("2027 landing tiers", () => {
     }
   });
 
-  it("names exactly two player, seventeen economic and no battleground features", () => {
+  it("names exactly two player, nineteen economic and no battleground features", () => {
     // bi: overlay keys duplicate their owners, so count real map features only.
     const real = [...lookup.entries()].filter(([key]) => !key.startsWith("bi:"));
     expect(real.filter(([, tier]) => tier === "player")).toHaveLength(2);
-    expect(real.filter(([, tier]) => tier === "economic")).toHaveLength(17);
+    expect(real.filter(([, tier]) => tier === "economic")).toHaveLength(19);
     expect(real.filter(([, tier]) => tier === "battleground")).toHaveLength(0);
   });
 

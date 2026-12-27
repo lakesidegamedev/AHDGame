@@ -15,6 +15,8 @@ import { IN_IDENTITY } from "@/lib/countries/in/identity";
 import { AU_IDENTITY } from "@/lib/countries/au/identity";
 import { KR_IDENTITY } from "@/lib/countries/kr/identity";
 import { TW_IDENTITY } from "@/lib/countries/tw/identity";
+import { SA_IDENTITY } from "@/lib/countries/sa/identity";
+import { IR_IDENTITY } from "@/lib/countries/ir/identity";
 
 export interface CensusLabelSet {
   cardTitles: {
@@ -68,4 +70,6 @@ export const REGION_CENSUS_LABELS: Partial<Record<CountryId, CensusLabelSet>> = 
   AU: AU_IDENTITY.regionCensusLabels,
   KR: KR_IDENTITY.regionCensusLabels,
   TW: TW_IDENTITY.regionCensusLabels,
+  SA: SA_IDENTITY.regionCensusLabels,
+  IR: IR_IDENTITY.regionCensusLabels,
 };

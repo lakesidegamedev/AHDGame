@@ -38,6 +38,8 @@ import { getInModel } from "@/lib/countries/in/layer1Model";
 import { getAuModel } from "@/lib/countries/au/layer1Model";
 import { getKrModel } from "@/lib/countries/kr/layer1Model";
 import { getTwModel } from "@/lib/countries/tw/layer1Model";
+import { getSaModel } from "@/lib/countries/sa/layer1Model";
+import { getIrModel } from "@/lib/countries/ir/layer1Model";
 import { getSuccessor1991Model, type Successor1991CountryId } from "./successor1991";
 
 export { buildModelRegionDemographics } from "./derive";
@@ -82,6 +84,8 @@ const LAYER1_MODEL_BUILDERS: Record<string, (era: EraId) => CountryLayer1Model |
   AU: getAuModel,
   KR: getKrModel,
   TW: getTwModel,
+  SA: getSaModel,
+  IR: getIrModel,
 };
 
 /**

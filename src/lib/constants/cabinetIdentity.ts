@@ -14,6 +14,8 @@ import { IN_IDENTITY } from "@/lib/countries/in/identity";
 import { AU_IDENTITY } from "@/lib/countries/au/identity";
 import { KR_IDENTITY } from "@/lib/countries/kr/identity";
 import { TW_IDENTITY } from "@/lib/countries/tw/identity";
+import { SA_IDENTITY } from "@/lib/countries/sa/identity";
+import { IR_IDENTITY } from "@/lib/countries/ir/identity";
 
 export interface CabinetIdentity {
   /** Large faded background glyph + chop fallback. */
@@ -46,6 +48,8 @@ export const CABINET_IDENTITY: Partial<Record<CountryId, CabinetIdentity>> = {
   AU: AU_IDENTITY.cabinet,
   KR: KR_IDENTITY.cabinet,
   TW: TW_IDENTITY.cabinet,
+  SA: SA_IDENTITY.cabinet,
+  IR: IR_IDENTITY.cabinet,
 };
 
 /**

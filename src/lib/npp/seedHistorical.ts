@@ -205,6 +205,15 @@ export const SLUG_TO_NAME: Record<string, string> = {
   tw_kmt: "Kuomintang",
   tw_tpp: "Taiwan People's Party",
   tw_ind: "Independents",
+  // ── 2027 Saudi Arabia blocs ───────────────────────────────────────────────
+  sa_royal: "Royal Council Bloc",
+  sa_tech: "Vision Technocrat Faction",
+  sa_cons: "Conservative Consultative Bloc",
+  // ── 2027 Iran factions ────────────────────────────────────────────────────
+  ir_prin: "Principlist Coalition",
+  ir_ref: "Reformist Front",
+  ir_mod: "Moderate & Development Bloc",
+  ir_ind: "Independents & Minorities",
   dd_sed: "Sozialistische Einheitspartei Deutschlands",
   dd_cdu: "Christlich-Demokratische Union (Ost)",
   dd_ldpd: "Liberal-Demokratische Partei Deutschlands",
@@ -457,6 +466,8 @@ export function buildOfficeType(seat: HistoricalSeat): OfficeType | null {
       return { type: "premier" };
     case "governorGeneral":
       return { type: "governorGeneral" };
+    case "king":
+      return { type: "king" };
     case "vicePresident":
       // National executive — no sub-national state (seat.state carries the country code).
       return { type: "vicePresident" };
@@ -528,6 +539,8 @@ export function buildOfficeType(seat: HistoricalSeat): OfficeType | null {
     case "mp":
     case "nationalAssemblyMp":
     case "legislativeYuanMp":
+    case "majlisAlShuraMember":
+    case "majlisMp":
       // Beta-parliament office-type keys (FR/IT/ES/SE/TR + ES 1953 Cortes).
       // Multi-seat regional PR; seatsHeld varies per region.
       return { type: seat.officeType, state: seat.state, seatsHeld: seat.seatsHeld ?? 1 };
@@ -917,6 +930,10 @@ export async function seedFromSeats(
       seat.officeType === "nationalAssemblyMp" ||
       // Taiwan Legislative Yuan multi-seat regional blocs (2027-default).
       seat.officeType === "legislativeYuanMp" ||
+      // Saudi Arabia Majlis al-Shura multi-seat regional blocs (2027-default).
+      seat.officeType === "majlisAlShuraMember" ||
+      // Iran Majlis multi-seat regional blocs (2027-default).
+      seat.officeType === "majlisMp" ||
       // Brazilian Federal Senate multi-seat macro-region blocs (2027-default).
       (seat.officeType === "senate" && seat.seatsHeld != null)
     ) {

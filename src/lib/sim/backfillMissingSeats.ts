@@ -79,6 +79,8 @@ const SEATS_HELD_OFFICE_TYPES = new Set([
   "mp",
   "nationalAssemblyMp",
   "legislativeYuanMp",
+  "majlisAlShuraMember",
+  "majlisMp",
 ]);
 
 /**

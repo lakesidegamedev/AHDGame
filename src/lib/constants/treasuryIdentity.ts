@@ -39,6 +39,8 @@ import { IN_IDENTITY } from "@/lib/countries/in/identity";
 import { AU_IDENTITY } from "@/lib/countries/au/identity";
 import { KR_IDENTITY } from "@/lib/countries/kr/identity";
 import { TW_IDENTITY } from "@/lib/countries/tw/identity";
+import { SA_IDENTITY } from "@/lib/countries/sa/identity";
+import { IR_IDENTITY } from "@/lib/countries/ir/identity";
 
 /**
  * Treasury / Finance-Ministry identity overlay for the National Budget surface.
@@ -120,6 +122,8 @@ export const TREASURY_TEXT: Record<
   AU: AU_IDENTITY.treasuryText,
   KR: KR_IDENTITY.treasuryText,
   TW: TW_IDENTITY.treasuryText,
+  SA: SA_IDENTITY.treasuryText,
+  IR: IR_IDENTITY.treasuryText,
 };
 
 export const TREASURY_IDENTITY: Record<CountryId, TreasuryIdentity> = Object.fromEntries(

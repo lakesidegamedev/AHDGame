@@ -25,7 +25,7 @@ describe("2027 era config", () => {
     expect(playable).toEqual(["CA", "US"]);
   });
 
-  it("lists two player nations, seventeen computer-run simulations and eight background", () => {
+  it("lists two player nations, nineteen computer-run simulations and eight background", () => {
     const byTier = (tier: string) =>
       config.nations
         .filter((nation) => nation.tier === tier)
@@ -39,12 +39,14 @@ describe("2027 era config", () => {
       "DE",
       "FR",
       "IN",
+      "IR",
       "IT",
       "JP",
       "KR",
       "NG",
       "PL",
       "RU",
+      "SA",
       "SE",
       "TR",
       "TW",
@@ -52,8 +54,8 @@ describe("2027 era config", () => {
       "UKR",
     ]);
     expect(byTier("background")).toHaveLength(8);
-    expect(config.nations).toHaveLength(27);
-    expect(new Set(config.nations.map((nation) => nation.id)).size).toBe(27);
+    expect(config.nations).toHaveLength(29);
+    expect(new Set(config.nations.map((nation) => nation.id)).size).toBe(29);
   });
 
   it("keeps background countries out of the access map, so the globe does not name them", () => {
@@ -73,7 +75,9 @@ describe("2027 era config", () => {
     expect(ids).toContain("AU");
     expect(ids).toContain("KR");
     expect(ids).toContain("TW");
-    expect(ids).toHaveLength(27);
+    expect(ids).toContain("SA");
+    expect(ids).toContain("IR");
+    expect(ids).toHaveLength(29);
   });
 
   it("groups its country list by tier, not by Cold War bloc", () => {

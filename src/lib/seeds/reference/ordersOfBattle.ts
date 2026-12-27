@@ -51,6 +51,8 @@ import { IN_ORDERS_OF_BATTLE } from "@/lib/countries/in/institutionsFacts";
 import { AU_ORDERS_OF_BATTLE } from "@/lib/countries/au/institutionsFacts";
 import { KR_ORDERS_OF_BATTLE } from "@/lib/countries/kr/institutionsFacts";
 import { TW_ORDERS_OF_BATTLE } from "@/lib/countries/tw/institutionsFacts";
+import { SA_ORDERS_OF_BATTLE } from "@/lib/countries/sa/institutionsFacts";
+import { IR_ORDERS_OF_BATTLE } from "@/lib/countries/ir/institutionsFacts";
 
 export interface OrderOfBattleEntry {
   /** Must match a Branch id for this country (`MILITARY_BRANCHES_BY_COUNTRY`). */
@@ -125,6 +127,8 @@ export const ORDERS_OF_BATTLE: Partial<Record<CountryId, OrderOfBattleEntry[]>> 
   AU: AU_ORDERS_OF_BATTLE,
   KR: KR_ORDERS_OF_BATTLE,
   TW: TW_ORDERS_OF_BATTLE,
+  SA: SA_ORDERS_OF_BATTLE,
+  IR: IR_ORDERS_OF_BATTLE,
   /**
    * Straight out of Korea: infantry mass, almost no armour, a coastal navy that
    * barely existed, and a MiG-15 air force that had just fought the USAF. The
@@ -907,6 +911,10 @@ export const ORDERS_OF_BATTLE_BY_ERA: Partial<
     KR: KR_ORDERS_OF_BATTLE,
     /** Republic of China (Taiwan) Armed Forces 2027 (ROCA, ROCN, ROCAF). */
     TW: TW_ORDERS_OF_BATTLE,
+    /** Saudi Armed Forces 2027 (RSLF, RSNF, RSAF). */
+    SA: SA_ORDERS_OF_BATTLE,
+    /** Islamic Republic of Iran Armed Forces 2027 (NEZAJA, NEDAJA, NAHAJA). */
+    IR: IR_ORDERS_OF_BATTLE,
   },
 };
 

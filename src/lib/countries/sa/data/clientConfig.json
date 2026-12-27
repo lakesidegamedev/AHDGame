@@ -1,0 +1,85 @@
+{
+  "config": {
+    "id": "SA",
+    "name": "Saudi Arabia",
+    "code": "SA",
+    "status": "coming-soon",
+    "flagEmoji": "🇸🇦",
+    "regionLabel": "Macro-Region",
+    "regionLabelPlural": "Macro-Regions",
+    "executiveTitle": "Crown Prince",
+    "executiveRealmPhrase": "the Kingdom of Saudi Arabia",
+    "executiveLabel": "Riyadh",
+    "executivePath": "/country/sa/executive",
+    "governmentType": "onePartyState",
+    "governmentTypeLabel": "Absolute Monarchy",
+    "descriptor": "An absolute monarchy governed by the King and Crown Prince through the Council of Ministers, advised by the 150-seat Majlis al-Shura.",
+    "heroImage": "https://flagcdn.com/w640/sa.png",
+    "overviewPath": "/country/sa",
+    "mapPath": "/country/sa/map",
+    "currencyCode": "SAR",
+    "centralGovernmentLabel": "National Budget",
+    "financeMinisterCabinetId": "minister_of_finance",
+    "rulingPartyId": 1,
+    "majorPartyIds": ["sa_royal", "sa_tech"],
+    "partyCreationNPPs": { "statesRequired": 2, "lockHomeState": false, "nppsPerState": 1 },
+    "legislature": {
+      "name": "Majlis al-Shura",
+      "path": "/country/sa/legislature",
+      "bicameral": false,
+      "lowerChamber": {
+        "key": "majlisAlShura",
+        "name": "Majlis al-Shura",
+        "shortName": "Shura",
+        "seats": 150,
+        "description": "150-member Consultative Assembly appointed by royal decree to advise the King and Council of Ministers."
+      }
+    },
+    "officeTypes": [
+      {
+        "key": "king",
+        "label": "King",
+        "isExecutive": true,
+        "isSubNational": false,
+        "isHeadOfState": true,
+        "labelPlural": "Kings"
+      },
+      {
+        "key": "primeMinister",
+        "label": "Crown Prince",
+        "isExecutive": true,
+        "isSubNational": false,
+        "labelPlural": "Crown Princes"
+      },
+      {
+        "key": "majlisAlShuraMember",
+        "label": "Member of the Majlis al-Shura",
+        "chamberKey": "majlisAlShura",
+        "isExecutive": false,
+        "isSubNational": false,
+        "labelPlural": "Members of the Majlis al-Shura"
+      },
+      {
+        "key": "centralBankChair",
+        "label": "Governor of SAMA",
+        "isExecutive": false,
+        "isSubNational": false,
+        "labelPlural": "Governors of SAMA"
+      }
+    ],
+    "electionSystems": {
+      "lowerChamber": "fptp",
+      "headOfGovernment": "parliamentary",
+      "headOfState": "ceremonial"
+    },
+    "lowerElectionSystem": { "snapElectionsAllowed": false },
+    "centralBank": {
+      "name": "Saudi Central Bank",
+      "abbreviation": "SAMA",
+      "heroImage": "https://flagcdn.com/w640/sa.png",
+      "defaultPrimeRate": 5
+    },
+    "usdExchangeRate": 0.26666666666666666
+  },
+  "nationalAddressName": "Royal Address to the Majlis al-Shura"
+}
