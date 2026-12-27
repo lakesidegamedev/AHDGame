@@ -1,9 +1,7 @@
 import { getStateDisplayName } from "@/lib/commodity-map/commodityRegionMappings";
 import { type CountryId } from "@/lib/constants/countriesCore";
-import {
-  COUNTRY_DISPLAY_LABELS,
-  getCountryDisplayLabel,
-} from "@/lib/constants/countryDisplayLabels";
+import { COUNTRY_DISPLAY_LABELS } from "@/lib/constants/countryDisplayLabels";
+import { getCountryDisplayLabel } from "@/lib/countries/rules/countryDisplayLabels";
 import { isStateRegister } from "@/lib/stockExchange/rules/exchangeRegistry";
 import { importCoverage, stateImportsShare } from "@/lib/trade/postImportGap";
 import type { CommodityDetail, CorpVolume, SyntheticDemandSource } from "../types";

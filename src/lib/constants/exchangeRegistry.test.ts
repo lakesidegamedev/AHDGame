@@ -119,6 +119,16 @@ describe("exchangeRegistry", () => {
     expect(getCountryForExchange("pfts")).toBe("UKR");
     expect(isStateRegister("UKR", "2027-default")).toBe(false);
     expect(EXCHANGE_API_KEYS.has("pfts")).toBe(true);
+
+    expect(getExchangeForCountry("FR", "2027-default")).toBe("Euronext Paris");
+    expect(getExchangeApiKey("FR", "2027-default")).toBe("euronext-paris");
+    expect(EXCHANGE_API_KEYS.has("euronext-paris")).toBe(true);
+    expect(getExchangeForCountry("IT", "2027-default")).toBe("Borsa Italiana");
+    expect(getExchangeApiKey("IT", "2027-default")).toBe("borsa-italiana");
+    expect(EXCHANGE_API_KEYS.has("borsa-italiana")).toBe(true);
+    expect(getExchangeForCountry("TR", "2027-default")).toBe("Borsa Istanbul");
+    expect(getExchangeApiKey("TR", "2027-default")).toBe("borsa-istanbul");
+    expect(EXCHANGE_API_KEYS.has("borsa-istanbul")).toBe(true);
   });
 
   it("leaves coming-soon market economies without a venue", () => {

@@ -8,7 +8,7 @@ import BackButton from "@/components/BackButton";
 import { formatWholeUnits } from "../lib/marketRows";
 import type { CommodityDetail } from "../types";
 import { type CountryId } from "@/lib/constants/countriesCore";
-import { getCountryDisplayLabel } from "@/lib/constants/countryDisplayLabels";
+import { getCountryDisplayLabel } from "@/lib/countries/rules/countryDisplayLabels";
 import { useActivePreset, useRegisteredCountries } from "@/contexts/RegisteredCountriesContext";
 import { isStateRegister } from "@/lib/stockExchange/rules/exchangeRegistry";
 import type { CurrencyCode } from "@/lib/constants/currencies";

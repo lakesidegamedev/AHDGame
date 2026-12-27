@@ -147,6 +147,11 @@
       "rulingPartyId": null,
       "hasLeaderConfidenceModel": false,
       "majorPartyIds": ["er", "kprf", "ldpr", "srzp", "np"],
+      "partyRoleLabels": {
+        "chair": "Party Chairman",
+        "viceChair": "Deputy Chairman",
+        "committee": "Supreme Council"
+      },
       "legislature": {
         "name": "Federal Assembly",
         "path": "/country/ru/legislature",

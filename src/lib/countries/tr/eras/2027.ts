@@ -18,6 +18,8 @@ export const TR_2027: CountryEraOverride = {
   preset: "2027-default",
   config: {
     currencyCode: "TRY",
+    exchangeName: "Borsa Istanbul",
+    exchangeKind: "market",
     executiveTitle: "President",
     headOfStateTitle: "President",
     governmentType: "presidential",

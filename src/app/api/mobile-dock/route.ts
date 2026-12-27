@@ -139,7 +139,6 @@ export async function GET(request: Request) {
         .catch(() => 0),
     ]);
 
-    const preset = await getGameStatePreset(db);
     const isStaff = !!(nav.user.isAdmin || nav.user.isModerator || nav.user.isJuniorDev);
     const nationalDetailSections = buildNationalDetailsSections(pageCountry, {
       homeState: nav.homeState,
@@ -155,7 +154,7 @@ export async function GET(request: Request) {
           : null,
       hasActiveReferendumCampaign: referendumCount > 0,
       unionsEnabled: nav.unionsEnabled,
-      preset,
+      preset: activePreset,
     });
     const homeState = nav.homeState ?? undefined;
     const menus = buildDesktopMenus({

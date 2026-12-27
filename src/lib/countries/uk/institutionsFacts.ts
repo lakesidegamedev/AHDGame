@@ -68,7 +68,7 @@ export const UK_CONFIG: CountryConfig = {
     key: "regionalCouncil",
     name: "Regional Council",
     shortName: "Regional Council",
-    seats: 364,
+    seats: 578,
     description:
       "Elected regional councillors representing UK nations and regions on staggered five-year terms.",
     regionalModel: true,

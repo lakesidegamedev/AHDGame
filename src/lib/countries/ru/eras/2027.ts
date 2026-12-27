@@ -112,6 +112,11 @@ export const RU_2027: CountryEraOverride = {
       },
     ],
     rulingPartyId: undefined,
+    partyRoleLabels: {
+      chair: "Party Chairman",
+      viceChair: "Deputy Chairman",
+      committee: "Supreme Council",
+    },
     majorPartyIds: ["er", "kprf", "ldpr", "srzp", "np"],
     currencyCode: "RUB",
     heroImage: "/static/heroes/countries/ru.webp",

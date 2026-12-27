@@ -106,6 +106,8 @@
       "governmentTypeLabel": "Presidential Republic",
       "descriptor": "A presidential republic anchored by a directly elected President and the unicameral 600-seat Grand National Assembly (TBMM), following the 2023 general election roster.",
       "currencyCode": "TRY",
+      "exchangeName": "Borsa Istanbul",
+      "exchangeKind": "market",
       "legislature": {
         "name": "Grand National Assembly",
         "path": "/country/tr/legislature",

@@ -102,6 +102,8 @@
     "2027-default": {
       "descriptor": "A parliamentary republic where a Prime Minister governs at the confidence of a 400-seat Chamber and a 200-seat Senate following the 2020 constitutional reform.",
       "currencyCode": "EUR",
+      "exchangeName": "Borsa Italiana",
+      "exchangeKind": "market",
       "legislature": {
         "name": "Parliament",
         "path": "/country/it/legislature",
@@ -127,6 +129,13 @@
         "upperChamber": "ams",
         "headOfGovernment": "parliamentary",
         "headOfState": "ceremonial"
+      },
+      "centralBank": {
+        "name": "European Central Bank",
+        "abbreviation": "ECB",
+        "heroImage": "/api/images/hero/ecb",
+        "defaultPrimeRate": 2.75,
+        "sharedBankId": "ECB"
       },
       "usdExchangeRate": 1.0869565217391304
     },

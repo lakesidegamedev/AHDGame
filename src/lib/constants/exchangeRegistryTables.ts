@@ -77,71 +77,26 @@ export const ALL_EXCHANGES: ExchangeInfo[] = COUNTRY_ENTRIES.filter(
   (entry, index) => COUNTRY_ENTRIES.findIndex((e) => e.apiKey === entry.apiKey) === index
 );
 
-function buildEraCountryEntries(preset: string): ExchangeInfo[] {
-  const overrides = ERA_COUNTRY_DISPLAY_LABELS[preset];
-  if (!overrides) return COUNTRY_ENTRIES;
-  return COUNTRY_ENTRIES.map((entry) => {
-    const override = overrides[entry.countryId];
-    if (!override?.exchangeName) return entry;
-    return {
-      countryId: entry.countryId,
-      exchangeName: override.exchangeName,
-      apiKey: toApiKey(override.exchangeName),
-      kind: override.exchangeKind ?? "market",
-    };
-  });
-}
+/** Per-country base exchange rows (used by era rule helpers in exchangeRegistry.ts). */
+export const BASE_COUNTRY_EXCHANGE_ENTRIES: readonly ExchangeInfo[] = COUNTRY_ENTRIES;
 
-const ERA_COUNTRY_ENTRIES_MAP = new Map<string, ExchangeInfo[]>();
-const ERA_ALL_EXCHANGES_MAP = new Map<string, ExchangeInfo[]>();
-const ERA_BY_COUNTRY_MAP = new Map<string, Map<CountryId, ExchangeInfo>>();
-const ERA_BY_API_KEY_MAP = new Map<string, Map<string, ExchangeInfo>>();
-
-for (const preset of Object.keys(ERA_COUNTRY_DISPLAY_LABELS)) {
-  const countryEntries = buildEraCountryEntries(preset);
-  const deduped = countryEntries.filter(
-    (entry, index) => countryEntries.findIndex((e) => e.apiKey === entry.apiKey) === index
-  );
-  ERA_COUNTRY_ENTRIES_MAP.set(preset, countryEntries);
-  ERA_ALL_EXCHANGES_MAP.set(preset, deduped);
-  ERA_BY_COUNTRY_MAP.set(preset, new Map(countryEntries.map((e) => [e.countryId, e])));
-  ERA_BY_API_KEY_MAP.set(preset, new Map(deduped.map((e) => [e.apiKey, e])));
-}
-
-const EXTRA_ERA_EXCHANGES: ExchangeInfo[] = [...ERA_ALL_EXCHANGES_MAP.values()]
-  .flat()
+/** Extra era-specific exchange venues (e.g. moex, pfts in 2027-default). */
+const EXTRA_ERA_EXCHANGES: ExchangeInfo[] = Object.values(ERA_COUNTRY_DISPLAY_LABELS)
+  .flatMap((overrides) =>
+    Object.entries(overrides)
+      .filter(([, override]) => Boolean(override?.exchangeName))
+      .map(([countryId, override]) => ({
+        countryId: countryId as CountryId,
+        exchangeName: override!.exchangeName!,
+        apiKey: toApiKey(override!.exchangeName!),
+        kind: override!.exchangeKind ?? ("market" as const),
+      }))
+  )
   .filter((entry) => !ALL_EXCHANGES.some((base) => base.apiKey === entry.apiKey));
 
 const DEDUPED_EXTRA_ERA_EXCHANGES: ExchangeInfo[] = EXTRA_ERA_EXCHANGES.filter(
   (entry, index) => EXTRA_ERA_EXCHANGES.findIndex((e) => e.apiKey === entry.apiKey) === index
 );
-
-/** All exchanges for a preset (base/1991 list when omitted or unoverridden). */
-export function getExchangesForPreset(preset?: string): ExchangeInfo[] {
-  if (preset) {
-    const era = ERA_ALL_EXCHANGES_MAP.get(preset);
-    if (era) return era;
-  }
-  return ALL_EXCHANGES;
-}
-
-/** Per-country exchange map for a preset (base/1991 map when omitted). */
-export function getExchangeByCountryMap(preset?: string): Map<CountryId, ExchangeInfo> {
-  if (preset) {
-    const era = ERA_BY_COUNTRY_MAP.get(preset);
-    if (era) return era;
-  }
-  return BY_COUNTRY;
-}
-
-/** Per-apiKey exchange map for a preset (base/1991 + extra era venues when omitted). */
-export function getExchangeByApiKeyMap(preset?: string): Map<string, ExchangeInfo> {
-  if (preset) {
-    const era = ERA_BY_API_KEY_MAP.get(preset);
-    if (era) return era;
-  }
-  return BY_API_KEY;
-}
 
 /** Set of valid lowercase API keys (for validation). Includes "global" and era venues. */
 export const EXCHANGE_API_KEYS: Set<string> = new Set([

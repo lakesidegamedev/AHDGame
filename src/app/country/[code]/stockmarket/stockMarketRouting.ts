@@ -1,4 +1,4 @@
-import { getExchangesForPreset } from "@/lib/constants/exchangeRegistryTables";
+import { getExchangesForPreset } from "@/lib/stockExchange/rules/exchangeRegistry";
 import type { CountryId } from "@/lib/constants/countriesCore";
 import { getCountryDisplayName } from "@/lib/country/countryDisplayNames";
 

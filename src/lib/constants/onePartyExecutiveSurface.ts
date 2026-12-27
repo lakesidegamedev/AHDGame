@@ -164,22 +164,35 @@ const SURFACES: Partial<Record<CountryId, OnePartyExecutiveSurface>> = {
   },
 };
 
+const ERA_SURFACE_OVERLAYS: Record<
+  string,
+  Partial<Record<CountryId, { headOfStateTitle?: string; heroTagline?: string }>>
+> = {
+  "2027-default": {
+    CN: {
+      headOfStateTitle: "General Secretary & President",
+      heroTagline: "Zhongnanhai · General Secretary, Premier, State Council, and NPC confidence",
+    },
+  },
+};
+
 export function getOnePartyExecutiveSurface(
   countryId: CountryId,
   preset?: string
 ): OnePartyExecutiveSurface {
   const bespoke = SURFACES[countryId];
   if (bespoke) {
-    if (countryId === "CN" && preset === "2027-default") {
+    const overlay = preset ? ERA_SURFACE_OVERLAYS[preset]?.[countryId] : undefined;
+    if (overlay) {
       return {
         ...bespoke,
         headOfStatePlaque: {
           ...bespoke.headOfStatePlaque,
-          title: "General Secretary & President",
+          title: overlay.headOfStateTitle ?? bespoke.headOfStatePlaque.title,
         },
         hero: {
           ...bespoke.hero,
-          tagline: "Zhongnanhai · General Secretary, Premier, State Council, and NPC confidence",
+          tagline: overlay.heroTagline ?? bespoke.hero.tagline,
         },
       };
     }

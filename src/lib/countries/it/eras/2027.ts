@@ -15,6 +15,16 @@ export const IT_2027: CountryEraOverride = {
   config: {
     currencyCode: "EUR",
     usdExchangeRate: 1.0869565217391304,
+    exchangeName: "Borsa Italiana",
+    exchangeKind: "market",
+    centralBank: {
+      name: "European Central Bank",
+      abbreviation: "ECB",
+      chairTitle: "President of the ECB",
+      defaultPrimeRate: 2.75,
+      sharedBankId: "ECB",
+      heroImage: "/api/images/hero/ecb",
+    },
     coalitionThreshold: 201,
     legislature: {
       name: "Parliament",
