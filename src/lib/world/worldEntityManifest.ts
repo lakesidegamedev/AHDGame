@@ -975,8 +975,8 @@ export const WORLD_ENTITY_MANIFESTS: Readonly<Record<string, WorldEntityPresetMa
             "1953-default",
             accessMap(
               COLD_WAR_PLAYER,
-              COLD_WAR_ECONOMY.filter((id) => id !== "UKR"),
-              ["UKR"],
+              COLD_WAR_ECONOMY.filter((id) => tierFor("1953-default", id) !== "npp"),
+              COLD_WAR_ECONOMY.filter((id) => tierFor("1953-default", id) === "npp"),
               "1953-default"
             )
           ),

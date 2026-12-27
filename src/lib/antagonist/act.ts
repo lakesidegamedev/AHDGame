@@ -941,11 +941,8 @@ export async function executeAntagonistAction(
             preset: gameState.preset,
             metricsSystemVersion: gameState.metricsSystemVersion,
             legislationSystemVersion: gameState.legislationSystemVersion,
-            cabinetSystemVersion: gameState.cabinetSystemVersion,
-            demographicsSystemVersion: gameState.demographicsSystemVersion,
             resetWorldId: gameState.resetWorldId,
             resetVersionSeeds: gameState.resetVersionSeeds,
-            resetSystemSelections: gameState.resetSystemSelections,
           }
         : null,
       RESET_V2_READY,
