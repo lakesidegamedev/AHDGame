@@ -135,7 +135,7 @@ export const FR_CONFIG: CountryConfig = {
     abbreviation: "BdF",
     chairTitle: "Governor of the Banque de France",
     defaultPrimeRate: 9.5,
-    heroImage: "https://flagcdn.com/w640/fr.png",
+    heroImage: "/static/heroes/countries/fr.webp",
   },
   usdExchangeRate: 0.238,
   currencyCode: "FRF",
@@ -146,7 +146,7 @@ export const FR_CONFIG: CountryConfig = {
     "The Fifth Republic - a semi-presidential power where a directly-elected President governs with a Prime Minister and a bicameral Parliament.",
   descriptor:
     "A semi-presidential republic: a directly-elected President leads alongside a Prime Minister answerable to the 491-seat National Assembly, with an indirectly-elected Senate.",
-  heroImage: "https://flagcdn.com/w640/fr.png",
+  heroImage: "/static/heroes/countries/fr.webp",
   entryPath: "/country/fr",
   overviewPath: "/country/fr",
   mapPath: "/country/fr/map",

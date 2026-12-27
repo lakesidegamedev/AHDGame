@@ -14,7 +14,7 @@
     "governmentType": "parliamentaryMonarchy",
     "governmentTypeLabel": "Constitutional Monarchy",
     "descriptor": "A federal constitutional monarchy with a bicameral Parliament comprising the 151-seat House of Representatives and the 76-seat Senate.",
-    "heroImage": "https://flagcdn.com/w640/au.png",
+    "heroImage": "/static/heroes/countries/au.webp",
     "overviewPath": "/country/au",
     "mapPath": "/country/au/map",
     "currencyCode": "AUD",
@@ -32,7 +32,7 @@
         "name": "House of Representatives",
         "shortName": "House",
         "seats": 151,
-        "description": "151-member House of Representatives elected in single-member divisions for three-year terms."
+        "description": "151-member House of Representatives elected in single-member divisions by preferential instant-runoff voting for three-year terms."
       },
       "upperChamber": {
         "key": "auSenate",
@@ -84,7 +84,7 @@
       }
     ],
     "electionSystems": {
-      "lowerChamber": "fptp",
+      "lowerChamber": "irv",
       "upperChamber": "pr_hareQuota",
       "headOfGovernment": "parliamentary",
       "headOfState": "ceremonial"
@@ -93,7 +93,7 @@
     "centralBank": {
       "name": "Reserve Bank of Australia",
       "abbreviation": "RBA",
-      "heroImage": "https://flagcdn.com/w640/au.png",
+      "heroImage": "/static/heroes/countries/au.webp",
       "defaultPrimeRate": 3.5
     },
     "usdExchangeRate": 0.6578947368421053

@@ -4,7 +4,11 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { type CountryId } from "@/lib/constants/countriesCore";
-import { useEnabledCountries, useCountryDisplayName } from "@/contexts/RegisteredCountriesContext";
+import {
+  useActivePreset,
+  useEnabledCountries,
+  useCountryDisplayName,
+} from "@/contexts/RegisteredCountriesContext";
 import { CountryFlag } from "@/components/CountryFlag";
 import { useActiveCharters } from "@/hooks/useActiveCharters";
 import { useActiveReferendumCampaign } from "@/hooks/useActiveReferendumCampaign";
@@ -73,6 +77,7 @@ export function NationDropdownPanel({
   // Presidential-election quick-link must reflect the VIEWED country, not the
   // global US race client-nav ships. Fetch per-country on open (same on-demand
   // pattern as charters/referendums).
+  const activePreset = useActivePreset();
   const activePresidentElection = useActivePresidentElection(countryId, true);
   const currentPartyCountry = currentParty?.countryId ?? countryId;
 
@@ -94,6 +99,7 @@ export function NationDropdownPanel({
     charters: charterEntry,
     hasActiveReferendumCampaign,
     unionsEnabled,
+    preset: activePreset,
   });
 
   return (

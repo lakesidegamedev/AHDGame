@@ -154,6 +154,7 @@ export async function GET(request: Request) {
           : null,
       hasActiveReferendumCampaign: referendumCount > 0,
       unionsEnabled: nav.unionsEnabled,
+      preset: activePreset,
     });
     const homeState = nav.homeState ?? undefined;
     const menus = buildDesktopMenus({

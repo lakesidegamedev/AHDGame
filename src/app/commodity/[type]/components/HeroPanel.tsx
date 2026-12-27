@@ -8,8 +8,8 @@ import BackButton from "@/components/BackButton";
 import { formatWholeUnits } from "../lib/marketRows";
 import type { CommodityDetail } from "../types";
 import { type CountryId } from "@/lib/constants/countriesCore";
-import { COUNTRY_DISPLAY_LABELS } from "@/lib/constants/countryDisplayLabels";
-import { useRegisteredCountries } from "@/contexts/RegisteredCountriesContext";
+import { getCountryDisplayLabel } from "@/lib/countries/rules/countryDisplayLabels";
+import { useActivePreset, useRegisteredCountries } from "@/contexts/RegisteredCountriesContext";
 import { isStateRegister } from "@/lib/stockExchange/rules/exchangeRegistry";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import {
@@ -45,17 +45,22 @@ export default function HeroPanel({
 }: HeroPanelProps) {
   const t = useTranslations("corporations.commodityMarket");
   const registered = useRegisteredCountries();
+  const activePreset = useActivePreset();
   // Exchange tabs follow the runtime registered set, filtered to countries that
   // actually run a market (exchangeName). Command economies are excluded.
   const exchangeTabs = useMemo<{ countryId: CountryId; label: string }[]>(
     () =>
       registered
-        .filter((id) => !!COUNTRY_DISPLAY_LABELS[id]?.exchangeName && !isStateRegister(id))
+        .filter(
+          (id) =>
+            !!getCountryDisplayLabel(id, activePreset)?.exchangeName &&
+            !isStateRegister(id, activePreset)
+        )
         .map((id) => ({
           countryId: id,
-          label: (COUNTRY_DISPLAY_LABELS[id]?.exchangeName ?? id).toUpperCase(),
+          label: (getCountryDisplayLabel(id, activePreset)?.exchangeName ?? id).toUpperCase(),
         })),
-    [registered]
+    [registered, activePreset]
   );
   const capBasis = data.priceCapBasis;
   const atCap =
@@ -221,7 +226,8 @@ export default function HeroPanel({
                 {marketScope.regionCount}
               </span>
               <span className="text-body-sm text-muted">
-                {COUNTRY_DISPLAY_LABELS[activeCountry].regionLabelPlural}
+                {getCountryDisplayLabel(activeCountry, activePreset)?.regionLabelPlural ??
+                  "Regions"}
               </span>
             </>
           ) : (

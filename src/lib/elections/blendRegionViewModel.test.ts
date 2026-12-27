@@ -145,7 +145,7 @@ describe("hareQuota", () => {
     expect(card?.standfirst).toContain("quota of 10,000");
   });
   it("returns votes-per-seat for a Hare-quota race", () => {
-    expect(hareQuota(houseRace(), "US")).toBe(10_000);
+    expect(hareQuota(houseRace({ electionType: "stateSenate" }), "US")).toBe(10_000);
   });
 
   it("returns null for a first-past-the-post race — there is no quota to quote", () => {
@@ -342,8 +342,8 @@ describe("buildBlendRegionCards", () => {
   it("quotes the quota in the standfirst only where the game allocates on one", () => {
     const cards = buildBlendRegionCards({
       ...baseInput,
-      elections: [houseRace(), senateRace()],
-      titleById: { "e-house": "U.S. House", "e-senate": "U.S. Senate" },
+      elections: [houseRace({ electionType: "stateSenate" }), senateRace()],
+      titleById: { "e-house": "State Senate", "e-senate": "U.S. Senate" },
     });
     expect(cards[0].standfirst).toContain("at a quota of 10,000");
     expect(cards[1].standfirst).not.toContain("quota");

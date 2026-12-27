@@ -27,7 +27,11 @@ import { UNIVERSAL_SEARCH_DROPDOWN_SELECTOR } from "./universalSearchDom";
 
 import { type CountryId } from "@/lib/constants/countriesCore";
 
-import { useEnabledCountries, useCountryDisplayName } from "@/contexts/RegisteredCountriesContext";
+import {
+  useActivePreset,
+  useEnabledCountries,
+  useCountryDisplayName,
+} from "@/contexts/RegisteredCountriesContext";
 import {
   countryUrl,
   partyUrl,
@@ -488,6 +492,7 @@ function useExperimentalNavbarContext({
     );
   }
 
+  const activePreset = useActivePreset();
   const charterEntry =
     activeCharters && activeCharters.length > 0
       ? {
@@ -505,6 +510,7 @@ function useExperimentalNavbarContext({
     charters: charterEntry,
     hasActiveReferendumCampaign,
     unionsEnabled,
+    preset: activePreset,
   });
 
   const worldSubItems = visibleWorldNavItems({

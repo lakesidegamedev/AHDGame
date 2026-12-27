@@ -19,7 +19,10 @@ vi.mock("next-intl", () => ({
 vi.mock("@/components/HeroImage", () => ({ HeroImage: () => null }));
 vi.mock("@/components/BackButton", () => ({ default: () => null }));
 vi.mock("@/components/sidebarWidgets/WatchButton", () => ({ WatchButton: () => null }));
-vi.mock("@/contexts/RegisteredCountriesContext", () => ({ useRegisteredCountries: () => [] }));
+vi.mock("@/contexts/RegisteredCountriesContext", () => ({
+  useActivePreset: () => "2019-default",
+  useRegisteredCountries: () => [],
+}));
 
 const data = {
   commodity: "natural_gas",

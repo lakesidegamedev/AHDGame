@@ -62,7 +62,12 @@ describe("Iran (IR) 2027-default full-sim NPP country", () => {
     expect(cfg.governmentType).toBe("presidential");
     expect(cfg.legislature.bicameral).toBe(false);
     expect(cfg.legislature.lowerChamber.seats).toBe(290);
-    expect(IR_EXECUTIVE_2027.length).toBe(1);
+    expect(cfg.headOfStateTitle).toBe("Supreme Leader");
+    expect(cfg.officeTypes.some((o) => o.key === "supremeLeader" && o.isHeadOfState)).toBe(true);
+    expect(cfg.officeTypes.some((o) => o.key === "guardianCouncil")).toBe(true);
+    expect(IR_EXECUTIVE_2027.length).toBe(2);
+    expect(IR_EXECUTIVE_2027.some((s) => s.officeType === "supremeLeader")).toBe(true);
+    expect(IR_EXECUTIVE_2027.some((s) => s.officeType === "president")).toBe(true);
 
     const majlisTotal = IR_MAJLIS_2027.reduce((s, r) => s + (r.seatsHeld ?? 1), 0);
     expect(majlisTotal).toBe(290);

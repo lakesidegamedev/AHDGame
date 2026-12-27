@@ -139,7 +139,7 @@ const parliamentarySurface: ParliamentaryExecutiveSurface = {
     emptyText: "No MPs elected yet.",
   },
   hero: {
-    image: "https://flagcdn.com/w640/in.png",
+    image: "/static/heroes/countries/in.webp",
     alt: "Flag of India",
     title: "Government of India",
     tagline: "Prime Minister's Office · Union Council of Ministers and the Lok Sabha",

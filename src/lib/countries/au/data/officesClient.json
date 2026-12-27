@@ -9,7 +9,7 @@
         "name": "House of Representatives",
         "shortName": "House",
         "seats": 151,
-        "description": "151-member House of Representatives elected in single-member divisions for three-year terms."
+        "description": "151-member House of Representatives elected in single-member divisions by preferential instant-runoff voting for three-year terms."
       },
       "upperChamber": {
         "key": "auSenate",

@@ -9,12 +9,12 @@
     "regionLabelPlural": "Macro-Regions",
     "executiveTitle": "President",
     "executiveRealmPhrase": "South Korea",
-    "executiveLabel": "Seoul",
+    "executiveLabel": "Yongsan Presidential Office",
     "executivePath": "/country/kr/executive",
     "governmentType": "presidential",
     "governmentTypeLabel": "Presidential Republic",
     "descriptor": "A presidential republic with a directly elected President, an appointed Prime Minister, and the unicameral 300-seat National Assembly.",
-    "heroImage": "https://flagcdn.com/w640/kr.png",
+    "heroImage": "/static/heroes/countries/kr.webp",
     "overviewPath": "/country/kr",
     "mapPath": "/country/kr/map",
     "currencyCode": "KRW",
@@ -67,16 +67,12 @@
         "labelPlural": "Governors of the BOK"
       }
     ],
-    "electionSystems": {
-      "lowerChamber": "pr_hareQuota",
-      "headOfGovernment": "fptp",
-      "headOfState": "fptp"
-    },
+    "electionSystems": { "lowerChamber": "ams", "headOfGovernment": "fptp", "headOfState": "fptp" },
     "lowerElectionSystem": { "snapElectionsAllowed": false },
     "centralBank": {
       "name": "Bank of Korea",
       "abbreviation": "BOK",
-      "heroImage": "https://flagcdn.com/w640/kr.png",
+      "heroImage": "/static/heroes/countries/kr.webp",
       "defaultPrimeRate": 3
     },
     "usdExchangeRate": 0.0007246376811594203

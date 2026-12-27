@@ -176,7 +176,7 @@ export const JP_CONFIG: CountryConfig = {
     "Parliamentary democracy under the National Diet - FPTP lower house elections and a revising upper chamber.",
   descriptor:
     "A parliamentary constitutional monarchy where the Prime Minister leads government through confidence in the House of Representatives, alongside the House of Councillors and elected regional governments.",
-  heroImage: "https://flagcdn.com/w640/jp.png",
+  heroImage: "/static/heroes/countries/jp.webp",
   entryPath: "/country/jp",
   overviewPath: "/country/jp",
   mapPath: "/country/jp/map",

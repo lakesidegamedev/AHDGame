@@ -179,7 +179,9 @@ function governmentRows(input: DirectoryInput, config: CountryClientConfig): Dir
     ...(config.executivePath
       ? [
           {
-            label: isPresidential ? "White House" : config.executiveTitle,
+            label: isPresidential
+              ? config.executiveLabel || config.executiveTitle
+              : config.executiveTitle,
             href: config.executivePath,
             available: true,
           },

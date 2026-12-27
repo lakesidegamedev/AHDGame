@@ -110,7 +110,7 @@ export const SA_CONFIG: CountryConfig = {
     abbreviation: "SAMA",
     chairTitle: "Governor of SAMA",
     defaultPrimeRate: 5.0,
-    heroImage: "https://flagcdn.com/w640/sa.png",
+    heroImage: "/static/heroes/countries/sa.webp",
   },
   usdExchangeRate: 1 / 3.75,
   currencyCode: "SAR",
@@ -121,7 +121,7 @@ export const SA_CONFIG: CountryConfig = {
     "The world's swing hydrocarbon exporter driving Vision 2030 industrial diversification across the Arabian Peninsula.",
   descriptor:
     "An absolute monarchy governed by the King and Crown Prince through the Council of Ministers, advised by the 150-seat Majlis al-Shura.",
-  heroImage: "https://flagcdn.com/w640/sa.png",
+  heroImage: "/static/heroes/countries/sa.webp",
   entryPath: "/country/sa",
   overviewPath: "/country/sa",
   mapPath: "/country/sa/map",
