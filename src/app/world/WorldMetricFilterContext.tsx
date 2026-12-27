@@ -13,6 +13,7 @@ import type { MetricCategoryId } from "@/lib/db/types/stateMetrics";
 import { fetchJson } from "@/lib/observability/fetchJson";
 import type { CountryId } from "@/lib/constants/countriesCore";
 import type { MetricFilter } from "@/lib/world/metricFilter";
+import type { DiplomacyMapOverlay } from "@/lib/diplomacy/queries/loadMapOverlay";
 import {
   DEFAULT_COMPARE_CATEGORY,
   compareCategoryParam,
@@ -98,6 +99,7 @@ type WorldMetricFilterContextValue = {
   worldMetrics: WorldMetricsData | null;
   partyData: Record<string, { partyName: string; partyColor: string; count: number }>;
   corpsData: { countries: Record<string, { count: number }>; maxCount: number } | null;
+  diplomacyOverlay: DiplomacyMapOverlay | null;
   countryIdToIso: (id: CountryId) => string | undefined;
   /** World rank for the active metric filter, or null when the filter has no rank. */
   rankFor: (id: CountryId) => number | null;
@@ -131,6 +133,7 @@ export function WorldMetricFilterProvider({ children }: { children: ReactNode })
     countries: Record<string, { count: number }>;
     maxCount: number;
   } | null>(null);
+  const [diplomacyOverlay, setDiplomacyOverlay] = useState<DiplomacyMapOverlay | null>(null);
   const [compareMode, setCompareMode] = useState(false);
   const [compareCountryIds, setCompareCountryIds] = useState<CountryId[]>([]);
   const [compareCategory, setCompareCategory] =
@@ -156,6 +159,14 @@ export function WorldMetricFilterProvider({ children }: { children: ReactNode })
     )
       .then((data) => {
         if (data) setCorpsData(data);
+      })
+      .catch(() => {});
+
+    fetchJson<DiplomacyMapOverlay>("/api/world/diplomacy/map-overlay", {
+      feature: "world-diplomacy-overlay",
+    })
+      .then((data) => {
+        if (data) setDiplomacyOverlay(data);
       })
       .catch(() => {});
   }, []);
@@ -245,6 +256,7 @@ export function WorldMetricFilterProvider({ children }: { children: ReactNode })
       worldMetrics,
       partyData,
       corpsData,
+      diplomacyOverlay,
       countryIdToIso,
       rankFor,
       compareMode,
@@ -260,6 +272,7 @@ export function WorldMetricFilterProvider({ children }: { children: ReactNode })
       worldMetrics,
       partyData,
       corpsData,
+      diplomacyOverlay,
       countryIdToIso,
       rankFor,
       compareMode,

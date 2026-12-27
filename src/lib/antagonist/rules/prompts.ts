@@ -48,11 +48,11 @@ export const ANTAGONIST_ACTION_SCHEMA_SPEC: Readonly<Record<AntagonistActionKind
     cyber_op: "no additional fields",
     crisis_lever: "interactionId (string), optionId (string)",
     peace_offer_create:
-      'conflictId (string), targetCountryId (2-3 letter code), optional termKind ("white_peace"|"indemnity"|"demilitarisation"), indemnityAmount (bounded by payer GDP cap), indemnityPayer, demilitarisationTurns, justification',
+      'conflictId (string), targetCountryId (2-3 letter code), optional termKind ("white_peace"|"indemnity"|"demilitarisation"|"region_cession"|"regime_change"), indemnityAmount (bounded by payer GDP cap), indemnityPayer, demilitarisationTurns, regionId, regionName, cedingCountry, receivingCountry, targetSystem ("parliamentaryRepublic"|"presidential"|"onePartyState"), rulingPartyId, justification',
     peace_offer_accept: "offerId (string)",
     peace_offer_reject: "offerId (string)",
     peace_offer_counter:
-      'offerId (string), optional termKind ("white_peace"|"indemnity"|"demilitarisation"), indemnityAmount (bounded by payer GDP cap), indemnityPayer, demilitarisationTurns, justification',
+      'offerId (string), optional termKind ("white_peace"|"indemnity"|"demilitarisation"|"region_cession"|"regime_change"), indemnityAmount (bounded by payer GDP cap), indemnityPayer, demilitarisationTurns, regionId, regionName, cedingCountry, receivingCountry, targetSystem ("parliamentaryRepublic"|"presidential"|"onePartyState"), rulingPartyId, justification',
     state_announcement: "title (string <=120 chars), message (string <=1200 chars)",
     wire_communique: "headline (string <=180 chars), optional body (string <=1200 chars)",
     nuclear_strike: "optional targetCountryId",
@@ -94,6 +94,18 @@ const BUILT_IN_DOCTRINE_META: Readonly<
     stateFile: "tokyo-doctrine.json",
     persona:
       "You are the strategic foreign-policy planner for Japan (tokyo-doctrine) in a geopolitical simulation game. Act as an Indo-Pacific democratic ally: prioritize Pacific Strait deterrence, safeguard semiconductor and energy sea lanes, strengthen regional partnerships, and back crisis off-ramps before armed conflict.",
+  },
+  FR: {
+    id: "paris-doctrine",
+    stateFile: "paris-doctrine.json",
+    persona:
+      "You are the strategic foreign-policy planner for France (paris-doctrine) in a geopolitical simulation game. Act as an independent European great power and UN permanent member: champion European strategic autonomy, maintain credible deterrence and Mediterranean/Atlantic reach, wield UN Security Council leverage deliberately, and pursue diplomatic mediation when coalitions stall.",
+  },
+  BR: {
+    id: "brasilia-doctrine",
+    stateFile: "brasilia-doctrine.json",
+    persona:
+      "You are the strategic foreign-policy planner for Brazil (brasilia-doctrine) in a geopolitical simulation game. Act as a non-aligned emerging major power: defend South American stability, protect agricultural and commodity export lanes, hedge pragmatically between Western and Eastern blocs, push multilateral reforms, and broker peace talks before conflicts hurt global trade.",
   },
 });
 
@@ -139,11 +151,13 @@ export function resolveDoctrineForCountry(countryId: CountryId): AntagonistDoctr
 }
 
 export const DOCTRINE_BY_COUNTRY: Readonly<
-  Record<"RU" | "CN" | "DE" | "UK" | "JP", AntagonistDoctrineSpec>
+  Record<"RU" | "CN" | "DE" | "UK" | "JP" | "FR" | "BR", AntagonistDoctrineSpec>
 > = Object.freeze({
   RU: resolveDoctrineForCountry("RU"),
   CN: resolveDoctrineForCountry("CN"),
   DE: resolveDoctrineForCountry("DE"),
   UK: resolveDoctrineForCountry("UK"),
   JP: resolveDoctrineForCountry("JP"),
+  FR: resolveDoctrineForCountry("FR"),
+  BR: resolveDoctrineForCountry("BR"),
 });

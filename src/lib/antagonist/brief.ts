@@ -2,7 +2,7 @@ import type { Db, ObjectId } from "mongodb";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import type { CommodityType } from "@/lib/constants/commodities";
 import type { ConflictDoc } from "@/lib/db/types/conflict";
-import type { CrisisInteraction } from "@/lib/db/types/crisis";
+import type { Crisis, CrisisInteraction, GlobalResponseRole } from "@/lib/db/types/crisis";
 import type { EvilKeirConfig, ExternalForeignPolicyController } from "@/lib/db/types/gameState";
 import type { FederalBudget } from "@/lib/db/types/budget";
 import type {
@@ -26,6 +26,7 @@ import type { PersistedForeignPolicyDecision } from "@/lib/nppAutonomy/foreignPo
 import { billsCollection } from "@/lib/db/repositories/bills";
 import { conflictsCollection } from "@/lib/db/repositories/conflicts";
 import { countryGameStatesCollection } from "@/lib/db/repositories/countryGameStates";
+import { crisesCollection } from "@/lib/db/repositories/crises";
 import { crisisInteractionsCollection } from "@/lib/db/repositories/crisisInteractions";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
@@ -112,6 +113,8 @@ export interface AntagonistBrief {
   openCrisisInteractions: Array<{
     interactionId: string;
     crisisId: string;
+    crisisName: string | null;
+    role: GlobalResponseRole | null;
     nodeId: string | null;
     options: Array<{ optionId: string; label: string }>;
   }>;
@@ -171,6 +174,14 @@ export interface AntagonistBrief {
     excerpt: string;
     createdAt: string;
   }>;
+  /** Structured bilateral threads addressed to this country (populated in Wave B). */
+  pendingDiplomaticThreads: Array<{
+    threadId: string;
+    fromCountry: string;
+    intent: string;
+    subject: string | null;
+    deadlineTurn: number | null;
+  }>;
   actionBudget: {
     dailyActionCap: number;
     effectiveCap: number;
@@ -227,6 +238,56 @@ function extractConflictName(conflict: ConflictDoc & { name?: string; title?: st
   if (typeof conflict.name === "string" && conflict.name.trim().length > 0) return conflict.name;
   if (typeof conflict.title === "string" && conflict.title.trim().length > 0) return conflict.title;
   return conflict._id;
+}
+
+export type BriefCrisisContext = Pick<Crisis, "_id" | "name" | "countryIds" | "globalResponse">;
+
+/**
+ * Scope open crisis interactions strictly to ones where `countryId` actually
+ * holds an eligible decision role and has not already responded.
+ */
+export function filterOpenCrisisInteractionsForCountry(
+  interactions: readonly CrisisInteraction[],
+  crisesById: ReadonlyMap<string, BriefCrisisContext>,
+  countryId: CountryId
+): AntagonistBrief["openCrisisInteractions"] {
+  const out: AntagonistBrief["openCrisisInteractions"] = [];
+  for (const interaction of interactions) {
+    const crisis = crisesById.get(interaction.crisisId.toString());
+    if (!crisis) continue;
+    const node = interaction.decisionTree.find((n) => n.nodeId === interaction.currentNodeId);
+    if (!node) continue;
+
+    const alreadyAnswered = (interaction.leaderResponses ?? []).some(
+      (resp) => resp.countryId === countryId
+    );
+    if (alreadyAnswered) continue;
+
+    const roleByCountry = crisis.globalResponse?.roleByCountry;
+    const role: GlobalResponseRole | null = roleByCountry?.[countryId] ?? null;
+
+    if (roleByCountry && Object.keys(roleByCountry).length > 0) {
+      if (!role) continue;
+    } else if (node.requiredCountryIds && node.requiredCountryIds.length > 0) {
+      if (!node.requiredCountryIds.includes(countryId)) continue;
+    } else if (!crisis.countryIds.includes(countryId)) {
+      continue;
+    }
+
+    const menuOptions = (role && node.optionsByRole?.[role]) ?? node.options ?? [];
+    out.push({
+      interactionId: interaction._id.toString(),
+      crisisId: interaction.crisisId.toString(),
+      crisisName: crisis.name ?? null,
+      role,
+      nodeId: interaction.currentNodeId,
+      options: menuOptions.map((opt) => ({
+        optionId: opt.optionId,
+        label: opt.label,
+      })),
+    });
+  }
+  return out;
 }
 
 /** Builds a compact, strictly projected Situation Brief for an antagonist country. */
@@ -314,9 +375,17 @@ export async function buildAntagonistBrief(db: Db, countryId: CountryId): Promis
     crisisInteractionsCollection<CrisisInteraction>(db)
       .find(
         { resolvedAt: { $exists: false } },
-        { projection: { _id: 1, crisisId: 1, currentNodeId: 1, decisionTree: 1 } }
+        {
+          projection: {
+            _id: 1,
+            crisisId: 1,
+            currentNodeId: 1,
+            decisionTree: 1,
+            leaderResponses: 1,
+          },
+        }
       )
-      .limit(12)
+      .limit(50)
       .toArray(),
     tradeEmbargoesCollection<TradeEmbargo>(db)
       .find({
@@ -388,6 +457,23 @@ export async function buildAntagonistBrief(db: Db, countryId: CountryId): Promis
       .limit(50)
       .toArray(),
   ]);
+
+  const crisisIds = [...new Set(interactions.map((i) => i.crisisId))];
+  const crisisDocs =
+    crisisIds.length > 0
+      ? await crisesCollection<BriefCrisisContext>(db)
+          .find(
+            { _id: { $in: crisisIds } },
+            { projection: { _id: 1, name: 1, countryIds: 1, globalResponse: 1 } }
+          )
+          .toArray()
+      : [];
+  const crisesById = new Map(crisisDocs.map((doc) => [doc._id.toString(), doc]));
+  const openCrisisInteractions = filterOpenCrisisInteractionsForCountry(
+    interactions,
+    crisesById,
+    countryId
+  );
 
   const resolvedHead = await resolveAntagonistHead(db, countryId, government, {
     preset: gameState?.preset,
@@ -517,18 +603,7 @@ export async function buildAntagonistBrief(db: Db, countryId: CountryId): Promis
       intensity: lc.intensity,
       tracks: lc.tracks ?? {},
     })),
-    openCrisisInteractions: interactions.map((interaction) => {
-      const node = interaction.decisionTree.find((n) => n.nodeId === interaction.currentNodeId);
-      return {
-        interactionId: interaction._id.toString(),
-        crisisId: interaction.crisisId.toString(),
-        nodeId: interaction.currentNodeId,
-        options: (node?.options ?? []).map((opt) => ({
-          optionId: opt.optionId,
-          label: opt.label,
-        })),
-      };
-    }),
+    openCrisisInteractions,
     tradeAndSanctions: {
       activeEmbargoes: embargoes.map((embargo) => ({
         id: embargo._id.toString(),
@@ -565,6 +640,7 @@ export async function buildAntagonistBrief(db: Db, countryId: CountryId): Promis
       excerpt: (post.content ?? "").slice(0, 240),
       createdAt: post.createdAt.toISOString(),
     })),
+    pendingDiplomaticThreads: [],
     actionBudget: {
       dailyActionCap: evilKeirConfig.dailyActionCap,
       effectiveCap,

@@ -73,6 +73,13 @@ export default function WorldClient({
 
   const links: WorldLink[] = [
     {
+      heading: "Statecraft",
+      title: "Diplomacy & War",
+      description:
+        "Unified desk for active wars, sanctions, bilateral standing, org ballots, and impact previews.",
+      href: "/world/diplomacy",
+    },
+    {
       heading: "World events",
       title: "Global crises",
       description: "Active world events affecting nations, economies, and metrics.",

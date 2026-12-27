@@ -156,7 +156,42 @@ export default function GlobeMetricPanel({
             active={filter.type === "corps"}
             onClick={() => onFilterChange({ type: "corps" })}
           />
+          <FilterChip
+            label="Wars"
+            active={filter.type === "wars"}
+            onClick={() => onFilterChange({ type: "wars" })}
+          />
+          <FilterChip
+            label="Sanctions"
+            active={filter.type === "sanctions"}
+            onClick={() => onFilterChange({ type: "sanctions" })}
+          />
         </div>
+
+        {(filter.type === "wars" || filter.type === "sanctions") && (
+          <div className="flex items-center gap-3 px-3 py-2 overflow-x-auto scrollbar-none">
+            {(filter.type === "wars"
+              ? [{ key: "war", label: "Active belligerent", color: "rgba(220, 38, 38, 0.85)" }]
+              : [
+                  { key: "target", label: "Sanctioned target", color: "rgba(234, 88, 12, 0.85)" },
+                  {
+                    key: "source",
+                    label: "Enforcing sanctions",
+                    color: "rgba(59, 130, 246, 0.72)",
+                  },
+                  { key: "both", label: "Both", color: "rgba(168, 85, 247, 0.82)" },
+                ]
+            ).map((entry) => (
+              <span key={entry.key} className="flex items-center gap-1.5 shrink-0">
+                <span
+                  className="w-2.5 h-2.5 rounded-sm border border-card-border"
+                  style={{ backgroundColor: entry.color }}
+                />
+                <span className="whitespace-nowrap text-body-sm text-muted">{entry.label}</span>
+              </span>
+            ))}
+          </div>
+        )}
 
         {/* Legend for the two structural modes — the metric heatmaps carry their
             own meaning in the tooltip and don't need a key. */}

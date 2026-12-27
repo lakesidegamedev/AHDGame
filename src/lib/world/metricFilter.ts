@@ -13,4 +13,8 @@ export type MetricFilter =
   | { type: "party" }
   | { type: "corps" }
   /** Treaty Blocs, including player-founded poles. See `worldBlocs.ts`. */
-  | { type: "blocs" };
+  | { type: "blocs" }
+  /** Active belligerent overlay powered by `/api/world/diplomacy/map-overlay`. */
+  | { type: "wars" }
+  /** Active trade embargoes and 2027 investment lockouts overlay. */
+  | { type: "sanctions" };

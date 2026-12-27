@@ -1,0 +1,466 @@
+import type { Db } from "mongodb";
+import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
+import type { ConflictDoc } from "@/lib/db/types/conflict";
+import type {
+  OrganizationLeadershipElection,
+  OrganizationLegislation,
+  OrganizationMembership,
+  OrganizationMembershipProposal,
+} from "@/lib/db/types/internationalOrganization";
+import type { NewsPost } from "@/lib/db/types/newsPost";
+import type { PeaceOfferDoc } from "@/lib/db/types/peaceOffer";
+import type { Tariff } from "@/lib/db/types/tariff";
+import type { TradeEmbargo } from "@/lib/db/types/tradeEmbargo";
+import type { LivingConflictState } from "@/lib/livingConflict/types";
+import { conflictsCollection } from "@/lib/db/repositories/conflicts";
+import { coldWarTensionCollection } from "@/lib/db/repositories/coldWarTension";
+import { gameStateCollection } from "@/lib/db/repositories/gameState";
+import { livingConflictsCollection } from "@/lib/db/repositories/livingConflicts";
+import { newsPostsCollection } from "@/lib/db/repositories/newsPosts";
+import { organizationLeadershipElectionsCollection } from "@/lib/db/repositories/organizationLeadershipElections";
+import { organizationLegislationCollection } from "@/lib/db/repositories/organizationLegislation";
+import { organizationMembershipProposalsCollection } from "@/lib/db/repositories/organizationMembershipProposals";
+import { organizationMembershipsCollection } from "@/lib/db/repositories/organizationMemberships";
+import { peaceOffersCollection } from "@/lib/db/repositories/peaceOffers";
+import { tariffsCollection } from "@/lib/db/repositories/tariffs";
+import { tradeEmbargoesCollection } from "@/lib/db/repositories/tradeEmbargoes";
+import { WESTERN_SANCTIONS_BLOC } from "@/lib/trade/rules/investmentSanctions";
+
+export interface DiplomacyHubWar {
+  id: string;
+  conflictNumber: number | null;
+  name: string;
+  status: string;
+  type: string;
+  warGoal: string | null;
+  control: number;
+  sideA: string[];
+  sideB: string[];
+  treatyEntries: Array<{
+    countryId: string;
+    organizationName: string;
+    defending: string;
+    basis: string | null;
+  }>;
+  livePeaceOfferCount: number;
+}
+
+export interface DiplomacyHubLivingConflict {
+  defKey: string;
+  status: string;
+  phaseLevel: number;
+  intensity: number;
+}
+
+export interface DiplomacyHubSanctionRow {
+  id: string;
+  kind: "bilateral_embargo" | "org_embargo" | "crisis_embargo" | "investment_lockout";
+  sourceCountry: string;
+  targetCountry: string;
+  commodity: string;
+  direction: string;
+  origin: string;
+  expiresTurn: number | null;
+  blocksInvestment: boolean;
+  liftAuthority: string;
+}
+
+export interface DiplomacyHubRelationRow {
+  key: string;
+  countryA: string;
+  countryB: string;
+  atWar: boolean;
+  embargoed: boolean;
+  tariffCount: number;
+  sharedOrgs: string[];
+  status: "war" | "sanctioned" | "tariff" | "allied" | "neutral";
+}
+
+export interface DiplomacyHubBallot {
+  id: string;
+  kind: "legislation" | "membership" | "leadership";
+  organizationId: string;
+  title: string;
+  closesOnTurn: number | null;
+  voteCount: number;
+}
+
+export interface DiplomacyHubWireItem {
+  id: string;
+  title: string;
+  excerpt: string;
+  category: string;
+  createdAt: string;
+}
+
+export interface DiplomacyHubSnapshot {
+  currentTurn: number;
+  currentYear: number;
+  preset: string | null;
+  worldTension: number | null;
+  wars: DiplomacyHubWar[];
+  livingConflicts: DiplomacyHubLivingConflict[];
+  sanctions: DiplomacyHubSanctionRow[];
+  relations: DiplomacyHubRelationRow[];
+  pendingBallots: DiplomacyHubBallot[];
+  wire: DiplomacyHubWireItem[];
+  countryIds: CountryId[];
+}
+
+function pairKey(a: string, b: string): string {
+  return a < b ? `${a}:${b}` : `${b}:${a}`;
+}
+
+export interface BuildRelationRowsInput {
+  wars: ReadonlyArray<{ sideA: string[]; sideB: string[] }>;
+  embargoes: ReadonlyArray<{ sourceCountry: string; targetCountry: string }>;
+  tariffs: ReadonlyArray<{ countryId: string; targetOriginCountryId?: string | null }>;
+  memberships: ReadonlyArray<{ organizationId: string; countryId: string }>;
+}
+
+/** Pure builder summarizing diplomatic posture for active country pairs. */
+export function buildRelationRows(input: BuildRelationRowsInput): DiplomacyHubRelationRow[] {
+  const map = new Map<string, DiplomacyHubRelationRow>();
+  const ensure = (a: string, b: string): DiplomacyHubRelationRow | null => {
+    if (!a || !b || a === b) return null;
+    const [countryA, countryB] = a < b ? [a, b] : [b, a];
+    const key = `${countryA}:${countryB}`;
+    let row = map.get(key);
+    if (!row) {
+      row = {
+        key,
+        countryA,
+        countryB,
+        atWar: false,
+        embargoed: false,
+        tariffCount: 0,
+        sharedOrgs: [],
+        status: "neutral",
+      };
+      map.set(key, row);
+    }
+    return row;
+  };
+
+  for (const war of input.wars) {
+    for (const a of war.sideA) {
+      for (const b of war.sideB) {
+        const row = ensure(a, b);
+        if (row) row.atWar = true;
+      }
+    }
+  }
+  for (const embargo of input.embargoes) {
+    const row = ensure(embargo.sourceCountry, embargo.targetCountry);
+    if (row) row.embargoed = true;
+  }
+  for (const tariff of input.tariffs) {
+    if (!tariff.targetOriginCountryId) continue;
+    const row = ensure(tariff.countryId, tariff.targetOriginCountryId);
+    if (row) row.tariffCount += 1;
+  }
+
+  const membersByOrg = new Map<string, string[]>();
+  for (const m of input.memberships) {
+    if (!(m.countryId in COUNTRY_CONFIGS)) continue;
+    const bucket = membersByOrg.get(m.organizationId) ?? [];
+    bucket.push(m.countryId);
+    membersByOrg.set(m.organizationId, bucket);
+  }
+  for (const [orgId, members] of membersByOrg) {
+    const sorted = [...new Set(members)].sort();
+    for (let i = 0; i < sorted.length; i += 1) {
+      for (let j = i + 1; j < sorted.length; j += 1) {
+        const row = ensure(sorted[i], sorted[j]);
+        if (row && row.sharedOrgs.length < 6) row.sharedOrgs.push(orgId);
+      }
+    }
+  }
+
+  const rank: Record<DiplomacyHubRelationRow["status"], number> = {
+    war: 0,
+    sanctioned: 1,
+    tariff: 2,
+    allied: 3,
+    neutral: 4,
+  };
+
+  return [...map.values()]
+    .map((row) => ({
+      ...row,
+      status: (row.atWar
+        ? "war"
+        : row.embargoed
+          ? "sanctioned"
+          : row.tariffCount > 0
+            ? "tariff"
+            : row.sharedOrgs.length > 0
+              ? "allied"
+              : "neutral") as DiplomacyHubRelationRow["status"],
+    }))
+    .filter((row) => row.status !== "neutral")
+    .sort((a, b) => rank[a.status] - rank[b.status] || a.key.localeCompare(b.key))
+    .slice(0, 120);
+}
+
+/** Read-only aggregate loader powering `/world/diplomacy` and its API route. */
+export async function loadDiplomacyHub(db: Db): Promise<DiplomacyHubSnapshot> {
+  const gameState = await gameStateCollection<{
+    _id: string;
+    currentTurn?: number;
+    currentYear?: number;
+    preset?: string;
+  }>(db).findOne({ _id: "current" }, { projection: { currentTurn: 1, currentYear: 1, preset: 1 } });
+  const currentTurn = gameState?.currentTurn ?? 0;
+  const currentYear = gameState?.currentYear ?? 2027;
+  const preset = gameState?.preset ?? null;
+
+  const [
+    tensionDoc,
+    conflicts,
+    livingConflicts,
+    peaceOffers,
+    embargoes,
+    tariffs,
+    memberships,
+    pendingLeg,
+    pendingMem,
+    pendingLead,
+    wirePosts,
+  ] = await Promise.all([
+    coldWarTensionCollection<{ level?: number; value?: number }>(db).findOne({}),
+    conflictsCollection<ConflictDoc>(db)
+      .find(
+        { status: { $ne: "resolved" } },
+        {
+          projection: {
+            _id: 1,
+            conflictId: 1,
+            name: 1,
+            status: 1,
+            type: 1,
+            warGoal: 1,
+            control: 1,
+            sideA: 1,
+            sideB: 1,
+            treatyEntries: 1,
+          },
+        }
+      )
+      .toArray(),
+    livingConflictsCollection<LivingConflictState>(db)
+      .find(
+        { status: { $in: ["active", "ceasefire", "negotiating"] } },
+        { projection: { defKey: 1, status: 1, phaseLevel: 1, intensity: 1 } }
+      )
+      .toArray(),
+    peaceOffersCollection<PeaceOfferDoc>(db)
+      .find(
+        { status: "pending", expiresTurn: { $gt: currentTurn } },
+        { projection: { conflictId: 1 } }
+      )
+      .toArray(),
+    tradeEmbargoesCollection<TradeEmbargo>(db)
+      .find({
+        $or: [{ expiresTurn: { $exists: false } }, { expiresTurn: { $gte: currentTurn } }],
+      })
+      .toArray(),
+    tariffsCollection<Tariff>(db)
+      .find(
+        { rate: { $gt: 0 }, targetOriginCountryId: { $exists: true } },
+        { projection: { countryId: 1, targetOriginCountryId: 1, rate: 1 } }
+      )
+      .limit(200)
+      .toArray(),
+    organizationMembershipsCollection<OrganizationMembership>(db)
+      .find({}, { projection: { organizationId: 1, countryId: 1 } })
+      .toArray(),
+    organizationLegislationCollection<OrganizationLegislation>(db)
+      .find(
+        { status: "pending" },
+        { projection: { _id: 1, organizationId: 1, title: 1, type: 1, closesOnTurn: 1, votes: 1 } }
+      )
+      .limit(40)
+      .toArray(),
+    organizationMembershipProposalsCollection<OrganizationMembershipProposal>(db)
+      .find(
+        { status: "pending" },
+        {
+          projection: {
+            _id: 1,
+            organizationId: 1,
+            proposingCountryId: 1,
+            closesOnTurn: 1,
+            votes: 1,
+          },
+        }
+      )
+      .limit(20)
+      .toArray(),
+    organizationLeadershipElectionsCollection<OrganizationLeadershipElection>(db)
+      .find(
+        { status: "pending" },
+        {
+          projection: {
+            _id: 1,
+            organizationId: 1,
+            candidateName: 1,
+            candidateCountryId: 1,
+            closesOnTurn: 1,
+            votes: 1,
+          },
+        }
+      )
+      .limit(20)
+      .toArray(),
+    newsPostsCollection<Pick<NewsPost, "_id" | "title" | "content" | "category" | "createdAt">>(db)
+      .find(
+        { isSystem: true, category: { $in: ["executive", "legislation", "sovereign"] } },
+        { projection: { title: 1, content: 1, category: 1, createdAt: 1 } }
+      )
+      .sort({ createdAt: -1 })
+      .limit(25)
+      .toArray(),
+  ]);
+
+  const peaceCounts = new Map<string, number>();
+  for (const offer of peaceOffers) {
+    peaceCounts.set(offer.conflictId, (peaceCounts.get(offer.conflictId) ?? 0) + 1);
+  }
+
+  const wars: DiplomacyHubWar[] = conflicts.map((c) => ({
+    id: c._id,
+    conflictNumber: typeof c.conflictId === "number" ? c.conflictId : null,
+    name: c.name,
+    status: c.status,
+    type: c.type,
+    warGoal: (c as ConflictDoc & { warGoal?: string }).warGoal ?? null,
+    control: typeof c.control === "number" ? c.control : 50,
+    sideA: (c.sideA?.countries ?? []) as string[],
+    sideB: (c.sideB?.countries ?? []) as string[],
+    treatyEntries: (c.treatyEntries ?? []).map((entry) => ({
+      countryId: entry.countryId,
+      organizationName: entry.organizationName ?? entry.organizationId,
+      defending: entry.defending,
+      basis: entry.basis ?? null,
+    })),
+    livePeaceOfferCount: peaceCounts.get(c._id) ?? 0,
+  }));
+
+  const sanctions: DiplomacyHubSanctionRow[] = embargoes.map((e) => ({
+    id: e._id.toString(),
+    kind:
+      e.origin === "organization"
+        ? "org_embargo"
+        : e.origin === "crisis"
+          ? "crisis_embargo"
+          : "bilateral_embargo",
+    sourceCountry: e.sourceCountry,
+    targetCountry: e.targetCountry,
+    commodity: e.commodity,
+    direction: e.direction,
+    origin: e.origin,
+    expiresTurn: typeof e.expiresTurn === "number" ? e.expiresTurn : null,
+    blocksInvestment: e.commodity === "all" && e.mode === "block",
+    liftAuthority:
+      e.origin === "organization"
+        ? "Organization repeal resolution"
+        : e.origin === "legislation"
+          ? `${e.sourceCountry} legislature repeal`
+          : e.origin === "crisis"
+            ? "Crisis expiry / settlement"
+            : `${e.sourceCountry} executive / minister`,
+  }));
+
+  const is2027World = preset === "2027-default" || (preset == null && currentYear >= 2027);
+  if (is2027World) {
+    const activePairKeys = new Set(
+      embargoes
+        .filter((e) => e.commodity === "all" && e.mode === "block")
+        .map((e) => pairKey(e.sourceCountry, e.targetCountry))
+    );
+    const activeCountryIds = Object.keys(COUNTRY_CONFIGS).filter((code) =>
+      WESTERN_SANCTIONS_BLOC.has(code)
+    );
+    for (const origin of activeCountryIds) {
+      if (origin === "RU") continue;
+      if (activePairKeys.has(pairKey(origin, "RU"))) continue;
+      sanctions.push({
+        id: `lockout-2027:${origin}:RU`,
+        kind: "investment_lockout",
+        sourceCountry: origin,
+        targetCountry: "RU",
+        commodity: "all",
+        direction: "both",
+        origin: "2027-sanctions",
+        expiresTurn: null,
+        blocksInvestment: true,
+        liftAuthority: "Explicit bilateral sanctions lift",
+      });
+    }
+  }
+
+  const pendingBallots: DiplomacyHubBallot[] = [
+    ...pendingLeg.map((l) => ({
+      id: l._id.toString(),
+      kind: "legislation" as const,
+      organizationId: l.organizationId,
+      title: l.title || l.type.replace(/_/g, " "),
+      closesOnTurn: typeof l.closesOnTurn === "number" ? l.closesOnTurn : null,
+      voteCount: l.votes?.length ?? 0,
+    })),
+    ...pendingMem.map((m) => ({
+      id: m._id.toString(),
+      kind: "membership" as const,
+      organizationId: m.organizationId,
+      title: `Admission request: ${m.proposingCountryId}`,
+      closesOnTurn: typeof m.closesOnTurn === "number" ? m.closesOnTurn : null,
+      voteCount: m.votes?.length ?? 0,
+    })),
+    ...pendingLead.map((le) => ({
+      id: le._id.toString(),
+      kind: "leadership" as const,
+      organizationId: le.organizationId,
+      title: `Leadership election (${le.candidateCountryId})`,
+      closesOnTurn: typeof le.closesOnTurn === "number" ? le.closesOnTurn : null,
+      voteCount: le.votes?.length ?? 0,
+    })),
+  ].sort((a, b) => (a.closesOnTurn ?? 999999) - (b.closesOnTurn ?? 999999));
+
+  const worldTension =
+    typeof tensionDoc?.level === "number"
+      ? tensionDoc.level
+      : typeof tensionDoc?.value === "number"
+        ? tensionDoc.value
+        : null;
+
+  return {
+    currentTurn,
+    currentYear,
+    preset,
+    worldTension,
+    wars,
+    livingConflicts: livingConflicts.map((lc) => ({
+      defKey: lc.defKey,
+      status: lc.status ?? "active",
+      phaseLevel: lc.phaseLevel,
+      intensity: lc.intensity,
+    })),
+    sanctions,
+    relations: buildRelationRows({
+      wars,
+      embargoes,
+      tariffs,
+      memberships,
+    }),
+    pendingBallots,
+    wire: wirePosts.map((post) => ({
+      id: post._id.toString(),
+      title: post.title ?? "Diplomatic Bulletin",
+      excerpt: (post.content ?? "").slice(0, 220),
+      category: post.category ?? "executive",
+      createdAt: post.createdAt.toISOString(),
+    })),
+    countryIds: Object.keys(COUNTRY_CONFIGS).sort() as CountryId[],
+  };
+}

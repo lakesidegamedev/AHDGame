@@ -1,6 +1,6 @@
 import { ObjectId, type Db } from "mongodb";
 import { z } from "zod";
-import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
+import { COUNTRY_CONFIGS, type CountryId, type GovernmentType } from "@/lib/constants/countries";
 import { COMMODITY_BASE_PRICES, type CommodityType } from "@/lib/constants/commodities";
 import { withSessionDb } from "@/lib/db/sessionDb";
 import { rejectDuringTurn } from "@/lib/api/rejectDuringTurn";
@@ -24,7 +24,14 @@ import { tradeEmbargoesCollection } from "@/lib/db/repositories/tradeEmbargoes";
 import { createShadowPlaceholderHead, resolveAntagonistHead } from "./resolveHead";
 import { submitCrisisDecision } from "@/lib/crises/interactionEngine";
 import { acceptPeace } from "@/lib/military/acceptPeace";
-import { isOfferLive, maxIndemnityForGdp, validatePeaceOffer } from "@/lib/military/peaceOffer";
+import {
+  isOfferLive,
+  loadPartySequentialIds,
+  maxIndemnityForGdp,
+  validatePeaceOffer,
+} from "@/lib/military/peaceOffer";
+import { loadRegionCessionGeography } from "@/lib/military/regionCessionGeography";
+import { validateRegionCessionGeography } from "@/lib/military/rules/regionCession";
 import { createSystemNewsPost } from "@/lib/news";
 import { processAutonomousCyber } from "@/lib/nppAutonomy/autonomousCyber";
 import { executeForeignPolicyChoice } from "@/lib/nppAutonomy/foreignPolicyActions";
@@ -54,10 +61,18 @@ const countryCodeSchema = z
   .transform((v) => v.toUpperCase());
 
 const peaceTermInputSchema = z.object({
-  termKind: z.enum(["white_peace", "indemnity", "demilitarisation"]).default("white_peace"),
+  termKind: z
+    .enum(["white_peace", "indemnity", "demilitarisation", "region_cession", "regime_change"])
+    .default("white_peace"),
   indemnityAmount: z.number().finite().positive().optional(),
   indemnityPayer: countryCodeSchema.optional(),
   demilitarisationTurns: z.number().int().min(1).max(240).optional(),
+  regionId: z.string().trim().min(1).max(64).optional(),
+  regionName: z.string().trim().min(1).max(120).optional(),
+  cedingCountry: countryCodeSchema.optional(),
+  receivingCountry: countryCodeSchema.optional(),
+  targetSystem: z.enum(["parliamentaryRepublic", "presidential", "onePartyState"]).optional(),
+  rulingPartyId: z.number().int().positive().optional(),
   justification: z.string().trim().min(1).max(1000).optional(),
 });
 
@@ -225,6 +240,42 @@ function buildPeaceTerm(
     }
     return { ok: true, term: { kind: "demilitarisation", turns: input.demilitarisationTurns } };
   }
+  if (input.termKind === "region_cession") {
+    if (!input.regionId || !input.regionName) {
+      return { ok: false, error: "regionId and regionName are required for region_cession terms." };
+    }
+    const ceding = input.cedingCountry ?? fallbackPayer;
+    const receiving = input.receivingCountry;
+    if (!isValidCountry(ceding) || !isValidCountry(receiving)) {
+      return {
+        ok: false,
+        error: "Valid cedingCountry and receivingCountry codes are required for region_cession.",
+      };
+    }
+    return {
+      ok: true,
+      term: {
+        kind: "region_cession",
+        regionId: input.regionId,
+        regionName: input.regionName,
+        cedingCountry: ceding,
+        receivingCountry: receiving,
+      },
+    };
+  }
+  if (input.termKind === "regime_change") {
+    if (!input.targetSystem) {
+      return { ok: false, error: "targetSystem is required for regime_change terms." };
+    }
+    return {
+      ok: true,
+      term: {
+        kind: "regime_change",
+        targetSystem: input.targetSystem as GovernmentType,
+        ...(input.rulingPartyId != null ? { rulingPartyId: input.rulingPartyId } : {}),
+      },
+    };
+  }
   if (!input.indemnityAmount) {
     return { ok: false, error: "indemnityAmount is required for indemnity terms." };
   }
@@ -233,6 +284,60 @@ function buildPeaceTerm(
     return { ok: false, error: "Invalid indemnity payer country." };
   }
   return { ok: true, term: { kind: "indemnity", payer, amount: input.indemnityAmount } };
+}
+
+async function loadPeaceTermValidationContext(
+  db: Db,
+  term: PeaceTerm,
+  targetCountry: CountryId
+): Promise<
+  | {
+      ok: true;
+      maxAmount?: number;
+      targetSystem?: GovernmentType;
+      targetPartyIds?: number[] | null;
+    }
+  | { ok: false; error: string }
+> {
+  if (term.kind === "indemnity") {
+    const payerBudget = await federalBudgetCollection<{ gdp?: number }>(db).findOne(
+      { countryId: term.payer },
+      { projection: { gdp: 1 } }
+    );
+    const cap = maxIndemnityForGdp(payerBudget?.gdp);
+    if (cap === null) {
+      return { ok: false, error: "Payer GDP is unavailable to bound indemnity." };
+    }
+    return { ok: true, maxAmount: cap };
+  }
+  if (term.kind === "region_cession") {
+    const geo = await loadRegionCessionGeography(db, term.cedingCountry, term.receivingCountry);
+    const geoCheck = validateRegionCessionGeography(
+      {
+        regionId: term.regionId,
+        cedingCountry: term.cedingCountry,
+        receivingCountry: term.receivingCountry,
+      },
+      {
+        regions: geo.regions,
+        capitalRegionId: geo.capitalRegionId,
+        borderingRegionIds: [...(geo.borders.get(term.regionId) ?? [])],
+      }
+    );
+    if (!geoCheck.ok) return { ok: false, error: geoCheck.error };
+    return { ok: true };
+  }
+  if (term.kind === "regime_change") {
+    const targetConfig = COUNTRY_CONFIGS[targetCountry];
+    const targetPartyIds =
+      term.rulingPartyId != null ? await loadPartySequentialIds(db, targetCountry) : null;
+    return {
+      ok: true,
+      targetSystem: targetConfig?.governmentType,
+      targetPartyIds,
+    };
+  }
+  return { ok: true };
 }
 
 function buildForeignPolicyChoice(action: AntagonistActInput["action"]): ForeignPolicyChoice {
@@ -910,29 +1015,24 @@ export async function executeAntagonistAction(
         note = termResult.error;
         executionStatus = "rejected";
       } else {
-        let maxAmount: number | undefined;
-        let gdpUnavailable = false;
-        if (termResult.term.kind === "indemnity") {
-          const payerBudget = await federalBudgetCollection<{ gdp?: number }>(db).findOne(
-            { countryId: termResult.term.payer },
-            { projection: { gdp: 1 } }
-          );
-          const cap = maxIndemnityForGdp(payerBudget?.gdp);
-          if (cap === null) {
-            gdpUnavailable = true;
-          } else {
-            maxAmount = cap;
-          }
-        }
-        const check = gdpUnavailable
-          ? { ok: false as const, error: "Payer GDP is unavailable to bound indemnity." }
+        const validationCtx = await loadPeaceTermValidationContext(
+          db,
+          termResult.term,
+          action.targetCountryId
+        );
+        const leaver: CountryId =
+          termResult.term.kind === "region_cession" ? termResult.term.cedingCountry : countryId;
+        const check = !validationCtx.ok
+          ? { ok: false as const, error: validationCtx.error }
           : validatePeaceOffer(
               conflict,
               countryId,
               action.targetCountryId,
               termResult.term,
-              countryId,
-              maxAmount
+              leaver,
+              validationCtx.maxAmount,
+              validationCtx.targetSystem,
+              validationCtx.targetPartyIds
             );
         if (!check.ok) {
           note = check.error;
@@ -947,7 +1047,7 @@ export async function executeAntagonistAction(
             conflictId: conflict._id,
             fromCountry: countryId,
             toCountry: action.targetCountryId,
-            leaver: countryId,
+            leaver,
             term: termResult.term,
             ...(sanitizedJustification ? { justification: sanitizedJustification } : {}),
             status: "pending",
@@ -1026,29 +1126,24 @@ export async function executeAntagonistAction(
           note = termResult.error;
           executionStatus = "rejected";
         } else {
-          let maxAmount: number | undefined;
-          let gdpUnavailable = false;
-          if (termResult.term.kind === "indemnity") {
-            const payerBudget = await federalBudgetCollection<{ gdp?: number }>(db).findOne(
-              { countryId: termResult.term.payer },
-              { projection: { gdp: 1 } }
-            );
-            const cap = maxIndemnityForGdp(payerBudget?.gdp);
-            if (cap === null) {
-              gdpUnavailable = true;
-            } else {
-              maxAmount = cap;
-            }
-          }
-          const check = gdpUnavailable
-            ? { ok: false as const, error: "Payer GDP is unavailable to bound indemnity." }
+          const validationCtx = await loadPeaceTermValidationContext(
+            db,
+            termResult.term,
+            existing.fromCountry
+          );
+          const leaver: CountryId =
+            termResult.term.kind === "region_cession" ? termResult.term.cedingCountry : countryId;
+          const check = !validationCtx.ok
+            ? { ok: false as const, error: validationCtx.error }
             : validatePeaceOffer(
                 conflict,
                 countryId,
                 existing.fromCountry,
                 termResult.term,
-                countryId,
-                maxAmount
+                leaver,
+                validationCtx.maxAmount,
+                validationCtx.targetSystem,
+                validationCtx.targetPartyIds
               );
           if (!check.ok) {
             note = check.error;
@@ -1070,7 +1165,7 @@ export async function executeAntagonistAction(
                 conflictId: conflict._id,
                 fromCountry: countryId,
                 toCountry: existing.fromCountry,
-                leaver: countryId,
+                leaver,
                 term: termResult.term,
                 ...(sanitizedJustification ? { justification: sanitizedJustification } : {}),
                 status: "pending",

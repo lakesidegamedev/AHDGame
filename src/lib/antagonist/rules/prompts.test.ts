@@ -45,13 +45,15 @@ describe("antagonist runner prompts", () => {
 
   it("embeds every allowed action type, forbids invented names, and avoids em/en dashes", () => {
     const schemaTypes = extractSchemaActionTypes();
-    for (const countryId of ["RU", "CN", "DE", "UK", "JP"] as const) {
+    for (const countryId of ["RU", "CN", "DE", "UK", "JP", "FR", "BR"] as const) {
       const prompt = buildAntagonistSystemPrompt(countryId);
       expect(prompt).toBe(DOCTRINE_BY_COUNTRY[countryId].systemPrompt);
       for (const actionType of schemaTypes) {
         expect(prompt, `${countryId} missing ${actionType}`).toContain(`- ${actionType}:`);
       }
       expect(prompt).toContain("diplomatic_outreach");
+      expect(prompt).toContain("region_cession");
+      expect(prompt).toContain("regime_change");
       expect(prompt).toContain("policyGoals");
       expect(prompt).toContain("no_action");
       expect(prompt).toContain(ANTAGONIST_EXAMPLE_JSON);
@@ -61,13 +63,20 @@ describe("antagonist runner prompts", () => {
   });
 
   it("provides coalition fallback doctrines for promoted countries", () => {
-    for (const countryId of ["FR", "BR", "PL", "TR", "IT", "SE", "NG"] as const) {
+    for (const countryId of ["PL", "TR", "IT", "SE", "NG"] as const) {
       const doctrine = resolveDoctrineForCountry(countryId);
       expect(doctrine.id).toBe(`${countryId.toLowerCase()}-coalition-doctrine`);
       expect(doctrine.stateFile).toBe(`${countryId.toLowerCase()}-doctrine.json`);
       expect(doctrine.systemPrompt).toContain("policyGoals");
       expect(doctrine.systemPrompt.includes("\u2014")).toBe(false);
     }
+  });
+
+  it("gives FR and BR dedicated built-in doctrines", () => {
+    expect(resolveDoctrineForCountry("FR").id).toBe("paris-doctrine");
+    expect(resolveDoctrineForCountry("FR").stateFile).toBe("paris-doctrine.json");
+    expect(resolveDoctrineForCountry("BR").id).toBe("brasilia-doctrine");
+    expect(resolveDoctrineForCountry("BR").stateFile).toBe("brasilia-doctrine.json");
   });
 
   it("ships a valid JSON example matching antagonistActSchema", () => {

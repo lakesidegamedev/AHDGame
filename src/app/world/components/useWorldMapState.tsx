@@ -43,6 +43,7 @@ export function useWorldMapState({
     worldMetrics,
     partyData,
     corpsData,
+    diplomacyOverlay,
     countryIdToIso,
     compareMode,
     setCompareMode,
@@ -197,6 +198,29 @@ export function useWorldMapState({
         return corpsCountToColor(entry.count, corpsData?.maxCount ?? 1);
       }
 
+      if (metricFilter.type === "wars") {
+        const warCountryId = id.startsWith("bi:")
+          ? id.slice(3).split(":")[0]
+          : ISO_TO_COUNTRY_ID[id];
+        if (warCountryId && diplomacyOverlay?.warCountryIds.includes(warCountryId)) {
+          return "rgba(220, 38, 38, 0.85)";
+        }
+        return defaultColor;
+      }
+
+      if (metricFilter.type === "sanctions") {
+        const sanctionCountryId = id.startsWith("bi:")
+          ? id.slice(3).split(":")[0]
+          : ISO_TO_COUNTRY_ID[id];
+        if (!sanctionCountryId || !diplomacyOverlay) return defaultColor;
+        const isTarget = diplomacyOverlay.sanctionTargetIds.includes(sanctionCountryId);
+        const isSource = diplomacyOverlay.sanctionSourceIds.includes(sanctionCountryId);
+        if (isTarget && isSource) return "rgba(168, 85, 247, 0.82)";
+        if (isTarget) return "rgba(234, 88, 12, 0.85)";
+        if (isSource) return "rgba(59, 130, 246, 0.72)";
+        return defaultColor;
+      }
+
       // All other filters require world metrics data
       const countryId = id.startsWith("bi:") ? id.slice(3).split(":")[0] : ISO_TO_COUNTRY_ID[id];
       const country = getWorldMetricsCountry(worldMetrics, countryId, id);
@@ -221,7 +245,7 @@ export function useWorldMapState({
 
       return defaultColor;
     },
-    [metricFilter, worldMetrics, partyData, corpsData, countryAccess]
+    [metricFilter, worldMetrics, partyData, corpsData, diplomacyOverlay, countryAccess]
   );
 
   // --- Refs (no re-renders) ---

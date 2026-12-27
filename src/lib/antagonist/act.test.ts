@@ -57,6 +57,7 @@ function seedPendingCnWorld(db: MockDb, evilKeirConfig: Record<string, unknown>)
     "militaryUnits",
     "conflicts",
     "livingConflicts",
+    "crises",
     "crisisInteractions",
     "tradeEmbargoes",
     "tariffs",
