@@ -1,6 +1,6 @@
 export const backgroundCountriesContent = `# Background Countries
 
-Not every country in a 2027 world is played out region by region. Sixteen of them are **background countries**: Ireland, Brazil, Nigeria, Russia, Poland, Hungary, Romania, Bulgaria, France, Italy, Spain, Sweden, Turkey, Austria, Finland and Greece. They run as whole economies with a government, a currency, a trading account and a stance abroad, but they have no regions, legislature or politicians you can play. The United States is the player country, and the UK, Germany, Japan and China are run by computer-controlled parties that players can take over later (see [NPPs Overview](/wiki/npps-overview)). Other start dates and the older worlds have background countries too, but 2027 is the only one where they are authored trading economies with a national state.
+Not every country in a 2027 world is played out region by region. Thirteen of them are **background countries**: Ireland, Nigeria, Poland, Hungary, Romania, Bulgaria, Italy, Spain, Sweden, Turkey, Austria, Finland and Greece. They run as whole economies with a government, a currency, a trading account and a stance abroad, but they have no regions, legislature or politicians you can play. The United States is the player country, and the UK, Germany, Japan, China, Russia, France and Brazil are run by computer-controlled parties that players can take over later (see [NPPs Overview](/wiki/npps-overview)). Other start dates and the older worlds have background countries too, but 2027 is the only one where they are authored trading economies with a national state.
 
 ## The country page
 
@@ -51,5 +51,5 @@ Every turn a background country offers the traded part of what its economy makes
 
 Background countries give a player trading partners, bond issuers, currencies and rivals without making the world slower. Buy their bonds, hold their index fund, or trade their currency, and watch the briefs for the moves that matter. They are not places you can run for office.
 
-Applies to worlds that start in 2027. Last checked 2026-11-10, version 1.20.0.
+Applies to worlds that start in 2027. Last checked 2026-12-27, version 1.24.0.
 `;

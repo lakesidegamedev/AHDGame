@@ -131,6 +131,14 @@ export const SLUG_TO_NAME: Record<string, string> = {
   ie_pd: "Progressive Democrats",
   // ── 1953/1979 Cold-War one-party states (single National Front lists) ───────
   su_cpsu: "Communist Party of the Soviet Union",
+  // ── 2027 French Fifth Republic parties ─────────────────────────────────────
+  fr_rn: "Rassemblement national",
+  fr_re: "Renaissance",
+  fr_lfi: "La France insoumise",
+  fr_ps: "Parti socialiste",
+  fr_lr: "Les Républicains",
+  fr_eelv: "Les Écologistes",
+  fr_pcf: "Parti communiste français",
   // ── 2027 Russian Federation State Duma parties ────────────────────────────
   ru_er: "United Russia",
   ru_kprf: "Communist Party of the Russian Federation",
@@ -246,6 +254,15 @@ function generateDefaultPolicies(party: string): { economic: number; social: num
   if (party === "cn_cdl") return { economic: -1, social: 0 };
   if (party === "cn_cndca") return { economic: 1, social: 0 };
   if (party === "cn_independent") return { economic: 0, social: 0 };
+
+  // FR parties — 2027 roster
+  if (party === "fr_rn") return { economic: 1, social: 4 };
+  if (party === "fr_re") return { economic: 2, social: -1 };
+  if (party === "fr_lfi") return { economic: -4, social: -3 };
+  if (party === "fr_ps") return { economic: -2, social: -1 };
+  if (party === "fr_lr") return { economic: 3, social: 2 };
+  if (party === "fr_eelv") return { economic: -2, social: -4 };
+  if (party === "fr_pcf") return { economic: -4, social: -1 };
 
   // BR parties — modern roster
   if (party === "br_pt") return { economic: -3, social: -2 };
@@ -824,7 +841,10 @@ export async function seedFromSeats(
       seat.officeType === "caCommons" ||
       // Russian Federation State Duma and Federation Council multi-seat blocs.
       seat.officeType === "dumaDeputy" ||
-      seat.officeType === "federationCouncilMember"
+      seat.officeType === "federationCouncilMember" ||
+      // BR multi-seat regional Senate blocs carry seatsHeld; US single-seat
+      // Senate rows omit it and default to one seat at read time.
+      (seat.officeType === "senate" && seat.seatsHeld != null)
     ) {
       official.seatsHeld = seat.seatsHeld ?? 1;
     }
@@ -907,7 +927,12 @@ export async function seedHistoricalOfficials(
   // ticket), stamp governmentFormations as FORMED with presidentNppId. Early
   // country seeders may have written a pending doc before officials existed.
   const { seedBRGovernmentFormation } = await import("@/lib/admin/seed/seedBR");
-  await seedBRGovernmentFormation(db, () => {});
+  await seedBRGovernmentFormation(db, () => {}, presetId);
+
+  // France's 2027 semi-presidential formation links the seeded President and
+  // Prime Minister (the row is first written pending during the country seed).
+  const { seedFRGovernmentFormation } = await import("@/lib/admin/seed/seedFR");
+  await seedFRGovernmentFormation(db, () => {}, presetId);
 
   const { seedOpeningHouseHolders } = await import("@/lib/redistricting/seedOpeningHolders");
   await seedOpeningHouseHolders(db, presetId, log);

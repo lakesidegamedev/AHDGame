@@ -530,7 +530,7 @@ export async function POST(request: Request) {
     if (targets.includes("brDemographics")) await seedBRDemographics(db, reset, log, preset);
     if (targets.includes("brStateMetrics")) await seedBRStateMetrics(db, reset, log, preset);
     if (targets.includes("brBaselines")) await seedBRBaselines(db, reset, log, preset);
-    if (targets.includes("brGovernmentFormation")) await seedBRGovernmentFormation(db, log);
+    if (targets.includes("brGovernmentFormation")) await seedBRGovernmentFormation(db, log, preset);
     if (targets.includes("brBudgets")) await seedBrBudgets(db, reset, log, preset);
     // NG targets
     if (targets.includes("ngRegions")) await seedNGRegions(db, reset, log, preset);

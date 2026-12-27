@@ -47,13 +47,6 @@ export const BACKGROUND_2027_PROFILES: Readonly<Record<string, Background2027Pro
     trendGrowth: 0.03,
     rationale: "Small open economy built on multinational exports; low tax take on a large base.",
   },
-  BR: {
-    fiscalCapacity: 0.33,
-    stability: 0.6,
-    tradeExposure: 0.25,
-    trendGrowth: 0.02,
-    rationale: "Large, fairly closed economy; commodity exporter with polarised politics.",
-  },
   NG: {
     fiscalCapacity: 0.1,
     stability: 0.45,
@@ -90,13 +83,6 @@ export const BACKGROUND_2027_PROFILES: Readonly<Record<string, Background2027Pro
     tradeExposure: 0.6,
     trendGrowth: 0.025,
     rationale: "Small open economy joining the euro; frequent snap elections.",
-  },
-  FR: {
-    fiscalCapacity: 0.52,
-    stability: 0.72,
-    tradeExposure: 0.35,
-    trendGrowth: 0.011,
-    rationale: "High-tax services economy with slow growth and a fragmented parliament.",
   },
   IT: {
     fiscalCapacity: 0.48,
