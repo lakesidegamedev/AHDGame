@@ -538,64 +538,80 @@ export default function CabinetOfficePage() {
                     />
                   )}
 
-                  {(isTrade || Boolean(mechanics.emergency) || data.cabinetVersion !== "v2") && (
-                    <section className="space-y-4">
-                      <div className="flex items-center gap-3 border-b border-card-border/70 pb-2">
-                        <h2 className="dossier-label text-muted">Active orders &amp; powers</h2>
-                        <span className="h-px flex-1 bg-card-border/50" aria-hidden />
-                      </div>
-                      {isTrade && (
-                        <>
-                          <TradeEmbargoPanel
-                            countryId={countryId as CountryId}
-                            canAct={canAct}
-                            actionsRemaining={
-                              data.cabinetVersion === "v2" && data.resetCabinetActions
-                                ? data.resetCabinetActions.charges
-                                : (data.member?.ministerialActions ?? 0)
-                            }
-                          />
-                          <ForeignOperationsPanel
-                            countryId={countryId as CountryId}
-                            canAct={canAct}
-                            onUpdate={refetch}
-                          />
-                        </>
-                      )}
-
-                      {mechanics.emergency && (
-                        <EmergencyMechanicPanel
-                          config={mechanics.emergency}
-                          regionData={data.regionData}
+                  <section className="space-y-4">
+                    <div className="flex items-center gap-3 border-b border-card-border/70 pb-2">
+                      <h2 className="dossier-label text-muted">Active orders &amp; powers</h2>
+                      <span className="h-px flex-1 bg-card-border/50" aria-hidden />
+                    </div>
+                    {data.cabinetVersion === "v2" &&
+                      (data.resetCabinetActions ? (
+                        <ResetCabinetActionPanel
+                          model={data.resetCabinetActions}
+                          canAct={canAct}
+                          countryCode={countryCode}
+                          positionId={positionId}
+                          currencySymbol={currencySymbol}
+                          onUpdate={refetch}
+                        />
+                      ) : (
+                        <p
+                          role="status"
+                          className="rounded-xl border border-card-border bg-card p-5 text-muted"
+                        >
+                          {translateActions("unavailable")}
+                        </p>
+                      ))}
+                    {isTrade && (
+                      <>
+                        <TradeEmbargoPanel
+                          countryId={countryId as CountryId}
+                          canAct={canAct}
                           actionsRemaining={
                             data.cabinetVersion === "v2" && data.resetCabinetActions
                               ? data.resetCabinetActions.charges
                               : (data.member?.ministerialActions ?? 0)
                           }
+                        />
+                        <ForeignOperationsPanel
+                          countryId={countryId as CountryId}
                           canAct={canAct}
-                          countryCode={countryCode}
-                          positionId={positionId}
-                          cabinetVersion={data.cabinetVersion}
                           onUpdate={refetch}
                         />
-                      )}
+                      </>
+                    )}
 
-                      {data.cabinetVersion !== "v2" && (
-                        <MinisterialOrderPanel
-                          orders={data.orders}
-                          activeOrders={data.activeOrders}
-                          actionsRemaining={data.member?.ministerialActions ?? 0}
-                          canAct={canAct}
-                          countryCode={countryCode}
-                          positionId={positionId}
-                          singleRegionFocus={mechanics.singleRegionFocus ?? null}
-                          regionData={data.regionData}
-                          topUp={data.ministerialTopUp ?? null}
-                          onUpdate={refetch}
-                        />
-                      )}
-                    </section>
-                  )}
+                    {mechanics.emergency && (
+                      <EmergencyMechanicPanel
+                        config={mechanics.emergency}
+                        regionData={data.regionData}
+                        actionsRemaining={
+                          data.cabinetVersion === "v2" && data.resetCabinetActions
+                            ? data.resetCabinetActions.charges
+                            : (data.member?.ministerialActions ?? 0)
+                        }
+                        canAct={canAct}
+                        countryCode={countryCode}
+                        positionId={positionId}
+                        cabinetVersion={data.cabinetVersion}
+                        onUpdate={refetch}
+                      />
+                    )}
+
+                    {data.cabinetVersion !== "v2" && (
+                      <MinisterialOrderPanel
+                        orders={data.orders}
+                        activeOrders={data.activeOrders}
+                        actionsRemaining={data.member?.ministerialActions ?? 0}
+                        canAct={canAct}
+                        countryCode={countryCode}
+                        positionId={positionId}
+                        singleRegionFocus={mechanics.singleRegionFocus ?? null}
+                        regionData={data.regionData}
+                        topUp={data.ministerialTopUp ?? null}
+                        onUpdate={refetch}
+                      />
+                    )}
+                  </section>
 
                   {!mechanics.singleRegionFocus && mechanics.regionalMetrics.length > 0 && (
                     <section className="space-y-3">
@@ -633,7 +649,7 @@ export default function CabinetOfficePage() {
                 </div>
               )}
 
-              {(activeTab === "overview" || activeTab === "actions") &&
+              {activeTab === "actions" &&
                 data.cabinetVersion === "v2" &&
                 (data.resetCabinetActions ? (
                   <ResetCabinetActionPanel
