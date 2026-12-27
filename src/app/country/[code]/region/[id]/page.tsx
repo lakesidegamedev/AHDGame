@@ -622,7 +622,7 @@ async function renderGenericRegion(countryId: CountryId, regionCode: string) {
           flagSrc={STATE_FLAGS[state._id] ? `/api/flags/${state._id}` : null}
           bannerSrc={resolveRegionBannerImage(countryId, state._id, state.bannerImage) ?? null}
           population={formatPopulation(state.population)}
-          gdp={formatGDP(state.gdp, getCurrencyPrefix(countryId))}
+          gdp={formatGDP(state.gdp, getCurrencyPrefix(countryId, undefined, activePreset))}
           districts={{
             label: `${countryConfig.legislature?.lowerChamber?.shortName ?? "House"} districts`,
             count: state.houseDistricts,

@@ -22,6 +22,12 @@ describe("getCurrencyPrefix", () => {
     expect(getCurrencyPrefix("TR")).toBe("₺");
   });
 
+  it("uses the preset-aware home currency when a world preset is given", () => {
+    expect(getCurrencyPrefix("IT", undefined, "2027-default")).toBe("€");
+    expect(getCurrencyPrefix("IT", undefined, "2019-default")).not.toBe("€");
+    expect(getCurrencyPrefix("IT", "JPY", "2027-default")).toBe("¥");
+  });
+
   it("honors an explicit currency-code override and falls back to $ for unknown input", () => {
     expect(getCurrencyPrefix("SCO", "JPY")).toBe("¥");
     expect(getCurrencyPrefix(undefined)).toBe("$");

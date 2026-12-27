@@ -6,7 +6,7 @@ import type { PolicyRecordResponse } from "@/lib/policy/types";
 import { isLawRecord, type NationalAxes } from "@/lib/policy/nationalAxes";
 import { PositionBadges } from "@/components/PositionBadges";
 import { InfoTooltip } from "@/components/InfoTooltip";
-import { formatPartyCountryMoney } from "@/lib/utils/formattersCore";
+import { usePartyCountryMoney } from "@/hooks/useCountryCurrency";
 import {
   positionBucketHex,
   getEconomicPositionName,
@@ -112,6 +112,7 @@ export function StatuteBook({
   const [expanded, setExpanded] = useState<Set<string>>(
     () => new Set(domains[0] ? [domains[0].domain] : [])
   );
+  const formatPartyCountryMoney = usePartyCountryMoney();
   const [seenOpenDomain, setSeenOpenDomain] = useState(openDomain);
   if (openDomain !== seenOpenDomain) {
     setSeenOpenDomain(openDomain);

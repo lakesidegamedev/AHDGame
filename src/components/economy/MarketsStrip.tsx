@@ -3,6 +3,7 @@
 import Link from "next/link";
 import type { CountryId } from "@/lib/constants/countriesCore";
 import { getCurrencyPrefix } from "@/lib/utils/budgetCalculations";
+import { useCountryCurrencyPrefix } from "@/hooks/useCountryCurrency";
 import { useCurrency } from "@/contexts/CurrencyContext";
 import { forexUrl, stockmarketUrl } from "@/lib/urls";
 
@@ -56,7 +57,8 @@ function Card({
  * own convention.
  */
 export function MarketsStrip({ countryId, markets }: MarketsStripProps) {
-  const prefix = getCurrencyPrefix(countryId as CountryId);
+  const currencyPrefix = useCountryCurrencyPrefix();
+  const prefix = currencyPrefix(countryId as CountryId);
   // `stockMarketCap` is ANCHOR-denominated (see lib/stockExchange/aggregate), so
   // it goes through formatAmount like the identical figure on the stock market
   // page this card links to. Stamping the country's local prefix on it, as this

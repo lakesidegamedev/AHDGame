@@ -15,7 +15,7 @@ import type {
   PartyViewerData as UserData,
 } from "../../../../../../lib/parties/dto/partyView";
 import { treasuryReducer, type TreasuryAction } from "./treasuryReducer";
-import { fmt } from "./helpers";
+import { useFmt } from "./helpers";
 import { TreasuryOverview } from "./TreasuryOverview";
 import { TreasuryGotvControl } from "./TreasuryGotvControl";
 import { TreasuryRegistrationControl } from "./TreasuryRegistrationControl";
@@ -100,6 +100,7 @@ export function TreasuryPanel({
   onUserRefresh,
   user,
 }: TreasuryPanelProps) {
+  const fmt = useFmt();
   const partyBaseUrl = partyApiUrl(countryId, party.id);
   const { showToast } = useToast();
   const { baseRates } = useCurrency();

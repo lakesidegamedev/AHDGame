@@ -1,5 +1,6 @@
 import { currencySymbolSep } from "@/lib/currency/symbolSep";
 import { getCurrencyPrefix } from "@/lib/utils/budgetCalculations";
+import { useWorldFlags } from "@/hooks/useWorldFlags";
 import type { ResetMetricCountry, ResetMetricRow } from "./ResetMetricBoard";
 
 export type ResetMetricDetailResponse = Readonly<{
@@ -13,10 +14,11 @@ export type ResetMetricDetailResponse = Readonly<{
 function historyValueLabel(
   metric: ResetMetricRow,
   countryId: ResetMetricCountry,
-  value: number
+  value: number,
+  preset?: string | null
 ): string {
   if (metric.id === "02") {
-    const symbol = getCurrencyPrefix(countryId);
+    const symbol = getCurrencyPrefix(countryId, undefined, preset);
     const formatted = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 }).format(value);
     return `${symbol}${currencySymbolSep(symbol)}${formatted}`;
   }
@@ -43,6 +45,7 @@ export function ResetMetricHistoryChart({
   metric: ResetMetricRow;
   history: Array<{ turn: number; value: number }>;
 }) {
+  const preset = useWorldFlags().preset;
   if (history.length === 0) {
     return (
       <div className="flex h-48 items-center justify-center rounded-md border border-dashed border-card-border bg-card-muted text-body-sm italic text-muted">
@@ -131,7 +134,7 @@ export function ResetMetricHistoryChart({
               height={height - padY * 2}
               fill="transparent"
             >
-              <title>{`Turn ${point.turn}: ${historyValueLabel(metric, countryId, point.value)}`}</title>
+              <title>{`Turn ${point.turn}: ${historyValueLabel(metric, countryId, point.value, preset)}`}</title>
             </rect>
             <circle
               cx={xOf(point.turn)}
@@ -156,7 +159,7 @@ export function ResetMetricHistoryChart({
               {history.map((point) => (
                 <tr key={point.turn}>
                   <td>{point.turn}</td>
-                  <td>{historyValueLabel(metric, countryId, point.value)}</td>
+                  <td>{historyValueLabel(metric, countryId, point.value, preset)}</td>
                 </tr>
               ))}
             </tbody>
@@ -165,11 +168,11 @@ export function ResetMetricHistoryChart({
       </details>
       <div className="flex justify-between gap-4 text-body-sm text-muted">
         <span>
-          Turn {first.turn}: {historyValueLabel(metric, countryId, first.value)}
+          Turn {first.turn}: {historyValueLabel(metric, countryId, first.value, preset)}
         </span>
         <span>Hover the line for each recorded turn</span>
         <span>
-          Turn {last.turn}: {historyValueLabel(metric, countryId, last.value)}
+          Turn {last.turn}: {historyValueLabel(metric, countryId, last.value, preset)}
         </span>
       </div>
     </div>

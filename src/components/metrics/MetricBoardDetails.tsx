@@ -13,6 +13,7 @@ import { currencySymbolSep } from "@/lib/currency/symbolSep";
 import type { PrimaryMetricDefinition } from "@/lib/resetMetrics/catalog";
 import type { OpeningMetricObservation } from "@/lib/resetMetrics/rules/openingObservation";
 import { getCurrencyPrefix } from "@/lib/utils/budgetCalculations";
+import { useWorldFlags } from "@/hooks/useWorldFlags";
 
 import type { GovernanceStyleScore } from "@/lib/governanceStyle/score";
 import type { MetricLawState } from "@/lib/resetLegislation/rules/metricPolicyStatus";
@@ -99,11 +100,15 @@ export function readableCategory(category: string): string {
     .replace(/^./, (letter) => letter.toUpperCase());
 }
 
-export function valueLabel(row: ResetMetricRow, countryId: ResetMetricCountry): string {
+export function valueLabel(
+  row: ResetMetricRow,
+  countryId: ResetMetricCountry,
+  preset?: string | null
+): string {
   const value = row.observation.value;
   if (value === null) return "Unavailable";
   if (row.id === "02") {
-    const symbol = getCurrencyPrefix(countryId);
+    const symbol = getCurrencyPrefix(countryId, undefined, preset);
     const formatted = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 }).format(value);
     return `${symbol}${currencySymbolSep(symbol)}${formatted}`;
   }
@@ -162,7 +167,8 @@ export function interpretationTone(
 export function regionalDifferenceLabel(
   metric: ResetMetricRow,
   countryId: ResetMetricCountry,
-  delta: number
+  delta: number,
+  preset?: string | null
 ): { text: string; className: string } {
   if (Math.abs(delta) < 0.005)
     return { text: "Matches the national figure", className: "text-muted" };
@@ -170,7 +176,7 @@ export function regionalDifferenceLabel(
   const formatted = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 }).format(absolute);
   let amount: string;
   if (metric.id === "02") {
-    const symbol = getCurrencyPrefix(countryId);
+    const symbol = getCurrencyPrefix(countryId, undefined, preset);
     amount = `${symbol}${currencySymbolSep(symbol)}${new Intl.NumberFormat("en-US", {
       maximumFractionDigits: 0,
     }).format(absolute)}`;
@@ -418,6 +424,7 @@ export function MetricRow({
   metric: ResetMetricRow;
   onOpen: () => void;
 }) {
+  const preset = useWorldFlags().preset;
   return (
     <article className="rounded-lg border border-card-border bg-card shadow-card transition-colors">
       <div
@@ -486,7 +493,7 @@ export function MetricRow({
         </div>
         <div className="w-72 max-w-[35%] flex-shrink-0 text-right">
           <div className="text-heading font-extrabold leading-tight tabular-nums text-foreground">
-            {valueLabel(metric, countryId)}
+            {valueLabel(metric, countryId, preset)}
           </div>
           <div
             className="mt-0.5 text-body-sm text-muted"
@@ -693,6 +700,7 @@ export function MetricDetail({
   onBack: () => void;
   onOpenMetric: (metric: ResetMetricRow) => void;
 }) {
+  const preset = useWorldFlags().preset;
   const requestKey = JSON.stringify([board.countryId, board.regionId, metric.id]);
   const [result, setResult] = useState<{
     key: string;
@@ -733,7 +741,8 @@ export function MetricDetail({
       ? regionalDifferenceLabel(
           metric,
           board.countryId,
-          metric.observation.value - detail.nationalValue
+          metric.observation.value - detail.nationalValue,
+          preset
         )
       : null;
   const regionalRank =
@@ -760,7 +769,7 @@ export function MetricDetail({
           </div>
           <div className="text-right">
             <div className="text-heading font-extrabold tabular-nums text-foreground">
-              {valueLabel(metric, board.countryId)}
+              {valueLabel(metric, board.countryId, preset)}
             </div>
             {regionalComparison && (
               <div className={`mt-1 text-body-sm tabular-nums ${regionalComparison.className}`}>
@@ -825,7 +834,7 @@ export function MetricDetail({
                         >
                           <span className="text-foreground">{region.name}</span>
                           <span className="text-right tabular-nums text-foreground">
-                            {valueLabel(row, board.countryId)}
+                            {valueLabel(row, board.countryId, preset)}
                           </span>
                         </div>
                       );

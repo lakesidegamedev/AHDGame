@@ -4,6 +4,7 @@ import {
   type CurrencyCode,
 } from "@/lib/constants/currencyCodes";
 import { currencySymbolSep } from "@/lib/currency/symbolSep";
+import { getSeedCurrencyCode } from "@/lib/currency/rules/seedCurrencyCode";
 import type { CountryId } from "@/lib/constants/countriesCore";
 import { parseCountryParam } from "@/lib/country/parseCountryParam";
 import { STARTING_YEAR } from "@/lib/constants/calendar";
@@ -60,10 +61,15 @@ export function formatCurrency(amount: number, currency = "USD"): string {
 }
 
 /**
- * Format a party treasury / hourly amount in the country's home currency (e.g. GBP for UK).
+ * Resolve the currency a country's domestic amounts display in.
+ * With a world `preset`, use the preset-aware home currency (e.g. EUR for Italy
+ * in a euro-adopted 2027 world); without one, fall back to the legacy map.
  * Accepts URL-style codes (`uk`), API `countryId` (`UK`), or other casing.
  */
-export function formatPartyCountryMoney(amount: number, countryId: string): string {
+export function resolveCountryDisplayCurrency(
+  countryId: string,
+  preset?: string | null
+): CurrencyCode {
   const trimmed = countryId?.trim() ?? "";
   // Resolve against COUNTRY_CURRENCY_MAP directly so runtime-activated countries
   // (seceded SCO/WAL) resolve too — a static CountryId allowlist would wrongly
@@ -71,8 +77,20 @@ export function formatPartyCountryMoney(amount: number, countryId: string): stri
   const upper = trimmed.toUpperCase() as CountryId;
   const parsed: CountryId | null =
     upper in COUNTRY_CURRENCY_MAP ? upper : parseCountryParam(trimmed.toLowerCase() || null);
-  const currency: CurrencyCode = parsed ? COUNTRY_CURRENCY_MAP[parsed] : "USD";
-  return formatCurrency(amount, currency);
+  if (!parsed) return "USD";
+  return preset ? getSeedCurrencyCode(parsed, preset) : COUNTRY_CURRENCY_MAP[parsed];
+}
+
+/**
+ * Format a party treasury / hourly amount in the country's home currency (e.g. GBP for UK).
+ * Pass the world `preset` so a euro-adopted world shows EUR rather than the legacy code.
+ */
+export function formatPartyCountryMoney(
+  amount: number,
+  countryId: string,
+  preset?: string | null
+): string {
+  return formatCurrency(amount, resolveCountryDisplayCurrency(countryId, preset));
 }
 
 /**
