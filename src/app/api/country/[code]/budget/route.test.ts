@@ -115,7 +115,7 @@ describe("POST /api/country/[code]/budget", () => {
     const response = await POST(
       postBudget({
         action: "table",
-        taxRates: { "uk.tax.incomeTax": 46 },
+        taxRates: { "uk.tax.incomeTax__income_high": 46 },
         programLevels: {},
       }),
       { params: Promise.resolve({ code: "uk" }) }
@@ -132,10 +132,28 @@ describe("POST /api/country/[code]/budget", () => {
       expect.objectContaining({
         chancellorCharacterId: primeMinisterId,
         chancellorName: "Prime Minister",
-        taxRates: { "uk.tax.incomeTax": 46 },
+        taxRates: { "uk.tax.incomeTax__income_high": 46 },
         programLevels: {},
       })
     );
+  });
+
+  it("refuses the unexpanded income-tax lever instead of failing later in the Budget compiler", async () => {
+    const response = await POST(
+      postBudget({
+        action: "table",
+        taxRates: { "uk.tax.incomeTax": 60 },
+        programLevels: {},
+      }),
+      { params: Promise.resolve({ code: "uk" }) }
+    );
+    if (!response) throw new Error("route returned no response");
+
+    expect(response.status).toBe(400);
+    expect((await response.json()).error).toContain(
+      "Choose a separate low, middle, or high income-tax provision."
+    );
+    expect(compileAndTableBudgetMock).not.toHaveBeenCalled();
   });
 
   it.each(["us", "ca"])("routes %s spending limits to the annual budget command", async (code) => {
@@ -261,5 +279,39 @@ describe("GET /api/country/[code]/budget", () => {
 
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toEqual(expect.objectContaining({ voteBill: null }));
+  });
+
+  it("offers the expanded income-tax tier levers with their live per-tier rates", async () => {
+    const { getCatalog } = await import("@/lib/politicalLegislation/catalog");
+    getDbMock.mockResolvedValue(
+      dbWithBills([], {
+        revenue: { total: 70 },
+        spending: { total: 80 },
+        gdp: 500,
+        debt: { principal: 200 },
+        taxRates: { incomeTax: 20, incomeTaxLow: 20, incomeTaxMiddle: 30, incomeTaxHigh: 45 },
+      })
+    );
+    const response = await GET(new Request("http://localhost/api/country/uk/budget"), {
+      params: Promise.resolve({ code: "uk" }),
+    });
+    if (!response) throw new Error("route returned no response");
+    expect(response.status).toBe(200);
+    const json = await response.json();
+    const levers: Array<{ id: string; currentRate: number }> = json.taxLevers;
+    const byId = new Map(levers.map((lever) => [lever.id, lever]));
+
+    // The consolidated income-tax law cannot be compiled into a provision, so
+    // the page must not offer it.
+    expect(byId.has("uk.tax.incomeTax")).toBe(false);
+    expect(byId.get("uk.tax.incomeTax__income_high")?.currentRate).toBe(45);
+    expect(byId.get("uk.tax.incomeTax__income_middle")?.currentRate).toBe(30);
+    expect(byId.get("uk.tax.incomeTax__income_low")?.currentRate).toBe(20);
+    const catalogIds = new Set(
+      getCatalog("UK")
+        .filter((law) => law.kind === "tax")
+        .map((law) => law.id)
+    );
+    expect(levers.every((lever) => catalogIds.has(lever.id))).toBe(true);
   });
 });

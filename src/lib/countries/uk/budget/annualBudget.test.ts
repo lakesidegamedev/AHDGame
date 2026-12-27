@@ -112,6 +112,18 @@ describe("buildAnnualBudgetProvisions", () => {
     });
   });
 
+  it("explains the consolidated income-tax lever cannot be compiled as one rate", async () => {
+    const result = await buildAnnualBudgetProvisions(fakeDb(), {
+      taxRates: { "uk.tax.incomeTax": 60 },
+      programLevels: {},
+    });
+
+    expect(result).toEqual({
+      ok: false,
+      error: "Choose a separate low, middle, or high income-tax provision.",
+    });
+  });
+
   it("rejects impossible law levels instead of creating an inert Budget", async () => {
     const result = await buildAnnualBudgetProvisions(fakeDb(), {
       taxRates: {},

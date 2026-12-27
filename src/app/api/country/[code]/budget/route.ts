@@ -25,6 +25,8 @@ import { getGameState } from "@/lib/gameState";
 import { STARTING_YEAR, TURNS_PER_YEAR } from "@/lib/constants/turnTime";
 import { calculateFiscalYear } from "@/lib/budget/fiscalYear";
 import { UK_LAWS } from "@/lib/countries/uk/data/ukLaws";
+import { getCatalog } from "@/lib/politicalLegislation/catalog";
+import { currentTaxSliderRate } from "@/lib/politicalLegislation/taxSlider";
 import { getCabinetMembersCollection } from "@/lib/db/collections/cabinetMembers";
 import { getGovernmentFormationsCollection } from "@/lib/db/collections/governmentFormation";
 import { getEnactedLevels } from "@/lib/politicalLegislation/enactedLevels";
@@ -53,14 +55,23 @@ const bodySchema = z.object({
   action: z.enum(["preview", "save", "table"]).optional().default("save"),
 });
 
-const TAX_LEVERS = UK_LAWS.filter((l) => l.id.startsWith("uk.tax.")).map((l) => ({
-  id: l.id,
-  label: l.title ?? l.id,
-  taxType: l.taxPolicy?.taxType ?? "",
-  minRate: l.taxPolicy?.minRate ?? 0,
-  maxRate: l.taxPolicy?.maxRate ?? 100,
-  step: l.taxPolicy?.step ?? 1,
-}));
+/**
+ * Tax levers come from the catalog rather than the raw law book: the catalog
+ * expands the consolidated income-tax law into separate low, middle and high
+ * income-tax and capital-gains levers, and those expanded ids are what the
+ * Budget compiler can turn into provisions.
+ */
+const TAX_LEVERS = getCatalog("UK")
+  .filter((l) => l.kind === "tax" && l.taxPolicy)
+  .map((l) => ({
+    id: l.id,
+    label: l.title ?? l.id,
+    taxType: l.taxPolicy!.taxType,
+    minRate: l.taxPolicy!.minRate ?? 0,
+    maxRate: l.taxPolicy!.maxRate ?? 100,
+    step: l.taxPolicy!.step ?? 1,
+    baselineRate: l.taxPolicy!.baselineRate,
+  }));
 
 const PROGRAM_LEVERS = UK_LAWS.filter(
   (law) => law.kind !== "tax" && law.allowedScope !== "regional"
@@ -164,8 +175,13 @@ export async function GET(request: Request, { params }: { params: Promise<{ code
       canAuthor: ctx.isChancellor || ctx.isActingChancellor,
       chancellorVacant: ctx.chancellorVacant,
       taxLevers: TAX_LEVERS.map((lever) => ({
-        ...lever,
-        currentRate: federalBudget?.taxRates?.[lever.taxType] ?? 0,
+        id: lever.id,
+        label: lever.label,
+        taxType: lever.taxType,
+        minRate: lever.minRate,
+        maxRate: lever.maxRate,
+        step: lever.step,
+        currentRate: currentTaxSliderRate(lever, federalBudget?.taxRates),
       })),
       programLevers: PROGRAM_LEVERS.map((lever) => ({
         ...lever,
