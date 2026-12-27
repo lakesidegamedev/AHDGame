@@ -13,6 +13,19 @@ export type ImpeachmentStage =
 export type ImpeachmentVoteValue = "aye" | "nay" | "abstain";
 
 /**
+ * Frozen roster of the chamber trying a case, captured when that stage's
+ * voting opened (filing, or the House->Senate advance). `weights` maps a voter
+ * key (characterId or `npp_<id>`) to the seats it held then, and `seats` is the
+ * whole chamber at that moment. A stage is decided on the chamber that sat
+ * when it opened, so an election resolving on the same turn the voting window
+ * closes cannot re-weight the ballots after they were cast.
+ */
+export interface ImpeachmentChamberSnapshot {
+  seats: number;
+  weights: Record<string, number>;
+}
+
+/**
  * A two-chamber presidential impeachment. Modeled on {@link NoConfidenceVote}
  * but with a sequential House (impeach on a seat-weighted majority of ALL
  * seats) then Senate (convict on a seat-weighted two-thirds of ALL seats) state
@@ -62,6 +75,10 @@ export interface Impeachment {
   senateVotesAbstain: number;
   senateVotes: Record<string, ImpeachmentVoteValue>;
   senateVotingEndsOnTurn: number | null;
+
+  /** Chamber roster captured when each stage's voting opened (legacy cases lack these). */
+  houseChamber?: ImpeachmentChamberSnapshot;
+  senateChamber?: ImpeachmentChamberSnapshot;
 
   whippedFromVote?: WhippedFromVoteMap;
 

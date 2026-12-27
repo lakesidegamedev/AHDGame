@@ -47,6 +47,7 @@ function LegacyProposeStateBillModal({
   adminOverride: boolean;
   proposeViaPartyNpp?: boolean;
   partyNppUsesStateStrength?: boolean;
+  hasActiveBill?: boolean;
   legislationVersion: "v1" | "v2";
   blockedProvisions?: { legislationTypeId: string; policyOptionId: string }[];
   onClose: () => void;
@@ -762,6 +763,8 @@ export function ProposeStateBillModal(props: Parameters<typeof LegacyProposeStat
         chambers={[]}
         initialChamber="regional"
         adminOverride={props.adminOverride}
+        canSubmit={props.adminOverride === true || !props.hasActiveBill}
+        hasActiveBill={props.hasActiveBill}
         proposeViaPartyNpp={props.proposeViaPartyNpp}
         partyNppUsesStateStrength={props.partyNppUsesStateStrength}
         onClose={props.onClose}

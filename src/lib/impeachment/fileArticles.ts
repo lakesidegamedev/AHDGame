@@ -14,6 +14,7 @@ import {
 } from "@/lib/constants/countries";
 import { getLowerChamberOfficeType } from "@/lib/legislature/chamberOfficeType";
 import { getExecutiveOfficialFilter } from "@/lib/elections/executiveOfficeFilters";
+import { snapshotImpeachmentChamber } from "./impeachmentTally";
 import { loadImpeachmentFilingWindow } from "./filingWindow";
 import { resolvePartyImpeachmentSponsor } from "./partySponsor";
 import { governorOfficialFilter, officialsCountryScope } from "@/lib/db/electedOfficialScope";
@@ -296,6 +297,17 @@ async function fileArticlesInTransaction(
 
   const now = new Date();
   const isGovernor = opts.office === "governor";
+  // Freeze the chamber that opens this stage's voting, so an election that
+  // re-seats the chamber before the window closes cannot re-weight the ballots.
+  const openingChamberOffice = isGovernor
+    ? getSubNationalLegislatureKey(countryId)
+    : getLowerChamberOfficeType(countryId);
+  const openingChamber = await snapshotImpeachmentChamber(
+    db,
+    countryId,
+    openingChamberOffice,
+    isGovernor ? state : undefined
+  );
   const doc: Impeachment = {
     _id: new ObjectId(),
     countryId,
@@ -337,6 +349,7 @@ async function fileArticlesInTransaction(
     senateVotesAbstain: 0,
     senateVotes: {},
     senateVotingEndsOnTurn: isGovernor ? currentTurn + IMPEACHMENT_SENATE_VOTING_TURNS : null,
+    ...(isGovernor ? { senateChamber: openingChamber } : { houseChamber: openingChamber }),
     turnFiled: currentTurn,
     resolvedOnTurn: null,
     createdAt: now,

@@ -28,6 +28,7 @@ import { getGameTime } from "@/lib/time/gameTime";
 import { getCountryState } from "@/lib/countryState";
 import { canReshuffle, getReshuffleIdentity } from "@/lib/countries/uk/cabinet/reshuffleLimit";
 import { charactersCollection } from "@/lib/db/repositories/characters";
+import { getCharacterByUserId } from "@/lib/db/characterLookup";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
 
 export async function GET(_request: Request, { params }: { params: Promise<{ code: string }> }) {
@@ -72,12 +73,7 @@ async function handleParliamentaryCabinet(countryId: CountryId) {
   const govFormation = await getGovernmentFormationsCollection(db).findOne({ _id: countryId });
   const pmCharId = govFormation?.pmCharacterId ?? null;
 
-  const myCharacter = authUser
-    ? await charactersCollection(db).findOne(
-        { userId: new ObjectId(authUser.userId) },
-        { projection: { _id: 1 } }
-      )
-    : null;
+  const myCharacter = authUser ? await getCharacterByUserId(db, authUser.userId) : null;
   const isPrimeMinister = !!pmCharId && !!myCharacter && pmCharId.equals(myCharacter._id);
 
   // Active-cooldown filter is turn-first (drift-immune, freezes on pause) with a
