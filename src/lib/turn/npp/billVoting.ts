@@ -234,11 +234,27 @@ export async function processBillVoting(ctx: NPPContext, publicationAttempt = 0)
       new Set(activeBills.map((bill) => (bill.countryId ?? "US") as CountryId))
     );
     const govCol = getGovernmentFormationsCollection(db);
+    const [autonomyV1Entries, autonomyV6Entries, govDocs] = await Promise.all([
+      Promise.all(
+        billCountries.map(async (c) => [c, await nppAutonomyAtLeast(db, c, "v1")] as const)
+      ),
+      Promise.all(
+        billCountries.map(
+          async (c) => [c, await nppAutonomyAtLeast(db, c, NPP_ENGINE_6_LEVEL)] as const
+        )
+      ),
+      govCol.find({ _id: { $in: billCountries } }).toArray(),
+    ]);
+    const autonomyV1ByCountry = new Map(autonomyV1Entries);
+    const autonomyV6ByCountry = new Map(autonomyV6Entries);
+    const govByCountry = new Map(govDocs.map((doc) => [doc._id, doc]));
+
     for (const countryId of billCountries) {
-      if (!(await nppAutonomyAtLeast(db, countryId, "v1"))) continue;
-      const gov = await govCol.findOne({ _id: countryId });
+      if (!autonomyV1ByCountry.get(countryId)) continue;
+      const gov = govByCountry.get(countryId);
       if (!gov || gov.status !== "formed" || !gov.governingPartyId) continue;
-      if (await nppAutonomyAtLeast(db, countryId, NPP_ENGINE_6_LEVEL)) {
+      const atEngine6 = autonomyV6ByCountry.get(countryId) === true;
+      if (atEngine6) {
         const party = ctx.partyByCompositeKey.get(`${countryId}:${gov.governingPartyId}`);
         const goals = gov.governingGoals?.goals;
         const governmentWhip = nppGovernmentWhipFor({
@@ -260,7 +276,7 @@ export async function processBillVoting(ctx: NPPContext, publicationAttempt = 0)
       if (!opposition) continue;
       // Engine 6.11 (v6): no bloc against a government the bloc cannot defeat.
       if (
-        (await nppAutonomyAtLeast(db, countryId, NPP_ENGINE_6_LEVEL)) &&
+        atEngine6 &&
         !oppositionBlocWorthwhile(seatsByParty, [
           gov.governingPartyId,
           ...(gov.coalitionPartyIds ?? []),

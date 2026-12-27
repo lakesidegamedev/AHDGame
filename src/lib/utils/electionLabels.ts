@@ -440,7 +440,7 @@ const CHAMBER_KEY_TO_OFFICE_TYPE: Readonly<Record<string, string>> = {
   chamberOfDeputies: "deputy",
   federalAssembly: "assemblyDelegate",
   mxDeputies: "deputy",
-  mxSenate: "senate",
+  mxSenate: "mxSenate",
   zaNationalAssembly: "nationalAssemblyMp",
   lokSabha: "lokSabhaMp",
   rajyaSabha: "rajyaSabhaMp",

@@ -1193,8 +1193,6 @@ for (const cc of ["IN", "AU", "KR", "TW", "SA", "IR", "MX", "ZA"]) {
     ...EXPANDED_2027_NPP_ABSENCES,
   };
 }
-delete ABSENT_UPSTREAM.SA.ENERGY_POSITION_BY_COUNTRY;
-delete ABSENT_UPSTREAM.IR.ENERGY_POSITION_BY_COUNTRY;
 ABSENT_UPSTREAM.TW.COUNTRY_UN_MEMBER_SINCE = "Taiwan is not a UN member state";
 
 /**

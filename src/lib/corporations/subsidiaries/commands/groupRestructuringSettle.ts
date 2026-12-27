@@ -346,6 +346,18 @@ async function completeMergeTransition(
 ): Promise<TransitionOutcome> {
   const parentId = parent._id;
   const corps = corporationsCollection(db);
+  if (tr.feePaid === false) {
+    await abortTransition(
+      db,
+      parent,
+      tr,
+      "Merger restructuring fee was not completed.",
+      turn,
+      now,
+      notifications
+    );
+    return "aborted";
+  }
   if (!ObjectId.isValid(tr.fromCorpId) || !ObjectId.isValid(tr.toCorpId)) {
     await abortTransition(
       db,

@@ -13,7 +13,9 @@ import { isCeoActor } from "@/lib/corporations/ceoActor";
 import type { Bond } from "@/lib/db/types/bond";
 import type { Corporation } from "@/lib/db/types/corporation";
 import { getTurnReferenceData } from "@/lib/corporations/turnReferenceData";
-import { afterCommit, unboundDb, withSessionDb } from "@/lib/db/sessionDb";
+import { afterCommit, unboundDb } from "@/lib/db/sessionDb";
+import { rejectDuringTurn } from "@/lib/api/rejectDuringTurn";
+import { withAtomicEconomicCommand } from "@/lib/api/withAtomicEconomicCommand";
 import { BOND_UNIT_FACE_VALUE } from "@/lib/db/types/bond";
 import { wholeBondUnits } from "@/lib/bonds/rules/issuanceUnits";
 import { bondPoolCurrency } from "@/lib/bonds/marketPool";
@@ -667,283 +669,21 @@ export async function POST(request: Request, { params }: RouteParams) {
       return NextResponse.json(result);
     }
     const { faceValue, maturityTurns } = parsed.data;
-    if (corporation.acquisitionSettlementId) {
-      return errorResponse(409, "Wait for the acquisition to settle before issuing bonds.");
-    }
-    if (corporation.imfBailoutActive) {
-      return errorResponse(
-        400,
-        "Cannot issue corporate bonds while an IMF restructuring program is active for this corporation"
-      );
-    }
+    const turnGuard = await rejectDuringTurn(db);
+    if (turnGuard) return turnGuard;
 
-    const gameState = await getGameState();
-    const currentTurn = gameState?.currentTurn ?? 1;
+    return await withAtomicEconomicCommand(db, async (db) => {
+      const freshResolved = await resolveCorporation(db, id);
+      if (!freshResolved.ok) return freshResolved.response;
+      const corporation = freshResolved.corporation;
+      const freshCeoCheck = requireCeo(corporation, auth.user);
+      if (freshCeoCheck) return freshCeoCheck;
 
-    // Check cooldown (private corps have a halved cooldown).
-    const postEffectiveCooldown = corporation.isPrivate
-      ? BOND_ISSUANCE_COOLDOWN_TURNS_PRIVATE
-      : BOND_ISSUANCE_COOLDOWN_TURNS;
-    const latestBond = await bondsCollection(db).findOne(
-      { corporationId: corporation._id },
-      { sort: { issuedAtTurn: -1 } }
-    );
-    if (latestBond) {
-      const cooldownEnd = latestBond.issuedAtTurn + postEffectiveCooldown;
-      if (currentTurn < cooldownEnd) {
-        return errorResponse(
-          400,
-          `Bond issuance on cooldown. ${cooldownEnd - currentTurn} turns remaining.`
-        );
+      if (corporation.acquisitionSettlementId) {
+        return errorResponse(409, "Wait for the acquisition to settle before issuing bonds.");
       }
-    }
-
-    // The minimum-vs-maximum validation is deferred until after the corp's
-    // equity ceiling is known (below): the flat ₳100,000 minimum is clamped down
-    // to a small corp's own headroom so it is never larger than the maximum it
-    // can issue (ticket #1083).
-
-    // Calculate existing debt (includes defaulted bonds — they still count toward
-    // leverage). All inputs to `calculateCreditScore` normalized to ₳ so the
-    // debt/equity and interest-coverage sub-scores compare coherent units. Pre-fix
-    // this route passed LOCAL bond sums alongside ₳ liquidCapitalAnchor, producing
-    // wildly inflated credit-score drift on new non-USD bond issuances and
-    // setting the wrong coupon rate for the bond's entire lifetime.
-    const [
-      existingBonds,
-      sectors,
-      refData,
-      fxByCurrency,
-      postMarketMode,
-      postCorpLoans,
-      postExpectedInflation,
-    ] = await Promise.all([
-      bondsCollection(db).find({ corporationId: corporation._id, matured: false }).toArray(),
-      corporateSectorsCollection(db).find({ corporationId: corporation._id }).toArray(),
-      getTurnReferenceData(db, currentTurn),
-      loadValuationFxRates(db),
-      getMarketSystemModeForDb(db),
-      bankLoansCollection<Pick<BankLoan, "outstanding" | "currency" | "status">>(db)
-        .find(
-          {
-            borrowerType: "corporation",
-            borrowerId: corporation._id,
-            status: { $in: ["current", "arrears", "defaulted"] },
-          },
-          { projection: { outstanding: 1, currency: 1, status: 1 } }
-        )
-        .toArray(),
-      loadCountryExpectedInflationForBonds(db, corporation.countryId),
-    ]);
-    const { centralBanks } = refData;
-    // Same mode + same basis the GET preview quoted — the equity headroom the
-    // CEO was shown is the equity headroom enforced here.
-    const postPlantsEnabled = marketAtLeast(postMarketMode, "plants");
-    const primeRateByCountry = new Map(
-      centralBanks.map((bank) => [bank.countryId, bank.primeRate])
-    );
-    const sectorNPV = sumCorporateSectorNpv(
-      sectors,
-      corporation._id,
-      primeRateByCountry,
-      corporation,
-      fxByCurrency,
-      postPlantsEnabled
-    );
-    const postCorpFxRate = await getCorpFxRate(db, corporation);
-    const postLiquidCapitalAnchor = corpLiquidCapitalToAnchor(
-      corporation.liquidCapital,
-      corporation,
-      postCorpFxRate
-    );
-    const postBankLoanDebtAnchor = postCorpLoans.reduce((sum, loan) => {
-      if (!(loan.outstanding > 0)) return sum;
-      return (
-        sum +
-        corpCapitalToAnchor(loan.outstanding, loan.currency, fxByCurrency.get(loan.currency) ?? 1)
-      );
-    }, 0);
-    const postCashArrearsAnchor = corporateCashArrearsAnchor({
-      operatingByCurrency: corporation.operatingCashArrearsByCurrency,
-      federalTaxByCountryAnchor: corporation.federalTaxArrearsAnchorByCountry,
-      fxByCurrency,
-    });
-    const existingDebt =
-      sumNonMaturedBondPrincipal(existingBonds, fxByCurrency) +
-      postBankLoanDebtAnchor +
-      postCashArrearsAnchor;
-    // Mirrors `computeCorporateCreditAtTurn`'s equity identity (liquid + NPV +
-    // CIP) that the GET preview reports. Pre-fix this line dropped the CIP leg,
-    // so a mid-build corp was quoted a debt ceiling it could not actually use.
-    const totalEquity =
-      postLiquidCapitalAnchor +
-      sectorNPV +
-      sumCorporateSectorConstructionInProgress(sectors, corporation._id, currentTurn);
-
-    // Per-issuance cap: 25% of annual revenue, never below MIN_BOND_ISSUANCE_PER_ISSUE
-    const annualRevenuePost = sumCorporateSectorAnnualRevenue(
-      sectors,
-      corporation._id,
-      corporation,
-      fxByCurrency
-    );
-    const maxPerIssuancePost = Math.max(
-      MIN_BOND_ISSUANCE_PER_ISSUE,
-      annualRevenuePost * MAX_BOND_ISSUANCE_REVENUE_FRACTION
-    );
-    if (faceValue > maxPerIssuancePost) {
-      return errorResponse(
-        400,
-        `Issuance of ₳${faceValue.toLocaleString()} exceeds per-issuance cap of ₳${Math.round(maxPerIssuancePost).toLocaleString()} (25% of annual revenue, floor ₳${MIN_BOND_ISSUANCE_PER_ISSUE.toLocaleString()})`
-      );
-    }
-
-    // The flat ₳100,000 minimum is clamped to the corp's own ceiling (the smallest
-    // of the three ceilings below), so a small corp is never locked out by
-    // min > max. Below the dust floor, bonds are unavailable entirely.
-    //
-    // Same exit-equity cap the GET preview quotes, recomputed here rather than
-    // trusted from the client, from the same post-lock corp snapshot this
-    // handler uses.
-    const { exitEquityAnchor: exitEquityPost } = await loadCorpExitEquityAnchor(db, {
-      liquidCapitalAnchor: postLiquidCapitalAnchor,
-      sectors,
-      corporationId: corporation._id,
-      corp: corporation,
-      fxByCurrency,
-      primeRateByCountry,
-      plantsEnabled: postPlantsEnabled,
-      currentTurn,
-    });
-
-    const {
-      maxAllowed: maxAllowedIssuance,
-      effectiveMin: effectiveMinIssuance,
-      available: bondsAvailablePost,
-      limitedBy,
-    } = effectiveBondIssuanceWindow({
-      maxPerIssuance: maxPerIssuancePost,
-      totalEquity,
-      existingDebt,
-      exitEquity: exitEquityPost,
-    });
-    if (!bondsAvailablePost) {
-      const shortfallReason =
-        limitedBy === "exitEquity"
-          ? "Its realizable assets do not support any more debt"
-          : "It needs more equity headroom";
-      return errorResponse(
-        400,
-        `This corporation is too small to issue bonds yet. ${shortfallReason} (currently ₳${Math.round(maxAllowedIssuance).toLocaleString()}, minimum ₳${BOND_ISSUANCE_MIN_HEADROOM.toLocaleString()}).`
-      );
-    }
-    if (faceValue < effectiveMinIssuance) {
-      return errorResponse(
-        400,
-        `Minimum issuance is ₳${Math.round(effectiveMinIssuance).toLocaleString()}`
-      );
-    }
-
-    // Max debt: 2x going-concern equity (all ₳)
-    if (existingDebt + faceValue > totalEquity * MAX_BOND_ISSUANCE_FRACTION) {
-      return errorResponse(
-        400,
-        `Total debt would exceed ${MAX_BOND_ISSUANCE_FRACTION}x equity. Current debt: ₳${existingDebt.toLocaleString()}, equity: ₳${Math.round(totalEquity).toLocaleString()}`
-      );
-    }
-
-    // Never more than the corp could realize by selling up. Without this a CEO
-    // could borrow against going-concern value that the insolvency test does not
-    // recognise, then be liquidated for it.
-    //
-    // `exitEquityPost` excludes the proceeds of THIS issuance, even though they
-    // land in `liquidCapital` and lift exit equity by the face value a moment
-    // later. Counting them makes the rule circular: an assetless shell could
-    // borrow any amount, since the cash it was handed would cover the debt that
-    // created it. The test is whether what the corp ALREADY owns covers what it
-    // will owe.
-    if (existingDebt + faceValue > exitEquityPost * MAX_BOND_ISSUANCE_EXIT_EQUITY_FRACTION) {
-      return errorResponse(
-        400,
-        `Total debt would exceed what this corporation could realize by selling up. Current debt: ₳${Math.round(existingDebt).toLocaleString()}, realizable assets: ₳${Math.round(exitEquityPost).toLocaleString()}. Building capacity, holding cash, or buying bonds all raise that figure.`
-      );
-    }
-
-    // Calculate credit rating and coupon rate using live sector income (₳)
-    // so issuance terms reflect current settings, not a potentially stale
-    // or misdenominated history snapshot.
-    const issueIncomePerTurn = sumCorporateSectorPerTurnIncome(
-      sectors,
-      corporation._id,
-      primeRateByCountry,
-      corporation,
-      fxByCurrency,
-      postPlantsEnabled
-    );
-    const annualIncome = issueIncomePerTurn * TURNS_PER_YEAR;
-    const annualInterest = sumBondAnnualInterestAnchor(existingBonds, fxByCurrency);
-
-    const penaltyActive = isBondDefaultCreditPenaltyActive(corporation, currentTurn);
-
-    // Same option set as the GET preview above and the turn processor's credit
-    // pass. Dropping the smoothing prior or the concentration notch here quoted
-    // the CEO a coupon the preview never showed them.
-    const creditResult = calculateCreditScore(
-      postLiquidCapitalAnchor,
-      existingDebt + faceValue,
-      annualIncome,
-      annualInterest,
-      totalEquity,
-      {
-        bondDefaultCreditPenaltyActive: penaltyActive,
-        nearTermLiquidityScore:
-          corporateBondMaturityLiquidity({
-            bonds: existingBonds,
-            liquidCapitalAnchor: postLiquidCapitalAnchor,
-            incomePerTurn: issueIncomePerTurn,
-            annualCouponObligations: annualInterest,
-            currentTurn,
-            fxByCurrency,
-          }).liquidityScore ?? undefined,
-        // This route displays, it does not advance the model. The stored
-        // snapshot is passed verbatim as previousCompositeScore; blending it
-        // again would report a score the turn never wrote.
-        persistedCompositeScore: corporation.creditCompositeSnapshot ?? undefined,
-        insiderConcentrationPenalty: insiderConcentrationPenaltyApplies(corporation),
-      }
-    );
-
-    const countryId = corporation.countryId;
-    const centralBank = centralBanks.find((bank) => bank.countryId === countryId);
-    const primeRate =
-      centralBank?.primeRate ?? getCountryConfig(countryId)?.centralBank?.defaultPrimeRate ?? 0.05;
-    const couponRate = getBondCouponRate(
-      primeRate,
-      creditResult.rating,
-      maturityTurns as BondMaturityTurns,
-      postExpectedInflation
-    );
-
-    const now = new Date();
-    // `faceValue` from the request is in ₳ by convention. The stored bond's
-    // `totalIssued` must be LOCAL to match its `currencyCode` tag.
-    const corpCurrencyCode = resolveCorpLiquidCurrencyCode(corporation);
-    const faceValueLocal = anchorToCorpCapital(faceValue, corpCurrencyCode, postCorpFxRate);
-    const totalUnits = wholeBondUnits(faceValueLocal, BOND_UNIT_FACE_VALUE);
-    const actualFaceValueLocal = totalUnits * BOND_UNIT_FACE_VALUE;
-    // ₳ mirror for wire + response payload (matches request's faceValue units).
-    const actualFaceValueAnchor = corpLiquidCapitalToAnchor(
-      actualFaceValueLocal,
-      corporation,
-      postCorpFxRate
-    );
-
-    // Primary market: the currency's bond market pool underwrites what it can
-    // afford and wants at par. The corp is funded for those units only; the
-    // rest places turn by turn as the pool's cash allows. A world with no pool
-    // for this currency (seeds, pre-migration) keeps the old full funding.
-    return withSessionDb(db, async (db) => {
-      // The merger claims this same corporation row before moving any obligations.
+      // Serialize concurrent bond issuances on this corporation row so retries
+      // re-evaluate cooldown, debt ceilings, and risk pricing from committed state.
       const issuer = await corporationsCollection(db).updateOne(
         { _id: corporation._id, acquisitionSettlementId: { $exists: false } },
         { $inc: { currencySettlementRevision: 1 } }
@@ -951,6 +691,280 @@ export async function POST(request: Request, { params }: RouteParams) {
       if (issuer.matchedCount !== 1) {
         return errorResponse(409, "Wait for the acquisition to settle before issuing bonds.");
       }
+      if (corporation.imfBailoutActive) {
+        return errorResponse(
+          400,
+          "Cannot issue corporate bonds while an IMF restructuring program is active for this corporation"
+        );
+      }
+
+      const gameState = await getGameState(db);
+      const currentTurn = gameState?.currentTurn ?? 1;
+
+      // Check cooldown (private corps have a halved cooldown).
+      const postEffectiveCooldown = corporation.isPrivate
+        ? BOND_ISSUANCE_COOLDOWN_TURNS_PRIVATE
+        : BOND_ISSUANCE_COOLDOWN_TURNS;
+      const latestBond = await bondsCollection(db).findOne(
+        { corporationId: corporation._id },
+        { sort: { issuedAtTurn: -1 } }
+      );
+      if (latestBond) {
+        const cooldownEnd = latestBond.issuedAtTurn + postEffectiveCooldown;
+        if (currentTurn < cooldownEnd) {
+          return errorResponse(
+            400,
+            `Bond issuance on cooldown. ${cooldownEnd - currentTurn} turns remaining.`
+          );
+        }
+      }
+
+      // The minimum-vs-maximum validation is deferred until after the corp's
+      // equity ceiling is known (below): the flat ₳100,000 minimum is clamped down
+      // to a small corp's own headroom so it is never larger than the maximum it
+      // can issue (ticket #1083).
+
+      // Calculate existing debt (includes defaulted bonds — they still count toward
+      // leverage). All inputs to `calculateCreditScore` normalized to ₳ so the
+      // debt/equity and interest-coverage sub-scores compare coherent units. Pre-fix
+      // this route passed LOCAL bond sums alongside ₳ liquidCapitalAnchor, producing
+      // wildly inflated credit-score drift on new non-USD bond issuances and
+      // setting the wrong coupon rate for the bond's entire lifetime.
+      const [
+        existingBonds,
+        sectors,
+        refData,
+        fxByCurrency,
+        postMarketMode,
+        postCorpLoans,
+        postExpectedInflation,
+      ] = await Promise.all([
+        bondsCollection(db).find({ corporationId: corporation._id, matured: false }).toArray(),
+        corporateSectorsCollection(db).find({ corporationId: corporation._id }).toArray(),
+        getTurnReferenceData(db, currentTurn),
+        loadValuationFxRates(db),
+        getMarketSystemModeForDb(db),
+        bankLoansCollection<Pick<BankLoan, "outstanding" | "currency" | "status">>(db)
+          .find(
+            {
+              borrowerType: "corporation",
+              borrowerId: corporation._id,
+              status: { $in: ["current", "arrears", "defaulted"] },
+            },
+            { projection: { outstanding: 1, currency: 1, status: 1 } }
+          )
+          .toArray(),
+        loadCountryExpectedInflationForBonds(db, corporation.countryId),
+      ]);
+      const { centralBanks } = refData;
+      // Same mode + same basis the GET preview quoted — the equity headroom the
+      // CEO was shown is the equity headroom enforced here.
+      const postPlantsEnabled = marketAtLeast(postMarketMode, "plants");
+      const primeRateByCountry = new Map(
+        centralBanks.map((bank) => [bank.countryId, bank.primeRate])
+      );
+      const sectorNPV = sumCorporateSectorNpv(
+        sectors,
+        corporation._id,
+        primeRateByCountry,
+        corporation,
+        fxByCurrency,
+        postPlantsEnabled
+      );
+      const postCorpFxRate = await getCorpFxRate(db, corporation);
+      const postLiquidCapitalAnchor = corpLiquidCapitalToAnchor(
+        corporation.liquidCapital,
+        corporation,
+        postCorpFxRate
+      );
+      const postBankLoanDebtAnchor = postCorpLoans.reduce((sum, loan) => {
+        if (!(loan.outstanding > 0)) return sum;
+        return (
+          sum +
+          corpCapitalToAnchor(loan.outstanding, loan.currency, fxByCurrency.get(loan.currency) ?? 1)
+        );
+      }, 0);
+      const postCashArrearsAnchor = corporateCashArrearsAnchor({
+        operatingByCurrency: corporation.operatingCashArrearsByCurrency,
+        federalTaxByCountryAnchor: corporation.federalTaxArrearsAnchorByCountry,
+        fxByCurrency,
+      });
+      const existingDebt =
+        sumNonMaturedBondPrincipal(existingBonds, fxByCurrency) +
+        postBankLoanDebtAnchor +
+        postCashArrearsAnchor;
+      // Mirrors `computeCorporateCreditAtTurn`'s equity identity (liquid + NPV +
+      // CIP) that the GET preview reports. Pre-fix this line dropped the CIP leg,
+      // so a mid-build corp was quoted a debt ceiling it could not actually use.
+      const totalEquity =
+        postLiquidCapitalAnchor +
+        sectorNPV +
+        sumCorporateSectorConstructionInProgress(sectors, corporation._id, currentTurn);
+
+      // Per-issuance cap: 25% of annual revenue, never below MIN_BOND_ISSUANCE_PER_ISSUE
+      const annualRevenuePost = sumCorporateSectorAnnualRevenue(
+        sectors,
+        corporation._id,
+        corporation,
+        fxByCurrency
+      );
+      const maxPerIssuancePost = Math.max(
+        MIN_BOND_ISSUANCE_PER_ISSUE,
+        annualRevenuePost * MAX_BOND_ISSUANCE_REVENUE_FRACTION
+      );
+      if (faceValue > maxPerIssuancePost) {
+        return errorResponse(
+          400,
+          `Issuance of ₳${faceValue.toLocaleString()} exceeds per-issuance cap of ₳${Math.round(maxPerIssuancePost).toLocaleString()} (25% of annual revenue, floor ₳${MIN_BOND_ISSUANCE_PER_ISSUE.toLocaleString()})`
+        );
+      }
+
+      // The flat ₳100,000 minimum is clamped to the corp's own ceiling (the smallest
+      // of the three ceilings below), so a small corp is never locked out by
+      // min > max. Below the dust floor, bonds are unavailable entirely.
+      //
+      // Same exit-equity cap the GET preview quotes, recomputed here rather than
+      // trusted from the client, from the same post-lock corp snapshot this
+      // handler uses.
+      const { exitEquityAnchor: exitEquityPost } = await loadCorpExitEquityAnchor(db, {
+        liquidCapitalAnchor: postLiquidCapitalAnchor,
+        sectors,
+        corporationId: corporation._id,
+        corp: corporation,
+        fxByCurrency,
+        primeRateByCountry,
+        plantsEnabled: postPlantsEnabled,
+        currentTurn,
+      });
+
+      const {
+        maxAllowed: maxAllowedIssuance,
+        effectiveMin: effectiveMinIssuance,
+        available: bondsAvailablePost,
+        limitedBy,
+      } = effectiveBondIssuanceWindow({
+        maxPerIssuance: maxPerIssuancePost,
+        totalEquity,
+        existingDebt,
+        exitEquity: exitEquityPost,
+      });
+      if (!bondsAvailablePost) {
+        const shortfallReason =
+          limitedBy === "exitEquity"
+            ? "Its realizable assets do not support any more debt"
+            : "It needs more equity headroom";
+        return errorResponse(
+          400,
+          `This corporation is too small to issue bonds yet. ${shortfallReason} (currently ₳${Math.round(maxAllowedIssuance).toLocaleString()}, minimum ₳${BOND_ISSUANCE_MIN_HEADROOM.toLocaleString()}).`
+        );
+      }
+      if (faceValue < effectiveMinIssuance) {
+        return errorResponse(
+          400,
+          `Minimum issuance is ₳${Math.round(effectiveMinIssuance).toLocaleString()}`
+        );
+      }
+
+      // Max debt: 2x going-concern equity (all ₳)
+      if (existingDebt + faceValue > totalEquity * MAX_BOND_ISSUANCE_FRACTION) {
+        return errorResponse(
+          400,
+          `Total debt would exceed ${MAX_BOND_ISSUANCE_FRACTION}x equity. Current debt: ₳${existingDebt.toLocaleString()}, equity: ₳${Math.round(totalEquity).toLocaleString()}`
+        );
+      }
+
+      // Never more than the corp could realize by selling up. Without this a CEO
+      // could borrow against going-concern value that the insolvency test does not
+      // recognise, then be liquidated for it.
+      //
+      // `exitEquityPost` excludes the proceeds of THIS issuance, even though they
+      // land in `liquidCapital` and lift exit equity by the face value a moment
+      // later. Counting them makes the rule circular: an assetless shell could
+      // borrow any amount, since the cash it was handed would cover the debt that
+      // created it. The test is whether what the corp ALREADY owns covers what it
+      // will owe.
+      if (existingDebt + faceValue > exitEquityPost * MAX_BOND_ISSUANCE_EXIT_EQUITY_FRACTION) {
+        return errorResponse(
+          400,
+          `Total debt would exceed what this corporation could realize by selling up. Current debt: ₳${Math.round(existingDebt).toLocaleString()}, realizable assets: ₳${Math.round(exitEquityPost).toLocaleString()}. Building capacity, holding cash, or buying bonds all raise that figure.`
+        );
+      }
+
+      // Calculate credit rating and coupon rate using live sector income (₳)
+      // so issuance terms reflect current settings, not a potentially stale
+      // or misdenominated history snapshot.
+      const issueIncomePerTurn = sumCorporateSectorPerTurnIncome(
+        sectors,
+        corporation._id,
+        primeRateByCountry,
+        corporation,
+        fxByCurrency,
+        postPlantsEnabled
+      );
+      const annualIncome = issueIncomePerTurn * TURNS_PER_YEAR;
+      const annualInterest = sumBondAnnualInterestAnchor(existingBonds, fxByCurrency);
+
+      const penaltyActive = isBondDefaultCreditPenaltyActive(corporation, currentTurn);
+
+      // Same option set as the GET preview above and the turn processor's credit
+      // pass. Dropping the smoothing prior or the concentration notch here quoted
+      // the CEO a coupon the preview never showed them.
+      const creditResult = calculateCreditScore(
+        postLiquidCapitalAnchor,
+        existingDebt + faceValue,
+        annualIncome,
+        annualInterest,
+        totalEquity,
+        {
+          bondDefaultCreditPenaltyActive: penaltyActive,
+          nearTermLiquidityScore:
+            corporateBondMaturityLiquidity({
+              bonds: existingBonds,
+              liquidCapitalAnchor: postLiquidCapitalAnchor,
+              incomePerTurn: issueIncomePerTurn,
+              annualCouponObligations: annualInterest,
+              currentTurn,
+              fxByCurrency,
+            }).liquidityScore ?? undefined,
+          // This route displays, it does not advance the model. The stored
+          // snapshot is passed verbatim as previousCompositeScore; blending it
+          // again would report a score the turn never wrote.
+          persistedCompositeScore: corporation.creditCompositeSnapshot ?? undefined,
+          insiderConcentrationPenalty: insiderConcentrationPenaltyApplies(corporation),
+        }
+      );
+
+      const countryId = corporation.countryId;
+      const centralBank = centralBanks.find((bank) => bank.countryId === countryId);
+      const primeRate =
+        centralBank?.primeRate ??
+        getCountryConfig(countryId)?.centralBank?.defaultPrimeRate ??
+        0.05;
+      const couponRate = getBondCouponRate(
+        primeRate,
+        creditResult.rating,
+        maturityTurns as BondMaturityTurns,
+        postExpectedInflation
+      );
+
+      const now = new Date();
+      // `faceValue` from the request is in ₳ by convention. The stored bond's
+      // `totalIssued` must be LOCAL to match its `currencyCode` tag.
+      const corpCurrencyCode = resolveCorpLiquidCurrencyCode(corporation);
+      const faceValueLocal = anchorToCorpCapital(faceValue, corpCurrencyCode, postCorpFxRate);
+      const totalUnits = wholeBondUnits(faceValueLocal, BOND_UNIT_FACE_VALUE);
+      const actualFaceValueLocal = totalUnits * BOND_UNIT_FACE_VALUE;
+      // ₳ mirror for wire + response payload (matches request's faceValue units).
+      const actualFaceValueAnchor = corpLiquidCapitalToAnchor(
+        actualFaceValueLocal,
+        corporation,
+        postCorpFxRate
+      );
+
+      // Primary market: the currency's bond market pool underwrites what it can
+      // afford and wants at par. The corp is funded for those units only; the
+      // rest places turn by turn as the pool's cash allows. A world with no pool
+      // for this currency (seeds, pre-migration) keeps the old full funding.
       const poolCurrency = bondPoolCurrency({ currencyCode: corpCurrencyCode ?? undefined });
       const pool = await readPoolForPrimary(db, poolCurrency);
       const underwritingResolution = corporation.primaryUnderwritingMandate

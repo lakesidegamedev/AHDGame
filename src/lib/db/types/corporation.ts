@@ -1381,6 +1381,8 @@ export interface Corporation {
         upfrontFeeAnchor: number;
         buyoutPaidAnchor: number;
         advisoryPerTurnAnchor: number;
+        /** False until chargeRestructuringFee commits; absent on legacy transitions. */
+        feePaid?: boolean;
         failedAttempts?: number;
         design?: {
           name: string;

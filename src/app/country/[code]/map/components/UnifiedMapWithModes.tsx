@@ -151,7 +151,10 @@ export function UnifiedMapWithModes({
       const lean = mapData?.lean?.[r.id];
       if (mode === "partyOrg" && partyOrg) {
         out[r.id] = { color: partyOrg.leadColor, label: r.name, tooltip: partyOrg.tooltip };
-      } else if ((mode === "npc" || mode === "house" || mode === "chamber" || mode === "commons") && house) {
+      } else if (
+        (mode === "npc" || mode === "house" || mode === "chamber" || mode === "commons") &&
+        house
+      ) {
         out[r.id] = {
           color: house.leadColor,
           label: `${house.seats}/${house.total}`,

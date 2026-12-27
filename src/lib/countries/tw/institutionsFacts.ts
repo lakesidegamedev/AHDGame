@@ -11,6 +11,7 @@ export const TW_CONFIG: CountryConfig = {
   name: "Taiwan",
   flagEmoji: "🇹🇼",
   code: "TW",
+  exchangeName: "TWSE",
   socialAxisBaseline: -1,
   regionLabel: "Macro-Region",
   regionLabelPlural: "Macro-Regions",

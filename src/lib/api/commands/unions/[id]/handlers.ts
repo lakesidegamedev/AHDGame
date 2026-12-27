@@ -139,12 +139,14 @@ export async function GET(_request: Request, { params }: RouteParams) {
       unionEndorsementsCollection<UnionEndorsement | UnionCandidateEndorsement>(db)
         .find({ unionId: union._id })
         .sort({ createdAt: -1 })
+        .limit(200)
         .toArray(),
       billsCollection(db)
         .find(buildActiveNationalBillFilter(union.countryId, NATIONAL_TERMINAL_STATUSES), {
           projection: { title: 1, status: 1, proposedAt: 1 },
         })
         .sort({ proposedAt: -1 })
+        .limit(100)
         .toArray(),
       getCachedGameStateCore(db),
       collectiveAgreementsCollection(db)

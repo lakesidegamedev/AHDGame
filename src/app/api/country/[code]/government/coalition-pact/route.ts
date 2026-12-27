@@ -5,6 +5,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getDb } from "@/lib/mongodb";
+import { assertSameOrigin } from "@/lib/api/assertSameOrigin";
 import { badRequest, errorResponse, handleRouteError } from "@/lib/api/errors";
 import { parseJsonBody } from "@/lib/api/validate";
 import { requireAuth, requireAuthWithCharacter } from "@/lib/api/requireAuth";
@@ -34,6 +35,8 @@ export async function GET(_request: Request, { params }: { params: Promise<{ cod
 
 export async function POST(request: Request, { params }: { params: Promise<{ code: string }> }) {
   try {
+    const originError = assertSameOrigin(request);
+    if (originError) return originError;
     const { code } = await params;
     const countryId = getParliamentaryCountryId(code);
 

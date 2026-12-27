@@ -31,7 +31,8 @@ type CachedEnvelope = {
   value: Promise<{ iteration?: GameIteration }>;
 };
 
-const envelopeCache = new WeakMap<Db, CachedEnvelope>();
+import { createDbScopedCache } from "@/lib/db/clientScopedCache";
+const envelopeCache = createDbScopedCache<CachedEnvelope>();
 
 type PendingEvent = {
   db?: Db;
@@ -89,7 +90,7 @@ export function markServerTurnAnalyticsCommitted(options: { emit?: boolean } = {
 }
 
 async function getIterationForTurn(db: Db, turn: number): Promise<GameIteration | undefined> {
-  const cached = envelopeCache.get(db);
+  const cached = envelopeCache.peek(db);
   if (cached && cached.turn === turn && cached.expiresAt > Date.now()) {
     return (await cached.value).iteration;
   }

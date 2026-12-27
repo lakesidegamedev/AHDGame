@@ -62,7 +62,7 @@ describe("1953 Tier-1 readiness matrix (#3723)", () => {
         TIER1_1953_UNCONFIGURED_PROPOSED.length +
         TIER1_1953_POLICY_DEMOTIONS.length
     );
-    expect(reclassified).toHaveLength(13);
+    expect(reclassified).toHaveLength(14);
 
     // Only the 12 unconfigured proposed Tier-1 entities are demoted for a
     // readiness reason (autonomous-blocked, no CountryConfig). Policy

@@ -2,22 +2,8 @@ import type { State } from "@/lib/db/types/state";
 import { apportionSeats } from "@/lib/seeds/reference/rules/apportionSeats";
 
 /**
- * France regions for the 2027-default preset.
- *
- * CONTINUITY CALIBRATION, NOT A FORECAST OR A PUBLISHED 2027 REGIONAL
- * ACCOUNT. The eight game macro-regions keep their 1979 ids and adjacency so
- * the Layer-1 census/geography keys resolve. National population and nominal
- * GDP are reconciled exactly to the IMF WEO October 2026 2027 projection in
- * `nationalFigures2027.ts` (69,265,720 people; EUR 3,146,144m). The regional
- * split carries forward the 1979 macro-region shares (INSEE population order
- * and regional GDP weights), re-scaled to that national anchor. These are
- * gameplay projections, not observed 2027 regional outturns.
- *
- * houseDistricts = National Assembly seats apportioned by population, largest
- * remainder (sum = 577, the post-1986 constitutional chamber).
- * stateSenateSeats = Senate seats apportioned the same way (sum = 348, the
- * modern constitutional Senate). The real Sénat uses departmental colleges and
- * staggered series; this macro-region projection is a simplification.
+ * France macro-regions for 2027-default (continuity calibration keeping 1979
+ * ids/adjacency, reconciled to `nationalFigures2027.ts`: 577 AN, 348 Senate).
  */
 export const FR_2027_POPULATION_WEIGHTS: Record<string, number> = {
   FR_IDF: 9_900_000,

@@ -399,23 +399,8 @@ export const ORG_BUILD_TREASURY_FRACTION = 0.075 as const;
 export const ORG_BUILD_MIN_FUNDED_FRACTION = 0.25 as const;
 
 /**
- * Band the per-state size multiplier is clamped into (see `orgBuildSizeMultiplier`).
- *
- * Build Org's price scales with state size because Org is consumed as a
- * normalized SHARE of its state, so a flat price underprices the states worth
- * winning.
- *
- * Two deliberate limits:
- *  - The curve is a SQUARE ROOT, not linear. Linear on the live US spread would
- *    make tiny-state Org nearly free and turn farming it into the dominant
- *    strategy.
- *  - The result is clamped into this band, so the widest real spread (US, 63.7x
- *    population) resolves to a 4x price range rather than 8x raw.
- *
- * The multiplier averages 1 ACROSS REGIONS, not across clicks. Players organize
- * where it matters, so the click-weighted mean is ~1.35 and the effective
- * `ORG_BUILD_TREASURY_FRACTION` level runs ~13.5% above where it was calibrated.
- * Paying more IS the mechanic: the dearer clicks buy the most valuable Org.
+ * Band clamping the per-state square-root size multiplier (see `orgBuildSizeMultiplier`).
+ * Limits US's 63.7x population spread to a 4x price range so small states aren't farmed.
  */
 export const ORG_BUILD_SIZE_MULTIPLIER_MIN = 0.5 as const;
 export const ORG_BUILD_SIZE_MULTIPLIER_MAX = 2.0 as const;

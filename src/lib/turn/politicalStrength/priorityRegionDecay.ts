@@ -40,36 +40,52 @@ export async function processPriorityRegionDecay(
   result.partiesScanned = parties.length;
   if (parties.length === 0) return result;
 
-  for (const party of parties) {
-    const cluster = party.priorityRegion;
-    if (!cluster) continue;
-    if (cluster.stateIds.length === 0) continue;
-    result.partiesWithCluster += 1;
+  const partiesWithClusters = parties.filter((p) => (p.priorityRegion?.stateIds.length ?? 0) > 0);
+  result.partiesWithCluster = partiesWithClusters.length;
+  if (partiesWithClusters.length === 0) return result;
 
-    const partyIdString = String(party.sequentialId);
-    const rows = await statePartyOrgCollection(db)
-      .find({
-        countryId: party.countryId,
-        partyId: partyIdString,
-        stateId: { $in: cluster.stateIds },
-      })
-      .toArray();
-    const eligible = new Set(rows.filter((r) => (r.organization ?? 0) > 0).map((r) => r.stateId));
+  const orFilters = partiesWithClusters.map((party) => ({
+    countryId: party.countryId,
+    partyId: String(party.sequentialId),
+    stateId: { $in: party.priorityRegion!.stateIds },
+  }));
+  const allRows = await statePartyOrgCollection(db).find({ $or: orFilters }).toArray();
+  const eligibleByPartyKey = new Map<string, Set<string>>();
+  for (const row of allRows) {
+    if ((row.organization ?? 0) <= 0) continue;
+    const key = `${row.countryId}:${row.partyId}`;
+    let set = eligibleByPartyKey.get(key);
+    if (!set) {
+      set = new Set();
+      eligibleByPartyKey.set(key, set);
+    }
+    set.add(row.stateId);
+  }
 
-    const filtered = cluster.stateIds.filter((id) => eligible.has(id));
+  const now = new Date();
+  const bulkOps = [];
+  for (const party of partiesWithClusters) {
+    const cluster = party.priorityRegion!;
+    const eligible = eligibleByPartyKey.get(`${party.countryId}:${String(party.sequentialId)}`);
+    const filtered = cluster.stateIds.filter((id) => eligible?.has(id) ?? false);
     const evicted = cluster.stateIds.length - filtered.length;
     if (evicted === 0) continue;
 
     result.statesEvicted += evicted;
-    await politicalPartiesCollection(db).updateOne(
-      { _id: party._id },
-      {
-        $set: {
-          "priorityRegion.stateIds": filtered,
-          updatedAt: new Date(),
+    bulkOps.push({
+      updateOne: {
+        filter: { _id: party._id },
+        update: {
+          $set: {
+            "priorityRegion.stateIds": filtered,
+            updatedAt: now,
+          },
         },
-      }
-    );
+      },
+    });
+  }
+  if (bulkOps.length > 0) {
+    await politicalPartiesCollection(db).bulkWrite(bulkOps, { ordered: false });
   }
 
   return result;

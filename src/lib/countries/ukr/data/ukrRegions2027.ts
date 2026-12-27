@@ -2,17 +2,8 @@ import type { State } from "@/lib/db/types/state";
 import { apportionSeats } from "@/lib/seeds/reference/rules/apportionSeats";
 
 /**
- * Independent Ukraine regions for `2027-default` (wartime continuity
- * calibrations, NOT published 2027 census figures).
- *
- * Keeps the exact six macro-region `_id`s from `uaRegions.ts` so
- * `UKR_ADJACENCY_MAP`, `UKR_NPP_CAPITAL_STATE` (`UKR_KYI`), and Layer-1 census
- * keys all resolve without touching Cold-War `1953`/`1979` bundles.
- *
- * National continuity anchors:
- * - Population: 37,500,000 (reflects wartime displacement/contraction).
- * - Nominal GDP: 8,300,000 million UAH (~$200B USD at 41.5 UAH/USD).
- * - Verkhovna Rada: 450 seats apportioned by population (unicameral).
+ * Independent Ukraine macro-regions for 2027-default (wartime continuity
+ * calibration: 37.5M pop, 8.3T UAH GDP, 450 Rada seats; keeps `uaRegions` ids).
  */
 const UKR_2027_POPULATION: Record<string, number> = {
   UKR_KYI: 8_200_000,

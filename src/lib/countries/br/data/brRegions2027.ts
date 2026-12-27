@@ -2,19 +2,8 @@ import type { State } from "@/lib/db/types/state";
 import { apportionSeats } from "@/lib/seeds/reference/rules/apportionSeats";
 
 /**
- * Brazil's IBGE macro-regions for the 2027-default preset.
- *
- * CONTINUITY CALIBRATION, NOT A FORECAST OR A PUBLISHED 2027 REGIONAL
- * OBSERVATION. Population and nominal GDP are reconciled exactly to the IMF WEO
- * October 2026 2027 projection in `nationalFigures2027.ts` (214,816,659 people;
- * BRL 14,648,262m). The five macro-region shares carry forward the 2022 IBGE
- * census and 2021 regional-accounts distribution, re-scaled to that national
- * anchor.
- *
- * houseDistricts keeps the constitutional Chamber of Deputies allocation
- * (sum = 513; 75/144/42/179/73 by macro-region, agreeing with `brRegions.ts`).
- * stateSenateSeats keeps three senators per state/federal district aggregated
- * to macro-regions (sum = 81: 21/27/12/12/9).
+ * Brazil's IBGE macro-regions for 2027-default (continuity calibration
+ * reconciled to `nationalFigures2027.ts`: 513 Deputies, 81 Senators).
  */
 const BR_2027_POPULATION_WEIGHTS: Record<string, number> = {
   NORTE: 18.95,

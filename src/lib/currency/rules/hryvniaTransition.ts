@@ -1,18 +1,8 @@
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 
 /**
- * Hryvnia transition rules (portable rules core).
- *
- * Pure data in, plain data out: no database, wall clock, randomness,
- * environment, network, or app-layer imports.
- *
- * RATE BASIS. Ukraine's 2027 USD/UAH anchor is an explicit continuity
- * calibration (41.5 UAH per USD), not a published 2027 observation. Inverting
- * gives 1 / 41.5 ≈ 0.024096385542168676 USD per UAH for `UKR_2027`.
- *
- * PRESET GATING. Only `2027-default` starts Ukraine on the modern hryvnia
- * (UAH). Cold-War presets (`1953-default`, `1979-default`) keep the Soviet
- * ruble (SUR) byte-identically.
+ * Hryvnia transition rules (portable rules core; 2027-default uses UAH at
+ * 41.5/USD while Cold-War presets keep SUR byte-identically).
  */
 export const UKR_2027_UAH_PER_USD = 41.5;
 

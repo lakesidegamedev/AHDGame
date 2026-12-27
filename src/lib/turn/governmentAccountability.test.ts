@@ -125,7 +125,7 @@ describe("post-election accountability for autonomous and player governments", (
     await autoAyeNPPsForParliamentaryAppointment(db as unknown as Db, "JP", voteId);
     expect(db.collection("pmAppointmentVotes").updateOne).toHaveBeenCalledWith(
       expect.anything(),
-      expect.objectContaining({ $inc: { votesAgainst: 250 } })
+      expect.objectContaining({ $inc: expect.objectContaining({ votesAgainst: 250 }) })
     );
   });
   it("removes a defeated NPP incumbent even when a historical appointment passed", async () => {

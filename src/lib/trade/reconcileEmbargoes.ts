@@ -10,7 +10,11 @@ type EmbargoBill = Pick<Bill, "_id" | "countryId" | "sponsorId" | "provisions">;
 
 const key = (source: string, target: string, commodity: string, direction: string) =>
   `${source}|${target}|${commodity}|${direction}`;
-const reconciledBills = new WeakMap<Db, Map<string, string>>();
+import { BoundedLruMap, createDbScopedCache } from "@/lib/db/clientScopedCache";
+const MAX_RECONCILED_SCOPES = 64;
+const reconciledBills = createDbScopedCache(
+  () => new BoundedLruMap<string, string>(MAX_RECONCILED_SCOPES)
+);
 
 /**
  * Replay signed embargo / end_embargo provisions (in enactment order) into the
@@ -76,7 +80,7 @@ export async function reconcileSignedEmbargoBills(
   if (countryId) query.countryId = countryId;
 
   const scope = countryId ?? "world";
-  const previous = reconciledBills.get(db)?.get(scope);
+  const previous = reconciledBills.peek(db)?.get(scope);
   if (previous !== undefined) {
     const billStamps = await billsCollection(db)
       .find(query, { projection: { updatedAt: 1 } })
@@ -137,7 +141,5 @@ export async function reconcileSignedEmbargoBills(
       resolved.map((e) => ({ ...e, _id: new ObjectId() }) as TradeEmbargo)
     );
   }
-  const byScope = reconciledBills.get(db) ?? new Map<string, string>();
-  byScope.set(scope, watermark);
-  reconciledBills.set(db, byScope);
+  reconciledBills.get(db).set(scope, watermark);
 }

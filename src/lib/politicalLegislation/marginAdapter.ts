@@ -121,6 +121,11 @@ export interface PoliticalSignalValue {
 
 const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v));
 
+/** Forward-only signal overrides that must not shadow authored boards in reverse derivation. */
+const FORWARD_ONLY_ADAPTER: Record<string, PoliticalMetricId> = {
+  "governance.militaryReadiness": "defense.armedForces",
+};
+
 /**
  * Build the per-signal political base modifiers for one region's board.
  * Keys are the margin engine's `metricKey(category, metricId)` strings.
@@ -133,7 +138,7 @@ export function buildPoliticalBaseModifiers(
     if (Object.keys(signal.channels).length === 0) continue; // intentionally neutral
     if (SURVIVOR_SIGNAL_CATEGORIES.has(signal.category)) continue; // legacy read path
     const key = metricKey(signal.category, signal.metricId);
-    const familyId = ADAPTER_TIER1[key];
+    const familyId = ADAPTER_TIER1[key] ?? FORWARD_ONLY_ADAPTER[key];
     const source =
       familyId != null
         ? (values[familyId] ?? 50)

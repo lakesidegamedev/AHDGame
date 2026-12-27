@@ -5,10 +5,11 @@ import { notificationsCollection } from "@/lib/db/repositories/notifications";
 import type { Document } from "mongodb";
 import { nativePushDevicesCollection } from "@/lib/db/repositories/nativePushDevices";
 
-const indexes = new WeakMap<Db, Promise<unknown>>();
+import { createDbScopedCache } from "@/lib/db/clientScopedCache";
+const indexes = createDbScopedCache<Promise<unknown>>();
 export async function pushDevices(db: Db) {
   const collection = nativePushDevicesCollection<PushDevice>(db);
-  let ready = indexes.get(db);
+  let ready = indexes.peek(db);
   if (!ready) {
     ready = collection
       .createIndexes([

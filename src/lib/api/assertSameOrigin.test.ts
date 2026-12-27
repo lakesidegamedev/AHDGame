@@ -55,4 +55,44 @@ describe("assertSameOrigin", () => {
       assertSameOrigin(req({ host: "internal-lb:3000", origin: "https://ahd.example" }))
     ).toBeNull();
   });
+
+  it("rejects Origin: null even when Referer is same-origin or absent", () => {
+    expect(assertSameOrigin(req({ host: "ahd.example", origin: "null" }))?.status).toBe(403);
+    expect(
+      assertSameOrigin(
+        req({ host: "ahd.example", origin: "null", referer: "https://ahd.example/admin" })
+      )?.status
+    ).toBe(403);
+  });
+
+  it("rejects malformed Origin or Referer headers", () => {
+    expect(assertSameOrigin(req({ host: "ahd.example", origin: "not-a-url" }))?.status).toBe(403);
+    expect(assertSameOrigin(req({ host: "ahd.example", referer: "not-a-url" }))?.status).toBe(403);
+  });
+
+  it("compares hosts case-insensitively", () => {
+    expect(
+      assertSameOrigin(req({ host: "AHD.Example", origin: "https://ahd.example" }))
+    ).toBeNull();
+    process.env.ALLOWED_ORIGINS = "https://Trusted.Example";
+    expect(
+      assertSameOrigin(req({ host: "other.host", origin: "https://trusted.example" }))
+    ).toBeNull();
+  });
+
+  it("fails closed when requireHeader is true unless Sec-Fetch-Site is same-origin", () => {
+    expect(assertSameOrigin(req({ host: "ahd.example" }), { requireHeader: true })?.status).toBe(
+      403
+    );
+    expect(
+      assertSameOrigin(req({ host: "ahd.example", "sec-fetch-site": "same-site" }), {
+        requireHeader: true,
+      })?.status
+    ).toBe(403);
+    expect(
+      assertSameOrigin(req({ host: "ahd.example", "sec-fetch-site": "same-origin" }), {
+        requireHeader: true,
+      })
+    ).toBeNull();
+  });
 });

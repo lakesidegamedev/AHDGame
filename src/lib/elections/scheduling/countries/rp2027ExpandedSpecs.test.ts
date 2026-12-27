@@ -26,7 +26,7 @@ const CTX_2027 = { startingYear: 2027, preset: "2027-default" };
 
 const EXPECTED_OFFICE_TYPES = [
   [MX_DEPUTIES_SPEC, "deputy", "lowerChamber", 144],
-  [MX_SENATE_SPEC, "senate", "upperChamber", 288],
+  [MX_SENATE_SPEC, "mxSenate", "upperChamber", 288],
   [ZA_NATIONAL_ASSEMBLY_SPEC, "nationalAssemblyMp", "lowerChamber", 240],
   [IN_LOK_SABHA_SPEC, "lokSabhaMp", "lowerChamber", 240],
   [IN_RAJYA_SABHA_SPEC, "rajyaSabhaMp", "upperChamber", 288],

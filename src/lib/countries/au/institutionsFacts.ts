@@ -11,6 +11,7 @@ export const AU_CONFIG: CountryConfig = {
   name: "Australia",
   flagEmoji: "🇦🇺",
   code: "AU",
+  exchangeName: "ASX",
   socialAxisBaseline: -1,
   regionLabel: "State or Territory",
   regionLabelPlural: "States and Territories",

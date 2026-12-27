@@ -289,6 +289,8 @@ function apply1953Tier1MatrixAdjustments(
         primarySphereId?: string;
         relationships: WorldEntityRelationship[];
         dependency?: Pick<WorldEntityManifestEntry, "status" | "parentEntityId">;
+        simulationTier?: WorldSimulationTier;
+        preserveReadiness?: boolean;
       }
     >
   > = {
@@ -331,6 +333,8 @@ function apply1953Tier1MatrixAdjustments(
       primarySphereId: "RU",
       relationships: [{ sponsorId: "RU", alignment: 0.95, integration: 0.96, treatyIds: [] }],
       dependency: unionRepublicDependency,
+      simulationTier: "historical-presence",
+      preserveReadiness: true,
     },
     BLR: {
       primarySphereId: "RU",
@@ -353,19 +357,21 @@ function apply1953Tier1MatrixAdjustments(
     byId.set(entityId, {
       ...entry,
       ...sphere.dependency,
-      simulationTier: "full-autonomous",
+      simulationTier: sphere.simulationTier ?? "full-autonomous",
       economicArchetype: "planned",
       sphere: {
         canSponsor: false,
         primarySphereId: sphere.primarySphereId,
         relationships: sphere.relationships,
       },
-      readiness: {
-        autonomous: "ready",
-        player: "ready",
-        hardBlockers: [],
-        flavorGaps: ["bespokeEvents", "artAssets", "wikiMaterial"],
-      },
+      readiness: sphere.preserveReadiness
+        ? entry.readiness
+        : {
+            autonomous: "ready",
+            player: "ready",
+            hardBlockers: [],
+            flavorGaps: ["bespokeEvents", "artAssets", "wikiMaterial"],
+          },
       tierReclassification: undefined,
     });
   }

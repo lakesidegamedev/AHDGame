@@ -157,8 +157,10 @@ async function handleStreamingReset(
 
   const auth = await requireAdmin();
   if (!auth.ok) {
-    return new Response(`data: ${JSON.stringify({ type: "error", message: "Unauthorized" })}\n\n`, {
-      status: 401,
+    const status = auth.response.status;
+    const message = status === 403 ? "Forbidden" : "Unauthorized";
+    return new Response(`data: ${JSON.stringify({ type: "error", message })}\n\n`, {
+      status,
       headers: { "Content-Type": "text/event-stream" },
     });
   }

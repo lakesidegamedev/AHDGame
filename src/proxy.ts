@@ -163,12 +163,16 @@ async function handleApiWriteGate(
   const { pathname } = request.nextUrl;
   const isAdminApiPath = pathname === "/api/admin" || pathname.startsWith("/api/admin/");
   if (isAdminApiPath) {
-    const originError = assertSameOrigin(request);
+    const requireHeader =
+      request.cookies.has(AUTH_COOKIE_NAME) &&
+      !request.headers.has("x-api-key") &&
+      !request.headers.has("authorization");
+    const originError = assertSameOrigin(request, { requireHeader });
     if (originError) {
       originError.headers.set("Cache-Control", "private, no-store");
       return originError;
     }
-    const fetchSite = request.headers.get("sec-fetch-site");
+    const fetchSite = request.headers.get("sec-fetch-site")?.toLowerCase();
     if (fetchSite && fetchSite !== "same-origin" && fetchSite !== "none") {
       return errorResponse(403, "Cross-site admin request rejected.", {
         headers: { "Cache-Control": "private, no-store" },

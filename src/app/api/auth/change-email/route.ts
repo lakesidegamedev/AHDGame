@@ -1,5 +1,6 @@
 import { accountFieldsRefusal } from "@/lib/auth/accountFields/mode";
 import { NextResponse } from "next/server";
+import { assertSameOrigin } from "@/lib/api/assertSameOrigin";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { ObjectId } from "mongodb";
 import bcrypt from "bcryptjs";
@@ -41,6 +42,8 @@ function confirmEmailContent(url: string, baseUrl: string): { html: string; text
 // Errors: 400, 401, 404, 409, 429, 503
 export async function POST(request: Request) {
   try {
+    const originError = assertSameOrigin(request);
+    if (originError) return originError;
     const accountFieldsBlock = accountFieldsRefusal("email");
     if (accountFieldsBlock) return accountFieldsBlock;
 

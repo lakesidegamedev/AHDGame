@@ -81,7 +81,7 @@ import { billsCollection } from "@/lib/db/repositories/bills";
 import {
   isUsHouseUnicameralRpRouting,
   shouldRouteUsHouseBillDirectlyToExecutive,
-} from "./usRpRouting";
+} from "./rpChamberRouting";
 import { openPresidentialRatification } from "@/lib/countries/us/elections/presidentialRatification";
 
 export { shouldRouteUsHouseBillDirectlyToExecutive };
