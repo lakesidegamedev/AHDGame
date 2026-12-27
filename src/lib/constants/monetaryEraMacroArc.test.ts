@@ -71,9 +71,18 @@ describe("macro arc after 1999", () => {
     }
   });
 
+  it("anchors modern European inflation targets at 2% in 2027+ instead of 1979 fallbacks", () => {
+    for (const countryId of ["FR", "IT", "ES", "SE", "GR", "AT", "FI", "IE"] as CountryId[]) {
+      expect(getEraMonetaryBaseline(countryId, 2027)?.targetInflation, countryId).toBe(2);
+      expect(getEraMonetaryBaseline(countryId, 2027)?.neutralPrimeRate, countryId).toBeCloseTo(
+        2.8
+      );
+    }
+  });
+
   it("leaves countries without an arc on the modern fallback", () => {
     for (const year of [2027, 2040, 2060]) {
-      expect(getEraMonetaryBaseline("IT", year)).toBeUndefined();
+      expect(getEraMonetaryBaseline("BR", year)).toBeUndefined();
       expect(getEraMonetaryBaseline("RU", year)).toBeUndefined();
     }
   });

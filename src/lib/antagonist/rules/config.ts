@@ -22,7 +22,7 @@ export const DEFAULT_EVIL_KEIR_CONFIG: Readonly<EvilKeirConfig> = Object.freeze(
   mode: "off",
   aggression: "opportunistic",
   countries: ["CN", "RU"] as CountryId[],
-  dailyActionCap: 4,
+  dailyActionCap: 6,
   nukeLockoutTurn: 48,
   autoIncludeNppGoverned: true,
 });

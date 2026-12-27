@@ -18,7 +18,7 @@ describe("evilKeir config rules", () => {
       mode: "off",
       aggression: "opportunistic",
       countries: ["CN", "RU"],
-      dailyActionCap: 4,
+      dailyActionCap: 6,
       nukeLockoutTurn: 48,
       autoIncludeNppGoverned: true,
     });
@@ -91,13 +91,14 @@ describe("evilKeir config rules", () => {
 describe("antagonist guardrails", () => {
   it("scales action caps and cooldowns by aggression profile", () => {
     const base = defaultEvilKeirConfig();
-    expect(effectiveDailyActionCap({ ...base, aggression: "cautious" })).toBe(3);
-    expect(effectiveDailyActionCap({ ...base, aggression: "opportunistic" })).toBe(4);
-    expect(effectiveDailyActionCap({ ...base, aggression: "hawkish" })).toBe(5);
+    expect(effectiveDailyActionCap({ ...base, aggression: "cautious" })).toBe(5);
+    expect(effectiveDailyActionCap({ ...base, aggression: "opportunistic" })).toBe(6);
+    expect(effectiveDailyActionCap({ ...base, aggression: "hawkish" })).toBe(8);
 
     expect(cooldownTurnsForAction("impose_embargo", "cautious")).toBe(18);
     expect(cooldownTurnsForAction("impose_embargo", "opportunistic")).toBe(12);
     expect(cooldownTurnsForAction("impose_embargo", "hawkish")).toBe(9);
+    expect(cooldownTurnsForAction("seek_peace", "opportunistic")).toBe(24);
     expect(cooldownTurnsForAction("vote_org_yes", "cautious")).toBe(0);
     expect(cooldownTurnsForAction("set_legislative_agenda", "opportunistic")).toBe(6);
     expect(cooldownTurnsForAction("set_strategic_goal", "opportunistic")).toBe(2);
@@ -105,6 +106,45 @@ describe("antagonist guardrails", () => {
     expect(cooldownTurnsForAction("nationalize_foreign_asset", "opportunistic")).toBe(24);
     expect(cooldownTurnsForAction("nationalize_foreign_asset", "cautious")).toBe(36);
     expect(cooldownTurnsForAction("nationalize_foreign_asset", "hawkish")).toBe(18);
+  });
+
+  it("exempts active war and crisis actions from diplomacy cap saturation", () => {
+    const config = {
+      ...defaultEvilKeirConfig(),
+      enabled: true,
+      mode: "active" as const,
+      dailyActionCap: 1,
+    };
+    const recent = [
+      { turn: 100, actionKind: "send_diplomatic_note", acted: true, source: "evil-keir" },
+    ];
+    expect(
+      evaluateAntagonistGuardrails({
+        config,
+        currentTurn: 100,
+        actionKind: "send_diplomatic_note",
+        recentDecisions: recent,
+      }).reason
+    ).toBe("daily_action_cap_reached");
+    expect(
+      evaluateAntagonistGuardrails({
+        config,
+        currentTurn: 100,
+        actionKind: "crisis_lever",
+        recentDecisions: recent,
+      }).allowed
+    ).toBe(true);
+    expect(
+      evaluateAntagonistGuardrails({
+        config,
+        currentTurn: 100,
+        actionKind: "conduct_war",
+        recentDecisions: recent,
+        militaryReadiness: 90,
+        debtToGdpRatio: 50,
+        approvalRating: 70,
+      }).allowed
+    ).toBe(true);
   });
 
   it("gates foreign nationalization on aggression or active pressure", () => {

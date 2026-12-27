@@ -1142,6 +1142,15 @@ export async function executeAntagonistAction(
         if (!conflict) {
           note = "Referenced conflict does not exist.";
           executionStatus = "rejected";
+        } else if (
+          offer.term.kind === "white_peace" &&
+          currentTurn - conflict.startTurn < 96 &&
+          conflict.control > 35 &&
+          conflict.control < 95
+        ) {
+          note =
+            "White peace rejected: conflict is too early and neither side holds decisive control (minimum 96 turns or decisive front).";
+          executionStatus = "rejected";
         } else {
           const res = await acceptPeace(db, offer, conflict, currentTurn, head._id.toString());
           acted = res.applied;
