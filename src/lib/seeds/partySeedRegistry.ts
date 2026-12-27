@@ -36,6 +36,7 @@ import { roParties } from "@/lib/countries/ro/data/roParties";
 import { bgParties } from "@/lib/countries/bg/data/bgParties";
 import { yuParties } from "@/lib/countries/yu/data/yuParties";
 import { uaParties } from "@/lib/countries/ukr/data/uaParties";
+import { ukrParties2027 } from "@/lib/countries/ukr/data/ukrParties2027";
 import { blrParties } from "@/lib/countries/blr/data/blrParties";
 import { balParties } from "@/lib/countries/bal/data/balParties";
 import { inParties } from "@/lib/countries/in/data/inParties";
@@ -79,7 +80,7 @@ export const PARTY_SEED_MODULES: Partial<Record<CountryId, readonly PartySeed[]>
   BG: bgParties,
   YU: yuParties,
   // Latent countries: seeded and drawn on the world map, never in COUNTRY_ORDER.
-  UKR: uaParties,
+  UKR: [...uaParties, ...ukrParties2027],
   BLR: blrParties,
   BAL: balParties,
   IN: inParties,

@@ -15,5 +15,19 @@ export const IT_2027: CountryEraOverride = {
   config: {
     currencyCode: "EUR",
     usdExchangeRate: 1.0869565217391304,
+    exchangeName: "Borsa Italiana",
+    exchangeKind: "market",
+    majorPartyIds: ["fdi", "pd", "m5s", "lega", "fi", "avs"],
+    centralBank: {
+      name: "Banca d'Italia",
+      abbreviation: "BdI",
+      chairTitle: "Governor of the Banca d'Italia",
+      defaultPrimeRate: 2.5,
+      heroImage: "https://flagcdn.com/w640/it.png",
+    },
+    tagline:
+      "A G7 Eurozone manufacturing power balancing coalition stability, aging demographics, and high sovereign debt.",
+    descriptor:
+      "A parliamentary republic governed through Palazzo Chigi and a bicameral Parliament elected on the post-2022 party landscape.",
   },
 };

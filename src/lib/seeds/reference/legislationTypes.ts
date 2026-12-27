@@ -8,9 +8,11 @@ import { ieLegislationTypes } from "@/lib/countries/ie/data/ieLegislationTypes";
 import { ngLegislationTypes } from "@/lib/countries/ng/data/ngLegislationTypes";
 import { frLegislationTypes } from "@/lib/countries/fr/data/frLegislationTypes";
 import { itLegislationTypes } from "@/lib/countries/it/data/itLegislationTypes";
+import { itLegislation2027 } from "@/lib/countries/it/data/itLegislation2027";
 import { esLegislationTypes } from "@/lib/countries/es/data/esLegislationTypes";
 import { seLegislationTypes } from "@/lib/countries/se/data/seLegislationTypes";
 import { trLegislationTypes } from "@/lib/countries/tr/data/trLegislationTypes";
+import { trLegislation2027 } from "@/lib/countries/tr/data/trLegislation2027";
 import { grLegislationTypes } from "@/lib/countries/gr/data/grLegislationTypes";
 import { atLegislationTypes } from "@/lib/countries/at/data/atLegislationTypes";
 import { fiLegislationTypes } from "@/lib/countries/fi/data/fiLegislationTypes";
@@ -20,6 +22,7 @@ import { roLegislationTypes } from "../ro/roLegislation";
 import { yuLegislationTypes } from "../yu/yuLegislation";
 import { bgLegislationTypes } from "../bg/bgLegislation";
 import { uaLegislationTypes } from "../ua/uaLegislation";
+import { ukrLegislation2027 } from "@/lib/countries/ukr/data/ukrLegislation2027";
 import { blrLegislationTypes } from "../blr/blrLegislation";
 import { csLegislationTypes } from "../cs/csLegislation";
 import { balLegislationTypes } from "../bal/balLegislation";
@@ -51,12 +54,14 @@ const rawLegislationTypes: LegislationType[] = [
   ...frLegislationTypes,
   // ── Italy legislation types (First Republic; IRI/ENI state holdings) ──
   ...itLegislationTypes,
+  ...itLegislation2027,
   // ── Spain legislation types (Transition; INI state holdings) ──
   ...esLegislationTypes,
   // ── Sweden legislation types (Swedish model; wage-earner funds) ──
   ...seLegislationTypes,
   // ── Turkey legislation types (étatism; KİT state enterprises) ──
   ...trLegislationTypes,
+  ...trLegislation2027,
   ...grLegislationTypes,
   // ── Austria legislation types (ÖIAG nationalised sector; Sozialpartnerschaft) ──
   ...atLegislationTypes,
@@ -70,6 +75,7 @@ const rawLegislationTypes: LegislationType[] = [
   ...yuLegislationTypes,
   ...bgLegislationTypes,
   ...uaLegislationTypes,
+  ...ukrLegislation2027,
   ...blrLegislationTypes,
   ...csLegislationTypes,
   ...balLegislationTypes,

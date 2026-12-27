@@ -191,6 +191,13 @@ export const UKR_MILITARY_BRANCHES: Branch[] = [
     abbr: "VPS",
     domain: "air",
   },
+  {
+    id: "airassault",
+    name: "Air Assault Forces",
+    abbr: "DShV",
+    domain: "ground",
+    establishedYear: 1992,
+  },
 ];
 
 /* No UKR_ESTATE_PORTFOLIO: no row; seedCabinetEstates skips the country. */

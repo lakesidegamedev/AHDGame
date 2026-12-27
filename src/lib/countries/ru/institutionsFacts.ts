@@ -557,6 +557,13 @@ export const RU_MILITARY_BRANCHES: Branch[] = [
     domain: "space",
     establishedYear: 1992,
   },
+  {
+    id: "airborne",
+    name: "Airborne Forces",
+    abbr: "VDV",
+    domain: "ground",
+    establishedYear: 1992,
+  },
 ];
 
 export const RU_ESTATE_PORTFOLIO: Record<string, string> = {

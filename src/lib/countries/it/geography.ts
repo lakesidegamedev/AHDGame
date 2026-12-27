@@ -1,6 +1,7 @@
 import type { CountryGeography } from "../contract";
 import { modernRegionalPopulation2027 } from "@/lib/seeds/reference/modernRegionalPopulation2027";
 import { itMetricPresets1953 } from "./data/itMetricPresets1953";
+import { itMetricPresets2027 } from "./data/itMetricPresets2027";
 import { itRegionCensusData } from "./data/itRegionCensusData";
 import { itRegionCensusData1953 } from "./data/itRegionCensusData1953";
 import { itRegions } from "./data/itRegions";
@@ -42,6 +43,7 @@ const censusBundles = {
 
 const metricPresetBundles = {
   "1953-default": itMetricPresets1953,
+  "2027-default": itMetricPresets2027,
 };
 
 const populationAnchors = {};
