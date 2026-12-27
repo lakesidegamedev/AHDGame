@@ -75,6 +75,7 @@ export const servicesConfig = {
   },
   antagonistAllowCnModels: () =>
     process.env.ANTAGONIST_ALLOW_CN_MODELS?.trim().toLowerCase() === "true",
+  /** @deprecated Use antagonistAllowCnModels. */
   antagonistAllowCnDeepseek: () =>
     process.env.ANTAGONIST_ALLOW_CN_DEEPSEEK?.trim().toLowerCase() === "true",
 

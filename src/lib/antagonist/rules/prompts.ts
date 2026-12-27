@@ -1,4 +1,5 @@
-import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
+import { ALL_COUNTRY_IDS, getCountryDisplayName } from "@/lib/constants/countryClientConfig";
+import type { CountryId } from "@/lib/constants/countriesCore";
 import type { AntagonistActionKind } from "./guardrails";
 
 export type AntagonistRunnerCountry = CountryId;
@@ -41,8 +42,6 @@ export const ANTAGONIST_ACTION_SCHEMA_SPEC: Readonly<Record<AntagonistActionKind
     impose_embargo:
       'targetCountryId (2-3 letter code), optional commodity (valid commodity id or "all"), direction ("export"|"import"|"both"), durationTurns (int)',
     lift_embargo: "targetCountryId (2-3 letter code)",
-    nationalize_foreign_asset:
-      'sectorId (string ObjectId of a foreign-owned sector in your country), optional targetCountryId (owner country code), optional compensationTier ("seizure"|"discounted")',
     conduct_war: "conflictId (string), optional targetCountryId",
     seek_peace: "conflictId (string), optional targetCountryId",
     cyber_op: "no additional fields",
@@ -55,15 +54,17 @@ export const ANTAGONIST_ACTION_SCHEMA_SPEC: Readonly<Record<AntagonistActionKind
       'offerId (string), optional termKind ("white_peace"|"indemnity"|"demilitarisation"), indemnityAmount (bounded by payer GDP cap), indemnityPayer, demilitarisationTurns, justification',
     state_announcement: "title (string <=120 chars), message (string <=1200 chars)",
     wire_communique: "headline (string <=180 chars), optional body (string <=1200 chars)",
+    nationalize_foreign_asset:
+      'optional sectorId or targetSectorId (string), optional targetCorporationId or corporationId (string), optional targetCountryId (2-3 letter code of the foreign owner), optional compensationTier ("fair"|"discounted"|"seizure")',
     nuclear_strike: "optional targetCountryId",
     no_action: "no additional fields",
   });
 
 export const ANTAGONIST_EXAMPLE_JSON =
-  '{"action":{"type":"wire_communique","headline":"Foreign Ministry Calls for Strategic Restraint","body":"Diplomatic channels remain open for constructive dialogue."},"rationale":"Signals calibrated posture while preserving strategic leverage.","policyGoals":["Stabilize trade channels","Maintain deterrence"]}';
+  '{"action":{"type":"wire_communique","headline":"Foreign Ministry Calls for Strategic Restraint","body":"Diplomatic channels remain open for constructive dialogue."},"rationale":"Signals calibrated posture while preserving strategic leverage.","policyGoals":["Protect core security interests","Keep diplomatic channels open"]}';
 
 const BUILT_IN_DOCTRINE_META: Readonly<
-  Partial<Record<CountryId, Omit<AntagonistDoctrineSpec, "systemPrompt">>>
+  Record<string, Omit<AntagonistDoctrineSpec, "systemPrompt">>
 > = Object.freeze({
   RU: {
     id: "moscow-doctrine",
@@ -97,30 +98,40 @@ const BUILT_IN_DOCTRINE_META: Readonly<
   },
 });
 
+/**
+ * Clean coalition doctrine for any full-simulation country promoted into the
+ * Evil Keir brain set without a bespoke doctrine.
+ */
+export function coalitionDoctrineMeta(
+  countryId: string
+): Omit<AntagonistDoctrineSpec, "systemPrompt"> {
+  const code = countryId.trim().toUpperCase();
+  const name = getCountryDisplayName(code as CountryId);
+  const slug = code.toLowerCase();
+  return {
+    id: `${slug}-coalition-doctrine`,
+    stateFile: `${slug}-doctrine.json`,
+    persona: `You are the strategic foreign-policy planner for ${name} (${code}, ${slug}-coalition-doctrine) in a geopolitical simulation game. Act as a pragmatic sovereign coalition government: protect national economic stability, manage bilateral trade and alliance commitments, respond proportionally to active crises, and avoid reckless escalation.`,
+  };
+}
+
+function doctrineMetaFor(countryId: string): Omit<AntagonistDoctrineSpec, "systemPrompt"> {
+  const code = countryId.trim().toUpperCase();
+  return BUILT_IN_DOCTRINE_META[code] ?? coalitionDoctrineMeta(code);
+}
+
 function formatActionSchemaLines(): string {
   return (Object.entries(ANTAGONIST_ACTION_SCHEMA_SPEC) as Array<[AntagonistActionKind, string]>)
     .map(([kind, fields]) => `- ${kind}: ${fields}`)
     .join("\n");
 }
 
-function resolveDoctrineMeta(countryId: CountryId): Omit<AntagonistDoctrineSpec, "systemPrompt"> {
-  const builtIn = BUILT_IN_DOCTRINE_META[countryId];
-  if (builtIn) return builtIn;
-  const countryName = COUNTRY_CONFIGS[countryId]?.name ?? countryId;
-  const slug = countryId.toLowerCase();
-  return {
-    id: `${slug}-coalition-doctrine`,
-    stateFile: `${slug}-doctrine.json`,
-    persona: `You are the strategic foreign-policy planner for ${countryName} (${slug}-coalition-doctrine) in a geopolitical simulation game. Act as a pragmatic sovereign coalition government: protect national economic stability, manage bilateral trade and alliance commitments, respond proportionally to active crises, and avoid reckless escalation.`,
-  };
-}
-
-/** Builds a schema-explicit system prompt for any configured antagonist country. */
-export function buildAntagonistSystemPrompt(countryId: CountryId): string {
-  const meta = resolveDoctrineMeta(countryId);
+/** Builds a schema-explicit system prompt for a standalone antagonist brain. */
+export function buildAntagonistSystemPrompt(countryId: string): string {
+  const meta = doctrineMetaFor(countryId);
   return [
     meta.persona,
-    "Avoid em dashes and en dashes in all text. Respond strictly with one JSON object containing keys: action (object with type and required fields), rationale (concise string under 400 chars), and optional policyGoals (array of up to 3 concise strategic goal strings).",
+    "Avoid em dashes and en dashes in all text. Respond strictly with one JSON object containing keys: action (object with type and required fields), rationale (concise string under 400 chars), and policyGoals (array of up to 3 concise strings under 120 chars each naming current foreign-policy priorities).",
     "ONLY use an exact action.type literal from the allowed list below. NEVER invent action names such as diplomatic_outreach.",
     "Choose no_action when holding position is strategically optimal, no listed action fits, or remaining action budget is zero.",
     "Allowed action types and fields:",
@@ -129,21 +140,22 @@ export function buildAntagonistSystemPrompt(countryId: CountryId): string {
   ].join("\n");
 }
 
-/** Resolves the built-in doctrine or coalition fallback for any valid country code. */
-export function resolveDoctrineForCountry(countryId: CountryId): AntagonistDoctrineSpec {
-  const meta = resolveDoctrineMeta(countryId);
+/** Resolve a built-in doctrine or the clean coalition fallback for any country. */
+export function doctrineForCountry(countryId: string): AntagonistDoctrineSpec {
+  const code = countryId.trim().toUpperCase();
+  const meta = doctrineMetaFor(code);
   return {
     ...meta,
-    systemPrompt: buildAntagonistSystemPrompt(countryId),
+    systemPrompt: buildAntagonistSystemPrompt(code),
   };
 }
 
-export const DOCTRINE_BY_COUNTRY: Readonly<
-  Record<"RU" | "CN" | "DE" | "UK" | "JP", AntagonistDoctrineSpec>
-> = Object.freeze({
-  RU: resolveDoctrineForCountry("RU"),
-  CN: resolveDoctrineForCountry("CN"),
-  DE: resolveDoctrineForCountry("DE"),
-  UK: resolveDoctrineForCountry("UK"),
-  JP: resolveDoctrineForCountry("JP"),
-});
+/** Alias kept for callers that use the longer doctrine resolver name. */
+export function resolveDoctrineForCountry(countryId: CountryId | string): AntagonistDoctrineSpec {
+  return doctrineForCountry(countryId);
+}
+
+/** Built-in and coalition-fallback doctrines keyed by country id. */
+export const DOCTRINE_BY_COUNTRY: Readonly<Record<string, AntagonistDoctrineSpec>> = Object.freeze(
+  Object.fromEntries(ALL_COUNTRY_IDS.map((id) => [id, doctrineForCountry(id)]))
+);

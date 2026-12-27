@@ -1,136 +1,184 @@
 import { describe, expect, it } from "vitest";
-import type { Db } from "mongodb";
-import { createMockDb } from "@/lib/test-utils/mockDb";
-import { evaluateInvestmentSanctions } from "./investmentSanctions";
-import { checkInvestmentSanctions } from "../queries/investmentSanctions";
+import {
+  evaluateInvestmentSanctions,
+  hasComprehensiveBilateralBlock,
+  isRussia2027InvestmentLockout,
+  type InvestmentSanctionLane,
+} from "./investmentSanctions";
 
-describe("evaluateInvestmentSanctions", () => {
-  it("never blocks domestic corporations", () => {
+const lanes: InvestmentSanctionLane[] = [];
+const base = {
+  currentTurn: 12,
+  preset: "2027-default",
+  year: 2027,
+  lanes,
+};
+
+describe("investment sanctions rules", () => {
+  it("leaves domestic and non-sanctioned foreign investment open", () => {
+    expect(
+      evaluateInvestmentSanctions({ ...base, ownerCountryId: "RU", hostCountryId: "RU" })
+    ).toEqual({ allowed: true });
+    expect(
+      evaluateInvestmentSanctions({ ...base, ownerCountryId: "CN", hostCountryId: "RU" })
+    ).toEqual({ allowed: true });
     expect(
       evaluateInvestmentSanctions({
-        originCountryId: "RU",
-        targetCountryId: "RU",
-        currentTurn: 10,
-        currentYear: 2027,
+        ...base,
+        preset: "2019-default",
+        year: 2019,
+        ownerCountryId: "US",
+        hostCountryId: "RU",
+      })
+    ).toEqual({ allowed: true });
+    expect(
+      evaluateInvestmentSanctions({
+        ...base,
         preset: "2027-default",
-        pairEmbargoes: [
-          { sourceCountry: "US", targetCountry: "RU", commodity: "all", mode: "block" },
-        ],
+        ownerCountryId: "DE",
+        hostCountryId: "CN",
       })
-    ).toEqual({ blocked: false, reason: null, message: null });
+    ).toEqual({ allowed: true });
   });
 
-  it("blocks bilateral investment in both directions under an active comprehensive embargo", () => {
-    const embargo = {
-      sourceCountry: "US",
-      targetCountry: "CN",
-      commodity: "all",
-      mode: "block",
-      expiresTurn: 100,
-    };
-    expect(
-      evaluateInvestmentSanctions({
-        originCountryId: "US",
-        targetCountryId: "CN",
-        currentTurn: 50,
-        pairEmbargoes: [embargo],
-      })
-    ).toMatchObject({ blocked: true, reason: "bilateral_embargo" });
-
-    expect(
-      evaluateInvestmentSanctions({
-        originCountryId: "CN",
-        targetCountryId: "US",
-        currentTurn: 50,
-        pairEmbargoes: [embargo],
-      })
-    ).toMatchObject({ blocked: true, reason: "bilateral_embargo" });
-
-    expect(
-      evaluateInvestmentSanctions({
-        originCountryId: "US",
-        targetCountryId: "CN",
-        currentTurn: 101,
-        pairEmbargoes: [embargo],
-      })
-    ).toEqual({ blocked: false, reason: null, message: null });
-  });
-
-  it("enforces the 2027 Western -> RU sanctions lockout until explicitly lifted", () => {
-    const blocked = evaluateInvestmentSanctions({
-      originCountryId: "DE",
-      targetCountryId: "RU",
-      currentTurn: 1,
-      currentYear: 2027,
-      preset: "2027-default",
-      pairEmbargoes: [],
-    });
-    expect(blocked.blocked).toBe(true);
-    if (blocked.blocked) {
-      expect(blocked.reason).toBe("ru_2027_sanctions_lockout");
-      expect(blocked.message).toMatch(/sanctions/i);
+  it("blocks the 2027 Western-to-Russia investment lockout until sanctions are lifted", () => {
+    for (const owner of ["US", "UK", "DE", "CA", "FR", "JP", "SE", "PL"]) {
+      const verdict = evaluateInvestmentSanctions({
+        ...base,
+        ownerCountryId: owner,
+        hostCountryId: "RU",
+      });
+      expect(verdict.allowed, owner).toBe(false);
+      if (!verdict.allowed) {
+        expect(verdict.reason).toBe("russia_2027_lockout");
+        expect(verdict.message).toMatch(/sanction/i);
+      }
     }
-
-    // Non-sanctioning lane remains open.
     expect(
-      evaluateInvestmentSanctions({
-        originCountryId: "CN",
-        targetCountryId: "RU",
-        currentTurn: 1,
-        currentYear: 2027,
+      isRussia2027InvestmentLockout({
+        ownerCountryId: "US",
+        hostCountryId: "RU",
         preset: "2027-default",
-        pairEmbargoes: [],
+        sanctionsLifted: true,
       })
-    ).toEqual({ blocked: false, reason: null, message: null });
-
-    // Once lifted (expiresTurn: -1 tombstone), investment resumes.
+    ).toBe(false);
     expect(
       evaluateInvestmentSanctions({
-        originCountryId: "DE",
-        targetCountryId: "RU",
-        currentTurn: 20,
-        currentYear: 2027,
-        preset: "2027-default",
-        pairEmbargoes: [
+        ...base,
+        ownerCountryId: "US",
+        hostCountryId: "RU",
+        sanctionsLifted: true,
+      })
+    ).toEqual({ allowed: true });
+    expect(
+      evaluateInvestmentSanctions({
+        ...base,
+        ownerCountryId: "US",
+        hostCountryId: "RU",
+        lanes: [
           {
-            sourceCountry: "DE",
+            sourceCountry: "US",
             targetCountry: "RU",
             commodity: "all",
+            direction: "both",
             mode: "block",
-            expiresTurn: -1,
+            expiresTurn: 10,
           },
         ],
       })
-    ).toEqual({ blocked: false, reason: null, message: null });
+    ).toEqual({ allowed: true });
   });
-});
 
-describe("checkInvestmentSanctions", () => {
-  it("performs zero DB reads for domestic pairs and one indexed read for foreign pairs", async () => {
-    const db = createMockDb();
-    const domestic = await checkInvestmentSanctions(db as unknown as Db, {
-      originCountryId: "RU",
-      targetCountryId: "RU",
-      currentTurn: 1,
-      currentYear: 2027,
-      preset: "2027-default",
+  it("blocks foreign investment when comprehensive block embargoes cover both directions", () => {
+    const bothWays: InvestmentSanctionLane[] = [
+      {
+        sourceCountry: "US",
+        targetCountry: "CN",
+        commodity: "all",
+        direction: "both",
+        mode: "block",
+      },
+    ];
+    expect(hasComprehensiveBilateralBlock(bothWays, "US", "CN", 12)).toBe(true);
+    const verdict = evaluateInvestmentSanctions({
+      ...base,
+      preset: "2019-default",
+      year: 2019,
+      ownerCountryId: "US",
+      hostCountryId: "CN",
+      lanes: bothWays,
     });
-    expect(domestic.blocked).toBe(false);
-    expect(db.collection("tradeEmbargoes").find).not.toHaveBeenCalled();
-
-    const mockFind = db.collection("tradeEmbargoes").find();
-    mockFind.limit = () => mockFind;
-    mockFind.toArray.mockResolvedValue([]);
-    db.collection("tradeEmbargoes").find.mockClear();
-
-    const westernToRu = await checkInvestmentSanctions(db as unknown as Db, {
-      originCountryId: "US",
-      targetCountryId: "RU",
-      currentTurn: 1,
-      currentYear: 2027,
-      preset: "2027-default",
+    expect(verdict).toMatchObject({
+      allowed: false,
+      reason: "bilateral_sanctions_embargo",
     });
-    expect(westernToRu).toMatchObject({ blocked: true, reason: "ru_2027_sanctions_lockout" });
-    expect(db.collection("tradeEmbargoes").find).toHaveBeenCalledTimes(1);
+
+    const splitDirections: InvestmentSanctionLane[] = [
+      {
+        sourceCountry: "US",
+        targetCountry: "CN",
+        commodity: "all",
+        direction: "export",
+        mode: "block",
+      },
+      {
+        sourceCountry: "US",
+        targetCountry: "CN",
+        commodity: "all",
+        direction: "import",
+        mode: "block",
+      },
+    ];
+    expect(hasComprehensiveBilateralBlock(splitDirections, "US", "CN", 12)).toBe(true);
+  });
+
+  it("ignores one-way, partial, capped, and expired lanes", () => {
+    const oneWay: InvestmentSanctionLane[] = [
+      {
+        sourceCountry: "US",
+        targetCountry: "CN",
+        commodity: "all",
+        direction: "export",
+        mode: "block",
+      },
+    ];
+    expect(hasComprehensiveBilateralBlock(oneWay, "US", "CN", 12)).toBe(false);
+
+    const partialCommodity: InvestmentSanctionLane[] = [
+      {
+        sourceCountry: "US",
+        targetCountry: "CN",
+        commodity: "electronics",
+        direction: "both",
+        mode: "block",
+      },
+    ];
+    expect(hasComprehensiveBilateralBlock(partialCommodity, "US", "CN", 12)).toBe(false);
+
+    const capped: InvestmentSanctionLane[] = [
+      {
+        sourceCountry: "US",
+        targetCountry: "CN",
+        commodity: "all",
+        direction: "both",
+        mode: "cap",
+      },
+    ];
+    expect(hasComprehensiveBilateralBlock(capped, "US", "CN", 12)).toBe(false);
+
+    const expired: InvestmentSanctionLane[] = [
+      {
+        sourceCountry: "US",
+        targetCountry: "CN",
+        commodity: "all",
+        direction: "both",
+        mode: "block",
+        expiresTurn: 11,
+      },
+    ];
+    expect(hasComprehensiveBilateralBlock(expired, "US", "CN", 12)).toBe(false);
+    expect(
+      hasComprehensiveBilateralBlock([{ ...expired[0], expiresTurn: 12 }], "US", "CN", 12)
+    ).toBe(true);
   });
 });
