@@ -10,6 +10,10 @@ import type { NppCorpDecision, NppCorpDecisionContext } from "@/lib/turn/npp/cor
 import type { OperatorPermissions } from "@/lib/corporations/rules/operatorPolicy";
 import { inManualRestartGrace } from "@/lib/turn/npp/nppCorporationTuning";
 import { AI_ZERO_SALES_MOTHBALL_TURNS } from "@/lib/turn/npp/rules/transitionConversion";
+import {
+  evaluateGroupSupplySectorStatus,
+  shouldReopenForGroupSupply,
+} from "@/lib/corporations/groups/rules/supplyFocus";
 
 interface FundedZeroSalesInput {
   ctx: NppCorpDecisionContext;
@@ -22,9 +26,10 @@ interface FundedZeroSalesInput {
 }
 
 /**
- * 2e. Funded market: an AI-run corporation mothballs every plant that has
- * sold nothing for two settled turns, instead of one plant a turn. Its wages
- * and site bills buy nothing; the glut restart brings it back when the
+ * 2e. Funded market: an AI-run corporation mothballs at most one plant per turn
+ * that has sold nothing for {@link AI_ZERO_SALES_MOTHBALL_TURNS} settled turns,
+ * matching the one-plant-per-turn reopening cadence in `glutMothballing.ts`.
+ * Its wages and site bills buy nothing; the glut restart brings it back when the
  * market's price recovers. Player autopilot and caretakers never do this.
  */
 export function pushFundedZeroSalesMothballs({
@@ -41,16 +46,33 @@ export function pushFundedZeroSalesMothballs({
     operator.role === "npp" &&
     !ctx.corp.countryOwnerId
   ) {
-    // Funded restart: reopen the mothballed plant whose recipe is shortest.
-    const reopen = ctx.fundedRestartPressureOf
-      ? chooseFundedRestart(
-          sectors,
-          ctx.fundedRestartPressureOf,
-          (s) =>
-            !divestedSectorIds.some((d) => d.equals(s._id)) &&
-            !(s.sectorType === "extraction" && s.capacityUtilization === 0)
-        )
-      : null;
+    // Funded restart: under the Group Supply objective, reopen cold plants
+    // feeding an active group deficit first before falling back to open-market pressure.
+    const isRestartEligible = (s: CorporateSector) =>
+      !divestedSectorIds.some((d) => d.equals(s._id)) &&
+      !(s.sectorType === "extraction" && s.capacityUtilization === 0);
+    let groupReopen: CorporateSector | null = null;
+    if (ctx.groupSupplyNeeds && ctx.groupSupplyNeeds.size > 0) {
+      let bestMissing = 0;
+      for (const s of sectors) {
+        if (s.mothballed !== true || !isRestartEligible(s)) continue;
+        const status = evaluateGroupSupplySectorStatus(s, ctx.groupSupplyNeeds, ctx.turn);
+        if (!shouldReopenForGroupSupply(status)) continue;
+        if (
+          !groupReopen ||
+          status.missingUnits > bestMissing ||
+          (status.missingUnits === bestMissing && s._id.toString() < groupReopen._id.toString())
+        ) {
+          groupReopen = s;
+          bestMissing = status.missingUnits;
+        }
+      }
+    }
+    const reopen =
+      groupReopen ??
+      (ctx.fundedRestartPressureOf
+        ? chooseFundedRestart(sectors, ctx.fundedRestartPressureOf, isRestartEligible)
+        : null);
     if (reopen)
       sectorUpdates.push({
         filter: { _id: reopen._id, mothballed: true },
@@ -65,11 +87,18 @@ export function pushFundedZeroSalesMothballs({
         },
       });
     const captive = (ctx.captiveDeliveryStage ?? 0) >= 1;
+    let mothballedThisTurn = 0;
     for (const sector of sectors) {
+      if (mothballedThisTurn >= 1) break;
       if (reopen && sector._id.equals(reopen._id)) continue;
       const id = sector._id.toString();
       if (sector.mothballed === true || newlyMothballedIds.has(id)) continue;
       if (inManualRestartGrace(sector, ctx.turn)) continue;
+      if (
+        ctx.groupSupplyNeeds &&
+        evaluateGroupSupplySectorStatus(sector, ctx.groupSupplyNeeds, ctx.turn).hasDeficit
+      )
+        continue;
       const receipt = sector.producerSettlement;
       if (
         captive &&
@@ -88,6 +117,7 @@ export function pushFundedZeroSalesMothballs({
         update: { $set: { mothballed: true, updatedAt: now } },
       });
       newlyMothballedIds.add(id);
+      mothballedThisTurn += 1;
     }
   }
 }

@@ -24,6 +24,7 @@ vi.mock("@/lib/db/sessionDb", async (original) => ({
 
 import { processPoliticalGroupsTurn } from "./turn";
 import { billSwayVoteForTarget } from "./commands/sway";
+import { PAC_CONTRIBUTION_CYCLE_TURNS } from "./rules/contributionLaws";
 
 function baseGroup(overrides: Record<string, unknown>) {
   const now = new Date("2026-01-01T00:00:00Z");
@@ -215,6 +216,177 @@ describe("processPoliticalGroupsTurn", () => {
     expect(ledger[0]?.actorKind).toBe("corporation");
     expect(ledger[0]?.actorId?.toString()).toBe(corpId.toString());
     expect(ledger[0]?.actorName).toBe("NPP Precision Works");
+  });
+
+  it("skips npp_affiliate_income when corporate PAC contributions are disallowed", async () => {
+    const memory = createInMemoryDb();
+    const now = new Date("2026-01-02T00:00:00Z");
+    const groupId = new ObjectId();
+    const corpId = new ObjectId();
+    const ceoId = new ObjectId();
+    memory.seed("gameState", [
+      {
+        _id: "current",
+        currentTurn: 2,
+        preset: "2019-default",
+        pacContributionLawsByCountry: {
+          US: { allowCorporatePacContributions: false },
+        },
+      },
+    ]);
+    memory.seed("gameConfig", [{ _id: "default", campaignEraPriceLevelEnabled: false }]);
+    memory.seed("politicalGroups", [
+      baseGroup({
+        _id: groupId,
+        sourceKey: "established:us:test-banned-npp",
+        name: "Manufacturers Council",
+        kind: "established",
+        alignedSectorTypes: ["manufacturing"],
+      }),
+    ]);
+    memory.seed("corporations", [
+      {
+        _id: corpId,
+        name: "NPP Precision Works",
+        liquidCapital: 5000,
+        countryId: "US",
+        ceoId,
+        ceoType: "npp",
+      },
+    ]);
+    memory.seed("corporateSectors", [
+      {
+        _id: new ObjectId(),
+        corporationId: corpId,
+        sectorType: "manufacturing",
+      },
+    ]);
+
+    const result = await processPoliticalGroupsTurn(memory as unknown as Db, 2, now);
+    expect(result.alignedNppIncome).toBe(0);
+
+    const ledger = await memory
+      .collection("politicalGroupLedger")
+      .find({ groupId, type: "npp_affiliate_income" })
+      .toArray();
+    expect(ledger).toHaveLength(0);
+
+    const corp = (await memory.collection("corporations").findOne({ _id: corpId })) as {
+      liquidCapital?: number;
+    } | null;
+    expect(corp?.liquidCapital).toBe(5000);
+  });
+
+  it("enforces maxContributionAnchor and rolling perCycleContributionCapAnchor on recurring corporate targets", async () => {
+    const memory = createInMemoryDb();
+    const now = new Date("2026-01-02T00:00:00Z");
+    const currentTurn = 120;
+    const groupIdA = new ObjectId();
+    const groupIdB = new ObjectId();
+    const corpId = new ObjectId();
+    memory.seed("gameState", [
+      {
+        _id: "current",
+        currentTurn,
+        preset: "2019-default",
+        pacContributionLawsByCountry: {
+          US: {
+            maxContributionAnchor: 1000,
+            perCycleContributionCapAnchor: 1500,
+            allowCorporatePacContributions: true,
+          },
+        },
+      },
+    ]);
+    memory.seed("gameConfig", [{ _id: "default", campaignEraPriceLevelEnabled: false }]);
+    memory.seed("politicalGroups", [
+      baseGroup({ _id: groupIdA, sourceKey: "player:test-cap-a", name: "Cap Group A" }),
+      baseGroup({ _id: groupIdB, sourceKey: "player:test-cap-b", name: "Cap Group B" }),
+    ]);
+    memory.seed("corporations", [
+      {
+        _id: corpId,
+        name: "Capped Donor Corp",
+        liquidCapital: 1_000_000,
+        countryId: "US",
+        ceoId: new ObjectId(),
+        ceoType: "character",
+      },
+    ]);
+    // 200 inside the rolling cycle window counts; 900 outside the window does not.
+    memory.seed("politicalGroupLedger", [
+      {
+        _id: new ObjectId(),
+        groupId: groupIdA,
+        countryId: "US",
+        turn: currentTurn - PAC_CONTRIBUTION_CYCLE_TURNS + 1,
+        type: "contribution",
+        direction: "credit",
+        amount: 200,
+        actorKind: "corporation",
+        actorId: corpId,
+        actorName: "Capped Donor Corp",
+        createdAt: now,
+      },
+      {
+        _id: new ObjectId(),
+        groupId: groupIdA,
+        countryId: "US",
+        turn: currentTurn - PAC_CONTRIBUTION_CYCLE_TURNS,
+        type: "contribution",
+        direction: "credit",
+        amount: 900,
+        actorKind: "corporation",
+        actorId: corpId,
+        actorName: "Capped Donor Corp",
+        createdAt: now,
+      },
+    ]);
+    // Both targets ask for 2000 (below corpTargetMaxAnchor 5000, above maxContributionAnchor 1000).
+    // With 200 already used in the 1500 cycle cap, remaining cycle budget is 1300:
+    // first target gets clamped to 1000 (single-tx max), second gets the remaining 300.
+    memory.seed("politicalCorporationTargets", [
+      {
+        _id: new ObjectId(),
+        corporationId: corpId,
+        groupId: groupIdA,
+        countryId: "US",
+        mode: "fixed",
+        amount: 2000,
+        percent: 0,
+        createdByCharacterId: new ObjectId(),
+        createdAt: now,
+        updatedAt: now,
+      },
+      {
+        _id: new ObjectId(),
+        corporationId: corpId,
+        groupId: groupIdB,
+        countryId: "US",
+        mode: "fixed",
+        amount: 2000,
+        percent: 0,
+        createdByCharacterId: new ObjectId(),
+        createdAt: now,
+        updatedAt: now,
+      },
+    ]);
+
+    const result = await processPoliticalGroupsTurn(memory as unknown as Db, currentTurn, now);
+    expect(result.autoContributions).toBe(2);
+
+    const newEntries = (await memory
+      .collection("politicalGroupLedger")
+      .find({ turn: currentTurn, type: "contribution", actorKind: "corporation", actorId: corpId })
+      .toArray()) as Array<{ groupId: ObjectId; amount: number }>;
+    const byGroup = new Map(newEntries.map((row) => [row.groupId.toString(), row.amount]));
+    expect(byGroup.get(groupIdA.toString())).toBe(1000);
+    expect(byGroup.get(groupIdB.toString())).toBe(300);
+
+    const corp = (await memory.collection("corporations").findOne({ _id: corpId })) as {
+      liquidCapital?: number;
+    } | null;
+    expect(corp?.liquidCapital).toBe(1_000_000 - 1300);
   });
 
   it("settles conditional and upfront sway outcomes, refunds failures, and moves relationships", async () => {

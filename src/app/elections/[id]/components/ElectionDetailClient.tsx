@@ -204,7 +204,7 @@ export function ElectionDetailClient({ id, initialElection }: ElectionDetailClie
   const wireWanted =
     signedIn &&
     election?.electionType === "president" &&
-    !countryHasFeature("ruUi", election.countryId) &&
+    countryHasFeature("usUi", election.countryId) &&
     presidentialResultsLive(election);
   const fetchWire = React.useCallback(
     async (signal?: AbortSignal) => {
@@ -350,12 +350,12 @@ export function ElectionDetailClient({ id, initialElection }: ElectionDetailClie
   const handleWithdraw = raceEntry.withdraw;
   const actionLoading = raceEntry.busy;
 
-  // Race / Campaign mode: only the Blend presidential screens have a campaign
-  // to switch to (not Russia, down-ballot races, or a race that has not opened).
+  // Race / Campaign mode: only the US Blend presidential screens have a campaign
+  // to switch to (not non-US races, down-ballot races, or a race that has not opened).
   const raceMode = useRaceMode({
     enabled:
       election?.electionType === "president" &&
-      !countryHasFeature("ruUi", election.countryId) &&
+      countryHasFeature("usUi", election.countryId) &&
       !election.isUpcoming,
     myCampaignId: election?.myCampaignId,
     countryId: election?.countryId,
@@ -367,7 +367,7 @@ export function ElectionDetailClient({ id, initialElection }: ElectionDetailClie
   if (error || !election)
     return (
       <div className="min-h-screen bg-background">
-        <main className="mx-auto max-w-4xl px-6 py-12">
+        <div className="mx-auto max-w-4xl px-6 py-12">
           <div className="rounded-xl border border-error/30 bg-error/10 p-6 text-center">
             <p className="text-error">{error || "Election not found"}</p>
             <div className="mt-4">
@@ -377,7 +377,7 @@ export function ElectionDetailClient({ id, initialElection }: ElectionDetailClie
               />
             </div>
           </div>
-        </main>
+        </div>
       </div>
     );
 
@@ -501,7 +501,7 @@ export function ElectionDetailClient({ id, initialElection }: ElectionDetailClie
   // the schedule, a second results table) repeated the stage and is gone.
   const showRaceDetail =
     election.electionType === "president" &&
-    !countryHasFeature("ruUi", election.countryId) &&
+    countryHasFeature("usUi", election.countryId) &&
     !localIsUpcoming &&
     !campaignMode;
   const desktopTail =
@@ -557,6 +557,7 @@ export function ElectionDetailClient({ id, initialElection }: ElectionDetailClie
   // results payload arrives, so the old page does not flash first, and falls
   // through to it only if the payload fails to load.
   if (
+    countryHasFeature("usUi", election.countryId) &&
     election.electionType === "president" &&
     !usesNationalVote &&
     localIsEnded &&
@@ -566,6 +567,7 @@ export function ElectionDetailClient({ id, initialElection }: ElectionDetailClie
     return <ElectionDetailSkeleton />;
   }
   if (
+    countryHasFeature("usUi", election.countryId) &&
     election.electionType === "president" &&
     !usesNationalVote &&
     localIsEnded &&
@@ -597,7 +599,7 @@ export function ElectionDetailClient({ id, initialElection }: ElectionDetailClie
   // EV bar, a state tile board and persuasion drivers. Down-ballot races have
   // no college, so they keep the existing view.
   if (
-    !countryHasFeature("ruUi", election.countryId) &&
+    countryHasFeature("usUi", election.countryId) &&
     election.electionType === "president" &&
     !usesNationalVote &&
     isGeneralPhase &&
@@ -636,7 +638,7 @@ export function ElectionDetailClient({ id, initialElection }: ElectionDetailClie
   // across party fields. Down-ballot races have no delegate model, so they keep
   // the existing view.
   if (
-    !countryHasFeature("ruUi", election.countryId) &&
+    countryHasFeature("usUi", election.countryId) &&
     election.electionType === "president" &&
     localInPrimary &&
     !localIsUpcoming
@@ -677,7 +679,7 @@ export function ElectionDetailClient({ id, initialElection }: ElectionDetailClie
 
   return (
     <div className="min-h-screen bg-background">
-      <main className="mx-auto max-w-6xl overflow-x-hidden px-4 py-6 sm:px-6 sm:py-8">
+      <div className="mx-auto max-w-6xl overflow-x-hidden px-4 py-6 sm:px-6 sm:py-8">
         <ElectionNavigation election={election} />
         <PublicPositions electionId={election.id} />
         {confirmDialogNode}
@@ -821,7 +823,7 @@ export function ElectionDetailClient({ id, initialElection }: ElectionDetailClie
               )}
           </div>
         </div>
-      </main>
+      </div>
     </div>
   );
 }

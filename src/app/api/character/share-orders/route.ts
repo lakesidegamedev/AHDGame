@@ -8,7 +8,7 @@ import { getMyOpenShareOrders } from "@/lib/corporations/queries/myOpenShareOrde
 // Per-user response keyed only to the session cookie (no id in the path). Open
 // orders are per-character PII, so no-store keeps a URL-keyed CDN/edge cache
 // from serving one player's orders to another.
-const CACHE_HEADERS = { "Cache-Control": "no-store, no-transform" } as const;
+const CACHE_HEADERS = { "Cache-Control": "no-store" } as const;
 
 /**
  * GET /api/character/share-orders

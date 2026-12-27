@@ -6,13 +6,14 @@ import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { parseJsonBody } from "@/lib/api/validate";
 import { ALL_CRISIS_TEMPLATES, getTemplateDuration } from "@/lib/crises/templates";
 import type { Crisis } from "@/lib/db/types/crisis";
-import { getGameState } from "@/lib/gameState";
+import { getCachedGameStateCore } from "@/lib/gameState";
+import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { STARTING_YEAR } from "@/lib/constants/turnTime";
 import { createCrisisInteraction } from "@/lib/crises/createCrisisInteraction";
 import { announceCrisisStart } from "@/lib/turn/crisisTurn";
 import { getAutoCrisisCatalog } from "@/lib/crises/autoCrisisSpawn";
 import { loadCooldownMap } from "@/lib/crises/autoCrisisCooldown";
-import { floorCrisisDuration } from "@/lib/crises/crisisDuration";
+import { resolveCrisisDuration } from "@/lib/crises/crisisDuration";
 import { resolveCrisisLocationName, interpolateLocation } from "@/lib/crises/crisisLocation";
 import { ObjectId } from "mongodb";
 import { crisesCollection } from "@/lib/db/repositories/crises";
@@ -68,7 +69,20 @@ export async function GET() {
     // Surface the game's starting year so the admin client labels start dates
     // against the active preset's calendar (e.g. 1991-default) rather than the
     // 2019 fallback baked into turnToLarpDate.
-    const gameState = await getGameState(db);
+    const gameState = await gameStateCollection(db).findOne(
+      { _id: "current" },
+      {
+        projection: {
+          _id: 1,
+          currentTurn: 1,
+          startingYear: 1,
+          autoDisastersEnabled: 1,
+          autoCrisisPaused: 1,
+          preIterationTurns: 1,
+          preIteration: 1,
+        },
+      }
+    );
     const startingYear = gameState?.startingYear ?? STARTING_YEAR;
     // Surface the auto-disaster master flag so the admin client can render its
     // On/Off toggle with the correct current state.
@@ -136,6 +150,9 @@ export async function POST(req: Request) {
     let crisis: Omit<Crisis, "_id">;
 
     if ("templateKey" in body) {
+      if (!Object.hasOwn(ALL_CRISIS_TEMPLATES, body.templateKey)) {
+        return errorResponse(400, "Unknown template");
+      }
       const template = ALL_CRISIS_TEMPLATES[body.templateKey];
       if (!template) {
         return errorResponse(400, "Unknown template");
@@ -186,9 +203,12 @@ export async function POST(req: Request) {
       } as Omit<Crisis, "_id">;
     }
 
-    // Floor to the minimum crisis lifetime and bake the real affected-place name
-    // into flavor/wire text (no-op when the text has no `{location}` token).
-    crisis.durationTurns = floorCrisisDuration(crisis.durationTurns);
+    // Interactive crises stay open at least 24 turns; non-interactive crises
+    // keep their authored duration. Bake the real affected-place name into
+    // flavor/wire text (no-op when the text has no `{location}` token).
+    crisis.durationTurns = resolveCrisisDuration(crisis.durationTurns, {
+      interactive: Boolean(crisis.interactionDefinition || crisis.globalResponse),
+    });
     const locationName = await resolveCrisisLocationName(db, crisis);
     crisis.description = interpolateLocation(crisis.description, locationName);
     crisis.wireMessageOnStart = interpolateLocation(crisis.wireMessageOnStart, locationName);
@@ -228,6 +248,6 @@ async function getCurrentTurn(
   // guaranteed to hold exactly one doc (a `debt_ceiling_crisis` squatter was
   // found live), so an unfiltered read can pick the wrong document and fall
   // back to turn 1 — dating every admin-created crisis to the start of time.
-  const gameState = await getGameState(db);
+  const gameState = await getCachedGameStateCore(db);
   return gameState?.currentTurn ?? 1;
 }

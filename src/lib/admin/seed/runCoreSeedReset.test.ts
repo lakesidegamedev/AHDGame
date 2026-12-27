@@ -327,9 +327,7 @@ describe("gameConfig write ordering", () => {
       path.resolve(process.cwd(), "src/lib/admin/bootstrapGameWorld.ts"),
       "utf8"
     );
-    const seedCall = src.indexOf(
-      "await seedAllCountryData(db, resetReference, log, preset, options.run, includeColdWarRepublics);"
-    );
+    const seedCall = src.indexOf("await seedAllCountryData(");
     const gateWrite = src.indexOf('commandEconomyEnabledBy: "system:bootstrap"');
     expect(seedCall).toBeGreaterThan(-1);
     expect(gateWrite).toBeGreaterThan(-1);

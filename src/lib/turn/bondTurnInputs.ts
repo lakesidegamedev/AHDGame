@@ -115,10 +115,10 @@ export async function loadBondCorporations(tx: Db, bonds: readonly Bond[]) {
 }
 
 export async function publishBondMarketUpdates(db: Db, ops: AnyBulkWriteOperation<Bond>[]) {
-  const chunks = Array.from({ length: Math.ceil(ops.length / 500) }, (_, index) =>
-    ops.slice(index * 500, (index + 1) * 500)
+  const chunks = Array.from({ length: Math.ceil(ops.length / 1_000) }, (_, index) =>
+    ops.slice(index * 1_000, (index + 1) * 1_000)
   );
-  await runInLanes(chunks, 4, async (chunk) => {
+  await runInLanes(chunks, 12, async (chunk) => {
     await bondsCollection(db).bulkWrite(chunk, { ordered: false });
   });
 }

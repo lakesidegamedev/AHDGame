@@ -1,0 +1,30 @@
+{
+  "economyHistory": {
+    "title": "Histórico nacional",
+    "recorded": "cada turno registrado",
+    "blurb": "População, PIB e PIB per capita em {currency}, agregados de todas as regiões.",
+    "marketBlurb": "Capitalização total registrada da bolsa deste país, na moeda-âncora compartilhada.",
+    "emptyMarket": "Histórico insuficiente de capitalização de mercado registrado para a bolsa deste país.",
+    "metric": {
+      "population": "População",
+      "gdp": "PIB",
+      "gdpPerCapita": "PIB per capita",
+      "marketCap": "Capitalização de mercado"
+    },
+    "unit": {
+      "people": "pessoas",
+      "localCurrency": "moeda local",
+      "anchor": "moeda-âncora (₳)"
+    },
+    "change": "{change} no período",
+    "error": "Não foi possível carregar o histórico nacional deste país.",
+    "retry": "Tentar novamente",
+    "empty": "Histórico insuficiente ainda. Um ponto é salvo por turno concluído, então este gráfico se completa conforme o mundo avança.",
+    "chartLabel": "{metric} em {turns} turnos registrados",
+    "latestNote": "O último ponto registrado é o turno {turn}. Os números no restante da página são ao vivo e podem ser um pouco mais recentes.",
+    "turn": "Turno {turn}",
+    "turnAxis": "T{turn}",
+    "span": "Turno {from} a {to}",
+    "range": "Mín. {low} · Máx. {high}"
+  }
+}

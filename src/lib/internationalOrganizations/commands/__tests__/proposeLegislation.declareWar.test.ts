@@ -60,7 +60,7 @@ describe("tabling an organization declare_war resolution", () => {
         warDeclarationTargetCountryId: "CN",
         warDeclarationGoal: "punitive",
         status: "pending",
-        closesOnTurn: 524,
+        closesOnTurn: 506,
       })
     );
     expect(validateDeclareWar).toHaveBeenCalledWith(

@@ -9,7 +9,7 @@
  * by combined risk so speculators can spot deteriorating countries early.
  */
 import { useEffect, useState } from "react";
-import { Skeleton } from "@/components/ui";
+import { Skeleton } from "@/components/ui/Skeleton";
 
 interface DsaPayload {
   score: number;
@@ -34,11 +34,11 @@ interface SovereignWatchResponse {
 
 function rowAccent(row: SovereignWatchRow): string {
   if (row.crisisState === "crisisPending" || row.crisisState === "crisisResolving") {
-    return "border-rose-500/60 bg-rose-500/5";
+    return "border-error/60 bg-error/5";
   }
-  if (row.dsa?.band === "crisis") return "border-rose-500/40 bg-rose-500/5";
-  if (row.dsa?.band === "at-risk") return "border-orange-500/40 bg-orange-500/5";
-  if (row.dsa?.band === "warning") return "border-amber-500/40 bg-amber-500/5";
+  if (row.dsa?.band === "crisis") return "border-error/40 bg-error/5";
+  if (row.dsa?.band === "at-risk") return "border-warning/60 bg-warning/10";
+  if (row.dsa?.band === "warning") return "border-warning/40 bg-warning/5";
   return "border-card-border";
 }
 
@@ -58,18 +58,18 @@ function crisisStateLabel(state: string): string {
 }
 
 function dsaColor(band: DsaPayload["band"] | undefined): string {
-  if (band === "healthy") return "text-emerald-600 dark:text-emerald-400";
-  if (band === "warning") return "text-amber-600 dark:text-amber-400";
-  if (band === "at-risk") return "text-orange-600 dark:text-orange-400";
-  if (band === "crisis") return "text-rose-600 dark:text-rose-400";
-  return "text-zinc-500 dark:text-zinc-400";
+  if (band === "healthy") return "text-success";
+  if (band === "warning") return "text-warning";
+  if (band === "at-risk") return "text-warning";
+  if (band === "crisis") return "text-error";
+  return "text-muted";
 }
 
 function demandColor(ratio: number | null): string {
-  if (ratio === null) return "text-zinc-500 dark:text-zinc-400";
-  if (ratio >= 1.0) return "text-emerald-600 dark:text-emerald-400";
-  if (ratio >= 0.7) return "text-amber-600 dark:text-amber-400";
-  return "text-rose-600 dark:text-rose-400";
+  if (ratio === null) return "text-muted";
+  if (ratio >= 1.0) return "text-success";
+  if (ratio >= 0.7) return "text-warning";
+  return "text-error";
 }
 
 export function SovereignDebtWatchPanel() {
@@ -101,7 +101,7 @@ export function SovereignDebtWatchPanel() {
     return (
       <section className="rounded-lg border border-card-border bg-card p-4">
         <h2 className="text-body font-semibold">Sovereign debt watch</h2>
-        <p className="mt-2 text-body-sm text-rose-600 dark:text-rose-400">{error}</p>
+        <p className="mt-2 text-body-sm text-error">{error}</p>
       </section>
     );
   }

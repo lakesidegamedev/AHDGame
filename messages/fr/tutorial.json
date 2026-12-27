@@ -1,0 +1,376 @@
+{
+  "tutorial": {
+    "chapters": {
+      "whatsNew": {
+        "title": "Ce qui a changé",
+        "blurb": "Les cinq changements les plus susceptibles de surprendre un joueur de la dernière itération.",
+        "blurb1991": "Ce qui change par rapport au monde de 1953 : carte, ouverture, partis et monnaie."
+      },
+      "core": {
+        "title": "Premiers pas",
+        "blurb": "Les tours, votre région d'origine, les actualités et les autres joueurs."
+      },
+      "office": {
+        "title": "Briguez un mandat",
+        "blurb": "Rejoignez un parti, faites campagne, gagnez un siège et votez de vraies lois."
+      },
+      "invest": {
+        "title": "Investir",
+        "blurb": "Achetez actions et fonds, encaissez des dividendes et évitez les pièges courants."
+      },
+      "company": {
+        "title": "Diriger une entreprise",
+        "blurb": "Fondez ou reprenez une entreprise. Choisissez vos secteurs, salaires et capitaux."
+      },
+      "union": {
+        "title": "Diriger un syndicat",
+        "blurb": "Organisez une industrie, gagnez la direction et négociez les salaires."
+      },
+      "nation": {
+        "title": "Diriger une nation",
+        "blurb": "Le sommet : exécutif, cabinet, budget et banque centrale."
+      }
+    },
+    "steps": {
+      "whatsNewIntro": {
+        "title": "Ce qui a changé cette itération",
+        "body": "Voici les cinq changements majeurs par rapport aux parties précédentes. La liste complète est dans le journal des modifications.",
+        "next": "Montrez-moi"
+      },
+      "whatsNewFounding": {
+        "title": "Chaque pays mérite sa position initiale",
+        "body": "Les mondes ouvrent désormais avec une vraie élection fondatrice. Les sièges et le parti au pouvoir ont été réellement votés.",
+        "next": "Suivant"
+      },
+      "whatsNewUnions": {
+        "title": "Les syndicats sont une carrière jouable",
+        "body": "Chaque industrie a un syndicat à organiser. Financez le recrutement, briguez la présidence, bâtissez la trésorerie et défendez les salaires.",
+        "readMore": "Voir les syndicats",
+        "next": "Suivant"
+      },
+      "whatsNewHouseholds": {
+        "title": "Les citoyens achètent désormais réellement",
+        "body": "Les dépenses des ménages suivent emplois, salaires et prix. Donner du travail soutient la demande ; laisser monter le coût de la vie la freine.",
+        "readMore": "Voir l'économie",
+        "next": "Suivant"
+      },
+      "whatsNewAi": {
+        "title": "Les politiciens IA sont plus malins",
+        "body": "Ils consultent le calendrier, intensifient l'effort face aux rivaux et coupent les publicités inefficaces.",
+        "next": "Suivant"
+      },
+      "whatsNewElections": {
+        "title": "Les élections sont plus disputées",
+        "body": "La prime au sortant dépend de sa popularité, l'usure du pouvoir pénalise les partis anciens et chaque scrutin compte un vrai rival.",
+        "readMore": "Voir les scrutins",
+        "next": "Compris"
+      },
+      "whatsNew1991Intro": {
+        "title": "Ce qui change en 1991",
+        "body": "Si vous avez joué au monde de 1953, voici les différences majeures. La liste complète est dans le journal des modifications.",
+        "next": "Montrez-moi"
+      },
+      "whatsNew1991FreshStart": {
+        "title": "Tout le monde repart de zéro",
+        "body": "Les personnages de 1953 se sont retirés. Rien n'est transféré. Vous pouvez jouer aux États-Unis, au Royaume-Uni ou au Japon.",
+        "next": "Suivant"
+      },
+      "whatsNew1991World": {
+        "title": "Le monde en janvier 1991",
+        "body": "L'URSS existe encore, l'Allemagne est unifiée et la Communauté européenne compte douze membres. Yougoslavie et Irlande du Nord sont en crise.",
+        "readMore": "Voir les crises",
+        "next": "Suivant"
+      },
+      "whatsNew1991Parties": {
+        "title": "Aucun parti avant que les joueurs ne les fondent",
+        "body": "Les pays jouables démarrent sans parti. Trois joueurs de zones voisines signent une charte pour fonder un parti. Discord aide à trouver des cofondateurs.",
+        "readMore": "Voir les partis",
+        "next": "Suivant"
+      },
+      "whatsNew1991Founding": {
+        "title": "Un tour fondateur, puis le calendrier démarre",
+        "body": "Tous les postes sont pourvus lors du tour fondateur de janvier 1991 : 24 tours de primaires puis 24 de générales.",
+        "readMore": "Voir les élections",
+        "next": "Suivant"
+      },
+      "whatsNew1991Prices": {
+        "title": "L'argent de campagne est aux prix de 1991",
+        "body": "Coûts et revenus de campagne reflètent 1991 et évoluent ensemble dans la même proportion.",
+        "next": "Suivant"
+      },
+      "whatsNew1991Economy": {
+        "title": "L'argent doit exister avant d'être dépensé",
+        "body": "Les États paient coupons et aides en trésorerie réelle, et les entreprises créent de vraies marques et produits.",
+        "readMore": "Voir l'économie",
+        "next": "Compris"
+      },
+      "welcome": {
+        "title": "Bienvenue dans A House Divided",
+        "body": "Beaucoup de politiciens de {countryName} sont de vrais joueurs. Ceux qui réussissent bâtissent tôt alliés et revenus.",
+        "next": "Montrez-moi"
+      },
+      "howTurnsWork": {
+        "title": "Le jeu avance par tours",
+        "body": "Vous recevez au moins 4 actions par tour, davantage avec un mandat. Au-delà de 100 actions stockées, vous en perdez 4 par tour.",
+        "next": "Suivant"
+      },
+      "foundingRound": {
+        "title": "Le tour fondateur est en cours",
+        "body": "Tous les mandats sont en jeu. Les primaires ferment au tour {primaryEndTurn} et les générales au tour {generalEndTurn}.",
+        "readMore": "Voir les scrutins proches",
+        "next": "Suivant"
+      },
+      "joinDiscord": {
+        "title": "Rencontrez d'autres joueurs",
+        "body": "Rejoignez le Discord communautaire pour trouver des alliés ou poser vos questions. Cliquez sur Suivant pour continuer.",
+        "next": "Ouvrir Discord"
+      },
+      "scoutRegion": {
+        "title": "Observez votre {region} avant de dépenser",
+        "body": "Votre page {region} montre l'économie, les élus et les scrutins à venir. Lisez-la avant d'agir.",
+        "hint": "Ouvrez votre page {region} pour continuer.",
+        "next": "Suivant"
+      },
+      "readWire": {
+        "title": "Lisez les actualités chaque tour",
+        "body": "La page Actualités résume les actions des autres joueurs et les réactions économiques.",
+        "hint": "Ouvrez la page Actualités.",
+        "next": "Suivant"
+      },
+      "officeIntro": {
+        "title": "Comment bâtir une carrière",
+        "body": "On monte étape par étape : parti, influence, petit siège local puis grands mandats. L'influence compte aux primaires.",
+        "next": "Suivant"
+      },
+      "joinParty": {
+        "title": "Rejoignez d'abord un parti",
+        "body": "Un parti offre des actions communes, de meilleures chances en primaire et une trésorerie. Jouer indépendant est bien plus difficile.",
+        "hint": "Ouvrez la page des partis et rejoignez-en un.",
+        "next": "Suivant"
+      },
+      "foundParty": {
+        "title": "Rejoignez ou fondez un parti",
+        "body": "{countryName} a démarré sans parti. Rejoignez-en un ou créez le vôtre avec trois fondateurs voisins dans {countryName} autour de {region}.",
+        "hint": "Ouvrez la page des partis pour rejoindre ou lancer une charte.",
+        "next": "Suivant"
+      },
+      "actionsWhat": {
+        "title": "Les actions représentent votre temps",
+        "body": "Les points d'action sont votre ressource principale. Chaque action coûte des points et souvent de l'argent de campagne.",
+        "hint": "Ouvrez la page Actions pour suivre.",
+        "next": "Suivant"
+      },
+      "actionCampaign": {
+        "title": "Campagne est l'action de départ",
+        "body": "Faire campagne augmente votre Influence Politique, cruciale aux primaires. Elle coûte 1 action sous 20%.",
+        "hint": "Lancez une action Campagne pour continuer.",
+        "next": "Suivant"
+      },
+      "actionAdvertise": {
+        "title": "La publicité vient plus tard",
+        "body": "Les publicités augmentent la cote de sympathie mais coûtent bien plus cher au début. Montez d'abord l'influence.",
+        "next": "Suivant"
+      },
+      "actionFundraise": {
+        "title": "La levée de fonds demande des donateurs",
+        "body": "Lever des fonds transforme votre réseau en argent. Vous commencez au niveau {startingDonorLevel}. À zéro, elle est bloquée.",
+        "next": "Suivant"
+      },
+      "actionDonors": {
+        "title": "Bâtissez vite votre réseau de donateurs",
+        "body": "Construire le réseau coûte 4 actions au départ. Vous partez au niveau {startingDonorLevel}. Payer sur vos fonds propres perd la moitié et ajoute de l'Infamie.",
+        "next": "Compris"
+      },
+      "fileForRace": {
+        "title": "Déposez votre candidature locale",
+        "body": "Votre page {region} liste les scrutins ouverts. Commencez par un petit mandat avant de viser plus haut.",
+        "hint": "Ouvrez l'onglet Élections de votre {region} et déposez une candidature.",
+        "next": "Suivant"
+      },
+      "firstVote": {
+        "title": "Exprimez votre premier vote",
+        "body": "Une fois élu, vous votez les lois dans {legislatureName}. Vos votes vous suivent dans chaque future campagne.",
+        "hint": "Ouvrez {legislatureName} et lisez un projet de loi.",
+        "next": "Suivant"
+      },
+      "officeWider": {
+        "title": "La suite du parcours",
+        "body": "Après un siège viennent comités, postes internes et votes de direction. Les accords se nouent souvent sur Discord.",
+        "readMore": "Voir tous les scrutins",
+        "next": "Compris"
+      },
+      "investIntro": {
+        "title": "Le cours des actions n'est pas aléatoire",
+        "body": "Une entreprise vaut ce qu'elle gagne selon ses secteurs, ses salaires et le pouvoir d'achat. Lisez l'économie avant d'acheter.",
+        "next": "Suivant"
+      },
+      "investMarket": {
+        "title": "Placez votre argent",
+        "body": "Achetez des actions individuelles ou un fonds indiciel pour diversifier. Tout garder en espèces fait souvent perdre de la valeur.",
+        "hint": "Ouvrez le marché et achetez des actions ou parts de fonds.",
+        "next": "Suivant"
+      },
+      "investPortfolio": {
+        "title": "Vérifiez ce que cela vous a réellement rapporté",
+        "body": "Votre portefeuille affiche vos titres, leur valeur et leurs dividendes réels versés chaque tour.",
+        "hint": "Ouvrez votre portefeuille.",
+        "next": "Suivant"
+      },
+      "investRisk": {
+        "title": "Comment on perd de l'argent ici",
+        "body": "Tout miser sur une seule entreprise, viser un taux élevé dans une devise faible ou s'endetter sur un actif en baisse. Diversifiez.",
+        "next": "Compris"
+      },
+      "companyIntro": {
+        "title": "Une entreprise est une vraie activité",
+        "body": "Elle opère dans des secteurs précis, emploie localement, achète des intrants et vend aux ménages et États. Ses profits versent des dividendes.",
+        "next": "Suivant"
+      },
+      "companyTakeCharge": {
+        "title": "Créez-en une ou prenez un siège vacant",
+        "body": "Fondez une entreprise ou reprenez-en une sans PDG. Reprendre une entreprise existante est souvent plus rapide.",
+        "hint": "Ouvrez le marché et fondez ou reprenez une entreprise.",
+        "next": "Suivant"
+      },
+      "companySectors": {
+        "title": "Les secteurs génèrent l'argent",
+        "body": "Chaque secteur a sa demande, ses coûts et ses limites de capacité. Agrandir prend plusieurs tours, anticipez les besoins.",
+        "next": "Suivant"
+      },
+      "companyLabour": {
+        "title": "Les salaires sont à double tranchant",
+        "body": "Payez trop peu et les grèves arrivent. Payez trop et les marges disparaissent. Vos employés sont aussi vos clients.",
+        "readMore": "Voir l'économie",
+        "next": "Suivant"
+      },
+      "companyShares": {
+        "title": "Lever des fonds sans perdre le contrôle",
+        "body": "Vendre des actions apporte du cash mais dilue vos votes. Les fondateurs gardent la main grâce aux super-actions.",
+        "next": "Compris"
+      },
+      "unionIntro": {
+        "title": "La force d'un syndicat est sa pression",
+        "body": "Chaque syndicat possède un score de pression syndicale. Les campagnes de recrutement le font monter.",
+        "next": "Suivant"
+      },
+      "unionFind": {
+        "title": "Trouvez votre secteur",
+        "body": "Chaque industrie a son syndicat. Un syndicat vacant dans un grand secteur est une excellente opportunité pour débuter.",
+        "hint": "Ouvrez la page syndicats et soutenez-en un.",
+        "next": "Suivant"
+      },
+      "unionOrganize": {
+        "title": "Financez une campagne pour voter",
+        "body": "Dépenser pour recruter augmente la pression et vous donne un vote pour élire la direction et contrôler la trésorerie.",
+        "readMore": "Soutenir un syndicat",
+        "next": "Suivant"
+      },
+      "unionPower": {
+        "title": "Revendications salariales et grèves",
+        "body": "Un syndicat puissant peut exiger de meilleurs salaires et faire grève. L'État peut toutefois interdire les syndicats par la loi.",
+        "next": "Compris"
+      },
+      "nationIntro": {
+        "title": "Voici le sommet de l'échelle",
+        "body": "Diriger {countryName} n'est pas le point de départ. Le chemin passe par parti, siège local, siège national puis exécutif.",
+        "next": "Montrez-moi"
+      },
+      "nationExecutive": {
+        "title": "Comment accéder au sommet",
+        "body": "La page exécutif indique qui dirige {countryName} et quand le poste sera remis en jeu. Les règles varient par pays.",
+        "readMore": "Voir qui dirige",
+        "next": "Suivant"
+      },
+      "nationCabinet": {
+        "title": "Les ministères sont la première étape réaliste",
+        "body": "Les postes ministériels sont nommés et constituent souvent le premier mandat national accessible.",
+        "readMore": "Voir le cabinet",
+        "next": "Suivant"
+      },
+      "nationBudget": {
+        "title": "Lisez le budget national",
+        "body": "Le budget liste dépenses, impôts et intérêts de la dette. Les déficits alourdissent les budgets futurs.",
+        "hint": "Ouvrez le budget national.",
+        "next": "Suivant"
+      },
+      "nationMoney": {
+        "title": "Les leviers sous le budget",
+        "body": "La banque centrale fixe les taux d'intérêt, influençant inflation, crédit et monnaie. Le taux de change guide les échanges.",
+        "readMore": "Voir la banque centrale",
+        "next": "Compris"
+      }
+    },
+    "closing": {
+      "title": "Voilà la boucle complète",
+      "bodyFull": "Lisez l'actualité, dépensez vos actions et vérifiez les résultats chaque tour. Rejouez tout chapitre depuis le tutoriel. Bonne chance !",
+      "bodyShort": "Voici votre parcours. Vous pouvez consulter les autres chapitres à tout moment dans le tutoriel. Bonne chance !",
+      "next": "Terminé"
+    },
+    "coach": {
+      "dialogLabel": "Tutoriel",
+      "chapterRail": "Chapitres du tutoriel",
+      "goToChapter": "Aller à {title}",
+      "chapterProgress": "Chapitre {number} sur {total}",
+      "stepProgress": "Étape {step} sur {total}",
+      "close": "Fermer",
+      "back": "Retour",
+      "next": "Suivant",
+      "takeMeThere": "M'y emmener"
+    },
+    "regionNouns": {
+      "state": "État",
+      "nation": "nation",
+      "land": "Land",
+      "region": "région",
+      "province": "province",
+      "county": "comté",
+      "republic": "république",
+      "zone": "zone",
+      "autonomousCommunity": "communauté autonome"
+    },
+    "welcome": {
+      "stepProgress": "Étape {panel} sur 2",
+      "titleNamed": "Bienvenue, {name}",
+      "title": "Bienvenue dans A House Divided",
+      "interestsTitle": "Que voulez-vous faire ?",
+      "intro": "Deux questions rapides pour vous orienter vers les bons outils. Cela prend quinze secondes.",
+      "interestsIntro": "Choisissez autant d'options que souhaité. Vous pourrez changer d'avis plus tard.",
+      "experienceNewTitle": "Nouveau sur A House Divided",
+      "experienceNewBlurb": "Partir du début : fonctionnement des tours, du pouvoir et des premières actions.",
+      "experienceReturningTitle": "Déjà joué",
+      "experienceReturningBlurb": "Vous connaissez les bases. Passez directement aux nouveautés de ce monde.",
+      "experienceReturning1991Blurb": "Vous connaissez le monde de 1953. Découvrez ce qui change en 1991.",
+      "experienceSkipTitle": "Passer le tutoriel",
+      "experienceSkipBlurb": "Entrer directement. Vous pourrez relancer chaque partie depuis la page tutoriel.",
+      "allOfIt": "Tout voir",
+      "mostPlayers": "La plupart des joueurs",
+      "aboutMinutesShort": "environ {minutes} min",
+      "minutesShort": "{minutes} min",
+      "allOfItBlurb": "Tous les chapitres, du premier mandat jusqu'à la direction d'une nation.",
+      "pickAtLeastOne": "Choisissez au moins une option pour continuer.",
+      "estimate": "Environ {minutes} minutes, interruptible à tout moment.",
+      "back": "Retour",
+      "start": "Commencer la visite",
+      "starting": "Démarrage…",
+      "decideLater": "Décider plus tard",
+      "saveFailed": "Impossible d'enregistrer. Vérifiez votre connexion et réessayez."
+    },
+    "hub": {
+      "metaTitle": "Tutoriel | A House Divided",
+      "metaDescription": "Tous les chapitres du guide A House Divided : débuter, élections, investissement, entreprise, syndicat et nation.",
+      "title": "Tutoriel",
+      "intro": "Suivez n'importe quel chapitre quand vous voulez. Rien ne coûte d'action ni de tour.",
+      "changePlan": "Changer mes objectifs",
+      "resume": "Reprendre la visite",
+      "runAll": "Suivre toute la visite",
+      "loadFailed": "Impossible de charger votre progression. Vous pouvez tout de même lancer chaque chapitre.",
+      "done": "Terminé",
+      "inYourTour": "Dans votre visite",
+      "aboutMinutes": "Environ {minutes} minutes",
+      "readMore": "En savoir plus",
+      "replay": "Rejouer",
+      "start": "Démarrer",
+      "entryLabel": "Tutoriel"
+    }
+  }
+}

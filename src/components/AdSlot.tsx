@@ -91,7 +91,11 @@ function PlayerAdBanner({ onNoAd, canHide }: PlayerAdBannerProps) {
     <img
       src={ad.imageUrl}
       alt={ad.altText ?? `Player advertisement by ${ad.characterName}`}
-      className="w-full rounded object-contain"
+      loading="lazy"
+      decoding="async"
+      width={728}
+      height={80}
+      className="h-auto w-full rounded object-contain"
       style={{ maxHeight: 80 }}
     />
   );

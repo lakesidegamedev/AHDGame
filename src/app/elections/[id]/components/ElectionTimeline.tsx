@@ -59,7 +59,7 @@ export function ElectionTimeline({
                     {opensYear ? <span className="text-muted/50"> · {opensYear}</span> : null}
                   </span>
                 </div>
-                <span className="text-body font-semibold text-blue-400 tabular-nums">
+                <span className="text-body font-semibold text-info tabular-nums">
                   {primaryOpensTimer.text}
                 </span>
               </>

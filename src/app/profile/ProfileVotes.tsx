@@ -19,7 +19,7 @@ export async function ProfileVotes({
     <Link
       href={INBOX_ACTIONS_PATH}
       prefetch={false}
-      className="flex min-h-12 items-center justify-between gap-3 rounded-lg border border-border bg-card px-4 py-3 text-body font-semibold text-foreground hover:underline focus-visible:outline-2 focus-visible:outline-primary"
+      className="flex min-h-12 items-center justify-between gap-3 rounded-lg border border-card-border bg-card px-4 py-3 text-body font-semibold text-foreground hover:underline focus-visible:outline-2 focus-visible:outline-primary"
     >
       <span className="tabular-nums">{t("pendingVotes", { count })}</span>
       <span aria-hidden="true">→</span>

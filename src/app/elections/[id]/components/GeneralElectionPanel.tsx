@@ -8,7 +8,7 @@ import { useCurrency } from "@/contexts/CurrencyContext";
 
 import React, { useState, useCallback, useEffect, useMemo } from "react";
 import { useRouter } from "next/navigation";
-import { Modal } from "@/components/ui";
+import { Modal } from "@/components/ui/Modal";
 import { useToast } from "@/contexts/ToastContext";
 import { GeneralVoteCharts, type LineSeries } from "./ElectionDetailCharts";
 import { buildGeneralColors } from "@/lib/utils/politics";
@@ -112,6 +112,7 @@ export function GeneralElectionPanel({
   const [supportClicks, setSupportClicks] = useState<SupportClicks>(1);
 
   const isPresident = electionType === "president";
+  const isUsPresident = isPresident && countryHasFeature("usUi", countryId);
   const canEndorse = !!myCharId && !isEnded && !!electionId;
   const canSupport = isPresident && !!myCharId && !isEnded;
 
@@ -332,10 +333,10 @@ export function GeneralElectionPanel({
   const totalVotesCast = Object.values(tally.totalVotes).reduce((s, v) => s + v, 0);
   const grandTotal = Math.max(1, totalVotesCast);
 
-  const electoralVotes = tally.electoralVotesByCandidate;
+  const electoralVotes = isUsPresident ? tally.electoralVotesByCandidate : undefined;
 
   const sorted = [...candidates].sort((a, b) => {
-    if (isPresident && electoralVotes) {
+    if (isUsPresident && electoralVotes) {
       return (electoralVotes[b.id] ?? 0) - (electoralVotes[a.id] ?? 0);
     }
     return (tally.totalVotes[b.id] ?? 0) - (tally.totalVotes[a.id] ?? 0);
@@ -374,11 +375,10 @@ export function GeneralElectionPanel({
               </span>{" "}
               campaign strength
               {supportResult.clicks > 1 ? ` across ×${supportResult.clicks}` : ""} for{" "}
-              <span className="text-amber-400 font-medium">
+              <span className="text-warning font-medium">
                 {formatCurrencyFaceAmount(supportResult.costFunds, supportResult.currencyCode)}
               </span>{" "}
-              and{" "}
-              <span className="text-cyan-400 font-medium">{supportResult.costActions} actions</span>
+              and <span className="text-info font-medium">{supportResult.costActions} actions</span>
               .
             </p>
             <button
@@ -426,14 +426,14 @@ export function GeneralElectionPanel({
               {supportPreview ? (
                 <>
                   Spend{" "}
-                  <span className="font-medium text-amber-400">
+                  <span className="font-medium text-warning">
                     {formatCurrencyFaceAmount(
                       supportPreview.costFunds,
                       supportPreview.currencyCode
                     )}
                   </span>{" "}
                   and{" "}
-                  <span className="font-medium text-cyan-400">
+                  <span className="font-medium text-info">
                     {supportPreview.costActions} actions
                   </span>{" "}
                   to add{" "}
@@ -513,14 +513,20 @@ export function GeneralElectionPanel({
     const totalEV = liveCollege > 0 ? liveCollege : 538;
     const evNeeded = liveCollege > 0 ? electoralMajorityFor(liveCollege) : PRESIDENTIAL_EV_NEEDED;
     const contingentRisk =
-      !isEnded && electoralVotes ? assessContingentEvRisk(electoralVotes, evNeeded) : null;
+      isUsPresident && !isEnded && electoralVotes
+        ? assessContingentEvRisk(electoralVotes, evNeeded)
+        : null;
 
-    const winnerCandidateId = resolvePresidentialWinnerCandidateId(
-      electoralVotes,
-      tally.resolutionMode,
-      tally.contingentResult,
-      evNeeded
-    );
+    const winnerCandidateId = isUsPresident
+      ? resolvePresidentialWinnerCandidateId(
+          electoralVotes,
+          tally.resolutionMode,
+          tally.contingentResult,
+          evNeeded
+        )
+      : isEnded
+        ? (sorted[0]?.id ?? null)
+        : null;
     const winner =
       isEnded && winnerCandidateId
         ? (sorted.find((c) => c.id === winnerCandidateId) ?? null)
@@ -528,7 +534,8 @@ export function GeneralElectionPanel({
 
     return (
       <div className="space-y-4">
-        {isEnded &&
+        {isUsPresident &&
+          isEnded &&
           (tally.contingentResolutionPending || tally.executiveSeatingPending) &&
           !winner && (
             <ContingentResolutionPendingBanner
@@ -555,10 +562,10 @@ export function GeneralElectionPanel({
           <PresidentialWinnerBanner
             winner={winner}
             winnerColor={colorMap.get(winner.id)!}
-            electoralVotes={electoralVotes!}
+            electoralVotes={electoralVotes}
             popularVotePct={((tally.totalVotes[winner.id] ?? 0) / grandTotal) * 100}
-            resolutionMode={tally.resolutionMode}
-            contingentResult={tally.contingentResult}
+            resolutionMode={isUsPresident ? tally.resolutionMode : undefined}
+            contingentResult={isUsPresident ? tally.contingentResult : undefined}
           />
         )}
 
@@ -589,7 +596,7 @@ export function GeneralElectionPanel({
             />
           )}
 
-        {isEnded && electionId && tally.contingentResult && (
+        {isEnded && electionId && electoralVotes && tally.contingentResult && (
           <ContingentHouseVotePanel electionId={electionId} colorMap={colorMap} />
         )}
 
@@ -624,7 +631,7 @@ export function GeneralElectionPanel({
             <GeneralVoteCharts
               snapshots={tally.turnSnapshots}
               series={lineSeries}
-              evByTurn={tally.evByTurn}
+              evByTurn={isUsPresident ? tally.evByTurn : undefined}
             />
           </div>
         )}

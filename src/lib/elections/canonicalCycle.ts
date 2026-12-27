@@ -125,7 +125,19 @@ const BETA_PARLIAMENT_CYCLES: Record<
       | "ddVolkskammer"
       | "csFederalAssembly"
       | "ruUnionCongress"
-      | "caCommons";
+      | "ruDuma"
+      | "ukrRada"
+      | "caCommons"
+      | "mxDeputies"
+      | "mxSenate"
+      | "zaNationalAssembly"
+      | "inLokSabha"
+      | "inRajyaSabha"
+      | "auHouse"
+      | "krNationalAssembly"
+      | "twLegislativeYuan"
+      | "saMajlisAlShura"
+      | "irMajlis";
     periodHours: number;
   }
 > = {
@@ -170,6 +182,19 @@ const BETA_PARLIAMENT_CYCLES: Record<
   // Soviet Congress of People's Deputies (1991 start). Five-year term from the
   // 1989 election (240 turns). Null anchor outside the 1991 preset.
   unionCongressDeputy: { anchor: "ruUnionCongress", periodHours: 240 },
+  // Russian State Duma (2027 start). Five-year term (240 turns). Null anchor elsewhere.
+  dumaDeputy: { anchor: "ruDuma", periodHours: 240 },
+  radaDeputy: { anchor: "ukrRada", periodHours: 240 },
+  mxDeputies: { anchor: "mxDeputies", periodHours: 144 },
+  mxSenate: { anchor: "mxSenate", periodHours: 288 },
+  zaNationalAssembly: { anchor: "zaNationalAssembly", periodHours: 240 },
+  lokSabha: { anchor: "inLokSabha", periodHours: 240 },
+  rajyaSabha: { anchor: "inRajyaSabha", periodHours: 288 },
+  auHouse: { anchor: "auHouse", periodHours: 144 },
+  krNationalAssembly: { anchor: "krNationalAssembly", periodHours: 192 },
+  legislativeYuan: { anchor: "twLegislativeYuan", periodHours: 192 },
+  majlisAlShura: { anchor: "saMajlisAlShura", periodHours: 192 },
+  irMajlis: { anchor: "irMajlis", periodHours: 192 },
   // DD Volkskammer — single-list National Front. 4-year cycle (192 turns), the
   // GDR's early-era cadence (1950 → 1954 → 1958); matches the RU sibling's period
   // and — per the D3 note above — this row, not config termYears, drives the
@@ -453,6 +478,123 @@ export function canonicalTurnsForCycle(params: CanonicalCycleParams): CanonicalC
       };
     }
     case "president": {
+      if (countryHasFeature("ruElections", countryId)) {
+        if (anchors.ruPresident == null) return null;
+        const RU_PRESIDENT_CYCLE_TURNS = 288;
+        const endTurn =
+          cycle === 1
+            ? anchors.ruPresident
+            : anchors.ruPresident + (cycle - 1) * RU_PRESIDENT_CYCLE_TURNS;
+        return {
+          endTurn,
+          primaryEndTurn: endTurn - dur.generalDurationHours,
+          startTurn: cycle === 1 ? 1 : endTurn - dur.durationHours,
+        };
+      }
+      if (countryHasFeature("trElections", countryId)) {
+        if (anchors.trPresident == null) return null;
+        const TR_PRESIDENT_CYCLE_TURNS = 240;
+        const endTurn =
+          cycle === 1
+            ? anchors.trPresident
+            : anchors.trPresident + (cycle - 1) * TR_PRESIDENT_CYCLE_TURNS;
+        return {
+          endTurn,
+          primaryEndTurn: endTurn - dur.generalDurationHours,
+          startTurn: cycle === 1 ? 1 : endTurn - dur.durationHours,
+        };
+      }
+      if (countryHasFeature("frElections", countryId)) {
+        if (anchors.frPresident == null) return null;
+        const FR_PRESIDENT_CYCLE_TURNS = 240;
+        const endTurn =
+          cycle === 1
+            ? anchors.frPresident
+            : anchors.frPresident + (cycle - 1) * FR_PRESIDENT_CYCLE_TURNS;
+        return {
+          endTurn,
+          primaryEndTurn: endTurn - dur.generalDurationHours,
+          startTurn: cycle === 1 ? 1 : endTurn - dur.durationHours,
+        };
+      }
+      if (countryHasFeature("plElections", countryId)) {
+        if (anchors.plPresident == null) return null;
+        const PL_PRESIDENT_CYCLE_TURNS = 240;
+        const endTurn =
+          cycle === 1
+            ? anchors.plPresident
+            : anchors.plPresident + (cycle - 1) * PL_PRESIDENT_CYCLE_TURNS;
+        return {
+          endTurn,
+          primaryEndTurn: endTurn - dur.generalDurationHours,
+          startTurn: cycle === 1 ? 1 : endTurn - dur.durationHours,
+        };
+      }
+      if (countryHasFeature("ukrElections", countryId)) {
+        if (anchors.ukrPresident == null) return null;
+        const UKR_PRESIDENT_CYCLE_TURNS = 240;
+        const endTurn =
+          cycle === 1
+            ? anchors.ukrPresident
+            : anchors.ukrPresident + (cycle - 1) * UKR_PRESIDENT_CYCLE_TURNS;
+        return {
+          endTurn,
+          primaryEndTurn: endTurn - dur.generalDurationHours,
+          startTurn: cycle === 1 ? 1 : endTurn - dur.durationHours,
+        };
+      }
+      if (countryHasFeature("mxElections", countryId)) {
+        if (anchors.mxPresident == null) return null;
+        const MX_PRESIDENT_CYCLE_TURNS = 288;
+        const endTurn =
+          cycle === 1
+            ? anchors.mxPresident
+            : anchors.mxPresident + (cycle - 1) * MX_PRESIDENT_CYCLE_TURNS;
+        return {
+          endTurn,
+          primaryEndTurn: endTurn - dur.generalDurationHours,
+          startTurn: cycle === 1 ? 1 : endTurn - dur.durationHours,
+        };
+      }
+      if (countryHasFeature("krElections", countryId)) {
+        if (anchors.krPresident == null) return null;
+        const KR_PRESIDENT_CYCLE_TURNS = 240;
+        const endTurn =
+          cycle === 1
+            ? anchors.krPresident
+            : anchors.krPresident + (cycle - 1) * KR_PRESIDENT_CYCLE_TURNS;
+        return {
+          endTurn,
+          primaryEndTurn: endTurn - dur.generalDurationHours,
+          startTurn: cycle === 1 ? 1 : endTurn - dur.durationHours,
+        };
+      }
+      if (countryHasFeature("twElections", countryId)) {
+        if (anchors.twPresident == null) return null;
+        const TW_PRESIDENT_CYCLE_TURNS = 192;
+        const endTurn =
+          cycle === 1
+            ? anchors.twPresident
+            : anchors.twPresident + (cycle - 1) * TW_PRESIDENT_CYCLE_TURNS;
+        return {
+          endTurn,
+          primaryEndTurn: endTurn - dur.generalDurationHours,
+          startTurn: cycle === 1 ? 1 : endTurn - dur.durationHours,
+        };
+      }
+      if (countryHasFeature("irElections", countryId)) {
+        if (anchors.irPresident == null) return null;
+        const IR_PRESIDENT_CYCLE_TURNS = 192;
+        const endTurn =
+          cycle === 1
+            ? anchors.irPresident
+            : anchors.irPresident + (cycle - 1) * IR_PRESIDENT_CYCLE_TURNS;
+        return {
+          endTurn,
+          primaryEndTurn: endTurn - dur.generalDurationHours,
+          startTurn: cycle === 1 ? 1 : endTurn - dur.durationHours,
+        };
+      }
       // Presidential cycle = 192 turns (4 game-years), not dur.durationHours
       // (which is also 192 but this keeps the semantic explicit if anyone
       // retunes president durations).
@@ -777,16 +919,33 @@ export function pickNextCanonicalCycle(
   if (params.ctx?.preIterationActive) {
     const probe = canonicalTurnsForCycle({ ...params, cycle: 1 });
     if (!probe) return null;
+    const isRp = params.ctx.regionMode === "rp";
+    const primaryHours = params.ctx.foundingPrimaryHours ?? (isRp ? 0 : FOUNDING_PRIMARY_HOURS);
+    const generalHours = params.ctx.foundingGeneralHours ?? (isRp ? 12 : FOUNDING_GENERAL_HOURS);
     const startTurn = currentTurn;
-    const primaryEndTurn = currentTurn + FOUNDING_PRIMARY_HOURS;
-    const endTurn = primaryEndTurn + FOUNDING_GENERAL_HOURS;
+    const primaryEndTurn = currentTurn + primaryHours;
+    const endTurn = primaryEndTurn + generalHours;
     return { cycle: 0, startTurn, primaryEndTurn, endTurn };
   }
+
+  const isRpMode = params.ctx?.regionMode === "rp";
 
   for (let i = 0; i < maxSkip; i++) {
     const cycle = prevCycle + 1 + i;
     const turns = canonicalTurnsForCycle({ ...params, cycle });
     if (!turns) return null;
+
+    if (isRpMode) {
+      const generalHours = 12;
+      const startTurn = turns.endTurn - generalHours;
+      const primaryEndTurn = startTurn;
+      const endTurn = Math.max(turns.endTurn, startTurn + generalHours);
+      const generalHoursLeft = endTurn - Math.max(primaryEndTurn, currentTurn);
+      if (generalHoursLeft >= Math.min(minGeneralHours, generalHours)) {
+        return { cycle, startTurn, primaryEndTurn, endTurn };
+      }
+      continue;
+    }
 
     const { startTurn, primaryEndTurn, endTurn } = turns;
     const effectivePrimaryStart = Math.max(startTurn, currentTurn);

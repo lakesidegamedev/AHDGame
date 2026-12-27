@@ -215,6 +215,17 @@ export const BACKGROUND_CONSTITUTIONS: Readonly<Record<string, BackgroundConstit
     naturalUnemployment: 9.5,
     initialPrimaryBalance: 0.02,
   },
+  CA: {
+    chamberName: "House of Commons",
+    seats: 343,
+    method: "fptp",
+    threshold: 0,
+    termYears: 4,
+    nextElectionYear: 2029,
+    headTitle: "Prime Minister",
+    naturalUnemployment: 6,
+    initialPrimaryBalance: -0.01,
+  },
 };
 
 /**

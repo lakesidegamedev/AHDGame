@@ -21,6 +21,7 @@ import { CURRENCY_SYMBOLS } from "@/lib/constants/currencies";
 import { fetchSectorMarketSharePercent } from "@/lib/corporations/marketShare";
 import { getBankId } from "@/lib/centralBank/helpers";
 import { getMarketSystemModeForDb, marketAtLeast } from "@/lib/market/featureFlag";
+import { invalidateSectorSnapshotCache } from "@/lib/corporations/sectorSnapshotCache";
 import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
@@ -229,6 +230,8 @@ export async function POST(request: Request, { params }: RouteParams) {
         { $inc: { liquidCapital: adjustCost }, $set: { updatedAt: new Date() } }
       );
     }
+
+    invalidateSectorSnapshotCache(db);
 
     const verb = direction === "expand" ? "Expanded" : "Downsized";
     const capitalChange = direction === "expand" ? -adjustCost : adjustCost;

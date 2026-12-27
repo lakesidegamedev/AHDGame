@@ -3,7 +3,6 @@
 import { useState } from "react";
 import { StateOrganizationTab } from "./StateOrganizationTab";
 import { campaignPageHref } from "@/lib/campaignManager/links";
-import { PILL_SHAPE, pillClass } from "@/components/ui/selectedState";
 
 interface Props {
   activePresidentialCandidacy: {
@@ -23,13 +22,20 @@ export function PresidentialElectionPanel({ activePresidentialCandidacy }: Props
 
   return (
     <div>
-      <nav className="mb-4 flex gap-2 text-body" role="tablist">
+      <nav
+        className="mb-4 flex gap-1 overflow-x-auto border-b border-card-border text-body"
+        role="tablist"
+      >
         <button
           type="button"
           role="tab"
           aria-selected={sub === "stateOrg"}
           onClick={() => setSub("stateOrg")}
-          className={`px-3 py-1.5 ${pillClass(sub === "stateOrg")}`}
+          className={`shrink-0 whitespace-nowrap border-b-2 px-3.5 py-2 font-medium transition-colors ${
+            sub === "stateOrg"
+              ? "border-primary text-foreground"
+              : "border-transparent text-muted hover:border-card-border hover:text-foreground"
+          }`}
         >
           Campaign presence
         </button>
@@ -43,10 +49,12 @@ export function PresidentialElectionPanel({ activePresidentialCandidacy }: Props
             if (!cmDisabled) setSub("campaignManager");
           }}
           title={cmDisabled ? INELIGIBLE_TOOLTIP : undefined}
-          className={`px-3 py-1.5 ${
+          className={`shrink-0 whitespace-nowrap border-b-2 px-3.5 py-2 font-medium transition-colors ${
             cmDisabled
-              ? `${PILL_SHAPE} cursor-not-allowed text-muted/50`
-              : pillClass(sub === "campaignManager")
+              ? "cursor-not-allowed border-transparent text-muted/45"
+              : sub === "campaignManager"
+                ? "border-primary text-foreground"
+                : "border-transparent text-muted hover:border-card-border hover:text-foreground"
           }`}
         >
           Campaign manager

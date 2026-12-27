@@ -1,7 +1,10 @@
 import { ObjectId, type Db } from "mongodb";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import type { CommodityType } from "@/lib/constants/commodities";
-import { ORG_PROPOSAL_VOTING_TURNS } from "@/lib/constants/internationalOrganizations";
+import {
+  ORG_MILITARY_INTERVENTION_VOTING_TURNS,
+  ORG_PROPOSAL_VOTING_TURNS,
+} from "@/lib/constants/internationalOrganizations";
 import { canTableResolutionType } from "@/lib/constants/orgCategory";
 import { getDirectiveDef, isDirectiveAvailableTo } from "@/lib/constants/orgDirectives";
 import { POSTURE_META, isAlertPosture, type AlertPosture } from "@/lib/constants/orgPosture";
@@ -442,7 +445,7 @@ export async function proposeOrganizationLegislation(params: {
       votes: [],
       proposedAt: now,
       proposedOnTurn: currentTurn,
-      closesOnTurn: currentTurn + ORG_PROPOSAL_VOTING_TURNS,
+      closesOnTurn: currentTurn + ORG_MILITARY_INTERVENTION_VOTING_TURNS,
     });
 
     await recordOrgHistoryEvent(
@@ -460,7 +463,7 @@ export async function proposeOrganizationLegislation(params: {
     if (input.side !== "A" && input.side !== "B") {
       return { ok: false as const, status: 400, error: "Pick side A or side B." };
     }
-    // Checked again at enactment: a resolution sits for 24 turns and the war can end
+    // Checked again at enactment: a resolution sits for 6 turns and the war can end
     // inside that window, so passing here is not a promise that it is still live.
     const conflict = await getConflict(db, input.theaterId);
     if (!conflict || isConflictConcluded(conflict.status)) {
@@ -539,7 +542,7 @@ export async function proposeOrganizationLegislation(params: {
       votes: [],
       proposedAt: now,
       proposedOnTurn: currentTurn,
-      closesOnTurn: currentTurn + ORG_PROPOSAL_VOTING_TURNS,
+      closesOnTurn: currentTurn + ORG_MILITARY_INTERVENTION_VOTING_TURNS,
     });
 
     await recordOrgHistoryEvent(

@@ -1,12 +1,22 @@
 /**
  * @vitest-environment happy-dom
  */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import { HomeStatePicker } from "./HomeStatePicker";
 import type { State } from "@/lib/db/types/state";
 
-function ukRegion(id: string, name: string, economic: number, social: number): State {
+vi.mock("./HomeStateMap", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./HomeStateMap")>();
+  return {
+    ...actual,
+    HomeStateMap: ({ countryId }: { countryId: string }) => (
+      <div data-testid="home-state-map" data-country={countryId} />
+    ),
+  };
+});
+
+function ukRegion(id: string, name: string, economic?: number, social?: number): State {
   return {
     _id: id,
     countryId: "UK",
@@ -24,16 +34,14 @@ function ukRegion(id: string, name: string, economic: number, social: number): S
   } as State;
 }
 
-// Real seed-derived values queried from the 1953-default world (see the
-// audit): economic is negative and social is ~0.6-0.7 in every region, but
-// SEE/SWE are historically Tory shires and LON/NEE are historically Labour.
-const LON = ukRegion("LON", "London", -1.49, 0.61); // Labour-held in 1951
-const SEE = ukRegion("SEE", "South East England", -0.53, 0.69); // Home Counties Tory shire
+const LON = ukRegion("LON", "London", -1.49, 0.61);
+const SEE = ukRegion("SEE", "South East England", -0.53, 0.69);
 
-describe("HomeStatePicker — UK 1953 lean display", () => {
-  it("separates the overall lean from the two compass axes", () => {
+describe("HomeStatePicker median voter lean display", () => {
+  it("renders coarse Median Voter Lean without split axis coordinates or partisan lean", () => {
     render(
       <HomeStatePicker
+        countryId="UK"
         states={[LON, SEE]}
         value=""
         onChange={() => {}}
@@ -43,22 +51,26 @@ describe("HomeStatePicker — UK 1953 lean display", () => {
       />
     );
 
-    // The combined headline still distinguishes Labour London from the Tory
-    // South East, while the explicitly named axes report the coordinates that
-    // are plotted on the character-creation compass.
+    expect(screen.getByTestId("home-state-map").getAttribute("data-country")).toBe("UK");
+
     const london = within(screen.getByRole("radio", { name: /London/ }));
-    expect(london.getByText("Electoral lean: Center-Left")).toBeTruthy();
-    expect(london.getByText("Economic: Center-Left · Social: Center-Trad")).toBeTruthy();
+    expect(london.getByText("Median Voter Lean: Center Left")).toBeTruthy();
 
     const southEast = within(screen.getByRole("radio", { name: /South East England/ }));
-    expect(southEast.getByText("Electoral lean: Center-Right")).toBeTruthy();
-    expect(southEast.getByText("Economic: Center-Left · Social: Center-Trad")).toBeTruthy();
+    expect(southEast.getByText("Median Voter Lean: Center Right")).toBeTruthy();
+
+    expect(screen.queryByText(/Electoral lean/i)).toBeNull();
+    expect(screen.queryByText(/Economic:/i)).toBeNull();
+    expect(screen.queryByText(/Social:/i)).toBeNull();
   });
 
-  it("labels a centrist economic coordinate separately from a center-right electoral lean", () => {
+  it("shows a subtle Close match pill for nearby regions and Lean not yet derived when missing", () => {
+    const farRegion = ukRegion("FAR", "Faraway", 4.5, 4.5);
+    const unseededRegion = ukRegion("RAW", "Unseeded");
+
     render(
       <HomeStatePicker
-        states={[ukRegion("TEST", "Reported region", 0.3, 1.2)]}
+        states={[SEE, farRegion, unseededRegion]}
         value=""
         onChange={() => {}}
         playerCounts={{}}
@@ -67,49 +79,15 @@ describe("HomeStatePicker — UK 1953 lean display", () => {
       />
     );
 
-    const row = within(screen.getByRole("radio", { name: /Reported region/ }));
-    expect(row.getByText("Electoral lean: Center-Right")).toBeTruthy();
-    expect(row.getByText("Economic: Centrist · Social: Center-Trad")).toBeTruthy();
-  });
-});
+    expect(screen.queryByTestId("home-state-map")).toBeNull();
 
-const MAIN_PARTIES = [
-  {
-    id: "lab",
-    name: "Labour Party",
-    economicPosition: -2,
-    socialPosition: -1,
-    isDefault: true,
-    memberCount: 20,
-  },
-  {
-    id: "con",
-    name: "Conservative Party",
-    economicPosition: 2,
-    socialPosition: 2,
-    isDefault: true,
-    memberCount: 30,
-  },
-];
-
-describe("HomeStatePicker party-scaled lean labels", () => {
-  it("labels each region by the main party it favours and how strongly", () => {
-    render(
-      <HomeStatePicker
-        states={[LON, SEE]}
-        value=""
-        onChange={() => {}}
-        playerCounts={{}}
-        position={{ economic: 0, social: 0 }}
-        regionNoun="region"
-        parties={MAIN_PARTIES}
-      />
-    );
-
-    const london = within(screen.getByRole("radio", { name: /London/ }));
-    expect(london.getByText("Electoral lean: Solid Labour")).toBeTruthy();
     const southEast = within(screen.getByRole("radio", { name: /South East England/ }));
-    expect(southEast.getByText("Electoral lean: Likely Conservative")).toBeTruthy();
-    expect(southEast.getByText("Economic: Center-Left · Social: Center-Trad")).toBeTruthy();
+    expect(southEast.getByText("Close match")).toBeTruthy();
+
+    const far = within(screen.getByRole("radio", { name: /Faraway/ }));
+    expect(far.queryByText("Close match")).toBeNull();
+
+    const raw = within(screen.getByRole("radio", { name: /Unseeded/ }));
+    expect(raw.getByText("Lean not yet derived")).toBeTruthy();
   });
 });

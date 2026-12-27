@@ -582,6 +582,12 @@ async function processCorporationTurnWithProducts(
     // (countryId, sectorType), see `sectorLabour.ts`.
     unionsById,
     collectiveAgreementWageFloorBySectorId: collectiveAgreementEffects?.wageFloorBySectorId,
+    collectiveAgreementPackageLaborCostMultiplierBySectorId:
+      collectiveAgreementEffects?.packageLaborCostMultiplierBySectorId,
+    collectiveAgreementPackageProductivityMultiplierBySectorId:
+      collectiveAgreementEffects?.packageProductivityMultiplierBySectorId,
+    collectiveAgreementPackageMoraleDeltaBySectorId:
+      collectiveAgreementEffects?.packageMoraleDeltaBySectorId,
     noStrikeProtectedSectorIds: collectiveAgreementEffects?.noStrikeProtectedSectorIds,
     industrialActionOutputFactorBySectorId,
   };

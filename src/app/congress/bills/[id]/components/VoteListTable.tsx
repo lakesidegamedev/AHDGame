@@ -349,7 +349,8 @@ function FilterPill({
   const base = "px-3 py-1 rounded-full text-body-sm font-medium transition-colors";
 
   if (active) {
-    const colorClass = activeClassName ?? (activeStyle ? "" : "bg-primary/20 text-primary");
+    const colorClass =
+      activeClassName ?? (activeStyle ? "" : "border border-primary bg-primary/10 text-primary");
     return (
       <button
         type="button"

@@ -1,8 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Button } from "@/components/ui";
-import { PILL_TRACK, pillClass } from "@/components/ui/selectedState";
+import { Button } from "@/components/ui/Button";
 import { useToast } from "@/contexts/ToastContext";
 import { apiErrorText } from "@/lib/errors/catalog";
 import { formatPercent } from "@/lib/ui/numbers";
@@ -200,10 +199,10 @@ export function PolicyTargetGuidancePanel({
 
       {canEdit && (
         <div className="space-y-2 pt-1">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-body-sm text-muted">Publish guidance</span>
+          <div className="flex flex-wrap items-end justify-between gap-2 border-b border-card-border">
+            <span className="pb-2 text-body-sm text-muted">Publish guidance</span>
             <div
-              className={`${PILL_TRACK} h-7 shrink-0`}
+              className="flex shrink-0 items-center gap-0.5"
               role="group"
               aria-label="Forward guidance stance"
             >
@@ -212,10 +211,13 @@ export function PolicyTargetGuidancePanel({
                   key={opt.value}
                   type="button"
                   disabled={saving}
+                  aria-pressed={currentGuidance === opt.value}
                   onClick={() => void saveGuidance(opt.value)}
-                  className={`h-6 px-2.5 text-body-sm font-medium ${pillClass(
+                  className={`border-b-2 px-2.5 py-2 text-body-sm font-medium transition-colors ${
                     currentGuidance === opt.value
-                  )}`}
+                      ? "border-primary text-foreground"
+                      : "border-transparent text-muted hover:border-card-border hover:text-foreground"
+                  }`}
                 >
                   {opt.label}
                 </button>

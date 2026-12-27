@@ -1,5 +1,6 @@
 import { resolveResetLawProvision } from "@/lib/legislature/provisionEnrichment/resetLaw";
 import { describeElectoralLaw } from "@/lib/elections/electoralLaws";
+import { describePacContributionLawProvision } from "@/lib/pacs/rules/contributionLaws";
 import { ECONOMIC_SYSTEM_TARGET_LABEL } from "@/lib/economy/economicSystemReformRules";
 import { CONSTITUTIONAL_REFORM_LABELS } from "@/lib/constitution/constitutionalReformRules";
 import { describeStimulusChecksProvision } from "@/lib/stimulusChecks/rules";
@@ -540,6 +541,16 @@ export async function resolveBillProvisions(
           provisionsResolved.push({
             legislationTypeName: "Electoral Law",
             proposed: { name: describeElectoralLaw(provision) },
+            effectDirection: 0,
+            directionLabel: "Center",
+          });
+          continue;
+        }
+
+        if (provision.type === "pac_contribution_law") {
+          provisionsResolved.push({
+            legislationTypeName: "PAC Contribution Law",
+            proposed: { name: describePacContributionLawProvision(provision) },
             effectDirection: 0,
             directionLabel: "Center",
           });

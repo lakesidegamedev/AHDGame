@@ -121,7 +121,7 @@ export function WikiHistoryClient({ slug }: { slug: string }) {
       {error && (
         <p
           role="alert"
-          className="rounded-md border border-card-border bg-card p-3 text-body text-red-500"
+          className="rounded-md border border-card-border bg-card p-3 text-body text-error"
         >
           {error}
         </p>
@@ -193,9 +193,9 @@ export function WikiHistoryClient({ slug }: { slug: string }) {
                 key={i}
                 className={
                   line.op === "add"
-                    ? "bg-green-500/15 text-green-300"
+                    ? "bg-success/15 text-success"
                     : line.op === "remove"
-                      ? "bg-red-500/15 text-red-300"
+                      ? "bg-error/15 text-error"
                       : "text-muted"
                 }
               >

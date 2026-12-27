@@ -41,10 +41,10 @@ interface CountryHistoryData {
 const EVENT_BADGE: Record<string, string> = {
   leader_change: "bg-primary/15 text-primary",
   bill_enacted: "bg-success/15 text-success",
-  international_relations: "bg-sky-500/15 text-sky-600 dark:text-sky-400",
-  regime_escalation: "bg-rose-500/15 text-rose-600 dark:text-rose-400",
-  region_seceded: "bg-violet-500/15 text-violet-600 dark:text-violet-400",
-  region_transferred: "bg-teal-500/15 text-teal-600 dark:text-teal-400",
+  international_relations: "bg-info/15 text-info",
+  regime_escalation: "bg-error/15 text-error",
+  region_seceded: "bg-secondary/15 text-secondary",
+  region_transferred: "bg-success/15 text-success",
   other: "bg-muted/15 text-muted",
 };
 

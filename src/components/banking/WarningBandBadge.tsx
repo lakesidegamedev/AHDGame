@@ -1,6 +1,6 @@
 "use client";
 
-import { Badge, type BadgeColor } from "@/components/ui";
+import { Badge, type BadgeColor } from "@/components/ui/Badge";
 
 export type WarningBand = "green" | "amber" | "red";
 

@@ -792,7 +792,7 @@ describe("POST /api/country/[code]/region/[id]/party/[partyId]/build-org", () =>
         expect.objectContaining({
           metric: "org",
           source: "action",
-          note: "action:build-org",
+          note: "action:build-org:state",
           delta: expect.any(Number),
           partyId,
           stateId,

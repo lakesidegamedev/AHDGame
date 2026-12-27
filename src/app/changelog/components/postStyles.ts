@@ -16,34 +16,34 @@ export const BADGE_STYLES: Record<ChangelogBadge, { label: string; classes: stri
   },
   minor: {
     label: "Minor",
-    classes: "bg-sky-500/10 text-sky-300 border-sky-500/25",
+    classes: "bg-info/10 text-info border-info/25",
   },
   patch: {
     label: "Patch",
-    classes: "bg-blue-500/10 text-blue-300 border-blue-500/25",
+    classes: "bg-secondary/10 text-secondary border-secondary/25",
   },
   hotfix: {
     label: "Hotfix",
-    classes: "bg-orange-500/10 text-orange-300 border-orange-500/25",
+    classes: "bg-warning/10 text-warning border-warning/25",
   },
 };
 
 export const AREA_STYLES: Record<DevArea, { label: string; classes: string }> = {
   backend: {
     label: "Backend",
-    classes: "bg-emerald-500/10 text-emerald-400 border-emerald-500/25",
+    classes: "bg-success/10 text-success border-success/25",
   },
   frontend: {
     label: "Frontend",
-    classes: "bg-blue-500/10 text-blue-400 border-blue-500/25",
+    classes: "bg-info/10 text-info border-info/25",
   },
   fullstack: {
     label: "Full-stack",
-    classes: "bg-violet-500/10 text-violet-400 border-violet-500/25",
+    classes: "bg-secondary/10 text-secondary border-secondary/25",
   },
   engine: {
     label: "Engine",
-    classes: "bg-amber-500/10 text-amber-400 border-amber-500/25",
+    classes: "bg-warning/10 text-warning border-warning/25",
   },
 };
 

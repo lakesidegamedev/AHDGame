@@ -18,10 +18,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ code
     const db = await getDb();
     const legacies = await loadLeaderLegacyView(db, countryId, { partyId: party || null });
     // cache policy: game-state, no shared cache
-    return NextResponse.json(
-      { legacies },
-      { headers: { "Cache-Control": "no-store, no-transform" } }
-    );
+    return NextResponse.json({ legacies }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     return handleRouteError(error);
   }

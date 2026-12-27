@@ -14,6 +14,6 @@ export const dynamic = "force-dynamic";
 export const GET = withAdminRoute(async () => {
   const procStats = collectProcStats();
   return NextResponse.json(procStats, {
-    headers: { "Cache-Control": "no-store, no-transform" },
+    headers: { "Cache-Control": "no-store" },
   });
 });

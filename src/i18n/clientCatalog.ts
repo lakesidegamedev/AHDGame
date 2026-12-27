@@ -45,6 +45,9 @@ import type { AbstractIntlMessages } from "next-intl";
 /** Rendered by the root layout itself, so they must work on every route. */
 export const SHELL_CLIENT_NAMESPACES = ["nav", "tutorial"] as const;
 
+/** Deferred from the root signed-in payload and provided by nested corporation routes. */
+export const DEFERRED_CORP_CLIENT_NAMESPACES = ["corporations"] as const;
+
 export interface ClientCatalogRule {
   /** Matched on a path boundary: `/profile` matches `/profile` and `/profile/x`. */
   prefix: string;
@@ -358,6 +361,21 @@ export function pickClientNamespaces<Messages extends AbstractIntlMessages>(
     }
   }
   return picked as Messages;
+}
+
+/** Shallow copy omitting the named top-level namespaces; retained references are shared. */
+export function omitClientNamespaces<Messages extends AbstractIntlMessages>(
+  messages: Messages,
+  excluded: readonly string[]
+): Messages {
+  const excludedSet = new Set<string>(excluded);
+  const kept: AbstractIntlMessages = {};
+  for (const key of Object.keys(messages)) {
+    if (!excludedSet.has(key)) {
+      kept[key] = messages[key];
+    }
+  }
+  return kept as Messages;
 }
 
 /** Everything except the root layout's shell namespaces. */

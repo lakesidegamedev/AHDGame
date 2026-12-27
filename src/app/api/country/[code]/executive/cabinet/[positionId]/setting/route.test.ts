@@ -139,7 +139,7 @@ describe("POST /api/country/[code]/executive/cabinet/[positionId]/setting", () =
     expect(response.status).toBe(200);
   });
 
-  it("blocks tier setting changes within the 24-turn cooldown", async () => {
+  it("blocks tier setting changes within the 12-turn cooldown", async () => {
     db.collectionMocks.cabinetSettings.findOne.mockResolvedValue({
       tierSetting: "moderate",
       lastChangedTurn: 90,
@@ -162,8 +162,8 @@ describe("POST /api/country/[code]/executive/cabinet/[positionId]/setting", () =
 
     expect(response.status).toBe(400);
     const json = (await response.json()) as { error?: string };
-    expect(json.error).toContain("Settings can only be changed once per 24 turns");
-    expect(json.error).toContain("14 turns remaining");
+    expect(json.error).toContain("Settings can only be changed once per 12 turns");
+    expect(json.error).toContain("2 turns remaining");
   });
 
   it("allows a regional target after a recent independent tier change (ticket #1079)", async () => {
@@ -202,7 +202,7 @@ describe("POST /api/country/[code]/executive/cabinet/[positionId]/setting", () =
     expect(setArg).not.toHaveProperty("lastChangedTurn");
   });
 
-  it("still blocks a regional target inside its own 24-turn window", async () => {
+  it("still blocks a regional target inside its own 12-turn window", async () => {
     db.collectionMocks.cabinetSettings.findOne.mockResolvedValue({
       targetRegionId: "TX",
       lastRegionChangedTurn: 90,
@@ -222,7 +222,7 @@ describe("POST /api/country/[code]/executive/cabinet/[positionId]/setting", () =
 
     expect(response.status).toBe(400);
     const json = (await response.json()) as { error?: string };
-    expect(json.error).toContain("14 turns remaining");
+    expect(json.error).toContain("2 turns remaining");
   });
 
   it("keeps foreign envoy target and aid priority on independent cooldowns", async () => {

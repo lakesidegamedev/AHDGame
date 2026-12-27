@@ -46,7 +46,7 @@ import { formatPercent } from "@/lib/ui/numbers";
 import type { SectorSortKey } from "./sectorSortUtils";
 import { SectorMarginDrilldown } from "./SectorMarginDrilldown";
 import { CapacityChain } from "./sectors/CapacityChain";
-import { ToolbarButton } from "@/components/ui";
+import { ToolbarButton } from "@/components/ui/Toolbar";
 
 export interface SectorRowProps {
   sector: SectorDetail;

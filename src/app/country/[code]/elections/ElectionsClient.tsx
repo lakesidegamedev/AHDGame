@@ -1,5 +1,4 @@
 "use client";
-import { displayCanadianRegionCode } from "@/lib/countries/ca/regionCodes";
 
 import { useGameEvents } from "@/hooks/useGameEvents";
 
@@ -27,9 +26,11 @@ import { getCountryRegionLabels } from "@/lib/country/countryRegionLabels";
 import { getMessageStyle } from "@/lib/utils/formattersCore";
 import type { CharacterBasic, ElectionDisplay, GameStateDisplay } from "@/lib/db/types/display";
 import type { CompositionResponse } from "@/lib/elections/electionResponseTypes";
-import { EmptyState } from "@/components/ui";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { CountryFlag } from "@/components/CountryFlag";
 import { isMapAvailable, selectElectionGroups } from "@/app/elections/components/electionsMapModel";
 import { useHasSession } from "@/contexts/AuthDataContext";
+import { useActivePreset } from "@/contexts/RegisteredCountriesContext";
 import {
   electionNightTitle,
   pickElectionNightAnchor,
@@ -38,7 +39,7 @@ import { resolveChamberForOffice } from "@/lib/elections/officeResolution";
 import { CommonsCarveUpPanel } from "@/components/uk/elections/CommonsCarveUpPanel";
 import { ManifestoFlavorBar } from "@/components/uk/elections/ManifestoFlavorBar";
 import { buildCommonsCarveUpSlices } from "@/lib/countries/uk/elections/commonsCarveUp";
-import { ELECTION_STATE_NAMES } from "@/app/elections/electionsHelpers";
+import { formatRaceRegion } from "@/lib/utils/raceLocationLabel";
 import { isCommonsGeneralElection } from "@/lib/utils/electionLabels";
 import {
   hasManifestoCampaign,
@@ -112,7 +113,8 @@ interface ElectionsClientProps {
 
 export default function ElectionsClient({ code, initialElections }: ElectionsClientProps) {
   const countryId = code.toUpperCase() as CountryId;
-  const countryName = getCountryDisplayName(countryId);
+  const preset = useActivePreset();
+  const countryName = getCountryDisplayName(countryId, preset);
   const regionLabels = getCountryRegionLabels(countryId);
   const regionLabel = regionLabels?.singular ?? "State";
   const regionLabelPlural = regionLabels?.plural ?? "States";
@@ -186,8 +188,8 @@ export default function ElectionsClient({ code, initialElections }: ElectionsCli
           currentTurn: gs.currentTurn,
         });
       }
-    } catch (err) {
-      console.error("Error fetching election secondaries:", err);
+    } catch {
+      // Optional secondary data; leave existing state intact.
     }
   }, [countryId, hasSession]);
 
@@ -201,7 +203,6 @@ export default function ElectionsClient({ code, initialElections }: ElectionsCli
         if (result.error) setFetchError(apiErrorText(result, "Request failed. Try again."));
         await fetchSecondary();
       } catch (err) {
-        console.error("Error fetching elections:", err);
         setFetchError(String(err));
       } finally {
         setLoading(false);
@@ -280,7 +281,10 @@ export default function ElectionsClient({ code, initialElections }: ElectionsCli
   const manifestoElectionIds = manifestoCampaigns.map(({ id }) => id);
   const manifestos = useCountryManifestos(code, manifestoElectionIds);
 
-  const sections = useMemo(() => buildOfficeSections(countryId, filtered), [countryId, filtered]);
+  const sections = useMemo(
+    () => buildOfficeSections(countryId, filtered, preset),
+    [countryId, filtered, preset]
+  );
   const summary = useMemo(() => summarize(filtered), [filtered]);
 
   // `null` means the viewer has not chosen, so the page opens the largest
@@ -303,8 +307,8 @@ export default function ElectionsClient({ code, initialElections }: ElectionsCli
   const compositionChamber = useMemo(() => {
     if (!filters.race) return null;
     const officeKey = filters.race.includes("-") ? filters.race.split("-")[0] : filters.race;
-    return resolveChamberForOffice(countryId, officeKey);
-  }, [countryId, filters.race]);
+    return resolveChamberForOffice(countryId, officeKey, preset);
+  }, [countryId, filters.race, preset]);
 
   /**
    * UK Commons races carry a demographic carve-up and a manifesto bar. They were
@@ -319,7 +323,7 @@ export default function ElectionsClient({ code, initialElections }: ElectionsCli
         (e) => isCommonsGeneralElection(e.electionType) && e.candidates.length > 0
       );
       if (contested.length === 0) return null;
-      return (
+      const content = (
         <div className="space-y-4">
           {contested.map((election) => {
             const carveUp = buildCommonsCarveUpSlices(election);
@@ -327,10 +331,7 @@ export default function ElectionsClient({ code, initialElections }: ElectionsCli
               <div key={election.id} className="space-y-3">
                 <ManifestoFlavorBar countryCode={code} electionId={election.id} data={manifestos} />
                 <CommonsCarveUpPanel
-                  regionName={
-                    ELECTION_STATE_NAMES[election.state] ??
-                    displayCanadianRegionCode(election.state)
-                  }
+                  regionName={formatRaceRegion(election.state, countryId)}
                   regionId={election.state}
                   slices={carveUp.slices}
                   topDemographics={carveUp.topDemographics}
@@ -340,6 +341,15 @@ export default function ElectionsClient({ code, initialElections }: ElectionsCli
           })}
         </div>
       );
+      if (contested.length === 1) return content;
+      return (
+        <details className="rounded-xl border border-card-border bg-card/50 p-4">
+          <summary className="cursor-pointer text-body-sm font-medium text-foreground hover:text-primary">
+            Demographic carve-ups &amp; manifestos ({contested.length} contested races)
+          </summary>
+          <div className="mt-4">{content}</div>
+        </details>
+      );
     },
     [countryId, filtered, code, manifestos]
   );
@@ -347,14 +357,26 @@ export default function ElectionsClient({ code, initialElections }: ElectionsCli
   return (
     <div className="min-h-screen bg-background pb-16">
       {confirmDialog}
-      <main className="mx-auto min-w-0 max-w-7xl space-y-8 overflow-x-hidden px-4 py-8 sm:px-6 sm:py-12">
+      <div className="mx-auto min-w-0 max-w-7xl space-y-6 overflow-x-hidden px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
         {loading ? (
           <ElectionsSkeleton />
         ) : (
           <>
+            <div className="flex items-center gap-2 text-body-sm text-muted">
+              <Link
+                href={`/country/${code.toLowerCase()}`}
+                className="inline-flex items-center gap-1.5 transition-colors hover:text-foreground hover:underline"
+              >
+                <CountryFlag country={countryId} size="sm" />
+                <span>← {countryName}</span>
+              </Link>
+              <span>/</span>
+              <span className="font-medium text-foreground">Elections</span>
+            </div>
+
             <ElectionsHero countryName={countryName} summary={summary} showStats />
 
-            {message && (
+            {message && !message.startsWith("✓") && (
               <div className={`rounded-lg p-4 ${getMessageStyle(message)}`}>{message}</div>
             )}
 
@@ -402,16 +424,39 @@ export default function ElectionsClient({ code, initialElections }: ElectionsCli
               onView={(view) => navigate({ view }, "push")}
             />
 
-            {usesPublicCampaignManifestos(countryId) &&
-              manifestoCampaigns.map((election) => (
+            {usesPublicCampaignManifestos(countryId) && manifestoCampaigns.length > 0 && (
+              <div className="space-y-2">
                 <ManifestoFlavorBar
-                  key={election.id}
                   countryCode={code}
-                  electionId={election.id}
+                  electionId={manifestoCampaigns[0].id}
                   data={manifestos}
-                  authoringClosed={election.status === "active" && election.inPrimary === false}
+                  authoringClosed={
+                    manifestoCampaigns[0].status === "active" &&
+                    manifestoCampaigns[0].inPrimary === false
+                  }
                 />
-              ))}
+                {manifestoCampaigns.length > 1 && (
+                  <details className="rounded-xl border border-card-border bg-card/50 px-4 py-2.5">
+                    <summary className="cursor-pointer text-body-sm font-medium text-muted hover:text-foreground">
+                      Other active manifestos ({manifestoCampaigns.length - 1})
+                    </summary>
+                    <div className="mt-3 space-y-2">
+                      {manifestoCampaigns.slice(1).map((election) => (
+                        <ManifestoFlavorBar
+                          key={election.id}
+                          countryCode={code}
+                          electionId={election.id}
+                          data={manifestos}
+                          authoringClosed={
+                            election.status === "active" && election.inPrimary === false
+                          }
+                        />
+                      ))}
+                    </div>
+                  </details>
+                )}
+              </div>
+            )}
 
             {composition && compositionChamber && (
               <ChamberComposition
@@ -497,7 +542,7 @@ export default function ElectionsClient({ code, initialElections }: ElectionsCli
             </div>
           </>
         )}
-      </main>
+      </div>
     </div>
   );
 }

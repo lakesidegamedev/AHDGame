@@ -88,7 +88,7 @@ describe("computeCurrencyVolumes", () => {
       toArray: vi
         .fn()
         .mockResolvedValue([
-          { fromCurrency: "AUD", toCurrency: "USD", amount: 500, rate: 1.0, turn: 48 },
+          { fromCurrency: "NZD", toCurrency: "USD", amount: 500, rate: 1.0, turn: 48 },
         ]),
       sort: vi.fn().mockReturnThis(),
       limit: vi.fn().mockReturnThis(),
@@ -97,10 +97,10 @@ describe("computeCurrencyVolumes", () => {
     });
 
     const result = await computeCurrencyVolumes(db as unknown as Db, 50);
-    // AUD is not a game currency; USD gets the buy
+    // NZD is not a game currency; USD gets the buy
     expect(result.USD.buyVolume24).toBe(500);
-    // AUD is not in the result (only active currencies)
-    expect((result as Record<string, unknown>).AUD).toBeUndefined();
+    // NZD is not in the result (only active currencies)
+    expect((result as Record<string, unknown>).NZD).toBeUndefined();
   });
 });
 

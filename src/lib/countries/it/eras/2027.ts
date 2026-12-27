@@ -13,6 +13,7 @@ import type { CountryEraOverride } from "../../contract";
 export const IT_2027: CountryEraOverride = {
   preset: "2027-default",
   config: {
+    currencyCode: "EUR",
     usdExchangeRate: 1.0869565217391304,
   },
 };

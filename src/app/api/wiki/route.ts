@@ -63,7 +63,7 @@ export async function GET() {
     // audit:shared-cache-safe (auth only selects the admin variant above)
     response.headers.set("Cache-Control", "private, no-store");
   } else {
-    response.headers.set("Cache-Control", "s-maxage=300, stale-while-revalidate=600, no-transform");
+    response.headers.set("Cache-Control", "s-maxage=300, stale-while-revalidate=600");
   }
   return response;
 }

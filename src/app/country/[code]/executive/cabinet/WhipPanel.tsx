@@ -2,7 +2,7 @@
 
 import { apiErrorText } from "@/lib/errors/catalog";
 import { useCallback, useEffect, useState } from "react";
-import { Button } from "@/components/ui";
+import { Button } from "@/components/ui/Button";
 import { useToast } from "@/contexts/ToastContext";
 import { executiveApiUrl } from "@/lib/urls";
 

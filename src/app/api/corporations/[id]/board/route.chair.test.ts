@@ -15,9 +15,10 @@ vi.mock("@/lib/corporations/ceoSalaryVote", () => ({
 vi.mock("@/lib/corporations/validateOperatingBudgets", () => ({
   validateOperatingBudgets: vi.fn(),
 }));
-vi.mock("@/lib/gameState", () => ({
-  getGameState: vi.fn().mockResolvedValue({ currentTurn: 532 }),
-}));
+vi.mock("@/lib/gameState", () => {
+  const getGameState = vi.fn().mockResolvedValue({ currentTurn: 532 });
+  return { getGameState, getCachedGameStateCore: getGameState };
+});
 
 const voter = new ObjectId();
 const corpId = new ObjectId();

@@ -288,7 +288,7 @@ export default function PollPage() {
 
   return (
     <div className="min-h-screen bg-background">
-      <main className="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-8">
+      <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-8">
         <nav aria-label="Breadcrumb" className="mb-4 flex items-center gap-2 text-body">
           <Link
             href="/actions"
@@ -463,7 +463,7 @@ export default function PollPage() {
 
           <RecentPolls polls={recentPolls} limit={RECENT_POLLS_LIMIT} />
         </div>
-      </main>
+      </div>
     </div>
   );
 }

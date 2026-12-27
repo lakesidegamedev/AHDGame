@@ -68,7 +68,14 @@ export function PublicCaucusesTab({
             className="flex items-center gap-2 rounded-lg border border-card-border bg-card px-3 py-2 font-semibold text-foreground aria-[current=page]:border-primary"
           >
             {caucus.logoUrl && (
-              <img src={caucus.logoUrl} alt="" className="h-8 w-8 object-contain" />
+              <img
+                src={caucus.logoUrl}
+                alt=""
+                width={32}
+                height={32}
+                loading="lazy"
+                className="h-8 w-8 object-contain"
+              />
             )}
             {caucus.name}
           </Link>
@@ -88,6 +95,9 @@ export function PublicCaucusesTab({
               <img
                 src={selected.logoUrl}
                 alt={`${selected.name} logo`}
+                width={80}
+                height={80}
+                loading="lazy"
                 className="h-20 w-20 shrink-0 rounded-lg object-contain sm:h-28 sm:w-28"
               />
             )}

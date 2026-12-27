@@ -84,7 +84,7 @@ export default function WikiElectionsPage() {
       {loading && <div className=" text-center text-muted">Loading elections…</div>}
 
       {error && (
-        <div className="rounded-xl border border-red-500/30 bg-red-500/10 p-6 text-center text-red-400">
+        <div className="rounded-xl border border-error/30 bg-error/10 p-6 text-center text-error">
           {error}
         </div>
       )}

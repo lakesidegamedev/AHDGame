@@ -4,7 +4,7 @@ import { getDb } from "@/lib/mongodb";
 import { requireAuthWithCharacter } from "@/lib/api/requireAuth";
 import { loadCommonsVacancyStatus } from "@/lib/countries/uk/elections/commonsVacancyStatus";
 
-const NO_STORE = { "Cache-Control": "no-store, no-transform" };
+const NO_STORE = { "Cache-Control": "no-store" };
 
 // GET /api/uk/commons/vacancies?state=LON — live Commons vacancies, active
 // recall petitions, covering special_commons races with candidates, and the

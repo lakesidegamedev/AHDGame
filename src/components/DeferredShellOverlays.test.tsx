@@ -7,13 +7,19 @@ const auth = vi.hoisted(() => ({
   needsStatAllocation: false,
   needsWealthTierRepick: false,
   pendingSeasonRecapId: null as string | null,
+  tutorialEligible: false,
+  hasPendingNominationChoice: false,
 }));
 
 vi.mock("@/contexts/AuthDataContext", () => ({
   useHasSession: () => auth.hasSession,
   useOptionalAuthMe: () => ({
     user: auth.hasSession ? { character: auth } : null,
-    navData: { pendingSeasonRecapId: auth.pendingSeasonRecapId },
+    navData: {
+      pendingSeasonRecapId: auth.pendingSeasonRecapId,
+      tutorialEligible: auth.tutorialEligible,
+      hasPendingNominationChoice: auth.hasPendingNominationChoice,
+    },
   }),
 }));
 
@@ -58,6 +64,8 @@ beforeEach(() => {
   auth.needsStatAllocation = false;
   auth.needsWealthTierRepick = false;
   auth.pendingSeasonRecapId = null;
+  auth.tutorialEligible = false;
+  auth.hasPendingNominationChoice = false;
 });
 afterEach(cleanup);
 
@@ -66,9 +74,16 @@ describe("deferred shell gates", () => {
     expect(render(<ShellGates />).container.children).toHaveLength(0);
   });
 
+  it("keeps tutorial and nomination overlays unmounted for signed-in veterans without flags", () => {
+    auth.hasSession = true;
+    expect(render(<ShellGates />).container.children).toHaveLength(0);
+  });
+
   it("loads each gate when eligible and keeps already opened gates mounted", async () => {
     const view = render(<ShellGates />);
     auth.hasSession = true;
+    auth.tutorialEligible = true;
+    auth.hasPendingNominationChoice = true;
     view.rerender(<ShellGates />);
     await waitFor(() => {
       expect(view.getByText("Tutorial")).toBeTruthy();

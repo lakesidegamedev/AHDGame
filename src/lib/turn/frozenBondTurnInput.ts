@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { promisify } from "node:util";
-import { gzip, gunzipSync } from "node:zlib";
+import { gzip, gunzip } from "node:zlib";
 import { BSON, Binary, type Db, type Document } from "mongodb";
 import { readTurnValueSettlement, withTurnValueSettlement } from "./withTurnValueSettlement";
 import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
@@ -11,6 +11,7 @@ import { recordPhaseSubstep } from "@/lib/observability/phaseSubsteps";
 const CHUNK_SIZE = 1_000;
 const CHUNK_ENCODED_BYTES = 15 * 1024 * 1024;
 const compress = promisify(gzip);
+const decompress = promisify(gunzip);
 
 interface FrozenBondInputChunk<T extends Document> {
   _id: string;
@@ -18,10 +19,10 @@ interface FrozenBondInputChunk<T extends Document> {
   compressedValues?: string | Buffer | Binary | { buffer: Record<string, number> };
 }
 
-function decodeChunkValues<T extends Document>(row: FrozenBondInputChunk<T>): T[] {
+async function decodeChunkValues<T extends Document>(row: FrozenBondInputChunk<T>): Promise<T[]> {
   if (row.compressedValues) {
     const encoded = row.compressedValues;
-    const raw = gunzipSync(
+    const raw = await decompress(
       typeof encoded === "string"
         ? Buffer.from(encoded, "base64")
         : Buffer.isBuffer(encoded)
@@ -95,7 +96,7 @@ export async function frozenBondTurnInput<T extends Document>(
         },
       ];
     };
-    await runInLanes(offsets, 4, async ({ start, index }) => {
+    await runInLanes(offsets, 12, async ({ start, index }) => {
       groups[index] = await encode(values.slice(start, start + CHUNK_SIZE), start);
     });
     const chunks = groups.flat();
@@ -120,11 +121,14 @@ export async function frozenBondTurnInput<T extends Document>(
     .find({ _id: { $in: keys } }, { projection: { compressedValues: 1, values: 1 } })
     .toArray();
   const byKey = new Map(chunks.map((row) => [row._id, row]));
-  return keys.flatMap((key) => {
-    const row = byKey.get(key);
-    if (!row) throw new Error("Frozen bond servicing input requires reconciliation");
-    return decodeChunkValues(row);
-  });
+  const decoded = await Promise.all(
+    keys.map((key) => {
+      const row = byKey.get(key);
+      if (!row) throw new Error("Frozen bond servicing input requires reconciliation");
+      return decodeChunkValues(row);
+    })
+  );
+  return decoded.flat();
 }
 
 /** Commit a bounded raw cash batch and its replay proof in the same transaction. */

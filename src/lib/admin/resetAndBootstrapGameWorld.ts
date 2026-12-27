@@ -66,6 +66,7 @@ import { runResidueScan } from "@/lib/admin/resetContract/residueScan";
 import { formatResidueViolation } from "@/lib/admin/resetContract/rules/residueScan";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { seedDiagnosticsCollection } from "@/lib/db/repositories/seedDiagnostics";
+import type { RegionMode } from "@/lib/world/rp/rpModeManifest";
 import type { Document } from "mongodb";
 
 /** Turn-runner fence fields an idle fresh world must not inherit. */
@@ -86,9 +87,32 @@ export const STALE_TURN_FENCE_RESET = Object.freeze({
   processingEngineVersion: null,
 });
 
+/** Match an idle world carrying any leftover turn-runner fence or hold field. */
+export const IDLE_TURN_FENCE_FILTER = Object.freeze({
+  _id: "current" as never,
+  isProcessing: { $ne: true },
+  $or: [
+    { processingTargetTurn: { $ne: null } },
+    { processingStartedAt: { $ne: null } },
+    { processingHeartbeatAt: { $ne: null } },
+    { processingHolderId: { $ne: null } },
+    { processingAbandonedAt: { $ne: null } },
+    { processingPhase: { $ne: null } },
+    { processingPhaseStatuses: { $ne: null } },
+    { processingPhaseResults: { $ne: null } },
+    { processingHoldReason: { $ne: null } },
+    { processingHeldPhases: { $ne: null } },
+    { processingHeldAt: { $ne: null } },
+    { processingEngine: { $ne: null } },
+    { processingEngineVersion: { $ne: null } },
+  ],
+});
+
 export interface ResetAndBootstrapOptions {
   /** 1991 only: leave political offices vacant for player-created parties. */
   startingParties?: StartingPartiesMode;
+  /** Regional resolution mode for 2027-default (default "full"). */
+  regionMode?: RegionMode;
   db: Db;
   /** "historical" populates real-world officials/NPPs; "vacant" leaves seats empty. */
   mode?: BootstrapMode;
@@ -128,6 +152,10 @@ export interface ResetAndBootstrapOptions {
    * never spawn founding races and would pin the calendar to era start forever.
    */
   preIteration?: boolean;
+  /** Optional override for founding primary duration (turns). Defaults to 24. */
+  foundingPrimaryHours?: number;
+  /** Optional override for founding general duration (turns). Defaults to 24. */
+  foundingGeneralHours?: number;
   /** Skip the operator conformance audit for isolated local player worlds. */
   skipDiagnostic?: boolean;
   /**
@@ -199,6 +227,8 @@ export async function resetAndBootstrapGameWorld(
   // RESOLVED founding race) could never end the phase, pinning the calendar to
   // the era start forever.
   const startingParties = resolveStartingPartiesMode(preset, options.startingParties);
+  const regionMode: RegionMode =
+    options.regionMode === "rp" && preset === "2027-default" ? "rp" : "full";
   const foundingEligible = !seedOnly && mode === "historical";
   const atPresetAnchor = isPresetAnchorDate(preset, options.startDate);
   if (options.preIteration === true && !atPresetAnchor) {
@@ -216,6 +246,9 @@ export async function resetAndBootstrapGameWorld(
   };
 
   collect(`Starting parties: ${startingParties}`);
+  if (regionMode === "rp") {
+    collect("Region mode: rp (28 macro-regions, 20 open nations)");
+  }
   if (startingParties === "none" && !preIteration) {
     collect(
       "Founding phase disabled: no starting parties; normal player elections advance the calendar."
@@ -329,7 +362,10 @@ export async function resetAndBootstrapGameWorld(
         startDate: options.startDate,
         versionSelectionSnapshot: selectedState,
         preIteration,
+        foundingPrimaryHours: options.foundingPrimaryHours,
+        foundingGeneralHours: options.foundingGeneralHours,
         startingParties,
+        regionMode,
         log: collect,
       });
       collect(reset.message);
@@ -376,6 +412,7 @@ export async function resetAndBootstrapGameWorld(
         seedOnly,
         preIteration,
         startingParties,
+        regionMode,
         log: collect,
         run,
       });
@@ -391,6 +428,7 @@ export async function resetAndBootstrapGameWorld(
         finalizeResetGameWorld(db, {
           preset,
           startingParties,
+          regionMode,
           teardown: reset.details,
           deleteProfiles,
           log: collect,
@@ -668,16 +706,11 @@ export async function resetAndBootstrapGameWorld(
       // Residue scan, before the world can run a turn and before any baseline is
       // captured. A violation keeps the run partial and the turn system refuses to
       // start until a clean reset replaces gameConfig.lastReset.
-      // An idle turn fence left by a failed turn in the replaced world targets a turn
-      // the fresh world never reaches. A held lock (`isProcessing`) is left alone.
-      await gameStateCollection<Document>(db).updateOne(
-        {
-          _id: "current" as never,
-          isProcessing: { $ne: true },
-          processingTargetTurn: { $ne: null },
-        },
-        { $set: STALE_TURN_FENCE_RESET }
-      );
+      // An idle turn fence or hold left by a failed turn in the replaced world targets
+      // state the fresh world never created. A held lock (`isProcessing`) is left alone.
+      await gameStateCollection<Document>(db).updateOne(IDLE_TURN_FENCE_FILTER, {
+        $set: STALE_TURN_FENCE_RESET,
+      });
       phaseReached = "residue scan";
       try {
         const violations = await runResidueScan(db, {

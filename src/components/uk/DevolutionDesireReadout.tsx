@@ -135,7 +135,7 @@ export function DevolutionDesireReadout({ data }: { data: DesireReadoutData }) {
             <li key={label} className="flex justify-between gap-4">
               <span>{label}</span>
               <span
-                className={`tabular-nums ${value > 0 ? "text-emerald-500" : value < 0 ? "text-rose-500" : "text-muted"}`}
+                className={`tabular-nums ${value > 0 ? "text-success" : value < 0 ? "text-error" : "text-muted"}`}
               >
                 {formatDesireDrift(value)}
               </span>

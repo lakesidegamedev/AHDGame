@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { Skeleton } from "@/components/ui";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { countryUrl } from "@/lib/urls";
 import { LocalTime } from "@/components/time/LocalTime";
 import { formatMoneyDelta, formatScore } from "@/lib/ui/numbers";

@@ -77,7 +77,9 @@ describe("GET /api/character/[id]/portfolio", () => {
     db.collectionMocks.corporations.find.mockReturnValue({
       project: () => ({ toArray: async () => [] }),
     });
-    db.collectionMocks.bonds.find.mockReturnValue({ toArray: async () => [] });
+    db.collectionMocks.bonds.find.mockReturnValue({
+      project: () => ({ toArray: async () => [] }),
+    });
     db.collectionMocks.portfolioHistory.find.mockReturnValue({
       sort: () => ({
         limit: () => ({
@@ -135,7 +137,9 @@ describe("GET /api/character/[id]/portfolio", () => {
     db.collectionMocks.corporations.find.mockReturnValue({
       project: () => ({ toArray: async () => [] }),
     });
-    db.collectionMocks.bonds.find.mockReturnValue({ toArray: async () => [] });
+    db.collectionMocks.bonds.find.mockReturnValue({
+      project: () => ({ toArray: async () => [] }),
+    });
 
     // 600 turns of history; the chart must show the latest 500 (turns 101-600),
     // not the earliest 500 (turns 1-500). The mock honors sort direction so the
@@ -204,7 +208,9 @@ describe("GET /api/character/[id]/portfolio", () => {
     db.collectionMocks.corporations.find.mockReturnValue({
       project: () => ({ toArray: async () => [] }),
     });
-    db.collectionMocks.bonds.find.mockReturnValue({ toArray: async () => [] });
+    db.collectionMocks.bonds.find.mockReturnValue({
+      project: () => ({ toArray: async () => [] }),
+    });
     db.collectionMocks.portfolioHistory.find.mockReturnValue({
       sort: () => ({
         limit: () => ({

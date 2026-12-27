@@ -1,4 +1,4 @@
-import { Slider } from "@/components/ui";
+import { Slider } from "@/components/ui/Slider";
 import {
   DOLLARS_PER_TURNOUT_POINT,
   calculateAlignmentMultiplier,
@@ -105,6 +105,7 @@ export function TreasurySuppressionControl({
 
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <select
+          aria-label="Suppression demographic category"
           value={suppressionForm.category}
           onChange={(e) => {
             dispatch({
@@ -124,6 +125,7 @@ export function TreasurySuppressionControl({
           ))}
         </select>
         <select
+          aria-label="Suppression demographic group"
           value={suppressionForm.group}
           onChange={(e) =>
             dispatch({ type: "SET_SUPPRESSION", field: "group", value: e.target.value })

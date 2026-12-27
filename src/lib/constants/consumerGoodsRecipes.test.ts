@@ -49,7 +49,7 @@ describe("consumer goods product", () => {
     expect((d.plastics ?? 0) / rest).toBeCloseTo(0.25, 2);
     expect((d.timber ?? 0) / rest).toBeCloseTo(0.25, 2);
     expect((d.energy ?? 0) / rest).toBeCloseTo(0.1, 1);
-    expect(sum(d)).toBeCloseTo(0.615, 3);
+    expect(sum(d)).toBeCloseTo(0.495, 3);
   });
 
   it("can be sold as a named manufacturing line", () => {

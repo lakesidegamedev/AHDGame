@@ -39,7 +39,7 @@ export const DEFAULT_PAC_RULES: PacCountryRules = {
   actionBudgetRegenPerTurn: 10,
   actionBudgetCap: 50,
   minContributionAnchor: 100,
-  maxContributionAnchor: 10000,
+  maxContributionAnchor: 250000,
   perRaceSpendCapAnchor: 2500,
   minSwayOfferAnchor: 2000,
   maxSwayOfferAnchor: 20000,

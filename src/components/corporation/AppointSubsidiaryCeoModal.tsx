@@ -3,7 +3,7 @@
 import { apiErrorText } from "@/lib/errors/catalog";
 import { useState } from "react";
 import { PlayerSelector } from "@/components/PlayerSelector";
-import { useDialogA11y } from "@/components/ui";
+import { useDialogA11y } from "@/components/ui/useDialogA11y";
 
 interface AppointSubsidiaryCeoModalProps {
   corporationId: string;

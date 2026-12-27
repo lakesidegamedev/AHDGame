@@ -81,7 +81,9 @@ describe("balance-sheet insolvency cure window (ticket 1910)", () => {
 
   it("keeps the original clock and resolves the bank at the deadline", () => {
     const opened = { ...greenbaum, insolventSinceTurn: 229 };
-    expect(depositTakerVerdict({ ...opened, turn: 231 }).outcome).toBe("cure");
+    expect(depositTakerVerdict({ ...opened, turn: 229 + INSOLVENCY_CURE_TURNS - 1 }).outcome).toBe(
+      "cure"
+    );
     expect(depositTakerVerdict({ ...opened, turn: 229 + INSOLVENCY_CURE_TURNS })).toEqual({
       outcome: "fail",
       reason: "insolvent",
@@ -95,7 +97,7 @@ describe("balance-sheet insolvency cure window (ticket 1910)", () => {
   });
 
   it("still resolves a deep hole, an illiquid bank, or a caller that does not say what is owed", () => {
-    expect(depositTakerFails({ ...greenbaum, netAssets: -0.06 * greenbaum.owed })).toBe(true);
+    expect(depositTakerFails({ ...greenbaum, netAssets: -0.16 * greenbaum.owed })).toBe(true);
     expect(depositTakerFails({ ...greenbaum, cashReserves: 0, liquidSecurities: 80_000_000 })).toBe(
       true
     );

@@ -19,8 +19,8 @@ const DEMAND = 220;
 
 const SELLERS: Seller[] = [
   { name: "You (undercut)", posture: "Undercut", price: 92, units: 100, color: "bg-primary/60" },
-  { name: "Rival A", posture: "At-market", price: 100, units: 100, color: "bg-cyan-500/50" },
-  { name: "Rival B", posture: "Premium", price: 115, units: 100, color: "bg-amber-500/50" },
+  { name: "Rival A", posture: "At-market", price: 100, units: 100, color: "bg-info/50" },
+  { name: "Rival B", posture: "Premium", price: 115, units: 100, color: "bg-warning/50" },
 ];
 
 // Fill cheapest first. SELLERS/DEMAND are static, so compute once at module
@@ -64,7 +64,7 @@ export function ClearingPostureDiagram() {
             </div>
             <span
               className={`w-24 shrink-0 text-right text-body-sm font-semibold ${
-                s.pct === 100 ? "text-success" : s.pct === 0 ? "text-error" : "text-amber-500"
+                s.pct === 100 ? "text-success" : s.pct === 0 ? "text-error" : "text-warning"
               }`}
             >
               {s.pct}% sold

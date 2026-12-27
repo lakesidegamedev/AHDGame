@@ -1,6 +1,6 @@
 "use client";
 
-import { Modal } from "@/components/ui";
+import { Modal } from "@/components/ui/Modal";
 import { NppAbbr } from "@/components/elections/NppAbbr";
 
 interface Position {

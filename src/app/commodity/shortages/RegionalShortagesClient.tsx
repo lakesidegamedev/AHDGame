@@ -2,10 +2,12 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
+import { CountryFlag } from "@/components/CountryFlag";
 import { useCurrency } from "@/contexts/CurrencyContext";
 import { useCountryDisplayName } from "@/contexts/RegisteredCountriesContext";
 import { getNationalCommodityBalance } from "@/lib/commodity-map/nationalBalances";
 import type { CountryId } from "@/lib/constants/countriesCore";
+import { countryUrl } from "@/lib/urls";
 import type { CommodityData } from "@/app/country/[code]/stockmarket/types";
 
 const EMPTY_STATE_COUNTRY_MAP: ReadonlyMap<string, string> = new Map();
@@ -131,11 +133,27 @@ export default function RegionalShortagesClient({
       ? computeRegionalShortages(commodities, countryId, stateId, showAll, stateCountryMap)
       : [];
   }, [commodities, countryId, stateId, showAll, states]);
+  const allRows = useMemo(() => {
+    const stateCountryMap = new Map(states.map((id) => [id, countryId]));
+    return countryId
+      ? computeRegionalShortages(commodities, countryId, stateId, true, stateCountryMap)
+      : [];
+  }, [commodities, countryId, stateId, states]);
+  const activeShortageCount = useMemo(() => allRows.filter((row) => row.gap > 0).length, [allRows]);
+  const peakVsBasePct = useMemo(() => {
+    let peak: number | null = null;
+    for (const row of allRows) {
+      if (row.vsBasePct != null && (peak == null || row.vsBasePct > peak)) {
+        peak = row.vsBasePct;
+      }
+    }
+    return peak;
+  }, [allRows]);
   const title = showAll ? "Regional commodity demand" : "Regional commodity shortages";
 
   return (
     <div className="min-h-screen bg-background pb-16">
-      <main className="mx-auto max-w-6xl space-y-5 px-4 py-8 sm:px-6">
+      <div className="mx-auto max-w-6xl space-y-5 px-4 py-8 sm:px-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <nav
@@ -143,24 +161,160 @@ export default function RegionalShortagesClient({
               aria-label="Breadcrumb"
             >
               <Link
-                href="/country/us/stockmarket?tab=commodities"
+                href="/market?tab=commodities"
                 className="transition-colors hover:text-foreground"
               >
                 Commodities
               </Link>
+              {countryId && (
+                <>
+                  <span aria-hidden>/</span>
+                  <Link
+                    href={countryUrl(countryId)}
+                    className="inline-flex items-center gap-1.5 transition-colors hover:text-foreground"
+                  >
+                    <CountryFlag country={countryId} size="sm" />
+                    <span>{countryName(countryId as CountryId)}</span>
+                  </Link>
+                </>
+              )}
               <span aria-hidden>/</span>
               <span className="font-medium text-foreground">
                 {showAll ? "Regional demand" : "Regional shortages"}
               </span>
             </nav>
-            <h1 className="text-heading font-bold text-foreground">{title}</h1>
+            <div className="flex flex-wrap items-center gap-2.5">
+              {countryId && <CountryFlag country={countryId} size="lg" />}
+              <h1 className="text-heading font-bold text-foreground">{title}</h1>
+            </div>
             <p className="mt-1 text-body text-muted">
               {showAll
                 ? "Supply and demand for every commodity in the chosen country or state."
                 : "Every commodity where demand exceeds local supply in the chosen country or state."}
             </p>
           </div>
+          {countryId && (
+            <Link
+              href={countryUrl(countryId)}
+              className="rounded-lg border border-card-border bg-card px-3 py-1.5 text-body-sm font-medium text-foreground transition-colors hover:bg-card-elevated"
+            >
+              View {countryName(countryId as CountryId)} →
+            </Link>
+          )}
         </div>
+
+        {/* Summary KPI strip */}
+        {!loading && !error && (
+          <section
+            aria-label="Regional commodity summary"
+            className="grid grid-cols-1 gap-px overflow-hidden rounded-xl border border-card-border bg-card-border shadow-card sm:grid-cols-3"
+          >
+            <div className="bg-card px-4 py-3">
+              <div className="text-body-sm text-muted">Listed goods</div>
+              <div className="mt-1 font-mono text-heading font-bold tabular-nums text-foreground">
+                {allRows.length}
+              </div>
+            </div>
+            <div className="bg-card px-4 py-3">
+              <div className="text-body-sm text-muted">Active shortages</div>
+              <div
+                className={`mt-1 font-mono text-heading font-bold tabular-nums ${
+                  activeShortageCount > 0 ? "text-error" : "text-success"
+                }`}
+              >
+                {activeShortageCount}
+              </div>
+            </div>
+            <div className="bg-card px-4 py-3">
+              <div className="text-body-sm text-muted">Peak price vs base</div>
+              <div
+                className={`mt-1 font-mono text-heading font-bold tabular-nums ${
+                  peakVsBasePct != null && peakVsBasePct > 0
+                    ? "text-error"
+                    : peakVsBasePct != null && peakVsBasePct < 0
+                      ? "text-success"
+                      : "text-foreground"
+                }`}
+              >
+                {peakVsBasePct == null
+                  ? "—"
+                  : `${peakVsBasePct > 0 ? "+" : ""}${peakVsBasePct.toFixed(0)}%`}
+              </div>
+            </div>
+          </section>
+        )}
+
+        {/* View tabs */}
+        <div
+          role="tablist"
+          aria-label="Commodity market view"
+          className="flex flex-wrap gap-6 border-b border-card-border"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={!showAll}
+            onClick={() => setShowAll(false)}
+            className={`-mb-px inline-flex items-center gap-2 border-b-2 pb-2.5 text-body font-medium transition-colors ${
+              !showAll
+                ? "border-primary text-foreground"
+                : "border-transparent text-muted hover:text-foreground"
+            }`}
+          >
+            Shortages only
+            {!loading && !error && (
+              <span className="font-mono text-body-sm tabular-nums text-muted">
+                {activeShortageCount}
+              </span>
+            )}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={showAll}
+            onClick={() => setShowAll(true)}
+            className={`-mb-px inline-flex items-center gap-2 border-b-2 pb-2.5 text-body font-medium transition-colors ${
+              showAll
+                ? "border-primary text-foreground"
+                : "border-transparent text-muted hover:text-foreground"
+            }`}
+          >
+            All commodities
+            {!loading && !error && (
+              <span className="font-mono text-body-sm tabular-nums text-muted">
+                {allRows.length}
+              </span>
+            )}
+          </button>
+        </div>
+
+        {/* Quick country chips */}
+        {countries.length > 0 && (
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Select country">
+            {countries.map((code) => {
+              const active = countryId === code;
+              return (
+                <button
+                  key={code}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => {
+                    setCountryId(code);
+                    setStateId("all");
+                  }}
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-body-sm font-medium transition-colors ${
+                    active
+                      ? "border-primary bg-primary/10 text-foreground"
+                      : "border-card-border bg-card text-muted hover:bg-card-elevated hover:text-foreground"
+                  }`}
+                >
+                  <CountryFlag country={code} size="sm" />
+                  <span>{countryName(code as CountryId)}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
 
         <div className="flex flex-wrap items-center gap-3 rounded-xl border border-card-border bg-card p-4 shadow-card">
           <label className="flex items-center gap-2 text-body-sm text-muted">
@@ -172,7 +326,7 @@ export default function RegionalShortagesClient({
                 setCountryId(e.target.value);
                 setStateId("all");
               }}
-              className="h-8 rounded-md border border-card-border bg-background px-2 text-body text-foreground focus:border-foreground focus:outline-none"
+              className="h-8 rounded-md border border-card-border bg-background px-2 text-body text-foreground focus:border-primary focus:outline-none"
             >
               {countries.map((code) => (
                 <option key={code} value={code}>
@@ -189,7 +343,7 @@ export default function RegionalShortagesClient({
               value={stateId}
               onChange={(e) => setStateId(e.target.value)}
               disabled={states.length === 0}
-              className="h-8 rounded-md border border-card-border bg-background px-2 text-body text-foreground focus:border-foreground focus:outline-none disabled:opacity-50"
+              className="h-8 rounded-md border border-card-border bg-background px-2 text-body text-foreground focus:border-primary focus:outline-none disabled:opacity-50"
             >
               <option value="all">All states (national)</option>
               {states.map((st) => (
@@ -200,20 +354,8 @@ export default function RegionalShortagesClient({
             </select>
           </label>
 
-          <label className="flex items-center gap-2 text-body-sm text-muted">
-            <span>Show</span>
-            <select
-              value={showAll ? "all" : "shortages"}
-              onChange={(e) => setShowAll(e.target.value === "all")}
-              className="h-8 rounded-md border border-card-border bg-background px-2 text-body text-foreground focus:border-foreground focus:outline-none"
-            >
-              <option value="all">All commodities</option>
-              <option value="shortages">Shortages only</option>
-            </select>
-          </label>
-
           {!loading && !error && (
-            <span className="ml-auto text-body-sm text-muted">
+            <span className="ml-auto font-mono text-body-sm tabular-nums text-muted">
               {rows.length} {rows.length === 1 ? "commodity" : "commodities"}
               {!showAll && " short"}
             </span>
@@ -263,26 +405,26 @@ export default function RegionalShortagesClient({
                     className="border-b border-card-border/50 last:border-b-0 hover:bg-card-elevated/40"
                   >
                     <td className="px-4 py-2.5 font-medium text-foreground">{row.label}</td>
-                    <td className="px-4 py-2.5 text-right tabular-nums text-muted">
+                    <td className="px-4 py-2.5 text-right font-mono tabular-nums text-muted">
                       {Math.round(row.supply).toLocaleString()}
                     </td>
-                    <td className="px-4 py-2.5 text-right tabular-nums text-muted">
+                    <td className="px-4 py-2.5 text-right font-mono tabular-nums text-muted">
                       {Math.round(row.demand).toLocaleString()} {row.unit}
                     </td>
                     <td
-                      className={`px-4 py-2.5 text-right font-semibold tabular-nums ${
+                      className={`px-4 py-2.5 text-right font-mono font-semibold tabular-nums ${
                         row.gap > 0 ? "text-error" : row.gap < 0 ? "text-success" : "text-muted"
                       }`}
                     >
                       {row.gap < 0 ? "+" : ""}
                       {Math.round(-row.gap).toLocaleString()} {row.unit}
                     </td>
-                    <td className="px-4 py-2.5 text-right tabular-nums text-foreground">
+                    <td className="px-4 py-2.5 text-right font-mono tabular-nums text-foreground">
                       {formatPrice(row.price)}
-                      <span className="text-body-sm text-muted"> /{row.unit}</span>
+                      <span className="font-sans text-body-sm text-muted"> /{row.unit}</span>
                     </td>
                     <td
-                      className={`px-4 py-2.5 text-right tabular-nums ${
+                      className={`px-4 py-2.5 text-right font-mono tabular-nums ${
                         row.vsBasePct != null && row.vsBasePct > 0
                           ? "text-error"
                           : row.vsBasePct != null && row.vsBasePct < 0
@@ -308,7 +450,7 @@ export default function RegionalShortagesClient({
             </table>
           </div>
         )}
-      </main>
+      </div>
     </div>
   );
 }

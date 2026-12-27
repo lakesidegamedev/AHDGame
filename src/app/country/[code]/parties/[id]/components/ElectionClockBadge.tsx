@@ -21,9 +21,9 @@ export function ElectionClockBadge({
         <span
           className={`text-heading font-bold tabular-nums leading-none mt-1 ${
             remaining <= urgentAt
-              ? "text-red-400"
+              ? "text-error"
               : remaining <= warnAt
-                ? "text-yellow-400"
+                ? "text-warning"
                 : "text-foreground"
           }`}
         >
@@ -36,7 +36,7 @@ export function ElectionClockBadge({
     <span
       className={`inline-flex items-center rounded-md px-2.5 py-1 text-body-sm font-medium border ${
         status === "completed"
-          ? "bg-green-500/10 text-green-500 border-green-500/20"
+          ? "bg-success/10 text-success border-success/20"
           : "bg-muted/10 text-muted border-muted/20"
       }`}
     >

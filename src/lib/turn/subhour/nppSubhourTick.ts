@@ -20,6 +20,10 @@ import { processNppActions } from "@/lib/turn/nppActionProcessing";
 import { processNPPTurn } from "@/lib/turn/nppBehavior";
 import { runNppCorporateAttacks } from "@/lib/turn/nppCorporateAttacks";
 import { TURN_LOCK_HEARTBEAT_MS } from "@/lib/turn/processingLock";
+import {
+  beginActiveTurnDrainScope,
+  isTurnShutdownDrainRequested,
+} from "@/lib/turn/turnShutdownDrain";
 import { processNppUnionBehavior } from "@/lib/turn/unions/nppUnionBehavior";
 import { calendarTurn } from "@/lib/utils/gameDate";
 import type { TurnExecutionContext, TurnPhaseRuntime } from "@/simulation/engine/types";
@@ -56,6 +60,7 @@ type NppSubhourPhase = (typeof GROUP_PHASES)[NppSubhourGroup][number];
 type NppSubhourState = GameState & {
   subhourNppTurns?: {
     attempted?: Partial<Record<NppSubhourGroup, number>>;
+    retryAttempted?: Partial<Record<NppSubhourGroup, number>>;
     completed?: Partial<Record<NppSubhourPhase, number>>;
   };
 };
@@ -159,7 +164,13 @@ export async function runNppSubhourTick(
   ]);
   if (!state || config?.simSandbox) return null;
   const turn = state.currentTurn + 1;
-  if (state.subhourNppTurns?.attempted?.[group] === turn) return null;
+  const firstAttempted = state.subhourNppTurns?.attempted?.[group] === turn;
+  const retryDecisions =
+    group === "postTurn" &&
+    firstAttempted &&
+    state.subhourNppTurns?.completed?.nppCorpDecisions !== turn &&
+    state.subhourNppTurns?.retryAttempted?.postTurn !== turn;
+  if (firstAttempted && !retryDecisions) return null;
 
   const economyAllows = getEconomyPausePredicate(turn, config?.economyPauseUntilTurn);
   const profileAllows = getSimTurnPhasePredicate(config?.simTurnPhaseMode);
@@ -183,6 +194,7 @@ export async function runNppSubhourTick(
         (phase !== "nppCorporateAttacks" || !state.corporationActionsPaused)
     );
   if (!phases.length && !hasCatchup) return null;
+  if (isTurnShutdownDrainRequested()) return null;
 
   const generation = {
     _id: "current" as const,
@@ -192,6 +204,7 @@ export async function runNppSubhourTick(
   };
   const processingHolderId = randomUUID();
   const attempt = `subhourNppTurns.attempted.${group}`;
+  const retryAttempt = `subhourNppTurns.retryAttempted.${group}`;
   const lockAt = new Date();
   // Claim the group and the shared turn lock together so the fallback cannot
   // start until the tick has published its completed phases.
@@ -208,11 +221,12 @@ export async function runNppSubhourTick(
       ...(group === "groupA" && phases.includes("nppCorporateAttacks")
         ? { corporationActionsPaused: { $ne: true } }
         : {}),
-      [attempt]: { $ne: turn },
+      [retryDecisions ? retryAttempt : attempt]: { $ne: turn },
     },
     {
       $set: {
         [attempt]: turn,
+        ...(retryDecisions ? { [retryAttempt]: turn } : {}),
         isProcessing: true,
         processingKind: "subhour",
         processingHolderId,
@@ -236,6 +250,7 @@ export async function runNppSubhourTick(
     });
   }, TURN_LOCK_HEARTBEAT_MS).unref();
 
+  const releaseDrainScope = beginActiveTurnDrainScope();
   const steps: Record<string, object> = {};
   try {
     const gameNow = computeGameNow(state.lastTurnProcessed, now.getTime());
@@ -340,23 +355,34 @@ export async function runNppSubhourTick(
       nppFundInvesting: async () =>
         (await import("@/lib/indexFunds/fundCron")).runNppFundInvestingSubhour(database, turn),
     };
-    const complete = async (phase: NppSubhourPhase) => {
+    const complete = async (phase: NppSubhourPhase): Promise<boolean> => {
       const result = await runInAuditContext<Promise<object>>(
         `npp-subhour:${turn}:${phase}`,
         run[phase]
       );
       steps[phase] = result;
       if (phase === "nppCorpDecisions" && "completed" in result && result.completed === false)
-        return;
+        return false;
       const stamp = await collection.updateOne(owned, {
         $set: { [`subhourNppTurns.completed.${phase}`]: turn },
       });
       if (stamp.matchedCount !== 1) throw new Error("NPP sub-hour tick lost its processing lock");
+      return true;
     };
     const runPhases = async (groupPhases: readonly NppSubhourPhase[], stopOnError: boolean) => {
+      // A retry runs under the shared lock after the first attempt: skip phases
+      // already stamped for this turn so they cannot apply twice.
+      const locked = await collection.findOne(owned, { projection: { subhourNppTurns: 1 } });
+      if (!locked) throw new Error("NPP sub-hour tick lost its processing lock");
+      const done = new Set(
+        Object.entries(locked.subhourNppTurns?.completed ?? {})
+          .filter(([, completedTurn]) => completedTurn === turn)
+          .map(([phase]) => phase)
+      );
       for (const phase of groupPhases) {
+        if (done.has(phase)) continue;
         try {
-          await complete(phase);
+          if (await complete(phase)) done.add(phase);
         } catch (error) {
           steps[phase] = { error: error instanceof Error ? error.message : String(error) };
           Sentry.captureException(error, { tags: { component: "cron", job: "nppSubhour", phase } });
@@ -390,14 +416,18 @@ export async function runNppSubhourTick(
     return { turn, steps, ms: Date.now() - started };
   } finally {
     clearInterval(heartbeat);
-    await collection.updateOne(owned, {
-      $set: {
-        isProcessing: false,
-        processingKind: null,
-        processingHolderId: null,
-        processingStartedAt: null,
-        processingHeartbeatAt: null,
-      },
-    });
+    try {
+      await collection.updateOne(owned, {
+        $set: {
+          isProcessing: false,
+          processingKind: null,
+          processingHolderId: null,
+          processingStartedAt: null,
+          processingHeartbeatAt: null,
+        },
+      });
+    } finally {
+      releaseDrainScope();
+    }
   }
 }

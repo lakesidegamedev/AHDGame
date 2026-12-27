@@ -7,7 +7,7 @@
  * visitors see surveys; not dismissible because only admins can switch it off.
  * The strip is `PollBannerStrip` so the admin editor can preview the real thing.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { isChromeHiddenPath } from "@/lib/constants/layoutPaths";
 import type { PollBannerSnapshot } from "@/lib/pollBanner";
@@ -47,14 +47,20 @@ export function PollBannerStrip({ snapshot }: { snapshot: PollBannerSnapshot }) 
   );
 }
 
-export function PollBannerNotice() {
+export function PollBannerNotice({
+  initialSnapshot,
+}: {
+  initialSnapshot?: PollBannerSnapshot | null;
+} = {}) {
   const pathname = usePathname();
   // The effect keys off the BOOLEAN, not the pathname: every client-side
   // navigation changes the pathname, and re-polling on each one would turn a
   // once-a-minute request into one per page view. Only crossing the
   // chrome boundary actually changes what this component should do.
   const chromeHidden = isChromeHiddenPath(pathname);
-  const [snapshot, setSnapshot] = useState<PollBannerSnapshot | null>(null);
+  const [snapshot, setSnapshot] = useState<PollBannerSnapshot | null>(initialSnapshot ?? null);
+  const hasSeed = initialSnapshot !== undefined && initialSnapshot !== null;
+  const lastLoadedAtRef = useRef<number>(0);
 
   useEffect(() => {
     // Nothing to draw on a chromeless page, so do not poll for it either.
@@ -64,22 +70,36 @@ export function PollBannerNotice() {
 
     let cancelled = false;
     async function load() {
+      if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
       try {
         const res = await fetch("/api/poll-banner");
         if (!res.ok) return;
         const body = (await res.json()) as PollBannerSnapshot;
+        lastLoadedAtRef.current = Date.now();
         if (!cancelled) setSnapshot(body);
       } catch {
-        // ignore — the banner is best-effort and must never break a page
+        // ignore - the banner is best-effort and must never break a page
       }
     }
-    void load();
+    const handleVisibility = () => {
+      if (document.visibilityState !== "visible") return;
+      if (Date.now() - lastLoadedAtRef.current < POLL_INTERVAL_MS) return;
+      void load();
+    };
+    if (hasSeed && lastLoadedAtRef.current === 0) {
+      lastLoadedAtRef.current = Date.now();
+    }
+    if (lastLoadedAtRef.current === 0 || Date.now() - lastLoadedAtRef.current >= POLL_INTERVAL_MS) {
+      void load();
+    }
     const handle = setInterval(load, POLL_INTERVAL_MS);
+    document.addEventListener("visibilitychange", handleVisibility);
     return () => {
       cancelled = true;
       clearInterval(handle);
+      document.removeEventListener("visibilitychange", handleVisibility);
     };
-  }, [chromeHidden]);
+  }, [chromeHidden, hasSeed]);
 
   // Login, register, banned and maintenance draw no navbar, so a strip here
   // would sit alone at the top of the page against no chrome at all.

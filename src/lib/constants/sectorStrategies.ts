@@ -10,7 +10,7 @@
  * telemetry for unknown persisted sector types, which the rules zone cannot hold.
  */
 
-import * as Sentry from "@sentry/nextjs";
+import { captureClientException } from "@/lib/observability/sentryClientLazy";
 import {
   createStrategyRatesLookup as createLookup,
   getEffectiveStrategyRates as getEffectiveStrategyRatesRule,
@@ -36,10 +36,26 @@ function reportUnknownSectorType(sectorType: string): void {
   if (Object.hasOwn(SECTOR_STRATEGIES, sectorType)) return;
   if (reportedUnknownSectorTypes.has(sectorType)) return;
   reportedUnknownSectorTypes.add(sectorType);
-  Sentry.captureMessage("Unknown persisted sector type: using inert strategy", {
-    level: "error",
-    extra: { sectorType },
-  });
+  const message = "Unknown persisted sector type: using inert strategy";
+  // Avoid a static @sentry/nextjs import so client modules using sector
+  // strategies never pull the full Sentry SDK into their initial chunk.
+  if (typeof window !== "undefined") {
+    captureClientException(new Error(message), {
+      level: "error",
+      extra: { sectorType },
+    });
+    return;
+  }
+  void import("@sentry/nextjs")
+    .then((Sentry) => {
+      Sentry.captureMessage(message, {
+        level: "error",
+        extra: { sectorType },
+      });
+    })
+    .catch(() => {
+      // Best-effort telemetry; never interrupt strategy lookups.
+    });
 }
 
 export function getStrategy(

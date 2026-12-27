@@ -51,6 +51,16 @@ describe("evaluateMarketEntry", () => {
     );
   });
 
+  it("refuses a background country host", () => {
+    const verdict = evaluateMarketEntry({ ...OPEN_FACTS, isBackgroundCountry: true });
+    expect(verdict).toEqual({
+      canEnter: false,
+      reason: "background_country",
+      message:
+        "This country runs as a background economy; private sector construction is unavailable here.",
+    });
+  });
+
   it("refuses a command-economy host", () => {
     const verdict = evaluateMarketEntry({ ...OPEN_FACTS, commandEconomy: true });
     expect(verdict.reason).toBe("command_economy");
@@ -131,7 +141,7 @@ describe("quoteFoundingEntry", () => {
     };
     const chosen = quoteFoundingEntry({ ...inputs, strategyId: "vehicle_assembly" });
     const defaultQuote = quoteFoundingEntry(inputs);
-    expect(chosen.starterUnits).toBe(1);
+    expect(chosen.starterUnits).toBe(13);
     expect(defaultQuote.starterUnits).toBe(foundingStarterUnits("manufacturing"));
     expect(chosen.starterBuildAnchor).toBe(
       computeBuildCost({

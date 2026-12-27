@@ -95,7 +95,7 @@ export default function PolicyClient({ initialRecords, initialRecordPayload }: P
 
   return (
     <div className="min-h-screen bg-background pb-16">
-      <main className="mx-auto max-w-6xl overflow-x-hidden px-4 py-8 sm:px-6">
+      <div className="mx-auto max-w-6xl overflow-x-hidden px-4 py-8 sm:px-6">
         <PolicyBook
           countryId={countryId}
           scope="national"
@@ -107,7 +107,7 @@ export default function PolicyClient({ initialRecords, initialRecordPayload }: P
           onViewChange={setView}
           homeStateMetricBase={homeState ? regionUrl(country, homeState.id) : null}
         />
-      </main>
+      </div>
     </div>
   );
 }

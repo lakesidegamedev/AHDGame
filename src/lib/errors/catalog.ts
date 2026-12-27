@@ -200,3 +200,21 @@ export function apiErrorText(body: unknown, fallback: string): string {
   const shortRef = ref && ref.length > 12 ? ref.slice(0, 8) : ref;
   return serverFault && shortRef ? `${text} (${code}, ref ${shortRef})` : `${text} (${code})`;
 }
+
+/**
+ * Player-friendly error copy for toast notifications. Never appends internal
+ * screaming-snake-case codes like `(BAD_REQUEST)` or `(INTERNAL_ERROR)`. For
+ * 5xx server faults, replaces raw details with generic retry copy plus a
+ * short reference id when available.
+ */
+export function toastErrorText(body: unknown, fallback: string): string {
+  const { message, code, ref } = parseErrorBody(body);
+  const serverFault = Boolean(code && isErrorCode(code) && ERROR_CATALOG[code].status >= 500);
+  if (serverFault) {
+    const shortRef = ref && ref.length > 12 ? ref.slice(0, 8) : ref;
+    return shortRef
+      ? `Something went wrong. Please try again. (ref ${shortRef})`
+      : "Something went wrong. Please try again.";
+  }
+  return message ?? fallback;
+}

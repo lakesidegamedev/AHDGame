@@ -20,6 +20,8 @@ describe("reserve exchange denominations", () => {
   });
   it("refuses a rounded-to-zero exchange and unsafe integral outcomes", () => {
     expect(reserveExchangeQuote(1, 100, 1, 1)).toBeNull();
+    expect(reserveExchangeQuote(76, 150, 1, 1)).toBeNull();
+    expect(reserveExchangeQuote(902, 1400, 0.78, 1)).toBeNull();
     expect(reserveExchangeQuote(Number.MAX_SAFE_INTEGER, 1, 1000, 1)).toBeNull();
   });
 });

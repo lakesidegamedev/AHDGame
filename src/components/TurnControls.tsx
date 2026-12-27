@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { formatDate, getMessageStyle, rawTurnToLarpDate } from "@/lib/utils/formattersCore";
-import { Skeleton } from "@/components/ui";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { apiErrorText } from "@/lib/errors/catalog";
 
 interface GameState {
@@ -137,8 +137,8 @@ export function TurnControls() {
     try {
       const res = await fetch("/api/game/turn/status", bypassCache ? { cache: "no-store" } : {});
       if (res.ok) setGameState(await res.json());
-    } catch (error) {
-      console.error("Failed to fetch game state:", error);
+    } catch {
+      // Transient polling failure; next refresh will retry.
     }
   };
 

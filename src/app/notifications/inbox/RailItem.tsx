@@ -45,7 +45,7 @@ export function RailItem({ item, selected, compact, onSelect, onArchive }: RailI
         : "text-muted font-medium";
 
   return (
-    <div className="relative">
+    <div className="ahd-cv-row relative">
       <button
         type="button"
         id={"inbox-row-" + item.id}

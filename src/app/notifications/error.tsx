@@ -1,6 +1,6 @@
 "use client";
 
-import { ErrorPageContent, type RouteErrorProps } from "@/components/ui";
+import { ErrorPageContent, type RouteErrorProps } from "@/components/ui/ErrorPageContent";
 
 export default function NotificationsError({ error, reset }: RouteErrorProps) {
   return (

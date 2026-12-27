@@ -491,7 +491,7 @@ export default async function WikiOverviewPage({
 
   return (
     <div className="min-h-screen bg-background pb-12">
-      <main className="mx-auto max-w-[1100px] px-4 py-7 sm:px-8">
+      <div className="mx-auto max-w-[1100px] px-4 py-7 sm:px-8">
         <div className="grid gap-8 lg:grid-cols-[240px_1fr]">
           {/* Left Sidebar */}
           <aside className="hidden lg:block space-y-6">
@@ -813,7 +813,7 @@ export default async function WikiOverviewPage({
             </div>
           </div>
         </div>
-      </main>
+      </div>
     </div>
   );
 }

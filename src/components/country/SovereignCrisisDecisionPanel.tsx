@@ -157,33 +157,31 @@ export function SovereignCrisisDecisionPanel({ countryCode }: Props) {
     {
       choice: "bailout",
       label: "IMF bailout",
-      accentClass: "border-emerald-600/40 bg-emerald-500/5",
+      accentClass: "border-success/40 bg-success/5",
       disabled: submitting !== null,
     },
     {
       choice: "restructure",
       label: "Restructure",
-      accentClass: "border-amber-500/40 bg-amber-500/5",
+      accentClass: "border-warning/40 bg-warning/5",
       disabled: submitting !== null,
     },
     {
       choice: "repudiate",
       label: "Repudiate (full default)",
-      accentClass: "border-rose-600/40 bg-rose-500/5",
+      accentClass: "border-error/40 bg-error/5",
       disabled: submitting !== null,
     },
     {
       choice: "monetize",
       label: monetizeLabel,
-      accentClass: monetizeGated
-        ? "border-card-border bg-card"
-        : "border-violet-500/40 bg-violet-500/5",
+      accentClass: monetizeGated ? "border-card-border bg-card" : "border-info/40 bg-info/5",
       disabled: submitting !== null || monetizeGated,
     },
   ];
 
   return (
-    <div className="rounded-lg border border-rose-500/60 bg-rose-500/5 p-4">
+    <div className="rounded-lg border border-error/60 bg-error/5 p-4">
       <div className="flex items-start justify-between gap-3 mb-3">
         <div>
           <h3 className="text-body-lg font-semibold text-foreground">Sovereign debt crisis</h3>
@@ -199,7 +197,7 @@ export function SovereignCrisisDecisionPanel({ countryCode }: Props) {
             </span>
           </span>
           {remainingTurns !== null && (
-            <span className="inline-flex items-center rounded-full border border-rose-500/40 bg-rose-500/10 px-2 py-0.5 text-body-sm font-medium text-rose-600 dark:text-rose-400">
+            <span className="inline-flex items-center rounded-full border border-error/40 bg-error/10 px-2 py-0.5 text-body-sm font-medium text-error">
               Auto-action in {remainingTurns} turn{remainingTurns === 1 ? "" : "s"}
             </span>
           )}
@@ -234,7 +232,7 @@ export function SovereignCrisisDecisionPanel({ countryCode }: Props) {
                 type="button"
                 onClick={() => void submit(choice)}
                 disabled={disabled}
-                className="w-full rounded-md border border-current/20 bg-white/10 px-3 py-1.5 text-body-sm font-medium text-foreground hover:bg-white/20 disabled:cursor-not-allowed disabled:opacity-40 transition-colors"
+                className="w-full rounded-md border border-card-border bg-card-elevated px-3 py-1.5 text-body-sm font-medium text-foreground hover:bg-card disabled:cursor-not-allowed disabled:opacity-40 transition-colors"
               >
                 {submitting === choice
                   ? "Submitting…"
@@ -247,7 +245,7 @@ export function SovereignCrisisDecisionPanel({ countryCode }: Props) {
         })}
       </div>
 
-      {error ? <p className="mt-3 text-body-sm text-rose-600 dark:text-rose-400">{error}</p> : null}
+      {error ? <p className="mt-3 text-body-sm text-error">{error}</p> : null}
     </div>
   );
 }
@@ -299,7 +297,7 @@ function LegislativeVotingPanel({
     : "n/a";
 
   return (
-    <div className="rounded-lg border border-amber-500/60 bg-amber-500/5 p-4">
+    <div className="rounded-lg border border-warning/60 bg-warning/5 p-4">
       <h3 className="text-body-lg font-semibold text-foreground">
         Legislative ratification — {phase.chamberKey} chamber
       </h3>
@@ -322,11 +320,8 @@ function LegislativeVotingPanel({
           </span>
         </div>
         {total > 0 && (
-          <div className="flex h-1.5 overflow-hidden rounded bg-rose-200 dark:bg-rose-900">
-            <div
-              className="h-full bg-emerald-500 dark:bg-emerald-400 transition-all"
-              style={{ width: `${pctFor}%` }}
-            />
+          <div className="flex h-1.5 overflow-hidden rounded bg-error/25">
+            <div className="h-full bg-success transition-all" style={{ width: `${pctFor}%` }} />
           </div>
         )}
       </div>
@@ -336,7 +331,7 @@ function LegislativeVotingPanel({
           type="button"
           onClick={() => void vote("for")}
           disabled={submitting !== null}
-          className="rounded-md border border-emerald-600 bg-emerald-600 px-3 py-2 text-body font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
+          className="rounded-md border border-success/50 bg-success/15 px-3 py-2 text-body font-medium text-success hover:bg-success/25 disabled:opacity-50"
         >
           {submitting === "for" ? "Submitting…" : "Vote for"}
         </button>
@@ -344,12 +339,12 @@ function LegislativeVotingPanel({
           type="button"
           onClick={() => void vote("against")}
           disabled={submitting !== null}
-          className="rounded-md border border-rose-600 bg-rose-600 px-3 py-2 text-body font-medium text-white hover:bg-rose-700 disabled:opacity-50"
+          className="rounded-md border border-error/50 bg-error/15 px-3 py-2 text-body font-medium text-error hover:bg-error/25 disabled:opacity-50"
         >
           {submitting === "against" ? "Submitting…" : "Vote against"}
         </button>
       </div>
-      {error ? <p className="mt-2 text-body-sm text-rose-600 dark:text-rose-400">{error}</p> : null}
+      {error ? <p className="mt-2 text-body-sm text-error">{error}</p> : null}
     </div>
   );
 }

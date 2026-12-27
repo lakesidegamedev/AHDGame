@@ -31,7 +31,7 @@ export async function GET(_request: Request, { params }: RouteParams) {
     }
     return NextResponse.json(state, {
       headers: {
-        "Cache-Control": "public, max-age=3600, stale-while-revalidate=86400, no-transform",
+        "Cache-Control": "public, max-age=3600, stale-while-revalidate=86400",
       },
     });
   } catch (error) {

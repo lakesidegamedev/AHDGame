@@ -58,17 +58,17 @@ export function ElectionPhaseStatusStrip({
       <div className="space-y-1">
         <div className="text-body-sm font-medium text-muted">{t("phaseStrip.primaryElection")}</div>
         {isUpcoming ? (
-          <div className="text-body font-medium text-blue-400">
+          <div className="text-body font-medium text-info">
             {t("phaseStrip.opensIn", { time: primaryOpensTimer.text })}
           </div>
         ) : (
           <div
             className={`text-body font-medium ${
               primaryTimer.urgency === "paused"
-                ? "text-purple-400"
+                ? "text-secondary"
                 : primaryEnded
                   ? "text-muted"
-                  : "text-blue-400"
+                  : "text-info"
             }`}
           >
             {primaryEnded

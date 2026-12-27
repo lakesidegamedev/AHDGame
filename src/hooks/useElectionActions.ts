@@ -4,7 +4,7 @@ import type { ElectionDisplay, CharacterBasic } from "@/lib/db/types/display";
 import { useFeedback } from "@/contexts/FeedbackContext";
 import { useToast } from "@/contexts/ToastContext";
 import { buildWithdrawalConfirmMessage } from "@/lib/elections/withdrawalWarning";
-import { apiErrorText } from "@/lib/errors/catalog";
+import { toastErrorText } from "@/lib/errors/catalog";
 import { useConfirmDialog } from "@/hooks/useConfirmDialog";
 import { campaignManagerHref } from "@/lib/campaignManager/links";
 import { formatRaceInRegion } from "@/lib/utils/raceLocationLabel";
@@ -104,8 +104,9 @@ export function useElectionActions({
           recordAction("Entered election", { electionId });
           await onSuccess?.();
         } else {
-          setMessage(`✗ ${apiErrorText(data, "Request failed")}`);
-          showToast(apiErrorText(data, "Could not enter this race"), "error");
+          const errorText = toastErrorText(data, "Could not enter this race");
+          setMessage(`✗ ${errorText}`);
+          showToast(errorText, "error");
         }
       } catch {
         setMessage("✗ Network error");
@@ -149,8 +150,9 @@ export function useElectionActions({
           recordAction("Withdrew from election", { electionId });
           await onSuccess?.();
         } else {
-          setMessage(`✗ ${apiErrorText(data, "Request failed")}`);
-          showToast(apiErrorText(data, "Could not withdraw from this race"), "error");
+          const errorText = toastErrorText(data, "Could not withdraw from this race");
+          setMessage(`✗ ${errorText}`);
+          showToast(errorText, "error");
         }
       } catch {
         setMessage("✗ Network error");

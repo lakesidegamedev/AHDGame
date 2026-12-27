@@ -7,7 +7,7 @@ import { Lock } from "lucide-react";
 import { getRarityStyle } from "@/lib/utils/achievementRarity";
 import { fetchJson } from "@/lib/observability/fetchJson";
 import { AchievementIcon } from "@/lib/utils/achievementIcons";
-import { Modal } from "@/components/ui";
+import { Modal } from "@/components/ui/Modal";
 import { LocalTime } from "@/components/time/LocalTime";
 import { SectionHeader } from "@/app/profile/components/ProfileMeters";
 import { PROFILE_LINK_CLASS } from "@/app/profile/components/profileStyles";

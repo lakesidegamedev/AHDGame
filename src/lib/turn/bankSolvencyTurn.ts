@@ -43,6 +43,7 @@ import {
 import {
   CONTAGION_PANIC_TURNS,
   FLIGHT_RATE_BY_BAND,
+  INSOLVENCY_CURE_TURNS,
   depositFlight,
   depositTakerVerdict,
   propBankFails,
@@ -580,6 +581,7 @@ async function evaluateOneBank(
 
   let fails = false;
   let insolventSinceTurn: number | null = null;
+  let effectiveBand: ConfidenceBand = band;
   if (depositTaking) {
     const playerDepositsAreLiabilities = savingsReadsAuthoritative(policy, currency);
     const liveSheet = { ...charter, cashReserves, npcDeposits };
@@ -609,6 +611,8 @@ async function evaluateOneBank(
     fails = verdict.outcome === "fail";
     if (verdict.outcome === "cure") {
       insolventSinceTurn = verdict.insolventSinceTurn;
+      // Never leave a bank in active cure countdown displaying green.
+      if (effectiveBand === "green") effectiveBand = "amber";
       // A healthy-looking bank must never be closed without notice: the owner
       // hears the size of the hole and the deadline the turn it opens.
       if (typeof charter.insolventSinceTurn !== "number") {
@@ -624,8 +628,31 @@ async function evaluateOneBank(
       }
     }
   } else if (propRunning) {
-    // Investment banks: red band + insolvent equity base.
-    fails = propBankFails({ band, equityBase });
+    // Investment banks get the same cure window and notice before closure
+    // instead of failing instantaneously when equity dips to zero under red band.
+    if (propBankFails({ band, equityBase })) {
+      const since =
+        typeof charter.insolventSinceTurn === "number" && charter.insolventSinceTurn <= turn
+          ? charter.insolventSinceTurn
+          : turn;
+      const deadlineTurn = since + INSOLVENCY_CURE_TURNS;
+      if (turn >= deadlineTurn) {
+        fails = true;
+      } else {
+        insolventSinceTurn = since;
+        if (typeof charter.insolventSinceTurn !== "number") {
+          await notifyBankInsolvencyCure(db, {
+            corporationId: corp._id,
+            bankName: live.name ?? corp.name,
+            userId: live.userId,
+            currency,
+            deficit: Math.max(0, -equityBase),
+            openedTurn: since,
+            deadlineTurn,
+          });
+        }
+      }
+    }
   }
 
   if (fails) {
@@ -634,7 +661,7 @@ async function evaluateOneBank(
       status: "failed",
       failedTurn: turn,
       confidence,
-      warningBand: band,
+      warningBand: effectiveBand,
       npcDeposits,
       totalDeposits,
       lastSolvencyTurn: turn,
@@ -656,7 +683,7 @@ async function evaluateOneBank(
           "bankCharter.status": "failed",
           "bankCharter.failedTurn": turn,
           "bankCharter.confidence": confidence,
-          "bankCharter.warningBand": band,
+          "bankCharter.warningBand": effectiveBand,
           "bankCharter.npcDeposits": npcDeposits,
           "bankCharter.totalDeposits": totalDeposits,
           // Interbank and central bank claims are NOT cleared here any more.
@@ -726,7 +753,7 @@ async function evaluateOneBank(
       corpId: corp._id,
       currency,
       confidence,
-      warningBand: band,
+      warningBand: effectiveBand,
       npcDeposits,
       totalDeposits,
       panicTurnsBefore,

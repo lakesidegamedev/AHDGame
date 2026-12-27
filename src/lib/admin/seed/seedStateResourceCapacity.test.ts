@@ -93,4 +93,27 @@ describe("seedStateResourceCapacity", () => {
     >;
     expect(modern[0][1].$set?.resources).toEqual({});
   });
+
+  it("ignores Cold-War-only Soviet SSR resource keys in 2027 Realpolitik Mode", async () => {
+    const states = [
+      { _id: "RU_EUR", countryId: "RU" },
+      { _id: "RU_VOL", countryId: "RU" },
+      { _id: "RU_SIB", countryId: "RU" },
+    ];
+    db.collection("states").find.mockReturnValue({
+      toArray: async () => states,
+    });
+    db.collection("stateResourceCapacity");
+
+    await seedStateResourceCapacity(db as unknown as Db, false, () => {}, "2027-default", "rp");
+
+    const updates = bulkOps(db.collection("stateResourceCapacity").bulkWrite) as unknown as Array<
+      [{ stateId?: string }, { $set?: { countryId?: string; resources?: Record<string, number> } }]
+    >;
+    expect(updates).toHaveLength(3);
+    for (const row of updates) {
+      expect(row[1].$set?.countryId).toBe("RU");
+      expect(Object.keys(row[1].$set?.resources ?? {}).length).toBeGreaterThan(0);
+    }
+  });
 });

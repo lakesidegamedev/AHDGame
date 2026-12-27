@@ -13,7 +13,10 @@ type CashBudget = {
   bankSovereignClaims?: readonly { amountLocal?: number }[];
 };
 
-function freeTreasuryCash(cash: number | undefined, claims: CashBudget["bankSovereignClaims"]) {
+export function freeTreasuryCash(
+  cash: number | undefined,
+  claims: CashBudget["bankSovereignClaims"]
+) {
   if (!cash || !Number.isFinite(cash) || cash < 0) return 0;
   let free = cash;
   for (const claim of claims ?? []) {

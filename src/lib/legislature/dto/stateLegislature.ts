@@ -108,6 +108,15 @@ export interface LegislationTypeOption {
   politicalMetricTargets?: { metricId: string; weight: number }[];
   /** Per-level fiscal estimates attached by the legislation-types API for new-gen laws. */
   estimates?: Array<{ level: number; cost: number; revenue: number; net: number }>;
+  /** Tax-slider metadata when this legislation type adjusts a continuous tax rate. */
+  taxSlider?: {
+    scope: "federal" | "state";
+    taxType: string;
+    minRate: number;
+    maxRate: number;
+    step: number;
+    baselineRate: number;
+  };
   /** Tax-slider laws: live current rate + bounds from the legislation-types API. */
   taxSliderEstimate?: {
     minRate: number;

@@ -11,7 +11,7 @@ export const metadata: Metadata = publicPageMetadata({
 
 export default function ApiAutomationGuidePage() {
   return (
-    <main className="mx-auto w-full max-w-4xl px-4 py-10">
+    <div className="mx-auto w-full max-w-4xl px-4 py-10">
       <nav className="mb-6 flex items-center gap-1.5 text-body text-muted">
         <Link href="/guides" className="hover:text-foreground transition-colors">
           Guides
@@ -165,6 +165,6 @@ export default function ApiAutomationGuidePage() {
           .
         </p>
       </section>
-    </main>
+    </div>
   );
 }

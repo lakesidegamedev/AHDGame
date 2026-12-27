@@ -134,7 +134,7 @@ export function GeneralElectionNoTallyPanel({
                                   </span>
                                 )}
                                 {c.isNPP && (
-                                  <span className="rounded-full bg-purple-500/20 border border-purple-500/40 px-1.5 py-0.5 text-body-sm text-purple-400 shrink-0">
+                                  <span className="rounded-full bg-secondary/15 border border-secondary/40 px-1.5 py-0.5 text-body-sm text-secondary shrink-0">
                                     <NppAbbr />
                                   </span>
                                 )}
@@ -153,7 +153,7 @@ export function GeneralElectionNoTallyPanel({
                                 disabled={endorsing}
                                 className={`rounded-md px-2 py-0.5 text-body-sm font-medium transition-colors ${
                                   endorsedCandidateId === c.id
-                                    ? "bg-yellow-500/20 text-yellow-400 border border-yellow-500/40"
+                                    ? "bg-warning/15 text-warning border border-warning/40"
                                     : "bg-primary/10 text-primary border border-primary/30"
                                 } disabled:opacity-50`}
                               >

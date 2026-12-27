@@ -107,7 +107,7 @@ describe("GET /api/elections", () => {
     const req = new Request("https://example.test/api/elections?country=US&view=campaign");
     const res = await GET(req);
     expect(res.status).toBe(200);
-    expect(res.headers.get("cache-control")).toBe("no-store, no-transform");
+    expect(res.headers.get("cache-control")).toBe("no-store");
     expect(await res.json()).toEqual({ elections: [], total: 0, page: 1 });
   });
 

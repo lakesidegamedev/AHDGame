@@ -1,4 +1,10 @@
 import { isCeoActor } from "@/lib/corporations/ceoActor";
+import { borrowerCreditFlag, type BorrowerPenaltyFields } from "@/lib/banking/rules/loanRecourse";
+import {
+  classifyBorrowerCreditTier,
+  normalizeRiskTierPolicy,
+} from "@/lib/banking/rules/riskTierPolicy";
+import { computeBankSolvencyRunway } from "@/lib/banking/rules/solvencyRunway";
 import { allowedPropOpeningAssets } from "@/lib/banking/rules/propAssets";
 import { unbookedSovereignAssetIncome } from "@/lib/banking/rules/sovereignClaims";
 import { unbookedNamedLoanOriginationFees } from "@/lib/banking/rules/namedOriginationFees";
@@ -440,7 +446,14 @@ async function handleGET(_request: Request, { params }: RouteParams) {
         ? charactersCollection(db)
             .find(
               { _id: { $in: [...characterIdsToName].map((id) => new ObjectId(id)) } },
-              { projection: { name: 1, sequentialId: 1 } }
+              {
+                projection: {
+                  name: 1,
+                  sequentialId: 1,
+                  loanDefaultCreditPenaltyUntilTurn: 1,
+                  loanDefaultCount: 1,
+                },
+              }
             )
             .toArray()
         : Promise.resolve([]),
@@ -448,13 +461,83 @@ async function handleGET(_request: Request, { params }: RouteParams) {
         ? corporationsCollection(db)
             .find(
               { _id: { $in: [...corporationIdsToName].map((id) => new ObjectId(id)) } },
-              { projection: { name: 1, sequentialId: 1, tickerSymbol: 1 } }
+              {
+                projection: {
+                  name: 1,
+                  sequentialId: 1,
+                  tickerSymbol: 1,
+                  creditRatingSnapshot: 1,
+                  loanDefaultCreditPenaltyUntilTurn: 1,
+                  loanDefaultCount: 1,
+                },
+              }
             )
             .toArray()
         : Promise.resolve([]),
     ]);
     const characterNames = new Map(namedCharacters.map((c) => [c._id.toString(), c]));
     const corporationNames = new Map(namedCorporations.map((c) => [c._id.toString(), c]));
+
+    // Cross-bank outstanding debt load per named borrower in visibleLoans,
+    // powering the Borrower Credit Dossier during loan review.
+    const namedBorrowerFilterClauses: Array<Record<string, unknown>> = [];
+    const dossierCharIds = [
+      ...new Set(
+        visibleLoans
+          .filter((l) => l.borrowerType === "character" && l.borrowerId)
+          .map((l) => l.borrowerId!.toString())
+      ),
+    ];
+    const dossierCorpIds = [
+      ...new Set(
+        visibleLoans
+          .filter((l) => l.borrowerType === "corporation" && l.borrowerId)
+          .map((l) => l.borrowerId!.toString())
+      ),
+    ];
+    if (dossierCharIds.length > 0) {
+      namedBorrowerFilterClauses.push({
+        borrowerType: "character",
+        borrowerId: { $in: dossierCharIds.map((id) => new ObjectId(id)) },
+      });
+    }
+    if (dossierCorpIds.length > 0) {
+      namedBorrowerFilterClauses.push({
+        borrowerType: "corporation",
+        borrowerId: { $in: dossierCorpIds.map((id) => new ObjectId(id)) },
+      });
+    }
+    const borrowerDebtByKey = new Map<
+      string,
+      { outstandingDebtLoad: number; activeLoanCount: number }
+    >();
+    if (namedBorrowerFilterClauses.length > 0) {
+      try {
+        const activeDebtLoans = await bankLoansCollection(db)
+          .find(
+            {
+              status: { $in: ["current", "arrears", "defaulted"] },
+              sbaLine: { $ne: true },
+              $or: namedBorrowerFilterClauses,
+            },
+            { projection: { borrowerType: 1, borrowerId: 1, outstanding: 1 } }
+          )
+          .toArray();
+        for (const row of activeDebtLoans) {
+          if (!row.borrowerId) continue;
+          const key = `${row.borrowerType}:${row.borrowerId.toString()}`;
+          const prev = borrowerDebtByKey.get(key) ?? { outstandingDebtLoad: 0, activeLoanCount: 0 };
+          prev.outstandingDebtLoad += Math.max(
+            0,
+            Number.isFinite(row.outstanding) ? row.outstanding : 0
+          );
+          prev.activeLoanCount += 1;
+          borrowerDebtByKey.set(key, prev);
+        }
+      } catch {
+        // Fallback cleanly to visible loans below if mock DB omits secondary find.
+      }
+    }
 
     function describeParty(
       type: string,
@@ -565,6 +648,24 @@ async function handleGET(_request: Request, { params }: RouteParams) {
               : null,
             currentBand: charter.warningBand ?? "green",
             playerDepositsAreLiabilities: sheetOptions.playerDepositsAreLiabilities,
+          })
+        : null;
+
+    const normalizedRiskTierPolicy = normalizeRiskTierPolicy(charter?.riskTierPolicy);
+    const solvencyRunway =
+      hasActiveCharter && charter && sheet
+        ? computeBankSolvencyRunway({
+            cashReserves: sheet.cashReserves,
+            liquidSecurities: Math.max(0, charter.sovereignTreasuryMarkValue ?? 0),
+            requiredReserves: sheet.requiredReserves,
+            bookEquity: sheet.bookEquity,
+            npcDeposits: charter.npcDeposits ?? 0,
+            lastBankingIncome: charter.lastBankingIncome ?? 0,
+            warningBand: charter.warningBand ?? "green",
+            confidence: charter.confidence ?? 1,
+            insolventSinceTurn: charter.insolventSinceTurn ?? null,
+            undercapitalizedSinceTurn: charter.undercapitalizedSinceTurn ?? null,
+            currentTurn,
           })
         : null;
 
@@ -687,6 +788,9 @@ async function handleGET(_request: Request, { params }: RouteParams) {
               requiredReserves: requiredReserves(charter, reserveRatio ?? 0, sheetOptions),
               upstreamCapacity: upstreamCapacity(charter, reserveRatio ?? 0, sheetOptions),
               lendingProfile: charter.lendingProfile ?? DEFAULT_LENDING_PROFILE,
+              riskTierPolicy: normalizedRiskTierPolicy,
+              insolventSinceTurn: charter.insolventSinceTurn ?? null,
+              undercapitalizedSinceTurn: charter.undercapitalizedSinceTurn ?? null,
               discountWindowDebt: charter.discountWindowDebt ?? 0,
               discountWindowArrears: charter.discountWindowArrears ?? 0,
               cbMarginArrears: charter.cbMarginArrears ?? 0,
@@ -726,19 +830,82 @@ async function handleGET(_request: Request, { params }: RouteParams) {
         ? explainBankCaps(sheet, { depositTaking: isDepositTakingCharter(charter) })
         : null,
       rates,
-      loans: visibleLoans.map((loan) => ({
-        id: loan._id.toString(),
-        borrowerType: loan.borrowerType,
-        borrower: describeParty(loan.borrowerType, loan.borrowerId?.toString() ?? null),
-        creditBand: loan.creditBand ?? null,
-        principal: loan.principal,
-        outstanding: loan.outstanding,
-        ratePercent: loan.ratePercent,
-        originatedTurn: loan.originatedTurn,
-        termTurns: loan.termTurns,
-        status: loan.status,
-        arrearsTurns: loan.arrearsTurns ?? 0,
-      })),
+      loans: visibleLoans.map((loan) => {
+        const borrowerIdStr = loan.borrowerId?.toString() ?? null;
+        const borrowerDoc:
+          (BorrowerPenaltyFields & { creditRatingSnapshot?: string | null }) | undefined =
+          borrowerIdStr && loan.borrowerType === "character"
+            ? (characterNames.get(borrowerIdStr) as BorrowerPenaltyFields | undefined)
+            : borrowerIdStr && loan.borrowerType === "corporation"
+              ? (corporationNames.get(borrowerIdStr) as
+                  (BorrowerPenaltyFields & { creditRatingSnapshot?: string | null }) | undefined)
+              : undefined;
+        const isNamed = loan.borrowerType === "character" || loan.borrowerType === "corporation";
+        const flag = isNamed ? borrowerCreditFlag(borrowerDoc, currentTurn) : null;
+        const creditTier = flag ? classifyBorrowerCreditTier(flag) : null;
+        const debtSummary =
+          isNamed && borrowerIdStr
+            ? (borrowerDebtByKey.get(`${loan.borrowerType}:${borrowerIdStr}`) ?? {
+                outstandingDebtLoad:
+                  loan.status === "current" ||
+                  loan.status === "arrears" ||
+                  loan.status === "defaulted"
+                    ? Math.max(0, loan.outstanding ?? 0)
+                    : 0,
+                activeLoanCount:
+                  loan.status === "current" ||
+                  loan.status === "arrears" ||
+                  loan.status === "defaulted"
+                    ? 1
+                    : 0,
+              })
+            : null;
+        const penaltyTurnsRemaining =
+          flag?.active && flag.penaltyUntilTurn != null
+            ? Math.max(0, flag.penaltyUntilTurn - currentTurn)
+            : 0;
+        const tierSpreadAddOnPp = creditTier
+          ? normalizedRiskTierPolicy[creditTier].spreadAddOnPp
+          : 0;
+        return {
+          id: loan._id.toString(),
+          borrowerType: loan.borrowerType,
+          borrower: describeParty(loan.borrowerType, borrowerIdStr),
+          creditBand: loan.creditBand ?? null,
+          principal: loan.principal,
+          outstanding: loan.outstanding,
+          ratePercent: loan.ratePercent,
+          originatedTurn: loan.originatedTurn,
+          termTurns: loan.termTurns,
+          status: loan.status,
+          arrearsTurns: loan.arrearsTurns ?? 0,
+          defaultedAtTurn: loan.defaultedAtTurn ?? null,
+          defaultReason: loan.defaultReason ?? null,
+          writtenOffAmount: loan.writtenOffAmount ?? null,
+          writtenOffAtTurn: loan.writtenOffAtTurn ?? null,
+          restructuredAtTurn: loan.restructuredAtTurn ?? null,
+          borrowerCreditFlag: flag,
+          borrowerDossier:
+            isNamed && flag && creditTier && debtSummary
+              ? {
+                  creditTier,
+                  defaultCount: flag.defaultCount,
+                  activePenalty: flag.active,
+                  penaltyUntilTurn: flag.penaltyUntilTurn,
+                  penaltyTurnsRemaining,
+                  outstandingDebtLoad: Math.round(debtSummary.outstandingDebtLoad),
+                  activeLoanCount: debtSummary.activeLoanCount,
+                  quotedRiskAdjustedApr: loan.ratePercent,
+                  tierSpreadAddOnPp,
+                  creditRating:
+                    loan.borrowerType === "corporation"
+                      ? (borrowerDoc?.creditRatingSnapshot ?? null)
+                      : null,
+                }
+              : null,
+        };
+      }),
+      solvencyRunway,
       // The household book, best credit first. Per-band targets mirror the turn's funding derivation (deposit base after reserves, less non-household loans), so each row shows where the stance is steering it, not just where it is.
       householdBook,
       // Where the charter is in its life and what that admits. The console

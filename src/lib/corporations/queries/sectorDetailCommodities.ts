@@ -437,12 +437,42 @@ export async function buildSectorCommoditySections(args: {
         costPlusReady?: boolean;
         pricingMode?: "market" | "costPlus";
         asks?: PricingAsk[];
+        localMarketBalance?: {
+          commodity: string;
+          scope: "state" | "national";
+          supply: number;
+          demand: number;
+          ratio: number;
+          oversupplied: boolean;
+        };
       }
     | undefined;
   if (market.clearingEnabled) {
+    const primarySupplyFlow = [...supplyFlows].sort((a, b) => b.rate - a.rate)[0];
+    const primaryStateBal = primarySupplyFlow
+      ? stateBalances.get(primarySupplyFlow.commodity)
+      : undefined;
+    const primaryNatBal = primarySupplyFlow
+      ? nationalBalancesForCountry.get(primarySupplyFlow.commodity)
+      : undefined;
+    const hasStateVol =
+      primaryStateBal != null && (primaryStateBal.supply > 0 || primaryStateBal.demand > 0);
+    const chosenBal = hasStateVol ? primaryStateBal : primaryNatBal;
+    const localMarketBalance =
+      primarySupplyFlow && chosenBal && chosenBal.demand > 0
+        ? {
+            commodity: primarySupplyFlow.commodity,
+            scope: hasStateVol ? ("state" as const) : ("national" as const),
+            supply: chosenBal.supply,
+            demand: chosenBal.demand,
+            ratio: chosenBal.supply / chosenBal.demand,
+            oversupplied: chosenBal.supply > chosenBal.demand * 1.05,
+          }
+        : undefined;
     pricing = {
       posture: typeof sector.pricingPosture === "number" ? sector.pricingPosture : null,
       ...pricingSalesReading(sector, isCeo),
+      ...(localMarketBalance ? { localMarketBalance } : {}),
       // Brand loyalty (Package A): the corp's established price-identity norm,
       // exposed only to the CEO so the Pricing panel can warn about gouging
       // jumps. Corp-level (not sector-level); never sent to non-owners.

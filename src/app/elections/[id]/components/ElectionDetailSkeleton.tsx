@@ -1,4 +1,5 @@
-import { Skeleton, CardSkeleton, ListRowSkeleton } from "@/components/ui";
+import { Skeleton } from "@/components/ui/Skeleton";
+import { CardSkeleton, ListRowSkeleton } from "@/components/ui/loading-skeletons";
 
 /**
  * Shared election detail skeleton.
@@ -8,7 +9,7 @@ import { Skeleton, CardSkeleton, ListRowSkeleton } from "@/components/ui";
 export function ElectionDetailSkeleton() {
   return (
     <div className="min-h-screen bg-background">
-      <main className="mx-auto max-w-4xl px-4 py-6 sm:px-6 sm:py-8 overflow-x-hidden">
+      <div className="mx-auto max-w-4xl px-4 py-6 sm:px-6 sm:py-8 overflow-x-hidden">
         {/* Back navigation + breadcrumb */}
         <div className="mb-6 flex items-center gap-2 text-body">
           <Skeleton className="h-4 w-32" />
@@ -104,7 +105,7 @@ export function ElectionDetailSkeleton() {
             </div>
           </CardSkeleton>
         </div>
-      </main>
+      </div>
     </div>
   );
 }

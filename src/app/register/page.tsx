@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { authConfig } from "@/lib/config/auth";
 import { isMissingRequiredEnvError } from "@/lib/config/validatedEnv";
 import { getDb } from "@/lib/mongodb";
 import { computeIntakeStatus, type IntakeStatus } from "@/lib/auth/intakeStatus";
@@ -10,6 +11,9 @@ import RegisterPageClient from "./RegisterPageClient";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 
 export default async function RegisterPage() {
+  if (authConfig.brokerSsoOnly()) {
+    redirect("/login");
+  }
   // The signup hero must match the world the player is signing up to. This is
   // a server component that already touches the DB, so it reads `seedYear` the
   // same way `src/app/login/page.tsx` does rather than hardcoding a hero in the

@@ -9,7 +9,7 @@ import {
   getRegionalExecutiveOfficeKey,
 } from "@/lib/constants/countryOfficesClient";
 import { getStateLean } from "@/lib/utils/demographics";
-import { PositionLabel } from "@/components/PositionLabel";
+import { medianVoterLeanLabel, medianVoterLeanTone } from "@/lib/regionLean/medianVoterLean";
 import { positionBucketHex, usesEuropeanLeanColours } from "@/lib/utils/politics";
 import {
   SenateSection,
@@ -49,70 +49,11 @@ interface PoliticsTabPartyBudget {
   orgBuildingPercent: number;
 }
 
-/**
- * One axis of the region's lean: the bucket word (in its lean colour) and the
- * exact score above, then the axis ramp with a marker at the score.
- */
-function leanGradient(axis: "economic" | "social", european: boolean): string {
-  if (axis === "social") {
-    return "linear-gradient(to right, #0d9488 0%, #2dd4bf 30%, #71717a 50%, #f59e0b 70%, #d97706 100%)";
-  }
-  return european
-    ? "linear-gradient(to right, #b91c1c 0%, #ef4444 30%, #71717a 50%, #3b82f6 70%, #1d4ed8 100%)"
-    : "linear-gradient(to right, #1d4ed8 0%, #3b82f6 30%, #71717a 50%, #ef4444 70%, #b91c1c 100%)";
-}
-
-function LeanMeter({
-  label,
-  value,
-  axis,
-  countryId,
-  leftLabel,
-  rightLabel,
-}: {
-  label: string;
-  value: number;
-  axis: "economic" | "social";
-  countryId: string;
-  leftLabel: string;
-  rightLabel: string;
-}) {
-  const pct = ((value + 5) / 10) * 100;
-  const color = positionBucketHex(value, axis, usesEuropeanLeanColours(countryId));
-  return (
-    <div>
-      <div className="flex items-baseline justify-between gap-3">
-        <span className="text-body text-muted">{label}</span>
-        <span className="text-body font-semibold">
-          <PositionLabel value={value} axis={axis} countryId={countryId} />
-          <span className="ml-2 font-normal tabular-nums text-muted">
-            {value >= 0 ? `+${value.toFixed(2)}` : value.toFixed(2)}
-          </span>
-        </span>
-      </div>
-      <div
-        className="relative mt-3 h-2 rounded-full"
-        style={{ background: leanGradient(axis, usesEuropeanLeanColours(countryId)) }}
-        aria-hidden
-      >
-        <div className="absolute left-1/2 top-1/2 h-4 w-px -translate-y-1/2 bg-white/40" />
-        <div
-          className="absolute top-1/2 h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white shadow-md"
-          style={{ left: `${pct}%`, backgroundColor: color }}
-        />
-      </div>
-      <div className="mt-1.5 flex justify-between text-body-sm text-muted">
-        <span>{leftLabel}</span>
-        <span>{rightLabel}</span>
-      </div>
-    </div>
-  );
-}
-
 export function PoliticsTab({
   state,
   officials,
   players,
+  playerCount,
   npps,
   calculatedLeans,
   partyOrg,
@@ -140,6 +81,7 @@ export function PoliticsTab({
     } | null;
   };
   players: SerializedPlayer[];
+  playerCount?: number;
   npps: NPPDisplaySimple[];
   calculatedLeans: { economicLean: number; socialLean: number } | null;
   partyOrg: PartyOrgDisplay[];
@@ -208,23 +150,23 @@ export function PoliticsTab({
         Lean and organization
       </h2>
       <div className="mt-6 grid gap-x-12 gap-y-10 lg:grid-cols-2">
-        <div className="space-y-6">
-          <LeanMeter
-            label="Economic"
-            value={econ}
-            axis="economic"
-            countryId={state.countryId}
-            leftLabel="Left"
-            rightLabel="Right"
-          />
-          <LeanMeter
-            label="Social"
-            value={soc}
-            axis="social"
-            countryId={state.countryId}
-            leftLabel="Liberal"
-            rightLabel="Traditional"
-          />
+        <div className="space-y-2">
+          <div className="text-body-sm font-medium text-muted">Median Voter Lean</div>
+          <div
+            className="text-heading font-semibold"
+            style={{
+              color: positionBucketHex(
+                medianVoterLeanTone(econ, soc),
+                "economic",
+                usesEuropeanLeanColours(state.countryId)
+              ),
+            }}
+          >
+            {medianVoterLeanLabel(econ, soc)}
+          </div>
+          <p className="text-body-sm text-muted">
+            Run a poll in this region to measure separate economic and social positions.
+          </p>
         </div>
         <PartyOrgSectorBreakdown partyOrg={partyOrg} />
       </div>
@@ -347,6 +289,8 @@ export function PoliticsTab({
     (officials.governor ? 1 : 0);
   const activeParties = partyOrg.filter((p) => p.organization > 0).length;
 
+  const totalPlayers = playerCount ?? players.length;
+
   const officialsSections = (
     <section aria-labelledby="politics-officials-title">
       <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
@@ -355,7 +299,7 @@ export function PoliticsTab({
         </h2>
         <p className="text-body-sm text-muted">
           {totalOfficials} elected, {activeParties} active part{activeParties === 1 ? "y" : "ies"},{" "}
-          {players.length} player{players.length === 1 ? "" : "s"} based in this{" "}
+          {totalPlayers} player{totalPlayers === 1 ? "" : "s"} based in this{" "}
           {config.regionLabel.toLowerCase()}
         </p>
       </div>

@@ -30,6 +30,9 @@ describe("BlendShell", () => {
     expect(container.querySelector(".blend-shell--bleed")).not.toBeNull();
     expect(getByTestId("left").parentElement?.className).toContain("blend-shell__sticky");
     expect(getByTestId("right").parentElement?.className).toContain("blend-shell__sticky");
-    expect(container.querySelector("main")?.textContent).toBe("centre");
+    expect(container.querySelector("main")).toBeNull();
+    expect(container.querySelector(".blend-shell > div:not(.blend-shell__rail)")?.textContent).toBe(
+      "centre"
+    );
   });
 });

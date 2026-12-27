@@ -6,11 +6,11 @@ import {
 } from "@/lib/budget/rules/annualAppropriations";
 
 import type { FederalBudget, CreditRating } from "@/lib/db/types/budget";
-import { useCurrency } from "@/contexts/CurrencyContext";
+import { useBudgetCurrencyFormat } from "./useBudgetCurrencyFormat";
 import { IncomeTaxRates } from "./IncomeTaxRates";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { formatFundsCompact1dp } from "@/lib/utils/formattersCore";
-import { Skeleton } from "@/components/ui";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { federalSurplus } from "@/lib/budget/federalSurplus";
 import { resolveRatioGdp } from "@/lib/budget/rules/gdpDenominator";
 
@@ -131,28 +131,19 @@ export function BudgetDisplay({
   currencyCode,
   treasuryReserve,
 }: BudgetDisplayProps) {
-  const { formatAmount, toInternalFrom, resolveDisplayAt } = useCurrency();
-  // When a `currencyCode` is provided (v0.2.6 callers), normalize country-local
-  // values to ₳ + pass the code so wallet preference governs display. Legacy
-  // callers without a code fall back to the raw-symbol formatter.
+  const budgetFmt = useBudgetCurrencyFormat(currencyCode, currencySymbol);
+  // When a `currencyCode` is provided, convert country-local values into the
+  // viewer's selected display currency preference (internal / home / local / pinned).
+  // Legacy callers without a code fall back to the raw-symbol formatter.
   const f = (n: number) =>
-    currencyCode
-      ? formatAmount(toInternalFrom(n, currencyCode), currencyCode)
-      : legacyFmt(n, currencySymbol);
+    currencyCode ? budgetFmt.formatCompact(n) : legacyFmt(n, currencySymbol);
 
-  // Headline-stat formatter: identical conversion path to `f` (same wallet
-  // preference + live rates via resolveDisplayAt — undefined snapshotRates makes
-  // it use live rates), but always renders exactly one decimal (e.g. ¥126.0T)
-  // so the headline row reads consistently.
-  const fHeadline = (n: number) => {
-    if (!currencyCode) return formatFundsCompact1dp(n, currencySymbol);
-    const { value, symbol } = resolveDisplayAt(
-      toInternalFrom(n, currencyCode),
-      undefined,
-      currencyCode
-    );
-    return formatFundsCompact1dp(value, symbol);
-  };
+  // Headline-stat formatter: identical conversion path to `f`, rendered with
+  // one fixed decimal place so the headline row reads consistently.
+  const fHeadline = (n: number) =>
+    currencyCode
+      ? budgetFmt.formatCompact(n, { oneDecimal: true })
+      : formatFundsCompact1dp(n, currencySymbol);
 
   if (loading) {
     return (

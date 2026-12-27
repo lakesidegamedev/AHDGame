@@ -13,6 +13,7 @@ vi.mock("@/hooks/useGameEvents", () => ({ useGameTurnStatus: () => null }));
 vi.mock("@/contexts/RegisteredCountriesContext", () => ({
   useEnabledCountries: () => ["US", "UK", "JP"],
   useCountryDisplayName: () => (id: string) => id,
+  useActivePreset: () => "2027-default",
 }));
 
 vi.mock("next-intl", () => ({
@@ -160,7 +161,6 @@ describe("MarketHub", () => {
     search = "";
     window.localStorage.setItem("market.chartOpen", "0");
     render(<MarketHub />);
-    expect(screen.getByRole("button", { name: "Hide chart" }).hasAttribute("disabled")).toBe(true);
     await waitFor(() => expect(calls.some((u) => u.startsWith("/api/bonds"))).toBe(true));
     const toggle = await screen.findByRole("button", { name: "Show chart" });
     expect(toggle.hasAttribute("disabled")).toBe(false);

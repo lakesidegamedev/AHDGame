@@ -11,8 +11,8 @@ vi.stubGlobal("fetch", fetchMock);
 
 const CONFIG = {
   _id: "default",
-  discordGameWebhookUrl: "https://discord.test/global",
-  discordCountryGameWebhookUrls: { US: "https://discord.test/us" },
+  discordGameWebhookUrl: "https://discord.com/api/webhooks/1/global",
+  discordCountryGameWebhookUrls: { US: "https://discord.com/api/webhooks/1/us" },
 };
 
 beforeEach(async () => {
@@ -36,8 +36,8 @@ describe("country webhook gating", () => {
 
     await sendCountryGameEventMultiple("US", [{ color: 1, title: "t" }]);
 
-    expect(postedUrls()).toContain("https://discord.test/us");
-    expect(postedUrls()).toContain("https://discord.test/global");
+    expect(postedUrls()).toContain("https://discord.com/api/webhooks/1/us");
+    expect(postedUrls()).toContain("https://discord.com/api/webhooks/1/global");
   });
 
   it("skips the country webhook but still posts globally when disabled", async () => {
@@ -47,8 +47,8 @@ describe("country webhook gating", () => {
 
     await sendCountryGameEventMultiple("US", [{ color: 1, title: "t" }]);
 
-    expect(postedUrls()).not.toContain("https://discord.test/us");
-    expect(postedUrls()).toContain("https://discord.test/global");
+    expect(postedUrls()).not.toContain("https://discord.com/api/webhooks/1/us");
+    expect(postedUrls()).toContain("https://discord.com/api/webhooks/1/global");
   });
 
   it("posts exactly once when the country and global webhooks are the same URL", async () => {
@@ -59,8 +59,8 @@ describe("country webhook gating", () => {
       collection: () => ({
         findOne: async () => ({
           _id: "default",
-          discordGameWebhookUrl: "https://discord.test/same",
-          discordCountryGameWebhookUrls: { US: "https://discord.test/same" },
+          discordGameWebhookUrl: "https://discord.com/api/webhooks/1/same",
+          discordCountryGameWebhookUrls: { US: "https://discord.com/api/webhooks/1/same" },
         }),
       }),
     } as never);

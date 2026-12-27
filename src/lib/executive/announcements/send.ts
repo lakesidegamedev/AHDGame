@@ -7,7 +7,7 @@ import { notificationsCollection } from "@/lib/db/repositories/notifications";
 import { withSessionDb } from "@/lib/db/sessionDb";
 import { plainDashes } from "@/lib/notifications";
 
-const COOLDOWN_MS = 12 * 60 * 60 * 1000;
+const COOLDOWN_MS = 6 * 60 * 60 * 1000;
 
 export async function canAnnounce(db: Db, countryId: CountryId, characterId: ObjectId) {
   return isSittingLeader(db, countryId, characterId);

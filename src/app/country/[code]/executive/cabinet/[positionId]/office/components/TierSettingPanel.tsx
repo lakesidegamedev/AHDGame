@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Button } from "@/components/ui";
+import { Button } from "@/components/ui/Button";
 import type { TierSettingConfig } from "@/lib/constants/cabinetMechanicsTypes";
 import { ActingLockNote, useActingLock } from "./ActingLock";
 import { apiErrorText } from "@/lib/errors/catalog";

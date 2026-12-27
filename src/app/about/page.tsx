@@ -66,7 +66,7 @@ export default async function AboutPage() {
                     {i > 0 && (i === world.playable.length - 1 ? ", and " : ", ")}
                     <Link
                       href={`/country/${nation.id.toLowerCase()}`}
-                      className="text-primary hover:underline"
+                      className="text-primary underline underline-offset-2 hover:text-primary/80"
                     >
                       {nation.name}
                     </Link>
@@ -107,11 +107,17 @@ export default async function AboutPage() {
             <div className="space-y-2 text-body text-muted leading-relaxed">
               <p>
                 The best way to get involved is to{" "}
-                <Link href="/register" className="text-primary hover:underline">
+                <Link
+                  href="/register"
+                  className="text-primary underline underline-offset-2 hover:text-primary/80"
+                >
                   create an account
                 </Link>{" "}
                 and jump in. Our{" "}
-                <Link href="/wiki/getting-started" className="text-primary hover:underline">
+                <Link
+                  href="/wiki/getting-started"
+                  className="text-primary underline underline-offset-2 hover:text-primary/80"
+                >
                   new player guide
                 </Link>{" "}
                 walks you through the basics.
@@ -122,14 +128,14 @@ export default async function AboutPage() {
                   href="https://discord.gg/DmF8zJJuqN"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-primary hover:underline"
+                  className="text-primary underline underline-offset-2 hover:text-primary/80"
                 >
                   Discord server
                 </a>
                 . You can also reach us by email at{" "}
                 <a
                   href="mailto:admin@ahousedividedgame.com"
-                  className="text-primary hover:underline"
+                  className="text-primary underline underline-offset-2 hover:text-primary/80"
                 >
                   admin@ahousedividedgame.com
                 </a>
@@ -152,7 +158,7 @@ export default async function AboutPage() {
                     href="https://flagcdn.com"
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="text-primary hover:underline"
+                    className="text-primary underline underline-offset-2 hover:text-primary/80"
                   >
                     flagcdn.com
                   </a>{" "}
@@ -164,7 +170,7 @@ export default async function AboutPage() {
                     href="https://unsplash.com"
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="text-primary hover:underline"
+                    className="text-primary underline underline-offset-2 hover:text-primary/80"
                   >
                     Unsplash
                   </a>{" "}
@@ -176,7 +182,7 @@ export default async function AboutPage() {
                     href="https://commons.wikimedia.org"
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="text-primary hover:underline"
+                    className="text-primary underline underline-offset-2 hover:text-primary/80"
                   >
                     Wikimedia Commons
                   </a>{" "}
@@ -188,7 +194,7 @@ export default async function AboutPage() {
                     href="https://vercel.com/font"
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="text-primary hover:underline"
+                    className="text-primary underline underline-offset-2 hover:text-primary/80"
                   >
                     Vercel
                   </a>
@@ -201,7 +207,10 @@ export default async function AboutPage() {
               </ul>
               <p>
                 If you believe an asset on this site is used incorrectly, please{" "}
-                <Link href="/contact" className="text-primary hover:underline">
+                <Link
+                  href="/contact"
+                  className="text-primary underline underline-offset-2 hover:text-primary/80"
+                >
                   contact us
                 </Link>{" "}
                 and we will correct or remove it promptly.
@@ -233,15 +242,24 @@ export default async function AboutPage() {
         </div>
 
         <p className="mt-6 text-center text-body-sm text-muted">
-          <Link href="/privacy" className="text-primary hover:underline">
+          <Link
+            href="/privacy"
+            className="text-primary underline underline-offset-2 hover:text-primary/80"
+          >
             Privacy policy
           </Link>{" "}
           &middot;{" "}
-          <Link href="/terms" className="text-primary hover:underline">
+          <Link
+            href="/terms"
+            className="text-primary underline underline-offset-2 hover:text-primary/80"
+          >
             Terms of service
           </Link>{" "}
           &middot;{" "}
-          <Link href="/contact" className="text-primary hover:underline">
+          <Link
+            href="/contact"
+            className="text-primary underline underline-offset-2 hover:text-primary/80"
+          >
             Contact
           </Link>
         </p>

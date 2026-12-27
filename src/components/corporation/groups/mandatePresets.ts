@@ -2,7 +2,8 @@ import type { CorpOperatorAction, CorpOperatorPermission } from "@/lib/db/types/
 import type { GroupObjective } from "@/lib/corporations/groups/managementTypes";
 import type { GroupManagementCommand } from "@/lib/corporations/groups/managementSchema";
 
-export type MandatePresetKey = "growthEngine" | "cashCow" | "stabilize" | "fullAutonomy";
+export type MandatePresetKey =
+  "growthEngine" | "groupSupply" | "cashCow" | "stabilize" | "fullAutonomy";
 
 export type BulkPresetPayload = Omit<
   Extract<GroupManagementCommand, { action: "bulkMandate" }>,
@@ -11,6 +12,7 @@ export type BulkPresetPayload = Omit<
 
 export const MANDATE_PRESET_KEYS: readonly MandatePresetKey[] = [
   "growthEngine",
+  "groupSupply",
   "cashCow",
   "stabilize",
   "fullAutonomy",
@@ -26,6 +28,27 @@ export const MANDATE_PRESETS: Record<MandatePresetKey, BulkPresetPayload> = {
     },
     operatorPolicy: {
       compensationTier: "incentive",
+      actions: {
+        found: "allow",
+        grow: "allow",
+        borrow: "allow",
+        retool: "allow",
+        pricing: "allow",
+        treasury: "allow",
+        equity: "never",
+      },
+    },
+    dividendFloorPct: 0,
+  },
+  groupSupply: {
+    direction: {
+      objective: "supply",
+      regions: [],
+      allowInvestment: true,
+      primaryIndustryOnly: false,
+    },
+    operatorPolicy: {
+      compensationTier: "market",
       actions: {
         found: "allow",
         grow: "allow",

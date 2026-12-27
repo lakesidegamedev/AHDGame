@@ -15,7 +15,7 @@ const schema = z.object({
   body: z.string().min(1).max(1000),
 });
 
-const SHAREHOLDER_ADDRESS_COOLDOWN_MS = 12 * 60 * 60 * 1000; // 12 hours
+const SHAREHOLDER_ADDRESS_COOLDOWN_MS = 6 * 60 * 60 * 1000; // 6 hours
 
 interface RouteParams {
   params: Promise<{ id: string }>;

@@ -102,15 +102,16 @@ export function WhipTabsLayout({
 
       {subTarget === "bills" && (
         <>
-          <div className="flex gap-2 flex-wrap">
+          <div className="flex flex-wrap gap-4 overflow-x-auto border-b border-card-border">
             {chamberChips.map((c) => (
               <button
                 key={c.key}
+                type="button"
                 onClick={() => setUserSelectedChamberKey(c.key)}
-                className={`px-3 py-1 rounded-full text-body-sm font-medium border transition-colors ${
+                className={`whitespace-nowrap border-b-2 px-1 pb-2 pt-1 text-body-sm font-medium transition-colors ${
                   chamberKey === c.key
-                    ? "bg-primary text-primary-foreground border-transparent"
-                    : "bg-card border-card-border text-muted hover:text-foreground"
+                    ? "border-primary text-foreground"
+                    : "border-transparent text-muted hover:text-foreground"
                 }`}
               >
                 {c.label}

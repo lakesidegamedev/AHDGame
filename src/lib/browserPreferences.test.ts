@@ -26,12 +26,20 @@ describe("parseBrowserPreferences", () => {
       reducedMotion: true,
       highContrast: true,
       lowRamMode: "auto",
-      language: "en",
+      language: "fr",
       gameSounds: false,
       masterVolume: 100,
       eventSounds: false,
       audioCustomized: true,
     });
+  });
+
+  it("falls back to default language for unsupported locale codes", () => {
+    expect(parseBrowserPreferences({ language: "ja" }).language).toBe("en");
+    expect(parseBrowserPreferences({ language: "pt" }).language).toBe("pt");
+    expect(parseBrowserPreferences({ language: "es" }).language).toBe("es");
+    expect(parseBrowserPreferences({ language: "de" }).language).toBe("de");
+    expect(parseBrowserPreferences({ language: 123 }).language).toBe("en");
   });
 
   it("fills missing fields without discarding valid values", () => {

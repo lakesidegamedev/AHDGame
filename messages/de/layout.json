@@ -1,10 +1,66 @@
 {
   "layout": {
+    "suggestionTimeline": {
+      "title": "Vorschlagsverlauf",
+      "submitted": "Vorschlag eingegangen",
+      "reopened": "Prüfung wieder geöffnet",
+      "planned": "Geplant",
+      "in_progress": "In Bearbeitung",
+      "completed": "Abgeschlossen",
+      "not_implementing": "Wird nicht umgesetzt",
+      "merged": "Mit einem anderen Vorschlag zusammengeführt",
+      "update": "Team-Update",
+      "testing": "Im Test",
+      "live": "Live im Spiel",
+      "updateStage": "Meilenstein aktualisieren",
+      "publicUpdate": "Öffentliches Update",
+      "publicUpdateHint": "Wird im Vorschlagsverlauf angezeigt. Erkläre die Entscheidung oder teile mit, was sich geändert hat.",
+      "decisionDue": "Erste Entscheidung fällig",
+      "decisionOverdue": "Erste Entscheidung überfällig",
+      "decisionOnTime": "Innerhalb von 72 Stunden entschieden",
+      "decisionLate": "Nach 72 Stunden entschieden",
+      "decisionDateUnknown": "Datum der ersten Entscheidung nicht verfügbar"
+    },
     "skipToMainContent": "Zum Hauptinhalt springen",
+    "error": {
+      "networkRetryingTitle": "Verbindung zum Server wird wiederhergestellt",
+      "networkRetryingDescription": "Eine Netzwerkanfrage wurde unterbrochen. Einmaliger Neuversuch…",
+      "networkFailureTitle": "Server nicht erreichbar",
+      "networkFailureDescription": "Dein Browser konnte eine Anfrage nicht abschließen. Prüfe deine Verbindung und versuche es erneut. Das ist meist vorübergehend und bedeutet nicht, dass du abgemeldet wurdest."
+    },
+    "approval": {
+      "regionalIntro": "Aktuelles Zustimmungsziel aus regionalen Bedingungen und benannten Effekten. Gespeicherte Werte bewegen sich jede Runde auf dieses Ziel zu. Einige benannte Bedingungen beeinflussen auch die Gewinnmargen der Sektoren im Bundesstaat.",
+      "beforeEffects": "Vor benannten Effekten",
+      "activeAfterLimits": "{count, plural, one {# aktiver Effekt} other {# aktive Effekte}}, nach Begrenzungen",
+      "target": "Zustimmungsziel",
+      "rankingTargets": "Aktuelle Zustimmungswerte jeder Region, einschließlich vorübergehender Effekte und Effekte, die nur für diese Region gelten. Die Werte bewegen sich jede Runde schrittweise."
+    },
     "guidedLegislation": {
+      "customBill": "Eigener Gesetzentwurf",
+      "nationalPartyBillHelp": "Ein zufällig ausgewählter sitzender Parteiabgeordneter bringt deinen Entwurf in seiner Kammer ein. Du zahlst die üblichen Antragskosten. Pro Partei darf nur ein NPP-Entwurf gleichzeitig in der nationalen Legislative laufen.",
+      "nationalPartyBillBlocked": "Deine Partei hat bereits einen laufenden NPP-Entwurf in der nationalen Legislative. Warte, bis er abgeschlossen ist, bevor du einen weiteren vorschlägst.",
+      "nationalPartyBillUnavailable": "Deine Partei benötigt einen aktiven NPP mit einem Sitz in der nationalen Legislative dieses Landes, um über einen Parteiabgeordneten einzubringen.",
+      "proposeViaPartyNpp": "Über Parteiabgeordneten einbringen",
+      "regionalPartyBillUnavailable": "Kein Partei-NPP ist verfügbar, um hier einen Entwurf einzubringen. Du brauchst einen sitzenden regionalen Abgeordneten ohne aktiven Entwurf oder ausstehenden Gouverneursvorschlag.",
+      "noEligiblePartyNpp": "Kein berechtigter Parteiabgeordneter verfügbar. Die Person muss einen Sitz in dieser Region haben und darf keinen laufenden Entwurf besitzen.",
+      "activeBillProposalBlocked": "Du hast bereits einen laufenden Gesetzentwurf. Du kannst diesen Entwurf vorbereiten, musst aber auf den Abschluss des anderen warten, bevor du ihn einbringst.",
+      "startingHelp": "Beginne bei einem Politikbereich, einer Kennzahl, die du beeinflussen willst, oder einem rein stimmungsvollen eigenen Entwurf.",
+      "noEffects": "Eigene Entwürfe enthalten nur Beschreibungstext. Sie haben keine Bestimmungen und ändern weder Budget noch Kennzahlen.",
+      "messageBody": "Nachrichtentext",
+      "characterCount": "{count, number} / {limit, number} Zeichen",
       "statePartyBillCost": "Die Einbringung kostet je nach jüngsten Parteiaktionen 4 bis 8 politische Stärke der Regionalpartei. Gegebenenfalls fallen weiterhin Kosten für nationalen Einfluss an.",
       "statePartyStrengthCostLine": "Kosten: 4 bis 8 politische Stärke der Regionalpartei + {npi} nationaler Einfluss · Abstimmung: 48 Stunden",
-      "statePartyStrengthCostHeader": "Kostet 4 bis 8 politische Stärke der Regionalpartei und {npi} nationalen Einfluss für den aktuellen Entwurf."
+      "statePartyStrengthCostHeader": "Kostet 4 bis 8 politische Stärke der Regionalpartei und {npi} nationalen Einfluss für den aktuellen Entwurf.",
+      "changeStartingPoint": "Ausgangspunkt ändern",
+      "required": "Füge einen Titel und einen Nachrichtentext hinzu.",
+      "byDomain": "Nach Bereich",
+      "byMetric": "Nach Kennzahl",
+      "tooLong": "Verwende höchstens {limit, number} Zeichen."
+    },
+    "playerAd": {
+      "hide": "Diese Werbung ausblenden",
+      "hiding": "Werbung wird ausgeblendet…",
+      "hideFailed": "Werbung konnte nicht ausgeblendet werden. Prüfe deine Verbindung oder melde dich erneut an."
     }
   }
 }

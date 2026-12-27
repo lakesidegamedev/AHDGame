@@ -65,13 +65,13 @@ export default function StoreLedgerPanel({
     return (
       <section
         aria-labelledby="store-ledger-heading"
-        className="mb-6 rounded-xl border border-border bg-surface p-4"
+        className="mb-6 rounded-xl border border-card-border bg-card p-4"
       >
         <h2 id="store-ledger-heading" className="text-body-lg font-semibold">
           {tShelf("heading")}
         </h2>
         <p className="mt-1 text-body-sm text-muted">{tShelf("description")}</p>
-        <dl className="mt-3 divide-y divide-border text-body-sm">
+        <dl className="mt-3 divide-y divide-card-border/60 text-body-sm">
           {stockLedger.rows.map((row) => (
             <Row
               key={row.key}
@@ -102,7 +102,7 @@ export default function StoreLedgerPanel({
   return (
     <section
       aria-labelledby="store-ledger-heading"
-      className="mb-6 rounded-xl border border-border bg-surface p-4"
+      className="mb-6 rounded-xl border border-card-border bg-card p-4"
     >
       <h2 id="store-ledger-heading" className="text-body-lg font-semibold">
         Store sales, per turn
@@ -112,7 +112,7 @@ export default function StoreLedgerPanel({
         store pays producers the market price, so its revenue is the full value of the goods it sold
         and its gross profit is the markup. Each line below adds up to the next.
       </p>
-      <dl className="mt-3 divide-y divide-border text-body-sm">
+      <dl className="mt-3 divide-y divide-card-border/60 text-body-sm">
         <Row strong label="Revenue (goods sold to households)" value={money(ledger.revenue)} />
         <Row label="Cost of goods resold" value={`- ${money(ledger.costOfGoods)}`} />
         {ledger.wholesaleByCommodity.map((row) => (

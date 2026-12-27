@@ -168,6 +168,9 @@ export function SelectedCaucus({
               <img
                 src={caucus.logoUrl}
                 alt={`${caucus.name} logo`}
+                width={80}
+                height={80}
+                loading="lazy"
                 className="order-last h-20 w-20 shrink-0 rounded-lg object-contain sm:h-28 sm:w-28"
               />
             )}
@@ -202,17 +205,18 @@ export function SelectedCaucus({
           </div>
         </div>
 
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex gap-1">
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-b border-card-border">
+          <div className="flex gap-1 overflow-x-auto">
             {availableSubtabs.map((tab) => (
               <button
                 key={tab}
                 type="button"
+                aria-current={activeSubtab === tab ? "page" : undefined}
                 onClick={() => setSubtab(tab)}
-                className={`rounded-md border px-3 py-1.5 text-body-sm font-medium transition-colors ${
+                className={`shrink-0 whitespace-nowrap border-b-2 px-3 py-2 text-body-sm font-medium transition-colors ${
                   activeSubtab === tab
-                    ? "border-primary bg-primary/15 text-primary"
-                    : "border-transparent text-muted hover:text-foreground"
+                    ? "border-primary text-foreground"
+                    : "border-transparent text-muted hover:border-card-border hover:text-foreground"
                 }`}
               >
                 {tab === "chair"
@@ -225,12 +229,12 @@ export function SelectedCaucus({
               </button>
             ))}
           </div>
-          <div className="flex gap-2">
+          <div className="flex items-center gap-2 pb-1.5">
             {viewerInParty && !viewerIsMember && !isChair && (
               <button
                 type="button"
                 onClick={handleJoin}
-                className="rounded-md border border-emerald-500/40 bg-emerald-500/10 px-3 py-1.5 text-body-sm font-semibold text-emerald-200 transition-colors hover:bg-emerald-500/20"
+                className="rounded-md border border-success/40 bg-success/10 px-3 py-1.5 text-body-sm font-semibold text-success transition-colors hover:bg-success/20"
               >
                 Join caucus
               </button>
@@ -239,19 +243,21 @@ export function SelectedCaucus({
               <button
                 type="button"
                 onClick={handleLeave}
-                className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-body-sm font-semibold text-amber-200 transition-colors hover:bg-amber-500/20"
+                className="rounded-md border border-warning/40 bg-warning/10 px-3 py-1.5 text-body-sm font-semibold text-warning transition-colors hover:bg-warning/20"
               >
                 Leave caucus
               </button>
             )}
             {isChair && (
-              <button
-                type="button"
-                onClick={handleDisband}
-                className="rounded-md border border-red-500/40 bg-red-500/10 px-3 py-1.5 text-body-sm font-semibold text-red-300 transition-colors hover:bg-red-500/20"
-              >
-                Disband
-              </button>
+              <div className="border-l border-card-border pl-2">
+                <button
+                  type="button"
+                  onClick={handleDisband}
+                  className="rounded-md border border-error/40 bg-transparent px-3 py-1.5 text-body-sm font-medium text-error transition-colors hover:bg-error/10"
+                >
+                  Disband
+                </button>
+              </div>
             )}
           </div>
         </div>

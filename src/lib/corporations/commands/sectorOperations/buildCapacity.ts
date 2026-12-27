@@ -39,6 +39,7 @@ import { getDb } from "@/lib/mongodb";
 import { requireCorporationActionsEnabled } from "@/lib/api/requireCorporationActions";
 import { withAtomicEconomicCommand } from "@/lib/api/withAtomicEconomicCommand";
 import { requireBasicAuth } from "@/lib/api/requireAuth";
+import { checkForeignInvestmentSanctions } from "@/lib/trade/queries/investmentSanctions";
 import { parseJsonBody } from "@/lib/api/validate";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { resolveCorporation } from "@/lib/api/corporations/resolveQuery";
@@ -48,6 +49,7 @@ import { isStrategyBuildSite } from "@/lib/corporations/sectorLocation";
 import { getSectorTechEffects } from "@/lib/techTree/rules/selectors";
 import { getEraUnitScale } from "@/lib/constants/sectorSeedEra";
 import { resolvePresetIdFromGameState } from "@/lib/world/presetId";
+import { checkInvestmentSanctions } from "@/lib/trade/queries/investmentSanctions";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import {
   anchorToCorpLiquidCapital,
@@ -866,6 +868,14 @@ export async function placeCapacityBuild(
     corpCurrencyCode,
     eraUnitScale,
   } = await loadCapacityContext(db, corporation, sourceSector);
+  const investmentSanction = await checkForeignInvestmentSanctions(db, {
+    ownerCountryId: corporation.countryId,
+    hostCountryId: countryId,
+    currentTurn,
+    preset: gameState?.preset,
+    year: currentYear,
+  });
+  if (!investmentSanction.allowed) return fail(403, "blocked", investmentSanction.message);
   const newSite = input.newSite;
   let sector = sourceSector;
   if (newSite) {
@@ -925,6 +935,19 @@ export async function placeCapacityBuild(
 
   const blocked = capacityChangeBlock(sector, !!input.financing);
   if (blocked) return fail(blocked.status, "blocked", blocked.error);
+
+  if (corporation.countryId !== countryId) {
+    const sanctionsVerdict = await checkInvestmentSanctions(db, {
+      originCountryId: corporation.countryId,
+      targetCountryId: countryId,
+      currentTurn,
+      currentYear,
+      preset: resolvePresetIdFromGameState(gameState),
+    });
+    if (sanctionsVerdict.blocked) {
+      return fail(403, "blocked", sanctionsVerdict.message);
+    }
+  }
 
   const succeed = (
     status: number,

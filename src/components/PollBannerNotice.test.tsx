@@ -109,6 +109,16 @@ describe("PollBannerNotice", () => {
     await waitFor(() => expect(globalThis.fetch).toHaveBeenCalled());
     expect(container.firstChild).toBeNull();
   });
+
+  it("renders SSR-hydrated snapshot without fetching on mount", () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<PollBannerNotice initialSnapshot={ENABLED} />);
+
+    expect(screen.getByRole("link", { name: "Click Here" })).toBeTruthy();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
 });
 
 describe("PollBannerNotice on chromeless pages", () => {

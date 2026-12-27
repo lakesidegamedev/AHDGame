@@ -15,6 +15,12 @@ import { contractContext, contractRouteError, privateJson } from "@/lib/governme
 import { managementAuthority } from "@/lib/governmentContracts/authority";
 import { getResourceContractAuthority } from "@/lib/extraction/contractAuthority";
 import { loadContractIssuanceSettings } from "@/lib/extraction/featureFlag";
+import { getRegionalExecutiveOfficeKey } from "@/lib/constants/countries";
+import { usesUKDevolution } from "@/lib/countries/uk/devolution/rules";
+import { isUKRegionalExecutiveActive } from "@/lib/countries/uk/devolution/service";
+import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
+import { statePartyOrgCollection } from "@/lib/db/repositories/statePartyOrg";
+import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
 import { contractCurrencyQuotes } from "@/lib/governmentContracts/presentation";
 import { resolveCorpLiquidCurrencyCode } from "@/lib/currency/corporationCapital";
 import { extractionCapacityQuote } from "@/lib/governmentContracts/rules/presentation";
@@ -67,30 +73,81 @@ export async function GET(request: Request, { params }: { params: Promise<{ code
         user,
         "national"
       ));
-    const regional =
-      user && settings.contractIssuanceEnabled && authority !== "national"
-        ? await Promise.all(
-            states.map(async (s) => ({
-              stateId: s.stateId,
-              allowed: !!(await managementAuthority(
-                db,
-                countryId,
-                {
-                  type: "extraction",
-                  stateId: s.stateId,
-                  resource: "oil",
-                  share: 0.01,
-                  termTurns: 24,
-                  royaltyRatePerTurn: 0,
-                  minimumSigningFeeAnchor: 0,
-                },
-                user,
-                "state"
-              )),
-            }))
-          )
-        : [];
-    const regionalStateIds = new Set(regional.filter((s) => s.allowed).map((s) => s.stateId));
+    const regionalStateIds = new Set<string>();
+    if (user && settings.contractIssuanceEnabled && authority !== "national") {
+      if (national) {
+        for (const s of states) regionalStateIds.add(s.stateId);
+      } else if (user.isAdmin) {
+        for (const s of states) regionalStateIds.add(s.stateId);
+      } else if (user.character) {
+        const charId = user.character._id;
+        const officeType = getRegionalExecutiveOfficeKey(countryId);
+        const [holders, stateOrgs, parties] = await Promise.all([
+          electedOfficialsCollection(db)
+            .find(
+              { countryId, officeType },
+              { projection: { state: 1, characterId: 1, isNPP: 1, party: 1 } }
+            )
+            .toArray(),
+          statePartyOrgCollection(db)
+            .find(
+              { countryId },
+              { projection: { stateId: 1, partyId: 1, chairId: 1, viceChairId: 1 } }
+            )
+            .toArray(),
+          politicalPartiesCollection(db)
+            .find({ countryId }, { projection: { sequentialId: 1, chairId: 1, viceChairId: 1 } })
+            .toArray(),
+        ]);
+        const holderByState = new Map(
+          holders.filter((h) => h.state).map((h) => [h.state!.toUpperCase(), h])
+        );
+        const orgByStateParty = new Map(
+          stateOrgs.map((org) => [`${org.stateId.toUpperCase()}:${org.partyId}`, org])
+        );
+        const partyBySeq = new Map(parties.map((p) => [String(p.sequentialId), p]));
+        const checkUkActive = usesUKDevolution(countryId);
+        const ukActiveStates = checkUkActive
+          ? new Set(
+              (
+                await Promise.all(
+                  states.map(async (s) =>
+                    (await isUKRegionalExecutiveActive(db, s.stateId.toUpperCase()))
+                      ? s.stateId.toUpperCase()
+                      : null
+                  )
+                )
+              ).filter((id): id is string => id != null)
+            )
+          : null;
+
+        for (const s of states) {
+          const upperState = s.stateId.toUpperCase();
+          if (ukActiveStates && !ukActiveStates.has(upperState)) continue;
+          const holder = holderByState.get(upperState);
+          if (!holder) continue;
+          if (holder.characterId) {
+            if (holder.characterId.equals(charId)) regionalStateIds.add(s.stateId);
+            continue;
+          }
+          if (!holder.isNPP || !holder.party) continue;
+          const seq = Number(holder.party);
+          if (!Number.isFinite(seq)) continue;
+          const partyKey = String(seq);
+          const stateOrg = orgByStateParty.get(`${upperState}:${partyKey}`);
+          if (stateOrg?.chairId?.equals(charId) || stateOrg?.viceChairId?.equals(charId)) {
+            regionalStateIds.add(s.stateId);
+            continue;
+          }
+          if (!stateOrg?.chairId && !stateOrg?.viceChairId) {
+            const party = partyBySeq.get(partyKey);
+            if (party?.chairId?.equals(charId) || party?.viceChairId?.equals(charId)) {
+              regionalStateIds.add(s.stateId);
+            }
+          }
+        }
+      }
+    }
     const budget = defence
       ? await federalBudgetCollection(db).findOne(
           { countryId },

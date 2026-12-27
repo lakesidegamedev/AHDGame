@@ -20,6 +20,9 @@ export interface GovernorExecutiveOrder {
 
   policyOptionIndexBefore: number; // ladder index (0-6 legacy; 0-4 new-generation political laws)
   policyOptionIndexAfter: number; // ladder index (0-6 legacy; 0-4 new-generation political laws)
+  /** For temporary tax orders: exact tax rate (%) before and after the order. */
+  taxRateBefore?: number;
+  taxRateAfter?: number;
   /** Snapshot of the policyOptionId at issue time, so rescind/expiry can revert
    *  to the exact prior option rather than leaving a stale "after" id behind. */
   policyOptionIdBefore?: string;

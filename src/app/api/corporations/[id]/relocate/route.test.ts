@@ -45,8 +45,25 @@ vi.mock("@/lib/currency/corporationCapital", () => ({
 vi.mock("@/lib/currency/featureFlag", () => ({
   isForexEnabled: vi.fn().mockResolvedValue(false),
 }));
+vi.mock("@/lib/api/rejectDuringTurn", () => ({
+  rejectDuringTurn: vi.fn().mockResolvedValue(null),
+}));
+vi.mock("@/lib/api/withAtomicEconomicCommand", () => ({
+  withAtomicEconomicCommand: vi.fn(
+    async (db: unknown, work: (txDb: unknown) => Promise<Response>) => work(db)
+  ),
+}));
+vi.mock("@/lib/db/sessionDb", () => ({
+  afterCommit: vi.fn(async (_db: unknown, effect: () => unknown) => effect()),
+  runWithDbSession: vi.fn(async (_db: unknown, work: (session: object) => Promise<unknown>) =>
+    work({})
+  ),
+  unboundDb: vi.fn((db: unknown) => db),
+}));
 vi.mock("@/lib/corporations/convertCorpCurrency", () => ({
   convertCorpCurrency: vi.fn().mockResolvedValue({ ok: true, converted: false }),
+  isCurrencyMoveRejected: vi.fn(() => false),
+  isTreasuryQuoteChanged: vi.fn(() => false),
 }));
 vi.mock("@/lib/wireEvent", () => ({ logWireEvent: vi.fn() }));
 vi.mock("@/lib/corporations/issueRelocationBond", () => ({

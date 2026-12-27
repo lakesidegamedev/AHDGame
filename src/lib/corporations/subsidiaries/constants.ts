@@ -19,8 +19,8 @@ export const SUBSIDIARY_CAPITAL_INJECTION_MAX_PCT_OF_PARENT_LIQUID = 0.75;
 /** Per-subsidiary cooldown between capital injections (0 = no wait between turns). */
 export const SUBSIDIARY_CAPITAL_INJECTION_COOLDOWN_TURNS = 0;
 
-/** Spin-off cooldown per parent (1 game day / 24 turns). */
-export const SPIN_OFF_COOLDOWN_TURNS = 24;
+/** Spin-off cooldown per parent (12 turns). */
+export const SPIN_OFF_COOLDOWN_TURNS = 12;
 /** Spin-off modest fixed cost in ₳ (anchor units). */
 export const SPIN_OFF_BASE_COST_ANCHOR = 500_000;
 /**

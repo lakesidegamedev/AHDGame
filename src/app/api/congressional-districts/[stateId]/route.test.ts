@@ -3,6 +3,10 @@ import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
 import { getDb } from "@/lib/mongodb";
 import { GET } from "./route";
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
+vi.mock("@/lib/db/collections/gameState", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/db/collections/gameState")>()),
+  getGameStatePreset: vi.fn(async () => "2027-default"),
+}));
 vi.mock("@/lib/gameState", () => ({
   getGameState: vi.fn(async () => ({ preset: "2027-default", redistrictingEnabled: true })),
 }));

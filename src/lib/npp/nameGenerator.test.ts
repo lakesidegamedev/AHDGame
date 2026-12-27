@@ -38,6 +38,14 @@ const ALL_COUNTRIES = [
   "YU",
   "BLR",
   "BAL",
+  "IN",
+  "AU",
+  "KR",
+  "TW",
+  "SA",
+  "IR",
+  "MX",
+  "ZA",
 ] as const;
 
 /**

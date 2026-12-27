@@ -44,7 +44,7 @@ export function FoundCorporationModal({
 }: {
   open: boolean;
   onClose: () => void;
-  onSuccess: () => void;
+  onSuccess: (created?: { corporationId?: string; sequentialId?: number }) => void;
   currencySymbol?: string;
   /**
    * Local-currency units per ₳ for the FOUNDER's home country (server uses the
@@ -293,7 +293,7 @@ export function FoundCorporationModal({
         setHighFloatAck(false);
         setUnderwriterCorporationId("");
         onClose();
-        onSuccess();
+        onSuccess({ corporationId: data.corporationId, sequentialId: data.sequentialId });
       } else {
         setFoundError(apiErrorText(data, "Failed to found corporation"));
       }

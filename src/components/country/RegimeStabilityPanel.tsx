@@ -37,15 +37,15 @@ interface Props {
 }
 
 const BAND_STYLE: Record<RegimePublic["band"], { label: string; className: string }> = {
-  strong: { label: "Strong public support", className: "border-emerald-500/40 bg-emerald-500/5" },
+  strong: { label: "Strong public support", className: "border-success/40 bg-success/5" },
   discontent: {
     label: "Public discontent visible",
-    className: "border-amber-500/40 bg-amber-500/5",
+    className: "border-warning/40 bg-warning/5",
   },
-  crisis: { label: "Crisis-level legitimacy", className: "border-rose-500/40 bg-rose-500/5" },
+  crisis: { label: "Crisis-level legitimacy", className: "border-error/40 bg-error/5" },
   collapsing: {
     label: "Regime legitimacy collapsing",
-    className: "border-rose-700/50 bg-rose-600/10",
+    className: "border-error/60 bg-error/10",
   },
 };
 
@@ -65,10 +65,10 @@ const STAGE_LABEL: Record<RegimePublic["stage"], string> = {
  */
 const STAGE_CHIP_STYLE: Record<RegimePublic["stage"], string> = {
   stable: "border-card-border bg-card/60 text-foreground",
-  discontent: "border-amber-500/50 bg-amber-500/15 text-amber-700 dark:text-amber-300",
-  crisis: "border-orange-500/50 bg-orange-500/15 text-orange-700 dark:text-orange-300",
-  internalChallenge: "border-rose-500/60 bg-rose-500/15 text-rose-700 dark:text-rose-300",
-  collapse: "border-rose-700/70 bg-rose-700/20 text-rose-700 dark:text-rose-300 font-semibold",
+  discontent: "border-warning/50 bg-warning/15 text-warning",
+  crisis: "border-warning/70 bg-warning/20 text-warning font-medium",
+  internalChallenge: "border-error/60 bg-error/15 text-error",
+  collapse: "border-error/70 bg-error/20 text-error font-semibold",
 };
 
 /**
@@ -142,10 +142,7 @@ export function RegimeStabilityPanel({ countryCode }: Props) {
       )}
 
       {data.underStrain && (
-        <p
-          className="mt-3 text-body-sm font-medium text-rose-600 dark:text-rose-400"
-          data-testid="regime-under-strain"
-        >
+        <p className="mt-3 text-body-sm font-medium text-error" data-testid="regime-under-strain">
           Regime under strain
         </p>
       )}

@@ -1,6 +1,8 @@
 import { governmentLeaderReference, leaderStateId } from "@/lib/government/leaderReference";
 import type { Db } from "mongodb";
 import { getCountryLeaderStatesCollection } from "@/lib/db/collections/countryLeaderState";
+import type { PersistedConfidenceDriverBreakdown } from "@/lib/db/types/countryLeaderState";
+import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { adjustLeaderConfidence } from "@/lib/turn/rulingPartyConfidence";
 import {
   computeTurnDrift,
@@ -9,6 +11,11 @@ import {
   type PurgeEvent,
   type TurnDriftResult,
 } from "@/lib/onePartyState/rulingPartyPriorities";
+import {
+  buildConfidenceDriverBreakdown,
+  FACTION_CHALLENGE_CONFIDENCE_THRESHOLD,
+  type RegionMode,
+} from "@/lib/onePartyState/rules/rpOnePartyRules";
 import { getGovernmentFormationsCollection } from "@/lib/db/collections/governmentFormation";
 import { getCountryConfig, type CountryId } from "@/lib/constants/countries";
 
@@ -34,6 +41,19 @@ export interface RulingPartyConfidenceTurnResult {
   consequenceLevel: ReturnType<typeof getConfidenceConsequenceLevel>;
   consequenceDescription: string;
   purgeEventsProcessed: number;
+  lastDriverBreakdown: PersistedConfidenceDriverBreakdown;
+}
+
+async function resolveRegionMode(db: Db): Promise<RegionMode> {
+  try {
+    const doc = await gameStateCollection<{ _id: string; regionMode?: RegionMode }>(db).findOne(
+      { _id: "current" },
+      { projection: { regionMode: 1 } }
+    );
+    return doc?.regionMode === "rp" ? "rp" : "full";
+  } catch {
+    return "full";
+  }
 }
 
 export async function processRulingPartyConfidenceTurn(
@@ -90,6 +110,22 @@ export async function processRulingPartyConfidenceTurn(
     return null;
   }
 
+  const regionMode = await resolveRegionMode(db);
+  const breakdown = buildConfidenceDriverBreakdown({
+    policyDelta: drift.policyDelta,
+    purgeDelta: drift.purgeDelta,
+    popularBleedDelta: drift.popularBleedDelta,
+  });
+  const challengeThreshold = regionMode === "rp" ? FACTION_CHALLENGE_CONFIDENCE_THRESHOLD : 15;
+  const lastDriverBreakdown: PersistedConfidenceDriverBreakdown = {
+    turn: currentTurn,
+    totalDelta: breakdown.totalDeltaPerTurn,
+    drivers: breakdown.drivers,
+    regionMode,
+    challengeThreshold,
+  };
+  await stateColl.findOneAndUpdate({ _id: stateId }, { $set: { lastDriverBreakdown } });
+
   // 5. Determine consequences
   const consequenceLevel = getConfidenceConsequenceLevel(newConfidence.partyConfidence);
   const consequenceDescription = CONFIDENCE_CONSEQUENCE_DESCRIPTIONS[consequenceLevel];
@@ -103,5 +139,6 @@ export async function processRulingPartyConfidenceTurn(
     consequenceLevel,
     consequenceDescription,
     purgeEventsProcessed: drift.details.purges.length,
+    lastDriverBreakdown,
   };
 }

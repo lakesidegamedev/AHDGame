@@ -20,7 +20,6 @@ import { fundedReachableBookEntries } from "@/lib/market/producerMarket/fundedCo
 import { getMarketSystemMode, marketAtLeast } from "@/lib/market/featureFlag";
 import type { CommodityFlow as CommodityFlowDoc } from "@/lib/db/types/commodityFlow";
 import type { SourcingNetworkDoc } from "@/lib/logistics/sourcingLedger";
-import { getGameState } from "@/lib/gameState";
 import { getAuthUser } from "@/lib/auth";
 import { getAllCountryAccess, getEconomyVisibleCountryIds } from "@/lib/countryAccess";
 import type { CountryId } from "@/lib/constants/countries";
@@ -224,7 +223,11 @@ export async function getCommodityDetailData(
     // Only the heavy payload renders the map, so the light header request does
     // not pay for this read.
     const reachableBooks = includeHeavy ? await loadReachableBooks(db) : null;
-    const gameState = await getGameState(db);
+    const gameState = await gameStateCollection<{
+      _id: string;
+      currentTurn?: number;
+      worldEpochId?: string;
+    }>(db).findOne({ _id: "current" }, { projection: { _id: 1, currentTurn: 1, worldEpochId: 1 } });
     const currentTurn = gameState?.currentTurn ?? 1;
     const targetTurn = Math.max(1, currentTurn - TURNS_PER_YEAR);
 

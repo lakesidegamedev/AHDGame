@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import type { WorldEntityMapSnapshot } from "@/lib/world/worldEntityMap";
 
 export default function BackgroundMacroInspector({
@@ -64,23 +65,27 @@ export default function BackgroundMacroInspector({
         >
           <div className="flex items-center justify-between gap-3">
             <h3 className="font-bold text-body-lg">{selected.displayName}</h3>
-            <button
-              type="button"
-              className="rounded border border-card-border px-3 py-2"
-              onClick={() => onSelect(null)}
-              aria-label="Close macro summary"
-            >
-              Close
-            </button>
+            <div className="flex items-center gap-2">
+              <Link
+                href={`/world/nation/${encodeURIComponent(selected.entityId)}`}
+                className="rounded border border-primary/50 bg-primary/10 px-3 py-2 text-body-sm font-medium text-primary hover:bg-primary/20"
+              >
+                Open nation page
+              </Link>
+              <button
+                type="button"
+                className="rounded border border-card-border px-3 py-2"
+                onClick={() => onSelect(null)}
+                aria-label="Close macro summary"
+              >
+                Close
+              </button>
+            </div>
           </div>
           <p className="font-medium">Background macro simulation</p>
-          <p className="text-muted-foreground">
-            Aggregate economy only. Political play is unavailable.
-          </p>
+          <p className="text-muted">Aggregate economy only. Political play is unavailable.</p>
           {summary.provenance === "estimated-background" && (
-            <p className="text-muted-foreground">
-              Coarse simulation estimates, not historical statistics.
-            </p>
+            <p className="text-muted">Coarse simulation estimates, not historical statistics.</p>
           )}
           <dl className="grid grid-cols-2 gap-x-4 gap-y-2">
             <dt>Population estimate</dt>

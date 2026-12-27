@@ -173,7 +173,7 @@ export function ProfileSwitcher({
         {isImperialMode ? (
           <ActivePill label={activeLabel} />
         ) : (
-          <span className="shrink-0 rounded-full border border-amber-400/30 px-2 py-0.5 text-body-sm font-medium text-amber-400/80">
+          <span className="shrink-0 rounded-full border border-warning/30 px-2 py-0.5 text-body-sm font-medium text-warning">
             {imperialLabel}
           </span>
         )}
@@ -227,7 +227,7 @@ export function ProfileSwitcher({
         {imperialCharacter && (
           <>
             <div className="mx-3 border-t border-card-border/40 py-1">
-              <p className="py-1 text-body-sm font-medium text-amber-400/60">{imperialLabel}</p>
+              <p className="py-1 text-body-sm font-medium text-warning/80">{imperialLabel}</p>
             </div>
             {renderImperialRow()}
           </>
@@ -248,7 +248,7 @@ export function ProfileSwitcher({
         {imperialCharacter && (
           <>
             <div className={MENU_DIVIDER_CLASS} />
-            <p className="px-2.5 pb-1 pt-2.5 text-body-sm font-medium text-amber-400/60">
+            <p className="px-2.5 pb-1 pt-2.5 text-body-sm font-medium text-warning/80">
               {imperialLabel}
             </p>
             {renderImperialRow()}

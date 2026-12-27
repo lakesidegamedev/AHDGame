@@ -8,6 +8,7 @@ import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import { resolveElectionYear } from "@/lib/utils/formatters";
 import { formatElectionTypeLabel } from "@/lib/utils/electionLabels";
+import { formatRaceRegion } from "@/lib/utils/raceLocationLabel";
 import { cycleAnchorContextFromGameState } from "@/lib/elections/cycleAnchorContext";
 import { getPrimaryWinnersForElection, type CountryId } from "@/lib/constants/countries";
 import type { PrimarySnapshot } from "@/lib/db/types/primarySnapshot";
@@ -28,39 +29,12 @@ type WikiElectionTally = ElectionVoteTally &
     >;
   };
 
-const ELECTION_TYPE_LABELS: Record<string, string> = {
-  president: "President",
-  governor: "Governor",
-  house: "House",
-  senate: "Senate",
-  stateSenate: "State Senate",
-  snap_commons: "Snap Commons",
-  special_commons: "Commons By-Election",
-  snap_bundestag: "Snap Bundestag",
-  snap_shugiin: "Snap Shūgiin",
-  commons: "House of Commons",
-  primeMinister: "Prime Minister",
-  regionalCouncil: "Regional Council",
-  shugiin: "House of Representatives (Shugiin)",
-  sangiin: "House of Councillors (Sangiin)",
-  bundestag: "Bundestag",
-  landtag: "Landtag",
-  chancellor: "Chancellor",
-  ministerPresident: "Minister-President",
-  dail: "Dáil Éireann",
-  seanad: "Seanad Éireann",
-  uachtaran: "Uachtarán (President)",
-  localCouncil: "Local Council",
-  npcDelegate: "NPC Delegate",
-  peoplesCongress: "People's Congress",
-};
-
 const PRESIDENT_COUNTRY: Record<string, string> = {
   president: "United States",
   uachtaran: "Ireland",
 };
 
-// GET /api/wiki/elections/[id] — Returns full election detail including primary and general results for wiki display.
+// GET /api/wiki/elections/[id] - Returns full election detail including primary and general results for wiki display.
 // Auth: public; blocked when wiki is disabled
 // Errors: 400, 403, 404
 export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -235,13 +209,15 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
         }
       : null;
 
+    const electionCountry = (election.countryId ?? "US") as CountryId;
     const stateName =
-      PRESIDENT_COUNTRY[election.electionType] ?? state?.name ?? election.state ?? "—";
+      PRESIDENT_COUNTRY[election.electionType] ??
+      state?.name ??
+      (election.state ? formatRaceRegion(election.state, electionCountry) : "-");
     const typeLabel =
       election.electionType === "senate"
         ? `Senate Class ${election.senateClass ?? "?"}`
-        : (ELECTION_TYPE_LABELS[election.electionType] ??
-          formatElectionTypeLabel(election.electionType, election.countryId));
+        : formatElectionTypeLabel(election.electionType, electionCountry);
 
     const year = resolveElectionYear(election, cycleAnchorContextFromGameState(gameState));
 
@@ -292,7 +268,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
       // cache policy: game-state — election results update during active turns; short CDN TTL
       {
         headers: {
-          "Cache-Control": "public, s-maxage=60, stale-while-revalidate=120, no-transform",
+          "Cache-Control": "public, s-maxage=60, stale-while-revalidate=120",
         },
       }
     );

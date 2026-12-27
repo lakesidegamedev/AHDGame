@@ -32,6 +32,7 @@ import {
 } from "@/lib/crises/vietnamEscalationInterface";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { resolveCrisisMetricPath } from "@/lib/crises/rules/metricPath";
+import { isTargetedApprovalGroup } from "@/lib/crises/rules/approvalGroups";
 import { clampCrisisTurnInflationDelta } from "@/lib/crises/rules/inflationShock";
 import { resolveGlobalResponse } from "@/lib/livingConflict/globalResponse";
 import { isCampaignCrisis } from "@/lib/livingConflict/campaignCrisis";
@@ -376,7 +377,7 @@ function collectCrisisTurnEffects(
     effects.filter((e) => e.targetType === "metric")
   );
   const approvalDelta = effects
-    .filter((e) => e.targetType === "approval")
+    .filter((e) => e.targetType === "approval" && !isTargetedApprovalGroup(e.metricCategory))
     .reduce((sum, e) => sum + e.value, 0);
   const inflationDelta = effects
     .filter((e) => e.targetType === "inflation")

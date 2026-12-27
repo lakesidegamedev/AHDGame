@@ -1,7 +1,8 @@
 /**
  * Media corporations a buyer can pick from when proposing coverage
- * advertising. Only corporations with a human CEO who can answer a proposal
- * are listed, so a buyer never sends an offer nobody can accept.
+ * advertising. Human-run media corporations are listed for external deals, and
+ * a buyer's own controlled media subsidiaries are ALWAYS included regardless
+ * of whether they have a player or NPP CEO (S#504).
  */
 import type { Db, ObjectId } from "mongodb";
 import { TURNS_PER_DAY } from "@/lib/constants/corporations";
@@ -15,6 +16,7 @@ import {
   resolveCorpLiquidCurrencyCode,
 } from "@/lib/currency/corporationCapital";
 import { readCorpEconomicAnchor } from "@/lib/currency/corpEconomyFields";
+import { getControllingCorporateParent } from "@/lib/corporations/corporateOwnership";
 import type { Corporation } from "@/lib/db/types/corporation";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
@@ -27,6 +29,10 @@ export interface AdvertisingSupplierOption {
   mediaSectorCount: number;
   stateCount: number;
   models: string[];
+  /** True when this media supplier is a subsidiary controlled by the buyer. */
+  isSubsidiary?: boolean;
+  /** True when the media supplier has a human CEO (false for NPP/vacant subsidiaries). */
+  hasPlayerCeo?: boolean;
   /** Public editorial position, when the publisher has set one. */
   editorialStance?: { economic: number; social: number };
 }
@@ -93,19 +99,26 @@ export async function listAdvertisingSuppliers(
     ? await corporationsCollection(db)
         .find({
           _id: { $in: ids as never[] },
-          ceoVacant: { $ne: true },
-          ceoType: { $ne: "npp" },
-          userId: { $exists: true },
         })
         .project<{
           _id: { toString(): string };
           name: string;
           ticker?: string | null;
           editorialStance?: { economic: number; social: number };
+          ceoType?: Corporation["ceoType"];
+          ceoVacant?: boolean;
+          shareholders?: Corporation["shareholders"];
+          totalShares?: number;
+          superShareMultiplier?: number;
         }>({
           name: 1,
           ticker: 1,
           editorialStance: 1,
+          ceoType: 1,
+          ceoVacant: 1,
+          shareholders: 1,
+          totalShares: 1,
+          superShareMultiplier: 1,
         })
         .toArray()
     : [];
@@ -114,6 +127,13 @@ export async function listAdvertisingSuppliers(
   for (const group of groups) {
     const corp = corpById.get(String(group._id));
     if (!corp) continue;
+    const controllingParent =
+      Array.isArray(corp.shareholders) && typeof corp.totalShares === "number"
+        ? getControllingCorporateParent(corp as Corporation)
+        : null;
+    const isSubsidiary = controllingParent?.corporationId.equals(buyer._id) === true;
+    const hasPlayerCeo = corp.ceoVacant !== true && corp.ceoType !== "npp";
+    if (!hasPlayerCeo && !isSubsidiary) continue;
     const models = [
       ...new Set(
         group.strategies.flatMap((strategyId) => {
@@ -131,11 +151,13 @@ export async function listAdvertisingSuppliers(
       mediaSectorCount: group.sectors,
       stateCount: group.states.length,
       models,
+      ...(isSubsidiary ? { isSubsidiary: true, hasPlayerCeo } : {}),
       ...(corp.editorialStance ? { editorialStance: corp.editorialStance } : {}),
     });
   }
   suppliers.sort(
     (a, b) =>
+      Number(Boolean(b.isSubsidiary)) - Number(Boolean(a.isSubsidiary)) ||
       b.stateCount - a.stateCount ||
       b.mediaSectorCount - a.mediaSectorCount ||
       a.name.localeCompare(b.name)

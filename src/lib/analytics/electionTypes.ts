@@ -87,6 +87,17 @@ export const ANALYTICS_ELECTION_TYPES: ReadonlySet<string> = new Set([
   "grandNationalAssembly",
   "chamberOfDeputies",
   "federalAssembly",
+  // Expanded 2027 RP mode chambers
+  "mxDeputies",
+  "mxSenate",
+  "zaNationalAssembly",
+  "lokSabha",
+  "rajyaSabha",
+  "auHouse",
+  "krNationalAssembly",
+  "legislativeYuan",
+  "majlisAlShura",
+  "irMajlis",
   // Non-office contests
   "specialElection",
   "presidential_primary",

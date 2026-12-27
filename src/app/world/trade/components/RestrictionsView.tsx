@@ -1,7 +1,10 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { CountryFlag } from "@/components/CountryFlag";
 import type { CountryId } from "@/lib/constants/countriesCore";
+import { countryUrl } from "@/lib/urls";
 import type { CommodityType } from "@/lib/constants/commoditiesCore";
 import {
   OPERATING_SECTOR_TYPE_LABELS,
@@ -194,22 +197,22 @@ export default function RestrictionsView({ ledger }: { ledger: WorldTradeLedger 
 
   function chip(code: string) {
     const meta = countryMeta.get(code);
-    const hue = meta?.hue ?? "var(--muted)";
     return (
-      <span
-        className="inline-flex h-6 w-9 flex-shrink-0 items-center justify-center rounded-full font-mono text-body-sm font-bold"
-        style={{ border: `1.5px solid ${hue}`, color: hue, background: `${hue}24` }}
+      <Link
+        href={countryUrl(code)}
+        className="inline-flex flex-shrink-0 items-center gap-1 rounded-full border border-card-border bg-card-elevated px-2 py-0.5 font-mono text-body-sm font-semibold text-foreground transition-colors hover:border-primary/40 hover:text-primary"
         title={meta?.name ?? code}
       >
-        {code}
-      </span>
+        <CountryFlag country={code as CountryId} size="sm" />
+        <span>{code}</span>
+      </Link>
     );
   }
 
   const nothing = groups.length === 0 && pending.length === 0 && tariffGroups.length === 0;
 
   return (
-    <div className="rounded-xl border border-card-border bg-card p-4 sm:p-5">
+    <div className="rounded-xl border border-card-border bg-card p-4 shadow-card sm:p-5">
       <div className="mb-3 flex items-baseline justify-between gap-2">
         <h3 className="text-body-lg font-bold text-foreground">
           Trade restrictions{" "}
@@ -241,9 +244,12 @@ export default function RestrictionsView({ ledger }: { ledger: WorldTradeLedger 
                 <div key={g.code}>
                   <div className="mb-2 flex items-center gap-2">
                     {chip(g.code)}
-                    <span className="text-body font-semibold text-foreground">
+                    <Link
+                      href={countryUrl(g.code)}
+                      className="text-body font-semibold text-foreground hover:text-primary hover:underline"
+                    >
                       {countryMeta.get(g.code)?.name ?? g.code}
-                    </span>
+                    </Link>
                     <span className="text-body-sm text-muted">
                       · {g.rows.length} restriction{g.rows.length === 1 ? "" : "s"}
                     </span>
@@ -305,9 +311,12 @@ export default function RestrictionsView({ ledger }: { ledger: WorldTradeLedger 
                 <div key={g.code}>
                   <div className="mb-2 flex items-center gap-2">
                     {chip(g.code)}
-                    <span className="text-body font-semibold text-foreground">
+                    <Link
+                      href={countryUrl(g.code)}
+                      className="text-body font-semibold text-foreground hover:text-primary hover:underline"
+                    >
                       {countryMeta.get(g.code)?.name ?? g.code}
-                    </span>
+                    </Link>
                     <span className="text-body-sm text-muted">
                       · {g.rows.length} tariff{g.rows.length === 1 ? "" : "s"}
                     </span>

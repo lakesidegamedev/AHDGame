@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
 import {
+  APPROVAL_ADJUSTMENT_DECAY_FACTOR,
   approvalDeltaUpdate,
+  decayApprovalAdjustment,
   regionalApprovalSnapshot,
   approvalModifiersForDisplay,
 } from "./adjustment";
@@ -100,4 +102,13 @@ describe("approval decisions and snapshot consistency", () => {
       }
     }
   );
+
+  it("decays durable event adjustments gently toward zero each turn", () => {
+    expect(APPROVAL_ADJUSTMENT_DECAY_FACTOR).toBe(0.985);
+    expect(decayApprovalAdjustment(-50)).toBe(-49.25);
+    expect(decayApprovalAdjustment(20)).toBe(19.7);
+    expect(decayApprovalAdjustment(-0.04)).toBe(0);
+    expect(decayApprovalAdjustment(0)).toBe(0);
+    expect(decayApprovalAdjustment(undefined)).toBe(0);
+  });
 });

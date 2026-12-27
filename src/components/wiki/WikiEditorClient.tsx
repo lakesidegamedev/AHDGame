@@ -431,7 +431,7 @@ export function WikiEditorClient({
           className="mt-1 block w-full rounded-md border border-card-border bg-card px-3 py-2 text-foreground shadow-sm focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
           placeholder="Page title"
         />
-        {state.errors.title && <p className="mt-1 text-body text-red-500">{state.errors.title}</p>}
+        {state.errors.title && <p className="mt-1 text-body text-error">{state.errors.title}</p>}
       </div>
 
       {/* Slug (auto-generated, read-only) */}
@@ -447,7 +447,7 @@ export function WikiEditorClient({
           className="mt-1 block w-full rounded-md border border-card-border bg-muted px-3 py-2 text-muted shadow-sm cursor-not-allowed"
           placeholder="Auto-generated from title"
         />
-        {state.errors.slug && <p className="mt-1 text-body text-red-500">{state.errors.slug}</p>}
+        {state.errors.slug && <p className="mt-1 text-body text-error">{state.errors.slug}</p>}
       </div>
 
       {/* Description */}
@@ -466,7 +466,7 @@ export function WikiEditorClient({
           placeholder="Brief description of the page"
         />
         {state.errors.description && (
-          <p className="mt-1 text-body text-red-500">{state.errors.description}</p>
+          <p className="mt-1 text-body text-error">{state.errors.description}</p>
         )}
       </div>
 
@@ -549,7 +549,7 @@ export function WikiEditorClient({
           )}
         </div>
         {state.errors.content && (
-          <p className="mt-1 text-body text-red-500">{state.errors.content}</p>
+          <p className="mt-1 text-body text-error">{state.errors.content}</p>
         )}
       </div>
 
@@ -600,13 +600,13 @@ export function WikiEditorClient({
             ))}
           </div>
         )}
-        {state.errors.tags && <p className="mt-1 text-body text-red-500">{state.errors.tags}</p>}
+        {state.errors.tags && <p className="mt-1 text-body text-error">{state.errors.tags}</p>}
       </div>
 
       {/* Category — required for non-admin submissions */}
       <div>
         <label htmlFor="category" className="block text-body font-medium text-foreground">
-          Category {!isAdmin && <span className="text-red-500">*</span>}
+          Category {!isAdmin && <span className="text-error">*</span>}
         </label>
         <select
           id="category"
@@ -627,7 +627,7 @@ export function WikiEditorClient({
           })}
         </select>
         {state.errors.category && (
-          <p className="mt-1 text-body text-red-500">{state.errors.category}</p>
+          <p className="mt-1 text-body text-error">{state.errors.category}</p>
         )}
         {state.category && (
           <p className="mt-1 text-body-sm text-muted">
@@ -697,8 +697,8 @@ export function WikiEditorClient({
 
       {/* Form errors */}
       {state.errors._form && (
-        <div className="rounded-md bg-red-50 border border-red-200 p-4">
-          <p className="text-body text-red-800">{state.errors._form}</p>
+        <div className="rounded-md bg-error/10 border border-error/30 p-4">
+          <p className="text-body text-error">{state.errors._form}</p>
         </div>
       )}
 

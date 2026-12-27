@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { CountryFlag } from "@/components/CountryFlag";
 import { SovereignBondRisk } from "@/components/SovereignBondRisk";
 import { useCurrency } from "@/contexts/CurrencyContext";
 import { CorporationLogo } from "@/components/corporation/CorporationLogo";
@@ -58,6 +59,12 @@ export function BondHeroPanel({
               <span className="px-2 py-0.5 rounded-md bg-card-elevated border border-card-border text-body-sm font-bold uppercase tracking-wide text-muted">
                 Series {bond.maturityLabel}
               </span>
+              {bond.countryId && (
+                <span className="inline-flex items-center gap-1.5 rounded-md border border-card-border bg-card-elevated px-2 py-0.5 text-body-sm font-medium text-muted">
+                  <CountryFlag country={bond.countryId} size="sm" />
+                  <span>{bond.countryId}</span>
+                </span>
+              )}
               {bond.issuerType === "sovereign" && (
                 <span className="px-2 py-0.5 rounded-md bg-secondary/10 border border-secondary/20 text-secondary text-body-sm font-bold uppercase tracking-wide">
                   Sovereign
@@ -130,7 +137,7 @@ export function BondHeroPanel({
         </div>
       )}
       {/* Stats strip */}
-      <div className="flex items-center overflow-x-auto divide-x divide-card-border">
+      <div className="grid grid-cols-2 gap-px overflow-hidden border-t border-card-border bg-card-border sm:grid-cols-3 lg:grid-cols-6">
         {(
           [
             { label: "Face value", value: fmtBondPrice(bond.faceValue) },
@@ -154,11 +161,13 @@ export function BondHeroPanel({
             },
           ] as { label: string; value: string; hint?: string }[]
         ).map(({ label, value, hint }) => (
-          <div key={label} className="flex flex-col px-5 py-3 min-w-max">
+          <div key={label} className="flex flex-col bg-card px-4 py-3">
             <span className="text-body-sm font-medium text-muted" title={hint}>
               {label}
             </span>
-            <span className="text-body-lg font-bold tabular-nums text-foreground">{value}</span>
+            <span className="mt-0.5 font-mono text-body-lg font-bold tabular-nums text-foreground">
+              {value}
+            </span>
           </div>
         ))}
       </div>

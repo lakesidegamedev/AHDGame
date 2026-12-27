@@ -1,5 +1,6 @@
 import type { GameConfig } from "@/lib/db/types/gameConfig";
 import { FRESH_WORLD_GAME_CONFIG_FLAGS } from "./featureFlagDefaults";
+import { FRESH_PLANTS_SETTINGS } from "./freshPlantsSettings";
 
 export const gameConfig: GameConfig = {
   _id: "default",
@@ -66,6 +67,12 @@ export const gameConfig: GameConfig = {
   // Fresh-world gameplay flags: every gate on and every rollout ladder at its
   // top, per the policy in featureFlagDefaults.ts.
   ...FRESH_WORLD_GAME_CONFIG_FLAGS,
+  // Funded-market pace, ceiling, shortage build speedup, and completed
+  // governor ramp — shared with economy reset so fresh bootstraps never fall
+  // back to 6%/turn scarcity drift, a 10x price cap, or a 240-turn ramp.
+  ...FRESH_PLANTS_SETTINGS,
+  // Close the legacy formula-demand treadmill on warm-up turns.
+  commodityFixStage: 6,
   // The rollout start turn is filled by the startup migration or the first
   // economy turn. Keeping the object present makes the feature explicit while
   // preserving the live world's exact start point.

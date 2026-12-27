@@ -86,6 +86,27 @@ describe("processBreakupCases", () => {
     expect(notices[1].userId).toBe(HOLDER_ID);
   });
 
+  it("does not open new breakup cases during the early-game grace period", async () => {
+    const root = makeCorporation({ name: "Early Co", countryId: "US" });
+    const rootId = root._id.toString();
+    const { db, bulkWrite } = fakeDb();
+    const notices: NotificationInput[] = [];
+
+    const result = await processBreakupCases(db, {
+      corporations: [root],
+      rows: controlRows(rootId),
+      industry: dominantIndustry(rootId),
+      competitionLevelByCountry: LEVELS,
+      turn: 12,
+      currentYear: 2027,
+      notices,
+    });
+
+    expect(result).toEqual({ opened: 0, ordered: 0, dismissed: 0 });
+    expect(bulkWrite).not.toHaveBeenCalled();
+    expect(notices).toEqual([]);
+  });
+
   it("orders a divestiture at the deadline when the group is still dominant", async () => {
     const root = makeCorporation({
       name: "Root Co",

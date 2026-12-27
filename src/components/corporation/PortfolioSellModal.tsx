@@ -6,7 +6,7 @@ import { useCurrency } from "@/contexts/CurrencyContext";
 import { formatSignedPercent } from "@/lib/utils/formattersCore";
 import type { PortfolioStockHolding, PortfolioBondHolding } from "./CorporationPageTypes";
 import type { CurrencyCode } from "@/lib/constants/currencies";
-import { useDialogA11y } from "@/components/ui";
+import { useDialogA11y } from "@/components/ui/useDialogA11y";
 
 type SellMode = "instant" | "limit";
 

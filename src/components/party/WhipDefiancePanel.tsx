@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { Badge } from "@/components/ui";
+import { Badge } from "@/components/ui/Badge";
 import type { WhipDefianceItem, WhipDefianceSnapshot } from "@/lib/partyWhips/whipDefiance";
 import { whipIssuerRoleLabel } from "@/lib/partyWhips/issuerRole";
 import { apiErrorText } from "@/lib/errors/catalog";

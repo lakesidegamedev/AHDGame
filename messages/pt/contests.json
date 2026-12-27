@@ -1,0 +1,199 @@
+{
+  "contests": {
+    "title": "Competições",
+    "intro": "Disputas semanais entre jogadores. Ao fim da semana, os três primeiros dividem o prêmio em dinheiro 50 / 30 / 20 (aprovação do governo vai inteira para o vencedor) e uma nova rodada começa. Apenas pontuações positivas se classificam. Empates usam ordem interna fixa. Um personagem pode vencer várias competições na mesma rodada.",
+    "referralIntro": "Convide jogadores com seu link. Uma indicação conta quando o convidado cria um personagem.",
+    "endsAt": "A rodada {round} termina",
+    "entrants": "{count, plural, =0 {Sem inscritos ainda} one {# inscrito} other {# inscritos}}",
+    "noRound": "A próxima rodada abre após o próximo turno.",
+    "updatedAt": "Atualizado",
+    "noLeaders": "Ninguém tem ganho positivo ainda. O primeiro acima de zero lidera.",
+    "rank": "#",
+    "entry": "Entrada",
+    "score": "Variação",
+    "yourStanding": "Você está em #{rank} de {count}",
+    "notEntered": "Você não participa desta rodada.",
+    "signInToTrack": "Entre para ver sua posição.",
+    "kinds": {
+      "corp_growth_small": {
+        "title": "Crescimento de pequenas empresas",
+        "rules": "Crescimento percentual em valor de mercado para empresas de jogadores na metade menor. Capital injetado não conta."
+      },
+      "corp_growth_large": {
+        "title": "Crescimento de grandes empresas",
+        "rules": "Crescimento percentual em valor de mercado para empresas de jogadores na metade maior. Capital injetado não conta."
+      },
+      "influence_gain": {
+        "title": "Influência Nacional",
+        "rules": "Maior ganho de Influência Nacional na rodada."
+      },
+      "approval_gain": {
+        "title": "Aprovação do governo",
+        "rules": "Mais pontos de aprovação ganhos por um governo liderado por jogador desde a posse do líder atual. Quem caiu mostra número negativo."
+      },
+      "referrals_weekly": {
+        "title": "Indicações semanais",
+        "rules": "Mais novos jogadores trazidos esta semana."
+      },
+      "referrals_iteration": {
+        "title": "Esta iteração",
+        "rules": "Mais novos jogadores trazidos nesta iteração."
+      },
+      "legislator_bills": {
+        "title": "Legislador da semana",
+        "rules": "Mais leis aprovadas patrocinadas por você na rodada."
+      },
+      "wealth_growth": {
+        "title": "Crescimento patrimonial",
+        "rules": "Crescimento percentual do patrimônio líquido: caixa, poupança, ações, títulos e fundos. Transferências e empréstimos excluídos."
+      },
+      "party_growth": {
+        "title": "Crescimento partidário",
+        "rules": "Mais membros ganhos por partido presidido por jogador durante toda a rodada."
+      },
+      "rookie_influence": {
+        "title": "Novato da semana",
+        "rules": "Mais Influência Nacional ganha por conta criada nas duas semanas anteriores à rodada."
+      },
+      "backbench_influence": {
+        "title": "Revelação da semana",
+        "rules": "Mais Influência Nacional ganha por personagem que iniciou na metade inferior."
+      },
+      "favorability_gain": {
+        "title": "Imagem pública",
+        "rules": "Maior ganho de favorabilidade durante a rodada."
+      },
+      "governor_approval": {
+        "title": "Aprovação estadual",
+        "rules": "Mais pontos de aprovação ganhos em estado liderado por governador jogador durante toda a rodada."
+      },
+      "kingmaker": {
+        "title": "Articulador",
+        "rules": "Mais eleições vencidas por candidatos apoiados por você. Apoiar a si mesmo não conta."
+      },
+      "corp_comeback": {
+        "title": "Virada da semana",
+        "rules": "Crescimento percentual de empresas de jogadores que perderam ao menos 10% na semana anterior."
+      }
+    },
+    "scores": {
+      "percent": "{value}%",
+      "influence": "{value} IN",
+      "approval": "{value} pts",
+      "referrals": "{count, plural, one {# indicação} other {# indicações}}",
+      "bills": "{count, plural, one {# lei sancionada} other {# leis sancionadas}}",
+      "members": "{value} membros",
+      "races": "{count, plural, one {# eleição acertada} other {# eleições acertadas}}"
+    },
+    "referrals": {
+      "since": "Contando desde",
+      "yourCount": "{count, plural, =0 {Nenhuma indicação nesta iteração.} one {Você tem # indicação nesta iteração.} other {Você tem # indicações nesta iteração.}}",
+      "yourRank": "Você está em #{rank}.",
+      "invite": "Seu link de convite",
+      "copy": "Copiar link",
+      "copied": "Copiado",
+      "none": "Sem indicações ainda. Seja o primeiro.",
+      "notRunning": "A competição de indicações começa após o próximo turno."
+    },
+    "past": {
+      "title": "Vencedores recentes",
+      "empty": "Nenhuma rodada terminou ainda.",
+      "round": "Rodada {round}",
+      "prize": "Ganhou {prize}",
+      "supporter": "Apoiador na próxima iteração",
+      "alreadySupporter": "Já é apoiador",
+      "formerPlayer": "Ex-jogador",
+      "iterationTitle": "Indicações da iteração"
+    },
+    "referralsHeading": "Indicações",
+    "iterationPrize": "Apoiador por toda a próxima iteração",
+    "poolLabel": "Premiação desta semana",
+    "prizeLabel": "Prêmio",
+    "prizeLabelTop3": "Top 3 ganham",
+    "leading": "Liderando",
+    "youLead": "Você está na liderança",
+    "gapBehind": "{gap} atrás do líder",
+    "countdown": "Rodada {round} termina em",
+    "timeLeft": "{days}d {hours}h {minutes}m",
+    "settling": "Apuração após o próximo turno",
+    "settlesTurn": "Apura no turno {turn}",
+    "tiedLead": "empatado com o líder",
+    "split": {
+      "podium": "Top 3 dividem 50 / 30 / 20",
+      "winnerTakesAll": "Vencedor leva tudo"
+    },
+    "navigation": "Competições e rankings",
+    "tabs": {
+      "current": "Esta semana",
+      "results": "Seus resultados",
+      "rankings": "Ranking geral",
+      "contests": "Competições"
+    },
+    "career": {
+      "title": "Ranking de carreira",
+      "intro": "Pontuação equilibrada entre política, negócios, leis sancionadas, competições e conquistas. Cada área soma até 1.000 pontos. Conquistas da conta contam uma vez."
+    },
+    "champions": {
+      "title": "Campeões de todos os tempos",
+      "intro": "Em todas as iterações, por vitórias, pódios e prêmios pagos. Uma entrada por conta e rodada."
+    },
+    "history": {
+      "title": "Seu histórico de competições",
+      "intro": "Resultados encerrados de todos os seus personagens e iterações. Rodadas anuladas não contam.",
+      "rounds": "Rodadas disputadas",
+      "wins": "Vitórias",
+      "podiums": "Pódios premiados",
+      "prizes": "Prêmios em dinheiro",
+      "contest": "Competição",
+      "iteration": "Iteração",
+      "allTime": "Histórico por competição",
+      "bestRank": "Melhor posição",
+      "allContests": "Todas as competições",
+      "allIterations": "Todas as iterações",
+      "filter": "Aplicar filtros",
+      "empty": "Nenhum resultado encerrado corresponde a esta seleção.",
+      "unknownIteration": "Iteração não registrada",
+      "signIn": "Entre para ver seus resultados em todas as iterações.",
+      "placed": "Colocação premiada",
+      "noPrize": "Sem prêmio",
+      "pages": "Páginas de resultados",
+      "page": "Página {page} de {pages}",
+      "previous": "Anterior",
+      "next": "Próxima",
+      "player": "Jogador",
+      "placing": "Terminou em #{rank} de {count}"
+    },
+    "contestViews": "Rodadas e resultados de competições",
+    "categories": {
+      "business": {
+        "title": "Negócios",
+        "blurb": "Expanda empresas e patrimônio pessoal."
+      },
+      "politics": {
+        "title": "Política",
+        "blurb": "Influência, imagem e eleições disputadas."
+      },
+      "government": {
+        "title": "Governo",
+        "blurb": "Leis, aprovação e força partidária."
+      },
+      "referrals": {
+        "title": "Indicações",
+        "blurb": "Traga novos jogadores."
+      }
+    },
+    "yours": {
+      "title": "Onde você está",
+      "none": "Você ainda não tem entradas nesta rodada.",
+      "leading": "Liderando",
+      "rank": "#{rank} de {count}"
+    },
+    "row": {
+      "leader": "Líder",
+      "you": "Você",
+      "open": "Mostrar classificação",
+      "noLeader": "Sem líder ainda",
+      "contests": "{count, plural, one {# competição} other {# competições}}"
+    }
+  }
+}

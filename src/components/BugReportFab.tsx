@@ -115,7 +115,7 @@ export function BugReportFab({ displayMode }: { displayMode?: DisplayMode | null
         aria-label="Report a bug"
         title="Report a bug"
         data-feedback-ignore="true"
-        className="fixed right-4 z-[45] flex h-12 w-12 items-center justify-center rounded-full border border-amber-500/30 bg-card/95 text-amber-400 shadow-modal backdrop-blur-md transition-colors duration-150 hover:border-amber-500/50 hover:bg-amber-500/10 hover:text-amber-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:opacity-60 bottom-[calc(3.75rem+env(safe-area-inset-bottom))]"
+        className="fixed right-4 z-[45] flex h-12 w-12 items-center justify-center rounded-full border border-warning/30 bg-card/95 text-warning shadow-modal backdrop-blur-md transition-colors duration-150 hover:border-warning/50 hover:bg-warning/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-warning focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:opacity-60 bottom-[calc(3.75rem+env(safe-area-inset-bottom))]"
       >
         {state.capturingFeedback ? (
           <svg className="h-5 w-5 animate-spin" fill="none" viewBox="0 0 24 24" aria-hidden>

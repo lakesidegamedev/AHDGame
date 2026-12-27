@@ -136,7 +136,7 @@ describe("proxy() — behaviors preserved from the deleted root middleware.ts", 
 
   it("redirects a logged-in character-less user to /create-character on gated pages", async () => {
     const res = await proxy(
-      makeRequest("https://ahousedividedgame.com/dashboard", {
+      makeRequest("https://ahousedividedgame.com/profile", {
         host: "ahousedividedgame.com",
         cookies: { [AUTH_COOKIE_NAME]: "token", [CHARACTER_GATE_COOKIE]: "1" },
       })
@@ -147,7 +147,7 @@ describe("proxy() — behaviors preserved from the deleted root middleware.ts", 
 
   it("does NOT redirect a user who already has a character", async () => {
     const res = await proxy(
-      makeRequest("https://ahousedividedgame.com/dashboard", {
+      makeRequest("https://ahousedividedgame.com/profile", {
         host: "ahousedividedgame.com",
         cookies: { [AUTH_COOKIE_NAME]: "token" },
       })
@@ -157,7 +157,7 @@ describe("proxy() — behaviors preserved from the deleted root middleware.ts", 
 
   it("does not stamp X-Robots-Tag on the canonical host", async () => {
     const res = await proxy(
-      makeRequest("https://ahousedividedgame.com/dashboard", {
+      makeRequest("https://ahousedividedgame.com/profile", {
         host: "ahousedividedgame.com",
       })
     );
@@ -311,11 +311,42 @@ describe("proxy() — legacy /corporations link", () => {
   });
 });
 
+describe("proxy() legacy /dashboard and /stockmarket/:country redirects", () => {
+  it("redirects /dashboard directly to /profile", async () => {
+    const res = await proxy(
+      makeRequest("https://ahousedividedgame.com/dashboard", {
+        host: "ahousedividedgame.com",
+      })
+    );
+    expect(res.status).toBe(307);
+    expect(res.headers.get("location")).toBe("https://ahousedividedgame.com/profile");
+  });
+
+  it("redirects /stockmarket/:country to the market hub while leaving fund subroutes alone", async () => {
+    const res = await proxy(
+      makeRequest("https://ahousedividedgame.com/stockmarket/us?tab=bonds", {
+        host: "ahousedividedgame.com",
+      })
+    );
+    expect(res.status).toBe(307);
+    expect(res.headers.get("location")).toBe(
+      "https://ahousedividedgame.com/market?tab=bonds&exchange=US"
+    );
+
+    const fundRes = await proxy(
+      makeRequest("https://ahousedividedgame.com/stockmarket/us/fund/123", {
+        host: "ahousedividedgame.com",
+      })
+    );
+    expect(fundRes.headers.get("location")).toBeNull();
+  });
+});
+
 describe("proxy() — tri-state maintenance gating", () => {
   it("redirects a non-admin to /maintenance when mode is 'full'", async () => {
     mockMaintenanceStatus.mockResolvedValueOnce({ mode: "full", enabled: true });
     const res = await proxy(
-      makeRequest("https://ahousedividedgame.com/dashboard", {
+      makeRequest("https://ahousedividedgame.com/profile", {
         host: "ahousedividedgame.com",
       })
     );
@@ -325,7 +356,7 @@ describe("proxy() — tri-state maintenance gating", () => {
   it("does NOT redirect when mode is 'partial' — pages stay reachable", async () => {
     mockMaintenanceStatus.mockResolvedValueOnce({ mode: "partial", enabled: true });
     const res = await proxy(
-      makeRequest("https://ahousedividedgame.com/dashboard", {
+      makeRequest("https://ahousedividedgame.com/profile", {
         host: "ahousedividedgame.com",
       })
     );
@@ -335,7 +366,7 @@ describe("proxy() — tri-state maintenance gating", () => {
   it("does NOT redirect when mode is 'off'", async () => {
     mockMaintenanceStatus.mockResolvedValueOnce({ mode: "off", enabled: false });
     const res = await proxy(
-      makeRequest("https://ahousedividedgame.com/dashboard", {
+      makeRequest("https://ahousedividedgame.com/profile", {
         host: "ahousedividedgame.com",
       })
     );
@@ -510,7 +541,7 @@ describe("proxy singleplayer host mode", () => {
       .setExpirationTime("1h")
       .sign(new TextEncoder().encode("local-world-test-secret"));
     const res = await proxy(
-      makeRequest("http://192.168.1.10:3111/dashboard", {
+      makeRequest("http://192.168.1.10:3111/profile", {
         host: "192.168.1.10:3111",
         cookies: { [AUTH_COOKIE_NAME]: guestSession },
       })

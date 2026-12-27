@@ -148,7 +148,7 @@ function KeirWithAlert({
         <span
           aria-hidden
           data-keir-alert
-          className="absolute -right-2 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-amber-400 text-body-sm font-bold leading-none text-black shadow"
+          className="absolute -right-2 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-warning text-body-sm font-bold leading-none text-foreground shadow"
         >
           !
         </span>
@@ -878,7 +878,7 @@ export function AskDrawerPanel({
                               onClick={() => remove(c)}
                               onBlur={() => setConfirmDelete(null)}
                               autoFocus
-                              className="rounded-md bg-red-600 px-2 py-1 text-body-sm font-semibold text-white"
+                              className="rounded-md bg-error px-2 py-1 text-body-sm font-semibold text-primary-foreground"
                               aria-label="Confirm delete thread"
                             >
                               Delete

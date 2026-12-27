@@ -1,6 +1,6 @@
 "use client";
 
-import { Input } from "@/components/ui";
+import { Input } from "@/components/ui/Input";
 import { parseMoneyAmountInput } from "@/lib/utils/parseMoneyAmountInput";
 import { fmt } from "./helpers";
 import { PS_INVESTMENT_MAX_TIERS } from "@/lib/politicalStrength/strengthConstants";

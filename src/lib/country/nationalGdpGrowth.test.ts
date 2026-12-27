@@ -3,6 +3,7 @@ import {
   gdpWeightedGrowth,
   loadNationalGdpGrowth,
   resolvePipelineGdpGrowth,
+  resolvePipelineTradeGrowth,
 } from "./nationalGdpGrowth";
 
 describe("resolvePipelineGdpGrowth", () => {
@@ -51,6 +52,33 @@ describe("resolvePipelineGdpGrowth", () => {
         regions: [{ growth: 3, gdp: 100 }],
       })
     ).toBe(3);
+  });
+});
+
+describe("resolvePipelineTradeGrowth", () => {
+  it("prefers the national doc when finite and preserves negative/zero values", () => {
+    expect(
+      resolvePipelineTradeGrowth({
+        nationalDocTradeGrowth: -4.2,
+        regions: [{ growth: 5, gdp: 100 }],
+      })
+    ).toBe(-4.2);
+    expect(resolvePipelineTradeGrowth({ nationalDocTradeGrowth: 0, regions: [] })).toBe(0);
+  });
+
+  it("derives the GDP-weighted regional mean when there is no national doc", () => {
+    expect(
+      resolvePipelineTradeGrowth({
+        regions: [
+          { growth: -2, gdp: 300 },
+          { growth: 6, gdp: 100 },
+        ],
+      })
+    ).toBeCloseTo(0, 9);
+  });
+
+  it("falls back to 2.0 only when no region is weightable", () => {
+    expect(resolvePipelineTradeGrowth({ regions: [] })).toBe(2.0);
   });
 });
 

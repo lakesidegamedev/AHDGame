@@ -120,7 +120,7 @@ export const TIER1_1953_AUTONOMOUS_RECLASSIFICATIONS: ReadonlyArray<{
  */
 export const TIER1_1953_POLICY_DEMOTIONS: ReadonlyArray<{
   entityId: CountryId;
-  appliedTier: "sphere-macro";
+  appliedTier: "sphere-macro" | "historical-presence";
   reason: string;
   followUpIssues: string[];
 }> = [
@@ -129,6 +129,13 @@ export const TIER1_1953_POLICY_DEMOTIONS: ReadonlyArray<{
     appliedTier: "sphere-macro",
     reason:
       "Franco-era Spain: congresoDiputados and the Senado are both era-gated off in 1953-default (neither chamber ever holds an election), so a full-autonomous classification models a legislature that never votes. Demoted to sphere-macro as a deliberate product decision, not a capability gap — the readiness contract still reports Spain autonomous-ready.",
+    followUpIssues: [],
+  },
+  {
+    entityId: "UKR",
+    appliedTier: "historical-presence",
+    reason:
+      "Ukrainian SSR in 1953-default is a Soviet union republic held as npp/hidden in the 1953 roster (without standalone 1953 regions/parties seeded at bootstrap), so it stays historical-presence in 1953-default only while running as full-autonomous in 2027-default.",
     followUpIssues: [],
   },
 ];

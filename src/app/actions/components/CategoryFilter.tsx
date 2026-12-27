@@ -1,7 +1,6 @@
 "use client";
 
 import { CATEGORY_LABELS } from "../actionsConstants";
-import { pillClass } from "@/components/ui/selectedState";
 
 interface CategoryFilterProps {
   categories: string[];
@@ -21,7 +20,7 @@ export default function CategoryFilter({
     <div
       role="tablist"
       aria-label="Filter operations by category"
-      className="flex min-w-0 items-center gap-2 overflow-x-auto pb-2 sm:pb-0 scrollbar-hide"
+      className="flex min-w-0 items-center gap-1 overflow-x-auto scrollbar-hide"
     >
       {categories.map((cat) => {
         const active = activeCategory === cat;
@@ -32,7 +31,11 @@ export default function CategoryFilter({
             role="tab"
             aria-selected={active}
             onClick={() => onCategoryChange(cat)}
-            className={`flex items-center gap-2 whitespace-nowrap px-4 py-1.5 text-body ${pillClass(active)}`}
+            className={`flex shrink-0 items-center gap-2 whitespace-nowrap border-b-2 px-3.5 py-2.5 text-body font-medium transition-colors ${
+              active
+                ? "border-primary text-foreground"
+                : "border-transparent text-muted hover:border-card-border hover:text-foreground"
+            }`}
           >
             {cat === "all" ? "All operations" : CATEGORY_LABELS[cat]}
             {count !== undefined && (

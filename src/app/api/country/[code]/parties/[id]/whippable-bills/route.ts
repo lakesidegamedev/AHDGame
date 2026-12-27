@@ -9,7 +9,7 @@ import { findPartyBySequentialId } from "@/lib/db/partyLookup";
 import { COUNTRY_CONFIGS } from "@/lib/constants/countries";
 import { resolveWhipIssuerRole } from "@/lib/congress/billWhipPanelData";
 import { getOfficeTypeForChamber } from "@/lib/legislature/chamberOfficeType";
-import { getGameState } from "@/lib/gameState";
+import { getCachedGameStateCore } from "@/lib/gameState";
 import { getChamberLeaderRole } from "@/lib/partyWhips/constraints";
 import type { BillWhip } from "@/lib/db/types/billWhip";
 import type { Bill } from "@/lib/db/types/legislation";
@@ -104,7 +104,7 @@ export async function GET(request: Request, { params }: RouteParams) {
     }
 
     const now = new Date();
-    const gameStateForBills = await getGameState(db);
+    const gameStateForBills = await getCachedGameStateCore(db);
     const currentTurnForBills = gameStateForBills?.currentTurn ?? 0;
     const stillOpen = (turnField: string, dateField: string) => ({
       $or: [

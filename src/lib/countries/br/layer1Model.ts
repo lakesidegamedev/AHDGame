@@ -30,6 +30,7 @@ import { brRegionCensusData1991 } from "@/lib/countries/br/data/brRegionCensusDa
 import { brRegionCensusData1999 } from "@/lib/countries/br/data/brRegionCensusData1999";
 import { brRegionCensusData2007 } from "@/lib/countries/br/data/brRegionCensusData2007";
 import { brRegionCensusData2023 } from "@/lib/countries/br/data/brRegionCensusData2023";
+import { brRegionCensusData2027 } from "@/lib/countries/br/data/brRegionCensusData2027";
 import type { BRRegionLayer1 } from "@/lib/countries/br/data/brRegionCensusData";
 import type { EraId } from "@/lib/seeds/presetSelector";
 
@@ -551,6 +552,7 @@ const ERA_POSITIONS: Record<EraId, EraPositions> = {
   "2007": POSITIONS_2007,
   "2019": POSITIONS_2019,
   "2023": POSITIONS_2023,
+  // 2027 reuses the 2023 post-2022 cleavage as a continuity calibration.
   "2027": POSITIONS_2023,
 };
 
@@ -567,7 +569,7 @@ const ERA_CENSUS: Record<EraId, Record<string, BRRegionLayer1>> = {
   "2007": brRegionCensusData2007,
   "2019": brRegionCensusData, // 2019 base (IBGE Censo 2022 estimates)
   "2023": brRegionCensusData2023,
-  "2027": brRegionCensusData2023,
+  "2027": brRegionCensusData2027,
 };
 
 // ── Public API ────────────────────────────────────────────────────────────────

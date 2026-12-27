@@ -77,11 +77,23 @@ describe("buildJoinConflictBill", () => {
     expect(doc.category).toBe("foreign policy");
   });
 
-  it("marks an NPP-sponsored ratification for the autonomous force preflight", async () => {
+  it("marks an NPP-sponsored ratification for the autonomous force preflight and uses the 2-turn autonomous clock", async () => {
     const db = setup();
     await run(db, "US", true);
 
-    expect(inserted(db).nppSponsored).toBe(true);
+    const doc = inserted(db);
+    expect(doc.nppSponsored).toBe(true);
+    expect(doc.votingEndsOnTurn).toBe(102);
+    expect(doc.otherChamberVotingEndsOnTurn).toBe(102);
+  });
+
+  it("uses the expedited 6-turn intervention clock for player-sponsored war-entry bills", async () => {
+    const db = setup();
+    await run(db, "US", false);
+
+    const doc = inserted(db);
+    expect(doc.votingEndsOnTurn).toBe(106);
+    expect(doc.otherChamberVotingEndsOnTurn).toBe(106);
   });
 
   it("files a Soviet bill at su_national, not the id a naive fallback would build", async () => {

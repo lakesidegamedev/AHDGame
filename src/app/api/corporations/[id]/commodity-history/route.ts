@@ -80,8 +80,8 @@ export async function GET(request: Request, { params }: RouteParams) {
       url.searchParams.get("modView") === "1";
     const cacheHeaders = {
       "Cache-Control": corporation.isPrivate
-        ? "private, no-store, no-transform"
-        : "public, s-maxage=120, stale-while-revalidate=300, no-transform",
+        ? "private, no-store"
+        : "public, s-maxage=120, stale-while-revalidate=300",
     };
 
     if (

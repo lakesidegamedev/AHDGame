@@ -25,7 +25,7 @@ import {
   savingsApyPercent,
   turnsUntilSavingsCredit,
 } from "@/lib/currency/rules/savingsInterest";
-import { getGameState } from "@/lib/gameState";
+import { getCachedGameStateCore } from "@/lib/gameState";
 import { getBankId } from "@/lib/centralBank/helpers";
 import { loadCentralBankPricingAdjustment } from "@/lib/monetaryPolicy/centralBankPricing";
 import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
@@ -77,7 +77,7 @@ export async function GET(request: Request, context: RouteContext) {
     const borderMap = await fetchBordersByUserIds(db, [character.userId]);
     const primeRate = bank?.primeRate ?? DEFAULT_PRIME;
     const inflationRate = bank?.inflationHistory?.at(-1)?.rate ?? 0;
-    const gameState = await getGameState();
+    const gameState = await getCachedGameStateCore();
     const centralBankPricing = await loadCentralBankPricingAdjustment(
       db,
       gameState?.currentTurn ?? 0

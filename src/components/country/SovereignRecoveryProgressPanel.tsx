@@ -54,8 +54,8 @@ export function SovereignRecoveryProgressPanel({ countryCode }: Props) {
   );
 
   return (
-    <div className="rounded-lg border border-amber-500 bg-amber-50 p-4 dark:border-amber-700 dark:bg-amber-950">
-      <h3 className="text-body-lg font-semibold text-amber-800 dark:text-amber-200">
+    <div className="rounded-lg border border-warning/50 bg-warning/10 p-4">
+      <h3 className="text-body-lg font-semibold text-warning">
         {recovering ? "Sovereign debt recovery" : "Sovereign default aftermath"}
       </h3>
       <div className="mt-3 space-y-3 text-body-sm">
@@ -63,39 +63,33 @@ export function SovereignRecoveryProgressPanel({ countryCode }: Props) {
           <>
             <div>
               <div className="flex items-baseline justify-between">
-                <span className="text-amber-700 dark:text-amber-300">Recovery floor</span>
-                <span className="tabular-nums text-amber-800 dark:text-amber-200">
+                <span className="text-muted">Recovery floor</span>
+                <span className="tabular-nums text-foreground">
                   {Math.min(turnsSinceStart, RECOVERY_FLOOR_TURNS)} / {RECOVERY_FLOOR_TURNS} turns
                 </span>
               </div>
-              <div className="mt-1 h-1.5 overflow-hidden rounded bg-amber-200 dark:bg-amber-900">
-                <div
-                  className="h-full bg-amber-600 dark:bg-amber-400"
-                  style={{ width: `${floorPct}%` }}
-                />
+              <div className="mt-1 h-1.5 overflow-hidden rounded bg-track">
+                <div className="h-full bg-warning" style={{ width: `${floorPct}%` }} />
               </div>
             </div>
 
             <div>
               <div className="flex items-baseline justify-between">
-                <span className="text-amber-700 dark:text-amber-300">Fiscal-discipline streak</span>
-                <span className="tabular-nums text-amber-800 dark:text-amber-200">
+                <span className="text-muted">Fiscal-discipline streak</span>
+                <span className="tabular-nums text-foreground">
                   {status.recoveryFiscalDisciplineStreak} / {RECOVERY_DISCIPLINE_REQUIRED_STREAK}{" "}
                   required
                 </span>
               </div>
-              <div className="mt-1 h-1.5 overflow-hidden rounded bg-amber-200 dark:bg-amber-900">
-                <div
-                  className="h-full bg-amber-600 dark:bg-amber-400"
-                  style={{ width: `${streakPct}%` }}
-                />
+              <div className="mt-1 h-1.5 overflow-hidden rounded bg-track">
+                <div className="h-full bg-warning" style={{ width: `${streakPct}%` }} />
               </div>
             </div>
           </>
         ) : null}
         {status.marketAccessLockedUntilTurn !== null &&
         status.marketAccessLockedUntilTurn > status.currentTurn ? (
-          <p className="text-amber-700 dark:text-amber-300">
+          <p className="text-foreground">
             Bond market access locked for{" "}
             <span className="font-medium tabular-nums">
               {Math.max(0, status.marketAccessLockedUntilTurn - status.currentTurn)}
@@ -105,29 +99,29 @@ export function SovereignRecoveryProgressPanel({ countryCode }: Props) {
         ) : null}
 
         {aftermath && aftermath.gdpTurnsRemaining > 0 ? (
-          <p className="text-amber-700 dark:text-amber-300">
+          <p className="text-foreground">
             Real output is reduced by {(aftermath.gdpInstallmentLoss * 100).toFixed(2)}% per turn
             for {aftermath.gdpTurnsRemaining} more turns.
           </p>
         ) : null}
 
         {aftermath ? (
-          <dl className="space-y-2 text-amber-700 dark:text-amber-300">
+          <dl className="space-y-2 text-muted">
             {status.creditRating ? (
               <div className="flex flex-wrap justify-between gap-x-3">
                 <dt>Credit rating</dt>
-                <dd>{status.creditRating}</dd>
+                <dd className="text-foreground">{status.creditRating}</dd>
               </div>
             ) : null}
             <div className="flex flex-wrap justify-between gap-x-3">
               <dt>Scheduled credit ceiling</dt>
-              <dd className="tabular-nums">
+              <dd className="tabular-nums text-foreground">
                 {aftermath.creditCeiling} until turn {aftermath.nextCreditStepTurn}
               </dd>
             </div>
             <div className="flex flex-wrap justify-between gap-x-3">
               <dt>National approval effect</dt>
-              <dd className="tabular-nums">
+              <dd className="tabular-nums text-foreground">
                 {aftermath.approvalPoints.toFixed(2)} points, fading by turn {aftermath.expiresTurn}
               </dd>
             </div>
@@ -135,7 +129,7 @@ export function SovereignRecoveryProgressPanel({ countryCode }: Props) {
         ) : null}
 
         {status.imfSovereignBailoutActive ? (
-          <span className="inline-block rounded border border-emerald-600 bg-emerald-100 px-2 py-0.5 text-body-sm font-medium text-emerald-800 dark:border-emerald-400 dark:bg-emerald-950 dark:text-emerald-200">
+          <span className="inline-block rounded border border-success/40 bg-success/10 px-2 py-0.5 text-body-sm font-medium text-success">
             IMF bailout facility active
           </span>
         ) : null}

@@ -10,7 +10,7 @@ import { getEnabledCountryIds } from "@/lib/countryAccess";
 import { handleRouteError } from "@/lib/api/errors";
 import { loadCampaignCurrencyRates } from "@/lib/campaigns/campaignCurrency";
 import { getDb } from "@/lib/mongodb";
-import { getGameState } from "@/lib/gameState";
+import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { COUNTRY_CONFIGS, getCountryDisplayName } from "@/lib/constants/countries";
 import { resolveCountryIdentities } from "@/lib/country/countryIdentity";
 import { getCountryFlagUrlForEra } from "@/lib/constants/flags";
@@ -99,7 +99,26 @@ export async function GET() {
 
     // Game state — fetched first so country names honor the era (e.g. the FRG
     // shows as "West Germany" in 1979 while the GDR exists).
-    const gameState = await getGameState();
+    const gameState = await gameStateCollection<{
+      _id: string;
+      preset?: string;
+      startingYear?: number;
+      currentTurn?: number;
+      preIteration?: { active?: boolean };
+      preIterationTurns?: number;
+    }>(db).findOne(
+      { _id: "current" },
+      {
+        projection: {
+          _id: 1,
+          preset: 1,
+          startingYear: 1,
+          currentTurn: 1,
+          preIteration: 1,
+          preIterationTurns: 1,
+        },
+      }
+    );
     const preset = gameState?.preset ?? DEFAULT_SEED_PRESET;
 
     // Runtime identity: a country unified or converted at runtime must not be
@@ -151,7 +170,7 @@ export async function GET() {
       {
         // Global signup/country-picker data (no per-user fields); cache at edge to avoid recomputing the full-collection player-count aggregation each request.
         headers: {
-          "Cache-Control": "public, s-maxage=60, stale-while-revalidate=60, no-transform",
+          "Cache-Control": "public, s-maxage=60, stale-while-revalidate=60",
         },
       }
     );

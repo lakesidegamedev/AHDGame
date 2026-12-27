@@ -24,13 +24,14 @@
 import type { CommodityType } from "@/lib/constants/commodities";
 import { SECTOR_DEMAND, SECTOR_SUPPLY } from "@/lib/constants/commodities";
 import type { OperatingSectorType } from "@/lib/constants/corporations";
+import { SECTOR_STRATEGIES } from "@/lib/constants/sectorStrategies";
 import { applyPrecursorRecipePull } from "@/lib/market/producerMarket/consumerEconomyRules";
 import { producerInputCostIndex } from "./rules/producerInputCostIndex";
 
 /** Share of a producer's input-cost excess passed into its output price. */
-export const COST_PASS_THROUGH_BETA = 0.5;
+export const COST_PASS_THROUGH_BETA = 0.25;
 /** Hard ceiling on the pass-through multiplier. */
-export const COST_PASS_THROUGH_CAP = 1.75;
+export const COST_PASS_THROUGH_CAP = 1.35;
 
 /**
  * Rate-weighted realized input cost index for a sector type. Includes active
@@ -67,6 +68,25 @@ const PRODUCERS_BY_COMMODITY: ReadonlyMap<
       const list = map.get(commodity) ?? [];
       list.push({ sectorType: sectorType as OperatingSectorType, weight: rate });
       map.set(commodity, list);
+    }
+  }
+  // Strategy-only outputs (pharmaceuticals, consumer_goods, fertilizers) are
+  // absent from SECTOR_SUPPLY; seed them from strategy recipes so they receive
+  // the same cost-squeeze floor as every other produced commodity.
+  for (const [sectorType, strategies] of Object.entries(SECTOR_STRATEGIES)) {
+    const byComm = new Map<CommodityType, number>();
+    for (const strategy of strategies ?? []) {
+      for (const [commodity, rate] of Object.entries(strategy.supply ?? {})) {
+        if (typeof rate !== "number" || !(rate > 0)) continue;
+        const comm = commodity as CommodityType;
+        if (map.has(comm)) continue;
+        byComm.set(comm, Math.max(byComm.get(comm) ?? 0, rate));
+      }
+    }
+    for (const [comm, weight] of byComm) {
+      const list = map.get(comm) ?? [];
+      list.push({ sectorType: sectorType as OperatingSectorType, weight });
+      map.set(comm, list);
     }
   }
   return map;

@@ -31,6 +31,30 @@ import { loadLatestStoreSales } from "@/lib/stores/loadStoreSales";
 import { storeUnmetDailyUnits } from "@/lib/stores/rules/storeRules";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
 import { commodityPricesCollection } from "@/lib/db/repositories/commodityPrices";
+import { BoundedLruMap, createDbScopedCache } from "@/lib/db/clientScopedCache";
+import { registerSectorCacheInvalidator } from "./sectorSnapshotCache";
+
+const QUEUED_UNITS_CACHE_TTL_MS = 30_000;
+const MAX_QUEUED_UNITS_ENTRIES = 256;
+const queuedByLaneCache = createDbScopedCache(
+  () =>
+    new BoundedLruMap<
+      string,
+      {
+        expiresAt: number;
+        promise: Promise<Map<OperatingSectorType, number>>;
+      }
+    >(MAX_QUEUED_UNITS_ENTRIES)
+);
+
+registerSectorCacheInvalidator((db) => {
+  queuedByLaneCache.delete(db);
+});
+
+export function resetCountryQueuedUnitsCacheForTests(db?: Db): void {
+  if (db) queuedByLaneCache.delete(db);
+  else queuedByLaneCache.clear();
+}
 
 type Balance = { supply: number; demand: number };
 
@@ -67,12 +91,21 @@ interface PickerMarkets {
   markets: readonly Pick<State, "_id" | "countryId">[];
 }
 
+export interface LoadBuildRoomOptions {
+  /** Scope producer capacity loads to one country so a state page never scans the whole world. */
+  countryId?: string;
+  /** Preloaded gameState fields to avoid re-reading `_id: "current"`. */
+  world?: Pick<GameState, "currentTurn" | "worldEpochId"> | null;
+}
+
 export async function loadBuildRoomContext(
   db: Db,
-  picker?: PickerMarkets
+  picker?: PickerMarkets,
+  options?: LoadBuildRoomOptions
 ): Promise<BuildRoomContext> {
   const world =
     picker?.world ??
+    options?.world ??
     (await (
       await getGameStateCollection(db)
     ).findOne({ _id: "current" }, { projection: { currentTurn: 1, worldEpochId: 1 } }));
@@ -117,7 +150,7 @@ export async function loadBuildRoomContext(
           )
           .toArray(),
     funded && (!picker || scope.commodities.size)
-      ? loadBuildDemandProducers(db, picker ? scope : undefined)
+      ? loadBuildDemandProducers(db, picker ? scope : undefined, options?.countryId)
       : null,
     needsStores && world?.worldEpochId && typeof world.currentTurn === "number"
       ? loadLatestStoreSales(db, world.worldEpochId, world.currentTurn)
@@ -307,12 +340,41 @@ export async function loadCountryQueuedUnitsByLane(
   countryId: string,
   turn: number
 ): Promise<Map<OperatingSectorType, number>> {
-  const result = new Map<OperatingSectorType, number>();
-  for (const { sector } of await loadBuildingSectors(db, [countryId], null)) {
-    const queued = queuedUndeliveredUnits(sector.buildQueue, turn);
-    if (queued <= 0) continue;
-    const lane = sector.sectorType;
-    result.set(lane, (result.get(lane) ?? 0) + queued);
+  const dbName = db.databaseName;
+  if (typeof dbName !== "string" || dbName.length === 0) {
+    const result = new Map<OperatingSectorType, number>();
+    for (const { sector } of await loadBuildingSectors(db, [countryId], null)) {
+      const queued = queuedUndeliveredUnits(sector.buildQueue, turn);
+      if (queued <= 0) continue;
+      const lane = sector.sectorType;
+      result.set(lane, (result.get(lane) ?? 0) + queued);
+    }
+    return result;
   }
-  return result;
+  const now = Date.now();
+  const key = `${dbName}:${countryId}:${turn}`;
+  const dbCache = queuedByLaneCache.get(db);
+  const cached = dbCache.get(key);
+  if (cached && cached.expiresAt > now) {
+    return new Map(await cached.promise);
+  }
+  dbCache.prune((entry) => entry.expiresAt <= now);
+
+  const promise = (async () => {
+    const result = new Map<OperatingSectorType, number>();
+    for (const { sector } of await loadBuildingSectors(db, [countryId], null)) {
+      const queued = queuedUndeliveredUnits(sector.buildQueue, turn);
+      if (queued <= 0) continue;
+      const lane = sector.sectorType;
+      result.set(lane, (result.get(lane) ?? 0) + queued);
+    }
+    return result;
+  })().catch((err) => {
+    if (queuedByLaneCache.peek(db)?.get(key)?.promise === promise) {
+      queuedByLaneCache.peek(db)?.delete(key);
+    }
+    throw err;
+  });
+  dbCache.set(key, { expiresAt: now + QUEUED_UNITS_CACHE_TTL_MS, promise });
+  return new Map(await promise);
 }

@@ -30,6 +30,11 @@ export const RUNTIME_IMPEACHMENTS: CollectionEntry[] = [
     notes: "UK judicial-review cases spawned by the turn pipeline (ukJrSurpriseTurn).",
   },
   {
+    name: "constitutionalChallenges",
+    category: "runtime",
+    notes: "US SCOTUS constitutional challenges against governor orders and PAC contribution laws.",
+  },
+  {
     name: "japanSupremeCourt",
     category: "runtime",
     notes: "Japan’s judicial bench, appeals and decisions. Reset with the world.",

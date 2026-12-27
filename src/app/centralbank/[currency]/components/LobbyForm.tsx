@@ -3,7 +3,7 @@
 import { InlineError } from "@/components/ui/InlineError";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { CENTRAL_BANK_LOBBY_MIN_AMOUNT } from "@/lib/constants/centralBankLobby";
-import { Button } from "@/components/ui";
+import { Button } from "@/components/ui/Button";
 import { formatNativeCurrency } from "./centralBankUtils";
 
 export function LobbyForm({

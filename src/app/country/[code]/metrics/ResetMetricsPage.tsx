@@ -48,7 +48,7 @@ export function ResetMetricsPage({ country }: { country: ResetMetricCountry }) {
   }, [country, retry]);
 
   return (
-    <main className="mx-auto max-w-7xl overflow-x-hidden px-4 py-6 pb-16 sm:px-6">
+    <div className="mx-auto max-w-7xl overflow-x-hidden px-4 py-6 pb-16 sm:px-6">
       {error && (
         <div role="alert" className="rounded-lg border border-error/40 bg-error/10 p-4 text-error">
           <p>Metrics are temporarily unavailable: {error}</p>
@@ -73,6 +73,6 @@ export function ResetMetricsPage({ country }: { country: ResetMetricCountry }) {
           regionLabel={config.regionLabel}
         />
       )}
-    </main>
+    </div>
   );
 }

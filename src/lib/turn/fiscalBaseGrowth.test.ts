@@ -126,8 +126,8 @@ describe("processFiscalBaseGrowth", () => {
     });
     db.collectionMocks.macroMetrics!.find = vi.fn().mockReturnValue({
       toArray: vi.fn().mockResolvedValue([
-        { _id: "FR_IDF", economic: { gdpGrowth: { value: -8 } } },
-        { _id: "FR_ARA", economic: { gdpGrowth: { value: 4 } } },
+        { _id: "FR_IDF", economic: { gdpGrowth: { value: -8 }, tradeGrowth: { value: -2 } } },
+        { _id: "FR_ARA", economic: { gdpGrowth: { value: 4 }, tradeGrowth: { value: 6 } } },
       ]),
     });
     db.collectionMocks.states!.find = vi.fn().mockReturnValue({
@@ -141,6 +141,7 @@ describe("processFiscalBaseGrowth", () => {
     const ops = db.collectionMocks.federalBudget!.bulkWrite.mock.calls[0]?.[0];
     const factorSet = ops[0].updateOne.update.$set;
     expect(factorSet["economicFactors.gdpGrowth"]).toBeCloseTo(-5, 9);
+    expect(factorSet["economicFactors.tradeGrowth"]).toBeCloseTo(0, 9);
   });
 
   it("recomputes federal revenue off the grown bases", async () => {
@@ -229,7 +230,7 @@ describe("processFiscalBaseGrowth", () => {
     );
     const ops = db.collectionMocks.federalBudget!.bulkWrite.mock.calls[0]?.[0];
     const factorSet = ops[0].updateOne.update.$set;
-    // Neutral 3 + 0.3 x (4.5 - 2.5) = 3.6, no previous rate to smooth against.
-    expect(factorSet["economicFactors.wageGrowth"]).toBeCloseTo(3.6, 9);
+    // Macro-anchored neutral (0.5 * gdp 2.5 + 0.5 * infl 2.0 = 2.25) + 0.3 x (4.5 - 2.5) = 2.85.
+    expect(factorSet["economicFactors.wageGrowth"]).toBeCloseTo(2.85, 9);
   });
 });

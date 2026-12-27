@@ -1,10 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Input } from "@/components/ui";
+import { Input } from "@/components/ui/Input";
 import { TreasuryPlanningCard } from "@/components/party/TreasuryPlanningCard";
 import { TreasuryOverrideHistoryCard } from "@/components/party/TreasuryOverrideHistoryCard";
-import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencyCodes";
+import { getSeedCurrencyCode } from "@/lib/currency/rules/seedCurrencyCode";
+import { useWorldFlags } from "@/hooks/useWorldFlags";
 import { formatTreasuryReserveInputValue } from "@/lib/currency/treasuryReserveDisplay";
 import {
   PS_INVESTMENT_MAX_TIERS,
@@ -105,7 +106,8 @@ export function StatePartyFundraisingPanel({
 
   const totalBudgetPct = gotvPercent + suppressionPercent;
   const characterFunds = user?.character?.funds ?? 0;
-  const currencyCode = COUNTRY_CURRENCY_MAP[stateParty.countryId];
+  const worldFlags = useWorldFlags();
+  const currencyCode = getSeedCurrencyCode(stateParty.countryId, worldFlags.preset);
   const presetOptions = useMemo(() => getTreasuryPresetOptions(), []);
   // Post-Phase-6: reserves persist in the state party's local home currency,
   // matching the units the form input and the runtime reserve check use.

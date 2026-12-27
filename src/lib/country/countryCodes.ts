@@ -45,6 +45,14 @@ const COUNTRY_CODES: Record<CountryId, string> = {
   AT: "AT",
   FI: "FI",
   DD: "DD",
+  IN: "IN",
+  AU: "AU",
+  KR: "KR",
+  TW: "TW",
+  SA: "SA",
+  IR: "IR",
+  MX: "MX",
+  ZA: "ZA",
 };
 
 /** Short display code for a country, falling back to the id it was given. */

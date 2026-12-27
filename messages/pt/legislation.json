@@ -1,0 +1,8 @@
+{
+  "legislation": {
+    "minimumWageFloor": {
+      "sets": "Piso salarial: define o salário mínimo nacional em {percent}% do salário mediano. Empresas de setores que pagam menos devem elevar seus salários até este piso.",
+      "none": "Piso salarial: não define salário mínimo nacional, portanto nenhum setor tem seus salários elevados por lei."
+    }
+  }
+}

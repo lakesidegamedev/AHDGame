@@ -3,7 +3,7 @@
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import UnionPage from "./page";
+import UnionPage from "./UnionDashboardClient";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), back: vi.fn(), replace: vi.fn() }),
@@ -323,6 +323,9 @@ describe("union industrial-relations dashboard", () => {
             // nothing, and asking for nothing is sent explicitly rather than
             // omitted, so the employer sees a term that was on the table.
             pensionContributionRate: 0,
+            benefitsTier: "standard",
+            workweekHours: 40,
+            severanceWeeks: 2,
           }),
         })
       );

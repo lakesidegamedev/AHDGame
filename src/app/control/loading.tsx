@@ -1,4 +1,5 @@
-import { CardSkeleton, Skeleton } from "@/components/ui";
+import { CardSkeleton } from "@/components/ui/loading-skeletons";
+import { Skeleton } from "@/components/ui/Skeleton";
 
 export default function ControlLoading() {
   return (

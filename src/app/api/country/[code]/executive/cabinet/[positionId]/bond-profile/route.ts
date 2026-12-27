@@ -20,6 +20,7 @@ import {
   sovereignIssuanceMaturities,
 } from "@/lib/bonds/rules/sovereignTenors";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
+import { SETTING_CHANGE_COOLDOWN_TURNS } from "@/lib/cabinet/settingCooldowns";
 
 // Shape check only: whether the world allows 10 and 30 year paper is checked
 // against the game state below.
@@ -103,13 +104,13 @@ export async function POST(request: Request, { params }: RouteParams) {
       return errorResponse(404, "Federal budget not found");
     }
 
-    // Rate limit: once per 24 turns (same as generic cabinet settings)
+    // Rate limit: same cooldown as generic cabinet settings
     const lastChangedTurn = budget.sovereignBondProfileLastChangedTurn ?? 0;
-    if (!isAdmin && currentTurn - lastChangedTurn < 24) {
-      const turnsRemaining = 24 - (currentTurn - lastChangedTurn);
+    if (!isAdmin && currentTurn - lastChangedTurn < SETTING_CHANGE_COOLDOWN_TURNS) {
+      const turnsRemaining = SETTING_CHANGE_COOLDOWN_TURNS - (currentTurn - lastChangedTurn);
       return errorResponse(
         400,
-        `Bond profile can only be changed once per 24 turns. ${turnsRemaining} turns remaining.`
+        `Bond profile can only be changed once per ${SETTING_CHANGE_COOLDOWN_TURNS} turns. ${turnsRemaining} turns remaining.`
       );
     }
 

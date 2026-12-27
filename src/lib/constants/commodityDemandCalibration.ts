@@ -34,6 +34,23 @@ export const COMMODITY_DEMAND_CALIBRATION: Record<
     oil: 0.55,
     energy: 0.55,
   },
+  // Scaled from a clean 50-turn 2027-default worldsim to keep mild scarcity
+  // (~1.1-1.5x D/S) so price inflation stays active without pinning services
+  // at the 3x ceiling.
+  "2027": {
+    advertising: 0.2,
+    healthcare_services: 0.28,
+    pharmaceuticals: 0.3,
+    energy: 0.42,
+    electronics: 0.45,
+    software: 0.45,
+    consulting_services: 0.46,
+    network_services: 0.5,
+    real_estate_services: 0.52,
+    natural_gas: 0.55,
+    freight: 0.55,
+    financial_services: 0.55,
+  },
 };
 
 /**

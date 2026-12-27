@@ -6,7 +6,7 @@
  * the read-only variant backs the bill-detail fiscal panel.
  */
 
-import { Slider } from "@/components/ui";
+import { Slider } from "@/components/ui/Slider";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { formatLocalAmount } from "@/lib/utils/formattersCore";
 

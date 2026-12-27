@@ -180,6 +180,26 @@ describe("decideNamedLoanRepayment", () => {
     expect(res.allowed).toBe(false);
   });
 
+  it("does not double-subtract totalLoans when voluntarily repaying a defaulted loan", () => {
+    const res = decideNamedLoanRepayment({
+      loan: makeLoan({ status: "defaulted", outstanding: 40_000, unpaidInterest: 0 }),
+      amount: 40_000,
+      borrowerAvailable: 50_000,
+      turn: 115,
+      creditTarget: vault,
+      commandId: "cmd-default-repay",
+    });
+    expect(res.allowed).toBe(true);
+    if (!res.allowed) return;
+    expect(res.decision).toMatchObject({
+      principalPaid: 40_000,
+      nextOutstanding: 0,
+      status: "repaid",
+      totalLoansDelta: 0,
+    });
+    expect(res.transition.projections.find((p) => p.collection === "corporations")).toBeUndefined();
+  });
+
   it("guards bankLoans projection on observed status, outstanding, unpaidInterest, and lockOwner", () => {
     const withoutUnpaidField = decideNamedLoanRepayment({
       loan: makeLoan({ unpaidInterest: undefined }),

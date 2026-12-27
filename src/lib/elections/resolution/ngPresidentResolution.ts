@@ -29,6 +29,7 @@ import type { Document } from "mongodb";
 import { electionCandidatesCollection } from "@/lib/db/repositories/electionCandidates";
 import { electionVoteTalliesCollection } from "@/lib/db/repositories/electionVoteTallies";
 import { campaignsCollection } from "@/lib/db/repositories/campaigns";
+import { statesCollection } from "@/lib/db/repositories/states";
 
 /** Minimal candidate shape the decision needs (id + party key). */
 export interface NGPresidentCandidate {
@@ -49,13 +50,22 @@ export type NGPresidentDecision =
  */
 export function decideNGPresidentOutcome(
   candidates: NGPresidentCandidate[],
-  totalVotesByUnit: Record<string, Record<string, number>>
+  totalVotesByUnit: Record<string, Record<string, number>>,
+  zoneIds?: readonly string[]
 ): NGPresidentDecision {
   const partyOf = new Map(candidates.map((c) => [c.id, c.party]));
+  const unitKeys = Object.keys(totalVotesByUnit);
+  const hasLegacyZone = unitKeys.some((k) => (NG_ZONES as readonly string[]).includes(k));
+  const zones: readonly string[] =
+    zoneIds && zoneIds.length > 0
+      ? zoneIds
+      : !hasLegacyZone && unitKeys.length > 0
+        ? unitKeys
+        : NG_ZONES;
 
   // Per-zone, per-party tallies (group candidate votes by their party).
   const zonePartyTallies: Record<string, Record<string, number>> = {};
-  for (const zone of NG_ZONES) {
+  for (const zone of zones) {
     const byCandidate = totalVotesByUnit[zone] ?? {};
     const byParty: Record<string, number> = {};
     for (const [candidateId, votes] of Object.entries(byCandidate)) {
@@ -66,11 +76,11 @@ export function decideNGPresidentOutcome(
     zonePartyTallies[zone] = byParty;
   }
 
-  const result = resolveNigeriaPresidentialResult(zonePartyTallies);
+  const result = resolveNigeriaPresidentialResult(zonePartyTallies, zones);
 
   // National votes per candidate (to pick each party's leading nominee).
   const candidateVotes: Record<string, number> = {};
-  for (const zone of NG_ZONES) {
+  for (const zone of zones) {
     for (const [candidateId, votes] of Object.entries(totalVotesByUnit[zone] ?? {})) {
       candidateVotes[candidateId] = (candidateVotes[candidateId] ?? 0) + votes;
     }
@@ -139,9 +149,15 @@ export async function resolveNGPresidentElection(
     .toArray();
   const candidateMap = new Map(candidates.map((c) => [c._id.toString(), c]));
 
+  const liveNgRegions = await statesCollection(db)
+    .find({ countryId: election.countryId ?? "NG" }, { projection: { _id: 1 } })
+    .toArray();
+  const zoneIds = liveNgRegions.map((r) => r._id as string);
+
   const decision = decideNGPresidentOutcome(
     candidates.map((c) => ({ id: c._id.toString(), party: c.party })),
-    tally.totalVotesByUnit ?? {}
+    tally.totalVotesByUnit ?? {},
+    zoneIds.length > 0 ? zoneIds : undefined
   );
   if (decision.outcome === "indeterminate") {
     logger.warn("Turn", "NG president election indeterminate; retrying next turn", {

@@ -13,6 +13,7 @@ export function defaultRoleResolver(ctx: RoleContext): ConflictRole {
   if (ctx.backerA && ctx.countryId === ctx.backerA) return "backer_a";
   if (ctx.backerB && ctx.countryId === ctx.backerB) return "backer_b";
   if (ctx.belligerents.includes(ctx.countryId)) return "belligerent";
+  if (ctx.strategicPartners?.includes(ctx.countryId)) return "strategic_partner";
   if (ctx.neighbors.includes(ctx.countryId)) return "neighbor";
   if (ctx.blocMembers.includes(ctx.countryId)) return "bloc";
   return "bystander";

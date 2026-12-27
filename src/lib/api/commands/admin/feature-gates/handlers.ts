@@ -6,12 +6,15 @@ import { getDb } from "@/lib/mongodb";
 import { errorResponse } from "@/lib/api/errors";
 import { parseJsonBody } from "@/lib/api/validate";
 import type {
+  EvilKeirConfig,
   GameState,
   NppEntryViabilityMode,
   NppAutonomyLevel,
   NppForeignPolicyMode,
   NppForeignPolicyStage,
 } from "@/lib/db/types/gameState";
+import { resolveEvilKeirConfig } from "@/lib/antagonist/rules/config";
+import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import {
   foreignPolicyModeFrom,
   foreignPolicyStageFrom,
@@ -29,6 +32,7 @@ import {
 import {
   envAppropriationsStartTurn,
   envUniversalTaxesEnabled,
+  isAnnualAppropriationsDefaultPreset,
 } from "@/lib/appropriations/runtimeScope";
 import { runtimeConfig } from "@/lib/config/runtime";
 import { ensureAppropriationsIndexes } from "@/lib/migrations/startupMigrations";
@@ -109,6 +113,15 @@ export const featureGateSchema = z.discriminatedUnion("kind", [
     system: z.enum(RESET_SYSTEMS),
     value: z.enum(["v1", "v2"]),
   }),
+  z.object({
+    kind: z.literal("evil-keir-config"),
+    enabled: z.boolean().optional(),
+    mode: z.enum(["off", "shadow", "active"]).optional(),
+    aggression: z.enum(["cautious", "opportunistic", "hawkish"]).optional(),
+    countries: z.array(z.string().trim().min(2).max(3)).max(20).optional(),
+    dailyActionCap: z.number().int().min(1).max(24).optional(),
+    nukeLockoutTurn: z.number().int().min(0).max(10000).optional(),
+  }),
 ]);
 
 interface FeatureGatesState {
@@ -117,6 +130,7 @@ interface FeatureGatesState {
   nppForeignPolicyMode: NppForeignPolicyMode;
   nppForeignPolicyStage: NppForeignPolicyStage;
   nppEntryViabilityMode: NppEntryViabilityMode;
+  evilKeirConfig: EvilKeirConfig;
   resetSystemVersions: Record<ResetSystem, ResetSystemVersion>;
   resetSystemSelections: Record<ResetSystem, ResetSystemVersion>;
   resetV2Ready: Readonly<Record<ResetSystem, boolean>>;
@@ -131,13 +145,20 @@ async function readState(): Promise<FeatureGatesState> {
     FEATURE_GATE_BOOLEAN_KEYS.map((k) => {
       const raw = (doc as Record<string, unknown> | null)?.[k];
       if (k === "appropriationsEnabled" && raw === undefined) {
-        return [k, envAppropriationsStartTurn() !== null];
+        return [
+          k,
+          envAppropriationsStartTurn() !== null || isAnnualAppropriationsDefaultPreset(doc?.preset),
+        ];
       }
       if (k === "universalTaxesEnabled" && raw === undefined) {
         return [k, envUniversalTaxesEnabled()];
       }
       if (k === "annualAppropriationsEnforcementEnabled" && raw === undefined) {
-        return [k, runtimeConfig.annualAppropriationsEnforcement()];
+        return [
+          k,
+          runtimeConfig.annualAppropriationsEnforcement() ||
+            isAnnualAppropriationsDefaultPreset(doc?.preset),
+        ];
       }
       if (k === "partyPurgeEnabled") {
         return [k, resolvePartyPurgeEnabled(doc)];
@@ -165,6 +186,7 @@ async function readState(): Promise<FeatureGatesState> {
     nppForeignPolicyMode,
     nppForeignPolicyStage,
     nppEntryViabilityMode,
+    evilKeirConfig: resolveEvilKeirConfig(doc?.evilKeirConfig),
     resetSystemVersions: resetSystemVersionsFrom(doc, RESET_V2_READY),
     resetSystemSelections: resetSystemSelectionsFrom(doc),
     resetV2Ready: RESET_V2_READY,
@@ -304,6 +326,25 @@ export async function changeFeatureGate(request: Request, operator: string) {
     set.nppEntryViabilityMode = mode;
     set.nppEntryViabilityModeBy = operator;
     set.nppEntryViabilityModeAt = nowIso;
+  } else if (parsed.data.kind === "evil-keir-config") {
+    const current = await gameStateCollection(db).findOne(
+      { _id: "current" },
+      { projection: { evilKeirConfig: 1 } }
+    );
+    const existing = resolveEvilKeirConfig(current?.evilKeirConfig);
+    const { kind: _kind, ...patch } = parsed.data;
+    const countries = patch.countries
+      ? (patch.countries
+          .map((code) => code.toUpperCase() as CountryId)
+          .filter((code) => code in COUNTRY_CONFIGS) as CountryId[])
+      : existing.countries;
+    set.evilKeirConfig = resolveEvilKeirConfig({
+      ...existing,
+      ...patch,
+      countries,
+    });
+    set.evilKeirConfigBy = operator;
+    set.evilKeirConfigAt = nowIso;
   } else {
     set[`resetSystemSelections.${parsed.data.system}`] = parsed.data.value;
     set[`resetSystemSelectionsAudit.${parsed.data.system}`] = {

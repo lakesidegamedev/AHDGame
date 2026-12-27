@@ -2,7 +2,7 @@
 
 import { InlineError } from "@/components/ui/InlineError";
 import { useCallback, useEffect, useState } from "react";
-import { Skeleton } from "@/components/ui";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { GameMonthTime } from "@/components/time/GameMonthTime";
 import { CURRENCY_SYMBOLS, type CurrencyCode } from "@/lib/constants/currencyCodes";
 // Imported from the specific types file, not the `db/types` barrel: that module's
@@ -135,6 +135,7 @@ export function TreasuryTransactionLog({ countryCode, partyId }: Props) {
         </div>
         <div className="flex flex-wrap gap-2">
           <select
+            aria-label="Filter transactions by category"
             className="rounded-md border border-card-border bg-background px-2 py-1 text-body-sm"
             value={category}
             onChange={(e) => setCategory(e.target.value)}
@@ -147,6 +148,7 @@ export function TreasuryTransactionLog({ countryCode, partyId }: Props) {
             ))}
           </select>
           <select
+            aria-label="Filter transactions by direction"
             className="rounded-md border border-card-border bg-background px-2 py-1 text-body-sm"
             value={direction}
             onChange={(e) => setDirection(e.target.value as "all" | "credit" | "debit")}
@@ -192,8 +194,8 @@ export function TreasuryTransactionLog({ countryCode, partyId }: Props) {
                   <span
                     className={`rounded-full border px-2 py-0.5 text-body-sm font-semibold ${
                       row.direction === "credit"
-                        ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-300"
-                        : "bg-red-500/15 border-red-500/40 text-red-300"
+                        ? "bg-success/15 border-success/40 text-success"
+                        : "bg-error/15 border-error/40 text-error"
                     }`}
                   >
                     {row.direction === "credit" ? "+" : "-"}
@@ -228,7 +230,7 @@ export function TreasuryTransactionLog({ countryCode, partyId }: Props) {
               </div>
               <div
                 className={`shrink-0 tabular-nums font-semibold ${
-                  row.direction === "credit" ? "text-emerald-300" : "text-red-300"
+                  row.direction === "credit" ? "text-success" : "text-error"
                 }`}
               >
                 {row.direction === "credit" ? "+" : "-"}

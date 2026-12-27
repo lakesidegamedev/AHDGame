@@ -64,6 +64,7 @@ describe("legislative constitutional reform across government forms", () => {
     invalidateCachedCountryState(db as unknown as Db, "UK");
     const updated = await getCountryState(db as unknown as Db, "UK");
     expect(updated.governmentType).toBe("parliamentaryRepublic");
+    expect(updated.governmentTypeLabelOverride).toBe("Parliamentary Republic");
     expect(updated.pendingPostConversionElection).toEqual({
       atTurn: 252,
       legacyReservation: 0,

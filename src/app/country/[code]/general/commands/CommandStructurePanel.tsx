@@ -1,5 +1,3 @@
-"use client";
-
 import type { MilitaryCommand, CommanderRef } from "@/lib/military/types";
 import type { MilitaryUnit } from "@/lib/db/types/militaryUnit";
 import { COMMAND_TYPES } from "@/lib/military/config";

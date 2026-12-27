@@ -1,7 +1,6 @@
 "use client";
 
 import type { DossierView } from "@/lib/settlement/queries/dossier";
-import { pillClass } from "@/components/ui/selectedState";
 
 /**
  * Who you are on this board, and which hat you are wearing.
@@ -25,8 +24,8 @@ export function SeatSwitcher({ view, mode, onModeChange }: SeatSwitcherProps) {
   const seat = view.viewer.seat;
 
   return (
-    <div className="flex flex-wrap items-center gap-3 rounded-xl border border-card-border bg-card px-4 py-3">
-      <span className="w-20 shrink-0 font-mono text-body-sm font-semibold tracking-widest text-muted">
+    <div className="flex flex-wrap items-center gap-3 rounded-xl border border-card-border bg-card px-4 py-3 shadow-card">
+      <span className="w-20 shrink-0 font-mono text-body-sm font-semibold uppercase tracking-[0.08em] text-muted">
         ACTING AS
       </span>
 
@@ -36,7 +35,11 @@ export function SeatSwitcher({ view, mode, onModeChange }: SeatSwitcherProps) {
             type="button"
             onClick={() => onModeChange("seat")}
             aria-pressed={mode === "seat"}
-            className={`flex flex-col items-start px-3 py-1.5 text-left ${pillClass(mode === "seat")}`}
+            className={`flex flex-col items-start rounded-lg border px-3 py-1.5 text-left transition-colors ${
+              mode === "seat"
+                ? "border-primary bg-primary/10 text-foreground ring-1 ring-primary/30"
+                : "border-card-border bg-background text-muted hover:border-foreground/30 hover:text-foreground"
+            }`}
           >
             <span className="text-body-sm font-semibold">{seat.name}</span>
             <span className="font-mono text-body-sm tracking-wider">
@@ -48,7 +51,11 @@ export function SeatSwitcher({ view, mode, onModeChange }: SeatSwitcherProps) {
             type="button"
             onClick={() => onModeChange("personal")}
             aria-pressed={mode === "personal"}
-            className={`flex flex-col items-start px-3 py-1.5 text-left ${pillClass(mode === "personal")}`}
+            className={`flex flex-col items-start rounded-lg border px-3 py-1.5 text-left transition-colors ${
+              mode === "personal"
+                ? "border-primary bg-primary/10 text-foreground ring-1 ring-primary/30"
+                : "border-card-border bg-background text-muted hover:border-foreground/30 hover:text-foreground"
+            }`}
           >
             <span className="text-body-sm font-semibold">Yourself</span>
             <span className="font-mono text-body-sm tracking-wider">

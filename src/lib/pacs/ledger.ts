@@ -19,6 +19,8 @@ export function makePoliticalLedgerEntry(input: {
   targetId?: ObjectId | string;
   targetName?: string;
   billId?: ObjectId;
+  citedBillId?: ObjectId;
+  citedBillTitle?: string;
   electionId?: ObjectId;
   candidateId?: ObjectId;
   memo?: string;
@@ -45,6 +47,8 @@ export function makePoliticalLedgerEntry(input: {
   if (input.targetId !== undefined) entry.targetId = input.targetId;
   if (input.targetName !== undefined) entry.targetName = input.targetName;
   if (input.billId !== undefined) entry.billId = input.billId;
+  if (input.citedBillId !== undefined) entry.citedBillId = input.citedBillId;
+  if (input.citedBillTitle !== undefined) entry.citedBillTitle = input.citedBillTitle;
   if (input.electionId !== undefined) entry.electionId = input.electionId;
   if (input.candidateId !== undefined) entry.candidateId = input.candidateId;
   if (input.memo !== undefined) entry.memo = input.memo;

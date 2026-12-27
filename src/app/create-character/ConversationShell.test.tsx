@@ -255,20 +255,20 @@ describe("ConversationShell toggle round-trip", () => {
   it("preserves active and reached steps across a chat/classic round-trip", () => {
     render(<ToggleHarness />);
 
-    // Walk to the region step with a named politician.
+    // Walk to the compass step with a named politician.
     fireEvent.click(continueButton());
     fireEvent.change(screen.getByLabelText("Politician name"), {
       target: { value: "Eleanor Vance" },
     });
     fireEvent.click(continueButton());
-    expect(screen.getByText("Content for region")).toBeTruthy();
+    expect(screen.getByText("Content for compass")).toBeTruthy();
 
     // Toggle to the classic form and back: no re-walk to Country.
     fireEvent.click(screen.getByRole("button", { name: "Show all steps" }));
     expect(screen.getByText("Classic form")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Try guided chat" }));
 
-    expect(screen.getByText("Content for region")).toBeTruthy();
+    expect(screen.getByText("Content for compass")).toBeTruthy();
     expect(screen.queryByText("Content for country")).toBeNull();
     // Reached steps stay directly reachable after the round-trip.
     expect(screen.getByRole("button", { name: "Go to The politician" })).toBeTruthy();
@@ -283,7 +283,7 @@ describe("ConversationShell toggle round-trip", () => {
       target: { value: "Albus Stone" },
     });
     fireEvent.click(continueButton());
-    expect(screen.getByText("Content for region")).toBeTruthy();
+    expect(screen.getByText("Content for compass")).toBeTruthy();
     expect(screen.getByRole("list", { name: "Your answers so far" }).textContent).toContain(
       "Albus Stone"
     );

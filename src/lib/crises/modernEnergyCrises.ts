@@ -5,6 +5,7 @@ import type {
   CrisisTemplate,
 } from "@/lib/db/types/crisis";
 import { fx, marginShock } from "@/lib/crises/templateHelpers";
+import { MODERN_AFTERMATH_BY_NAME } from "@/lib/crises/modernFollowupNodes";
 
 /**
  * Crisis templates for the 2027 to 2050 world. Each one carries a `fromYear` and
@@ -65,15 +66,19 @@ export interface ModernCrisisSpec {
   outcome: { message: string; effects: CrisisEffect[] };
 }
 
-export function option(o: ModernOption): CrisisDecisionOption {
+function optionTo(o: ModernOption, nextNodeId: string): CrisisDecisionOption {
   return {
     optionId: o.id,
     label: o.label,
     description: o.description,
-    nextNodeId: "fund",
+    nextNodeId,
     effects: o.effects,
     ...(o.cutsTurns ? { durationReductionTurns: o.cutsTurns } : {}),
   };
+}
+
+export function option(o: ModernOption): CrisisDecisionOption {
+  return optionTo(o, "fund");
 }
 
 export function random(
@@ -86,6 +91,8 @@ export function random(
 
 export function modernCrisis(spec: ModernCrisisSpec): CrisisTemplate {
   const scope = spec.scope ?? "country";
+  const aftermath = MODERN_AFTERMATH_BY_NAME[spec.name];
+  const secondNodeId = aftermath ? "aftermath" : "fund";
   return {
     name: spec.name,
     heroImage: spec.heroImage,
@@ -110,44 +117,54 @@ export function modernCrisis(spec: ModernCrisisSpec): CrisisTemplate {
           description: spec.prompt.description,
           requiredRoles: ["headOfState"],
           timeLimitMinutes: null,
-          options: spec.options.map(option),
+          options: spec.options.map((o) => optionTo(o, secondNodeId)),
         },
-        {
-          nodeId: "fund",
-          type: "collective",
-          title: spec.fund.title,
-          description: spec.fund.description,
-          collectiveTarget: spec.fund.target,
-          collectiveCurrency: "USD",
-          requiredRoles: ["headOfState", "cabinet"],
-          timeLimitMinutes: 1440,
-          options: [
-            {
-              optionId: "contribute_10m",
-              label: "Contribute $1B",
-              description: "Commit $1B to the recovery fund.",
-              collectiveContribution: 1_000_000_000,
-              nextNodeId: "terminal",
-              effects: [],
+        aftermath
+          ? {
+              nodeId: "aftermath",
+              type: "choice",
+              title: aftermath.title,
+              description: aftermath.description,
+              requiredRoles: ["headOfState"],
+              timeLimitMinutes: null,
+              options: aftermath.options,
+            }
+          : {
+              nodeId: "fund",
+              type: "collective",
+              title: spec.fund.title,
+              description: spec.fund.description,
+              collectiveTarget: spec.fund.target,
+              collectiveCurrency: "USD",
+              requiredRoles: ["headOfState", "cabinet"],
+              timeLimitMinutes: 1440,
+              options: [
+                {
+                  optionId: "contribute_10m",
+                  label: "Contribute $1B",
+                  description: "Commit $1B to the recovery fund.",
+                  collectiveContribution: 1_000_000_000,
+                  nextNodeId: "terminal",
+                  effects: [],
+                },
+                {
+                  optionId: "contribute_5m",
+                  label: "Contribute $500M",
+                  description: "Commit $500M to the recovery fund.",
+                  collectiveContribution: 500_000_000,
+                  nextNodeId: "terminal",
+                  effects: [],
+                },
+                {
+                  optionId: "decline",
+                  label: "Decline",
+                  description: "No contribution.",
+                  collectiveContribution: 0,
+                  nextNodeId: "terminal",
+                  effects: [],
+                },
+              ],
             },
-            {
-              optionId: "contribute_5m",
-              label: "Contribute $500M",
-              description: "Commit $500M to the recovery fund.",
-              collectiveContribution: 500_000_000,
-              nextNodeId: "terminal",
-              effects: [],
-            },
-            {
-              optionId: "decline",
-              label: "Decline",
-              description: "No contribution.",
-              collectiveContribution: 0,
-              nextNodeId: "terminal",
-              effects: [],
-            },
-          ],
-        },
         {
           nodeId: "terminal",
           type: "terminal",

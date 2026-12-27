@@ -36,15 +36,15 @@ export const CONSTRUCTION_STRATEGIES: SectorStrategy[] = [
     // timber 0.10 to 0.08.
     supply: { construction_services: 0.45 },
     demand: {
-      building_materials: 0.13,
-      steel: 0.13,
-      energy: 0.12,
-      vehicles: 0.08,
-      financial_services: 0.05,
-      rare_earth: 0.04,
-      natural_gas: 0.02,
-      timber: 0.07,
-      plastics: 0.06,
+      building_materials: 0.059,
+      steel: 0.059,
+      energy: 0.054,
+      vehicles: 0.036,
+      financial_services: 0.023,
+      rare_earth: 0.018,
+      natural_gas: 0.009,
+      timber: 0.032,
+      plastics: 0.027,
     },
   },
   {
@@ -57,12 +57,12 @@ export const CONSTRUCTION_STRATEGIES: SectorStrategy[] = [
     supply: { construction_services: 0.55, building_materials: 0.08 },
     // Market recovery phase 1 (2026-10-18): inputs trimmed to reach the 15-25% base margin band.
     demand: {
-      building_materials: 0.18,
-      steel: 0.105,
-      energy: 0.081,
-      vehicles: 0.05,
-      consulting_services: 0.05,
-      plastics: 0.06,
+      building_materials: 0.135,
+      steel: 0.079,
+      energy: 0.061,
+      vehicles: 0.038,
+      consulting_services: 0.038,
+      plastics: 0.045,
     },
   },
   {

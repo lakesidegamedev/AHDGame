@@ -49,6 +49,7 @@ vi.mock("@/lib/api/requireAuth", () => ({
 vi.mock("@/lib/gameState", () => ({
   getGameState: vi.fn().mockResolvedValue({ _id: "current", currentTurn: 100 }),
   getGameStateCore: vi.fn().mockResolvedValue({ _id: "current", currentTurn: 100 }),
+  getCachedGameStateCore: vi.fn().mockResolvedValue({ _id: "current", currentTurn: 100 }),
 }));
 vi.mock("@/lib/discordWebhooks", () => ({
   sendMultiCountryGameEvent: vi.fn().mockResolvedValue(undefined),
@@ -306,6 +307,7 @@ describe("GET /api/banking/corporation/[id]", () => {
         "rates",
         "reserveRatio",
         "risk",
+        "solvencyRunway",
         "switchableTypes",
         "underwritingReceipts",
         "visible",
@@ -342,6 +344,7 @@ describe("GET /api/banking/corporation/[id]", () => {
         "discountWindowDebt",
         "equityCeiling",
         "fundingCapacity",
+        "insolventSinceTurn",
         "interbankDebt",
         "lastBankingDepositInterest",
         "lastBankingFacilityInterest",
@@ -369,12 +372,14 @@ describe("GET /api/banking/corporation/[id]", () => {
         "propBookMarkValue",
         "requireApproval",
         "requiredReserves",
+        "riskTierPolicy",
         "sovereignTreasuryMarkValue",
         "status",
         "stressedCapitalRatio",
         "totalDeposits",
         "totalLoans",
         "type",
+        "undercapitalizedSinceTurn",
         "upstreamCapacity",
         "warningBand",
       ]);

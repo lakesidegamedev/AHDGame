@@ -1,18 +1,33 @@
 "use client";
 
 import { Suspense } from "react";
-import dynamic from "next/dynamic";
+import { USCongressPage } from "@/app/congress/CongressClient";
+import type { ChamberTab, LeaderStrip } from "@/app/congress/components/CongressConstants";
+import type { CongressMembersResponse } from "@/lib/congress/types";
 import { LegislatureSkeleton } from "./LegislatureSkeleton";
 
-const USCongressPage = dynamic(
-  () => import("@/app/congress/CongressClient").then((module) => module.USCongressPage),
-  { ssr: false }
-);
+interface USLegislatureClientProps {
+  initialChamber: ChamberTab;
+  initialActiveChamberData: CongressMembersResponse | null;
+  initialLeaders: LeaderStrip[] | null;
+}
 
-export function USLegislatureClient() {
+export function USLegislatureClient({
+  initialChamber,
+  initialActiveChamberData,
+  initialLeaders,
+}: USLegislatureClientProps) {
   return (
-    <Suspense fallback={<LegislatureSkeleton />}>
-      <USCongressPage countryId="US" />
-    </Suspense>
+    <div className="min-h-[720px]">
+      <Suspense fallback={<LegislatureSkeleton />}>
+        <USCongressPage
+          countryId="US"
+          initialChamber={initialChamber}
+          initialSenateData={initialChamber === "senate" ? initialActiveChamberData : null}
+          initialHouseData={initialChamber === "house" ? initialActiveChamberData : null}
+          initialLeaders={initialLeaders}
+        />
+      </Suspense>
+    </div>
   );
 }

@@ -18,7 +18,7 @@ import { AdminVersionBlock } from "./components/AdminVersionBlock";
 import { classifyItem, parseAdminChangelog } from "./changelogUtils";
 import { HeroImage } from "@/components/HeroImage";
 import { CHANGELOG_HERO_SRC } from "@/app/changelog/heroImage";
-import { HeroStatsStrip } from "@/components/ui";
+import { HeroStatsStrip } from "@/components/ui/HeroStatsStrip";
 import { LocalTime } from "@/components/time/LocalTime";
 import { NPP_ENGINE_VERSION } from "@/lib/nppAutonomy/engineVersion";
 
@@ -146,7 +146,7 @@ export function ChangelogClient({ publicPosts }: ChangelogClientProps) {
                   onClick={() => setAdminView(!adminView)}
                   className={`shrink-0 rounded-lg border px-3 py-1.5 text-body-sm font-medium transition-colors ${
                     adminView
-                      ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20"
+                      ? "border-success/40 bg-success/15 text-success hover:bg-success/25"
                       : "border-white/20 bg-white/10 text-white/80 hover:bg-white/20 hover:text-white"
                   }`}
                 >

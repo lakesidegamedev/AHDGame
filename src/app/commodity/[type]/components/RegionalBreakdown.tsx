@@ -307,7 +307,7 @@ export default function RegionalBreakdown({
               <tbody key={group.country}>
                 <tr>
                   <td colSpan={6} className="pb-1 pt-4">
-                    <span className="flex items-center gap-1.5 text-body-sm font-bold uppercase tracking-wider text-muted-foreground">
+                    <span className="flex items-center gap-1.5 text-body-sm font-bold uppercase tracking-wider text-muted">
                       <CountryFlag country={group.country as CountryId} size="sm" />
                       {resolveCountryName(group.country as CountryId)}
                       <span className="font-normal normal-case tracking-normal text-muted">

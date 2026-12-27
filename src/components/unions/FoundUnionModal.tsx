@@ -3,12 +3,14 @@
 import { InlineError } from "@/components/ui/InlineError";
 import { apiErrorText } from "@/lib/errors/catalog";
 import { useState } from "react";
-import { Modal } from "@/components/ui";
+import { Modal } from "@/components/ui/Modal";
 import {
   OPERATING_SECTOR_TYPE_LABELS,
   type OperatingSectorType,
 } from "@/lib/constants/corporationsClient";
-import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencyCodes";
+import { getSeedCurrencyCode } from "@/lib/currency/rules/seedCurrencyCode";
+import { useWorldFlags } from "@/hooks/useWorldFlags";
+import type { CountryId } from "@/lib/constants/countriesCore";
 import { MAX_UNION_NAME_LENGTH, MIN_UNION_NAME_LENGTH } from "@/lib/unions/unionFounding";
 
 interface FoundUnionModalProps {
@@ -47,7 +49,8 @@ export function FoundUnionModal({
   const [founding, setFounding] = useState(false);
   const [error, setError] = useState("");
 
-  const currency = COUNTRY_CURRENCY_MAP[countryId as keyof typeof COUNTRY_CURRENCY_MAP] ?? "";
+  const worldFlags = useWorldFlags();
+  const currency = getSeedCurrencyCode(countryId as CountryId, worldFlags.preset);
   const trimmedName = name.trim();
   // Bounds match the server's exactly. They did not before: this asked for 3 to
   // 80 characters while the command enforces 2 to 60, so a long name passed the

@@ -21,6 +21,8 @@ export const AUTH_OUTCOMES = new Map([
   ["resolveWriteContext", "ok"],
   ["authorizeBattleAction", "error"],
   ["requireDefenceHolder", "error"],
+  ["requireAntagonistToken", "ok"],
+  ["requireWorldAccessToken", "ok"],
   ["canNominateForFomcSeat", "allowed"],
   ["requireCron", "permission"],
   ["requireBotToken", "permission"],
@@ -28,6 +30,7 @@ export const AUTH_OUTCOMES = new Map([
   ["requireLakesideToken", "permission"],
   ["requireSingleplayer", "denial"],
   ["requireConfirmedSecretary", "denial"],
+  ["requireSupportPreviewServiceAuth", "denial"],
 ]);
 
 export const ASYNC_GUARDS = new Set([
@@ -37,6 +40,14 @@ export const ASYNC_GUARDS = new Set([
   "parseAndVerifyPatreonWebhook",
   "parseJsonBody",
   "parseFormData",
+  "getAuthUser",
+  "getAuthUserWithCharacter",
+  "getAuthUserFromToken",
+  "getAuthAdmin",
+  "getAuthModerator",
+  "verifyAuth",
+  "verifyAuthToken",
+  "validateUserApiKey",
 ]);
 
 const PROMISE_COMBINATORS = new Set(["all", "allSettled", "race", "any"]);
@@ -46,6 +57,23 @@ function isProperlyHandled(node) {
   if (!parent) return false;
 
   if (parent.type === "AwaitExpression" || parent.type === "ReturnStatement") return true;
+  if (
+    parent.type === "ConditionalExpression" &&
+    (parent.consequent === node || parent.alternate === node)
+  ) {
+    return isProperlyHandled(parent);
+  }
+  if (
+    parent.type === "CallExpression" &&
+    parent.callee.type === "Identifier" &&
+    parent.callee.name === "expect" &&
+    parent.parent?.type === "MemberExpression" &&
+    parent.parent.object === parent &&
+    parent.parent.property.type === "Identifier" &&
+    (parent.parent.property.name === "resolves" || parent.parent.property.name === "rejects")
+  ) {
+    return true;
+  }
   if (parent.type === "ArrowFunctionExpression" && parent.body === node) return true;
   if (parent.type === "UnaryExpression" && parent.operator === "void") return true;
   if (

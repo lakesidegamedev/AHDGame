@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { EXTRACTABLE_RESOURCES, COMMODITY_LABELS } from "@/lib/constants/commoditiesCore";
 import type { ExtractableResource } from "@/lib/constants/commoditiesCore";
-import { Modal } from "@/components/ui";
+import { Modal } from "@/components/ui/Modal";
 import { apiErrorText } from "@/lib/errors/catalog";
 
 interface Props {

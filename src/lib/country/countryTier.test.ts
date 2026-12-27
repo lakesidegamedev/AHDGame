@@ -37,11 +37,11 @@ describe("resolveCountryTier", () => {
 describe("country tier snapshot", () => {
   it("resolves the 2027 rows the reset writes", () => {
     const docs = [
-      ...["UK", "DE", "JP", "CN"].map((id) => row(id, { status: "beta" })),
-      ...["IE", "BR", "NG", "RU", "PL", "HU", "RO", "BG"].map((id) =>
+      ...["UK", "DE", "JP", "CN", "RU", "FR", "BR"].map((id) => row(id, { status: "beta" })),
+      ...["IE", "NG", "PL", "HU", "RO", "BG"].map((id) =>
         row(id, { status: "beta", backgroundCountry: true })
       ),
-      ...["FR", "IT", "ES", "SE", "TR", "AT", "FI", "GR"].map((id) =>
+      ...["IT", "ES", "SE", "TR", "AT", "FI", "GR"].map((id) =>
         row(id, { status: "beta", backgroundCountry: true })
       ),
       row("DD", { absentInEra: true }),
@@ -51,11 +51,14 @@ describe("country tier snapshot", () => {
     const tiers = buildCountryTierSnapshot(docs);
     expect(tiers.tierOf("US")).toBe("player");
     expect(tiers.tierOf("UK")).toBe("npp");
-    expect(tiers.tierOf("FR")).toBe("background");
+    expect(tiers.tierOf("FR")).toBe("npp");
+    expect(tiers.tierOf("BR")).toBe("npp");
+    expect(tiers.tierOf("IT")).toBe("background");
     expect(tiers.tierOf("DD")).toBe("absent");
-    expect(tiers.backgroundIds).toHaveLength(16);
-    expect(tiers.fullSimulationIds).not.toContain("FR");
-    expect(tiers.fullSimulationIds).toEqual(expect.arrayContaining(["US", "UK", "DE", "JP", "CN"]));
+    expect(tiers.backgroundIds).toHaveLength(13);
+    expect(tiers.fullSimulationIds).toEqual(
+      expect.arrayContaining(["US", "UK", "DE", "JP", "CN", "RU", "FR", "BR"])
+    );
     // Background countries stay registered: pages, currency and exchange rate.
     expect(tiers.registeredIds).toContain("FR");
   });

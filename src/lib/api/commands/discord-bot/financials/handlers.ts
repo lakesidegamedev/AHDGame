@@ -30,7 +30,7 @@ import {
 import { corporateBondMaturityLiquidity } from "@/lib/bonds/corporateCredit";
 import { isBondDefaultCreditPenaltyActive } from "@/lib/bonds/corporateBondDefault";
 import { getCountryConfig } from "@/lib/constants/countries";
-import { getGameState } from "@/lib/gameState";
+import { getCachedGameStateCore } from "@/lib/gameState";
 import { getRoundedPublicMarketCap } from "@/lib/corporations/marketQuote";
 import { sectorEconomicRevenue } from "@/lib/corporations/sectorRevenueBasis";
 import { readPlantsPnl } from "@/lib/corporations/plantsPnlBasis";
@@ -99,7 +99,7 @@ export async function GET(request: Request) {
         .find({ corporationId: corporation._id, matured: false })
         .sort({ createdAt: -1 })
         .toArray(),
-      getGameState(),
+      getCachedGameStateCore(db),
     ]);
 
     const currentTurn = gameState?.currentTurn ?? 1;

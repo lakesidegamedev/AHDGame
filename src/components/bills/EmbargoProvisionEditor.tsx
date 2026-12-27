@@ -44,9 +44,9 @@ export function EmbargoProvisionEditor({ value, onChange, countryId, enabledCoun
   }
 
   return (
-    <div className="space-y-3 rounded-xl border border-dashed border-purple-500/35 bg-purple-500/5 p-4">
+    <div className="space-y-3 rounded-xl border border-dashed border-secondary/35 bg-secondary/5 p-4">
       <div className="flex items-center justify-between">
-        <h4 className="text-body-sm font-semibold uppercase tracking-wider text-purple-200/80">
+        <h4 className="text-body-sm font-semibold uppercase tracking-wider text-secondary">
           Embargo provisions
         </h4>
         <span className="text-body-sm text-muted">
@@ -232,7 +232,7 @@ export function EmbargoProvisionEditor({ value, onChange, countryId, enabledCoun
         type="button"
         onClick={addRow}
         disabled={rows.length >= MAX_PROVISIONS}
-        className="w-full rounded-lg border border-dashed border-purple-500/40 bg-purple-500/10 px-3 py-2 text-body-sm font-medium text-purple-200 hover:bg-purple-500/20 disabled:cursor-not-allowed disabled:opacity-40"
+        className="w-full rounded-lg border border-dashed border-secondary/40 bg-secondary/10 px-3 py-2 text-body-sm font-medium text-secondary hover:bg-secondary/20 disabled:cursor-not-allowed disabled:opacity-40"
       >
         + Add another embargo provision
       </button>

@@ -640,7 +640,7 @@ describe("donor quote matches debit and result through one source", () => {
     expect(strong).toEqual({ ok: true, apCost: 4, fundCostAnchor: 2_542, donorGain: 1 });
   });
   it("quote, AP debit, fund debit and result agree across a sweep", () => {
-    const levels = [0, 10, 25, 50, 65, 75];
+    const levels = [0, 10, 25, 50, 65, 74];
     const fundraisingStats = [1, 5.5, 10];
     for (const state of [donorState(), richState()]) {
       for (const level of levels) {
@@ -670,14 +670,14 @@ describe("donor quote matches debit and result through one source", () => {
     }
   });
   it("a test-only level bump moves quote and debit together", () => {
-    // One base input changes (level 10 -> 75, crossing AP tiers 5 -> 20);
+    // One base input changes (level 10 -> 74, crossing AP tiers 5 -> 20);
     // both the displayed quote and the debited/applied result must follow it
     // through the same function, with no second formula edit.
     const before = quoteBuildDonorBaseAction(
       { donorBaseLevel: 10, fundraising: 5.5 },
       DONOR_TARGET
     );
-    const after = quoteBuildDonorBaseAction({ donorBaseLevel: 75, fundraising: 5.5 }, DONOR_TARGET);
+    const after = quoteBuildDonorBaseAction({ donorBaseLevel: 74, fundraising: 5.5 }, DONOR_TARGET);
     expect(before.ok && after.ok).toBe(true);
     if (!before.ok || !after.ok) return;
     expect(after.apCost).toBe(20);
@@ -685,12 +685,18 @@ describe("donor quote matches debit and result through one source", () => {
     expect(after.fundCostAnchor).toBeGreaterThan(before.fundCostAnchor);
     const state = donorState();
     const effectBefore = ACTIONS.buildDonorBase.effect(donorCharacter(10), state);
-    const effectAfter = ACTIONS.buildDonorBase.effect(donorCharacter(75), state);
+    const effectAfter = ACTIONS.buildDonorBase.effect(donorCharacter(74), state);
     expect(effectBefore.fundsChange).toBe(-before.fundCostAnchor);
     expect(effectAfter.fundsChange).toBe(-after.fundCostAnchor);
     expect(effectAfter.donorBaseLevelChange).toBe(after.donorGain);
-    expect(getActionPointCost(donorCharacter(75), "buildDonorBase")).toBe(after.apCost);
+    expect(getActionPointCost(donorCharacter(74), "buildDonorBase")).toBe(after.apCost);
     expect(getActionPointCost(donorCharacter(10), "buildDonorBase")).toBe(before.apCost);
+  });
+  it("caps donor base expansion and fundraising yield at level 75", () => {
+    expect(
+      quoteBuildDonorBaseAction({ donorBaseLevel: 75, fundraising: 5.5 }, DONOR_TARGET)
+    ).toEqual({ ok: false, error: "Donor network is already at the maximum level (75)." });
+    expect(calculateFundraisingAmount(200, 100)).toBe(calculateFundraisingAmount(75, 100));
   });
   it("a test-only fundraising bump moves quoted and applied cost together", () => {
     const weak = quoteBuildDonorBaseAction({ donorBaseLevel: 25, fundraising: 1 }, DONOR_TARGET);

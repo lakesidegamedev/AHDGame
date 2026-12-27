@@ -4,7 +4,7 @@ import React, { useState } from "react";
 import { pickDefaultPartyId } from "@/lib/elections/defaultPrimaryParty";
 import { RunningMateSelector } from "./RunningMateSelector";
 import { PartyLogo } from "@/components/PartyLogo";
-import { Card } from "@/components/ui";
+import { Card } from "@/components/ui/Card";
 import { PartySection } from "./ElectionDetailComponents";
 import { YourStandingCard } from "./YourStandingCard";
 import type { ElectionDetail, PartyGroup } from "./ElectionDetailTypes";

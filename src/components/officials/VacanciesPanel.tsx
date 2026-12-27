@@ -2,6 +2,8 @@
 import { displayCanadianRegionCode } from "@/lib/countries/ca/regionCodes";
 
 import { useState } from "react";
+import Link from "next/link";
+import { StateFlag } from "@/components/StateFlag";
 import AppointSenatorModal from "../governors/AppointSenatorModal";
 
 interface SenateVacancy {
@@ -36,17 +38,21 @@ export default function VacanciesPanel({
     senateVacancies.length > 0 || houseVacancies.length > 0 || governorVacancies.length > 0;
 
   if (!hasVacancies) {
-    return null;
+    return (
+      <div className="rounded-xl border border-card-border bg-card p-8 text-center shadow-card">
+        <p className="text-body text-muted">All tracked offices are currently filled.</p>
+      </div>
+    );
   }
 
   return (
     <>
-      <div className="rounded-xl border border-card-border bg-card p-6">
+      <div className="rounded-xl border border-card-border bg-card p-6 shadow-card">
         <h2 className="mb-4 text-heading font-semibold text-foreground">Current vacancies</h2>
 
         {senateVacancies.length > 0 && (
           <div className="mb-4">
-            <h3 className="mb-2 font-medium text-foreground">US Senate</h3>
+            <h3 className="mb-2 text-body-lg font-medium text-foreground">US Senate</h3>
             <div className="space-y-2">
               {senateVacancies.map((vacancy, index) => {
                 const canAppoint = isGovernor && governorState === vacancy.state;
@@ -54,15 +60,21 @@ export default function VacanciesPanel({
                 return (
                   <div
                     key={index}
-                    className="flex items-center justify-between rounded-lg bg-card-elevated border border-card-border px-3 py-2"
+                    className="flex items-center justify-between gap-2 rounded-lg border border-card-border bg-card-elevated px-3 py-2"
                   >
-                    <span className="text-body text-foreground">
-                      {displayCanadianRegionCode(vacancy.state)}, Class {vacancy.senateClass}
-                    </span>
+                    <Link
+                      href={`/country/us/region/${vacancy.state.toLowerCase()}`}
+                      className="inline-flex items-center gap-2 text-body text-foreground transition-colors hover:text-primary hover:underline"
+                    >
+                      <StateFlag stateId={vacancy.state} size="sm" />
+                      <span>
+                        {displayCanadianRegionCode(vacancy.state)}, Class {vacancy.senateClass}
+                      </span>
+                    </Link>
                     {canAppoint && (
                       <button
                         onClick={() => handleAppointClick(vacancy)}
-                        className="rounded-md bg-primary px-3 py-1 text-body-sm font-medium text-primary-foreground hover:bg-primary-dark transition-colors"
+                        className="rounded-md bg-primary px-3 py-1 text-body-sm font-medium text-primary-foreground transition-colors hover:bg-primary-dark"
                       >
                         Appoint replacement
                       </button>
@@ -76,15 +88,23 @@ export default function VacanciesPanel({
 
         {houseVacancies.length > 0 && (
           <div className="mb-4">
-            <h3 className="mb-2 font-medium text-foreground">US House</h3>
+            <h3 className="mb-2 text-body-lg font-medium text-foreground">US House</h3>
             <div className="space-y-2">
               {houseVacancies.map((vacancy, index) => (
                 <div
                   key={index}
-                  className="rounded-lg bg-card-elevated border border-card-border px-3 py-2 text-body text-foreground"
+                  className="rounded-lg border border-card-border bg-card-elevated px-3 py-2 text-body text-foreground"
                 >
-                  {displayCanadianRegionCode(vacancy.state)}
-                  {vacancy.district ? `-${vacancy.district}` : ""} (vacant)
+                  <Link
+                    href={`/country/us/region/${vacancy.state.toLowerCase()}`}
+                    className="inline-flex items-center gap-2 transition-colors hover:text-primary hover:underline"
+                  >
+                    <StateFlag stateId={vacancy.state} size="sm" />
+                    <span>
+                      {displayCanadianRegionCode(vacancy.state)}
+                      {vacancy.district ? `-${vacancy.district}` : ""} (vacant)
+                    </span>
+                  </Link>
                 </div>
               ))}
             </div>
@@ -93,14 +113,20 @@ export default function VacanciesPanel({
 
         {governorVacancies.length > 0 && (
           <div>
-            <h3 className="mb-2 font-medium text-foreground">Governors</h3>
+            <h3 className="mb-2 text-body-lg font-medium text-foreground">Governors</h3>
             <div className="space-y-2">
               {governorVacancies.map((vacancy, index) => (
                 <div
                   key={index}
-                  className="rounded-lg bg-card-elevated border border-card-border px-3 py-2 text-body text-foreground"
+                  className="rounded-lg border border-card-border bg-card-elevated px-3 py-2 text-body text-foreground"
                 >
-                  {displayCanadianRegionCode(vacancy.state)} (vacant)
+                  <Link
+                    href={`/country/us/region/${vacancy.state.toLowerCase()}`}
+                    className="inline-flex items-center gap-2 transition-colors hover:text-primary hover:underline"
+                  >
+                    <StateFlag stateId={vacancy.state} size="sm" />
+                    <span>{displayCanadianRegionCode(vacancy.state)} (vacant)</span>
+                  </Link>
                 </div>
               ))}
             </div>

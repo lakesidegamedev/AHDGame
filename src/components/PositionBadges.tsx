@@ -48,7 +48,7 @@ function econBadgeColor(v: number, _mode: PositionMode, countryId?: string): str
     return european
       ? "bg-blue-500/15 text-blue-500 border-blue-500/40"
       : "bg-red-500/15 text-red-500 border-red-500/40";
-  return "bg-muted/20 text-muted-foreground border-border";
+  return "bg-muted/20 text-muted border-card-border";
 }
 
 function socialBadgeColor(v: number, _mode: PositionMode): string {
@@ -57,7 +57,7 @@ function socialBadgeColor(v: number, _mode: PositionMode): string {
   const isTrad = bucket > 0;
   if (isLib) return "bg-teal-500/15 text-teal-500 border-teal-500/40";
   if (isTrad) return "bg-amber-500/15 text-amber-500 border-amber-500/40";
-  return "bg-muted/20 text-muted-foreground border-border";
+  return "bg-muted/20 text-muted border-card-border";
 }
 
 function getEconLabel(v: number, mode: PositionMode): string {

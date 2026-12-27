@@ -6,7 +6,7 @@ import { apiErrorText } from "@/lib/errors/catalog";
 import { Fragment, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useCurrency } from "@/contexts/CurrencyContext";
-import { Skeleton } from "@/components/ui";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { FundTradePanel } from "@/components/indexFunds/FundTradePanel";
 import { legacyAdjustedDisplayUnits } from "@/lib/indexFunds/unitAccounting";
 import type { CurrencyCode } from "@/lib/constants/currencies";

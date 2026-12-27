@@ -17,16 +17,14 @@ const ONE_YEAR_SECONDS = 60 * 60 * 24 * 365;
  * runs it immediately, so this browser picks the change up on the next page.
  */
 export function applyExperimentalUiCookie(response: NextResponse, enabled: boolean): NextResponse {
-  if (enabled) {
-    response.cookies.set(EXPERIMENTAL_UI_COOKIE, "1", {
-      httpOnly: true,
-      sameSite: "lax",
-      secure: process.env.NODE_ENV === "production",
-      path: "/",
-      maxAge: ONE_YEAR_SECONDS,
-    });
-  } else {
-    response.cookies.delete(EXPERIMENTAL_UI_COOKIE);
-  }
+  // Persist explicit "0" when disabled so template.tsx knows the preference is
+  // settled and does not fall back to a database auth lookup on every navigation.
+  response.cookies.set(EXPERIMENTAL_UI_COOKIE, enabled ? "1" : "0", {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+    maxAge: ONE_YEAR_SECONDS,
+  });
   return response;
 }

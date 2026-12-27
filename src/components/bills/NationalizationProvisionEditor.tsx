@@ -297,7 +297,7 @@ export function NationalizationProvisionEditor({
       ))}
 
       {hasNatPriv && (
-        <p className="text-body-sm text-amber-400">
+        <p className="text-body-sm text-warning">
           Passing this bill will require a <span className="font-semibold">{passRule.label}</span>
           {passRule.rule === "twoThirds" ? " of votes cast in each chamber" : ""}.
         </p>

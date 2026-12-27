@@ -5,7 +5,7 @@ import { apiErrorText } from "@/lib/errors/catalog";
 import { useState } from "react";
 import type { CountryId } from "@/lib/constants/countriesCore";
 import type { CurrencyCode } from "@/lib/constants/currencies";
-import { Button } from "@/components/ui";
+import { Button } from "@/components/ui/Button";
 import { InfoTooltip } from "@/components/InfoTooltip";
 import type { ForexSpreadView } from "@/app/centralbank/[currency]/components/CentralBankInterventionTab";
 

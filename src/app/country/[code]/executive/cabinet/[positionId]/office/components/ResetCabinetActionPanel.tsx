@@ -2,8 +2,37 @@
 
 import { useState } from "react";
 import { useToast } from "@/contexts/ToastContext";
+import { toastErrorText } from "@/lib/errors/catalog";
 import type { CabinetOfficeData } from "../useCabinetOffice";
 import { useTranslations } from "next-intl";
+
+type ResetAction = NonNullable<CabinetOfficeData["resetCabinetActions"]>["actions"][number];
+
+const SCOPE_LABELS: Record<ResetAction["scope"], string> = {
+  Nat: "National",
+  Vet: "Veterans",
+  NI: "Northern Ireland",
+  SCT: "Scotland",
+  WAL: "Wales",
+};
+
+const COST_CLASS_LABELS: Record<ResetAction["costClass"], string> = {
+  Staff: "Staff (no cash)",
+  Ops: "Operating",
+  Surge: "Surge",
+};
+
+function formatStrength(strength: number, costClass: ResetAction["costClass"]): string {
+  const durationTurns = costClass === "Staff" ? 12 : 24;
+  if (!Number.isFinite(strength)) return "—";
+  return `+${strength.toFixed(2)} pts · ${durationTurns} turns`;
+}
+
+function formatOperatingCost(cost: number, currencySymbol: string): string {
+  if (!Number.isFinite(cost)) return "—";
+  if (cost <= 0) return "No cash cost";
+  return `${currencySymbol}${Math.round(cost).toLocaleString()}`;
+}
 
 export function ResetCabinetActionPanel({
   model,
@@ -48,20 +77,27 @@ export function ResetCabinetActionPanel({
           "cooldown",
         ] as const;
         const blocked = knownReasons.find((entry) => entry === payload.error) ?? reason;
-        throw new Error(
-          blocked ? translate(`blocked.${blocked}`) : (payload.error ?? "Cabinet action failed")
+        showToast(
+          blocked
+            ? translate(`blocked.${blocked}`)
+            : toastErrorText(payload, "Cabinet action failed. Please try again."),
+          "error"
         );
+        return;
       }
       showToast("Cabinet action is now active", "success");
       onUpdate();
-    } catch (error) {
-      showToast(error instanceof Error ? error.message : "Cabinet action failed", "error");
+    } catch {
+      showToast("Cabinet action failed. Please try again.", "error");
     } finally {
       setSubmitting(null);
     }
   };
   return (
-    <section className="rounded-xl border border-border bg-card p-5" aria-label="Cabinet actions">
+    <section
+      className="rounded-xl border border-card-border bg-card p-5"
+      aria-label="Cabinet actions"
+    >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="text-heading font-semibold text-foreground">Cabinet actions</h2>
@@ -98,13 +134,13 @@ export function ResetCabinetActionPanel({
           return (
             <article
               key={action.id}
-              className="rounded-lg border border-border bg-background p-4"
+              className="flex flex-col rounded-lg border border-card-border bg-background p-4"
               title={action.description}
             >
               <div className="flex items-start justify-between gap-2">
                 <h3 className="font-semibold text-foreground">{action.title}</h3>
-                <span className="rounded bg-muted/20 px-2 py-1 text-body-sm text-muted">
-                  {action.costClass}
+                <span className="shrink-0 rounded bg-muted/20 px-2 py-1 text-body-sm text-muted">
+                  {COST_CLASS_LABELS[action.costClass] ?? action.costClass}
                 </span>
               </div>
               <p className="mt-2 text-body text-muted">{action.brief}</p>
@@ -115,39 +151,44 @@ export function ResetCabinetActionPanel({
                 </div>
                 <div>
                   <dt>Scope</dt>
-                  <dd className="font-medium text-foreground">{action.scope}</dd>
-                </div>
-                <div>
-                  <dt>Temporary strength</dt>
-                  <dd className="font-medium text-success">+{action.strength.toFixed(2)}</dd>
-                </div>
-                <div>
-                  <dt>Operating debit</dt>
                   <dd className="font-medium text-foreground">
-                    {currencySymbol}
-                    {Math.round(action.operatingCost).toLocaleString()}
+                    {SCOPE_LABELS[action.scope] ?? action.scope}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Temporary effect</dt>
+                  <dd className="font-medium text-success">
+                    {formatStrength(action.strength, action.costClass)}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Operating cost</dt>
+                  <dd className="font-medium text-foreground">
+                    {formatOperatingCost(action.operatingCost, currencySymbol)}
                   </dd>
                 </div>
               </dl>
-              <button
-                type="button"
-                disabled={
-                  !canAct ||
-                  action.allowed === false ||
-                  active ||
-                  model.charges < 1 ||
-                  submitting !== null
-                }
-                onClick={() => void issue(action.id)}
-                className="mt-4 rounded-lg bg-primary px-3 py-2 text-body font-semibold text-primary-foreground disabled:cursor-not-allowed disabled:bg-card-border disabled:text-muted"
-              >
-                {active ? "Active" : submitting === action.id ? "Issuing..." : "Use action"}
-              </button>
-              {action.blockReason && (
-                <p className="mt-2 text-body-sm text-muted">
-                  {translate(`blocked.${action.blockReason}`)}
-                </p>
-              )}
+              <div className="mt-auto pt-4">
+                <button
+                  type="button"
+                  disabled={
+                    !canAct ||
+                    action.allowed === false ||
+                    active ||
+                    model.charges < 1 ||
+                    submitting !== null
+                  }
+                  onClick={() => void issue(action.id)}
+                  className="rounded-lg bg-primary px-3 py-2 text-body font-semibold text-primary-foreground disabled:cursor-not-allowed disabled:bg-card-border disabled:text-muted"
+                >
+                  {active ? "Active" : submitting === action.id ? "Issuing..." : "Use action"}
+                </button>
+                {action.blockReason && (
+                  <p className="mt-2 text-body-sm text-muted">
+                    {translate(`blocked.${action.blockReason}`)}
+                  </p>
+                )}
+              </div>
             </article>
           );
         })}

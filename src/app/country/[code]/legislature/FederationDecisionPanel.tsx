@@ -116,12 +116,11 @@ export default function FederationDecisionPanel({
     }
   }
 
-  const Container = embedded ? "div" : "main";
   return (
-    <Container className={embedded ? undefined : "min-h-screen bg-background p-6 text-foreground"}>
+    <div className={embedded ? undefined : "min-h-screen bg-background p-6 text-foreground"}>
       <div className="mx-auto max-w-3xl space-y-5">
         {!embedded && <h1 className="text-heading font-bold">{legislatureName}</h1>}
-        <section className="rounded-lg border border-border bg-card p-5 space-y-4">
+        <section className="rounded-lg border border-card-border bg-card p-5 space-y-4">
           <h2 className="text-heading font-semibold">Federation settlement</h2>
           {!decision && !error && <p>Loading the decision…</p>}
           {decision?.reason && <p>{decision.reason}</p>}
@@ -167,7 +166,7 @@ export default function FederationDecisionPanel({
               );
             })}
           {decision?.proposal?.consents?.map((consent) => (
-            <div key={consent.entityId} className="rounded border border-border p-3 text-body">
+            <div key={consent.entityId} className="rounded border border-card-border p-3 text-body">
               <p className="font-semibold">
                 {t("consentStatus", {
                   entity: consent.entityId,
@@ -185,11 +184,11 @@ export default function FederationDecisionPanel({
               </p>
               {decision.proposal?.canRevise && <p>{t("freshVote")}</p>}
               {financialSections.map(({ key, mode, setMode, shares, setShares }) => (
-                <fieldset key={key} className="space-y-2 rounded border border-border p-3">
+                <fieldset key={key} className="space-y-2 rounded border border-card-border p-3">
                   <legend className="px-1 font-semibold">{t(key)}</legend>
                   <select
                     aria-label={t(key)}
-                    className="w-full rounded border border-border bg-background p-2"
+                    className="w-full rounded border border-card-border bg-background p-2"
                     value={mode}
                     onChange={(event) => setMode(event.target.value)}
                   >
@@ -207,7 +206,7 @@ export default function FederationDecisionPanel({
                             min="0"
                             max="100"
                             step="0.01"
-                            className="w-28 rounded border border-border bg-background p-2"
+                            className="w-28 rounded border border-card-border bg-background p-2"
                             value={shares[entityId] === undefined ? "" : shares[entityId] / 100}
                             onChange={(event) => {
                               const value = event.target.value;
@@ -234,7 +233,7 @@ export default function FederationDecisionPanel({
                     })}
                   </span>
                   <select
-                    className="w-full rounded border border-border bg-background p-2"
+                    className="w-full rounded border border-card-border bg-background p-2"
                     value={custodians[asset.assetId] ?? ""}
                     onChange={(event) =>
                       setCustodians((current) => ({
@@ -273,6 +272,6 @@ export default function FederationDecisionPanel({
           )}
         </section>
       </div>
-    </Container>
+    </div>
   );
 }

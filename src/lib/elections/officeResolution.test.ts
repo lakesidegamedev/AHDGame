@@ -164,3 +164,24 @@ describe("resolveChamberForOffice", () => {
     expect(resolveChamberForOffice("US", "president")).toBeNull();
   });
 });
+
+describe("preset-aware office resolution", () => {
+  it("resolves 2027-default UKR and RU offices when preset is passed", () => {
+    expect(resolveOfficeKeyForElectionType("UKR", "president", "2027-default")).toBe("president");
+    expect(resolveOfficeKeyForElectionType("UKR", "radaDeputy", "2027-default")).toBe("radaDeputy");
+    expect(resolveOfficeKeyForElectionType("UKR", "verkhovnaRada", "2027-default")).toBe(
+      "radaDeputy"
+    );
+    expect(resolveOfficeKeyForElectionType("RU", "dumaDeputy", "2027-default")).toBe("dumaDeputy");
+    expect(resolveChamberForOffice("UKR", "radaDeputy", "2027-default")?.key).toBe("verkhovnaRada");
+
+    const ukr2027 = listCountryOffices("UKR", "2027-default");
+    expect(ukr2027.find((o) => o.key === "president")?.isHeadOfState).toBe(true);
+    expect(ukr2027.find((o) => o.key === "radaDeputy")?.isHeadOfState).toBe(false);
+  });
+
+  it("resolves mxSenate without the broken senate alias", () => {
+    expect(resolveOfficeKeyForElectionType("MX", "mxSenate")).toBe("mxSenate");
+    expect(resolveChamberForOffice("MX", "mxSenate")?.key).toBe("mxSenate");
+  });
+});

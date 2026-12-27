@@ -66,4 +66,28 @@ describe("planFreshGameState", () => {
     });
     expect(unset).not.toHaveProperty("preIteration");
   });
+
+  it("enables and enforces annual appropriations by default for fresh 2027 worlds", () => {
+    const { set, unset } = planFreshGameState({
+      ...opening,
+      preset: "2027-default",
+      resetDate: { year: 2027, week: 1, startingYear: 2027, currentYear: 2027, currentTurn: 1 },
+    });
+
+    expect(set).toMatchObject({
+      preset: "2027-default",
+      appropriationsEnabled: true,
+      appropriationsStartTurn: 1,
+      annualAppropriationsEnforcementEnabled: true,
+    });
+    expect(unset).not.toHaveProperty("appropriationsStartTurn");
+  });
+
+  it("does not enable annual appropriations by default for non-2027 eras", () => {
+    const { set, unset } = planFreshGameState(opening);
+
+    expect(set).not.toHaveProperty("appropriationsEnabled");
+    expect(set).not.toHaveProperty("annualAppropriationsEnforcementEnabled");
+    expect(unset).toHaveProperty("appropriationsStartTurn", "");
+  });
 });

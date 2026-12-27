@@ -5,7 +5,7 @@ import { requireBasicAuth } from "@/lib/api/requireAuth";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 
 import { resolveCorporation, requireCeo } from "@/lib/api/corporations/resolveQuery";
-import { getGameState } from "@/lib/gameState";
+import { getCachedGameStateCore } from "@/lib/gameState";
 import {
   allocateShareholderPool,
   buildPrimeRateMap,
@@ -82,7 +82,7 @@ export async function GET(_request: Request, { params }: RouteParams) {
     const [sectors, centralBanks, gameState, latestHistory, marketMode] = await Promise.all([
       corporateSectorsCollection(db).find({ corporationId: corporation._id }).toArray(),
       centralBanksCollection(db).find({}).toArray(),
-      getGameState(),
+      getCachedGameStateCore(db),
       corporationHistoryCollection<Document>(db).findOne(
         { corporationId: corporation._id },
         { sort: { turn: -1 } }

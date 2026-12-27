@@ -9,7 +9,9 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { useCurrency } from "@/contexts/CurrencyContext";
 import { type CountryId } from "@/lib/constants/countriesCore";
 import { COUNTRY_REGION_LABELS } from "@/lib/country/countryRegionLabels";
-import { COUNTRY_CURRENCY_MAP, CURRENCY_SYMBOLS } from "@/lib/constants/currencyCodes";
+import { getEraAwareCurrencySymbol } from "@/lib/constants/currencyCodes";
+import { getSeedCurrencyCode } from "@/lib/currency/rules/seedCurrencyCode";
+import { useWorldFlags } from "@/hooks/useWorldFlags";
 import type { EconomyIdentity } from "@/lib/constants/economyIdentity";
 import { deriveEconomicOutlook } from "@/lib/economy/outlook";
 import type { CountryEconomyOutlook } from "@/lib/economy/queries/countryEconomyOutlook";
@@ -18,7 +20,7 @@ import { EconomyMasthead } from "@/components/economy/EconomyMasthead";
 import { PulseStrip } from "@/components/economy/PulseStrip";
 const NationalSectorBoard = dynamic(
   () => import("@/components/economy/NationalSectorBoard").then((m) => m.NationalSectorBoard),
-  { loading: () => <Skeleton className="h-64 w-full rounded-lg" /> }
+  { loading: () => <Skeleton className="h-64 w-full rounded-xl" /> }
 );
 
 const RealEconomyPanel = dynamic(
@@ -87,9 +89,15 @@ export function EconomyOutlookClient({
   const loading = status === "loading";
   const error = status === "error";
 
+  const worldFlags = useWorldFlags();
   const { formatAmountChipIn } = useCurrency();
-  const homeCurrency = COUNTRY_CURRENCY_MAP[countryId] ?? "USD";
-  const prefix = CURRENCY_SYMBOLS[homeCurrency];
+  const homeCurrency = getSeedCurrencyCode(countryId, worldFlags.preset);
+  const prefix = getEraAwareCurrencySymbol(
+    homeCurrency,
+    worldFlags.preset,
+    worldFlags.eurozoneEnabled,
+    countryId
+  );
   const regionLabelPlural = COUNTRY_REGION_LABELS[countryId].plural;
   const outlook = data
     ? deriveEconomicOutlook({
@@ -102,12 +110,12 @@ export function EconomyOutlookClient({
 
   return (
     <div className="min-h-screen bg-background pb-16">
-      <main className="mx-auto max-w-7xl min-w-0 space-y-6 px-4 py-8 sm:px-8 sm:py-12 lg:px-12">
+      <div className="mx-auto max-w-7xl min-w-0 space-y-6 px-4 py-6 sm:px-6 lg:px-8">
         <BackButton />
 
         {loading ? (
           <div className="space-y-4">
-            <Skeleton className="h-48 w-full rounded-2xl" />
+            <Skeleton className="h-48 w-full rounded-xl" />
             <Skeleton className="h-28 w-full rounded-xl" />
           </div>
         ) : error || !data ? (
@@ -160,7 +168,7 @@ export function EconomyOutlookClient({
                 )}
                 <MarketsStrip countryId={countryId} markets={data.markets} />
                 {data.stateOwnership.status.tier !== "none" && (
-                  <div className="rounded-xl border border-card-border bg-card px-5 py-4 shadow-sm">
+                  <div className="rounded-xl border border-card-border bg-card px-5 py-4">
                     <div className="flex items-baseline justify-between gap-3">
                       <h3 className="text-body-lg font-bold text-foreground">
                         State ownership concentration
@@ -183,15 +191,20 @@ export function EconomyOutlookClient({
                     <p className="mt-2 text-body-sm leading-snug text-muted">
                       {data.stateOwnership.status.note}
                     </p>
-                    <p className="mt-1 text-body-sm leading-snug text-muted">
-                      This is the share of corporate revenue earned by state-owned companies. The
-                      sector tiles show the corporate-owned share of each market, which is a
-                      different measure.
-                    </p>
+                    <details className="mt-2 text-body-sm text-muted">
+                      <summary className="cursor-pointer font-medium hover:text-foreground">
+                        How this differs from sector tiles
+                      </summary>
+                      <p className="mt-1 leading-snug">
+                        This is the share of corporate revenue earned by state-owned companies. The
+                        sector tiles show the corporate-owned share of each market, which is a
+                        different measure.
+                      </p>
+                    </details>
                   </div>
                 )}
               </div>
-              <div className="rounded-xl border border-card-border bg-card px-5 py-4 shadow-sm lg:col-span-7">
+              <div className="rounded-xl border border-card-border bg-card px-5 py-4 lg:col-span-7">
                 <div className="flex items-baseline justify-between gap-3">
                   <h3 className="text-body-lg font-bold text-foreground">
                     Sector mix <span className="font-normal text-muted">· national</span>
@@ -214,7 +227,7 @@ export function EconomyOutlookClient({
             <NationalHistoryPanel countryId={countryId} />
           </>
         )}
-      </main>
+      </div>
     </div>
   );
 }

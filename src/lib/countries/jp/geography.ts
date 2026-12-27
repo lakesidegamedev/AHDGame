@@ -29,6 +29,7 @@ import { jpRegions1991 } from "@/lib/countries/jp/data/jpRegions1991";
 import { jpRegions1999 } from "@/lib/countries/jp/data/jpRegions1999";
 import { jpRegions2007 } from "@/lib/countries/jp/data/jpRegions2007";
 import { jpRegions2023 } from "@/lib/countries/jp/data/jpRegions2023";
+import { jpRegions2027 } from "@/lib/countries/jp/data/jpRegions2027";
 import {
   jpPopulationAnchors2019,
   jpPopulationAnchors1991,
@@ -109,6 +110,7 @@ const regionBundles = {
   "2007-default": jpRegions2007,
   "2019-default": jpRegions,
   "2023-default": jpRegions2023,
+  "2027-default": jpRegions2027,
 };
 
 const populationAnchors = {

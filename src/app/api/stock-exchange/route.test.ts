@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Db } from "mongodb";
-import { GET } from "./route";
+import { GET, resetStockExchangeCacheForTests } from "./route";
 import { getDb } from "@/lib/mongodb";
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
@@ -22,7 +22,7 @@ describe("live stock quote snapshots", () => {
 
   it("revalidates snapshots rather than serving stale shared quotes", async () => {
     const first = await GET(request());
-    expect(first.headers.get("cache-control")).toBe("private, no-cache, no-transform");
+    expect(first.headers.get("cache-control")).toBe("private, no-cache");
     expect(await first.json()).toMatchObject({
       exchange: "NYSE",
       turn: 100,
@@ -236,5 +236,104 @@ describe("live stock quote snapshots", () => {
       (await GET(new Request("http://localhost/api/stock-exchange?exchange=nyse&includeNpp=maybe")))
         .status
     ).toBe(400);
+  });
+
+  it("projects summary=1 reads and reuses memoized body/ETag until createdAt advances", async () => {
+    const namedFindOne = vi.fn();
+    const namedDb = {
+      databaseName: "stock_cache_test_db",
+      collection: () => ({ findOne: namedFindOne }),
+    };
+    vi.mocked(getDb).mockResolvedValue(namedDb as never);
+    resetStockExchangeCacheForTests(namedDb as never);
+
+    namedFindOne.mockResolvedValue({
+      _id: "nyse",
+      exchangeName: "NYSE",
+      turn: 100,
+      createdAt: new Date("2026-10-01T12:00:00Z"),
+      unlistedPrivateCount: 2,
+      listings: [{ marketCap: 1000, marketCapAnchor: 500 }],
+    });
+
+    const summaryRes = await GET(
+      new Request("http://localhost/api/stock-exchange?exchange=nyse&summary=1")
+    );
+    expect(summaryRes.status).toBe(200);
+    expect(namedFindOne).toHaveBeenCalledWith(
+      { _id: "nyse" },
+      {
+        projection: {
+          _id: 1,
+          exchangeName: 1,
+          turn: 1,
+          createdAt: 1,
+          unlistedPrivateCount: 1,
+          "listings.marketCap": 1,
+          "listings.marketCapAnchor": 1,
+        },
+      }
+    );
+    const summaryEtag = summaryRes.headers.get("etag")!;
+    expect(
+      (
+        await GET(
+          new Request("http://localhost/api/stock-exchange?exchange=nyse&summary=1", {
+            headers: { "if-none-match": summaryEtag },
+          })
+        )
+      ).status
+    ).toBe(304);
+
+    // Full mode caches by versionKey and performs only a meta projection check on warm hits.
+    namedFindOne.mockClear();
+    namedFindOne.mockResolvedValueOnce({
+      _id: "nyse",
+      exchangeName: "NYSE",
+      turn: 100,
+      createdAt: new Date("2026-10-01T12:00:00Z"),
+      listings: [{ _id: "c1", name: "One", marketCap: 1000, marketCapAnchor: 500 }],
+    });
+    const full1 = await GET(new Request("http://localhost/api/stock-exchange?exchange=nyse"));
+    expect(full1.status).toBe(200);
+    const fullEtag = full1.headers.get("etag")!;
+
+    namedFindOne.mockResolvedValueOnce({
+      _id: "nyse",
+      turn: 100,
+      createdAt: new Date("2026-10-01T12:00:00Z"),
+    });
+    const full2 = await GET(
+      new Request("http://localhost/api/stock-exchange?exchange=nyse", {
+        headers: { "if-none-match": fullEtag },
+      })
+    );
+    expect(full2.status).toBe(304);
+    expect(namedFindOne).toHaveBeenLastCalledWith(
+      { _id: "nyse" },
+      { projection: { _id: 1, turn: 1, createdAt: 1 } }
+    );
+
+    // Advancing createdAt invalidates the cached versionKey.
+    namedFindOne
+      .mockResolvedValueOnce({
+        _id: "nyse",
+        turn: 100,
+        createdAt: new Date("2026-10-01T12:05:00Z"),
+      })
+      .mockResolvedValueOnce({
+        _id: "nyse",
+        exchangeName: "NYSE",
+        turn: 100,
+        createdAt: new Date("2026-10-01T12:05:00Z"),
+        listings: [{ _id: "c1", name: "One", marketCap: 1200, marketCapAnchor: 600 }],
+      });
+    const full3 = await GET(
+      new Request("http://localhost/api/stock-exchange?exchange=nyse", {
+        headers: { "if-none-match": fullEtag },
+      })
+    );
+    expect(full3.status).toBe(200);
+    expect((await full3.json()).asOf).toBe("2026-10-01T12:05:00.000Z");
   });
 });

@@ -1,5 +1,3 @@
-"use client";
-
 import type { FyHistoryPoint } from "@/lib/publicFinance/queries/federalBudgetDetail";
 import type { CreditRating } from "@/lib/db/types/budget";
 import { formatFundsCompact1dp } from "@/lib/utils/formattersCore";

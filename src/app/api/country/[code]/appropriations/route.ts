@@ -18,7 +18,7 @@ import { loadSupplyDocket, SupplyDocketUnavailable } from "@/lib/appropriations/
 import { canonicalRegionId, COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { loadRuntimeCountryOffices } from "@/lib/countries/runtimeOffices";
 import { statesCollection } from "@/lib/db/repositories/states";
-import { getGameState } from "@/lib/gameState";
+import { getCachedGameStateCore } from "@/lib/gameState";
 import { getDb } from "@/lib/mongodb";
 
 export async function GET(request: Request, { params }: { params: Promise<{ code: string }> }) {
@@ -34,7 +34,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ code
     if (rawRegion !== null && !stateId) return errorResponse(404, "Region not found");
     const db = await getDb();
     const [world, region] = await Promise.all([
-      getGameState(db),
+      getCachedGameStateCore(db),
       stateId
         ? statesCollection(db).findOne({ _id: stateId, countryId }, { projection: { name: 1 } })
         : null,

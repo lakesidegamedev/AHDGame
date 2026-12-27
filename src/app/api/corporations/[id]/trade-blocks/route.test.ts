@@ -49,7 +49,7 @@ describe("trade blocks", () => {
   it("keeps the CEO list private and uncached", async () => {
     db.collection("corporations").find.mockReturnValue(createAsyncIterableCursor([]));
     const response = await GET(new Request("http://localhost"), params);
-    expect(response.headers.get("Cache-Control")).toBe("private, no-store, no-transform");
+    expect(response.headers.get("Cache-Control")).toBe("private, no-store");
   });
   it("uses idempotent writes and advances the signing fence", async () => {
     expect((await POST(request(target.toHexString(), "block"), params)).status).toBe(200);

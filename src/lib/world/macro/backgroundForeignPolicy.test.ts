@@ -37,7 +37,7 @@ const conflictId = new ObjectId();
 
 function fixture() {
   const db = createInMemoryDb();
-  const country = buildBackground2027MacroCountry("TR");
+  const country = buildBackground2027MacroCountry("RO");
   country.lastMacroTickTurn = null;
   country.fundedTrade = {
     turn: 1,
@@ -50,9 +50,9 @@ function fixture() {
   db.seed("gameState", [{ _id: "current", currentYear: 2027, resetWorldId: "w-fp" }]);
   db.seed("federalBudget", [
     {
-      _id: "TR",
-      countryId: "TR",
-      currencyCode: "TRY",
+      _id: "RO",
+      countryId: "RO",
+      currencyCode: "RON",
       gdp: 1_000_000_000_000,
       economicFactors: { inflationRate: 30 },
     },
@@ -66,7 +66,7 @@ function fixture() {
     ].map(([name, abbreviation, economicPosition, socialPosition, politicalStrength], i) => ({
       _id: new ObjectId(),
       sequentialId: i + 1,
-      countryId: "TR",
+      countryId: "RO",
       name,
       abbreviation,
       color: "#aa0000",
@@ -76,14 +76,14 @@ function fixture() {
     }))
   );
   db.seed("countryAlignments", [
-    { _id: new ObjectId(), entityId: "TR", shares: { WASHINGTON: 45, MOSCOW: 15 }, nonAligned: 40 },
+    { _id: new ObjectId(), entityId: "RO", shares: { WASHINGTON: 45, MOSCOW: 15 }, nonAligned: 40 },
     { _id: new ObjectId(), entityId: "RU", shares: { MOSCOW: 80 }, nonAligned: 20 },
     { _id: new ObjectId(), entityId: "PL", shares: { WASHINGTON: 80 }, nonAligned: 20 },
   ]);
   db.seed("organizationMemberships", [
-    { _id: new ObjectId(), countryId: "TR", organizationId: "NATO" },
+    { _id: new ObjectId(), countryId: "RO", organizationId: "NATO" },
     { _id: new ObjectId(), countryId: "PL", organizationId: "NATO" },
-    { _id: new ObjectId(), countryId: "TR", organizationId: "BLACK_SEA_FORUM" },
+    { _id: new ObjectId(), countryId: "RO", organizationId: "BLACK_SEA_FORUM" },
   ]);
   db.seed("conflicts", [
     {
@@ -108,8 +108,8 @@ function fixture() {
       joinConflictSide: "B",
     },
   ]);
-  db.seed("centralBanks", [{ _id: "TR", countryId: "TR" }]);
-  return { db, firstTick: macroTickBucket("TR") + 1 };
+  db.seed("centralBanks", [{ _id: "RO", countryId: "RO" }]);
+  return { db, firstTick: macroTickBucket("RO") + 1 };
 }
 
 describe("background country scripted foreign policy on the kernel tick", () => {
@@ -122,45 +122,45 @@ describe("background country scripted foreign policy on the kernel tick", () => 
 
     const doc = (await db
       .collection("macroCountries")
-      .findOne({ _id: "TR" })) as unknown as MacroCountryState;
+      .findOne({ _id: "RO" })) as unknown as MacroCountryState;
     const policy = doc.foreignPolicy!;
     expect(policy.updatedTurn).toBe(firstTick);
     expect(policy.bloc).toBe("us");
     expect(policy.stance.hawkishness).toBeGreaterThan(0.5);
 
-    // Tariff: TR is outside the EU, so it sets its own economy-wide rate.
+    // Tariff: RO is outside the EU, so it sets its own economy-wide rate.
     const tariff = await db
       .collection("tariffs")
-      .findOne({ countryId: "TR", scopeType: "economy_wide" });
-    expect(tariff).toMatchObject({ sourceBillId: backgroundTariffSourceId("TR") });
+      .findOne({ countryId: "RO", scopeType: "economy_wide" });
+    expect(tariff).toMatchObject({ sourceBillId: backgroundTariffSourceId("RO") });
     expect(tariff?.rate).toBe(policy.tariff.economyWide);
 
     // Sanctions on the rival at war with a NATO partner, time-limited.
     const embargo = await db
       .collection("tradeEmbargoes")
-      .findOne({ sourceCountry: "TR", targetCountry: "RU" });
+      .findOne({ sourceCountry: "RO", targetCountry: "RU" });
     expect(embargo).toMatchObject({
       origin: "minister",
       direction: "both",
       mode: "block",
-      createdBy: backgroundGovernmentActorId("TR"),
+      createdBy: backgroundGovernmentActorId("RO"),
     });
     expect(embargo?.expiresTurn).toBeGreaterThan(firstTick);
 
-    // The war call is decided once; joining enrols TR through joinSide.
+    // The war call is decided once; joining enrols RO through joinSide.
     expect(policy.warDecisions).toHaveLength(1);
     const war = await db.collection("conflicts").findOne({ _id: conflictId });
-    expect((war?.sideB as { countries: string[] }).countries.includes("TR")).toBe(
+    expect((war?.sideB as { countries: string[] }).countries.includes("RO")).toBe(
       policy.warDecisions[0].joined
     );
 
     // Trade surplus reaches the central bank as FX pressure.
-    const bank = await db.collection("centralBanks").findOne({ _id: "TR" });
+    const bank = await db.collection("centralBanks").findOne({ _id: "RO" });
     expect(bank?.backgroundTradePressure).toBeGreaterThan(0);
 
     // The alignment phase reads the government's lean.
     const pulls = await loadBackgroundStancePulls(d, ["WASHINGTON", "MOSCOW", "BEIJING"]);
-    expect(pulls.get("TR")).toEqual(policy.alignmentPull);
+    expect(pulls.get("RO")).toEqual(policy.alignmentPull);
     expect((await loadBackgroundStancePulls(d, ["WEST", "EAST"])).size).toBe(0);
 
     // The war ends: the next tick lifts the sanctions and asks nothing again.
@@ -171,13 +171,13 @@ describe("background country scripted foreign policy on the kernel tick", () => 
     await processMacroCountryTurn(d, next);
     const lifted = await db
       .collection("tradeEmbargoes")
-      .find({ sourceCountry: "TR", targetCountry: "RU" })
+      .find({ sourceCountry: "RO", targetCountry: "RU" })
       .toArray();
     expect(lifted.length).toBeGreaterThan(0);
     for (const row of lifted) expect(row.expiresTurn).toBeLessThan(next);
     const after = (await db
       .collection("macroCountries")
-      .findOne({ _id: "TR" })) as unknown as MacroCountryState;
+      .findOne({ _id: "RO" })) as unknown as MacroCountryState;
     expect(after.foreignPolicy?.warDecisions).toHaveLength(1);
     expect(after.foreignPolicy?.log.some((e) => e.kind === "lift")).toBe(true);
   });
@@ -193,18 +193,18 @@ describe("background country scripted foreign policy on the kernel tick", () => 
     }
     const saved = (await db
       .collection("macroCountries")
-      .findOne({ _id: "TR" })) as unknown as MacroCountryState;
+      .findOne({ _id: "RO" })) as unknown as MacroCountryState;
     const decision = saved.foreignPolicy!.warDecisions[0];
     expect(decision).toMatchObject({ joined: true, pending: true });
     const before = await db.collection("conflicts").findOne({ _id: conflictId });
-    expect((before?.sideB as { countries: string[] }).countries).not.toContain("TR");
+    expect((before?.sideB as { countries: string[] }).countries).not.toContain("RO");
 
     await processMacroCountryTurn(d, firstTick + MACRO_TICK_INTERVAL);
     const war = await db.collection("conflicts").findOne({ _id: conflictId });
-    expect((war?.sideB as { countries: string[] }).countries).toContain("TR");
+    expect((war?.sideB as { countries: string[] }).countries).toContain("RO");
     const after = (await db
       .collection("macroCountries")
-      .findOne({ _id: "TR" })) as unknown as MacroCountryState;
+      .findOne({ _id: "RO" })) as unknown as MacroCountryState;
     expect(after.foreignPolicy!.warDecisions).toHaveLength(1);
     expect(after.foreignPolicy!.warDecisions[0].pending).toBe(false);
   });
@@ -229,7 +229,7 @@ describe("background country scripted foreign policy on the kernel tick", () => 
     await expect(processMacroCountryTurn(d, firstTick)).rejects.toThrow("tariff write failed");
     const saved = (await db
       .collection("macroCountries")
-      .findOne({ _id: "TR" })) as unknown as MacroCountryState;
+      .findOne({ _id: "RO" })) as unknown as MacroCountryState;
     const pending = saved.foreignPolicy!.pendingTariffs ?? [];
     expect(pending.length).toBeGreaterThan(0);
     expect(await db.collection("tariffs").countDocuments({})).toBe(0);
@@ -238,22 +238,22 @@ describe("background country scripted foreign policy on the kernel tick", () => 
     await processMacroCountryTurn(d, firstTick + MACRO_TICK_INTERVAL);
     const wide = await db
       .collection("tariffs")
-      .findOne({ countryId: "TR", scopeType: "economy_wide" });
+      .findOne({ countryId: "RO", scopeType: "economy_wide" });
     const wanted = pending.find((t) => t.scopeType === "economy_wide");
     expect(wide?.rate).toBeGreaterThanOrEqual(wanted?.rate ?? 0);
     const after = (await db
       .collection("macroCountries")
-      .findOne({ _id: "TR" })) as unknown as MacroCountryState;
+      .findOne({ _id: "RO" })) as unknown as MacroCountryState;
     expect(after.foreignPolicy!.pendingTariffs).toEqual([]);
   });
 
   it("leaves non-background macro documents untouched", async () => {
     const db = createInMemoryDb();
-    const country = buildBackground2027MacroCountry("TR");
+    const country = buildBackground2027MacroCountry("RO");
     country.dataQuality = { ...country.dataQuality, provenance: "estimated-background" };
     db.seed("macroCountries", [country as unknown as Record<string, unknown>]);
     db.seed("gameState", [{ _id: "current", currentYear: 2027 }]);
-    const result = await processMacroCountryTurn(db as unknown as Db, macroTickBucket("TR") + 1);
+    const result = await processMacroCountryTurn(db as unknown as Db, macroTickBucket("RO") + 1);
     expect(result.foreignPolicy).toBeUndefined();
     expect(await db.collection("tariffs").countDocuments({})).toBe(0);
   });

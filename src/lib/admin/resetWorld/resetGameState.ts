@@ -2,17 +2,20 @@ import { randomUUID } from "node:crypto";
 import { ObjectId, type Db } from "mongodb";
 import { planGameStateRebuild } from "@/lib/admin/resetContract/rules/gameStateRebuild";
 import { diffSwitches, formatSwitchChange } from "@/lib/admin/resetContract/rules/switchChanges";
+import { FRESH_PLANTS_CONFIG_UNSET } from "@/lib/admin/economyReset/freshWorldConfig";
 import {
   STALE_MARKET_MODE_STAMP_UNSET,
   STALE_PER_WORLD_GAME_CONFIG_UNSET,
 } from "@/lib/admin/seed/coreGameConfigUpdate";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
+import { invalidateGameStatePresetCache } from "@/lib/db/collections/gameState";
 import {
   DEFAULT_GAME_STATE_FLAGS,
   FRESH_WORLD_GAME_CONFIG_FLAGS,
   NON_GAMEPLAY_GAME_STATE_FIELDS,
 } from "@/lib/seeds/reference/featureFlagDefaults";
+import { FRESH_PLANTS_SETTINGS } from "@/lib/seeds/reference/freshPlantsSettings";
 import { GAME_STATE_RESET_PRESERVED_FIELD_REASONS } from "./rules/gameStateFields";
 import { planFreshGameState, type FreshGameStateInputs } from "./rules/planFreshGameState";
 
@@ -23,6 +26,7 @@ const RESET_SWITCH_EXCLUDED_GAME_STATE_FIELDS: ReadonlySet<string> = new Set([
   "isActive",
   "isProcessing",
   "startingPartiesMode",
+  "regionMode",
   "eurozoneEnabled",
 ]);
 
@@ -32,6 +36,7 @@ const TRACKED_GAME_STATE_SWITCHES: readonly string[] = [
     ...Object.keys(NON_GAMEPLAY_GAME_STATE_FIELDS),
     "corporationActionsPaused",
     "playerTransfersPaused",
+    "evilKeirConfig",
   ]),
 ].filter((name) => !RESET_SWITCH_EXCLUDED_GAME_STATE_FIELDS.has(name));
 
@@ -43,10 +48,11 @@ export async function resetGameConfig(db: Db) {
   await gameConfigCollection(db).updateOne(
     { _id: "default" },
     {
-      $set: { ...FRESH_WORLD_GAME_CONFIG_FLAGS },
+      $set: { ...FRESH_WORLD_GAME_CONFIG_FLAGS, ...FRESH_PLANTS_SETTINGS },
       $unset: {
         ...STALE_PER_WORLD_GAME_CONFIG_UNSET,
         ...STALE_MARKET_MODE_STAMP_UNSET,
+        ...FRESH_PLANTS_CONFIG_UNSET,
         // A scheduled pause references the outgoing world's turn counter.
         economyPauseUntilTurn: "",
       },
@@ -81,6 +87,7 @@ export async function resetGameState(
     rebuild.unset.length > 0 ? { $set: plan.set, $unset: rebuildUnset } : { $set: plan.set },
     { upsert: true }
   );
+  invalidateGameStatePresetCache(db.databaseName);
 
   const switchChanges = [
     ...diffSwitches(

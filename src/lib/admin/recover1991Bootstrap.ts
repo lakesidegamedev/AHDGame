@@ -14,6 +14,7 @@ import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import type { Document } from "mongodb";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 import { adminLogsCollection } from "@/lib/db/repositories/adminLogs";
+import { withWorldResetAdmission } from "./resetAdmission";
 
 const EMPTY_COLLECTIONS = [
   "characters",
@@ -91,6 +92,13 @@ export async function preview1991BootstrapRecovery(db: Db, runId: string) {
 }
 
 export async function recover1991Bootstrap(
+  db: Db,
+  options: { runId: string; adminUsername: string; log?: (line: string) => void }
+) {
+  return withWorldResetAdmission(db, () => recover1991BootstrapInScope(db, options));
+}
+
+async function recover1991BootstrapInScope(
   db: Db,
   options: { runId: string; adminUsername: string; log?: (line: string) => void }
 ) {

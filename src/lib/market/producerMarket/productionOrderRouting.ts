@@ -77,18 +77,15 @@ export function createProductionOrderRouter({
         continue;
       }
       if (!route.fallback) {
-        const fallback = routeBuyer(current);
+        let fallback = routeBuyer(current);
         route.first = current;
-        route.fallback =
-          fallback.fallbackOfferIds && !fallback.fallbackCashOnly
-            ? { ...fallback, fallbackCashOnly: true }
-            : fallback;
+        if (fallback.fallbackOfferIds && !fallback.fallbackCashOnly) {
+          if (fallback !== current) fallback.fallbackCashOnly = true;
+          else fallback = { ...fallback, fallbackCashOnly: true };
+        }
+        route.fallback = fallback;
       }
-      buyers.push(
-        current === route.first && route.fallback === route.first
-          ? current
-          : { ...route.fallback, ...current }
-      );
+      buyers.push(current === route.first ? route.fallback : { ...route.fallback, ...current });
     }
     return buyers;
   };

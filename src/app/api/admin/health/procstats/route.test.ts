@@ -33,7 +33,7 @@ describe("GET /api/admin/health/procstats", () => {
     const body = await response.json();
 
     expect(response.status).toBe(200);
-    expect(response.headers.get("Cache-Control")).toBe("no-store, no-transform");
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
     expect(body.memory.rssMb).toBeGreaterThan(0);
     expect(body.memory.heapUsedMb).toBeGreaterThan(0);
     expect(body.floor.targetRssMb).toBe(512);

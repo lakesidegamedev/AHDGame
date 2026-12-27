@@ -54,9 +54,13 @@ interface CoachMountState {
   fresh: boolean;
 }
 
-export function TutorialCoachMount() {
+export function TutorialCoachMount({
+  openChooserOnMount = false,
+}: {
+  openChooserOnMount?: boolean;
+} = {}) {
   const [state, setState] = useState<CoachMountState | null>(null);
-  const [choosing, setChoosing] = useState(false);
+  const [choosing, setChoosing] = useState(openChooserOnMount);
   const [dismissedChooser, setDismissedChooser] = useState(false);
   /** True once the player answers in this session, so the tour starts straight away. */
   const [justChose, setJustChose] = useState(false);

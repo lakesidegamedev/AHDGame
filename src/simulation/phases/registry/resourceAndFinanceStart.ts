@@ -520,6 +520,7 @@ export function getResourceAndFinanceStartPhases(
                   fiscalScaleStage: context.config?.fiscalScaleStage,
                   sovereignRolloverConsolidationEnabled:
                     context.config?.sovereignRolloverConsolidationEnabled,
+                  sovereignEarlyCallEnabled: context.config?.sovereignEarlyCallEnabled,
                   consumerInflationExpectationsEnabled:
                     context.config?.consumerInflationExpectationsEnabled,
                   bondPoolDepositAllocationEnabled:

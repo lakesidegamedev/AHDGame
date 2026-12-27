@@ -7,7 +7,9 @@ interface InfoTooltipProps {
   /** The element that triggers the tooltip (info icon, badge, card, etc.) */
   trigger: React.ReactNode;
   /** Tooltip content */
-  children: React.ReactNode;
+  children?: React.ReactNode;
+  /** Lazy tooltip builder invoked only while the tooltip is open. */
+  renderTooltip?: () => React.ReactNode;
   /** Preferred width in pixels (default 256) */
   width?: number;
   /** Extra class on the trigger wrapper */
@@ -27,7 +29,13 @@ interface AnchorRect {
  * - Desktop: shows on hover or keyboard focus
  * - Mobile: tap to open, tap trigger or outside to close
  */
-export function InfoTooltip({ trigger, children, width = 256, className }: InfoTooltipProps) {
+export function InfoTooltip({
+  trigger,
+  children,
+  renderTooltip,
+  width = 256,
+  className,
+}: InfoTooltipProps) {
   const [anchor, setAnchor] = useState<AnchorRect | null>(null);
   const triggerRef = useRef<HTMLSpanElement>(null);
   const tooltipRef = useRef<HTMLDivElement>(null);
@@ -195,7 +203,7 @@ export function InfoTooltip({ trigger, children, width = 256, className }: InfoT
         </>
       )}
       <div style={{ maxHeight: maxBodyHeight }} className="overflow-y-auto">
-        {children}
+        {anchor ? (renderTooltip ? renderTooltip() : children) : null}
       </div>
     </div>
   );

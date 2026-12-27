@@ -3,6 +3,7 @@ import { modernRegionalPopulation2027 } from "@/lib/seeds/reference/modernRegion
 import { seMetricPresets1953 } from "./data/seMetricPresets1953";
 import { seRegionCensusData } from "@/lib/seeds/se/seRegionCensusData";
 import { seRegionCensusData1953 } from "@/lib/seeds/se/seRegionCensusData1953";
+import { seRegionCensusData2027 } from "./data/seRegionCensusData2027";
 import { seRegions } from "./data/seRegions";
 import { seRegions1991 } from "./data/seRegions1991";
 import { seRegions1953 } from "./data/seRegions1953";
@@ -41,6 +42,7 @@ const censusBundles = {
   "1953-default": seRegionCensusData1953,
   "1979-default": seRegionCensusData,
   "2019-default": seRegionCensusData,
+  "2027-default": seRegionCensusData2027,
 };
 
 const metricPresetBundles = {

@@ -6,7 +6,9 @@ import { describe, expect, it } from "vitest";
 import {
   CLIENT_CATALOG_RULES,
   clientNamespacesForPath,
+  DEFERRED_CORP_CLIENT_NAMESPACES,
   nonShellClientMessages,
+  omitClientNamespaces,
   pickClientNamespaces,
   SHELL_CLIENT_NAMESPACES,
   shouldTrimClientCatalog,
@@ -190,6 +192,26 @@ describe("pickClientNamespaces", () => {
     expect(Object.keys(pickClientNamespaces({ nav: { a: "b" } }, ["nav", "profile"]))).toEqual([
       "nav",
     ]);
+  });
+});
+
+describe("omitClientNamespaces", () => {
+  it("omits only the excluded top-level namespaces and shares retained references", () => {
+    const messages = englishCatalog();
+    const trimmed = omitClientNamespaces(messages, DEFERRED_CORP_CLIENT_NAMESPACES);
+    expect(DEFERRED_CORP_CLIENT_NAMESPACES).toEqual(["corporations"]);
+    expect(trimmed.corporations).toBeUndefined();
+    expect(trimmed.nav).toBe(messages.nav);
+    expect(trimmed.profile).toBe(messages.profile);
+    expect(Object.keys(trimmed).length).toBe(NAMESPACES.length - 1);
+  });
+
+  it("returns a shallow copy with all keys when excluded namespaces are absent", () => {
+    const messages: AbstractIntlMessages = { nav: { a: "b" }, profile: { c: "d" } };
+    const trimmed = omitClientNamespaces(messages, ["corporations"]);
+    expect(trimmed).not.toBe(messages);
+    expect(trimmed).toEqual(messages);
+    expect(trimmed.nav).toBe(messages.nav);
   });
 });
 

@@ -65,6 +65,13 @@ export type LeaderStrip = {
   /** Sequential ID for stable URLs (prefer this over characterId) */
   sequentialId: number | null;
   characterName: string;
+  party?: string | null;
+  partyName?: string;
+  partyColor?: string;
+  state?: string;
+  avatarUrl?: string;
+  borderKey?: string | null;
+  tintColor?: string | null;
   isVacant: boolean;
   isNPP: boolean;
 };

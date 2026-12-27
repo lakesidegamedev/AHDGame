@@ -1,6 +1,7 @@
 "use client";
 
-import { CardSkeleton, Skeleton, StatGridSkeleton } from "@/components/ui";
+import { CardSkeleton, StatGridSkeleton } from "@/components/ui/loading-skeletons";
+import { Skeleton } from "@/components/ui/Skeleton";
 
 /**
  * Fallback for a lazily loaded region tab.

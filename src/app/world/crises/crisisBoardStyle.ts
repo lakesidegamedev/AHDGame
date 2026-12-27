@@ -20,9 +20,9 @@ export const KIND_COLOR: Record<CrisisKind, string> = {
 };
 
 export const SEVERITY_BADGE: Record<CrisisSeverity, string> = {
-  high: "border-rose-500/30 bg-rose-500/10 text-rose-500 dark:text-rose-400",
-  medium: "border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-400",
-  low: "border-zinc-400/30 bg-zinc-400/10 text-muted",
+  high: "border-error/30 bg-error/10 text-error",
+  medium: "border-warning/30 bg-warning/10 text-warning",
+  low: "border-card-border bg-card-elevated text-muted",
 };
 
 export const SEVERITY_LABEL: Record<CrisisSeverity, string> = SEVERITY_BAND_LABEL;

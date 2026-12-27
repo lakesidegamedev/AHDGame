@@ -70,8 +70,8 @@ describe("plant build price scale", () => {
 
 describe("2027 standard facility build cost", () => {
   it.each([
-    { sectorType: "retail", basisScale: 0.25, expansion: 12_000, totalEntry: 18_500 },
-    { sectorType: "financial", basisScale: 0.2, expansion: 9_600, totalEntry: 15_800 },
+    { sectorType: "retail", basisScale: 0.25, expansion: 300_000, totalEntry: 342_500 },
+    { sectorType: "financial", basisScale: 0.2, expansion: 240_000, totalEntry: 275_000 },
   ] as const)("prices both entry and expansion for $sectorType", (row) => {
     const { sectorType, basisScale, expansion, totalEntry } = row;
     const preset = "2027-default";

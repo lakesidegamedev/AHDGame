@@ -148,6 +148,12 @@ export const PRESERVED: CollectionEntry[] = [
   },
   { name: "ipGeoCache", category: "preserved", notes: "IP-geo lookup cache." },
   {
+    name: "textTranslations",
+    category: "preserved",
+    notes:
+      "Cached automatic translations of player text. Expires through a 30-day TTL index and remains independent of game-world resets.",
+  },
+  {
     name: "vpnIpLists",
     category: "preserved",
     notes: "Cached public VPN and Private Relay range lists for the VPN gate.",
@@ -285,6 +291,16 @@ export const PRESERVED: CollectionEntry[] = [
     category: "preserved",
     notes:
       "Short-lived Lakeside session hop transactions expire through a TTL index and remain independent of game-world resets.",
+  },
+  {
+    name: "worldAccessCodes",
+    category: "preserved",
+    notes: "Access and invite-chain codes survive world resets.",
+  },
+  {
+    name: "worldAccessGrants",
+    category: "preserved",
+    notes: "Direct pre-login world access grants survive world resets.",
   },
   {
     name: "centralLoginShadowEvents",

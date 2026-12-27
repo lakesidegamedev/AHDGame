@@ -1,0 +1,118 @@
+{
+  "centralBank": {
+    "execution": {
+      "blocked": "Approvato, esecuzione bloccata",
+      "reason": {
+        "fx-committed": "L'impegno sul cambio impedisce attualmente una modifica indipendente dei tassi.",
+        "command-economy": "L'economia usa attualmente l'allocazione pianificata invece di un tasso di policy indipendente.",
+        "term-cap": "Il budget di modifiche del tasso per questo mandato è esaurito.",
+        "cooldown": "Un'altra modifica del tasso è avvenuta troppo di recente.",
+        "delta-hike": "L'aumento proposto supera il limite di adeguamento attuale.",
+        "delta-cut": "Il taglio proposto supera il limite di adeguamento attuale.",
+        "out-of-range": "Il tasso proposto è fuori dall'intervallo consentito.",
+        "invalid-rate": "Il tasso proposto non è valido.",
+        "unknown": "L'attuale politica monetaria impedisce questa modifica del tasso."
+      }
+    },
+    "money": {
+      "collecting": "Raccolta di 12 turni di dati comparabili",
+      "transition": "La crescita richiede un saldo iniziale positivo e almeno 12 turni comparabili.",
+      "legacy": "Il vecchio dato di crescita è escluso. La prossima istantanea userà saldi comparabili.",
+      "npcDeposits": "Depositi bancari NPC",
+      "bondCash": "Liquidità del mercato obbligazionario",
+      "equityCash": "Liquidità del mercato azionario",
+      "estimatedCash": "Contante stimato delle famiglie (fuori M1/M2)",
+      "estimatedSavings": "Risparmi stimati delle famiglie (fuori M1/M2)",
+      "stockExplanation": "M1 conta i saldi spendibili. M2 aggiunge risparmi, depositi NPC, depositi esterni, liquidità azionaria e saldi QE nel mercato obbligazionario. La liquidità di regolamento obbligazionario resta fuori M2. Le stime demografiche sono mostrate a parte.",
+      "unavailable": "Non disponibile",
+      "transmission": "Il QE crea liquidità obbligazionaria e sostiene i prezzi; il QT fa l'opposto. L'inflazione reagisce con ritardo alla crescita di M2. La crescita reale dipende da spese, investimenti e produzione successivi e non è garantita.",
+      "noPreviousOperation": "Nessuna operazione monetaria precedente.",
+      "lastOperation": "Ultima operazione: turno {turn}.",
+      "cooldown": "Attesa standard: {turns} turni tra operazioni monetarie. Gli amministratori possono aggirarla.",
+      "operationTitle": "Operazione monetaria",
+      "operationType": "Tipo di operazione",
+      "qe": "Acquista titoli di Stato (QE)",
+      "qt": "Vendi titoli di Stato (QT)",
+      "treasuryAdvance": "Presta direttamente al Tesoro",
+      "liquidityInjection": "Presta di più alle banche",
+      "bondSeries": "Serie obbligazionaria",
+      "chooseBond": "Scegli una serie obbligazionaria",
+      "noBonds": "Nessuna serie idonea disponibile.",
+      "sovereign": "Sovrano",
+      "seriesOption": "{issuer} · {coupon}% · turno {maturity} · Serie {id}",
+      "bondUnits": "Unità obbligazionarie",
+      "amount": "Importo ({currency})",
+      "rationale": "Motivazione di politica",
+      "bondQuote": "Quotazione obbligazione ({currency})",
+      "availableToBuy": "Unità disponibili all'acquisto: {units}",
+      "availableToSell": "Unità disponibili alla vendita: {units}",
+      "facePerUnit": "Valore nominale per unità",
+      "marketPerUnit": "Prezzo di mercato attuale per unità",
+      "orderFace": "Valore nominale dell'ordine",
+      "estimatedTotal": "Corrispettivo totale stimato",
+      "indicative": "Stima indicativa in {currency}. Quotazione e disponibilità sono ricontrollate dal server.",
+      "invalidBondQuantity": "Scegli una serie disponibile e inserisci un intero positivo entro la quantità disponibile.",
+      "executing": "Esecuzione…",
+      "execute": "Esegui operazione"
+    },
+    "monetaryAuthority": "La politica monetaria è decisa da {name}. Il governatore nazionale gestisce riserve e conti finanziari.",
+    "rateCorridor": {
+      "credibilityNote": "La credibilità usa il tasso neutrale ({neutral}%) con divari di inflazione e PIL; lo spread sopra è descrittivo.",
+      "sharedCredibilityNote": "La credibilità usa il tasso neutrale dell'area valutaria comune con divari di inflazione e PIL; lo spread sopra è descrittivo."
+    },
+    "savings": {
+      "apy": "TAEG",
+      "yourBankRate": "Il tuo tasso bancario",
+      "privateBank": "la tua banca privata",
+      "atBank": "Presso {bank}",
+      "holderUnknown": "Impossibile verificare il titolare dei risparmi",
+      "centralRate": "Metà del tasso reale {real}% (tasso base {prime}% meno inflazione {inflation}%)",
+      "centralRateWithBonus": "Metà del tasso reale {real}% (tasso base {prime}% meno inflazione {inflation}%) + {bonus}% bonus Banca Centrale"
+    },
+    "layout": {
+      "label": "Layout",
+      "ariaLabel": "Layout banca centrale",
+      "separated": "Separato",
+      "combined": "Combinato",
+      "allTools": "Tutti gli strumenti"
+    },
+    "combined": {
+      "jumpNavAria": "Vai alla sezione banca centrale",
+      "jumpTo": "Vai a:",
+      "jump": {
+        "policyCommittee": "Politica e {committee}",
+        "policyMandate": "Politica e mandato",
+        "money": "Moneta e liquidità",
+        "fx": "Cambio e bilancio",
+        "supervision": "Vigilanza",
+        "macro": "Macro e inflazione"
+      },
+      "sections": {
+        "policyCommitteeTitle": "Tasso di policy, {committee} e mandato",
+        "policyMandateTitle": "Tasso di policy e mandato",
+        "policyDescription": "Imposta o vota il tasso base, gestisci il target di inflazione e la forward guidance, e rivedi la leadership.",
+        "moneyTitle": "Moneta e liquidità",
+        "moneyDescription": "Operazioni di mercato aperto (QE/QT), sterilizzazione ON RRP e composizione M1/M2.",
+        "fxTitle": "Cambio e bilancio",
+        "fxDescription": "Regime di cambio, bande d'intervento, riserve valutarie e conti della banca centrale.",
+        "supervisionTitle": "Vigilanza bancaria e sportelli",
+        "supervisionDescription": "Monitoraggio delle banche autorizzate, riserve obbligatorie, sportelli permanenti (IORB, sconto, Reg Q) e garanzia dei depositi.",
+        "macroTitle": "Quadro macro e fattori di inflazione",
+        "macroDescription": "Andamenti storici, aspettative dei consumatori, contributi all'IPC e spread sul credito privato."
+      },
+      "mandateTitle": "Mandato e forward guidance",
+      "mandateMeta": "Target di inflazione e posizione ufficiale comunicata ai mercati.",
+      "economicTrendsTitle": "Andamenti economici",
+      "inflationDriversTitle": "Fattori di inflazione",
+      "inflationDriversMetaV2": "Regime Inflazione V2 attivo: carenze fisiche, disancoraggio delle aspettative e trasmissione monetaria/valutaria convessa riconciliati con l'IPC.",
+      "inflationDriversMeta": "Contributo con segno di ogni canale di inflazione monitorato, riconciliato con l'IPC attuale."
+    },
+    "creditRatingScale": {
+      "title": "Scala di rating creditizio",
+      "meta": "Quanto paga un debitore privato sopra il tasso base per rating. I rendimenti sovrani seguono la scala del debito nel Bilancio.",
+      "rating": "Rating",
+      "spread": "Spread",
+      "effectiveRate": "Tasso effettivo"
+    }
+  }
+}

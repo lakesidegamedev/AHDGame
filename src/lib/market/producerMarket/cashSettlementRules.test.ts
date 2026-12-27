@@ -164,6 +164,34 @@ describe("closed producer cash settlement", () => {
     expect(checkBalancedTransfer(receipt.legs, receipt.key)).toEqual([]);
   });
 
+  it("drops sub-ULP floating-point dust on a large balance instead of stopping the turn", () => {
+    const balance = 115_161_202.31831844;
+    const dustLocal = 2.899264525819134e-10;
+    const rate = 90;
+    const dustAnchor = dustLocal / rate;
+    const receipt = producerCashTransition({
+      ...args(),
+      bindings: [
+        { ...bindings[0], currency: "RUB", localPerAnchor: rate, openingCashLocal: balance },
+        { ...bindings[1], currency: "USD", localPerAnchor: 1, openingCashLocal: 20 },
+      ],
+      opening: [
+        { id: "buyer", cash: balance / rate },
+        { id: "seller", cash: 20 },
+      ],
+      closing: [
+        { id: "buyer", cash: balance / rate },
+        { id: "seller", cash: 20 + dustAnchor },
+      ],
+      cashChanges: [
+        { accountId: "buyer", change: -dustAnchor },
+        { accountId: "seller", change: dustAnchor },
+      ],
+    });
+    expect(receipt.legs.filter((leg) => leg.kind === "debit")).toEqual([]);
+    expect(checkBalancedTransfer(receipt.legs, receipt.key)).toEqual([]);
+  });
+
   it("names every account a settlement would overdraw", () => {
     let caught: unknown;
     try {

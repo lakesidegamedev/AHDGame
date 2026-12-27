@@ -29,8 +29,10 @@ function verifyPatreonWebhookSignature(body: string, signature: string | null): 
 
   const expected = createHmac("md5", secret).update(body).digest("hex");
   const actual = signature.trim();
-  if (expected.length !== actual.length) return false;
-  return timingSafeEqual(Buffer.from(expected), Buffer.from(actual));
+  const expectedBuf = Buffer.from(expected, "utf8");
+  const actualBuf = Buffer.from(actual, "utf8");
+  if (expectedBuf.length !== actualBuf.length) return false;
+  return timingSafeEqual(expectedBuf, actualBuf);
 }
 
 export async function parseAndVerifyPatreonWebhook(request: Request): Promise<{

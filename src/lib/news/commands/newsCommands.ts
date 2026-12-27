@@ -15,7 +15,7 @@ import {
   type DiscordEmbed,
 } from "@/lib/discordWebhooks";
 import { getSiteUrl } from "@/lib/siteMetadata";
-import { containsSlur } from "@/lib/moderation";
+import { containsSlurInTextOrTranslation } from "@/lib/translation/moderateNonEnglish";
 import { fetchBordersByUserIds } from "@/lib/db/patreonBorders";
 import { isForexEnabled } from "@/lib/currency/featureFlag";
 import { getHomeCurrency, getPersonalBalance } from "@/lib/currency/characterFunds";
@@ -115,7 +115,7 @@ async function createNewsPostInTransaction(
   const imageUrl = imageUrlRaw && imageUrlRaw.length > 0 ? imageUrlRaw : undefined;
 
   const textToCheck = [title, content].filter(Boolean).join(" ");
-  if (containsSlur(textToCheck)) {
+  if (await containsSlurInTextOrTranslation(db, textToCheck)) {
     throw badRequest("Your post contains prohibited language and cannot be submitted.");
   }
 
@@ -276,7 +276,7 @@ export async function editNewsPost(
   const imageUrl = imageUrlRaw && imageUrlRaw.length > 0 ? imageUrlRaw : undefined;
 
   const textToCheck = [title, content].filter(Boolean).join(" ");
-  if (containsSlur(textToCheck)) {
+  if (await containsSlurInTextOrTranslation(db, textToCheck)) {
     throw badRequest("Your post contains prohibited language and cannot be submitted.");
   }
 
@@ -361,7 +361,7 @@ export async function createNewsReply(
   if (!ObjectId.isValid(postId)) {
     throw badRequest("Invalid post ID");
   }
-  if (containsSlur(content)) {
+  if (await containsSlurInTextOrTranslation(db, content)) {
     throw badRequest("Your reply contains prohibited language and cannot be submitted.");
   }
 

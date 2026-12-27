@@ -35,14 +35,21 @@ export function PendingTakingsSection({
         <div className="mt-4 space-y-2">
           {pending.map((p) => {
             const turnsLeft = Math.max(0, p.noticeDeadlineTurn - currentTurn);
+            const urgent = p.curableTriggers.length > 0 || turnsLeft <= 6;
             return (
               <div
                 key={p.id}
-                className="rounded-lg border border-card-border bg-card-muted px-4 py-3"
+                className={`rounded-lg border border-card-border bg-card-muted px-4 py-3 ${
+                  urgent ? "border-l-2 border-l-warning" : ""
+                }`}
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-body-sm font-medium text-foreground">{p.targetName}</span>
-                  <span className="text-body-sm text-muted">
+                  <span
+                    className={`font-mono text-body-sm tabular-nums ${
+                      turnsLeft <= 6 ? "font-medium text-warning" : "text-muted"
+                    }`}
+                  >
                     {turnsLeft} turn{turnsLeft === 1 ? "" : "s"} left ·{" "}
                     {TIER_LABEL[p.tier as CompensationTier] ?? p.tier} ·{" "}
                     {PATH_LABEL[p.method as NationalizationPath] ?? p.method}

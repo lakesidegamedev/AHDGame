@@ -246,10 +246,10 @@ export function AdminTab({
 
   return (
     <div className="min-w-0 space-y-6 overflow-x-hidden">
-      <div className="rounded-xl border border-red-500/30 bg-red-500/10 p-4">
+      <div className="rounded-xl border border-error/30 bg-error/10 p-4">
         <div className="flex items-start gap-3">
           <svg
-            className="h-5 w-5 text-red-500 shrink-0 mt-0.5"
+            className="h-5 w-5 text-error shrink-0 mt-0.5"
             fill="none"
             viewBox="0 0 24 24"
             stroke="currentColor"
@@ -262,8 +262,8 @@ export function AdminTab({
             />
           </svg>
           <div>
-            <h3 className="font-semibold text-red-400">Admin controls</h3>
-            <p className="text-body text-red-300/80 mt-1">
+            <h3 className="font-semibold text-error">Admin controls</h3>
+            <p className="text-body text-error/80 mt-1">
               These controls allow you to manually assign or remove players and NPPs from elected
               positions. Use with caution - changes take effect immediately.
             </p>
@@ -275,8 +275,8 @@ export function AdminTab({
         <div
           className={`rounded-lg px-4 py-3 text-body ${
             message.type === "success"
-              ? "bg-green-500/10 border border-green-500/30 text-green-400"
-              : "bg-red-500/10 border border-red-500/30 text-red-400"
+              ? "bg-success/10 border border-success/30 text-success"
+              : "bg-error/10 border border-error/30 text-error"
           }`}
         >
           {message.text}
@@ -334,9 +334,7 @@ export function AdminTab({
                               className={btnClass(selected, seat.isVacant)}
                             >
                               <span>{seatLabel}</span>
-                              <span
-                                className={seat.isVacant ? "text-yellow-400" : "text-green-400"}
-                              >
+                              <span className={seat.isVacant ? "text-warning" : "text-success"}>
                                 {seat.isVacant ? "Vacant" : "Filled"}
                               </span>
                             </button>
@@ -367,7 +365,7 @@ export function AdminTab({
                       className={btnClass(selected, isVacant)}
                     >
                       <span>{group.label}</span>
-                      <span className={isVacant ? "text-yellow-400" : "text-green-400"}>
+                      <span className={isVacant ? "text-warning" : "text-success"}>
                         {group.multiSeat
                           ? `${group.vacant} / ${group.total} vacant`
                           : isVacant
@@ -413,7 +411,7 @@ export function AdminTab({
                   }}
                   className={`flex-1 px-4 py-2 text-body font-medium transition-colors ${
                     entityType === "npp"
-                      ? "bg-purple-500 text-white"
+                      ? "bg-secondary text-white"
                       : "bg-card text-muted hover:text-foreground"
                   }`}
                 >
@@ -502,14 +500,14 @@ export function AdminTab({
                     <div className="text-body-sm text-muted">
                       {getOfficeLabel(official)}
                       {official.party && ` · ${official.party}`}
-                      {official.isNPP && <span className="ml-1 text-purple-400">(NPP)</span>}
+                      {official.isNPP && <span className="ml-1 text-secondary">(NPP)</span>}
                     </div>
                   </div>
                 </div>
                 <button
                   onClick={() => handleRemove(official._id)}
                   disabled={loading}
-                  className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-1.5 text-body-sm font-medium text-red-400 hover:bg-red-500/20 disabled:opacity-50 transition-colors"
+                  className="rounded-lg border border-error/30 bg-error/10 px-3 py-1.5 text-body-sm font-medium text-error hover:bg-error/20 disabled:opacity-50 transition-colors"
                 >
                   Remove
                 </button>

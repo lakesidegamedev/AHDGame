@@ -35,6 +35,72 @@ import {
   NG_PUBLIC_USER_OID,
   NG_PUBLIC_SEQUENTIAL_ID,
 } from "@/lib/countries/ng/data/ngCorporations";
+import {
+  FR_PUBLIC_CORPORATION_OID,
+  FR_PUBLIC_CEO_OID,
+  FR_PUBLIC_USER_OID,
+  FR_PUBLIC_SEQUENTIAL_ID,
+} from "@/lib/countries/fr/data/frCorporations";
+import {
+  RU_PUBLIC_CORPORATION_OID,
+  RU_PUBLIC_CEO_OID,
+  RU_PUBLIC_USER_OID,
+  RU_PUBLIC_SEQUENTIAL_ID,
+} from "@/lib/countries/ru/data/ruCorporations";
+import {
+  UKR_PUBLIC_CORPORATION_OID,
+  UKR_PUBLIC_CEO_OID,
+  UKR_PUBLIC_USER_OID,
+  UKR_PUBLIC_SEQUENTIAL_ID,
+} from "@/lib/countries/ukr/data/ukrCorporations";
+import {
+  IN_PUBLIC_CORPORATION_OID,
+  IN_PUBLIC_CEO_OID,
+  IN_PUBLIC_USER_OID,
+  IN_PUBLIC_SEQUENTIAL_ID,
+} from "@/lib/countries/in/data/inCorporations";
+import {
+  AU_PUBLIC_CORPORATION_OID,
+  AU_PUBLIC_CEO_OID,
+  AU_PUBLIC_USER_OID,
+  AU_PUBLIC_SEQUENTIAL_ID,
+} from "@/lib/countries/au/data/auCorporations";
+import {
+  KR_PUBLIC_CORPORATION_OID,
+  KR_PUBLIC_CEO_OID,
+  KR_PUBLIC_USER_OID,
+  KR_PUBLIC_SEQUENTIAL_ID,
+} from "@/lib/countries/kr/data/krCorporations";
+import {
+  TW_PUBLIC_CORPORATION_OID,
+  TW_PUBLIC_CEO_OID,
+  TW_PUBLIC_USER_OID,
+  TW_PUBLIC_SEQUENTIAL_ID,
+} from "@/lib/countries/tw/data/twCorporations";
+import {
+  SA_PUBLIC_CORPORATION_OID,
+  SA_PUBLIC_CEO_OID,
+  SA_PUBLIC_USER_OID,
+  SA_PUBLIC_SEQUENTIAL_ID,
+} from "@/lib/countries/sa/data/saCorporations";
+import {
+  IR_PUBLIC_CORPORATION_OID,
+  IR_PUBLIC_CEO_OID,
+  IR_PUBLIC_USER_OID,
+  IR_PUBLIC_SEQUENTIAL_ID,
+} from "@/lib/countries/ir/data/irCorporations";
+import {
+  MX_PUBLIC_CORPORATION_OID,
+  MX_PUBLIC_CEO_OID,
+  MX_PUBLIC_USER_OID,
+  MX_PUBLIC_SEQUENTIAL_ID,
+} from "@/lib/countries/mx/data/mxCorporations";
+import {
+  ZA_PUBLIC_CORPORATION_OID,
+  ZA_PUBLIC_CEO_OID,
+  ZA_PUBLIC_USER_OID,
+  ZA_PUBLIC_SEQUENTIAL_ID,
+} from "@/lib/countries/za/data/zaCorporations";
 
 // One spec per seeded sovereign issuer. Each country's corporation/CEO/user
 // ObjectIds and reserved sequentialId must be globally unique — a duplicate
@@ -83,6 +149,83 @@ const SOVEREIGN_ISSUERS = [
     ceo: NG_PUBLIC_CEO_OID,
     user: NG_PUBLIC_USER_OID,
     seq: NG_PUBLIC_SEQUENTIAL_ID,
+  },
+  {
+    countryId: "FR",
+    corp: FR_PUBLIC_CORPORATION_OID,
+    ceo: FR_PUBLIC_CEO_OID,
+    user: FR_PUBLIC_USER_OID,
+    seq: FR_PUBLIC_SEQUENTIAL_ID,
+  },
+  {
+    countryId: "RU",
+    corp: RU_PUBLIC_CORPORATION_OID,
+    ceo: RU_PUBLIC_CEO_OID,
+    user: RU_PUBLIC_USER_OID,
+    seq: RU_PUBLIC_SEQUENTIAL_ID,
+  },
+  {
+    countryId: "UKR",
+    corp: UKR_PUBLIC_CORPORATION_OID,
+    ceo: UKR_PUBLIC_CEO_OID,
+    user: UKR_PUBLIC_USER_OID,
+    seq: UKR_PUBLIC_SEQUENTIAL_ID,
+  },
+  {
+    countryId: "IN",
+    corp: IN_PUBLIC_CORPORATION_OID,
+    ceo: IN_PUBLIC_CEO_OID,
+    user: IN_PUBLIC_USER_OID,
+    seq: IN_PUBLIC_SEQUENTIAL_ID,
+  },
+  {
+    countryId: "AU",
+    corp: AU_PUBLIC_CORPORATION_OID,
+    ceo: AU_PUBLIC_CEO_OID,
+    user: AU_PUBLIC_USER_OID,
+    seq: AU_PUBLIC_SEQUENTIAL_ID,
+  },
+  {
+    countryId: "KR",
+    corp: KR_PUBLIC_CORPORATION_OID,
+    ceo: KR_PUBLIC_CEO_OID,
+    user: KR_PUBLIC_USER_OID,
+    seq: KR_PUBLIC_SEQUENTIAL_ID,
+  },
+  {
+    countryId: "TW",
+    corp: TW_PUBLIC_CORPORATION_OID,
+    ceo: TW_PUBLIC_CEO_OID,
+    user: TW_PUBLIC_USER_OID,
+    seq: TW_PUBLIC_SEQUENTIAL_ID,
+  },
+  {
+    countryId: "SA",
+    corp: SA_PUBLIC_CORPORATION_OID,
+    ceo: SA_PUBLIC_CEO_OID,
+    user: SA_PUBLIC_USER_OID,
+    seq: SA_PUBLIC_SEQUENTIAL_ID,
+  },
+  {
+    countryId: "IR",
+    corp: IR_PUBLIC_CORPORATION_OID,
+    ceo: IR_PUBLIC_CEO_OID,
+    user: IR_PUBLIC_USER_OID,
+    seq: IR_PUBLIC_SEQUENTIAL_ID,
+  },
+  {
+    countryId: "MX",
+    corp: MX_PUBLIC_CORPORATION_OID,
+    ceo: MX_PUBLIC_CEO_OID,
+    user: MX_PUBLIC_USER_OID,
+    seq: MX_PUBLIC_SEQUENTIAL_ID,
+  },
+  {
+    countryId: "ZA",
+    corp: ZA_PUBLIC_CORPORATION_OID,
+    ceo: ZA_PUBLIC_CEO_OID,
+    user: ZA_PUBLIC_USER_OID,
+    seq: ZA_PUBLIC_SEQUENTIAL_ID,
   },
 ];
 

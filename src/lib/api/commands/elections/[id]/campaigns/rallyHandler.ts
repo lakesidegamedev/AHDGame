@@ -8,6 +8,7 @@ import { getGameTime } from "@/lib/time/gameTime";
 import { getHomeCurrency, loadCharacterFxRate } from "@/lib/currency/characterFunds";
 import { isForexEnabled } from "@/lib/currency/featureFlag";
 import { loadCampaignPriceLevel } from "@/lib/campaigns/campaignCurrency";
+import { loadNationalGdpPerCapita } from "@/lib/campaigns/nationalGdpBasis";
 import { getGameStatePresetOrDefault } from "@/lib/db/collections/gameState";
 import {
   RALLY_SPREAD_TURNS,
@@ -88,21 +89,23 @@ async function loadRallyContext(
     return { ok: false as const, response: errorResponse(404, "Character not found") };
   }
 
+  const countryId = election.countryId ?? "US";
   const regionId =
     (election.seatId ? parseSeatId(election.seatId).localRegionId : null) ??
     election.state ??
     freshChar.homeState ??
     null;
-  const [stateDoc, fx] = await Promise.all([
+  const [stateDoc, fx, nationalGdpPerCapita] = await Promise.all([
     regionId
       ? statesCollection(db).findOne(
-          { _id: regionId, countryId: election.countryId ?? "US" },
+          { _id: regionId, countryId },
           { projection: { name: 1, gdp: 1, population: 1 } }
         )
       : Promise.resolve(null),
     forexEnabled
-      ? loadCharacterFxRate(db, getHomeCurrency(freshChar))
+      ? loadCharacterFxRate(db, getHomeCurrency(freshChar, preset))
       : Promise.resolve({ rate: 1 }),
+    loadNationalGdpPerCapita(db, countryId),
   ]);
 
   const support = typeof candidate.support === "number" ? candidate.support : 50;
@@ -110,9 +113,10 @@ async function loadRallyContext(
     support,
     stateGdpMillions: stateDoc?.gdp ?? null,
     statePopulation: stateDoc?.population ?? null,
-    countryId: election.countryId ?? "US",
+    countryId,
     preset,
     priceLevel,
+    nationalGdpPerCapita: stateDoc?.gdp != null ? nationalGdpPerCapita : undefined,
     fxRate: fx.rate,
   });
   const risk = computeRaceRallyBackfireChance({
@@ -129,6 +133,7 @@ async function loadRallyContext(
     freshChar,
     gameTime,
     forexEnabled,
+    preset,
     regionLabel: stateDoc?.name ?? regionId ?? election.countryId ?? "the race",
     cost,
     risk,
@@ -167,7 +172,7 @@ export async function handleGetRallyQuote(db: Db, electionId: string) {
     rallyQuote: {
       actionCost: ctx.cost.actionCost,
       fundsCostLocal: ctx.cost.fundsCostLocal,
-      currencyCode: getHomeCurrency(ctx.freshChar),
+      currencyCode: getHomeCurrency(ctx.freshChar, ctx.preset),
       backfireChancePct: ctx.risk.backfireChancePct,
       fatigueStreak: ctx.risk.effectiveStreak,
       alreadyRalliedThisTurn,

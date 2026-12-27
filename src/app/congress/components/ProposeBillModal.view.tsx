@@ -5,6 +5,7 @@ import type { LegacyProposeBillModalViewContext } from "./ProposeBillModal";
 import { EuropeanTreatyProvisionEditor } from "@/components/bills/EuropeanTreatyProvisionEditor";
 import { ConstitutionalReformEditor } from "@/components/bills/ConstitutionalReformEditor";
 import { StimulusChecksEditor } from "@/components/bills/StimulusChecksEditor";
+import { PacContributionLawEditor } from "@/components/bills/PacContributionLawEditor";
 
 import { ladderBounds } from "@/lib/legislature/policyLadder";
 
@@ -17,6 +18,7 @@ import { formatLocalAmount } from "@/lib/utils/formattersCore";
 import { PolicyEffectIndicators } from "@/components/legislation/PolicyEffectIndicators";
 import { LawProvisionComparison } from "@/components/bills/LawProvisionComparison";
 import { TaxRateSliderControl } from "@/components/legislation/TaxRateSliderControl";
+import { LiveFiscalImpactPreviewPanel } from "@/components/legislation/LiveFiscalImpactPreviewPanel";
 import { TariffProvisionEditor } from "@/components/bills/TariffProvisionEditor";
 import { CorporateOperatingLimitEditor } from "@/components/bills/CorporateOperatingLimitEditor";
 import { EmbargoProvisionEditor } from "@/components/bills/EmbargoProvisionEditor";
@@ -27,7 +29,6 @@ import { BillAutoFailWarningBanner } from "@/components/bills/BillAutoFailWarnin
 import { formatCurrencyFaceAmount } from "@/lib/currency/formatCurrencyFaceAmount";
 
 import MinimumWageFloorNote from "@/components/legislation/MinimumWageFloorNote";
-import { pillClass } from "@/components/ui/selectedState";
 export function renderLegacyProposeBillModalView(
   context: LegacyProposeBillModalViewContext
 ): ReactNode {
@@ -67,6 +68,7 @@ export function renderLegacyProposeBillModalView(
     isSubsidyCat,
     isTradeCat,
     legislationTypes,
+    liveFiscalPreview,
     loadBudget,
     loadCurrentPolicies,
     loadLegislationTypes,
@@ -95,6 +97,7 @@ export function renderLegacyProposeBillModalView(
     setProvision,
     setRegistrationAccess,
     setStimulusChecks,
+    setPacContributionLaw,
     setSubsidyProvisions,
     setSummary,
     setTariffRows,
@@ -105,6 +108,8 @@ export function renderLegacyProposeBillModalView(
     setUnionLawBias,
     setVotingAge,
     stimulusChecks,
+    pacContributionLaw,
+    isPacContributionLawCat,
     subsidyProvisions,
     summary,
     tariffRows,
@@ -261,7 +266,7 @@ export function renderLegacyProposeBillModalView(
                   <div
                     role="tablist"
                     aria-label="Trade restriction type"
-                    className="inline-flex rounded-lg border border-card-border bg-card p-1"
+                    className="flex gap-0.5 overflow-x-auto border-b border-card-border"
                   >
                     {(["tariff", "embargo", "operating_limit"] as const).map((st) => (
                       <button
@@ -270,7 +275,11 @@ export function renderLegacyProposeBillModalView(
                         role="tab"
                         aria-selected={tradeSubType === st}
                         onClick={() => setTradeSubType(st)}
-                        className={`px-4 py-1.5 text-body capitalize ${pillClass(tradeSubType === st)}`}
+                        className={`shrink-0 whitespace-nowrap border-b-2 px-3.5 py-2 text-body font-medium capitalize transition-colors ${
+                          tradeSubType === st
+                            ? "border-primary text-foreground"
+                            : "border-transparent text-muted hover:border-card-border hover:text-foreground"
+                        }`}
                       >
                         {st}
                       </button>
@@ -354,7 +363,7 @@ export function renderLegacyProposeBillModalView(
                           onClick={() =>
                             setSubsidyProvisions((prev) => prev.filter((_, j) => j !== i))
                           }
-                          className="text-muted hover:text-red-400 text-body-sm"
+                          className="text-muted hover:text-error text-body-sm"
                         >
                           Remove
                         </button>
@@ -422,7 +431,7 @@ export function renderLegacyProposeBillModalView(
                       </label>
                     )}
                     {sp.type === "subsidy" && (
-                      <p className="text-body-sm text-emerald-400/80">
+                      <p className="text-body-sm text-success">
                         +7.5% profit margin to qualifying sectors
                       </p>
                     )}
@@ -430,7 +439,7 @@ export function renderLegacyProposeBillModalView(
                 ))}
 
                 {/* Union-law provision (v3 Phase 7b) — optional, additive to subsidy provisions above. Explicit checkbox controls inclusion (code-review fix #15) so bias=0 can be a real, legislatable reset to neutral. */}
-                <div className="rounded-lg border border-dashed border-purple-500/35 bg-purple-500/5 p-3 space-y-2">
+                <div className="rounded-lg border border-dashed border-primary/35 bg-primary/5 p-3 space-y-2">
                   <label className="flex items-center gap-2 text-body-sm font-medium text-muted cursor-pointer">
                     <input
                       type="checkbox"
@@ -538,7 +547,7 @@ export function renderLegacyProposeBillModalView(
                             <button
                               type="button"
                               onClick={() => removeProvision(i)}
-                              className="text-body-sm text-red-400 hover:underline"
+                              className="text-body-sm text-error hover:underline"
                             >
                               Remove
                             </button>
@@ -733,7 +742,7 @@ export function renderLegacyProposeBillModalView(
                     not silently reset the other, which is the rule the server
                     enforces too. */}
                 {isElectoralCat && (
-                  <div className="mt-3 rounded-lg border border-dashed border-sky-500/35 bg-sky-500/5 p-3 space-y-3">
+                  <div className="mt-3 rounded-lg border border-dashed border-info/35 bg-info/5 p-3 space-y-3">
                     <p className="text-body-sm font-medium text-muted">Electoral law (optional)</p>
 
                     <div className="space-y-1.5">
@@ -835,9 +844,20 @@ export function renderLegacyProposeBillModalView(
                     currencyCode={COUNTRY_CURRENCY_MAP[countryId]}
                   />
                 )}
+                {isPacContributionLawCat && (
+                  <PacContributionLawEditor
+                    value={pacContributionLaw}
+                    onChange={setPacContributionLaw}
+                  />
+                )}
               </>
             )}
           </div>
+
+          <LiveFiscalImpactPreviewPanel
+            preview={liveFiscalPreview}
+            currencyCode={COUNTRY_CURRENCY_MAP[countryId]}
+          />
 
           <div className="rounded-lg border border-card-border bg-card/50 px-3 py-2 text-body-sm text-muted">
             {adminOverride ? (
@@ -860,12 +880,12 @@ export function renderLegacyProposeBillModalView(
                       </span>
                     </span>
                     {projection.warning === "DEBT_CEILING_EXCEEDED" && (
-                      <span className="mt-0.5 block text-red-400">
+                      <span className="mt-0.5 block text-error">
                         Warning: this would push the budget past its debt ceiling.
                       </span>
                     )}
                     {projection.warning === "HIGH_DEBT" && (
-                      <span className="mt-0.5 block text-amber-400">
+                      <span className="mt-0.5 block text-warning">
                         Note: this country is already carrying high debt.
                       </span>
                     )}
@@ -882,7 +902,7 @@ export function renderLegacyProposeBillModalView(
                   </p>
                 )}
                 {totalCost > 0 && nationalInfluence != null && nationalInfluence < totalCost && (
-                  <span className="block mt-1 text-red-400">
+                  <span className="block mt-1 text-error">
                     Not enough national political influence for this many provisions.
                   </span>
                 )}

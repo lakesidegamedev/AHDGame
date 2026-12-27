@@ -21,6 +21,7 @@ import type { IndexFund, IndexFundPosition, IndexFundTransaction } from "@/lib/d
 import { buildPersonalBalanceInc } from "@/lib/currency/characterFunds";
 import { isForexEnabled } from "@/lib/currency/featureFlag";
 import { loadFundPayoutFxRate } from "@/lib/indexFunds/dividendPassThrough";
+import { blendedRedeemFxRate as computeBlendedRedeemFxRate } from "@/lib/indexFunds/unitAccounting";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { indexFundTransactionsCollection } from "@/lib/db/repositories/indexFundTransactions";
 
@@ -66,18 +67,32 @@ function creditTargetOf(
   fundCurrency: IndexFund["anchorCurrencyCode"],
   forexEnabled: boolean
 ): HolderCreditTarget | null {
-  if (position.holderKind === "character" && position.characterId)
+  if (position.holderKind === "character" && position.characterId) {
+    const rate = computeBlendedRedeemFxRate({
+      legacyUnitsRedeemed: position.legacyUnits ?? position.units,
+      totalUnits: position.units,
+      fundFxRate,
+      forexEnabled,
+    });
     return {
       collection: "characters",
       id: position.characterId,
-      inc: buildPersonalBalanceInc(payoutAnchor * fundFxRate, fundCurrency, forexEnabled),
+      inc: buildPersonalBalanceInc(payoutAnchor * rate, fundCurrency, forexEnabled),
     };
-  if (position.holderKind === "imperial_character" && position.imperialCharacterId)
+  }
+  if (position.holderKind === "imperial_character" && position.imperialCharacterId) {
+    const rate = computeBlendedRedeemFxRate({
+      legacyUnitsRedeemed: position.legacyUnits ?? position.units,
+      totalUnits: position.units,
+      fundFxRate,
+      forexEnabled,
+    });
     return {
       collection: "imperialCharacters",
       id: position.imperialCharacterId,
-      inc: buildPersonalBalanceInc(payoutAnchor * fundFxRate, fundCurrency, forexEnabled),
+      inc: buildPersonalBalanceInc(payoutAnchor * rate, fundCurrency, forexEnabled),
     };
+  }
   if (position.holderKind === "npp" && position.nppId)
     // NPP investment cash is denominated in ₳ already - no rate.
     return {

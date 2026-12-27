@@ -12,7 +12,7 @@ import {
   DEBATE_PREP_SUCCESS_CHANCE,
   STAT_MAX,
 } from "../stats/statsConstants";
-import { getGdpBaseline } from "../utils/fundGeneration";
+import { getGdpBaseline, MAX_DONOR_BASE_LEVEL } from "../utils/fundGeneration";
 import { advertiseFavorabilityGain } from "./advertiseGain";
 
 /** Action points charged per Fundraise use: flat at every donor level. */
@@ -45,7 +45,8 @@ export function calculateFundraisingAmount(
   stateInfluence?: number,
   priceLevel = 1
 ): number {
-  const base = 50_000 + donorBaseLevel * 2_000;
+  const effectiveLevel = Math.max(0, Math.min(MAX_DONOR_BASE_LEVEL, donorBaseLevel));
+  const base = 50_000 + effectiveLevel * 2_000;
   if (stateInfluence === undefined) return Math.round(base * priceLevel);
   const multiplier = 1 + Math.max(0, Math.min(100, stateInfluence)) / 100;
   return Math.round(base * multiplier * priceLevel);
@@ -570,6 +571,12 @@ export function quoteBuildDonorBaseAction(
   const level = actor.donorBaseLevel;
   if (typeof level !== "number" || !Number.isFinite(level) || level < 0) {
     return { ok: false, error: "Build Donor Network requires a donor base level." };
+  }
+  if (level >= MAX_DONOR_BASE_LEVEL) {
+    return {
+      ok: false,
+      error: `Donor network is already at the maximum level (${MAX_DONOR_BASE_LEVEL}).`,
+    };
   }
   const { fundraising } = actor;
   if (typeof fundraising !== "number" || !Number.isFinite(fundraising)) {

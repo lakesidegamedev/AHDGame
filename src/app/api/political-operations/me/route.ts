@@ -4,7 +4,7 @@ import { loadPoliticalOperationsData } from "@/app/political-operations/loaders"
 
 // Per-user response with no id in the path — no-store prevents a URL-keyed edge
 // cache from serving one player's snapshot to another.
-const NO_STORE = { "Cache-Control": "no-store, no-transform" } as const;
+const NO_STORE = { "Cache-Control": "no-store" } as const;
 
 /**
  * GET /api/political-operations/me

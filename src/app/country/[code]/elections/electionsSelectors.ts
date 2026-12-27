@@ -18,6 +18,7 @@ import {
   resolveOfficeKeyForElectionType,
   type ElectionOffice,
 } from "@/lib/elections/officeResolution";
+import { formatRaceRegion } from "@/lib/utils/raceLocationLabel";
 
 /** Section key for races whose office could not be resolved. */
 export const OTHER_OFFICE_KEY = "__other__";
@@ -76,7 +77,9 @@ export function summarize(elections: ElectionDisplay[]): ElectionsSummary {
 
 /** Region name first, then race title, so a section reads alphabetically. */
 function compareForDisplay(a: ElectionDisplay, b: ElectionDisplay): number {
-  const byState = a.state.localeCompare(b.state);
+  const aName = formatRaceRegion(a.state, a.countryId as CountryId);
+  const bName = formatRaceRegion(b.state, b.countryId as CountryId);
+  const byState = aName.localeCompare(bName);
   if (byState !== 0) return byState;
   const aClass = a.senateClass ?? a.chamberClass ?? 0;
   const bClass = b.senateClass ?? b.chamberClass ?? 0;
@@ -92,14 +95,15 @@ function compareForDisplay(a: ElectionDisplay, b: ElectionDisplay): number {
  */
 export function buildOfficeSections(
   countryId: CountryId,
-  elections: ElectionDisplay[]
+  elections: ElectionDisplay[],
+  preset?: string
 ): OfficeSection[] {
-  const offices = listCountryOffices(countryId);
+  const offices = listCountryOffices(countryId, preset);
   const byKey = new Map<string, ElectionDisplay[]>();
 
   for (const election of elections) {
     const key =
-      resolveOfficeKeyForElectionType(countryId, election.electionType) ?? OTHER_OFFICE_KEY;
+      resolveOfficeKeyForElectionType(countryId, election.electionType, preset) ?? OTHER_OFFICE_KEY;
     const bucket = byKey.get(key);
     if (bucket) bucket.push(election);
     else byKey.set(key, [election]);

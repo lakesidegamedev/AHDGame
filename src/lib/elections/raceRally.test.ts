@@ -92,4 +92,37 @@ describe("raceRally pricing and backfire risk", () => {
     expect(rested.backfireChance).toBeCloseTo(first.backfireChance, 5);
     expect(third.backfireChance).toBeLessThanOrEqual(RACE_RALLY_MAX_BACKFIRE_CHANCE);
   });
+
+  it("prices 2027 RP powers (IT, IN, UKR) when live nationalGdpPerCapita is supplied", () => {
+    const itAvg = quoteRaceRallyCost({
+      support: 50,
+      statePopulation: 58_800_000,
+      stateGdpMillions: 2_390_000,
+      countryId: "IT",
+      preset: "2027-default",
+      priceLevel: 1,
+      nationalGdpPerCapita: 40_646,
+    });
+    const inRich = quoteRaceRallyCost({
+      support: 50,
+      statePopulation: 58_800_000,
+      stateGdpMillions: 2_390_000 * 1.5,
+      countryId: "IN",
+      preset: "2027-default",
+      priceLevel: 1,
+      nationalGdpPerCapita: 40_646,
+    });
+    const ukrAvg = quoteRaceRallyCost({
+      support: 50,
+      statePopulation: 37_000_000,
+      stateGdpMillions: 185_000,
+      countryId: "UKR",
+      preset: "2027-default",
+      priceLevel: 1,
+      nationalGdpPerCapita: 5_000,
+    });
+    expect(itAvg.fundsCostAnchor).toBeGreaterThan(0);
+    expect(ukrAvg.fundsCostAnchor).toBeGreaterThan(0);
+    expect(inRich.fundsCostAnchor).toBeGreaterThan(itAvg.fundsCostAnchor);
+  });
 });

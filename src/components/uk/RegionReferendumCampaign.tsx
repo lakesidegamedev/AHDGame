@@ -64,11 +64,11 @@ export function RegionReferendumCampaign({
   return (
     <section
       aria-labelledby={`referendum-campaign-${regionId.toLowerCase()}`}
-      className="mb-6 overflow-hidden rounded-xl border-2 border-amber-500/50 bg-amber-500/10 p-5 sm:p-6"
+      className="mb-6 overflow-hidden rounded-xl border-2 border-warning/50 bg-warning/10 p-5 sm:p-6"
     >
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="space-y-2">
-          <span className="inline-flex rounded-full bg-amber-500/20 px-2.5 py-1 text-body-sm font-semibold text-amber-600 dark:text-amber-400">
+          <span className="inline-flex rounded-full bg-warning/20 px-2.5 py-1 text-body-sm font-semibold text-warning">
             {t("activeCampaign")}
           </span>
           <h2
@@ -81,7 +81,7 @@ export function RegionReferendumCampaign({
         </div>
         <Link
           href={referendumDetailUrl(countryId, regionId)}
-          className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-lg bg-amber-700 px-5 py-3 text-body font-semibold text-white transition-colors hover:bg-amber-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-500"
+          className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-lg bg-primary px-5 py-3 text-body font-semibold text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
         >
           {t("viewCampaign")} <span aria-hidden="true">→</span>
         </Link>

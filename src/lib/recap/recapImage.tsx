@@ -17,7 +17,7 @@ const MUTED = "rgba(255,255,255,0.58)";
 type ImageFont = { name: string; data: ArrayBuffer; weight: 400 | 600; style: "normal" };
 
 /**
- * Geist from `public/fonts`, so the images match the site instead of satori's
+ * Geist from `src/assets/fonts`, so the images match the site instead of satori's
  * single-weight default. Missing files fall back to the default font rather
  * than failing the image.
  */
@@ -31,7 +31,7 @@ export function recapImageFonts(): Promise<ImageFont[]> {
 async function loadFonts(): Promise<ImageFont[]> {
   const load = async (file: string, weight: 400 | 600): Promise<ImageFont | null> => {
     try {
-      const buf = await readFile(path.join(process.cwd(), "public", "fonts", file));
+      const buf = await readFile(path.join(process.cwd(), "src", "assets", "fonts", file));
       return {
         name: "Geist",
         data: buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer,

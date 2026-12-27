@@ -756,6 +756,13 @@ export interface GameConfig extends ProducerGameConfig {
    */
   sovereignRolloverConsolidationEnabled?: boolean;
   /**
+   * When true alongside `treasuryCashLedgerEnabled`, sovereigns holding excess
+   * free cash (above bank claims, due maturities, quarterly deficit and a 25%
+   * GDP reserve) early-call seasoned high-coupon bonds at par through the
+   * standard maturity settlement pipeline.
+   */
+  sovereignEarlyCallEnabled?: boolean;
+  /**
    * Stage gate for grouped sovereign coupon accrual. When true the Treasury
    * phase freezes each turn's coupons as one claim per budget, currency and
    * payee group (players apart from the bond pool, index funds and NPPs)

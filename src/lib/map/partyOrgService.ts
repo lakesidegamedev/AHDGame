@@ -34,10 +34,24 @@ function partyColor(partyId: string, storedColor?: string): string {
 
 export async function computePartyOrgMap(
   db: Db,
-  countryId: CountryId
+  countryId: CountryId,
+  preloaded?: {
+    parties?: Pick<PoliticalParty, "sequentialId" | "name" | "color">[];
+    partyOrgs?: StatePartyOrg[];
+  }
 ): Promise<Record<string, MapPartyOrgState>> {
-  // Fetch all parties for this country
-  const parties = await politicalPartiesCollection(db).find({ countryId }).toArray();
+  const [parties, allPartyOrgs] = await Promise.all([
+    preloaded?.parties
+      ? Promise.resolve(preloaded.parties)
+      : politicalPartiesCollection(db)
+          .find({ countryId }, { projection: { sequentialId: 1, name: 1, color: 1 } })
+          .toArray(),
+    preloaded?.partyOrgs
+      ? Promise.resolve(preloaded.partyOrgs)
+      : statePartyOrgCollection(db)
+          .find({ countryId }, { projection: { stateId: 1, partyId: 1, organization: 1 } })
+          .toArray(),
+  ]);
 
   // Build lookup maps using ONLY sequentialId (the current party identifier)
   // Old slug-based partyIds are stale data and should be filtered out
@@ -53,10 +67,6 @@ export async function computePartyOrgMap(
     partyNameMap.set(seqIdKey, p.name);
     validPartyIds.add(seqIdKey);
   }
-
-  // Fetch statePartyOrg records for this country
-  // Filter by countryId to ensure we only get orgs for the correct country
-  const allPartyOrgs = await statePartyOrgCollection(db).find({ countryId }).toArray();
 
   // Filter out any orgs whose partyId is not a valid sequentialId for this country
   // This removes stale records with old slug-based partyIds

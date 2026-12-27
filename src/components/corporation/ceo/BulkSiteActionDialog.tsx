@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { Button, Modal } from "@/components/ui";
+import { Button } from "@/components/ui/Button";
+import { Modal } from "@/components/ui/Modal";
 import { getSectorStrategies } from "@/lib/constants/sectorStrategies";
 import type { BulkSiteActionReview } from "@/lib/corporations/rules/bulkSiteActions";
 import { apiErrorText } from "@/lib/errors/catalog";

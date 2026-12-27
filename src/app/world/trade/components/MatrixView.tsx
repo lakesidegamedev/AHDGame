@@ -1,6 +1,10 @@
 "use client";
 
+import Link from "next/link";
+import { CountryFlag } from "@/components/CountryFlag";
 import { useCurrency } from "@/contexts/CurrencyContext";
+import type { CountryId } from "@/lib/constants/countriesCore";
+import { countryUrl } from "@/lib/urls";
 import type { WorldTradeLedger } from "@/lib/trade/queries/worldTradeLedger";
 import { directionToneClass } from "../lib/ledgerFormat";
 
@@ -23,7 +27,7 @@ export default function MatrixView({ ledger }: { ledger: WorldTradeLedger }) {
   const netByCode = new Map(ledger.nations.map((n) => [n.code, n.net]));
 
   return (
-    <div className="rounded-xl border border-card-border bg-card p-4 sm:p-5">
+    <div className="rounded-xl border border-card-border bg-card p-4 shadow-card sm:p-5">
       <div className="mb-3 flex items-baseline justify-between gap-2">
         <h3 className="text-body-lg font-bold text-foreground">
           Bilateral net-balance matrix{" "}
@@ -50,12 +54,14 @@ export default function MatrixView({ ledger }: { ledger: WorldTradeLedger }) {
             </div>
             {countries.map((h) => (
               <div key={h.code} className="flex flex-1 justify-center">
-                <div
-                  className="flex h-6 w-6 items-center justify-center rounded-full font-mono text-body-sm font-bold"
-                  style={{ border: `1.5px solid ${h.hue}`, color: h.hue }}
+                <Link
+                  href={countryUrl(h.code)}
+                  title={h.name}
+                  className="inline-flex items-center gap-1 rounded-md px-1 py-0.5 font-mono text-body-sm font-semibold text-foreground hover:bg-card-elevated hover:text-primary"
                 >
-                  {h.code}
-                </div>
+                  <CountryFlag country={h.code as CountryId} size="sm" />
+                  <span>{h.code}</span>
+                </Link>
               </div>
             ))}
             <div className="w-20 flex-shrink-0 text-right text-body-sm font-medium text-muted">
@@ -66,16 +72,16 @@ export default function MatrixView({ ledger }: { ledger: WorldTradeLedger }) {
           {/* Rows */}
           {countries.map((row) => (
             <div key={row.code} className="flex items-center gap-1">
-              <div className="flex w-32 flex-shrink-0 items-center gap-2">
-                <div
-                  className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full font-mono text-body-sm font-bold"
-                  style={{ border: `1.5px solid ${row.hue}`, color: row.hue }}
+              <div className="flex w-32 flex-shrink-0 items-center">
+                <Link
+                  href={countryUrl(row.code)}
+                  className="flex min-w-0 items-center gap-2 rounded-md py-0.5 pr-1 hover:text-primary hover:underline"
                 >
-                  {row.code}
-                </div>
-                <span className="truncate text-body-sm font-semibold text-foreground">
-                  {row.name}
-                </span>
+                  <CountryFlag country={row.code as CountryId} size="sm" />
+                  <span className="truncate text-body-sm font-semibold text-foreground hover:text-primary">
+                    {row.name}
+                  </span>
+                </Link>
               </div>
               {countries.map((col) => {
                 if (row.code === col.code) {
@@ -84,7 +90,7 @@ export default function MatrixView({ ledger }: { ledger: WorldTradeLedger }) {
                       key={col.code}
                       className="flex h-10 flex-1 items-center justify-center rounded-md border border-card-border bg-card-elevated font-mono text-body-sm text-muted"
                     >
-                      —
+                      -
                     </div>
                   );
                 }

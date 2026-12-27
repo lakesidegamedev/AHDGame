@@ -77,6 +77,12 @@ function hashIp(ip: string): string | undefined {
 // Errors: 400, 401, 403, 429
 export async function POST(request: Request) {
   try {
+    if (authConfig.brokerSsoOnly()) {
+      return errorResponse(
+        403,
+        "Sign in with your A House Divided account to play on this server."
+      );
+    }
     const clientIp = await getClientIp();
     const limit = await durableRateLimit(
       `login:${clientIp}`,

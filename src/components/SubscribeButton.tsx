@@ -96,7 +96,7 @@ export function SubscribeButton({ characterId }: SubscribeButtonProps) {
         disabled={toggling}
         className={`flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-body font-medium transition-colors disabled:opacity-50 ${
           subscribed
-            ? "border-primary/50 bg-primary/10 text-primary hover:bg-red-500/10 hover:border-red-500/50 hover:text-red-400"
+            ? "border-primary/50 bg-primary/10 text-primary hover:bg-error/10 hover:border-error/50 hover:text-error"
             : "border-card-border bg-card text-muted hover:border-primary/50 hover:text-primary"
         }`}
         title={subscribed ? "Unsubscribe" : "Subscribe to get notified when they post"}

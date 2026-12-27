@@ -1,6 +1,7 @@
 "use client";
 
-import { Slider, Label } from "@/components/ui";
+import { Slider } from "@/components/ui/Slider";
+import { Label } from "@/components/ui/Label";
 import { PLATFORM_AXIS_MAX, PLATFORM_AXIS_MIN } from "@/lib/charters/overtonGuardrails";
 
 /**

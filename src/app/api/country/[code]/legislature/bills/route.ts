@@ -19,7 +19,7 @@ import { listNationalLegislatureBills } from "@/lib/legislature/queries/national
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { checkLegislationFreeze } from "@/lib/api/parliamentaryFreeze";
 import { getOfficeTypeForChamber } from "@/lib/legislature/chamberOfficeType";
-import { getGameState } from "@/lib/gameState";
+import { getGameStatePreset } from "@/lib/db/collections/gameState";
 import { loadRuntimeCountryOffices } from "@/lib/countries/runtimeOffices";
 import { mayRuleByDecree } from "@/lib/singleplayerHeadOfState";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
@@ -36,8 +36,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ code
       return errorResponse(404, "Invalid country code");
     }
     const db = await getDb();
-    const gameState = await getGameState(db);
-    const { config } = await loadRuntimeCountryOffices(db, countryId, gameState?.preset);
+    const preset = await getGameStatePreset(db);
+    const { config } = await loadRuntimeCountryOffices(db, countryId, preset);
     if (!config) {
       return errorResponse(404, "Invalid country code");
     }
@@ -70,8 +70,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ cod
       return errorResponse(404, "Invalid country code");
     }
     const db = await getDb();
-    const gameState = await getGameState(db);
-    const preset = gameState?.preset;
+    const preset = await getGameStatePreset(db);
     const { config } = await loadRuntimeCountryOffices(db, countryId, preset);
     if (!config) {
       return errorResponse(404, "Invalid country code");

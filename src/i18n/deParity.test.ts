@@ -1,33 +1,246 @@
 import { parse, TYPE, type MessageFormatElement } from "@formatjs/icu-messageformat-parser";
 import { describe, expect, it } from "vitest";
-import authEn from "../../messages/en/auth.json";
-import authDe from "../../messages/de/auth.json";
-import corporationsEn from "../../messages/en/corporations.json";
-import corporationsDe from "../../messages/de/corporations.json";
-import electionsEn from "../../messages/en/elections.json";
-import electionsDe from "../../messages/de/elections.json";
-import governmentConfidenceEn from "../../messages/en/governmentConfidence.json";
-import governmentConfidenceDe from "../../messages/de/governmentConfidence.json";
-import centralBankEn from "../../messages/en/centralBank.json";
-import centralBankDe from "../../messages/de/centralBank.json";
-import navEn from "../../messages/en/nav.json";
-import navDe from "../../messages/de/nav.json";
 import appropriationsEn from "../../messages/en/appropriations.json";
-import appropriationsDe from "../../messages/de/appropriations.json";
+import authEn from "../../messages/en/auth.json";
+import centralBankEn from "../../messages/en/centralBank.json";
+import contestsEn from "../../messages/en/contests.json";
+import corporationsEn from "../../messages/en/corporations.json";
+import economyHistoryEn from "../../messages/en/economyHistory.json";
+import electionsEn from "../../messages/en/elections.json";
+import governmentConfidenceEn from "../../messages/en/governmentConfidence.json";
+import layoutEn from "../../messages/en/layout.json";
+import legislationEn from "../../messages/en/legislation.json";
+import navEn from "../../messages/en/nav.json";
 import partiesEn from "../../messages/en/parties.json";
-import partiesDe from "../../messages/de/parties.json";
+import profileEn from "../../messages/en/profile.json";
 import settingsEn from "../../messages/en/settings.json";
+import tutorialEn from "../../messages/en/tutorial.json";
+import worldConflictsEn from "../../messages/en/worldConflicts.json";
+import worldOrganizationsEn from "../../messages/en/worldOrganizations.json";
+
+import appropriationsDe from "../../messages/de/appropriations.json";
+import authDe from "../../messages/de/auth.json";
+import centralBankDe from "../../messages/de/centralBank.json";
+import contestsDe from "../../messages/de/contests.json";
+import corporationsDe from "../../messages/de/corporations.json";
+import economyHistoryDe from "../../messages/de/economyHistory.json";
+import electionsDe from "../../messages/de/elections.json";
+import governmentConfidenceDe from "../../messages/de/governmentConfidence.json";
+import layoutDe from "../../messages/de/layout.json";
+import legislationDe from "../../messages/de/legislation.json";
+import navDe from "../../messages/de/nav.json";
+import partiesDe from "../../messages/de/parties.json";
+import profileDe from "../../messages/de/profile.json";
 import settingsDe from "../../messages/de/settings.json";
+import tutorialDe from "../../messages/de/tutorial.json";
+import worldConflictsDe from "../../messages/de/worldConflicts.json";
+import worldOrganizationsDe from "../../messages/de/worldOrganizations.json";
+
+import appropriationsEs from "../../messages/es/appropriations.json";
+import authEs from "../../messages/es/auth.json";
+import centralBankEs from "../../messages/es/centralBank.json";
+import contestsEs from "../../messages/es/contests.json";
+import corporationsEs from "../../messages/es/corporations.json";
+import economyHistoryEs from "../../messages/es/economyHistory.json";
+import electionsEs from "../../messages/es/elections.json";
+import governmentConfidenceEs from "../../messages/es/governmentConfidence.json";
+import layoutEs from "../../messages/es/layout.json";
+import legislationEs from "../../messages/es/legislation.json";
+import navEs from "../../messages/es/nav.json";
+import partiesEs from "../../messages/es/parties.json";
+import profileEs from "../../messages/es/profile.json";
+import settingsEs from "../../messages/es/settings.json";
+import tutorialEs from "../../messages/es/tutorial.json";
+import worldConflictsEs from "../../messages/es/worldConflicts.json";
+import worldOrganizationsEs from "../../messages/es/worldOrganizations.json";
+
+import appropriationsFr from "../../messages/fr/appropriations.json";
+import authFr from "../../messages/fr/auth.json";
+import centralBankFr from "../../messages/fr/centralBank.json";
+import contestsFr from "../../messages/fr/contests.json";
+import corporationsFr from "../../messages/fr/corporations.json";
+import economyHistoryFr from "../../messages/fr/economyHistory.json";
+import electionsFr from "../../messages/fr/elections.json";
+import governmentConfidenceFr from "../../messages/fr/governmentConfidence.json";
+import layoutFr from "../../messages/fr/layout.json";
+import legislationFr from "../../messages/fr/legislation.json";
+import navFr from "../../messages/fr/nav.json";
+import partiesFr from "../../messages/fr/parties.json";
+import profileFr from "../../messages/fr/profile.json";
+import settingsFr from "../../messages/fr/settings.json";
+import tutorialFr from "../../messages/fr/tutorial.json";
+import worldConflictsFr from "../../messages/fr/worldConflicts.json";
+import worldOrganizationsFr from "../../messages/fr/worldOrganizations.json";
+
+import appropriationsPt from "../../messages/pt/appropriations.json";
+import authPt from "../../messages/pt/auth.json";
+import centralBankPt from "../../messages/pt/centralBank.json";
+import contestsPt from "../../messages/pt/contests.json";
+import corporationsPt from "../../messages/pt/corporations.json";
+import economyHistoryPt from "../../messages/pt/economyHistory.json";
+import electionsPt from "../../messages/pt/elections.json";
+import governmentConfidencePt from "../../messages/pt/governmentConfidence.json";
+import layoutPt from "../../messages/pt/layout.json";
+import legislationPt from "../../messages/pt/legislation.json";
+import navPt from "../../messages/pt/nav.json";
+import partiesPt from "../../messages/pt/parties.json";
+import profilePt from "../../messages/pt/profile.json";
+import settingsPt from "../../messages/pt/settings.json";
+import tutorialPt from "../../messages/pt/tutorial.json";
+import worldConflictsPt from "../../messages/pt/worldConflicts.json";
+import worldOrganizationsPt from "../../messages/pt/worldOrganizations.json";
+
+import appropriationsIt from "../../messages/it/appropriations.json";
+import authIt from "../../messages/it/auth.json";
+import centralBankIt from "../../messages/it/centralBank.json";
+import contestsIt from "../../messages/it/contests.json";
+import corporationsIt from "../../messages/it/corporations.json";
+import economyHistoryIt from "../../messages/it/economyHistory.json";
+import electionsIt from "../../messages/it/elections.json";
+import governmentConfidenceIt from "../../messages/it/governmentConfidence.json";
+import layoutIt from "../../messages/it/layout.json";
+import legislationIt from "../../messages/it/legislation.json";
+import navIt from "../../messages/it/nav.json";
+import partiesIt from "../../messages/it/parties.json";
+import profileIt from "../../messages/it/profile.json";
+import settingsIt from "../../messages/it/settings.json";
+import tutorialIt from "../../messages/it/tutorial.json";
+import worldConflictsIt from "../../messages/it/worldConflicts.json";
+import worldOrganizationsIt from "../../messages/it/worldOrganizations.json";
 
 type Tree = { [key: string]: string | Tree };
+type NamespaceCatalog = Record<string, Tree>;
 
-function get(tree: Tree, path: string): string | undefined {
-  let node: string | Tree | undefined = tree;
-  for (const part of path.split(".")) {
-    if (typeof node !== "object") return undefined;
-    node = node[part];
+const EN_CATALOGS: NamespaceCatalog = {
+  appropriations: appropriationsEn as Tree,
+  auth: authEn as Tree,
+  centralBank: centralBankEn as Tree,
+  contests: contestsEn as Tree,
+  corporations: corporationsEn as Tree,
+  economyHistory: economyHistoryEn as Tree,
+  elections: electionsEn as Tree,
+  governmentConfidence: governmentConfidenceEn as Tree,
+  layout: layoutEn as Tree,
+  legislation: legislationEn as Tree,
+  nav: navEn as Tree,
+  parties: partiesEn as Tree,
+  profile: profileEn as Tree,
+  settings: settingsEn as Tree,
+  tutorial: tutorialEn as Tree,
+  worldConflicts: worldConflictsEn as Tree,
+  worldOrganizations: worldOrganizationsEn as Tree,
+};
+
+const TARGET_CATALOGS: Record<string, NamespaceCatalog> = {
+  de: {
+    appropriations: appropriationsDe as Tree,
+    auth: authDe as Tree,
+    centralBank: centralBankDe as Tree,
+    contests: contestsDe as Tree,
+    corporations: corporationsDe as Tree,
+    economyHistory: economyHistoryDe as Tree,
+    elections: electionsDe as Tree,
+    governmentConfidence: governmentConfidenceDe as Tree,
+    layout: layoutDe as Tree,
+    legislation: legislationDe as Tree,
+    nav: navDe as Tree,
+    parties: partiesDe as Tree,
+    profile: profileDe as Tree,
+    settings: settingsDe as Tree,
+    tutorial: tutorialDe as Tree,
+    worldConflicts: worldConflictsDe as Tree,
+    worldOrganizations: worldOrganizationsDe as Tree,
+  },
+  es: {
+    appropriations: appropriationsEs as Tree,
+    auth: authEs as Tree,
+    centralBank: centralBankEs as Tree,
+    contests: contestsEs as Tree,
+    corporations: corporationsEs as Tree,
+    economyHistory: economyHistoryEs as Tree,
+    elections: electionsEs as Tree,
+    governmentConfidence: governmentConfidenceEs as Tree,
+    layout: layoutEs as Tree,
+    legislation: legislationEs as Tree,
+    nav: navEs as Tree,
+    parties: partiesEs as Tree,
+    profile: profileEs as Tree,
+    settings: settingsEs as Tree,
+    tutorial: tutorialEs as Tree,
+    worldConflicts: worldConflictsEs as Tree,
+    worldOrganizations: worldOrganizationsEs as Tree,
+  },
+  fr: {
+    appropriations: appropriationsFr as Tree,
+    auth: authFr as Tree,
+    centralBank: centralBankFr as Tree,
+    contests: contestsFr as Tree,
+    corporations: corporationsFr as Tree,
+    economyHistory: economyHistoryFr as Tree,
+    elections: electionsFr as Tree,
+    governmentConfidence: governmentConfidenceFr as Tree,
+    layout: layoutFr as Tree,
+    legislation: legislationFr as Tree,
+    nav: navFr as Tree,
+    parties: partiesFr as Tree,
+    profile: profileFr as Tree,
+    settings: settingsFr as Tree,
+    tutorial: tutorialFr as Tree,
+    worldConflicts: worldConflictsFr as Tree,
+    worldOrganizations: worldOrganizationsFr as Tree,
+  },
+  pt: {
+    appropriations: appropriationsPt as Tree,
+    auth: authPt as Tree,
+    centralBank: centralBankPt as Tree,
+    contests: contestsPt as Tree,
+    corporations: corporationsPt as Tree,
+    economyHistory: economyHistoryPt as Tree,
+    elections: electionsPt as Tree,
+    governmentConfidence: governmentConfidencePt as Tree,
+    layout: layoutPt as Tree,
+    legislation: legislationPt as Tree,
+    nav: navPt as Tree,
+    parties: partiesPt as Tree,
+    profile: profilePt as Tree,
+    settings: settingsPt as Tree,
+    tutorial: tutorialPt as Tree,
+    worldConflicts: worldConflictsPt as Tree,
+    worldOrganizations: worldOrganizationsPt as Tree,
+  },
+  it: {
+    appropriations: appropriationsIt as Tree,
+    auth: authIt as Tree,
+    centralBank: centralBankIt as Tree,
+    contests: contestsIt as Tree,
+    corporations: corporationsIt as Tree,
+    economyHistory: economyHistoryIt as Tree,
+    elections: electionsIt as Tree,
+    governmentConfidence: governmentConfidenceIt as Tree,
+    layout: layoutIt as Tree,
+    legislation: legislationIt as Tree,
+    nav: navIt as Tree,
+    parties: partiesIt as Tree,
+    profile: profileIt as Tree,
+    settings: settingsIt as Tree,
+    tutorial: tutorialIt as Tree,
+    worldConflicts: worldConflictsIt as Tree,
+    worldOrganizations: worldOrganizationsIt as Tree,
+  },
+};
+
+function collectLeaves(tree: Tree, prefix = ""): Map<string, string> {
+  const leaves = new Map<string, string>();
+  for (const [k, v] of Object.entries(tree)) {
+    const next = prefix ? `${prefix}.${k}` : k;
+    if (typeof v === "string") leaves.set(next, v);
+    else if (v && typeof v === "object") {
+      for (const [childKey, childVal] of collectLeaves(v, next)) {
+        leaves.set(childKey, childVal);
+      }
+    }
   }
-  return typeof node === "string" ? node : undefined;
+  return leaves;
 }
 
 function argumentNames(message: string): string[] {
@@ -46,205 +259,65 @@ function argumentNames(message: string): string[] {
   return [...names].sort();
 }
 
-// Keys that must exist in German. Add new player-facing keys here as they land.
-const CORPORATIONS = [
-  "corporations.supplyAgreements.directDeskNote",
-  "corporations.supplyAgreements.negotiation.moneyMarket",
-  "corporations.supplyAgreements.negotiation.moneyRange",
-  "corporations.supplyAgreements.negotiation.moneyBuyerSide",
-  "corporations.supplyAgreements.negotiation.moneySellerSide",
-  "corporations.supplyAgreements.negotiation.moneyPerDay",
-  "corporations.sectorInvestment.freightNoneEstimate",
-  "corporations.sectorInvestment.forecastUnavailableReasons.noCapacity",
-  "corporations.sectorInvestment.forecastUnavailableReasons.notRun",
-  "corporations.sectorInvestment.forecastUnavailableReasons.mothballed",
-  "corporations.sectorInvestment.forecastUnavailableReasons.ramping",
-  "corporations.sectorInvestment.forecastUnavailableReasons.transition",
-  "corporations.sectorInvestment.forecastUnavailableReasons.upkeepBasis",
-  "corporations.sectorInvestment.forecastUnavailableReasons.other",
-  "corporations.sectorInvestment.noExtraBuyersNote",
-  "corporations.sectorInvestment.warnFreight",
-  "corporations.sectorInvestment.invalidBuildCount",
-  "corporations.sectorInvestment.marketReadout.nationalMarket",
-  "corporations.sectorInvestment.marketReadout.sidebarCapped",
-  "corporations.sectorInvestment.marketReadout.capNote",
-  "corporations.sectorInvestment.marketReadout.headlineSomeRoom",
-  "corporations.sectorInvestment.marketReadout.detailPartialRoom",
-  ...collectLeafKeys(corporationsEn.corporations.marketGroups, "corporations.marketGroups"),
-  "corporations.runHold.stoppedByInput",
-  "corporations.runHold.stoppedByInputHelp",
-  "corporations.runHold.depositsRanShortByResource",
-  "corporations.runHold.depositsRanShortHelp",
-  "corporations.prospecting.loading",
-  "corporations.prospecting.empty",
-  "corporations.prospecting.emptyInState",
-  "corporations.prospecting.sectionInState",
-  "corporations.prospecting.sectionOtherStates",
-  "corporations.prospecting.activeHeading",
-  "corporations.prospecting.recentHeading",
-  "corporations.prospecting.surveyActiveBadge",
-  "corporations.prospecting.resolvingNextTurn",
-  "corporations.prospecting.resolvingTurn",
-  "corporations.prospecting.completesTurn",
-  "corporations.prospecting.turnsProgress",
-  "corporations.prospecting.struckDeposits",
-  "corporations.prospecting.cameUpDry",
-  "corporations.prospecting.resolvedOnTurn",
-  "corporations.prospecting.sponsorYourCompany",
-  "corporations.prospecting.sponsorCorporation",
-  "corporations.prospecting.sponsorFederal",
-  "corporations.prospecting.sponsorState",
-  "corporations.prospecting.sponsorYoursSuffix",
-  "corporations.prospecting.treasuryTitle",
-  "corporations.prospecting.treasuryDescription",
-  "corporations.prospecting.treasuryFundButton",
-  "corporations.prospecting.treasuryScopeAria",
-  "corporations.prospecting.treasuryFilterFederal",
-  "corporations.prospecting.treasuryFilterAll",
-  "corporations.prospecting.treasuryEmptyFederal",
-  "corporations.prospecting.treasuryShowAllAction",
-  "corporations.bankingHub.scopeAriaLabel",
-  "corporations.bankingHub.countryCount",
-  "corporations.bankingHub.allCountriesCount",
-  "corporations.bankingHub.charteredInScope",
-  "corporations.bankingHub.charteredTotal",
-  "corporations.bankingHub.noDomesticTitle",
-  "corporations.bankingHub.noDomesticDescription",
-  "corporations.bankingHub.showAllCountries",
-  ...Object.keys(corporationsEn.corporations.quarterlyReports).map(
-    (k) => `corporations.quarterlyReports.${k}`
-  ),
-  ...Object.keys(corporationsEn.corporations.board).map((k) => `corporations.board.${k}`),
-  ...Object.keys(corporationsEn.corporations.retailSite).map((k) => `corporations.retailSite.${k}`),
-  ...Object.keys(corporationsEn.corporations.ceoSupplyContracts).map(
-    (k) => `corporations.ceoSupplyContracts.${k}`
-  ),
-  ...Object.keys(corporationsEn.corporations.storeShelfLedger).map(
-    (k) => `corporations.storeShelfLedger.${k}`
-  ),
-  ...Object.entries(corporationsEn.corporations.group.mandate).flatMap(([k, v]) =>
-    typeof v === "string"
-      ? [`corporations.group.mandate.${k}`]
-      : Object.keys(v).map((sub) => `corporations.group.mandate.${k}.${sub}`)
-  ),
-  ...Object.entries(corporationsEn.corporations.group.fundedSupply).flatMap(([k, v]) =>
-    typeof v === "string"
-      ? [`corporations.group.fundedSupply.${k}`]
-      : Object.keys(v).map((sub) => `corporations.group.fundedSupply.${k}.${sub}`)
-  ),
-];
+const NAMESPACES = Object.keys(EN_CATALOGS).sort();
 
-const ELECTIONS = [
-  ...collectLeafKeys(electionsEn.elections.atlas, "elections.atlas"),
-  "elections.campaignTargeting.unitCost",
-  "elections.campaignTargeting.multiplierNote",
-  "elections.campaignTargeting.lowBaseWarning",
-  "elections.campaignTargeting.lowBaseWarningPresidential",
-  "elections.campaignManager.finder.showUnopposed",
-  "elections.campaignManager.finder.hideUnopposed",
-  "elections.campaignManager.race.primaryShareNote",
-  "elections.campaignManager.chart.loading",
-  "elections.campaignManager.target.cutInfluence",
-  "elections.campaignManager.target.requestEndorsement",
-  "elections.campaignManager.target.endorseRace",
-  "elections.campaignManager.target.endorsementAccept",
-  "elections.campaignManager.target.endorsementDecline",
-  "elections.campaignManager.detail.howGeneralMoves",
-  "elections.campaignManager.map.modeLabel",
-  "elections.campaignManager.map.modeStandings",
-  "elections.campaignManager.map.modeMomentum",
-  "elections.campaignManager.map.legendMomentum",
-  "elections.campaignManager.map.legendScale",
-  "elections.campaignManager.map.legendScalePrimary",
-];
+describe("i18n catalog parity", () => {
+  it("keeps English catalogs free of em and en dashes", () => {
+    const offenders: string[] = [];
+    for (const ns of NAMESPACES) {
+      for (const [key, value] of collectLeaves(EN_CATALOGS[ns])) {
+        if (value.includes("\u2013") || value.includes("\u2014")) {
+          offenders.push(`${ns}:${key}`);
+        }
+      }
+    }
+    expect(offenders).toEqual([]);
+  });
 
-const GOVERNMENT_CONFIDENCE = [
-  "governmentConfidence.title",
-  "governmentConfidence.history.points",
-  "governmentConfidence.history.turn",
-];
+  describe.each(Object.entries(TARGET_CATALOGS))("locale: %s", (locale, catalogs) => {
+    it.each(NAMESPACES)(
+      "%s has 100% key parity, matching ICU placeholders, and no em/en dashes",
+      (ns) => {
+        const enLeaves = collectLeaves(EN_CATALOGS[ns]);
+        const targetLeaves = collectLeaves(catalogs[ns]);
+        const missing: string[] = [];
+        const extra: string[] = [];
+        const badPlaceholders: string[] = [];
+        const parseErrors: string[] = [];
+        const badDashes: string[] = [];
 
-const CENTRAL_BANK = [
-  "centralBank.layout.label",
-  "centralBank.layout.ariaLabel",
-  "centralBank.layout.separated",
-  "centralBank.layout.combined",
-  "centralBank.layout.allTools",
-  "centralBank.combined.jumpNavAria",
-  "centralBank.combined.jumpTo",
-  "centralBank.combined.jump.policyCommittee",
-  "centralBank.combined.jump.policyMandate",
-  "centralBank.combined.jump.money",
-  "centralBank.combined.jump.fx",
-  "centralBank.combined.jump.supervision",
-  "centralBank.combined.jump.macro",
-  "centralBank.combined.sections.policyCommitteeTitle",
-  "centralBank.combined.sections.policyMandateTitle",
-  "centralBank.combined.sections.policyDescription",
-  "centralBank.combined.sections.moneyTitle",
-  "centralBank.combined.sections.moneyDescription",
-  "centralBank.combined.sections.fxTitle",
-  "centralBank.combined.sections.fxDescription",
-  "centralBank.combined.sections.supervisionTitle",
-  "centralBank.combined.sections.supervisionDescription",
-  "centralBank.combined.sections.macroTitle",
-  "centralBank.combined.sections.macroDescription",
-  "centralBank.combined.mandateTitle",
-  "centralBank.combined.mandateMeta",
-  "centralBank.combined.economicTrendsTitle",
-  "centralBank.combined.inflationDriversTitle",
-  "centralBank.combined.inflationDriversMetaV2",
-  "centralBank.combined.inflationDriversMeta",
-  "centralBank.creditRatingScale.title",
-  "centralBank.creditRatingScale.meta",
-  "centralBank.creditRatingScale.rating",
-  "centralBank.creditRatingScale.spread",
-  "centralBank.creditRatingScale.effectiveRate",
-];
+        for (const [key, enVal] of enLeaves) {
+          const targetVal = targetLeaves.get(key);
+          if (targetVal === undefined) {
+            missing.push(key);
+            continue;
+          }
+          if (targetVal.includes("\u2013") || targetVal.includes("\u2014")) {
+            badDashes.push(key);
+          }
+          try {
+            const enArgs = argumentNames(enVal);
+            const targetArgs = argumentNames(targetVal);
+            if (JSON.stringify(enArgs) !== JSON.stringify(targetArgs)) {
+              badPlaceholders.push(
+                `${key} (en: [${enArgs.join(",")}], ${locale}: [${targetArgs.join(",")}])`
+              );
+            }
+          } catch (err) {
+            parseErrors.push(`${key}: ${err instanceof Error ? err.message : String(err)}`);
+          }
+        }
 
-const NAV = [
-  "nav.menus.nation.federalReserve",
-  "nav.menus.nation.federalReserveFomc",
-  "nav.menus.nation.centralBankSeat",
-  "nav.menus.nation.centralBankCommittee",
-  "nav.desktop.descriptions.centralBankSeat",
-];
+        for (const key of targetLeaves.keys()) {
+          if (!enLeaves.has(key)) extra.push(key);
+        }
 
-function collectLeafKeys(tree: Tree, prefix = ""): string[] {
-  const keys: string[] = [];
-  for (const [k, v] of Object.entries(tree)) {
-    const next = prefix ? `${prefix}.${k}` : k;
-    if (typeof v === "string") keys.push(next);
-    else if (v && typeof v === "object") keys.push(...collectLeafKeys(v, next));
-  }
-  return keys;
-}
-
-const APPROPRIATIONS = collectLeafKeys(appropriationsEn as unknown as Tree);
-const PARTIES_EXPULSION = Object.keys(partiesEn.parties.expulsion).map(
-  (k) => `parties.expulsion.${k}`
-);
-const SETTINGS_PARTY_NOTIFICATIONS = [
-  "settings.notifications.types.party_unbanned",
-  "settings.notifications.types.party_expel_vote_opened",
-];
-
-describe.each([
-  ["auth", ["auth.landing.metaDescription"], authEn, authDe],
-  ["corporations", CORPORATIONS, corporationsEn, corporationsDe],
-  ["elections", ELECTIONS, electionsEn, electionsDe],
-  ["governmentConfidence", GOVERNMENT_CONFIDENCE, governmentConfidenceEn, governmentConfidenceDe],
-  ["centralBank", CENTRAL_BANK, centralBankEn, centralBankDe],
-  ["nav", NAV, navEn, navDe],
-  ["appropriations", APPROPRIATIONS, appropriationsEn, appropriationsDe],
-  ["parties.expulsion", PARTIES_EXPULSION, partiesEn, partiesDe],
-  ["settings.notifications", SETTINGS_PARTY_NOTIFICATIONS, settingsEn, settingsDe],
-] as Array<[string, string[], Tree, Tree]>)("German parity: %s", (_n, keys, en, de) => {
-  it.each(keys)("%s is translated with the same placeholders", (key) => {
-    const english = get(en, key);
-    const german = get(de, key);
-    expect(english, "English key exists").toBeDefined();
-    expect(german, "German key exists").toBeDefined();
-    expect(argumentNames(german as string)).toEqual(argumentNames(english as string));
+        expect(missing, `missing keys in ${locale}/${ns}.json`).toEqual([]);
+        expect(extra, `extra keys in ${locale}/${ns}.json`).toEqual([]);
+        expect(badDashes, `em/en dashes in ${locale}/${ns}.json`).toEqual([]);
+        expect(parseErrors, `ICU parse errors in ${locale}/${ns}.json`).toEqual([]);
+        expect(badPlaceholders, `ICU placeholder mismatch in ${locale}/${ns}.json`).toEqual([]);
+      }
+    );
   });
 });

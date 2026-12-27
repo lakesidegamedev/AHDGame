@@ -37,6 +37,14 @@ import { AB_CABINET_SEAT_IDS } from "@/lib/countries/ab/institutionsFacts";
 import { RTX_CABINET_SEAT_IDS } from "@/lib/countries/rtx/institutionsFacts";
 import { NEN_CABINET_SEAT_IDS } from "@/lib/countries/nen/institutionsFacts";
 import { RCA_CABINET_SEAT_IDS } from "@/lib/countries/rca/institutionsFacts";
+import { IN_CABINET_SEAT_IDS } from "@/lib/countries/in/institutionsFacts";
+import { AU_CABINET_SEAT_IDS } from "@/lib/countries/au/institutionsFacts";
+import { KR_CABINET_SEAT_IDS } from "@/lib/countries/kr/institutionsFacts";
+import { TW_CABINET_SEAT_IDS } from "@/lib/countries/tw/institutionsFacts";
+import { SA_CABINET_SEAT_IDS } from "@/lib/countries/sa/institutionsFacts";
+import { IR_CABINET_SEAT_IDS } from "@/lib/countries/ir/institutionsFacts";
+import { MX_CABINET_SEAT_IDS } from "@/lib/countries/mx/institutionsFacts";
+import { ZA_CABINET_SEAT_IDS } from "@/lib/countries/za/institutionsFacts";
 
 /**
  * The built-in organizations seeded at game start. Player-created orgs use
@@ -147,6 +155,20 @@ export interface InternationalOrganizationDef {
  * leadership election). 24 turns = 24 real hours.
  */
 export const ORG_PROPOSAL_VOTING_TURNS = 24;
+
+/**
+ * Expedited voting window for military intervention resolutions (`declare_war`,
+ * `join_conflict`) and their mirrored player-country war-entry bills. 6 turns =
+ * 6 real hours (~1.5 game months) so blocs respond promptly while still giving
+ * players across time zones time to vote.
+ */
+export const ORG_MILITARY_INTERVENTION_VOTING_TURNS = 6;
+
+/**
+ * Expedited chamber clock for mirrored `join_conflict` bills in NPP/autonomous
+ * member countries so AI members reach a war-entry decision within 2 turns.
+ */
+export const ORG_AUTONOMOUS_WAR_ENTRY_VOTE_TURNS = 2;
 
 /**
  * Per-country diplomatic-action budget for the International Organizations page.
@@ -544,7 +566,19 @@ export const INTERNATIONAL_ORGANIZATIONS: Record<
       // legacy list. A test pins each roster to the preset's seeded countries.
       "2019-default": MODERN_UN_ROSTER,
       "2023-default": MODERN_UN_ROSTER,
-      "2027-default": [...MODERN_UN_ROSTER, "CA"],
+      "2027-default": [
+        ...MODERN_UN_ROSTER,
+        "CA",
+        "UKR",
+        "IN",
+        "AU",
+        "KR",
+        "TW",
+        "SA",
+        "IR",
+        "MX",
+        "ZA",
+      ],
     },
     leadership: {
       title: "Secretary-General",
@@ -872,6 +906,14 @@ export const FOREIGN_AFFAIRS_POSITION_BY_COUNTRY: Record<CountryId, string | nul
   RTX: RTX_CABINET_SEAT_IDS.foreignAffairs,
   NEN: NEN_CABINET_SEAT_IDS.foreignAffairs,
   RCA: RCA_CABINET_SEAT_IDS.foreignAffairs,
+  IN: IN_CABINET_SEAT_IDS.foreignAffairs,
+  AU: AU_CABINET_SEAT_IDS.foreignAffairs,
+  KR: KR_CABINET_SEAT_IDS.foreignAffairs,
+  TW: TW_CABINET_SEAT_IDS.foreignAffairs,
+  SA: SA_CABINET_SEAT_IDS.foreignAffairs,
+  IR: IR_CABINET_SEAT_IDS.foreignAffairs,
+  MX: MX_CABINET_SEAT_IDS.foreignAffairs,
+  ZA: ZA_CABINET_SEAT_IDS.foreignAffairs,
 };
 
 /**
@@ -920,4 +962,12 @@ export const TRADE_MINISTER_POSITION_BY_COUNTRY: Record<CountryId, string | null
   RTX: RTX_CABINET_SEAT_IDS.tradeMinister,
   NEN: NEN_CABINET_SEAT_IDS.tradeMinister,
   RCA: RCA_CABINET_SEAT_IDS.tradeMinister,
+  IN: IN_CABINET_SEAT_IDS.tradeMinister,
+  AU: AU_CABINET_SEAT_IDS.tradeMinister,
+  KR: KR_CABINET_SEAT_IDS.tradeMinister,
+  TW: TW_CABINET_SEAT_IDS.tradeMinister,
+  SA: SA_CABINET_SEAT_IDS.tradeMinister,
+  IR: IR_CABINET_SEAT_IDS.tradeMinister,
+  MX: MX_CABINET_SEAT_IDS.tradeMinister,
+  ZA: ZA_CABINET_SEAT_IDS.tradeMinister,
 };

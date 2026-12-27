@@ -80,7 +80,7 @@ export function ElectoralCollegeBar({
                 <span className="font-bold tabular-nums" style={{ color }}>
                   {ev}
                 </span>
-                {isWinner && <span className="text-yellow-400 text-body">★</span>}
+                {isWinner && <span className="text-warning text-body">★</span>}
               </div>
             );
           })}

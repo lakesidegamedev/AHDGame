@@ -8,6 +8,9 @@ import { getHomeCurrency } from "@/lib/currency/rules/characterFunds";
 import { useCurrency } from "@/contexts/CurrencyContext";
 import { campaignAnchorToLocal } from "@/lib/campaigns/rules/currency";
 import { fetchJson } from "@/lib/observability/fetchJson";
+import { ACTION_HOARDING_THRESHOLD } from "@/lib/actions/recommendationsConstants";
+import { AdvisoryStrip } from "@/components/country/AdvisoryStrip";
+import { buildActionsAdvisories } from "./actionsAdvisories";
 import { CARDS } from "./actionsConstants";
 import type { ActionsViewMode } from "./actionsTypes";
 import ActionCard from "./components/ActionCard";
@@ -105,15 +108,47 @@ export default function ActionsClient({ initialHero }: { initialHero: InitialAct
   const infamy = character?.infamy ?? 0;
   const influenceDecay = calculatePoliticalInfluenceDecay(influence).toFixed(2);
   const ready = controller.ready && character !== null && actionCosts !== null;
+  const actionsAdvisories = useMemo(() => {
+    if (!ready) return [];
+    const paidCosts = [
+      actionCosts.campaignFundCost,
+      actionCosts.advertiseFundCost,
+      actionCosts.buildDonorBaseFundCost,
+    ]
+      .filter((cost) => cost > 0)
+      .map((cost) =>
+        controller.forexEnabled
+          ? campaignAnchorToLocal(cost, character.countryId ?? "US", baseRates)
+          : cost
+      );
+    const lowestPaidActionCost = paidCosts.length > 0 ? Math.min(...paidCosts) : null;
+    return buildActionsAdvisories({
+      actions: character.actions ?? 0,
+      hoardingThreshold: ACTION_HOARDING_THRESHOLD,
+      infamy,
+      campaignFunds: controller.displayCampaignFundsStored,
+      lowestPaidActionCost,
+    });
+  }, [
+    ready,
+    actionCosts,
+    controller.forexEnabled,
+    controller.displayCampaignFundsStored,
+    character,
+    baseRates,
+    infamy,
+  ]);
   const controls = (
-    <div className="flex items-center justify-between gap-4">
+    <div className="flex items-end justify-between gap-4 border-b border-card-border">
       <CategoryFilter
         categories={CATEGORIES}
         counts={categoryCounts}
         activeCategory={activeCategory}
         onCategoryChange={setActiveCategory}
       />
-      <ViewToggle viewMode={viewMode} onViewModeChange={handleViewModeChange} disabled={!ready} />
+      <div className="pb-1.5">
+        <ViewToggle viewMode={viewMode} onViewModeChange={handleViewModeChange} disabled={!ready} />
+      </div>
     </div>
   );
   const operationInfo = (
@@ -160,7 +195,7 @@ export default function ActionsClient({ initialHero }: { initialHero: InitialAct
 
   return (
     <div className="min-h-screen bg-background pb-12">
-      <main className={PAGE_CONTENT}>
+      <div className={PAGE_CONTENT}>
         {ready ? (
           <ActionsHero
             character={character}
@@ -180,6 +215,11 @@ export default function ActionsClient({ initialHero }: { initialHero: InitialAct
           <>
             <ActionEvents debateImage={debateImage} />
             <EndorsePresidentCard />
+            <AdvisoryStrip
+              items={actionsAdvisories}
+              title="Operation signals"
+              subtitle="Detected from live resources — optional depending on strategy"
+            />
           </>
         )}
 
@@ -201,7 +241,7 @@ export default function ActionsClient({ initialHero }: { initialHero: InitialAct
 
         {/* Action cards: grouped under category headings on "All operations" */}
         {activeCategory === "all" ? (
-          <div className="space-y-12">
+          <div className="space-y-8">
             {CATEGORIES.filter((c) => c !== "all").map((category) => {
               const cards = controller.cards.filter((c) => c.category === category);
               return (
@@ -226,7 +266,7 @@ export default function ActionsClient({ initialHero }: { initialHero: InitialAct
             <div className={listClass}>{visible.map(renderCard)}</div>
           </section>
         )}
-      </main>
+      </div>
       {ready && controller.campaignAction && (
         <CampaignActionModal
           action={controller.campaignAction}

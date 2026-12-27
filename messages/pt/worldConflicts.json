@@ -1,0 +1,189 @@
+{
+  "worldConflicts": {
+    "tension": {
+      "howWorldTensionWorksLabel": "Como funciona a tensão mundial",
+      "howWorldTensionWorksHelp": "A tensão é uma medida compartilhada de 0 a 100. Testes, guerras e crises a alteram imediatamente. A cada turno ela tende a um piso de pressão definido pelo Vietnã, crises ativas, guerras e arsenal nuclear mundial. Sozinha pode chegar a DEFCON 2, nunca DEFCON 1.",
+      "pressureFloorHelp": "Picos isolados se dissipam, mas essas pressões persistem. O índice não cai abaixo desse piso e recua 8% da diferença restante por turno.",
+      "warsLabel": "GUERRAS",
+      "warsDetail": "{active, plural, one {# ativa} other {# ativas}}, {nuclear, plural, one {# nuclear} other {# nucleares}}",
+      "warsHelp": "Cada guerra ativa eleva o piso conforme sua intensidade. Qualquer guerra com países nucleares opostos garante piso de crise."
+    },
+    "livingCrises": {
+      "title": "Crises vivas",
+      "politicalEffect": "Paz e conflito",
+      "participants": "Participantes",
+      "nextPhases": "Próximas fases possíveis",
+      "localActors": "Partes locais",
+      "pressure": "Pressão de fundo",
+      "decisions": "Decisões abertas",
+      "commitments": "Compromissos públicos"
+    },
+    "federationFinances": {
+      "title": "Finanças do acordo federativo",
+      "accounting": "Os valores usam a unidade contábil compartilhada. Títulos originais mantêm emissor e moeda.",
+      "administration": "Administração do acordo de {source}, turno {turn}",
+      "continuingIssuer": "Liquidação de dívida herdada de {source}, turno {turn}",
+      "issuerOwnShare": "Parcela herdada do emissor",
+      "issuerCash": "Caixa do emissor após contribuições",
+      "continuingRisk": "Contribuições em atraso reduzem a estabilidade do sucessor e continuam devidas. Novas dívidas pertencem ao emissor continuador.",
+      "creditorDue": "Pagamento devido ao credor",
+      "overdraft": "Descoberto pendente",
+      "cash": "Caixa da administração",
+      "successor": "Sucessor",
+      "contribution": "Contribuição neste turno",
+      "arrears": "Atrasos pendentes",
+      "risk": "Contribuições não pagas reduzem a estabilidade do sucessor. Pagamentos posteriores quitam o descoberto."
+    },
+    "federationDecisions": {
+      "custodian": "Custodiante de {asset} {number}",
+      "chooseSuccessor": "Escolha um sucessor",
+      "assetKinds": {
+        "public-enterprise": "empresa pública",
+        "conventional-force": "força convencional",
+        "strategic-force": "força estratégica"
+      },
+      "assets": "Parcelas de ativos financeiros públicos",
+      "debt": "Parcelas de dívida pública e déficit",
+      "population": "Usar parcelas da população atual",
+      "negotiated": "Propor parcelas negociadas",
+      "totalRequired": "Nomeie cada sucessor. Cada alocação deve somar 100%.",
+      "percentLabel": "Parcela de {entity} (%)",
+      "share": "{entity}: {share}",
+      "consentStatus": "{entity}: {choice}",
+      "approved": "aprovado",
+      "rejected": "rejeitado",
+      "freshVote": "Termos revisados exigem nova votação legislativa e novo consentimento de cada sucessor."
+    },
+    "russianLegislature": {
+      "eyebrow": "Legislatura de 1991",
+      "overview": "No mundo de 1991, esta legislatura trata do acordo da federação soviética e mudanças institucionais russas. Cada mudança exige decisão parlamentar própria e consentimento de todos os sucessores.",
+      "eligibility": "Apenas um legislador federal em exercício ou administrador pode apresentar votação. Ver esta página não concede cargo nem voto."
+    },
+    "russianConstitution": {
+      "title": "Decisões institucionais russas",
+      "separateDecisions": "Cada mudança institucional requer decisão parlamentar própria. Os atuais ocupantes permanecem até que um sucessor legal assuma.",
+      "presidency": "Presidência",
+      "federalAssembly": "Assembleia Federal",
+      "presidencyHelp": "Autorizar eleição presidencial direta sem substituir a legislatura atual.",
+      "assemblyHelp": "Autorizar eleições para uma Duma Estatal de 450 assentos e Conselho da Federação de 178 sem criar presidência.",
+      "threshold": "A aprovação requer dois terços da capacidade total de {seats} assentos. Vacâncias e abstenções não reduzem o quórum.",
+      "loadError": "Não foi possível carregar as decisões institucionais.",
+      "openError": "Não foi possível abrir o projeto institucional.",
+      "billStatus": "O projeto institucional está {status}.",
+      "viewBill": "Ver projeto",
+      "revise": "Abrir decisão revisada",
+      "open": "Abrir decisão parlamentar",
+      "reasons": {
+        "before-date": "A data histórica da decisão ainda não chegou.",
+        "awaiting-succession": "Primeiro é necessário um acordo ratificado de sucessão soviética.",
+        "already-authorized": "Esta decisão institucional já foi autorizada.",
+        "no-legislature": "Nenhuma legislatura ativa pode autorizar esta decisão.",
+        "other-era": "Esta decisão não está disponível nesta era.",
+        "awaiting-assembly": "É necessária uma Assembleia Federal instalada antes de alterar o Conselho."
+      },
+      "law1995": "Lei eleitoral da Duma de 1995",
+      "law1995Help": "Inclui votos inválidos na cláusula de barreira de 5% e usa recibos de cédulas para comparecimento. Mantém os 225 distritais e 225 de lista.",
+      "regionalHeads": "Chefes regionais no Conselho",
+      "regionalDelegates": "Representantes regionais separados no Conselho",
+      "regionalHeadsHelp": "Permitir que chefe executivo e presidente legislativo de cada sujeito federal representem sua região no Conselho.",
+      "regionalDelegatesHelp": "Permitir que autoridades regionais executivas e legislativas nomeiem representantes separados no Conselho.",
+      "ordinaryThreshold": "Cada câmara deve aprovar por maioria da capacidade total. A câmara baixa tem {seats} assentos."
+    },
+    "hungarianElectoralReform": {
+      "title": "Emenda eleitoral húngara de 1994",
+      "help": "O Parlamento pode elevar a barreira de lista de mais de 4% para mais de 5% e permitir o triplo de indicados.",
+      "threshold": "Mais da metade da Assembleia deve comparecer; dois terços dos presentes devem aprovar.",
+      "loadError": "Não foi possível carregar a decisão eleitoral.",
+      "openError": "Não foi possível abrir o projeto eleitoral. Seu cargo ou a decisão pode ter mudado.",
+      "open": "Propor emenda",
+      "revise": "Propor emenda revisada",
+      "viewBill": "Ver e votar o projeto",
+      "billStatus": "Status do projeto: {status}",
+      "reasons": {
+        "before-date": "Esta decisão abre em janeiro de 1994.",
+        "other-era": "Esta decisão está disponível em um mundo de 1991.",
+        "already-authorized": "O Parlamento autorizou esta emenda.",
+        "modern-law-in-force": "A Assembleia moderna já tem seu acordo eleitoral.",
+        "no-legislature": "O arranjo político atual não possui Assembleia parlamentar elegível."
+      },
+      "npcReason": "O governo NPC propôs esta emenda porque seu partido tem mais de 5% dos assentos.",
+      "legislatorReason": "Um deputado apresentou esta emenda para votação parlamentar."
+    },
+    "hungarianElectoralReform2011": {
+      "title": "Sistema eleitoral húngaro de 2011",
+      "help": "Propõe Assembleia de 199 assentos (106 distritais, 93 de lista nacional) a partir de janeiro de 2012.",
+      "threshold": "Exige presença de mais da metade dos 386 deputados e dois terços dos presentes favoráveis.",
+      "loadError": "Não foi possível carregar a decisão eleitoral.",
+      "openError": "Não foi possível abrir o projeto eleitoral. Seu cargo ou a decisão pode ter mudado.",
+      "open": "Propor emenda",
+      "revise": "Propor emenda revisada",
+      "viewBill": "Ver e votar o projeto",
+      "billStatus": "Status do projeto: {status}",
+      "reasons": {
+        "before-date": "Esta decisão abre em dezembro de 2011.",
+        "other-era": "Esta decisão está disponível em um mundo de 1991.",
+        "already-authorized": "O Parlamento autorizou esta emenda.",
+        "modern-law-in-force": "A Assembleia moderna já tem seu acordo eleitoral.",
+        "no-legislature": "O arranjo político atual não possui Assembleia parlamentar elegível."
+      },
+      "npcReason": "O governo NPC apresentou esta decisão com maioria de dois terços.",
+      "legislatorReason": "Um deputado apresentou esta emenda para votação parlamentar."
+    },
+    "romanianElectoralReform1992": {
+      "title": "Marco parlamentar romeno de 1992",
+      "help": "Propõe 341 mandatos de deputados e 143 de senadores para futuras campanhas.",
+      "threshold": "Exige maioria absoluta em cada câmara seguida de promulgação presidencial.",
+      "loadError": "Não foi possível carregar a decisão eleitoral.",
+      "openError": "Não foi possível abrir o projeto eleitoral. Seu cargo ou a decisão pode ter mudado.",
+      "open": "Propor marco",
+      "revise": "Propor marco revisado",
+      "viewBill": "Ver e votar o projeto",
+      "billStatus": "Status do projeto: {status}",
+      "reasons": {
+        "before-date": "Esta decisão abre em julho de 1992.",
+        "other-era": "Esta decisão está disponível em um mundo de 1991.",
+        "already-authorized": "Ambas as câmaras aprovaram este marco.",
+        "existing-settlement": "O Parlamento posterior já tem seu acordo.",
+        "no-legislature": "O arranjo político atual não possui Parlamento romeno elegível."
+      },
+      "npcReason": "O governo NPC apresentou esta decisão com maioria em ambas as câmaras.",
+      "legislatorReason": "Um legislador apresentou este marco para votação parlamentar."
+    },
+    "bulgarianConstitution1991": {
+      "title": "Constituição búlgara de 1991",
+      "help": "Julho de 1991 abre decisão constituinte. Governo, Presidente ou 100 deputados podem propor minuta.",
+      "threshold": "Ao menos 267 dos 400 deputados constituintes devem votar pela adoção.",
+      "loadError": "Não foi possível carregar a decisão eleitoral.",
+      "openError": "Não foi possível abrir o projeto eleitoral. Seu cargo ou a decisão pode ter mudado.",
+      "open": "Apresentar minuta constitucional",
+      "revise": "Apresentar minuta revisada",
+      "viewBill": "Ver e votar o projeto",
+      "billStatus": "Status do projeto: {status}",
+      "reasons": {
+        "before-date": "Esta decisão abre em julho de 1991.",
+        "other-era": "Esta decisão está disponível em um mundo de 1991.",
+        "already-authorized": "A constituição foi adotada. Campanhas futuras podem usar as regras ordinárias.",
+        "existing-settlement": "A Assembleia ordinária já está instalada; seu acordo é mantido.",
+        "no-legislature": "O arranjo político atual não possui Assembleia constituinte búlgara elegível."
+      },
+      "npcReason": "Um governo autônomo apresentou esta minuta após formar maioria constituinte.",
+      "legislatorReason": "O governo ou o Presidente apresentou esta minuta.",
+      "endorse": "Apoiar minuta coletiva",
+      "initiativeProgress": "Iniciativa coletiva: {support} de {required} assinaturas necessárias.",
+      "initiativeReason": "Um quarto dos deputados constituintes apoiou esta minuta. NPCs decidem conforme lealdade e teimosia.",
+      "transitionLabel": "Cláusula transitória",
+      "dispositions": {
+        "dissolve": "Dissolver a Grande Assembleia após adoção",
+        "continue": "Minuta alternativa: manter os 400 deputados até o fim do mandato original"
+      },
+      "continuationHelp": "Esta minuta alternativa mantém os 400 deputados como câmara ordinária até o fim dos quatro anos.",
+      "dissolutionHelp": "A minuta histórica dissolve a câmara constituinte e abre eleição de 240 assentos.",
+      "continuedDissolution": {
+        "title": "Encerrar o mandato continuado da Assembleia",
+        "help": "Esta moção antecipa a eleição de 240 assentos. Mais de 200 dos 400 deputados devem participar.",
+        "open": "Apresentar moção de dissolução",
+        "revise": "Apresentar moção de dissolução revisada"
+      }
+    }
+  }
+}

@@ -68,12 +68,31 @@ describe("userDocCache", () => {
         .sign(getJwtSecret());
 
       cache.setCachedUser(userId, { ...user, _id, role: "player" });
-      findOne.mockResolvedValueOnce({ _id }).mockResolvedValueOnce({ _id, accountDeletion });
+      const activeProjection = {
+        _id,
+        role: "player",
+        isAdmin: false,
+        authRevokedAt: undefined,
+        activeCharacterId: undefined,
+      };
+      findOne
+        .mockResolvedValueOnce(activeProjection)
+        .mockResolvedValueOnce({ ...activeProjection, accountDeletion });
       expect(await getAuthUserFromToken(token)).toMatchObject({ userId });
       expect(await getAuthUserFromToken(token)).toBeNull();
       expect(findOne).toHaveBeenLastCalledWith(
         { _id },
-        { readPreference: "primary", projection: { accountDeletion: 1 } }
+        {
+          readPreference: "primary",
+          projection: {
+            accountDeletion: 1,
+            isBanned: 1,
+            authRevokedAt: 1,
+            activeCharacterId: 1,
+            role: 1,
+            isAdmin: 1,
+          },
+        }
       );
       expect(cache.getCachedUser(userId)).toBeUndefined();
     }

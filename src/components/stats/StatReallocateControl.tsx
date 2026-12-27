@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { RefreshCw } from "lucide-react";
-import { Button } from "@/components/ui";
+import { Button } from "@/components/ui/Button";
 import { StatPointAllocator, defaultStatBuild, pointsRemaining } from "./StatPointAllocator";
 import type { CharacterStats } from "@/lib/stats/statsConstants";
 import { apiErrorText } from "@/lib/errors/catalog";

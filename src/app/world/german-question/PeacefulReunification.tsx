@@ -102,7 +102,7 @@ export function PeacefulReunification({ countryId }: { countryId: string }) {
   const preset = GROUND_GAME_PRESETS.find((item) => item.id === presetId);
   return (
     <section
-      className="mx-auto my-6 max-w-4xl rounded border border-border p-4"
+      className="mx-auto my-6 max-w-4xl rounded border border-card-border p-4"
       aria-label="Peaceful German reunification"
     >
       <h2 className="text-heading font-semibold">Peaceful German reunification</h2>

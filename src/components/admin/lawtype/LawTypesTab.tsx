@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
-import { EmptyState } from "@/components/ui";
+import { EmptyState } from "@/components/ui/EmptyState";
 import { LawTypeCard } from "./LawTypeCard";
 import { LawTypeWizard } from "./LawTypeWizard";
 import type { LegislationType } from "@/lib/db/types/legislation";

@@ -1,5 +1,3 @@
-"use client";
-
 import { Children, cloneElement, isValidElement, type ReactElement, type ReactNode } from "react";
 import { WikiGlossaryTerm } from "@/components/wiki/WikiGlossaryTerm";
 import {

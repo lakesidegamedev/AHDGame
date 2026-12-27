@@ -7,16 +7,14 @@ import { logApiAccess } from "@/lib/api/accessLog";
 import { publicApiMaxRequests, resolvePublicApiTier } from "./tierLimits";
 import { publicError } from "./errors";
 
-// Public API responses are read-only game state — safe to cache at the edge.
+// Public API responses are read-only game state, safe to cache at the edge.
 // Turn cadence is 1 hour; 30s s-maxage keeps CDN responses fresh enough for
 // bots/dashboards without meaningful staleness. stale-while-revalidate gives
-// a 60s grace window so origin spikes don't cause visible gaps.
-// `no-transform` prevents Cloudflare from re-compressing the body with zstd,
-// whose Content-Encoding some Android WebView builds cannot decode (the client
-// fetch() then throws a "Network error"). Brotli/gzip are used instead. It is
-// orthogonal to the edge caching below (s-maxage/stale-while-revalidate).
+// a 60s grace window so origin spikes do not cause visible gaps.
+// Omit no-transform so Cloudflare compresses JSON with gzip/Brotli; the edge
+// compression rule excludes zstd for Android WebView compatibility.
 const PUBLIC_API_CACHE_HEADERS = {
-  "Cache-Control": "public, s-maxage=30, stale-while-revalidate=60, no-transform",
+  "Cache-Control": "public, s-maxage=30, stale-while-revalidate=60",
 } as const;
 
 /**

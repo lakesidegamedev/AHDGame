@@ -4,7 +4,9 @@ import { displayCanadianRegionCode } from "@/lib/countries/ca/regionCodes";
 import { apiErrorText } from "@/lib/errors/catalog";
 import { useEffect, useMemo, useState } from "react";
 import { PartyLogo } from "@/components/PartyLogo";
-import { Button, Input, Modal } from "@/components/ui";
+import { Button } from "@/components/ui/Button";
+import { Input } from "@/components/ui/Input";
+import { Modal } from "@/components/ui/Modal";
 import type { CountryId } from "@/lib/constants/countriesCore";
 
 interface CharacterOption {

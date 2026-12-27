@@ -15,6 +15,9 @@ export interface OfficePlaque {
     name: string;
     href?: string;
     avatarUrl?: string;
+    borderKey?: string | null;
+    tintColor?: string | null;
+    isNPP?: boolean;
     partyId?: string;
     partyName?: string;
     partyColor?: string;
@@ -49,7 +52,7 @@ export function OfficePlaques({
         return (
           <div
             key={plaque.title}
-            className={`relative overflow-hidden rounded-xl border p-4.5 p-5 ${
+            className={`relative flex flex-col overflow-hidden rounded-xl border p-5 shadow-card ${
               vacant
                 ? "border-dashed border-card-border bg-card-muted"
                 : "border-card-border bg-card"
@@ -71,7 +74,11 @@ export function OfficePlaques({
             >
               {plaque.sealGlyph}
             </span>
-            <OfficeholderPortrait role={plaque.title} holder={plaque.holder} />
+            <OfficeholderPortrait
+              role={plaque.title}
+              holder={plaque.holder}
+              detail={plaque.holder?.isNPP ? "(NPP)" : undefined}
+            />
             {plaque.holder?.partyName && (
               <div className="mt-2 flex justify-center">
                 <PartyChip
@@ -88,8 +95,10 @@ export function OfficePlaques({
               </p>
             )}
             {plaque.tenureLine && (
-              <div className="mt-3 border-t border-card-border/50 pt-2 font-mono text-body-sm text-muted/70">
-                {plaque.tenureLine}
+              <div className="mt-auto pt-3">
+                <div className="border-t border-card-border/50 pt-2 font-mono text-body-sm text-muted/70">
+                  {plaque.tenureLine}
+                </div>
               </div>
             )}
           </div>

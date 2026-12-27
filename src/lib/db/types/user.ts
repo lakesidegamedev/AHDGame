@@ -274,6 +274,16 @@ export interface User {
   sandboxAccessGrantedAt?: Date;
   /** Admin username that last granted sandbox tester access. */
   sandboxAccessGrantedBy?: string;
+  /** When this account received access to an invite-gated Realpolitik world. */
+  worldAccessGrantedAt?: Date;
+  /** Who or what granted access (for example `invite:<username>` or an operator name). */
+  worldAccessGrantedBy?: string;
+  /** Access or invite code redeemed by this account. */
+  worldAccessCodeUsed?: string;
+  /** Account ID of the player whose invite code admitted this account. */
+  worldAccessInvitedByUserId?: string;
+  /** Hop count from an operator-issued code in the invite chain. */
+  worldAccessChainDepth?: number;
   /** Moderator-approved name shown on the public supporter wall. */
   supporterWallName?: string | null;
   /** Set when the account's one-time Supporter++ NPP rename has been used. */

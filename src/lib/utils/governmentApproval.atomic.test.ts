@@ -257,9 +257,10 @@ describe("atomic approval snapshots", () => {
       netApproval: -34,
     });
     await snapshotApprovalHistory(db as never, "US", 11);
-    expect(db.collection("governmentApprovals").docs[0].approvalAdjustment).toBe(-7);
+    // Decays 0.985 per turn (-7 * 0.985 = -6.895 -> -6.89).
+    expect(db.collection("governmentApprovals").docs[0].approvalAdjustment).toBe(-6.89);
     expect(db.collection("governmentApprovals").docs[0].activeNationalModifiers).toContainEqual(
-      expect.objectContaining({ id: "approval_events", effect: -7 })
+      expect.objectContaining({ id: "approval_events", effect: -6.89 })
     );
   });
   it("rekeys legacy histories and receipts atomically without touching another country", async () => {

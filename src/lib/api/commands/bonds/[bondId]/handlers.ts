@@ -17,7 +17,7 @@ import { bulkFetchCharacterNames } from "@/lib/db/characterLookup";
 import { BOND_UNIT_FACE_VALUE, BOND_MATURITY_LABELS } from "@/lib/db/types/bond";
 import { loadBondQuote } from "@/lib/bonds/marketPool";
 import type { BondMaturityTurns } from "@/lib/db/types/bond";
-import { getGameState } from "@/lib/gameState";
+import { getCachedGameStateCore } from "@/lib/gameState";
 import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
 import { getBondIssuerDisplayName, isCorporateBond } from "@/lib/bonds/sovereign";
 import { isForexEnabled } from "@/lib/currency/featureFlag";
@@ -27,7 +27,8 @@ import {
   loadFxRatesRecord,
   resolveCorpLiquidCurrencyCode,
 } from "@/lib/currency/corporationCapital";
-import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencies";
+import { getSeedCurrencyCode } from "@/lib/currency/rules/seedCurrencyCode";
+import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import type { CountryId } from "@/lib/constants/countries";
 import { calculateBondYieldToMaturityPercent } from "@/lib/constants/bonds";
@@ -77,7 +78,7 @@ export const GET = withNoStore(async function GET(_request: Request, { params }:
     }
 
     const [gameState, corporation, user] = await Promise.all([
-      getGameState(),
+      getCachedGameStateCore(db),
       isCorporateBond(bond)
         ? corporationsCollection(db).findOne({
             _id: bond.corporationId,
@@ -140,7 +141,10 @@ export const GET = withNoStore(async function GET(_request: Request, { params }:
           myCashOnHand = getTotalPersonalLiquidWealth(imperial, forexEnabled, exchangeRates);
           if (forexEnabled && imperial.currencyBalances) {
             currencyBalances = imperial.currencyBalances as { personal: Record<string, number> };
-            homeCurrency = COUNTRY_CURRENCY_MAP[imperial.countryId as CountryId] ?? "USD";
+            homeCurrency = getSeedCurrencyCode(
+              imperial.countryId as CountryId,
+              (await getCachedGameStateCore(db))?.preset ?? DEFAULT_SEED_PRESET
+            );
             autoConvertEnabled = imperial.autoConvertEnabled ?? true;
           }
           const myHolding = bond.holders.find(
@@ -203,7 +207,10 @@ export const GET = withNoStore(async function GET(_request: Request, { params }:
           myCashOnHand = getTotalPersonalLiquidWealth(character, forexEnabled, exchangeRates);
           if (forexEnabled && character.currencyBalances) {
             currencyBalances = character.currencyBalances as { personal: Record<string, number> };
-            homeCurrency = COUNTRY_CURRENCY_MAP[character.countryId as CountryId] ?? "USD";
+            homeCurrency = getSeedCurrencyCode(
+              character.countryId as CountryId,
+              (await getCachedGameStateCore(db))?.preset ?? DEFAULT_SEED_PRESET
+            );
             autoConvertEnabled = character.autoConvertEnabled ?? true;
           }
           const myHolding = bond.holders.find(

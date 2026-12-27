@@ -1,8 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Input } from "@/components/ui";
-import { COUNTRY_CURRENCY_MAP, CURRENCY_SYMBOLS } from "@/lib/constants/currencyCodes";
+import { Input } from "@/components/ui/Input";
+import { CURRENCY_SYMBOLS } from "@/lib/constants/currencyCodes";
+import { getSeedCurrencyCode } from "@/lib/currency/rules/seedCurrencyCode";
+import { useWorldFlags } from "@/hooks/useWorldFlags";
 import { parseMoneyAmountInput } from "@/lib/utils/parseMoneyAmountInput";
 import { partyApiUrl } from "@/lib/urls";
 import { getMessageStyle } from "@/lib/utils/formattersCore";
@@ -36,7 +38,8 @@ export function RequestFundsCard({
   const [note, setNote] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [msg, setMsg] = useState("");
-  const partyCurrencyCode = COUNTRY_CURRENCY_MAP[party.countryId];
+  const worldFlags = useWorldFlags();
+  const partyCurrencyCode = getSeedCurrencyCode(party.countryId, worldFlags.preset);
   const partySymbol = CURRENCY_SYMBOLS[partyCurrencyCode];
   // `seatedOfficers` comes from the server, counted off the raw seat ids.
   // Deriving it from `chair`/`viceChair`/`treasurer` here would be wrong:

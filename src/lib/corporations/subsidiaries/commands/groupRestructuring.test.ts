@@ -440,7 +440,7 @@ describe("subsidiary group restructuring & unformalized visibility", () => {
     ).resolves.toMatchObject({ status: 409 });
     await expect(cancelGroupSectorTransfer(db, input)).resolves.toEqual({
       ok: true,
-      cooldownUntilTurn: 508,
+      cooldownUntilTurn: 496,
     });
     await expect(cancelGroupSectorTransfer(db, input)).resolves.toMatchObject({ status: 409 });
     const after = await loadCorp(parentId);
@@ -452,10 +452,10 @@ describe("subsidiary group restructuring & unformalized visibility", () => {
       expect(corp.groupRestructuringPenalty?.transferUntilTurn).toBeUndefined();
     }
     await expect(
-      startGroupSectorTransfer(db, { ...start, parent: after, turn: 507 })
+      startGroupSectorTransfer(db, { ...start, parent: after, turn: 495 })
     ).resolves.toMatchObject({ status: 409 });
     await expect(
-      startGroupSectorTransfer(db, { ...start, parent: after, turn: 508 })
+      startGroupSectorTransfer(db, { ...start, parent: after, turn: 496 })
     ).resolves.toMatchObject({ ok: true });
   });
 

@@ -74,7 +74,7 @@ function readOperatingCashQuote(
  * a chain of dependent journal round trips, so one lane per turn made the
  * whole phase as slow as the sum of every corporation's chain.
  */
-const OPERATING_CASH_LANES = 8;
+const OPERATING_CASH_LANES = 12;
 
 /** Corporations per batched net receipt; bounds one journal document. */
 const NET_BATCH_SIZE = 64;

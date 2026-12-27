@@ -11,6 +11,7 @@ export const HEAD_OF_GOVERNMENT_OFFICE_KEYS: ReadonlySet<string> = new Set([
   "premier",
   "generalSecretary",
   "firstSecretary",
+  "king",
 ]);
 
 export function isHeadOfGovernmentOfficeType(officeType: string | null | undefined): boolean {

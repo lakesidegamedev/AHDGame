@@ -8,7 +8,6 @@ import type { CountryId } from "@/lib/constants/countriesCore";
 import type { BillWhipPanelData } from "@/lib/congress/billWhipPanelData";
 import { partyApiUrl, partyUrl } from "@/lib/urls";
 import { apiErrorText } from "@/lib/errors/catalog";
-import { PILL_TRACK, pillClass } from "@/components/ui/selectedState";
 import { toneBg, toneBorder, toneText } from "@/lib/ui/tone";
 
 interface BillWhipPanelProps {
@@ -109,7 +108,7 @@ export function BillWhipPanel({
   const maxAttempts = audience === "character" ? 1 : 2;
 
   return (
-    <div className="rounded-xl border border-card-border bg-card p-5 space-y-4">
+    <div className="rounded-xl border border-card-border bg-card p-5 shadow-card space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-1">
           <h3 className="text-body-lg font-semibold">Whip panel</h3>
@@ -123,13 +122,17 @@ export function BillWhipPanel({
         </Link>
       </div>
 
-      <div role="tablist" className={`${PILL_TRACK} w-fit`}>
+      <div role="tablist" className="flex gap-1 border-b border-card-border">
         <button
           type="button"
           role="tab"
           aria-selected={audience === "character"}
           onClick={() => setAudience("character")}
-          className={`px-4 py-1.5 text-body ${pillClass(audience === "character")}`}
+          className={`shrink-0 whitespace-nowrap border-b-2 px-3.5 py-2 text-body font-medium transition-colors ${
+            audience === "character"
+              ? "border-primary text-foreground"
+              : "border-transparent text-muted hover:border-card-border hover:text-foreground"
+          }`}
         >
           Player whip
         </button>
@@ -138,7 +141,11 @@ export function BillWhipPanel({
           role="tab"
           aria-selected={audience === "npp"}
           onClick={() => setAudience("npp")}
-          className={`px-4 py-1.5 text-body ${pillClass(audience === "npp")}`}
+          className={`shrink-0 whitespace-nowrap border-b-2 px-3.5 py-2 text-body font-medium transition-colors ${
+            audience === "npp"
+              ? "border-primary text-foreground"
+              : "border-transparent text-muted hover:border-card-border hover:text-foreground"
+          }`}
         >
           NPP whip
         </button>
@@ -174,7 +181,7 @@ export function BillWhipPanel({
               </div>
 
               {audience === "npp" && chamber.nppWhipOutlook && (
-                <div className="rounded-md border border-card-border bg-card/60 p-3 space-y-2 text-caption">
+                <div className="rounded-md border border-card-border bg-card/60 p-3 space-y-2 text-body-sm">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="font-semibold text-foreground">
                       NPP compliance outlook ({chamber.nppWhipOutlook.nppCount} seated)

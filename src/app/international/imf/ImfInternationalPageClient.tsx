@@ -3,8 +3,12 @@
 import { useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { Avatar } from "@/components/Avatar";
+import { AdvisoryStrip, type CountryAdvisoryItem } from "@/components/country/AdvisoryStrip";
 import { HeroImage } from "@/components/HeroImage";
-import { CardSkeleton, HeroStatsStrip, Skeleton } from "@/components/ui";
+import { CardSkeleton } from "@/components/ui/loading-skeletons";
+import { HeroStatsStrip } from "@/components/ui/HeroStatsStrip";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { ActiveSovereignBailoutsPanel } from "@/components/imf/ActiveSovereignBailoutsPanel";
 import { PendingBoardOverridesPanel } from "@/components/imf/PendingBoardOverridesPanel";
 import { GlobalBondMarketDemandPanel } from "@/components/imf/GlobalBondMarketDemandPanel";
@@ -86,7 +90,9 @@ export function ImfInternationalPageClient() {
     return (
       <div className="mx-auto max-w-5xl space-y-6 p-6">
         <ImfHero data={null} />
-        <p className="text-rose-600">{error}</p>
+        <p className="rounded-xl border border-error/30 bg-error/10 p-4 text-body text-error">
+          {error}
+        </p>
       </div>
     );
   if (!data)
@@ -104,9 +110,53 @@ export function ImfInternationalPageClient() {
       </div>
     );
 
+  const totalPrincipalOutstanding = data.activeSovereignBailouts.reduce(
+    (sum, bailout) => sum + bailout.principalOutstanding,
+    0
+  );
+  const boardAdvisories: CountryAdvisoryItem[] =
+    data.viewerIsBoardMember && data.pendingBoardOverrides.length > 0
+      ? [
+          {
+            id: "imf-pending-board-overrides",
+            tag: "Board",
+            tone: "warning",
+            summary: `${data.pendingBoardOverrides.length} sovereign bailout${
+              data.pendingBoardOverrides.length === 1 ? " awaits" : "s await"
+            } your IMF board decision before the review window closes.`,
+            actionLabel: "Review decisions",
+            href: "#imf-board-decisions",
+          },
+        ]
+      : [];
+
   return (
     <div className="mx-auto max-w-5xl space-y-6 p-6">
       <ImfHero data={data} />
+      {boardAdvisories.length > 0 && <AdvisoryStrip items={boardAdvisories} />}
+      <section
+        aria-label="IMF sovereign facility summary"
+        className="grid grid-cols-1 gap-px overflow-hidden rounded-xl border border-card-border bg-card-border shadow-card sm:grid-cols-3"
+      >
+        <div className="bg-card px-4 py-3">
+          <div className="text-body-sm text-muted">Active bailouts</div>
+          <div className="mt-1 font-mono text-heading font-bold tabular-nums text-foreground">
+            {data.activeSovereignBailouts.length}
+          </div>
+        </div>
+        <div className="bg-card px-4 py-3">
+          <div className="text-body-sm text-muted">Total principal outstanding</div>
+          <div className="mt-1 font-mono text-heading font-bold tabular-nums text-foreground">
+            {formatCapital(totalPrincipalOutstanding, "USD")}
+          </div>
+        </div>
+        <div className="bg-card px-4 py-3">
+          <div className="text-body-sm text-muted">Pending board decisions</div>
+          <div className="mt-1 font-mono text-heading font-bold tabular-nums text-foreground">
+            {data.pendingBoardOverrides.length}
+          </div>
+        </div>
+      </section>
       <PendingBoardOverridesPanel
         overrides={data.pendingBoardOverrides}
         currentTurn={data.currentTurn}
@@ -188,7 +238,7 @@ function ImfHero({ data }: { data: OverviewResponse | null }) {
       <HeroStatsStrip variant="overlay">
         <div className="flex min-w-[140px] flex-col justify-between p-4">
           <span className="text-body-sm font-medium text-muted">Liquid capital</span>
-          <span className="text-heading font-bold tabular-nums text-foreground">
+          <span className="font-mono text-heading font-bold tabular-nums text-foreground">
             {liquid ?? "—"}
           </span>
         </div>
@@ -197,9 +247,10 @@ function ImfHero({ data }: { data: OverviewResponse | null }) {
           {data?.managingDirector ? (
             <Link
               href={`/character/${data.managingDirector.sequentialId ?? data.managingDirector.characterId}`}
-              className="text-body font-semibold text-foreground hover:text-primary"
+              className="mt-1 inline-flex items-center gap-2 text-body font-semibold text-foreground transition-colors hover:text-primary"
             >
-              {data.managingDirector.name}
+              <Avatar name={data.managingDirector.name} size="h-6 w-6" />
+              <span className="truncate">{data.managingDirector.name}</span>
             </Link>
           ) : (
             <span className="text-body text-muted">{data?.imfCorp ? "Vacant" : "—"}</span>
@@ -215,9 +266,10 @@ function ImfHero({ data }: { data: OverviewResponse | null }) {
                 <Link
                   key={b.characterId}
                   href={`/character/${b.sequentialId ?? b.characterId}`}
-                  className="inline-flex items-center rounded-full border border-card-border bg-card-elevated px-2.5 py-0.5 text-body-sm font-medium text-foreground transition-colors hover:border-primary/50 hover:bg-primary/10 hover:text-primary"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-card-border bg-card-elevated px-2.5 py-0.5 text-body-sm font-medium text-foreground transition-colors hover:border-primary/50 hover:bg-primary/10 hover:text-primary"
                 >
-                  {b.name}
+                  <Avatar name={b.name} size="h-4 w-4" />
+                  <span>{b.name}</span>
                 </Link>
               ))}
             </div>
@@ -225,19 +277,19 @@ function ImfHero({ data }: { data: OverviewResponse | null }) {
         </div>
         <div className="flex min-w-[120px] flex-col justify-between p-4">
           <span className="text-body-sm font-medium text-muted">Active bailouts</span>
-          <span className="text-heading font-bold tabular-nums text-foreground">
+          <span className="font-mono text-heading font-bold tabular-nums text-foreground">
             {data?.activeSovereignBailouts.length ?? 0}
           </span>
         </div>
         <div className="flex min-w-[120px] flex-col justify-between p-4">
           <span className="text-body-sm font-medium text-muted">Open board decisions</span>
-          <span className="text-heading font-bold tabular-nums text-foreground">
+          <span className="font-mono text-heading font-bold tabular-nums text-foreground">
             {data?.pendingBoardOverrides.length ?? 0}
           </span>
         </div>
         <div className="flex min-w-[160px] flex-col justify-between p-4">
           <span className="text-body-sm font-medium text-muted">Lifetime received</span>
-          <span className="text-heading font-bold tabular-nums text-foreground">
+          <span className="font-mono text-heading font-bold tabular-nums text-foreground">
             {data?.totalReceivedAnchor ? formatCapital(data.totalReceivedAnchor, "USD") : "—"}
           </span>
         </div>

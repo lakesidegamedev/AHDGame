@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
@@ -36,10 +36,12 @@ export function SearchResultsClient({ initialQuery }: { initialQuery: string }) 
     initialQuery.trim().length > 200 ? "tooLong" : null
   );
   const [requestVersion, setRequestVersion] = useState(0);
+  const [selectedType, setSelectedType] = useState<SearchResultType | "all">("all");
 
   const submittedQuery = initialQuery.trim();
 
   useEffect(() => {
+    setSelectedType("all");
     if (submittedQuery.length < 2 || submittedQuery.length > 200) return;
 
     const controller = new AbortController();
@@ -84,8 +86,23 @@ export function SearchResultsClient({ initialQuery }: { initialQuery: string }) 
 
   const showResults = submittedQuery.length >= 2 && submittedQuery.length <= 200;
 
+  const typeCounts = useMemo(() => {
+    const counts = new Map<SearchResultType, number>();
+    for (const result of results) {
+      counts.set(result.type, (counts.get(result.type) ?? 0) + 1);
+    }
+    return counts;
+  }, [results]);
+
+  const resultTypes = useMemo(() => Array.from(typeCounts.keys()), [typeCounts]);
+  const activeType = selectedType === "all" || typeCounts.has(selectedType) ? selectedType : "all";
+  const filteredResults = useMemo(
+    () => (activeType === "all" ? results : results.filter((r) => r.type === activeType)),
+    [results, activeType]
+  );
+
   return (
-    <main className="min-h-screen bg-background pb-16">
+    <div className="min-h-screen bg-background pb-16">
       <div className="mx-auto max-w-5xl space-y-6 px-4 py-6 sm:px-6 sm:py-9">
         <header className="relative isolate overflow-hidden rounded-2xl border border-card-border bg-card shadow-panel">
           <div className="relative px-5 py-7 sm:px-8 sm:py-9">
@@ -187,38 +204,85 @@ export function SearchResultsClient({ initialQuery }: { initialQuery: string }) 
           )}
 
           {!loading && !error && results.length > 0 && (
-            <ul className="grid gap-3 sm:grid-cols-2">
-              {results.map((result) => (
-                <li key={`${result.type}-${result.id}`} className="min-w-0">
-                  <Link
-                    href={result.href}
-                    className="group flex h-full min-h-24 items-center gap-3 rounded-xl border border-card-border bg-card p-4 shadow-card transition duration-200 hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-panel focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                  >
-                    <span className="min-w-0 flex-1">
-                      <span className="mb-1 flex min-w-0 flex-wrap items-center gap-2">
-                        <span className="min-w-0 break-words [overflow-wrap:anywhere] text-body-lg font-semibold text-foreground transition-colors group-hover:text-primary">
-                          {result.title}
+            <>
+              <div
+                role="tablist"
+                aria-label={t("search.resultsRegion")}
+                className="mb-4 flex flex-wrap gap-x-6 gap-y-2 border-b border-card-border"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeType === "all"}
+                  onClick={() => setSelectedType("all")}
+                  className={`-mb-px inline-flex items-center gap-2 border-b-2 pb-2.5 text-body font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+                    activeType === "all"
+                      ? "border-primary text-foreground"
+                      : "border-transparent text-muted hover:text-foreground"
+                  }`}
+                >
+                  <span>All</span>
+                  <span className="font-mono text-body-sm tabular-nums text-muted">
+                    {results.length}
+                  </span>
+                </button>
+                {resultTypes.map((type) => {
+                  const isActive = activeType === type;
+                  return (
+                    <button
+                      key={type}
+                      type="button"
+                      role="tab"
+                      aria-selected={isActive}
+                      onClick={() => setSelectedType(type)}
+                      className={`-mb-px inline-flex items-center gap-2 border-b-2 pb-2.5 text-body font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+                        isActive
+                          ? "border-primary text-foreground"
+                          : "border-transparent text-muted hover:text-foreground"
+                      }`}
+                    >
+                      <span>{t(TYPE_LABEL_KEY[type])}</span>
+                      <span className="font-mono text-body-sm tabular-nums text-muted">
+                        {typeCounts.get(type) ?? 0}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <ul className="grid gap-3 sm:grid-cols-2">
+                {filteredResults.map((result) => (
+                  <li key={`${result.type}-${result.id}`} className="min-w-0">
+                    <Link
+                      href={result.href}
+                      className="group flex h-full min-h-24 items-center gap-3 rounded-xl border border-card-border bg-card p-4 shadow-card transition duration-200 hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-panel focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                    >
+                      <span className="min-w-0 flex-1">
+                        <span className="mb-1 flex min-w-0 flex-wrap items-center gap-2">
+                          <span className="min-w-0 break-words [overflow-wrap:anywhere] text-body-lg font-semibold text-foreground transition-colors group-hover:text-primary">
+                            {result.title}
+                          </span>
+                          <span className="shrink-0 rounded-full bg-primary/10 px-2 py-0.5 text-body-sm font-semibold uppercase tracking-wide text-primary">
+                            {t(TYPE_LABEL_KEY[result.type])}
+                          </span>
                         </span>
-                        <span className="shrink-0 rounded-full bg-primary/10 px-2 py-0.5 text-body-sm font-semibold uppercase tracking-wide text-primary">
-                          {t(TYPE_LABEL_KEY[result.type])}
+                        <span className="block break-words [overflow-wrap:anywhere] text-body text-muted">
+                          {result.subtitle}
                         </span>
                       </span>
-                      <span className="block break-words [overflow-wrap:anywhere] text-body text-muted">
-                        {result.subtitle}
-                      </span>
-                    </span>
-                    <ArrowUpRight
-                      className="h-4 w-4 shrink-0 text-muted transition group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-primary"
-                      aria-hidden="true"
-                    />
-                  </Link>
-                </li>
-              ))}
-            </ul>
+                      <ArrowUpRight
+                        className="h-4 w-4 shrink-0 text-muted transition group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-primary"
+                        aria-hidden="true"
+                      />
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </>
           )}
         </section>
       </div>
-    </main>
+    </div>
   );
 }
 

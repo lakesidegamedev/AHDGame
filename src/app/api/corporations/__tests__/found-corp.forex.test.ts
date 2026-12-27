@@ -32,7 +32,9 @@ function makeDb(countryId: string, baseRate?: number) {
     },
     shareholders: [],
   };
-  f.memory.seed("gameState", [{ _id: "current", currentYear: 1970, currentTurn: 56 }]);
+  f.memory.seed("gameState", [
+    { _id: "current", preset: "1979-default", currentYear: 1970, currentTurn: 56 },
+  ]);
   f.memory.seed("characters", [character]);
   f.memory.seed("states", [{ _id: character.homeState, countryId, name: "Synthetic region" }]);
   if (baseRate != null)
@@ -183,7 +185,13 @@ it.each([
     const { requireAuth } = await import("@/lib/api/requireAuth");
     const { db, memory, corpInsertOne, character } = makeDb("US");
     memory.seed("gameState", [
-      { _id: "current", currentYear: 1970, currentTurn: 56, preIteration: { active: founding } },
+      {
+        _id: "current",
+        preset: "1979-default",
+        currentYear: 1970,
+        currentTurn: 56,
+        preIteration: { active: founding },
+      },
     ]);
     const userId = new ObjectId().toHexString();
     memory.seed("users", [{ _id: new ObjectId(userId), lastCorporationFoundedTurn }]);

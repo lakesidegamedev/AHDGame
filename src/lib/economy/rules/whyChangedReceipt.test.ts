@@ -37,4 +37,26 @@ describe("whyChangedReceipt", () => {
     expect(receipt.badge?.label).toBe("Growing");
     expect(receipt.drivers.some((d) => d.label.includes("inflation"))).toBe(true);
   });
+
+  it("warns when a sector sells out inside an oversupplied local market", () => {
+    const glut = buildSectorWhyChangedReceipt({
+      soldFraction: 1,
+      marketSupply: 7_093_063_524,
+      marketDemand: 5_435_235_496,
+      marketScopeLabel: "state",
+    });
+    expect(glut.drivers[0]!.label).toBe("Sold out in oversupplied market");
+    expect(glut.drivers[0]!.tone).toBe("negative");
+    expect(glut.drivers[0]!.detail).toContain("31% oversupplied");
+    expect(glut.drivers[0]!.detail).toContain("7.09B vs 5.44B");
+
+    const balanced = buildSectorWhyChangedReceipt({
+      soldFraction: 1,
+      marketSupply: 5_400_000_000,
+      marketDemand: 5_435_235_496,
+      marketScopeLabel: "state",
+    });
+    expect(balanced.drivers[0]!.label).toBe("Sold out");
+    expect(balanced.drivers[0]!.tone).toBe("positive");
+  });
 });

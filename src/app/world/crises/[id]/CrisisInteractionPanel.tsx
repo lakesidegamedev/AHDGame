@@ -133,7 +133,7 @@ function DeadlineCountdown({ deadlineIso }: { deadlineIso: string }) {
     <span
       className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-body-sm font-medium tabular-nums ${
         urgent
-          ? "border-rose-500/30 bg-rose-500/10 text-rose-500 dark:text-rose-400"
+          ? "border-error/30 bg-error/10 text-error"
           : "border-card-border bg-card-elevated text-muted"
       }`}
     >
@@ -187,6 +187,9 @@ function LeaderResponseRow({ r, effects }: { r: LeaderResponse; effects: CrisisE
       <img
         src={getCountryFlagUrlForEra(r.countryId, preset, 40)}
         alt=""
+        width={20}
+        height={14}
+        loading="lazy"
         className="h-3.5 w-5 shrink-0 rounded-[2px] object-cover ring-1 ring-card-border"
       />
       <span className="font-medium text-foreground shrink-0">
@@ -635,8 +638,8 @@ export default function CrisisInteractionPanel({
                         key={option.optionId}
                         onClick={() => submit(option.optionId)}
                         disabled={disabled}
-                        className={`group rounded-lg border border-card-border bg-card-elevated p-3 text-left transition-all hover:border-primary/40 hover:-translate-y-px disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:translate-y-0 ${
-                          isSubmitting ? "animate-pulse" : ""
+                        className={`group rounded-lg border border-card-border bg-card-elevated p-3 text-left transition-all hover:border-primary/40 hover:-translate-y-px disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:translate-y-0 motion-reduce:transition-none ${
+                          isSubmitting ? "opacity-70" : ""
                         }`}
                       >
                         <div className="text-body font-medium text-foreground">{option.label}</div>
@@ -713,6 +716,61 @@ export default function CrisisInteractionPanel({
                 </p>
               </div>
             ) : null}
+            {interaction.resolutionPath.length > 0 &&
+              (() => {
+                const chosenOptions = interaction.decisionTree.flatMap((node) =>
+                  (node.options ?? []).filter((opt) =>
+                    interaction.resolutionPath.includes(opt.optionId)
+                  )
+                );
+                const appliedEffects = [
+                  ...chosenOptions.flatMap((opt) => opt.effects ?? []),
+                  ...(terminalNode?.outcomeEffects ?? []),
+                ];
+                const totalTurnsCut = chosenOptions.reduce(
+                  (sum, opt) => sum + (opt.durationReductionTurns ?? 0),
+                  0
+                );
+                const totalTreasuryPctGdp = chosenOptions.reduce(
+                  (sum, opt) => sum + (opt.treasuryCostPctGdp ?? 0),
+                  0
+                );
+                if (
+                  chosenOptions.length === 0 &&
+                  appliedEffects.length === 0 &&
+                  totalTurnsCut === 0 &&
+                  totalTreasuryPctGdp === 0
+                ) {
+                  return null;
+                }
+                return (
+                  <div className="mt-3 rounded-lg border border-card-border bg-card-elevated/60 p-3">
+                    <p className="text-body-sm font-medium text-foreground">Resolution receipt</p>
+                    {chosenOptions.length > 0 && (
+                      <p className="mt-1 text-body-sm text-muted">
+                        Chosen: {chosenOptions.map((o) => o.label).join(" -> ")}
+                      </p>
+                    )}
+                    {(totalTreasuryPctGdp > 0 || totalTurnsCut > 0) && (
+                      <div className="mt-1.5 flex flex-wrap gap-2 text-body-sm text-muted">
+                        {totalTreasuryPctGdp > 0 && (
+                          <span>
+                            Treasury committed: {(totalTreasuryPctGdp * 100).toFixed(2)}% of GDP
+                          </span>
+                        )}
+                        {totalTurnsCut > 0 && (
+                          <span>Duration reduced by {totalTurnsCut} turns</span>
+                        )}
+                      </div>
+                    )}
+                    {appliedEffects.length > 0 && (
+                      <div className="mt-2">
+                        <EffectChips effects={appliedEffects} max={6} />
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
             {interaction.globalResponseOutcome ? (
               <div className="mt-3 rounded-lg border border-primary/25 bg-primary/5 p-3">
                 <p className="text-body-sm font-medium text-primary">Global outcome</p>
@@ -835,7 +893,7 @@ export default function CrisisInteractionPanel({
           </div>
         )}
 
-        {error && <p className="text-body-sm text-rose-600">{error}</p>}
+        {error && <p className="text-body-sm text-error">{error}</p>}
       </div>
     </div>
   );

@@ -17,6 +17,9 @@ const proposalSchema = z.object({
   // A8: optional, because an offer that says nothing about a pension is a
   // well-formed offer and every offer made before this shipped says nothing.
   pensionContributionRate: z.number().optional(),
+  benefitsTier: z.enum(["basic", "standard", "comprehensive"]).optional(),
+  workweekHours: z.number().int().optional(),
+  severanceWeeks: z.number().int().optional(),
 });
 
 interface RouteParams {

@@ -28,8 +28,12 @@ export interface ReinvestCandidate {
   interventionPriority: number;
   /** True when the plant makes a commodity its supplied group went short of. */
   groupShort?: boolean;
+  /** Group supply capex priority tier (2 = deficit, 1 = ongoing group supply, 0 = unrelated). */
+  groupSupplyPriority?: 0 | 1 | 2;
   /** Set when the growth leg was sized on short-lane bank finance (rules/shortageGrowthFinance). */
   shortageGrowth?: { pressure: number; paybackTurns: number };
+  /** True when a critical unsaturated shortage bypassed an empty local room reading. */
+  criticalShortageOverride?: boolean;
 }
 
 /** Local revenue share of one sector, in percent of its (region, lane) bucket. */

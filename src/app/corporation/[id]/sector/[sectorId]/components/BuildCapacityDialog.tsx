@@ -20,7 +20,8 @@ import type {
   ConstructionFinanceRequest,
 } from "@/lib/banking/rules/constructionRequest";
 import { useMemo, useState } from "react";
-import { Modal, Button } from "@/components/ui";
+import { Modal } from "@/components/ui/Modal";
+import { Button } from "@/components/ui/Button";
 import { useCurrency } from "@/contexts/CurrencyContext";
 import { AlertTriangle, ChevronDown, Info } from "lucide-react";
 import type { PlantsData, StrategyData } from "../types";

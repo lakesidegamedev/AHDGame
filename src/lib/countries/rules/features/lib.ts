@@ -20,6 +20,7 @@ export const LIB_FEATURES = {
   seLib: ["SE"],
   trLib: ["TR"],
   ukLib: ["UK"],
+  ukrLib: ["UKR"],
   usLib: ["US"],
   walLib: ["WAL"],
   yuLib: ["YU"],

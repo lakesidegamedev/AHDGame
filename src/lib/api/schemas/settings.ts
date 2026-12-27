@@ -17,29 +17,62 @@ import {
 export { MAX_GOTV_PERCENT, MAX_ORG_BUILDING_PERCENT, MAX_TAX_RATE };
 import { containsBlockedName } from "@/lib/moderation";
 
-function moderatedNameSchema(
-  label: string,
-  minLength: number,
-  maxLength: number,
-  characterPattern?: RegExp,
-  characterPatternMessage?: string
-) {
-  let schema = z
+function isAllowedCharacterNameCodePoint(code: number): boolean {
+  if (code < 0x20 || (code >= 0x7f && code <= 0x9f)) return false;
+  if (code === 0x20 || code === 0x27 || code === 0x2d || code === 0x2019) return true;
+  if (code >= 0x30 && code <= 0x39) return true;
+  if ((code >= 0x41 && code <= 0x5a) || (code >= 0x61 && code <= 0x7a)) return true;
+  if (
+    (code >= 0x00c0 && code <= 0x00d6) ||
+    (code >= 0x00d8 && code <= 0x00f6) ||
+    (code >= 0x00f8 && code <= 0x024f) ||
+    (code >= 0x0300 && code <= 0x036f) ||
+    (code >= 0x0370 && code <= 0x03ff) ||
+    (code >= 0x0400 && code <= 0x052f) ||
+    (code >= 0x0530 && code <= 0x058f) ||
+    (code >= 0x0590 && code <= 0x05ff) ||
+    (code >= 0x0600 && code <= 0x06ff) ||
+    (code >= 0x0750 && code <= 0x077f) ||
+    (code >= 0x08a0 && code <= 0x08ff) ||
+    (code >= 0x0900 && code <= 0x0dff) ||
+    (code >= 0x0e00 && code <= 0x0e7f) ||
+    (code >= 0x10a0 && code <= 0x10ff) ||
+    (code >= 0x1100 && code <= 0x11ff) ||
+    (code >= 0x1e00 && code <= 0x1eff) ||
+    (code >= 0x3040 && code <= 0x309f) ||
+    (code >= 0x30a0 && code <= 0x30ff) ||
+    (code >= 0x3130 && code <= 0x318f) ||
+    (code >= 0x3400 && code <= 0x4dbf) ||
+    (code >= 0x4e00 && code <= 0x9fff) ||
+    (code >= 0xac00 && code <= 0xd7af) ||
+    (code >= 0xf900 && code <= 0xfaff)
+  ) {
+    return true;
+  }
+  return false;
+}
+
+/** Allows Unicode letters and numbers across scripts plus spaces, hyphens, and apostrophes. */
+export function isAllowedCharacterName(value: string): boolean {
+  if (!value) return false;
+  for (const ch of value) {
+    const code = ch.codePointAt(0);
+    if (code === undefined || !isAllowedCharacterNameCodePoint(code)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function moderatedNameSchema(label: string, minLength: number, maxLength: number) {
+  return z
     .string()
     .trim()
     .min(minLength, `${label} must be at least ${minLength} characters`)
-    .max(maxLength, `${label} must be at most ${maxLength} characters`);
-
-  if (characterPattern) {
-    schema = schema.regex(
-      characterPattern,
-      characterPatternMessage ?? `${label} can only contain valid characters`
-    );
-  }
-
-  return schema.refine((value) => !containsBlockedName(value), {
-    message: `${label} contains prohibited language`,
-  });
+    .max(maxLength, `${label} must be at most ${maxLength} characters`)
+    .refine((value) => !containsBlockedName(value), {
+      message: `${label} contains prohibited language`,
+    });
 }
 
 export const changePasswordSchema = z.object({
@@ -62,19 +95,15 @@ export const confirmEmailChangeSchema = z.object({
 });
 
 export const characterNameSchema = z.object({
-  name: moderatedNameSchema(
-    "Name",
-    3,
-    30,
-    /^[a-zA-Z0-9 ]+$/,
-    "Name can only contain letters, numbers, and spaces"
-  ),
+  name: moderatedNameSchema("Name", 3, 30).refine(isAllowedCharacterName, {
+    message: "Name can only contain letters, numbers, spaces, hyphens, and apostrophes",
+  }),
 });
 
 export const characterDemographicsSchema = z.object({
-  race: z.enum(["white", "black", "hispanic", "asian", "other"]),
-  gender: z.enum(["male", "female", "nonbinary"]),
-  education: z.enum(["no_college", "college", "graduate"]),
+  race: z.enum(["white", "black", "hispanic", "asian", "other"]).optional().default("other"),
+  gender: z.enum(["male", "female", "nonbinary"]).optional().default("nonbinary"),
+  education: z.enum(["no_college", "college", "graduate"]).optional().default("college"),
   wealth: z.enum(["low", "middle", "high"]),
 });
 

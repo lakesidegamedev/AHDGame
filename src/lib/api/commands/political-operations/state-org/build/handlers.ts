@@ -30,6 +30,8 @@ import { campaignsCollection } from "@/lib/db/repositories/campaigns";
 import { activityLogCollection } from "@/lib/db/repositories/activityLog";
 import type { Document } from "mongodb";
 import { characterStateOrgCollection } from "@/lib/db/repositories/characterStateOrg";
+import type { CountryId } from "@/lib/constants/countriesCore";
+import { formatRaceRegion } from "@/lib/utils/raceLocationLabel";
 
 const VALID_US_STATES = new Set(ELECTORAL_VOTE_UNITS.map((u) => u.stateId));
 
@@ -185,10 +187,14 @@ export async function POST(request: Request) {
       // Anchor-denominated cost → the campaign treasury's own currency, at the
       // same frozen basis campaign income uses.
       const costFundsLocal = costFundsAnchor * (await loadCampaignFxRate(db, freshChar));
+      const stateLabel = formatRaceRegion(
+        stateId,
+        ((freshChar.countryId ?? character.countryId ?? "US") as CountryId)
+      );
       if ((campaign.funds ?? 0) < costFundsLocal) {
         return NextResponse.json(
           badRequest(
-            `Not enough campaign funds — level ${currentLevel + 1} in ${stateId} costs $${Math.round(costFundsAnchor).toLocaleString()} (campaign has $${Math.floor(campaign.funds ?? 0).toLocaleString()})`
+            `Not enough campaign funds - level ${currentLevel + 1} in ${stateLabel} costs $${Math.round(costFundsAnchor).toLocaleString()} (campaign has $${Math.floor(campaign.funds ?? 0).toLocaleString()})`
           ).toJson(),
           { status: 400 }
         );
@@ -269,7 +275,7 @@ export async function POST(request: Request) {
         if (msg === "ORG_RACE_OR_THROTTLE") {
           return NextResponse.json(
             badRequest(
-              `Already built ${stateId} this turn (cap ${STATE_ORG_PER_STATE_TURN_CAP} per state per turn), or another build landed first — reload for the current price`
+              `Already built ${stateLabel} this turn (cap ${STATE_ORG_PER_STATE_TURN_CAP} per state per turn), or another build landed first - reload for the current price`
             ).toJson(),
             { status: 409 }
           );
@@ -298,9 +304,9 @@ export async function POST(request: Request) {
             result: {
               success: true,
               fundsChange: -costFundsLocal,
-              message: `Built Campaign Presence in ${stateId} for the campaign`,
+              message: `Built Campaign Presence in ${stateLabel} for the campaign`,
             },
-            summary: `state_org_build - ${character.name} built Campaign Presence in ${stateId}`,
+            summary: `state_org_build - ${character.name} built Campaign Presence in ${stateLabel}`,
             details: {
               campaignId: campaign._id.toString(),
               candidateId: ownerId.toString(),

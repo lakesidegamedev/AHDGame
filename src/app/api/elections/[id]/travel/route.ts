@@ -4,6 +4,8 @@ import {
   executePresidentialStateFocusMove,
   validatePresidentialFocusRequest,
 } from "@/lib/elections/executeStateFocusMove";
+import type { CountryId } from "@/lib/constants/countriesCore";
+import { formatRaceRegion } from "@/lib/utils/raceLocationLabel";
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -38,6 +40,7 @@ export async function POST(request: Request, { params }: RouteParams) {
       ? { travelState: candidate.travelState }
       : { travelState: { $exists: false } };
 
+    const stateLabel = formatRaceRegion(stateId, (election.countryId ?? "US") as CountryId);
     return await executePresidentialStateFocusMove({
       request,
       db,
@@ -50,9 +53,9 @@ export async function POST(request: Request, { params }: RouteParams) {
       stepName: "travel-state",
       stateField: "travelState",
       alreadyMessage: "You are already campaigning in this state",
-      insufficientPrefix: `Not enough actions. Travel to ${stateId}`,
+      insufficientPrefix: `Not enough actions. Travel to ${stateLabel}`,
       conflictMessage: "Your campaign travel state changed. Please refresh and try again.",
-      successMessage: `Now campaigning in ${stateId}`,
+      successMessage: `Now campaigning in ${stateLabel}`,
       phase: "general",
       previousFilter,
       candidateSet: (now) => ({ travelState: stateId, traveledAt: now }),

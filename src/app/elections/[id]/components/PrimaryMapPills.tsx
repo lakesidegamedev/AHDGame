@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { Card } from "@/components/ui";
+import { Card } from "@/components/ui/Card";
 import { tierPrimaryRoute } from "@/lib/urls";
 import type { ElectionDetail, PartyGroup } from "./ElectionDetailTypes";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";

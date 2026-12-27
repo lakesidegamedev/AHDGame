@@ -84,6 +84,18 @@ export default function TermsOfServicePage() {
                 </p>
               </div>
               <div>
+                <p className="font-semibold text-foreground mb-1">
+                  Languages and automatic translation
+                </p>
+                <p>
+                  You are welcome to write character names, bios, news posts, mail, and discussions
+                  in any language. The game automatically translates non-target text into each
+                  reader&apos;s selected language when available, and readers can toggle back to the
+                  original message. Community conduct and hate-speech rules apply equally in all
+                  languages, including text reviewed through automatic translation.
+                </p>
+              </div>
+              <div>
                 <p className="font-semibold text-foreground mb-1">Reporting and blocking</p>
                 <p>
                   You can report a player or their content, and block a player, from their character

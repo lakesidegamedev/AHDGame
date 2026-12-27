@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chooseSeedExtractionSite } from "./seedPlacement";
+import { chooseSeedExtractionSite, rankSeedExtractionSites } from "./seedPlacement";
 import { getStateResourceCapacity } from "@/lib/seeds/reference/stateResourceCapacity";
 
 describe("fresh miners use viable deposits", () => {
@@ -17,5 +17,14 @@ describe("fresh miners use viable deposits", () => {
   );
   it("rejects barren geography instead of granting imaginary production", () => {
     expect(chooseSeedExtractionSite([{ stateId: "TOK", resources: {} }])).toBeNull();
+  });
+  it("ranks only supported deposits descending by revenue", () => {
+    const ranked = rankSeedExtractionSites([
+      { stateId: "BARREN", resources: {} },
+      { stateId: "SMALL", resources: { coal: 100 } },
+      { stateId: "LARGE", resources: { coal: 10_000 } },
+    ]);
+    expect(ranked.map((r) => r.stateId)).toEqual(["LARGE", "SMALL"]);
+    expect(ranked[0]!.supportedDailyRevenue).toBeGreaterThan(ranked[1]!.supportedDailyRevenue);
   });
 });

@@ -8,7 +8,7 @@ import { isContingentResolutionMode } from "@/lib/elections/presidentialResoluti
 interface PresidentialWinnerBannerProps {
   winner: CandidateDetail;
   winnerColor: string;
-  electoralVotes: Record<string, number>;
+  electoralVotes?: Record<string, number>;
   popularVotePct: number;
   resolutionMode?: PresidentialResolutionMode;
   contingentResult?: ContingentElectionDisplay;
@@ -22,28 +22,30 @@ export function PresidentialWinnerBanner({
   resolutionMode,
   contingentResult,
 }: PresidentialWinnerBannerProps) {
-  const isContingent = isContingentResolutionMode(resolutionMode);
-  const ev = electoralVotes[winner.id] ?? 0;
+  const isContingent = electoralVotes !== undefined && isContingentResolutionMode(resolutionMode);
+  const ev = electoralVotes?.[winner.id] ?? 0;
   const houseVotes = contingentResult?.houseVoteTotals[winner.id] ?? 0;
 
   const subtitle = isContingent
     ? `${houseVotes} state delegation vote${houseVotes === 1 ? "" : "s"} · ${ev} Electoral Votes · ${popularVotePct.toFixed(1)}% Popular Vote`
-    : `${ev} Electoral Votes · ${popularVotePct.toFixed(1)}% Popular Vote`;
+    : electoralVotes !== undefined
+      ? `${ev} Electoral Votes · ${popularVotePct.toFixed(1)}% Popular Vote`
+      : `${popularVotePct.toFixed(1)}% Popular Vote`;
 
   const headline = isContingent
     ? `${winner.characterName} Wins the Presidency (House Ballot)`
     : `${winner.characterName} Wins the Presidency`;
 
   return (
-    <div className="rounded-2xl border-2 border-yellow-500/40 bg-gradient-to-br from-yellow-500/10 to-yellow-500/5 p-8">
+    <div className="rounded-2xl border-2 border-warning/40 bg-warning/10 p-8">
       <div className="text-center">
         <div className="mb-2">
-          <span className="text-yellow-400 text-display">★</span>
+          <span className="text-warning text-display">★</span>
         </div>
         <h2 className="text-display font-bold mb-2">{headline}</h2>
         <p className="text-heading text-muted">{subtitle}</p>
         {isContingent && (
-          <p className="mt-2 text-body text-amber-300/90">
+          <p className="mt-2 text-body text-warning">
             No candidate reached 270 electoral votes. The House of Representatives elected the
             President by state delegation.
           </p>

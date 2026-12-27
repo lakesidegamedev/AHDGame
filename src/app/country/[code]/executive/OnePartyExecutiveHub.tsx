@@ -12,13 +12,12 @@ import type {
 } from "@/types/parliamentaryGovernment";
 import { UKGovernmentLayout } from "@/components/uk/UKGovernmentLayout";
 import { PartyChip } from "@/app/congress/components/CongressShared";
-import { SectionLabel } from "@/components/ui";
+import { SectionLabel } from "@/components/ui/SectionLabel";
 import { OfficePlaques } from "./components/OfficePlaques";
 import { getExecutiveIdentity } from "@/lib/constants/institutionIdentity";
 import { OfficeholderPortrait } from "@/components/OfficeholderPortrait";
 import type { Character } from "@/lib/db/types/character";
 import type { CongressLeader } from "@/lib/db/types/leadership";
-import type { ElectedOfficial } from "@/lib/db/types/officials";
 import type { PoliticalParty } from "@/lib/db/types/party";
 import {
   type CountryId,
@@ -52,7 +51,20 @@ import { getExecutiveTermLimit } from "@/lib/elections/executiveTermLimits";
 import {
   getConfidenceConsequenceLevel,
   CONFIDENCE_CONSEQUENCE_DESCRIPTIONS,
+  popularLegitimacyBleedIntoParty,
 } from "@/lib/onePartyState/rulingPartyPriorities";
+import {
+  buildConfidenceDriverBreakdown,
+  buildLegitimacyDriverBreakdown,
+  canTriggerFactionLeadershipChallenge,
+  FACTION_CHALLENGE_CONFIDENCE_THRESHOLD,
+  previewReformAction,
+  REFORM_ACTION_BASE_SPEC,
+  type OnePartyReformActionId,
+  type RegionMode,
+} from "@/lib/onePartyState/rules/rpOnePartyRules";
+import { INITIAL_POPULAR_LEGITIMACY, MAX_POPULAR_LEGITIMACY } from "@/lib/turn/popularLegitimacy";
+import { intraPartyCouplingBleed, naturalRecoveryDrift } from "@/lib/turn/popularLegitimacyDrivers";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
@@ -123,7 +135,14 @@ export async function OnePartyExecutiveHub({ countryId }: { countryId: CountryId
   const runtime = await getCountryState(db, countryId);
   const isOnePartyState = runtime.governmentType === "onePartyState";
 
-  const executiveGameTime = await getGameTime();
+  const [executiveGameTime, regionModeDoc] = await Promise.all([
+    getGameTime(),
+    gameStateCollection<{ _id: string; regionMode?: RegionMode }>(db).findOne(
+      { _id: "current" },
+      { projection: { regionMode: 1 } }
+    ),
+  ]);
+  const regionMode: RegionMode = regionModeDoc?.regionMode === "rp" ? "rp" : "full";
   await processParliamentaryGovernmentVotes(db, countryId, executiveGameTime.effectiveNow);
 
   const govFormation = await getGovernmentFormationsCollection(db).findOne({ _id: countryId });
@@ -173,10 +192,22 @@ export async function OnePartyExecutiveHub({ countryId }: { countryId: CountryId
   // panel server-rendered alongside the rest of the executive cards.
   let confidencePanel: {
     confidence: number;
+    popularLegitimacy: number;
     band: ReturnType<typeof classifyConfidenceBand>;
     consequenceLevel: ReturnType<typeof getConfidenceConsequenceLevel>;
     consequenceDescription: string;
     history: { delta: number; reason: string; turn: number; at: string }[];
+    confidenceBreakdown: ReturnType<typeof buildConfidenceDriverBreakdown>;
+    legitimacyBreakdown: ReturnType<typeof buildLegitimacyDriverBreakdown>;
+    challengeEligibility: ReturnType<typeof canTriggerFactionLeadershipChallenge>;
+    reformPreviews: Array<{
+      id: OnePartyReformActionId;
+      label: string;
+      summary: string;
+      oneTime: boolean;
+      preview: ReturnType<typeof previewReformAction>;
+    }>;
+    hasReformDiscount: boolean;
   } | null = null;
   if (config.hasLeaderConfidenceModel && pmCharId) {
     const stateColl = getCountryLeaderStatesCollection(db);
@@ -184,8 +215,90 @@ export async function OnePartyExecutiveHub({ countryId }: { countryId: CountryId
     const state = await stateColl.findOne({ _id: stateId });
     if (state) {
       const consequenceLevel = getConfidenceConsequenceLevel(state.partyConfidence);
+      const popularLegitimacy =
+        typeof state.popularLegitimacy === "number"
+          ? state.popularLegitimacy
+          : INITIAL_POPULAR_LEGITIMACY;
+      const viewerIsRulingPartyMember =
+        !!user?.character?.party &&
+        runtime.rulingPartyId !== null &&
+        String(user.character.party) === String(runtime.rulingPartyId);
+      const hasReformDiscount =
+        runtime.pendingReformDiscount?.turn === executiveGameTime.currentTurn;
+      const latestConfidenceDelta = state.confidenceHistory[0]?.delta ?? 0;
+      const activeBoostDelta = (runtime.popularBoostModifiers ?? [])
+        .filter((b) => b.untilTurn >= executiveGameTime.currentTurn)
+        .reduce((sum, b) => sum + b.perTurnDelta, 0);
+      const confidenceBreakdown = state.lastDriverBreakdown
+        ? {
+            totalDeltaPerTurn: state.lastDriverBreakdown.totalDelta,
+            drivers: state.lastDriverBreakdown.drivers,
+          }
+        : buildConfidenceDriverBreakdown({
+            popularBleedDelta: popularLegitimacyBleedIntoParty(popularLegitimacy),
+            otherDrivers:
+              latestConfidenceDelta !== 0
+                ? [
+                    {
+                      label: state.confidenceHistory[0]?.reason ?? "Last recorded adjustment",
+                      delta: latestConfidenceDelta,
+                      detail: `Turn ${state.confidenceHistory[0]?.turn ?? executiveGameTime.currentTurn}`,
+                    },
+                  ]
+                : [],
+          });
+      const legitimacyBreakdown = buildLegitimacyDriverBreakdown({
+        intraPartyBleedDelta: intraPartyCouplingBleed(state.partyConfidence),
+        reformBoostDelta: activeBoostDelta,
+        naturalRecoveryDelta: naturalRecoveryDrift(popularLegitimacy),
+      });
+      const activeChallengeThreshold =
+        state.lastDriverBreakdown?.challengeThreshold ??
+        (regionMode === "rp" ? FACTION_CHALLENGE_CONFIDENCE_THRESHOLD : 15);
+      const rawChallengeEligibility = canTriggerFactionLeadershipChallenge(
+        state.partyConfidence,
+        viewerIsRulingPartyMember
+      );
+      const roundedConfidence = Math.round(state.partyConfidence * 100) / 100;
+      const challengeEligibility =
+        activeChallengeThreshold === rawChallengeEligibility.threshold
+          ? rawChallengeEligibility
+          : {
+              allowed:
+                viewerIsRulingPartyMember &&
+                Number.isFinite(state.partyConfidence) &&
+                state.partyConfidence < activeChallengeThreshold,
+              threshold: activeChallengeThreshold,
+              reason:
+                !viewerIsRulingPartyMember || !Number.isFinite(state.partyConfidence)
+                  ? rawChallengeEligibility.reason
+                  : state.partyConfidence < activeChallengeThreshold
+                    ? `Confidence is ${roundedConfidence}, below the ${activeChallengeThreshold} threshold. A faction leadership challenge is unlocked.`
+                    : `Confidence is ${roundedConfidence}. A faction challenge unlocks strictly below ${activeChallengeThreshold}.`,
+            };
+      const reformIds: OnePartyReformActionId[] = [
+        "legalizeParty",
+        "reduceVoteMultipliers",
+        "holdHonestByElection",
+        "anticorruptionPurge",
+        "constitutionalAmendment",
+      ];
+      const reformPreviews = reformIds.map((id) => ({
+        id,
+        label: REFORM_ACTION_BASE_SPEC[id].label,
+        summary: REFORM_ACTION_BASE_SPEC[id].summary,
+        oneTime: REFORM_ACTION_BASE_SPEC[id].oneTime === true,
+        preview: previewReformAction(
+          id,
+          state.partyConfidence,
+          popularLegitimacy,
+          hasReformDiscount,
+          regionMode
+        ),
+      }));
       confidencePanel = {
         confidence: state.partyConfidence,
+        popularLegitimacy,
         band: classifyConfidenceBand(state.partyConfidence),
         consequenceLevel,
         consequenceDescription: CONFIDENCE_CONSEQUENCE_DESCRIPTIONS[consequenceLevel],
@@ -195,6 +308,11 @@ export async function OnePartyExecutiveHub({ countryId }: { countryId: CountryId
           turn: h.turn,
           at: h.at.toISOString(),
         })),
+        confidenceBreakdown,
+        legitimacyBreakdown,
+        challengeEligibility,
+        reformPreviews,
+        hasReformDiscount,
       };
     }
   }
@@ -606,6 +724,8 @@ export async function OnePartyExecutiveHub({ countryId }: { countryId: CountryId
                       name: president.name,
                       href: presidentHref ?? undefined,
                       avatarUrl: president.avatarUrl,
+                      borderKey: president.borderKey,
+                      tintColor: president.tintColor,
                       partyId: presidentOfficial?.party,
                       partyName: presidentPartyDoc?.name,
                       partyColor: presidentPartyDoc?.color,
@@ -627,6 +747,8 @@ export async function OnePartyExecutiveHub({ countryId }: { countryId: CountryId
                             name: legislatureChair.name,
                             href: `/character/${legislatureChair.sequentialId ?? legislatureChair._id.toString()}`,
                             avatarUrl: legislatureChair.avatarUrl,
+                            borderKey: legislatureChair.borderKey,
+                            tintColor: legislatureChair.tintColor,
                           }
                         : null,
                       vacancyNote: surface.legislatureChairPlaque.vacancyNote,
@@ -646,6 +768,8 @@ export async function OnePartyExecutiveHub({ countryId }: { countryId: CountryId
                             name: advisoryChair.name,
                             href: `/character/${advisoryChair.sequentialId ?? advisoryChair._id.toString()}`,
                             avatarUrl: advisoryChair.avatarUrl,
+                            borderKey: advisoryChair.borderKey,
+                            tintColor: advisoryChair.tintColor,
                           }
                         : null,
                       vacancyNote: surface.advisoryChairPlaque.vacancyNote,
@@ -663,6 +787,8 @@ export async function OnePartyExecutiveHub({ countryId }: { countryId: CountryId
                       name: premier.name,
                       href: premierHref ?? undefined,
                       avatarUrl: premier.avatarUrl,
+                      borderKey: premier.borderKey,
+                      tintColor: premier.tintColor,
                       partyId: premier.party,
                       partyName: premierPartyDoc?.name,
                       partyColor: premierPartyDoc?.color,
@@ -739,6 +865,157 @@ export async function OnePartyExecutiveHub({ countryId }: { countryId: CountryId
                 {confidencePanel.consequenceDescription}
               </p>
 
+              {/* Driver breakdown reconciled so rows always sum to displayed totals */}
+              <div className="mb-4 grid gap-3 border-t border-card-border pt-4 sm:grid-cols-2">
+                <div className="rounded-xl bg-card-muted/50 p-3">
+                  <div className="mb-2 flex items-baseline justify-between gap-2">
+                    <span className="text-body-sm font-semibold text-foreground">
+                      Confidence drivers
+                    </span>
+                    <span
+                      className={`text-body-sm font-bold tabular-nums ${
+                        confidencePanel.confidenceBreakdown.totalDeltaPerTurn >= 0
+                          ? "text-success"
+                          : "text-error"
+                      }`}
+                    >
+                      {confidencePanel.confidenceBreakdown.totalDeltaPerTurn >= 0 ? "+" : ""}
+                      {confidencePanel.confidenceBreakdown.totalDeltaPerTurn}/t
+                    </span>
+                  </div>
+                  {confidencePanel.confidenceBreakdown.drivers.length > 0 ? (
+                    <ul className="space-y-1 text-body-sm">
+                      {confidencePanel.confidenceBreakdown.drivers.map((row) => (
+                        <li
+                          key={row.label}
+                          className="flex items-baseline justify-between gap-2"
+                          title={row.detail}
+                        >
+                          <span className="min-w-0 flex-1 truncate text-muted">{row.label}</span>
+                          <span
+                            className={`shrink-0 font-medium tabular-nums ${
+                              row.delta >= 0 ? "text-success" : "text-error"
+                            }`}
+                          >
+                            {row.delta >= 0 ? "+" : ""}
+                            {row.delta}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="text-body-sm text-muted">No active per-turn confidence drift.</p>
+                  )}
+                </div>
+
+                <div className="rounded-xl bg-card-muted/50 p-3">
+                  <div className="mb-2 flex items-baseline justify-between gap-2">
+                    <span className="text-body-sm font-semibold text-foreground">
+                      Legitimacy ({Math.round(confidencePanel.popularLegitimacy)}/
+                      {MAX_POPULAR_LEGITIMACY})
+                    </span>
+                    <span
+                      className={`text-body-sm font-bold tabular-nums ${
+                        confidencePanel.legitimacyBreakdown.totalDeltaPerTurn >= 0
+                          ? "text-success"
+                          : "text-error"
+                      }`}
+                    >
+                      {confidencePanel.legitimacyBreakdown.totalDeltaPerTurn >= 0 ? "+" : ""}
+                      {confidencePanel.legitimacyBreakdown.totalDeltaPerTurn}/t
+                    </span>
+                  </div>
+                  {confidencePanel.legitimacyBreakdown.drivers.length > 0 ? (
+                    <ul className="space-y-1 text-body-sm">
+                      {confidencePanel.legitimacyBreakdown.drivers.map((row) => (
+                        <li
+                          key={row.label}
+                          className="flex items-baseline justify-between gap-2"
+                          title={row.detail}
+                        >
+                          <span className="min-w-0 flex-1 truncate text-muted">{row.label}</span>
+                          <span
+                            className={`shrink-0 font-medium tabular-nums ${
+                              row.delta >= 0 ? "text-success" : "text-error"
+                            }`}
+                          >
+                            {row.delta >= 0 ? "+" : ""}
+                            {row.delta}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="text-body-sm text-muted">No active per-turn legitimacy drift.</p>
+                  )}
+                </div>
+              </div>
+
+              {/* Deterministic path to leadership / faction challenge status */}
+              <div
+                className={`mb-4 rounded-xl border p-3 ${
+                  confidencePanel.challengeEligibility.allowed
+                    ? "border-warning/40 bg-warning/10"
+                    : "border-card-border bg-card-muted/40"
+                }`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-body-sm font-semibold text-foreground">
+                    Path to leadership (faction challenge threshold: &lt;{" "}
+                    {confidencePanel.challengeEligibility.threshold})
+                  </span>
+                  <span
+                    className={`rounded-full px-2.5 py-0.5 text-body-sm font-semibold uppercase tracking-wide ${
+                      confidencePanel.challengeEligibility.allowed
+                        ? "bg-warning/20 text-warning"
+                        : "bg-card text-muted"
+                    }`}
+                  >
+                    {confidencePanel.challengeEligibility.allowed ? "Unlocked" : "Locked"}
+                  </span>
+                </div>
+                <p className="mt-1 text-body-sm text-muted">
+                  {confidencePanel.challengeEligibility.reason}
+                </p>
+              </div>
+
+              {/* Reform action previews before clicking in Regime Health */}
+              <div className="mb-4 border-t border-card-border pt-4">
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-body-sm font-semibold text-foreground">
+                    Reform action previews (
+                    {regionMode === "rp" ? "RP cadence" : "Standard cadence"})
+                  </p>
+                  {confidencePanel.hasReformDiscount && (
+                    <span className="rounded-full bg-success/15 px-2.5 py-0.5 text-body-sm font-semibold text-success">
+                      50% confidence discount active
+                    </span>
+                  )}
+                </div>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {confidencePanel.reformPreviews.map((item) => (
+                    <div
+                      key={item.id}
+                      className="rounded-lg border border-card-border bg-card-elevated/60 p-2.5 text-body-sm"
+                    >
+                      <div className="font-semibold text-foreground">{item.label}</div>
+                      <p className="mt-0.5 text-body-sm text-muted">{item.summary}</p>
+                      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-body-sm tabular-nums">
+                        <span className="font-medium text-error">
+                          Conf {item.preview.intraPartyCost} (to {item.preview.newConfidence})
+                        </span>
+                        <span className="font-medium text-success">
+                          Leg +{item.preview.legitimacyGain} (to {item.preview.newLegitimacy})
+                        </span>
+                        <span className="text-muted">
+                          {item.oneTime ? "One-time" : `${item.preview.cooldownTurns}t cooldown`}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
               {confidencePanel.history.length > 0 && (
                 <div className="border-t border-card-border pt-3">
                   <p className="mb-2 text-body-sm font-medium text-muted">Recent drift</p>
@@ -773,6 +1050,8 @@ export async function OnePartyExecutiveHub({ countryId }: { countryId: CountryId
                   oppositionLeaderChar && {
                     name: oppositionLeaderChar.name,
                     avatarUrl: oppositionLeaderChar.avatarUrl,
+                    borderKey: oppositionLeaderChar.borderKey,
+                    tintColor: oppositionLeaderChar.tintColor,
                     href: oppositionHref ?? undefined,
                   }
                 }
@@ -861,6 +1140,9 @@ export async function OnePartyExecutiveHub({ countryId }: { countryId: CountryId
       pmSummary={{
         name: premier?.name ?? null,
         profileHref: premierHref,
+        avatarUrl: premier?.avatarUrl ?? null,
+        borderKey: premier?.borderKey ?? null,
+        tintColor: premier?.tintColor ?? null,
         partyName: premierPartyDoc?.name ?? null,
         partyColor: premierPartyDoc?.color ?? null,
         partyId: premier?.party ?? null,

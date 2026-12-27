@@ -6,7 +6,7 @@ import { marketTurnLabel } from "@/lib/stockExchange/rules/calendar";
 import { supportsLogarithmicScale } from "@/lib/stockExchange/rules/candles";
 import type { GameDateAnchor } from "@/lib/utils/gameDate";
 import { LocalTime, RelativeTime } from "@/components/time/LocalTime";
-import { Skeleton } from "@/components/ui";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { useGameEvents, type GameEvent } from "@/hooks/useGameEvents";
 import { ALL_EXCHANGES } from "@/lib/constants/exchangeRegistryTables";
 import { getExchangeApiKey, getExchangeLabel } from "@/lib/stockExchange/rules/exchangeRegistry";

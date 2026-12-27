@@ -88,7 +88,7 @@ export async function POST(request: Request, context: RouteContext) {
     }
 
     const rates = await exchangeRatesCollection(db)
-      .find({ $or: [{ currencyCode: { $in: [fromCurrency, toCurrency] } }, { _id: bankId }] })
+      .find({ $or: [{ currencyCode: { $in: [fromCurrency, toCurrency] } }, { _id: countryId }] })
       .toArray();
     const rateByCurrency = new Map(rates.map((rate) => [rate.currencyCode, rate.rate]));
     const fromRate = rateByCurrency.get(fromCurrency);
@@ -97,7 +97,7 @@ export async function POST(request: Request, context: RouteContext) {
       throw badRequest("Exchange rate is unavailable for one or both currencies");
     }
 
-    const homeRate = rates.find((rate) => rate._id === bankId)?.rate;
+    const homeRate = rates.find((rate) => rate._id === countryId)?.rate;
     const quote = reserveExchangeQuote(amount, fromRate, toRate, homeRate ?? NaN);
     if (!quote)
       throw badRequest("Exchange amount or home-currency quote is unavailable at current rates");

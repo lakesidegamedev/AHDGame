@@ -148,4 +148,45 @@ describe("NPP agenda game-calendar review policy", () => {
     expect(nppBehaviorPolicy("normal").goalHoldTurns).toBe(2 * TURNS_PER_YEAR);
     expect(nppBehaviorPolicy("hard").goalHoldTurns).toBe(3 * TURNS_PER_YEAR);
   });
+
+  it("holds off autonomous recomputes while an overrideAutoproposals directive is active", () => {
+    const directed = {
+      ...baselineAgenda,
+      directive: {
+        source: "evil-keir" as const,
+        setTurn: 100,
+        expiresTurn: 160,
+        overrideAutoproposals: true,
+      },
+    };
+    expect(
+      shouldRecomputeGoverningAgenda({
+        agenda: directed,
+        currentTurn: 120,
+        intervalTurns: 12,
+        conditions: { weakDomains: { healthcare: 1.0 } },
+        crisis: calm,
+      })
+    ).toBe(false);
+    // Government transition or expiry resumes normal recomputes
+    expect(
+      shouldRecomputeGoverningAgenda({
+        agenda: directed,
+        currentTurn: 120,
+        intervalTurns: 12,
+        conditions: { weakDomains: { healthcare: 1.0 } },
+        crisis: calm,
+        governmentChanged: true,
+      })
+    ).toBe(true);
+    expect(
+      shouldRecomputeGoverningAgenda({
+        agenda: directed,
+        currentTurn: 160,
+        intervalTurns: 12,
+        conditions: neutral,
+        crisis: calm,
+      })
+    ).toBe(true);
+  });
 });

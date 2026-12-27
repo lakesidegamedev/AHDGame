@@ -10,6 +10,14 @@ import { RU_IDENTITY } from "@/lib/countries/ru/identity";
 import { DD_IDENTITY } from "@/lib/countries/dd/identity";
 import { NG_IDENTITY } from "@/lib/countries/ng/identity";
 import { CA_IDENTITY } from "@/lib/countries/ca/identity";
+import { IN_IDENTITY } from "@/lib/countries/in/identity";
+import { AU_IDENTITY } from "@/lib/countries/au/identity";
+import { KR_IDENTITY } from "@/lib/countries/kr/identity";
+import { TW_IDENTITY } from "@/lib/countries/tw/identity";
+import { SA_IDENTITY } from "@/lib/countries/sa/identity";
+import { IR_IDENTITY } from "@/lib/countries/ir/identity";
+import { MX_IDENTITY } from "@/lib/countries/mx/identity";
+import { ZA_IDENTITY } from "@/lib/countries/za/identity";
 
 export interface CabinetIdentity {
   /** Large faded background glyph + chop fallback. */
@@ -38,6 +46,14 @@ export const CABINET_IDENTITY: Partial<Record<CountryId, CabinetIdentity>> = {
   // East Germany, Council of Ministers (DDR): state gold against deep
   // red-black, matching the Soviet precedent.
   DD: DD_IDENTITY.cabinet,
+  IN: IN_IDENTITY.cabinet,
+  AU: AU_IDENTITY.cabinet,
+  KR: KR_IDENTITY.cabinet,
+  TW: TW_IDENTITY.cabinet,
+  SA: SA_IDENTITY.cabinet,
+  IR: IR_IDENTITY.cabinet,
+  MX: MX_IDENTITY.cabinet,
+  ZA: ZA_IDENTITY.cabinet,
 };
 
 /**

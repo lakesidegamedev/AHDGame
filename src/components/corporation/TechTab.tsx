@@ -5,7 +5,9 @@ import type { CountryId } from "@/lib/constants/countriesCore";
 import { WikiHelpLink } from "@/components/wiki/WikiHelpLink";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import { Button, Modal, Skeleton } from "@/components/ui";
+import { Button } from "@/components/ui/Button";
+import { Modal } from "@/components/ui/Modal";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { useCurrency } from "@/contexts/CurrencyContext";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { CORP_LANE_EFFECT_SCALE } from "@/lib/constants/techTree/effects";
@@ -827,7 +829,7 @@ function LaneTree({
     <div
       className={`min-w-0 overflow-hidden rounded-[var(--corp-rad,6px)] border border-card-border ${dimmed ? "opacity-60" : ""}`}
     >
-      <div className="relative h-16 overflow-hidden bg-gray-900">
+      <div className="relative h-16 overflow-hidden bg-card-elevated">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src={nodes[0]?.image}
@@ -1017,12 +1019,12 @@ function TechNodeCard({
     <article
       className={`w-full min-w-0 rounded-[calc(var(--corp-rad,6px)-2px)] border p-2.5 text-center ${
         expired
-          ? "border-card-border bg-surface/40"
+          ? "border-card-border bg-card-elevated/40"
           : isOwned
             ? "border-success/50 bg-success/5"
             : node.pathLocked
-              ? "border-card-border bg-surface/40 opacity-60"
-              : "border-card-border bg-surface/60"
+              ? "border-card-border bg-card-elevated/40 opacity-60"
+              : "border-card-border bg-card-elevated/60"
       }`}
       title={node.description}
     >

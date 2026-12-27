@@ -5,7 +5,10 @@ import Image from "next/image";
 import { useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { CDN_LOGO_URL } from "@/lib/images/staticCdnAssets";
-import { Input, Label, Button, SectionLabel } from "@/components/ui";
+import { Input } from "@/components/ui/Input";
+import { Label } from "@/components/ui/Label";
+import { Button } from "@/components/ui/Button";
+import { SectionLabel } from "@/components/ui/SectionLabel";
 import { apiErrorText } from "@/lib/errors/catalog";
 import { readJsonObject } from "@/lib/api/readJsonObject";
 

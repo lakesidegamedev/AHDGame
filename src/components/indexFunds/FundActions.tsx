@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useDialogA11y } from "@/components/ui";
+import { useDialogA11y } from "@/components/ui/useDialogA11y";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { FundTradePanel } from "./FundTradePanel";
 

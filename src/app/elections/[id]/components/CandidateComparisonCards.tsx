@@ -44,7 +44,7 @@ export function CandidateComparisonCards({
             key={c.id}
             className={`rounded-xl border-2 p-6 ${
               idx === 0 && winner?.id === c.id
-                ? "border-yellow-500/40 bg-gradient-to-br from-yellow-500/5 to-transparent"
+                ? "border-warning/40 bg-warning/5"
                 : "border-card-border bg-card"
             }`}
           >
@@ -65,7 +65,7 @@ export function CandidateComparisonCards({
                     {c.characterName}
                   </Link>
                   {idx === 0 && winner?.id === c.id && (
-                    <span className="text-yellow-400 text-heading">★</span>
+                    <span className="text-warning text-heading">★</span>
                   )}
                 </div>
                 <div className="text-body font-medium mb-1" style={{ color }}>
@@ -73,6 +73,38 @@ export function CandidateComparisonCards({
                 </div>
                 {c.runningMateName && (
                   <div className="text-body-sm text-muted">Running mate: {c.runningMateName}</div>
+                )}
+                {c.unionEndorsements && c.unionEndorsements.length > 0 && (
+                  <div className="mt-1.5 flex flex-wrap gap-1.5">
+                    {c.unionEndorsements.map((ue) => {
+                      const isWithdrawn = ue.status === "withdrawn";
+                      return (
+                        <Link
+                          key={ue.unionId}
+                          href={`/unions/${ue.unionId}`}
+                          title={
+                            isWithdrawn && ue.betrayedBillTitle
+                              ? `Withdrawn after vote on "${ue.betrayedBillTitle}"`
+                              : undefined
+                          }
+                          className={`inline-flex items-center rounded-md border px-2 py-0.5 text-body-sm font-medium ${
+                            isWithdrawn
+                              ? "border-error/40 bg-error/10 text-error line-through"
+                              : ue.isBackfire
+                                ? "border-warning/40 bg-warning/10 text-warning"
+                                : "border-success/40 bg-success/10 text-success"
+                          }`}
+                        >
+                          {isWithdrawn
+                            ? "Withdrawn: "
+                            : ue.isBackfire
+                              ? "Union Backlash: "
+                              : "Union Endorsed: "}
+                          {ue.unionName}
+                        </Link>
+                      );
+                    })}
+                  </div>
                 )}
               </div>
             </div>
@@ -103,7 +135,7 @@ export function CandidateComparisonCards({
               </div>
               <div>
                 <div className="text-body-sm text-muted mb-1">Favorability</div>
-                <div className="text-body font-semibold text-yellow-400">
+                <div className="text-body font-semibold text-warning">
                   {c.favorability.toFixed(0)}%
                 </div>
               </div>

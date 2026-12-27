@@ -15,8 +15,8 @@ const baseline = {
     },
     catalog: {
       length: 151,
-      json: "b59ed4e7157d40e3b94d3012f012ac8a5fc5d5e09383f6732de7db14ba4b3711",
-      ownProperties: "26ebe23727748bbc639c1a61753eecac221fcfaf9d6ada6f298ded8b4615c327",
+      json: "99b23eb12a0d717172755e10a2dd9da40a81d242f347fa30f46771f2ce5e79ac",
+      ownProperties: "6e58dbbcbd08b7f9fecc0e5b13c15f46f6b3843c023ebcef6b79b79c52fdc66f",
     },
   },
   DE: {
@@ -32,8 +32,8 @@ const baseline = {
     },
     catalog: {
       length: 151,
-      json: "ceea5290c14ef1382300de559b24baa494196469ead910f966a535125abef01a",
-      ownProperties: "7e7380fe663d39ba6dbc7e191aefbfa6589a78477327ddcfbe078cea4c1867b4",
+      json: "0605f75cc9eafd08a0bbad66d538348995fe9abcc5cd236dc1583eb65e321c2e",
+      ownProperties: "cbe1f64e4695d75733b2795bde9c3bbe8217f91a902220ae49e5b47ab5c47d1f",
     },
   },
   JP: {
@@ -49,8 +49,8 @@ const baseline = {
     },
     catalog: {
       length: 151,
-      json: "1ed57db49cbf650d73adff289c0d4358d28f5203c824be1ed90a6c16912bd94c",
-      ownProperties: "caf3068a5ab3dec4667abf9c57fe7461f3bdcb0d5a5be900048047343febab42",
+      json: "99f91887f2ace270e9f4504e683f21cf1f7ee030ec6420ee18a071ef063a492b",
+      ownProperties: "b5c36a1d6564aabe930ebf21a8e30e679a57161eafff941361ed1cf9b507ffc5",
     },
   },
 };

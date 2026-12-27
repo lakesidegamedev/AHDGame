@@ -1,6 +1,7 @@
 import type { Db } from "mongodb";
 import { decodeSectorSnapshots } from "@/lib/db/sectorSnapshot";
 import { isBackgroundInPreset } from "@/lib/world/eraRoster";
+import { isRpBackgroundCountry, type RegionMode } from "@/lib/world/rp/rpModeManifest";
 import { ObjectId } from "mongodb";
 import type { AnyBulkWriteOperation } from "mongodb";
 import type { Character, CorporateSector } from "@/lib/db/types";
@@ -39,7 +40,9 @@ import { getBannedUnionCountryIds } from "@/lib/labour/unionLaws";
 import { emitTxBulk, loadTxThresholds } from "@/lib/financialTxLog/emit";
 import type { FinancialTxLogEntry } from "@/lib/db/types/financialTxLog";
 import { processLabourRelationsTurn } from "./labourRelationsTurn";
+import { loadCollectiveAgreementEffects } from "@/lib/unions/collectiveAgreementEffects";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
+import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
@@ -107,6 +110,33 @@ export async function adoptUnrepresentedSectors(db: Db): Promise<number> {
   return result.modifiedCount ?? 0;
 }
 
+export const PACKAGE_MORALE_APPROVAL_DRIFT_SCALE = 0.1;
+export const PACKAGE_MORALE_APPROVAL_DRIFT_MAX = 1.5;
+
+function computePackageMoraleApprovalDrift(
+  sectors: readonly CorporateSector[],
+  packageMoraleDeltaBySectorId: ReadonlyMap<string, number>
+): number {
+  if (packageMoraleDeltaBySectorId.size === 0 || sectors.length === 0) return 0;
+  let sum = 0;
+  let count = 0;
+  for (const sector of sectors) {
+    if (!sector._id) continue;
+    const delta = packageMoraleDeltaBySectorId.get(sector._id.toString());
+    if (typeof delta === "number" && Number.isFinite(delta)) {
+      sum += delta;
+      count++;
+    }
+  }
+  if (count === 0) return 0;
+  const avg = sum / count;
+  if (avg === 0) return 0;
+  return Math.max(
+    -PACKAGE_MORALE_APPROVAL_DRIFT_MAX,
+    Math.min(PACKAGE_MORALE_APPROVAL_DRIFT_MAX, avg * PACKAGE_MORALE_APPROVAL_DRIFT_SCALE)
+  );
+}
+
 /**
  * Union dues v1 turn-processing pass, for every OWNED, non-suspended union:
  * resolve represented sectors (`CorporateSector.representingUnionId`), derive `members`
@@ -144,6 +174,7 @@ export async function processUnionsTurn(db: Db, turn?: number): Promise<UnionsTu
   const setup = [
     unionsCollection(db).countDocuments({}),
     getGameStatePresetOrDefault(db),
+    gameStateCollection(db).findOne({ _id: "current" }, { projection: { regionMode: 1 } }),
     statesCollection(db).distinct("countryId", { _id: { $not: /^NATIONAL_/ } }),
     getBannedUnionCountryIds(db),
     federalBudgetCollection(db)
@@ -155,6 +186,7 @@ export async function processUnionsTurn(db: Db, turn?: number): Promise<UnionsTu
   const [
     unionCount,
     preset,
+    gameStateDoc,
     countries,
     bannedUnionCountryIds,
     enforcementBudgets,
@@ -163,8 +195,11 @@ export async function processUnionsTurn(db: Db, turn?: number): Promise<UnionsTu
     await Promise.allSettled(setup);
     throw error;
   });
+  const regionMode: RegionMode = gameStateDoc?.regionMode === "rp" ? "rp" : "full";
   const seededCountryIds = countries.filter(
-    (countryId) => !isBackgroundInPreset(preset, countryId)
+    (countryId) =>
+      !isBackgroundInPreset(preset, countryId) &&
+      !isRpBackgroundCountry(preset, countryId, regionMode)
   );
   const expectedUnionCount = seededCountryIds.length * OPERATING_SECTOR_TYPES.length;
   if (unionCount < expectedUnionCount) {
@@ -172,7 +207,7 @@ export async function processUnionsTurn(db: Db, turn?: number): Promise<UnionsTu
       unionCount,
       expectedUnionCount,
     });
-    await seedUnions(db, (msg) => logger.warn("unionsTurn", msg), preset, false);
+    await seedUnions(db, (msg) => logger.warn("unionsTurn", msg), preset, false, regionMode);
   }
 
   // Union strength decay. Unlike dues and pressure this runs for EVERY union,
@@ -335,7 +370,7 @@ export async function processUnionsTurn(db: Db, turn?: number): Promise<UnionsTu
           { representingUnionId: { $in: stillOwnedIds } },
           {
             projection: {
-              _id: 0,
+              _id: 1,
               representingUnionId: 1,
               workers: 1,
               unionization: 1,
@@ -353,13 +388,14 @@ export async function processUnionsTurn(db: Db, turn?: number): Promise<UnionsTu
           { projection: { _id: 0, unionId: 1, characterId: 1, strength: 1 }, batchSize: 2_000 }
         )
         .toArray(),
+      loadCollectiveAgreementEffects(db, currentTurn),
     ] as const;
-    const [representedSectors, organizers] = await Promise.all(duesReads).catch(
-      async (error: unknown) => {
-        await Promise.allSettled(duesReads);
-        throw error;
-      }
-    );
+    const [representedSectors, organizers, collectiveAgreementEffects] = await Promise.all(
+      duesReads
+    ).catch(async (error: unknown) => {
+      await Promise.allSettled(duesReads);
+      throw error;
+    });
     const sectorsByUnionId = new Map<string, CorporateSector[]>();
     for (const sector of representedSectors) {
       const key = sector.representingUnionId!.toString();
@@ -452,7 +488,15 @@ export async function processUnionsTurn(db: Db, turn?: number): Promise<UnionsTu
         servicesLapsed: false,
         politicalContributionPct: contributionPct,
       });
-      const newApproval = trendApproval(unionApproval(u), target);
+      const trendedApproval = trendApproval(unionApproval(u), target);
+      const moraleDrift = computePackageMoraleApprovalDrift(
+        sectors,
+        collectiveAgreementEffects.packageMoraleDeltaBySectorId
+      );
+      const newApproval =
+        moraleDrift === 0
+          ? trendedApproval
+          : Math.round(Math.max(0, Math.min(100, trendedApproval + moraleDrift)) * 100) / 100;
       return {
         updateOne: {
           filter: { _id: u._id },

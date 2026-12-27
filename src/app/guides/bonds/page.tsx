@@ -475,14 +475,14 @@ The further from maturity, the bigger the price swing for the same rate change.`
             <SubHeader>What happens on default</SubHeader>
             <ul className="space-y-2 text-body text-muted">
               <li className="flex gap-2">
-                <span className="text-red-400 font-bold shrink-0">1.</span>
+                <span className="text-error font-bold shrink-0">1.</span>
                 <span>
                   The bond is immediately marked as{" "}
                   <strong className="text-foreground">defaulted</strong>.
                 </span>
               </li>
               <li className="flex gap-2">
-                <span className="text-red-400 font-bold shrink-0">2.</span>
+                <span className="text-error font-bold shrink-0">2.</span>
                 <span>
                   The market price locks at{" "}
                   <strong className="text-foreground">$0.10 on the dollar</strong> - a 90% haircut.
@@ -490,7 +490,7 @@ The further from maturity, the bigger the price swing for the same rate change.`
                 </span>
               </li>
               <li className="flex gap-2">
-                <span className="text-red-400 font-bold shrink-0">3.</span>
+                <span className="text-error font-bold shrink-0">3.</span>
                 <span>
                   The corporation&apos;s credit score is capped at the CCC floor for{" "}
                   <strong className="text-foreground">96 turns</strong>. It cannot issue new bonds

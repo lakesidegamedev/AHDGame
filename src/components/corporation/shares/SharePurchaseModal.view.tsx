@@ -6,7 +6,7 @@ import { SaleTaxPreview } from "./SaleTaxPreview";
 import { InlineError } from "@/components/ui/InlineError";
 
 import { HoldingTermSelector } from "./HoldingTermSelector";
-import { Button } from "@/components/ui";
+import { Button } from "@/components/ui/Button";
 import { OperatingReserveConfirmDialog } from "./OperatingReserveConfirm";
 
 import PrivateSalePanel from "./PrivateSalePanel";

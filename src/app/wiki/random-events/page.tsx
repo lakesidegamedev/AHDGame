@@ -22,9 +22,9 @@ interface EventDef {
 
 const ELIGIBILITY_STYLES: Record<string, string> = {
   all: "bg-primary/15 text-primary",
-  politician: "bg-blue-500/15 text-blue-400",
-  ceo: "bg-amber-500/15 text-amber-400",
-  inElection: "bg-green-500/15 text-green-400",
+  politician: "bg-info/15 text-info",
+  ceo: "bg-warning/15 text-warning",
+  inElection: "bg-success/15 text-success",
 };
 
 async function getApprovedEvents(): Promise<EventDef[]> {
@@ -96,7 +96,14 @@ function EventCard({ event }: { event: EventDef }) {
     <div className="overflow-hidden rounded-xl border border-card-border bg-card/60">
       <div className="relative h-40 w-full bg-card">
         {event.image ? (
-          <Image src={event.image} alt={event.title} fill className="object-cover" unoptimized />
+          <Image
+            src={event.image}
+            alt={event.title}
+            fill
+            sizes="(max-width: 768px) 100vw, 33vw"
+            className="object-cover"
+            unoptimized
+          />
         ) : (
           <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-card to-card/40">
             <span className="tabular-nums text-body-sm text-muted">{event.kind}</span>

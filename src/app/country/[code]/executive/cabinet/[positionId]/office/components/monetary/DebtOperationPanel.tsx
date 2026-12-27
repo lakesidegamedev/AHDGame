@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Button } from "@/components/ui";
+import { Button } from "@/components/ui/Button";
 import { MonetaryCard } from "./monetaryUi";
 import type { MonetaryView } from "../../useCabinetOffice";
 import { ActingLockNote, useActingLock } from "../ActingLock";

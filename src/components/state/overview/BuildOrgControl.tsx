@@ -7,7 +7,10 @@ import type { OverviewViewModel } from "@/lib/states/overview/types";
 import { regionPartyApiUrl } from "@/lib/urls";
 import { usePsSpendScope } from "@/components/state/politics/orgActions/usePsSpendScope";
 import { useActionPreview } from "@/components/state/politics/orgActions/useActionPreview";
-import { COUNTRY_CURRENCY_MAP, CURRENCY_SYMBOLS } from "@/lib/constants/currencyCodes";
+import { CURRENCY_SYMBOLS } from "@/lib/constants/currencyCodes";
+import { getSeedCurrencyCode } from "@/lib/currency/rules/seedCurrencyCode";
+import { useWorldFlags } from "@/hooks/useWorldFlags";
+import type { CountryId } from "@/lib/constants/countriesCore";
 import { apiErrorText } from "@/lib/errors/catalog";
 import { pillClass } from "@/components/ui/selectedState";
 
@@ -22,7 +25,7 @@ type BuildOrgPreview =
       /** Below 1 when the treasury can only part-fund the cash price. */
       fundedFraction?: number;
     }
-  | { ok: false; message?: string };
+  | { ok: false; reason?: string; message?: string };
 
 /**
  * The Organization pool's call to action: the viewer party's standing, the
@@ -106,9 +109,12 @@ export function BuildOrgControl({
   // each spend so the next-click estimate refreshes (alongside router.refresh()
   // for the pie).
   const apiBase = viewerPartyId ? regionPartyApiUrl(vm.countryId, vm.stateId, viewerPartyId) : null;
+  const worldFlags = useWorldFlags();
   // Build Org bills a treasury denominated in the country's own currency.
-  const buildOrgCurrency =
-    COUNTRY_CURRENCY_MAP[vm.countryId.toUpperCase() as keyof typeof COUNTRY_CURRENCY_MAP] ?? "USD";
+  const buildOrgCurrency = getSeedCurrencyCode(
+    vm.countryId.toUpperCase() as CountryId,
+    worldFlags.preset
+  );
   const { preview: buildPreview } = useActionPreview<BuildOrgPreview>(
     apiBase ? `${apiBase}/build-org/preview` : null,
     { enabled: !!apiBase, refetchKey: bumpKey }
@@ -173,10 +179,16 @@ export function BuildOrgControl({
   // route bootstraps the 0% row on first use. Presence itself is enforced
   // server-side — the route rejects with a clear message when the party has no
   // foothold, so we don't duplicate that check client-side.
-  const buildOrgDisabled = !viewerPartyId || busy;
-  const buildOrgTitle = !viewerPartyId
-    ? "Join a party to build organization here"
-    : "Spend Political Strength to grow your party's Organization here (needs a party player or official here)";
+  const openingDelayed = estimate?.ok === false && estimate.reason === "opening-delay";
+  const earlyCapped = estimate?.ok === false && estimate.reason === "early-cap";
+  const buildOrgDisabled = !viewerPartyId || busy || openingDelayed;
+  const nationalBuildOrgDisabled = buildOrgDisabled || earlyCapped;
+  const buildOrgTitle =
+    (openingDelayed || earlyCapped) && estimate?.ok === false && estimate.message
+      ? estimate.message
+      : !viewerPartyId
+        ? "Join a party to build organization here"
+        : "Spend Political Strength to grow your party's Organization here (needs a party player or official here)";
 
   const buttonClass =
     "rounded-lg bg-primary px-3.5 py-2 text-body font-semibold text-primary-foreground transition-colors hover:bg-primary-dark disabled:cursor-not-allowed disabled:bg-card-border disabled:text-muted disabled:hover:bg-card-border";
@@ -227,12 +239,14 @@ export function BuildOrgControl({
               <button
                 type="button"
                 onClick={() => handleBuildOrg("national")}
-                disabled={buildOrgDisabled}
+                disabled={nationalBuildOrgDisabled}
                 className={buttonClass}
                 title={
-                  poolPS
-                    ? `Spend the national party's PS (has ${poolPS.nationalPoolPS.toFixed(0)})`
-                    : buildOrgTitle
+                  earlyCapped && estimate?.ok === false && estimate.message
+                    ? estimate.message
+                    : poolPS
+                      ? `Spend the national party's PS (has ${poolPS.nationalPoolPS.toFixed(0)})`
+                      : buildOrgTitle
                 }
               >
                 {busy ? "Building…" : "Build Organization (national party PS)"}
@@ -243,7 +257,7 @@ export function BuildOrgControl({
           <button
             type="button"
             onClick={() => handleBuildOrg()}
-            disabled={buildOrgDisabled}
+            disabled={nationalBuildOrgDisabled}
             className={buttonClass}
             title={buildOrgTitle}
           >
@@ -307,6 +321,10 @@ export function BuildOrgControl({
             </span>
           ) : null}
         </div>
+      ) : estimate?.ok === false && estimate.message && (openingDelayed || earlyCapped) ? (
+        <p className="rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-body-sm text-warning">
+          {estimate.message}
+        </p>
       ) : null}
     </div>
   );

@@ -36,7 +36,7 @@ export default function RetoolHintBanner({ hint, isCeo, onOpenStrategy }: Retool
       <div className="mt-2 grid gap-2 sm:grid-cols-2">
         <section
           aria-label="This plant last turn"
-          className="rounded-lg border border-border bg-surface p-3"
+          className="rounded-lg border border-card-border bg-card p-3"
         >
           <p className="text-body-sm font-semibold uppercase tracking-wide text-muted">
             This plant, last turn
@@ -59,7 +59,7 @@ export default function RetoolHintBanner({ hint, isCeo, onOpenStrategy }: Retool
         </section>
         <section
           aria-label="This market"
-          className="rounded-lg border border-border bg-surface p-3"
+          className="rounded-lg border border-card-border bg-card p-3"
         >
           <p className="text-body-sm font-semibold uppercase tracking-wide text-muted">
             This market, all sellers

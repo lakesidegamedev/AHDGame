@@ -1,4 +1,5 @@
 import { ObjectId, type Db } from "mongodb";
+import { isCeoActor } from "@/lib/corporations/ceoActor";
 import type { IndexFund } from "@/lib/db/types/indexFund";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { withSessionDb } from "@/lib/db/sessionDb";
@@ -103,7 +104,14 @@ export async function queueBankFundSubscription(
       const corporation = corporationId
         ? await corporationsCollection(tx).findOne({ _id: corporationId })
         : null;
-      if (corporationId && (!corporation || String(corporation.userId) !== input.userId))
+      if (
+        corporationId &&
+        (!corporation ||
+          !isCeoActor(corporation, {
+            userId: input.userId,
+            activeCharacterId: input.characterId.toString(),
+          }))
+      )
         return errorResponse(403, "Only the CEO can invest for a corporation.");
       const forex = await isForexEnabled();
       const currency = corporation

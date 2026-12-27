@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { Button, Slider } from "@/components/ui";
+import { Button } from "@/components/ui/Button";
+import { Slider } from "@/components/ui/Slider";
 import {
   CARVE_FRACTION_MIN,
   GOLDEN_SHARE_MAX,

@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { Button } from "@/components/ui";
+import { Button } from "@/components/ui/Button";
 import type { CountryId } from "@/lib/constants/countriesCore";
 import { COUNTRY_CURRENCY_MAP, CURRENCY_SYMBOLS } from "@/lib/constants/currencyCodes";
 import { apiErrorText } from "@/lib/errors/catalog";
@@ -117,7 +117,7 @@ export function FxReserveTransferPanel({ countryCode, canAct, onUpdate }: Props)
       {feedback && (
         <p
           className={`mt-3 text-body ${
-            feedback.type === "success" ? "text-green-400" : "text-red-400"
+            feedback.type === "success" ? "text-success" : "text-error"
           }`}
         >
           {feedback.message}

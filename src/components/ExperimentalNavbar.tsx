@@ -49,6 +49,7 @@ import {
   HELP_SUPPORT_EMAIL,
 } from "./HelpDropdown";
 import { buildNationalDetailsSections } from "@/components/navbar/nationDetailsSections";
+import { isSingleRegionHomeState } from "@/components/navbar/mobileDockBuilder";
 import { visibleWorldNavItems } from "@/components/navbar/worldNavItems";
 import { visibleProfileOrgItems } from "@/components/navbar/profileNavItems";
 import { viewerIsSingleplayerOwner, visibleStaffNavItems } from "@/components/navbar/staffNavItems";
@@ -463,7 +464,9 @@ function useExperimentalNavbarContext({
     });
   }
 
-  if (showProfile && homeState) {
+  const isSingleRegionCountry = isSingleRegionHomeState(homeState);
+
+  if (showProfile && homeState && !isSingleRegionCountry) {
     navItems.push({
       label: homeState.name,
       href: regionUrl(homeState.countryId, homeState.id),
@@ -636,6 +639,25 @@ function useExperimentalNavbarContext({
           </MenuRow>
         )}
       </div>
+      {homeState && isSingleRegionCountry && (
+        <div className="border-t border-card-border p-1.5">
+          <MenuLabel>Local</MenuLabel>
+          <MenuRow
+            href={`${regionUrl(homeState.countryId, homeState.id)}?tab=economy`}
+            onNavigate={closeAll}
+          >
+            Local Market / Sectors
+          </MenuRow>
+          {currentParty && (
+            <MenuRow
+              href={regionPartyUrl(homeState.countryId, homeState.id, currentParty.id)}
+              onNavigate={closeAll}
+            >
+              Local Party Chapter · {currentParty.name}
+            </MenuRow>
+          )}
+        </div>
+      )}
       <div className="border-t border-card-border p-1.5">
         <MenuLabel>{t("menus.nation.nationalDetails")}</MenuLabel>
         {nationalDetailSections.map((section) => {
@@ -714,65 +736,69 @@ function useExperimentalNavbarContext({
     </DropdownPanel>
   );
 
-  const stateMenu = homeState ? (
-    <DropdownPanel
-      anchorRef={dropdownAnchorRef}
-      panelRef={dropdownPanelRef}
-      align="left"
-      width="w-[220px]"
-    >
-      <MenuLabel>{homeState.name}</MenuLabel>
-      <MenuRow href={regionUrl(homeState.countryId, homeState.id)} onNavigate={closeAll} strong>
-        {t("state.overview")}
-      </MenuRow>
-      {currentParty && (
-        <MenuRow
-          href={regionPartyUrl(homeState.countryId, homeState.id, currentParty.id)}
-          onNavigate={closeAll}
-        >
-          {homeState.name} · {currentParty.name}
-        </MenuRow>
-      )}
-      <MenuRow
-        href={`${regionUrl(homeState.countryId, homeState.id)}?tab=economy`}
-        onNavigate={closeAll}
+  const stateMenu =
+    homeState && !isSingleRegionCountry ? (
+      <DropdownPanel
+        anchorRef={dropdownAnchorRef}
+        panelRef={dropdownPanelRef}
+        align="left"
+        width="w-[220px]"
       >
-        {t("state.economy")}
-      </MenuRow>
-      <MenuRow href={regionElectionsUrl(homeState.countryId, homeState.id)} onNavigate={closeAll}>
-        {t("state.elections")}
-      </MenuRow>
-      <MenuRow href={regionLegislatureUrl(homeState.countryId, homeState.id)} onNavigate={closeAll}>
-        {stateLegislatureLabel}
-      </MenuRow>
-      {governorOffice && governorOffice.stateId === homeState.id && (
+        <MenuLabel>{homeState.name}</MenuLabel>
+        <MenuRow href={regionUrl(homeState.countryId, homeState.id)} onNavigate={closeAll} strong>
+          {t("state.overview")}
+        </MenuRow>
+        {currentParty && (
+          <MenuRow
+            href={regionPartyUrl(homeState.countryId, homeState.id, currentParty.id)}
+            onNavigate={closeAll}
+          >
+            {homeState.name} · {currentParty.name}
+          </MenuRow>
+        )}
         <MenuRow
-          href={`${regionUrl(homeState.countryId.toLowerCase(), homeState.id.toLowerCase())}/office`}
+          href={`${regionUrl(homeState.countryId, homeState.id)}?tab=economy`}
           onNavigate={closeAll}
         >
-          {t("state.governorOffice")}
+          {t("state.economy")}
         </MenuRow>
-      )}
-      {cabinetOffice && (
+        <MenuRow href={regionElectionsUrl(homeState.countryId, homeState.id)} onNavigate={closeAll}>
+          {t("state.elections")}
+        </MenuRow>
         <MenuRow
-          href={`/country/${cabinetOffice.countryCode}/executive/cabinet/${cabinetOffice.positionId}/office`}
+          href={regionLegislatureUrl(homeState.countryId, homeState.id)}
           onNavigate={closeAll}
         >
-          {t("menus.nation.cabinetOffice")} · {cabinetOffice.positionName}
+          {stateLegislatureLabel}
         </MenuRow>
-      )}
-      {activeElection ? (
-        <MenuRow
-          href={campaignManagerHref({ race: activeElection.id })}
-          onNavigate={closeAll}
-          metaClass="text-primary"
-          meta={t("common.active")}
-        >
-          {t("state.myElection")}
-        </MenuRow>
-      ) : null}
-    </DropdownPanel>
-  ) : null;
+        {governorOffice && governorOffice.stateId === homeState.id && (
+          <MenuRow
+            href={`${regionUrl(homeState.countryId.toLowerCase(), homeState.id.toLowerCase())}/office`}
+            onNavigate={closeAll}
+          >
+            {t("state.governorOffice")}
+          </MenuRow>
+        )}
+        {cabinetOffice && (
+          <MenuRow
+            href={`/country/${cabinetOffice.countryCode}/executive/cabinet/${cabinetOffice.positionId}/office`}
+            onNavigate={closeAll}
+          >
+            {t("menus.nation.cabinetOffice")} · {cabinetOffice.positionName}
+          </MenuRow>
+        )}
+        {activeElection ? (
+          <MenuRow
+            href={campaignManagerHref({ race: activeElection.id })}
+            onNavigate={closeAll}
+            metaClass="text-primary"
+            meta={t("common.active")}
+          >
+            {t("state.myElection")}
+          </MenuRow>
+        ) : null}
+      </DropdownPanel>
+    ) : null;
 
   const helpMenu = (
     <DropdownPanel

@@ -132,6 +132,45 @@ export async function spawnGovernorByElection(
  * governor has NO row and is filled by the regular cycle, so it is skipped (no
  * flood of specials at game start).
  */
+async function loadGovernorRaceMaps(
+  elections: Awaited<ReturnType<typeof getElectionsCollection>>,
+  scope: ReturnType<typeof officialsCountryScope>,
+  vacantStates: string[]
+) {
+  const [regularRows, specialRows] = await Promise.all([
+    elections
+      .find({
+        ...scope,
+        state: { $in: vacantStates },
+        electionType: "governor",
+        status: { $in: ["active", "upcoming"] },
+      })
+      .sort({ endTurn: 1 })
+      .toArray(),
+    elections
+      .find({
+        ...scope,
+        state: { $in: vacantStates },
+        electionType: SPECIAL_GOVERNOR_ELECTION_TYPE,
+      })
+      .sort({ endTurn: -1 })
+      .toArray(),
+  ]);
+  const earliestRegularByState = new Map<string, (typeof regularRows)[number]>();
+  for (const row of regularRows) {
+    if (row.state && !earliestRegularByState.has(row.state)) {
+      earliestRegularByState.set(row.state, row);
+    }
+  }
+  const latestSpecialByState = new Map<string, (typeof specialRows)[number]>();
+  for (const row of specialRows) {
+    if (row.state && !latestSpecialByState.has(row.state)) {
+      latestSpecialByState.set(row.state, row);
+    }
+  }
+  return { earliestRegularByState, latestSpecialByState };
+}
+
 export async function processByElectionWatcher(
   db: Db,
   currentTurn: number,
@@ -163,21 +202,20 @@ export async function processByElectionWatcher(
       await reconcileLieutenantGovernorOffices(db, now);
     }
     const vacantStates = [...new Set(vacancies.map((row) => row.state!))];
+    if (vacantStates.length === 0) continue;
+
+    const { earliestRegularByState, latestSpecialByState } = await loadGovernorRaceMaps(
+      elections,
+      scope,
+      vacantStates
+    );
 
     for (const state of vacantStates) {
       // Suppress only if the live regular race resolves before a by-election
       // could: the seat fills on schedule and a by-election would race it. A
       // regular race further out than that leaves the seat empty for most of
       // a term, so the by-election runs and its winner serves until then.
-      const liveRegular = await elections.findOne(
-        {
-          ...scope,
-          state,
-          electionType: "governor",
-          status: { $in: ["active", "upcoming"] },
-        },
-        { sort: { endTurn: 1 } }
-      );
+      const liveRegular = earliestRegularByState.get(state);
       if (
         liveRegular &&
         regularRaceFillsSeatFirst(
@@ -191,13 +229,7 @@ export async function processByElectionWatcher(
 
       // Suppress if a special is live, or one resolved within the cooldown (an
       // uncontested by-election leaves the seat vacant — don't re-spawn every turn).
-      const lastSpecial = (
-        await elections
-          .find({ ...scope, state, electionType: SPECIAL_GOVERNOR_ELECTION_TYPE })
-          .sort({ endTurn: -1 })
-          .limit(1)
-          .toArray()
-      )[0];
+      const lastSpecial = latestSpecialByState.get(state);
       if (lastSpecial) {
         if (lastSpecial.status === "active" || lastSpecial.status === "upcoming") continue;
         if ((lastSpecial.endTurn ?? 0) > currentTurn - BY_ELECTION_RETRY_COOLDOWN_TURNS) continue;

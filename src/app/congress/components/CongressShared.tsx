@@ -1,8 +1,10 @@
 "use client";
 
+import Link from "next/link";
 import type { CountryId } from "@/lib/constants/countriesCore";
 import { PartyLogo } from "@/components/PartyLogo";
-import { EmptyState as UIEmptyState } from "@/components/ui";
+import { EmptyState as UIEmptyState } from "@/components/ui/EmptyState";
+import { partyUrl } from "@/lib/urls";
 import { ensureReadableOnDark } from "@/lib/utils/politics";
 
 export function PartyChip({
@@ -12,6 +14,7 @@ export function PartyChip({
   isVacant,
   logoUrl,
   countryId,
+  linked = true,
 }: {
   partyName: string;
   partyColor: string;
@@ -19,6 +22,8 @@ export function PartyChip({
   isVacant?: boolean;
   logoUrl?: string | null;
   countryId?: CountryId | null;
+  /** Hyperlink the chip to the party page when countryId and a non-independent partyId exist. */
+  linked?: boolean;
 }) {
   if (isVacant)
     return (
@@ -27,18 +32,16 @@ export function PartyChip({
       </span>
     );
   const id = partyId ?? "independent";
-  return (
-    // One line always: a long party name truncates with the full name on hover
-    // instead of wrapping and doubling the row it sits in.
-    <span
-      title={partyName}
-      className="inline-flex max-w-full items-center gap-1 whitespace-nowrap rounded-full border px-2 py-0.5 text-body-sm font-medium"
-      style={{
-        borderColor: partyColor + "60",
-        backgroundColor: partyColor + "18",
-        color: ensureReadableOnDark(partyColor),
-      }}
-    >
+  const canLink = linked && Boolean(countryId) && Boolean(partyId) && partyId !== "independent";
+  const sharedClass =
+    "inline-flex max-w-full items-center gap-1 whitespace-nowrap rounded-full border px-2 py-0.5 text-body-sm font-medium";
+  const sharedStyle = {
+    borderColor: partyColor + "60",
+    backgroundColor: partyColor + "18",
+    color: ensureReadableOnDark(partyColor),
+  };
+  const content = (
+    <>
       <PartyLogo
         partyId={id}
         partyColor={partyColor}
@@ -47,6 +50,26 @@ export function PartyChip({
         countryId={countryId}
       />
       <span className="min-w-0 truncate">{partyName}</span>
+    </>
+  );
+
+  // One line always: a long party name truncates with the full name on hover
+  // instead of wrapping and doubling the row it sits in.
+  if (canLink && countryId && partyId) {
+    return (
+      <Link
+        href={partyUrl(countryId, partyId)}
+        title={partyName}
+        className={`${sharedClass} transition-opacity hover:opacity-85 hover:underline hover:underline-offset-2`}
+        style={sharedStyle}
+      >
+        {content}
+      </Link>
+    );
+  }
+  return (
+    <span title={partyName} className={sharedClass} style={sharedStyle}>
+      {content}
     </span>
   );
 }

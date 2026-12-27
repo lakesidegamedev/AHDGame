@@ -277,14 +277,28 @@ describe("full 2027 driver", () => {
     expect(collections["governmentFormations"]).toBeUndefined();
   });
   it("opens a neutral 2027 Russian Duma formation without a Soviet premier", async () => {
+    const officialsFindOne = vi.fn().mockResolvedValue(null);
     const db = {
-      collection: vi.fn(() => ({
-        find: vi.fn(() => ({
-          toArray: vi.fn().mockResolvedValue([{ houseDistricts: 225 }, { houseDistricts: 225 }]),
-        })),
-      })),
+      collection: vi.fn((name: string) =>
+        name === "states"
+          ? {
+              find: vi.fn(() => ({
+                toArray: vi
+                  .fn()
+                  .mockResolvedValue([{ houseDistricts: 225 }, { houseDistricts: 225 }]),
+              })),
+            }
+          : {
+              findOne: officialsFindOne,
+              find: vi.fn(() => ({ toArray: vi.fn().mockResolvedValue([]) })),
+            }
+      ),
     } as unknown as Db;
     const formation = await buildRuGovernmentFormation(db, new Date(), "2027-default");
+    expect(officialsFindOne).not.toHaveBeenCalledWith({
+      countryId: "RU",
+      officeType: "premier",
+    });
     expect(formation).toMatchObject({
       status: "pending",
       totalSeats: 450,

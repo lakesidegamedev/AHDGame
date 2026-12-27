@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { toolPath, type NavGroup } from "@/lib/staff/panelRegistry";
-import { pillClass } from "@/components/ui/selectedState";
 
 interface ControlNavProps {
   groups: NavGroup[];
@@ -17,7 +16,7 @@ export function ControlNav({ groups, onNavigate }: ControlNavProps) {
     <nav aria-label="Control panel" className="flex flex-col gap-4 px-2 py-3">
       {groups.map(({ area, tools }) => (
         <div key={area.id} className="flex flex-col gap-0.5">
-          <div className="px-2.5 pb-1 text-body-sm font-medium uppercase tracking-wide text-muted">
+          <div className="px-2.5 pb-1 text-body-sm font-semibold uppercase tracking-[0.06em] text-muted">
             {area.label}
           </div>
           {tools.map((tool) => {
@@ -30,7 +29,11 @@ export function ControlNav({ groups, onNavigate }: ControlNavProps) {
                 prefetch={false}
                 onClick={onNavigate}
                 aria-current={active ? "page" : undefined}
-                className={`px-2.5 py-1.5 text-body-sm ${pillClass(active)}`}
+                className={`rounded-r-md border-l-2 px-2.5 py-1.5 text-body-sm transition-colors ${
+                  active
+                    ? "border-primary bg-primary/10 font-medium text-foreground"
+                    : "border-transparent text-muted hover:border-card-border hover:bg-card-elevated/40 hover:text-foreground"
+                }`}
               >
                 {tool.label}
               </Link>

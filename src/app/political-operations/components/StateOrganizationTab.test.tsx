@@ -60,7 +60,7 @@ it("keeps the build disabled when selecting your own candidate's presence", asyn
   );
   render(<StateOrganizationTab />);
   fireEvent.click(await screen.findByRole("button", { name: "Candidate (you)" }));
-  fireEvent.click(screen.getByRole("button", { name: "Select Iowa" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Select Iowa" }));
   expect(screen.getByText("Built this turn. Available again next turn.")).toBeTruthy();
   expect(screen.getByText("Spent this turn")).toBeTruthy();
   expect(screen.getByText(/10 campaign actions/)).toBeTruthy();

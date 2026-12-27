@@ -36,7 +36,10 @@ vi.mock("@/lib/budget/nationalAnnualBudget", () => ({
   readNationalAnnualBudget: vi.fn(),
   tableNationalAnnualBudget: tableNationalAnnualBudgetMock,
 }));
-vi.mock("@/lib/gameState", () => ({ getGameState: getGameStateMock }));
+vi.mock("@/lib/gameState", () => ({
+  getGameState: getGameStateMock,
+  getCachedGameStateCore: getGameStateMock,
+}));
 vi.mock("@/lib/db/collections/cabinetMembers", () => ({
   getCabinetMembersCollection: vi.fn(() => ({ findOne: chancellorFindOneMock })),
 }));

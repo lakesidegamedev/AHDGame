@@ -4,7 +4,8 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import { useTranslations } from "next-intl";
 
 import type { CorporationDetail } from "./CorporationPageTypes";
-import { Toast, Tooltip } from "@/components/ui";
+import { Toast } from "@/components/ui/Toast";
+import { Tooltip } from "@/components/ui/Tooltip";
 import type { ToastVariant } from "@/components/ui/Toast";
 import { fetchJson } from "@/lib/observability/fetchJson";
 import { formatScore } from "@/lib/ui/numbers";

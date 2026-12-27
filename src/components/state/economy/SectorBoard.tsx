@@ -1,5 +1,6 @@
 "use client";
 
+import { useMemo } from "react";
 import type { OperatingSectorType } from "@/lib/constants/corporationsClient";
 import { avgGrowthTone, formatAvgGrowth } from "@/lib/economy/sectorGrowth";
 
@@ -52,7 +53,7 @@ export function SectorBoard({
   formatMarket,
   showAllTiles = false,
 }: SectorBoardProps) {
-  const sorted = [...tiles].sort((a, b) => b.totalMarket - a.totalMarket);
+  const sorted = useMemo(() => [...tiles].sort((a, b) => b.totalMarket - a.totalMarket), [tiles]);
 
   return (
     <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-7">

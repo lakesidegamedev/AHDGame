@@ -20,7 +20,7 @@ describe("input-heavy strategy fairness", () => {
     ["defense", "heavy_armor", 0.384],
     ["logistics", "standard", 0.468],
     ["construction", "standard", 0.5],
-    ["construction", "infrastructure", 0.526],
+    ["construction", "infrastructure", 0.396],
     ["retail", "standard", 0.29],
   ] as const)("keeps %s/%s input rates at the audited ceiling", (sector, strategy, expected) => {
     expect(demandRate(sector, strategy)).toBeCloseTo(expected, 10);

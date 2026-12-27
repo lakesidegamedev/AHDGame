@@ -255,16 +255,17 @@ export function NewsFeed({
       ) : (
         <>
           {posts.map((post) => (
-            <NewsPost
-              key={post._id}
-              post={post}
-              canInteract={!!currentUser}
-              currentCharacterId={currentCharacterId}
-              moderationApiBase={moderationApiBase}
-              onReactionChange={handleReactionChange}
-              onModerationRemove={handleModerationRemove}
-              onPostEdited={handlePostEdited}
-            />
+            <div key={post._id} className="ahd-cv-auto">
+              <NewsPost
+                post={post}
+                canInteract={!!currentUser}
+                currentCharacterId={currentCharacterId}
+                moderationApiBase={moderationApiBase}
+                onReactionChange={handleReactionChange}
+                onModerationRemove={handleModerationRemove}
+                onPostEdited={handlePostEdited}
+              />
+            </div>
           ))}
 
           {hasMore && (

@@ -16,6 +16,7 @@ import { getCountryState } from "@/lib/countryState";
 import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencies";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { requirePlayerTransfersEnabled } from "@/lib/api/requirePlayerTransfers";
+import { newCharacterTransferBarrierResponse } from "@/lib/api/newCharacterTransferBarrier";
 import { isForexEnabled } from "@/lib/currency/featureFlag";
 import { localCampaignBalance } from "@/lib/currency/campaignBalance";
 import { emitTreasuryTransaction } from "@/lib/treasury/emit";
@@ -126,6 +127,9 @@ export async function POST(request: Request, { params }: RouteParams) {
     if (!character) {
       return errorResponse(404, "Character not found");
     }
+
+    const barrier = await newCharacterTransferBarrierResponse(authUser.character);
+    if (barrier) return barrier;
 
     if (
       character.party !== partyKey ||

@@ -57,6 +57,7 @@ import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
 import { countryGameStatesCollection } from "@/lib/db/repositories/countryGameStates";
+import { getCountryState } from "@/lib/countryState";
 
 /**
  * Coerce a character id that is typed `ObjectId` but may have been persisted as
@@ -79,7 +80,9 @@ export async function handleExecutiveOverview(
     const countryId = code.toUpperCase() as CountryId;
     if (!COUNTRY_CONFIGS[countryId]) notFound();
 
-    const config = COUNTRY_CONFIGS[countryId];
+    const db = await getDb();
+    const runtimeState = await getCountryState(db, countryId);
+    const config = { ...COUNTRY_CONFIGS[countryId], governmentType: runtimeState.governmentType };
 
     if (countryId === COUNTRY_CONFIGS.US.id) {
       return await handleUS();
@@ -229,7 +232,7 @@ async function handleUS() {
 async function handleParliamentary(countryId: CountryId) {
   const db = await getDb();
   const authUser = await getAuthUser().catch(() => null);
-  const [world, countryState] = await Promise.all([
+  const [world, countryState, runtimeState] = await Promise.all([
     gameStateCollection<{ _id: string; preset?: string }>(db).findOne({ _id: "current" }),
     countryHasFeature("ruLib", countryId)
       ? countryGameStatesCollection<{
@@ -241,6 +244,7 @@ async function handleParliamentary(countryId: CountryId) {
           ruFederalAssemblySinceTurn?: number;
         }>(db).findOne({ _id: "RU" })
       : Promise.resolve(null),
+    getCountryState(db, countryId),
   ]);
   const config = getCountryConfigForRuntime(countryId, world?.preset, countryState);
   // Office type seated lower-chamber members are stored under. Differs from the
@@ -577,7 +581,7 @@ async function handleParliamentary(countryId: CountryId) {
     band: string;
     history: { delta: number; reason: string; at: string }[];
   } | null = null;
-  if (config.hasLeaderConfidenceModel && govFormation?.pmCharacterId) {
+  if (runtimeState.hasLeaderConfidenceModel && govFormation?.pmCharacterId) {
     const stateColl = getCountryLeaderStatesCollection(db);
     const stateId = `${countryId}_${govFormation.pmCharacterId.toString()}`;
     const state = await stateColl.findOne({ _id: stateId });

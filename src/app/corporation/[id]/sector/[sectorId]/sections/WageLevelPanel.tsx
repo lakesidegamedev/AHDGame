@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Slider } from "@/components/ui";
+import { Slider } from "@/components/ui/Slider";
 import { PILL_TRACK, pillClass } from "@/components/ui/selectedState";
 import { InfoTooltip } from "@/components/InfoTooltip";
 import { WAGE_LEVEL_MIN, WAGE_LEVEL_MAX } from "@/lib/labour/laborCost";

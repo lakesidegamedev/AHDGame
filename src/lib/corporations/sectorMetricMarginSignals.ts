@@ -554,6 +554,13 @@ export const METRIC_MARGIN_SIGNALS: readonly MetricMarginSignal[] = [
   },
   {
     category: "governance",
+    metricId: "militaryReadiness",
+    channels: { publicProcurement: 0.65, innovation: 0.2 },
+    rationale:
+      "Military readiness drives defense contracting, logistics, and aerospace procurement.",
+  },
+  {
+    category: "governance",
     metricId: "coDeterminationQuality",
     channels: { laborQuality: 0.35, regulatoryTrust: 0.3, demographics: 0.2 },
     rationale: "Co-determination quality improves labor relations and regulatory predictability.",

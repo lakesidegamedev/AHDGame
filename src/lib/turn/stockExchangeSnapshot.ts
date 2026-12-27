@@ -189,11 +189,6 @@ export async function generateStockExchangeSnapshots(
           const row = slotsByCorpId.get(id.toString());
           return !row?.h1 || !row.h24 || !row.h48;
         });
-        if (fallbackCorpIds.length > 0) {
-          const earliestRows = await loadHistoryBranch("earliest", earliestBranch(fallbackCorpIds));
-          addHistoryRows(earliestRows);
-        }
-
         const toPriceHistoryPoint = (
           point: RawHistorySlot | undefined
         ): PriceHistoryPoint | null => {
@@ -205,7 +200,41 @@ export async function generateStockExchangeSnapshots(
             totalShares: point.totalShares,
           };
         };
-
+        // A fallback row is at or after turn48Ago, so it cannot lower the
+        // split-basis turn; compute that turn and start the split read while
+        // the optional fallback read is still in flight.
+        let oldestBasisTurn = turn48Ago;
+        for (const corp of corporations) {
+          const slots = slotsByCorpId.get(corp._id.toString());
+          if (!slots) continue;
+          for (const raw of [slots.h1, slots.h24, slots.h48]) {
+            const point = toPriceHistoryPoint(raw);
+            if (point?.turn != null) oldestBasisTurn = Math.min(oldestBasisTurn, point.turn);
+          }
+        }
+        const fallbackRowsRead =
+          fallbackCorpIds.length > 0
+            ? loadHistoryBranch("earliest", earliestBranch(fallbackCorpIds))
+            : Promise.resolve([] as HistoryRow[]);
+        const splitRowsRead = shareTradeHistoryCollection(database)
+          .find({
+            corporationId: { $in: corpIds },
+            kind: { $in: ["stock_split", "reverse_split"] },
+            turn: { $gte: oldestBasisTurn, $lte: currentTurn },
+            createdAt: { $lte: now },
+          })
+          .project<
+            Pick<ShareTradeHistory, "corporationId" | "turn" | "createdAt" | "structureChange">
+          >({
+            corporationId: 1,
+            turn: 1,
+            createdAt: 1,
+            "structureChange.oldTotalShares": 1,
+            "structureChange.newTotalShares": 1,
+          })
+          .toArray();
+        const [earliestRows, splitRows] = await Promise.all([fallbackRowsRead, splitRowsRead]);
+        if (earliestRows.length > 0) addHistoryRows(earliestRows);
         const priceHistoryByCorpId = new Map<
           string,
           {
@@ -230,32 +259,6 @@ export async function generateStockExchangeSnapshots(
             h48: toPriceHistoryPoint(slots.h48 ?? slots.earliest),
           });
         }
-
-        // One projected audit read. Current share counts can change through
-        // issuance or buybacks, neither of which is a split-adjusted price gain.
-        const oldestBasisTurn = Math.min(
-          turn48Ago,
-          ...[...priceHistoryByCorpId.values()].flatMap((h) =>
-            [h.h1?.turn, h.h24?.turn, h.h48?.turn].filter((t): t is number => t != null)
-          )
-        );
-        const splitRows = await shareTradeHistoryCollection(database)
-          .find({
-            corporationId: { $in: corpIds },
-            kind: { $in: ["stock_split", "reverse_split"] },
-            turn: { $gte: oldestBasisTurn, $lte: currentTurn },
-            createdAt: { $lte: now },
-          })
-          .project<
-            Pick<ShareTradeHistory, "corporationId" | "turn" | "createdAt" | "structureChange">
-          >({
-            corporationId: 1,
-            turn: 1,
-            createdAt: 1,
-            "structureChange.oldTotalShares": 1,
-            "structureChange.newTotalShares": 1,
-          })
-          .toArray();
         const splitsByCorp = new Map<string, RecordedSplit[]>();
         for (const row of splitRows) {
           if (!row.structureChange) continue;
@@ -485,6 +488,7 @@ export async function generateStockExchangeSnapshots(
       }
 
       const eraYear = eraGameState ? resolveGameYear(eraGameState) : null;
+      const flatMacroEcon = { inflationRate: 0, debtToGdpRatio: 0, surplusToGdpRatio: 0 };
 
       // Pre-compute coupon income per holder (daily) in ₳. A corp earns coupon income on
       // bonds where it appears in `bond.holders[].corporationId`, pro-rated by its held
@@ -582,6 +586,7 @@ export async function generateStockExchangeSnapshots(
         let totalIncome = 0;
         let totalGrowth = 0;
         let growthCount = 0;
+        const subsidyModBySector = new Map<string, number>();
         // Per-sector profits for apportioned tax (matches corp-page math).
         // Keyed by sector _id, stored alongside revenue/country/state for later apportionment.
         const sectorProfitSamples: Array<{
@@ -648,20 +653,8 @@ export async function generateStockExchangeSnapshots(
             continue;
           }
 
-          // Build macro economic data for the sector's country
-          const macroByCountry = new Map<
-            string,
-            { inflationRate: number; debtToGdpRatio: number; surplusToGdpRatio: number }
-          >();
           // For now, use placeholder macro data - in production this would come from a dedicated collection
-          if (!macroByCountry.has(sectorCountryId)) {
-            macroByCountry.set(sectorCountryId, {
-              inflationRate: 0,
-              debtToGdpRatio: 0,
-              surplusToGdpRatio: 0,
-            });
-          }
-          const macroEcon = macroByCountry.get(sectorCountryId)!;
+          const macroEcon = flatMacroEcon;
 
           // Calculate commodity modifiers (simplified - using global balances)
           const commodityMod = 0; // Would need full commodity balance calculation for accurate value
@@ -678,16 +671,27 @@ export async function generateStockExchangeSnapshots(
             sector.sectorType
           );
 
-          // Get subsidy margin modifier from all active subsidies
-          const subsidyMod = getSubsidyMarginModifier(
-            allSubsidies,
-            corp.headquartersState,
-            sector.sectorType as CorporationType,
+          // Get subsidy margin modifier from all active subsidies, reusing the
+          // result for sectors of this corporation with identical scope inputs.
+          const subsidyKey = JSON.stringify([
+            sector.sectorType,
             stateId,
-            sector.strategyId,
+            sector.strategyId ?? null,
             sectorCountryId,
-            corpCountryId
-          );
+          ]);
+          let subsidyMod = subsidyModBySector.get(subsidyKey);
+          if (subsidyMod === undefined) {
+            subsidyMod = getSubsidyMarginModifier(
+              allSubsidies,
+              corp.headquartersState,
+              sector.sectorType as CorporationType,
+              stateId,
+              sector.strategyId,
+              sectorCountryId,
+              corpCountryId
+            );
+            subsidyModBySector.set(subsidyKey, subsidyMod);
+          }
 
           // Get tariff modifiers (simplified - would need tariff data)
           const foreignTariffMod = 0;

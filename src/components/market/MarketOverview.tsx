@@ -47,7 +47,7 @@ export function MarketOverview({
   const { formatAmount, formatListingPrice } = useCurrency();
   const stocks = useMarketJson<ExchangeData>(previews?.stocks == null ? STOCKS_PREVIEW_URL : null);
   const bonds = useMarketJson<BondsResponse>(BONDS_PREVIEW_URL);
-  const funds = useMarketJson<FundsResponse>(FUNDS_URL);
+  const funds = useMarketJson<FundsResponse>(`${FUNDS_URL}&preview=5`);
 
   const topStocks =
     previews?.stocks ?? topStocksForPreview(stocks.data?.listings ?? [], MARKET_OVERVIEW_ROWS);

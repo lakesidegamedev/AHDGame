@@ -46,7 +46,7 @@ describe("real company names", () => {
 
   it("returns null without a table or once the pool is used up", () => {
     const base = { lane: "energy", kind: "sector", rng: () => 0 } as const;
-    expect(chooseRealCompanyName({ ...base, countryId: "BR", existingNames: [] })).toBeNull();
+    expect(chooseRealCompanyName({ ...base, countryId: "FI", existingNames: [] })).toBeNull();
     expect(
       chooseRealCompanyName({
         ...base,

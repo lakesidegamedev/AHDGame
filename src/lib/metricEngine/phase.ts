@@ -424,6 +424,7 @@ async function prepareRunMetricEngine(
             defKey: 1,
             hasOpened: 1,
             status: 1,
+            phaseLevel: 1,
             tracks: 1,
             representedActors: 1,
             arabRegional: 1,

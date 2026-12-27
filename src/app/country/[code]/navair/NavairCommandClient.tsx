@@ -7,7 +7,7 @@ import { missionNeedsTarget } from "@/lib/navair/missions";
 import type { SupplyAdvice as Advice } from "@/lib/navair/rules/supply";
 import { formatCount, formatPercent } from "@/lib/ui/numbers";
 import { toneText } from "@/lib/ui/tone";
-import { Card } from "@/components/ui";
+import { Card } from "@/components/ui/Card";
 import { SupplyAdvice } from "./SupplyAdvice";
 
 const FIELD_SELECT_CLASS =

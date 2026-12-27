@@ -124,7 +124,7 @@ export function PhaseTag({
     );
   if (isUpcoming)
     return (
-      <span className="rounded-full border border-blue-500/30 bg-blue-500/10 px-2.5 py-1 text-body-sm font-medium text-blue-400">
+      <span className="rounded-full border border-info/30 bg-info/10 px-2.5 py-1 text-body-sm font-medium text-info">
         Upcoming
       </span>
     );

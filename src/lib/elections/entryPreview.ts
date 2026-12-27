@@ -69,6 +69,7 @@ export interface EntryCheck {
 export interface EntryChecksInput {
   open: boolean;
   primaryEnded: boolean;
+  generalOnly?: boolean;
   raceCountry: string;
   characterCountry: string;
   homeStateBlocked: boolean;
@@ -100,7 +101,7 @@ export function evaluateEntryChecks(i: EntryChecksInput): EntryCheck[] {
       "Filing is open",
       !i.open
         ? "This race is not open for entry."
-        : i.primaryEnded
+        : i.primaryEnded && !i.generalOnly
           ? "The primary entry period has ended."
           : null
     )
@@ -246,7 +247,15 @@ export const FILING_COST_LINES = [
   "Campaigning in this race spends actions and campaign funds.",
 ];
 
-export function closedFilingLine(primaryEndTurn: number | null): string {
+export function closedFilingLine(
+  primaryEndTurn: number | null,
+  options?: { generalOnly?: boolean; endTurn?: number | null }
+): string {
+  if (options?.generalOnly) {
+    return options.endTurn == null
+      ? "Filing for this race is closed."
+      : `Filing for this race closed on turn ${options.endTurn}.`;
+  }
   return primaryEndTurn == null
     ? "Filing for this race is closed."
     : `Filing for this race closed on turn ${primaryEndTurn}.`;

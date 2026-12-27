@@ -1,7 +1,5 @@
-"use client";
-
 import React from "react";
-import { SectionLabel } from "@/components/ui";
+import { SectionLabel } from "@/components/ui/SectionLabel";
 import { formatPct } from "../wikiElectionHelpers";
 import type { GeneralResults } from "../wikiElectionTypes";
 

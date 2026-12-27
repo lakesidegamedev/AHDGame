@@ -1,5 +1,6 @@
 import type { ClientSession, Db } from "mongodb";
 import { runRequiredTransaction, RequiredTransactionCleanupError } from "./runRequiredTransaction";
+import { registerSessionDbUnwrapper } from "./sessionDbUnwrap";
 
 interface Scope {
   originalDb: Db;
@@ -29,6 +30,7 @@ const optionIndex: Record<string, number> = {
 export function unboundDb(db: Db): Db {
   return scopes.get(db)?.originalDb ?? db;
 }
+registerSessionDbUnwrapper(unboundDb);
 export function boundSession(db: Db): ClientSession | undefined {
   return scopes.get(db)?.session;
 }

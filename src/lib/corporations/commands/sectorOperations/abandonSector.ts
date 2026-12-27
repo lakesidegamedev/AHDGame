@@ -34,6 +34,7 @@ import { abandonBankImpact } from "@/lib/banking/capacityAllocation";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
+import { reconcileGroupDivestitureForCorporation } from "@/lib/corporations/mergerReview/divestiture";
 
 interface RouteParams {
   params: Promise<{ id: string; sectorId: string }>;
@@ -264,6 +265,7 @@ export async function abandonOwnedSector(db: Db, corporation: Corporation, secto
     // its supply; the rest, and any undelivered orders, return to the pool.
     const disposal = await disposeLeavingSectors(db, corporation, [sector], now);
     invalidateSectorSnapshotCache(db);
+    await reconcileGroupDivestitureForCorporation(db, corporation._id).catch(() => undefined);
 
     return NextResponse.json({
       success: true,

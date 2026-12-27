@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { apiErrorText } from "@/lib/errors/catalog";
 import { formatPacMoney, pacCurrencySymbol } from "@/lib/pacs/rules/view";
+import { computeQuickFillContributionAmount } from "@/lib/pacs/rules/contributionLaws";
 import { formatPercent } from "@/lib/ui/numbers";
 import { PAC_BTN_PRIMARY, PAC_BTN_SECONDARY, PAC_INPUT_CLASS, PacSegmentedControl } from "./PacUi";
 import type { PacCorporationRow, PacGroupRules } from "./types";
@@ -213,30 +214,57 @@ export function CorpControls({ groupId, countryId, corp, rules, onDone }: CorpCo
               <div className="font-semibold uppercase tracking-[0.08em] text-muted">
                 One-time gift
               </div>
-              <div className="flex items-end gap-2">
-                <label className="min-w-0 flex-1 text-muted">
-                  Amount ({formatPacMoney(rules.minContribution, countryId)} to{" "}
-                  {formatPacMoney(rules.maxContribution, countryId)})
-                  <input
-                    id={`corp-gift-${corp.corporationId}`}
-                    type="number"
-                    inputMode="numeric"
-                    min={rules.minContribution}
-                    max={rules.maxContribution}
-                    value={amount}
+              <div className="space-y-2">
+                <div className="flex items-end gap-2">
+                  <label className="min-w-0 flex-1 text-muted">
+                    Amount ({formatPacMoney(rules.minContribution, countryId)} to{" "}
+                    {formatPacMoney(rules.maxContribution, countryId)})
+                    <input
+                      id={`corp-gift-${corp.corporationId}`}
+                      type="number"
+                      inputMode="numeric"
+                      min={rules.minContribution}
+                      max={rules.maxContribution}
+                      value={amount}
+                      disabled={busy}
+                      onChange={(event) => setAmount(event.target.value)}
+                      className={`${PAC_INPUT_CLASS} mt-1 bg-card font-mono tabular-nums`}
+                    />
+                  </label>
+                  <button
+                    type="button"
                     disabled={busy}
-                    onChange={(event) => setAmount(event.target.value)}
-                    className={`${PAC_INPUT_CLASS} mt-1 bg-card font-mono tabular-nums`}
-                  />
-                </label>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => void contribute()}
-                  className={PAC_BTN_PRIMARY}
-                >
-                  Give
-                </button>
+                    onClick={() => void contribute()}
+                    className={PAC_BTN_PRIMARY}
+                  >
+                    Give
+                  </button>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {[
+                    { label: "25%", fraction: 0.25 },
+                    { label: "50%", fraction: 0.5 },
+                    { label: "Max Legal", fraction: 1 },
+                  ].map((quick) => (
+                    <button
+                      key={quick.label}
+                      type="button"
+                      disabled={busy || corp.liquidCapital <= 0}
+                      onClick={() => {
+                        const next = computeQuickFillContributionAmount({
+                          fraction: quick.fraction,
+                          minLegal: rules.minContribution,
+                          maxLegal: rules.maxContribution,
+                          availableBalance: corp.liquidCapital,
+                        });
+                        if (next > 0) setAmount(String(next));
+                      }}
+                      className="h-7 rounded-md border border-card-border bg-card px-2 font-mono text-body-sm tabular-nums text-muted transition-colors hover:bg-card-elevated hover:text-foreground disabled:opacity-45"
+                    >
+                      {quick.label}
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
 

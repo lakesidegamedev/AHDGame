@@ -87,4 +87,62 @@ describe("listAdvertisingSuppliers", () => {
       },
     ]);
   });
+
+  it("includes controlled media subsidiaries even when run by an NPP CEO", async () => {
+    const nppSubId = new ObjectId();
+    const externalNppId = new ObjectId();
+    const db = {
+      collection: (name: string) => {
+        if (name === "corporateSectors") {
+          return {
+            aggregate: () => ({
+              toArray: async () => [
+                { _id: nppSubId, sectors: 2, states: ["US-NY"], strategies: ["newspaper"] },
+                { _id: externalNppId, sectors: 3, states: ["US-CA"], strategies: ["newspaper"] },
+              ],
+            }),
+          };
+        }
+        if (name === "corporations") {
+          return {
+            find: () => ({
+              project: () => ({
+                toArray: async () => [
+                  {
+                    _id: nppSubId,
+                    name: "House Media Sub",
+                    ceoType: "npp",
+                    totalShares: 1000,
+                    shareholders: [{ corporationId: buyerId, shares: 800 }],
+                  },
+                  {
+                    _id: externalNppId,
+                    name: "Unrelated NPP Media",
+                    ceoType: "npp",
+                    totalShares: 1000,
+                    shareholders: [],
+                  },
+                ],
+              }),
+            }),
+          };
+        }
+        if (name === "gameState")
+          return { findOne: async () => ({ _id: "current", preset: "2019-default" }) };
+        if (name === "exchangeRates") {
+          return { find: () => ({ toArray: async () => [] }) };
+        }
+        throw new Error(`Unexpected collection: ${name}`);
+      },
+    } as unknown as Db;
+
+    const list = await listAdvertisingSuppliers(db, buyer, 1980);
+    expect(list.suppliers).toHaveLength(1);
+    expect(list.suppliers[0]).toMatchObject({
+      id: nppSubId.toString(),
+      name: "House Media Sub",
+      isSubsidiary: true,
+      hasPlayerCeo: false,
+    });
+  });
 });

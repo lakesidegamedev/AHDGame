@@ -1,0 +1,49 @@
+{
+  "config": {
+    "governmentType": "onePartyState",
+    "regionLabel": "Macro-Region",
+    "legislature": {
+      "name": "Majlis al-Shura",
+      "lowerChamber": {
+        "key": "majlisAlShura",
+        "name": "Majlis al-Shura",
+        "shortName": "Shura",
+        "seats": 150,
+        "description": "150-member Consultative Assembly appointed by royal decree to advise the King and Council of Ministers."
+      }
+    },
+    "officeTypes": [
+      {
+        "key": "king",
+        "label": "King",
+        "labelPlural": "Kings",
+        "isExecutive": true,
+        "isSubNational": false,
+        "isHeadOfState": true
+      },
+      {
+        "key": "primeMinister",
+        "label": "Crown Prince",
+        "labelPlural": "Crown Princes",
+        "isExecutive": true,
+        "isSubNational": false
+      },
+      {
+        "key": "majlisAlShuraMember",
+        "label": "Member of the Majlis al-Shura",
+        "labelPlural": "Members of the Majlis al-Shura",
+        "chamberKey": "majlisAlShura",
+        "isExecutive": false,
+        "isSubNational": false
+      },
+      {
+        "key": "centralBankChair",
+        "label": "Governor of SAMA",
+        "labelPlural": "Governors of SAMA",
+        "isExecutive": false,
+        "isSubNational": false
+      }
+    ],
+    "lowerElectionSystem": { "snapElectionsAllowed": false }
+  }
+}

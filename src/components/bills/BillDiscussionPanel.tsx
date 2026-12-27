@@ -3,9 +3,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Avatar } from "@/components/Avatar";
-import { Skeleton } from "@/components/ui";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { useToast } from "@/contexts/ToastContext";
 import { LocalTime } from "@/components/time/LocalTime";
+import { AutoTranslatedText } from "@/components/translation/AutoTranslatedText";
 import type {
   BillDiscussionListResult,
   BillDiscussionView,
@@ -259,16 +260,21 @@ export function BillDiscussionPanel({
                       type="button"
                       onClick={() => remove(post)}
                       title="Remove post"
-                      className="shrink-0 rounded-md border border-red-500/30 px-1.5 text-body-sm text-red-400 hover:bg-red-500/10"
+                      className="shrink-0 rounded-md border border-error/30 px-1.5 text-body-sm text-error hover:bg-error/10"
                     >
                       ✕
                     </button>
                   )}
                 </div>
 
-                <p className="whitespace-pre-wrap break-words text-body leading-relaxed text-foreground/90">
-                  {post.content}
-                </p>
+                <AutoTranslatedText
+                  text={post.content}
+                  render={(displayContent) => (
+                    <p className="whitespace-pre-wrap break-words text-body leading-relaxed text-foreground/90">
+                      {displayContent}
+                    </p>
+                  )}
+                />
 
                 <div className="flex items-center gap-4 pt-1 text-body-sm">
                   <button
@@ -277,8 +283,8 @@ export function BillDiscussionPanel({
                     title="Agree"
                     className={`flex items-center gap-1.5 transition-colors ${
                       post.viewerReaction === "agree"
-                        ? "text-green-500"
-                        : "text-muted hover:text-green-500"
+                        ? "text-success"
+                        : "text-muted hover:text-success"
                     }`}
                   >
                     <svg
@@ -302,8 +308,8 @@ export function BillDiscussionPanel({
                     title="Disagree"
                     className={`flex items-center gap-1.5 transition-colors ${
                       post.viewerReaction === "disagree"
-                        ? "text-red-500"
-                        : "text-muted hover:text-red-500"
+                        ? "text-error"
+                        : "text-muted hover:text-error"
                     }`}
                   >
                     <svg

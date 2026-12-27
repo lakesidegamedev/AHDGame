@@ -1,0 +1,126 @@
+{
+  "parties": {
+    "stateElectionPositions": {
+      "title": "Solicitar posição eleitoral pública",
+      "description": "Peça a um político local do partido que apoie ou se oponha a um candidato. O pedido custa 1 ponto de ação NPP estadual do partido e o político pode recusar. A oposição é uma declaração pública sem penalidade direta de votos.",
+      "npp": "Político",
+      "race": "Eleição",
+      "candidate": "Candidato",
+      "stance": "Posição",
+      "chooseNpp": "Escolha um político",
+      "chooseRace": "Escolha uma eleição",
+      "chooseCandidate": "Escolha um candidato",
+      "support": "Apoiar",
+      "oppose": "Opor-se",
+      "request": "Solicitar posição",
+      "error": "Não foi possível solicitar a posição."
+    },
+    "leadershipDuration": {
+      "shortTitle": "Definir futuras eleições de liderança do Reino Unido para {turns} turnos.",
+      "label": "Duração da eleição em turnos (mínimo {min}, máximo {max})",
+      "invalid": "A duração deve ficar entre {min} e {max} turnos.",
+      "ukShort": "Eleições de liderança no Reino Unido podem durar apenas 96 turnos (quatro dias). Esta proposta vale apenas para eleições futuras; votações atuais e de comitês mantêm seu prazo.",
+      "standard": "Durações padrão também se aplicam a eleições de comitês e podem atualizar votações abertas."
+    },
+    "memberRoster": {
+      "economic": "Econômico",
+      "social": "Social",
+      "sortLabel": "Ordenar por",
+      "sortDefault": "Ordem padrão",
+      "sortEconomic": "Econômico: menor para maior",
+      "sortSocial": "Social: menor para maior",
+      "sortCaucus": "Bancada: A a Z"
+    },
+    "publicCaucus": {
+      "description": "Descrição",
+      "membership": "Filiação",
+      "membershipCount": "{count, plural, one {# membro} other {# membros}} ({players, plural, one {# jogador} other {# jogadores}}, {npps, plural, one {# NPP} other {# NPPs}})",
+      "share": "{percent} de {total} membros visíveis alinhados a esta bancada",
+      "noAligned": "Nenhum membro visível alinhado a esta bancada.",
+      "members": "Membros",
+      "signIn": "Entre para ver a lista de membros.",
+      "empty": "Nenhum membro visível."
+    },
+    "characterCreation": {
+      "currentOrg": "Org atual: {percent}%",
+      "orgUnavailable": "Org atual: indisponível",
+      "orgHint": "Organização partidária em {region}"
+    },
+    "registrationPresence": {
+      "description": "Financie o registro de eleitores para ampliar a base registrada do seu partido. O gasto é dividido igualmente apenas entre regiões com jogador local, NPP ativo ou cargo regional.",
+      "allocated": "Gasto alocado",
+      "limit": "Até +{cap} pontos percentuais por região elegível e campanha por turno. Os ganhos reais dependem das regiões elegíveis. Nada é gasto se nenhuma região puder receber impulso."
+    },
+    "leave": {
+      "button": "Sair do partido",
+      "pending": "Saindo…",
+      "confirmTitle": "Sair deste partido?",
+      "confirmMessage": "Você se tornará Independente.",
+      "confirm": "Sair do partido",
+      "cancel": "Cancelar"
+    },
+    "buildOrganization": {
+      "stateQuote": "Fundo estadual: {strength} FP e {cash} do tesouro estadual.",
+      "stateQuoteUnavailable": "Cotação do fundo estadual indisponível.",
+      "stateQuoteError": "Fundo estadual: {error}",
+      "nationalPoolDefault": "Construir organização usa a Força Política do partido nacional por padrão.",
+      "nationalPoolWithState": "Construir organização usa Força Política nacional por padrão. Escolha o fundo estadual para usar Força Política e tesouro estaduais."
+    },
+    "whips": {
+      "nominationsTab": "Indicações",
+      "noActiveNominations": "Nenhuma indicação ativa para orientar.",
+      "billPlayerWhipExplanation": "Orientações de voto de jogadores são apenas sugestões e nunca votam. As de NPP ainda podem ser obrigatórias.",
+      "playerWhipExplanation": "Orientações de voto de jogadores enviam apenas uma sugestão no jogo. Nunca emitem ou sobrescrevem o voto de um jogador."
+    },
+    "expulsion": {
+      "purgeHeading": "Expurgar membro",
+      "purgeDescription": "Expulsa imediatamente um membro comum e o proíbe de retornar até a suspensão do banimento. Custa +{infamy} de infâmia e metade da influência partidária dele. Recarga de {cooldown} turnos. Dirigentes devem ser destituídos antes.",
+      "purgeButton": "Expurgar membro",
+      "purgeCooldownButton": "Expurgar membro ({turns, plural, one {# turno} other {# turnos}})",
+      "noEligibleMembers": "Nenhum membro comum elegível.",
+      "purgeModalTitle": "Expurgar membro do partido",
+      "purgeModalDescription": "Escolha um membro comum para expulsar. Ele se torna independente imediatamente, fica banido até a liderança ou o comitê suspender o banimento, e impõe recarga de {cooldown} turnos.",
+      "selectMemberLabel": "Selecionar membro",
+      "selectMemberPlaceholder": "Selecione um membro...",
+      "memberOptionInfluence": "{name} ({influence} influência)",
+      "reasonLabel": "Motivo (opcional)",
+      "purgeReasonPlaceholder": "Motivo opcional mostrado ao membro e na lista de banidos",
+      "costHeading": "Custo para você",
+      "costInfamy": "+{infamy} infâmia",
+      "costInfluence": "-{influence} influência no partido",
+      "costNoInfluence": "Sem custo de influência (o alvo não tem)",
+      "cancel": "Cancelar",
+      "expelling": "Expulsando...",
+      "purgeNamed": "Expurgar {name}",
+      "purgeSuccess": "Membro expulso e banido de retornar",
+      "bannedHeading": "Membros banidos",
+      "bannedSubtitle": "Membros expulsos não podem retornar até que a liderança ou o comitê suspenda o banimento",
+      "bannedEmpty": "Nenhum membro está banido deste partido no momento.",
+      "methodCommittee": "Voto do comitê",
+      "methodPurge": "Expurgo presidencial",
+      "expelledTurn": "Expulso no turno {turn}",
+      "reasonPrefix": "Motivo: {reason}",
+      "liftBan": "Suspender banimento",
+      "liftingBan": "Suspendendo...",
+      "proposalTabExpel": "Expulsar membro",
+      "proposalTabUnban": "Suspender banimento",
+      "proposalExpelSelectLabel": "Membro a expulsar",
+      "proposalLoadingMembers": "Carregando membros...",
+      "proposalNoEligibleMembers": "Nenhum membro comum elegível para expulsar.",
+      "proposalExpelReasonPlaceholder": "Motivo opcional mostrado ao comitê e ao membro",
+      "proposalExpelHelp": "Expulsa um membro comum e o bane permanentemente até a liderança ou o comitê suspender o banimento. Dirigentes devem ser destituídos antes. Requer 60% de aprovação do comitê após 24 horas mínimas abertas.",
+      "proposalUnbanSelectLabel": "Membro banido",
+      "proposalLoadingBanned": "Carregando membros banidos...",
+      "proposalSelectBannedPlaceholder": "Selecione membro banido...",
+      "proposalBannedOption": "{name} (expulso turno {turn})",
+      "proposalUnbanHelp": "Suspende um banimento permanente para que o membro possa retornar se elegível. Requer 60% de aprovação do comitê após 24 horas mínimas abertas.",
+      "proposalSelectExpelError": "Selecione um membro para expulsar",
+      "proposalSelectUnbanError": "Selecione um membro banido para desbanir",
+      "proposalTitleExpel": "Expulsar membro",
+      "proposalTitleUnban": "Suspender banimento partidário para",
+      "bannedButton": "Banido do partido",
+      "bannedTooltip": "Você foi expulso de {party} e não pode retornar salvo se o banimento for suspenso.",
+      "bannedNotice": "Você foi expulso deste partido. A liderança ou o comitê deve suspender seu banimento antes de você retornar."
+    }
+  }
+}

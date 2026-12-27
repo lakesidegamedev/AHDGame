@@ -113,14 +113,14 @@ export function BillVoteIndicator({
                 className={`rounded-md border px-2 py-0.5 text-body-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
                   currentVote === voteOption
                     ? voteOption === "for"
-                      ? "border-emerald-500/50 bg-emerald-500/20 text-emerald-400"
+                      ? "border-success/50 bg-success/15 text-success"
                       : voteOption === "against"
-                        ? "border-red-500/50 bg-red-500/20 text-red-400"
+                        ? "border-error/50 bg-error/15 text-error"
                         : "border-card-border bg-muted/20 text-muted"
                     : voteOption === "for"
-                      ? "border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/10"
+                      ? "border-success/30 text-success hover:bg-success/10"
                       : voteOption === "against"
-                        ? "border-red-500/30 text-red-400 hover:bg-red-500/10"
+                        ? "border-error/30 text-error hover:bg-error/10"
                         : "border-card-border text-muted hover:bg-muted/10"
                 }`}
               >

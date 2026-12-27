@@ -418,10 +418,12 @@ const DEFAULT_FALLBACK_WEIGHT = 0.15;
 export function responseWeightForRole(role: GlobalResponseRole, isPlayerCountry: boolean): number {
   if (isPlayerCountry) {
     if (role === "belligerent" || role === "backer_a" || role === "backer_b") return 4;
+    if (role === "strategic_partner") return 3.5;
     if (role === "neighbor" || role === "bloc") return 2.5;
     return 1.5;
   }
   if (role === "belligerent" || role === "backer_a" || role === "backer_b") return 1;
+  if (role === "strategic_partner") return 1;
   if (role === "neighbor" || role === "bloc") return 0.4;
   return 0.2;
 }

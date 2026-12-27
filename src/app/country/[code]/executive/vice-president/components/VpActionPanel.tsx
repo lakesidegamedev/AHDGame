@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Button } from "@/components/ui";
+import { Button } from "@/components/ui/Button";
 import type { VpActionDef } from "@/lib/constants/vicePresidentActions";
 import { apiErrorText } from "@/lib/errors/catalog";
 import type { OfficePoolTopUpStatus } from "@/lib/actions/officePoolTopUpRules";

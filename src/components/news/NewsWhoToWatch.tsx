@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import { Avatar } from "@/components/Avatar";
-import { SectionLabel } from "@/components/ui";
+import { SectionLabel } from "@/components/ui/SectionLabel";
 import type { ProfileBorderKey } from "@/lib/db/types/patreon";
 import { fetchJson } from "@/lib/observability/fetchJson";
 

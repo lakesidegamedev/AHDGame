@@ -147,4 +147,28 @@ describe("renderLandingHtml", () => {
     const hostile = renderLandingHtml(input({ globe: { note: "</script><b>" } }));
     expect(hostile).not.toContain("</script><b>");
   });
+
+  it("renders Realpolitik Mode immediately without a poster and uses SSO links", () => {
+    const rpEra = getEraConfig(2027, "rp");
+    const rpHtml = renderLandingHtml(
+      input({
+        era: rpEra,
+        launch: null,
+        posterBase: null,
+        brokerSsoOnly: true,
+        globe: {
+          geoUrl: "/world.json",
+          kinds: { "840": "p", "156": "p", "643": "p", "124": "m" },
+          nav: {},
+          markers: [{ id: "RU", label: "Russia", lonLat: [37.6, 55.75], count: 0 }],
+        },
+      })
+    );
+    expect(rpHtml).toContain("Realpolitik Mode");
+    expect(rpHtml).toContain("/api/auth/broker/login");
+    expect(rpHtml).toContain("Enter invite code");
+    expect(rpHtml).toContain('"label":"Russia"');
+    expect(rpHtml).not.toContain("data-globe-poster");
+    expect(rpHtml).not.toContain("Roleplay");
+  });
 });

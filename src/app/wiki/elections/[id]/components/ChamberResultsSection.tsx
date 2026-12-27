@@ -1,5 +1,5 @@
 import React from "react";
-import { SectionLabel } from "@/components/ui";
+import { SectionLabel } from "@/components/ui/SectionLabel";
 import type { ChamberResult } from "@/lib/wiki/chamberElectionResult";
 import { arcSeats, formatSignedInt, formatSwing } from "@/lib/wiki/rules/electionResults";
 import { formatPct } from "../wikiElectionHelpers";

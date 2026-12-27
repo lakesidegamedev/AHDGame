@@ -84,16 +84,31 @@ describe("era money scale — cash and founding move together", () => {
     expect(ratio1953).toBeGreaterThan(ratioModern * 0.5);
   });
 
-  it("is a strict no-op for every modern preset and alias", () => {
-    for (const preset of [
-      "2019-default",
-      "2023-default",
-      "1991-default",
-      "1979-default",
-      "empty",
-      "unknown-preset",
-      undefined,
-    ]) {
+  it("applies the 5x starting endowment to 1991+ modern eras while leaving 1953/1979 untouched", () => {
+    expect(getWealthBonus("low", "2027-default")).toBe(5_000_000);
+    expect(getWealthBonus("middle", "2027-default")).toBe(12_500_000);
+    expect(getWealthBonus("high", "2027-default")).toBe(25_000_000);
+    const bounds = getEraFoundingBounds("2027-default", MODERN);
+    expect(bounds).toEqual({
+      fee: 5_000_000,
+      baseline: 5_000_000,
+      min: 5_000_000,
+      max: MAX_CORPORATION_STARTING_CAPITAL,
+    });
+    const atBaseline = computeFoundingCosts({
+      startingCapitalAnchor: bounds.baseline,
+      foundingRate: 1,
+      preset: "2027-default",
+    });
+    expect(atBaseline.extraCapitalOverBaselineAnchor).toBe(0);
+    expect(atBaseline.totalPlayerCost).toBe(5_000_000);
+    expect(getWealthBonus("low", "1953-default")).toBeLessThan(100_000);
+    expect(getWealthBonus("low", "2019-default")).toBe(5 * WEALTH_BONUS.low);
+    expect(getWealthBonus("low", "1991-default")).toBe(5 * WEALTH_BONUS.low);
+  });
+
+  it("is a strict no-op for 1979, aliases, unknown and absent presets", () => {
+    for (const preset of ["1979-default", "empty", "unknown-preset", undefined]) {
       expect(getWealthBonus("low", preset)).toBe(WEALTH_BONUS.low);
       expect(getEraFoundingBounds(preset, MODERN)).toEqual(MODERN);
       expect(
@@ -172,7 +187,11 @@ describe("era share base — market cap at founding equals the treasury", () => 
       const shares = getEraFounderShares(CEO_INITIAL_SHARES, preset);
       const price = openingSharePrice(b.baseline, shares);
       expect(price).toBeGreaterThan(MIN_SHARE_PRICE);
-      expect(price).toBeCloseTo(DEFAULT_SHARE_PRICE, 2);
+      const expected =
+        preset === "1953-default" || preset === "1979-default"
+          ? DEFAULT_SHARE_PRICE
+          : DEFAULT_SHARE_PRICE * 5;
+      expect(price).toBeCloseTo(expected, 2);
     }
   });
 

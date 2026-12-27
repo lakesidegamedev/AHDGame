@@ -1,5 +1,3 @@
-"use client";
-
 import type { ReactNode } from "react";
 import { AnchorUnitNote } from "@/components/currency/AnchorUnit";
 import { buildCashFlowBridge } from "@/lib/corporations/rules/cashFlowBridge";

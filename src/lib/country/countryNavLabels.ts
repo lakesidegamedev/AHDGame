@@ -264,6 +264,62 @@ export const COUNTRY_NAV_LABELS: Record<CountryId, Omit<CountryNavLabels, "id">>
     legislatureName: "Volkskammer",
     legislaturePath: "/country/dd/legislature",
   },
+  IN: {
+    governmentType: "parliamentaryRepublic",
+    executiveLabel: "New Delhi",
+    executivePath: "/country/in/executive",
+    legislatureName: "Parliament of India",
+    legislaturePath: "/country/in/legislature",
+  },
+  AU: {
+    governmentType: "parliamentaryMonarchy",
+    executiveLabel: "Canberra",
+    executivePath: "/country/au/executive",
+    legislatureName: "Parliament of Australia",
+    legislaturePath: "/country/au/legislature",
+  },
+  KR: {
+    governmentType: "presidential",
+    executiveLabel: "Seoul",
+    executivePath: "/country/kr/executive",
+    legislatureName: "National Assembly",
+    legislaturePath: "/country/kr/legislature",
+  },
+  TW: {
+    governmentType: "presidential",
+    executiveLabel: "Taipei",
+    executivePath: "/country/tw/executive",
+    legislatureName: "Legislative Yuan",
+    legislaturePath: "/country/tw/legislature",
+  },
+  SA: {
+    governmentType: "onePartyState",
+    executiveLabel: "Riyadh",
+    executivePath: "/country/sa/executive",
+    legislatureName: "Majlis al-Shura",
+    legislaturePath: "/country/sa/legislature",
+  },
+  IR: {
+    governmentType: "presidential",
+    executiveLabel: "Tehran",
+    executivePath: "/country/ir/executive",
+    legislatureName: "Majlis",
+    legislaturePath: "/country/ir/legislature",
+  },
+  MX: {
+    governmentType: "presidential",
+    executiveLabel: "Mexico City",
+    executivePath: "/country/mx/executive",
+    legislatureName: "Congress of the Union",
+    legislaturePath: "/country/mx/legislature",
+  },
+  ZA: {
+    governmentType: "parliamentaryRepublic",
+    executiveLabel: "Pretoria",
+    executivePath: "/country/za/executive",
+    legislatureName: "Parliament of South Africa",
+    legislaturePath: "/country/za/legislature",
+  },
 };
 
 export function getCountryNavLabels(id: CountryId): CountryNavLabels {

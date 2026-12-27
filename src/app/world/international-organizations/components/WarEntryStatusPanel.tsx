@@ -1,6 +1,6 @@
 "use client";
 
-import { Badge } from "@/components/ui";
+import { Badge } from "@/components/ui/Badge";
 import type { OrgSummary } from "../orgTypes";
 
 const STATUS_LABEL = {

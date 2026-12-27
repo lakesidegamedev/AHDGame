@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { handleRouteError } from "@/lib/api/errors";
 import { requireAuthWithCharacter } from "@/lib/api/requireAuth";
 import { getDb } from "@/lib/mongodb";
-import { getGameState } from "@/lib/gameState";
+import { getCachedGameStateCore } from "@/lib/gameState";
 import { resolveMergerAuthority } from "@/lib/corporations/mergerReview/authority";
 import type { IndexListingPetition } from "@/lib/db/types/indexListingPetition";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
@@ -19,7 +19,7 @@ export async function GET() {
     if (!auth.ok) return auth.response;
 
     const db = await getDb();
-    const gameState = await getGameState();
+    const gameState = await getCachedGameStateCore();
     const character = auth.user.character;
 
     const authority = await resolveMergerAuthority(

@@ -74,7 +74,7 @@ export function splitBondPaymentWithEscrow(input: {
 }
 
 /** A CEO may sweep a positive escrow balance back to the treasury once per this many turns. */
-export const ESCROW_WITHDRAW_COOLDOWN_TURNS = 24;
+export const ESCROW_WITHDRAW_COOLDOWN_TURNS = 12;
 
 /**
  * Validate a CEO escrow→treasury withdrawal request. Pure: the route maps the

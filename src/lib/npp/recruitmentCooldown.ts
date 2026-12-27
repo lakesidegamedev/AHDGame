@@ -1,7 +1,7 @@
 import { MS_PER_TURN } from "@/lib/constants/turnTime";
 
-/** NPP recruitment cooldown length: 24 turns = 24 game-hours. */
-export const RECRUITMENT_COOLDOWN_TURNS = 24;
+/** NPP recruitment cooldown length: 12 turns = 12 game-hours. */
+export const RECRUITMENT_COOLDOWN_TURNS = 12;
 
 export interface RecruitmentCooldownDoc {
   nppRecruitmentCooldownUntilTurn?: number | null;
@@ -29,7 +29,7 @@ export function recruitmentCooldownRemainingTurns(
   return 0;
 }
 
-/** Fields to `$set` when a recruitment starts a fresh 24-turn cooldown. */
+/** Fields to `$set` when a recruitment starts a fresh 12-turn cooldown. */
 export function recruitmentCooldownSet(
   currentTurn: number,
   gameNowMs: number

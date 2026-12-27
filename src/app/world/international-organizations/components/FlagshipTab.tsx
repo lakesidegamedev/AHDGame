@@ -1,6 +1,6 @@
 "use client";
 
-import { Badge } from "@/components/ui";
+import { Badge } from "@/components/ui/Badge";
 import { ORGANIZATION_CATEGORY_META } from "@/lib/constants/orgCategory";
 import {
   DEFENSE_PLEDGE_TARGET_PCT,

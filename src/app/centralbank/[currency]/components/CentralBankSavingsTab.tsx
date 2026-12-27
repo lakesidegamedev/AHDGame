@@ -10,7 +10,8 @@ import { COUNTRY_CURRENCY_MAP, CURRENCY_SYMBOLS } from "@/lib/constants/currency
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
-import { EmptyState, Skeleton } from "@/components/ui";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { useCurrency } from "@/contexts/CurrencyContext";
 import { useToast } from "@/contexts/ToastContext";
 import { CB_TH, CentralBankFigure, CentralBankSection } from "./CentralBankSection";
@@ -194,7 +195,7 @@ export function CentralBankSavingsTab({ countryId }: Props) {
           label={
             data.savingsHolderType === "private-bank" ? t("savings.yourBankRate") : t("savings.apy")
           }
-          value={data.savingsHolderType === "unknown" ? "—" : `${data.apyPercent.toFixed(2)}%`}
+          value={data.savingsHolderType === "unknown" ? "-" : `${data.apyPercent.toFixed(2)}%`}
           hint={
             data.savingsHolderType === "private-bank"
               ? t("savings.atBank", { bank: data.savingsHolderName ?? t("savings.privateBank") })

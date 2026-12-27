@@ -7,7 +7,7 @@ import { useTranslations } from "next-intl";
 import { partyApiUrl } from "@/lib/urls";
 import { CaucusAffiliationBadge } from "@/components/party/CaucusAffiliationBadge";
 import type { CaucusAffiliation } from "@/lib/caucus/affiliations";
-import { EmptyState } from "@/components/ui";
+import { EmptyState } from "@/components/ui/EmptyState";
 import type { PartyData } from "../../../../../../lib/parties/dto/partyView";
 import { getOfficeLabel } from "@/lib/utils/officeTitle";
 import { PARTY_SECTION_HEADING_CLASS } from "@/components/party/partyPageStyles";

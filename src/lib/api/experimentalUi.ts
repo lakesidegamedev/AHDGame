@@ -18,7 +18,9 @@ import { EXPERIMENTAL_UI_COOKIE } from "./experimentalUiCookie";
  */
 export const isExperimentalUiEnabled = cache(async (): Promise<boolean> => {
   const cookieStore = await cookies();
-  if (cookieStore.get(EXPERIMENTAL_UI_COOKIE)?.value === "1") return true;
+  const cookieVal = cookieStore.get(EXPERIMENTAL_UI_COOKIE)?.value;
+  if (cookieVal === "1") return true;
+  if (cookieVal === "0") return false;
 
   const user = await getAuthUser();
   return user?.experimentalFeatures === true;

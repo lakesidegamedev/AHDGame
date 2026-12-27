@@ -7,7 +7,7 @@ import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { parseJsonBody } from "@/lib/api/validate";
 import { defectCommonsSeat } from "@/lib/countries/uk/elections/commonsSeatCommands";
 
-const NO_STORE = { "Cache-Control": "no-store, no-transform" };
+const NO_STORE = { "Cache-Control": "no-store" };
 
 const defectSchema = z.object({ toParty: z.string().min(1).max(120) }).strict();
 

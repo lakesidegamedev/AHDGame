@@ -6,10 +6,11 @@ import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { parseJsonBody } from "@/lib/api/validate";
 import { z } from "zod";
 import type { GameState } from "@/lib/db/types/gameState";
+import { createDbScopedCache } from "@/lib/db/clientScopedCache";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 
 const GAME_TIME_CACHE_TTL_MS = 5_000;
-const GAME_TIME_CACHE_CONTROL = "public, s-maxage=5, stale-while-revalidate=10, no-transform";
+const GAME_TIME_CACHE_CONTROL = "public, s-maxage=5, stale-while-revalidate=10";
 
 type GameTimePayload = {
   currentTurn: number;
@@ -18,10 +19,11 @@ type GameTimePayload = {
   iteration: GameState["iteration"] | null;
 };
 
-const gameTimeCache = new WeakMap<Db, { value: GameTimePayload; expiresAt: number }>();
+const gameTimeCache = createDbScopedCache<{ value: GameTimePayload; expiresAt: number }>();
 
 export function clearGameTimeCache(db?: Db): void {
   if (db) gameTimeCache.delete(db);
+  else gameTimeCache.clear();
 }
 
 // GET /api/game-time — Return current game state (turn, year, iteration)
@@ -30,7 +32,7 @@ export function clearGameTimeCache(db?: Db): void {
 export async function GET() {
   const db = await getDb();
   const now = Date.now();
-  const cached = gameTimeCache.get(db);
+  const cached = gameTimeCache.peek(db);
   if (cached && cached.expiresAt > now) {
     return NextResponse.json(cached.value, {
       headers: { "Cache-Control": GAME_TIME_CACHE_CONTROL },

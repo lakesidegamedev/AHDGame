@@ -120,7 +120,7 @@ describe("GET /api/country/[code]/elections/manifestos", () => {
       request("uk", String(new ObjectId())),
       params("uk") as unknown as { params: Promise<{ code: string }> }
     );
-    expect(res.headers.get("Cache-Control")).toBe("no-store, no-transform");
+    expect(res.headers.get("Cache-Control")).toBe("no-store");
   });
 
   it("tells a non-leader they cannot author, without querying manifestos", async () => {

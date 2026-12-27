@@ -5,6 +5,7 @@ import type { PoliticalCorporationTarget } from "@/lib/db/types/politicalGroup";
 import { politicalCorporationTargetsCollection } from "@/lib/db/repositories/politicalGroups";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { findPoliticalGroup } from "../access";
+import { loadCountryPacContributionLaw } from "../contributionLaws";
 import { loadPacPriceContext, pacLocalPerAnchor } from "../pricing";
 import { anchorToLocalAmount, pacRulesForCountry } from "../rules/config";
 
@@ -24,6 +25,12 @@ export async function setCorporationPoliticalTarget(
   const group = await findPoliticalGroup(db, groupId);
   const rules = pacRulesForCountry(group.countryId);
   if (!rules.enabled) throw forbidden("Political groups are not enabled in this country.");
+  const contributionLaw = await loadCountryPacContributionLaw(db, group.countryId);
+  if (!contributionLaw.allowCorporatePacContributions) {
+    throw forbidden(
+      "Corporate contributions to political groups are prohibited under current national law."
+    );
+  }
   if (!ObjectId.isValid(input.corporationId)) throw badRequest("Invalid corporation id.");
   const corp = await corporationsCollection(db).findOne({ _id: new ObjectId(input.corporationId) });
   if (!corp) throw notFound("Corporation not found");

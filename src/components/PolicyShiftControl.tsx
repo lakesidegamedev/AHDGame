@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Modal } from "@/components/ui";
+import { Modal } from "@/components/ui/Modal";
 import { POLICY_SHIFT_ACTION_COST } from "@/lib/positionUpdateVouchers/rules";
 
 interface PolicyShiftControlProps {

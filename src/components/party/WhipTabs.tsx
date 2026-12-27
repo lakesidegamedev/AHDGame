@@ -4,7 +4,6 @@ import { useState } from "react";
 import { NppWhipPanel } from "./NppWhipPanel";
 import { PlayerWhipPanel } from "./PlayerWhipPanel";
 import { WhipDefiancePanel } from "./WhipDefiancePanel";
-import { PILL_TRACK, pillClass } from "@/components/ui/selectedState";
 
 export interface WhipEndpointConfig {
   billsUrl: string;
@@ -53,13 +52,17 @@ export function WhipTabs({
 
   return (
     <div className="space-y-4">
-      <div role="tablist" className={`${PILL_TRACK} w-fit`}>
+      <div role="tablist" className="flex gap-1 overflow-x-auto border-b border-card-border">
         {showPlayerTab ? (
           <button
             role="tab"
             aria-selected={audience === "player"}
             onClick={() => setAudience("player")}
-            className={`px-4 py-1.5 text-body ${pillClass(audience === "player")}`}
+            className={`shrink-0 whitespace-nowrap border-b-2 px-3.5 py-2 text-body font-medium transition-colors ${
+              audience === "player"
+                ? "border-primary text-foreground"
+                : "border-transparent text-muted hover:border-card-border hover:text-foreground"
+            }`}
           >
             Players
           </button>
@@ -68,7 +71,11 @@ export function WhipTabs({
           role="tab"
           aria-selected={audience === "npp"}
           onClick={() => setAudience("npp")}
-          className={`px-4 py-1.5 text-body ${pillClass(audience === "npp")}`}
+          className={`shrink-0 whitespace-nowrap border-b-2 px-3.5 py-2 text-body font-medium transition-colors ${
+            audience === "npp"
+              ? "border-primary text-foreground"
+              : "border-transparent text-muted hover:border-card-border hover:text-foreground"
+          }`}
         >
           NPPs
         </button>
@@ -76,7 +83,11 @@ export function WhipTabs({
           role="tab"
           aria-selected={audience === "defiance"}
           onClick={() => setAudience("defiance")}
-          className={`px-4 py-1.5 text-body ${pillClass(audience === "defiance")}`}
+          className={`shrink-0 whitespace-nowrap border-b-2 px-3.5 py-2 text-body font-medium transition-colors ${
+            audience === "defiance"
+              ? "border-primary text-foreground"
+              : "border-transparent text-muted hover:border-card-border hover:text-foreground"
+          }`}
         >
           Defiance
         </button>

@@ -2,6 +2,7 @@
 
 import { apiErrorText } from "@/lib/errors/catalog";
 import { useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { MAX_DIVIDEND_RATE } from "@/lib/constants/corporationsClient";
 import type { CorporationDetail, SectorDetail } from "./CorporationPageTypes";
@@ -10,6 +11,11 @@ import { FormalizeSubsidiaryModal } from "./FormalizeSubsidiaryModal";
 import { SpinOffModal } from "./SpinOffModal";
 import { KVList, KVRow } from "./dense/DenseKit";
 import { GroupChart } from "./structure/GroupChart";
+
+const SubsidiaryOwnerTools = dynamic(
+  () => import("./SubsidiaryOwnerTools").then((m) => m.SubsidiaryOwnerTools),
+  { ssr: false }
+);
 
 interface SubsidiaryManagementCardProps {
   corporation: CorporationDetail;
@@ -211,6 +217,8 @@ export function SubsidiaryManagementCard({
           </div>
         </div>
       )}
+
+      <SubsidiaryOwnerTools corporation={corporation} onChanged={onChanged} />
 
       {err && <p className="text-body-sm text-error">{err}</p>}
 

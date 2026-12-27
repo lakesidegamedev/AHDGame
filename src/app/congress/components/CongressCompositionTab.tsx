@@ -7,7 +7,6 @@ import { type CountryId } from "@/lib/constants/countriesCore";
 import { COUNTRY_CLIENT_CONFIGS } from "@/lib/constants/countryClientConfig";
 import { LEADER_BADGE_SHORT, getSenateClassLabel } from "./CongressConstants";
 import type { ChamberTab, SenateClassFilter, LeaderStrip } from "./CongressConstants";
-import { pillClass } from "@/components/ui/selectedState";
 
 function mapToCompositionData(
   data: CongressMembersResponse | null,
@@ -61,14 +60,14 @@ function SenateClassFilterControls({
   setSenateClassFilter: (v: SenateClassFilter) => void;
 }) {
   return (
-    <div className="flex items-center gap-2 overflow-x-auto">
+    <div className="flex items-center gap-3 overflow-x-auto border-b border-card-border">
       <span
-        className="text-body-sm text-muted cursor-help whitespace-nowrap"
+        className="shrink-0 cursor-help whitespace-nowrap pb-2 text-body-sm text-muted"
         title="Senate classes determine election cycles. Class I, II, and III each have ~33 seats. About 1/3 of the Senate runs for reelection every 2 years. Senators serve 6-year terms."
       >
         Filter by class:
       </span>
-      <div className="flex gap-1 text-body">
+      <div className="flex gap-0.5 text-body-sm">
         {([0, 1, 2, 3] as SenateClassFilter[]).map((cls) => {
           const tooltips: Record<number, string> = {
             0: "Show all senate members",
@@ -80,10 +79,15 @@ function SenateClassFilterControls({
           return (
             <button
               key={cls}
+              type="button"
               aria-pressed={isSelected}
               title={tooltips[cls]}
               onClick={() => setSenateClassFilter(cls)}
-              className={`px-3 py-1.5 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary ${pillClass(isSelected)}`}
+              className={`shrink-0 whitespace-nowrap border-b-2 px-3 py-2 font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary ${
+                isSelected
+                  ? "border-primary text-foreground"
+                  : "border-transparent text-muted hover:border-card-border hover:text-foreground"
+              }`}
             >
               {cls === 0 ? "All" : `Class ${getSenateClassLabel(cls)}`}
             </button>

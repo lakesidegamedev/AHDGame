@@ -1,28 +1,6 @@
 import type { CrisisEffect } from "@/lib/db/types/crisis";
 import { toNativeEffectValue } from "@/lib/crises/effectScale";
-
-// Designer vocabulary → canonical stateMetrics schema (see src/lib/db/types/stateMetrics.ts).
-// Crisis effects are applied with $inc on `${category}.${field}.value`, so a name that
-// doesn't exist in the schema would silently create a dead, unread field. This table binds
-// the human-readable concepts used in the templates below to real metric paths. Consumer and
-// investor confidence are real per-state metrics (economic.consumerConfidence /
-// economic.investorConfidence, engine-computed in registry/economic.ts), so crisis shocks
-// land on the same fields the margin/valuation systems read. Inflation is national, not a
-// stateMetric, and is handled separately in fx() (see below).
-const METRIC_ALIASES: Record<string, { category: string; field: string }> = {
-  "economy.gdp": { category: "economic", field: "gdpGrowth" },
-  "economy.unemployment": { category: "economic", field: "unemploymentRate" },
-  "economy.consumerConfidence": { category: "economic", field: "consumerConfidence" },
-  "economy.investorConfidence": { category: "economic", field: "investorConfidence" },
-  "economy.exports": { category: "economic", field: "tradeBalance" },
-  "economy.realWages": { category: "economic", field: "medianIncome" },
-  "economy.renewableShare": { category: "environment", field: "renewableEnergy" },
-  "economy.foodPrices": { category: "economic", field: "costOfLiving" },
-  "economy.housing": { category: "economic", field: "propertyValueIndex" },
-  "infrastructure.damage": { category: "infrastructure", field: "infrastructureInvestmentGap" },
-  "infrastructure.power": { category: "infrastructure", field: "powerGridReliability" },
-  "publicsafety.confidence": { category: "publicSafety", field: "publicSafetyConfidence" },
-};
+import { canonicalizeCrisisMetricPath } from "@/lib/crises/rules/metricPath";
 
 export function fx(
   effectType: "flat" | "tick",
@@ -40,7 +18,11 @@ export function fx(
   // Inflation is national (federalBudget.economicFactors.inflationRate), not a per-state metric,
   // so route "economy.inflation" to the dedicated inflation target. The per-turn inflation
   // recalc blends the shock through ~35% inertia, so it decays naturally over following turns.
-  if (targetType === "metric" && metricCategory === "economy" && metricField === "inflation") {
+  if (
+    targetType === "metric" &&
+    (metricCategory === "economy" || metricCategory === "economic") &&
+    metricField === "inflation"
+  ) {
     return {
       effectType,
       targetType: "inflation",
@@ -68,12 +50,14 @@ export function fx(
   }
   // Only metric effects are written by path; approval/profitMargin ignore category/field.
   const resolved =
-    targetType === "metric" ? METRIC_ALIASES[`${metricCategory}.${metricField}`] : undefined;
+    targetType === "metric"
+      ? canonicalizeCrisisMetricPath(metricCategory, metricField)
+      : { category: metricCategory, field: metricField };
   return {
     effectType,
     targetType,
-    metricCategory: resolved?.category ?? metricCategory,
-    metricField: resolved?.field ?? metricField,
+    metricCategory: resolved.category,
+    metricField: resolved.field,
     value,
     sectorType: null,
     strategyId: null,

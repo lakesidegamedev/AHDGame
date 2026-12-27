@@ -14,6 +14,7 @@ import {
   WAGE_LEVEL_MIN,
 } from "@/lib/labour/laborCost";
 import {
+  STRIKE_EXPECTATION_GAP_THRESHOLD,
   STRIKE_MARGIN_PENALTY_PP,
   STRIKE_REVENUE_THROTTLE,
   lawAdjustedUnionizationThreshold,
@@ -31,7 +32,7 @@ import {
   undergroundOutputFactor,
   undergroundSectorKey,
 } from "@/lib/unions/undergroundEffects";
-import { servicesStrikeSoftening } from "@/lib/unions/unionServices";
+import { MAX_STRIKE_SOFTENING, servicesStrikeSoftening } from "@/lib/unions/unionServices";
 import { displacedWorkers } from "@/lib/societyPressures/rules/automation";
 import {
   accumulateLabourDemand,
@@ -94,10 +95,18 @@ export function resolveSectorLabourProductionEffects(
   const rawIndustrialActionFactor = unionsEnabled
     ? labour.industrialActionOutputFactorBySectorId?.get(sectorId)
     : undefined;
+  const rawPackageProductivity = labour.unionsEnabled
+    ? labour.collectiveAgreementPackageProductivityMultiplierBySectorId?.get(sectorId)
+    : undefined;
+  const packageProductivityFactor =
+    typeof rawPackageProductivity === "number" && Number.isFinite(rawPackageProductivity)
+      ? Math.max(0.5, Math.min(1.5, rawPackageProductivity))
+      : 1;
   const priorStaffing = sector.labourStaffingFactor;
   if (
     !strikeActive &&
     (rawIndustrialActionFactor === undefined || rawIndustrialActionFactor === 1) &&
+    packageProductivityFactor === 1 &&
     !(banned && labour.fullEnabled) &&
     (stateLabourTightness == null ||
       !Number.isFinite(stateLabourTightness) ||
@@ -144,6 +153,7 @@ export function resolveSectorLabourProductionEffects(
     outputFactor:
       strikeFactor *
       industrialActionFactor *
+      packageProductivityFactor *
       staffingFactor *
       undergroundOutputFactor(undergroundStrength),
     strikeMarginModifier: strikeActive ? STRIKE_MARGIN_PENALTY_PP : 0,
@@ -426,11 +436,18 @@ export function resolveSectorPayroll(
     labour.unionsEnabled && !unionsBanned && sector.unionization
       ? unionPremium(sector.unionization)
       : 0;
+  const packageLaborCostMultiplier =
+    labour.unionsEnabled === true
+      ? (labour.collectiveAgreementPackageLaborCostMultiplierBySectorId?.get(
+          input.sectorId ?? sector._id.toHexString()
+        ) ?? 1)
+      : 1;
   const wageMultiplier =
     wageLevel *
     floorMultiplier *
     techLaborCostMultiplier *
     employerWageCostMultiplier *
+    packageLaborCostMultiplier *
     (1 + unionPremiumPercent / 100);
 
   let wageAccumulator = wageIndexByState.get(sector.stateId);
@@ -549,11 +566,24 @@ export function resolveSectorLabourEconomics(
     return result;
   }
   // Union dues v1: service programmes damp the strike trigger's gap for
-  // sectors the running union represents. 0 when unrepresented or every
-  // service is off, so an unheld sector's strike math is unchanged.
-  const strikeSoftening = representingUnion
+  // sectors the running union represents. Active collective agreement package
+  // morale folds into the same lever: positive morale softens strike risk
+  // (up to MAX_STRIKE_SOFTENING), while negative morale erodes softening first
+  // and then lowers the expectation-gap trigger threshold symmetrically.
+  const baseStrikeSoftening = representingUnion
     ? servicesStrikeSoftening(representingUnion.activeServices)
     : 0;
+  const rawPackageMorale = labour.collectiveAgreementPackageMoraleDeltaBySectorId?.get(sectorId);
+  const moraleSofteningDelta =
+    typeof rawPackageMorale === "number" && Number.isFinite(rawPackageMorale)
+      ? Math.max(-0.15, Math.min(0.15, rawPackageMorale * 0.01))
+      : 0;
+  const combinedSoftening = baseStrikeSoftening + moraleSofteningDelta;
+  const strikeSoftening = Math.max(0, Math.min(MAX_STRIKE_SOFTENING, combinedSoftening));
+  const expectationGapThreshold =
+    combinedSoftening < 0
+      ? STRIKE_EXPECTATION_GAP_THRESHOLD / (1 + Math.abs(combinedSoftening))
+      : undefined;
   const strikeStep = stepStrike({
     unionization: newUnionization,
     realWage,
@@ -565,6 +595,9 @@ export function resolveSectorLabourEconomics(
     },
     ...(unionLawBias !== undefined && {
       unionizationThreshold,
+    }),
+    ...(expectationGapThreshold !== undefined && {
+      expectationGapThreshold,
     }),
     unionsBanned,
     noStrikeProtected: labour.noStrikeProtectedSectorIds?.has(sectorId) === true,

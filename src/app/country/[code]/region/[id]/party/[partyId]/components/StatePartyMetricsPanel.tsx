@@ -1,6 +1,4 @@
-"use client";
-
-import { Tooltip } from "@/components/ui";
+import { Tooltip } from "@/components/ui/Tooltip";
 import type { StatePartyData } from "./types";
 import { getOrgLabel, getOrgBarColor, getOrgFlavorText } from "./helpers";
 
@@ -64,14 +62,12 @@ export function StatePartyMetricsPanel({ stateParty }: StatePartyMetricsPanelPro
   const effects = getOrgEffects(stateParty.organization);
 
   return (
-    <div className="rounded-xl border border-card-border bg-card overflow-hidden">
+    <div className="overflow-hidden rounded-xl border border-card-border bg-card shadow-card">
+      <div aria-hidden className="h-1 w-full" style={{ backgroundColor: stateParty.partyColor }} />
       {/* Organization Header */}
-      <div
-        className="px-6 pt-5 pb-4 flex items-start justify-between gap-4"
-        style={{ borderBottom: `3px solid ${stateParty.partyColor}30` }}
-      >
+      <div className="flex items-start justify-between gap-4 border-b border-card-border/60 px-6 pb-4 pt-5">
         <div>
-          <div className="flex items-center gap-2 mb-1">
+          <div className="mb-1 flex items-center gap-2">
             <svg
               className={`h-4 w-4 ${orgLabel.color}`}
               fill="none"
@@ -91,50 +87,51 @@ export function StatePartyMetricsPanel({ stateParty }: StatePartyMetricsPanelPro
               content="Your party's share of all the organization built in this state. Each Build Organization click adds one unit. A party that stops building here slowly loses share."
             />
           </div>
-          <p className="text-body-sm text-muted/70 leading-relaxed max-w-md">
+          <p className="max-w-md text-body-sm leading-relaxed text-muted">
             {getOrgFlavorText(stateParty.organization, stateParty.partyName)}
           </p>
         </div>
-        <div className="text-right shrink-0">
-          <div className={`text-display font-bold tabular-nums ${orgLabel.color}`}>{orgValue}</div>
+        <div className="shrink-0 text-right">
+          <div className={`font-mono text-display font-bold tabular-nums ${orgLabel.color}`}>
+            {orgValue}%
+          </div>
           <div className={`text-body-sm font-semibold ${orgLabel.color}`}>{orgLabel.label}</div>
         </div>
       </div>
 
-      <div className="px-6 py-4 space-y-4">
+      <div className="space-y-4 px-6 py-4">
         {/* Organization Bar */}
         <div>
-          <div className="relative h-3 overflow-hidden rounded-full bg-background">
+          <div className="relative h-2.5 overflow-hidden rounded-full bg-card-muted">
             <div
               className={`h-full rounded-full transition-all duration-500 ${getOrgBarColor(stateParty.organization)}`}
               style={{ width: `${Math.min(100, Math.max(0, stateParty.organization))}%` }}
             />
           </div>
-          <div className="mt-1.5 text-body-sm text-muted tabular-nums">
+          <div className="mt-1.5 text-body-sm tabular-nums text-muted">
             {orgValue}% of statewide Org pool
           </div>
         </div>
 
-        {/* What Org does — readable rows with tooltips, not unlabeled icon tiles */}
+        {/* What Org does: crisp 2x2 grid with tooltips */}
         <div>
           <div className="mb-2 text-body-sm font-medium text-muted">What Org does here</div>
-          <div className="divide-y divide-card-border/40 rounded-lg border border-card-border/40 bg-background/40">
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
             {effects.map((effect) => (
               <div
                 key={effect.label}
-                className="flex items-start justify-between gap-3 px-3 py-2.5"
+                className="flex flex-col justify-between gap-1.5 rounded-lg border border-card-border/70 bg-card-elevated/40 px-3.5 py-3"
               >
-                <div className="min-w-0">
-                  <div className="flex items-center text-body-sm font-medium text-foreground">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-center text-body-sm font-medium text-muted">
                     {effect.label}
                     <Tooltip label={`About ${effect.label}`} content={effect.tooltip} />
                   </div>
-                  <div className="mt-0.5 text-body-sm leading-snug text-muted">{effect.blurb}</div>
+                  <div className="shrink-0 font-mono text-body font-bold tabular-nums text-foreground">
+                    {effect.value}
+                  </div>
                 </div>
-                {/* Plain text: the party colour read as a warning when it was red. */}
-                <div className="shrink-0 text-body font-bold tabular-nums text-foreground">
-                  {effect.value}
-                </div>
+                <div className="text-body-sm leading-snug text-muted/80">{effect.blurb}</div>
               </div>
             ))}
           </div>

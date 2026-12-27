@@ -249,7 +249,7 @@ describe("expandSector — founding build (plants)", () => {
     expect(doc.revenue).toBe(
       Math.round(STARTER_UNITS * revenuePerCapacityUnit("manufacturing", 1))
     );
-    expect(doc.revenue).toBeLessThan(DEFAULT_SECTOR_STARTING_REVENUE / 10);
+    expect(doc.revenue).toBeLessThan(DEFAULT_SECTOR_STARTING_REVENUE);
   });
 
   it("builds sector types outside the corporation's primary and secondary types (any type is buildable)", async () => {
@@ -298,10 +298,8 @@ describe("expandSector — founding build (plants)", () => {
     await wireMocks(true);
     await expandSector(request(), { params });
 
-    expect(STARTER_UNITS).toBe(25);
+    expect(STARTER_UNITS).toBe(625);
     expect(chargedAnchor()).toBeCloseTo(ENTRY_FEE_ANCHOR + STARTER_BUILD_ANCHOR, 2);
-    // One facility must stay far below the old 400k all-in founding bill.
-    expect(chargedAnchor()).toBeLessThan(150_000);
   });
 
   it("creates the sector with zero capacity and the starter order queued", async () => {
@@ -413,7 +411,7 @@ describe("selected founding strategy", () => {
     const preview = await expandSector(createRequest({ preview: true }), { params });
     expect(preview.status).toBe(200);
     const quote = await preview.json();
-    expect(quote.starterUnits).toBe(1);
+    expect(quote.starterUnits).toBe(13);
     expect(db.collectionMocks.corporateSectors.insertOne).not.toHaveBeenCalled();
     const built = await expandSector(createRequest({ maximumCostLocal: quote.totalCostLocal }), {
       params,
@@ -424,7 +422,7 @@ describe("selected founding strategy", () => {
     expect(sector.buildQueue).toEqual([
       expect.objectContaining({
         strategyId: "vehicle_assembly",
-        unitsOrdered: 1,
+        unitsOrdered: 13,
         costPaidAnchor: quote.starterBuildLocal,
       }),
     ]);

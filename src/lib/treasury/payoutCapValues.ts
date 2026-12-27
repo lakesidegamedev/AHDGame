@@ -20,6 +20,14 @@ import { UK_ECONOMY } from "@/lib/countries/uk/economy";
 import { RU_ECONOMY } from "@/lib/countries/ru/economy";
 import { DD_ECONOMY } from "@/lib/countries/dd/economy";
 import { CA_ECONOMY } from "@/lib/countries/ca/economy";
+import { IN_ECONOMY } from "@/lib/countries/in/economy";
+import { AU_ECONOMY } from "@/lib/countries/au/economy";
+import { KR_ECONOMY } from "@/lib/countries/kr/economy";
+import { TW_ECONOMY } from "@/lib/countries/tw/economy";
+import { SA_ECONOMY } from "@/lib/countries/sa/economy";
+import { IR_ECONOMY } from "@/lib/countries/ir/economy";
+import { MX_ECONOMY } from "@/lib/countries/mx/economy";
+import { ZA_ECONOMY } from "@/lib/countries/za/economy";
 
 /** Maximum a single character may receive from party funds in one turn. */
 export const PLAYER_PAYOUT_CAP_PER_TURN: Partial<Record<CountryId, number>> = {
@@ -29,6 +37,14 @@ export const PLAYER_PAYOUT_CAP_PER_TURN: Partial<Record<CountryId, number>> = {
   DD: DD_ECONOMY.payoutCapPerTurn,
   JP: JP_ECONOMY.payoutCapPerTurn,
   CA: CA_ECONOMY.payoutCapPerTurn,
+  IN: IN_ECONOMY.payoutCapPerTurn,
+  AU: AU_ECONOMY.payoutCapPerTurn,
+  KR: KR_ECONOMY.payoutCapPerTurn,
+  TW: TW_ECONOMY.payoutCapPerTurn,
+  SA: SA_ECONOMY.payoutCapPerTurn,
+  IR: IR_ECONOMY.payoutCapPerTurn,
+  MX: MX_ECONOMY.payoutCapPerTurn,
+  ZA: ZA_ECONOMY.payoutCapPerTurn,
 };
 
 /** Applied to any country not named above. */

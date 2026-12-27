@@ -4,7 +4,9 @@ import { MARKET_TIMEFRAMES } from "@/lib/stockExchange/rules/calendar";
 import { useState, useEffect, useCallback, useMemo, Fragment } from "react";
 import Link from "next/link";
 import { useCurrency } from "@/contexts/CurrencyContext";
-import { Skeleton } from "@/components/ui";
+import { CountryFlag } from "@/components/CountryFlag";
+import { Skeleton } from "@/components/ui/Skeleton";
+import type { CountryId } from "@/lib/constants/countriesCore";
 import { FundSparkline } from "@/components/indexFunds/FundSparkline";
 import { NavChangeBadge } from "@/components/indexFunds/NavChangeBadge";
 import type { FundListItem } from "@/components/indexFunds/types";
@@ -201,7 +203,7 @@ export function FundTable({
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="relative w-full sm:w-64">
           <input
             type="text"
@@ -211,7 +213,7 @@ export function FundTable({
               setFilter(e.target.value);
               setPage(1);
             }}
-            className="w-full rounded-lg border border-card-border bg-card px-3 py-2 text-body pl-9 focus:border-primary/60 focus:outline-none focus:ring-1 focus:ring-primary/20 transition-all"
+            className="w-full rounded-lg border border-card-border bg-card py-2 pl-9 pr-3 text-body transition-all focus:border-primary/60 focus:outline-none focus:ring-1 focus:ring-primary/20"
           />
           <svg
             className="absolute left-3 top-2.5 h-4 w-4 text-muted"
@@ -227,26 +229,34 @@ export function FundTable({
             />
           </svg>
         </div>
-        <div className="flex items-center gap-2 overflow-x-auto pb-2 sm:pb-0 w-full sm:w-auto">
-          <span className="text-body-sm font-medium text-muted shrink-0">Sort by:</span>
-          {sortOptions.map((opt) => (
-            <button
-              key={opt.field}
-              type="button"
-              onClick={() => handleSort(opt.field)}
-              className={`px-3 py-1.5 rounded-md text-body-sm font-medium transition-colors whitespace-nowrap ${
-                sortField === opt.field
-                  ? "border bg-primary text-primary-foreground border-transparent"
-                  : "bg-card border border-card-border text-muted hover:text-foreground hover:bg-card-elevated"
-              }`}
-            >
-              {opt.label} {sortField === opt.field && (sortDir === "desc" ? "↓" : "↑")}
-            </button>
-          ))}
+        <div
+          role="tablist"
+          aria-label="Sort funds"
+          className="flex w-full gap-1 overflow-x-auto border-b border-card-border sm:w-auto"
+        >
+          {sortOptions.map((opt) => {
+            const active = sortField === opt.field;
+            return (
+              <button
+                key={opt.field}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => handleSort(opt.field)}
+                className={`shrink-0 whitespace-nowrap border-b-2 px-3 py-2 text-body-sm font-medium transition-colors ${
+                  active
+                    ? "border-primary text-foreground"
+                    : "border-transparent text-muted hover:border-card-border hover:text-foreground"
+                }`}
+              >
+                {opt.label} {active && (sortDir === "desc" ? "↓" : "↑")}
+              </button>
+            );
+          })}
         </div>
       </div>
 
-      <div className="rounded-xl border border-card-border bg-card overflow-hidden shadow-sm">
+      <div className="overflow-hidden rounded-xl border border-card-border bg-card shadow-card">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-body">
             <thead className="bg-card-elevated border-b border-card-border">
@@ -346,8 +356,14 @@ export function FundTable({
                                   {fund.name}
                                 </span>
                                 <div className="flex items-center gap-2 text-body-sm text-muted">
-                                  <span className="px-1.5 py-0.5 rounded-md bg-card-elevated border border-card-border uppercase text-body-sm tracking-wide font-semibold">
-                                    {scopeLabel}
+                                  <span className="inline-flex items-center gap-1 rounded-md border border-card-border bg-card-elevated px-1.5 py-0.5 text-body-sm font-semibold uppercase tracking-wide">
+                                    {fund.scope === "country" && fund.countryId && (
+                                      <CountryFlag
+                                        country={fund.countryId as CountryId}
+                                        size="sm"
+                                      />
+                                    )}
+                                    <span>{scopeLabel}</span>
                                   </span>
                                   {fund.sectorType && (
                                     <span className="truncate capitalize">{fund.sectorType}</span>

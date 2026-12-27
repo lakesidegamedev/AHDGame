@@ -122,7 +122,9 @@ export function computeNppChairToolkitPlan(input: NppChairToolkitInput): NppChai
   } else if (gap >= 2.0) {
     iorbRate = snapToPrimeRateGrid(Math.max(0, prime - 0.25));
   } else {
-    iorbRate = snapToPrimeRateGrid(Math.max(0, prime - 0.5));
+    // Calm economies keep IORB at half of prime rather than prime - 0.50 so
+    // banks are not paid near-prime risk-free returns for parking idle reserves.
+    iorbRate = snapToPrimeRateGrid(Math.max(0, prime * 0.5));
   }
   iorbRate = Math.max(0, Math.min(prime, iorbRate));
 

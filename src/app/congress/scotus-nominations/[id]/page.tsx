@@ -121,7 +121,7 @@ function ScotusNominationDetailContent() {
 
   return (
     <div className="min-h-screen bg-background">
-      <main className="mx-auto max-w-4xl px-4 sm:px-6 py-8 space-y-6">
+      <div className="mx-auto max-w-4xl px-4 sm:px-6 py-8 space-y-6">
         <Link
           href="/congress?chamber=senate&tab=bills"
           className="text-body text-muted hover:text-foreground transition-colors"
@@ -132,7 +132,7 @@ function ScotusNominationDetailContent() {
         <div className="rounded-xl border border-card-border bg-card shadow-panel p-6 space-y-4">
           <div className="flex flex-wrap items-center gap-2">
             {nom.status === "active" ? (
-              <span className="rounded-full border border-yellow-500/30 bg-yellow-500/10 px-3 py-1 text-body-sm font-semibold text-yellow-400">
+              <span className="rounded-full border border-warning/30 bg-warning/10 px-3 py-1 text-body-sm font-semibold text-warning">
                 Voting open
               </span>
             ) : nom.status === "confirmed" ? (
@@ -194,10 +194,10 @@ function ScotusNominationDetailContent() {
 
         <div className="rounded-xl border border-card-border bg-card shadow-panel p-5 space-y-4">
           <div className="flex items-center justify-between flex-wrap gap-2">
-            <h3 className="text-body-lg font-semibold">Senate vote</h3>
+            <h2 className="text-body-lg font-semibold">Senate vote</h2>
             {nom.votingEndsAt && nom.status === "active" && (
               <span
-                className={`text-body-sm tabular-nums font-mono ${countdown === "Expired" ? "text-error" : "text-yellow-400"}`}
+                className={`text-body-sm tabular-nums font-mono ${countdown === "Expired" ? "text-error" : "text-warning"}`}
               >
                 ⏱ {countdown}
               </span>
@@ -293,7 +293,7 @@ function ScotusNominationDetailContent() {
         <Link href={scotusHref} className="inline-block text-body text-primary hover:underline">
           View Supreme Court →
         </Link>
-      </main>
+      </div>
     </div>
   );
 }

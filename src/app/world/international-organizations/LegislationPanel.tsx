@@ -2,7 +2,7 @@
 
 import { InlineError } from "@/components/ui/InlineError";
 import { useState } from "react";
-import { Button } from "@/components/ui";
+import { Button } from "@/components/ui/Button";
 import { postBillProposalWithElectionConfirmation } from "@/components/bills/BillAutoFailWarning";
 import { useEntityName } from "./useEntityName";
 import { CountryFlag } from "@/components/CountryFlag";

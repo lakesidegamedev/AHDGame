@@ -68,7 +68,14 @@ export const GET = withNoStore(async function GET(request: Request) {
 
     // Accept an optional returnUrl so callers outside /settings (e.g.
     // create-character) can preserve their page after the OAuth flow.
-    const returnUrl = reqUrl.searchParams.get("returnUrl") ?? "/settings";
+    const rawReturnUrl = reqUrl.searchParams.get("returnUrl") ?? "/settings";
+    const returnUrl =
+      rawReturnUrl.length <= 256 &&
+      rawReturnUrl.startsWith("/") &&
+      !rawReturnUrl.startsWith("//") &&
+      !rawReturnUrl.startsWith("/\\")
+        ? rawReturnUrl
+        : "/settings";
 
     // Link start requires the fresh current account/session, not the cached
     // grant alone: the sealed link context below binds this binding.

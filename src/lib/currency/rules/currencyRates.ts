@@ -202,7 +202,16 @@ export function eraRateForCurrency(
     return undefined;
   if (code === "BGN" && preset !== "2019-default") return undefined;
   if (code === "TRY" && preset !== "2027-default") return undefined;
-  if (code === "RUB" || code === "PLN" || code === "RON" || code === "BGN" || code === "TRY") {
+  if (code === "UAH" && preset !== "2027-default") return undefined;
+  if (
+    code === "SUR" ||
+    code === "RUB" ||
+    code === "PLN" ||
+    code === "RON" ||
+    code === "BGN" ||
+    code === "TRY" ||
+    code === "UAH"
+  ) {
     const countryId = CURRENCY_ANCHOR_COUNTRY[code];
     const rate = eraRates[countryId] ?? INITIAL_RATES[countryId];
     return rate !== undefined && rate > 0 ? rate : undefined;

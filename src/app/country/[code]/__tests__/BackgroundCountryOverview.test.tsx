@@ -225,6 +225,54 @@ describe("BackgroundCountryOverview", () => {
     expect(screen.getByTestId("background-austerity").textContent).toContain("fiscal year 2029");
   });
 
+  it("renders the four brief action buttons once across multiple briefs instead of repeating per card", () => {
+    const sharedActions = FULL_VIEW.briefs[0]!.actions;
+    const multiBriefView: BackgroundCountryView = {
+      ...FULL_VIEW,
+      briefs: [
+        {
+          id: "FR:austerity:300",
+          kind: "austerity",
+          headline: "France announces an austerity package",
+          body: "France will consolidate its budget.",
+          turn: 300,
+          actions: sharedActions,
+        },
+        {
+          id: "FR:debt_stress:280",
+          kind: "debt_stress",
+          headline: "France debt under strain",
+          body: "Debt stands at 112% of GDP.",
+          turn: 280,
+          actions: sharedActions,
+        },
+        {
+          id: "FR:outlook:250",
+          kind: "outlook",
+          headline: "France outlook",
+          body: "France is growing at a steady 1.2%.",
+          turn: 250,
+          actions: sharedActions,
+        },
+      ],
+    };
+
+    show(multiBriefView, "France");
+    const briefs = screen.getByTestId("background-briefs");
+    expect(briefs.textContent).toContain("France announces an austerity package");
+    expect(briefs.textContent).toContain("France debt under strain");
+    expect(briefs.textContent).toContain("France outlook");
+
+    const actionLinks = [...briefs.querySelectorAll("a[href]")];
+    expect(actionLinks).toHaveLength(4);
+    expect(actionLinks.map((a) => a.textContent)).toEqual([
+      "Buy FR bonds",
+      "Buy France National Index",
+      "Trade EUR",
+      "World trade",
+    ]);
+  });
+
   it("explains the rating, the coupon and the two party shares in place", () => {
     show(FULL_VIEW, "France");
     expect(screen.getByText(/rating comes from debt to GDP alone/)).toBeTruthy();

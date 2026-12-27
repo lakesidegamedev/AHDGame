@@ -1,5 +1,6 @@
 import type { CrisisEffect } from "@/lib/db/types/crisis";
 import { getMetricShortName } from "@/lib/constants/metricDefinitions";
+import { approvalGroupLabel } from "@/lib/crises/rules/approvalGroups";
 
 /**
  * Round a crisis effect magnitude for display: at most two decimals, no
@@ -35,7 +36,7 @@ function slugToTitle(s: string): string {
 export function formatCrisisEffectTarget(effect: CrisisEffect): string {
   switch (effect.targetType) {
     case "approval":
-      return "Government Approval";
+      return approvalGroupLabel(effect.metricCategory);
     case "inflation":
       return "Inflation Rate";
     case "gdpLoss":

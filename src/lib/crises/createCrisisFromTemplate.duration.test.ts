@@ -15,9 +15,9 @@ const template: CrisisTemplate = {
   wireMessageOnStart: "Response opens",
   wireMessageOnEnd: "Response ends",
 };
-describe("authored global response duration", () => {
+describe("authored vs interactive crisis duration", () => {
   it.each([true, false])(
-    "keeps shared response pacing while retaining the standalone floor (shared: %s)",
+    "floors interactive shared responses to 24 turns while keeping non-interactive authored durations (shared: %s)",
     async (shared) => {
       const db = createMockDb();
       await createCrisisFromTemplate(db as unknown as Db, {
@@ -40,7 +40,7 @@ describe("authored global response duration", () => {
           : {}),
       });
       const inserted = db.collectionMocks.crises.insertOne.mock.calls[0][0];
-      expect(inserted.durationTurns).toBe(shared ? 12 : 24);
+      expect(inserted.durationTurns).toBe(shared ? 24 : 12);
     }
   );
 });

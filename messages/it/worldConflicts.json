@@ -1,0 +1,189 @@
+{
+  "worldConflicts": {
+    "tension": {
+      "howWorldTensionWorksLabel": "Come funziona la tensione mondiale",
+      "howWorldTensionWorksHelp": "La tensione è una misura condivisa da 0 a 100. Test, dichiarazioni di guerra e crisi la muovono subito. Ogni turno tende a un pavimento fissato da Vietnam, crisi attive, guerre e arsenale nucleare mondiale. Da sola può raggiungere DEFCON 2, mai DEFCON 1.",
+      "pressureFloorHelp": "I picchi isolati svaniscono, ma queste pressioni restano. L'indice non scende sotto questo pavimento e cala dell'8% del divario residuo ogni turno.",
+      "warsLabel": "GUERRE",
+      "warsDetail": "{active, plural, one {# attiva} other {# attive}}, {nuclear, plural, one {# nucleare} other {# nucleari}}",
+      "warsHelp": "Ogni guerra attiva spinge il pavimento in base all'intensità. Una guerra tra potenze nucleari garantisce un pavimento da crisi."
+    },
+    "livingCrises": {
+      "title": "Crisi attive",
+      "politicalEffect": "Pace e conflitto",
+      "participants": "Partecipanti",
+      "nextPhases": "Possibili fasi successive",
+      "localActors": "Parti locali",
+      "pressure": "Pressione di fondo",
+      "decisions": "Decisioni aperte",
+      "commitments": "Impegni pubblici"
+    },
+    "federationFinances": {
+      "title": "Finanze dell'accordo federale",
+      "accounting": "Gli importi usano l'unità contabile comune. Le obbligazioni originali mantengono emittente e valuta.",
+      "administration": "Amministrazione accordo di {source}, turno {turn}",
+      "continuingIssuer": "Regolamento debito ereditato di {source}, turno {turn}",
+      "issuerOwnShare": "Quota ereditata dell'emittente",
+      "issuerCash": "Liquidità emittente dopo contributi",
+      "continuingRisk": "I contributi non pagati riducono la stabilità del successore e restano dovuti. I nuovi prestiti spettano all'emittente continuatore.",
+      "creditorDue": "Pagamento dovuto ai creditori",
+      "overdraft": "Scoperto pendente",
+      "cash": "Cassa amministrazione",
+      "successor": "Successore",
+      "contribution": "Contributo questo turno",
+      "arrears": "Arretrati pendenti",
+      "risk": "I contributi non pagati riducono la stabilità del successore. I versamenti successivi ripagano lo scoperto."
+    },
+    "federationDecisions": {
+      "custodian": "Custode per {asset} {number}",
+      "chooseSuccessor": "Scegli un successore",
+      "assetKinds": {
+        "public-enterprise": "impresa pubblica",
+        "conventional-force": "forza convenzionale",
+        "strategic-force": "forza strategica"
+      },
+      "assets": "Quote di attivi finanziari pubblici",
+      "debt": "Quote di debito pubblico e disavanzo",
+      "population": "Usa quote di popolazione attuale",
+      "negotiated": "Proponi quote negoziate",
+      "totalRequired": "Nomina ogni successore. Ogni ripartizione deve sommare 100%.",
+      "percentLabel": "Quota di {entity} (%)",
+      "share": "{entity}: {share}",
+      "consentStatus": "{entity}: {choice}",
+      "approved": "approvato",
+      "rejected": "respinto",
+      "freshVote": "Termini rivisti richiedono un nuovo voto legislativo e il consenso di ogni successore."
+    },
+    "russianLegislature": {
+      "eyebrow": "Legislatura 1991",
+      "overview": "Nel mondo del 1991, questa legislatura gestisce l'accordo federale sovietico e le riforme russe. Ogni modifica richiede una decisione parlamentare e il consenso di tutti i successori.",
+      "eligibility": "Solo un parlamentare federale in carica o un amministratore può avviare un voto. Vedere questa pagina non assegna incarichi né voto."
+    },
+    "russianConstitution": {
+      "title": "Decisioni istituzionali russe",
+      "separateDecisions": "Ogni cambiamento istituzionale richiede una decisione parlamentare separata. I titolari restano fino all'insediamento di un successore legale.",
+      "presidency": "Presidenza",
+      "federalAssembly": "Assemblea Federale",
+      "presidencyHelp": "Autorizza un'elezione presidenziale diretta senza sostituire la legislatura attuale.",
+      "assemblyHelp": "Autorizza elezioni per una Duma di Stato da 450 seggi e un Consiglio della Federazione da 178 seggi senza presidenza.",
+      "threshold": "L'approvazione richiede due terzi della piena capacità di {seats} seggi. Vacanze e astensioni non riducono la soglia.",
+      "loadError": "Impossibile caricare le decisioni istituzionali.",
+      "openError": "Impossibile aprire la proposta istituzionale.",
+      "billStatus": "La proposta istituzionale è {status}.",
+      "viewBill": "Vedi proposta",
+      "revise": "Apri decisione rivista",
+      "open": "Apri decisione parlamentare",
+      "reasons": {
+        "before-date": "La data storica della decisione non è ancora arrivata.",
+        "awaiting-succession": "Prima è necessario un accordo ratificato di successione sovietica.",
+        "already-authorized": "Questa decisione istituzionale è già stata autorizzata.",
+        "no-legislature": "Nessuna legislatura attiva può autorizzare questa decisione.",
+        "other-era": "Questa decisione non è disponibile in questa era.",
+        "awaiting-assembly": "È richiesta un'Assemblea Federale insediata prima di modificare il Consiglio."
+      },
+      "law1995": "Legge elettorale della Duma 1995",
+      "law1995Help": "Include schede nulle nella soglia del 5% e usa le ricevute di voto per l'affluenza. Restano i 225 seggi di collegio e 225 di lista.",
+      "regionalHeads": "Capi regionali nel Consiglio",
+      "regionalDelegates": "Rappresentanti regionali separati nel Consiglio",
+      "regionalHeadsHelp": "Consenti a capo esecutivo e presidente legislativo di ogni soggetto federale di sedere nel Consiglio.",
+      "regionalDelegatesHelp": "Consenti alle autorità regionali esecutive e legislative di nominare rappresentanti separati nel Consiglio.",
+      "ordinaryThreshold": "Ogni camera deve approvare a maggioranza piena. La camera bassa ha {seats} seggi."
+    },
+    "hungarianElectoralReform": {
+      "title": "Emendamento elettorale ungherese 1994",
+      "help": "Il Parlamento può alzare la soglia di lista da oltre il 4% a oltre il 5% e consentire il triplo di candidati.",
+      "threshold": "Oltre metà dell'Assemblea deve partecipare; due terzi dei presenti devono approvare.",
+      "loadError": "Impossibile caricare la decisione elettorale.",
+      "openError": "Impossibile aprire la proposta elettorale. Il tuo incarico o la decisione potrebbe essere cambiata.",
+      "open": "Proponi emendamento",
+      "revise": "Proponi emendamento rivisto",
+      "viewBill": "Vedi e vota la proposta",
+      "billStatus": "Stato proposta: {status}",
+      "reasons": {
+        "before-date": "Questa decisione apre nel gennaio 1994.",
+        "other-era": "Questa decisione è disponibile in un mondo del 1991.",
+        "already-authorized": "Il Parlamento ha autorizzato questo emendamento.",
+        "modern-law-in-force": "L'Assemblea moderna ha già il proprio assetto elettorale.",
+        "no-legislature": "L'assetto politico attuale non ha un'Assemblea parlamentare idonea."
+      },
+      "npcReason": "Il governo NPC ha proposto questo emendamento poiché il suo partito supera il 5% dei seggi.",
+      "legislatorReason": "Un deputato ha presentato questo emendamento per voto parlamentare."
+    },
+    "hungarianElectoralReform2011": {
+      "title": "Sistema elettorale ungherese 2011",
+      "help": "Propone un'Assemblea da 199 seggi (106 collegi, 93 lista nazionale) dal gennaio 2012.",
+      "threshold": "Richiede la presenza di oltre metà dei 386 deputati e due terzi dei presenti favorevoli.",
+      "loadError": "Impossibile caricare la decisione elettorale.",
+      "openError": "Impossibile aprire la proposta elettorale. Il tuo incarico o la decisione potrebbe essere cambiata.",
+      "open": "Proponi emendamento",
+      "revise": "Proponi emendamento rivisto",
+      "viewBill": "Vedi e vota la proposta",
+      "billStatus": "Stato proposta: {status}",
+      "reasons": {
+        "before-date": "Questa decisione apre nel dicembre 2011.",
+        "other-era": "Questa decisione è disponibile in un mondo del 1991.",
+        "already-authorized": "Il Parlamento ha autorizzato questo emendamento.",
+        "modern-law-in-force": "L'Assemblea moderna ha già il proprio assetto elettorale.",
+        "no-legislature": "L'assetto politico attuale non ha un'Assemblea parlamentare idonea."
+      },
+      "npcReason": "Il governo NPC ha presentato questa decisione con maggioranza di due terzi.",
+      "legislatorReason": "Un deputato ha presentato questo emendamento per voto parlamentare."
+    },
+    "romanianElectoralReform1992": {
+      "title": "Quadro parlamentare rumeno 1992",
+      "help": "Propone 341 deputati e 143 senatori per campagne future.",
+      "threshold": "Richiede la maggioranza assoluta di ogni camera e promulgazione presidenziale.",
+      "loadError": "Impossibile caricare la decisione elettorale.",
+      "openError": "Impossibile aprire la proposta elettorale. Il tuo incarico o la decisione potrebbe essere cambiata.",
+      "open": "Proponi quadro",
+      "revise": "Proponi quadro rivisto",
+      "viewBill": "Vedi e vota la proposta",
+      "billStatus": "Stato proposta: {status}",
+      "reasons": {
+        "before-date": "Questa decisione apre nel luglio 1992.",
+        "other-era": "Questa decisione è disponibile in un mondo del 1991.",
+        "already-authorized": "Entrambe le camere hanno approvato questo quadro.",
+        "existing-settlement": "Il Parlamento successivo ha già il proprio assetto.",
+        "no-legislature": "L'assetto politico attuale non ha un Parlamento rumeno idoneo."
+      },
+      "npcReason": "Il governo NPC ha presentato questa decisione con maggioranza in entrambe le camere.",
+      "legislatorReason": "Un parlamentare ha presentato questo quadro per voto parlamentare."
+    },
+    "bulgarianConstitution1991": {
+      "title": "Costituzione bulgara 1991",
+      "help": "Luglio 1991 apre una decisione costituente. Governo, Presidente o 100 deputati possono presentare una bozza.",
+      "threshold": "Almeno 267 dei 400 deputati costituenti devono votare a favore.",
+      "loadError": "Impossibile caricare la decisione elettorale.",
+      "openError": "Impossibile aprire la proposta elettorale. Il tuo incarico o la decisione potrebbe essere cambiata.",
+      "open": "Presenta bozza costituzionale",
+      "revise": "Presenta bozza rivista",
+      "viewBill": "Vedi e vota la proposta",
+      "billStatus": "Stato proposta: {status}",
+      "reasons": {
+        "before-date": "Questa decisione apre nel luglio 1991.",
+        "other-era": "Questa decisione è disponibile in un mondo del 1991.",
+        "already-authorized": "La costituzione è stata adottata. Le campagne future possono usare le regole ordinarie.",
+        "existing-settlement": "L'Assemblea ordinaria è già insediata; il suo assetto è preservato.",
+        "no-legislature": "L'assetto politico attuale non ha un'Assemblea costituente bulgara idonea."
+      },
+      "npcReason": "Un governo autonomo ha presentato questa bozza dopo aver trovato una maggioranza costituente.",
+      "legislatorReason": "Il governo o il Presidente ha presentato questa bozza.",
+      "endorse": "Sostieni la bozza collettiva",
+      "initiativeProgress": "Iniziativa collettiva: {support} di {required} firme richieste.",
+      "initiativeReason": "Un quarto dei deputati costituenti ha sostenuto questa bozza. Gli NPC decidono in base a lealtà e ostinazione.",
+      "transitionLabel": "Clausola transitoria",
+      "dispositions": {
+        "dissolve": "Sciogli la Grande Assemblea dopo l'adozione",
+        "continue": "Bozza alternativa: mantieni i 400 deputati fino al termine originario"
+      },
+      "continuationHelp": "Questa bozza alternativa mantiene i 400 deputati come camera ordinaria fino ai quattro anni.",
+      "dissolutionHelp": "La bozza storica scioglie la camera costituente e apre elezioni da 240 seggi.",
+      "continuedDissolution": {
+        "title": "Termina il mandato continuato dell'Assemblea",
+        "help": "Questa mozione anticipa le elezioni da 240 seggi. Oltre 200 dei 400 deputati devono partecipare.",
+        "open": "Presenta mozione di scioglimento",
+        "revise": "Presenta mozione di scioglimento rivista"
+      }
+    }
+  }
+}

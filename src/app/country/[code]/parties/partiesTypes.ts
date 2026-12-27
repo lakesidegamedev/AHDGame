@@ -1,3 +1,5 @@
+import type { CountryId } from "@/lib/constants/countriesCore";
+
 export interface PartyLeader {
   id: string;
   sequentialId?: number;
@@ -9,7 +11,7 @@ export interface PartyLeader {
 
 export interface Party {
   id: string;
-  countryId: "US" | "UK" | "DE" | "JP" | "CN";
+  countryId: CountryId;
   name: string;
   abbreviation: string;
   color: string;

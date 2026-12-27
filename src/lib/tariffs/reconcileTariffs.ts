@@ -14,8 +14,12 @@ const BASELINE_TARIFF_COUNTRIES = [
   COUNTRY_CONFIGS.JP.id,
   COUNTRY_CONFIGS.DE.id,
 ] as const satisfies readonly CountryId[];
-const reconciledBills = new WeakMap<Db, Map<string, string>>();
-const confirmedBaselineCountries = new WeakMap<Db, Set<string>>();
+import { BoundedLruMap, createDbScopedCache } from "@/lib/db/clientScopedCache";
+const MAX_RECONCILED_SCOPES = 64;
+const reconciledBills = createDbScopedCache(
+  () => new BoundedLruMap<string, string>(MAX_RECONCILED_SCOPES)
+);
+const confirmedBaselineCountries = createDbScopedCache(() => new Set<string>());
 
 type BaselineTariffCountryId = "US" | "UK" | "JP" | "DE";
 
@@ -36,7 +40,7 @@ async function ensureBaselineEconomyWideTariffs(db: Db, countryId?: CountryId): 
       BASELINE_TARIFF_COUNTRIES.includes(candidate)
   );
   if (countries.length === 0) return;
-  const confirmed = db instanceof Db ? confirmedBaselineCountries.get(db) : undefined;
+  const confirmed = db instanceof Db ? confirmedBaselineCountries.peek(db) : undefined;
   if (countries.every((candidate) => confirmed?.has(candidate))) return;
   const existingCursor = tariffsCollection(db).find(
     { countryId: { $in: countries }, scopeType: "economy_wide" },
@@ -77,11 +81,10 @@ async function ensureBaselineEconomyWideTariffs(db: Db, countryId?: CountryId): 
   }
   if (pending.length > 0) await tariffsCollection(db).bulkWrite(pending, { ordered: true });
   if (db instanceof Db) {
-    const present = confirmed ?? new Set<string>();
+    const present = confirmed ?? confirmedBaselineCountries.get(db);
     for (const candidate of existingCountries) present.add(candidate);
     for (const operation of pending)
       if ("updateOne" in operation) present.add(operation.updateOne.filter.countryId as string);
-    confirmedBaselineCountries.set(db, present);
   }
 }
 
@@ -114,7 +117,7 @@ export async function reconcileSignedTariffBills(db: Db, countryId?: CountryId):
   }
 
   const scope = countryId ?? "world";
-  const previous = reconciledBills.get(db)?.get(scope);
+  const previous = reconciledBills.peek(db)?.get(scope);
   if (previous !== undefined) {
     const billStamps = await billsCollection(db)
       .find(query, { projection: { updatedAt: 1 } })
@@ -163,7 +166,5 @@ export async function reconcileSignedTariffBills(db: Db, countryId?: CountryId):
     }
   }
   await flush();
-  const byScope = reconciledBills.get(db) ?? new Map<string, string>();
-  byScope.set(scope, watermark);
-  reconciledBills.set(db, byScope);
+  reconciledBills.get(db).set(scope, watermark);
 }

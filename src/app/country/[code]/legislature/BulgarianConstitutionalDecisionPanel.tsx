@@ -106,7 +106,7 @@ export default function BulgarianConstitutionalDecisionPanel() {
       : disposition;
   const selectedInitiative = decision?.initiatives?.[displayedDisposition] ?? decision?.initiative;
   return (
-    <section className="mx-auto max-w-3xl space-y-4 rounded-lg border border-border bg-card p-5 text-foreground">
+    <section className="mx-auto max-w-3xl space-y-4 rounded-lg border border-card-border bg-card p-5 text-foreground">
       <h2 className="text-heading font-semibold">{t("title")}</h2>
       <p>{t("help")}</p>
       <p>{t("threshold")}</p>
@@ -152,7 +152,7 @@ export default function BulgarianConstitutionalDecisionPanel() {
               onChange={(event) =>
                 setDisposition(event.target.value === "continue" ? "continue" : "dissolve")
               }
-              className="block w-full rounded border border-border bg-card p-2"
+              className="block w-full rounded border border-card-border bg-card p-2"
             >
               <option value="dissolve">{t("dispositions.dissolve")}</option>
               <option value="continue">{t("dispositions.continue")}</option>
@@ -171,14 +171,14 @@ export default function BulgarianConstitutionalDecisionPanel() {
             type="button"
             disabled={busy}
             onClick={() => void open("endorse")}
-            className="rounded border border-border px-4 py-2 disabled:opacity-50"
+            className="rounded border border-card-border px-4 py-2 disabled:opacity-50"
           >
             {t("endorse")}
           </button>
         </>
       )}
       {(decision?.dissolution?.available || decision?.dissolution?.proposal) && (
-        <div className="space-y-3 border-t border-border pt-4">
+        <div className="space-y-3 border-t border-card-border pt-4">
           <h3 className="text-body-lg font-semibold">{t("continuedDissolution.title")}</h3>
           <p>{t("continuedDissolution.help")}</p>
           {decision.dissolution.proposal && (

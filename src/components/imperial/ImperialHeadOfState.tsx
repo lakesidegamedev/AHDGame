@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { Avatar } from "@/components/Avatar";
-import { Skeleton } from "@/components/ui";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { bypassNextImageOptimization } from "@/lib/images/bypassImageOptimization";
 
 interface ImperialData {

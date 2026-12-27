@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Skeleton } from "@/components/ui";
+import { Skeleton } from "@/components/ui/Skeleton";
 import type { SovereignDemandResult, SovereignDemandSnapshot } from "@/lib/sovereignDefault/types";
 import type { DsaResult } from "@/lib/sovereignDefault/debtSustainability";
 import type { SovereignCrisisState } from "@/lib/db/types/federalBudget";
@@ -88,20 +88,15 @@ export function BondMarketDemandWidget({ countryCode, countryLabel }: Props) {
 
   const { demand, dsa, crisisState, consecutiveFailedAuctions } = state.data;
   const ratio = demand.demandRatio;
-  const ratioColor =
-    ratio >= 1.0
-      ? "text-emerald-600 dark:text-emerald-400"
-      : ratio >= 0.7
-        ? "text-amber-600 dark:text-amber-400"
-        : "text-rose-600 dark:text-rose-400";
+  const ratioColor = ratio >= 1.0 ? "text-success" : ratio >= 0.7 ? "text-warning" : "text-error";
   const dsaColor =
     dsa?.band === "healthy"
-      ? "text-emerald-600 dark:text-emerald-400"
+      ? "text-success"
       : dsa?.band === "warning"
-        ? "text-amber-600 dark:text-amber-400"
+        ? "text-warning"
         : dsa?.band === "at-risk"
-          ? "text-orange-600 dark:text-orange-400"
-          : "text-rose-600 dark:text-rose-400";
+          ? "text-warning"
+          : "text-error";
 
   return (
     <div className="rounded-lg border border-card-border bg-card p-4">
@@ -147,9 +142,9 @@ export function BondMarketDemandWidget({ countryCode, countryLabel }: Props) {
                 <td
                   className={`py-1 text-right tabular-nums ${
                     c.contribution > 0
-                      ? "text-emerald-600 dark:text-emerald-400"
+                      ? "text-success"
                       : c.contribution < 0
-                        ? "text-rose-600 dark:text-rose-400"
+                        ? "text-error"
                         : "text-muted"
                   }`}
                 >

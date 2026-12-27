@@ -15,7 +15,7 @@ vi.mock("@/lib/api/rateLimit", () => ({
   BOT_READ_LIMITS: { maxRequests: 10, windowMs: 1000 },
 }));
 vi.mock("@/lib/gameState", () => ({
-  getGameState: async () => ({ currentTurn: 100, preset: "2027-default" }),
+  getCachedGameStateCore: async () => ({ currentTurn: 100, preset: "2027-default" }),
 }));
 vi.mock("@/lib/corporations/queries/corporationDetail", () => ({
   loadCorporationDetailView: async () => ({

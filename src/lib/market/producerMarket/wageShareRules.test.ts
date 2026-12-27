@@ -236,4 +236,21 @@ describe("labour market wage growth", () => {
     ).toBe(LABOUR_WAGE_GROWTH.floor);
     expect(labourWageGrowth({ ...base, states: [], previous: 3 })).toBeNull();
   });
+
+  it("anchors neutral wage growth to macro GDP growth and inflation when supplied", () => {
+    const base = {
+      states: [{ unemploymentRate: 4.5, gdp: 100, plants: [] }],
+      params: LABOUR_WAGE_DEFAULTS,
+      fallbackTarget: 0.6,
+      surplusCap: 0.75,
+      previous: Number.NaN,
+      turnsPerYear: 48,
+    };
+    // Recession cools wages instead of staying pinned at +3%.
+    expect(labourWageGrowth({ ...base, gdpGrowth: -4.0, inflationRate: 1.6 })).toBeCloseTo(-1.2, 6);
+    // Healthy growth stays near historical neutral (~2.5-3%).
+    expect(labourWageGrowth({ ...base, gdpGrowth: 3.0, inflationRate: 2.0 })).toBeCloseTo(2.5, 6);
+    // High inflation is capped at +8% neutral to avoid a runaway wage-price spiral.
+    expect(labourWageGrowth({ ...base, gdpGrowth: 5.0, inflationRate: 20.0 })).toBeCloseTo(8.0, 6);
+  });
 });

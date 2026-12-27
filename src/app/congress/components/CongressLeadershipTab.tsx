@@ -20,7 +20,8 @@ import type {
 import type { ChamberTab } from "./CongressConstants";
 import type { CountryId } from "@/lib/constants/countriesCore";
 import { COUNTRY_CLIENT_CONFIGS } from "@/lib/constants/countryClientConfig";
-import { CardSkeleton, ListRowSkeleton, Skeleton } from "@/components/ui";
+import { CardSkeleton, ListRowSkeleton } from "@/components/ui/loading-skeletons";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { WhipTabs } from "@/components/party/WhipTabs";
 
 type SenateLeadershipRole =

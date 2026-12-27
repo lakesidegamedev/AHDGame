@@ -90,7 +90,7 @@ export async function GET(request: Request) {
     return NextResponse.json(policyMap, {
       headers: {
         // cache policy: game-state — policies change when bills pass; SWR = max-age (not longer)
-        "Cache-Control": "public, s-maxage=60, stale-while-revalidate=60, no-transform",
+        "Cache-Control": "public, s-maxage=60, stale-while-revalidate=60",
       },
     });
   } catch (error) {

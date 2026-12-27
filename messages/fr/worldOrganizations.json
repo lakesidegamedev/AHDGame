@@ -1,0 +1,112 @@
+{
+  "worldOrganizations": {
+    "cabinetDirectives": {
+      "title": "Directives du cabinet",
+      "description": "Le chef du gouvernement peut demander un réglage précis. Les directives acceptées s'achèvent quand le ministre applique la valeur demandée. Elles ne sont pas transférées à un nouveau gouvernement ou ministre.",
+      "setting": "Réglage",
+      "value": "Valeur demandée",
+      "chooseSetting": "Choisir un réglage",
+      "chooseValue": "Choisir une valeur",
+      "issue": "Émettre une directive",
+      "accept": "Accepter",
+      "proposed": "Proposée",
+      "accepted": "Acceptée",
+      "cancel": "Annuler",
+      "cancelled": "Annulée",
+      "completed": "Terminée",
+      "empty": "Aucune directive pour l'instant.",
+      "error": "Impossible de mettre à jour la directive. Actualisez et réessayez.",
+      "noRegion": "Aucune cible"
+    },
+    "cabinetActions": {
+      "plantExpandHeading": "Étendre la capacité",
+      "plantExpandDescription": "Augmente la capacité de production de cette centrale.",
+      "plantRetireHeading": "Retirer la centrale",
+      "plantRetireDescription": "Supprime cette centrale et met fin à son entretien.",
+      "actionsTab": "Actions",
+      "allocationsTab": "Allocations",
+      "allocationsNotice": "Tous les ministères n'ont pas d'allocations de programmes. Les contrôles n'apparaissent que pour les programmes actifs financés par des lois promulguées.",
+      "unavailable": "Les dossiers d'actions du cabinet sont indisponibles. Actualisez la page ou contactez un administrateur.",
+      "blocked": {
+        "inactive_seat": "Ce poste n'est pas actif dans l'ère actuelle.",
+        "no_authority": "Ce poste nécessite un ministre en fonction.",
+        "no_capacity": "La capacité administrative est indisponible.",
+        "no_charges": "Attendez la prochaine charge ministérielle.",
+        "insufficient_funds": "Cette action payante nécessite des fonds ministériels disponibles. Le travail du personnel est gratuit.",
+        "seat_busy": "Attendez la fin de l'action en cours du ministère.",
+        "cooldown": "Cette cible est encore en délai de recharge."
+      },
+      "contractsTab": "Marchés publics"
+    },
+    "creation": {
+      "colorDescription": "La couleur choisie pour le bloc est utilisée pour l'organisation, la carte du monde, les registres d'alignement et les vues d'influence.",
+      "chooseColor": "Choisir n'importe quelle couleur"
+    },
+    "influence": {
+      "effective": "Gain effectif",
+      "minimumSpend": "En dessous de la dépense minimale de ce formulaire. Saisissez au moins {spend} ; un gain effectif positif n'est pas garanti.",
+      "notRecorded": "Non enregistré",
+      "points": "{points} pts",
+      "historyNote": "Les gains effectifs représentent la part proportionnelle de chaque action dans le gain réel du bloc après résistance, pression adverse, plafond commun du tour et normalisation. Les anciennes actions sans donnée portent la mention Non enregistré.",
+      "rivalGain": "{pole} a gagné {points} points effectifs ici {when}.",
+      "rivalUnknown": "{pole} a agi ici {when} ; le gain effectif n'a pas été enregistré.",
+      "thisTurn": "ce tour",
+      "turnsAgo": "{count, plural, one {il y a # tour} other {il y a # tours}}",
+      "noRivals": "Aucune action rivale récente enregistrée ici.",
+      "pricing": "{nation} partage un plafond de mouvement de {cap} points entre toutes les actions et effets de fond par tour. La pression adverse s'annule avant ce plafond. Au-delà de {spend}, une seule action cesse de gagner de l'influence.",
+      "preview": "Gain effectif estimé : {points} points pour cette seule action, compte tenu de la résistance actuelle, de la force du canal, de la tension du bloc et de la normalisation. D'autres actions peuvent modifier le résultat final.",
+      "overPlay": "Tout montant au-delà de {spend} sur une seule action est perdu, même face à une opposition.",
+      "rivalPressure": "Un rival exerce {points} points par tour ici. Cela se déduit de cette action avant le plafond de mouvement. Une seconde action dans le même tour ajoute sa propre pression contre la même opposition.",
+      "overTurn": "Cela atteint le plafond commun de {cap} points avant normalisation. Une pression supplémentaire aide seulement contre l'opposition.",
+      "settlement": "Le fonds est débité immédiatement ; les gains effectifs sont inscrits dans Actions récentes à la résolution du tour. Une cible verrouillée avant résolution entraîne un remboursement complet."
+    },
+    "maastricht": {
+      "title": "Ratification de Maastricht",
+      "community": "La Communauté perdure jusqu'à ce que chaque membre actuel donne son accord pour l'entrée en vigueur du traité.",
+      "union": "Le traité sur l'Union européenne est en vigueur.",
+      "approved": "Ratifié",
+      "rejected": "Rejeté",
+      "pending": "En attente de décision",
+      "turn": "Tour {turn}",
+      "include": "Inclure une décision sur le traité de Maastricht",
+      "ratify": "Ratifier Maastricht",
+      "reject": "Rejeter Maastricht",
+      "commonMarket": "Les membres actuels partagent un accès au marché sans droits de douane. Cela continue si Maastricht est rejeté et prend fin à la sortie."
+    },
+    "cyber": {
+      "title": "Cyberopérations",
+      "intro": "Attaquez les réseaux d'un autre pays. Le succès dépend de votre force cyber et du savoir-faire de votre service face à la résilience de la cible. La cible peut nommer votre gouvernement, ce qui accroît la tension mondiale.",
+      "loading": "Chargement des cyberopérations...",
+      "unavailable": "Les cyberopérations sont indisponibles pour le moment.",
+      "target": "Cible",
+      "chooseTarget": "Choisir un pays",
+      "successChance": "Chance de réussite : {percent}%",
+      "attributionSuccess": "Risque d'attribution en cas de succès : {percent}%",
+      "attributionFailed": "Risque d'attribution en cas d'échec : {percent}%",
+      "cost": "Coût : {amount} pris sur le crédit renseignement. Disponible : {balance}.",
+      "cannotAfford": "Le crédit ne suffit pas pour couvrir cette opération.",
+      "noDirector": "Le service n'a pas de directeur, aucune opération ne peut être lancée.",
+      "launch": "Lancer l'opération",
+      "standDown": "Se retirer",
+      "standDownHelp": "Après une opération contre un pays, se retirer ouvre une trêve qui stoppe votre service pendant 72 tours et retient l'autre pays jusqu'à la fin de votre recharge. Cela apaise aussi la tension mondiale.",
+      "working": "En cours...",
+      "problem": "Cet ordre n'a pas pu être exécuté.",
+      "outcome": "Résultat : {message}",
+      "standDownDone": "Une trêve est en vigueur jusqu'au tour {turn}.",
+      "refusal": {
+        "truce": "Une trêve est en vigueur avec ce pays.",
+        "crisis_active": "Ce pays subit déjà une cyberattaque. Attendez sa fin.",
+        "cooldown": "Une opération contre ce pays a eu lieu récemment. Les équipes doivent rétablir l'accès.",
+        "no_resilience_data": "Ce pays n'a aucune donnée réseau à attaquer.",
+        "self": "Vous ne pouvez pas cibler votre propre pays."
+      },
+      "trucesTitle": "Trêves actives",
+      "noTruces": "Aucune trêve en vigueur.",
+      "truce": "{country} : jusqu'au tour {turn} ({who, select, you {déclarée par vous} other {déclarée par eux}})",
+      "operationsTitle": "Opérations récentes",
+      "noOperations": "Aucune opération pour l'instant.",
+      "byYou": "Tour {turn} : votre opération contre {country} {result, select, success {a réussi} other {a été repoussée}}{attributed, select, yes {, et votre gouvernement a été nommé} other {}}.",
+      "againstYou": "Tour {turn} : une opération contre votre pays {result, select, success {a réussi} other {a été repoussée}}. {country, select, unknown {Personne n'a pu en identifier l'auteur.} other {Elle a été attribuée à {name}.}}"
+    }
+  }
+}

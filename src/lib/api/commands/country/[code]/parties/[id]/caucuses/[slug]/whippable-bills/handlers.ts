@@ -14,7 +14,7 @@ import {
   type PlayerWhipSummaryEntry,
 } from "@/lib/partyWhips/playerWhipSummary";
 import { ObjectId } from "mongodb";
-import { getGameState } from "@/lib/gameState";
+import { getCachedGameStateCore } from "@/lib/gameState";
 import { isBillWhipInCurrentPhase } from "@/lib/congress/billWhipPhase";
 import { billsCollection } from "@/lib/db/repositories/bills";
 import { billWhipsCollection } from "@/lib/db/repositories/billWhips";
@@ -98,7 +98,7 @@ export async function GET(request: Request, { params }: RouteParams) {
     const searchParams = new URL(request.url).searchParams;
     const selectedStateId = searchParams.get("stateId");
     const now = new Date();
-    const gameStateForBills = await getGameState(db);
+    const gameStateForBills = await getCachedGameStateCore(db);
     const currentTurnForBills = gameStateForBills?.currentTurn ?? 0;
     const stillOpen = (turnField: string, dateField: string) => ({
       $or: [

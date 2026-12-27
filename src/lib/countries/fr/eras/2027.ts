@@ -1,17 +1,71 @@
 import type { CountryEraOverride } from "../../contract";
 
 /**
- * FR, 2027. Generated; regenerate with gen-country-eras.ts FR --force.
- * Differences only; everything not named here comes from base modules.
- * No per-era orders of battle: falls back to the base set.
+ * France 2027 — Fifth Republic continuity override.
  *
- * `usdExchangeRate` anchors one unit of the seeded currency. Base is per-FRF;
- * 2027 seeds in EUR, so it is scaled by the cross rate: 0.238 x 4.2 / 0.92.
- * Unset, anchor normalization and seeded EUR budget disagree ~4.6x.
+ * The National Assembly is the modern 577-seat chamber (post-1986 boundaries;
+ * 577 seats in the 2024 election) and the Senate has 348 seats. The 2027 seed
+ * is a continuity calibration from the latest completed national election, not
+ * a forecast. `usdExchangeRate` anchors one euro: EUR 0.92 per USD; the base
+ * FRF rate is the ~1979 legacy row and must be rescaled for the EUR-denominated
+ * 2027 budget and regions. `majorPartyIds` list the five modeled 2027 rosters.
  */
 export const FR_2027: CountryEraOverride = {
   preset: "2027-default",
   config: {
-    usdExchangeRate: 1.0869565217391304,
+    executiveTitle: "President",
+    headOfStateTitle: "President",
+    governmentType: "presidential",
+    governmentTypeLabel: "Semi-Presidential Republic",
+    coalitionThreshold: 289,
+    legislature: {
+      name: "Parliament",
+      path: "/country/fr/legislature",
+      bicameral: true,
+      lowerChamber: {
+        key: "assembleeNationale",
+        name: "National Assembly",
+        shortName: "Assemblée",
+        seats: 577,
+        description:
+          "577 deputies elected from single-member constituencies by two-round majority vote for five-year terms.",
+        elected: true,
+      },
+      upperChamber: {
+        key: "senat",
+        name: "Senate",
+        shortName: "Sénat",
+        seats: 348,
+        description:
+          "348 senators elected indirectly by an electoral college of local officials for nine-year terms.",
+        elected: true,
+      },
+    },
+    lowerElectionSystem: {
+      termYears: 5,
+      seatsContested: "all",
+      singleMemberConstituencies: true,
+      snapElectionsAllowed: true,
+    },
+    upperElectionSystem: {
+      termYears: 9,
+      seatsContested: "all",
+      singleMemberConstituencies: false,
+      snapElectionsAllowed: false,
+    },
+    electionSystems: {
+      lowerChamber: "pr_hareQuota",
+      upperChamber: "pr_hareQuota",
+      headOfGovernment: "parliamentary",
+      headOfState: "fptp",
+    },
+    majorPartyIds: ["rn", "re", "lfi", "ps", "lr", "eelv", "pcf"],
+    currencyCode: "EUR",
+    usdExchangeRate: 1 / 0.92,
+    centralGovernmentLabel: "State Budget",
+    executiveLabel: "Élysée",
+    tagline: "The Fifth Republic - a semi-presidential power following the 2024 election.",
+    descriptor:
+      "A semi-presidential republic: a directly-elected President leads alongside a Prime Minister answerable to the 577-seat National Assembly, with a 348-seat indirectly-elected Senate.",
   },
 };

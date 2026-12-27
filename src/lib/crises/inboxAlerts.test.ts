@@ -128,4 +128,28 @@ describe("notifyCrisisChanges", () => {
     expect(await notifyCrisisChanges(db, 40)).toBe(0);
     expect(states.bulkWrite).toHaveBeenCalledTimes(1);
   });
+
+  it("alerts players when a crisis moves to a new stage without an open decision", async () => {
+    interactions.map = new Map([
+      [
+        crisisId.toString(),
+        {
+          crisisId,
+          currentNodeId: "terminal",
+          resolvedAt: new Date(),
+          resolutionPath: ["response", "opt_a", "terminal"],
+          decisionTree: [{ nodeId: "terminal", type: "terminal" }],
+        },
+      ],
+    ]);
+    const { db } = setup("response|open|0");
+    expect(await notifyCrisisChanges(db, 40)).toBe(1);
+    const [note] = sent.calls[0] as Array<{ metadata: Record<string, unknown>; title: string }>;
+    expect(note.title).toBe("Port strike: developments");
+    expect(note.metadata).toMatchObject({
+      crisisId: crisisId.toString(),
+      alertTurn: 40,
+      alertKind: "stage",
+    });
+  });
 });

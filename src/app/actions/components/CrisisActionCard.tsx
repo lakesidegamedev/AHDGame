@@ -96,15 +96,15 @@ const SEVERITY_STYLES: Record<
     label: SEVERITY_BAND_LABEL.high,
   },
   medium: {
-    border: "border-amber-500/40",
+    border: "border-warning/40",
     tone: "amber",
-    badge: "bg-amber-500/10 text-amber-400",
+    badge: "bg-warning/15 text-warning",
     label: SEVERITY_BAND_LABEL.medium,
   },
   low: {
-    border: "border-zinc-400/30",
+    border: "border-card-border",
     tone: "zinc",
-    badge: "bg-zinc-400/10 text-zinc-400",
+    badge: "bg-card-elevated text-muted",
     label: SEVERITY_BAND_LABEL.low,
   },
 };

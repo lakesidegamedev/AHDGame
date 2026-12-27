@@ -23,6 +23,14 @@ import { GR_GEOGRAPHY } from "@/lib/countries/gr/geography";
 import { AT_GEOGRAPHY } from "@/lib/countries/at/geography";
 import { FI_GEOGRAPHY } from "@/lib/countries/fi/geography";
 import { CA_GEOGRAPHY } from "@/lib/countries/ca/geography";
+import { IN_GEOGRAPHY } from "@/lib/countries/in/geography";
+import { AU_GEOGRAPHY } from "@/lib/countries/au/geography";
+import { KR_GEOGRAPHY } from "@/lib/countries/kr/geography";
+import { TW_GEOGRAPHY } from "@/lib/countries/tw/geography";
+import { SA_GEOGRAPHY } from "@/lib/countries/sa/geography";
+import { IR_GEOGRAPHY } from "@/lib/countries/ir/geography";
+import { MX_GEOGRAPHY } from "@/lib/countries/mx/geography";
+import { ZA_GEOGRAPHY } from "@/lib/countries/za/geography";
 
 export type { MetricPresetBundle };
 type PresetBundles = Partial<Record<ResetPresetId, MetricPresetBundle>>;
@@ -60,6 +68,14 @@ export const METRIC_PRESET_BUNDLES: Partial<Record<CountryId, PresetBundles>> = 
   FI: FI_GEOGRAPHY.metricPresets,
   GR: GR_GEOGRAPHY.metricPresets,
   CA: CA_GEOGRAPHY.metricPresets,
+  IN: IN_GEOGRAPHY.metricPresets,
+  AU: AU_GEOGRAPHY.metricPresets,
+  KR: KR_GEOGRAPHY.metricPresets,
+  TW: TW_GEOGRAPHY.metricPresets,
+  SA: SA_GEOGRAPHY.metricPresets,
+  IR: IR_GEOGRAPHY.metricPresets,
+  MX: MX_GEOGRAPHY.metricPresets,
+  ZA: ZA_GEOGRAPHY.metricPresets,
 };
 
 /**

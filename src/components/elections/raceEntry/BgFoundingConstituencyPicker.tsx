@@ -28,7 +28,7 @@ export function BgFoundingConstituencyPicker({
         id="bg-founding-constituency"
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        className="w-full rounded-md border border-border bg-background px-3 py-2 text-body"
+        className="w-full rounded-md border border-card-border bg-background px-3 py-2 text-body"
       >
         <option value="">{t("automatic")}</option>
         {BG_1990_CONSTITUENCIES.filter(
@@ -44,7 +44,7 @@ export function BgFoundingConstituencyPicker({
           </option>
         ))}
       </select>
-      <p className="mt-2 text-body text-muted-foreground">{t("filingNote")}</p>
+      <p className="mt-2 text-body text-muted">{t("filingNote")}</p>
     </div>
   );
 }

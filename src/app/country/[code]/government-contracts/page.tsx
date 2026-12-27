@@ -24,7 +24,7 @@ export default async function GovernmentContractsPage({
       ? (query.type as ContractType)
       : "all";
   return (
-    <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
+    <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
       <GovernmentContractsBoard
         key={[countryId, tab, type, query.page, query.tender, query.supplier].join(":")}
         countryId={countryId}
@@ -44,6 +44,6 @@ export default async function GovernmentContractsPage({
         type={type}
         page={normalizePage(typeof query.page === "string" ? query.page : null)}
       />
-    </main>
+    </div>
   );
 }

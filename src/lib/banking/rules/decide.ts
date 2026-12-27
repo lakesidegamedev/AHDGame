@@ -33,6 +33,7 @@ import {
 import { namedLoanAvailableCash, namedLoanHeadroom } from "@/lib/banking/rules/loans";
 import { sbaRates } from "./sba";
 import { corporateLoanSpreadPp } from "@/lib/banking/rules/corporateUnderwriting";
+import { applyRiskTierTerms } from "@/lib/banking/rules/riskTierPolicy";
 import { lifecycleRefusal, type LifecycleAction } from "@/lib/banking/rules/lifecycle";
 import {
   applySupervisoryLendingCap,
@@ -199,6 +200,15 @@ export function decideBankCommand(
     case "inject_capital": {
       const denied = requireCapability(snapshot, charter, "serviceLoanBook");
       if (denied) return denied;
+      if (
+        snapshot.corporationLiquidCurrency !== undefined &&
+        snapshot.corporationLiquidCurrency !== snapshot.currency
+      ) {
+        return refuse(
+          { code: "state", detail: "currency_mismatch" },
+          `Corporation treasury currency (${snapshot.corporationLiquidCurrency}) does not match the bank charter currency (${snapshot.currency}).`
+        );
+      }
       const amount = positiveAmount(command.amount);
       if (amount === null) return refuse({ code: "invalid_amount" }, INVALID_AMOUNT);
       const move = Math.round(amount);
@@ -240,6 +250,15 @@ export function decideBankCommand(
     case "upstream_cash": {
       const denied = requireCapability(snapshot, charter, "serviceLoanBook");
       if (denied) return denied;
+      if (
+        snapshot.corporationLiquidCurrency !== undefined &&
+        snapshot.corporationLiquidCurrency !== snapshot.currency
+      ) {
+        return refuse(
+          { code: "state", detail: "currency_mismatch" },
+          `Corporation treasury currency (${snapshot.corporationLiquidCurrency}) does not match the bank charter currency (${snapshot.currency}).`
+        );
+      }
       const amount = positiveAmount(command.amount);
       if (amount === null) return refuse({ code: "invalid_amount" }, INVALID_AMOUNT);
       const sheet = bankBalanceSheet({
@@ -621,12 +640,19 @@ export function decideBankCommand(
         sbSubsidyPp,
         rawCorporateRate
       );
-      const ratePercent =
+      const baseRatePercent =
         command.borrower.type === "character"
           ? rates.lendingRatePercent + CHARACTER_LOAN_SPREAD_PP
           : sbSubsidyPp > 0
             ? terms.borrower
             : rawCorporateRate;
+      const tierRatePreview = applyRiskTierTerms({
+        baseRatePercent,
+        baseIncomeCap: 0,
+        tier: command.borrower.creditTier,
+        policy: active!.riskTierPolicy,
+      });
+      const ratePercent = tierRatePreview.adjustedRatePercent;
       const cashReserves = namedLoanAvailableCash(
         active!,
         snapshot.reserveRatio,
@@ -652,13 +678,22 @@ export function decideBankCommand(
         command.borrower.type === "corporation"
           ? Math.max(1, command.borrower.smallBusinessCreditMultiplier ?? 1)
           : 1;
-      const incomeCap = rawIncomeCap * sbCreditMultiplier;
+      const riskTierAdjusted = applyRiskTierTerms({
+        baseRatePercent,
+        baseIncomeCap: rawIncomeCap * sbCreditMultiplier,
+        ...(command.borrower.equityCap !== undefined
+          ? { baseEquityCap: command.borrower.equityCap * sbCreditMultiplier }
+          : {}),
+        tier: command.borrower.creditTier,
+        policy: active!.riskTierPolicy,
+      });
+      const incomeCap = riskTierAdjusted.adjustedIncomeCap;
       const capInput = {
         bankCashReserves: cashReserves,
         lendableHeadroom: headroom,
         incomeCap,
-        ...(command.borrower.equityCap !== undefined
-          ? { equityCap: command.borrower.equityCap * sbCreditMultiplier }
+        ...(riskTierAdjusted.adjustedEquityCap !== undefined
+          ? { equityCap: riskTierAdjusted.adjustedEquityCap }
           : {}),
       };
       const maxPrincipal = namedLoanPrincipalCap(capInput);
@@ -850,14 +885,22 @@ export function decideBankCommand(
         command.borrower.type === "corporation"
           ? Math.max(1, command.borrower.smallBusinessCreditMultiplier ?? 1)
           : 1;
-      const incomeCap =
-        multiplier *
-        maxPrincipalFromIncome({
-          incomePerTurn: command.borrower.incomePerTurn,
-          committedPaymentPerTurn: command.borrower.committedPaymentPerTurn,
-          ratePercent: command.ratePercent,
-          termTurns: command.termTurns,
-        });
+      const rawIncomeCap = maxPrincipalFromIncome({
+        incomePerTurn: command.borrower.incomePerTurn,
+        committedPaymentPerTurn: command.borrower.committedPaymentPerTurn,
+        ratePercent: command.ratePercent,
+        termTurns: command.termTurns,
+      });
+      const riskTierAdjusted = applyRiskTierTerms({
+        baseRatePercent: command.ratePercent,
+        baseIncomeCap: multiplier * rawIncomeCap,
+        ...(command.borrower.equityCap !== undefined
+          ? { baseEquityCap: command.borrower.equityCap * multiplier }
+          : {}),
+        tier: command.borrower.creditTier,
+        policy: active!.riskTierPolicy,
+      });
+      const incomeCap = riskTierAdjusted.adjustedIncomeCap;
       if (principal > incomeCap) {
         return refuse(
           { code: "cap", cap: "income", max: incomeCap },
@@ -865,12 +908,12 @@ export function decideBankCommand(
         );
       }
       if (
-        command.borrower.equityCap !== undefined &&
-        principal > Math.max(0, command.borrower.equityCap * multiplier)
+        riskTierAdjusted.adjustedEquityCap !== undefined &&
+        principal > Math.max(0, riskTierAdjusted.adjustedEquityCap)
       ) {
         return refuse(
-          { code: "cap", cap: "equity", max: Math.max(0, command.borrower.equityCap * multiplier) },
-          `Principal exceeds corporate leverage limit (max ${Math.floor(Math.max(0, command.borrower.equityCap * multiplier))})`
+          { code: "cap", cap: "equity", max: Math.max(0, riskTierAdjusted.adjustedEquityCap) },
+          `Principal exceeds corporate leverage limit (max ${Math.floor(Math.max(0, riskTierAdjusted.adjustedEquityCap))})`
         );
       }
       const quote = quoteLoanOrigination(principal, snapshot.currency, command.originationFee ?? 0);

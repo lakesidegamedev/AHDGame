@@ -787,9 +787,10 @@ describe("decoupled funded price pace, smoothing and attribution reconciliation"
     expect(out.reachablePrices?.FR).toBeLessThan(ceiling);
     expect(out.scarcityMultByCountry?.DE).toBeLessThan(4);
     expect(out.scarcityMultByCountry?.FR).toBeLessThan(4);
-    // Fully embargoed country stays on isolated scarcity ceiling.
+    // Fully embargoed country stays on isolated scarcity ceiling price,
+    // stepping smoothly down by maxMove (2.5%) toward its finite S/D target.
     expect(out.nationalPrices?.RU).toBeCloseTo(ceiling, 2);
-    expect(out.scarcityMultByCountry?.RU).toBe(4);
+    expect(out.scarcityMultByCountry?.RU).toBeCloseTo(3.9, 5);
   });
 
   it("does not let stale low clearing asks pull global or national prices down during an active shortage", () => {

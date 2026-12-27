@@ -53,7 +53,7 @@ export function ClaimButton({ kind }: ClaimButtonProps) {
       >
         {busy ? "Creating…" : label}
       </button>
-      <InlineError error={error} className="text-body text-red-500" />
+      <InlineError error={error} className="text-body text-error" />
     </div>
   );
 }

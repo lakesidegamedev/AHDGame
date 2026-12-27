@@ -16,6 +16,12 @@
       "dynamic": 1,
       "untyped": 1
     },
+    "src/app/api/internal/world-access/mutate/route.ts": {
+      "dynamic": 1
+    },
+    "src/app/api/internal/world-access/query/route.ts": {
+      "dynamic": 1
+    },
     "src/app/api/upload/avatar/route.ts": {
       "dynamic": 1,
       "untyped": 1

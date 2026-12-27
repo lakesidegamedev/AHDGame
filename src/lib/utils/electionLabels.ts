@@ -89,6 +89,16 @@ export const ELECTION_TYPE_LABEL_MAP: Record<string, string> = {
   snap_caCommons: "Snap House of Commons",
   special_caCommons: "Commons By-Election",
   provincialLegislature: "Provincial Legislature",
+  mxDeputies: "Chamber of Deputies",
+  mxSenate: "Senate of the Republic",
+  zaNationalAssembly: "National Assembly",
+  lokSabha: "Lok Sabha",
+  rajyaSabha: "Rajya Sabha",
+  auHouse: "House of Representatives",
+  krNationalAssembly: "National Assembly",
+  legislativeYuan: "Legislative Yuan",
+  majlisAlShura: "Majlis al-Shura",
+  irMajlis: "Islamic Consultative Assembly",
 };
 
 /** Short labels used in win/loss notifications (space-constrained contexts). */
@@ -155,6 +165,16 @@ export const ELECTION_TYPE_SHORT_LABEL: Record<string, string> = {
   rtxAssembly: "Assembly",
   nenAssembly: "Assembly",
   rcaAssembly: "Assembly",
+  mxDeputies: "Deputies",
+  mxSenate: "Senate",
+  zaNationalAssembly: "Assembly",
+  lokSabha: "Lok Sabha",
+  rajyaSabha: "Rajya Sabha",
+  auHouse: "House",
+  krNationalAssembly: "Assembly",
+  legislativeYuan: "Yuan",
+  majlisAlShura: "Shura",
+  irMajlis: "Majlis",
 };
 
 /**
@@ -168,6 +188,19 @@ const COUNTRY_ELECTION_TYPE_LABELS: Partial<Record<CountryId, Record<string, str
     regionalCouncil: "State House of Assembly",
     // senate override omitted — equals the canonical "Senate".
   },
+};
+
+/**
+ * Display-only labels for office keys that appear on election records without
+ * an entry in `ELECTION_TYPE_LABEL_MAP` (which `electionMethod.test.ts` pins to
+ * `POSITION_BY_ELECTION_TYPE`). Keeping them here avoids changing election
+ * method resolution while ensuring players never see raw keys like
+ * `radaDeputy`, `dumaDeputy`, or `federationCouncilMember`.
+ */
+const DISPLAY_ONLY_ELECTION_TYPE_LABELS: Readonly<Record<string, string>> = {
+  radaDeputy: "Verkhovna Rada",
+  dumaDeputy: "State Duma",
+  federationCouncilMember: "Federation Council",
 };
 
 /**
@@ -199,7 +232,12 @@ function humanizeElectionType(electionType: string): string {
  */
 export function formatElectionTypeLabel(electionType: string, countryId?: CountryId): string {
   const override = countryId ? COUNTRY_ELECTION_TYPE_LABELS[countryId]?.[electionType] : undefined;
-  return override ?? ELECTION_TYPE_LABEL_MAP[electionType] ?? humanizeElectionType(electionType);
+  return (
+    override ??
+    ELECTION_TYPE_LABEL_MAP[electionType] ??
+    DISPLAY_ONLY_ELECTION_TYPE_LABELS[electionType] ??
+    humanizeElectionType(electionType)
+  );
 }
 
 /**
@@ -313,6 +351,16 @@ export const MULTI_SEAT_TYPES: ReadonlySet<string> = new Set([
   // DD Land assemblies — same multi-seat PR shape; without this each Land
   // would collapse to a single Landtag deputy.
   "landAssembly",
+  "mxDeputies",
+  "mxSenate",
+  "zaNationalAssembly",
+  "lokSabha",
+  "rajyaSabha",
+  "auHouse",
+  "krNationalAssembly",
+  "legislativeYuan",
+  "majlisAlShura",
+  "irMajlis",
 ]);
 
 /**
@@ -391,6 +439,16 @@ const CHAMBER_KEY_TO_OFFICE_TYPE: Readonly<Record<string, string>> = {
   grandNationalAssembly: "assemblyDeputy",
   chamberOfDeputies: "deputy",
   federalAssembly: "assemblyDelegate",
+  mxDeputies: "deputy",
+  mxSenate: "mxSenate",
+  zaNationalAssembly: "nationalAssemblyMp",
+  lokSabha: "lokSabhaMp",
+  rajyaSabha: "rajyaSabhaMp",
+  auHouse: "mp",
+  krNationalAssembly: "nationalAssemblyMp",
+  legislativeYuan: "legislativeYuanMp",
+  majlisAlShura: "majlisAlShuraMember",
+  irMajlis: "majlisMp",
 };
 
 /**

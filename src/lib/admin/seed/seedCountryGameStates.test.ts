@@ -3,6 +3,7 @@ import type { Db } from "mongodb";
 import { createMockDb } from "@/lib/test-utils/mockDb";
 import { COUNTRY_ORDER } from "@/lib/constants/countries";
 import { SHIPPING_PRESETS, tierFor } from "@/lib/world/eraRoster";
+import { RP_ACTIVE_COUNTRIES, RP_DEMOTED_TO_BACKGROUND } from "@/lib/world/rp/rpModeManifest";
 import {
   getPresetEnablementCountries,
   getPresetEnablementTier,
@@ -191,7 +192,7 @@ describe("roster-driven enablement", () => {
   it("flags 2027 background countries and clears the flag in other presets (#5702)", async () => {
     const a = collectWrites();
     await seedCountryGameStates(a.db as unknown as Db, "2027-default", 2027);
-    expect(a.writes().find((w) => w.id === "FR")!.set).toMatchObject({
+    expect(a.writes().find((w) => w.id === "IE")!.set).toMatchObject({
       backgroundCountry: true,
       absentInEra: false,
       enabledForPlayers: false,
@@ -266,6 +267,22 @@ describe("roster-driven enablement", () => {
     await expect(seedCountryGameStates(db as unknown as Db, "1968-default", 1968)).rejects.toThrow(
       /No world entity roster/
     );
+  });
+
+  it("opens all 19 non-US Realpolitik Mode powers and demotes CA, PL, SE to background in 2027-default RP mode", async () => {
+    const { db, writes } = collectWrites();
+    await seedCountryGameStates(db as unknown as Db, "2027-default", 2027, () => {}, {
+      regionMode: "rp",
+    });
+    const byId = new Map(writes().map((w) => [w.id, w]));
+    const nonUsActive = RP_ACTIVE_COUNTRIES.filter((id) => id !== "US");
+    expect(nonUsActive).toHaveLength(19);
+    for (const id of nonUsActive) {
+      expect(byId.get(id)?.set.enabledForPlayers, id).toBe(true);
+    }
+    for (const id of RP_DEMOTED_TO_BACKGROUND) {
+      expect(byId.get(id)?.set.enabledForPlayers, id).toBe(false);
+    }
   });
 });
 

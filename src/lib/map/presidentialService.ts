@@ -40,19 +40,32 @@ function partyColor(partyId: string, storedColor?: string): string {
 
 export async function computePresidentialMap(
   db: Db,
-  countryId: CountryId
+  countryId: CountryId,
+  preloaded?: {
+    parties?: Pick<PoliticalParty, "sequentialId" | "name" | "color">[];
+    states?: Array<Pick<State, "_id" | "name">>;
+    gameState?: { preset?: string; currentYear?: number } | null;
+  }
 ): Promise<{
   presidential: Record<string, MapPresidentialState>;
   presidentialElectoralVotes?: Record<string, number>;
   presidentialCandidateNames?: Record<string, string>;
   presidentialCandidateParties?: Record<string, string>;
   presidentialCandidateColors?: Record<string, string>;
-  /** Σ live apportionment EV units (omitted on the early no-data return → panel uses 538). */
+  /** Σ live apportionment EV units (omitted on the early no-data return -> panel uses 538). */
   totalElectoralVotes?: number;
 }> {
   const [parties, allStates] = await Promise.all([
-    politicalPartiesCollection(db).find({ countryId }).toArray(),
-    statesCollection(db).find({ countryId }).toArray(),
+    preloaded?.parties
+      ? Promise.resolve(preloaded.parties)
+      : politicalPartiesCollection(db)
+          .find({ countryId }, { projection: { sequentialId: 1, name: 1, color: 1 } })
+          .toArray(),
+    preloaded?.states
+      ? Promise.resolve(preloaded.states)
+      : statesCollection(db)
+          .find({ countryId }, { projection: { _id: 1, name: 1 } })
+          .toArray(),
   ]);
 
   const partyColorMap = new Map(
@@ -120,7 +133,12 @@ export async function computePresidentialMap(
   // Live apportionment: census-updated `state.houseDistricts` (preset seed as
   // fallback). Equals the preset seed until a decennial census reapportions
   // (P1d-2; golden gate makes this a behavior-preserving swap).
-  const gameState = await (await getGameStateCollection(db)).findOne({ _id: "current" });
+  const gameState =
+    preloaded && "gameState" in preloaded
+      ? preloaded.gameState
+      : await (
+          await getGameStateCollection(db)
+        ).findOne({ _id: "current" }, { projection: { preset: 1, currentYear: 1 } });
   const evUnits = (await loadApportionment(db, gameState?.preset, gameState?.currentYear))
     .electoralVoteUnits;
   // State-set-driven electoral-college total: the sum of the LIVE apportionment

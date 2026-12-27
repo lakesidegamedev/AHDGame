@@ -47,8 +47,8 @@ export async function GET(request: Request, { params }: RouteParams) {
         {
           headers: {
             "Cache-Control": corporation.isPrivate
-              ? "private, no-store, no-transform"
-              : "public, s-maxage=120, stale-while-revalidate=300, no-transform",
+              ? "private, no-store"
+              : "public, s-maxage=120, stale-while-revalidate=300",
           },
         }
       );
@@ -59,8 +59,8 @@ export async function GET(request: Request, { params }: RouteParams) {
     return NextResponse.json(data, {
       headers: {
         "Cache-Control": corporation.isPrivate
-          ? "private, no-store, no-transform"
-          : "public, s-maxage=120, stale-while-revalidate=300, no-transform",
+          ? "private, no-store"
+          : "public, s-maxage=120, stale-while-revalidate=300",
       },
     });
   } catch (error) {

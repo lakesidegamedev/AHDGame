@@ -18,6 +18,9 @@ const actionSchema = z.discriminatedUnion("action", [
     // A8: optional, because an offer that says nothing about a pension is a
     // well-formed offer and every offer made before this shipped says nothing.
     pensionContributionRate: z.number().optional(),
+    benefitsTier: z.enum(["basic", "standard", "comprehensive"]).optional(),
+    workweekHours: z.number().int().optional(),
+    severanceWeeks: z.number().int().optional(),
   }),
   z.object({ action: z.literal("reject") }),
   z.object({ action: z.literal("request_mediation") }),
