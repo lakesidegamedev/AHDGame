@@ -25,7 +25,6 @@ import {
   organizationAdWeight,
   NG_CAMPAIGN_TURNOUT_RATE,
 } from "@/lib/campaignTargeting/rules";
-import { NG_ZONES } from "@/lib/elections/presidential/nigeriaPresidentialElectionEngine";
 import { planTurnSlice } from "@/lib/elections/rules/turnSlice";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { statesCollection } from "@/lib/db/repositories/states";
@@ -112,7 +111,8 @@ export async function accumulateNGPresidentVoteTurn(
   const newByUnit: Record<string, Record<string, number>> = { ...tally.totalVotesByUnit };
   const newTotals: Record<string, number> = { ...tally.totalVotes };
 
-  for (const zone of NG_ZONES) {
+  const zoneIds = states.map((s) => String(s._id));
+  for (const zone of zoneIds) {
     const population = popByZone.get(zone);
     if (!population || population <= 0) continue;
     const pool = population * NG_TURNOUT_RATE * NG_PER_TURN_FRACTION * slicePlan.fraction;

@@ -1,17 +1,8 @@
 "use client";
-import { displayCanadianRegionCode } from "@/lib/countries/ca/regionCodes";
 
 import { useGameEvents } from "@/hooks/useGameEvents";
 
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useOptimistic,
-  useRef,
-  useState,
-  startTransition,
-} from "react";
+import { useCallback, useEffect, useMemo, useOptimistic, useRef, useState, startTransition } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -31,6 +22,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { CountryFlag } from "@/components/CountryFlag";
 import { isMapAvailable, selectElectionGroups } from "@/app/elections/components/electionsMapModel";
 import { useHasSession } from "@/contexts/AuthDataContext";
+import { useActivePreset } from "@/contexts/RegisteredCountriesContext";
 import {
   electionNightTitle,
   pickElectionNightAnchor,
@@ -39,7 +31,7 @@ import { resolveChamberForOffice } from "@/lib/elections/officeResolution";
 import { CommonsCarveUpPanel } from "@/components/uk/elections/CommonsCarveUpPanel";
 import { ManifestoFlavorBar } from "@/components/uk/elections/ManifestoFlavorBar";
 import { buildCommonsCarveUpSlices } from "@/lib/countries/uk/elections/commonsCarveUp";
-import { ELECTION_STATE_NAMES } from "@/app/elections/electionsHelpers";
+import { formatRaceRegion } from "@/lib/utils/raceLocationLabel";
 import { isCommonsGeneralElection } from "@/lib/utils/electionLabels";
 import {
   hasManifestoCampaign,
@@ -113,7 +105,8 @@ interface ElectionsClientProps {
 
 export default function ElectionsClient({ code, initialElections }: ElectionsClientProps) {
   const countryId = code.toUpperCase() as CountryId;
-  const countryName = getCountryDisplayName(countryId);
+  const preset = useActivePreset();
+  const countryName = getCountryDisplayName(countryId, preset);
   const regionLabels = getCountryRegionLabels(countryId);
   const regionLabel = regionLabels?.singular ?? "State";
   const regionLabelPlural = regionLabels?.plural ?? "States";
@@ -280,7 +273,10 @@ export default function ElectionsClient({ code, initialElections }: ElectionsCli
   const manifestoElectionIds = manifestoCampaigns.map(({ id }) => id);
   const manifestos = useCountryManifestos(code, manifestoElectionIds);
 
-  const sections = useMemo(() => buildOfficeSections(countryId, filtered), [countryId, filtered]);
+  const sections = useMemo(
+    () => buildOfficeSections(countryId, filtered, preset),
+    [countryId, filtered, preset]
+  );
   const summary = useMemo(() => summarize(filtered), [filtered]);
 
   // `null` means the viewer has not chosen, so the page opens the largest
@@ -303,8 +299,8 @@ export default function ElectionsClient({ code, initialElections }: ElectionsCli
   const compositionChamber = useMemo(() => {
     if (!filters.race) return null;
     const officeKey = filters.race.includes("-") ? filters.race.split("-")[0] : filters.race;
-    return resolveChamberForOffice(countryId, officeKey);
-  }, [countryId, filters.race]);
+    return resolveChamberForOffice(countryId, officeKey, preset);
+  }, [countryId, filters.race, preset]);
 
   /**
    * UK Commons races carry a demographic carve-up and a manifesto bar. They were
@@ -327,10 +323,7 @@ export default function ElectionsClient({ code, initialElections }: ElectionsCli
               <div key={election.id} className="space-y-3">
                 <ManifestoFlavorBar countryCode={code} electionId={election.id} data={manifestos} />
                 <CommonsCarveUpPanel
-                  regionName={
-                    ELECTION_STATE_NAMES[election.state] ??
-                    displayCanadianRegionCode(election.state)
-                  }
+                  regionName={formatRaceRegion(election.state, countryId)}
                   regionId={election.state}
                   slices={carveUp.slices}
                   topDemographics={carveUp.topDemographics}
@@ -375,7 +368,7 @@ export default function ElectionsClient({ code, initialElections }: ElectionsCli
 
             <ElectionsHero countryName={countryName} summary={summary} showStats />
 
-            {message && (
+            {message && !message.startsWith("✓") && (
               <div className={`rounded-lg p-4 ${getMessageStyle(message)}`}>{message}</div>
             )}
 

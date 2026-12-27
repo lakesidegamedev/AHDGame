@@ -23,6 +23,10 @@ import { bgRegions } from "@/lib/countries/bg/data/bgRegions";
 import { csRegions } from "@/lib/countries/cs/data/csRegions";
 import { blrRegions } from "@/lib/countries/blr/data/blrRegions";
 import { balRegions } from "@/lib/countries/bal/data/balRegions";
+import { RU_REGION_NAMES } from "@/lib/countries/ru/data/ruRegionNames";
+import { ukrRegions2027 } from "@/lib/countries/ukr/data/ukrRegions2027";
+import { ngRegions } from "@/lib/countries/ng/data/ngRegions";
+import { ddRegions } from "@/lib/countries/dd/data/ddRegions";
 import { JP_IDENTITY } from "@/lib/countries/jp/identity";
 import { UK_IDENTITY } from "@/lib/countries/uk/identity";
 import { DE_IDENTITY } from "@/lib/countries/de/identity";
@@ -66,8 +70,9 @@ export const STATE_DISPLAY_NAMES: Partial<Record<CountryId, Record<string, strin
   ZA: ZA_IDENTITY.stateDisplayNames,
   BR: BR_IDENTITY.stateDisplayNames,
   CN: CN_IDENTITY.stateDisplayNames,
+  RU: RU_REGION_NAMES,
   // The prefixed-region countries derive their tables from the seed rosters
-  // below — no hand-maintained copies to drift.
+  // below - no hand-maintained copies to drift.
   ...Object.fromEntries(
     (
       [
@@ -87,6 +92,9 @@ export const STATE_DISPLAY_NAMES: Partial<Record<CountryId, Record<string, strin
         csRegions,
         blrRegions,
         balRegions,
+        ukrRegions2027,
+        ngRegions,
+        ddRegions,
       ] as State[][]
     ).map((regions) => [
       regions[0].countryId,

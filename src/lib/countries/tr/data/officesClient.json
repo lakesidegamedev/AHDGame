@@ -65,6 +65,7 @@
   },
   "eraOverrides": {
     "2027-default": {
+      "governmentType": "presidential",
       "legislature": {
         "name": "Grand National Assembly",
         "lowerChamber": {
@@ -74,7 +75,32 @@
           "seats": 600,
           "description": "600 deputies elected by proportional representation across multi-member districts to five-year terms (2018 constitutional reform)."
         }
-      }
+      },
+      "officeTypes": [
+        {
+          "key": "president",
+          "label": "President",
+          "labelPlural": "Presidents",
+          "isExecutive": true,
+          "isSubNational": false,
+          "isHeadOfState": true
+        },
+        {
+          "key": "deputy",
+          "label": "Deputy",
+          "labelPlural": "Deputies",
+          "chamberKey": "milletMeclisi",
+          "isExecutive": false,
+          "isSubNational": false
+        },
+        {
+          "key": "centralBankChair",
+          "label": "Governor of the Central Bank of Turkey",
+          "labelPlural": "Governors of the Central Bank of Turkey",
+          "isExecutive": false,
+          "isSubNational": false
+        }
+      ]
     },
     "1953-default": {
       "legislature": {

@@ -77,7 +77,10 @@ import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
 import { settlementCrisesCollection } from "@/lib/db/repositories/settlementCrises";
 import { isFreeAccessOn } from "@/lib/freeAccess";
 import { hasLakesideEntitlement } from "@/lib/lakesideEntitlements";
-import { canCreateAdditionalCharacter } from "@/lib/auth/rules/characterSlots";
+import {
+  canCreateAdditionalCharacter,
+  validateSecondProfileAgeGate,
+} from "@/lib/auth/rules/characterSlots";
 
 /**
  * Whether to show the "Campaign Manager" navbar link. Returns true for: admins,
@@ -657,6 +660,7 @@ export async function GET() {
 
     let adminCharacters = null;
     let canCreateSecondProfile = false;
+    let secondProfileUnlockAt: string | null = null;
     let adminImperialCharacter: {
       id: string;
       name: string;
@@ -675,6 +679,7 @@ export async function GET() {
             currentOffice: 1,
             nationalInfluence: 1,
             actions: 1,
+            createdAt: 1,
           })
           .toArray(),
         user.isAdmin && user.activeImperialCharacterId
@@ -727,6 +732,16 @@ export async function GET() {
           secondProfileEnabled,
           activeCharacterCount: allChars.length,
         });
+      const ageCheck = validateSecondProfileAgeGate({
+        isAdmin: user.isAdmin === true,
+        isTestMode,
+        secondProfileEnabled,
+        existingCharacterCreatedAts: allChars.map((c) =>
+          c.createdAt instanceof Date ? c.createdAt : null
+        ),
+        accountCreatedAt: user.createdAt instanceof Date ? user.createdAt : null,
+      });
+      secondProfileUnlockAt = ageCheck.ok ? null : ageCheck.unlockAt.toISOString();
 
       if (allChars.length > 1 || imperialChar || canCreateSecondProfile) {
         adminCharacters = allChars.map((c) => ({
@@ -937,6 +952,7 @@ export async function GET() {
         adminCharacters,
         canCreateSecondProfile,
         secondProfileEnabled,
+        secondProfileUnlockAt,
         imperialCharacter: adminImperialCharacter,
         isImperialMode,
         wikiDisabled,

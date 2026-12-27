@@ -29,12 +29,14 @@ import type { NationalBudgetProfile } from "@/lib/appropriations/rules/countryBu
 import { projectSupplyStatement, type SupplyStatement } from "@/lib/appropriations/rules/statement";
 import { apiErrorText } from "@/lib/errors/catalog";
 import { formatPercent } from "@/lib/ui/numbers";
+import { formatBudgetAmount } from "./supplyMoneyFormat";
 import {
   BonusImpactPills,
   EffectStrengthMeter,
   NationalMetricImpactPanel,
 } from "./BonusImpactPills";
-import { formatBudgetAmount, usesCompactBudgetScale } from "./supplyMoneyFormat";
+import { usesCompactBudgetScale } from "./supplyMoneyFormat";
+import { useBudgetCurrencyFormat } from "./useBudgetCurrencyFormat";
 
 interface OmnibusAmendmentPanelProps {
   billId: string;
@@ -285,6 +287,19 @@ export function OmnibusAmendmentPanel({
   const upperRev = upperKey ? chamberApprovedRevision?.[upperKey] : undefined;
   const currency = statement?.currencyCode ?? "USD";
   const inMillions = usesCompactBudgetScale(statement?.baselineTotal);
+  const budgetFmt = useBudgetCurrencyFormat(currency);
+  const formatPreviewMoney = (value: number | null | undefined, unavailableLabel: string) => {
+    if (inMillions) {
+      return budgetFmt.formatCompact(value, { compactScale: true, unavailableLabel });
+    }
+    if (value === null || value === undefined || !Number.isFinite(value)) return unavailableLabel;
+    const converted = budgetFmt.convertLocalToDisplay(value);
+    const sign = converted < 0 ? "-" : "";
+    return `${sign}${budgetFmt.displaySymbol}${Math.abs(converted).toLocaleString("en-US", {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    })}`;
+  };
   const originalDraftLabel = budgetProfile
     ? t("originalExecutiveDraft", {
         executive: budgetProfile.executiveTitle.toLowerCase(),
@@ -565,12 +580,7 @@ export function OmnibusAmendmentPanel({
                 <div className="bg-card px-3.5 py-2.5">
                   <dt className="text-body-sm text-muted">{t("amendedYear1Total")}</dt>
                   <dd className="mt-0.5 font-mono text-body-lg font-bold tabular-nums text-foreground">
-                    {formatMoney(
-                      draftPreview.proposedTotal,
-                      currency,
-                      inMillions,
-                      t("unavailable")
-                    )}
+                    {formatPreviewMoney(draftPreview.proposedTotal, t("unavailable"))}
                   </dd>
                 </div>
                 <div className="bg-card px-3.5 py-2.5">
@@ -578,10 +588,8 @@ export function OmnibusAmendmentPanel({
                     {t("amendedMultiYearTotal", { years: durationYears })}
                   </dt>
                   <dd className="mt-0.5 font-mono text-body-lg font-bold tabular-nums text-gold">
-                    {formatMoney(
+                    {formatPreviewMoney(
                       draftPreview.multiYearSchedule?.fourYearTotal,
-                      currency,
-                      inMillions,
                       t("unavailable")
                     )}
                   </dd>

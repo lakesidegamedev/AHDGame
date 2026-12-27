@@ -11,6 +11,13 @@ import type { CountryEraOverride } from "../../contract";
 export const RU_2027: CountryEraOverride = {
   preset: "2027-default",
   config: {
+    flagEmoji: "🇷🇺",
+    executiveRealmPhrase: "the Russian Federation",
+    regionLabel: "Region",
+    regionLabelPlural: "Regions",
+    subNationalChamber: undefined,
+    hasLeaderConfidenceModel: false,
+    confidenceVoteMechanism: false,
     executiveTitle: "President",
     headOfStateTitle: "President",
     governmentType: "presidential",

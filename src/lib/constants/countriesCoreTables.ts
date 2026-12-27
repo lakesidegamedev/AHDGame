@@ -122,6 +122,13 @@ export const COUNTRIES_WITH_PRESIDENTIAL_ELECTION_CYCLES = new Set<CountryId>([
   "US",
   "BR",
   "MX",
+  "IR",
+  "KR",
+  "TW",
+  "FR",
+  "RU",
+  "UKR",
+  "TR",
   ...COUNTRIES_WITH_BESPOKE_PRESIDENTIAL_ELECTIONS,
 ]);
 

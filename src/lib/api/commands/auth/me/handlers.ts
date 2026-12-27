@@ -53,6 +53,7 @@ import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 import {
   canCreateAdditionalCharacter,
   requiresDistinctCountryForSecondProfile,
+  validateSecondProfileAgeGate,
 } from "@/lib/auth/rules/characterSlots";
 
 function getPatreonAdPreference(
@@ -391,10 +392,10 @@ export const GET = withNoStore(async () => {
     const ownedCharacters =
       shouldInspectAllChars && typeof charsCol?.find === "function"
         ? await charsCol
-            .find({ userId: new ObjectId(userId) }, { projection: { countryId: 1 } })
+            .find({ userId: new ObjectId(userId) }, { projection: { countryId: 1, createdAt: 1 } })
             .toArray()
         : character
-          ? [{ countryId: character.countryId }]
+          ? [{ countryId: character.countryId, createdAt: character.createdAt }]
           : [];
     const ownedCountryIds = ownedCharacters
       .map((c) => (typeof c.countryId === "string" ? c.countryId : ""))
@@ -405,6 +406,18 @@ export const GET = withNoStore(async () => {
       secondProfileEnabled,
       activeCharacterCount: ownedCharacters.length,
     });
+    const secondProfileAgeCheck = validateSecondProfileAgeGate({
+      isAdmin,
+      isTestMode,
+      secondProfileEnabled,
+      existingCharacterCreatedAts: ownedCharacters.map((c) =>
+        c.createdAt instanceof Date ? c.createdAt : null
+      ),
+      accountCreatedAt: user?.createdAt instanceof Date ? user.createdAt : null,
+    });
+    const secondProfileUnlockAt = secondProfileAgeCheck.ok
+      ? null
+      : secondProfileAgeCheck.unlockAt.toISOString();
     const occupiedCountryIds = requiresDistinctCountryForSecondProfile({
       isAdmin,
       isTestMode,
@@ -462,6 +475,7 @@ export const GET = withNoStore(async () => {
           hasCharacter: !!character || !!imperialCharacter,
           canCreateCharacter,
           secondProfileEnabled,
+          secondProfileUnlockAt,
           occupiedCountryIds,
           ...(worldGateEnabled
             ? {

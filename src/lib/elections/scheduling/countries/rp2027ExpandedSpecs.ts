@@ -333,3 +333,11 @@ export async function ensureIRPresidentialElection(
 ): Promise<void> {
   await ensureNationalPresidentElectionForCountry("IR", now, inFlightTurn);
 }
+
+/** TR direct presidential election spawner (5-year cycle, 240 turns, 2027-default only). */
+export async function ensureTRPresidentialElection(
+  now: Date,
+  inFlightTurn?: number
+): Promise<void> {
+  await ensureNationalPresidentElectionForCountry("TR", now, inFlightTurn);
+}

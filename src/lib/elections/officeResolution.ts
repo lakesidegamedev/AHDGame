@@ -19,7 +19,7 @@
 
 import { type CountryId } from "@/lib/constants/countriesCore";
 import {
-  COUNTRY_OFFICES,
+  getCountryOfficeConfig,
   type CountryOfficeChamberConfig,
   type CountryOfficeTypeConfig,
 } from "@/lib/constants/countryOfficesClient";
@@ -34,6 +34,7 @@ export interface ElectionOffice {
   /** Seats in the chamber this office sits in, when it sits in one. */
   chamberSeats: number | null;
   isExecutive: boolean;
+  isHeadOfState: boolean;
   isSubNational: boolean;
   /** Display order: executive, then national chambers, then sub-national. */
   order: number;
@@ -41,7 +42,7 @@ export interface ElectionOffice {
 
 /**
  * Snap elections reuse the ordinary chamber's office under a `snap_` prefix
- * (`snap_commons`, `snap_bundestag`, `snap_shugiin` — see `MULTI_SEAT_TYPES`).
+ * (`snap_commons`, `snap_bundestag`, `snap_shugiin` - see `MULTI_SEAT_TYPES`).
  * They belong in the same section as the regular race for that chamber.
  */
 const SNAP_PREFIX = "snap_";
@@ -58,15 +59,14 @@ const SPECIAL_TO_REGULAR: Readonly<Record<string, string>> = {
 
 const ELECTION_TYPE_TO_CHAMBER_ALIAS: Readonly<Record<string, string>> = {
   mxDeputies: "chamberOfDeputies",
-  mxSenate: "senate",
   zaNationalAssembly: "nationalAssembly",
   auHouse: "houseOfRepresentatives",
   krNationalAssembly: "nationalAssembly",
   irMajlis: "majlis",
 };
 
-function chambersOf(countryId: CountryId): CountryOfficeChamberConfig[] {
-  const config = COUNTRY_OFFICES[countryId];
+function chambersOf(countryId: CountryId, preset?: string): CountryOfficeChamberConfig[] {
+  const config = getCountryOfficeConfig(countryId, preset);
   if (!config) return [];
   return [
     config.legislature?.lowerChamber,
@@ -95,10 +95,10 @@ function orderOf(
  * country does not define are simply absent, so nothing here needs a per-country
  * allowlist.
  */
-export function listCountryOffices(countryId: CountryId): ElectionOffice[] {
-  const config = COUNTRY_OFFICES[countryId];
+export function listCountryOffices(countryId: CountryId, preset?: string): ElectionOffice[] {
+  const config = getCountryOfficeConfig(countryId, preset);
   if (!config) return [];
-  const chambers = chambersOf(countryId);
+  const chambers = chambersOf(countryId, preset);
 
   return config.officeTypes
     .map((office, index) => {
@@ -114,6 +114,7 @@ export function listCountryOffices(countryId: CountryId): ElectionOffice[] {
         sectionLabel: chamber?.name ?? office.labelPlural,
         chamberSeats: chamber?.seats ?? null,
         isExecutive: office.isExecutive,
+        isHeadOfState: Boolean(office.isHeadOfState),
         isSubNational: office.isSubNational,
         order: orderOf(office, chamber) * 100 + index,
       };
@@ -125,14 +126,15 @@ export function listCountryOffices(countryId: CountryId): ElectionOffice[] {
  * The office key an election of this type fills, or null when nothing matches.
  *
  * Callers must handle null by surfacing the race in a catch-all section rather
- * than dropping it — a race the player cannot see is worse than one filed under
+ * than dropping it - a race the player cannot see is worse than one filed under
  * the wrong heading.
  */
 export function resolveOfficeKeyForElectionType(
   countryId: CountryId,
-  electionType: string
+  electionType: string,
+  preset?: string
 ): string | null {
-  const config = COUNTRY_OFFICES[countryId];
+  const config = getCountryOfficeConfig(countryId, preset);
   if (!config) return null;
 
   const rawType =
@@ -155,10 +157,11 @@ export function resolveOfficeKeyForElectionType(
  */
 export function resolveChamberForOffice(
   countryId: CountryId,
-  officeKey: string
+  officeKey: string,
+  preset?: string
 ): CountryOfficeChamberConfig | null {
-  const config = COUNTRY_OFFICES[countryId];
+  const config = getCountryOfficeConfig(countryId, preset);
   const office = config?.officeTypes.find((o) => o.key === officeKey);
   if (!office?.chamberKey) return null;
-  return chambersOf(countryId).find((c) => c.key === office.chamberKey) ?? null;
+  return chambersOf(countryId, preset).find((c) => c.key === office.chamberKey) ?? null;
 }

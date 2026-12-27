@@ -10,7 +10,7 @@ import {
 } from "@/lib/appropriations/rules/earmarkRiders";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { formatCount, formatScore } from "@/lib/ui/numbers";
-import { formatLocalAmount } from "@/lib/utils/formattersCore";
+import { useBudgetCurrencyFormat } from "./useBudgetCurrencyFormat";
 
 interface EarmarkStateOption {
   id: string;
@@ -38,6 +38,7 @@ const controlClass =
   "rounded-lg border border-card-border bg-background px-3 py-1.5 text-body-sm text-foreground focus:border-primary focus:outline-none";
 
 export function EarmarkRidersPanel({ billId, currencyCode, onUpdated }: EarmarkRidersPanelProps) {
+  const budgetFmt = useBudgetCurrencyFormat(currencyCode);
   const [data, setData] = useState<EarmarkRidersResponse | null>(null);
   const [stateId, setStateId] = useState("");
   const [category, setCategory] = useState<string>(EARMARK_ALLOWED_CATEGORIES[0]);
@@ -140,11 +141,11 @@ export function EarmarkRidersPanel({ billId, currencyCode, onUpdated }: EarmarkR
             </span>{" "}
             riders ·{" "}
             <span className="font-mono tabular-nums">
-              {formatLocalAmount(data.totalEarmarkLocal, currencyCode)}
+              {budgetFmt.formatCompact(data.totalEarmarkLocal)}
             </span>{" "}
             of{" "}
             <span className="font-mono tabular-nums">
-              {formatLocalAmount(capLocal, currencyCode)}
+              {budgetFmt.formatCompact(capLocal)}
             </span>{" "}
             cap (5% max)
           </p>
@@ -174,7 +175,7 @@ export function EarmarkRidersPanel({ billId, currencyCode, onUpdated }: EarmarkR
                 <span className="font-mono tabular-nums text-muted">Turn {rider.addedAtTurn}</span>
               </div>
               <span className="font-mono font-semibold tabular-nums text-foreground">
-                +{formatLocalAmount(rider.amountLocal, currencyCode)}
+                +{budgetFmt.formatCompact(rider.amountLocal)}
               </span>
             </li>
           ))}

@@ -80,10 +80,28 @@ const LEGISLATURE_COMPONENTS: Partial<
   CA: SingleChamberParliamentPage,
 };
 
+interface RuModernLegislatureConfig {
+  governmentTypeLabel: string;
+  descriptor: string;
+  lowerChamber: {
+    name: string;
+    seats: number;
+    description: string;
+  };
+  upperChamber?: {
+    name: string;
+    seats: number;
+    description: string;
+    elected?: boolean;
+  };
+}
+
 interface Props {
   countryId: CountryId;
   legislatureName?: string;
   generic?: boolean;
+  lowerChamberKey?: string;
+  ruModernConfig?: RuModernLegislatureConfig;
   hungarianElectoralDecisions?: boolean;
   romanianElectoralDecision?: boolean;
   bulgarianConstitutionalDecision?: boolean;
@@ -94,6 +112,8 @@ export default function LegislatureClient({
   countryId,
   legislatureName,
   generic,
+  lowerChamberKey,
+  ruModernConfig,
   hungarianElectoralDecisions,
   romanianElectoralDecision,
   bulgarianConstitutionalDecision,
@@ -101,7 +121,11 @@ export default function LegislatureClient({
 }: Props) {
   const t = useTranslations("worldConflicts.russianLegislature");
   const displayedName = legislatureName ?? getCountryOfficeConfig(countryId).legislature.name;
-  const PageComponent = LEGISLATURE_COMPONENTS[countryId];
+  const isRuNonSoviet =
+    countryHasFeature("ruUi", countryId) &&
+    lowerChamberKey !== undefined &&
+    lowerChamberKey !== "sovietOfTheUnion";
+  const PageComponent = isRuNonSoviet ? undefined : LEGISLATURE_COMPONENTS[countryId];
 
   if (PageComponent && !generic) {
     return (
@@ -109,6 +133,60 @@ export default function LegislatureClient({
         <Suspense fallback={<LegislatureFallback name={displayedName} />}>
           <PageComponent countryId={countryId} ruColdWarSeats={ruColdWarSeats} />
         </Suspense>
+      </div>
+    );
+  }
+
+  if (isRuNonSoviet && !generic) {
+    return (
+      <div className="min-h-screen bg-background px-4 py-6 text-foreground sm:px-6 lg:px-8">
+        <div className="mx-auto max-w-4xl space-y-6">
+          <header className="space-y-2 rounded-xl border border-card-border bg-card p-5 sm:p-6">
+            {ruModernConfig?.governmentTypeLabel && (
+              <p className="text-body-sm font-medium text-muted">
+                {ruModernConfig.governmentTypeLabel}
+              </p>
+            )}
+            <h1 data-coach="nav-legislature" className="text-heading font-bold text-foreground">
+              {displayedName}
+            </h1>
+            {ruModernConfig?.descriptor && (
+              <p className="text-body leading-relaxed text-muted">{ruModernConfig.descriptor}</p>
+            )}
+          </header>
+          {ruModernConfig && (
+            <div className="grid gap-4 sm:grid-cols-2">
+              <section className="space-y-2 rounded-xl border border-card-border bg-card p-5">
+                <div className="flex items-baseline justify-between gap-3">
+                  <h2 className="text-body-lg font-semibold text-foreground">
+                    {ruModernConfig.lowerChamber.name}
+                  </h2>
+                  <span className="text-body-sm font-semibold tabular-nums text-muted">
+                    {ruModernConfig.lowerChamber.seats} seats
+                  </span>
+                </div>
+                <p className="text-body-sm leading-relaxed text-muted">
+                  {ruModernConfig.lowerChamber.description}
+                </p>
+              </section>
+              {ruModernConfig.upperChamber && (
+                <section className="space-y-2 rounded-xl border border-card-border bg-card p-5">
+                  <div className="flex items-baseline justify-between gap-3">
+                    <h2 className="text-body-lg font-semibold text-foreground">
+                      {ruModernConfig.upperChamber.name}
+                    </h2>
+                    <span className="text-body-sm font-semibold tabular-nums text-muted">
+                      {ruModernConfig.upperChamber.seats} seats
+                    </span>
+                  </div>
+                  <p className="text-body-sm leading-relaxed text-muted">
+                    {ruModernConfig.upperChamber.description}
+                  </p>
+                </section>
+              )}
+            </div>
+          )}
+        </div>
       </div>
     );
   }

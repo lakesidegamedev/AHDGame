@@ -1,6 +1,7 @@
 export const STANDARD_CHARACTER_LIMIT = 1;
 export const SECOND_PROFILE_CHARACTER_LIMIT = 2;
 export const TEST_MODE_CHARACTER_LIMIT = 3;
+export const SECOND_PROFILE_MIN_ACCOUNT_AGE_MS = 24 * 60 * 60 * 1000;
 
 export interface CharacterLimitInput {
   isAdmin: boolean;
@@ -63,4 +64,57 @@ export function validateCharacterCountrySlot(
     };
   }
   return { ok: true };
+}
+
+export type SecondProfileAgeGateResult =
+  | { ok: true; unlockAt: null }
+  | { ok: false; unlockAt: Date; remainingHours: number; error: string };
+
+/**
+ * Enforce the 24-hour waiting period before a non-admin player may found a
+ * second character in another country. Anchors on the earliest valid existing
+ * character creation timestamp, falling back to `accountCreatedAt`.
+ */
+export function validateSecondProfileAgeGate(
+  input: CharacterLimitInput & {
+    existingCharacterCreatedAts?: readonly (Date | null | undefined)[];
+    accountCreatedAt?: Date | null;
+    now?: Date;
+  }
+): SecondProfileAgeGateResult {
+  if (input.isAdmin || input.isTestMode || !input.secondProfileEnabled) {
+    return { ok: true, unlockAt: null };
+  }
+  if (!input.existingCharacterCreatedAts || input.existingCharacterCreatedAts.length === 0) {
+    return { ok: true, unlockAt: null };
+  }
+  let anchor: Date | null = null;
+  for (const candidate of input.existingCharacterCreatedAts) {
+    if (candidate instanceof Date && !Number.isNaN(candidate.getTime())) {
+      if (!anchor || candidate.getTime() < anchor.getTime()) {
+        anchor = candidate;
+      }
+    }
+  }
+  if (!anchor && input.accountCreatedAt instanceof Date && !Number.isNaN(input.accountCreatedAt.getTime())) {
+    anchor = input.accountCreatedAt;
+  }
+  if (!anchor) {
+    return { ok: true, unlockAt: null };
+  }
+  const unlockAt = new Date(anchor.getTime() + SECOND_PROFILE_MIN_ACCOUNT_AGE_MS);
+  const now = input.now ?? new Date();
+  if (now.getTime() < unlockAt.getTime()) {
+    const remainingHours = Math.max(1, Math.ceil((unlockAt.getTime() - now.getTime()) / 3_600_000));
+    return {
+      ok: false,
+      unlockAt,
+      remainingHours,
+      error:
+        "You can create a second character in another country in " +
+        remainingHours +
+        " hour(s) (24 hours after your first character).",
+    };
+  }
+  return { ok: true, unlockAt: null };
 }

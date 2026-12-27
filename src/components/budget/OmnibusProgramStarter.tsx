@@ -14,11 +14,9 @@ import {
 } from "@/lib/appropriations/rules/fiscalPackage";
 import { BonusImpactPills, EffectStrengthMeter } from "./BonusImpactPills";
 import {
-  formatBudgetAmount,
-  formatExactCurrency,
-  formatSignedBudgetAmount,
   usesCompactBudgetScale,
 } from "./supplyMoneyFormat";
+import { useBudgetCurrencyFormat } from "./useBudgetCurrencyFormat";
 
 const field =
   "rounded-lg border border-card-border bg-background px-2.5 py-1 text-body-sm text-foreground focus:border-primary focus:outline-none";
@@ -60,10 +58,12 @@ export function OmnibusProgramStarter({
   if (availablePrograms.length === 0 && startedPrograms.length === 0) return null;
 
   const compact = usesCompactBudgetScale(referenceTotal);
-  const fmt = (v: number | null | undefined) => formatBudgetAmount(v, currencyCode, compact);
+  const budgetFmt = useBudgetCurrencyFormat(currencyCode);
+  const fmt = (v: number | null | undefined) =>
+    budgetFmt.formatCompact(v, { compactScale: compact });
   const fmtSigned = (v: number | null | undefined) =>
-    formatSignedBudgetAmount(v, currencyCode, compact);
-  const exact = (v: number | null | undefined) => formatExactCurrency(v, currencyCode);
+    budgetFmt.formatCompact(v, { compactScale: compact, signed: true });
+  const exact = (v: number | null | undefined) => budgetFmt.formatFull(v);
 
   const startedIds = new Set(startedPrograms.map((p) => p.programId));
   const startedLines = startedProgramStatementLines(availablePrograms, startedPrograms);

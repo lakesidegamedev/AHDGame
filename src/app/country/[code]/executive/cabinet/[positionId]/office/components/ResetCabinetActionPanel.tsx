@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useToast } from "@/contexts/ToastContext";
+import { toastErrorText } from "@/lib/errors/catalog";
 import type { CabinetOfficeData } from "../useCabinetOffice";
 import { useTranslations } from "next-intl";
 
@@ -23,12 +24,12 @@ const COST_CLASS_LABELS: Record<ResetAction["costClass"], string> = {
 
 function formatStrength(strength: number, costClass: ResetAction["costClass"]): string {
   const durationTurns = costClass === "Staff" ? 12 : 24;
-  if (!Number.isFinite(strength)) return "—";
+  if (!Number.isFinite(strength)) return "-";
   return `+${strength.toFixed(2)} pts · ${durationTurns} turns`;
 }
 
 function formatOperatingCost(cost: number, currencySymbol: string): string {
-  if (!Number.isFinite(cost)) return "—";
+  if (!Number.isFinite(cost)) return "-";
   if (cost <= 0) return "No cash cost";
   return `${currencySymbol}${Math.round(cost).toLocaleString()}`;
 }
@@ -76,14 +77,18 @@ export function ResetCabinetActionPanel({
           "cooldown",
         ] as const;
         const blocked = knownReasons.find((entry) => entry === payload.error) ?? reason;
-        throw new Error(
-          blocked ? translate(`blocked.${blocked}`) : (payload.error ?? "Cabinet action failed")
+        showToast(
+          blocked
+            ? translate(`blocked.${blocked}`)
+            : toastErrorText(payload, "Cabinet action failed. Please try again."),
+          "error"
         );
+        return;
       }
       showToast("Cabinet action is now active", "success");
       onUpdate();
-    } catch (error) {
-      showToast(error instanceof Error ? error.message : "Cabinet action failed", "error");
+    } catch {
+      showToast("Cabinet action failed. Please try again.", "error");
     } finally {
       setSubmitting(null);
     }

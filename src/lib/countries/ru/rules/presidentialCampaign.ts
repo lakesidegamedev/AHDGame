@@ -1,15 +1,22 @@
+import {
+  COUNTRIES_WITH_BESPOKE_PRESIDENTIAL_ELECTIONS,
+  type CountryId,
+} from "@/lib/constants/countriesCoreTables";
+
 /**
- * Russian presidential races count a nationwide popular ballot.
- * usesLegacyPresidentialCampaign keeps Russia out of US-style delegate,
- * electoral-college accumulation and tally initialization.
+ * Only the US electoral-college race and bespoke presidential engines (NG)
+ * use legacy US-style delegate, electoral-college accumulation, and tally
+ * initialization. All other direct national presidential races use the
+ * generic national ballot pipeline.
  */
 export function usesLegacyPresidentialCampaign(election: {
   electionType: string;
   countryId?: string | null;
 }): boolean {
+  const countryId = election.countryId ?? "US";
   return (
     election.electionType === "president" &&
-    election.countryId !== "RU" &&
-    election.countryId !== "BR"
+    (countryId === "US" ||
+      COUNTRIES_WITH_BESPOKE_PRESIDENTIAL_ELECTIONS.has(countryId as CountryId))
   );
 }

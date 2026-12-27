@@ -12,6 +12,7 @@
 
 import { STARTING_YEAR, TURNS_PER_YEAR } from "@/lib/constants/calendar";
 import type { GameState } from "@/lib/db/types/gameState";
+import type { RegionMode } from "@/lib/world/rp/rpModeManifest";
 import { missingPresetEntry } from "@/lib/seeds/contract/seedContractError";
 import { dataPresetFor } from "@/lib/seeds/presetSelector";
 
@@ -40,6 +41,8 @@ export interface CycleAnchorContext {
   foundingPrimaryHours?: number;
   /** Optional override for founding general window (turns). Defaults to 24. */
   foundingGeneralHours?: number;
+  /** `GameState.regionMode`: RP mode runs 12-turn general-only races. */
+  regionMode?: RegionMode;
 }
 
 /**
@@ -195,6 +198,8 @@ export interface PresetElectionYears {
   ruDuma?: number | null;
   /** Russian presidency (2027-default only; 6-year term from the 2024 election). */
   ruPresident?: number | null;
+  /** Turkish presidency (2027-default only; 5-year term from the 2023 election). */
+  trPresident?: number | null;
   /** French presidency (2027-default only; 5-year quinquennat from the 2027 election). */
   frPresident?: number | null;
   /** Ukrainian Verkhovna Rada (2027-default only; wartime deferral past 2027 opening). */
@@ -581,6 +586,7 @@ export const CANONICAL_REAL_ELECTION_YEARS_BY_PRESET: Record<string, PresetElect
     ruRepublicSoviet: null,
     ruDuma: 2031, // five-year term from the 2026 Duma election
     ruPresident: 2030, // six-year term from the 2024 presidential election
+    trPresident: 2028, // five-year term from the 2023 presidential election
     frPresident: 2032, // five-year quinquennat following the 2027 election
     plPresident: 2030, // five-year term following the 2025 Polish presidential election
     ukrRada: 2029, // deferred wartime cycle past 2027 opening
@@ -667,6 +673,8 @@ export interface CycleAnchors {
   ruDuma: number | null;
   /** `null` outside the 2027 preset. */
   ruPresident: number | null;
+  /** `null` outside the 2027 preset. */
+  trPresident: number | null;
   /** `null` outside the 2027 preset. */
   frPresident: number | null;
   /** `null` outside the 2027 preset. */
@@ -771,6 +779,7 @@ export function getCycleAnchors(ctx: CycleAnchorContext): CycleAnchors {
       years.ruUnionCongress == null ? null : endOfYear(years.ruUnionCongress, sy, off),
     ruDuma: years.ruDuma == null ? null : endOfYear(years.ruDuma, sy, off),
     ruPresident: years.ruPresident == null ? null : endOfYear(years.ruPresident, sy, off),
+    trPresident: years.trPresident == null ? null : endOfYear(years.trPresident, sy, off),
     frPresident: years.frPresident == null ? null : endOfYear(years.frPresident, sy, off),
     plPresident: years.plPresident == null ? null : endOfYear(years.plPresident, sy, off),
     ukrRada: years.ukrRada == null ? null : endOfYear(years.ukrRada, sy, off),
@@ -809,7 +818,7 @@ export function getCycleAnchors(ctx: CycleAnchorContext): CycleAnchors {
  */
 export function cycleAnchorContextFromGameState(
   gameState:
-    | Pick<GameState, "startingYear" | "preset" | "preIterationTurns" | "preIteration">
+    | Pick<GameState, "startingYear" | "preset" | "preIterationTurns" | "preIteration" | "regionMode">
     | null
     | undefined
 ): CycleAnchorContext {
@@ -819,6 +828,7 @@ export function cycleAnchorContextFromGameState(
     preset: gameState.preset ?? DEFAULT_CYCLE_ANCHOR_CONTEXT.preset,
     preIterationTurns: gameState.preIterationTurns,
     preIterationActive: gameState.preIteration?.active,
+    ...(gameState.regionMode ? { regionMode: gameState.regionMode } : {}),
     ...(gameState.preIteration?.primaryHours !== undefined && {
       foundingPrimaryHours: gameState.preIteration.primaryHours,
     }),

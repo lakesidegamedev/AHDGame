@@ -329,7 +329,6 @@ export async function bootstrapGameWorld(options: BootstrapOptions) {
         commandEconomyEnabled,
         commandEconomyEnabledBy: "system:bootstrap",
         commandEconomyEnabledAt: new Date().toISOString(),
-        ...(regionMode === "rp" ? { secondProfileEnabled: false } : {}),
       },
     },
     { upsert: true }

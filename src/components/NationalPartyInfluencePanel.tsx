@@ -33,7 +33,7 @@ import {
   type ActionOption,
 } from "./influence/types";
 import { UK_REGIONS } from "@/lib/countries/uk/data/ukRegionDirectory";
-import { ELECTION_STATE_NAMES } from "@/app/elections/electionsHelpers";
+import { formatRaceRegion } from "@/lib/utils/raceLocationLabel";
 import { buildRaceBuckets } from "./influence/raceBuckets";
 import { getRelocationBlockReason } from "./influence/relocationBlockReason";
 import { NppRosterPanel } from "./influence/NppRosterPanel";
@@ -49,14 +49,18 @@ const ROSTER_ACTION_TYPES: ActionOption["type"][] = [
   "reduce_stubbornness",
 ];
 
-function formatStateName(stateId: string): string {
+function formatStateName(stateId: string, countryId: CountryId): string {
   const ukRegion = UK_REGIONS.find((r) => r.id === stateId);
   if (ukRegion) return ukRegion.name;
-  return ELECTION_STATE_NAMES[stateId] ?? stateId;
+  return formatRaceRegion(stateId, countryId);
 }
 
-function getStateDisplayName(stateId: string, stateNames?: Record<string, string>): string {
-  return stateNames?.[stateId] ?? formatStateName(stateId);
+function getStateDisplayName(
+  stateId: string,
+  countryId: CountryId,
+  stateNames?: Record<string, string>
+): string {
+  return stateNames?.[stateId] ?? formatStateName(stateId, countryId);
 }
 
 function formatNationalNppStat(value: number) {
@@ -446,7 +450,7 @@ export function NationalPartyInfluencePanel({
   const rosterActions = data.actions.filter((a) => ROSTER_ACTION_TYPES.includes(a.type));
 
   const statesWithNPPs = sortByRegionLabel(Object.keys(data.nppsByState), (state) =>
-    getStateDisplayName(state, data.stateNames)
+    getStateDisplayName(state, countryUpper, data.stateNames)
   );
   const nppsInSelectedState = selectedRace
     ? (racesInSelectedState.find((r) => r.key === selectedRace)?.npps ?? [])
@@ -568,7 +572,7 @@ export function NationalPartyInfluencePanel({
                   <option value="">-- Select a {regionLabelLower} --</option>
                   {statesWithNPPs.map((state) => (
                     <option key={state} value={state}>
-                      {getStateDisplayName(state, data.stateNames)} (
+                      {getStateDisplayName(state, countryUpper, data.stateNames)} (
                       {data.nppsByState[state].length} NPP
                       {data.nppsByState[state].length !== 1 ? "s" : ""})
                     </option>
@@ -754,7 +758,7 @@ export function NationalPartyInfluencePanel({
                               {electionsInState.length === 0 && (
                                 <p className="mt-1 text-body-sm text-muted">
                                   No active elections in{" "}
-                                  {getStateDisplayName(selectedState, data.stateNames)}
+                                  {getStateDisplayName(selectedState, countryUpper, data.stateNames)}
                                 </p>
                               )}
                             </div>

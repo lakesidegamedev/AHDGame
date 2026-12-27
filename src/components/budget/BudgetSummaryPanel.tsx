@@ -1,5 +1,8 @@
+"use client";
+
 import { formatMoney } from "@/lib/ui/numbers";
 import { formatCurrencyCompactChip, formatFundsCompact1dp } from "@/lib/utils/formattersCore";
+import { useBudgetCurrencyFormat } from "./useBudgetCurrencyFormat";
 
 export interface BudgetStatItem {
   label: string;
@@ -13,6 +16,8 @@ export interface BudgetSummaryPanelProps {
   title: string;
   /** Currency symbol for the displayed amounts */
   currencySymbol?: string;
+  /** Native ISO currency code when conversion to display preference is desired */
+  currencyCode?: string;
   /** Ordered list of stats to display */
   stats: BudgetStatItem[];
   /** Net balance (revenue - spending). Drives the border colour. */
@@ -33,10 +38,14 @@ function formatAmount(amount: number, symbol: string): string {
 export function BudgetSummaryPanel({
   title,
   currencySymbol = "$",
+  currencyCode,
   stats,
   balance,
   warningBadge,
 }: BudgetSummaryPanelProps) {
+  const budgetFmt = useBudgetCurrencyFormat(currencyCode, currencySymbol);
+  const effectiveSymbol = currencyCode ? budgetFmt.displaySymbol : currencySymbol;
+  const toDisplay = (v: number) => (currencyCode ? budgetFmt.convertLocalToDisplay(v) : v);
   const borderColor = balance < 0 ? "border-error" : "border-success";
 
   return (
@@ -68,7 +77,7 @@ export function BudgetSummaryPanel({
               className={`text-body font-bold tabular-nums ${stat.colorClass ?? "text-foreground"}`}
             >
               {stat.colorClass && Number.isFinite(stat.value) && stat.value >= 0.5 ? "+" : ""}
-              {formatAmount(stat.value, currencySymbol)}
+              {formatAmount(toDisplay(stat.value), effectiveSymbol)}
             </span>
           </div>
         ))}

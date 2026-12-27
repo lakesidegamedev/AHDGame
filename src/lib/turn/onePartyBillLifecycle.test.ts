@@ -270,10 +270,7 @@ describe("runtime governmentType gating (Phase 1b)", () => {
     vi.mocked(getDb).mockResolvedValue(db as unknown as Db);
   });
 
-  it("skips a country whose countryState governmentType is no longer onePartyState", async () => {
-    // CN's countryState was flipped to parliamentaryRepublic (post-Stage 4
-    // conversion). The per-country lifecycle MUST short-circuit even
-    // though COUNTRY_CONFIGS.CN still seeds governmentType: "onePartyState".
+  it("falls back to the configured country lifecycle after conversion out of onePartyState", async () => {
     db.collection("countryState");
     db.collectionMocks.countryState.findOne.mockResolvedValue({
       _id: "CN",
@@ -285,11 +282,36 @@ describe("runtime governmentType gating (Phase 1b)", () => {
       createdAt: new Date(),
       updatedAt: new Date(),
     });
+    const bill = makeBill({ status: "active", votesFor: 10, votesAgainst: 2 });
+    stubBillFind(db, [bill]);
+
+    const result = await processOnePartyBillLifecycleForCountry("CN", new Date());
+
+    expect(result).toEqual({ enacted: 1, failed: 0 });
+    expect(processRulingPartyConfidenceTurn).not.toHaveBeenCalled();
+  });
+
+  it("stops a converted country when it has been dissolved", async () => {
+    db.collection("countryState");
+    db.collectionMocks.countryState.findOne.mockResolvedValue({
+      _id: "CN",
+      countryId: "CN",
+      governmentType: "parliamentaryRepublic",
+      rulingPartyId: 1,
+      opsVoteMultipliers: null,
+      hasLeaderConfidenceModel: false,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    db.collection("countryGameStates");
+    db.collectionMocks.countryGameStates.findOne.mockResolvedValue({
+      _id: "CN",
+      dissolvedTurn: 4,
+    });
 
     const result = await processOnePartyBillLifecycleForCountry("CN", new Date());
 
     expect(result).toEqual({ enacted: 0, failed: 0 });
-    // Should not even touch bills if gated out
     expect(db.collectionMocks.bills).toBeUndefined();
   });
 

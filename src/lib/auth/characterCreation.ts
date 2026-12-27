@@ -7,6 +7,7 @@ import { requiresDiscordForNewCharacter } from "@/lib/auth/rules/discordCharacte
 import {
   resolveCharacterLimit,
   validateCharacterCountrySlot,
+  validateSecondProfileAgeGate,
 } from "@/lib/auth/rules/characterSlots";
 import { isUserAdmittedToWorld } from "@/lib/auth/worldAccess";
 import { appleExemptsDiscordGate } from "@/lib/auth/providerLinkHistory";
@@ -482,12 +483,31 @@ export async function createCharacterForAccount(userId: string, data: CreateChar
           updatedAt: new Date(),
         };
 
-        // Enforce distinct-country isolation for non-admin second profiles
-        // inside the transaction so concurrent requests cannot race into the same nation.
+        // Enforce the 24-hour waiting period and distinct-country isolation for
+        // non-admin second profiles inside the transaction so concurrent requests
+        // cannot bypass either gate or race into the same nation.
         if (!isAdmin && !isTestMode && secondProfileEnabled) {
           const existingChars = await charactersCollection(db)
-            .find({ userId: new ObjectId(userId) }, { projection: { countryId: 1 } })
+            .find(
+              { userId: new ObjectId(userId) },
+              { projection: { countryId: 1, createdAt: 1 } }
+            )
             .toArray();
+          const ageCheck = validateSecondProfileAgeGate({
+            isAdmin,
+            isTestMode,
+            secondProfileEnabled,
+            existingCharacterCreatedAts: existingChars.map((c) =>
+              c.createdAt instanceof Date ? c.createdAt : null
+            ),
+            accountCreatedAt:
+              currentUser.createdAt instanceof Date ? currentUser.createdAt : null,
+          });
+          if (!ageCheck.ok) {
+            return errorResponse(429, ageCheck.error, {
+              extra: { unlockAt: ageCheck.unlockAt.toISOString() },
+            });
+          }
           const countryCheck = validateCharacterCountrySlot({
             isAdmin,
             isTestMode,

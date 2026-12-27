@@ -27,6 +27,8 @@ function computeInitialUnits(
 interface SovereignBuybackPanelProps {
   countryId: CountryId;
   sym: string;
+  /** Multiplier from native local currency to the viewer's display currency. */
+  scaleFactor?: number;
   reloadNonce: number;
   onBuybackComplete?: () => void;
 }
@@ -34,6 +36,7 @@ interface SovereignBuybackPanelProps {
 export function SovereignBuybackPanel({
   countryId,
   sym,
+  scaleFactor = 1,
   reloadNonce,
   onBuybackComplete,
 }: SovereignBuybackPanelProps) {
@@ -117,7 +120,7 @@ export function SovereignBuybackPanel({
     });
   }, [overview, selectedTranche, units]);
 
-  const money = (value: number) => formatFundsCompact(value, sym);
+  const money = (value: number) => formatFundsCompact(value * scaleFactor, sym);
 
   if (!overview || overview.tranches.length === 0) return null;
 

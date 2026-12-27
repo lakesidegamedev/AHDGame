@@ -56,6 +56,7 @@ export const FR_2027: CountryEraOverride = {
     electionSystems: {
       lowerChamber: "pr_hareQuota",
       upperChamber: "pr_hareQuota",
+      headOfGovernment: "parliamentary",
       headOfState: "fptp",
     },
     majorPartyIds: ["rn", "re", "lfi", "ps", "lr", "eelv", "pcf"],

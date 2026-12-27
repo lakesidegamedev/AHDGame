@@ -18,11 +18,9 @@ import type {
 } from "@/lib/appropriations/rules/fiscalPackage";
 import { formatPercent } from "@/lib/ui/numbers";
 import {
-  formatBudgetAmount,
-  formatExactCurrency,
-  formatSignedBudgetAmount,
   usesCompactBudgetScale,
 } from "./supplyMoneyFormat";
+import { useBudgetCurrencyFormat } from "./useBudgetCurrencyFormat";
 
 const GROUPS: readonly OmnibusTaxGroup[] = [
   "Personal Income & Capital",
@@ -90,10 +88,12 @@ export function OmnibusRevenuePanel({
     Math.max(revenue.baselineTotal, revenue.proposedTotal, fiscalSummary.proposedYearOneSpending)
   );
   const currency = revenueContext.currencyCode;
-  const fmt = (v: number | null | undefined) => formatBudgetAmount(v, currency, compact);
+  const budgetFmt = useBudgetCurrencyFormat(currency);
+  const fmt = (v: number | null | undefined) =>
+    budgetFmt.formatCompact(v, { compactScale: compact });
   const fmtSigned = (v: number | null | undefined) =>
-    formatSignedBudgetAmount(v, currency, compact);
-  const exact = (v: number | null | undefined) => formatExactCurrency(v, currency);
+    budgetFmt.formatCompact(v, { compactScale: compact, signed: true });
+  const exact = (v: number | null | undefined) => budgetFmt.formatFull(v);
 
   const grouped = new Map<OmnibusTaxGroup, ProjectedTaxLever[]>();
   for (const group of GROUPS) grouped.set(group, []);
@@ -278,7 +278,7 @@ export function OmnibusRevenuePanel({
               segments={segments}
               total={mixTotal}
               height={20}
-              formatValue={(n) => formatBudgetAmount(n, currency, compact)}
+              formatValue={(n) => budgetFmt.formatCompact(n, { compactScale: compact })}
             />
           </div>
         )}

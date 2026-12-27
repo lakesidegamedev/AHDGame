@@ -49,6 +49,7 @@ import {
   HELP_SUPPORT_EMAIL,
 } from "./HelpDropdown";
 import { buildNationalDetailsSections } from "@/components/navbar/nationDetailsSections";
+import { isSingleRegionHomeState } from "@/components/navbar/mobileDockBuilder";
 import { visibleWorldNavItems } from "@/components/navbar/worldNavItems";
 import { visibleProfileOrgItems } from "@/components/navbar/profileNavItems";
 import { viewerIsSingleplayerOwner, visibleStaffNavItems } from "@/components/navbar/staffNavItems";
@@ -463,7 +464,9 @@ function useExperimentalNavbarContext({
     });
   }
 
-  if (showProfile && homeState) {
+  const isSingleRegionCountry = isSingleRegionHomeState(homeState);
+
+  if (showProfile && homeState && !isSingleRegionCountry) {
     navItems.push({
       label: homeState.name,
       href: regionUrl(homeState.countryId, homeState.id),
@@ -636,6 +639,25 @@ function useExperimentalNavbarContext({
           </MenuRow>
         )}
       </div>
+      {homeState && isSingleRegionCountry && (
+        <div className="border-t border-card-border p-1.5">
+          <MenuLabel>Local</MenuLabel>
+          <MenuRow
+            href={`${regionUrl(homeState.countryId, homeState.id)}?tab=economy`}
+            onNavigate={closeAll}
+          >
+            Local Market / Sectors
+          </MenuRow>
+          {currentParty && (
+            <MenuRow
+              href={regionPartyUrl(homeState.countryId, homeState.id, currentParty.id)}
+              onNavigate={closeAll}
+            >
+              Local Party Chapter · {currentParty.name}
+            </MenuRow>
+          )}
+        </div>
+      )}
       <div className="border-t border-card-border p-1.5">
         <MenuLabel>{t("menus.nation.nationalDetails")}</MenuLabel>
         {nationalDetailSections.map((section) => {
@@ -714,7 +736,7 @@ function useExperimentalNavbarContext({
     </DropdownPanel>
   );
 
-  const stateMenu = homeState ? (
+  const stateMenu = homeState && !isSingleRegionCountry ? (
     <DropdownPanel
       anchorRef={dropdownAnchorRef}
       panelRef={dropdownPanelRef}

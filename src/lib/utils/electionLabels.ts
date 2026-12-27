@@ -191,6 +191,19 @@ const COUNTRY_ELECTION_TYPE_LABELS: Partial<Record<CountryId, Record<string, str
 };
 
 /**
+ * Display-only labels for office keys that appear on election records without
+ * an entry in `ELECTION_TYPE_LABEL_MAP` (which `electionMethod.test.ts` pins to
+ * `POSITION_BY_ELECTION_TYPE`). Keeping them here avoids changing election
+ * method resolution while ensuring players never see raw keys like
+ * `radaDeputy`, `dumaDeputy`, or `federationCouncilMember`.
+ */
+const DISPLAY_ONLY_ELECTION_TYPE_LABELS: Readonly<Record<string, string>> = {
+  radaDeputy: "Verkhovna Rada",
+  dumaDeputy: "State Duma",
+  federationCouncilMember: "Federation Council",
+};
+
+/**
  * Last-resort presentation for an election type with no entry in either map.
  * Several live chambers sit in that gap (FR `senat`, IT/TR `senato`, ES
  * `senado`, BR `chamber`, AT `nationalrat`, FI `eduskunta`, GR `vouli`), and
@@ -219,7 +232,12 @@ function humanizeElectionType(electionType: string): string {
  */
 export function formatElectionTypeLabel(electionType: string, countryId?: CountryId): string {
   const override = countryId ? COUNTRY_ELECTION_TYPE_LABELS[countryId]?.[electionType] : undefined;
-  return override ?? ELECTION_TYPE_LABEL_MAP[electionType] ?? humanizeElectionType(electionType);
+  return (
+    override ??
+    ELECTION_TYPE_LABEL_MAP[electionType] ??
+    DISPLAY_ONLY_ELECTION_TYPE_LABELS[electionType] ??
+    humanizeElectionType(electionType)
+  );
 }
 
 /**
