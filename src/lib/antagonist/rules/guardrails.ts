@@ -152,8 +152,11 @@ export interface AntagonistGuardrailInput {
   militaryReadiness?: number;
   debtToGdpRatio?: number;
   approvalRating?: number;
-  hasEmbargoOrTensionPressure?: boolean;
   isNuclearAction?: boolean;
+  /** Active embargo or living-conflict tension pressure around this country. */
+  pressureActive?: boolean;
+  /** Alias for pressureActive kept for external callers. */
+  hasEmbargoOrTensionPressure?: boolean;
 }
 
 export type AntagonistGuardrailBlockReason =
@@ -254,6 +257,23 @@ export function evaluateAntagonistGuardrails(
     };
   }
 
+  const pressureActive =
+    input.pressureActive === true || input.hasEmbargoOrTensionPressure === true;
+  if (
+    input.actionKind === "nationalize_foreign_asset" &&
+    input.config.aggression === "cautious" &&
+    !pressureActive
+  ) {
+    return {
+      allowed: false,
+      reason: "nationalization_requires_aggression_or_pressure",
+      effectiveCap,
+      usedInWindow,
+      remainingActionsInWindow,
+      cooldownRemainingTurns: 0,
+    };
+  }
+
   const cooldown = cooldownTurnsForAction(input.actionKind, input.config.aggression);
   const family = actionCooldownFamily(input.actionKind);
   if (cooldown > 0 && family !== null) {
@@ -279,21 +299,6 @@ export function evaluateAntagonistGuardrails(
         cooldownRemainingTurns: maxRemaining,
       };
     }
-  }
-
-  if (
-    input.actionKind === "nationalize_foreign_asset" &&
-    input.config.aggression === "cautious" &&
-    input.hasEmbargoOrTensionPressure !== true
-  ) {
-    return {
-      allowed: false,
-      reason: "nationalization_requires_aggression_or_pressure",
-      effectiveCap,
-      usedInWindow,
-      remainingActionsInWindow,
-      cooldownRemainingTurns: 0,
-    };
   }
 
   if (WAR_ESCALATION_ACTIONS.has(input.actionKind)) {

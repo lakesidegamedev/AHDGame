@@ -117,6 +117,29 @@
         "headOfState": "parliamentary"
       }
     },
+    "2027-default": {
+      "majorPartyIds": ["pt", "pl", "mdb", "uniao", "psd"],
+      "legislature": {
+        "name": "National Congress",
+        "path": "/country/br/legislature",
+        "bicameral": true,
+        "lowerChamber": {
+          "key": "chamber",
+          "name": "Chamber of Deputies",
+          "shortName": "Chamber",
+          "seats": 513,
+          "description": "513 deputies elected by open-list proportional representation from 27 multi-member constituencies. Four-year terms."
+        },
+        "upperChamber": {
+          "key": "senate",
+          "name": "Federal Senate",
+          "shortName": "Senate",
+          "seats": 81,
+          "description": "81 senators - three per state and the federal district - serving eight-year staggered terms. Reviews legislation from the Chamber.",
+          "elected": true
+        }
+      }
+    },
     "1953-default": {
       "legislature": {
         "name": "National Congress",

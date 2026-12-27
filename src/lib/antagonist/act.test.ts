@@ -374,7 +374,6 @@ describe("antagonist CN pending-government head resolution", () => {
     expect(outcome.body).toMatchObject({ ok: true, executed: false, executionStatus: "rejected" });
     expect(nationalizeSectorMock).not.toHaveBeenCalled();
   });
-
   it("persists coalition agenda directives via set_legislative_agenda and v2 tariff fallback", async () => {
     seedPendingCnWorld(db, {
       enabled: true,

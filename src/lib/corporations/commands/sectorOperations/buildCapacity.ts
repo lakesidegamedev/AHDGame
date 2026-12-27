@@ -39,6 +39,7 @@ import { getDb } from "@/lib/mongodb";
 import { requireCorporationActionsEnabled } from "@/lib/api/requireCorporationActions";
 import { withAtomicEconomicCommand } from "@/lib/api/withAtomicEconomicCommand";
 import { requireBasicAuth } from "@/lib/api/requireAuth";
+import { checkForeignInvestmentSanctions } from "@/lib/trade/queries/investmentSanctions";
 import { parseJsonBody } from "@/lib/api/validate";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { resolveCorporation } from "@/lib/api/corporations/resolveQuery";
@@ -867,6 +868,14 @@ export async function placeCapacityBuild(
     corpCurrencyCode,
     eraUnitScale,
   } = await loadCapacityContext(db, corporation, sourceSector);
+  const investmentSanction = await checkForeignInvestmentSanctions(db, {
+    ownerCountryId: corporation.countryId,
+    hostCountryId: countryId,
+    currentTurn,
+    preset: gameState?.preset,
+    year: currentYear,
+  });
+  if (!investmentSanction.allowed) return fail(403, "blocked", investmentSanction.message);
   const newSite = input.newSite;
   let sector = sourceSector;
   if (newSite) {

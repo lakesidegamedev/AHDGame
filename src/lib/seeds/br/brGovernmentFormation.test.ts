@@ -15,7 +15,11 @@ describe("buildBrGovernmentFormation", () => {
     db.collectionMocks["electedOfficials"] = db.collection("electedOfficials");
     db.collectionMocks["electedOfficials"].findOne = vi.fn().mockResolvedValue(null);
 
-    const doc = await buildBrGovernmentFormation(db as unknown as Db, new Date("1953-01-01"));
+    const doc = await buildBrGovernmentFormation(
+      db as unknown as Db,
+      new Date("1953-01-01"),
+      "1953-default"
+    );
     expect(doc.status).toBe("pending");
     expect(doc.presidentNppId).toBeNull();
     expect(doc.governingPartyId).toBeNull();
@@ -35,7 +39,7 @@ describe("buildBrGovernmentFormation", () => {
     });
 
     const now = new Date("1953-01-01");
-    const doc = await buildBrGovernmentFormation(db as unknown as Db, now);
+    const doc = await buildBrGovernmentFormation(db as unknown as Db, now, "2027-default");
     expect(doc.status).toBe("formed");
     expect(doc.formationType).toBe("majority");
     expect(doc.presidentNppId).toEqual(nppId);

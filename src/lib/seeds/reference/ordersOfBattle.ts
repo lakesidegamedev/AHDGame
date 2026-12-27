@@ -730,6 +730,34 @@ export const ORDERS_OF_BATTLE_BY_ERA: Partial<
     ],
   },
   "2027": {
+    /** France's 2027 force: carrier group, SSBN/attack submarine fleet, Rafale wings, drones. */
+    FR: [
+      { branchId: "terre", type: "Infantry Division", count: 2 },
+      { branchId: "terre", type: "Armored Division", count: 2 },
+      { branchId: "terre", type: "Artillery Regiment", count: 2 },
+      { branchId: "terre", type: "Air Defense Battalion", count: 1 },
+      { branchId: "terre", type: "Counter-Drone Battalion", count: 1 },
+      { branchId: "marine", type: "Carrier Strike Group", count: 1 },
+      { branchId: "marine", type: "Frigate Squadron", count: 4 },
+      { branchId: "marine", type: "Attack Submarine", count: 3 },
+      { branchId: "air", type: "Fighter Wing", count: 4 },
+      { branchId: "air", type: "Bomber Squadron", count: 1 },
+      { branchId: "air", type: "Drone Command", count: 2 },
+      { branchId: "air", type: "Airlift Wing", count: 1 },
+    ],
+    /** Brazil's 2027 force: Amazon/regional brigades, frigate and submarine squadron, Gripen wing. */
+    BR: [
+      { branchId: "exercito", type: "Infantry Division", count: 5 },
+      { branchId: "exercito", type: "Armored Division", count: 1 },
+      { branchId: "exercito", type: "Artillery Regiment", count: 2 },
+      { branchId: "exercito", type: "Air Defense Battalion", count: 1 },
+      { branchId: "marinha", type: "Frigate Squadron", count: 3 },
+      { branchId: "marinha", type: "Attack Submarine", count: 2 },
+      { branchId: "marinha", type: "Amphibious Group", count: 1 },
+      { branchId: "aerea", type: "Fighter Wing", count: 3 },
+      { branchId: "aerea", type: "Airlift Wing", count: 1 },
+      { branchId: "aerea", type: "Drone Command", count: 1 },
+    ],
     /** Fujian operational, expanded PLAN fleet, drone/loitering wings, and Aerospace Force. */
     CN: [
       { branchId: "pla", type: "Infantry Division", count: 4 },

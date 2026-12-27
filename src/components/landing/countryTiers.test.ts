@@ -208,20 +208,20 @@ describe("2027 landing tiers", () => {
     expect(tierOf("392")).toBe("economic"); // Japan
     expect(tierOf("156")).toBe("economic"); // China
     expect(tierOf("643")).toBe("economic"); // Russia
+    expect(tierOf("250")).toBe("economic"); // France
+    expect(tierOf("076")).toBe("economic"); // Brazil
   });
 
-  it("leaves the fifteen background countries out of the named tiers", () => {
-    // Ireland, Brazil, Nigeria, Poland, Hungary, Romania, Bulgaria, France,
-    // Italy, Spain, Sweden, Turkey, Austria, Finland, Greece.
+  it("leaves the thirteen background countries out of the named tiers", () => {
+    // Ireland, Nigeria, Poland, Hungary, Romania, Bulgaria, Italy, Spain,
+    // Sweden, Turkey, Austria, Finland, Greece.
     const background = [
       "372",
-      "076",
       "566",
       "616",
       "348",
       "642",
       "100",
-      "250",
       "380",
       "724",
       "752",
@@ -230,7 +230,7 @@ describe("2027 landing tiers", () => {
       "246",
       "300",
     ];
-    expect(background).toHaveLength(15);
+    expect(background).toHaveLength(13);
     for (const id of background) {
       expect(tierOf(id), id).toBe("background");
       // The globe paints them as simulated land, apart from unsimulated grey.
@@ -238,11 +238,11 @@ describe("2027 landing tiers", () => {
     }
   });
 
-  it("names exactly two player, five economic and no battleground features", () => {
+  it("names exactly two player, seven economic and no battleground features", () => {
     // bi: overlay keys duplicate their owners, so count real map features only.
     const real = [...lookup.entries()].filter(([key]) => !key.startsWith("bi:"));
     expect(real.filter(([, tier]) => tier === "player")).toHaveLength(2);
-    expect(real.filter(([, tier]) => tier === "economic")).toHaveLength(5);
+    expect(real.filter(([, tier]) => tier === "economic")).toHaveLength(7);
     expect(real.filter(([, tier]) => tier === "battleground")).toHaveLength(0);
   });
 

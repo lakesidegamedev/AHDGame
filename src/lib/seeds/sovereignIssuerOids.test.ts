@@ -36,6 +36,12 @@ import {
   NG_PUBLIC_SEQUENTIAL_ID,
 } from "@/lib/countries/ng/data/ngCorporations";
 import {
+  FR_PUBLIC_CORPORATION_OID,
+  FR_PUBLIC_CEO_OID,
+  FR_PUBLIC_USER_OID,
+  FR_PUBLIC_SEQUENTIAL_ID,
+} from "@/lib/countries/fr/data/frCorporations";
+import {
   RU_PUBLIC_CORPORATION_OID,
   RU_PUBLIC_CEO_OID,
   RU_PUBLIC_USER_OID,
@@ -89,6 +95,13 @@ const SOVEREIGN_ISSUERS = [
     ceo: NG_PUBLIC_CEO_OID,
     user: NG_PUBLIC_USER_OID,
     seq: NG_PUBLIC_SEQUENTIAL_ID,
+  },
+  {
+    countryId: "FR",
+    corp: FR_PUBLIC_CORPORATION_OID,
+    ceo: FR_PUBLIC_CEO_OID,
+    user: FR_PUBLIC_USER_OID,
+    seq: FR_PUBLIC_SEQUENTIAL_ID,
   },
   {
     countryId: "RU",

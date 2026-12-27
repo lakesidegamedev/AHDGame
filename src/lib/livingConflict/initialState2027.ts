@@ -162,7 +162,7 @@ function inherited(
   });
 }
 
-/** Authored 2027 opening families; unlisted definitions keep their normal opening path. */
+/** Exactly eight inherited families; unlisted definitions keep their normal opening path. */
 export function build2027ConflictOpening(
   def: LivingConflictDef,
   context: Opening2027Context

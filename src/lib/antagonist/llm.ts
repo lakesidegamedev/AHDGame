@@ -24,7 +24,7 @@ export const BLOCKED_CN_ANTAGONIST_MODEL_TOKENS: readonly string[] = Object.free
 /** True when a model identifier matches the strict non-Chinese runtime blocklist. */
 export function isBlockedCnAntagonistModel(model: string): boolean {
   const normalized = model.toLowerCase();
-  return BLOCKED_CN_ANTAGONIST_MODEL_TOKENS.some((token) => normalized.includes(token));
+  return BLOCKED_CN_ANTAGONIST_MODEL_TOKENS.some((marker) => normalized.includes(marker));
 }
 
 export type AntagonistAttemptOutcome = "ok" | "error_or_timeout" | "refusal" | "invalid_json";
@@ -114,6 +114,9 @@ export function resolveAntagonistModelChain(
     allowCnDeepseek?: boolean;
   }
 ): string[] {
+  // The blocked-model policy is global; countryId stays in the signature so
+  // callers and audit logs never lose which actor requested the chain.
+  void _countryId;
   const primary = options?.primaryModel ?? servicesConfig.antagonistModel();
   const fallbacks = options?.fallbackModels ?? servicesConfig.antagonistFallbackModels();
   const allowCnModels =
