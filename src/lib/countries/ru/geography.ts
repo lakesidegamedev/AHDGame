@@ -2,6 +2,7 @@ import type { CountryGeography } from "../contract";
 import { ruMetricPresets1953 } from "./data/ruMetricPresets1953";
 import { ruRegionCensusData } from "./data/ruRegionCensusData";
 import { ruRegionCensusData1953 } from "./data/ruRegionCensusData1953";
+import { ruRegionCensusData2027 } from "./data/ruRegionCensusData2027";
 import { ruRegions } from "./data/ruRegions";
 import { ruRegions1953 } from "./data/ruRegions1953";
 import { sovietUnionRegions1991 } from "./data/sovietUnionRegions1991";
@@ -39,6 +40,7 @@ const regionNames: Record<string, string> = Object.fromEntries(
 const censusBundles = {
   "1953-default": { ...ruRegionCensusData1953, ...buildColdWarRepublicCensus("1953-default") },
   "1979-default": { ...ruRegionCensusData, ...buildColdWarRepublicCensus("1979-default") },
+  "2027-default": ruRegionCensusData2027,
 };
 
 const metricPresetBundles = {

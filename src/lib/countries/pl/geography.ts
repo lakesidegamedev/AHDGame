@@ -1,5 +1,6 @@
 import type { CountryGeography } from "../contract";
 import { plRegionCensusData1953 } from "./data/plRegionCensusData1953";
+import { plRegionCensusData2027 } from "./data/plRegionCensusData2027";
 import { plRegions } from "./data/plRegions";
 import { plRegions1953 } from "./data/plRegions1953";
 import { plRegions1991 } from "./data/plRegions1991";
@@ -33,6 +34,7 @@ const regionNames: Record<string, string> = Object.fromEntries(
 
 const censusBundles = {
   "1953-default": plRegionCensusData1953,
+  "2027-default": plRegionCensusData2027,
 };
 
 const metricPresetBundles = {};

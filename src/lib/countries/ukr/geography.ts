@@ -1,6 +1,8 @@
 import type { CountryGeography } from "../contract";
 import { uaRegionCensusData } from "@/lib/seeds/ua/uaRegionCensusData";
 import { uaRegionCensusData1953 } from "@/lib/seeds/ua/uaRegionCensusData1953";
+import { ukrRegionCensusData2027 } from "./data/ukrRegionCensusData2027";
+import { ukrRegions2027 } from "./data/ukrRegions2027";
 import { uaRegions } from "./data/uaRegions";
 import { uaRegions1953 } from "./data/uaRegions1953";
 import {
@@ -35,6 +37,7 @@ const regionNames: Record<string, string> = Object.fromEntries(
 const censusBundles = {
   "1953-default": uaRegionCensusData1953,
   "1979-default": uaRegionCensusData,
+  "2027-default": ukrRegionCensusData2027,
 };
 
 const metricPresetBundles = {};
@@ -44,6 +47,7 @@ const populationAnchors = {};
 const regionBundles = {
   "1953-default": uaRegions1953,
   "2019-default": uaRegions,
+  "2027-default": ukrRegions2027,
 };
 
 export const UKR_GEOGRAPHY: CountryGeography = {

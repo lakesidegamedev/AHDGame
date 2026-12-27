@@ -42,6 +42,28 @@ export const NON_PLAYABLE_BOARD_COUNTRY_IDS = [
   "YU",
 ] as const;
 
+/**
+ * Countries that join the modeled 2027 board (no 2019 board row existed):
+ * CA, IN, AU, KR, TW, SA, IR, MX and ZA. UKR already appears above.
+ */
+export const MODELED_2027_ONLY_BOARD_COUNTRY_IDS = [
+  "CA",
+  "IN",
+  "AU",
+  "KR",
+  "TW",
+  "SA",
+  "IR",
+  "MX",
+  "ZA",
+] as const;
+
+/** Every country whose political metrics can seed from a derived board. */
+export const ALL_BOARD_COUNTRY_IDS = [
+  ...NON_PLAYABLE_BOARD_COUNTRY_IDS,
+  ...MODELED_2027_ONLY_BOARD_COUNTRY_IDS,
+] as const;
+
 const score = z.number().finite().min(0).max(100);
 
 /** All 63 families, each 0 to 100; a missing or unknown family fails. */

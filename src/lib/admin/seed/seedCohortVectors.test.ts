@@ -60,6 +60,18 @@ describe("seedCohortVectors", () => {
     }
   );
 
+  it("builds cohort stocks for consolidated RP macro-regions from member census", async () => {
+    withStatesAndMetrics(db, [{ _id: "IN_ALL", countryId: "IN", population: 1_450_000_000 }], []);
+    const stats = await seedCohortVectors(db as unknown as Db, "2027-default", () => {});
+    expect(stats.covered).toBe(1);
+    expect(stats.skipped).toEqual([]);
+    const demoSet = bulkOps(db.collectionMocks.regionDemographics!.bulkWrite)[0]![1] as {
+      $set: { countryId: string; ages: { male: number[]; female: number[] } };
+    };
+    expect(demoSet.$set.countryId).toBe("IN");
+    expect(demoSet.$set.ages.male).toHaveLength(101);
+  });
+
   it("builds a 101-bin age/sex vector and stamps derived population metrics", async () => {
     withStatesAndMetrics(
       db,

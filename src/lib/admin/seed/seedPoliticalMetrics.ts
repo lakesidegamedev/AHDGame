@@ -19,8 +19,9 @@ import { REGIONAL_MODIFIERS_1953 } from "@/lib/politicalMetrics/seeds/regionalMo
 import { getRegionalTexture1991 } from "@/lib/politicalMetrics/seeds/regionalTexture1991";
 import { getRegionalTexture1953 } from "@/lib/politicalMetrics/seeds/regionalTexture1953";
 import { getNonPlayableBoards } from "@/lib/politicalMetrics/seeds/nonPlayableBoards";
-import { NON_PLAYABLE_BOARD_COUNTRY_IDS } from "@/lib/politicalMetrics/seeds/nonPlayableBoardsSchema";
+import { ALL_BOARD_COUNTRY_IDS } from "@/lib/politicalMetrics/seeds/nonPlayableBoardsSchema";
 import { statesCollection } from "@/lib/db/repositories/states";
+import { rpRegionsForCountry } from "@/lib/world/rp/rpModeManifest";
 import { politicalMetricsCollection } from "@/lib/db/repositories/politicalMetrics";
 import type { Document } from "mongodb";
 
@@ -38,7 +39,7 @@ const PLAYABLE = new Set<string>(POLITICAL_METRIC_COUNTRY_IDS);
  * given a neutral board; a 63-family doc of 50s would look authored while
  * meaning nothing, which is the failure mode this whole project exists to end.
  */
-const BOARD_COUNTRIES = new Set<string>(NON_PLAYABLE_BOARD_COUNTRY_IDS);
+const BOARD_COUNTRIES = new Set<string>(ALL_BOARD_COUNTRY_IDS);
 // PoliticalMetricsCountryId is a subset of CountryId, so the Mongo filter needs
 // the wider element type to satisfy the State schema.
 const SEEDED_FILTER: State["countryId"][] = [
@@ -46,6 +47,51 @@ const SEEDED_FILTER: State["countryId"][] = [
   ...([...BOARD_COUNTRIES] as State["countryId"][]),
 ];
 const clampScore = (v: number) => Math.max(0, Math.min(100, v));
+
+/**
+ * For an RP macro-region, average its member regions' boards by population.
+ * The consolidated map has one ID per macro-region (e.g. IN_ALL), while the
+ * committed boards are keyed by full-resolution source region; without this
+ * aggregation a Realpolitik world would seed political metrics only for the
+ * playable anchor countries.
+ */
+function aggregateRpRegionBoard(
+  countryId: string,
+  stateId: string,
+  countryBoards: Record<string, Record<PoliticalMetricId, number>>,
+  populations: Readonly<Record<string, number>> | undefined
+): Record<PoliticalMetricId, number> | undefined {
+  const def = rpRegionsForCountry(countryId).find((entry) => entry.id === stateId);
+  if (!def) return undefined;
+  const sourceIds =
+    def.members === "*"
+      ? Object.keys(countryBoards)
+      : def.members.filter((id) => countryBoards[id] !== undefined);
+  if (sourceIds.length === 0) return undefined;
+  const weights = sourceIds.map((id) => {
+    const pop = populations?.[id];
+    return typeof pop === "number" && Number.isFinite(pop) && pop > 0 ? pop : 1;
+  });
+  const metricIds = new Set<PoliticalMetricId>();
+  for (const id of sourceIds) {
+    for (const metricId of Object.keys(countryBoards[id]!) as PoliticalMetricId[]) {
+      metricIds.add(metricId);
+    }
+  }
+  const out = {} as Record<PoliticalMetricId, number>;
+  for (const metricId of metricIds) {
+    let total = 0;
+    let totalWeight = 0;
+    for (let i = 0; i < sourceIds.length; i++) {
+      const value = countryBoards[sourceIds[i]!]?.[metricId];
+      if (typeof value !== "number" || !Number.isFinite(value)) continue;
+      total += value * weights[i]!;
+      totalWeight += weights[i]!;
+    }
+    if (totalWeight > 0) out[metricId] = Math.round((total / totalWeight) * 10) / 10;
+  }
+  return out;
+}
 
 /**
  * Seeds one politicalMetrics doc per US/UK/RU/DD region present in `states`:
@@ -70,10 +116,17 @@ export async function seedPoliticalMetrics(
   // has no emitted board seeds NO non-playable boards rather than falling back
   // to another era's; a 2019 world wearing 1953 numbers is exactly the silent
   // wrongness this project exists to end.
+  let modeled2027Populations: Record<string, Record<string, number>> | undefined;
   const boardsForPreset =
     preset === "2027-default"
-      ? ((await import("@/lib/politicalMetrics/seeds/modeledOpening2027.json")).default
-          .boards as Record<string, Record<string, Record<PoliticalMetricId, number>>>)
+      ? await import("@/lib/politicalMetrics/seeds/modeledOpening2027.json").then((module) => {
+          const modeled = module.default as {
+            boards: Record<string, Record<string, Record<PoliticalMetricId, number>>>;
+            populations: Record<string, Record<string, number>>;
+          };
+          modeled2027Populations = modeled.populations;
+          return modeled.boards;
+        })
       : getNonPlayableBoards()[preset];
   if (!boardsForPreset) {
     log(`No non-playable political boards emitted for preset ${preset}; playables only`);
@@ -131,7 +184,18 @@ export async function seedPoliticalMetrics(
       // given its country's board as a fallback; same rule as an unknown
       // country, for the same reason: a plausible-looking wrong board is exactly
       // the failure mode this project exists to end.
-      const regionBoard = boardsForPreset?.[state.countryId]?.[state._id];
+      const countryBoards = boardsForPreset?.[state.countryId];
+      const directBoard = countryBoards?.[state._id];
+      const regionBoard =
+        directBoard ??
+        (countryBoards
+          ? aggregateRpRegionBoard(
+              state.countryId,
+              state._id,
+              countryBoards,
+              modeled2027Populations?.[state.countryId]
+            )
+          : undefined);
       if (!regionBoard) continue;
       for (const [metricId, v] of Object.entries(regionBoard)) {
         values[metricId as PoliticalMetricId] = clampScore(v);

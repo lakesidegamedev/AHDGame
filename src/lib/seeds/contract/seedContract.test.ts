@@ -31,8 +31,10 @@ describe("seed contract registry", () => {
     expect(Object.keys(REGION_TABLES).sort()).toEqual(
       [
         "AT",
+        "AU",
         "BG",
         "BR",
+        "CA",
         "CN",
         "DD",
         "DE",
@@ -42,16 +44,24 @@ describe("seed contract registry", () => {
         "GR",
         "HU",
         "IE",
+        "IN",
+        "IR",
         "IT",
         "JP",
+        "KR",
+        "MX",
         "NG",
         "PL",
         "RO",
         "RU",
+        "SA",
         "SE",
         "TR",
+        "TW",
         "UK",
+        "UKR",
         "US",
+        "ZA",
       ].sort()
     );
   });

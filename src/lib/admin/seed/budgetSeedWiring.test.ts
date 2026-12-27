@@ -87,6 +87,7 @@ const presetsWithJpLocalTaxPolicies = new Set([
   "1979-default",
   "1991-default",
   "2019-default",
+  "2027-default",
 ]);
 
 function fingerprint(documents: unknown): string {
