@@ -1,7 +1,7 @@
 import type { Db } from "mongodb";
 import type { GovernmentFormation } from "@/lib/db/types/governmentFormation";
 import type { ElectedOfficial } from "@/lib/db/types/officials";
-import { COUNTRY_CONFIGS } from "@/lib/constants/countries";
+import { getCountryConfig } from "@/lib/constants/countries";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 
 /**
@@ -22,66 +22,42 @@ import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficia
 export async function buildBrGovernmentFormation(
   db: Db,
   now: Date,
-  preset?: string
+  preset: string
 ): Promise<Omit<GovernmentFormation, "createdAt" | "updatedAt">> {
-  const config = COUNTRY_CONFIGS.BR;
+  const config = getCountryConfig("BR", preset);
   const totalSeats = config.legislature.lowerChamber.seats;
   const majorityThreshold = config.coalitionThreshold;
 
-  const [president, chamberRows] = await Promise.all([
-    electedOfficialsCollection(db).findOne({
-      countryId: "BR",
-      officeType: "president",
-    }),
-    preset === "2027-default"
-      ? electedOfficialsCollection(db).find({ countryId: "BR", officeType: "chamber" }).toArray()
-      : Promise.resolve([]),
-  ]);
-
-  const seatsByParty: Record<string, number> = {};
-  for (const row of chamberRows) {
-    if (!row.party) continue;
-    seatsByParty[row.party] = (seatsByParty[row.party] ?? 0) + (row.seatsHeld ?? 1);
-  }
+  const president = await electedOfficialsCollection(db).findOne({
+    countryId: "BR",
+    officeType: "president",
+  });
 
   const hasPresident = Boolean(president?.nppId || president?.characterId);
-  const governingPartyId = hasPresident ? (president?.party ?? null) : null;
-  const totalSeatsSupporting = governingPartyId ? (seatsByParty[governingPartyId] ?? 0) : 0;
 
   return {
     _id: "BR",
     countryId: "BR",
     cycle: 1,
     status: hasPresident ? "formed" : "pending",
-    formationType: hasPresident
-      ? preset === "2027-default" && totalSeatsSupporting < majorityThreshold
-        ? "minority"
-        : "majority"
-      : null,
+    formationType: hasPresident ? "majority" : null,
     lostMajority: false,
     pmCharacterId: null,
     pmNppId: null,
     pmName: hasPresident ? (president?.characterName ?? null) : null,
-    presidentCharacterId: null,
     presidentNppId: president?.nppId ?? null,
     presidentName: hasPresident ? (president?.characterName ?? null) : null,
-    governingPartyId,
+    governingPartyId: hasPresident ? (president?.party ?? null) : null,
     coalitionId: null,
     coalitionPartyIds: null,
-    totalSeatsSupporting,
+    // Chamber may still be vacant at seed time (1953 democracies start vacant).
+    totalSeatsSupporting: 0,
     majorityThreshold,
-    seatsByParty,
+    seatsByParty: {},
     totalSeats,
     activeVoteId: null,
     formedAt: hasPresident ? now : null,
     formedTurn: hasPresident ? 1 : null,
     collapsedAt: null,
-    ...(preset === "2027-default"
-      ? {
-          hosCharacterId: null,
-          hosNppId: president?.nppId ?? null,
-          hosName: hasPresident ? (president?.characterName ?? null) : null,
-        }
-      : {}),
   };
 }

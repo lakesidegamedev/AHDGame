@@ -58,6 +58,8 @@ export interface EvilKeirConfig {
   countries: CountryId[];
   dailyActionCap: number;
   nukeLockoutTurn: number;
+  /** When true (default), NPP-governed player countries without a human head auto-qualify. */
+  autoIncludeNppGoverned?: boolean;
 }
 
 /** Local-only world mode. Hosted worlds never persist these fields. */
@@ -893,6 +895,12 @@ export interface CountryGameState {
   lastNppStrategicDecisionCycle?: number;
   /** Optional external foreign-policy controller override for this country. */
   externalForeignPolicyController?: ExternalForeignPolicyController | null;
+  /** Bounded multi-turn strategic goals persisted by Project Evil Keir. */
+  antagonistStrategicGoals?: import("@/lib/antagonist/rules/diplomacy").AntagonistStrategicGoal[];
+  /** Bounded inbound AI-to-AI diplomatic coordination notes for Evil Keir. */
+  antagonistDiplomaticInbox?: import("@/lib/antagonist/rules/diplomacy").AntagonistDiplomaticNote[];
+  /** Bounded recent outbound AI-to-AI diplomatic coordination notes sent by Evil Keir. */
+  antagonistDiplomaticOutbox?: import("@/lib/antagonist/rules/diplomacy").AntagonistDiplomaticNote[];
 }
 
 export type ActionType =

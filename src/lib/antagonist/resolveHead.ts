@@ -7,8 +7,16 @@ import {
 } from "@/lib/constants/countries";
 import type { NPP } from "@/lib/db/types/npp";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
+import { governmentFormationsCollection } from "@/lib/db/repositories/governmentFormations";
 import { nppsCollection } from "@/lib/db/repositories/npps";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
+import {
+  hasPlayerHeadOfGovernment,
+  isEvilKeirTargetedCountry,
+  isNppGovernedWithoutPlayerHead,
+  type EvilKeirConfig,
+  type GovernmentHeadOwnership,
+} from "./rules/config";
 
 export const EXECUTIVE_FALLBACK_OFFICE_TYPES = [
   "president",
@@ -161,4 +169,133 @@ export function createShadowPlaceholderHead(countryId: CountryId): Pick<NPP, "_i
     _id: SHADOW_PLACEHOLDER_HEAD_ID,
     name: `${countryName} Pending Executive`,
   };
+}
+
+export interface HeadOwnershipInspection {
+  hasPlayerHead: boolean;
+  isNppGoverned: boolean;
+}
+
+/**
+ * Inspects whether a country's head-of-government seat is held by a human
+ * player character or an NPP. Avoids extra queries when `governmentFormations`
+ * already records the head; otherwise performs one indexed lookup on
+ * `electedOfficials` for executive offices.
+ */
+export async function inspectGovernmentHeadOwnership(
+  db: Db,
+  countryId: CountryId,
+  government: (GovernmentHeadOwnership & { status?: string }) | null | undefined,
+  preset?: string | null
+): Promise<HeadOwnershipInspection> {
+  if (hasPlayerHeadOfGovernment(government)) {
+    return { hasPlayerHead: true, isNppGoverned: false };
+  }
+  if (isNppGovernedWithoutPlayerHead(government)) {
+    return { hasPlayerHead: false, isNppGoverned: true };
+  }
+
+  const officePriority = buildOfficePriorityList(countryId, preset);
+  const rows = await electedOfficialsCollection<{
+    officeType?: string;
+    characterId?: ObjectId | null;
+    nppId?: ObjectId | null;
+  }>(db)
+    .find(
+      { countryId, officeType: { $in: officePriority } },
+      { projection: { officeType: 1, characterId: 1, nppId: 1 } }
+    )
+    .toArray();
+
+  if (rows.length > 0) {
+    const rank = new Map(officePriority.map((office, index) => [office, index]));
+    rows.sort(
+      (a, b) =>
+        (rank.get(a.officeType ?? "") ?? Number.MAX_SAFE_INTEGER) -
+        (rank.get(b.officeType ?? "") ?? Number.MAX_SAFE_INTEGER)
+    );
+    const top = rows[0];
+    if (top?.characterId != null) {
+      return { hasPlayerHead: true, isNppGoverned: false };
+    }
+    if (top?.nppId != null) {
+      return { hasPlayerHead: false, isNppGoverned: true };
+    }
+  }
+
+  return { hasPlayerHead: false, isNppGoverned: false };
+}
+
+/**
+ * Lists all countries eligible for Evil Keir runs right now: explicit config
+ * countries plus (when `autoIncludeNppGoverned` is true) any formed/pending
+ * country whose head seat is held by an NPP with no player character.
+ */
+export async function listEligibleAntagonistCountries(
+  db: Db,
+  config: EvilKeirConfig,
+  preset?: string | null
+): Promise<CountryId[]> {
+  if (!config.enabled || config.mode === "off") return [];
+  const candidates = new Set<CountryId>(config.countries);
+
+  if (config.autoIncludeNppGoverned !== false) {
+    const formations = await governmentFormationsCollection<
+      GovernmentHeadOwnership & { _id: string; status?: string }
+    >(db)
+      .find(
+        {},
+        {
+          projection: {
+            _id: 1,
+            status: 1,
+            pmCharacterId: 1,
+            presidentCharacterId: 1,
+            hosCharacterId: 1,
+            pmNppId: 1,
+            presidentNppId: 1,
+            hosNppId: 1,
+          },
+        }
+      )
+      .limit(80)
+      .toArray();
+
+    for (const gov of formations) {
+      const id = gov._id as CountryId;
+      if (!(id in COUNTRY_CONFIGS)) continue;
+      if (hasPlayerHeadOfGovernment(gov)) {
+        candidates.delete(id);
+        continue;
+      }
+      if (isNppGovernedWithoutPlayerHead(gov)) {
+        candidates.add(id);
+      }
+    }
+  }
+
+  const eligible: CountryId[] = [];
+  for (const countryId of [...candidates].sort()) {
+    const gov = await governmentFormationsCollection<
+      GovernmentHeadOwnership & { _id: string; status?: string }
+    >(db).findOne(
+      { _id: countryId },
+      {
+        projection: {
+          status: 1,
+          pmCharacterId: 1,
+          presidentCharacterId: 1,
+          hosCharacterId: 1,
+          pmNppId: 1,
+          presidentNppId: 1,
+          hosNppId: 1,
+        },
+      }
+    );
+    const ownership = await inspectGovernmentHeadOwnership(db, countryId, gov, preset);
+    if (isEvilKeirTargetedCountry(config, countryId, null, ownership)) {
+      eligible.push(countryId);
+    }
+  }
+  return eligible;
 }

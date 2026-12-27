@@ -377,6 +377,7 @@ export const ERA_COUNTRY_CONFIG_OVERRIDES: Record<
     PL: PL_ERAS["2027-default"]?.config,
     RU: RU_ERAS["2027-default"]?.config,
     UKR: UKR_ERAS["2027-default"]?.config,
+    BR: BR_ERAS["2027-default"]?.config,
     // Modern lira: the 2027 budget and bonds seed in TRY.
     TR: TR_ERAS["2027-default"]?.config,
   },

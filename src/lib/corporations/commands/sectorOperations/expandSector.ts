@@ -67,6 +67,7 @@ import { corpToSectorCountrySpread } from "@/lib/currency/sectorFxSpread";
 import { isCorporateSectorDuplicateKey } from "@/lib/corporations/sectorLocation";
 import { insufficientCapitalMessage } from "@/lib/currency/insufficientCapitalMessage";
 import { loadCommandEconomyBlockedCountries } from "@/lib/economy/queries/commandEconomyMarketGate";
+import { checkForeignInvestmentSanctions } from "@/lib/trade/queries/investmentSanctions";
 import type { CountryId } from "@/lib/constants/countries";
 import { fetchCorporationNationalSectorSharePercent } from "@/lib/corporations/marketShare";
 import {
@@ -208,6 +209,18 @@ export async function expandSector(request: Request, { params }: RouteParams) {
             : { corporationId: corporation._id, stateId }
         );
         const gameState = await gameStateCollection(db).findOne({ _id: "current" });
+        const investmentSanction = await checkForeignInvestmentSanctions(db, {
+          ownerCountryId: corporation.countryId,
+          hostCountryId: state.countryId as CountryId,
+          currentTurn: gameState?.currentTurn ?? 0,
+          preset: gameState?.preset,
+          year: gameState?.currentYear,
+        });
+        if (!investmentSanction.allowed) {
+          return errorResponse(403, investmentSanction.message, {
+            code: investmentSanction.reason,
+          });
+        }
         let retailPauseTurnsRemaining: number | null = null;
         if (plantsEnabled && sectorType === "retail") {
           const currentTurn = gameState?.currentTurn ?? 0;

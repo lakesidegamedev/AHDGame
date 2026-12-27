@@ -29,9 +29,10 @@ import {
  * Bundles must be REFERENCED, never inlined; `===` proves it. Copies pass
  * deep equality and create duplicate sources per region.
  *
- * Preset keys come from the snapshot. France authors 2 census eras, 1 metric
- * era, 0 anchor eras, 4 region eras. Gaps are real: unauthored eras inherit,
- * and adding a key would turn a fallback into an authored value.
+ * Preset keys come from the snapshot plus the authored 2027 continuity bundle.
+ * France authors 3 census eras, 1 metric era, 0 anchor eras, 5 region eras.
+ * Gaps are real: unauthored eras inherit, and adding a key would turn a
+ * fallback into an authored value.
  */
 
 const regionNames: Record<string, string> = Object.fromEntries(

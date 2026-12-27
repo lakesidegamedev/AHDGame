@@ -157,6 +157,12 @@ import {
   BR_PUBLIC_SEQUENTIAL_ID,
 } from "@/lib/countries/br/data/brCorporations";
 import {
+  FR_PUBLIC_CORPORATION_OID,
+  FR_PUBLIC_CEO_OID,
+  FR_PUBLIC_USER_OID,
+  FR_PUBLIC_SEQUENTIAL_ID,
+} from "@/lib/countries/fr/data/frCorporations";
+import {
   CN_PUBLIC_CORPORATION_OID,
   CN_PUBLIC_CEO_OID,
   CN_PUBLIC_USER_OID,
@@ -4170,9 +4176,19 @@ export function generateCountryOwnedSeedData(
       name: "Nigeria",
       headquartersState: "NORTH_CENTRAL", // FCT Abuja falls within the North-Central zone
     },
+    // France uses its own constants module (matching the BR/RU issuer files);
+    // its 2027 sovereign issuer is the full-sim country-owned financial anchor.
+    {
+      countryId: "FR" as const,
+      oid: FR_PUBLIC_CORPORATION_OID,
+      ceoOid: FR_PUBLIC_CEO_OID,
+      userOid: FR_PUBLIC_USER_OID,
+      sequentialId: FR_PUBLIC_SEQUENTIAL_ID,
+      name: "France",
+      headquartersState: "IDF",
+    },
     ...(
       [
-        ["FR", "France", "IDF"],
         ["IT", "Italy", "IT_CEN"],
         ["ES", "Spain", "ES_CEN"],
         ["SE", "Sweden", "SE_STO"],
@@ -4182,20 +4198,25 @@ export function generateCountryOwnedSeedData(
         ["FI", "Finland", "FI_UUS"],
         ...(preset === "2027-default" ? ([["BG", "Bulgaria", "BG_SOF"]] as const) : []),
       ] as const
-    ).map(([countryId, name, headquartersState], index) => ({
-      countryId,
-      // Reserved deterministic IDs keep sovereign bond references stable while
-      // avoiding a separate constants module for otherwise identical issuers.
-      oid: `00000000000000000000a${(index * 3 + 1).toString(16).padStart(3, "0")}`,
-      ceoOid: `00000000000000000000a${(index * 3 + 2).toString(16).padStart(3, "0")}`,
-      userOid: `00000000000000000000a${(index * 3 + 3).toString(16).padStart(3, "0")}`,
-      // Own block (900_019-900_027), disjoint from the sovereign sequence
-      // US 900_001 through DD 900_010 AND from the 1953 market state-enterprise
-      // block 900_011-900_018, to keep the unique index valid.
-      sequentialId: 900_019 + index,
-      name,
-      headquartersState,
-    })),
+    ).map(([countryId, name, headquartersState], offset) => {
+      // FR occupies index 0 above, so the generated block keeps its original
+      // 000…0a04+ ids and 900_020+ sequential ids.
+      const index = offset + 1;
+      return {
+        countryId,
+        // Reserved deterministic IDs keep sovereign bond references stable while
+        // avoiding a separate constants module for otherwise identical issuers.
+        oid: `00000000000000000000a${(index * 3 + 1).toString(16).padStart(3, "0")}`,
+        ceoOid: `00000000000000000000a${(index * 3 + 2).toString(16).padStart(3, "0")}`,
+        userOid: `00000000000000000000a${(index * 3 + 3).toString(16).padStart(3, "0")}`,
+        // Own block (900_019-900_027), disjoint from the sovereign sequence
+        // US 900_001 through DD 900_010 AND from the 1953 market state-enterprise
+        // block 900_011-900_018, to keep the unique index valid.
+        sequentialId: 900_019 + index,
+        name,
+        headquartersState,
+      };
+    }),
     // Sovereign issuer ONLY — emitted with `sectors: []`. DD is a command
     // economy and has no private corporations by design; this exists so the
     // bond seeder has a real corporation to point its tranches at.

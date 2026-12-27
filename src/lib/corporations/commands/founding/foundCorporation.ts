@@ -58,6 +58,7 @@ import { CURRENCY_SYMBOLS, getSeedCurrencyCode } from "@/lib/constants/currencie
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import type { CountryId } from "@/lib/constants/countries";
 import { isPrivateEnterpriseBlocked } from "@/lib/economy/queries/privateEnterpriseGate";
+import { checkForeignInvestmentSanctions } from "@/lib/trade/queries/investmentSanctions";
 import {
   planEquityPrimaryPlacement,
   prepareEquityPrimaryPlacement,
@@ -221,6 +222,21 @@ async function foundCorporationInTransaction({
   const homeCurrency = getHomeCurrency(character, worldPreset);
 
   const corpCountryId = character.countryId as CountryId;
+  const headquartersStateDoc = await statesCollection(db).findOne(
+    { _id: headquartersState },
+    { projection: { countryId: 1 } }
+  );
+  const hostCountryId = (headquartersStateDoc?.countryId ?? corpCountryId) as CountryId;
+  const investmentSanction = await checkForeignInvestmentSanctions(db, {
+    ownerCountryId: corpCountryId,
+    hostCountryId,
+    currentTurn: currentTurnAtFounding,
+    preset: foundingGameState?.preset,
+    year: foundingGameState?.currentYear,
+  });
+  if (!investmentSanction.allowed) {
+    return fail(403, investmentSanction.message);
+  }
   // Preset-aware: player corps founded in a 2027 euro member stamp EUR, so
   // they match NPP-spawned corps and the seeded EUR exchange rows.
   const corpHomeCurrency: CurrencyCode | undefined = forexEnabled

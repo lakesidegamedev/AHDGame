@@ -42,6 +42,7 @@ const sources: Record<string, string[]> = {
   russia_ukraine_security: [
     "https://ukraine.un.org/en/323454-protection-civilians-armed-conflict-%E2%80%94-august-2026",
   ],
+  pacific_strait_crisis: ["https://www.state.gov/u-s-relations-with-taiwan/"],
 };
 
 export interface Opening2027Context {
@@ -161,7 +162,7 @@ function inherited(
   });
 }
 
-/** Exactly seven inherited families; unlisted definitions keep their normal opening path. */
+/** Exactly eight inherited families; unlisted definitions keep their normal opening path. */
 export function build2027ConflictOpening(
   def: LivingConflictDef,
   context: Opening2027Context
@@ -314,6 +315,18 @@ export function build2027ConflictOpening(
         reconstruction: 10,
         russianEconomicStrain: 42,
         natoSpillover: 0,
+      });
+    case "pacific_strait_crisis":
+      return inherited(def, 1, "active", 2027, {
+        brinkmanship: 32,
+        talks: 25,
+        deterrence: 40,
+        tradeShock: 12,
+        taiwanStraitTension: 32,
+        exhaustion: 0,
+        worldTension: 32,
+        waveSignal: 0,
+        recoveryTurns: 0,
       });
     default:
       return emptyConflictState(def.key);

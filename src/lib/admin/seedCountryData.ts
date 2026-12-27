@@ -60,6 +60,7 @@ import {
   seedFRDemographics,
   seedFRStateMetrics,
   seedFRBaselines,
+  seedFRGovernmentFormation,
   seedITRegions,
   seedITParties,
   seedITDemographics,
@@ -219,7 +220,7 @@ export async function seedAllCountryData(
       await seedBRStatePartyOrg(db, resetReference, log, preset);
       await seedBRStateMetrics(db, resetReference, log, preset);
       await seedBRBaselines(db, resetReference, log, preset);
-      await seedBRGovernmentFormation(db, log);
+      await seedBRGovernmentFormation(db, log, preset);
     })(),
 
     // CN and RU share one chain on purpose. `seedRuStatePartyOrg` sits between
@@ -270,6 +271,7 @@ export async function seedAllCountryData(
       await seedFRDemographics(db, resetReference, log, preset);
       await seedFRStateMetrics(db, resetReference, log, preset);
       await seedFRBaselines(db, resetReference, log, preset);
+      await seedFRGovernmentFormation(db, log, preset);
     })(),
 
     pack(async (log) => {

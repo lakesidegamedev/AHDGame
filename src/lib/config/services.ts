@@ -64,7 +64,7 @@ export const servicesConfig = {
   antagonistInternalToken: () => process.env.ANTAGONIST_INTERNAL_TOKEN?.trim() || undefined,
   antagonistModel: () => process.env.ANTAGONIST_MODEL?.trim() || "muse-spark-open",
   antagonistFallbackModels: (): string[] => {
-    const defaults = ["mistral-large-4", "gemma4:31b", "deepseek-v4.1-flash:1214"];
+    const defaults = ["mistral-large-4", "gemma4:31b"];
     const raw = process.env.ANTAGONIST_FALLBACK_MODELS?.trim();
     if (!raw) return defaults;
     const list = raw
@@ -73,6 +73,9 @@ export const servicesConfig = {
       .filter((entry) => entry.length > 0);
     return list.length > 0 ? list : defaults;
   },
+  antagonistAllowCnModels: () =>
+    process.env.ANTAGONIST_ALLOW_CN_MODELS?.trim().toLowerCase() === "true",
+  /** @deprecated Use antagonistAllowCnModels. */
   antagonistAllowCnDeepseek: () =>
     process.env.ANTAGONIST_ALLOW_CN_DEEPSEEK?.trim().toLowerCase() === "true",
 

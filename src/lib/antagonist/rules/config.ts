@@ -24,6 +24,7 @@ export const DEFAULT_EVIL_KEIR_CONFIG: Readonly<EvilKeirConfig> = Object.freeze(
   countries: ["CN", "RU"] as CountryId[],
   dailyActionCap: 4,
   nukeLockoutTurn: 48,
+  autoIncludeNppGoverned: true,
 });
 
 export function defaultEvilKeirConfig(): EvilKeirConfig {
@@ -34,6 +35,7 @@ export function defaultEvilKeirConfig(): EvilKeirConfig {
     countries: [...DEFAULT_EVIL_KEIR_COUNTRIES],
     dailyActionCap: DEFAULT_EVIL_KEIR_CONFIG.dailyActionCap,
     nukeLockoutTurn: DEFAULT_EVIL_KEIR_CONFIG.nukeLockoutTurn,
+    autoIncludeNppGoverned: DEFAULT_EVIL_KEIR_CONFIG.autoIncludeNppGoverned,
   };
 }
 
@@ -85,27 +87,74 @@ export function resolveEvilKeirConfig(
       10000,
       DEFAULT_EVIL_KEIR_CONFIG.nukeLockoutTurn
     ),
+    autoIncludeNppGoverned: raw.autoIncludeNppGoverned !== false,
   };
 }
 
-/** True when a country is assigned to Evil Keir via global list or per-country override. */
+export interface GovernmentHeadOwnership {
+  pmCharacterId?: unknown | null;
+  presidentCharacterId?: unknown | null;
+  hosCharacterId?: unknown | null;
+  pmNppId?: unknown | null;
+  presidentNppId?: unknown | null;
+  hosNppId?: unknown | null;
+}
+
+export interface EvilKeirTargetingOptions {
+  /** True when the country's head-of-government seat is held by an NPP with no player character. */
+  isNppGoverned?: boolean;
+  /** True when a human player character currently holds the head-of-government seat. */
+  hasPlayerHead?: boolean;
+}
+
+/** True when a human player character occupies the country's head-of-government seat. */
+export function hasPlayerHeadOfGovernment(
+  government: GovernmentHeadOwnership | null | undefined,
+  seatedExecutiveHasPlayerCharacter = false
+): boolean {
+  if (seatedExecutiveHasPlayerCharacter) return true;
+  if (!government) return false;
+  return Boolean(government.pmCharacterId ?? government.presidentCharacterId);
+}
+
+/** True when a country is governed by an NPP head with no human player character. */
+export function isNppGovernedWithoutPlayerHead(
+  government: GovernmentHeadOwnership | null | undefined,
+  seatedExecutiveHasPlayerCharacter = false
+): boolean {
+  if (hasPlayerHeadOfGovernment(government, seatedExecutiveHasPlayerCharacter)) return false;
+  if (!government) return false;
+  return Boolean(government.pmNppId ?? government.presidentNppId ?? government.hosNppId);
+}
+
+/**
+ * True when a country is assigned to Evil Keir via global list, per-country
+ * override, or auto-included because it is NPP-governed without a player head.
+ * Always returns false when a human player character holds the head seat.
+ */
 export function isEvilKeirTargetedCountry(
   config: EvilKeirConfig,
   countryId: CountryId,
-  externalController?: ExternalForeignPolicyController | null
+  externalController?: ExternalForeignPolicyController | null,
+  options?: EvilKeirTargetingOptions
 ): boolean {
-  return config.countries.includes(countryId) || externalController === "evil-keir";
+  if (options?.hasPlayerHead === true) return false;
+  if (config.countries.includes(countryId) || externalController === "evil-keir") {
+    return true;
+  }
+  return config.autoIncludeNppGoverned !== false && options?.isNppGoverned === true;
 }
 
 /** True when Evil Keir owns active execution for this country, replacing heuristic autonomy. */
 export function isEvilKeirActiveForCountry(
   config: EvilKeirConfig,
   countryId: CountryId,
-  externalController?: ExternalForeignPolicyController | null
+  externalController?: ExternalForeignPolicyController | null,
+  options?: EvilKeirTargetingOptions
 ): boolean {
   return (
     config.enabled &&
     config.mode === "active" &&
-    isEvilKeirTargetedCountry(config, countryId, externalController)
+    isEvilKeirTargetedCountry(config, countryId, externalController, options)
   );
 }

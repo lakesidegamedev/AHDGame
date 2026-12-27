@@ -1,24 +1,27 @@
 import { describe, expect, it } from "vitest";
 import { checkSeedContract } from "@/lib/seeds/contract/checkSeedContract";
 import { isBackgroundInPreset, tierFor } from "@/lib/world/eraRoster";
+import { getCountryConfig } from "@/lib/constants/countries";
+import { getCycleAnchors } from "@/lib/elections/cycleAnchorContext";
+import { canonicalTurnsForCycle } from "@/lib/elections/canonicalCycle";
 import {
   ORDERS_OF_BATTLE_BY_ERA,
+  ORDERS_OF_BATTLE,
   resolveOrderOfBattle,
 } from "@/lib/seeds/reference/ordersOfBattle";
 import { buildCountryRoster } from "@/lib/admin/seed/seedMilitaryUnits";
-import { COUNTRY_CONFIGS } from "@/lib/constants/countries";
+import { getNationalBudgetSeedConfigsForPreset } from "@/lib/seeds/reference/budgets";
+import { NATIONAL_FIGURES_2027 } from "@/lib/seeds/reference/nationalFigures2027";
+import { canOpenCountryToPlayers } from "@/lib/world/countryReadinessContract";
 import { brRegions2027 } from "./data/brRegions2027";
-import { brRegionCensusData2027 } from "./data/brRegionCensusData2027";
-import { brMetricPresets2019 } from "./data/brMetricPresets";
-import { brMetricPresets2027 } from "./data/brMetricPresets2027";
-import { brParties } from "./data/brParties";
 import {
-  BR_2027_NATIONAL_SEATS,
+  BR_2027_SEATS,
   BR_CHAMBER_2027,
   BR_EXECUTIVE_2027,
   BR_SENATE_2027,
 } from "./data/historicalSeats2027";
 import { SLUG_TO_NAME } from "@/lib/npp/seedHistorical";
+import { partySeedsForPreset } from "@/lib/seeds/partySeedRegistry";
 
 describe("BR 2027 NPP promotion contract", () => {
   it("promotes BR to npp in 2027-default and passes checkSeedContract", () => {
@@ -27,56 +30,78 @@ describe("BR 2027 NPP promotion contract", () => {
     expect(checkSeedContract("2027-default")).toEqual([]);
   });
 
-  it("provides distinct 2027 BR census and metric presets with valid sums", () => {
-    expect(brMetricPresets2027).not.toEqual(brMetricPresets2019);
-    for (const region of brRegions2027) {
-      const id = String(region._id);
-      const census = brRegionCensusData2027[id];
-      expect(census, id).toBeDefined();
-      for (const [dim, bucket] of Object.entries(census)) {
-        const total = Object.values(bucket as Record<string, number>).reduce((a, b) => a + b, 0);
-        expect(total, `${id}.${dim}`).toBe(100);
-      }
-      expect(brMetricPresets2027[id], id).toBeDefined();
-    }
+  it("keeps the 513-seat Chamber, 81-seat Senate and 2027 regional anchors", () => {
+    const config = getCountryConfig("BR", "2027-default");
+    expect(config.legislature.lowerChamber.seats).toBe(513);
+    expect(config.legislature.upperChamber?.seats).toBe(81);
+    expect(config.coalitionThreshold).toBe(257);
+    expect(config.majorPartyIds).toEqual(["pt", "pl", "mdb", "uniao", "psd"]);
+    expect(brRegions2027.reduce((s, r) => s + (r.houseDistricts ?? 0), 0)).toBe(513);
+    expect(brRegions2027.reduce((s, r) => s + (r.stateSenateSeats ?? 0), 0)).toBe(81);
+    expect(brRegions2027.reduce((s, r) => s + r.population, 0)).toBe(
+      NATIONAL_FIGURES_2027.BR.population
+    );
+    expect(brRegions2027.reduce((s, r) => s + r.gdp, 0) * 1_000_000).toBeCloseTo(
+      NATIONAL_FIGURES_2027.BR.gdp,
+      -6
+    );
   });
 
-  it("seats BR President, VP, 513 Chamber deputies and 81 Senators matching regions", () => {
+  it("seats President, VP, 513 deputies and 81 senators matching regions and party seeds", () => {
     expect(BR_EXECUTIVE_2027.map((s) => s.officeType)).toEqual(["president", "vicePresident"]);
-    const chamberTotal = BR_CHAMBER_2027.reduce((sum, row) => sum + (row.seatsHeld ?? 1), 0);
-    const senateTotal = BR_SENATE_2027.reduce((sum, row) => sum + (row.seatsHeld ?? 1), 0);
-    expect(chamberTotal).toBe(COUNTRY_CONFIGS.BR.legislature.lowerChamber.seats);
-    expect(senateTotal).toBe(COUNTRY_CONFIGS.BR.legislature.upperChamber!.seats);
+    expect(BR_CHAMBER_2027.reduce((s, r) => s + (r.seatsHeld ?? 1), 0)).toBe(513);
+    expect(BR_SENATE_2027.reduce((s, r) => s + (r.seatsHeld ?? 1), 0)).toBe(81);
 
-    const partyNames = new Set(
-      brParties.filter((p) => p.validForPresets?.includes("2027-default")).map((p) => p.name)
-    );
-    for (const seat of BR_2027_NATIONAL_SEATS) {
+    const partyNames = new Set(partySeedsForPreset("BR", "2027-default").map((p) => p.name));
+    for (const seat of BR_2027_SEATS) {
       const resolved = SLUG_TO_NAME[seat.party];
       expect(resolved, seat.party).toBeDefined();
       expect(partyNames.has(resolved!), resolved).toBe(true);
     }
-
     for (const region of brRegions2027) {
       const id = String(region._id);
-      const chSeats = BR_CHAMBER_2027.filter((r) => r.state === id).reduce(
+      const deputies = BR_CHAMBER_2027.filter((r) => r.state === id).reduce(
         (sum, r) => sum + (r.seatsHeld ?? 1),
         0
       );
-      const senSeats = BR_SENATE_2027.filter((r) => r.state === id).reduce(
+      const senators = BR_SENATE_2027.filter((r) => r.state === id).reduce(
         (sum, r) => sum + (r.seatsHeld ?? 1),
         0
       );
-      expect(chSeats, `${id} chamber`).toBe(region.houseDistricts);
-      expect(senSeats, `${id} senate`).toBe(region.stateSenateSeats);
+      expect(deputies, `${id} deputies`).toBe(region.houseDistricts);
+      expect(senators, `${id} senators`).toBe(region.stateSenateSeats);
     }
   });
 
-  it("resolves explicit 2027 order of battle for BR with zero dropped unit types", () => {
+  it("activates the Brazilian election cycles in 2027", () => {
+    const ctx2027 = { startingYear: 2027, preset: "2027-default" };
+    const anchors = getCycleAnchors(ctx2027);
+    expect(anchors.brChamber).not.toBeNull();
+    expect(anchors.brSenate).not.toBeNull();
+    for (const electionType of ["chamber", "senate", "governor", "president"]) {
+      expect(
+        canonicalTurnsForCycle({ electionType, countryId: "BR", cycle: 1, ctx: ctx2027 }),
+        electionType
+      ).not.toBeNull();
+    }
+  });
+
+  it("resolves an explicit 2027 order of battle with zero dropped unit types", () => {
     const oob2027 = resolveOrderOfBattle("BR", "2027");
-    expect(oob2027).toBe(ORDERS_OF_BATTLE_BY_ERA["2027"]?.BR);
-    const expectedTotal = oob2027!.reduce((sum, entry) => sum + entry.count, 0);
+    expect(oob2027).toBe(ORDERS_OF_BATTLE_BY_ERA["2027"]?.["BR"]);
+    expect(oob2027).not.toBe(ORDERS_OF_BATTLE.BR);
+    const expected = oob2027!.reduce((sum, entry) => sum + entry.count, 0);
     const roster = buildCountryRoster("BR", ["SUDESTE"], 1, "2027", 2027);
-    expect(roster.length).toBe(expectedTotal);
+    expect(roster.length).toBe(expected);
+  });
+
+  it("seeds BR with a 2027 BRL budget and is player-openable once enabled", () => {
+    const budget = getNationalBudgetSeedConfigsForPreset("2027-default").find(
+      (row) => row.countryId === "BR"
+    );
+    expect(budget?.currencyCode).toBe("BRL");
+    expect(budget?.gdp).toBe(NATIONAL_FIGURES_2027.BR.gdp);
+    const report = canOpenCountryToPlayers("BR", "2027-default");
+    expect(report.ok).toBe(true);
   });
 });

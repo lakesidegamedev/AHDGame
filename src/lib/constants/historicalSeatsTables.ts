@@ -54,7 +54,7 @@ import { SU_SUPREME_SOVIET_1979 } from "@/lib/countries/ru/data/historicalSeats1
 import { RU_2027_SEATS } from "@/lib/countries/ru/data/historicalSeats2027";
 import { UKR_2027_SEATS } from "@/lib/countries/ukr/data/historicalSeats2027";
 import { FR_2027_SEATS } from "@/lib/countries/fr/data/historicalSeats2027";
-import { BR_2027_NATIONAL_SEATS } from "@/lib/countries/br/data/historicalSeats2027";
+import { BR_2027_SEATS } from "@/lib/countries/br/data/historicalSeats2027";
 import { PL_2027_SEATS } from "@/lib/countries/pl/data/historicalSeats2027";
 import { TR_2027_SEATS } from "@/lib/countries/tr/data/historicalSeats2027";
 import { IT_2027_SEATS } from "@/lib/countries/it/data/historicalSeats2027";
@@ -159,6 +159,8 @@ export {
   US_STATE_SENATE_2020,
   US_EXECUTIVE_2020,
   US_EXECUTIVE_2027,
+  BR_2027_SEATS,
+  FR_2027_SEATS,
 };
 
 import { tierFor, type ShippingPreset } from "@/lib/world/eraRoster";
@@ -482,7 +484,7 @@ export const SEAT_GROUPS_2027: SeatGroups = {
     ...splitCNNPCDelegates(CN_PEOPLES_CONGRESS_2020),
     ...CN_GOVERNORS_2020,
   ],
-  BR: [...BR_2027_NATIONAL_SEATS, ...modeledBrMacroregionGovernors("2027-default")],
+  BR: [...BR_2027_SEATS, ...modeledBrMacroregionGovernors("2027-default")],
   IE: modeledIeRegionalOffices("2027-default"),
   // Canada seats its Commons only once the roster includes it.
   ...(tierFor("2027-default", "CA") === "absent" ? {} : { CA: CA_COMMONS_2027 }),

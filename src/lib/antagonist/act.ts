@@ -19,12 +19,23 @@ import { governmentFormationsCollection } from "@/lib/db/repositories/government
 import { militaryUnitsCollection } from "@/lib/db/repositories/militaryUnits";
 import { nppForeignPolicyDecisionsCollection } from "@/lib/db/repositories/nppForeignPolicyDecisions";
 import { tradeEmbargoesCollection } from "@/lib/db/repositories/tradeEmbargoes";
-import { createShadowPlaceholderHead, resolveAntagonistHead } from "./resolveHead";
+import { nationalizeSector } from "@/lib/nationalization/ownershipTransition";
+import {
+  hasAntagonistPressure,
+  resolveForeignNationalizationTarget,
+  type ForeignNationalizationResolution,
+} from "./foreignNationalization";
+import {
+  createShadowPlaceholderHead,
+  inspectGovernmentHeadOwnership,
+  resolveAntagonistHead,
+} from "./resolveHead";
 import { submitCrisisDecision } from "@/lib/crises/interactionEngine";
 import { acceptPeace } from "@/lib/military/acceptPeace";
 import { isOfferLive, maxIndemnityForGdp, validatePeaceOffer } from "@/lib/military/peaceOffer";
 import { createSystemNewsPost } from "@/lib/news";
 import { processAutonomousCyber } from "@/lib/nppAutonomy/autonomousCyber";
+import { applyCoalitionAgendaDirective } from "@/lib/nppAutonomy/governingAgenda";
 import { executeForeignPolicyChoice } from "@/lib/nppAutonomy/foreignPolicyActions";
 import { foreignPolicyStageFrom } from "@/lib/nppAutonomy/foreignPolicyRollout";
 import type {
@@ -32,10 +43,20 @@ import type {
   ForeignPolicyChoice,
   PersistedForeignPolicyDecision,
 } from "@/lib/nppAutonomy/foreignPolicyShared";
+import { RESET_V2_READY } from "@/lib/resetVersions/availability";
+import { resetSystemVersionsForCountry } from "@/lib/resetVersions/rules";
 import { imposeEmbargo, liftEmbargo } from "@/lib/trade/commands/embargoCommands";
 import { TRADE_EMBARGO_MAX_DURATION_TURNS } from "@/lib/trade/constants";
 import { logWireEvent } from "@/lib/wireEvent";
+import { saveAntagonistStrategicGoal, sendAntagonistDiplomaticNote } from "./diplomacy";
 import { isEvilKeirTargetedCountry, resolveEvilKeirConfig } from "./rules/config";
+import {
+  DEFAULT_DIPLOMATIC_NOTE_TTL_TURNS,
+  DIPLOMATIC_NOTE_KINDS,
+  MAX_DIPLOMATIC_NOTE_TTL_TURNS,
+  STRATEGIC_GOAL_KINDS,
+  STRATEGIC_GOAL_STATUSES,
+} from "./rules/diplomacy";
 import {
   evaluateAntagonistGuardrails,
   type AntagonistActionKind,
@@ -137,6 +158,49 @@ export const antagonistActionSchema = z.discriminatedUnion("type", [
     body: z.string().trim().min(1).max(1200).optional(),
   }),
   z.object({
+    type: z.literal("set_legislative_agenda"),
+    items: z
+      .array(
+        z.object({
+          domain: z.string().trim().min(1).max(48),
+          direction: z.enum(["raise", "lower", "hold"]),
+          priority: z.number().finite().min(0.1).max(1).optional(),
+          target: z.number().finite().min(0).max(100).optional(),
+        })
+      )
+      .min(1)
+      .max(5),
+    overrideAutoproposals: z.boolean().optional(),
+    durationTurns: z.number().int().min(1).max(192).optional(),
+  }),
+  z.object({
+    type: z.literal("set_strategic_goal"),
+    targetCountryId: countryCodeSchema,
+    kind: z.enum(STRATEGIC_GOAL_KINDS),
+    priority: z.number().int().min(1).max(5).optional(),
+    status: z.enum(STRATEGIC_GOAL_STATUSES).optional(),
+    note: z.string().trim().min(1).max(400),
+  }),
+  z.object({
+    type: z.literal("send_diplomatic_note"),
+    targetCountryId: countryCodeSchema,
+    kind: z.enum(DIPLOMATIC_NOTE_KINDS),
+    subject: z.string().trim().min(1).max(120),
+    message: z.string().trim().min(1).max(800),
+    ttlTurns: z.number().int().min(1).max(MAX_DIPLOMATIC_NOTE_TTL_TURNS).optional(),
+    organizationId: z.string().trim().min(1).optional(),
+    conflictId: z.string().trim().min(1).optional(),
+  }),
+  z.object({
+    type: z.literal("nationalize_foreign_asset"),
+    sectorId: z.string().trim().min(1).optional(),
+    targetSectorId: z.string().trim().min(1).optional(),
+    targetCorporationId: z.string().trim().min(1).optional(),
+    corporationId: z.string().trim().min(1).optional(),
+    targetCountryId: countryCodeSchema.optional(),
+    compensationTier: z.enum(["fair", "discounted", "seizure"]).optional(),
+  }),
+  z.object({
     type: z.literal("nuclear_strike"),
     targetCountryId: countryCodeSchema.optional(),
   }),
@@ -148,6 +212,9 @@ export const antagonistActionSchema = z.discriminatedUnion("type", [
 export const antagonistActSchema = z.object({
   action: antagonistActionSchema,
   rationale: z.string().trim().min(1).max(1000),
+  policyGoals: z
+    .union([z.array(z.string().trim().min(1).max(160)).max(5), z.string().trim().min(1).max(400)])
+    .optional(),
   modelUsed: z.string().trim().min(1).max(128).optional(),
   fallbackUsed: z.boolean().optional(),
   dryRun: z.boolean().optional(),
@@ -339,11 +406,26 @@ export async function executeAntagonistAction(
       _id: string;
       currentTurn?: number;
       preset?: string;
+      resetWorldId?: string;
+      metricsSystemVersion?: string;
+      legislationSystemVersion?: string;
+      resetVersionSeeds?: Record<string, Record<string, string>>;
       nppForeignPolicyStage?: string;
       evilKeirConfig?: Partial<EvilKeirConfig>;
     }>(db).findOne(
       { _id: "current" },
-      { projection: { currentTurn: 1, preset: 1, nppForeignPolicyStage: 1, evilKeirConfig: 1 } }
+      {
+        projection: {
+          currentTurn: 1,
+          preset: 1,
+          resetWorldId: 1,
+          metricsSystemVersion: 1,
+          legislationSystemVersion: 1,
+          resetVersionSeeds: 1,
+          nppForeignPolicyStage: 1,
+          evilKeirConfig: 1,
+        },
+      }
     ),
     countryGameStatesCollection(db).findOne(
       { _id: countryId },
@@ -351,7 +433,18 @@ export async function executeAntagonistAction(
     ),
     governmentFormationsCollection(db).findOne(
       { _id: countryId },
-      { projection: { status: 1, presidentNppId: 1, pmNppId: 1, hosNppId: 1 } }
+      {
+        projection: {
+          status: 1,
+          presidentNppId: 1,
+          pmNppId: 1,
+          hosNppId: 1,
+          pmCharacterId: 1,
+          presidentCharacterId: 1,
+          hosCharacterId: 1,
+          governingAgenda: 1,
+        },
+      }
     ),
     federalBudgetCollection<{ debtToGdpRatio?: number }>(db).findOne(
       { countryId },
@@ -381,8 +474,29 @@ export async function executeAntagonistAction(
       body: { ok: false, error: "Evil Keir is disabled.", mode: config.mode },
     };
   }
+  const headOwnership = await inspectGovernmentHeadOwnership(
+    db,
+    countryId,
+    government,
+    gameState?.preset
+  );
+  if (headOwnership.hasPlayerHead) {
+    return {
+      status: 409,
+      body: {
+        ok: false,
+        error: "Evil Keir stands down while a human player leads this country.",
+        skipReason: "player-led",
+      },
+    };
+  }
   if (
-    !isEvilKeirTargetedCountry(config, countryId, countryState?.externalForeignPolicyController)
+    !isEvilKeirTargetedCountry(
+      config,
+      countryId,
+      countryState?.externalForeignPolicyController,
+      headOwnership
+    )
   ) {
     return {
       status: 403,
@@ -482,6 +596,8 @@ export async function executeAntagonistAction(
   let sanitizedMessage = "";
   let sanitizedHeadline = "";
   let sanitizedBody = "";
+  let sanitizedSubject = "";
+  let sanitizedNote = "";
   let sanitizedJustification: string | undefined;
 
   if (input.action.type === "state_announcement") {
@@ -560,6 +676,78 @@ export async function executeAntagonistAction(
     }
     sanitizedHeadline = headlineRes.sanitized;
     sanitizedBody = bodyRes.sanitized;
+  } else if (input.action.type === "set_strategic_goal") {
+    const noteRes = sanitizeDiplomaticText(input.action.note, { maxLength: 400 });
+    if (!noteRes.ok) {
+      const reason = `text_safety:${noteRes.rejectedReason ?? "invalid"}`;
+      const decisionId = await recordEvilKeirDecision({
+        db,
+        countryId,
+        turn: currentTurn,
+        mode: config.mode,
+        stage,
+        head: auditHead,
+        actionKind: input.action.type,
+        selected: null,
+        acted: false,
+        executed: false,
+        executionStatus: "rejected",
+        executionNote: `Blocked strategic goal note (${reason}).`,
+        modelUsed,
+        fallbackUsed,
+        rationale: rationaleCheck.sanitized,
+        guardrailBlockReason: reason,
+        now,
+      });
+      return {
+        status: 200,
+        body: {
+          ok: true,
+          executed: false,
+          mode: config.mode,
+          guardrailBlockReason: reason,
+          decisionId,
+        },
+      };
+    }
+    sanitizedNote = noteRes.sanitized;
+  } else if (input.action.type === "send_diplomatic_note") {
+    const subjectRes = sanitizeDiplomaticText(input.action.subject, { maxLength: 120 });
+    const msgRes = sanitizeDiplomaticText(input.action.message, { maxLength: 800 });
+    if (!subjectRes.ok || !msgRes.ok) {
+      const reason = `text_safety:${(!subjectRes.ok ? subjectRes.rejectedReason : msgRes.rejectedReason) ?? "invalid"}`;
+      const decisionId = await recordEvilKeirDecision({
+        db,
+        countryId,
+        turn: currentTurn,
+        mode: config.mode,
+        stage,
+        head: auditHead,
+        actionKind: input.action.type,
+        selected: null,
+        acted: false,
+        executed: false,
+        executionStatus: "rejected",
+        executionNote: `Blocked diplomatic note (${reason}).`,
+        modelUsed,
+        fallbackUsed,
+        rationale: rationaleCheck.sanitized,
+        guardrailBlockReason: reason,
+        now,
+      });
+      return {
+        status: 200,
+        body: {
+          ok: true,
+          executed: false,
+          mode: config.mode,
+          guardrailBlockReason: reason,
+          decisionId,
+        },
+      };
+    }
+    sanitizedSubject = subjectRes.sanitized;
+    sanitizedMessage = msgRes.sanitized;
   } else if (
     input.action.type === "peace_offer_create" ||
     input.action.type === "peace_offer_counter"
@@ -614,6 +802,21 @@ export async function executeAntagonistAction(
       : undefined;
 
   const targets = extractTargetFields(input.action);
+  let resolvedNationalization: ForeignNationalizationResolution | null = null;
+  if (input.action.type === "nationalize_foreign_asset") {
+    resolvedNationalization = await resolveForeignNationalizationTarget(
+      db,
+      countryId,
+      input.action
+    );
+    if (resolvedNationalization.ok) {
+      targets.targetCountryId = resolvedNationalization.target.ownerCountryId;
+    }
+  }
+  const pressureActive =
+    input.action.type === "nationalize_foreign_asset"
+      ? await hasAntagonistPressure(db, countryId, currentTurn)
+      : false;
   const guardrail = evaluateAntagonistGuardrails({
     config,
     currentTurn,
@@ -626,6 +829,7 @@ export async function executeAntagonistAction(
     debtToGdpRatio: budget?.debtToGdpRatio,
     approvalRating: approval?.approvalRating,
     isNuclearAction: input.action.type === "nuclear_strike",
+    pressureActive,
   });
 
   const selectedChoice = DOMAIN_FOREIGN_POLICY_ACTIONS.has(input.action.type)
@@ -719,12 +923,58 @@ export async function executeAntagonistAction(
   let acted = false;
   let note = "No action taken.";
   let executionStatus: PersistedForeignPolicyDecision["executionStatus"] = "no_action";
+  let agendaFallback = false;
+
+  const isLegislationV2 =
+    resetSystemVersionsForCountry(
+      gameState as unknown as Parameters<typeof resetSystemVersionsForCountry>[0],
+      RESET_V2_READY,
+      countryId
+    ).legislation === "v2";
 
   const action = input.action;
   if (action.type === "no_action") {
     acted = false;
     executionStatus = "no_action";
     note = "Evil Keir elected to hold position this turn.";
+  } else if (
+    (action.type === "raise_tariff" || action.type === "lower_tariff") &&
+    isLegislationV2
+  ) {
+    if (!isValidCountry(action.targetCountryId)) {
+      note = "Invalid tariff target country.";
+      executionStatus = "rejected";
+    } else if (!government) {
+      note =
+        "Legislation v2 blocks autonomous legacy tariff bills and no government formation exists to record a trade directive.";
+      executionStatus = "rejected";
+    } else {
+      const direction = action.type === "raise_tariff" ? "raise" : "lower";
+      const targetName = COUNTRY_CONFIGS[action.targetCountryId]?.name ?? action.targetCountryId;
+      const nextAgenda = applyCoalitionAgendaDirective({
+        existing: government.governingAgenda,
+        items: [
+          {
+            domain: "trade",
+            direction,
+            priority: 1,
+            target: direction === "raise" ? 75 : 40,
+          },
+        ],
+        overrideAutoproposals: true,
+        currentTurn,
+        expiresTurn: currentTurn + 48,
+        rationale: `${action.type} directive toward ${targetName} (legislation v2).`,
+      });
+      await governmentFormationsCollection(db).updateOne(
+        { _id: countryId },
+        { $set: { governingAgenda: nextAgenda, updatedAt: now } }
+      );
+      acted = true;
+      agendaFallback = true;
+      executionStatus = "executed";
+      note = `Legislation v2 disables autonomous legacy tariff bills; persisted coalition trade agenda directive (${action.type} target=${action.targetCountryId}) without creating a legacy bill.`;
+    }
   } else if (DOMAIN_FOREIGN_POLICY_ACTIONS.has(action.type) && selectedChoice) {
     const result = await executeForeignPolicyChoice(
       db,
@@ -1028,6 +1278,114 @@ export async function executeAntagonistAction(
     acted = true;
     note = "Published diplomatic wire communique.";
     executionStatus = "executed";
+  } else if (action.type === "set_legislative_agenda") {
+    if (!government) {
+      note = "No government formation exists for this country to hold a coalition agenda.";
+      executionStatus = "rejected";
+    } else {
+      const overrideAutoproposals = action.overrideAutoproposals ?? true;
+      const durationTurns = action.durationTurns ?? 48;
+      const nextAgenda = applyCoalitionAgendaDirective({
+        existing: government.governingAgenda,
+        items: action.items,
+        overrideAutoproposals,
+        currentTurn,
+        expiresTurn: currentTurn + durationTurns,
+        rationale: rationaleCheck.sanitized,
+      });
+      await governmentFormationsCollection(db).updateOne(
+        { _id: countryId },
+        { $set: { governingAgenda: nextAgenda, updatedAt: now } }
+      );
+      acted = true;
+      executionStatus = "executed";
+      const summary = nextAgenda.items.map((item) => `${item.domain}:${item.direction}`).join(", ");
+      note = `Updated coalition governingAgenda (${summary}; overrideAutoproposals=${overrideAutoproposals}).`;
+    }
+  } else if (action.type === "set_strategic_goal") {
+    if (!isValidCountry(action.targetCountryId)) {
+      note = "Invalid strategic goal target country.";
+      executionStatus = "rejected";
+    } else {
+      const res = await saveAntagonistStrategicGoal(
+        db,
+        countryId,
+        {
+          targetCountryId: action.targetCountryId,
+          kind: action.kind,
+          priority: action.priority ?? 3,
+          status: action.status ?? "active",
+          note: sanitizedNote,
+        },
+        currentTurn
+      );
+      acted = res.ok;
+      executionStatus = res.ok ? "executed" : "rejected";
+      note = res.ok
+        ? `${res.replaced ? "Updated" : "Recorded"} strategic goal ${res.saved.kind} toward ${res.saved.targetCountryId} (status=${res.saved.status}, priority=${res.saved.priority}).`
+        : res.error;
+    }
+  } else if (action.type === "send_diplomatic_note") {
+    if (!isValidCountry(action.targetCountryId)) {
+      note = "Invalid diplomatic note recipient country.";
+      executionStatus = "rejected";
+    } else {
+      const res = await sendAntagonistDiplomaticNote(
+        db,
+        countryId,
+        {
+          toCountryId: action.targetCountryId,
+          kind: action.kind,
+          subject: sanitizedSubject,
+          message: sanitizedMessage,
+          ttlTurns: action.ttlTurns ?? DEFAULT_DIPLOMATIC_NOTE_TTL_TURNS,
+          relatedOrganizationId: action.organizationId,
+          relatedConflictId: action.conflictId,
+        },
+        currentTurn
+      );
+      acted = res.ok;
+      executionStatus = res.ok ? "executed" : "rejected";
+      note = res.ok
+        ? `Delivered ${res.note.kind} note ${res.note.id} to ${res.note.toCountryId}.`
+        : res.error;
+    }
+  } else if (action.type === "nationalize_foreign_asset") {
+    if (!resolvedNationalization || !resolvedNationalization.ok) {
+      note =
+        resolvedNationalization && !resolvedNationalization.ok
+          ? resolvedNationalization.error
+          : "No foreign-owned target sector found.";
+      executionStatus = "rejected";
+    } else {
+      const target = resolvedNationalization.target;
+      try {
+        await nationalizeSector(db, {
+          countryId,
+          sectorId: target.sectorId,
+          tier: action.compensationTier ?? "seizure",
+          consequence: {
+            method: "executive",
+            triggers: ["strategic"],
+            turn: currentTurn,
+          },
+        });
+        acted = true;
+        note = `Seized ${target.sectorType} assets from ${target.donorName} (${target.ownerCountryId}).`;
+        executionStatus = "executed";
+        try {
+          await logWireEvent(
+            "country_brief",
+            `${countryName} seized foreign-owned ${target.sectorType} assets from ${target.donorName}`
+          );
+        } catch {
+          // The transfer already landed; a wire failure must not reject it.
+        }
+      } catch (err) {
+        note = err instanceof Error ? err.message : String(err);
+        executionStatus = "rejected";
+      }
+    }
   }
 
   const decisionId = await recordEvilKeirDecision({
@@ -1062,6 +1420,7 @@ export async function executeAntagonistAction(
       executionStatus,
       note,
       decisionId,
+      ...(agendaFallback ? { agendaFallback: true } : {}),
     },
   };
 }

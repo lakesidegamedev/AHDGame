@@ -39,11 +39,10 @@ describe("modeled BR and IE aggregate opening offices", () => {
         ieCouncil.every((seat) => seat.party.startsWith("ie_") && (seat.seatsHeld ?? 0) > 0)
       ).toBe(true);
 
-      // Brazil and Ireland are background countries in 2027 (#5702): their
-      // authored offices stay in the seat table but are never seated.
-      const roster = isBackgroundInPreset(preset, "BR") ? seatsForCountry(preset, "BR") : null;
+      // Brazil runs full-simulation in every modern preset once promoted in
+      // 2027, so its authored governor seats are in the seated roster.
       expect(
-        (roster ?? getPresetSeats(preset)).filter(
+        getPresetSeats(preset).filter(
           (seat) => seat.officeType === "governor" && seat.party.startsWith("br_")
         )
       ).toEqual(brGovernors);
@@ -57,8 +56,8 @@ describe("modeled BR and IE aggregate opening offices", () => {
             seat.party.startsWith("ie_")
         )
       ).toEqual(ieOffices);
-      if (isBackgroundInPreset(preset, "BR")) {
-        expect(getPresetSeats(preset).some((seat) => seat.party.startsWith("br_"))).toBe(false);
+      expect(getPresetSeats(preset).some((seat) => seat.party.startsWith("br_"))).toBe(true);
+      if (isBackgroundInPreset(preset, "IE")) {
         expect(getPresetSeats(preset).some((seat) => seat.party.startsWith("ie_"))).toBe(false);
       }
       expect(modeledBrMacroregionGovernors(preset)).toEqual(brGovernors);

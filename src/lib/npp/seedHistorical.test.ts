@@ -18,6 +18,7 @@ import { ukParties } from "@/lib/countries/uk/data/ukParties";
 import { jpParties } from "@/lib/countries/jp/data/jpParties";
 import { deParties } from "@/lib/countries/de/data/deParties";
 import { brParties } from "@/lib/countries/br/data/brParties";
+import { frParties } from "@/lib/countries/fr/data/frParties";
 import { ieParties } from "@/lib/countries/ie/data/ieParties";
 import { cnParties } from "@/lib/countries/cn/data/cnParties";
 import { ruParties } from "@/lib/countries/ru/data/ruParties";
@@ -40,6 +41,7 @@ const ALL_PARTIES: PartySeed[] = [
   ...jpParties,
   ...deParties,
   ...brParties,
+  ...frParties,
   ...ieParties,
   ...cnParties,
   ...ruParties,

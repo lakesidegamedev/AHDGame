@@ -54,11 +54,11 @@ const censusBundles = {
 };
 
 const metricPresetBundles = {
+  "2027-default": brMetricPresets2027,
   "2019-default": brMetricPresets2019,
   "1991-default": brMetricPresets1991,
   "1979-default": brMetricPresets1979,
   "1953-default": brMetricPresets1953,
-  "2027-default": brMetricPresets2027,
 };
 
 const populationAnchors = {

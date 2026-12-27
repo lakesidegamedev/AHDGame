@@ -1,12 +1,14 @@
 /**
- * Initial 2027 Brazilian Federal Republic seat roster (continuity calibration).
+ * Initial 2027 Brazil Chamber of Deputies (513) and Federal Senate (81) seat
+ * roster.
  *
- * Chamber of Deputies totals 513 seats matched per macro-region to
- * `brRegions2027.houseDistricts`. Federal Senate totals 81 seats matched per
- * macro-region to `brRegions2027.stateSenateSeats`. Executive seats provide
- * the seated President and Vice President so cabinet formation and foreign
- * policy run from turn 1. Modeled macro-region governors are appended in
- * `historicalSeatsTables.ts` to keep this module dependency-free.
+ * CONTINUITY CALIBRATION after the 2022 election. All 513 Chamber seats are
+ * matched per macro-region to `brRegions2027.houseDistricts`; all 81 Senate
+ * seats match `brRegions2027.stateSenateSeats` (three per state/federal
+ * district grouped into the five IBGE macro-regions). The five modeled 2027
+ * parties absorb the seats so every party slug resolves to a seeded party in
+ * `PARTY_ROSTERS_2027`/`brParties`. Executive rows seat the President and Vice
+ * President so cabinet formation and succession run from turn 1.
  */
 import type { HistoricalSeat } from "@/lib/seats/historicalSeat";
 
@@ -15,21 +17,21 @@ type BrPartySlug = "br_pt" | "br_pl" | "br_mdb" | "br_uniao" | "br_psd";
 const CHAMBER_BY_REGION_2027: Readonly<
   Record<string, Readonly<Partial<Record<BrPartySlug, number>>>>
 > = {
-  NORTE: { br_pl: 18, br_pt: 17, br_mdb: 15, br_uniao: 14, br_psd: 11 }, // 75
-  NORDESTE: { br_pt: 49, br_uniao: 28, br_psd: 26, br_pl: 22, br_mdb: 19 }, // 144
-  CENTRO_OESTE: { br_pl: 14, br_uniao: 9, br_mdb: 8, br_psd: 6, br_pt: 5 }, // 42
-  SUDESTE: { br_pl: 48, br_pt: 39, br_uniao: 32, br_psd: 32, br_mdb: 28 }, // 179
-  SUL: { br_pl: 23, br_pt: 15, br_uniao: 13, br_psd: 12, br_mdb: 10 }, // 73
+  NORTE: { br_pt: 23, br_pl: 19, br_mdb: 11, br_uniao: 13, br_psd: 9 }, // 75
+  NORDESTE: { br_pt: 60, br_pl: 22, br_mdb: 20, br_uniao: 23, br_psd: 19 }, // 144
+  CENTRO_OESTE: { br_pt: 8, br_pl: 13, br_mdb: 6, br_uniao: 9, br_psd: 6 }, // 42
+  SUDESTE: { br_pt: 50, br_pl: 50, br_mdb: 24, br_uniao: 32, br_psd: 23 }, // 179
+  SUL: { br_pt: 16, br_pl: 23, br_mdb: 9, br_uniao: 15, br_psd: 10 }, // 73
 };
 
 const SENATE_BY_REGION_2027: Readonly<
   Record<string, Readonly<Partial<Record<BrPartySlug, number>>>>
 > = {
-  NORTE: { br_pl: 6, br_mdb: 5, br_uniao: 4, br_psd: 4, br_pt: 2 }, // 21
-  NORDESTE: { br_pt: 9, br_psd: 6, br_mdb: 5, br_uniao: 4, br_pl: 3 }, // 27
-  CENTRO_OESTE: { br_pl: 4, br_uniao: 3, br_mdb: 2, br_psd: 2, br_pt: 1 }, // 12
-  SUDESTE: { br_pl: 3, br_psd: 3, br_uniao: 2, br_mdb: 2, br_pt: 2 }, // 12
-  SUL: { br_pl: 3, br_psd: 2, br_uniao: 2, br_mdb: 1, br_pt: 1 }, // 9
+  NORTE: { br_pt: 6, br_pl: 5, br_mdb: 3, br_uniao: 4, br_psd: 3 }, // 21
+  NORDESTE: { br_pt: 11, br_pl: 4, br_mdb: 4, br_uniao: 4, br_psd: 4 }, // 27
+  CENTRO_OESTE: { br_pt: 2, br_pl: 4, br_mdb: 2, br_uniao: 2, br_psd: 2 }, // 12
+  SUDESTE: { br_pt: 3, br_pl: 3, br_mdb: 2, br_uniao: 2, br_psd: 2 }, // 12
+  SUL: { br_pt: 2, br_pl: 3, br_mdb: 1, br_uniao: 2, br_psd: 1 }, // 9
 };
 
 function expandChamber(
@@ -49,14 +51,14 @@ function expandChamber(
 
 export const BR_EXECUTIVE_2027: HistoricalSeat[] = [
   { state: "BR", officeType: "president", party: "br_pt" },
-  { state: "BR", officeType: "vicePresident", party: "br_psd" },
+  { state: "BR", officeType: "vicePresident", party: "br_pt" },
 ];
 
 export const BR_CHAMBER_2027: HistoricalSeat[] = expandChamber(CHAMBER_BY_REGION_2027, "chamber");
 
 export const BR_SENATE_2027: HistoricalSeat[] = expandChamber(SENATE_BY_REGION_2027, "senate");
 
-export const BR_2027_NATIONAL_SEATS: HistoricalSeat[] = [
+export const BR_2027_SEATS: HistoricalSeat[] = [
   ...BR_EXECUTIVE_2027,
   ...BR_CHAMBER_2027,
   ...BR_SENATE_2027,

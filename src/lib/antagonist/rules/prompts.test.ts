@@ -44,7 +44,20 @@ describe("antagonist runner prompts", () => {
 
   it("embeds every allowed action type, forbids invented names, and avoids em/en dashes", () => {
     const schemaTypes = extractSchemaActionTypes();
-    for (const countryId of ["RU", "CN"] as const) {
+    for (const countryId of [
+      "RU",
+      "CN",
+      "DE",
+      "UK",
+      "JP",
+      "FR",
+      "BR",
+      "PL",
+      "TR",
+      "IT",
+      "SE",
+      "NG",
+    ]) {
       const prompt = buildAntagonistSystemPrompt(countryId);
       expect(prompt).toBe(DOCTRINE_BY_COUNTRY[countryId].systemPrompt);
       for (const actionType of schemaTypes) {
@@ -52,9 +65,27 @@ describe("antagonist runner prompts", () => {
       }
       expect(prompt).toContain("diplomatic_outreach");
       expect(prompt).toContain("no_action");
+      expect(prompt).toContain("policyGoals");
       expect(prompt).toContain(ANTAGONIST_EXAMPLE_JSON);
       expect(prompt.includes("\u2014")).toBe(false);
       expect(prompt.includes("\u2013")).toBe(false);
+    }
+  });
+
+  it("ships built-in doctrines for major NPP powers and a coalition fallback for others", () => {
+    expect(DOCTRINE_BY_COUNTRY.RU?.id).toBe("moscow-doctrine");
+    expect(DOCTRINE_BY_COUNTRY.CN?.id).toBe("beijing-doctrine");
+    expect(DOCTRINE_BY_COUNTRY.DE?.id).toBe("berlin-doctrine");
+    expect(DOCTRINE_BY_COUNTRY.UK?.id).toBe("london-doctrine");
+    expect(DOCTRINE_BY_COUNTRY.JP?.id).toBe("tokyo-doctrine");
+    for (const countryId of ["FR", "BR", "PL", "TR", "IT", "SE", "NG"]) {
+      expect(DOCTRINE_BY_COUNTRY[countryId]?.id).toBe(
+        `${countryId.toLowerCase()}-coalition-doctrine`
+      );
+      expect(DOCTRINE_BY_COUNTRY[countryId]?.stateFile).toBe(
+        `${countryId.toLowerCase()}-doctrine.json`
+      );
+      expect(buildAntagonistSystemPrompt(countryId)).toContain(countryId);
     }
   });
 

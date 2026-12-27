@@ -1,113 +1,73 @@
-/**
- * France macro-regions for the 2027-default preset.
- *
- * Continuity calibration from INSEE regional population projections and
- * `NATIONAL_FIGURES_2027.FR`:
- * - `population`: sums exactly to `69_265_720` (matching the 2027 budget seed).
- * - `gdp`: regional GDP in EUR millions (sums to `3_146_144`, ~€3.15T).
- * - `houseDistricts`: National Assembly seats (sum = 491, matching `FR_CONFIG`).
- * - `stateSenateSeats`: Senate seats (sum = 305, matching `FR_CONFIG`).
- * - `votingSystem`: `rcv` (two-round runoff approximation).
- */
 import type { State } from "@/lib/db/types/state";
+import { apportionSeats } from "@/lib/seeds/reference/rules/apportionSeats";
 
-export const frRegions2027: State[] = [
-  {
-    _id: "FR_IDF",
-    countryId: "FR",
-    regionType: "state",
-    name: "Île-de-France",
-    population: 12_950_000,
-    gdp: 985_000,
-    houseDistricts: 93,
-    stateSenateSeats: 59,
-    region: "Île-de-France",
-    votingSystem: "rcv",
-  },
-  {
-    _id: "FR_NOR",
-    countryId: "FR",
-    regionType: "state",
-    name: "North",
-    population: 7_100_000,
-    gdp: 268_000,
-    houseDistricts: 52,
-    stateSenateSeats: 32,
-    region: "North",
-    votingSystem: "rcv",
-  },
-  {
-    _id: "FR_EST",
-    countryId: "FR",
-    regionType: "state",
-    name: "East",
-    population: 7_200_000,
-    gdp: 285_000,
-    houseDistricts: 55,
-    stateSenateSeats: 34,
-    region: "East",
-    votingSystem: "rcv",
-  },
-  {
-    _id: "FR_OUE",
-    countryId: "FR",
-    regionType: "state",
-    name: "West",
-    population: 10_900_000,
-    gdp: 422_000,
-    houseDistricts: 79,
-    stateSenateSeats: 49,
-    region: "West",
-    votingSystem: "rcv",
-  },
-  {
-    _id: "FR_SOU",
-    countryId: "FR",
-    regionType: "state",
-    name: "Southwest",
-    population: 8_300_000,
-    gdp: 320_000,
-    houseDistricts: 59,
-    stateSenateSeats: 36,
-    region: "Southwest",
-    votingSystem: "rcv",
-  },
-  {
-    _id: "FR_ARA",
-    countryId: "FR",
-    regionType: "state",
-    name: "Auvergne-Rhône-Alpes",
-    population: 8_650_000,
-    gdp: 382_000,
-    houseDistricts: 58,
-    stateSenateSeats: 36,
-    region: "Rhône-Alpes",
-    votingSystem: "rcv",
-  },
-  {
-    _id: "FR_MED",
-    countryId: "FR",
-    regionType: "state",
-    name: "Mediterranean",
-    population: 8_200_000,
-    gdp: 286_000,
-    houseDistricts: 53,
-    stateSenateSeats: 33,
-    region: "Mediterranean",
-    votingSystem: "rcv",
-  },
-  {
-    _id: "FR_CEN",
-    countryId: "FR",
-    regionType: "state",
-    name: "Center",
-    population: 5_965_720,
-    gdp: 198_144,
-    houseDistricts: 42,
-    stateSenateSeats: 26,
-    region: "Center",
-    votingSystem: "rcv",
-  },
-];
+/**
+ * France regions for the 2027-default preset.
+ *
+ * CONTINUITY CALIBRATION, NOT A FORECAST OR A PUBLISHED 2027 REGIONAL
+ * ACCOUNT. The eight game macro-regions keep their 1979 ids and adjacency so
+ * the Layer-1 census/geography keys resolve. National population and nominal
+ * GDP are reconciled exactly to the IMF WEO October 2026 2027 projection in
+ * `nationalFigures2027.ts` (69,265,720 people; EUR 3,146,144m). The regional
+ * split carries forward the 1979 macro-region shares (INSEE population order
+ * and regional GDP weights), re-scaled to that national anchor. These are
+ * gameplay projections, not observed 2027 regional outturns.
+ *
+ * houseDistricts = National Assembly seats apportioned by population, largest
+ * remainder (sum = 577, the post-1986 constitutional chamber).
+ * stateSenateSeats = Senate seats apportioned the same way (sum = 348, the
+ * modern constitutional Senate). The real Sénat uses departmental colleges and
+ * staggered series; this macro-region projection is a simplification.
+ */
+export const FR_2027_POPULATION_WEIGHTS: Record<string, number> = {
+  FR_IDF: 9_900_000,
+  FR_NOR: 5_700_000,
+  FR_EST: 6_000_000,
+  FR_OUE: 8_600_000,
+  FR_SOU: 6_400_000,
+  FR_ARA: 6_300_000,
+  FR_MED: 5_800_000,
+  FR_CEN: 4_600_000,
+};
+
+const FR_2027_GDP_WEIGHTS: Record<string, number> = {
+  FR_IDF: 1_050_000,
+  FR_NOR: 230_000,
+  FR_EST: 250_000,
+  FR_OUE: 380_000,
+  FR_SOU: 300_000,
+  FR_ARA: 420_000,
+  FR_MED: 380_000,
+  FR_CEN: 250_000,
+};
+
+const FR_2027_POPULATION = apportionSeats(69_265_720, FR_2027_POPULATION_WEIGHTS);
+const FR_2027_GDP_M_EUR = apportionSeats(3_146_144, FR_2027_GDP_WEIGHTS);
+const FR_2027_HOUSE_SEATS = apportionSeats(577, FR_2027_POPULATION_WEIGHTS);
+const FR_2027_SENATE_SEATS = apportionSeats(348, FR_2027_POPULATION_WEIGHTS);
+
+const FR_2027_REGION_META: Record<string, { name: string; region: string }> = {
+  FR_IDF: { name: "Île-de-France", region: "Île-de-France" },
+  FR_NOR: { name: "North", region: "North" },
+  FR_EST: { name: "East", region: "East" },
+  FR_OUE: { name: "West", region: "West" },
+  FR_SOU: { name: "Southwest", region: "Southwest" },
+  FR_ARA: { name: "Auvergne-Rhône-Alpes", region: "Rhône-Alpes" },
+  FR_MED: { name: "Mediterranean", region: "Mediterranean" },
+  FR_CEN: { name: "Center", region: "Center" },
+};
+
+export const frRegions2027: State[] = Object.keys(FR_2027_POPULATION_WEIGHTS).map((regionId) => ({
+  _id: regionId,
+  countryId: "FR",
+  regionType: "state",
+  name: FR_2027_REGION_META[regionId]!.name,
+  population: FR_2027_POPULATION[regionId]!,
+  gdp: FR_2027_GDP_M_EUR[regionId]!,
+  houseDistricts: FR_2027_HOUSE_SEATS[regionId]!,
+  stateSenateSeats: FR_2027_SENATE_SEATS[regionId]!,
+  region: FR_2027_REGION_META[regionId]!.region,
+  votingSystem: "rcv",
+}));
 
 export default frRegions2027;
