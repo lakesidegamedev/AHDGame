@@ -55,7 +55,7 @@ export const US_CONFIG: CountryConfig = {
   lowerElectionSystem: {
     termYears: 2,
     seatsContested: "all",
-    singleMemberConstituencies: false,
+    singleMemberConstituencies: true,
     snapElectionsAllowed: false,
   },
   upperElectionSystem: {
@@ -66,7 +66,7 @@ export const US_CONFIG: CountryConfig = {
     snapElectionsAllowed: false,
   },
   electionSystems: {
-    lowerChamber: "pr_hareQuota",
+    lowerChamber: "fptp",
     upperChamber: "fptp",
     subNationalChamber: "pr_hareQuota",
     subNationalExecutive: "fptp",
@@ -192,7 +192,7 @@ export const US_CONFIG: CountryConfig = {
     "The original simulation - 50 states and DC, a bicameral Congress, and a presidential executive.",
   descriptor:
     "A federal presidential republic with 50 states and the District of Columbia, a bicameral Congress, and a directly elected President who serves as both head of state and government.",
-  heroImage: "https://flagcdn.com/w640/us.png",
+  heroImage: "/static/heroes/countries/us.webp",
   overviewHeroImage: "/api/images/hero/us-overview-mount-rushmore",
   entryPath: "/dashboard",
   overviewPath: "/country/us",

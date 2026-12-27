@@ -75,15 +75,17 @@ export interface NationDetailsOpts {
   charters?: { href: string; label: string } | null;
   /** True when a referendum is campaigning in this country. */
   hasActiveReferendumCampaign?: boolean;
-  /** True when the unions feature is enabled — adds the Unions link to the Economy group. */
+  /** True when the unions feature is enabled - adds the Unions link to the Economy group. */
   unionsEnabled?: boolean;
+  /** Active world preset so era-overridden legislature/executive labels resolve accurately. */
+  preset?: string;
 }
 
 export function buildNationalDetailsSections(
   countryId: CountryId,
   opts: NationDetailsOpts = {}
 ): NationDetailSection[] {
-  const config = getCountryNavLabels(countryId);
+  const config = getCountryNavLabels(countryId, opts.preset);
 
   // Traffic-ordered: election pages outdraw party pages, which outdraw the
   // politician roster (see the share breakdown above `sections` below).

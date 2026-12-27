@@ -126,7 +126,7 @@ export const COUNTRY_NAV_LABELS: Record<CountryId, Omit<CountryNavLabels, "id">>
   },
   NG: {
     governmentType: "presidential",
-    executiveLabel: "Aso Rock",
+    executiveLabel: "Aso Rock Villa",
     executivePath: "/country/ng/executive",
     legislatureName: "National Assembly",
     legislaturePath: "/country/ng/legislature",
@@ -183,9 +183,9 @@ export const COUNTRY_NAV_LABELS: Record<CountryId, Omit<CountryNavLabels, "id">>
   UKR: {
     governmentType: "onePartyState",
     executiveLabel: "Soviet",
-    executivePath: "/country/ua/executive",
+    executivePath: "/country/ukr/executive",
     legislatureName: "Supreme Soviet",
-    legislaturePath: "/country/ua/legislature",
+    legislaturePath: "/country/ukr/legislature",
   },
   BAL: {
     governmentType: "onePartyState",
@@ -280,14 +280,14 @@ export const COUNTRY_NAV_LABELS: Record<CountryId, Omit<CountryNavLabels, "id">>
   },
   KR: {
     governmentType: "presidential",
-    executiveLabel: "Seoul",
+    executiveLabel: "Yongsan Presidential Office",
     executivePath: "/country/kr/executive",
     legislatureName: "National Assembly",
     legislaturePath: "/country/kr/legislature",
   },
   TW: {
     governmentType: "presidential",
-    executiveLabel: "Taipei",
+    executiveLabel: "Presidential Office",
     executivePath: "/country/tw/executive",
     legislatureName: "Legislative Yuan",
     legislaturePath: "/country/tw/legislature",
@@ -301,14 +301,14 @@ export const COUNTRY_NAV_LABELS: Record<CountryId, Omit<CountryNavLabels, "id">>
   },
   IR: {
     governmentType: "presidential",
-    executiveLabel: "Tehran",
+    executiveLabel: "Presidential Office",
     executivePath: "/country/ir/executive",
     legislatureName: "Majlis",
     legislaturePath: "/country/ir/legislature",
   },
   MX: {
     governmentType: "presidential",
-    executiveLabel: "Mexico City",
+    executiveLabel: "Palacio Nacional",
     executivePath: "/country/mx/executive",
     legislatureName: "Congress of the Union",
     legislaturePath: "/country/mx/legislature",
@@ -322,6 +322,38 @@ export const COUNTRY_NAV_LABELS: Record<CountryId, Omit<CountryNavLabels, "id">>
   },
 };
 
-export function getCountryNavLabels(id: CountryId): CountryNavLabels {
-  return { id, ...COUNTRY_NAV_LABELS[id] };
+const ERA_COUNTRY_NAV_LABELS: Record<
+  string,
+  Partial<Record<CountryId, Partial<Omit<CountryNavLabels, "id">>>>
+> = {
+  "2027-default": {
+    RU: {
+      governmentType: "presidential",
+      executiveLabel: "The Kremlin",
+      executivePath: "/country/ru/executive",
+      legislatureName: "Federal Assembly",
+      legislaturePath: "/country/ru/legislature",
+    },
+    UKR: {
+      governmentType: "presidential",
+      executiveLabel: "Presidential Office (Bankova)",
+      executivePath: "/country/ukr/executive",
+      legislatureName: "Verkhovna Rada",
+      legislaturePath: "/country/ukr/legislature",
+    },
+    FR: {
+      governmentType: "presidential",
+      executiveLabel: "Élysée Palace",
+    },
+    TR: {
+      governmentType: "presidential",
+      executiveLabel: "Presidential Complex",
+    },
+  },
+};
+
+export function getCountryNavLabels(id: CountryId, preset?: string): CountryNavLabels {
+  const base = COUNTRY_NAV_LABELS[id];
+  const override = preset ? ERA_COUNTRY_NAV_LABELS[preset]?.[id] : undefined;
+  return { id, ...base, ...override };
 }

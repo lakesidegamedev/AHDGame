@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { getAuthUserWithCharacter } from "@/lib/auth";
 import { getCountryAccess } from "@/lib/countryAccess";
 import { resolveCountryAvailability } from "@/lib/countryAvailability";
-import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
+import { COUNTRY_CONFIGS, getCountryConfig, type CountryId } from "@/lib/constants/countries";
 import { resolveCountryIdentity } from "@/lib/country/countryIdentity";
 import { getGameStatePreset } from "@/lib/db/collections/gameState";
 import { getDb } from "@/lib/mongodb";
@@ -20,10 +20,10 @@ interface Props {
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { code } = await params;
   const countryId = code.toUpperCase() as CountryId;
-  const config = COUNTRY_CONFIGS[countryId];
-  if (!config) return {};
+  if (!COUNTRY_CONFIGS[countryId]) return {};
   const db = await getDb();
   const preset = await getGameStatePreset(db);
+  const config = getCountryConfig(countryId, preset);
   // Runtime-aware, for the same reason the layout is: the era alias cannot know
   // the other Germany is gone.
   const identity = await resolveCountryIdentity(db, countryId, preset);

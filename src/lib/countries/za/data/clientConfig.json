@@ -14,7 +14,7 @@
     "governmentType": "parliamentaryRepublic",
     "governmentTypeLabel": "Parliamentary Republic",
     "descriptor": "A parliamentary republic governed by a President elected by the unicameral 400-seat proportional National Assembly.",
-    "heroImage": "https://flagcdn.com/w640/za.png",
+    "heroImage": "/static/heroes/countries/za.webp",
     "overviewPath": "/country/za",
     "mapPath": "/country/za/map",
     "currencyCode": "ZAR",
@@ -69,7 +69,7 @@
     "centralBank": {
       "name": "South African Reserve Bank",
       "abbreviation": "SARB",
-      "heroImage": "https://flagcdn.com/w640/za.png",
+      "heroImage": "/static/heroes/countries/za.webp",
       "defaultPrimeRate": 7.75
     },
     "usdExchangeRate": 0.054

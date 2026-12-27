@@ -478,8 +478,11 @@ export function ElectionDetailClient({ id, initialElection }: ElectionDetailClie
       !localIsUpcoming &&
       raceEntry.entryBlock === "nominationsUnavailable" ? (
       <p className="text-body-sm text-muted">
-        {closedFilingLine(election.primaryEndTurn)} Open races in your home region are listed under
-        your country&apos;s elections.
+        {closedFilingLine(election.primaryEndTurn, {
+          generalOnly: election.primaryDurationHours === 0,
+          endTurn: election.endTurn,
+        })}{" "}
+        Open races in your home region are listed under your country&apos;s elections.
       </p>
     ) : null;
   const hasInvitation =

@@ -9,6 +9,8 @@ const COUNTRY_FLAG_CODE_OVERRIDES: Record<string, string> = {
   // Belarus is BLR internally (BY collides with Bavaria's Landesliste code),
   // but flagcdn serves ISO alpha-2, so "blr" would 404.
   BLR: "BY",
+  // Ukraine is UKR internally, but flagcdn serves ISO alpha-2, so "ukr" 404s.
+  UKR: "UA",
 };
 
 export function resolveCountryFlagCode(value: string): string {

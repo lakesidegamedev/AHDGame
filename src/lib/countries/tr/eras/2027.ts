@@ -18,6 +18,8 @@ export const TR_2027: CountryEraOverride = {
   preset: "2027-default",
   config: {
     currencyCode: "TRY",
+    exchangeName: "Borsa Istanbul",
+    exchangeKind: "market",
     executiveTitle: "President",
     headOfStateTitle: "President",
     governmentType: "presidential",
@@ -44,6 +46,7 @@ export const TR_2027: CountryEraOverride = {
     },
     tagline:
       "A Eurasian G20 republic balancing a large industrial base, persistent inflation, and regional security commitments.",
+    executiveLabel: "Presidential Complex",
     descriptor:
       "A presidential republic anchored by a directly elected President and the unicameral 600-seat Grand National Assembly (TBMM), following the 2023 general election roster.",
   },
