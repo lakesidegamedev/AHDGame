@@ -60,7 +60,7 @@ describe("Wave 4 2027 depth: TR, IT, RU, UKR", () => {
       ukrStateMetrics2027.map((m) => m.infrastructure.broadbandAccess.value)
     );
     expect(ukrBroadband.size).toBe(6);
-    expect(new Set(ukrStateMetrics2027.map((m) => m.economic.rdIntensity.value)).size).toBe(6);
+    expect(new Set(ukrStateMetrics2027.map((m) => m.economic.rdIntensity?.value)).size).toBe(6);
   });
 
   it("authors itemized 2027 budgets in native currencies with modern tax and spending profiles", () => {
