@@ -1,10 +1,12 @@
 import type { CountryGeography } from "../contract";
 import { modernRegionalPopulation2027 } from "@/lib/seeds/reference/modernRegionalPopulation2027";
 import { fiMetricPresets1953 } from "./data/fiMetricPresets1953";
+import { fiMetricPresets2027 } from "./data/fiMetricPresets2027";
 import { fiMetricPresets1991 } from "./data/fiMetricPresets1991";
 import { fiRegions } from "./data/fiRegions";
 import { fiRegions1953 } from "./data/fiRegions1953";
 import { fiStateMetrics } from "./data/fiStateMetrics";
+import { fiRegionCensusData2027 } from "./data/fiRegionCensusData2027";
 import {
   FI_ADJACENCY_MAP,
   FI_INCOME_ANCHORS,
@@ -35,11 +37,14 @@ const regionNames: Record<string, string> = Object.fromEntries(
   fiRegions.map((region) => [region._id, region.name])
 );
 
-const censusBundles = {};
+const censusBundles = {
+  "2027-default": fiRegionCensusData2027,
+};
 
 const metricPresetBundles = {
   "1953-default": fiMetricPresets1953,
   "1991-default": fiMetricPresets1991,
+  "2027-default": fiMetricPresets2027,
 };
 
 const populationAnchors = {};

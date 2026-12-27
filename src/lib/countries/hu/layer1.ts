@@ -4,6 +4,7 @@ import type { EraId } from "@/lib/seeds/presetSelector";
 import { easternBlocEraKey, makeEasternBlocModel } from "@/lib/seeds/shared/easternBlocModel";
 import { huRegionCensusData } from "@/lib/seeds/hu/huRegionCensusData";
 import { huRegionCensusData1953 } from "@/lib/seeds/hu/huRegionCensusData1953";
+import { huRegionCensusData2027 } from "./data/huRegionCensusData2027";
 
 type Census = Record<string, Record<string, Record<string, number>>>;
 
@@ -153,7 +154,7 @@ const MODERN_POSITIONS: Record<string, Record<string, DemographicPosition>> = {
  * 2027 retrofit keeps the same six region ids, so keys resolve either way.
  */
 function getHuModernModel(): CountryLayer1Model {
-  const census = convertLayer1Census(huRegionCensusData);
+  const census = convertLayer1Census(huRegionCensusData2027);
   return {
     countryId: "HU",
     categoryId: "hu_voterGroups",

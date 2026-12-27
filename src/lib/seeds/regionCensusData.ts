@@ -63,6 +63,9 @@ import { SA_GEOGRAPHY } from "@/lib/countries/sa/geography";
 import { IR_GEOGRAPHY } from "@/lib/countries/ir/geography";
 import { MX_GEOGRAPHY } from "@/lib/countries/mx/geography";
 import { ZA_GEOGRAPHY } from "@/lib/countries/za/geography";
+import { GR_GEOGRAPHY } from "@/lib/countries/gr/geography";
+import { AT_GEOGRAPHY } from "@/lib/countries/at/geography";
+import { FI_GEOGRAPHY } from "@/lib/countries/fi/geography";
 
 export const CENSUS_BUNDLES: Partial<Record<CountryId, PresetBundles>> = {
   PL: PL_GEOGRAPHY.censusBundles,
@@ -91,6 +94,9 @@ export const CENSUS_BUNDLES: Partial<Record<CountryId, PresetBundles>> = {
   SE: SE_GEOGRAPHY.censusBundles,
   TR: TR_GEOGRAPHY.censusBundles,
   FR: FR_GEOGRAPHY.censusBundles,
+  GR: GR_GEOGRAPHY.censusBundles,
+  AT: AT_GEOGRAPHY.censusBundles,
+  FI: FI_GEOGRAPHY.censusBundles,
   // IT/ES/SU/DD have no authored 1979 census yet; route 1979 to the 1953 bundle as the
   // nearest-era proxy. Without an explicit 1979 entry selectPresetBundle would throw for
   // these (no 2019-default fallback exists), aborting the 1979 reset in seedCohortVectors.

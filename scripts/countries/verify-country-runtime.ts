@@ -240,11 +240,6 @@ const ECONOMY_TIER_ABSENCES: Record<string, string> = {
   SPAWN_ELECTIONS_REGISTRY: "spawns through COUNTRY_ELECTION_PHASES, not this registry",
 };
 
-/** The three economy-tier countries that also author no census bundles. */
-const NO_CENSUS = {
-  CENSUS_BUNDLES: "no census bundle is authored for any era",
-};
-
 /**
  * The Warsaw Pact tier: the economy tier's profile, plus no NPC bank names.
  *
@@ -421,24 +416,7 @@ const ABSENT_BY_REGISTRY: Array<[string, string, readonly string[]]> = [
   [
     "MONETARY_BASELINES_1971",
     "no 1971 monetary override; the country inherits its base baseline",
-    [
-      "AT",
-      "FI",
-      "RO",
-      "YU",
-      "BG",
-      "CS",
-      "SCO",
-      "WAL",
-      "QC",
-      "AB",
-      "RTX",
-      "RCA",
-      "NEN",
-      "BLR",
-      "UKR",
-      "BAL",
-    ],
+    ["RO", "YU", "BG", "CS", "SCO", "WAL", "QC", "AB", "RTX", "RCA", "NEN", "BLR", "UKR", "BAL"],
   ],
   [
     "MONETARY_BASELINES_1979",
@@ -446,7 +424,6 @@ const ABSENT_BY_REGISTRY: Array<[string, string, readonly string[]]> = [
     [
       "CN",
       "DD",
-      "GR",
       "AT",
       "FI",
       "PL",
@@ -1036,7 +1013,7 @@ for (const cc of BALTIC) {
 for (const cc of DEVOLVED_NATIONS) ABSENT_UPSTREAM[cc] = { ...DEVOLVED_ABSENCES };
 
 for (const cc of ECONOMY_TIER_NO_CENSUS) {
-  ABSENT_UPSTREAM[cc] = { ...ECONOMY_TIER_ABSENCES, ...NO_CENSUS };
+  ABSENT_UPSTREAM[cc] = { ...ECONOMY_TIER_ABSENCES };
 }
 
 /*

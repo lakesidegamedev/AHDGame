@@ -4,6 +4,7 @@ import type { EraId } from "@/lib/seeds/presetSelector";
 import { easternBlocEraKey, makeEasternBlocModel } from "@/lib/seeds/shared/easternBlocModel";
 import { bgRegionCensusData } from "@/lib/seeds/bg/bgRegionCensusData";
 import { bgRegionCensusData1953 } from "@/lib/seeds/bg/bgRegionCensusData1953";
+import { bgRegionCensusData2027 } from "./data/bgRegionCensusData2027";
 
 type Census = Record<string, Record<string, Record<string, number>>>;
 
@@ -38,21 +39,6 @@ const BG_MODERN_GROUP_IDS = [
 ] as const;
 
 type ModernGroupId = (typeof BG_MODERN_GROUP_IDS)[number];
-
-/**
- * Texture source for each 2027 NUTS II region: the authored 1979 region it
- * overlaps most. Reusing the 1979 texture is a deliberate first-pass fallback,
- * the same one HU/PL/RO use, until a modern NSI census bundle is authored.
- * Population and GDP come from the 2027 region rows, not from this texture.
- */
-const BG_2027_TEXTURE_SOURCE: Record<string, keyof typeof bgRegionCensusData> = {
-  BG31: "BG_NOR",
-  BG32: "BG_NOR",
-  BG33: "BG_COA",
-  BG34: "BG_COA",
-  BG41: "BG_SOF",
-  BG42: "BG_THR",
-};
 
 // Gameplay estimates, kept below the 2021 to 2024 parliamentary cycles whose
 // official national turnouts ranged from about 34% to 50%.
@@ -153,12 +139,7 @@ const MODERN_POSITIONS: Record<string, Record<string, DemographicPosition>> = {
 };
 
 function getBgModernModel(): CountryLayer1Model {
-  const census: Census = Object.fromEntries(
-    Object.entries(BG_2027_TEXTURE_SOURCE).map(([regionId, sourceId]) => [
-      regionId,
-      structuredClone(censusRecords(bgRegionCensusData)[sourceId]),
-    ])
-  );
+  const census: Census = censusRecords(bgRegionCensusData2027);
   return {
     countryId: "BG",
     categoryId: "bg_voterGroups",

@@ -45,6 +45,9 @@ import { frStateMetrics2027 } from "@/lib/countries/fr/data/frStateMetrics2027";
 import { plStateMetrics2027 } from "@/lib/countries/pl/data/plStateMetrics2027";
 import { ruStateMetrics2027 } from "@/lib/countries/ru/data/ruStateMetrics2027";
 import { seStateMetrics2027 } from "@/lib/countries/se/data/seStateMetrics2027";
+import { huStateMetrics2027 } from "@/lib/countries/hu/data/huStateMetrics2027";
+import { roStateMetrics2027 } from "@/lib/countries/ro/data/roStateMetrics2027";
+import { bgStateMetrics2027 } from "@/lib/countries/bg/data/bgStateMetrics2027";
 import { ukrStateMetrics2027 } from "@/lib/countries/ukr/data/ukrStateMetrics2027";
 
 // Seceded nations (SCO/WAL) have no static seed bundle — their metrics are
@@ -58,6 +61,9 @@ const RAW_BUNDLES_2027: Partial<Record<CountryId, StateMetrics[]>> = {
   RU: ruStateMetrics2027,
   SE: seStateMetrics2027,
   UKR: ukrStateMetrics2027,
+  BG: bgStateMetrics2027,
+  RO: roStateMetrics2027,
+  HU: huStateMetrics2027,
 };
 
 export const RAW_BUNDLES: Partial<Record<CountryId, StateMetrics[]>> = {

@@ -14,6 +14,7 @@
 import { convertLayer1Census } from "@/lib/seeds/international/convertLayer1Census";
 import type { CountryLayer1Model, DemographicPosition } from "@/lib/seeds/international/types";
 import { esRegionCensusData, type ESRegionLayer1 } from "@/lib/seeds/es/esRegionCensusData";
+import { esRegionCensusData2027 } from "./data/esRegionCensusData2027";
 import { esRegionCensusData1953 } from "@/lib/seeds/es/esRegionCensusData1953";
 import type { EraId } from "@/lib/seeds/presetSelector";
 
@@ -183,6 +184,7 @@ const convertCensus = convertLayer1Census<ESRegionLayer1>;
 const ERA_CENSUS: Partial<Record<EraId, Record<string, ESRegionLayer1>>> = {
   "1953": esRegionCensusData1953,
   "1979": esRegionCensusData,
+  "2027": esRegionCensusData2027,
 };
 
 const ERA_POSITIONS: Partial<Record<EraId, EraPositions>> = {

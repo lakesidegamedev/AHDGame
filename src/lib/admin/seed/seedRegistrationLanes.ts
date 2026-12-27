@@ -20,7 +20,7 @@ import { build1991RegistrationSeeds } from "@/lib/seeds/registration/registratio
 import { build1999RegistrationSeeds } from "@/lib/countries/us/data/usRegistrationLanes1999";
 import { build2007RegistrationSeeds } from "@/lib/countries/us/data/usRegistrationLanes2007";
 import { build2023RegistrationSeeds } from "@/lib/countries/us/data/usRegistrationLanes2023";
-import { build2027RegistrationSeeds } from "@/lib/countries/us/data/usRegistrationLanes2027";
+import { build2027RegistrationSeeds } from "@/lib/seeds/registration/registrationLanes2027";
 import type { CountryId } from "@/lib/constants/countries";
 import {
   isRpDemotedCountry,
