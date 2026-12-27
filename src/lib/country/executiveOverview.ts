@@ -52,6 +52,7 @@ import { executiveStatusPayload } from "@/lib/elections/rules/successionFill";
 import { loadExecutiveStatus } from "@/lib/elections/executiveStatus";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import { charactersCollection } from "@/lib/db/repositories/characters";
+import { getCharacterByUserId } from "@/lib/db/characterLookup";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
@@ -111,9 +112,7 @@ async function handlePresidential(countryId: CountryId) {
     loadExecutiveStatus(db, countryId),
   ]);
 
-  const myCharacter = authUser
-    ? await charactersCollection(db).findOne({ userId: new ObjectId(authUser.userId) })
-    : null;
+  const myCharacter = authUser ? await getCharacterByUserId(db, authUser.userId) : null;
   const isPresident =
     !!presidentOfficial?.characterId &&
     !!myCharacter &&
@@ -210,9 +209,7 @@ async function handleUS() {
     }
   }
 
-  const myCharacter = authUser
-    ? await charactersCollection(db).findOne({ userId: new ObjectId(authUser.userId) })
-    : null;
+  const myCharacter = authUser ? await getCharacterByUserId(db, authUser.userId) : null;
   const isPresident =
     !!presidentOfficial?.characterId &&
     !!myCharacter &&
@@ -363,9 +360,7 @@ async function handleParliamentary(countryId: CountryId) {
     }
   }
 
-  const myCharacter = authUser
-    ? await charactersCollection(db).findOne({ userId: new ObjectId(authUser.userId) })
-    : null;
+  const myCharacter = authUser ? await getCharacterByUserId(db, authUser.userId) : null;
   const isPrimeMinister = !!pmCharacterId && !!myCharacter && pmCharacterId.equals(myCharacter._id);
 
   const userLowerOfficial = myCharacter
