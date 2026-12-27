@@ -41,6 +41,8 @@ import { electionCandidatesCollection } from "@/lib/db/repositories/electionCand
 import { governmentFormationsCollection } from "@/lib/db/repositories/governmentFormations";
 import { cabinetMembersCollection } from "@/lib/db/repositories/cabinetMembers";
 import { countryLeaderStatesCollection } from "@/lib/db/repositories/countryLeaderStates";
+import { billsCollection } from "@/lib/db/repositories/bills";
+import { stateBillsCollection } from "@/lib/db/repositories/stateBills";
 
 export {
   annualDeathProbability,
@@ -358,7 +360,10 @@ export async function processNppMortality(
     replacements += 1;
   }
 
-  if (successions.length > 0) await seatSuccessors(db, successions, now, opts.turn);
+  if (successions.length > 0) {
+    await carrySuccessorBallots(db, successions);
+    await seatSuccessors(db, successions, now, opts.turn);
+  }
 
   // A departed NPP must not stay on as a company's CEO. Its NPP-run companies are
   // marked vacant, so the caretaker step seats a living NPP next turn (by
@@ -458,4 +463,63 @@ async function seatSuccessors(
       });
     })
   );
+}
+
+/** In-flight ballot maps on the two legislative collections, by field. */
+const SUCCESSOR_BALLOT_FIELDS: ReadonlyArray<{
+  collection: "bills" | "stateBills";
+  fields: readonly string[];
+}> = [
+  { collection: "bills", fields: ["votes", "otherChamberVotes", "vetoOverrideVotes"] },
+  { collection: "stateBills", fields: ["votes", "overrideVotes"] },
+];
+
+/**
+ * A ballot already cast belongs to the seat, not the sitter. Succession hands
+ * the successor the same seats (the electedOfficials repoint above), so any
+ * ballot recorded under the retired NPP's key moves to the successor's key.
+ * Without this, the vote core's seat-holder scoping at close drops the seat's
+ * whole ballot and can flip the bill's outcome.
+ */
+async function carrySuccessorBallots(
+  db: Db,
+  successions: Array<{ deadId: ObjectId; successor: NPP }>
+): Promise<void> {
+  for (const { deadId, successor } of successions) {
+    const oldKey = `npp_${deadId.toHexString()}`;
+    const newKey = `npp_${successor._id.toHexString()}`;
+    for (const { collection, fields } of SUCCESSOR_BALLOT_FIELDS) {
+      const handle =
+        collection === "bills"
+          ? (billsCollection(db) as unknown as Collection<Document>)
+          : (stateBillsCollection(db) as unknown as Collection<Document>);
+      for (const field of fields) {
+        const docs = await handle
+          .find({ [`${field}.${oldKey}`]: { $exists: true } }, { projection: { _id: 1 } })
+          .toArray();
+        if (docs.length === 0) continue;
+        await handle.bulkWrite(
+          docs.flatMap((doc) => [
+            {
+              updateOne: {
+                filter: { _id: doc._id, [`${field}.${newKey}`]: { $exists: false } },
+                update: { $rename: { [`${field}.${oldKey}`]: `${field}.${newKey}` } },
+              },
+            },
+            {
+              updateOne: {
+                filter: {
+                  _id: doc._id,
+                  [`${field}.${newKey}`]: { $exists: true },
+                  [`${field}.${oldKey}`]: { $exists: true },
+                },
+                update: { $unset: { [`${field}.${oldKey}`]: "" } },
+              },
+            },
+          ]),
+          { ordered: false }
+        );
+      }
+    }
+  }
 }
