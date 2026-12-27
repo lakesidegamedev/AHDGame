@@ -1,8 +1,16 @@
 import type { CountryElections } from "../contract";
+import {
+  ensureKRNationalAssemblyElections,
+  ensureKRPresidentialElection,
+} from "@/lib/elections/scheduling";
 import { KR_MAJOR_DEFAULT_PARTIES } from "./data/krParties";
 
 export const KR_ELECTIONS: CountryElections = {
   majorDefaultParties: KR_MAJOR_DEFAULT_PARTIES,
+  electionPhases: [
+    { name: "krNationalAssemblyElections", fn: ensureKRNationalAssemblyElections },
+    { name: "krPresidentialElection", fn: ensureKRPresidentialElection },
+  ],
   seats: {
     byChamber: {
       nationalAssembly: {

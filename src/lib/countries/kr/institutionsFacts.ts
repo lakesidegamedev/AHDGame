@@ -42,7 +42,7 @@ export const KR_CONFIG: CountryConfig = {
   },
   electionSystems: {
     lowerChamber: "pr_hareQuota",
-    headOfGovernment: "parliamentary",
+    headOfGovernment: "fptp",
     headOfState: "fptp",
   },
   officeTypes: [
@@ -144,9 +144,9 @@ export const KR_MILITARY_BRANCHES: Branch[] = [
 export const KR_CABINET_SEAT_IDS = {
   energy: undefined,
   infrastructure: undefined,
-  defense: "minister_of_national_defense",
+  defense: "minister_of_defence",
   foreignAffairs: "minister_of_foreign_affairs",
-  tradeMinister: "minister_of_trade",
+  tradeMinister: "minister_of_trade_industry",
 } as const;
 
 export const KR_MILITARY_SCALE = 1.25;

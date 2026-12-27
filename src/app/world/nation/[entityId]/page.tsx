@@ -8,8 +8,10 @@ export const dynamic = "force-dynamic";
 
 function formatLabel(value: string): string {
   return value
-    .replace(/_/g, " ")
-    .replace(/\b\w/g, (char) => char.toUpperCase());
+    .split("_")
+    .filter(Boolean)
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(" ");
 }
 
 function formatGdpMillions(millions: number): string {
@@ -33,7 +35,7 @@ export default async function MacroNationPage({
   if (!data) notFound();
 
   return (
-    <main className="mx-auto max-w-5xl space-y-6 px-4 py-6 sm:px-6">
+    <div className="mx-auto max-w-5xl space-y-6 px-4 py-6 sm:px-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <Link href="/world" className="text-body-sm text-primary hover:underline">
@@ -41,7 +43,9 @@ export default async function MacroNationPage({
           </Link>
           <h1 className="mt-1 text-heading font-bold">{data.displayName}</h1>
           <p className="text-body-sm text-muted capitalize">
-            {data.regionLabel} | {data.economicSystem === "planned" ? "Planned Economy" : "Market Economy"} | {data.entityId}
+            {data.regionLabel} |{" "}
+            {data.economicSystem === "planned" ? "Planned Economy" : "Market Economy"} |{" "}
+            {data.entityId}
           </p>
         </div>
         {data.registeredCountryPath && (
@@ -55,8 +59,8 @@ export default async function MacroNationPage({
       </div>
 
       <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-body-sm text-amber-200">
-        Background nation: trade and diplomacy are open, and private sector construction is
-        disabled here.
+        Background nation: trade and diplomacy are open, and private sector construction is disabled
+        here.
       </div>
 
       <section className="rounded-xl border border-card-border bg-card p-5">
@@ -225,9 +229,7 @@ export default async function MacroNationPage({
                   className="flex items-center justify-between border-b border-card-border/50 pb-1.5 text-body-sm last:border-b-0"
                 >
                   <dt className="font-medium">{formatLabel(resource.resource)}</dt>
-                  <dd className="tabular-nums text-muted">
-                    {formatCount(resource.value)}
-                  </dd>
+                  <dd className="tabular-nums text-muted">{formatCount(resource.value)}</dd>
                 </div>
               ))}
             </dl>
@@ -275,6 +277,6 @@ export default async function MacroNationPage({
           </div>
         )}
       </section>
-    </main>
+    </div>
   );
 }

@@ -1,4 +1,5 @@
 import type { CountryCommandFlavor } from "@/lib/military/theaters";
+import type { ExecutiveSeal } from "@/lib/constants/executiveSeals";
 import type { CabinetIdentity } from "@/lib/constants/cabinetIdentity";
 import type { EconomyIdentity } from "@/lib/constants/economyIdentity";
 import type { ExecutiveSurfaceConfig } from "@/lib/constants/executiveSurface";
@@ -109,8 +110,8 @@ const executiveSurface: ExecutiveSurfaceConfig = {
   deskKind: "orders",
   deskLabel: "Executive Instruments",
   rosterTitle: "Federal Cabinet",
-  heroImage: "https://flagcdn.com/w640/au.png",
-  heroAlt: "Flag of Australia",
+  heroImage: "/api/images/hero/parliament-house-canberra",
+  heroAlt: "Parliament House, Canberra",
 };
 
 const parliamentarySurface: ParliamentaryExecutiveSurface = {
@@ -205,6 +206,11 @@ const commandFlavor: CountryCommandFlavor = {
   acc: "#14b8a6",
 };
 
+const executiveSeal: ExecutiveSeal = {
+  src: "https://upload.wikimedia.org/wikipedia/commons/thumb/e/e2/Coat_of_arms_of_Australia.svg/330px-Coat_of_arms_of_Australia.svg.png",
+  alt: "Commonwealth Coat of Arms of Australia",
+};
+
 export const AU_IDENTITY: CountryIdentity = {
   commandFlavor,
   displayName: "Australia",
@@ -222,4 +228,5 @@ export const AU_IDENTITY: CountryIdentity = {
   historicalNames,
   modernNames,
   addressNames: { national: "Governor-General's Speech" },
+  executiveSeal,
 };

@@ -37,6 +37,8 @@ export interface HistoricalSeat {
     | "lokSabhaMp"
     | "rajyaSabhaMp"
     | "mp"
+    | "auSenate"
+    | "mxSenate"
     | "nationalAssemblyMp"
     | "legislativeYuanMp"
     | "majlisAlShuraMember"

@@ -552,6 +552,11 @@ const ABSENT_BY_REGISTRY: Array<[string, string, readonly string[]]> = [
       "BLR",
       "UKR",
       "BAL",
+      "KR",
+      "TW",
+      "SA",
+      "IR",
+      "MX",
     ],
   ],
   [
@@ -1145,6 +1150,53 @@ ABSENT_UPSTREAM.NEN = {
 };
 delete ABSENT_UPSTREAM.NEN.DEFAULT_STRATEGIC_SECTORS;
 
+const EXPANDED_2027_NPP_ABSENCES: Record<string, string> = {
+  LEGISLATIVE_PROCESS: "no row; readers fall through to DEFAULT_PROCESS",
+  ESTATE_PORTFOLIO_BY_COUNTRY: "no row; seedCabinetEstates skips the country",
+  GROUPS: 'no row; getCabinetGroup falls back to "Centre" per position',
+  ORDERS_BY_COUNTRY: "no cabinet-orders file exists; getMinisterialOrders returns []",
+  ENERGY_POSITION_BY_COUNTRY: "no energy seat is designated",
+  INFRA_POSITION_BY_COUNTRY: "no infrastructure seat is designated",
+  CONSCRIPTION_SEED: "no row; the reader falls back to DEFAULT_POLICY",
+  COUNTRY_ANCHOR: "no pre-2027 country anchor is authored",
+  MEDIAN_INCOME_THRESHOLDS: "no median-income thresholds are configured",
+  POPULATION_MULTIPLIERS: "no 1991 cohort row; that era passes through at 1.0",
+  SPAWN_ELECTIONS_REGISTRY: "spawns through COUNTRY_ELECTION_PHASES, not this registry",
+  COUNTRY_SECTOR_WEIGHTS_1953: "absent from the 1953 world",
+  COUNTRY_SECTOR_WEIGHTS_1979: "absent from the 1979 world",
+  MONETARY_BASELINES_1953: "absent from the 1953 world",
+  MONETARY_BASELINES_1971: "absent from the 1971 era table",
+  MONETARY_BASELINES_1979: "absent from the 1979 world",
+  MONETARY_BASELINES_1991: "absent from the 1991 world",
+  M2_TO_GDP_1953: "absent from the 1953 world",
+  GDP_DENOMINATION_1953: "absent from the 1953 world",
+  NON_PARTY_BUCKET_INDEPENDENT_BIAS_BY_COUNTRY:
+    "no country override; the reader falls back to NON_PARTY_BUCKET_INDEPENDENT_BIAS",
+  COUNTRY_BUCKET_LABELS: "no country-specific bucket label override is authored",
+  COUNTRY_MODIFIER_PATCHES: "no per-modifier override; the global and era defs apply unpatched",
+  DOMAIN_BUCKET_AFFINITIES: "no country-specific domain bucket affinity override is authored",
+  POPULATION_ANCHOR_BUNDLES: "no population anchors are authored for any era",
+  FULL_ERA_REGION_BUNDLES:
+    "no row in the seed-diagnostic registry; the seed runner is the authority",
+  REGION_NAME_MAPS: "no legacy seedSeats region-name map is authored",
+  REGIONAL_BILL_ASSENT_OFFICE_KEY: "no regional bill assent office key is authored",
+  TARGETS: "no calibration targets are authored",
+  COUNTRY_ERA1991_PATCHES: "absent from the 1991 world",
+  HAZARD_GROUPS: "no regional hazard groups are authored",
+  REGION_DEMOGRAPHIC_CATEGORY_IDS:
+    "no country-specific demographic category ids; the shared set applies",
+};
+
+for (const cc of ["IN", "AU", "KR", "TW", "SA", "IR", "MX", "ZA"]) {
+  ABSENT_UPSTREAM[cc] = {
+    ...(ABSENT_UPSTREAM[cc] ?? {}),
+    ...EXPANDED_2027_NPP_ABSENCES,
+  };
+}
+delete ABSENT_UPSTREAM.SA.ENERGY_POSITION_BY_COUNTRY;
+delete ABSENT_UPSTREAM.IR.ENERGY_POSITION_BY_COUNTRY;
+ABSENT_UPSTREAM.TW.COUNTRY_UN_MEMBER_SINCE = "Taiwan is not a UN member state";
+
 /**
  * Registries whose entry for a country is shared machinery (not country data):
  * the registry must still resolve, while the folder must not supply a value.
@@ -1179,6 +1231,13 @@ SHARED_UPSTREAM.AB = {
 for (const cc of ["BR", ...ECONOMY_TIER, ...ECONOMY_TIER_NO_CENSUS]) {
   SHARED_UPSTREAM[cc] = {
     MECHANICS_BY_COUNTRY: "ECON_COUNTRY_CABINET_MECHANICS, shared by nine economy-tier countries",
+  };
+}
+for (const cc of ["IN", "AU", "KR", "TW", "SA", "IR", "MX", "ZA"]) {
+  SHARED_UPSTREAM[cc] = {
+    MECHANICS_BY_COUNTRY: "ECON_COUNTRY_CABINET_MECHANICS, shared by economy-tier countries",
+    COUNTRY_SECTOR_WEIGHTS_1991:
+      "sectorSeedWeights1991.ts forwards economy.sectorWeights.base for 2027-only countries",
   };
 }
 

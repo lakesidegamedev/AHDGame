@@ -21,7 +21,11 @@
     "centralGovernmentLabel": "Central Government Budget",
     "financeMinisterCabinetId": "minister_of_finance",
     "majorPartyIds": ["tw_dpp", "tw_kmt"],
-    "partyCreationNPPs": { "statesRequired": 2, "lockHomeState": false, "nppsPerState": 1 },
+    "partyCreationNPPs": {
+      "statesRequired": 2,
+      "lockHomeState": false,
+      "nppsPerState": 1
+    },
     "legislature": {
       "name": "Legislative Yuan",
       "path": "/country/tw/legislature",
@@ -68,17 +72,20 @@
     ],
     "electionSystems": {
       "lowerChamber": "pr_hareQuota",
-      "headOfGovernment": "parliamentary",
+      "headOfGovernment": "fptp",
       "headOfState": "fptp"
     },
-    "lowerElectionSystem": { "snapElectionsAllowed": true },
+    "lowerElectionSystem": {
+      "snapElectionsAllowed": true
+    },
     "centralBank": {
       "name": "Central Bank of the Republic of China (Taiwan)",
       "abbreviation": "CBC",
       "heroImage": "https://flagcdn.com/w640/tw.png",
       "defaultPrimeRate": 2
     },
-    "usdExchangeRate": 0.03125
+    "usdExchangeRate": 0.03125,
+    "exchangeName": "TWSE"
   },
   "nationalAddressName": "President's Address to the Legislative Yuan"
 }

@@ -43,7 +43,7 @@ export const IR_CONFIG: CountryConfig = {
   },
   electionSystems: {
     lowerChamber: "fptp",
-    headOfGovernment: "parliamentary",
+    headOfGovernment: "fptp",
     headOfState: "fptp",
   },
   officeTypes: [
@@ -138,9 +138,9 @@ export const IR_MILITARY_BRANCHES: Branch[] = [
 export const IR_CABINET_SEAT_IDS = {
   energy: "minister_of_petroleum",
   infrastructure: undefined,
-  defense: "minister_of_defense",
+  defense: "minister_of_defence",
   foreignAffairs: "minister_of_foreign_affairs",
-  tradeMinister: "minister_of_industry_mine_and_trade",
+  tradeMinister: "minister_of_trade_industry",
 } as const;
 
 export const IR_MILITARY_SCALE = 1.15;

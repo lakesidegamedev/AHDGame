@@ -396,7 +396,7 @@ async function draftCharterInTransaction(
           userId: c.userId,
           type: "charter_invited",
           title: `You were named as a founder of ${name}`,
-          message: `Open the charter to sign or reject. All ${founders.length === 2 ? "two" : "three"} founders must sign before the party is ratified.`,
+          message: `Open the charter to sign or reject. All ${founders.length === 1 ? "one" : founders.length === 2 ? "two" : "three"} founders must sign before the party is ratified.`,
           metadata: {
             charterId: charter._id.toString(),
             characterId: c._id.toString(),

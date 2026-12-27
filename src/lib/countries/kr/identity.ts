@@ -1,4 +1,5 @@
 import type { CountryCommandFlavor } from "@/lib/military/theaters";
+import type { ExecutiveSeal } from "@/lib/constants/executiveSeals";
 import type { CabinetIdentity } from "@/lib/constants/cabinetIdentity";
 import type { EconomyIdentity } from "@/lib/constants/economyIdentity";
 import type { ExecutiveSurfaceConfig } from "@/lib/constants/executiveSurface";
@@ -108,8 +109,8 @@ const executiveSurface: ExecutiveSurfaceConfig = {
   deskKind: "orders",
   deskLabel: "Presidential Decrees",
   rosterTitle: "State Council of the Republic of Korea",
-  heroImage: "https://flagcdn.com/w640/kr.png",
-  heroAlt: "Flag of South Korea",
+  heroImage: "/api/images/hero/blue-house-seoul",
+  heroAlt: "Blue House, Seoul",
 };
 
 const regionCensusLabels: CensusLabelSet = {
@@ -169,6 +170,11 @@ const commandFlavor: CountryCommandFlavor = {
   acc: "#3b82f6",
 };
 
+const executiveSeal: ExecutiveSeal = {
+  src: "https://upload.wikimedia.org/wikipedia/commons/thumb/9/96/Emblem_of_South_Korea.svg/330px-Emblem_of_South_Korea.svg.png",
+  alt: "National Emblem of the Republic of Korea",
+};
+
 export const KR_IDENTITY: CountryIdentity = {
   commandFlavor,
   displayName: "South Korea",
@@ -185,4 +191,5 @@ export const KR_IDENTITY: CountryIdentity = {
   historicalNames,
   modernNames,
   addressNames: { national: "President's Address to the National Assembly" },
+  executiveSeal,
 };

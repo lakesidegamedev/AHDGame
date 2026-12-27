@@ -32,6 +32,19 @@ import { blrParties } from "@/lib/countries/blr/data/blrParties";
 import { csParties } from "@/lib/countries/cs/data/csParties";
 import { balParties } from "@/lib/countries/bal/data/balParties";
 import { caParties } from "@/lib/countries/ca/data/caParties";
+import { ukrParties2027 } from "@/lib/countries/ukr/data/ukrParties2027";
+import { trParties } from "@/lib/countries/tr/data/trParties";
+import { itParties } from "@/lib/countries/it/data/itParties";
+import { seParties } from "@/lib/countries/se/data/seParties";
+import { ngParties } from "@/lib/countries/ng/data/ngParties";
+import { inParties } from "@/lib/countries/in/data/inParties";
+import { auParties } from "@/lib/countries/au/data/auParties";
+import { krParties } from "@/lib/countries/kr/data/krParties";
+import { twParties } from "@/lib/countries/tw/data/twParties";
+import { saParties } from "@/lib/countries/sa/data/saParties";
+import { irParties } from "@/lib/countries/ir/data/irParties";
+import { mxParties } from "@/lib/countries/mx/data/mxParties";
+import { zaParties } from "@/lib/countries/za/data/zaParties";
 import { isPartyValidForPreset } from "@/lib/seeds/ensureDefaultParties";
 import type { PartySeed } from "@/lib/seeds/reference/politicalParties";
 
@@ -55,6 +68,19 @@ const ALL_PARTIES: PartySeed[] = [
   ...csParties,
   ...balParties,
   ...caParties,
+  ...ukrParties2027,
+  ...trParties,
+  ...itParties,
+  ...seParties,
+  ...ngParties,
+  ...inParties,
+  ...auParties,
+  ...krParties,
+  ...twParties,
+  ...saParties,
+  ...irParties,
+  ...mxParties,
+  ...zaParties,
 ];
 
 function partyNamesForPreset(preset: string): Set<string> {

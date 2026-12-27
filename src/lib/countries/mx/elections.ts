@@ -1,8 +1,18 @@
 import type { CountryElections } from "../contract";
+import {
+  ensureMXDeputiesElections,
+  ensureMXPresidentialElection,
+  ensureMXSenateElections,
+} from "@/lib/elections/scheduling";
 import { MX_MAJOR_DEFAULT_PARTIES } from "./data/mxParties";
 
 export const MX_ELECTIONS: CountryElections = {
   majorDefaultParties: MX_MAJOR_DEFAULT_PARTIES,
+  electionPhases: [
+    { name: "mxDeputiesElections", fn: ensureMXDeputiesElections },
+    { name: "mxSenateElections", fn: ensureMXSenateElections },
+    { name: "mxPresidentialElection", fn: ensureMXPresidentialElection },
+  ],
   seats: {
     byChamber: {
       chamberOfDeputies: {
@@ -12,7 +22,7 @@ export const MX_ELECTIONS: CountryElections = {
         MX_SUR: 84,
         MX_PEN: 68,
       },
-      senate: {
+      mxSenate: {
         MX_CEN: 32,
         MX_NOR: 24,
         MX_OCC: 28,
@@ -22,7 +32,7 @@ export const MX_ELECTIONS: CountryElections = {
     },
     totals: {
       chamberOfDeputies: 500,
-      senate: 128,
+      mxSenate: 128,
     },
   },
 };

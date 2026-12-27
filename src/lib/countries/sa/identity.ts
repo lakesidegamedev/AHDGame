@@ -1,4 +1,5 @@
 import type { CountryCommandFlavor } from "@/lib/military/theaters";
+import type { ExecutiveSeal } from "@/lib/constants/executiveSeals";
 import type { CabinetIdentity } from "@/lib/constants/cabinetIdentity";
 import type { EconomyIdentity } from "@/lib/constants/economyIdentity";
 import type { ExecutiveSurfaceConfig } from "@/lib/constants/executiveSurface";
@@ -108,8 +109,8 @@ const executiveSurface: ExecutiveSurfaceConfig = {
   deskKind: "orders",
   deskLabel: "Royal Decrees",
   rosterTitle: "Council of Ministers of Saudi Arabia",
-  heroImage: "https://flagcdn.com/w640/sa.png",
-  heroAlt: "Flag of Saudi Arabia",
+  heroImage: "/api/images/hero/al-yamamah-palace",
+  heroAlt: "Al-Yamamah Palace, Riyadh",
 };
 
 const regionCensusLabels: CensusLabelSet = {
@@ -168,6 +169,11 @@ const commandFlavor: CountryCommandFlavor = {
   acc: "#22c55e",
 };
 
+const executiveSeal: ExecutiveSeal = {
+  src: "https://upload.wikimedia.org/wikipedia/commons/thumb/9/99/Emblem_of_Saudi_Arabia.svg/330px-Emblem_of_Saudi_Arabia.svg.png",
+  alt: "Emblem of Saudi Arabia",
+};
+
 export const SA_IDENTITY: CountryIdentity = {
   commandFlavor,
   displayName: "Saudi Arabia",
@@ -184,4 +190,5 @@ export const SA_IDENTITY: CountryIdentity = {
   historicalNames,
   modernNames,
   addressNames: { national: "Royal Address to the Majlis al-Shura" },
+  executiveSeal,
 };

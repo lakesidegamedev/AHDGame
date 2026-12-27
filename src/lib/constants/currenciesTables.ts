@@ -476,6 +476,16 @@ export const INITIAL_RATES_1953: Partial<Record<CountryId, number>> = {
   BLR: 9.0,
   UKR: 9.0,
   BAL: 9.0,
+  // 2027-only countries carry Bretton Woods reference rows so
+  // eraRateForCurrency never returns undefined or falls back to 1.0.
+  IN: 4.76,
+  AU: 0.446,
+  KR: 18.0,
+  TW: 15.55,
+  SA: 3.75,
+  IR: 75.75,
+  MX: 8.65,
+  ZA: 0.357,
 };
 
 /**

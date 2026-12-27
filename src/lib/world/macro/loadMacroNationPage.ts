@@ -69,9 +69,22 @@ function formatUnStatus(un: { memberSinceYear?: number; state?: string } | undef
       : "UN Member";
   }
   if (un.state) {
-    return un.state.replace(/_/g, " ").replace(/^\w/, (ch) => ch.toUpperCase());
+    const label = un.state.replaceAll("_", " ");
+    return label.charAt(0).toUpperCase() + label.slice(1);
   }
   return "Non-member";
+}
+
+function isValidMacroEntityId(value: string): boolean {
+  if (!value || value.length > 16) return false;
+  for (let i = 0; i < value.length; i++) {
+    const ch = value.charCodeAt(i);
+    const isUpper = ch >= 65 && ch <= 90;
+    const isDigit = ch >= 48 && ch <= 57;
+    const isSep = ch === 95 || ch === 45;
+    if (!isUpper && !isDigit && !isSep) return false;
+  }
+  return true;
 }
 
 function estimateAnnualGdpMillions(
@@ -106,7 +119,7 @@ export async function loadMacroNationPage(
   rawEntityId: string
 ): Promise<MacroNationPageData | null> {
   const entityId = rawEntityId.trim().toUpperCase();
-  if (!entityId || entityId.length > 16 || !/^[A-Z0-9_-]+$/.test(entityId)) {
+  if (!isValidMacroEntityId(entityId)) {
     return null;
   }
 
@@ -180,7 +193,7 @@ export async function loadMacroNationPage(
   return {
     entityId,
     displayName: entry?.displayName ?? macro.displayName,
-    regionLabel: entry?.region ? entry.region.replace(/-/g, " ") : "World",
+    regionLabel: entry?.region ? entry.region.replaceAll("-", " ") : "World",
     economicSystem: macro.economicSystem,
     provenance: macro.dataQuality.provenance,
     population: macro.population,

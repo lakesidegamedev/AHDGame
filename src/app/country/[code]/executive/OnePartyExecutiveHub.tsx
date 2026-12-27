@@ -18,7 +18,6 @@ import { getExecutiveIdentity } from "@/lib/constants/institutionIdentity";
 import { OfficeholderPortrait } from "@/components/OfficeholderPortrait";
 import type { Character } from "@/lib/db/types/character";
 import type { CongressLeader } from "@/lib/db/types/leadership";
-import type { ElectedOfficial } from "@/lib/db/types/officials";
 import type { PoliticalParty } from "@/lib/db/types/party";
 import {
   type CountryId,
@@ -64,14 +63,8 @@ import {
   type OnePartyReformActionId,
   type RegionMode,
 } from "@/lib/onePartyState/rules/rpOnePartyRules";
-import {
-  INITIAL_POPULAR_LEGITIMACY,
-  MAX_POPULAR_LEGITIMACY,
-} from "@/lib/turn/popularLegitimacy";
-import {
-  intraPartyCouplingBleed,
-  naturalRecoveryDrift,
-} from "@/lib/turn/popularLegitimacyDrivers";
+import { INITIAL_POPULAR_LEGITIMACY, MAX_POPULAR_LEGITIMACY } from "@/lib/turn/popularLegitimacy";
+import { intraPartyCouplingBleed, naturalRecoveryDrift } from "@/lib/turn/popularLegitimacyDrivers";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
@@ -972,7 +965,7 @@ export async function OnePartyExecutiveHub({ countryId }: { countryId: CountryId
                     {confidencePanel.challengeEligibility.threshold})
                   </span>
                   <span
-                    className={`rounded-full px-2.5 py-0.5 text-xs font-semibold uppercase tracking-wide ${
+                    className={`rounded-full px-2.5 py-0.5 text-body-sm font-semibold uppercase tracking-wide ${
                       confidencePanel.challengeEligibility.allowed
                         ? "bg-warning/20 text-warning"
                         : "bg-card text-muted"
@@ -990,10 +983,11 @@ export async function OnePartyExecutiveHub({ countryId }: { countryId: CountryId
               <div className="mb-4 border-t border-card-border pt-4">
                 <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                   <p className="text-body-sm font-semibold text-foreground">
-                    Reform action previews ({regionMode === "rp" ? "RP cadence" : "Standard cadence"})
+                    Reform action previews (
+                    {regionMode === "rp" ? "RP cadence" : "Standard cadence"})
                   </p>
                   {confidencePanel.hasReformDiscount && (
-                    <span className="rounded-full bg-success/15 px-2.5 py-0.5 text-xs font-semibold text-success">
+                    <span className="rounded-full bg-success/15 px-2.5 py-0.5 text-body-sm font-semibold text-success">
                       50% confidence discount active
                     </span>
                   )}
@@ -1005,8 +999,8 @@ export async function OnePartyExecutiveHub({ countryId }: { countryId: CountryId
                       className="rounded-lg border border-card-border bg-card-elevated/60 p-2.5 text-body-sm"
                     >
                       <div className="font-semibold text-foreground">{item.label}</div>
-                      <p className="mt-0.5 text-xs text-muted">{item.summary}</p>
-                      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs tabular-nums">
+                      <p className="mt-0.5 text-body-sm text-muted">{item.summary}</p>
+                      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-body-sm tabular-nums">
                         <span className="font-medium text-error">
                           Conf {item.preview.intraPartyCost} (to {item.preview.newConfidence})
                         </span>

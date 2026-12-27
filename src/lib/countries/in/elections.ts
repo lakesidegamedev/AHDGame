@@ -1,8 +1,13 @@
 import type { CountryElections } from "../contract";
+import { ensureINLokSabhaElections, ensureINRajyaSabhaElections } from "@/lib/elections/scheduling";
 import { IN_MAJOR_DEFAULT_PARTIES } from "./data/inParties";
 
 export const IN_ELECTIONS: CountryElections = {
   majorDefaultParties: IN_MAJOR_DEFAULT_PARTIES,
+  electionPhases: [
+    { name: "inLokSabhaElections", fn: ensureINLokSabhaElections },
+    { name: "inRajyaSabhaElections", fn: ensureINRajyaSabhaElections },
+  ],
   seats: {
     byChamber: {
       lokSabha: {

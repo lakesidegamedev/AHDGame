@@ -11,6 +11,7 @@ import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { governmentFormationsCollection } from "@/lib/db/repositories/governmentFormations";
 import { nppsCollection } from "@/lib/db/repositories/npps";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
+import { isBackgroundInPreset } from "@/lib/world/eraRoster";
 import { isRpBackgroundCountry, type RegionMode } from "@/lib/world/rp/rpModeManifest";
 import {
   hasPlayerHeadOfGovernment,
@@ -281,6 +282,7 @@ export async function listEligibleAntagonistCountries(
     for (const gov of formations) {
       const id = gov._id as CountryId;
       if (!(id in COUNTRY_CONFIGS)) continue;
+      if (isBackgroundInPreset(resolvedPreset, id)) continue;
       if (isRpBackgroundCountry(resolvedPreset, id, resolvedRegionMode)) continue;
       if (hasPlayerHeadOfGovernment(gov)) {
         candidates.delete(id);
@@ -312,6 +314,7 @@ export async function listEligibleAntagonistCountries(
     for (const row of officialHeads) {
       const id = row.countryId as CountryId | undefined;
       if (!id || !(id in COUNTRY_CONFIGS)) continue;
+      if (isBackgroundInPreset(resolvedPreset, id)) continue;
       if (isRpBackgroundCountry(resolvedPreset, id, resolvedRegionMode)) continue;
       if (row.characterId != null) continue;
       if (row.nppId != null && !candidates.has(id)) {
@@ -322,6 +325,7 @@ export async function listEligibleAntagonistCountries(
 
   const eligible: CountryId[] = [];
   for (const countryId of [...candidates].sort()) {
+    if (isBackgroundInPreset(resolvedPreset, countryId)) continue;
     if (isRpBackgroundCountry(resolvedPreset, countryId, resolvedRegionMode)) continue;
     const gov = await governmentFormationsCollection<
       GovernmentHeadOwnership & { _id: string; status?: string }

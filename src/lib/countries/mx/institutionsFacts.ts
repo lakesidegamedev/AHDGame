@@ -25,7 +25,7 @@ export const MX_CONFIG: CountryConfig = {
     path: "/country/mx/legislature",
     bicameral: true,
     upperChamber: {
-      key: "senate",
+      key: "mxSenate",
       name: "Senate of the Republic",
       shortName: "Senate",
       seats: 128,
@@ -84,10 +84,10 @@ export const MX_CONFIG: CountryConfig = {
       partyStrengthWeight: 0.9,
     },
     {
-      key: "senate",
+      key: "mxSenate",
       label: "Senator",
       labelPlural: "Senators",
-      chamberKey: "senate",
+      chamberKey: "mxSenate",
       isExecutive: false,
       isSubNational: false,
       termYears: 6,

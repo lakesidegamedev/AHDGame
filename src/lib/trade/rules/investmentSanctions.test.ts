@@ -82,7 +82,7 @@ describe("investment sanctions rules", () => {
             commodity: "all",
             direction: "both",
             mode: "block",
-            expiresTurn: 10,
+            expiresTurn: -1,
           },
         ],
       })

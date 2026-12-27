@@ -22,10 +22,12 @@ import { afterCommit, unboundDb } from "@/lib/db/sessionDb";
  * shared vote-core), and advances them per the graph. Phase 1 implements the
  * three stage types US needs: chamberVote, executiveAction, override.
  */
-import { ObjectId, type Db, type Filter } from "mongodb";
+import { type Db, type Filter } from "mongodb";
 import type { Bill, ElectedOfficial } from "@/lib/db/types";
-import { didPass, otherChamber } from "@/lib/billLifecycleHelpers";
+import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import type { ScopedVoteOfficial } from "@/lib/congress/billVoting";
+import { didPass, otherChamber } from "@/lib/billLifecycleHelpers";
+import { loadVoteOfficials } from "./loadVoteOfficials";
 import {
   buildChamberSeatMap,
   buildOverrideDisplay,
@@ -75,30 +77,14 @@ import {
   type OmnibusChamberTransitionOptions,
 } from "./omnibusPingPong";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
-import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import { billsCollection } from "@/lib/db/repositories/bills";
-import { gameStateCollection } from "@/lib/db/repositories/gameState";
-import { seatsCollection } from "@/lib/db/repositories/seats";
+import {
+  isUsHouseUnicameralRpRouting,
+  shouldRouteUsHouseBillDirectlyToExecutive,
+} from "./usRpRouting";
 import { openPresidentialRatification } from "@/lib/countries/us/elections/presidentialRatification";
 
-/**
- * Pure check for unicameral US RP bill routing: when the US runs in RP mode
- * (`regionMode === "rp"`) or has zero live `senate` seats, passed House bills
- * skip the second chamber and route directly to Presidential assent/veto.
- */
-export function shouldRouteUsHouseBillDirectlyToExecutive(opts: {
-  countryId?: string;
-  currentChamber?: string;
-  voteField: "votes" | "otherChamberVotes";
-  regionMode?: "full" | "rp";
-  senateSeatCount?: number;
-}): boolean {
-  if (opts.countryId !== undefined && !countryHasFeature("usAdmin", opts.countryId)) return false;
-  if (opts.voteField !== "votes") return false;
-  if (opts.currentChamber !== "house") return false;
-  if (opts.regionMode === "rp") return true;
-  return opts.senateSeatCount === 0;
-}
+export { shouldRouteUsHouseBillDirectlyToExecutive };
 
 export interface BillLifecycleResult {
   billsProcessed: number;
@@ -170,59 +156,6 @@ function voteRevisionFilter(
     }
   }
   return filter;
-}
-
-async function loadVoteOfficials(
-  db: Db,
-  scopes: Array<{ countryId: string; officeType: string; voteKeys: string[] }>
-): Promise<ScopedVoteOfficial[]> {
-  const votersByScope = new Map<
-    string,
-    { countryId: string; officeType: string; characterIds: Set<string>; nppIds: Set<string> }
-  >();
-  for (const scope of scopes) {
-    const key = `${scope.countryId}:${scope.officeType}`;
-    const voters = votersByScope.get(key) ?? {
-      countryId: scope.countryId,
-      officeType: scope.officeType,
-      characterIds: new Set<string>(),
-      nppIds: new Set<string>(),
-    };
-    for (const voteKey of scope.voteKeys) {
-      if (voteKey.startsWith("npp_") && ObjectId.isValid(voteKey.slice(4))) {
-        voters.nppIds.add(voteKey.slice(4));
-      } else if (ObjectId.isValid(voteKey)) {
-        voters.characterIds.add(voteKey);
-      }
-    }
-    votersByScope.set(key, voters);
-  }
-  const filters = [...votersByScope.values()].flatMap((scope) => {
-    const voterFilters: Filter<ElectedOfficial>[] = [];
-    if (scope.characterIds.size > 0) {
-      voterFilters.push({
-        characterId: { $in: [...scope.characterIds].map((id) => new ObjectId(id)) },
-        nppId: null,
-      });
-    }
-    if (scope.nppIds.size > 0) {
-      voterFilters.push({ nppId: { $in: [...scope.nppIds].map((id) => new ObjectId(id)) } });
-    }
-    return voterFilters.length > 0
-      ? [{ countryId: scope.countryId, officeType: scope.officeType, $or: voterFilters }]
-      : [];
-  });
-  if (filters.length === 0) return [];
-  return electedOfficialsCollection(db)
-    .find({ $or: filters } as Filter<ElectedOfficial>)
-    .project<ScopedVoteOfficial>({
-      characterId: 1,
-      countryId: 1,
-      nppId: 1,
-      officeType: 1,
-      seatsHeld: 1,
-    })
-    .toArray();
 }
 
 /** Preserve recognized legacy country scopes without sharing joint ballots. */
@@ -936,47 +869,30 @@ async function closeChamberVoteStage(
       // RP-mode US congress is unicameral (no Senate seats): route passed House
       // bills straight to Presidential assent/veto so they never stall.
       if (
-        countryHasFeature("usAdmin", config.country) &&
-        config.level === "national" &&
-        stage.voteField === "votes" &&
-        bill.currentChamber === "house"
+        await isUsHouseUnicameralRpRouting(db, {
+          configCountry: config.country,
+          configLevel: config.level,
+          billCountryId: bill.countryId,
+          currentChamber: bill.currentChamber,
+          voteField: stage.voteField,
+        })
       ) {
-        const gsMode = await gameStateCollection<{ _id: string; regionMode?: "full" | "rp" }>(
-          db
-        ).findOne({ _id: "current" }, { projection: { regionMode: 1 } });
-        const senateSeatCount =
-          gsMode?.regionMode === "rp"
-            ? 0
-            : await seatsCollection(db).countDocuments({
-                countryId: config.country,
-                electionType: "senate",
-              });
-        if (
-          shouldRouteUsHouseBillDirectlyToExecutive({
-            countryId: bill.countryId ?? config.country,
-            currentChamber: bill.currentChamber,
-            voteField: stage.voteField,
-            regionMode: gsMode?.regionMode,
-            senateSeatCount,
-          })
-        ) {
-          const execStage = config.stages.find(
-            (s): s is ExecutiveActionStage => s.kind === "executiveAction"
+        const execStage = config.stages.find(
+          (s): s is ExecutiveActionStage => s.kind === "executiveAction"
+        );
+        if (execStage) {
+          await enterExecutive(
+            db,
+            bill,
+            execStage,
+            stage.voteField,
+            fields,
+            now,
+            currentTurn,
+            result,
+            claimRevision
           );
-          if (execStage) {
-            await enterExecutive(
-              db,
-              bill,
-              execStage,
-              stage.voteField,
-              fields,
-              now,
-              currentTurn,
-              result,
-              claimRevision
-            );
-            return;
-          }
+          return;
         }
       }
 

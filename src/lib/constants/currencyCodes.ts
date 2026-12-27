@@ -197,14 +197,6 @@ export const FOREX_ACTIVE_COUNTRIES: CountryId[] = [
   "GR",
   "AT",
   "FI",
-  "IN",
-  "AU",
-  "KR",
-  "TW",
-  "SA",
-  "IR",
-  "MX",
-  "ZA",
 ];
 
 /** Only currencies that participate in forex */

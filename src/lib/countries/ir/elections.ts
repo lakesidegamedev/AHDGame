@@ -1,8 +1,13 @@
 import type { CountryElections } from "../contract";
+import { ensureIRMajlisElections, ensureIRPresidentialElection } from "@/lib/elections/scheduling";
 import { IR_MAJOR_DEFAULT_PARTIES } from "./data/irParties";
 
 export const IR_ELECTIONS: CountryElections = {
   majorDefaultParties: IR_MAJOR_DEFAULT_PARTIES,
+  electionPhases: [
+    { name: "irMajlisElections", fn: ensureIRMajlisElections },
+    { name: "irPresidentialElection", fn: ensureIRPresidentialElection },
+  ],
   seats: {
     byChamber: {
       majlis: {

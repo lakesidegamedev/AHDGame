@@ -69,6 +69,22 @@ const HERO_URLS: Record<string, string> = {
   // Government Palace (Valtioneuvoston linna), Helsinki — FI executive seat.
   "government-palace-helsinki":
     "https://commons.wikimedia.org/wiki/Special:FilePath/Valtioneuvoston_linna.jpg?width=1280",
+  // 2027-default expanded NPP executive seats.
+  "rashtrapati-bhavan":
+    "https://upload.wikimedia.org/wikipedia/commons/4/4b/Rashtrapati_Bhavan%2C_New_Delhi_%2829473879660%29.jpg",
+  "parliament-house-canberra":
+    "https://commons.wikimedia.org/wiki/Special:FilePath/Parliament_House_at_dusk,_Canberra_ACT.jpg?width=1280",
+  "blue-house-seoul":
+    "https://commons.wikimedia.org/wiki/Special:FilePath/Blue_House_in_Seoul.jpg?width=1280",
+  "presidential-office-taipei":
+    "https://commons.wikimedia.org/wiki/Special:FilePath/Taipei_Taiwan_Presidential-Office-Building-01.jpg?width=1280",
+  "al-yamamah-palace":
+    "https://upload.wikimedia.org/wikipedia/commons/3/31/Al_Yamamah_Palace_state_visit_2025.png",
+  "saadabad-palace":
+    "https://commons.wikimedia.org/wiki/Special:FilePath/Mellat_Palace_Museum_02.jpg?width=1280",
+  "national-palace-mexico":
+    "https://commons.wikimedia.org/wiki/Special:FilePath/Palacio_Nacional_M%C3%A9xico_City.jpg?width=1280",
+  "union-buildings": "https://upload.wikimedia.org/wikipedia/commons/6/6b/Uniegebou.jpg",
   "federal-reserve":
     "https://upload.wikimedia.org/wikipedia/commons/thumb/f/f4/Federal_Reserve.jpg/960px-Federal_Reserve.jpg",
   // A wide view from Highway 244 (National Park Service, public domain): the

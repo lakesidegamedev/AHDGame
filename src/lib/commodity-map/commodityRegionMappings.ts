@@ -34,6 +34,14 @@ import { BR_IDENTITY } from "@/lib/countries/br/identity";
 // surfaces (e.g. the IntOrg world map) can reuse them without depending on this file.
 export { ISO_NUMERIC_TO_COUNTRY, COUNTRY_TO_ISO_NUMERIC } from "@/lib/constants/countryIso";
 import { CA_IDENTITY } from "@/lib/countries/ca/identity";
+import { IN_IDENTITY } from "@/lib/countries/in/identity";
+import { AU_IDENTITY } from "@/lib/countries/au/identity";
+import { KR_IDENTITY } from "@/lib/countries/kr/identity";
+import { TW_IDENTITY } from "@/lib/countries/tw/identity";
+import { SA_IDENTITY } from "@/lib/countries/sa/identity";
+import { IR_IDENTITY } from "@/lib/countries/ir/identity";
+import { MX_IDENTITY } from "@/lib/countries/mx/identity";
+import { ZA_IDENTITY } from "@/lib/countries/za/identity";
 
 /**
  * Display names for state/region IDs, scoped by country.
@@ -48,6 +56,14 @@ export const STATE_DISPLAY_NAMES: Partial<Record<CountryId, Record<string, strin
   DE: DE_IDENTITY.stateDisplayNames,
   IE: IE_IDENTITY.stateDisplayNames,
   CA: CA_IDENTITY.stateDisplayNames,
+  IN: IN_IDENTITY.stateDisplayNames,
+  AU: AU_IDENTITY.stateDisplayNames,
+  KR: KR_IDENTITY.stateDisplayNames,
+  TW: TW_IDENTITY.stateDisplayNames,
+  SA: SA_IDENTITY.stateDisplayNames,
+  IR: IR_IDENTITY.stateDisplayNames,
+  MX: MX_IDENTITY.stateDisplayNames,
+  ZA: ZA_IDENTITY.stateDisplayNames,
   BR: BR_IDENTITY.stateDisplayNames,
   CN: CN_IDENTITY.stateDisplayNames,
   // The prefixed-region countries derive their tables from the seed rosters

@@ -208,7 +208,7 @@ export function EconometricsLabPanel() {
               key={id}
               type="button"
               onClick={() => setSubTab(id)}
-              className={`rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${
+              className={`rounded-md px-3 py-1.5 text-body font-medium transition-colors ${
                 subTab === id
                   ? "bg-primary text-primary-foreground"
                   : "border border-border text-muted-foreground hover:text-foreground"
@@ -226,7 +226,7 @@ export function EconometricsLabPanel() {
               setLoading(true);
               setYear(Number(e.target.value));
             }}
-            className="rounded-md border border-border bg-background px-2.5 py-1.5 text-sm text-foreground"
+            className="rounded-md border border-border bg-background px-2.5 py-1.5 text-body text-foreground"
           >
             <option value={2027}>2027</option>
             <option value={1991}>1991</option>
@@ -239,7 +239,7 @@ export function EconometricsLabPanel() {
               setRefreshTick((t) => t + 1);
             }}
             disabled={loading}
-            className="rounded-md border border-border bg-background px-3 py-1.5 text-sm font-medium text-foreground hover:bg-muted disabled:opacity-50"
+            className="rounded-md border border-border bg-background px-3 py-1.5 text-body font-medium text-foreground hover:bg-muted disabled:opacity-50"
           >
             {loading ? "Running..." : "Re-run"}
           </button>
@@ -248,7 +248,7 @@ export function EconometricsLabPanel() {
 
       {error && (
         <div
-          className={`rounded-lg border p-3 text-sm ${toneBg("loss")} ${toneBorder("loss")} ${toneText("loss")}`}
+          className={`rounded-lg border p-3 text-body ${toneBg("loss")} ${toneBorder("loss")} ${toneText("loss")}`}
         >
           {error}
         </div>
@@ -258,32 +258,32 @@ export function EconometricsLabPanel() {
         <div className="space-y-4">
           <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
             <div className="rounded-lg border border-border bg-card p-3">
-              <div className="text-xs text-muted-foreground">Balance gate</div>
+              <div className="text-body-sm text-muted-foreground">Balance gate</div>
               <div
-                className={`mt-1 text-xl font-bold ${toneText(audit.gate.passed ? "gain" : "loss")}`}
+                className={`mt-1 text-heading font-bold ${toneText(audit.gate.passed ? "gain" : "loss")}`}
               >
                 {audit.gate.passed ? "PASS" : "FAIL"}
               </div>
             </div>
             <div className="rounded-lg border border-border bg-card p-3">
-              <div className="text-xs text-muted-foreground">Scorecard</div>
-              <div className="mt-1 text-xl font-bold text-foreground">
+              <div className="text-body-sm text-muted-foreground">Scorecard</div>
+              <div className="mt-1 text-heading font-bold text-foreground">
                 {audit.counts.pass}P / {audit.counts.warn}W / {audit.counts.fail}F
               </div>
             </div>
             <div className="rounded-lg border border-border bg-card p-3">
-              <div className="text-xs text-muted-foreground">Program laws</div>
-              <div className="mt-1 text-xl font-bold text-foreground">{audit.lawsAudited}</div>
+              <div className="text-body-sm text-muted-foreground">Program laws</div>
+              <div className="mt-1 text-heading font-bold text-foreground">{audit.lawsAudited}</div>
             </div>
             <div className="rounded-lg border border-border bg-card p-3">
-              <div className="text-xs text-muted-foreground">Tax sliders</div>
-              <div className="mt-1 text-xl font-bold text-foreground">
+              <div className="text-body-sm text-muted-foreground">Tax sliders</div>
+              <div className="mt-1 text-heading font-bold text-foreground">
                 {audit.taxSlidersAudited}
               </div>
             </div>
             <div className="rounded-lg border border-border bg-card p-3">
-              <div className="text-xs text-muted-foreground">Total flags</div>
-              <div className="mt-1 text-xl font-bold text-foreground">
+              <div className="text-body-sm text-muted-foreground">Total flags</div>
+              <div className="mt-1 text-heading font-bold text-foreground">
                 {audit.counts.totalFlags}
               </div>
             </div>
@@ -293,18 +293,20 @@ export function EconometricsLabPanel() {
             {audit.scorecard.map((q) => (
               <div key={q.id} className="space-y-1.5 rounded-lg border border-border bg-card p-3">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-semibold text-muted-foreground">
+                  <span className="text-body-sm font-semibold text-muted-foreground">
                     {q.id} · {q.category}
                   </span>
                   <span
-                    className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${badgeClasses(q.status)}`}
+                    className={`rounded-full px-2 py-0.5 text-body-sm font-bold ${badgeClasses(q.status)}`}
                   >
                     {q.status}
                   </span>
                 </div>
-                <div className="text-sm font-medium text-foreground">{q.question}</div>
-                <div className={`font-mono text-xs ${toneText("action")}`}>{q.headlineMetric}</div>
-                <div className="text-xs text-muted-foreground">{q.eli5Finding}</div>
+                <div className="text-body font-medium text-foreground">{q.question}</div>
+                <div className={`font-mono text-body-sm ${toneText("action")}`}>
+                  {q.headlineMetric}
+                </div>
+                <div className="text-body-sm text-muted-foreground">{q.eli5Finding}</div>
               </div>
             ))}
           </div>
@@ -314,12 +316,12 @@ export function EconometricsLabPanel() {
       {subTab === "what-if" && (
         <div className="space-y-3 rounded-lg border border-border bg-card p-4">
           <div className="flex flex-wrap items-end gap-3">
-            <label className="space-y-1 text-xs text-muted-foreground">
+            <label className="space-y-1 text-body-sm text-muted-foreground">
               <div>Spending channel</div>
               <select
                 value={whatIfForm.channel}
                 onChange={(e) => setWhatIfForm((p) => ({ ...p, channel: e.target.value }))}
-                className="rounded-md border border-border bg-background px-2.5 py-1.5 text-sm text-foreground"
+                className="rounded-md border border-border bg-background px-2.5 py-1.5 text-body text-foreground"
               >
                 {CHANNELS.map((c) => (
                   <option key={c} value={c}>
@@ -328,7 +330,7 @@ export function EconometricsLabPanel() {
                 ))}
               </select>
             </label>
-            <label className="space-y-1 text-xs text-muted-foreground">
+            <label className="space-y-1 text-body-sm text-muted-foreground">
               <div>Proposed half-saturation ($)</div>
               <input
                 type="number"
@@ -338,7 +340,7 @@ export function EconometricsLabPanel() {
                 onChange={(e) =>
                   setWhatIfForm((p) => ({ ...p, proposedHalfSat: Number(e.target.value) }))
                 }
-                className="w-36 rounded-md border border-border bg-background px-2.5 py-1.5 text-sm text-foreground"
+                className="w-36 rounded-md border border-border bg-background px-2.5 py-1.5 text-body text-foreground"
               />
             </label>
             <button
@@ -354,16 +356,16 @@ export function EconometricsLabPanel() {
                   "whatIf"
                 )
               }
-              className="rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground"
+              className="rounded-md bg-primary px-3 py-1.5 text-body font-medium text-primary-foreground"
             >
               Simulate
             </button>
           </div>
           {simResult.whatIf && (
             <div className="space-y-2">
-              <p className="text-sm text-foreground">{simResult.whatIf.summary}</p>
+              <p className="text-body text-foreground">{simResult.whatIf.summary}</p>
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
+                <table className="w-full text-left text-body-sm">
                   <thead>
                     <tr className="border-b border-border text-muted-foreground">
                       <th className="p-2">Mult</th>
@@ -403,12 +405,12 @@ export function EconometricsLabPanel() {
       {subTab === "bundles" && (
         <div className="space-y-3 rounded-lg border border-border bg-card p-4">
           <div className="flex flex-wrap items-end gap-3">
-            <label className="space-y-1 text-xs text-muted-foreground">
+            <label className="space-y-1 text-body-sm text-muted-foreground">
               <div>Country</div>
               <select
                 value={bundleForm.countryId}
                 onChange={(e) => setBundleForm((p) => ({ ...p, countryId: e.target.value }))}
-                className="rounded-md border border-border bg-background px-2.5 py-1.5 text-sm text-foreground"
+                className="rounded-md border border-border bg-background px-2.5 py-1.5 text-body text-foreground"
               >
                 {COUNTRIES.map((c) => (
                   <option key={c} value={c}>
@@ -417,12 +419,12 @@ export function EconometricsLabPanel() {
                 ))}
               </select>
             </label>
-            <label className="space-y-1 text-xs text-muted-foreground">
+            <label className="space-y-1 text-body-sm text-muted-foreground">
               <div>Preset bundle</div>
               <select
                 value={bundleForm.presetName}
                 onChange={(e) => setBundleForm((p) => ({ ...p, presetName: e.target.value }))}
-                className="rounded-md border border-border bg-background px-2.5 py-1.5 text-sm text-foreground"
+                className="rounded-md border border-border bg-background px-2.5 py-1.5 text-body text-foreground"
               >
                 <option value="welfare_expansion">Welfare expansion</option>
                 <option value="fiscal_austerity">Fiscal austerity</option>
@@ -443,43 +445,43 @@ export function EconometricsLabPanel() {
                   "bundle"
                 )
               }
-              className="rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground"
+              className="rounded-md bg-primary px-3 py-1.5 text-body font-medium text-primary-foreground"
             >
               Stress test
             </button>
           </div>
           {simResult.bundle && (
             <div className="space-y-3">
-              <p className="text-sm text-foreground">{simResult.bundle.summary}</p>
+              <p className="text-body text-foreground">{simResult.bundle.summary}</p>
               <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
-                <div className="rounded border border-border p-2.5 text-xs">
+                <div className="rounded border border-border p-2.5 text-body-sm">
                   <div className="text-muted-foreground">Delta cost</div>
-                  <div className="text-base font-bold">
+                  <div className="text-body-lg font-bold">
                     {formatPercentDelta(simResult.bundle.deltaCostPctGdp, 2)} GDP
                   </div>
                 </div>
-                <div className="rounded border border-border p-2.5 text-xs">
+                <div className="rounded border border-border p-2.5 text-body-sm">
                   <div className="text-muted-foreground">Approval (L/C/R)</div>
-                  <div className="text-base font-bold">
+                  <div className="text-body-lg font-bold">
                     {formatScore(simResult.bundle.approvalDeltaLeft, 2)} /{" "}
                     {formatScore(simResult.bundle.approvalDeltaCenter, 2)} /{" "}
                     {formatScore(simResult.bundle.approvalDeltaRight, 2)}
                   </div>
                 </div>
-                <div className="rounded border border-border p-2.5 text-xs">
+                <div className="rounded border border-border p-2.5 text-body-sm">
                   <div className="text-muted-foreground">Deficit penalty</div>
-                  <div className="text-base font-bold">
+                  <div className="text-body-lg font-bold">
                     {formatScore(simResult.bundle.fiscalDeficitPenalty, 2)}
                   </div>
                 </div>
-                <div className="rounded border border-border p-2.5 text-xs">
+                <div className="rounded border border-border p-2.5 text-body-sm">
                   <div className="text-muted-foreground">Net center approval</div>
-                  <div className="text-base font-bold">
+                  <div className="text-body-lg font-bold">
                     {formatScore(simResult.bundle.netApprovalCenter, 2)}
                   </div>
                 </div>
               </div>
-              <div className="text-xs text-muted-foreground">
+              <div className="text-body-sm text-muted-foreground">
                 Top impacted sectors:{" "}
                 {simResult.bundle.topSectorImpacts
                   .map((s) => `${s.sector} (${formatPercentagePoints(s.deltaPp, 2)})`)
@@ -493,28 +495,28 @@ export function EconometricsLabPanel() {
       {subTab === "hypothesis" && (
         <div className="space-y-3 rounded-lg border border-border bg-card p-4">
           <div className="flex flex-wrap items-end gap-3">
-            <label className="space-y-1 text-xs text-muted-foreground">
+            <label className="space-y-1 text-body-sm text-muted-foreground">
               <div>Predictor (X)</div>
               <input
                 value={hypForm.x}
                 onChange={(e) => setHypForm((p) => ({ ...p, x: e.target.value }))}
-                className="w-56 rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-xs text-foreground"
+                className="w-56 rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-body-sm text-foreground"
               />
             </label>
-            <label className="space-y-1 text-xs text-muted-foreground">
+            <label className="space-y-1 text-body-sm text-muted-foreground">
               <div>Outcome (Y)</div>
               <input
                 value={hypForm.y}
                 onChange={(e) => setHypForm((p) => ({ ...p, y: e.target.value }))}
-                className="w-56 rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-xs text-foreground"
+                className="w-56 rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-body-sm text-foreground"
               />
             </label>
-            <label className="space-y-1 text-xs text-muted-foreground">
+            <label className="space-y-1 text-body-sm text-muted-foreground">
               <div>Method</div>
               <select
                 value={hypForm.method}
                 onChange={(e) => setHypForm((p) => ({ ...p, method: e.target.value }))}
-                className="rounded-md border border-border bg-background px-2.5 py-1.5 text-sm text-foreground"
+                className="rounded-md border border-border bg-background px-2.5 py-1.5 text-body text-foreground"
               >
                 <option value="dose_response">dose_response</option>
                 <option value="panel_fe">panel_fe</option>
@@ -526,7 +528,7 @@ export function EconometricsLabPanel() {
               type="button"
               disabled={loading}
               onClick={() => void runAction({ action: "hypothesis", ...hypForm }, "hypothesis")}
-              className="rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground"
+              className="rounded-md bg-primary px-3 py-1.5 text-body font-medium text-primary-foreground"
             >
               Test hypothesis
             </button>
@@ -535,11 +537,11 @@ export function EconometricsLabPanel() {
             <div className="space-y-2">
               <div className="flex items-center gap-2">
                 <span
-                  className={`rounded-full px-2 py-0.5 text-xs font-bold uppercase ${badgeClasses(simResult.hypothesis.verdict)}`}
+                  className={`rounded-full px-2 py-0.5 text-body-sm font-bold uppercase ${badgeClasses(simResult.hypothesis.verdict)}`}
                 >
                   {simResult.hypothesis.verdict}
                 </span>
-                <span className="font-mono text-xs text-muted-foreground">
+                <span className="font-mono text-body-sm text-muted-foreground">
                   n={simResult.hypothesis.n} | R2={formatScore(simResult.hypothesis.rSquared, 3)} |
                   p=
                   {simResult.hypothesis.pValue < 0.001
@@ -547,7 +549,7 @@ export function EconometricsLabPanel() {
                     : formatScore(simResult.hypothesis.pValue, 3)}
                 </span>
               </div>
-              <p className="text-sm text-foreground">{simResult.hypothesis.interpretation}</p>
+              <p className="text-body text-foreground">{simResult.hypothesis.interpretation}</p>
             </div>
           )}
         </div>
@@ -557,10 +559,10 @@ export function EconometricsLabPanel() {
         <div className="space-y-4">
           <div className="grid gap-3 md:grid-cols-2">
             <div className="rounded-lg border border-border bg-card p-3">
-              <h3 className="mb-2 text-sm font-semibold text-foreground">
+              <h3 className="mb-2 text-body-lg font-semibold text-foreground">
                 Corporate margin shockwaves (+30 pts)
               </h3>
-              <div className="space-y-1 text-xs">
+              <div className="space-y-1 text-body-sm">
                 {audit.marginHighlights.map((m) => (
                   <div key={m.category} className="flex justify-between">
                     <span className="text-muted-foreground">
@@ -574,10 +576,10 @@ export function EconometricsLabPanel() {
               </div>
             </div>
             <div className="rounded-lg border border-border bg-card p-3">
-              <h3 className="mb-2 text-sm font-semibold text-foreground">
+              <h3 className="mb-2 text-body-lg font-semibold text-foreground">
                 Cross-country cost skew
               </h3>
-              <div className="space-y-1 text-xs">
+              <div className="space-y-1 text-body-sm">
                 {audit.crossCountrySkew.slice(0, 9).map((s) => (
                   <div key={s.metricId} className="flex justify-between">
                     <span className="truncate text-muted-foreground">{s.metricId}</span>
@@ -592,7 +594,7 @@ export function EconometricsLabPanel() {
 
           <div className="space-y-2 rounded-lg border border-border bg-card p-3">
             <div className="flex items-center justify-between gap-2">
-              <h3 className="text-sm font-semibold text-foreground">
+              <h3 className="text-body-lg font-semibold text-foreground">
                 Red flags ({filteredFlags.length})
               </h3>
               <input
@@ -600,11 +602,11 @@ export function EconometricsLabPanel() {
                 placeholder="Filter flags..."
                 value={flagFilter}
                 onChange={(e) => setFlagFilter(e.target.value)}
-                className="w-56 rounded-md border border-border bg-background px-2.5 py-1 text-xs text-foreground"
+                className="w-56 rounded-md border border-border bg-background px-2.5 py-1 text-body-sm text-foreground"
               />
             </div>
             <div className="max-h-96 overflow-y-auto">
-              <table className="w-full text-left text-xs">
+              <table className="w-full text-left text-body-sm">
                 <thead>
                   <tr className="border-b border-border text-muted-foreground">
                     <th className="p-1.5">Severity</th>
@@ -618,7 +620,7 @@ export function EconometricsLabPanel() {
                     <tr key={`${f.subject}-${idx}`} className="border-b border-border/40">
                       <td className="p-1.5">
                         <span
-                          className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${badgeClasses(f.severity)}`}
+                          className={`rounded-full px-2 py-0.5 text-body-sm font-bold ${badgeClasses(f.severity)}`}
                         >
                           {f.severity}
                         </span>

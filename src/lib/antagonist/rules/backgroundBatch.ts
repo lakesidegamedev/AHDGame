@@ -40,7 +40,12 @@ export function stripForbiddenDashes(text: string): string {
     .replaceAll(" \u2013 ", " - ")
     .replaceAll("\u2013", "-")
     .replaceAll("\u2012", "-")
-    .replace(/\s+/g, " ")
+    .replaceAll("\r", " ")
+    .replaceAll("\n", " ")
+    .replaceAll("\t", " ")
+    .split(" ")
+    .filter(Boolean)
+    .join(" ")
     .trim();
 }
 

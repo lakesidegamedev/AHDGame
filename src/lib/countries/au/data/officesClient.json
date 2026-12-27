@@ -12,7 +12,7 @@
         "description": "151-member House of Representatives elected in single-member divisions for three-year terms."
       },
       "upperChamber": {
-        "key": "senate",
+        "key": "auSenate",
         "name": "Senate",
         "shortName": "Senate",
         "seats": 76,
@@ -48,7 +48,7 @@
         "key": "senator",
         "label": "Senator",
         "labelPlural": "Senators",
-        "chamberKey": "senate",
+        "chamberKey": "auSenate",
         "isExecutive": false,
         "isSubNational": false
       },

@@ -112,7 +112,7 @@ export function SoeDirectorPanel({ dashboard, soe, onSaved }: Props) {
       <div className="mt-4 rounded-lg border border-card-border bg-card-muted/20 p-3">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h4 className="text-body-sm font-semibold text-foreground">SOE treasury summary</h4>
-          <span className="text-xs text-muted">
+          <span className="text-body-sm text-muted">
             Net impact equals remittance minus treasury backing
           </span>
         </div>
@@ -140,7 +140,7 @@ export function SoeDirectorPanel({ dashboard, soe, onSaved }: Props) {
       <div className="mt-4 rounded-lg border border-card-border bg-card-muted/20 p-3">
         <h4 className="text-body-sm font-semibold text-foreground">Mandate switch preview</h4>
         <div className="mt-2 grid gap-2 sm:grid-cols-2">
-          <label className="text-xs text-muted">
+          <label className="text-body-sm text-muted">
             Current mandate
             <select
               value={currentMandate}
@@ -154,7 +154,7 @@ export function SoeDirectorPanel({ dashboard, soe, onSaved }: Props) {
               ))}
             </select>
           </label>
-          <label className="text-xs text-muted">
+          <label className="text-body-sm text-muted">
             Target mandate
             <select
               value={nextMandate}
@@ -171,13 +171,13 @@ export function SoeDirectorPanel({ dashboard, soe, onSaved }: Props) {
         </div>
         <div className="mt-2 space-y-1 text-body-sm">
           <p className="text-foreground">{mandatePreview.summary}</p>
-          <p className="text-xs text-muted">
+          <p className="text-body-sm text-muted">
             Margin delta: {mandatePreview.profitMarginDeltaPp >= 0 ? "+" : ""}
             {mandatePreview.profitMarginDeltaPp}pp | Efficiency delta:{" "}
             {mandatePreview.efficiencyDeltaPp >= 0 ? "+" : ""}
             {mandatePreview.efficiencyDeltaPp}pp
           </p>
-          <p className="text-xs text-muted">
+          <p className="text-body-sm text-muted">
             {mandatePreview.publicServiceEffect} {mandatePreview.unemploymentEffect}
           </p>
         </div>

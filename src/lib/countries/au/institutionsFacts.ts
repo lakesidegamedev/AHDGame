@@ -25,7 +25,7 @@ export const AU_CONFIG: CountryConfig = {
     path: "/country/au/legislature",
     bicameral: true,
     upperChamber: {
-      key: "senate",
+      key: "auSenate",
       name: "Senate",
       shortName: "Senate",
       seats: 76,
@@ -92,7 +92,7 @@ export const AU_CONFIG: CountryConfig = {
       key: "senator",
       label: "Senator",
       labelPlural: "Senators",
-      chamberKey: "senate",
+      chamberKey: "auSenate",
       isExecutive: false,
       isSubNational: false,
       termYears: 6,
@@ -164,9 +164,9 @@ export const AU_MILITARY_BRANCHES: Branch[] = [
 export const AU_CABINET_SEAT_IDS = {
   energy: undefined,
   infrastructure: undefined,
-  defense: "minister_for_defence",
-  foreignAffairs: "minister_for_foreign_affairs",
-  tradeMinister: "minister_for_trade",
+  defense: "minister_of_defence",
+  foreignAffairs: "minister_of_foreign_affairs",
+  tradeMinister: "minister_of_trade_industry",
 } as const;
 
 export const AU_MILITARY_SCALE = 1.25;

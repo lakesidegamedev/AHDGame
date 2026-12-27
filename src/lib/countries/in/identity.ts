@@ -1,4 +1,5 @@
 import type { CountryCommandFlavor } from "@/lib/military/theaters";
+import type { ExecutiveSeal } from "@/lib/constants/executiveSeals";
 import type { CabinetIdentity } from "@/lib/constants/cabinetIdentity";
 import type { EconomyIdentity } from "@/lib/constants/economyIdentity";
 import type { ExecutiveSurfaceConfig } from "@/lib/constants/executiveSurface";
@@ -109,8 +110,8 @@ const executiveSurface: ExecutiveSurfaceConfig = {
   deskKind: "orders",
   deskLabel: "Executive Orders",
   rosterTitle: "Union Council of Ministers",
-  heroImage: "https://flagcdn.com/w640/in.png",
-  heroAlt: "Flag of India",
+  heroImage: "/api/images/hero/rashtrapati-bhavan",
+  heroAlt: "Rashtrapati Bhavan, New Delhi",
 };
 
 const parliamentarySurface: ParliamentaryExecutiveSurface = {
@@ -203,6 +204,11 @@ const commandFlavor: CountryCommandFlavor = {
   acc: "#f59e0b",
 };
 
+const executiveSeal: ExecutiveSeal = {
+  src: "https://upload.wikimedia.org/wikipedia/commons/thumb/5/55/Emblem_of_India.svg/330px-Emblem_of_India.svg.png",
+  alt: "State Emblem of India",
+};
+
 export const IN_IDENTITY: CountryIdentity = {
   commandFlavor,
   displayName: "India",
@@ -220,4 +226,5 @@ export const IN_IDENTITY: CountryIdentity = {
   historicalNames,
   modernNames,
   addressNames: { national: "President's Address to Parliament" },
+  executiveSeal,
 };

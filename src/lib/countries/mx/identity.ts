@@ -1,4 +1,5 @@
 import type { CountryCommandFlavor } from "@/lib/military/theaters";
+import type { ExecutiveSeal } from "@/lib/constants/executiveSeals";
 import type { CabinetIdentity } from "@/lib/constants/cabinetIdentity";
 import type { EconomyIdentity } from "@/lib/constants/economyIdentity";
 import type { ExecutiveSurfaceConfig } from "@/lib/constants/executiveSurface";
@@ -108,8 +109,8 @@ const executiveSurface: ExecutiveSurfaceConfig = {
   deskKind: "bills",
   deskLabel: "The Desk",
   rosterTitle: "Federal Cabinet of Mexico",
-  heroImage: "https://flagcdn.com/w640/mx.png",
-  heroAlt: "Flag of Mexico",
+  heroImage: "/api/images/hero/national-palace-mexico",
+  heroAlt: "National Palace, Mexico City",
 };
 
 const regionCensusLabels: CensusLabelSet = {
@@ -168,6 +169,11 @@ const commandFlavor: CountryCommandFlavor = {
   acc: "#10b981",
 };
 
+const executiveSeal: ExecutiveSeal = {
+  src: "https://upload.wikimedia.org/wikipedia/commons/thumb/2/2a/Coat_of_arms_of_Mexico.svg/330px-Coat_of_arms_of_Mexico.svg.png",
+  alt: "Coat of Arms of Mexico",
+};
+
 export const MX_IDENTITY: CountryIdentity = {
   commandFlavor,
   displayName: "Mexico",
@@ -184,4 +190,5 @@ export const MX_IDENTITY: CountryIdentity = {
   historicalNames,
   modernNames,
   addressNames: { national: "Informe Presidencial" },
+  executiveSeal,
 };

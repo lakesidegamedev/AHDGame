@@ -19,6 +19,8 @@ import { governmentFormationsCollection } from "@/lib/db/repositories/government
 import { militaryUnitsCollection } from "@/lib/db/repositories/militaryUnits";
 import { nppForeignPolicyDecisionsCollection } from "@/lib/db/repositories/nppForeignPolicyDecisions";
 import { tradeEmbargoesCollection } from "@/lib/db/repositories/tradeEmbargoes";
+import { isBackgroundInPreset } from "@/lib/world/eraRoster";
+import { generateStockExchangeSnapshots } from "@/lib/turn/stockExchangeSnapshot";
 import { nationalizeSector } from "@/lib/nationalization/ownershipTransition";
 import {
   hasAntagonistPressure,
@@ -472,6 +474,12 @@ export async function executeAntagonistAction(
     return {
       status: 409,
       body: { ok: false, error: "Evil Keir is disabled.", mode: config.mode },
+    };
+  }
+  if (isBackgroundInPreset(gameState?.preset, countryId)) {
+    return {
+      status: 403,
+      body: { ok: false, error: "Background countries are not under Evil Keir control." },
     };
   }
   const headOwnership = await inspectGovernmentHeadOwnership(
@@ -1382,6 +1390,14 @@ export async function executeAntagonistAction(
         acted = true;
         note = `Seized ${target.sectorType} assets from ${target.donorName} (${target.ownerCountryId}).`;
         executionStatus = "executed";
+        try {
+          await generateStockExchangeSnapshots(currentTurn, db);
+        } catch (snapErr) {
+          console.error(
+            "[antagonist/nationalize] stock-exchange snapshot refresh failed:",
+            snapErr
+          );
+        }
         try {
           await logWireEvent(
             "country_brief",

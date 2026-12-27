@@ -566,7 +566,19 @@ export const INTERNATIONAL_ORGANIZATIONS: Record<
       // legacy list. A test pins each roster to the preset's seeded countries.
       "2019-default": MODERN_UN_ROSTER,
       "2023-default": MODERN_UN_ROSTER,
-      "2027-default": [...MODERN_UN_ROSTER, "CA"],
+      "2027-default": [
+        ...MODERN_UN_ROSTER,
+        "CA",
+        "UKR",
+        "IN",
+        "AU",
+        "KR",
+        "TW",
+        "SA",
+        "IR",
+        "MX",
+        "ZA",
+      ],
     },
     leadership: {
       title: "Secretary-General",

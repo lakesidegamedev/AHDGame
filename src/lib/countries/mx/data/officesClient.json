@@ -12,7 +12,7 @@
         "description": "500-member Chamber of Deputies combining 300 single-member districts and 200 proportional seats for three-year terms."
       },
       "upperChamber": {
-        "key": "senate",
+        "key": "mxSenate",
         "name": "Senate of the Republic",
         "shortName": "Senate",
         "seats": 128,
@@ -38,10 +38,10 @@
         "isSubNational": false
       },
       {
-        "key": "senate",
+        "key": "mxSenate",
         "label": "Senator",
         "labelPlural": "Senators",
-        "chamberKey": "senate",
+        "chamberKey": "mxSenate",
         "isExecutive": false,
         "isSubNational": false
       },

@@ -1,8 +1,16 @@
 import type { CountryElections } from "../contract";
+import {
+  ensureTWLegislativeYuanElections,
+  ensureTWPresidentialElection,
+} from "@/lib/elections/scheduling";
 import { TW_MAJOR_DEFAULT_PARTIES } from "./data/twParties";
 
 export const TW_ELECTIONS: CountryElections = {
   majorDefaultParties: TW_MAJOR_DEFAULT_PARTIES,
+  electionPhases: [
+    { name: "twLegislativeYuanElections", fn: ensureTWLegislativeYuanElections },
+    { name: "twPresidentialElection", fn: ensureTWPresidentialElection },
+  ],
   seats: {
     byChamber: {
       legislativeYuan: {

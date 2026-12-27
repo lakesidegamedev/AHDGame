@@ -21,7 +21,11 @@
     "centralGovernmentLabel": "National Budget",
     "financeMinisterCabinetId": "minister_of_economy_and_finance",
     "majorPartyIds": ["kr_dpk", "kr_ppp"],
-    "partyCreationNPPs": { "statesRequired": 2, "lockHomeState": false, "nppsPerState": 1 },
+    "partyCreationNPPs": {
+      "statesRequired": 2,
+      "lockHomeState": false,
+      "nppsPerState": 1
+    },
     "legislature": {
       "name": "National Assembly",
       "path": "/country/kr/legislature",
@@ -68,17 +72,20 @@
     ],
     "electionSystems": {
       "lowerChamber": "pr_hareQuota",
-      "headOfGovernment": "parliamentary",
+      "headOfGovernment": "fptp",
       "headOfState": "fptp"
     },
-    "lowerElectionSystem": { "snapElectionsAllowed": false },
+    "lowerElectionSystem": {
+      "snapElectionsAllowed": false
+    },
     "centralBank": {
       "name": "Bank of Korea",
       "abbreviation": "BOK",
       "heroImage": "https://flagcdn.com/w640/kr.png",
       "defaultPrimeRate": 3
     },
-    "usdExchangeRate": 0.0007246376811594203
+    "usdExchangeRate": 0.0007246376811594203,
+    "exchangeName": "KRX"
   },
   "nationalAddressName": "President's Address to the National Assembly"
 }

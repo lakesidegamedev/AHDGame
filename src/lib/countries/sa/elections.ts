@@ -1,8 +1,10 @@
 import type { CountryElections } from "../contract";
+import { ensureSAMajlisAlShuraElections } from "@/lib/elections/scheduling";
 import { SA_MAJOR_DEFAULT_PARTIES } from "./data/saParties";
 
 export const SA_ELECTIONS: CountryElections = {
   majorDefaultParties: SA_MAJOR_DEFAULT_PARTIES,
+  electionPhases: [{ name: "saMajlisAlShuraElections", fn: ensureSAMajlisAlShuraElections }],
   seats: {
     byChamber: {
       majlisAlShura: {

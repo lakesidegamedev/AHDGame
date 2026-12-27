@@ -35,7 +35,12 @@ const SUPPRESSED_SINGLE_REGION_OFFICES: ReadonlySet<string> = new Set([
 ]);
 
 function isRpFallbackRegionId(regionId: string): boolean {
-  return /_ALL$/.test(regionId) || /^(US|CN|RU)_/.test(regionId);
+  return (
+    regionId.endsWith("_ALL") ||
+    regionId.startsWith("US_") ||
+    regionId.startsWith("CN_") ||
+    regionId.startsWith("RU_")
+  );
 }
 
 function enforcedSeats(spec: ChamberSpec, seats: number): number | undefined {

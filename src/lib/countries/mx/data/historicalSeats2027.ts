@@ -32,7 +32,7 @@ const SENATE_BY_REGION_2027: Readonly<
 
 function expandChamber(
   byRegion: Readonly<Record<string, Readonly<Partial<Record<MxPartySlug, number>>>>>,
-  officeType: "deputy" | "senate"
+  officeType: "deputy" | "mxSenate"
 ): HistoricalSeat[] {
   const rows: HistoricalSeat[] = [];
   for (const [state, partySeats] of Object.entries(byRegion)) {
@@ -51,7 +51,7 @@ export const MX_EXECUTIVE_2027: HistoricalSeat[] = [
 
 export const MX_DEPUTIES_2027: HistoricalSeat[] = expandChamber(DEPUTIES_BY_REGION_2027, "deputy");
 
-export const MX_SENATE_2027: HistoricalSeat[] = expandChamber(SENATE_BY_REGION_2027, "senate");
+export const MX_SENATE_2027: HistoricalSeat[] = expandChamber(SENATE_BY_REGION_2027, "mxSenate");
 
 export const MX_2027_SEATS: HistoricalSeat[] = [
   ...MX_EXECUTIVE_2027,

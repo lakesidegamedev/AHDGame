@@ -167,8 +167,8 @@ export const IN_CABINET_SEAT_IDS = {
   energy: undefined,
   infrastructure: undefined,
   defense: "minister_of_defence",
-  foreignAffairs: "minister_of_external_affairs",
-  tradeMinister: "minister_of_commerce",
+  foreignAffairs: "minister_of_foreign_affairs",
+  tradeMinister: "minister_of_trade_industry",
 } as const;
 
 export const IN_MILITARY_SCALE = 1.4;

@@ -1,4 +1,5 @@
 import type { CountryCommandFlavor } from "@/lib/military/theaters";
+import type { ExecutiveSeal } from "@/lib/constants/executiveSeals";
 import type { CabinetIdentity } from "@/lib/constants/cabinetIdentity";
 import type { EconomyIdentity } from "@/lib/constants/economyIdentity";
 import type { ExecutiveSurfaceConfig } from "@/lib/constants/executiveSurface";
@@ -108,8 +109,8 @@ const executiveSurface: ExecutiveSurfaceConfig = {
   deskKind: "orders",
   deskLabel: "Executive Orders",
   rosterTitle: "Executive Yuan Cabinet",
-  heroImage: "https://flagcdn.com/w640/tw.png",
-  heroAlt: "Flag of Taiwan",
+  heroImage: "/api/images/hero/presidential-office-taipei",
+  heroAlt: "Presidential Office Building, Taipei",
 };
 
 const regionCensusLabels: CensusLabelSet = {
@@ -168,6 +169,11 @@ const commandFlavor: CountryCommandFlavor = {
   acc: "#22c55e",
 };
 
+const executiveSeal: ExecutiveSeal = {
+  src: "https://upload.wikimedia.org/wikipedia/commons/thumb/8/8b/National_Emblem_of_the_Republic_of_China.svg/330px-National_Emblem_of_the_Republic_of_China.svg.png",
+  alt: "National Emblem of the Republic of China",
+};
+
 export const TW_IDENTITY: CountryIdentity = {
   commandFlavor,
   displayName: "Taiwan",
@@ -184,4 +190,5 @@ export const TW_IDENTITY: CountryIdentity = {
   historicalNames,
   modernNames,
   addressNames: { national: "President's Address to the Legislative Yuan" },
+  executiveSeal,
 };

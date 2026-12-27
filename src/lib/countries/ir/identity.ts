@@ -1,4 +1,5 @@
 import type { CountryCommandFlavor } from "@/lib/military/theaters";
+import type { ExecutiveSeal } from "@/lib/constants/executiveSeals";
 import type { CabinetIdentity } from "@/lib/constants/cabinetIdentity";
 import type { EconomyIdentity } from "@/lib/constants/economyIdentity";
 import type { ExecutiveSurfaceConfig } from "@/lib/constants/executiveSurface";
@@ -108,8 +109,8 @@ const executiveSurface: ExecutiveSurfaceConfig = {
   deskKind: "orders",
   deskLabel: "Executive Decrees",
   rosterTitle: "Cabinet of the Islamic Republic of Iran",
-  heroImage: "https://flagcdn.com/w640/ir.png",
-  heroAlt: "Flag of Iran",
+  heroImage: "/api/images/hero/saadabad-palace",
+  heroAlt: "Sa'dabad Palace Complex, Tehran",
 };
 
 const regionCensusLabels: CensusLabelSet = {
@@ -168,6 +169,11 @@ const commandFlavor: CountryCommandFlavor = {
   acc: "#14b8a6",
 };
 
+const executiveSeal: ExecutiveSeal = {
+  src: "https://upload.wikimedia.org/wikipedia/commons/thumb/4/4e/Emblem_of_Iran.svg/330px-Emblem_of_Iran.svg.png",
+  alt: "Emblem of the Islamic Republic of Iran",
+};
+
 export const IR_IDENTITY: CountryIdentity = {
   commandFlavor,
   displayName: "Iran",
@@ -184,4 +190,5 @@ export const IR_IDENTITY: CountryIdentity = {
   historicalNames,
   modernNames,
   addressNames: { national: "President's Address to the Majlis" },
+  executiveSeal,
 };

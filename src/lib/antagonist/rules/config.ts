@@ -114,7 +114,9 @@ export function hasPlayerHeadOfGovernment(
 ): boolean {
   if (seatedExecutiveHasPlayerCharacter) return true;
   if (!government) return false;
-  return Boolean(government.pmCharacterId ?? government.presidentCharacterId);
+  return Boolean(
+    government.pmCharacterId ?? government.presidentCharacterId ?? government.hosCharacterId
+  );
 }
 
 /** True when a country is governed by an NPP head with no human player character. */

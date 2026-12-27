@@ -204,6 +204,7 @@ export function eraRateForCurrency(
   if (code === "TRY" && preset !== "2027-default") return undefined;
   if (code === "UAH" && preset !== "2027-default") return undefined;
   if (
+    code === "SUR" ||
     code === "RUB" ||
     code === "PLN" ||
     code === "RON" ||

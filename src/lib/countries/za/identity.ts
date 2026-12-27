@@ -1,4 +1,5 @@
 import type { CountryCommandFlavor } from "@/lib/military/theaters";
+import type { ExecutiveSeal } from "@/lib/constants/executiveSeals";
 import type { CabinetIdentity } from "@/lib/constants/cabinetIdentity";
 import type { EconomyIdentity } from "@/lib/constants/economyIdentity";
 import type { ExecutiveSurfaceConfig } from "@/lib/constants/executiveSurface";
@@ -109,8 +110,8 @@ const executiveSurface: ExecutiveSurfaceConfig = {
   deskKind: "orders",
   deskLabel: "Executive Directives",
   rosterTitle: "Cabinet of South Africa",
-  heroImage: "https://flagcdn.com/w640/za.png",
-  heroAlt: "Flag of South Africa",
+  heroImage: "/api/images/hero/union-buildings",
+  heroAlt: "Union Buildings, Pretoria",
 };
 
 const parliamentarySurface: ParliamentaryExecutiveSurface = {
@@ -203,6 +204,11 @@ const commandFlavor: CountryCommandFlavor = {
   acc: "#22c55e",
 };
 
+const executiveSeal: ExecutiveSeal = {
+  src: "https://upload.wikimedia.org/wikipedia/commons/thumb/f/f0/Coat_of_arms_of_South_Africa_(heraldic).svg/330px-Coat_of_arms_of_South_Africa_(heraldic).svg.png",
+  alt: "Coat of Arms of South Africa",
+};
+
 export const ZA_IDENTITY: CountryIdentity = {
   commandFlavor,
   displayName: "South Africa",
@@ -220,4 +226,5 @@ export const ZA_IDENTITY: CountryIdentity = {
   historicalNames,
   modernNames,
   addressNames: { national: "State of the Nation Address" },
+  executiveSeal,
 };

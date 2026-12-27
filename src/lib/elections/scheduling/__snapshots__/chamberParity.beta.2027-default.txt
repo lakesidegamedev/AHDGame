@@ -1,12 +1,12 @@
 ## fresh-t1 fr.assembleeNationale
-FR/assembleeNationale/FR_ARA c1 y2029 active seats=58 turns=1/120/144 dur=48/24 seat=FR-assembleeNationale-FR_ARA shift=- t=2026-11-08T12:00:00.000Z|2026-11-13T11:00:00.000Z|2026-11-14T11:00:00.000Z
-FR/assembleeNationale/FR_CEN c1 y2029 active seats=42 turns=1/120/144 dur=48/24 seat=FR-assembleeNationale-FR_CEN shift=- t=2026-11-08T12:00:00.000Z|2026-11-13T11:00:00.000Z|2026-11-14T11:00:00.000Z
-FR/assembleeNationale/FR_EST c1 y2029 active seats=55 turns=1/120/144 dur=48/24 seat=FR-assembleeNationale-FR_EST shift=- t=2026-11-08T12:00:00.000Z|2026-11-13T11:00:00.000Z|2026-11-14T11:00:00.000Z
-FR/assembleeNationale/FR_IDF c1 y2029 active seats=93 turns=1/120/144 dur=48/24 seat=FR-assembleeNationale-FR_IDF shift=- t=2026-11-08T12:00:00.000Z|2026-11-13T11:00:00.000Z|2026-11-14T11:00:00.000Z
-FR/assembleeNationale/FR_MED c1 y2029 active seats=53 turns=1/120/144 dur=48/24 seat=FR-assembleeNationale-FR_MED shift=- t=2026-11-08T12:00:00.000Z|2026-11-13T11:00:00.000Z|2026-11-14T11:00:00.000Z
-FR/assembleeNationale/FR_NOR c1 y2029 active seats=52 turns=1/120/144 dur=48/24 seat=FR-assembleeNationale-FR_NOR shift=- t=2026-11-08T12:00:00.000Z|2026-11-13T11:00:00.000Z|2026-11-14T11:00:00.000Z
-FR/assembleeNationale/FR_OUE c1 y2029 active seats=79 turns=1/120/144 dur=48/24 seat=FR-assembleeNationale-FR_OUE shift=- t=2026-11-08T12:00:00.000Z|2026-11-13T11:00:00.000Z|2026-11-14T11:00:00.000Z
-FR/assembleeNationale/FR_SOU c1 y2029 active seats=59 turns=1/120/144 dur=48/24 seat=FR-assembleeNationale-FR_SOU shift=- t=2026-11-08T12:00:00.000Z|2026-11-13T11:00:00.000Z|2026-11-14T11:00:00.000Z
+FR/assembleeNationale/FR_ARA c1 y2029 active seats=68 turns=1/120/144 dur=48/24 seat=FR-assembleeNationale-FR_ARA shift=- t=2026-11-08T12:00:00.000Z|2026-11-13T11:00:00.000Z|2026-11-14T11:00:00.000Z
+FR/assembleeNationale/FR_CEN c1 y2029 active seats=50 turns=1/120/144 dur=48/24 seat=FR-assembleeNationale-FR_CEN shift=- t=2026-11-08T12:00:00.000Z|2026-11-13T11:00:00.000Z|2026-11-14T11:00:00.000Z
+FR/assembleeNationale/FR_EST c1 y2029 active seats=65 turns=1/120/144 dur=48/24 seat=FR-assembleeNationale-FR_EST shift=- t=2026-11-08T12:00:00.000Z|2026-11-13T11:00:00.000Z|2026-11-14T11:00:00.000Z
+FR/assembleeNationale/FR_IDF c1 y2029 active seats=107 turns=1/120/144 dur=48/24 seat=FR-assembleeNationale-FR_IDF shift=- t=2026-11-08T12:00:00.000Z|2026-11-13T11:00:00.000Z|2026-11-14T11:00:00.000Z
+FR/assembleeNationale/FR_MED c1 y2029 active seats=63 turns=1/120/144 dur=48/24 seat=FR-assembleeNationale-FR_MED shift=- t=2026-11-08T12:00:00.000Z|2026-11-13T11:00:00.000Z|2026-11-14T11:00:00.000Z
+FR/assembleeNationale/FR_NOR c1 y2029 active seats=62 turns=1/120/144 dur=48/24 seat=FR-assembleeNationale-FR_NOR shift=- t=2026-11-08T12:00:00.000Z|2026-11-13T11:00:00.000Z|2026-11-14T11:00:00.000Z
+FR/assembleeNationale/FR_OUE c1 y2029 active seats=93 turns=1/120/144 dur=48/24 seat=FR-assembleeNationale-FR_OUE shift=- t=2026-11-08T12:00:00.000Z|2026-11-13T11:00:00.000Z|2026-11-14T11:00:00.000Z
+FR/assembleeNationale/FR_SOU c1 y2029 active seats=69 turns=1/120/144 dur=48/24 seat=FR-assembleeNationale-FR_SOU shift=- t=2026-11-08T12:00:00.000Z|2026-11-13T11:00:00.000Z|2026-11-14T11:00:00.000Z
 ## fresh-t1 it.cameraDeputati
 IT/cameraDeputati/IT_CAM c1 y2032 active seats=61 turns=1/264/288 dur=48/24 seat=IT-cameraDeputati-IT_CAM shift=- t=2026-11-08T12:00:00.000Z|2026-11-19T11:00:00.000Z|2026-11-20T11:00:00.000Z
 IT/cameraDeputati/IT_LAZ c1 y2032 active seats=56 turns=1/264/288 dur=48/24 seat=IT-cameraDeputati-IT_LAZ shift=- t=2026-11-08T12:00:00.000Z|2026-11-19T11:00:00.000Z|2026-11-20T11:00:00.000Z
@@ -64,14 +64,14 @@ FI/eduskunta/FI_OST c1 y2030 active seats=33 turns=1/216/240 dur=48/24 seat=FI-e
 FI/eduskunta/FI_SW c1 y2030 active seats=28 turns=1/216/240 dur=48/24 seat=FI-eduskunta-FI_SW shift=- t=2026-11-08T12:00:00.000Z|2026-11-17T11:00:00.000Z|2026-11-18T11:00:00.000Z
 FI/eduskunta/FI_UUS c1 y2030 active seats=46 turns=1/216/240 dur=48/24 seat=FI-eduskunta-FI_UUS shift=- t=2026-11-08T12:00:00.000Z|2026-11-17T11:00:00.000Z|2026-11-18T11:00:00.000Z
 ## fresh-t300 fr.assembleeNationale
-FR/assembleeNationale/FR_ARA c2 y2034 active seats=58 turns=300/360/384 dur=48/24 seat=FR-assembleeNationale-FR_ARA shift=- t=2026-11-08T12:00:00.000Z|2026-11-11T00:00:00.000Z|2026-11-12T00:00:00.000Z
-FR/assembleeNationale/FR_CEN c2 y2034 active seats=42 turns=300/360/384 dur=48/24 seat=FR-assembleeNationale-FR_CEN shift=- t=2026-11-08T12:00:00.000Z|2026-11-11T00:00:00.000Z|2026-11-12T00:00:00.000Z
-FR/assembleeNationale/FR_EST c2 y2034 active seats=55 turns=300/360/384 dur=48/24 seat=FR-assembleeNationale-FR_EST shift=- t=2026-11-08T12:00:00.000Z|2026-11-11T00:00:00.000Z|2026-11-12T00:00:00.000Z
-FR/assembleeNationale/FR_IDF c2 y2034 active seats=93 turns=300/360/384 dur=48/24 seat=FR-assembleeNationale-FR_IDF shift=- t=2026-11-08T12:00:00.000Z|2026-11-11T00:00:00.000Z|2026-11-12T00:00:00.000Z
-FR/assembleeNationale/FR_MED c2 y2034 active seats=53 turns=300/360/384 dur=48/24 seat=FR-assembleeNationale-FR_MED shift=- t=2026-11-08T12:00:00.000Z|2026-11-11T00:00:00.000Z|2026-11-12T00:00:00.000Z
-FR/assembleeNationale/FR_NOR c2 y2034 active seats=52 turns=300/360/384 dur=48/24 seat=FR-assembleeNationale-FR_NOR shift=- t=2026-11-08T12:00:00.000Z|2026-11-11T00:00:00.000Z|2026-11-12T00:00:00.000Z
-FR/assembleeNationale/FR_OUE c2 y2034 active seats=79 turns=300/360/384 dur=48/24 seat=FR-assembleeNationale-FR_OUE shift=- t=2026-11-08T12:00:00.000Z|2026-11-11T00:00:00.000Z|2026-11-12T00:00:00.000Z
-FR/assembleeNationale/FR_SOU c2 y2034 active seats=59 turns=300/360/384 dur=48/24 seat=FR-assembleeNationale-FR_SOU shift=- t=2026-11-08T12:00:00.000Z|2026-11-11T00:00:00.000Z|2026-11-12T00:00:00.000Z
+FR/assembleeNationale/FR_ARA c2 y2034 active seats=68 turns=300/360/384 dur=48/24 seat=FR-assembleeNationale-FR_ARA shift=- t=2026-11-08T12:00:00.000Z|2026-11-11T00:00:00.000Z|2026-11-12T00:00:00.000Z
+FR/assembleeNationale/FR_CEN c2 y2034 active seats=50 turns=300/360/384 dur=48/24 seat=FR-assembleeNationale-FR_CEN shift=- t=2026-11-08T12:00:00.000Z|2026-11-11T00:00:00.000Z|2026-11-12T00:00:00.000Z
+FR/assembleeNationale/FR_EST c2 y2034 active seats=65 turns=300/360/384 dur=48/24 seat=FR-assembleeNationale-FR_EST shift=- t=2026-11-08T12:00:00.000Z|2026-11-11T00:00:00.000Z|2026-11-12T00:00:00.000Z
+FR/assembleeNationale/FR_IDF c2 y2034 active seats=107 turns=300/360/384 dur=48/24 seat=FR-assembleeNationale-FR_IDF shift=- t=2026-11-08T12:00:00.000Z|2026-11-11T00:00:00.000Z|2026-11-12T00:00:00.000Z
+FR/assembleeNationale/FR_MED c2 y2034 active seats=63 turns=300/360/384 dur=48/24 seat=FR-assembleeNationale-FR_MED shift=- t=2026-11-08T12:00:00.000Z|2026-11-11T00:00:00.000Z|2026-11-12T00:00:00.000Z
+FR/assembleeNationale/FR_NOR c2 y2034 active seats=62 turns=300/360/384 dur=48/24 seat=FR-assembleeNationale-FR_NOR shift=- t=2026-11-08T12:00:00.000Z|2026-11-11T00:00:00.000Z|2026-11-12T00:00:00.000Z
+FR/assembleeNationale/FR_OUE c2 y2034 active seats=93 turns=300/360/384 dur=48/24 seat=FR-assembleeNationale-FR_OUE shift=- t=2026-11-08T12:00:00.000Z|2026-11-11T00:00:00.000Z|2026-11-12T00:00:00.000Z
+FR/assembleeNationale/FR_SOU c2 y2034 active seats=69 turns=300/360/384 dur=48/24 seat=FR-assembleeNationale-FR_SOU shift=- t=2026-11-08T12:00:00.000Z|2026-11-11T00:00:00.000Z|2026-11-12T00:00:00.000Z
 ## fresh-t300 it.cameraDeputati
 IT/cameraDeputati/IT_CAM c2 y2037 active seats=61 turns=300/504/528 dur=48/24 seat=IT-cameraDeputati-IT_CAM shift=- t=2026-11-08T12:00:00.000Z|2026-11-17T00:00:00.000Z|2026-11-18T00:00:00.000Z
 IT/cameraDeputati/IT_LAZ c2 y2037 active seats=56 turns=300/504/528 dur=48/24 seat=IT-cameraDeputati-IT_LAZ shift=- t=2026-11-08T12:00:00.000Z|2026-11-17T00:00:00.000Z|2026-11-18T00:00:00.000Z
@@ -275,7 +275,7 @@ FI/eduskunta/FI_UUS c4 y2042 active seats=3 turns=700/792/816 dur=48/24 seat=FI-
 ## all-live fi.eduskunta
 (none)
 ## late-joiner fr.assembleeNationale
-FR/assembleeNationale/FR_CEN c3 y2039 active seats=42 turns=450/600/624 dur=48/24 seat=FR-assembleeNationale-FR_CEN shift=- t=2026-11-08T12:00:00.000Z|2026-11-14T18:00:00.000Z|2026-11-15T18:00:00.000Z
+FR/assembleeNationale/FR_CEN c3 y2039 active seats=50 turns=450/600/624 dur=48/24 seat=FR-assembleeNationale-FR_CEN shift=- t=2026-11-08T12:00:00.000Z|2026-11-14T18:00:00.000Z|2026-11-15T18:00:00.000Z
 ## late-joiner it.cameraDeputati
 IT/cameraDeputati/IT_SAR c2 y2037 active seats=20 turns=450/504/528 dur=48/24 seat=IT-cameraDeputati-IT_SAR shift=- t=2026-11-08T12:00:00.000Z|2026-11-10T18:00:00.000Z|2026-11-11T18:00:00.000Z
 ## late-joiner es.congresoDiputados

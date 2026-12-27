@@ -22,7 +22,11 @@
     "financeMinisterCabinetId": "minister_of_finance",
     "rulingPartyId": 1,
     "majorPartyIds": ["sa_royal", "sa_tech"],
-    "partyCreationNPPs": { "statesRequired": 2, "lockHomeState": false, "nppsPerState": 1 },
+    "partyCreationNPPs": {
+      "statesRequired": 2,
+      "lockHomeState": false,
+      "nppsPerState": 1
+    },
     "legislature": {
       "name": "Majlis al-Shura",
       "path": "/country/sa/legislature",
@@ -72,14 +76,17 @@
       "headOfGovernment": "parliamentary",
       "headOfState": "ceremonial"
     },
-    "lowerElectionSystem": { "snapElectionsAllowed": false },
+    "lowerElectionSystem": {
+      "snapElectionsAllowed": false
+    },
     "centralBank": {
       "name": "Saudi Central Bank",
       "abbreviation": "SAMA",
       "heroImage": "https://flagcdn.com/w640/sa.png",
       "defaultPrimeRate": 5
     },
-    "usdExchangeRate": 0.26666666666666666
+    "usdExchangeRate": 0.26666666666666666,
+    "exchangeName": "Tadawul"
   },
   "nationalAddressName": "Royal Address to the Majlis al-Shura"
 }

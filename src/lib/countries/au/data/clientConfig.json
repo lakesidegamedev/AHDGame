@@ -21,7 +21,11 @@
     "centralGovernmentLabel": "Federal Budget",
     "financeMinisterCabinetId": "treasurer",
     "majorPartyIds": ["au_alp", "au_lnp"],
-    "partyCreationNPPs": { "statesRequired": 2, "lockHomeState": false, "nppsPerState": 1 },
+    "partyCreationNPPs": {
+      "statesRequired": 2,
+      "lockHomeState": false,
+      "nppsPerState": 1
+    },
     "legislature": {
       "name": "Parliament of Australia",
       "path": "/country/au/legislature",
@@ -34,7 +38,7 @@
         "description": "151-member House of Representatives elected in single-member divisions for three-year terms."
       },
       "upperChamber": {
-        "key": "senate",
+        "key": "auSenate",
         "name": "Senate",
         "shortName": "Senate",
         "seats": 76,
@@ -69,7 +73,7 @@
       {
         "key": "senator",
         "label": "Senator",
-        "chamberKey": "senate",
+        "chamberKey": "auSenate",
         "isExecutive": false,
         "isSubNational": false,
         "labelPlural": "Senators"
@@ -88,14 +92,17 @@
       "headOfGovernment": "parliamentary",
       "headOfState": "ceremonial"
     },
-    "lowerElectionSystem": { "snapElectionsAllowed": true },
+    "lowerElectionSystem": {
+      "snapElectionsAllowed": true
+    },
     "centralBank": {
       "name": "Reserve Bank of Australia",
       "abbreviation": "RBA",
       "heroImage": "https://flagcdn.com/w640/au.png",
       "defaultPrimeRate": 3.5
     },
-    "usdExchangeRate": 0.6578947368421053
+    "usdExchangeRate": 0.6578947368421053,
+    "exchangeName": "ASX"
   },
   "nationalAddressName": "Governor-General's Speech"
 }
