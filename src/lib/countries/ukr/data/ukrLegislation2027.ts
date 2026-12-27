@@ -1,5 +1,8 @@
-import type { LegislationPolicyOption, LegislationType } from "@/lib/db/types/legislation";
-import { policyOptions } from "@/lib/seeds/reference/policyOptionHelpers";
+import type { LegislationType } from "@/lib/db/types/legislation";
+import {
+  buildCountryLegislation2027,
+  type CountryLaw2027Spec,
+} from "@/lib/seeds/shared/countryLegislation2027";
 
 /**
  * 2027 independent Ukraine policy laws (wartime continuity calibration).
@@ -8,47 +11,7 @@ import { policyOptions } from "@/lib/seeds/reference/policyOptionHelpers";
  * SSR (`uaLegislationTypes`) remain completely untouched. Uses the unicameral
  * 450-seat Verkhovna Rada (`verkhovnaRada`).
  */
-function ukrPositions2027(committee: string) {
-  return [
-    {
-      positionId: "ukr_chair",
-      name: `Chair, Rada Committee on ${committee}`,
-      chamber: "verkhovnaRada" as const,
-    },
-    {
-      positionId: "ukr_vice",
-      name: `Vice-Chair, Rada Committee on ${committee}`,
-      chamber: "verkhovnaRada" as const,
-    },
-  ];
-}
-
-function withExplicitGdpCosts(
-  options: LegislationPolicyOption[],
-  fractions: readonly number[]
-): LegislationPolicyOption[] {
-  return options.map((opt, idx) => ({
-    ...opt,
-    ...(fractions[idx] !== undefined && { gdpCostFraction: fractions[idx] }),
-  }));
-}
-
-interface UkrLaw2027Spec {
-  id: string;
-  name: string;
-  description: string;
-  explanation: string;
-  policyDomain: string;
-  subCategory: string;
-  committee: string;
-  budgetCategory?: string;
-  gdpCostFractions?: readonly [number, number, number, number, number];
-  effects: NonNullable<LegislationType["effectTargetsWeighted"]>;
-  optionNames: readonly [string, string, string, string, string];
-  optionExplanations: readonly [string, string, string, string, string];
-}
-
-const SPECS: readonly UkrLaw2027Spec[] = [
+const SPECS: readonly CountryLaw2027Spec[] = [
   {
     id: "ukr_2027_martial_mobilization",
     name: "Force Rotation and Mobilization Act",
@@ -311,72 +274,11 @@ const SPECS: readonly UkrLaw2027Spec[] = [
   },
 ];
 
-export const ukrLegislation2027: LegislationType[] = SPECS.map((spec) => {
-  const baseOptions = policyOptions(
-    spec.id,
-    [
-      {
-        name: spec.optionNames[0],
-        explanation: spec.optionExplanations[0],
-        stance: "left",
-        economic: -3,
-        social: 0,
-      },
-      {
-        name: spec.optionNames[1],
-        explanation: spec.optionExplanations[1],
-        stance: "left",
-        economic: -1,
-        social: 0,
-      },
-      {
-        name: spec.optionNames[2],
-        explanation: spec.optionExplanations[2],
-        stance: "center",
-        economic: 0,
-        social: 0,
-      },
-      {
-        name: spec.optionNames[3],
-        explanation: spec.optionExplanations[3],
-        stance: "right",
-        economic: 1,
-        social: 0,
-      },
-      {
-        name: spec.optionNames[4],
-        explanation: spec.optionExplanations[4],
-        stance: "right",
-        economic: 3,
-        social: 0,
-      },
-    ],
-    "economic"
-  );
-
-  return {
-    _id: spec.id,
-    countryScope: "ukr",
-    name: spec.name,
-    description: spec.description,
-    explanation: spec.explanation,
-    policyDomain: spec.policyDomain,
-    subCategory: spec.subCategory,
-    ...(spec.budgetCategory !== undefined && { budgetCategory: spec.budgetCategory }),
-    nationalOnly: true,
-    effectTarget: {
-      metricCategoryId: spec.effects[0].metricCategoryId,
-      metricId: spec.effects[0].metricId,
-      scope: "national",
-    },
-    effectTargetsWeighted: spec.effects,
-    positions: ukrPositions2027(spec.committee),
-    policyOptions: spec.gdpCostFractions
-      ? withExplicitGdpCosts(baseOptions, spec.gdpCostFractions)
-      : baseOptions,
-    source: "seed",
-    isPermanent: true,
-  };
+export const ukrLegislation2027: LegislationType[] = buildCountryLegislation2027(SPECS, {
+  countryScope: "ukr",
+  positionPrefix: "ukr",
+  committeeLabel: "Rada Committee",
+  chamber: "verkhovnaRada",
 });
 
 export default ukrLegislation2027;

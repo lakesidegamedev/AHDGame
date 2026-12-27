@@ -1,5 +1,8 @@
-import type { LegislationPolicyOption, LegislationType } from "@/lib/db/types/legislation";
-import { policyOptions } from "@/lib/seeds/reference/policyOptionHelpers";
+import type { LegislationType } from "@/lib/db/types/legislation";
+import {
+  buildCountryLegislation2027,
+  type CountryLaw2027Spec,
+} from "@/lib/seeds/shared/countryLegislation2027";
 
 /**
  * 2027 Italian Republic policy laws (continuity calibration).
@@ -8,47 +11,7 @@ import { policyOptions } from "@/lib/seeds/reference/policyOptionHelpers";
  * presets remain completely unchanged. Uses the Chamber of Deputies key
  * (`cameraDeputati`) without modifying Italy's parliament size config.
  */
-function itPositions2027(committee: string) {
-  return [
-    {
-      positionId: "it_chair",
-      name: `Chair, Chamber Committee on ${committee}`,
-      chamber: "cameraDeputati" as const,
-    },
-    {
-      positionId: "it_vice",
-      name: `Vice-Chair, Chamber Committee on ${committee}`,
-      chamber: "cameraDeputati" as const,
-    },
-  ];
-}
-
-function withExplicitGdpCosts(
-  options: LegislationPolicyOption[],
-  fractions: readonly number[]
-): LegislationPolicyOption[] {
-  return options.map((opt, idx) => ({
-    ...opt,
-    ...(fractions[idx] !== undefined && { gdpCostFraction: fractions[idx] }),
-  }));
-}
-
-interface ItLaw2027Spec {
-  id: string;
-  name: string;
-  description: string;
-  explanation: string;
-  policyDomain: string;
-  subCategory: string;
-  committee: string;
-  budgetCategory?: string;
-  gdpCostFractions?: readonly [number, number, number, number, number];
-  effects: NonNullable<LegislationType["effectTargetsWeighted"]>;
-  optionNames: readonly [string, string, string, string, string];
-  optionExplanations: readonly [string, string, string, string, string];
-}
-
-const SPECS: readonly ItLaw2027Spec[] = [
+const SPECS: readonly CountryLaw2027Spec[] = [
   {
     id: "it_2027_pnrr_infrastructure",
     name: "PNRR Recovery and Rail Plan",
@@ -306,72 +269,11 @@ const SPECS: readonly ItLaw2027Spec[] = [
   },
 ];
 
-export const itLegislation2027: LegislationType[] = SPECS.map((spec) => {
-  const baseOptions = policyOptions(
-    spec.id,
-    [
-      {
-        name: spec.optionNames[0],
-        explanation: spec.optionExplanations[0],
-        stance: "left",
-        economic: -3,
-        social: 0,
-      },
-      {
-        name: spec.optionNames[1],
-        explanation: spec.optionExplanations[1],
-        stance: "left",
-        economic: -1,
-        social: 0,
-      },
-      {
-        name: spec.optionNames[2],
-        explanation: spec.optionExplanations[2],
-        stance: "center",
-        economic: 0,
-        social: 0,
-      },
-      {
-        name: spec.optionNames[3],
-        explanation: spec.optionExplanations[3],
-        stance: "right",
-        economic: 1,
-        social: 0,
-      },
-      {
-        name: spec.optionNames[4],
-        explanation: spec.optionExplanations[4],
-        stance: "right",
-        economic: 3,
-        social: 0,
-      },
-    ],
-    "economic"
-  );
-
-  return {
-    _id: spec.id,
-    countryScope: "it",
-    name: spec.name,
-    description: spec.description,
-    explanation: spec.explanation,
-    policyDomain: spec.policyDomain,
-    subCategory: spec.subCategory,
-    ...(spec.budgetCategory !== undefined && { budgetCategory: spec.budgetCategory }),
-    nationalOnly: true,
-    effectTarget: {
-      metricCategoryId: spec.effects[0].metricCategoryId,
-      metricId: spec.effects[0].metricId,
-      scope: "national",
-    },
-    effectTargetsWeighted: spec.effects,
-    positions: itPositions2027(spec.committee),
-    policyOptions: spec.gdpCostFractions
-      ? withExplicitGdpCosts(baseOptions, spec.gdpCostFractions)
-      : baseOptions,
-    source: "seed",
-    isPermanent: true,
-  };
+export const itLegislation2027: LegislationType[] = buildCountryLegislation2027(SPECS, {
+  countryScope: "it",
+  positionPrefix: "it",
+  committeeLabel: "Chamber Committee",
+  chamber: "cameraDeputati",
 });
 
 export default itLegislation2027;
