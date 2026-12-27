@@ -12,6 +12,7 @@ export const ANTAGONIST_ACTION_KINDS = [
   "lower_tariff",
   "impose_embargo",
   "lift_embargo",
+  "nationalize_foreign_asset",
   "support_war",
   "join_war",
   "conduct_war",
@@ -24,7 +25,9 @@ export const ANTAGONIST_ACTION_KINDS = [
   "peace_offer_counter",
   "state_announcement",
   "wire_communique",
-  "nationalize_foreign_asset",
+  "set_legislative_agenda",
+  "set_strategic_goal",
+  "send_diplomatic_note",
   "nuclear_strike",
   "no_action",
 ] as const;
@@ -76,6 +79,7 @@ const BASE_COOLDOWN_TURNS: Readonly<Record<AntagonistActionKind, number>> = Obje
   lower_tariff: 12,
   impose_embargo: 12,
   lift_embargo: 12,
+  nationalize_foreign_asset: 24,
   cyber_op: 12,
   join_war: 6,
   conduct_war: 6,
@@ -91,7 +95,9 @@ const BASE_COOLDOWN_TURNS: Readonly<Record<AntagonistActionKind, number>> = Obje
   crisis_lever: 4,
   state_announcement: 4,
   wire_communique: 4,
-  nationalize_foreign_asset: 24,
+  set_legislative_agenda: 6,
+  set_strategic_goal: 2,
+  send_diplomatic_note: 2,
   nuclear_strike: 48,
 });
 
@@ -119,6 +125,9 @@ function actionCooldownFamily(kind: string): string | null {
     return "peace_offer";
   }
   if (kind === "state_announcement" || kind === "wire_communique") return "communique";
+  if (kind === "set_legislative_agenda") return "agenda";
+  if (kind === "set_strategic_goal") return "strategic_goal";
+  if (kind === "send_diplomatic_note") return "diplomatic_note";
   return kind;
 }
 
@@ -155,10 +164,10 @@ export type AntagonistGuardrailBlockReason =
   | "nuclear_disallowed_by_bridge"
   | "daily_action_cap_reached"
   | "action_cooldown_active"
+  | "nationalization_requires_aggression_or_pressure"
   | "war_readiness_below_threshold"
   | "war_debt_above_threshold"
-  | "war_approval_below_threshold"
-  | "nationalization_requires_aggression_or_pressure";
+  | "war_approval_below_threshold";
 
 export interface AntagonistGuardrailResult {
   allowed: boolean;

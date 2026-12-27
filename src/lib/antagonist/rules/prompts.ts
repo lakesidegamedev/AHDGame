@@ -42,6 +42,8 @@ export const ANTAGONIST_ACTION_SCHEMA_SPEC: Readonly<Record<AntagonistActionKind
     impose_embargo:
       'targetCountryId (2-3 letter code), optional commodity (valid commodity id or "all"), direction ("export"|"import"|"both"), durationTurns (int)',
     lift_embargo: "targetCountryId (2-3 letter code)",
+    nationalize_foreign_asset:
+      'optional sectorId or targetSectorId (string), optional targetCorporationId or corporationId (string), optional targetCountryId (2-3 letter code of the foreign owner), optional compensationTier ("fair"|"discounted"|"seizure")',
     conduct_war: "conflictId (string), optional targetCountryId",
     seek_peace: "conflictId (string), optional targetCountryId",
     cyber_op: "no additional fields",
@@ -54,8 +56,12 @@ export const ANTAGONIST_ACTION_SCHEMA_SPEC: Readonly<Record<AntagonistActionKind
       'offerId (string), optional termKind ("white_peace"|"indemnity"|"demilitarisation"), indemnityAmount (bounded by payer GDP cap), indemnityPayer, demilitarisationTurns, justification',
     state_announcement: "title (string <=120 chars), message (string <=1200 chars)",
     wire_communique: "headline (string <=180 chars), optional body (string <=1200 chars)",
-    nationalize_foreign_asset:
-      'optional sectorId or targetSectorId (string), optional targetCorporationId or corporationId (string), optional targetCountryId (2-3 letter code of the foreign owner), optional compensationTier ("fair"|"discounted"|"seizure")',
+    set_legislative_agenda:
+      'items (1-5 objects: domain, direction ("raise"|"lower"|"hold"), optional priority 0.1-1, target 0-100), optional overrideAutoproposals (boolean), optional durationTurns (int 1-192)',
+    set_strategic_goal:
+      'targetCountryId (2-3 letter code), kind ("counter_ambition"|"build_coalition"|"secure_supply"|"deter"|"ease_sanctions"|"coordinate_partner"), optional priority (int 1-5), status ("active"|"achieved"|"abandoned"), note (string <=400 chars)',
+    send_diplomatic_note:
+      'targetCountryId (2-3 letter code), kind ("proposal"|"un_coordination"|"warning"|"deal_offer"|"assurance"|"counter_ambition"), subject (string <=120 chars), message (string <=800 chars), optional ttlTurns (int 1-72), organizationId, conflictId',
     nuclear_strike: "optional targetCountryId",
     no_action: "no additional fields",
   });
@@ -133,6 +139,7 @@ export function buildAntagonistSystemPrompt(countryId: string): string {
     meta.persona,
     "Avoid em dashes and en dashes in all text. Respond strictly with one JSON object containing keys: action (object with type and required fields), rationale (concise string under 400 chars), and policyGoals (array of up to 3 concise strings under 120 chars each naming current foreign-policy priorities).",
     "ONLY use an exact action.type literal from the allowed list below. NEVER invent action names such as diplomatic_outreach.",
+    "Use set_strategic_goal for multi-turn arcs, send_diplomatic_note to coordinate with partners or warn rivals, and set_legislative_agenda to steer coalition priorities on legislation v2.",
     "Choose no_action when holding position is strategically optimal, no listed action fits, or remaining action budget is zero.",
     "Allowed action types and fields:",
     formatActionSchemaLines(),

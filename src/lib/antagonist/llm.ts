@@ -75,9 +75,11 @@ export type AntagonistLlmResult =
 const CHECKED_TEXT_FIELDS = [
   "rationale",
   "title",
+  "subject",
   "message",
   "headline",
   "body",
+  "note",
   "justification",
 ] as const;
 
@@ -103,7 +105,7 @@ function payloadContainsRefusal(payload: Record<string, unknown>): boolean {
 
 /** Resolves the ordered primary + fallback model list for a country turn. */
 export function resolveAntagonistModelChain(
-  countryId: CountryId,
+  _countryId: CountryId,
   options?: {
     primaryModel?: string;
     fallbackModels?: string[];
@@ -114,7 +116,7 @@ export function resolveAntagonistModelChain(
 ): string[] {
   // The blocked-model policy is global; countryId stays in the signature so
   // callers and audit logs never lose which actor requested the chain.
-  void countryId;
+  void _countryId;
   const primary = options?.primaryModel ?? servicesConfig.antagonistModel();
   const fallbacks = options?.fallbackModels ?? servicesConfig.antagonistFallbackModels();
   const allowCnModels =

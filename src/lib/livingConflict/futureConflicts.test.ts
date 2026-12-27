@@ -136,7 +136,7 @@ describe("post-2027 living-conflict registry", () => {
       fromYear: 2027,
       untilYear: 2045,
     });
-    expect(livingConflictDef("infrastructure_cyberattack")?.fromYear).toBe(2028);
+    expect(livingConflictDef("infrastructure_cyberattack")?.fromYear).toBe(2027);
   });
 
   it.each([AI_LABOUR_SHOCK_DEF, INFRASTRUCTURE_CYBERATTACK_DEF])(
@@ -145,19 +145,38 @@ describe("post-2027 living-conflict registry", () => {
       const opening = build2027ConflictOpening(def, { countries: WORLD, populations: {} });
       expect(opening).toMatchObject({ hasOpened: false, status: "dormant" });
       const { db } = fakeDb({ [def.key]: opening });
-      const participants =
-        def.key === PACIFIC_STRAIT_DEF.key
-          ? resolveConflictParticipants(def, WORLD)
-          : memberParticipants(["UK"]);
-      const early = await driveConflictTurn(db, def, participants, 1249, 2027, 5);
+      const participants = memberParticipants(["UK"]);
+      const early = await driveConflictTurn(db, def, participants, 1249, def.fromYear! - 1, 5);
       expect(early.state.hasOpened).toBe(false);
-      const noPressure = await driveConflictTurn(db, def, participants, 1250, 2030, 0);
+      const noPressure = await driveConflictTurn(db, def, participants, 1250, def.fromYear!, 0);
       expect(noPressure.state.hasOpened).toBe(false);
       expect(def.minimumOpeningPressure).toBe(1);
       for (const phase of def.phases)
         for (const event of phase.events) expect(event.headline).not.toMatch(/[–—]/);
     }
   );
+
+  it("pacific_strait_crisis opens in 2027 posturing with calibrated tracks", () => {
+    const opening = build2027ConflictOpening(PACIFIC_STRAIT_DEF, {
+      countries: WORLD,
+      populations: {},
+    });
+    expect(opening).toMatchObject({
+      hasOpened: true,
+      status: "active",
+      phaseLevel: 1,
+      openingDisposition: "inherited",
+      tracks: {
+        brinkmanship: 32,
+        talks: 25,
+        deterrence: 40,
+        tradeShock: 12,
+        taiwanStraitTension: 32,
+      },
+    });
+    for (const phase of PACIFIC_STRAIT_DEF.phases)
+      for (const event of phase.events) expect(event.headline).not.toMatch(/[–—]/);
+  });
 
   it.each([AI_LABOUR_SHOCK_DEF, PACIFIC_STRAIT_DEF, INFRASTRUCTURE_CYBERATTACK_DEF])(
     "$key resolves with no player or government action",

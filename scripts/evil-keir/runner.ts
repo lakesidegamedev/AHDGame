@@ -3,7 +3,8 @@
  * Standalone Project Evil Keir runner.
  *
  * Runs strictly outside processTurn as independent state brains for any
- * full-simulation country configured in `evilKeirConfig.countries`.
+ * full-simulation country configured in `evilKeirConfig.countries` or
+ * discovered via `--auto` from `/api/internal/antagonist/eligible`.
  * Built-in doctrines cover RU, CN, DE, UK and JP; other countries get a
  * coalition fallback doctrine.
  *
@@ -24,7 +25,7 @@ type SupportedCountry = AntagonistRunnerCountry;
 
 interface RunnerState {
   doctrineId: string;
-  countryId: SupportedCountry;
+  countryId: CountryId;
   lastTurn: number | null;
   lastRunAt: string | null;
   lastAction: string | null;
@@ -38,6 +39,7 @@ interface RunnerState {
 interface CliOptions {
   once: boolean;
   shadow: boolean;
+  auto: boolean;
   countries: SupportedCountry[];
   stateDir: string;
   baseUrl: string;
@@ -67,6 +69,7 @@ function parseCountryValues(raw: string): SupportedCountry[] {
 function parseCliArgs(argv: string[]): CliOptions {
   let once = false;
   let shadow = false;
+  let auto = process.env.EVIL_KEIR_AUTO === "true";
   let countries: SupportedCountry[] | null = null;
   let stateDir = process.env.EVIL_KEIR_STATE_DIR?.trim() || "/var/lib/evil-keir";
   let baseUrl = process.env.EVIL_KEIR_BASE_URL?.trim() || "http://127.0.0.1:3000";
@@ -81,6 +84,8 @@ function parseCliArgs(argv: string[]): CliOptions {
       once = true;
     } else if (arg === "--shadow") {
       shadow = true;
+    } else if (arg === "--auto") {
+      auto = true;
     } else if ((arg === "--country" || arg === "--countries") && argv[i + 1]) {
       const parsed = parseCountryValues(argv[i + 1]);
       countries = [...(countries ?? []), ...parsed.filter((code) => !countries?.includes(code))];
@@ -113,6 +118,7 @@ function parseCliArgs(argv: string[]): CliOptions {
   return {
     once,
     shadow,
+    auto,
     countries:
       resolvedCountries.length > 0 ? resolvedCountries : [...DEFAULT_ANTAGONIST_RUNNER_COUNTRIES],
     stateDir,
@@ -122,7 +128,7 @@ function parseCliArgs(argv: string[]): CliOptions {
   };
 }
 
-function emptyState(countryId: SupportedCountry, doctrineId: string): RunnerState {
+function emptyState(countryId: CountryId, doctrineId: string): RunnerState {
   return {
     doctrineId,
     countryId,
@@ -139,7 +145,7 @@ function emptyState(countryId: SupportedCountry, doctrineId: string): RunnerStat
 
 async function readState(
   filePath: string,
-  countryId: SupportedCountry,
+  countryId: CountryId,
   doctrineId: string
 ): Promise<RunnerState> {
   try {
@@ -214,7 +220,7 @@ function parseConfiguredCountries(brief: {
 }
 
 async function runCountryOnce(
-  countryId: SupportedCountry,
+  countryId: CountryId,
   token: string,
   options: CliOptions
 ): Promise<{ configuredCountries: SupportedCountry[] }> {
@@ -232,21 +238,25 @@ async function runCountryOnce(
   const brief = (await briefRes.json()) as {
     currentTurn?: number;
     evilKeirConfig?: { enabled?: boolean; mode?: string; countries?: unknown };
-    control?: { isTargeted?: boolean };
+    control?: { isTargeted?: boolean; skipReason?: string | null };
   };
   const configuredCountries = parseConfiguredCountries(brief);
 
+  if (brief.control?.skipReason === "player-led") {
+    console.log(`[evil-keir:${countryId}] skipped (player-led)`);
+    return { configuredCountries };
+  }
   if (!options.shadow && (!brief.evilKeirConfig?.enabled || brief.evilKeirConfig?.mode === "off")) {
     console.log(`[evil-keir:${countryId}] skipped (config disabled or off)`);
     return { configuredCountries };
   }
   if (!options.shadow && brief.control?.isTargeted === false) {
-    console.log(`[evil-keir:${countryId}] skipped (country not in evilKeirConfig.countries)`);
+    console.log(`[evil-keir:${countryId}] skipped (${brief.control.skipReason ?? "not-targeted"})`);
     return { configuredCountries };
   }
 
   const llm = await callAntagonistLlm({
-    countryId: countryId as CountryId,
+    countryId,
     messages: [
       { role: "system", content: doctrine.systemPrompt },
       {
@@ -255,6 +265,7 @@ async function runCountryOnce(
           doctrine: doctrine.id,
           policyGoals: state.policyGoals,
           recentMemory: state.recentMemory.slice(-5),
+          lastPolicyGoals: state.lastPolicyGoals,
           brief,
         }),
       },
@@ -340,8 +351,23 @@ async function main(): Promise<void> {
   }
 
   const options = parseCliArgs(process.argv.slice(2));
+  const resolveInitialCountries = async (): Promise<SupportedCountry[]> => {
+    if (!options.auto) return options.countries;
+    const res = await fetch(`${options.baseUrl}/api/internal/antagonist/eligible`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!res.ok) {
+      console.error(`[evil-keir] eligible discovery failed with HTTP ${res.status}`);
+      return options.countries;
+    }
+    const data = (await res.json()) as { countries?: string[] };
+    const discovered = (data.countries ?? []).filter((code): code is SupportedCountry =>
+      isSupportedCountry(code)
+    );
+    return discovered.length > 0 ? discovered : options.countries;
+  };
   const runPass = async () => {
-    let queue: SupportedCountry[] = [...options.countries];
+    let queue: SupportedCountry[] = [...(await resolveInitialCountries())];
     const scheduled = new Set<SupportedCountry>(queue);
     for (let wave = 0; wave < 3 && queue.length > 0; wave += 1) {
       const batch = queue;

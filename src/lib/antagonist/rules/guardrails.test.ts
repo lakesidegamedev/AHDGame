@@ -20,6 +20,7 @@ describe("evilKeir config rules", () => {
       countries: ["CN", "RU"],
       dailyActionCap: 4,
       nukeLockoutTurn: 48,
+      autoIncludeNppGoverned: true,
     });
     expect(
       resolveEvilKeirConfig({
@@ -37,7 +38,11 @@ describe("evilKeir config rules", () => {
       countries: ["CN", "RU"],
       dailyActionCap: 24,
       nukeLockoutTurn: 0,
+      autoIncludeNppGoverned: true,
     });
+    expect(resolveEvilKeirConfig({ autoIncludeNppGoverned: false }).autoIncludeNppGoverned).toBe(
+      false
+    );
   });
 
   it("activates only when enabled, active mode, and country matches list or override", () => {
@@ -53,6 +58,34 @@ describe("evilKeir config rules", () => {
     expect(isEvilKeirActiveForCountry(off, "RU", null)).toBe(false);
     expect(isEvilKeirTargetedCountry(shadow, "FR", "evil-keir")).toBe(true);
   });
+
+  it("auto-includes NPP-governed US/CA and stands down when a player leads", () => {
+    const active = { ...defaultEvilKeirConfig(), enabled: true, mode: "active" as const };
+    const optOut = { ...active, autoIncludeNppGoverned: false };
+
+    // NPP-governed US and CA automatically qualify when enabled
+    expect(
+      isEvilKeirActiveForCountry(active, "US", null, { isNppGoverned: true, hasPlayerHead: false })
+    ).toBe(true);
+    expect(
+      isEvilKeirActiveForCountry(active, "CA", null, { isNppGoverned: true, hasPlayerHead: false })
+    ).toBe(true);
+    // Opt-out disables auto-inclusion for unlisted countries
+    expect(
+      isEvilKeirActiveForCountry(optOut, "US", null, { isNppGoverned: true, hasPlayerHead: false })
+    ).toBe(false);
+    // Player-led head stands down even if country was explicitly listed or auto-included
+    expect(
+      isEvilKeirActiveForCountry(active, "US", null, { isNppGoverned: false, hasPlayerHead: true })
+    ).toBe(false);
+    expect(
+      isEvilKeirActiveForCountry(active, "RU", null, { isNppGoverned: false, hasPlayerHead: true })
+    ).toBe(false);
+    // Non-player NPP countries continue working
+    expect(
+      isEvilKeirActiveForCountry(active, "RU", null, { isNppGoverned: true, hasPlayerHead: false })
+    ).toBe(true);
+  });
 });
 
 describe("antagonist guardrails", () => {
@@ -66,6 +99,9 @@ describe("antagonist guardrails", () => {
     expect(cooldownTurnsForAction("impose_embargo", "opportunistic")).toBe(12);
     expect(cooldownTurnsForAction("impose_embargo", "hawkish")).toBe(9);
     expect(cooldownTurnsForAction("vote_org_yes", "cautious")).toBe(0);
+    expect(cooldownTurnsForAction("set_legislative_agenda", "opportunistic")).toBe(6);
+    expect(cooldownTurnsForAction("set_strategic_goal", "opportunistic")).toBe(2);
+    expect(cooldownTurnsForAction("send_diplomatic_note", "opportunistic")).toBe(2);
     expect(cooldownTurnsForAction("nationalize_foreign_asset", "opportunistic")).toBe(24);
     expect(cooldownTurnsForAction("nationalize_foreign_asset", "cautious")).toBe(36);
     expect(cooldownTurnsForAction("nationalize_foreign_asset", "hawkish")).toBe(18);
@@ -278,5 +314,60 @@ describe("antagonist guardrails", () => {
         approvalRating: 35,
       }).allowed
     ).toBe(true);
+  });
+
+  it("gates nationalize_foreign_asset by aggression/pressure and 24-turn cooldown", () => {
+    const cautious = {
+      ...defaultEvilKeirConfig(),
+      enabled: true,
+      mode: "active" as const,
+      aggression: "cautious" as const,
+    };
+    const opportunistic = { ...cautious, aggression: "opportunistic" as const };
+
+    expect(cooldownTurnsForAction("nationalize_foreign_asset", "opportunistic")).toBe(24);
+    expect(
+      evaluateAntagonistGuardrails({
+        config: cautious,
+        currentTurn: 40,
+        actionKind: "nationalize_foreign_asset",
+        targetCountryId: "US",
+        recentDecisions: [],
+        hasEmbargoOrTensionPressure: false,
+      }).reason
+    ).toBe("nationalization_requires_aggression_or_pressure");
+
+    expect(
+      evaluateAntagonistGuardrails({
+        config: cautious,
+        currentTurn: 40,
+        actionKind: "nationalize_foreign_asset",
+        targetCountryId: "US",
+        recentDecisions: [],
+        hasEmbargoOrTensionPressure: true,
+      }).allowed
+    ).toBe(true);
+
+    expect(
+      evaluateAntagonistGuardrails({
+        config: opportunistic,
+        currentTurn: 40,
+        actionKind: "nationalize_foreign_asset",
+        targetCountryId: "US",
+        recentDecisions: [
+          {
+            turn: 30,
+            actionKind: "nationalize_foreign_asset",
+            targetCountryId: "US",
+            acted: true,
+            source: "evil-keir",
+          },
+        ],
+      })
+    ).toMatchObject({
+      allowed: false,
+      reason: "action_cooldown_active",
+      cooldownRemainingTurns: 14,
+    });
   });
 });
