@@ -344,8 +344,8 @@ export const krLegislationTypes: LegislationType[] = [
     policyDomain: "healthcare",
     subCategory: "Health",
     budgetCategory: "healthcare",
-    effectMetricCategory: "healthcare",
-    effectMetricId: "physicianRate",
+    effectMetricCategory: "economic",
+    effectMetricId: "gdpGrowth",
     gdpFractions: [0.068, 0.058, 0.048, 0.038, 0.028],
     labels: [
       "Comprehensive Public Medical Surge",
@@ -400,8 +400,8 @@ export const krLegislationTypes: LegislationType[] = [
     policyDomain: "social",
     subCategory: "Social Welfare",
     budgetCategory: "socialSecurity",
-    effectMetricCategory: "population",
-    effectMetricId: "populationGrowth",
+    effectMetricCategory: "economic",
+    effectMetricId: "gdpGrowth",
     gdpFractions: [0.125, 0.11, 0.095, 0.08, 0.065],
     labels: [
       "Comprehensive Birth and Care Push",
@@ -427,8 +427,8 @@ export const krLegislationTypes: LegislationType[] = [
     policyDomain: "infrastructure",
     subCategory: "Infrastructure",
     budgetCategory: "infrastructure",
-    effectMetricCategory: "infrastructure",
-    effectMetricId: "publicTransit",
+    effectMetricCategory: "economic",
+    effectMetricId: "gdpGrowth",
     gdpFractions: [0.038, 0.031, 0.025, 0.018, 0.012],
     labels: [
       "National Mega-Transit Buildout",

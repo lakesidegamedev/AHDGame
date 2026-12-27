@@ -344,8 +344,8 @@ export const auLegislationTypes: LegislationType[] = [
     policyDomain: "healthcare",
     subCategory: "Health",
     budgetCategory: "healthcare",
-    effectMetricCategory: "healthcare",
-    effectMetricId: "affordabilityIndex",
+    effectMetricCategory: "economic",
+    effectMetricId: "gdpGrowth",
     gdpFractions: [0.088, 0.078, 0.068, 0.056, 0.044],
     labels: [
       "Universal Dental and Medicare",
@@ -401,7 +401,7 @@ export const auLegislationTypes: LegislationType[] = [
     subCategory: "Social Welfare",
     budgetCategory: "socialSecurity",
     effectMetricCategory: "economic",
-    effectMetricId: "povertyRate",
+    effectMetricId: "gdpGrowth",
     gdpFractions: [0.132, 0.118, 0.105, 0.09, 0.075],
     labels: [
       "Expanded Universal Safety Net",
@@ -428,8 +428,8 @@ export const auLegislationTypes: LegislationType[] = [
     policyDomain: "infrastructure",
     subCategory: "Infrastructure",
     budgetCategory: "infrastructure",
-    effectMetricCategory: "infrastructure",
-    effectMetricId: "publicTransit",
+    effectMetricCategory: "economic",
+    effectMetricId: "gdpGrowth",
     gdpFractions: [0.048, 0.04, 0.032, 0.023, 0.015],
     labels: [
       "Accelerated Grid and Rail Surge",

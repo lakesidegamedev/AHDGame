@@ -343,8 +343,8 @@ export const inLegislationTypes: LegislationType[] = [
     policyDomain: "healthcare",
     subCategory: "Health",
     budgetCategory: "healthcare",
-    effectMetricCategory: "healthcare",
-    effectMetricId: "lifeExpectancy",
+    effectMetricCategory: "economic",
+    effectMetricId: "gdpGrowth",
     gdpFractions: [0.04, 0.032, 0.025, 0.018, 0.012],
     labels: [
       "Universal Public Health Guarantee",
@@ -398,7 +398,7 @@ export const inLegislationTypes: LegislationType[] = [
     subCategory: "Social Welfare",
     budgetCategory: "socialSecurity",
     effectMetricCategory: "economic",
-    effectMetricId: "povertyRate",
+    effectMetricId: "gdpGrowth",
     gdpFractions: [0.08, 0.067, 0.055, 0.041, 0.028],
     labels: [
       "Expanded Rural Guarantee",
@@ -424,8 +424,8 @@ export const inLegislationTypes: LegislationType[] = [
     policyDomain: "infrastructure",
     subCategory: "Infrastructure",
     budgetCategory: "infrastructure",
-    effectMetricCategory: "infrastructure",
-    effectMetricId: "roadCondition",
+    effectMetricCategory: "economic",
+    effectMetricId: "gdpGrowth",
     gdpFractions: [0.065, 0.055, 0.045, 0.032, 0.02],
     labels: [
       "Accelerated Capex Surge",

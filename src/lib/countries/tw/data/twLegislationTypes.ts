@@ -344,8 +344,8 @@ export const twLegislationTypes: LegislationType[] = [
     policyDomain: "healthcare",
     subCategory: "Health",
     budgetCategory: "healthcare",
-    effectMetricCategory: "healthcare",
-    effectMetricId: "affordabilityIndex",
+    effectMetricCategory: "economic",
+    effectMetricId: "gdpGrowth",
     gdpFractions: [0.058, 0.05, 0.042, 0.034, 0.026],
     labels: [
       "Expanded Long-Term Care 3.0",
@@ -401,7 +401,7 @@ export const twLegislationTypes: LegislationType[] = [
     subCategory: "Social Welfare",
     budgetCategory: "socialSecurity",
     effectMetricCategory: "economic",
-    effectMetricId: "povertyRate",
+    effectMetricId: "gdpGrowth",
     gdpFractions: [0.092, 0.08, 0.068, 0.054, 0.042],
     labels: [
       "Major Labor Fund Guarantee",
@@ -427,8 +427,8 @@ export const twLegislationTypes: LegislationType[] = [
     policyDomain: "infrastructure",
     subCategory: "Infrastructure",
     budgetCategory: "infrastructure",
-    effectMetricCategory: "infrastructure",
-    effectMetricId: "powerGridReliability",
+    effectMetricCategory: "economic",
+    effectMetricId: "gdpGrowth",
     gdpFractions: [0.036, 0.03, 0.024, 0.017, 0.011],
     labels: [
       "Resilient Grid and Wind Surge",
