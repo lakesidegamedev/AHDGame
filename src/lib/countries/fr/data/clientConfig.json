@@ -14,7 +14,7 @@
     "governmentType": "presidential",
     "governmentTypeLabel": "Semi-Presidential Republic",
     "descriptor": "A semi-presidential republic: a directly-elected President leads alongside a Prime Minister answerable to the 491-seat National Assembly, with an indirectly-elected Senate.",
-    "heroImage": "https://flagcdn.com/w640/fr.png",
+    "heroImage": "/static/heroes/countries/fr.webp",
     "overviewPath": "/country/fr",
     "mapPath": "/country/fr/map",
     "currencyCode": "FRF",
@@ -92,13 +92,14 @@
     "centralBank": {
       "name": "Banque de France",
       "abbreviation": "BdF",
-      "heroImage": "https://flagcdn.com/w640/fr.png",
+      "heroImage": "/static/heroes/countries/fr.webp",
       "defaultPrimeRate": 9.5
     },
     "usdExchangeRate": 0.238
   },
   "eraOverrides": {
     "2027-default": {
+      "executiveLabel": "Élysée Palace",
       "descriptor": "A semi-presidential republic: a directly-elected President leads alongside a Prime Minister answerable to the 577-seat National Assembly, with a 348-seat indirectly-elected Senate.",
       "currencyCode": "EUR",
       "majorPartyIds": ["rn", "re", "lfi", "ps", "lr", "eelv", "pcf"],
@@ -123,7 +124,7 @@
         }
       },
       "electionSystems": {
-        "lowerChamber": "pr_hareQuota",
+        "lowerChamber": "twoRound",
         "upperChamber": "pr_hareQuota",
         "headOfGovernment": "parliamentary",
         "headOfState": "fptp"

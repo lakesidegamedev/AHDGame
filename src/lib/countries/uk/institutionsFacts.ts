@@ -59,7 +59,7 @@ export const UK_CONFIG: CountryConfig = {
     snapElectionsAllowed: true,
   },
   electionSystems: {
-    lowerChamber: "pr_hareQuota",
+    lowerChamber: "fptp",
     subNationalChamber: "pr_hareQuota",
     headOfGovernment: "parliamentary",
     headOfState: "ceremonial",
@@ -151,7 +151,7 @@ export const UK_CONFIG: CountryConfig = {
     "Westminster parliamentary democracy - 650 constituencies, First Minister elections, and a Prime Minister.",
   descriptor:
     "A constitutional monarchy and parliamentary democracy across four nations, where the Prime Minister leads the government through a majority in the 650-seat House of Commons.",
-  heroImage: "https://flagcdn.com/w640/gb.png",
+  heroImage: "/static/heroes/countries/uk.webp",
   entryPath: "/country/uk",
   overviewPath: "/country/uk",
   mapPath: "/country/uk/map",

@@ -135,14 +135,14 @@
       "regionLabelPlural": "Regions",
       "executiveTitle": "President",
       "executiveRealmPhrase": "the Russian Federation",
-      "executiveLabel": "Presidential Administration",
+      "executiveLabel": "The Kremlin",
       "governmentType": "presidential",
       "governmentTypeLabel": "Presidential Federation",
       "descriptor": "The President governs with a Prime Minister accountable to the 450-seat State Duma, elected by a mixed constituency and list vote, alongside the 178-member delegated Federation Council.",
-      "heroImage": "https://flagcdn.com/w640/ru.png",
+      "heroImage": "/static/heroes/countries/ru.webp",
       "currencyCode": "RUB",
       "centralGovernmentLabel": "Federal Government",
-      "exchangeName": "Moscow Exchange",
+      "exchangeName": "MOEX",
       "exchangeKind": "market",
       "rulingPartyId": null,
       "hasLeaderConfidenceModel": false,
@@ -217,7 +217,7 @@
       "centralBank": {
         "name": "Bank of Russia",
         "abbreviation": "CBR",
-        "heroImage": "https://flagcdn.com/w640/ru.png",
+        "heroImage": "/static/heroes/countries/ru.webp",
         "defaultPrimeRate": 16
       },
       "usdExchangeRate": 0.01081

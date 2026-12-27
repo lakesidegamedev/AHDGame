@@ -14,7 +14,7 @@
     "governmentType": "onePartyState",
     "governmentTypeLabel": "One Party State",
     "descriptor": "A unitary state governed by the Chinese Communist Party, where the Premier leads the State Council through confidence of the 2,980-seat National People's Congress across seven geographic regions.",
-    "heroImage": "https://flagcdn.com/w640/cn.png",
+    "heroImage": "/static/heroes/countries/cn.webp",
     "overviewPath": "/country/cn",
     "mapPath": "/country/cn/map",
     "currencyCode": "CNY",

@@ -103,7 +103,7 @@ export const COUNTRY_DISPLAY_LABELS: Record<CountryId, CountryDisplayLabel> = {
     name: "Nigeria",
     exchangeName: "NGX",
     flagEmoji: "🇳🇬",
-    executiveLabel: "Aso Rock",
+    executiveLabel: "Aso Rock Villa",
     regionLabel: "Zone",
     regionLabelPlural: "Zones",
   },
@@ -330,7 +330,7 @@ export const COUNTRY_DISPLAY_LABELS: Record<CountryId, CountryDisplayLabel> = {
     name: "South Korea",
     exchangeName: "KRX",
     flagEmoji: "🇰🇷",
-    executiveLabel: "Seoul",
+    executiveLabel: "Yongsan Presidential Office",
     regionLabel: "Macro-Region",
     regionLabelPlural: "Macro-Regions",
   },
@@ -338,7 +338,7 @@ export const COUNTRY_DISPLAY_LABELS: Record<CountryId, CountryDisplayLabel> = {
     name: "Taiwan",
     exchangeName: "TWSE",
     flagEmoji: "🇹🇼",
-    executiveLabel: "Taipei",
+    executiveLabel: "Presidential Office",
     regionLabel: "Macro-Region",
     regionLabelPlural: "Macro-Regions",
   },
@@ -354,7 +354,7 @@ export const COUNTRY_DISPLAY_LABELS: Record<CountryId, CountryDisplayLabel> = {
     name: "Iran",
     exchangeName: "TSE",
     flagEmoji: "🇮🇷",
-    executiveLabel: "Tehran",
+    executiveLabel: "Presidential Office",
     regionLabel: "Macro-Region",
     regionLabelPlural: "Macro-Regions",
   },
@@ -362,7 +362,7 @@ export const COUNTRY_DISPLAY_LABELS: Record<CountryId, CountryDisplayLabel> = {
     name: "Mexico",
     exchangeName: "BMV",
     flagEmoji: "🇲🇽",
-    executiveLabel: "Mexico City",
+    executiveLabel: "Palacio Nacional",
     regionLabel: "Macro-Region",
     regionLabelPlural: "Macro-Regions",
   },
@@ -375,3 +375,52 @@ export const COUNTRY_DISPLAY_LABELS: Record<CountryId, CountryDisplayLabel> = {
     regionLabelPlural: "Macro-Regions",
   },
 };
+
+/**
+ * Era-specific overrides for client display labels. Keeps the base table
+ * pinned to COUNTRY_CLIENT_CONFIGS (1979/1991 defaults such as GOSPLAN and
+ * GOSPLAN URSR) while allowing 2027-default worlds to resolve modern venues,
+ * flags, and executive labels without shipping the full country registry.
+ */
+export const ERA_COUNTRY_DISPLAY_LABELS: Record<
+  string,
+  Partial<Record<CountryId, Partial<CountryDisplayLabel>>>
+> = {
+  "2027-default": {
+    RU: {
+      name: "Russia",
+      exchangeName: "MOEX",
+      exchangeKind: "market",
+      flagEmoji: "🇷🇺",
+      executiveLabel: "The Kremlin",
+      regionLabel: "Region",
+      regionLabelPlural: "Regions",
+    },
+    UKR: {
+      name: "Ukraine",
+      exchangeName: "PFTS",
+      exchangeKind: "market",
+      flagEmoji: "🇺🇦",
+      executiveLabel: "Presidential Office (Bankova)",
+      regionLabel: "Region",
+      regionLabelPlural: "Regions",
+    },
+    FR: {
+      executiveLabel: "Élysée Palace",
+    },
+    TR: {
+      executiveLabel: "Presidential Complex",
+    },
+  },
+};
+
+/** Country display label honoring per-era overrides when a preset is known. */
+export function getCountryDisplayLabel(
+  countryId: CountryId,
+  preset?: string
+): CountryDisplayLabel | undefined {
+  const base = COUNTRY_DISPLAY_LABELS[countryId];
+  if (!base) return undefined;
+  const override = preset ? ERA_COUNTRY_DISPLAY_LABELS[preset]?.[countryId] : undefined;
+  return override ? { ...base, ...override } : base;
+}

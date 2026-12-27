@@ -1,4 +1,4 @@
-import { ALL_EXCHANGES } from "@/lib/constants/exchangeRegistryTables";
+import { getExchangesForPreset } from "@/lib/constants/exchangeRegistryTables";
 import type { CountryId } from "@/lib/constants/countriesCore";
 import { getCountryDisplayName } from "@/lib/country/countryDisplayNames";
 
@@ -16,24 +16,25 @@ const GLOBAL_EXCHANGE_META: ExchangeMetaEntry = {
 
 type CountryNameResolver = (id: CountryId) => string;
 
-/** The shell supplies the enabled countries and their runtime display names. */
+/** The shell supplies the enabled countries, their runtime display names, and active preset. */
 export function buildRuntimeExchangeMeta(
   economyVisibleCountryIds: ReadonlySet<CountryId>,
-  countryName: CountryNameResolver = getCountryDisplayName
+  countryName: CountryNameResolver = getCountryDisplayName,
+  preset?: string
 ): Record<string, ExchangeMetaEntry> {
   return {
     global: GLOBAL_EXCHANGE_META,
     ...Object.fromEntries(
-      ALL_EXCHANGES.filter(({ countryId }) => economyVisibleCountryIds.has(countryId)).map(
-        ({ countryId, exchangeName, apiKey }) => [
+      getExchangesForPreset(preset)
+        .filter(({ countryId }) => economyVisibleCountryIds.has(countryId))
+        .map(({ countryId, exchangeName, apiKey }) => [
           countryId,
           {
             title: exchangeName,
             subtitle: `${exchangeName} - ${countryName(countryId)}`,
             exchangeApi: apiKey,
           },
-        ]
-      )
+        ])
     ),
   };
 }

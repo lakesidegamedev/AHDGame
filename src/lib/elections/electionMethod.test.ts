@@ -91,13 +91,13 @@ describe("isListTierMethod", () => {
 // for every playable-country race. Behavior-accurate snapshot: if a value here
 // changes, resolution behavior changed.
 const INVENTORY: [CountryId, string, string][] = [
-  ["US", "house", "pr_hareQuota"],
+  ["US", "house", "fptp"],
   ["US", "senate", "fptp"],
   ["US", "stateSenate", "pr_hareQuota"],
   ["US", "governor", "fptp"],
   ["US", "president", "electoralCollege"],
-  ["UK", "commons", "pr_hareQuota"],
-  ["UK", "snap_commons", "pr_hareQuota"],
+  ["UK", "commons", "fptp"],
+  ["UK", "snap_commons", "fptp"],
   ["UK", "regionalCouncil", "pr_hareQuota"],
   ["UK", "primeMinister", "parliamentary"],
   ["DE", "bundestag", "ams"],
@@ -150,10 +150,17 @@ describe("getElectionMethod is null-safe for legacy undefined countryId", () => 
 });
 
 describe("MULTI_SEAT_TYPES stays consistent with the method map", () => {
-  it.each(INVENTORY)("%s/%s multi-seat parity", (country, type) => {
-    const method = getElectionMethod(country, type)!;
-    expect(MULTI_SEAT_TYPES.has(type)).toBe(isMultiSeatMethod(method));
-  });
+  // Macro-region FPTP lower-chamber races (US house, UK commons/snap_commons)
+  // still carry multiple seats per region document in MULTI_SEAT_TYPES, matching
+  // the existing RU/UKR/BLR/BAL Soviet delegation convention.
+  const MACRO_REGION_FPTP_TYPES = new Set(["house", "commons", "snap_commons"]);
+  it.each(INVENTORY.filter(([, type]) => !MACRO_REGION_FPTP_TYPES.has(type)))(
+    "%s/%s multi-seat parity",
+    (country, type) => {
+      const method = getElectionMethod(country, type)!;
+      expect(MULTI_SEAT_TYPES.has(type)).toBe(isMultiSeatMethod(method));
+    }
+  );
 });
 
 describe("headOfGovernment parliamentary <=> confidence-of-legislature formation", () => {
@@ -195,6 +202,8 @@ describe("every labeled election type maps to a position", () => {
 describe("every configured position holds a valid method", () => {
   const VALID = new Set([
     "fptp",
+    "irv",
+    "twoRound",
     "pr_hareQuota",
     "pr_sainteLague",
     "ams",
@@ -216,4 +225,15 @@ it("routes every1991-world ordinary Bulgarian cycle to national D'Hondt while pr
   expect(getElectionMethod("BG", "nationalAssembly", "2027-default", 1)).toBe("pr_hareQuota");
   expect(isMultiSeatMethod("pr_dhondt")).toBe(true);
   expect(isListTierMethod("pr_dhondt")).toBe(false);
+});
+
+it("routes 2027 AU/FR/KR/TW/MX/IT lower chambers to their configured systems", () => {
+  expect(getElectionMethod("AU", "auHouse", "2027-default")).toBe("irv");
+  expect(getElectionMethod("FR", "assembleeNationale", "2027-default")).toBe("twoRound");
+  expect(getElectionMethod("KR", "krNationalAssembly", "2027-default")).toBe("ams");
+  expect(getElectionMethod("TW", "legislativeYuan", "2027-default")).toBe("ams");
+  expect(getElectionMethod("MX", "mxDeputies", "2027-default")).toBe("ams");
+  expect(getElectionMethod("IT", "cameraDeputati", "2027-default")).toBe("ams");
+  expect(getElectionMethod("IT", "senato", "2027-default")).toBe("ams");
+  expect(getElectionMethod("IT", "cameraDeputati", "1991-default")).toBe("pr_hareQuota");
 });

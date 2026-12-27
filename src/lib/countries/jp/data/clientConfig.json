@@ -14,7 +14,7 @@
     "governmentType": "parliamentaryMonarchy",
     "governmentTypeLabel": "Constitutional Monarchy",
     "descriptor": "A parliamentary constitutional monarchy where the Prime Minister leads government through confidence in the House of Representatives, alongside the House of Councillors and elected regional governments.",
-    "heroImage": "https://flagcdn.com/w640/jp.png",
+    "heroImage": "/static/heroes/countries/jp.webp",
     "overviewPath": "/country/jp",
     "mapPath": "/country/jp/map",
     "currencyCode": "JPY",

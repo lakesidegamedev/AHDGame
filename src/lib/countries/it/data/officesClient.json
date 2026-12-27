@@ -64,6 +64,26 @@
     "upperElectionSystem": { "snapElectionsAllowed": true }
   },
   "eraOverrides": {
+    "2027-default": {
+      "legislature": {
+        "name": "Parliament",
+        "lowerChamber": {
+          "key": "cameraDeputati",
+          "name": "Chamber of Deputies",
+          "shortName": "Camera",
+          "seats": 400,
+          "description": "400 deputies elected under a mixed-member system for five-year terms following the 2020 constitutional reform."
+        },
+        "upperChamber": {
+          "key": "senato",
+          "name": "Senate of the Republic",
+          "shortName": "Senato",
+          "seats": 200,
+          "description": "200 elected senators (plus senators-for-life), elected on a regional basis for five-year terms following the 2020 constitutional reform.",
+          "elected": true
+        }
+      }
+    },
     "1953-default": {
       "legislature": {
         "name": "Parliament",

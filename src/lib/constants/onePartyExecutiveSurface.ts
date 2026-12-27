@@ -164,11 +164,29 @@ const SURFACES: Partial<Record<CountryId, OnePartyExecutiveSurface>> = {
   },
 };
 
-export function getOnePartyExecutiveSurface(countryId: CountryId): OnePartyExecutiveSurface {
+export function getOnePartyExecutiveSurface(
+  countryId: CountryId,
+  preset?: string
+): OnePartyExecutiveSurface {
   const bespoke = SURFACES[countryId];
-  if (bespoke) return bespoke;
+  if (bespoke) {
+    if (countryId === "CN" && preset === "2027-default") {
+      return {
+        ...bespoke,
+        headOfStatePlaque: {
+          ...bespoke.headOfStatePlaque,
+          title: "General Secretary & President",
+        },
+        hero: {
+          ...bespoke.hero,
+          tagline: "Zhongnanhai · General Secretary, Premier, State Council, and NPC confidence",
+        },
+      };
+    }
+    return bespoke;
+  }
 
-  const config = getCountryConfig(countryId);
+  const config = getCountryConfig(countryId, preset);
   const surface = getExecutiveSurface(countryId);
   const executiveTitle = config.executiveTitle ?? "Premier";
   const chamberShort = config.legislature?.lowerChamber?.shortName ?? "Congress";

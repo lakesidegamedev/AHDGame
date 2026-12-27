@@ -28,6 +28,7 @@ import {
 } from "@/lib/commodity-map/commodityPriceDisplay";
 import { formatCurrencyPrecise } from "@/lib/utils/formattersCore";
 import { buildCommodityMarketScope } from "./lib/marketScope";
+import { useActivePreset } from "@/contexts/RegisteredCountriesContext";
 
 const FreightNetworkPanel = dynamic(() => import("./components/FreightNetworkPanel"), {
   ssr: false,
@@ -68,6 +69,7 @@ interface CommodityDetailClientProps {
 
 export default function CommodityDetailClient({ initialData }: CommodityDetailClientProps) {
   const router = useRouter();
+  const activePreset = useActivePreset();
   const [data, setData] = useState(initialData);
   const [mapMode, setMapMode] = useState<MapMode>("supply");
   const [drillDownCountry, setDrillDownCountry] = useState<CountryId | null>(null);
@@ -149,8 +151,8 @@ export default function CommodityDetailClient({ initialData }: CommodityDetailCl
   }, []);
 
   const marketScope = useMemo(
-    () => buildCommodityMarketScope(data, drillDownCountry, drillDownState),
-    [data, drillDownCountry, drillDownState]
+    () => buildCommodityMarketScope(data, drillDownCountry, drillDownState, activePreset),
+    [data, drillDownCountry, drillDownState, activePreset]
   );
 
   // Same currency as the header price and base, so the chart's base line equals it.

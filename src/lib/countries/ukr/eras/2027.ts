@@ -25,7 +25,7 @@ export const UKR_2027: CountryEraOverride = {
     coalitionThreshold: 226,
     legislature: {
       name: "Verkhovna Rada",
-      path: "/country/ua/legislature",
+      path: "/country/ukr/legislature",
       bicameral: false,
       lowerChamber: {
         key: "verkhovnaRada",
@@ -99,15 +99,15 @@ export const UKR_2027: CountryEraOverride = {
       abbreviation: "NBU",
       chairTitle: "Governor of the National Bank of Ukraine",
       defaultPrimeRate: 13.5,
-      heroImage: "https://flagcdn.com/w640/ua.png",
+      heroImage: "/static/heroes/countries/ukr.webp",
     },
     currencyCode: "UAH",
     usdExchangeRate: 1 / 41.5,
-    exchangeName: "Ukrainian Stock Exchange",
+    exchangeName: "PFTS",
     exchangeKind: "market",
     centralGovernmentLabel: "Cabinet of Ministers",
-    executiveLabel: "Office of the President",
-    heroImage: "https://flagcdn.com/w640/ua.png",
+    executiveLabel: "Presidential Office (Bankova)",
+    heroImage: "/static/heroes/countries/ukr.webp",
     tagline: "An independent European republic defending its sovereignty on the eastern front.",
     descriptor:
       "A semi-presidential republic governed by the President and Cabinet of Ministers alongside the unicameral 450-seat Verkhovna Rada.",
