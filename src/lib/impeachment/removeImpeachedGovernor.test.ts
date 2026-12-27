@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ObjectId } from "mongodb";
 import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemoryDb";
+import type { CareerEvent } from "@/lib/db/types/character";
 import { removeImpeachedGovernor } from "./removeImpeachedExecutive";
 
 function world() {
@@ -59,12 +60,16 @@ describe("removeImpeachedGovernor", () => {
     expect(seat.electedAt).toBeUndefined();
     expect(seat.lieutenantGovernor).toBeDefined();
 
-    const character = w.memory.collection("characters").docs[0];
+    const character = w.memory.collection("characters").docs[0] as {
+      currentOffice?: unknown;
+      careerHistory?: CareerEvent[];
+    };
     expect(character.currentOffice).toEqual({
       type: "usCabinet",
       positionId: "attorney_general",
     });
-    const event = character.careerHistory[character.careerHistory.length - 1];
+    const history = character.careerHistory ?? [];
+    const event = history[history.length - 1];
     expect(event).toMatchObject({
       type: "removed",
       office: { type: "governor", state: "TX" },
