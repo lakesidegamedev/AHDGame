@@ -33,15 +33,45 @@ import { writeCreateCharacterDraft } from "./createCharacterDraft";
 function countryHeroUrl(id: string | null | undefined): string {
   switch (id?.toLowerCase()) {
     case "us":
-      return "/static/heroes/white-house.webp";
+      return "/static/heroes/countries/us.webp";
     case "uk":
-      return "/static/heroes/downing-street.webp";
+      return "/static/heroes/countries/uk.webp";
     case "de":
-      return "/static/heroes/reichstag.webp";
+      return "/static/heroes/countries/de.webp";
     case "jp":
-      return "/static/heroes/national-diet.webp";
+      return "/static/heroes/countries/jp.webp";
     case "cn":
-      return "/static/heroes/great-hall-of-the-people.webp";
+      return "/static/heroes/countries/cn.webp";
+    case "ru":
+      return "/static/heroes/countries/ru.webp";
+    case "fr":
+      return "/static/heroes/countries/fr.webp";
+    case "br":
+      return "/static/heroes/countries/br.webp";
+    case "in":
+      return "/static/heroes/countries/in.webp";
+    case "au":
+      return "/static/heroes/countries/au.webp";
+    case "ukr":
+      return "/static/heroes/countries/ukr.webp";
+    case "kr":
+      return "/static/heroes/countries/kr.webp";
+    case "tw":
+      return "/static/heroes/countries/tw.webp";
+    case "sa":
+      return "/static/heroes/countries/sa.webp";
+    case "ir":
+      return "/static/heroes/countries/ir.webp";
+    case "tr":
+      return "/static/heroes/countries/tr.webp";
+    case "it":
+      return "/static/heroes/countries/it.webp";
+    case "ng":
+      return "/static/heroes/countries/ng.webp";
+    case "mx":
+      return "/static/heroes/countries/mx.webp";
+    case "za":
+      return "/static/heroes/countries/za.webp";
     default:
       return "/static/actions/2027/hero.webp";
   }

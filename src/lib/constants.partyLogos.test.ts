@@ -1,3 +1,5 @@
+import { existsSync } from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { PARTY_LOGOS } from "./constants";
 import { politicalParties as usParties } from "./seeds/reference/politicalParties";
@@ -10,6 +12,20 @@ import { cnParties } from "./countries/cn/data/cnParties";
 import { ruParties } from "./countries/ru/data/ruParties";
 import { ddParties } from "./countries/dd/data/ddParties";
 import { caParties } from "./countries/ca/data/caParties";
+import { auParties } from "./countries/au/data/auParties";
+import { frParties } from "./countries/fr/data/frParties";
+import { inParties } from "./countries/in/data/inParties";
+import { irParties } from "./countries/ir/data/irParties";
+import { itParties } from "./countries/it/data/itParties";
+import { krParties } from "./countries/kr/data/krParties";
+import { mxParties } from "./countries/mx/data/mxParties";
+import { ngParties } from "./countries/ng/data/ngParties";
+import { saParties } from "./countries/sa/data/saParties";
+import { trParties } from "./countries/tr/data/trParties";
+import { twParties } from "./countries/tw/data/twParties";
+import { uaParties } from "./countries/ukr/data/uaParties";
+import { ukrParties2027 } from "./countries/ukr/data/ukrParties2027";
+import { zaParties } from "./countries/za/data/zaParties";
 
 const ALL_SEEDS = [
   ...usParties,
@@ -22,6 +38,20 @@ const ALL_SEEDS = [
   ...ruParties,
   ...ddParties,
   ...caParties,
+  ...auParties,
+  ...frParties,
+  ...inParties,
+  ...irParties,
+  ...itParties,
+  ...krParties,
+  ...mxParties,
+  ...ngParties,
+  ...saParties,
+  ...trParties,
+  ...twParties,
+  ...uaParties,
+  ...ukrParties2027,
+  ...zaParties,
 ];
 
 describe("PARTY_LOGOS keying", () => {
@@ -38,12 +68,28 @@ describe("PARTY_LOGOS keying", () => {
     );
     expect(defaults).toHaveLength(9);
     for (const party of defaults) {
-      expect(PARTY_LOGOS[`${party.countryId}:${party.abbreviation}`]).toMatch(
-        /^https:\/\/upload\.wikimedia\.org\/wikipedia\/(commons|en)\//
-      );
+      const url = PARTY_LOGOS[`${party.countryId}:${party.abbreviation}`];
+      if (party.countryId === "US") {
+        expect(url.startsWith("/party-logos/") && url.endsWith(".png")).toBe(true);
+        expect(existsSync(path.join("public", url))).toBe(true);
+      } else {
+        expect(
+          url.startsWith("https://upload.wikimedia.org/wikipedia/commons/") ||
+            url.startsWith("https://upload.wikimedia.org/wikipedia/en/")
+        ).toBe(true);
+      }
     }
     expect(PARTY_LOGOS["CA:LIB"]).not.toBe(PARTY_LOGOS["US:LIB"]);
     expect(PARTY_LOGOS["CA:GRN"]).not.toBe(PARTY_LOGOS["US:GRN"]);
+  });
+
+  it("every local /party-logos/ entry exists on disk under public/", () => {
+    const localEntries = Object.entries(PARTY_LOGOS).filter(([, url]) =>
+      url.startsWith("/party-logos/")
+    );
+    expect(localEntries.length).toBeGreaterThan(0);
+    const missing = localEntries.filter(([, url]) => !existsSync(path.join("public", url)));
+    expect(missing).toEqual([]);
   });
 
   it("every key resolves to a seeded (country, abbreviation) pair", () => {
