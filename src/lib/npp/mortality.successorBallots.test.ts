@@ -78,7 +78,7 @@ describe("NPP succession carries recorded ballots to the successor's seat", () =
 
     expect(stateBills.bulkWrite).toHaveBeenCalled();
     type Op = { updateOne: { filter: Record<string, unknown>; update: Record<string, unknown> } };
-    const stateOps = stateBills.bulkWrite.mock.calls.flatMap((call) => call[0] as Op[]);
+    const stateOps = stateBills.bulkWrite.mock.calls.flatMap((call: unknown[]) => call[0] as Op[]);
     expect(stateOps).toContainEqual({
       updateOne: {
         filter: { _id: stateBillId, [`votes.${newKey}`]: { $exists: false } },
@@ -103,7 +103,7 @@ describe("NPP succession carries recorded ballots to the successor's seat", () =
     });
 
     expect(bills.bulkWrite).toHaveBeenCalled();
-    const billOps = bills.bulkWrite.mock.calls.flatMap((call) => call[0] as Op[]);
+    const billOps = bills.bulkWrite.mock.calls.flatMap((call: unknown[]) => call[0] as Op[]);
     for (const field of ["votes", "otherChamberVotes", "vetoOverrideVotes"]) {
       expect(billOps).toContainEqual({
         updateOne: {
@@ -126,7 +126,7 @@ describe("NPP succession carries recorded ballots to the successor's seat", () =
       mintReplacement: () => Promise.resolve(successor),
     });
 
-    const filters = stateBills.find.mock.calls.map((call) => call[0]);
+    const filters = stateBills.find.mock.calls.map((call: unknown[]) => call[0]);
     expect(filters).toContainEqual({ [`votes.${oldKey}`]: { $exists: true } });
     expect(filters).toContainEqual({ [`overrideVotes.${oldKey}`]: { $exists: true } });
   });
