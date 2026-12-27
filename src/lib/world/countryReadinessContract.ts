@@ -10,10 +10,12 @@
 
 import {
   COUNTRY_CONFIGS,
+  getCountryConfig,
   isPresidentialGovernmentType,
   type CountryId,
   type GovernmentType,
 } from "@/lib/constants/countries";
+import { getStartingYearForPreset } from "@/lib/constants/turnTime";
 import { getReadinessExpectations } from "@/lib/constants/readinessExpectations";
 import { getCabinetPositions } from "@/lib/constants/cabinetMechanics";
 import { getPresetMonetaryScope } from "@/lib/monetaryPolicy/presetMonetaryScope";
@@ -354,17 +356,34 @@ export function resolveReadinessArchetypes(input: ArchetypeResolutionInput): Rea
   return archetypes;
 }
 
+function isPlannedInPreset(countryId: CountryId, presetId: string): boolean {
+  const schedule = MARKETIZATION_SCHEDULE[countryId];
+  if (!schedule || schedule.length === 0) return false;
+  const startingYear = getStartingYearForPreset(presetId);
+  if (startingYear == null) return true;
+  return schedule.some((step) => startingYear <= step.throughYear);
+}
+
 export function resolveReadinessArchetypesForCountry(
   countryId: CountryId,
   presetId: string
 ): ReadinessArchetype[] {
-  const config = COUNTRY_CONFIGS[countryId];
+  const config = getCountryConfig(countryId, presetId);
   if (!config) throw new Error(`Invalid country ID: ${countryId}`);
   const entity = getWorldEntityOrThrow(presetId, countryId);
+  const planned = isPlannedInPreset(countryId, presetId);
+  const startingYear = getStartingYearForPreset(presetId);
+  const economicArchetype: WorldEconomicArchetype =
+    !planned &&
+    entity.economicArchetype === "planned" &&
+    startingYear != null &&
+    startingYear >= 1992
+      ? "market"
+      : entity.economicArchetype;
   return resolveReadinessArchetypes({
     governmentType: config.governmentType,
-    economicArchetype: entity.economicArchetype,
-    hasMarketizationSchedule: Boolean(MARKETIZATION_SCHEDULE[countryId]),
+    economicArchetype,
+    hasMarketizationSchedule: planned,
   });
 }
 
@@ -607,8 +626,8 @@ function probeFullAutonomousTier(countryId: CountryId, presetId: string): Capabi
   };
 }
 
-function probeInstitutions(countryId: CountryId): CapabilityEvidence {
-  const config = COUNTRY_CONFIGS[countryId];
+function probeInstitutions(countryId: CountryId, presetId: string): CapabilityEvidence {
+  const config = getCountryConfig(countryId, presetId);
   const offices = config.officeTypes?.length ?? 0;
   const hasLegislature = Boolean(config.legislature?.lowerChamber?.key);
   const present = offices > 0 && hasLegislature;
@@ -754,8 +773,8 @@ function probeBillLifecycle(countryId: CountryId): CapabilityEvidence {
   };
 }
 
-function probeOnePartyMood(countryId: CountryId): CapabilityEvidence {
-  const profile = COUNTRY_CONFIGS[countryId].popularMoodProfile;
+function probeOnePartyMood(countryId: CountryId, presetId: string): CapabilityEvidence {
+  const profile = getCountryConfig(countryId, presetId).popularMoodProfile;
   const present = Boolean(profile);
   return {
     present,
@@ -834,7 +853,7 @@ export function collectCapabilityEvidence(
 
   const probes: CapabilityEvidenceMap = {
     fullAutonomousTier: probeFullAutonomousTier(countryId, presetId),
-    institutionsConfigured: probeInstitutions(countryId),
+    institutionsConfigured: probeInstitutions(countryId, presetId),
     regionsAuthored: probeRegions(countryId, presetId),
     partiesAuthored: probeParties(countryId, presetId),
     economyModel: probeEconomyModel(countryId, planned, presetId),
@@ -842,7 +861,7 @@ export function collectCapabilityEvidence(
     electionCycle: probeElectionCycle(countryId),
     cabinet: probeCabinet(countryId),
     billLifecycle: probeBillLifecycle(countryId),
-    onePartyMood: probeOnePartyMood(countryId),
+    onePartyMood: probeOnePartyMood(countryId, presetId),
     plannedEconomyControls: probePlannedControls(countryId),
     adminDiagnostics: probeAdminDiagnostics(countryId, presetId),
     bespokeEvents: defaultFlavorEvidence("bespokeEvents"),
