@@ -902,6 +902,7 @@ export async function startGroupMerge(
     upfrontFeeAnchor: quote.advisory.totalFeeAnchor,
     buyoutPaidAnchor: 0,
     advisoryPerTurnAnchor: quote.advisory.advisoryPerTurnAnchor,
+    feePaid: false,
     ...(design
       ? {
           design: {
@@ -1023,12 +1024,18 @@ export async function startGroupMerge(
     return feeRes;
   }
 
-  if (buyoutPaidAnchor > 0) {
-    await corps.updateOne(
-      { _id: parent._id, "pendingGroupTransitions.id": transitionId },
-      { $set: { "pendingGroupTransitions.$.buyoutPaidAnchor": buyoutPaidAnchor, updatedAt: now } }
-    );
-  }
+  await corps.updateOne(
+    { _id: parent._id, "pendingGroupTransitions.id": transitionId },
+    {
+      $set: {
+        "pendingGroupTransitions.$.feePaid": true,
+        ...(buyoutPaidAnchor > 0
+          ? { "pendingGroupTransitions.$.buyoutPaidAnchor": buyoutPaidAnchor }
+          : {}),
+        updatedAt: now,
+      },
+    }
+  );
 
   await corps.updateMany(
     { _id: { $in: [fromCorp._id, toCorp._id] } },
@@ -1320,7 +1327,19 @@ export async function changeSubsidiaryFocus(
   const updateDoc: Record<string, unknown> = { $set: updates };
   if (techUnset) updateDoc.$unset = techUnset;
   if (techInc) updateDoc.$inc = techInc;
-  await corps.updateOne({ _id: target._id }, updateDoc);
+  const focusWrite = await corps.updateOne(
+    {
+      _id: target._id,
+      $or: [
+        { typeSwitchCooldownUntilTurn: { $exists: false } },
+        { typeSwitchCooldownUntilTurn: { $lte: turn } },
+      ],
+    },
+    updateDoc
+  );
+  if (focusWrite.matchedCount !== 1) {
+    return fail("Specialization switch on cooldown.", 409);
+  }
 
   return { ok: true, cooldownUntilTurn: turn + quote.cooldownTurns };
 }

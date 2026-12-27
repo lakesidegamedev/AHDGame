@@ -55,6 +55,16 @@ class CurrencyMoveRejected extends Error {
   }
 }
 
+export function isCurrencyMoveRejected(
+  error: unknown
+): error is { result: ConvertCorpCurrencyError } {
+  return error instanceof CurrencyMoveRejected;
+}
+
+export function isTreasuryQuoteChanged(error: unknown): error is Error {
+  return error instanceof TreasuryQuoteChanged;
+}
+
 const TREASURY_CURRENCY_FIELDS = [
   "liquidCurrencyCode",
   "liquidCapital",

@@ -237,33 +237,70 @@ export async function autoAyeNPPsForParliamentaryAppointment(
     .find({ officeType: { $in: voterOfficeTypes }, countryId, isNPP: true })
     .toArray();
 
-  for (const mp of officials) {
-    if (!mp.nppId) continue;
-    const nppKey = `npp_${mp.nppId.toString()}`;
-    if (vote.votes[nppKey]) continue;
-
-    const voteChoice = chooseNppAppointmentVote(
-      mp.party,
-      mp.party ? whipByParty.get(mp.party) : undefined,
-      qualifyingPartyIds,
-      vote.isConfidenceMotion,
-      vote.confidenceAbstentionPartyIds
-    );
-    if (voteChoice === null) continue;
-
-    const weight = mp.seatsHeld ?? 1;
-    // Filter on `votes.${nppKey}` not yet existing so concurrent auto-aye
-    // passes (periodic + resolution + inline-resolve) can't double-count this
-    // NPP's increment if they interleave between the in-memory skip check and
-    // this write.
-    await votesColl.updateOne(
-      { _id: voteId, [`votes.${nppKey}`]: { $exists: false } },
-      {
-        $set: { [`votes.${nppKey}`]: voteChoice, updatedAt: new Date() },
-        $inc: { [voteChoice === "aye" ? "votesFor" : "votesAgainst"]: weight },
+  const applyPendingBatch = async (
+    existingVotes: Record<string, string>,
+    requireUniqueNppId: boolean
+  ): Promise<void> => {
+    const seenNppIds = new Set<string>();
+    const pending: Array<{ nppKey: string; voteChoice: "aye" | "nay"; weight: number }> = [];
+    for (const mp of officials) {
+      if (!mp.nppId) continue;
+      const nppIdStr = mp.nppId.toString();
+      if (requireUniqueNppId) {
+        if (seenNppIds.has(nppIdStr)) continue;
+        seenNppIds.add(nppIdStr);
       }
-    );
-  }
+      const nppKey = `npp_${nppIdStr}`;
+      if (existingVotes[nppKey]) continue;
+
+      const voteChoice = chooseNppAppointmentVote(
+        mp.party,
+        mp.party ? whipByParty.get(mp.party) : undefined,
+        qualifyingPartyIds,
+        vote.isConfidenceMotion,
+        vote.confidenceAbstentionPartyIds
+      );
+      if (voteChoice === null) continue;
+      pending.push({ nppKey, voteChoice, weight: mp.seatsHeld ?? 1 });
+    }
+    if (pending.length === 0) return;
+
+    const filter: Record<string, unknown> = { _id: voteId, status: "active" };
+    const setFields: Record<string, unknown> = { updatedAt: new Date() };
+    let votesFor = 0;
+    let votesAgainst = 0;
+    for (const entry of pending) {
+      filter[`votes.${entry.nppKey}`] = { $exists: false };
+      setFields[`votes.${entry.nppKey}`] = entry.voteChoice;
+      if (entry.voteChoice === "aye") votesFor += entry.weight;
+      else votesAgainst += entry.weight;
+    }
+    const incFields: Record<string, number> = {};
+    if (votesFor > 0) incFields.votesFor = votesFor;
+    if (votesAgainst > 0) incFields.votesAgainst = votesAgainst;
+
+    const batchResult = await votesColl.updateOne(filter, {
+      $set: setFields,
+      ...(Object.keys(incFields).length > 0 ? { $inc: incFields } : {}),
+    });
+    if (batchResult.matchedCount === 1) return;
+
+    // Concurrent vote/whip touched one of the keys: re-read once and apply remaining safely.
+    const refreshed = await votesColl.findOne({ _id: voteId });
+    if (!refreshed || refreshed.status !== "active") return;
+    const latestVotes = refreshed.votes ?? {};
+    for (const entry of pending) {
+      if (latestVotes[entry.nppKey]) continue;
+      await votesColl.updateOne(
+        { _id: voteId, [`votes.${entry.nppKey}`]: { $exists: false } },
+        {
+          $set: { [`votes.${entry.nppKey}`]: entry.voteChoice, updatedAt: new Date() },
+          $inc: { [entry.voteChoice === "aye" ? "votesFor" : "votesAgainst"]: entry.weight },
+        }
+      );
+    }
+  };
+  await applyPendingBatch(vote.votes ?? {}, false);
 }
 
 /**
@@ -303,6 +340,7 @@ export async function autoVoteNPPsForNoConfidence(
 
   const existingVotes = vote.votes ?? {};
   const seenNppIds = new Set<string>();
+  const pending: Array<{ nppKey: string; voteChoice: "aye" | "nay"; weight: number }> = [];
 
   for (const mp of officials) {
     if (!mp.nppId) continue;
@@ -321,12 +359,40 @@ export async function autoVoteNPPsForNoConfidence(
     );
     if (voteChoice === null) continue;
 
-    const weight = mp.seatsHeld ?? 1;
+    pending.push({ nppKey, voteChoice, weight: mp.seatsHeld ?? 1 });
+  }
+  if (pending.length === 0) return;
+
+  const filter: Record<string, unknown> = { _id: voteId, status: "active" };
+  const setFields: Record<string, unknown> = { updatedAt: new Date() };
+  let votesFor = 0;
+  let votesAgainst = 0;
+  for (const entry of pending) {
+    filter[`votes.${entry.nppKey}`] = { $exists: false };
+    setFields[`votes.${entry.nppKey}`] = entry.voteChoice;
+    if (entry.voteChoice === "aye") votesFor += entry.weight;
+    else votesAgainst += entry.weight;
+  }
+  const incFields: Record<string, number> = {};
+  if (votesFor > 0) incFields.votesFor = votesFor;
+  if (votesAgainst > 0) incFields.votesAgainst = votesAgainst;
+
+  const batchResult = await votesColl.updateOne(filter, {
+    $set: setFields,
+    ...(Object.keys(incFields).length > 0 ? { $inc: incFields } : {}),
+  });
+  if (batchResult.matchedCount === 1) return;
+
+  const refreshed = await votesColl.findOne({ _id: voteId });
+  if (!refreshed || refreshed.status !== "active") return;
+  const latestVotes = refreshed.votes ?? {};
+  for (const entry of pending) {
+    if (latestVotes[entry.nppKey]) continue;
     await votesColl.updateOne(
-      { _id: voteId, [`votes.${nppKey}`]: { $exists: false } },
+      { _id: voteId, [`votes.${entry.nppKey}`]: { $exists: false } },
       {
-        $set: { [`votes.${nppKey}`]: voteChoice, updatedAt: new Date() },
-        $inc: { [voteChoice === "aye" ? "votesFor" : "votesAgainst"]: weight },
+        $set: { [`votes.${entry.nppKey}`]: entry.voteChoice, updatedAt: new Date() },
+        $inc: { [entry.voteChoice === "aye" ? "votesFor" : "votesAgainst"]: entry.weight },
       }
     );
   }

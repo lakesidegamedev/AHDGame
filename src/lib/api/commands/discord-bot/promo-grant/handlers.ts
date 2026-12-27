@@ -8,7 +8,7 @@ import { checkRateLimit, rateLimitResponse, BOT_FINANCIAL_LIMITS } from "@/lib/a
 import { parseJsonBody } from "@/lib/api/validate";
 import { createAdminLog } from "@/lib/adminLog";
 import { isForexEnabled } from "@/lib/currency/featureFlag";
-import { getGameState } from "@/lib/gameState";
+import { getGameStatePreset } from "@/lib/db/collections/gameState";
 import { getHomeCurrency } from "@/lib/currency/characterFunds";
 import {
   INITIAL_RATES,
@@ -73,7 +73,7 @@ async function resolveCredit(
   character: Character,
   amountAnchor: number
 ): Promise<ResolvedCredit | null> {
-  const currency = getHomeCurrency(character, (await getGameState(db))?.preset);
+  const currency = getHomeCurrency(character, (await getGameStatePreset(db)) ?? undefined);
   if (!currency) return null;
   const forexEnabled = await isForexEnabled();
   if (!forexEnabled) {

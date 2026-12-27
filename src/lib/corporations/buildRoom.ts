@@ -31,19 +31,21 @@ import { loadLatestStoreSales } from "@/lib/stores/loadStoreSales";
 import { storeUnmetDailyUnits } from "@/lib/stores/rules/storeRules";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
 import { commodityPricesCollection } from "@/lib/db/repositories/commodityPrices";
+import { BoundedLruMap, createDbScopedCache } from "@/lib/db/clientScopedCache";
 import { registerSectorCacheInvalidator } from "./sectorSnapshotCache";
 
 const QUEUED_UNITS_CACHE_TTL_MS = 30_000;
-const queuedByLaneCache = new WeakMap<
-  Db,
-  Map<
-    string,
-    {
-      expiresAt: number;
-      promise: Promise<Map<OperatingSectorType, number>>;
-    }
-  >
->();
+const MAX_QUEUED_UNITS_ENTRIES = 256;
+const queuedByLaneCache = createDbScopedCache(
+  () =>
+    new BoundedLruMap<
+      string,
+      {
+        expiresAt: number;
+        promise: Promise<Map<OperatingSectorType, number>>;
+      }
+    >(MAX_QUEUED_UNITS_ENTRIES)
+);
 
 registerSectorCacheInvalidator((db) => {
   queuedByLaneCache.delete(db);
@@ -51,6 +53,7 @@ registerSectorCacheInvalidator((db) => {
 
 export function resetCountryQueuedUnitsCacheForTests(db?: Db): void {
   if (db) queuedByLaneCache.delete(db);
+  else queuedByLaneCache.clear();
 }
 
 type Balance = { supply: number; demand: number };
@@ -350,15 +353,12 @@ export async function loadCountryQueuedUnitsByLane(
   }
   const now = Date.now();
   const key = `${dbName}:${countryId}:${turn}`;
-  let dbCache = queuedByLaneCache.get(db);
-  if (!dbCache) {
-    dbCache = new Map();
-    queuedByLaneCache.set(db, dbCache);
-  }
+  const dbCache = queuedByLaneCache.get(db);
   const cached = dbCache.get(key);
   if (cached && cached.expiresAt > now) {
     return new Map(await cached.promise);
   }
+  dbCache.prune((entry) => entry.expiresAt <= now);
 
   const promise = (async () => {
     const result = new Map<OperatingSectorType, number>();
@@ -370,8 +370,8 @@ export async function loadCountryQueuedUnitsByLane(
     }
     return result;
   })().catch((err) => {
-    if (queuedByLaneCache.get(db)?.get(key)?.promise === promise) {
-      queuedByLaneCache.get(db)?.delete(key);
+    if (queuedByLaneCache.peek(db)?.get(key)?.promise === promise) {
+      queuedByLaneCache.peek(db)?.delete(key);
     }
     throw err;
   });

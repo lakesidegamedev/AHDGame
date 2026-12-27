@@ -44,11 +44,12 @@ export const JAPAN_SHUGIIN_FILING_INDEXES: JapanShugiinFilingIndex[] = [
   ],
 ];
 
-const ensures = new WeakMap<Db, Promise<void>>();
+import { createDbScopedCache } from "@/lib/db/clientScopedCache";
+const ensures = createDbScopedCache<Promise<void>>();
 
 /** Ensure the same partial unique guards during runtime and bootstrap seeding. */
 export function ensureJapanShugiinFilingIndexes(db: Db): Promise<void> {
-  const existing = ensures.get(db);
+  const existing = ensures.peek(db);
   if (existing) return existing;
   const pending = (async () => {
     const electionCandidates = electionCandidatesCollection<Document>(db);
@@ -81,7 +82,7 @@ export function ensureJapanShugiinFilingIndexes(db: Db): Promise<void> {
   })();
   ensures.set(db, pending);
   void pending.catch(() => {
-    if (ensures.get(db) === pending) ensures.delete(db);
+    if (ensures.peek(db) === pending) ensures.delete(db);
   });
   return pending;
 }

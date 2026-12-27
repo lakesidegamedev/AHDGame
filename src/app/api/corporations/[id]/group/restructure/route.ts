@@ -5,6 +5,7 @@
  * or formalize a majority-controlled subsidiary directly from the Group page.
  */
 import { withAtomicEconomicCommand } from "@/lib/api/withAtomicEconomicCommand";
+import { rejectDuringTurn } from "@/lib/api/rejectDuringTurn";
 import { NextResponse } from "next/server";
 import { ObjectId } from "mongodb";
 import { z } from "zod";
@@ -157,40 +158,57 @@ export async function POST(request: Request, { params }: Context) {
 
     const data = parsed.data;
     if (data.action === "merge") {
-      const res = await startGroupMerge(db, {
-        parent,
-        fromCorpId: data.fromCorpId,
-        toCorpId: data.toCorpId,
-        dealMode: data.dealMode,
-        targetTurns: data.targetTurns,
-        design: data.design as Parameters<typeof startGroupMerge>[1]["design"],
-        actor,
-        turn,
-        now,
+      if (!gameState) return errorResponse(409, "Cannot confirm current turn.");
+      const turnGuard = await rejectDuringTurn(db);
+      if (turnGuard) return turnGuard;
+      let mergeMeta: Record<string, unknown> | undefined;
+      const result = await withAtomicEconomicCommand(db, async (tx) => {
+        const [current, state] = await Promise.all([
+          corporationsCollection(tx).findOne({ _id: parent._id }),
+          getGameState(tx),
+        ]);
+        if (!current || !state || state.currentTurn !== turn) {
+          return errorResponse(409, "The company or turn changed. Refresh and try again.");
+        }
+        const res = await startGroupMerge(tx, {
+          parent: current,
+          fromCorpId: data.fromCorpId,
+          toCorpId: data.toCorpId,
+          dealMode: data.dealMode,
+          targetTurns: data.targetTurns,
+          design: data.design as Parameters<typeof startGroupMerge>[1]["design"],
+          actor,
+          turn,
+          now,
+        });
+        if (!res.ok) return errorResponse(res.status, res.error);
+        mergeMeta = {
+          fromCorpId: data.fromCorpId,
+          toCorpId: data.toCorpId,
+          dealMode: data.dealMode,
+          targetTurns: data.targetTurns ?? null,
+          endsTurn: res.endsTurn,
+          ...(res.bondsMatured
+            ? { bondsMatured: res.bondsMatured, bondPayoffAnchor: res.bondPayoffAnchor ?? 0 }
+            : {}),
+        };
+        return NextResponse.json({
+          ok: true,
+          transitionId: res.transitionId,
+          endsTurn: res.endsTurn,
+          ...(res.bondsMatured
+            ? { bondsMatured: res.bondsMatured, bondPayoffAnchor: res.bondPayoffAnchor ?? 0 }
+            : {}),
+        });
       });
-      if (!res.ok) return errorResponse(res.status, res.error);
-      auditGroupAction("corp.group.merge_started", parentHex, {
-        fromCorpId: data.fromCorpId,
-        toCorpId: data.toCorpId,
-        dealMode: data.dealMode,
-        targetTurns: data.targetTurns ?? null,
-        endsTurn: res.endsTurn,
-        ...(res.bondsMatured
-          ? { bondsMatured: res.bondsMatured, bondPayoffAnchor: res.bondPayoffAnchor ?? 0 }
-          : {}),
-      });
-      return NextResponse.json({
-        ok: true,
-        transitionId: res.transitionId,
-        endsTurn: res.endsTurn,
-        ...(res.bondsMatured
-          ? { bondsMatured: res.bondsMatured, bondPayoffAnchor: res.bondPayoffAnchor ?? 0 }
-          : {}),
-      });
+      if (result.ok) auditGroupAction("corp.group.merge_started", parentHex, mergeMeta);
+      return result;
     }
 
     if (data.action === "cancel_transfer") {
       if (!gameState) return errorResponse(409, "Cannot confirm current turn.");
+      const turnGuard = await rejectDuringTurn(db);
+      if (turnGuard) return turnGuard;
       const result = await withAtomicEconomicCommand(db, async (tx) => {
         const current = await corporationsCollection(tx).findOne(
           { _id: parent._id },
@@ -229,99 +247,161 @@ export async function POST(request: Request, { params }: Context) {
     }
 
     if (data.action === "cancel_merge") {
-      const res = await cancelGroupMerge(db, {
-        parent,
-        transitionId: data.transitionId,
-        actor,
-        turn,
-        now,
+      if (!gameState) return errorResponse(409, "Cannot confirm current turn.");
+      const turnGuard = await rejectDuringTurn(db);
+      if (turnGuard) return turnGuard;
+      let cancelMeta: Record<string, unknown> | undefined;
+      const result = await withAtomicEconomicCommand(db, async (tx) => {
+        const [current, state] = await Promise.all([
+          corporationsCollection(tx).findOne({ _id: parent._id }),
+          getGameState(tx),
+        ]);
+        if (!current || !state || state.currentTurn !== turn) {
+          return errorResponse(409, "The company or turn changed. Refresh and try again.");
+        }
+        const res = await cancelGroupMerge(tx, {
+          parent: current,
+          transitionId: data.transitionId,
+          actor,
+          turn,
+          now,
+        });
+        if (!res.ok) return errorResponse(res.status, res.error);
+        cancelMeta = {
+          transitionId: data.transitionId,
+          refundAnchor: res.refundAnchor,
+          unspentTurns: res.unspentTurns,
+          elapsedTurns: res.elapsedTurns,
+        };
+        return NextResponse.json({
+          ok: true,
+          refundAnchor: res.refundAnchor,
+          refundLocal: res.refundLocal,
+          unspentTurns: res.unspentTurns,
+          elapsedTurns: res.elapsedTurns,
+          buyoutRetained: res.buyoutRetained,
+        });
       });
-      if (!res.ok) return errorResponse(res.status, res.error);
-      auditGroupAction("corp.group.merge_cancelled", parentHex, {
-        transitionId: data.transitionId,
-        refundAnchor: res.refundAnchor,
-        unspentTurns: res.unspentTurns,
-        elapsedTurns: res.elapsedTurns,
-      });
-      return NextResponse.json({
-        ok: true,
-        refundAnchor: res.refundAnchor,
-        refundLocal: res.refundLocal,
-        unspentTurns: res.unspentTurns,
-        elapsedTurns: res.elapsedTurns,
-        buyoutRetained: res.buyoutRetained,
-      });
+      if (result.ok) auditGroupAction("corp.group.merge_cancelled", parentHex, cancelMeta);
+      return result;
     }
 
     if (data.action === "expedite_merge") {
-      const res = await expediteGroupMerge(db, {
-        parent,
-        transitionId: data.transitionId,
-        targetTotalTurns: data.targetTotalTurns,
-        actor,
-        turn,
-        now,
+      if (!gameState) return errorResponse(409, "Cannot confirm current turn.");
+      const turnGuard = await rejectDuringTurn(db);
+      if (turnGuard) return turnGuard;
+      let expediteMeta: Record<string, unknown> | undefined;
+      const result = await withAtomicEconomicCommand(db, async (tx) => {
+        const [current, state] = await Promise.all([
+          corporationsCollection(tx).findOne({ _id: parent._id }),
+          getGameState(tx),
+        ]);
+        if (!current || !state || state.currentTurn !== turn) {
+          return errorResponse(409, "The company or turn changed. Refresh and try again.");
+        }
+        const res = await expediteGroupMerge(tx, {
+          parent: current,
+          transitionId: data.transitionId,
+          targetTotalTurns: data.targetTotalTurns,
+          actor,
+          turn,
+          now,
+        });
+        if (!res.ok) return errorResponse(res.status, res.error);
+        expediteMeta = {
+          transitionId: data.transitionId,
+          endsTurn: res.endsTurn,
+          totalTurns: res.totalTurns,
+          turnsSaved: res.turnsSaved,
+          extraAdvisoryAnchor: res.extraAdvisoryAnchor,
+        };
+        return NextResponse.json({
+          ok: true,
+          endsTurn: res.endsTurn,
+          totalTurns: res.totalTurns,
+          turnsSaved: res.turnsSaved,
+          extraAdvisoryAnchor: res.extraAdvisoryAnchor,
+          advisoryPerTurnAnchor: res.advisoryPerTurnAnchor,
+        });
       });
-      if (!res.ok) return errorResponse(res.status, res.error);
-      auditGroupAction("corp.group.merge_expedited", parentHex, {
-        transitionId: data.transitionId,
-        endsTurn: res.endsTurn,
-        totalTurns: res.totalTurns,
-        turnsSaved: res.turnsSaved,
-        extraAdvisoryAnchor: res.extraAdvisoryAnchor,
-      });
-      return NextResponse.json({
-        ok: true,
-        endsTurn: res.endsTurn,
-        totalTurns: res.totalTurns,
-        turnsSaved: res.turnsSaved,
-        extraAdvisoryAnchor: res.extraAdvisoryAnchor,
-        advisoryPerTurnAnchor: res.advisoryPerTurnAnchor,
-      });
+      if (result.ok) auditGroupAction("corp.group.merge_expedited", parentHex, expediteMeta);
+      return result;
     }
 
     if (data.action === "transfer") {
-      const res = await startGroupSectorTransfer(db, {
-        parent,
-        fromCorpId: data.fromCorpId,
-        toCorpId: data.toCorpId,
-        sectorIds: data.sectorIds,
-        actor,
-        turn,
-        now,
+      if (!gameState) return errorResponse(409, "Cannot confirm current turn.");
+      const turnGuard = await rejectDuringTurn(db);
+      if (turnGuard) return turnGuard;
+      let transferMeta: Record<string, unknown> | undefined;
+      const result = await withAtomicEconomicCommand(db, async (tx) => {
+        const [current, state] = await Promise.all([
+          corporationsCollection(tx).findOne({ _id: parent._id }),
+          getGameState(tx),
+        ]);
+        if (!current || !state || state.currentTurn !== turn) {
+          return errorResponse(409, "The company or turn changed. Refresh and try again.");
+        }
+        const res = await startGroupSectorTransfer(tx, {
+          parent: current,
+          fromCorpId: data.fromCorpId,
+          toCorpId: data.toCorpId,
+          sectorIds: data.sectorIds,
+          actor,
+          turn,
+          now,
+        });
+        if (!res.ok) return errorResponse(res.status, res.error);
+        transferMeta = {
+          fromCorpId: data.fromCorpId,
+          toCorpId: data.toCorpId,
+          sectorCount: data.sectorIds.length,
+          endsTurn: res.endsTurn,
+        };
+        return NextResponse.json({
+          ok: true,
+          transitionId: res.transitionId,
+          endsTurn: res.endsTurn,
+        });
       });
-      if (!res.ok) return errorResponse(res.status, res.error);
-      auditGroupAction("corp.group.transfer_started", parentHex, {
-        fromCorpId: data.fromCorpId,
-        toCorpId: data.toCorpId,
-        sectorCount: data.sectorIds.length,
-        endsTurn: res.endsTurn,
-      });
-      return NextResponse.json({
-        ok: true,
-        transitionId: res.transitionId,
-        endsTurn: res.endsTurn,
-      });
+      if (result.ok) auditGroupAction("corp.group.transfer_started", parentHex, transferMeta);
+      return result;
     }
 
     if (data.action === "focus") {
-      const res = await changeSubsidiaryFocus(db, {
-        parent,
-        targetCorpId: data.targetCorpId,
-        primaryType: data.primaryType as Parameters<typeof changeSubsidiaryFocus>[1]["primaryType"],
-        secondaryType: data.secondaryType as Parameters<
-          typeof changeSubsidiaryFocus
-        >[1]["secondaryType"],
-        actor,
-        turn,
-        now,
+      if (!gameState) return errorResponse(409, "Cannot confirm current turn.");
+      const turnGuard = await rejectDuringTurn(db);
+      if (turnGuard) return turnGuard;
+      const result = await withAtomicEconomicCommand(db, async (tx) => {
+        const [current, state] = await Promise.all([
+          corporationsCollection(tx).findOne({ _id: parent._id }),
+          getGameState(tx),
+        ]);
+        if (!current || !state || state.currentTurn !== turn) {
+          return errorResponse(409, "The company or turn changed. Refresh and try again.");
+        }
+        const res = await changeSubsidiaryFocus(tx, {
+          parent: current,
+          targetCorpId: data.targetCorpId,
+          primaryType: data.primaryType as Parameters<
+            typeof changeSubsidiaryFocus
+          >[1]["primaryType"],
+          secondaryType: data.secondaryType as Parameters<
+            typeof changeSubsidiaryFocus
+          >[1]["secondaryType"],
+          actor,
+          turn,
+          now,
+        });
+        if (!res.ok) return errorResponse(res.status, res.error);
+        return NextResponse.json({ ok: true, cooldownUntilTurn: res.cooldownUntilTurn });
       });
-      if (!res.ok) return errorResponse(res.status, res.error);
-      auditGroupAction("corp.group.focus_changed", data.targetCorpId, {
-        primaryType: data.primaryType,
-        secondaryType: data.secondaryType,
-      });
-      return NextResponse.json({ ok: true, cooldownUntilTurn: res.cooldownUntilTurn });
+      if (result.ok) {
+        auditGroupAction("corp.group.focus_changed", data.targetCorpId, {
+          primaryType: data.primaryType,
+          secondaryType: data.secondaryType,
+        });
+      }
+      return result;
     }
 
     // full-read(corporations): formalizing a subsidiary checks shareholders, voting control, and parent eligibility on the full document.

@@ -81,13 +81,18 @@ interface CachedBondExchangeBook {
   previewByRows: Map<number, MemoizedJsonResponse>;
 }
 
-const bondsBookCache = new WeakMap<
-  Db,
-  Map<string, { expiresAt: number; promise: Promise<CachedBondExchangeBook> }>
->();
+import { BoundedLruMap, createDbScopedCache } from "@/lib/db/clientScopedCache";
+const MAX_BONDS_BOOK_ENTRIES = 32;
+const bondsBookCache = createDbScopedCache(
+  () =>
+    new BoundedLruMap<string, { expiresAt: number; promise: Promise<CachedBondExchangeBook> }>(
+      MAX_BONDS_BOOK_ENTRIES
+    )
+);
 
 export function resetBondsCacheForTests(db?: Db): void {
   if (db) bondsBookCache.delete(db);
+  else bondsBookCache.clear();
 }
 
 function memoizeJson(payload: unknown): MemoizedJsonResponse {
@@ -279,17 +284,13 @@ function getCachedBondExchangeBook(db: Db, exchange: string): Promise<CachedBond
   }
   const key = `${dbName}:${exchange}`;
   const now = Date.now();
-  let dbCache = bondsBookCache.get(db);
-  if (!dbCache) {
-    dbCache = new Map();
-    bondsBookCache.set(db, dbCache);
-  }
+  const dbCache = bondsBookCache.get(db);
   const cached = dbCache.get(key);
   if (cached && cached.expiresAt > now) {
     return cached.promise;
   }
   const promise = loadBondExchangeBook(db, exchange).catch((err) => {
-    const cur = bondsBookCache.get(db);
+    const cur = bondsBookCache.peek(db);
     if (cur?.get(key)?.promise === promise) cur.delete(key);
     throw err;
   });

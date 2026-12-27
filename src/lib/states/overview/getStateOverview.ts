@@ -86,14 +86,19 @@ export interface StateOverviewPreloaded {
   gameStateDoc?: { _id: string; currentTurn?: number } | null;
 }
 
+import { BoundedLruMap, createDbScopedCache } from "@/lib/db/clientScopedCache";
 const STATE_OVERVIEW_CACHE_TTL_MS = 30_000;
-const stateOverviewCache = new WeakMap<
-  Db,
-  Map<string, { expiresAt: number; promise: Promise<StateOverviewResult> }>
->();
+const MAX_STATE_OVERVIEW_ENTRIES = 256;
+const stateOverviewCache = createDbScopedCache(
+  () =>
+    new BoundedLruMap<string, { expiresAt: number; promise: Promise<StateOverviewResult> }>(
+      MAX_STATE_OVERVIEW_ENTRIES
+    )
+);
 
 export function resetStateOverviewCacheForTests(db?: Db): void {
   if (db) stateOverviewCache.delete(db);
+  else stateOverviewCache.clear();
 }
 
 export async function getStateOverview(
@@ -108,17 +113,13 @@ export async function getStateOverview(
   }
   const key = `${dbName}:${args.countryId}:${args.stateId}`;
   const now = Date.now();
-  let dbCache = stateOverviewCache.get(db);
-  if (!dbCache) {
-    dbCache = new Map();
-    stateOverviewCache.set(db, dbCache);
-  }
+  const dbCache = stateOverviewCache.get(db);
   const cached = dbCache.get(key);
   if (cached && cached.expiresAt > now) {
     return cached.promise;
   }
   const promise = loadStateOverview(db, args, preloaded).catch((err) => {
-    const cur = stateOverviewCache.get(db);
+    const cur = stateOverviewCache.peek(db);
     if (cur?.get(key)?.promise === promise) cur.delete(key);
     throw err;
   });

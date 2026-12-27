@@ -51,13 +51,18 @@ interface MemoizedJsonResponse {
   etag: string;
 }
 
-const commoditiesCache = new WeakMap<
-  Db,
-  Map<string, { expiresAt: number; promise: Promise<MemoizedJsonResponse> }>
->();
+import { BoundedLruMap, createDbScopedCache } from "@/lib/db/clientScopedCache";
+const MAX_COMMODITIES_ENTRIES = 64;
+const commoditiesCache = createDbScopedCache(
+  () =>
+    new BoundedLruMap<string, { expiresAt: number; promise: Promise<MemoizedJsonResponse> }>(
+      MAX_COMMODITIES_ENTRIES
+    )
+);
 
 export function resetCommoditiesCacheForTests(db?: Db): void {
   if (db) commoditiesCache.delete(db);
+  else commoditiesCache.clear();
 }
 
 function memoizeJson(payload: unknown): MemoizedJsonResponse {
@@ -341,17 +346,13 @@ function getCachedCommoditiesPayload(
   }
   const key = `${dbName}:${exchange ?? "all"}:${scopeFull}`;
   const now = Date.now();
-  let dbCache = commoditiesCache.get(db);
-  if (!dbCache) {
-    dbCache = new Map();
-    commoditiesCache.set(db, dbCache);
-  }
+  const dbCache = commoditiesCache.get(db);
   const cached = dbCache.get(key);
   if (cached && cached.expiresAt > now) {
     return cached.promise;
   }
   const promise = computeCommoditiesPayload(db, exchange, scopeFull).catch((err) => {
-    const cur = commoditiesCache.get(db);
+    const cur = commoditiesCache.peek(db);
     if (cur?.get(key)?.promise === promise) cur.delete(key);
     throw err;
   });

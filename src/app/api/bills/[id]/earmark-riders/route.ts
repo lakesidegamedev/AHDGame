@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { ObjectId } from "mongodb";
 import { z } from "zod";
+import { assertSameOrigin } from "@/lib/api/assertSameOrigin";
 import { errorResponse, handleRouteError } from "@/lib/api/errors";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { requireAuth, requireAuthWithCharacter } from "@/lib/api/requireAuth";
@@ -95,6 +96,8 @@ export async function GET(_request: Request, { params }: Params) {
 
 export async function POST(request: Request, { params }: Params) {
   try {
+    const originError = assertSameOrigin(request);
+    if (originError) return originError;
     const auth = await requireAuthWithCharacter();
     if (!auth.ok) return auth.response;
 

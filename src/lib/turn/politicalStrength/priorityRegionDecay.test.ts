@@ -41,17 +41,45 @@ function makeFakeDb(parties: FakePartyRow[], stateRows: FakeStateRow[]) {
             party.priorityRegion.stateIds = update.$set["priorityRegion.stateIds"];
             return { modifiedCount: 1 };
           },
+          bulkWrite: async (
+            ops: Array<{
+              updateOne: {
+                filter: { _id: ObjectId };
+                update: { $set: { "priorityRegion.stateIds": string[] } };
+              };
+            }>
+          ) => {
+            let modifiedCount = 0;
+            for (const op of ops) {
+              const party = parties.find((p) => p._id.equals(op.updateOne.filter._id));
+              if (!party?.priorityRegion) continue;
+              party.priorityRegion.stateIds = op.updateOne.update.$set["priorityRegion.stateIds"];
+              modifiedCount += 1;
+            }
+            return { modifiedCount };
+          },
         } as unknown as ReturnType<T extends never ? never : never>;
       }
       if (name === "statePartyOrg") {
         return {
-          find: (filter: { countryId: string; partyId: string; stateId: { $in: string[] } }) => ({
+          find: (filter: {
+            countryId?: string;
+            partyId?: string;
+            stateId?: { $in: string[] };
+            $or?: Array<{ countryId: string; partyId: string; stateId: { $in: string[] } }>;
+          }) => ({
             toArray: async () =>
-              stateRows.filter(
-                (r) =>
-                  r.countryId === filter.countryId &&
-                  r.partyId === filter.partyId &&
-                  filter.stateId.$in.includes(r.stateId)
+              stateRows.filter((r) =>
+                filter.$or
+                  ? filter.$or.some(
+                      (clause) =>
+                        r.countryId === clause.countryId &&
+                        r.partyId === clause.partyId &&
+                        clause.stateId.$in.includes(r.stateId)
+                    )
+                  : r.countryId === filter.countryId &&
+                    r.partyId === filter.partyId &&
+                    filter.stateId!.$in.includes(r.stateId)
               ),
           }),
         } as unknown as ReturnType<T extends never ? never : never>;

@@ -153,10 +153,15 @@ interface RegionEconomyBaseSnapshot {
 }
 
 const REGION_ECONOMY_CACHE_TTL_MS = 30_000;
-const regionEconomyBaseCache = new WeakMap<
-  Db,
-  Map<string, { expiresAt: number; promise: Promise<RegionEconomyBaseSnapshot | null> }>
->();
+import { BoundedLruMap, createDbScopedCache } from "@/lib/db/clientScopedCache";
+const MAX_REGION_ECONOMY_ENTRIES = 256;
+const regionEconomyBaseCache = createDbScopedCache(
+  () =>
+    new BoundedLruMap<
+      string,
+      { expiresAt: number; promise: Promise<RegionEconomyBaseSnapshot | null> }
+    >(MAX_REGION_ECONOMY_ENTRIES)
+);
 
 registerSectorCacheInvalidator((db) => {
   regionEconomyBaseCache.delete(db);
@@ -610,17 +615,13 @@ function getRegionEconomyBaseSnapshot(
   }
   const key = `${dbName}:${countryId}:${stateId}`;
   const now = Date.now();
-  let dbCache = regionEconomyBaseCache.get(db);
-  if (!dbCache) {
-    dbCache = new Map();
-    regionEconomyBaseCache.set(db, dbCache);
-  }
+  const dbCache = regionEconomyBaseCache.get(db);
   const cached = dbCache.get(key);
   if (cached && cached.expiresAt > now) {
     return cached.promise;
   }
   const promise = loadRegionEconomyBaseSnapshot(db, countryId, stateId).catch((err) => {
-    const cur = regionEconomyBaseCache.get(db);
+    const cur = regionEconomyBaseCache.peek(db);
     if (cur?.get(key)?.promise === promise) cur.delete(key);
     throw err;
   });

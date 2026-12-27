@@ -68,7 +68,11 @@ export async function POST(request: Request, { params }: RouteParams) {
         txDb,
         corporation._id,
         new ObjectId(loanId),
-        parsed.data.action
+        parsed.data.action,
+        {
+          userId: auth.user.userId,
+          activeCharacterId: auth.user.activeCharacterId ?? null,
+        }
       );
       if (!result.ok) {
         return errorResponse(400, result.error);

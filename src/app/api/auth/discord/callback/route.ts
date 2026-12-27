@@ -8,6 +8,7 @@ import { getClientIp, getBaseUrl } from "@/lib/utils/network";
 import { getCfFingerprint } from "@/lib/utils/cfFingerprint";
 import { appHandbackPage, shouldHandBackToApp } from "@/lib/discordAppHandback";
 import { AUTH_LIMITS, checkRateLimit } from "@/lib/api/rateLimit";
+import { timingSafeCompare } from "@/lib/api/timingSafeCompare";
 import { authConfig } from "@/lib/config/auth";
 import { runOAuthLogin } from "@/lib/auth/oauth/providerLogin";
 import { runOAuthLink } from "@/lib/auth/oauth/providerLink";
@@ -94,7 +95,7 @@ export async function GET(request: Request) {
   // Verify state token
   const storedState = cookieStore.get("discord_oauth_state")?.value;
 
-  if (!storedState || storedState !== state) {
+  if (!storedState || !timingSafeCompare(storedState, state)) {
     audit("invalid_state");
     return linkRedirect(resultUrl("error", "invalid_state"));
   }
