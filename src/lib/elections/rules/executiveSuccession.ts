@@ -167,6 +167,10 @@ const SUCCESSION_RULES: Readonly<Record<string, SuccessionRule>> = {
   "IT:parliamentaryRepublic": pm(),
   "FI:parliamentaryRepublic": pm(),
   "TR:parliamentaryRepublic": pm(),
+  "TR:presidential": rule("president", {
+    ...DIRECT_ELECTION,
+    actingLabel: "Vice President",
+  }),
   "GR:parliamentaryRepublic": pm(),
   "HU:parliamentaryRepublic": pm(),
   "PL:parliamentaryRepublic": pm(),

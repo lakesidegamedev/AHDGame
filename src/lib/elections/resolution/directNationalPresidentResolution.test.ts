@@ -129,17 +129,15 @@ describe("directNationalPresidentResolution", () => {
     vi.clearAllMocks();
     const cId = new ObjectId();
     db.collection("electionCandidates").find.mockReturnValue({
-      toArray: vi
-        .fn()
-        .mockResolvedValue([
-          {
-            _id: cId,
-            electionId: election._id,
-            characterName: "Alice",
-            party: "p1",
-            status: "active",
-          },
-        ]),
+      toArray: vi.fn().mockResolvedValue([
+        {
+          _id: cId,
+          electionId: election._id,
+          characterName: "Alice",
+          party: "p1",
+          status: "active",
+        },
+      ]),
     });
     const tally = {
       electionId: election._id,
@@ -222,25 +220,23 @@ describe("directNationalPresidentResolution", () => {
       status: "active",
     };
     db.collection("electionCandidates").find.mockReturnValue({
-      toArray: vi
-        .fn()
-        .mockResolvedValue([
-          winner,
-          {
-            _id: c2,
-            electionId: election._id,
-            characterName: "Lee",
-            party: "kr_ppp",
-            status: "active",
-          },
-          {
-            _id: c3,
-            electionId: election._id,
-            characterName: "Park",
-            party: "ind",
-            status: "active",
-          },
-        ]),
+      toArray: vi.fn().mockResolvedValue([
+        winner,
+        {
+          _id: c2,
+          electionId: election._id,
+          characterName: "Lee",
+          party: "kr_ppp",
+          status: "active",
+        },
+        {
+          _id: c3,
+          electionId: election._id,
+          characterName: "Park",
+          party: "ind",
+          status: "active",
+        },
+      ]),
     });
     const tally = {
       electionId: election._id,

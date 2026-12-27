@@ -10,8 +10,8 @@ import {
 } from "@/lib/constants/currencyCodes";
 import { displayQuote, validDisplayRate } from "@/lib/currency/rules/display";
 import { currencySymbolSep } from "@/lib/currency/symbolSep";
-import { formatFundsCompact, formatFundsCompact1dp } from "@/lib/utils/formattersCore";
-import { currencySymbolFor } from "./supplyMoneyFormat";
+import { formatFundsCompact1dp } from "@/lib/utils/formattersCore";
+import { currencySymbolFor, formatScaledMagnitude } from "./supplyMoneyFormat";
 
 export interface BudgetCompactFormatOptions {
   /** Prefix positive non-zero values with "+". */
@@ -264,7 +264,9 @@ export function useBudgetCurrencyFormat(
       }
       const body = options?.oneDecimal
         ? formatFundsCompact1dp(converted, resolved.displaySymbol)
-        : formatFundsCompact(converted, resolved.displaySymbol);
+        : Math.abs(converted) < 0.5
+          ? `${resolved.displaySymbol}0`
+          : `${converted < 0 ? "-" : ""}${formatScaledMagnitude(Math.abs(converted), resolved.displaySymbol)}`;
       if (options?.signed && converted >= 0.5 && !body.startsWith("+") && !body.startsWith("-")) {
         return `+${body}`;
       }

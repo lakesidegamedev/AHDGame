@@ -52,11 +52,11 @@ export function OmnibusProgramStarter({
   const [search, setSearch] = useState("");
   const [domainFilter, setDomainFilter] = useState("all");
   const [selectedLevelById, setSelectedLevelById] = useState<Record<string, 1 | 2 | 3 | 4>>({});
+  const budgetFmt = useBudgetCurrencyFormat(currencyCode);
 
   if (availablePrograms.length === 0 && startedPrograms.length === 0) return null;
 
   const compact = usesCompactBudgetScale(referenceTotal);
-  const budgetFmt = useBudgetCurrencyFormat(currencyCode);
   const fmt = (v: number | null | undefined) =>
     budgetFmt.formatCompact(v, { compactScale: compact });
   const fmtSigned = (v: number | null | undefined) =>

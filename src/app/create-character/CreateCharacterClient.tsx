@@ -869,7 +869,7 @@ function useCreateCharacterClientContext() {
       <p className="mt-1 text-muted">
         You can create a second character in another country in {secondProfileRemainingHours}{" "}
         hour(s) (24 hours after your first character). Unlocks at{" "}
-        {secondProfileUnlockDate.toLocaleString()}.
+        {`${secondProfileUnlockDate.toISOString().slice(0, 16).replace("T", " ")} UTC`}.
       </p>
     </div>
   ) : null;

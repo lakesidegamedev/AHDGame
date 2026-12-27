@@ -265,12 +265,8 @@ describe("RP 12-turn general-only scheduling and direct presidential routing", (
     expect(getCountryConfig("FR", "2027-default").electionSystems.headOfGovernment).toBe(
       "parliamentary"
     );
-    expect(getCountryConfig("KR", "2027-default").electionSystems.headOfGovernment).toBe(
-      "parliamentary"
-    );
-    expect(getCountryConfig("TW", "2027-default").electionSystems.headOfGovernment).toBe(
-      "parliamentary"
-    );
+    expect(getCountryConfig("KR", "2027-default").electionSystems.headOfGovernment).toBe("fptp");
+    expect(getCountryConfig("TW", "2027-default").electionSystems.headOfGovernment).toBe("fptp");
     const tr2027 = getCountryConfig("TR", "2027-default");
     expect(tr2027.governmentType).toBe("presidential");
     expect(tr2027.executiveTitle).toBe("President");

@@ -24,12 +24,12 @@ const COST_CLASS_LABELS: Record<ResetAction["costClass"], string> = {
 
 function formatStrength(strength: number, costClass: ResetAction["costClass"]): string {
   const durationTurns = costClass === "Staff" ? 12 : 24;
-  if (!Number.isFinite(strength)) return "-";
+  if (!Number.isFinite(strength)) return "—";
   return `+${strength.toFixed(2)} pts · ${durationTurns} turns`;
 }
 
 function formatOperatingCost(cost: number, currencySymbol: string): string {
-  if (!Number.isFinite(cost)) return "-";
+  if (!Number.isFinite(cost)) return "—";
   if (cost <= 0) return "No cash cost";
   return `${currencySymbol}${Math.round(cost).toLocaleString()}`;
 }

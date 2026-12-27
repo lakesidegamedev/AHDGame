@@ -2,6 +2,7 @@ import {
   COUNTRIES_WITH_BESPOKE_PRESIDENTIAL_ELECTIONS,
   type CountryId,
 } from "@/lib/constants/countriesCoreTables";
+import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 
 /**
  * Only the US electoral-college race and bespoke presidential engines (NG)
@@ -16,7 +17,7 @@ export function usesLegacyPresidentialCampaign(election: {
   const countryId = election.countryId ?? "US";
   return (
     election.electionType === "president" &&
-    (countryId === "US" ||
+    (countryHasFeature("usLib", countryId) ||
       COUNTRIES_WITH_BESPOKE_PRESIDENTIAL_ELECTIONS.has(countryId as CountryId))
   );
 }
