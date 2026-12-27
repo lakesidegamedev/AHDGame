@@ -6,6 +6,7 @@ import {
   ANTAGONIST_EXAMPLE_JSON,
   DOCTRINE_BY_COUNTRY,
   buildAntagonistSystemPrompt,
+  resolveDoctrineForCountry,
 } from "./prompts";
 
 function extractSchemaActionTypes(): string[] {
@@ -44,17 +45,28 @@ describe("antagonist runner prompts", () => {
 
   it("embeds every allowed action type, forbids invented names, and avoids em/en dashes", () => {
     const schemaTypes = extractSchemaActionTypes();
-    for (const countryId of ["RU", "CN"] as const) {
+    for (const countryId of ["RU", "CN", "DE", "UK", "JP"] as const) {
       const prompt = buildAntagonistSystemPrompt(countryId);
       expect(prompt).toBe(DOCTRINE_BY_COUNTRY[countryId].systemPrompt);
       for (const actionType of schemaTypes) {
         expect(prompt, `${countryId} missing ${actionType}`).toContain(`- ${actionType}:`);
       }
       expect(prompt).toContain("diplomatic_outreach");
+      expect(prompt).toContain("policyGoals");
       expect(prompt).toContain("no_action");
       expect(prompt).toContain(ANTAGONIST_EXAMPLE_JSON);
       expect(prompt.includes("\u2014")).toBe(false);
       expect(prompt.includes("\u2013")).toBe(false);
+    }
+  });
+
+  it("provides coalition fallback doctrines for promoted countries", () => {
+    for (const countryId of ["FR", "BR", "PL", "TR", "IT", "SE", "NG"] as const) {
+      const doctrine = resolveDoctrineForCountry(countryId);
+      expect(doctrine.id).toBe(`${countryId.toLowerCase()}-coalition-doctrine`);
+      expect(doctrine.stateFile).toBe(`${countryId.toLowerCase()}-doctrine.json`);
+      expect(doctrine.systemPrompt).toContain("policyGoals");
+      expect(doctrine.systemPrompt.includes("\u2014")).toBe(false);
     }
   });
 

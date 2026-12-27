@@ -12,6 +12,7 @@ export const ANTAGONIST_ACTION_KINDS = [
   "lower_tariff",
   "impose_embargo",
   "lift_embargo",
+  "nationalize_foreign_asset",
   "support_war",
   "join_war",
   "conduct_war",
@@ -75,6 +76,7 @@ const BASE_COOLDOWN_TURNS: Readonly<Record<AntagonistActionKind, number>> = Obje
   lower_tariff: 12,
   impose_embargo: 12,
   lift_embargo: 12,
+  nationalize_foreign_asset: 24,
   cyber_op: 12,
   join_war: 6,
   conduct_war: 6,
@@ -141,6 +143,7 @@ export interface AntagonistGuardrailInput {
   militaryReadiness?: number;
   debtToGdpRatio?: number;
   approvalRating?: number;
+  hasEmbargoOrTensionPressure?: boolean;
   isNuclearAction?: boolean;
 }
 
@@ -149,6 +152,7 @@ export type AntagonistGuardrailBlockReason =
   | "nuclear_disallowed_by_bridge"
   | "daily_action_cap_reached"
   | "action_cooldown_active"
+  | "nationalization_requires_aggression_or_pressure"
   | "war_readiness_below_threshold"
   | "war_debt_above_threshold"
   | "war_approval_below_threshold";
@@ -266,6 +270,21 @@ export function evaluateAntagonistGuardrails(
         cooldownRemainingTurns: maxRemaining,
       };
     }
+  }
+
+  if (
+    input.actionKind === "nationalize_foreign_asset" &&
+    input.config.aggression === "cautious" &&
+    input.hasEmbargoOrTensionPressure !== true
+  ) {
+    return {
+      allowed: false,
+      reason: "nationalization_requires_aggression_or_pressure",
+      effectiveCap,
+      usedInWindow,
+      remainingActionsInWindow,
+      cooldownRemainingTurns: 0,
+    };
   }
 
   if (WAR_ESCALATION_ACTIONS.has(input.actionKind)) {

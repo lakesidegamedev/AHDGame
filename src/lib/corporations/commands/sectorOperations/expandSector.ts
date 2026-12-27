@@ -67,6 +67,7 @@ import { corpToSectorCountrySpread } from "@/lib/currency/sectorFxSpread";
 import { isCorporateSectorDuplicateKey } from "@/lib/corporations/sectorLocation";
 import { insufficientCapitalMessage } from "@/lib/currency/insufficientCapitalMessage";
 import { loadCommandEconomyBlockedCountries } from "@/lib/economy/queries/commandEconomyMarketGate";
+import { checkInvestmentSanctions } from "@/lib/trade/queries/investmentSanctions";
 import type { CountryId } from "@/lib/constants/countries";
 import { fetchCorporationNationalSectorSharePercent } from "@/lib/corporations/marketShare";
 import {
@@ -255,6 +256,18 @@ export async function expandSector(request: Request, { params }: RouteParams) {
           gameState?.currentYear ??
           STARTING_YEAR +
             Math.floor((Math.max(1, gameState?.currentTurn ?? 0) - 1) / TURNS_PER_YEAR);
+        if (corporation.countryId !== state.countryId) {
+          const sanctionsVerdict = await checkInvestmentSanctions(db, {
+            originCountryId: corporation.countryId,
+            targetCountryId: state.countryId,
+            currentTurn: gameState?.currentTurn ?? 0,
+            currentYear: quoteYear,
+            preset: worldPreset,
+          });
+          if (sanctionsVerdict.blocked) {
+            return errorResponse(403, sanctionsVerdict.message);
+          }
+        }
         const strategies =
           preview || strategyId
             ? await loadFoundingStrategies(db, {

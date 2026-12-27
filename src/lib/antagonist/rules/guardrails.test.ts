@@ -191,4 +191,59 @@ describe("antagonist guardrails", () => {
       }).allowed
     ).toBe(true);
   });
+
+  it("gates nationalize_foreign_asset by aggression/pressure and 24-turn cooldown", () => {
+    const cautious = {
+      ...defaultEvilKeirConfig(),
+      enabled: true,
+      mode: "active" as const,
+      aggression: "cautious" as const,
+    };
+    const opportunistic = { ...cautious, aggression: "opportunistic" as const };
+
+    expect(cooldownTurnsForAction("nationalize_foreign_asset", "opportunistic")).toBe(24);
+    expect(
+      evaluateAntagonistGuardrails({
+        config: cautious,
+        currentTurn: 40,
+        actionKind: "nationalize_foreign_asset",
+        targetCountryId: "US",
+        recentDecisions: [],
+        hasEmbargoOrTensionPressure: false,
+      }).reason
+    ).toBe("nationalization_requires_aggression_or_pressure");
+
+    expect(
+      evaluateAntagonistGuardrails({
+        config: cautious,
+        currentTurn: 40,
+        actionKind: "nationalize_foreign_asset",
+        targetCountryId: "US",
+        recentDecisions: [],
+        hasEmbargoOrTensionPressure: true,
+      }).allowed
+    ).toBe(true);
+
+    expect(
+      evaluateAntagonistGuardrails({
+        config: opportunistic,
+        currentTurn: 40,
+        actionKind: "nationalize_foreign_asset",
+        targetCountryId: "US",
+        recentDecisions: [
+          {
+            turn: 30,
+            actionKind: "nationalize_foreign_asset",
+            targetCountryId: "US",
+            acted: true,
+            source: "evil-keir",
+          },
+        ],
+      })
+    ).toMatchObject({
+      allowed: false,
+      reason: "action_cooldown_active",
+      cooldownRemainingTurns: 14,
+    });
+  });
 });

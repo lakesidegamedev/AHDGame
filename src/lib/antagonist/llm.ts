@@ -9,8 +9,23 @@ import { servicesConfig } from "@/lib/config/services";
 import type { CountryId } from "@/lib/constants/countries";
 import { isModelRefusal } from "./rules/refusal";
 
-/** Countries where DeepSeek models are skipped unless explicitly opted in. */
-const DEEPSEEK_SENSITIVE_COUNTRIES: ReadonlySet<CountryId> = new Set(["CN"]);
+/** Chinese-origin model name fragments blocked across all countries unless explicitly opted in. */
+export const BLOCKED_CN_ANTAGONIST_MODEL_TOKENS: readonly string[] = Object.freeze([
+  "deepseek",
+  "qwen",
+  "glm",
+  "mimo",
+  "hunyuan",
+  "hy4",
+  "big-pickle",
+  "iceman",
+]);
+
+/** True when a model identifier matches the strict non-Chinese runtime blocklist. */
+export function isBlockedCnAntagonistModel(model: string): boolean {
+  const normalized = model.toLowerCase();
+  return BLOCKED_CN_ANTAGONIST_MODEL_TOKENS.some((token) => normalized.includes(token));
+}
 
 export type AntagonistAttemptOutcome = "ok" | "error_or_timeout" | "refusal" | "invalid_json";
 
@@ -24,6 +39,8 @@ export interface AntagonistLlmOptions {
   messages: OllamaChatMessage[];
   primaryModel?: string;
   fallbackModels?: string[];
+  allowCnModels?: boolean;
+  /** @deprecated Use allowCnModels. Kept for backwards compatibility. */
   allowCnDeepseek?: boolean;
   apiKey?: string;
   baseUrl?: string;
@@ -86,24 +103,26 @@ function payloadContainsRefusal(payload: Record<string, unknown>): boolean {
 
 /** Resolves the ordered primary + fallback model list for a country turn. */
 export function resolveAntagonistModelChain(
-  countryId: CountryId,
+  _countryId: CountryId,
   options?: {
     primaryModel?: string;
     fallbackModels?: string[];
+    allowCnModels?: boolean;
+    /** @deprecated Use allowCnModels. Kept for backwards compatibility. */
     allowCnDeepseek?: boolean;
   }
 ): string[] {
   const primary = options?.primaryModel ?? servicesConfig.antagonistModel();
   const fallbacks = options?.fallbackModels ?? servicesConfig.antagonistFallbackModels();
-  const allowCnDeepseek = options?.allowCnDeepseek ?? servicesConfig.antagonistAllowCnDeepseek();
-  const skipDeepseek = DEEPSEEK_SENSITIVE_COUNTRIES.has(countryId) && !allowCnDeepseek;
+  const allowCnModels =
+    options?.allowCnModels ?? options?.allowCnDeepseek ?? servicesConfig.antagonistAllowCnModels();
 
   const seen = new Set<string>();
   const chain: string[] = [];
   for (const raw of [primary, ...fallbacks]) {
     const model = raw.trim();
     if (!model || seen.has(model)) continue;
-    if (skipDeepseek && model.toLowerCase().includes("deepseek")) continue;
+    if (!allowCnModels && isBlockedCnAntagonistModel(model)) continue;
     seen.add(model);
     chain.push(model);
   }
@@ -120,6 +139,7 @@ export async function callAntagonistLlm(
   const chain = resolveAntagonistModelChain(options.countryId, {
     primaryModel: options.primaryModel,
     fallbackModels: options.fallbackModels,
+    allowCnModels: options.allowCnModels,
     allowCnDeepseek: options.allowCnDeepseek,
   });
 

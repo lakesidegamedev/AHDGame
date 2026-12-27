@@ -58,6 +58,7 @@ import { CURRENCY_SYMBOLS, getSeedCurrencyCode } from "@/lib/constants/currencie
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import type { CountryId } from "@/lib/constants/countries";
 import { isPrivateEnterpriseBlocked } from "@/lib/economy/queries/privateEnterpriseGate";
+import { checkInvestmentSanctions } from "@/lib/trade/queries/investmentSanctions";
 import {
   planEquityPrimaryPlacement,
   prepareEquityPrimaryPlacement,
@@ -203,6 +204,29 @@ async function foundCorporationInTransaction({
   // currentTurnAtFounding is reused below for founding records.
   const foundingGameState = await getGameState(db);
   const currentTurnAtFounding = foundingGameState?.currentTurn ?? 0;
+
+  if (headquartersState) {
+    const hqState = await statesCollection(db).findOne(
+      { _id: headquartersState },
+      { projection: { countryId: 1 } }
+    );
+    if (hqState?.countryId && hqState.countryId !== character.countryId) {
+      const yearAtCheck =
+        foundingGameState?.currentYear ??
+        (foundingGameState?.startingYear ?? STARTING_YEAR) +
+          Math.floor((Math.max(1, currentTurnAtFounding) - 1) / TURNS_PER_YEAR);
+      const sanctionsVerdict = await checkInvestmentSanctions(db, {
+        originCountryId: character.countryId,
+        targetCountryId: hqState.countryId,
+        currentTurn: currentTurnAtFounding,
+        currentYear: yearAtCheck,
+        preset: worldPreset,
+      });
+      if (sanctionsVerdict.blocked) {
+        return fail(403, sanctionsVerdict.message);
+      }
+    }
+  }
 
   const founderUser = await usersCollection(db).findOne(
     { _id: new ObjectId(userId) },

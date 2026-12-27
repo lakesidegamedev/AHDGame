@@ -2,27 +2,28 @@
 /**
  * Standalone Project Evil Keir runner.
  *
- * Runs strictly outside processTurn as two independent state brains:
- *   - RU -> moscow-doctrine.json
- *   - CN -> beijing-doctrine.json
+ * Runs strictly outside processTurn with independent per-country state files
+ * and bounded concurrency across any configured full-sim NPP country.
  *
  * Flow per country: GET /brief -> callAntagonistLlm -> POST /act.
  */
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import type { CountryId } from "@/lib/constants/countries";
+import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { callAntagonistLlm } from "@/lib/antagonist/llm";
-import { DOCTRINE_BY_COUNTRY, type AntagonistRunnerCountry } from "@/lib/antagonist/rules/prompts";
-
-type SupportedCountry = AntagonistRunnerCountry;
+import {
+  DEFAULT_ANTAGONIST_RUNNER_COUNTRIES,
+  resolveDoctrineForCountry,
+} from "@/lib/antagonist/rules/prompts";
 
 interface RunnerState {
   doctrineId: string;
-  countryId: SupportedCountry;
+  countryId: CountryId;
   lastTurn: number | null;
   lastRunAt: string | null;
   lastAction: string | null;
   lastModelUsed: string | null;
+  lastPolicyGoals: string[];
   fallbackUsed: boolean;
   recentMemory: Array<{ turn: number; action: string; note: string }>;
 }
@@ -30,16 +31,37 @@ interface RunnerState {
 interface CliOptions {
   once: boolean;
   shadow: boolean;
-  countries: SupportedCountry[];
+  countries: CountryId[];
+  concurrency: number;
   stateDir: string;
   baseUrl: string;
   intervalMs: number;
 }
 
+function parseCountryList(raw: string): CountryId[] {
+  const seen = new Set<CountryId>();
+  for (const part of raw.split(",")) {
+    const code = part.trim().toUpperCase();
+    if (!code) continue;
+    if (!(code in COUNTRY_CONFIGS)) {
+      throw new Error(`Unsupported country code: ${code}.`);
+    }
+    seen.add(code as CountryId);
+  }
+  if (seen.size === 0) {
+    throw new Error("At least one valid country code is required.");
+  }
+  return Array.from(seen);
+}
+
 function parseCliArgs(argv: string[]): CliOptions {
   let once = false;
   let shadow = false;
-  let countries: SupportedCountry[] = ["RU", "CN"];
+  const envCountries = process.env.EVIL_KEIR_COUNTRIES?.trim();
+  let countries: CountryId[] = envCountries
+    ? parseCountryList(envCountries)
+    : [...DEFAULT_ANTAGONIST_RUNNER_COUNTRIES];
+  let concurrency = 2;
   let stateDir = process.env.EVIL_KEIR_STATE_DIR?.trim() || "/var/lib/evil-keir";
   let baseUrl = process.env.EVIL_KEIR_BASE_URL?.trim() || "http://127.0.0.1:3000";
   let intervalMs = 300_000;
@@ -51,11 +73,16 @@ function parseCliArgs(argv: string[]): CliOptions {
     } else if (arg === "--shadow") {
       shadow = true;
     } else if (arg === "--country" && argv[i + 1]) {
-      const value = argv[i + 1].trim().toUpperCase();
-      if (value !== "RU" && value !== "CN") {
-        throw new Error(`Unsupported --country value: ${value}. Use RU or CN.`);
+      countries = parseCountryList(argv[i + 1]);
+      i += 1;
+    } else if (arg === "--countries" && argv[i + 1]) {
+      countries = parseCountryList(argv[i + 1]);
+      i += 1;
+    } else if (arg === "--concurrency" && argv[i + 1]) {
+      const parsed = Number(argv[i + 1]);
+      if (Number.isFinite(parsed)) {
+        concurrency = Math.min(8, Math.max(1, Math.round(parsed)));
       }
-      countries = [value];
       i += 1;
     } else if (arg === "--state-dir" && argv[i + 1]) {
       stateDir = argv[i + 1].trim();
@@ -76,13 +103,14 @@ function parseCliArgs(argv: string[]): CliOptions {
     once,
     shadow,
     countries,
+    concurrency,
     stateDir,
     baseUrl: baseUrl.endsWith("/") ? baseUrl.slice(0, -1) : baseUrl,
     intervalMs,
   };
 }
 
-function emptyState(countryId: SupportedCountry, doctrineId: string): RunnerState {
+function emptyState(countryId: CountryId, doctrineId: string): RunnerState {
   return {
     doctrineId,
     countryId,
@@ -90,6 +118,7 @@ function emptyState(countryId: SupportedCountry, doctrineId: string): RunnerStat
     lastRunAt: null,
     lastAction: null,
     lastModelUsed: null,
+    lastPolicyGoals: [],
     fallbackUsed: false,
     recentMemory: [],
   };
@@ -97,7 +126,7 @@ function emptyState(countryId: SupportedCountry, doctrineId: string): RunnerStat
 
 async function readState(
   filePath: string,
-  countryId: SupportedCountry,
+  countryId: CountryId,
   doctrineId: string
 ): Promise<RunnerState> {
   try {
@@ -106,6 +135,9 @@ async function readState(
     return {
       ...emptyState(countryId, doctrineId),
       ...parsed,
+      lastPolicyGoals: Array.isArray(parsed.lastPolicyGoals)
+        ? parsed.lastPolicyGoals.filter((g): g is string => typeof g === "string").slice(0, 5)
+        : [],
       recentMemory: Array.isArray(parsed.recentMemory) ? parsed.recentMemory.slice(-10) : [],
     };
   } catch {
@@ -118,12 +150,38 @@ async function saveState(filePath: string, state: RunnerState): Promise<void> {
   await writeFile(filePath, `${JSON.stringify(state, null, 2)}\n`, "utf8");
 }
 
+function parsePolicyGoals(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((entry): entry is string => typeof entry === "string")
+    .map((entry) => entry.trim().slice(0, 160))
+    .filter((entry) => entry.length > 0)
+    .slice(0, 5);
+}
+
+async function runWithConcurrency<T>(
+  items: readonly T[],
+  limit: number,
+  worker: (item: T) => Promise<void>
+): Promise<void> {
+  const queue = [...items];
+  const workerCount = Math.min(Math.max(1, limit), queue.length);
+  const workers = Array.from({ length: workerCount }, async () => {
+    while (queue.length > 0) {
+      const next = queue.shift();
+      if (next === undefined) return;
+      await worker(next);
+    }
+  });
+  await Promise.all(workers);
+}
+
 async function runCountryOnce(
-  countryId: SupportedCountry,
+  countryId: CountryId,
   token: string,
   options: CliOptions
 ): Promise<void> {
-  const doctrine = DOCTRINE_BY_COUNTRY[countryId];
+  const doctrine = resolveDoctrineForCountry(countryId);
   const statePath = path.join(options.stateDir, doctrine.stateFile);
   const state = await readState(statePath, countryId, doctrine.id);
 
@@ -145,7 +203,7 @@ async function runCountryOnce(
   }
 
   const llm = await callAntagonistLlm({
-    countryId: countryId as CountryId,
+    countryId,
     messages: [
       { role: "system", content: doctrine.systemPrompt },
       {
@@ -153,6 +211,7 @@ async function runCountryOnce(
         content: JSON.stringify({
           doctrine: doctrine.id,
           recentMemory: state.recentMemory.slice(-5),
+          lastPolicyGoals: state.lastPolicyGoals,
           brief,
         }),
       },
@@ -174,6 +233,7 @@ async function runCountryOnce(
     typeof llm.parsed.rationale === "string" && llm.parsed.rationale.trim().length > 0
       ? llm.parsed.rationale.trim()
       : "Strategic posture maintained.";
+  const policyGoals = parsePolicyGoals(llm.parsed.policyGoals);
 
   const actRes = await fetch(`${options.baseUrl}/api/internal/antagonist/${countryId}/act`, {
     method: "POST",
@@ -184,6 +244,7 @@ async function runCountryOnce(
     body: JSON.stringify({
       action,
       rationale,
+      ...(policyGoals.length > 0 ? { policyGoals } : {}),
       modelUsed: llm.modelUsed,
       fallbackUsed: llm.fallbackUsed,
       ...(options.shadow ? { dryRun: true } : {}),
@@ -207,6 +268,7 @@ async function runCountryOnce(
   state.lastRunAt = new Date().toISOString();
   state.lastAction = actionType;
   state.lastModelUsed = llm.modelUsed;
+  state.lastPolicyGoals = policyGoals;
   state.fallbackUsed = llm.fallbackUsed;
   state.recentMemory = [
     ...state.recentMemory.slice(-9),
@@ -233,9 +295,9 @@ async function main(): Promise<void> {
 
   const options = parseCliArgs(process.argv.slice(2));
   const runPass = async () => {
-    for (const countryId of options.countries) {
-      await runCountryOnce(countryId, token, options);
-    }
+    await runWithConcurrency(options.countries, options.concurrency, (countryId) =>
+      runCountryOnce(countryId, token, options)
+    );
   };
 
   if (options.once) {

@@ -106,6 +106,34 @@ function trees(key: string): RoleDecisionTrees {
         defer(),
       ]
     ),
+    strategic_partner: choiceNode(
+      `${key}_russia`,
+      "Moscow weighs Pacific leverage",
+      "Russia can back the claimant with diplomatic and energy cover, call for restraint, or protect neutrality.",
+      [
+        responseOpt(
+          "ru_back_claimant",
+          "Back the claimant diplomatically",
+          "Offer energy supply assurances and joint exercises to signal alignment.",
+          { escalation: 3 }
+        ),
+        responseOpt(
+          "ru_mediate",
+          "Call for multilateral restraint",
+          "Urge both powers into talks.",
+          {
+            talks: 2,
+          }
+        ),
+        responseOpt(
+          "ru_trade_hedge",
+          "Preserve trade neutrality",
+          "Keep Pacific commodity lanes open while avoiding sanctions entanglement.",
+          { concession: 1 }
+        ),
+        defer(),
+      ]
+    ),
     neighbor: choiceNode(
       `${key}_neighbor`,
       "A crisis on the doorstep",
@@ -207,7 +235,7 @@ function outcomes(scale: number): GlobalResponseOutcome[] {
       description: "Sanctioning governments cut electronics trade with the claimant.",
       priority: 45,
       conditions: [{ axis: "sanctions", min: 5 }],
-      trackDeltas: { tradeShock: 15, brinkmanship: 4 },
+      trackDeltas: { tradeShock: 15, brinkmanship: 4, taiwanStraitTension: 8 },
       tensionDelta: 3,
       tradeSanction: {
         participationAxis: "sanctions",
@@ -218,6 +246,7 @@ function outcomes(scale: number): GlobalResponseOutcome[] {
       effectsByRole: {
         belligerent: [electronicsShock(3 * scale, "Chip sanctions")],
         backer_a: [electronicsShock(1 * scale, "Chip supply disruption")],
+        strategic_partner: [electronicsShock(1 * scale, "Chip supply disruption")],
         neighbor: [electronicsShock(1 * scale, "Chip supply disruption")],
       },
       wireMessage: "Chip sanctions cut electronics trade across the Pacific.",
@@ -228,11 +257,12 @@ function outcomes(scale: number): GlobalResponseOutcome[] {
       description: "Shows of force push the confrontation up the ladder.",
       priority: 40,
       conditions: [{ axis: "escalation", min: 5 }],
-      trackDeltas: { brinkmanship: 15, tradeShock: 10 },
+      trackDeltas: { brinkmanship: 15, tradeShock: 10, taiwanStraitTension: 12 },
       tensionDelta: 6,
       effectsByRole: {
         belligerent: [electronicsShock(2 * scale, "Strait shipping disruption")],
         backer_a: [electronicsShock(2 * scale, "Strait shipping disruption")],
+        strategic_partner: [electronicsShock(1 * scale, "Strait shipping disruption")],
         neighbor: [
           electronicsShock(2 * scale, "Strait shipping disruption"),
           cfx("flat", "metric", "economy", "inflation", 0.002 * scale, "Shipping costs"),
@@ -309,6 +339,7 @@ function responseEvent(
       defaultOptionIdByRole: {
         belligerent: "defer_response",
         backer_a: "defer_response",
+        strategic_partner: "defer_response",
         neighbor: "defer_response",
         bloc: "defer_response",
         bystander: "defer_response",
@@ -343,7 +374,7 @@ export const PACIFIC_STRAIT_DEF: LivingConflictDef = {
   key: PACIFIC_STRAIT_KEY,
   type: "geopolitical",
   name: "Pacific Strait Crisis",
-  fromYear: 2028,
+  fromYear: 2027,
   untilYear: 2045,
   autoOpen: true,
   minimumOpeningPressure: 1,
@@ -352,9 +383,10 @@ export const PACIFIC_STRAIT_DEF: LivingConflictDef = {
   participants: {
     belligerents: ["CN"],
     backerA: "US",
+    strategicPartners: ["RU"],
     neighbors: ["JP", "KR", "PH", "AU", "VN", "IN"],
     blocMembers: ["UK", "FR", "DE", "IT", "CA"],
-    bystanders: ["BR", "NG", "IE", "SE", "TR", "PL", "ES", "RU"],
+    bystanders: ["BR", "NG", "IE", "SE", "TR", "PL", "ES"],
   },
   roleResolver: defaultRoleResolver,
   tracks: {
@@ -362,6 +394,7 @@ export const PACIFIC_STRAIT_DEF: LivingConflictDef = {
     talks: { initial: 10 },
     deterrence: { initial: 30 },
     tradeShock: { initial: 0 },
+    taiwanStraitTension: { initial: 20 },
     exhaustion: { initial: 0 },
     worldTension: { initial: 0 },
     waveSignal: { initial: 0, max: 1000 },
@@ -372,13 +405,13 @@ export const PACIFIC_STRAIT_DEF: LivingConflictDef = {
       key: "brinkmanship_drift",
       everyTurns: 4,
       phaseKeys: ["posturing", "exclusion_zone", "quarantine"],
-      trackDeltas: { brinkmanship: 2 },
+      trackDeltas: { brinkmanship: 2, taiwanStraitTension: 2 },
     },
     {
       key: "quarantine_shipping",
       everyTurns: 4,
       phaseKeys: ["quarantine", "standoff"],
-      trackDeltas: { tradeShock: 3 },
+      trackDeltas: { tradeShock: 3, taiwanStraitTension: 3 },
     },
     {
       key: "standoff_alarm",
@@ -392,7 +425,7 @@ export const PACIFIC_STRAIT_DEF: LivingConflictDef = {
       key: "talks_progress",
       everyTurns: 2,
       phaseKeys: ["talks"],
-      trackDeltas: { talks: 1, brinkmanship: -1, tradeShock: -1 },
+      trackDeltas: { talks: 1, brinkmanship: -1, tradeShock: -1, taiwanStraitTension: -1 },
     },
     { key: "wave_active", phaseKeys: ACTIVE, trackDeltas: { recoveryTurns: -1000 } },
     {
@@ -403,6 +436,7 @@ export const PACIFIC_STRAIT_DEF: LivingConflictDef = {
         exhaustion: -1,
         brinkmanship: -1,
         tradeShock: -1,
+        taiwanStraitTension: -1,
         talks: -1,
       },
     },
@@ -609,6 +643,7 @@ export const PACIFIC_STRAIT_DEF: LivingConflictDef = {
             defaultOptionIdByRole: {
               belligerent: "defer_response",
               backer_a: "defer_response",
+              strategic_partner: "defer_response",
               neighbor: "defer_response",
               bloc: "defer_response",
               bystander: "defer_response",

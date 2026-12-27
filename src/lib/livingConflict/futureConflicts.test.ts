@@ -133,22 +133,19 @@ describe("post-2027 living-conflict registry", () => {
     ]);
     expect(livingConflictDef("ai_labour_shock")?.fromYear).toBe(2029);
     expect(livingConflictDef("pacific_strait_crisis")).toMatchObject({
-      fromYear: 2028,
+      fromYear: 2027,
       untilYear: 2045,
     });
     expect(livingConflictDef("infrastructure_cyberattack")?.fromYear).toBe(2028);
   });
 
-  it.each([AI_LABOUR_SHOCK_DEF, PACIFIC_STRAIT_DEF, INFRASTRUCTURE_CYBERATTACK_DEF])(
+  it.each([AI_LABOUR_SHOCK_DEF, INFRASTRUCTURE_CYBERATTACK_DEF])(
     "$key is inert in the 2027 opening and needs live pressure to open",
     async (def) => {
       const opening = build2027ConflictOpening(def, { countries: WORLD, populations: {} });
       expect(opening).toMatchObject({ hasOpened: false, status: "dormant" });
       const { db } = fakeDb({ [def.key]: opening });
-      const participants =
-        def.key === PACIFIC_STRAIT_DEF.key
-          ? resolveConflictParticipants(def, WORLD)
-          : memberParticipants(["UK"]);
+      const participants = memberParticipants(["UK"]);
       const early = await driveConflictTurn(db, def, participants, 1249, 2027, 5);
       expect(early.state.hasOpened).toBe(false);
       const noPressure = await driveConflictTurn(db, def, participants, 1250, 2030, 0);
@@ -158,6 +155,28 @@ describe("post-2027 living-conflict registry", () => {
         for (const event of phase.events) expect(event.headline).not.toMatch(/[–—]/);
     }
   );
+
+  it("pacific_strait_crisis opens in 2027 posturing with calibrated tracks", () => {
+    const opening = build2027ConflictOpening(PACIFIC_STRAIT_DEF, {
+      countries: WORLD,
+      populations: {},
+    });
+    expect(opening).toMatchObject({
+      hasOpened: true,
+      status: "active",
+      phaseLevel: 1,
+      openingDisposition: "inherited",
+      tracks: {
+        brinkmanship: 32,
+        talks: 25,
+        deterrence: 40,
+        tradeShock: 12,
+        taiwanStraitTension: 32,
+      },
+    });
+    for (const phase of PACIFIC_STRAIT_DEF.phases)
+      for (const event of phase.events) expect(event.headline).not.toMatch(/[–—]/);
+  });
 
   it.each([AI_LABOUR_SHOCK_DEF, PACIFIC_STRAIT_DEF, INFRASTRUCTURE_CYBERATTACK_DEF])(
     "$key resolves with no player or government action",
@@ -248,8 +267,13 @@ describe("Pacific strait crisis", () => {
   const def = PACIFIC_STRAIT_DEF;
   const participants = resolveConflictParticipants(def, WORLD);
 
-  it("names China as claimant, the United States as guarantor and counts both as principals", () => {
-    expect(participants).toMatchObject({ belligerents: ["CN"], backerA: "US" });
+  it("names China as claimant, the United States as guarantor, Russia as strategic partner, and counts principals", () => {
+    const withRussia = resolveConflictParticipants(def, new Set([...WORLD, "RU"]));
+    expect(withRussia).toMatchObject({
+      belligerents: ["CN"],
+      backerA: "US",
+      strategicPartners: ["RU"],
+    });
     expect(def.severeRoles).toEqual(["belligerent", "backer_a"]);
   });
 

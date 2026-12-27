@@ -48,6 +48,7 @@ import { isStrategyBuildSite } from "@/lib/corporations/sectorLocation";
 import { getSectorTechEffects } from "@/lib/techTree/rules/selectors";
 import { getEraUnitScale } from "@/lib/constants/sectorSeedEra";
 import { resolvePresetIdFromGameState } from "@/lib/world/presetId";
+import { checkInvestmentSanctions } from "@/lib/trade/queries/investmentSanctions";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import {
   anchorToCorpLiquidCapital,
@@ -925,6 +926,19 @@ export async function placeCapacityBuild(
 
   const blocked = capacityChangeBlock(sector, !!input.financing);
   if (blocked) return fail(blocked.status, "blocked", blocked.error);
+
+  if (corporation.countryId !== countryId) {
+    const sanctionsVerdict = await checkInvestmentSanctions(db, {
+      originCountryId: corporation.countryId,
+      targetCountryId: countryId,
+      currentTurn,
+      currentYear,
+      preset: resolvePresetIdFromGameState(gameState),
+    });
+    if (sanctionsVerdict.blocked) {
+      return fail(403, "blocked", sanctionsVerdict.message);
+    }
+  }
 
   const succeed = (
     status: number,

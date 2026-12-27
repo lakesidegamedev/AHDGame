@@ -2,9 +2,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 
-const { createSystemNewsPostMock, logWireEventMock } = vi.hoisted(() => ({
+const { createSystemNewsPostMock, logWireEventMock, nationalizeSectorMock } = vi.hoisted(() => ({
   createSystemNewsPostMock: vi.fn(),
   logWireEventMock: vi.fn(),
+  nationalizeSectorMock: vi.fn(),
 }));
 
 vi.mock("@/lib/news", () => ({
@@ -12,6 +13,9 @@ vi.mock("@/lib/news", () => ({
 }));
 vi.mock("@/lib/wireEvent", () => ({
   logWireEvent: (...args: unknown[]) => logWireEventMock(...args),
+}));
+vi.mock("@/lib/nationalization/ownershipTransition", () => ({
+  nationalizeSector: (...args: unknown[]) => nationalizeSectorMock(...args),
 }));
 
 import { executeAntagonistAction } from "./act";
@@ -229,5 +233,143 @@ describe("antagonist CN pending-government head resolution", () => {
     expect(outcome.status).toBe(409);
     expect(outcome.body).toMatchObject({ ok: false });
     expect(logWireEventMock).not.toHaveBeenCalled();
+  });
+
+  it("keeps nationalize_foreign_asset 100% side-effect free in dry-run/shadow mode", async () => {
+    seedPendingCnWorld(db, {
+      enabled: true,
+      mode: "shadow",
+      aggression: "hawkish",
+      countries: ["CN", "RU"],
+      dailyActionCap: 4,
+      nukeLockoutTurn: 48,
+    });
+    const sectorId = new ObjectId();
+
+    const outcome = await executeAntagonistAction(db as unknown as Db, "RU", {
+      action: {
+        type: "nationalize_foreign_asset",
+        sectorId: sectorId.toString(),
+        targetCountryId: "US",
+        compensationTier: "discounted",
+      },
+      rationale: "Shadow rehearsal of asset seizure response.",
+      modelUsed: "muse-spark-open",
+      dryRun: true,
+    });
+
+    expect(outcome.status).toBe(200);
+    expect(outcome.body).toMatchObject({ ok: true, executed: false, shadow: true });
+    expect(nationalizeSectorMock).not.toHaveBeenCalled();
+    expect(logWireEventMock).not.toHaveBeenCalled();
+  });
+
+  it("delegates active nationalize_foreign_asset to nationalizeSector and emits country_brief", async () => {
+    seedPendingCnWorld(db, {
+      enabled: true,
+      mode: "active",
+      aggression: "opportunistic",
+      countries: ["CN", "RU"],
+      dailyActionCap: 4,
+      nukeLockoutTurn: 48,
+    });
+    const headId = new ObjectId();
+    const sectorId = new ObjectId();
+    const ownerCorpId = new ObjectId();
+    const natCorpId = new ObjectId();
+
+    db.collection("electedOfficials")
+      .find()
+      .toArray.mockResolvedValue([{ officeType: "president", nppId: headId }]);
+    db.collection("npps").findOne.mockResolvedValue({ _id: headId, name: "Seated RU President" });
+    db.collection("corporateSectors").findOne.mockResolvedValue({
+      _id: sectorId,
+      corporationId: ownerCorpId,
+      countryId: "RU",
+      sectorType: "energy",
+    });
+    db.collection("corporations").findOne.mockResolvedValue({
+      _id: ownerCorpId,
+      name: "Acme Oil",
+      countryId: "US",
+      countryOwnerId: null,
+      isNationalized: false,
+    });
+    nationalizeSectorMock.mockResolvedValue({
+      nationalCorporationId: natCorpId,
+      compensationPaid: 500_000,
+      resultingSectorId: sectorId,
+    });
+
+    const outcome = await executeAntagonistAction(db as unknown as Db, "RU", {
+      action: {
+        type: "nationalize_foreign_asset",
+        sectorId: sectorId.toString(),
+        targetCountryId: "US",
+        compensationTier: "discounted",
+      },
+      rationale: "Counter-sanctions response targeting foreign energy asset.",
+      modelUsed: "muse-spark-open",
+    });
+
+    expect(outcome.status).toBe(200);
+    expect(outcome.body).toMatchObject({ ok: true, executed: true, executionStatus: "executed" });
+    expect(nationalizeSectorMock).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        countryId: "RU",
+        sectorId,
+        tier: "discounted",
+      })
+    );
+    expect(logWireEventMock).toHaveBeenCalledWith(
+      "country_brief",
+      expect.stringContaining("Acme Oil")
+    );
+  });
+
+  it("rejects nationalize_foreign_asset when the target sector is domestically owned", async () => {
+    seedPendingCnWorld(db, {
+      enabled: true,
+      mode: "active",
+      aggression: "hawkish",
+      countries: ["CN", "RU"],
+      dailyActionCap: 4,
+      nukeLockoutTurn: 48,
+    });
+    const headId = new ObjectId();
+    const sectorId = new ObjectId();
+    const ownerCorpId = new ObjectId();
+
+    db.collection("electedOfficials")
+      .find()
+      .toArray.mockResolvedValue([{ officeType: "president", nppId: headId }]);
+    db.collection("npps").findOne.mockResolvedValue({ _id: headId, name: "Seated RU President" });
+    db.collection("corporateSectors").findOne.mockResolvedValue({
+      _id: sectorId,
+      corporationId: ownerCorpId,
+      countryId: "RU",
+      sectorType: "energy",
+    });
+    db.collection("corporations").findOne.mockResolvedValue({
+      _id: ownerCorpId,
+      name: "Domestic Energy",
+      countryId: "RU",
+      countryOwnerId: null,
+      isNationalized: false,
+    });
+
+    const outcome = await executeAntagonistAction(db as unknown as Db, "RU", {
+      action: {
+        type: "nationalize_foreign_asset",
+        sectorId: sectorId.toString(),
+      },
+      rationale: "Should fail domestic check.",
+      modelUsed: "muse-spark-open",
+    });
+
+    expect(outcome.status).toBe(200);
+    expect(outcome.body).toMatchObject({ ok: true, executed: false, executionStatus: "rejected" });
+    expect(nationalizeSectorMock).not.toHaveBeenCalled();
   });
 });
