@@ -6,18 +6,40 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { Figure } from "@/components/ui/Figure";
 import type { DiplomacyHubSnapshot } from "@/lib/diplomacy/queries/loadDiplomacyHub";
 import type { DiplomacyPreviewResult } from "@/lib/diplomacy/rules/diplomacyPreview";
 
-type HubTab = "situation" | "relations" | "wars" | "sanctions" | "orgs";
+type HubTab = "situation" | "threads" | "relations" | "wars" | "sanctions" | "orgs";
 
 const TABS: ReadonlyArray<{ id: HubTab; label: string }> = [
   { id: "situation", label: "Situation Room" },
+  { id: "threads", label: "Inbox & Threads" },
   { id: "relations", label: "Relations & Treaties" },
   { id: "wars", label: "Active Wars" },
   { id: "sanctions", label: "Sanctions & Embargoes" },
   { id: "orgs", label: "Orgs & Wire" },
 ];
+
+const THREAD_INTENT_OPTIONS = [
+  "note",
+  "assurance",
+  "protest",
+  "ultimatum",
+  "ceasefire_proposal",
+  "non_aggression_pact",
+  "bilateral_defense_pact",
+  "sanctions_relief_offer",
+  "mediation_offer",
+] as const;
+
+const ULTIMATUM_CONSEQUENCE_OPTIONS = [
+  "embargo_all",
+  "embargo_commodity",
+  "raise_tariff",
+  "condemn_on_wire",
+  "war_escalation_warning",
+] as const;
 
 const STATUS_BADGE_COLOR = {
   war: "error",
@@ -50,6 +72,18 @@ export default function DiplomacyHubClient({ initialData }: { initialData: Diplo
   const [previewLoading, setPreviewLoading] = useState(false);
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [previewResult, setPreviewResult] = useState<DiplomacyPreviewResult | null>(null);
+  const [threadTo, setThreadTo] = useState(initialData.countryIds.find((c) => c !== "US") ?? "RU");
+  const [threadIntent, setThreadIntent] = useState<(typeof THREAD_INTENT_OPTIONS)[number]>("note");
+  const [threadSubject, setThreadSubject] = useState("");
+  const [threadBody, setThreadBody] = useState("");
+  const [ultimatumTurns, setUltimatumTurns] = useState(24);
+  const [ultimatumConsequence, setUltimatumConsequence] =
+    useState<(typeof ULTIMATUM_CONSEQUENCE_OPTIONS)[number]>("embargo_all");
+  const [actionBusy, setActionBusy] = useState(false);
+  const [actionFeedback, setActionFeedback] = useState<{
+    tone: "success" | "error";
+    text: string;
+  } | null>(null);
 
   const filteredRelations = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -113,6 +147,101 @@ export default function DiplomacyHubClient({ initialData }: { initialData: Diplo
       setPreviewResult(null);
     } finally {
       setPreviewLoading(false);
+    }
+  }
+
+  async function submitThread() {
+    setActionBusy(true);
+    setActionFeedback(null);
+    try {
+      const res = await fetch("/api/world/diplomacy/threads", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          toCountry: threadTo,
+          intent: threadIntent,
+          subject: threadSubject,
+          body: threadBody,
+          ...(threadIntent === "ultimatum"
+            ? {
+                deadlineTurns: ultimatumTurns,
+                ultimatumConsequence: { kind: ultimatumConsequence, durationTurns: 24 },
+              }
+            : {}),
+        }),
+      });
+      const body = (await res.json().catch(() => null)) as { error?: string } | null;
+      if (!res.ok) {
+        setActionFeedback({ tone: "error", text: body?.error ?? "Failed to send dispatch." });
+        return;
+      }
+      setThreadSubject("");
+      setThreadBody("");
+      setActionFeedback({ tone: "success", text: "Diplomatic dispatch sent." });
+      await refreshHub();
+    } finally {
+      setActionBusy(false);
+    }
+  }
+
+  async function handleThreadResponse(
+    threadId: string,
+    action: "accept" | "reject" | "reply" | "withdraw"
+  ) {
+    setActionBusy(true);
+    setActionFeedback(null);
+    try {
+      const res = await fetch(`/api/world/diplomacy/threads/${threadId}/respond`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action,
+          body:
+            action === "accept"
+              ? "Accepted via diplomatic channel."
+              : action === "reject"
+                ? "Rejected via diplomatic channel."
+                : action === "withdraw"
+                  ? "Withdrawn by sender."
+                  : "Acknowledged.",
+        }),
+      });
+      const body = (await res.json().catch(() => null)) as { error?: string; note?: string } | null;
+      if (!res.ok) {
+        setActionFeedback({ tone: "error", text: body?.error ?? "Could not respond to thread." });
+        return;
+      }
+      setActionFeedback({ tone: "success", text: body?.note ?? "Response recorded." });
+      await refreshHub();
+    } finally {
+      setActionBusy(false);
+    }
+  }
+
+  async function triggerSecondarySanction(intermediaryCountry: string, commodity: string) {
+    setActionBusy(true);
+    setActionFeedback(null);
+    try {
+      const res = await fetch("/api/world/diplomacy/sanctions/secondary", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ targetCountry: intermediaryCountry, commodity, durationTurns: 24 }),
+      });
+      const body = (await res.json().catch(() => null)) as { error?: string } | null;
+      if (!res.ok) {
+        setActionFeedback({
+          tone: "error",
+          text: body?.error ?? "Failed to impose secondary sanctions.",
+        });
+        return;
+      }
+      setActionFeedback({
+        tone: "success",
+        text: `Secondary sanctions imposed on ${intermediaryCountry} (${commodity}).`,
+      });
+      await refreshHub();
+    } finally {
+      setActionBusy(false);
     }
   }
 
@@ -198,6 +327,18 @@ export default function DiplomacyHubClient({ initialData }: { initialData: Diplo
             );
           })}
         </nav>
+
+        {actionFeedback && (
+          <div
+            className={`rounded-lg border px-3 py-2 text-body-sm ${
+              actionFeedback.tone === "success"
+                ? "border-success/30 bg-success/10 text-success"
+                : "border-error/30 bg-error/10 text-error"
+            }`}
+          >
+            {actionFeedback.text}
+          </div>
+        )}
 
         {(tab === "relations" || tab === "sanctions") && (
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
@@ -466,190 +607,515 @@ export default function DiplomacyHubClient({ initialData }: { initialData: Diplo
           </div>
         )}
 
-        {tab === "relations" && (
-          <Card title="Bilateral relations & treaties" padding="none">
-            {filteredRelations.length === 0 ? (
-              <div className="p-6">
-                <EmptyState
-                  title="No matching bilateral relations"
-                  description="Try clearing the filter or inspecting an individual country page."
+        {tab === "threads" && (
+          <div className="grid gap-6 lg:grid-cols-3">
+            <Card title="Send dispatch">
+              <div className="space-y-3">
+                <div className="grid grid-cols-2 gap-2">
+                  <label className="text-body-sm text-muted">
+                    Recipient
+                    <select
+                      value={threadTo}
+                      onChange={(e) => setThreadTo(e.target.value as typeof threadTo)}
+                      className="mt-1 w-full rounded-lg border border-card-border bg-card-muted px-2.5 py-2 text-body text-foreground"
+                    >
+                      {data.countryIds.map((c) => (
+                        <option key={c} value={c}>
+                          {c}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="text-body-sm text-muted">
+                    Intent
+                    <select
+                      value={threadIntent}
+                      onChange={(e) =>
+                        setThreadIntent(e.target.value as (typeof THREAD_INTENT_OPTIONS)[number])
+                      }
+                      className="mt-1 w-full rounded-lg border border-card-border bg-card-muted px-2.5 py-2 text-body text-foreground"
+                    >
+                      {THREAD_INTENT_OPTIONS.map((opt) => (
+                        <option key={opt} value={opt}>
+                          {opt.replace(/_/g, " ")}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+                {threadIntent === "ultimatum" && (
+                  <div className="grid grid-cols-2 gap-2 rounded-lg border border-warning/30 bg-warning/10 p-2.5">
+                    <label className="text-body-sm text-foreground">
+                      Deadline (turns)
+                      <input
+                        type="number"
+                        min={6}
+                        max={96}
+                        value={ultimatumTurns}
+                        onChange={(e) => setUltimatumTurns(Number(e.target.value) || 24)}
+                        className="mt-1 w-full rounded border border-card-border bg-card px-2 py-1 text-body-sm"
+                      />
+                    </label>
+                    <label className="text-body-sm text-foreground">
+                      Auto-fire consequence
+                      <select
+                        value={ultimatumConsequence}
+                        onChange={(e) =>
+                          setUltimatumConsequence(
+                            e.target.value as (typeof ULTIMATUM_CONSEQUENCE_OPTIONS)[number]
+                          )
+                        }
+                        className="mt-1 w-full rounded border border-card-border bg-card px-2 py-1 text-body-sm"
+                      >
+                        {ULTIMATUM_CONSEQUENCE_OPTIONS.map((c) => (
+                          <option key={c} value={c}>
+                            {c.replace(/_/g, " ")}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
+                )}
+                <input
+                  type="text"
+                  value={threadSubject}
+                  onChange={(e) => setThreadSubject(e.target.value)}
+                  placeholder="Subject (e.g. Border demilitarization demand)"
+                  maxLength={140}
+                  className="w-full rounded-lg border border-card-border bg-card-muted px-3 py-2 text-body text-foreground placeholder:text-muted"
                 />
+                <textarea
+                  value={threadBody}
+                  onChange={(e) => setThreadBody(e.target.value)}
+                  placeholder="Short diplomatic message (RP text sanitized automatically)..."
+                  rows={4}
+                  maxLength={1200}
+                  className="w-full rounded-lg border border-card-border bg-card-muted px-3 py-2 text-body text-foreground placeholder:text-muted"
+                />
+                <Button
+                  className="w-full"
+                  size="sm"
+                  onClick={submitThread}
+                  isLoading={actionBusy}
+                  disabled={!threadSubject.trim() || !threadBody.trim()}
+                >
+                  {threadIntent === "ultimatum" ? "Issue auto-firing ultimatum" : "Send dispatch"}
+                </Button>
               </div>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[640px] text-left text-body-sm">
-                  <thead className="border-b border-card-border bg-card-muted text-muted">
-                    <tr>
-                      <th className="px-4 py-2.5 font-medium">Pair</th>
-                      <th className="px-4 py-2.5 font-medium">Standing</th>
-                      <th className="px-4 py-2.5 font-medium">Shared orgs</th>
-                      <th className="px-4 py-2.5 font-medium">Tariff lines</th>
-                      <th className="px-4 py-2.5 font-medium">Quick links</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-card-border">
-                    {filteredRelations.map((row) => (
-                      <tr key={row.key} className="hover:bg-card-elevated/40">
-                        <td className="px-4 py-2.5 font-mono font-semibold text-foreground">
-                          {row.countryA} ↔ {row.countryB}
-                        </td>
-                        <td className="px-4 py-2.5">
-                          <Badge color={STATUS_BADGE_COLOR[row.status]}>{row.status}</Badge>
-                        </td>
-                        <td className="px-4 py-2.5 text-muted">
-                          {row.sharedOrgs.length > 0 ? row.sharedOrgs.join(", ") : "—"}
-                        </td>
-                        <td className="px-4 py-2.5 font-mono tabular-nums text-foreground">
-                          {row.tariffCount}
-                        </td>
-                        <td className="px-4 py-2.5">
-                          <div className="flex gap-2">
-                            <Link
-                              href={`/country/${row.countryA.toLowerCase()}`}
-                              className="text-primary hover:underline"
+            </Card>
+
+            <div className="lg:col-span-2">
+              <Card title={`Diplomatic threads (${data.threads.length})`}>
+                {data.threads.length === 0 ? (
+                  <EmptyState
+                    title="No diplomatic threads yet"
+                    description="Open notes, pacts, protests, or auto-firing ultimatums with any country."
+                  />
+                ) : (
+                  <div className="space-y-3">
+                    {data.threads.map((t) => (
+                      <div
+                        key={t.id}
+                        className="rounded-lg border border-card-border bg-card-muted p-3"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-mono font-semibold text-foreground">
+                              {t.fromCountry} → {t.toCountry}
+                            </span>
+                            <Badge color={t.intent === "ultimatum" ? "error" : "info"}>
+                              {t.intent.replace(/_/g, " ")}
+                            </Badge>
+                            <Badge
+                              color={
+                                t.status === "accepted"
+                                  ? "success"
+                                  : t.status === "expired_fired" || t.status === "rejected"
+                                    ? "error"
+                                    : "default"
+                              }
                             >
-                              {row.countryA}
-                            </Link>
-                            <Link
-                              href={`/country/${row.countryB.toLowerCase()}`}
-                              className="text-primary hover:underline"
-                            >
-                              {row.countryB}
-                            </Link>
+                              {t.status.replace(/_/g, " ")}
+                            </Badge>
                           </div>
-                        </td>
-                      </tr>
+                          <span className="text-body-sm text-muted">
+                            Turn {t.createdTurn}
+                            {t.deadlineTurn !== null ? ` · due ${t.deadlineTurn}` : ""}
+                          </span>
+                        </div>
+                        <div className="mt-1 font-medium text-foreground">{t.subject}</div>
+                        <p className="mt-0.5 text-body-sm text-muted">{t.body}</p>
+                        {t.ultimatumConsequence && (
+                          <div className="mt-1 text-body-sm text-warning">
+                            Auto-fire consequence: {t.ultimatumConsequence.replace(/_/g, " ")}
+                          </div>
+                        )}
+                        {t.resolutionNote && (
+                          <div className="mt-1 text-body-sm text-foreground">
+                            {t.resolutionNote}
+                          </div>
+                        )}
+                        {t.status === "open" && (
+                          <div className="mt-2.5 flex flex-wrap gap-2">
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              disabled={actionBusy}
+                              onClick={() => handleThreadResponse(t.id, "accept")}
+                            >
+                              Accept
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              disabled={actionBusy}
+                              onClick={() => handleThreadResponse(t.id, "reject")}
+                            >
+                              Reject
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              disabled={actionBusy}
+                              onClick={() => handleThreadResponse(t.id, "reply")}
+                            >
+                              Acknowledge
+                            </Button>
+                          </div>
+                        )}
+                      </div>
                     ))}
-                  </tbody>
-                </table>
-              </div>
+                  </div>
+                )}
+              </Card>
+            </div>
+          </div>
+        )}
+
+        {tab === "relations" && (
+          <div className="space-y-6">
+            {data.pacts.length > 0 && (
+              <Card title="Active bilateral pacts">
+                <div className="flex flex-wrap gap-2">
+                  {data.pacts.map((p) => (
+                    <Badge key={p.id} color="success">
+                      {p.countryA} ↔ {p.countryB}: {p.kind.replace(/_/g, " ")} (until turn{" "}
+                      {p.expiresTurn})
+                    </Badge>
+                  ))}
+                </div>
+              </Card>
             )}
-          </Card>
+            <Card title="Bilateral relations & treaties" padding="none">
+              {filteredRelations.length === 0 ? (
+                <div className="p-6">
+                  <EmptyState
+                    title="No matching bilateral relations"
+                    description="Try clearing the filter or inspecting an individual country page."
+                  />
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[640px] text-left text-body-sm">
+                    <thead className="border-b border-card-border bg-card-muted text-muted">
+                      <tr>
+                        <th className="px-4 py-2.5 font-medium">Pair</th>
+                        <th className="px-4 py-2.5 font-medium">Standing</th>
+                        <th className="px-4 py-2.5 font-medium">Score</th>
+                        <th className="px-4 py-2.5 font-medium">Shared orgs</th>
+                        <th className="px-4 py-2.5 font-medium">Tariff lines</th>
+                        <th className="px-4 py-2.5 font-medium">Quick links</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-card-border">
+                      {filteredRelations.map((row) => (
+                        <tr key={row.key} className="hover:bg-card-elevated/40">
+                          <td className="px-4 py-2.5 font-mono font-semibold text-foreground">
+                            {row.countryA} ↔ {row.countryB}
+                          </td>
+                          <td className="px-4 py-2.5">
+                            <Badge color={STATUS_BADGE_COLOR[row.status]}>{row.status}</Badge>
+                          </td>
+                          <td className="px-4 py-2.5 font-mono tabular-nums text-foreground">
+                            {data.standingByPair[row.key] ?? 0}
+                          </td>
+                          <td className="px-4 py-2.5 text-muted">
+                            {row.sharedOrgs.length > 0 ? row.sharedOrgs.join(", ") : "—"}
+                          </td>
+                          <td className="px-4 py-2.5 font-mono tabular-nums text-foreground">
+                            {row.tariffCount}
+                          </td>
+                          <td className="px-4 py-2.5">
+                            <div className="flex gap-2">
+                              <Link
+                                href={`/country/${row.countryA.toLowerCase()}`}
+                                className="text-primary hover:underline"
+                              >
+                                {row.countryA}
+                              </Link>
+                              <Link
+                                href={`/country/${row.countryB.toLowerCase()}`}
+                                className="text-primary hover:underline"
+                              >
+                                {row.countryB}
+                              </Link>
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </Card>
+          </div>
         )}
 
         {tab === "wars" && (
-          <Card title="Active wars & treaty entries">
-            {data.wars.length === 0 ? (
-              <EmptyState
-                title="No active wars"
-                description="Declared wars, coalition entries, and live peace offers will appear here."
-              />
-            ) : (
-              <div className="space-y-4">
-                {data.wars.map((war) => (
-                  <div
-                    key={war.id}
-                    className="rounded-lg border border-card-border bg-card-muted p-4"
-                  >
-                    <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                      <div>
-                        <div className="flex flex-wrap items-center gap-2">
-                          <h3 className="text-body-lg font-semibold text-foreground">{war.name}</h3>
-                          <Badge color="error">{war.status.replace(/_/g, " ")}</Badge>
-                          <Badge color="default">{war.type.replace(/_/g, " ")}</Badge>
-                          {war.warGoal && <Badge color="info">Goal: {war.warGoal}</Badge>}
-                          {war.livePeaceOfferCount > 0 && (
-                            <Badge color="warning">
-                              {war.livePeaceOfferCount} peace offer
-                              {war.livePeaceOfferCount === 1 ? "" : "s"}
-                            </Badge>
-                          )}
+          <div className="space-y-6">
+            <Card title="Active wars & treaty entries">
+              {data.wars.length === 0 ? (
+                <EmptyState
+                  title="No active wars"
+                  description="Declared wars, coalition entries, and live peace offers will appear here."
+                />
+              ) : (
+                <div className="space-y-4">
+                  {data.wars.map((war) => (
+                    <div
+                      key={war.id}
+                      className="rounded-lg border border-card-border bg-card-muted p-4"
+                    >
+                      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                        <div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <h3 className="text-body-lg font-semibold text-foreground">
+                              {war.name}
+                            </h3>
+                            <Badge color="error">{war.status.replace(/_/g, " ")}</Badge>
+                            <Badge color="default">{war.type.replace(/_/g, " ")}</Badge>
+                            {war.warGoal && <Badge color="info">Goal: {war.warGoal}</Badge>}
+                            {war.livePeaceOfferCount > 0 && (
+                              <Badge color="warning">
+                                {war.livePeaceOfferCount} peace offer
+                                {war.livePeaceOfferCount === 1 ? "" : "s"}
+                              </Badge>
+                            )}
+                          </div>
+                          <p className="mt-1 text-body-sm text-muted">
+                            Side A:{" "}
+                            <span className="font-mono text-foreground">
+                              {war.sideA.join(", ") || "Generated"}
+                            </span>{" "}
+                            · Side B:{" "}
+                            <span className="font-mono text-foreground">
+                              {war.sideB.join(", ") || "Generated"}
+                            </span>
+                          </p>
                         </div>
-                        <p className="mt-1 text-body-sm text-muted">
-                          Side A:{" "}
-                          <span className="font-mono text-foreground">
-                            {war.sideA.join(", ") || "Generated"}
-                          </span>{" "}
-                          · Side B:{" "}
-                          <span className="font-mono text-foreground">
-                            {war.sideB.join(", ") || "Generated"}
-                          </span>
-                        </p>
+                        <Link href={`/world/conflicts/${war.conflictNumber ?? war.id}`}>
+                          <Button size="sm" variant="secondary">
+                            War room
+                          </Button>
+                        </Link>
                       </div>
-                      <Link href={`/world/conflicts/${war.conflictNumber ?? war.id}`}>
-                        <Button size="sm" variant="secondary">
-                          War room
-                        </Button>
-                      </Link>
+                      {war.treatyEntries.length > 0 && (
+                        <div className="mt-3 flex flex-wrap gap-2 border-t border-card-border pt-3">
+                          {war.treatyEntries.map((entry) => (
+                            <Badge key={`${war.id}:${entry.countryId}`} color="info">
+                              {entry.countryId} joined via {entry.organizationName} (defending{" "}
+                              {entry.defending}
+                              {entry.basis ? `, ${entry.basis}` : ""})
+                            </Badge>
+                          ))}
+                        </div>
+                      )}
                     </div>
-                    {war.treatyEntries.length > 0 && (
-                      <div className="mt-3 flex flex-wrap gap-2 border-t border-card-border pt-3">
-                        {war.treatyEntries.map((entry) => (
-                          <Badge key={`${war.id}:${entry.countryId}`} color="info">
-                            {entry.countryId} joined via {entry.organizationName} (defending{" "}
-                            {entry.defending}
-                            {entry.basis ? `, ${entry.basis}` : ""})
-                          </Badge>
-                        ))}
+                  ))}
+                </div>
+              )}
+            </Card>
+            <div className="grid gap-6 lg:grid-cols-2">
+              <Card title="Pending mediation summits">
+                {data.mediations.length === 0 ? (
+                  <EmptyState
+                    title="No active mediation summits"
+                    description="Neutral third parties can broker multi-clause peace deals on live wars."
+                  />
+                ) : (
+                  <div className="space-y-2">
+                    {data.mediations.map((m) => (
+                      <div
+                        key={m.id}
+                        className="rounded-lg border border-card-border bg-card-muted p-3 text-body-sm"
+                      >
+                        <div className="flex items-center justify-between">
+                          <span className="font-semibold text-foreground">
+                            {m.mediatorCountry} mediating {m.sideACountry} vs {m.sideBCountry}
+                          </span>
+                          <Badge color="info">{m.clauseCount} clauses</Badge>
+                        </div>
+                        <p className="mt-1 text-muted">{m.summary}</p>
                       </div>
-                    )}
+                    ))}
                   </div>
-                ))}
-              </div>
-            )}
-          </Card>
+                )}
+              </Card>
+              <Card title="Recent Lend-Lease transfers">
+                {data.lendLease.length === 0 ? (
+                  <EmptyState
+                    title="No Lend-Lease transfers"
+                    description="Treasury-backed defense financing grants appear here once executed."
+                  />
+                ) : (
+                  <div className="space-y-2">
+                    {data.lendLease.map((l) => (
+                      <div
+                        key={l.id}
+                        className="flex items-center justify-between rounded-lg border border-card-border bg-card-muted px-3 py-2 text-body-sm"
+                      >
+                        <span className="font-mono font-semibold text-foreground">
+                          {l.fromCountry} → {l.toCountry}
+                        </span>
+                        <span className="text-muted">{l.purpose.replace(/_/g, " ")}</span>
+                        <Figure
+                          kind="money"
+                          value={l.amountAnchor}
+                          compact
+                          className="text-success"
+                        />
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </Card>
+            </div>
+          </div>
         )}
 
         {tab === "sanctions" && (
-          <Card title="Active sanctions, embargoes & investment lockouts" padding="none">
-            {filteredSanctions.length === 0 ? (
-              <div className="p-6">
-                <EmptyState
-                  title="No active sanctions"
-                  description="No trade embargoes or investment lockouts match your filter."
-                />
-              </div>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[760px] text-left text-body-sm">
-                  <thead className="border-b border-card-border bg-card-muted text-muted">
-                    <tr>
-                      <th className="px-4 py-2.5 font-medium">From → Target</th>
-                      <th className="px-4 py-2.5 font-medium">Type</th>
-                      <th className="px-4 py-2.5 font-medium">Scope</th>
-                      <th className="px-4 py-2.5 font-medium">Investment</th>
-                      <th className="px-4 py-2.5 font-medium">Expires</th>
-                      <th className="px-4 py-2.5 font-medium">Lift authority</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-card-border">
-                    {filteredSanctions.map((s) => (
-                      <tr key={s.id} className="hover:bg-card-elevated/40">
-                        <td className="px-4 py-2.5 font-mono font-semibold text-foreground">
-                          {s.sourceCountry} → {s.targetCountry}
-                        </td>
-                        <td className="px-4 py-2.5">
-                          <Badge
-                            color={
-                              s.kind === "investment_lockout"
-                                ? "warning"
-                                : s.kind === "org_embargo"
-                                  ? "info"
-                                  : "error"
-                            }
-                          >
-                            {SANCTION_KIND_LABELS[s.kind] ?? s.kind}
-                          </Badge>
-                        </td>
-                        <td className="px-4 py-2.5 text-muted">
-                          {s.commodity.replace(/_/g, " ")} ({s.direction})
-                        </td>
-                        <td className="px-4 py-2.5">
-                          <Badge color={s.blocksInvestment ? "warning" : "default"}>
-                            {s.blocksInvestment ? "Blocked" : "Open"}
-                          </Badge>
-                        </td>
-                        <td className="px-4 py-2.5 font-mono tabular-nums text-muted">
-                          {s.expiresTurn !== null ? `Turn ${s.expiresTurn}` : "Until lifted"}
-                        </td>
-                        <td className="px-4 py-2.5 text-muted">{s.liftAuthority}</td>
+          <div className="space-y-6">
+            <Card title="Active sanctions, embargoes & investment lockouts" padding="none">
+              {filteredSanctions.length === 0 ? (
+                <div className="p-6">
+                  <EmptyState
+                    title="No active sanctions"
+                    description="No trade embargoes or investment lockouts match your filter."
+                  />
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[760px] text-left text-body-sm">
+                    <thead className="border-b border-card-border bg-card-muted text-muted">
+                      <tr>
+                        <th className="px-4 py-2.5 font-medium">From → Target</th>
+                        <th className="px-4 py-2.5 font-medium">Type</th>
+                        <th className="px-4 py-2.5 font-medium">Scope</th>
+                        <th className="px-4 py-2.5 font-medium">Investment</th>
+                        <th className="px-4 py-2.5 font-medium">Expires</th>
+                        <th className="px-4 py-2.5 font-medium">Lift authority</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </Card>
+                    </thead>
+                    <tbody className="divide-y divide-card-border">
+                      {filteredSanctions.map((s) => (
+                        <tr key={s.id} className="hover:bg-card-elevated/40">
+                          <td className="px-4 py-2.5 font-mono font-semibold text-foreground">
+                            {s.sourceCountry} → {s.targetCountry}
+                          </td>
+                          <td className="px-4 py-2.5">
+                            <Badge
+                              color={
+                                s.kind === "investment_lockout"
+                                  ? "warning"
+                                  : s.kind === "org_embargo"
+                                    ? "info"
+                                    : "error"
+                              }
+                            >
+                              {SANCTION_KIND_LABELS[s.kind] ?? s.kind}
+                            </Badge>
+                          </td>
+                          <td className="px-4 py-2.5 text-muted">
+                            {s.commodity.replace(/_/g, " ")} ({s.direction})
+                          </td>
+                          <td className="px-4 py-2.5">
+                            <Badge color={s.blocksInvestment ? "warning" : "default"}>
+                              {s.blocksInvestment ? "Blocked" : "Open"}
+                            </Badge>
+                          </td>
+                          <td className="px-4 py-2.5 font-mono tabular-nums text-muted">
+                            {s.expiresTurn !== null ? `Turn ${s.expiresTurn}` : "Until lifted"}
+                          </td>
+                          <td className="px-4 py-2.5 text-muted">{s.liftAuthority}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </Card>
+
+            <Card title="Detected sanctions-evasion corridors (transshipment)" padding="none">
+              {data.evasionChannels.length === 0 ? (
+                <div className="p-6">
+                  <EmptyState
+                    title="No active evasion corridors"
+                    description="Neutral rerouting channels appear here when active commodity embargoes exist."
+                  />
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[700px] text-left text-body-sm">
+                    <thead className="border-b border-card-border bg-card-muted text-muted">
+                      <tr>
+                        <th className="px-4 py-2.5 font-medium">Corridor</th>
+                        <th className="px-4 py-2.5 font-medium">Commodity</th>
+                        <th className="px-4 py-2.5 font-medium">Est. reroute</th>
+                        <th className="px-4 py-2.5 font-medium">Suspicion</th>
+                        <th className="px-4 py-2.5 font-medium">Action</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-card-border">
+                      {data.evasionChannels.slice(0, 15).map((ch) => (
+                        <tr key={ch.id} className="hover:bg-card-elevated/40">
+                          <td className="px-4 py-2.5 font-mono text-foreground">
+                            {ch.enforcerCountry} →{" "}
+                            <span className="text-warning">{ch.intermediaryCountry}</span> →{" "}
+                            {ch.sanctionedCountry}
+                          </td>
+                          <td className="px-4 py-2.5 text-muted">
+                            {ch.commodity.replace(/_/g, " ")}
+                          </td>
+                          <td className="px-4 py-2.5 font-mono tabular-nums text-foreground">
+                            {Math.round(ch.rerouteShare * 100)}%
+                          </td>
+                          <td className="px-4 py-2.5">
+                            <Badge color={ch.secondarySanctionEligible ? "warning" : "default"}>
+                              {ch.suspicionScore}/100
+                            </Badge>
+                          </td>
+                          <td className="px-4 py-2.5">
+                            {ch.secondarySanctionEligible && (
+                              <Button
+                                size="sm"
+                                variant="secondary"
+                                disabled={actionBusy}
+                                onClick={() =>
+                                  triggerSecondarySanction(ch.intermediaryCountry, ch.commodity)
+                                }
+                              >
+                                Secondary sanction
+                              </Button>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </Card>
+          </div>
         )}
 
         {tab === "orgs" && (

@@ -44,6 +44,18 @@ import type {
 import { imposeEmbargo, liftEmbargo } from "@/lib/trade/commands/embargoCommands";
 import { TRADE_EMBARGO_MAX_DURATION_TURNS } from "@/lib/trade/constants";
 import { nationalizeSector } from "@/lib/nationalization/ownershipTransition";
+import {
+  DIPLOMATIC_THREAD_INTENTS,
+  ULTIMATUM_CONSEQUENCES,
+  type DiplomaticThreadIntent,
+  type UltimatumConsequence,
+} from "@/lib/db/types/diplomacy";
+import {
+  respondDiplomaticThread,
+  sendDiplomaticThread,
+} from "@/lib/diplomacy/commands/diplomaticThreads";
+import { executeLendLeaseTransfer } from "@/lib/diplomacy/commands/lendLease";
+import { LEND_LEASE_PURPOSES, type LendLeasePurpose } from "@/lib/diplomacy/rules/lendLease";
 import { logWireEvent } from "@/lib/wireEvent";
 import { isEvilKeirTargetedCountry, resolveEvilKeirConfig } from "./rules/config";
 import {
@@ -159,6 +171,41 @@ export const antagonistActionSchema = z.discriminatedUnion("type", [
     type: z.literal("wire_communique"),
     headline: z.string().trim().min(1).max(180),
     body: z.string().trim().min(1).max(1200).optional(),
+  }),
+  z.object({
+    type: z.literal("send_diplomatic_thread"),
+    targetCountryId: countryCodeSchema,
+    intent: z.enum(DIPLOMATIC_THREAD_INTENTS),
+    subject: z.string().trim().min(2).max(140),
+    body: z.string().trim().min(2).max(1200),
+    deadlineTurns: z.number().int().min(6).max(96).optional(),
+    ultimatumConsequence: z
+      .object({
+        kind: z.enum(ULTIMATUM_CONSEQUENCES),
+        commodity: z.string().trim().min(1).max(64).optional(),
+        durationTurns: z.number().int().min(6).max(120).optional(),
+      })
+      .optional(),
+  }),
+  z.object({
+    type: z.literal("respond_diplomatic_thread"),
+    threadId: z.string().trim().min(1),
+    responseAction: z.enum(["reply", "accept", "reject", "withdraw"]),
+    body: z.string().trim().min(1).max(1200),
+  }),
+  z.object({
+    type: z.literal("propose_lend_lease"),
+    targetCountryId: countryCodeSchema,
+    amountAnchor: z.number().finite().positive(),
+    purpose: z.enum(LEND_LEASE_PURPOSES),
+    note: z.string().trim().min(1).max(400),
+    conflictId: z.string().trim().min(1).optional(),
+  }),
+  z.object({
+    type: z.literal("impose_secondary_sanction"),
+    targetCountryId: countryCodeSchema,
+    commodity: z.string().trim().min(1).max(64).optional(),
+    durationTurns: z.number().int().min(1).max(TRADE_EMBARGO_MAX_DURATION_TURNS).optional(),
   }),
   z.object({
     type: z.literal("nuclear_strike"),
@@ -1209,6 +1256,89 @@ export async function executeAntagonistAction(
     acted = true;
     note = "Published diplomatic wire communique.";
     executionStatus = "executed";
+  } else if (action.type === "send_diplomatic_thread") {
+    if (!isValidCountry(action.targetCountryId)) {
+      note = "Invalid diplomatic target country.";
+      executionStatus = "rejected";
+    } else {
+      const res = await sendDiplomaticThread(db, {
+        fromCountry: countryId,
+        toCountry: action.targetCountryId,
+        actorId: head._id.toString(),
+        actorName: head.name,
+        intent: action.intent as DiplomaticThreadIntent,
+        subject: action.subject,
+        body: action.body,
+        currentTurn,
+        deadlineTurns: action.deadlineTurns,
+        ultimatumConsequence: (action.ultimatumConsequence ?? null) as UltimatumConsequence | null,
+        now,
+      });
+      acted = res.ok;
+      note = res.ok ? `Opened diplomatic thread ${res.thread._id.toString()}.` : res.error;
+      executionStatus = acted ? "executed" : "rejected";
+    }
+  } else if (action.type === "respond_diplomatic_thread") {
+    const res = await respondDiplomaticThread(db, {
+      threadId: action.threadId,
+      responderCountry: countryId,
+      actorId: head._id.toString(),
+      actorName: head.name,
+      action: action.responseAction,
+      body: action.body,
+      currentTurn,
+      now,
+    });
+    acted = res.ok;
+    note = res.ok ? res.note : res.error;
+    executionStatus = acted ? "executed" : "rejected";
+  } else if (action.type === "propose_lend_lease") {
+    if (!isValidCountry(action.targetCountryId)) {
+      note = "Invalid Lend-Lease target country.";
+      executionStatus = "rejected";
+    } else {
+      const res = await executeLendLeaseTransfer(db, {
+        fromCountry: countryId,
+        toCountry: action.targetCountryId,
+        amountAnchor: action.amountAnchor,
+        purpose: action.purpose as LendLeasePurpose,
+        note: action.note,
+        actorId: head._id.toString(),
+        actorName: head.name,
+        currentTurn,
+        conflictId: action.conflictId,
+        now,
+      });
+      acted = res.ok;
+      note = res.ok ? `Issued Lend-Lease transfer ${res.transfer._id.toString()}.` : res.error;
+      executionStatus = acted ? "executed" : "rejected";
+    }
+  } else if (action.type === "impose_secondary_sanction") {
+    const commodity = action.commodity ?? "all";
+    if (!isValidCountry(action.targetCountryId)) {
+      note = "Invalid secondary sanction target country.";
+      executionStatus = "rejected";
+    } else if (
+      commodity !== "all" &&
+      !Object.prototype.hasOwnProperty.call(COMMODITY_BASE_PRICES, commodity)
+    ) {
+      note = "Invalid secondary sanction commodity.";
+      executionStatus = "rejected";
+    } else {
+      const res = await imposeEmbargo(db, {
+        sourceCountry: countryId,
+        targetCountry: action.targetCountryId,
+        commodity: commodity as CommodityType | "all",
+        direction: "both",
+        mode: "block",
+        durationTurns: action.durationTurns ?? 24,
+        currentTurn,
+        createdBy: head._id,
+      });
+      acted = res.ok;
+      note = res.ok ? `Imposed secondary sanction embargo ${res.embargoId.toString()}.` : res.error;
+      executionStatus = acted ? "executed" : "rejected";
+    }
   }
 
   const decisionId = await recordEvilKeirDecision({

@@ -24,6 +24,12 @@ import type { BillStatus } from "@/lib/db/types/legislation";
 import { buildActiveNationalBillFilter } from "@/lib/legislature/nationalBillScope";
 import type { PersistedForeignPolicyDecision } from "@/lib/nppAutonomy/foreignPolicyShared";
 import { billsCollection } from "@/lib/db/repositories/bills";
+import type { DiplomaticThreadDoc } from "@/lib/db/types/diplomacy";
+import { diplomaticThreadsCollection } from "@/lib/db/repositories/diplomaticThreads";
+import {
+  detectSanctionsEvasionChannels,
+  type SanctionsEvasionChannel,
+} from "@/lib/diplomacy/rules/sanctionsEvasion";
 import { conflictsCollection } from "@/lib/db/repositories/conflicts";
 import { countryGameStatesCollection } from "@/lib/db/repositories/countryGameStates";
 import { crisesCollection } from "@/lib/db/repositories/crises";
@@ -182,6 +188,8 @@ export interface AntagonistBrief {
     subject: string | null;
     deadlineTurn: number | null;
   }>;
+  /** Neutral transshipment channels around embargoes involving this country. */
+  sanctionsEvasionChannels: SanctionsEvasionChannel[];
   actionBudget: {
     dailyActionCap: number;
     effectiveCap: number;
@@ -328,6 +336,7 @@ export async function buildAntagonistBrief(db: Db, countryId: CountryId): Promis
     tradeSnapshot,
     recentNews,
     recentDecisions,
+    incomingThreads,
   ] = await Promise.all([
     countryGameStatesCollection(db).findOne(
       { _id: countryId },
@@ -455,6 +464,11 @@ export async function buildAntagonistBrief(db: Db, countryId: CountryId): Promis
       )
       .sort({ turn: -1 })
       .limit(50)
+      .toArray(),
+    diplomaticThreadsCollection<DiplomaticThreadDoc>(db)
+      .find({ toCountry: countryId, status: "open" })
+      .sort({ createdAt: -1 })
+      .limit(20)
       .toArray(),
   ]);
 
@@ -640,7 +654,24 @@ export async function buildAntagonistBrief(db: Db, countryId: CountryId): Promis
       excerpt: (post.content ?? "").slice(0, 240),
       createdAt: post.createdAt.toISOString(),
     })),
-    pendingDiplomaticThreads: [],
+    pendingDiplomaticThreads: incomingThreads.map((t) => ({
+      threadId: t._id.toString(),
+      fromCountry: t.fromCountry,
+      intent: t.intent,
+      subject: t.subject,
+      deadlineTurn: t.deadlineTurn,
+    })),
+    sanctionsEvasionChannels: detectSanctionsEvasionChannels({
+      embargoes: embargoes.map((e) => ({
+        sourceCountry: e.sourceCountry,
+        targetCountry: e.targetCountry,
+        commodity: e.commodity,
+        mode: e.mode,
+        expiresTurn: e.expiresTurn,
+      })),
+      candidateCountries: Object.keys(COUNTRY_CONFIGS),
+      currentTurn,
+    }).filter((c) => c.enforcerCountry === countryId || c.intermediaryCountry === countryId),
     actionBudget: {
       dailyActionCap: evilKeirConfig.dailyActionCap,
       effectiveCap,

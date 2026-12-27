@@ -68,6 +68,9 @@ function seedPendingCnWorld(db: MockDb, evilKeirConfig: Record<string, unknown>)
     "organizationMembershipProposals",
     "organizationLeadershipElections",
     "newsPosts",
+    "diplomaticThreads",
+    "bilateralPacts",
+    "bilateralStanding",
     "nppForeignPolicyDecisions",
     "electedOfficials",
   ]) {

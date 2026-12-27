@@ -12,6 +12,22 @@ import type { PeaceOfferDoc } from "@/lib/db/types/peaceOffer";
 import type { Tariff } from "@/lib/db/types/tariff";
 import type { TradeEmbargo } from "@/lib/db/types/tradeEmbargo";
 import type { LivingConflictState } from "@/lib/livingConflict/types";
+import type {
+  BilateralPactDoc,
+  BilateralStandingDoc,
+  DiplomaticMediationDoc,
+  DiplomaticThreadDoc,
+  LendLeaseTransferDoc,
+} from "@/lib/db/types/diplomacy";
+import { bilateralPactsCollection } from "@/lib/db/repositories/bilateralPacts";
+import { bilateralStandingCollection } from "@/lib/db/repositories/bilateralStanding";
+import { diplomaticMediationsCollection } from "@/lib/db/repositories/diplomaticMediations";
+import { diplomaticThreadsCollection } from "@/lib/db/repositories/diplomaticThreads";
+import { lendLeaseTransfersCollection } from "@/lib/db/repositories/lendLeaseTransfers";
+import {
+  detectSanctionsEvasionChannels,
+  type SanctionsEvasionChannel,
+} from "@/lib/diplomacy/rules/sanctionsEvasion";
 import { conflictsCollection } from "@/lib/db/repositories/conflicts";
 import { coldWarTensionCollection } from "@/lib/db/repositories/coldWarTension";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
@@ -93,6 +109,52 @@ export interface DiplomacyHubWireItem {
   createdAt: string;
 }
 
+export interface DiplomacyHubThread {
+  id: string;
+  fromCountry: string;
+  toCountry: string;
+  intent: string;
+  subject: string;
+  body: string;
+  status: string;
+  createdTurn: number;
+  deadlineTurn: number | null;
+  ultimatumConsequence: string | null;
+  resolutionNote: string | null;
+  replyCount: number;
+}
+
+export interface DiplomacyHubPact {
+  id: string;
+  kind: string;
+  countryA: string;
+  countryB: string;
+  signedTurn: number;
+  expiresTurn: number;
+  status: string;
+}
+
+export interface DiplomacyHubMediation {
+  id: string;
+  conflictId: string;
+  mediatorCountry: string;
+  sideACountry: string;
+  sideBCountry: string;
+  clauseCount: number;
+  summary: string;
+  status: string;
+  expiresTurn: number;
+}
+
+export interface DiplomacyHubLendLease {
+  id: string;
+  fromCountry: string;
+  toCountry: string;
+  amountAnchor: number;
+  purpose: string;
+  turn: number;
+}
+
 export interface DiplomacyHubSnapshot {
   currentTurn: number;
   currentYear: number;
@@ -101,9 +163,15 @@ export interface DiplomacyHubSnapshot {
   wars: DiplomacyHubWar[];
   livingConflicts: DiplomacyHubLivingConflict[];
   sanctions: DiplomacyHubSanctionRow[];
+  evasionChannels: SanctionsEvasionChannel[];
   relations: DiplomacyHubRelationRow[];
   pendingBallots: DiplomacyHubBallot[];
   wire: DiplomacyHubWireItem[];
+  threads: DiplomacyHubThread[];
+  pacts: DiplomacyHubPact[];
+  standingByPair: Record<string, number>;
+  mediations: DiplomacyHubMediation[];
+  lendLease: DiplomacyHubLendLease[];
   countryIds: CountryId[];
 }
 
@@ -227,6 +295,11 @@ export async function loadDiplomacyHub(db: Db): Promise<DiplomacyHubSnapshot> {
     pendingMem,
     pendingLead,
     wirePosts,
+    threads,
+    pacts,
+    standings,
+    mediations,
+    lendLeaseRows,
   ] = await Promise.all([
     coldWarTensionCollection<{ level?: number; value?: number }>(db).findOne({}),
     conflictsCollection<ConflictDoc>(db)
@@ -320,6 +393,27 @@ export async function loadDiplomacyHub(db: Db): Promise<DiplomacyHubSnapshot> {
       )
       .sort({ createdAt: -1 })
       .limit(25)
+      .toArray(),
+    diplomaticThreadsCollection<DiplomaticThreadDoc>(db)
+      .find({})
+      .sort({ createdAt: -1 })
+      .limit(60)
+      .toArray(),
+    bilateralPactsCollection<BilateralPactDoc>(db)
+      .find({ status: "active" })
+      .sort({ signedTurn: -1 })
+      .limit(80)
+      .toArray(),
+    bilateralStandingCollection<BilateralStandingDoc>(db).find({}).limit(200).toArray(),
+    diplomaticMediationsCollection<DiplomaticMediationDoc>(db)
+      .find({ status: "pending" })
+      .sort({ createdAt: -1 })
+      .limit(30)
+      .toArray(),
+    lendLeaseTransfersCollection<LendLeaseTransferDoc>(db)
+      .find({})
+      .sort({ createdAt: -1 })
+      .limit(30)
       .toArray(),
   ]);
 
@@ -434,6 +528,24 @@ export async function loadDiplomacyHub(db: Db): Promise<DiplomacyHubSnapshot> {
         ? tensionDoc.value
         : null;
 
+  const countryIds = Object.keys(COUNTRY_CONFIGS).sort() as CountryId[];
+  const evasionChannels = detectSanctionsEvasionChannels({
+    embargoes: embargoes.map((e) => ({
+      sourceCountry: e.sourceCountry,
+      targetCountry: e.targetCountry,
+      commodity: e.commodity,
+      mode: e.mode,
+      expiresTurn: e.expiresTurn,
+    })),
+    candidateCountries: countryIds,
+    currentTurn,
+  });
+
+  const standingByPair: Record<string, number> = {};
+  for (const s of standings) {
+    standingByPair[s._id] = s.score;
+  }
+
   return {
     currentTurn,
     currentYear,
@@ -447,6 +559,7 @@ export async function loadDiplomacyHub(db: Db): Promise<DiplomacyHubSnapshot> {
       intensity: lc.intensity,
     })),
     sanctions,
+    evasionChannels,
     relations: buildRelationRows({
       wars,
       embargoes,
@@ -461,6 +574,49 @@ export async function loadDiplomacyHub(db: Db): Promise<DiplomacyHubSnapshot> {
       category: post.category ?? "executive",
       createdAt: post.createdAt.toISOString(),
     })),
-    countryIds: Object.keys(COUNTRY_CONFIGS).sort() as CountryId[],
+    threads: threads.map((t) => ({
+      id: t._id.toString(),
+      fromCountry: t.fromCountry,
+      toCountry: t.toCountry,
+      intent: t.intent,
+      subject: t.subject,
+      body: t.body,
+      status: t.status,
+      createdTurn: t.createdTurn,
+      deadlineTurn: t.deadlineTurn,
+      ultimatumConsequence: t.ultimatumConsequence?.kind ?? null,
+      resolutionNote: t.resolutionNote,
+      replyCount: t.replies?.length ?? 0,
+    })),
+    pacts: pacts.map((p) => ({
+      id: p._id.toString(),
+      kind: p.kind,
+      countryA: p.countryA,
+      countryB: p.countryB,
+      signedTurn: p.signedTurn,
+      expiresTurn: p.expiresTurn,
+      status: p.status,
+    })),
+    standingByPair,
+    mediations: mediations.map((m) => ({
+      id: m._id.toString(),
+      conflictId: m.conflictId,
+      mediatorCountry: m.mediatorCountry,
+      sideACountry: m.sideACountry,
+      sideBCountry: m.sideBCountry,
+      clauseCount: m.clauses?.length ?? 0,
+      summary: m.summary,
+      status: m.status,
+      expiresTurn: m.expiresTurn,
+    })),
+    lendLease: lendLeaseRows.map((l) => ({
+      id: l._id.toString(),
+      fromCountry: l.fromCountry,
+      toCountry: l.toCountry,
+      amountAnchor: l.amountAnchor,
+      purpose: l.purpose,
+      turn: l.turn,
+    })),
+    countryIds,
   };
 }

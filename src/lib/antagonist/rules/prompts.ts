@@ -55,6 +55,14 @@ export const ANTAGONIST_ACTION_SCHEMA_SPEC: Readonly<Record<AntagonistActionKind
       'offerId (string), optional termKind ("white_peace"|"indemnity"|"demilitarisation"|"region_cession"|"regime_change"), indemnityAmount (bounded by payer GDP cap), indemnityPayer, demilitarisationTurns, regionId, regionName, cedingCountry, receivingCountry, targetSystem ("parliamentaryRepublic"|"presidential"|"onePartyState"), rulingPartyId, justification',
     state_announcement: "title (string <=120 chars), message (string <=1200 chars)",
     wire_communique: "headline (string <=180 chars), optional body (string <=1200 chars)",
+    send_diplomatic_thread:
+      'targetCountryId (2-3 letter code), intent ("note"|"assurance"|"protest"|"ultimatum"|"ceasefire_proposal"|"non_aggression_pact"|"bilateral_defense_pact"|"sanctions_relief_offer"|"mediation_offer"), subject (string <=140 chars), body (string <=1200 chars), optional deadlineTurns (6..96), optional ultimatumConsequence ({ kind: "embargo_all"|"embargo_commodity"|"raise_tariff"|"condemn_on_wire"|"war_escalation_warning", commodity?, durationTurns? })',
+    respond_diplomatic_thread:
+      'threadId (string), responseAction ("reply"|"accept"|"reject"|"withdraw"), body (string <=1200 chars)',
+    propose_lend_lease:
+      'targetCountryId (2-3 letter code), amountAnchor (positive number within donor GDP cap), purpose ("defense_procurement"|"materiel_support"|"expeditionary_grant"), note (string <=400 chars), optional conflictId',
+    impose_secondary_sanction:
+      'targetCountryId (2-3 letter code), optional commodity (valid commodity id or "all"), optional durationTurns (int)',
     nuclear_strike: "optional targetCountryId",
     no_action: "no additional fields",
   });
