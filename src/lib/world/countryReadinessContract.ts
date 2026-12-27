@@ -19,11 +19,11 @@ import { getStartingYearForPreset } from "@/lib/constants/turnTime";
 import { getReadinessExpectations } from "@/lib/constants/readinessExpectations";
 import { getCabinetPositions } from "@/lib/constants/cabinetMechanics";
 import { getPresetMonetaryScope } from "@/lib/monetaryPolicy/presetMonetaryScope";
+import { MARKETIZATION_SCHEDULE } from "@/lib/constants/marketizationSchedule";
 import {
   adjustEconomyForStartingYear,
   isPlannedInStartingYear,
-  MARKETIZATION_SCHEDULE,
-} from "@/lib/constants/marketizationSchedule";
+} from "@/lib/world/marketizationRules";
 import { getNationalBudgetSeedConfigsForPreset } from "@/lib/seeds/reference/budgets";
 import { COUNTRY_BILL_PHASES, COUNTRY_ELECTION_PHASES } from "@/lib/turn/countryPhases";
 import {
@@ -600,6 +600,20 @@ export const CAPABILITY_INVENTORY: Readonly<Record<string, CapabilityOverride | 
       kind: "deferred",
       reason:
         "France 1953 remains an economy-preview opening; the modern 2027 world is the first player-parity readiness target.",
+      issue: null,
+    },
+    "1953-default:IT:adminDiagnostics": {
+      present: false,
+      kind: "deferred",
+      reason:
+        "Italy 1953 remains an economy-preview opening; the modern 2027 world is the first player-parity readiness target.",
+      issue: null,
+    },
+    "1953-default:TR:adminDiagnostics": {
+      present: false,
+      kind: "deferred",
+      reason:
+        "Turkey 1953 remains an economy-preview opening; the modern 2027 world is the first player-parity readiness target.",
       issue: null,
     },
   });
