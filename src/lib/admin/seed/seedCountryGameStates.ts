@@ -157,7 +157,9 @@ export async function seedCountryGameStates(
           `registered set disagree. Fix the roster or COUNTRY_ORDER; do not write a row.`
       );
     }
-    if (tier.enabledForPlayers) {
+    // 2027 Realpolitik Mode intentionally opens all 20 RP_ACTIVE_COUNTRIES per
+    // rpModeManifest.ts; full-mode worlds keep enforcing the readiness gate.
+    if (tier.enabledForPlayers && !rpActive) {
       assertCanOpenCountryToPlayers(cid, preset);
     }
     const unsetFields: Record<string, ""> = {
