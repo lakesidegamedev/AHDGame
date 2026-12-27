@@ -83,6 +83,49 @@ describe("GET /api/country/[code]/executive/cabinet — head-of-government auto-
     expect(vicePremier.member).toBeNull();
   });
 
+  it("recognises the sitting PM on a multi-character account via the active character", async () => {
+    const userId = new ObjectId();
+    const senatorId = new ObjectId();
+    const { getAuthUser } = await import("@/lib/auth");
+    vi.mocked(getAuthUser).mockResolvedValue({
+      userId: userId.toString(),
+      isAdmin: false,
+    } as never);
+
+    db.collectionMocks.governmentFormations.findOne.mockResolvedValue({
+      _id: "UK",
+      pmCharacterId: pmId,
+      pmName: "James O'Sullivan",
+      governingPartyId: "1",
+      formedAt: new Date(0),
+    });
+    db.collection("users");
+    db.collectionMocks.users.findOne.mockImplementation(async (query: Record<string, unknown>) =>
+      String(query._id) === userId.toString() ? { _id: userId, activeCharacterId: pmId } : null
+    );
+    // The account's older character is a US Senator; a bare userId lookup
+    // returns that character first, which must not hide the UK premiership.
+    db.collectionMocks.characters.findOne.mockImplementation(
+      async (query: Record<string, unknown>) => {
+        if (query._id) {
+          return String(query._id) === pmId.toString() && String(query.userId) === userId.toString()
+            ? { _id: pmId, name: "James O'Sullivan", userId }
+            : null;
+        }
+        if (query.userId) return { _id: senatorId, name: "Senator", userId };
+        return null;
+      }
+    );
+
+    const res = await GET(
+      new Request("http://localhost/api/country/uk/executive/cabinet"),
+      makeParams("uk")
+    );
+    const json = await res.json();
+
+    expect(json.isPrimeMinister).toBe(true);
+  });
+
   it("leaves the Premier position empty when no head of government is seated", async () => {
     db.collectionMocks.governmentFormations.findOne.mockResolvedValue({
       _id: "CN",
