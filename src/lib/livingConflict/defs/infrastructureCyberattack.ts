@@ -236,7 +236,7 @@ export const INFRASTRUCTURE_CYBERATTACK_DEF: LivingConflictDef = {
   key: INFRASTRUCTURE_CYBERATTACK_KEY,
   type: "disaster",
   name: "Infrastructure Cyberattack",
-  fromYear: 2028,
+  fromYear: 2027,
   autoOpen: true,
   minimumOpeningPressure: 1,
   participants: { belligerents: [], neighbors: [], blocMembers: [], bystanders: [] },

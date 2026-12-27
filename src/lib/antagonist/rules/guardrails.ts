@@ -33,6 +33,9 @@ export const ANTAGONIST_ACTION_KINDS = [
   "org_enforcement_action",
   "host_org_summit",
   "nationalize_foreign_asset",
+  "set_legislative_agenda",
+  "set_strategic_goal",
+  "send_diplomatic_note",
   "nuclear_strike",
   "no_action",
 ] as const;
@@ -108,6 +111,9 @@ const BASE_COOLDOWN_TURNS: Readonly<Record<AntagonistActionKind, number>> = Obje
   org_enforcement_action: 6,
   host_org_summit: 12,
   nationalize_foreign_asset: 24,
+  set_legislative_agenda: 6,
+  set_strategic_goal: 2,
+  send_diplomatic_note: 2,
   nuclear_strike: 48,
 });
 
@@ -137,6 +143,9 @@ function actionCooldownFamily(kind: string): string | null {
     return "peace_offer";
   }
   if (kind === "state_announcement" || kind === "wire_communique") return "communique";
+  if (kind === "set_legislative_agenda") return "agenda";
+  if (kind === "set_strategic_goal") return "strategic_goal";
+  if (kind === "send_diplomatic_note") return "diplomatic_note";
   return kind;
 }
 

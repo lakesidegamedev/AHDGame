@@ -19,6 +19,8 @@ import type { Tariff } from "@/lib/db/types/tariff";
 import type { TradeEmbargo } from "@/lib/db/types/tradeEmbargo";
 import type { TradeFlowSnapshot } from "@/lib/db/types/tradeFlowSnapshot";
 import type { LivingConflictState } from "@/lib/livingConflict/types";
+import { loadCyberResilience } from "@/lib/cyber/resilience";
+import type { GoverningAgenda } from "@/lib/nppAutonomy/governingAgenda";
 import { NATIONAL_TERMINAL_STATUSES } from "@/lib/congress/billProposalLimits";
 import type { BillStatus } from "@/lib/db/types/legislation";
 import { buildActiveNationalBillFilter } from "@/lib/legislature/nationalBillScope";
@@ -50,12 +52,21 @@ import { peaceOffersCollection } from "@/lib/db/repositories/peaceOffers";
 import { tariffsCollection } from "@/lib/db/repositories/tariffs";
 import { tradeEmbargoesCollection } from "@/lib/db/repositories/tradeEmbargoes";
 import { tradeFlowSnapshotsCollection } from "@/lib/db/repositories/tradeFlowSnapshots";
-import { resolveAntagonistHead } from "./resolveHead";
+import { loadAntagonistDiplomacyBriefSlice } from "./diplomacy";
+import { inspectGovernmentHeadOwnership, resolveAntagonistHead } from "./resolveHead";
 import {
   isEvilKeirActiveForCountry,
   isEvilKeirTargetedCountry,
   resolveEvilKeirConfig,
 } from "./rules/config";
+import {
+  summarizeEmergingTheaters,
+  type AiCoordinationSummary,
+  type AntagonistStrategicGoal,
+  type BilateralPostureSummary,
+  type EmergingTheaterBrief,
+  type PlayerAmbitionSummary,
+} from "./rules/diplomacy";
 import {
   ANTAGONIST_ROLLING_WINDOW_TURNS,
   countActionsInRollingWindow,
@@ -77,6 +88,9 @@ export interface AntagonistBrief {
   control: {
     isTargeted: boolean;
     isActiveForCountry: boolean;
+    isNppGoverned: boolean;
+    hasPlayerHead: boolean;
+    skipReason: "player-led" | "not-targeted" | "disabled" | null;
     externalForeignPolicyController: ExternalForeignPolicyController | null;
   };
   government: {
@@ -190,6 +204,13 @@ export interface AntagonistBrief {
   }>;
   /** Neutral transshipment channels around embargoes involving this country. */
   sanctionsEvasionChannels: SanctionsEvasionChannel[];
+  coalitionAgenda: GoverningAgenda | null;
+  strategicGoals: AntagonistStrategicGoal[];
+  bilateralPostures: BilateralPostureSummary[];
+  playerAmbitions: PlayerAmbitionSummary[];
+  aiCoordination: AiCoordinationSummary;
+  emergingTheaters: EmergingTheaterBrief[];
+  cyberResilience: number | null;
   actionBudget: {
     dailyActionCap: number;
     effectiveCap: number;
@@ -340,11 +361,29 @@ export async function buildAntagonistBrief(db: Db, countryId: CountryId): Promis
   ] = await Promise.all([
     countryGameStatesCollection(db).findOne(
       { _id: countryId },
-      { projection: { externalForeignPolicyController: 1 } }
+      {
+        projection: {
+          externalForeignPolicyController: 1,
+          antagonistStrategicGoals: 1,
+          antagonistDiplomaticInbox: 1,
+          antagonistDiplomaticOutbox: 1,
+        },
+      }
     ),
     governmentFormationsCollection(db).findOne(
       { _id: countryId },
-      { projection: { status: 1, presidentNppId: 1, pmNppId: 1, hosNppId: 1 } }
+      {
+        projection: {
+          status: 1,
+          presidentNppId: 1,
+          pmNppId: 1,
+          hosNppId: 1,
+          pmCharacterId: 1,
+          presidentCharacterId: 1,
+          hosCharacterId: 1,
+          governingAgenda: 1,
+        },
+      }
     ),
     governmentApprovalsCollection(db).findOne(
       { _id: countryId },
@@ -489,10 +528,42 @@ export async function buildAntagonistBrief(db: Db, countryId: CountryId): Promis
     countryId
   );
 
-  const resolvedHead = await resolveAntagonistHead(db, countryId, government, {
-    preset: gameState?.preset,
-    requireFormedForFormationHead: false,
+  const [resolvedHead, headOwnership] = await Promise.all([
+    resolveAntagonistHead(db, countryId, government, {
+      preset: gameState?.preset,
+      requireFormedForFormationHead: false,
+    }),
+    inspectGovernmentHeadOwnership(db, countryId, government, gameState?.preset),
+  ]);
+
+  const normalizedActiveWars = activeWars.map((conflict) => {
+    const sideA = conflict.sideA?.countries ?? [];
+    const sideB = conflict.sideB?.countries ?? [];
+    const ourSide = sideA.includes(countryId) ? "A" : sideB.includes(countryId) ? "B" : null;
+    return {
+      id: conflict._id,
+      name: extractConflictName(conflict),
+      status: conflict.status,
+      sideA,
+      sideB,
+      ourSide: ourSide as "A" | "B" | null,
+    };
   });
+
+  const [diplomacySlice, cyberReadings] = await Promise.all([
+    loadAntagonistDiplomacyBriefSlice(db, countryId, currentTurn, {
+      ownStrategicGoals: countryState?.antagonistStrategicGoals ?? [],
+      ownInboundNotes: countryState?.antagonistDiplomaticInbox ?? [],
+      ownOutboundNotes: countryState?.antagonistDiplomaticOutbox ?? [],
+      embargoes,
+      tariffs,
+      activeWars: normalizedActiveWars,
+      pendingLegislation,
+    }),
+    loadCyberResilience(db, [countryId]).catch(() => []),
+  ]);
+  const cyberResilience = cyberReadings[0]?.resilience ?? null;
+  const emergingTheaters = summarizeEmergingTheaters(livingConflicts);
 
   const externalController = countryState?.externalForeignPolicyController ?? null;
   const readyReserves = units.filter(
@@ -563,6 +634,26 @@ export async function buildAntagonistBrief(db: Db, countryId: CountryId): Promis
   const effectiveCap = effectiveDailyActionCap(evilKeirConfig);
   const usedInWindow = countActionsInRollingWindow(history, currentTurn);
 
+  const isTargeted = isEvilKeirTargetedCountry(
+    evilKeirConfig,
+    countryId,
+    externalController,
+    headOwnership
+  );
+  const isActiveForCountry = isEvilKeirActiveForCountry(
+    evilKeirConfig,
+    countryId,
+    externalController,
+    headOwnership
+  );
+  const controlSkipReason: AntagonistBrief["control"]["skipReason"] = headOwnership.hasPlayerHead
+    ? "player-led"
+    : !evilKeirConfig.enabled || evilKeirConfig.mode === "off"
+      ? "disabled"
+      : !isTargeted
+        ? "not-targeted"
+        : null;
+
   return {
     countryId,
     countryName: COUNTRY_CONFIGS[countryId]?.name ?? countryId,
@@ -571,8 +662,11 @@ export async function buildAntagonistBrief(db: Db, countryId: CountryId): Promis
     preset: gameState?.preset ?? null,
     evilKeirConfig,
     control: {
-      isTargeted: isEvilKeirTargetedCountry(evilKeirConfig, countryId, externalController),
-      isActiveForCountry: isEvilKeirActiveForCountry(evilKeirConfig, countryId, externalController),
+      isTargeted,
+      isActiveForCountry,
+      isNppGoverned: headOwnership.isNppGoverned,
+      hasPlayerHead: headOwnership.hasPlayerHead,
+      skipReason: controlSkipReason,
       externalForeignPolicyController: externalController,
     },
     government: {
@@ -597,19 +691,7 @@ export async function buildAntagonistBrief(db: Db, countryId: CountryId): Promis
       averageReadiness,
       totalBasePower,
     },
-    activeWars: activeWars.map((conflict) => {
-      const sideA = conflict.sideA?.countries ?? [];
-      const sideB = conflict.sideB?.countries ?? [];
-      const ourSide = sideA.includes(countryId) ? "A" : sideB.includes(countryId) ? "B" : null;
-      return {
-        id: conflict._id,
-        name: extractConflictName(conflict),
-        status: conflict.status,
-        sideA,
-        sideB,
-        ourSide,
-      };
-    }),
+    activeWars: normalizedActiveWars,
     livingConflicts: livingConflicts.map((lc) => ({
       defKey: lc.defKey,
       status: lc.status ?? "active",
@@ -672,6 +754,13 @@ export async function buildAntagonistBrief(db: Db, countryId: CountryId): Promis
       candidateCountries: Object.keys(COUNTRY_CONFIGS),
       currentTurn,
     }).filter((c) => c.enforcerCountry === countryId || c.intermediaryCountry === countryId),
+    coalitionAgenda: government?.governingAgenda ?? null,
+    strategicGoals: diplomacySlice.strategicGoals,
+    bilateralPostures: diplomacySlice.bilateralPostures,
+    playerAmbitions: diplomacySlice.playerAmbitions,
+    aiCoordination: diplomacySlice.aiCoordination,
+    emergingTheaters,
+    cyberResilience,
     actionBudget: {
       dailyActionCap: evilKeirConfig.dailyActionCap,
       effectiveCap,

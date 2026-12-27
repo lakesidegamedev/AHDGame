@@ -21,6 +21,7 @@ vi.mock("@/lib/nppAutonomy/foreignPolicyActions", () => ({
 
 import { GET as getBrief } from "./[code]/brief/route";
 import { POST as postAct } from "./[code]/act/route";
+import { GET as getEligible } from "./eligible/route";
 
 const VALID_TOKEN = "test-antagonist-token-0123456789abcdef";
 const headId = new ObjectId();
@@ -71,6 +72,10 @@ function seedCommon(db: MockDb, evilKeirConfig: Record<string, unknown>) {
     "organizationLeadershipElections",
     "newsPosts",
     "nppForeignPolicyDecisions",
+    "countryGameStates",
+    "countryAlignments",
+    "governmentFormations",
+    "electedOfficials",
   ]) {
     const mockFind = db.collection(name).find();
     mockFind.sort = vi.fn().mockReturnValue(mockFind);
@@ -269,5 +274,29 @@ describe("internal antagonist API routes", () => {
       "country_brief",
       expect.stringContaining("Corridor - Update")
     );
+  });
+
+  it("lists explicit and auto-eligible NPP-governed countries while excluding player-led ones", async () => {
+    const usNpp = new ObjectId();
+    const caPlayer = new ObjectId();
+    const ruNpp = new ObjectId();
+    const formations = [
+      { _id: "RU", status: "formed", presidentNppId: ruNpp, presidentCharacterId: null },
+      { _id: "US", status: "formed", presidentNppId: usNpp, presidentCharacterId: null },
+      { _id: "CA", status: "formed", pmNppId: null, pmCharacterId: caPlayer },
+    ];
+    db.collection("governmentFormations").find().toArray.mockResolvedValue(formations);
+    db.collection("governmentFormations").findOne.mockImplementation(
+      async (query: { _id: string }) => formations.find((f) => f._id === query._id) ?? null
+    );
+
+    const res = await getEligible(
+      new Request("http://localhost/api/internal/antagonist/eligible", {
+        headers: { Authorization: `Bearer ${VALID_TOKEN}` },
+      })
+    );
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.countries).toEqual(["CN", "RU", "US"]);
   });
 });
