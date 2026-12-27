@@ -8,6 +8,7 @@ import type { BillProvision } from "@/lib/db/types/legislation";
 import {
   billHasConstitutionalReform,
   constitutionalReformAlignment,
+  constitutionalReformThreshold,
   isConstitutionalReformTarget,
 } from "./constitutionalReformRules";
 
@@ -27,8 +28,13 @@ describe("legislative constitutional reform across government forms", () => {
   it("recognizes valid constitutional targets and bill provisions", () => {
     expect(isConstitutionalReformTarget("parliamentaryRepublic")).toBe(true);
     expect(isConstitutionalReformTarget("parliamentaryMonarchy")).toBe(true);
+    expect(isConstitutionalReformTarget("semiConstitutionalMonarchy")).toBe(true);
+    expect(isConstitutionalReformTarget("absoluteMonarchy")).toBe(true);
     expect(isConstitutionalReformTarget("presidential")).toBe(true);
+    expect(isConstitutionalReformTarget("semiPresidential")).toBe(true);
     expect(isConstitutionalReformTarget("onePartyState")).toBe(false);
+    expect(constitutionalReformThreshold("absoluteMonarchy")).toBe(0.75);
+    expect(constitutionalReformThreshold("semiPresidential")).toBeCloseTo(2 / 3);
     const constitutionalProvisions: BillProvision[] = [
       { type: "constitutional_reform", targetGovernmentType: "parliamentaryRepublic" },
     ];
@@ -64,6 +70,8 @@ describe("legislative constitutional reform across government forms", () => {
     invalidateCachedCountryState(db as unknown as Db, "UK");
     const updated = await getCountryState(db as unknown as Db, "UK");
     expect(updated.governmentType).toBe("parliamentaryRepublic");
+    expect(updated.monarchyAbolished).toBe(true);
+    expect(updated.headOfStateMode).toBe("republican");
     expect(updated.pendingPostConversionElection).toEqual({
       atTurn: 252,
       legacyReservation: 0,
@@ -73,7 +81,50 @@ describe("legislative constitutional reform across government forms", () => {
 
     const history = await db.collection("countryHistory").find({ countryId: "UK" }).toArray();
     expect(history).toHaveLength(1);
-    expect(history[0].title).toContain("Parliamentary Republic");
+    expect(history[0].title).toContain("abolishes its monarchy");
+  });
+
+  it("abolishes the Japanese monarchy into a semi-presidential republic and allows restoring monarchy", async () => {
+    const db = createInMemoryDb();
+    invalidateCachedCountryState(db as unknown as Db, "JP");
+    db.seed("countryState", [
+      {
+        _id: "JP",
+        countryId: "JP",
+        governmentType: "parliamentaryMonarchy",
+        rulingPartyId: null,
+        opsVoteMultipliers: null,
+        hasLeaderConfidenceModel: false,
+        reformCooldowns: {},
+        popularBoostModifiers: [],
+      },
+    ]);
+
+    await applyConstitutionalReformProvision(
+      db as unknown as Db,
+      { type: "constitutional_reform", targetGovernmentType: "semiPresidential" },
+      "JP",
+      200,
+      "bill-jp-1"
+    );
+    invalidateCachedCountryState(db as unknown as Db, "JP");
+    const republic = await getCountryState(db as unknown as Db, "JP");
+    expect(republic.governmentType).toBe("semiPresidential");
+    expect(republic.monarchyAbolished).toBe(true);
+    expect(republic.headOfStateMode).toBe("republican");
+
+    await applyConstitutionalReformProvision(
+      db as unknown as Db,
+      { type: "constitutional_reform", targetGovernmentType: "semiConstitutionalMonarchy" },
+      "JP",
+      240,
+      "bill-jp-2"
+    );
+    invalidateCachedCountryState(db as unknown as Db, "JP");
+    const restored = await getCountryState(db as unknown as Db, "JP");
+    expect(restored.governmentType).toBe("semiConstitutionalMonarchy");
+    expect(restored.monarchyAbolished).toBe(false);
+    expect(restored.headOfStateMode).toBe("monarchical");
   });
 
   it("transitions a presidential republic (US) into a parliamentary republic", async () => {

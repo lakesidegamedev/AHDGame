@@ -20,6 +20,7 @@ import {
   sovereigntyMemberRegionIds,
   sovereigntyRegionIn,
 } from "@/lib/referendum/rules/sovereigntyRegions";
+import { hasNewEnglandBlocConflict } from "@/lib/referendum/rules/dynamicSuccessors";
 import { loadPooledDesire } from "@/lib/referendum/blocMembers";
 import { governorOfficeStateCollection } from "@/lib/db/repositories/governorOfficeState";
 
@@ -29,7 +30,9 @@ const ACTIVE_STATUSES: ReferendumStatus[] = [
   "granted",
   "campaigning",
   "polling",
+  "negotiating",
   "actuating",
+  "crisis",
 ];
 
 /** Terminal statuses whose longest constitutional cooldown supplies the gate. */
@@ -87,6 +90,20 @@ async function requestReferendumInTransaction(
     );
   }
   const active = await refs.findOne({ regionId: regionKey, status: { $in: ACTIVE_STATUSES } });
+  const activeCountryRows = await refs
+    .find({ countryId, status: { $in: ACTIVE_STATUSES } }, { projection: { regionId: 1 } })
+    .toArray();
+  if (
+    hasNewEnglandBlocConflict(
+      activeCountryRows.flatMap((row) => (typeof row.regionId === "string" ? [row.regionId] : [])),
+      regionKey
+    )
+  ) {
+    return {
+      status: 409,
+      body: { error: "An overlapping New England bloc or member referendum is already active." },
+    };
+  }
   const lastTerminal = await refs
     .find({
       regionId: regionKey,
@@ -117,6 +134,7 @@ async function requestReferendumInTransaction(
 
   const kind: ReferendumKind = region.kind;
   const now = new Date();
+  // Add "negotiating" and "crisis" to active checks below via ACTIVE_STATUSES.
   const doc: Referendum = {
     countryId,
     regionId: regionKey,
@@ -135,6 +153,7 @@ async function requestReferendumInTransaction(
     dailBillId: null,
     result: null,
     cooldownReadyAtTurn: null,
+    negotiationEnabled: true,
     createdAt: now,
     updatedAt: now,
   };

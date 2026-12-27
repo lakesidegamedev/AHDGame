@@ -408,7 +408,12 @@ export interface EconomicSystemReformProvision {
 export type EconomicSystemTarget = "command" | "dual_track" | "market";
 
 export type ConstitutionalReformTarget =
-  "parliamentaryRepublic" | "parliamentaryMonarchy" | "presidential";
+  | "parliamentaryRepublic"
+  | "parliamentaryMonarchy"
+  | "semiConstitutionalMonarchy"
+  | "absoluteMonarchy"
+  | "presidential"
+  | "semiPresidential";
 
 /**
  * Legislative constitutional reform targeting a country's system of
@@ -597,6 +602,8 @@ export interface Bill {
     regionId: string;
     yesShare: number;
     partyPositions: Array<{ partyId: string; side: "yes" | "no" }>;
+    negotiatedTermsRevision?: number;
+    termsSnapshot?: import("@/lib/referendum/rules/exitNegotiation").ExitTerms;
   };
   /** Country the bill was proposed in. Required for trade bills; set for all new bills. */
   countryId?: CountryId;

@@ -83,6 +83,7 @@ import {
   TYPE_SWITCH_MARGIN_PENALTY,
   SPRAWL_SECTOR_THRESHOLD,
   SPRAWL_PENALTY_PER_PAIR,
+  SPRAWL_MIN_SITE_WEIGHT,
   LOGISTICS_SECTOR_SPRAWL_SCALE,
   LOGISTICS_SPRAWL_MAX_THRESHOLD_BONUS,
   LOGISTICS_SPRAWL_MAX_SLOPE_RELIEF,
@@ -790,6 +791,60 @@ export function managementOverheadPp(plantCount: number, ppPerDoubling: number):
  * - At LS 200 (max): threshold 30 (doubled), penalty halved
  * - Linear interpolation between 0 and 200
  */
+/**
+ * Weight of a corporate site toward logistical sprawl relative to the median
+ * positive site scale. Clamped to `[SPRAWL_MIN_SITE_WEIGHT, 1]` so tiny or
+ * shell sites still count at least 0.20 slots and cannot dodge sprawl.
+ */
+export function effectiveSprawlSectorWeight(siteScale: number, medianScale: number): number {
+  if (!Number.isFinite(medianScale) || medianScale <= 0) return 1;
+  if (!Number.isFinite(siteScale) || siteScale <= 0) return SPRAWL_MIN_SITE_WEIGHT;
+  return Math.min(1, Math.max(SPRAWL_MIN_SITE_WEIGHT, Math.sqrt(siteScale / medianScale)));
+}
+
+/**
+ * Computes total size-weighted sprawl slots per corporation using each site's
+ * regional GDP times plant count relative to the world median positive site scale.
+ */
+export function computeCorpSprawlWeightById(
+  states: readonly { _id: unknown; gdp?: number | null }[],
+  sectorsByCorp: ReadonlyMap<string, readonly { stateId?: unknown; plantCount?: unknown }[]>
+): Map<string, number> {
+  const stateGdpById = new Map(
+    states.map((s) => [
+      String(s._id),
+      typeof s.gdp === "number" && Number.isFinite(s.gdp) ? Math.max(0, s.gdp) : 0,
+    ])
+  );
+  const scaleOf = (s: { stateId?: unknown; plantCount?: unknown }) => {
+    const gdp = s.stateId ? (stateGdpById.get(String(s.stateId)) ?? 0) : 0;
+    const plants =
+      typeof s.plantCount === "number" && Number.isFinite(s.plantCount) && s.plantCount > 0
+        ? s.plantCount
+        : 1;
+    return gdp * plants;
+  };
+  const positiveScales: number[] = [];
+  for (const sectors of sectorsByCorp.values()) {
+    for (const s of sectors) {
+      const sc = scaleOf(s);
+      if (sc > 0) positiveScales.push(sc);
+    }
+  }
+  positiveScales.sort((a, b) => a - b);
+  const medianScale =
+    positiveScales.length === 0 ? 0 : positiveScales[Math.floor((positiveScales.length - 1) / 2)]!;
+  const out = new Map<string, number>();
+  for (const [corpId, sectors] of sectorsByCorp) {
+    let totalWeight = 0;
+    for (const s of sectors) {
+      totalWeight += effectiveSprawlSectorWeight(scaleOf(s), medianScale);
+    }
+    out.set(corpId, totalWeight);
+  }
+  return out;
+}
+
 export function getSprawlModifier(
   totalSectors: number,
   logisticsStrength?: number,

@@ -62,6 +62,16 @@ export interface ConflictRecordView {
   control: number;
   controlStart: number;
   partisanResistancePct?: number;
+  signedFrontSummary?: string;
+  activeResistanceLevel?: number;
+  occupierPosture?: string;
+  theaterFronts?: Array<{
+    id: string;
+    name: string;
+    regionIds: string[];
+    weight: number;
+    control: number;
+  }>;
   /** Every entity the war is fought over, anchor first — the conflict zone.
    *  Absent means "just the anchor", as it does on the document. */
   hostEntities?: string[];
@@ -672,6 +682,30 @@ export function ConflictRecord({ conflict: c }: { conflict: ConflictRecordView }
                 Partisan resistance reduces the occupier’s advances by{" "}
                 {c.partisanResistancePct?.toFixed(1)}%.
               </p>
+            )}
+            {c.signedFrontSummary && (
+              <p className="mt-1 text-body-sm text-muted">
+                Front line (signed -100% to +100%): {c.signedFrontSummary}
+                {c.activeResistanceLevel != null
+                  ? ` | Resistance: ${c.activeResistanceLevel.toFixed(1)}%`
+                  : ""}
+                {c.occupierPosture ? ` | Posture: ${c.occupierPosture.replace("_", " ")}` : ""}
+              </p>
+            )}
+            {c.theaterFronts && c.theaterFronts.length > 0 && (
+              <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                {c.theaterFronts.map((f) => (
+                  <div
+                    key={f.id}
+                    className="rounded border border-card-border bg-card px-2.5 py-1.5 text-body-sm"
+                  >
+                    <span className="font-semibold text-foreground">{f.name}</span>{" "}
+                    <span className="text-muted">
+                      ({f.regionIds.join(", ")}) · {f.control.toFixed(1)}%
+                    </span>
+                  </div>
+                ))}
+              </div>
             )}
           </div>
         </div>

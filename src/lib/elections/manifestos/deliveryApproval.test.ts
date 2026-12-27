@@ -1,7 +1,9 @@
 import { ObjectId, type Db } from "mongodb";
 import { describe, expect, it, vi } from "vitest";
 import { NATIONAL_PLEDGE_CATALOG } from "./nationalPledges";
+import { supportsManifestos, manifestoElectionTypes } from "./campaigns";
 import { manifestoDeliveryApproval } from "./deliveryApproval";
+import { brokenPledgeElectionMultiplier } from "@/lib/countries/uk/manifesto/manifestoPopularity";
 
 const president = new ObjectId();
 const election = { _id: new ObjectId(), electionType: "president", endTurn: 100 };
@@ -52,5 +54,19 @@ describe("national manifesto delivery", () => {
     expect(
       await manifestoDeliveryApproval(approvalWorld(4, false), "US", 200, String(president))
     ).toBeNull();
+  });
+
+  it("enrolls DE and JP with shared primary pledge catalogs and penalizes broken pledges next cycle", () => {
+    expect(supportsManifestos("DE")).toBe(true);
+    expect(manifestoElectionTypes("DE")).toEqual(["bundestag", "snap_bundestag"]);
+    expect(supportsManifestos("JP")).toBe(true);
+    expect(manifestoElectionTypes("JP")).toEqual(["shugiin", "snap_shugiin"]);
+    expect(NATIONAL_PLEDGE_CATALOG.filter((p) => p.countryId === "DE")).toHaveLength(6);
+    expect(NATIONAL_PLEDGE_CATALOG.filter((p) => p.countryId === "JP")).toHaveLength(6);
+
+    expect(brokenPledgeElectionMultiplier(undefined)).toBe(1);
+    expect(brokenPledgeElectionMultiplier({ total: 3, broken: 0 })).toBe(1);
+    expect(brokenPledgeElectionMultiplier({ total: 3, broken: 3 })).toBe(0.92);
+    expect(brokenPledgeElectionMultiplier({ total: 4, broken: 1 })).toBe(0.98);
   });
 });

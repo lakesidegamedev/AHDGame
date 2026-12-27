@@ -32,6 +32,7 @@ import { getPath, setPath, scaleDeep } from "./docScale";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { bondsCollection } from "@/lib/db/repositories/bonds";
 import { statesCollection } from "@/lib/db/repositories/states";
+import type { ExitTerms } from "@/lib/referendum/rules/exitNegotiation";
 
 /**
  * Extensive (economy-sized) budget fields that split by GDP share. Intensive
@@ -60,7 +61,8 @@ export async function promoteEconomyToNational(
   db: Db,
   fromCountryId: CountryId,
   toCountryId: CountryId,
-  conversionTurn = 0
+  conversionTurn = 0,
+  exitTerms?: ExitTerms
 ): Promise<void> {
   const budgets = federalBudgetCollection(db);
 
@@ -79,8 +81,12 @@ export async function promoteEconomyToNational(
     .filter((s) => s.countryId === fromCountryId)
     .reduce((a, s) => a + (s.gdp ?? 0), 0);
   const before = newGdp + rumpGdp;
-  const weight = before > 0 ? newGdp / before : 0;
-  if (!(weight > 0 && weight < 1)) throw new Error("Independence requires valid live national GDP");
+  const baseWeight = before > 0 ? newGdp / before : 0;
+  if (!(baseWeight > 0 && baseWeight < 1))
+    throw new Error("Independence requires valid live national GDP");
+  const weight = exitTerms
+    ? Math.max(0.01, Math.min(0.95, baseWeight * (exitTerms.debtSharePct / 100)))
+    : baseWeight;
 
   const ukBudget = await budgets.findOne({ _id: fromCountryId });
   if (!ukBudget) throw new Error("Independence requires the source national budget");

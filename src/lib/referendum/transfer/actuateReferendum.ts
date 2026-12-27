@@ -128,6 +128,7 @@ async function runReferendumActuationInTransaction(
       regionId: ref.regionId,
       fromCountryId: ref.countryId,
       currentTurn,
+      ...(ref.exitNegotiation?.status === "agreed" ? { exitTerms: ref.exitNegotiation.terms } : {}),
     });
     if (!res.ok || res.skipped) {
       return {

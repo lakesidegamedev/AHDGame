@@ -5,7 +5,7 @@
 // The winner then pushes the conflict's front line toward the loser's pole; a front
 // driven all the way ends the war. An unopposed offensive walks forward unopposed.
 // Deterministic — seeded by declaration id + turn.
-import type { ClientSession, Db } from "mongodb";
+import type { AnyBulkWriteOperation, ClientSession, Db } from "mongodb";
 import { getMilitaryUnitsCollection } from "@/lib/db/collections/militaryUnits";
 import { getCharacterGeneralsCollection } from "@/lib/db/collections/characterGenerals";
 import { levelGeneral } from "@/lib/military/generals";
@@ -55,6 +55,21 @@ import { eligiblePoleVictor } from "@/lib/military/rules/warResolution";
 import { finalizePoleVictory } from "@/lib/military/finalizePoleVictory";
 import { compareBattleUnits } from "@/lib/military/rules/battleOrder";
 import { runWithOptionalTransaction } from "@/lib/db/runWithOptionalTransaction";
+import {
+  occupationPoleVictor,
+  signedOccupationShift,
+  signedPoleSide,
+  signedToLegacyControl,
+  summarizeSignedFront,
+  toSignedControl,
+} from "@/lib/military/rules/signedOccupation";
+import { stepOccupationResistance } from "@/lib/military/rules/occupationResistance";
+import {
+  resolveSideFrontOrderModifier,
+  resolveStrategicMissionEffect,
+  weightedConflictControl,
+} from "@/lib/military/rules/theaterFronts";
+import { resolveTacticMatchup } from "@/lib/military/rules/commanderTactics";
 
 function persistBattleResult<T>(body: (session?: ClientSession) => Promise<T>): Promise<T> {
   return runWithOptionalTransaction(
@@ -201,19 +216,84 @@ async function applyOccupation(
   margin: number,
   loserRetreated: boolean,
   currentTurn: number,
-  session?: ClientSession
-): Promise<{ control: number; poleVictor: Side | null }> {
-  const control = occupationShift({
+  session?: ClientSession,
+  opts?: { frontId?: string; resistancePenalty?: number; advanceMult?: number }
+): Promise<{ control: number; signedControl: number; poleVictor: Side | null }> {
+  const hostSide =
+    conflict.type === "interstate"
+      ? hostSideOf(conflict.hostCountry, conflict.sideA, conflict.sideB)
+      : undefined;
+  const isSigned = conflict.occupationScale === "signed_100";
+  const scaledMargin =
+    opts?.advanceMult != null && Number.isFinite(opts.advanceMult)
+      ? margin * Math.max(0.5, Math.min(1.5, opts.advanceMult))
+      : margin;
+  const prevSigned = toSignedControl({
+    occupationScale: conflict.occupationScale,
+    signedControl: conflict.signedControl,
     control: conflict.control,
-    winner,
-    margin,
-    loserRetreated,
-    turnsElapsed: currentTurn - conflict.startTurn,
-    hostSide:
-      conflict.type === "interstate"
-        ? hostSideOf(conflict.hostCountry, conflict.sideA, conflict.sideB)
-        : undefined,
+    hostSide,
   });
+
+  let nextSigned = prevSigned;
+  let control = conflict.control;
+  let nextFronts = conflict.fronts;
+
+  if (isSigned) {
+    if (opts?.frontId && conflict.fronts?.length) {
+      const idx = conflict.fronts.findIndex((f) => f.id === opts.frontId);
+      if (idx >= 0) {
+        const targetFront = conflict.fronts[idx];
+        const shifted = signedOccupationShift({
+          signedControl: targetFront.control,
+          winner,
+          margin: scaledMargin,
+          loserRetreated,
+          turnsElapsed: currentTurn - conflict.startTurn,
+          resistancePenalty: opts?.resistancePenalty,
+        });
+        nextFronts = conflict.fronts.map((f, i) => (i === idx ? { ...f, control: shifted } : f));
+        nextSigned = weightedConflictControl(nextFronts);
+      } else {
+        nextSigned = signedOccupationShift({
+          signedControl: prevSigned,
+          winner,
+          margin: scaledMargin,
+          loserRetreated,
+          turnsElapsed: currentTurn - conflict.startTurn,
+          resistancePenalty: opts?.resistancePenalty,
+        });
+      }
+    } else {
+      nextSigned = signedOccupationShift({
+        signedControl: prevSigned,
+        winner,
+        margin: scaledMargin,
+        loserRetreated,
+        turnsElapsed: currentTurn - conflict.startTurn,
+        resistancePenalty: opts?.resistancePenalty,
+      });
+    }
+    control = signedToLegacyControl(nextSigned, hostSide);
+  } else {
+    control = occupationShift({
+      control: conflict.control,
+      winner,
+      margin: scaledMargin,
+      loserRetreated,
+      turnsElapsed: currentTurn - conflict.startTurn,
+      hostSide,
+    });
+    nextSigned = toSignedControl({ control, hostSide });
+    if (opts?.frontId && conflict.fronts?.length) {
+      const idx = conflict.fronts.findIndex((f) => f.id === opts.frontId);
+      if (idx >= 0) {
+        nextFronts = conflict.fronts.map((f, i) => (i === idx ? { ...f, control } : f));
+        control = weightedConflictControl(nextFronts);
+        nextSigned = toSignedControl({ control, hostSide });
+      }
+    }
+  }
 
   // Age out the war-approval momentum sample BEFORE the no-move early return.
   // A front that stops moving must still let its sample expire, or the next
@@ -230,7 +310,9 @@ async function applyOccupation(
     );
   }
 
-  if (control === conflict.control) return { control: conflict.control, poleVictor: null };
+  if (control === conflict.control && nextSigned === prevSigned) {
+    return { control: conflict.control, signedControl: prevSigned, poleVictor: null };
+  }
 
   // Pin the front's starting line and supply baselines on the first write. A conflict
   // document predating these fields would otherwise re-derive supply off its own
@@ -242,25 +324,22 @@ async function applyOccupation(
   const moved = { ...conflict, control, controlStart, supplyBaseA, supplyBaseB };
   const { supplyA, supplyB } = derivedSupplies(moved);
 
-  // A front that swings back out of the heartland returns to `active`; an escalating
-  // or already-resolved conflict keeps whatever status it carries. Depth is measured
-  // from the front's STARTING line — an interstate war opens with the defender
-  // holding all of its own soil, which is a kickoff, not a war winding down.
-  const deep = frontProgress(control, controlStart) >= OCCUPATION.deepPushDepth;
+  const deep = isSigned
+    ? Math.abs(nextSigned) / 100 >= OCCUPATION.deepPushDepth
+    : frontProgress(control, controlStart) >= OCCUPATION.deepPushDepth;
   const tracksDepth = conflict.status === "active" || conflict.status === "winding_down";
   const status = deep ? ("winding_down" as const) : ("active" as const);
 
-  // Reaching a pole is recorded for every conflict. A proxy war must hold it for its
-  // own short timer; every other war must survive the 24-turn minimum. Creation does
-  // NOT stamp a defender that merely starts at its own pole, so an untouched opening
-  // position can never mature into a free victory.
-  const atPole = control === 0 || control === 100;
-  const poleSide: Side | null = control === 0 ? "A" : control === 100 ? "B" : null;
+  const poleSide: Side | null = isSigned
+    ? signedPoleSide(nextSigned)
+    : control === 0
+      ? "A"
+      : control === 100
+        ? "B"
+        : null;
+  const atPole = poleSide !== null;
   const poleFields: Partial<Pick<ConflictDoc, "poleSide" | "poleSinceTurn">> = atPole
-    ? // Re-stamp only on ARRIVAL. Rewriting `poleSinceTurn` every time a battle
-      // nudges an already-pinned front would reset the clock on every engagement and
-      // the applicable duration would never elapse.
-      conflict.poleSide === poleSide
+    ? conflict.poleSide === poleSide
       ? {}
       : { poleSide, poleSinceTurn: currentTurn }
     : { poleSide: null, poleSinceTurn: null };
@@ -270,6 +349,8 @@ async function applyOccupation(
     {
       $set: {
         control,
+        ...(isSigned ? { signedControl: nextSigned } : {}),
+        ...(nextFronts ? { fronts: nextFronts } : {}),
         controlStart,
         supplyA,
         supplyB,
@@ -282,14 +363,9 @@ async function applyOccupation(
     session ? { session } : undefined
   );
 
-  // Carry the write back onto the in-memory document. `controlStart` and the supply
-  // baselines are included deliberately: they are pinned with `?? conflict.control`
-  // / `?? conflict.supplyX`, so a second offensive reading them still unset would
-  // re-pin the starting line to the ground the FIRST offensive had just taken.
-  //
-  // Field by field rather than `Object.assign` with a literal: that helper's `U` is
-  // unconstrained, so a mistyped key or a wrong value type would compile silently.
   conflict.control = control;
+  if (isSigned) conflict.signedControl = nextSigned;
+  if (nextFronts) conflict.fronts = nextFronts;
   conflict.controlStart = controlStart;
   conflict.supplyA = supplyA;
   conflict.supplyB = supplyB;
@@ -298,11 +374,10 @@ async function applyOccupation(
   if (tracksDepth) conflict.status = status;
   Object.assign(conflict, poleFields);
 
-  // A mature non-proxy war can finish on the engagement that reaches the pole. An
-  // early arrival remains live and the turn sweep will finish it at turn 24 if the
-  // side still holds the pole. Proxy wars retain their separate three-turn hold.
-  const victor = eligiblePoleVictor({ ...conflict, currentTurn });
-  return { control, poleVictor: victor };
+  const victor = isSigned
+    ? occupationPoleVictor({ ...conflict, currentTurn })
+    : eligiblePoleVictor({ ...conflict, currentTurn });
+  return { control, signedControl: nextSigned, poleVictor: victor };
 }
 
 function transactionConflict(conflict: ConflictDoc): ConflictDoc {
@@ -368,6 +443,8 @@ export async function resolveBattleDeclarations(
     list.push(d);
     byTheater.set(d.theaterId, list);
   }
+
+  const occupationWrites: AnyBulkWriteOperation<ConflictDoc>[] = [];
 
   for (const [theaterId, decls] of byTheater) {
     // The conflict must still be live. `getConflict` returns concluded documents
@@ -441,6 +518,53 @@ export async function resolveBattleDeclarations(
         const lead = off.principal.declarerCountry;
         off.attackers = [lead, ...off.attackers.filter((c) => c !== lead).sort()];
       }
+    }
+
+    // Step active partisan resistance once per conflict per turn when supported.
+    let activeResistanceStep: ReturnType<typeof stepOccupationResistance> | null = null;
+    if (
+      conflict.type === "interstate" &&
+      (conflict.occupationScale === "signed_100" || conflict.occupationState != null) &&
+      conflict.occupationState?.lastStepTurn !== currentTurn
+    ) {
+      const hostSide = hostSideOf(conflict.hostCountry, conflict.sideA, conflict.sideB);
+      const signedNow = toSignedControl({
+        occupationScale: conflict.occupationScale,
+        signedControl: conflict.signedControl,
+        control: conflict.control,
+        hostSide,
+      });
+      const summary = summarizeSignedFront(signedNow);
+      const rearGarrisonCount = (conflict.fronts ?? []).reduce((acc, f) => {
+        const occupier = summary.invadingSide;
+        const orders = occupier ? f.frontOrders?.[occupier] : undefined;
+        return (
+          acc + (orders ? Object.values(orders).filter((o) => o === "rear_garrison").length : 0)
+        );
+      }, 0);
+      activeResistanceStep = stepOccupationResistance({
+        current: conflict.occupationState,
+        depthPct: summary.depthPct,
+        occupiedSide: summary.occupiedSide,
+        currentTurn,
+        frontSuppressionMult: rearGarrisonCount > 0 ? 1.5 : 1,
+      });
+      conflict.occupationState = activeResistanceStep.nextState;
+      const prunedPenalties = (conflict.activeStrategicPenalties ?? []).filter(
+        (p) => p.expiresTurn > currentTurn
+      );
+      conflict.activeStrategicPenalties = prunedPenalties;
+      occupationWrites.push({
+        updateOne: {
+          filter: { _id: conflict._id },
+          update: {
+            $set: {
+              occupationState: activeResistanceStep.nextState,
+              activeStrategicPenalties: prunedPenalties,
+            },
+          },
+        },
+      });
     }
 
     // Set once an offensive drives the front to a pole and ends the war, which can
@@ -617,19 +741,83 @@ export async function resolveBattleDeclarations(
         frontRegion
       );
 
+      const frontKey = principal.frontId ?? "_main";
+      const frontObj = principal.frontId
+        ? conflict.fronts?.find((f) => f.id === principal.frontId)
+        : undefined;
+      const attOrderMod = resolveSideFrontOrderModifier(
+        off.side ? frontObj?.frontOrders?.[off.side] : undefined
+      );
+      const defOrderMod = resolveSideFrontOrderModifier(
+        off.enemySide ? frontObj?.frontOrders?.[off.enemySide] : undefined
+      );
+      const defTacticEntry = off.enemySide
+        ? conflict.pendingDefensiveTactics?.[off.enemySide]?.[frontKey]
+        : undefined;
+      const tacticMatchup = resolveTacticMatchup(
+        principal.tactic ?? "standard",
+        defTacticEntry?.tactic ?? "standard",
+        principal.reconLevel ?? 0,
+        defTacticEntry?.reconLevel ?? 0
+      );
+      const hostSideNow = hostSideOf(conflict.hostCountry, conflict.sideA, conflict.sideB);
+      const invadingSideNow = summarizeSignedFront(
+        toSignedControl({
+          occupationScale: conflict.occupationScale,
+          signedControl: conflict.signedControl,
+          control: conflict.control,
+          hostSide: hostSideNow,
+        })
+      ).invadingSide;
+      const drainFor = (side: Side | null) =>
+        side && side === invadingSideNow ? (activeResistanceStep?.supplyDrainPct ?? 0) : 0;
+      for (const s of attackerSides) {
+        s.frontOrderSupplyMult = attOrderMod.supplyMult;
+        s.resistanceDrainPct = drainFor(off.side);
+      }
+      for (const s of defenderSides) {
+        s.frontOrderSupplyMult = defOrderMod.supplyMult;
+        s.resistanceDrainPct = drainFor(off.enemySide);
+      }
+
       const result = resolvePvpBattle(
         attackerSides,
         defenderSides,
         theaterId,
         hashStr(String(principal._id) + currentTurn),
         supportA,
-        supportD
+        supportD,
+        undefined,
+        {
+          attackerMult: tacticMatchup.attackerMult * attOrderMod.attackMult,
+          defenderMult: tacticMatchup.defenderMult * defOrderMod.defenseMult,
+        }
       );
+
+      const hasAirOrMissilePower = attackerSides.some((s) =>
+        s.units.some((u) => u.domain === "air" || u.domain === "rocket")
+      );
+      const hasNavalPower = attackerSides.some((s) => s.units.some((u) => u.domain === "naval"));
+      const missionOutcome = principal.targetMission
+        ? resolveStrategicMissionEffect({
+            mission: principal.targetMission,
+            win: result.win,
+            margin: result.margin,
+            hasAirOrMissilePower,
+            hasNavalPower,
+          })
+        : undefined;
 
       // Territory: the winner pushes the front toward the loser's pole. A side that
       // broke off yields ground more cheaply than one broken in place. A matchup that
       // could not be placed fights, but moves nothing.
       const controlBefore = conflict.control;
+      const signedBefore = toSignedControl({
+        occupationScale: conflict.occupationScale,
+        signedControl: conflict.signedControl,
+        control: conflict.control,
+        hostSide: hostSideNow,
+      });
       let winner: Side | null = null;
       let loserRetreated = false;
       if (off.side && off.enemySide) {
@@ -687,9 +875,39 @@ export async function resolveBattleDeclarations(
               result.margin,
               loserRetreated,
               currentTurn,
-              session
+              session,
+              {
+                frontId: principal.frontId,
+                resistancePenalty: activeResistanceStep?.advancePenaltyPct,
+                advanceMult:
+                  winner === off.side ? attOrderMod.advanceMult : defOrderMod.advanceMult,
+              }
             )
-          : { control: controlBefore, poleVictor: null };
+          : { control: controlBefore, signedControl: signedBefore, poleVictor: null };
+
+        if (
+          missionOutcome?.applied &&
+          (missionOutcome.kind === "bomb_defense" || missionOutcome.kind === "bomb_energy") &&
+          missionOutcome.targetStateId
+        ) {
+          const nextPenalties = [
+            ...(workingConflict.activeStrategicPenalties ?? []).filter(
+              (p) => p.expiresTurn > currentTurn
+            ),
+            {
+              stateId: missionOutcome.targetStateId.toUpperCase(),
+              kind: missionOutcome.kind,
+              penaltyPct: missionOutcome.capacityPenaltyPct,
+              expiresTurn: currentTurn + missionOutcome.durationTurns,
+            },
+          ].slice(-20);
+          workingConflict.activeStrategicPenalties = nextPenalties;
+          await getConflictsCollection(db).updateOne(
+            { _id: workingConflict._id },
+            { $set: { activeStrategicPenalties: nextPenalties } },
+            session ? { session } : undefined
+          );
+        }
 
         await getBattleReportsCollection(db).insertOne(
           {
@@ -702,6 +920,12 @@ export async function resolveBattleDeclarations(
             result,
             controlBefore,
             controlAfter: occupied.control,
+            ...(principal.frontId ? { frontId: principal.frontId } : {}),
+            ...(conflict.occupationScale === "signed_100"
+              ? { signedControlBefore: signedBefore, signedControlAfter: occupied.signedControl }
+              : {}),
+            tacticMatchup,
+            ...(missionOutcome ? { missionOutcome } : {}),
           } as never,
           { session }
         );
@@ -723,6 +947,10 @@ export async function resolveBattleDeclarations(
       );
       resolved++;
     }
+  }
+
+  if (occupationWrites.length > 0) {
+    await getConflictsCollection(db).bulkWrite(occupationWrites, { ordered: false });
   }
 
   return { resolved, fizzled };

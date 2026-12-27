@@ -8,6 +8,11 @@ import {
   DEVOLUTION_POLICY_CHANGE_AP_COST,
   westminsterStanceCooldownRemaining,
 } from "@/lib/governorOffice/devolution/rules";
+import {
+  CONCESSION_PRESETS,
+  type SovereigntyConcession,
+  type SovereigntyConcessionKind,
+} from "@/lib/governorOffice/devolution/concessions";
 import { getSovereigntyGovernmentNames } from "@/lib/referendum/rules/sovereigntyRegions";
 import { toneText } from "@/lib/ui/tone";
 
@@ -30,6 +35,9 @@ interface Dashboard {
   canManage: boolean;
   actions: number;
   stances: Record<string, Stance>;
+  concessions?: SovereigntyConcession[];
+  consecutiveDeclines?: Record<string, number>;
+  sovereigntyUnrest?: Record<string, number>;
 }
 
 const POLICIES: DevolutionPolicy[] = ["anti", "pro", "independence"];
@@ -52,6 +60,33 @@ export function WhiteHouseSovereigntyTab({ countryId }: { countryId: string }) {
   const [saving, setSaving] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
+
+  async function postConcession(
+    bid: SovereigntyBid,
+    payload:
+      | { action: "offer_concession"; kind: SovereigntyConcessionKind }
+      | { action: "revoke_concession"; concessionId: string }
+  ) {
+    if (!data || saving) return;
+    setSaving(bid.regionId);
+    setError(null);
+    setSaved(null);
+    try {
+      const response = await fetch(`/api/country/${countryId.toLowerCase()}/executive/devolution`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ stateId: bid.regionId, ...payload }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error ?? t("stanceSaveError"));
+      setLoading(true);
+      setReload((value) => value + 1);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : t("stanceSaveError"));
+    } finally {
+      setSaving(null);
+    }
+  }
 
   useEffect(() => {
     const controller = new AbortController();
@@ -233,6 +268,60 @@ export function WhiteHouseSovereigntyTab({ countryId }: { countryId: string }) {
                     {t("stanceSaved", governments)}
                   </p>
                 )}
+                <div className="space-y-2 border-t border-card-border pt-3">
+                  <p className="text-body-sm font-medium text-foreground">
+                    Government response concessions
+                  </p>
+                  {((data.consecutiveDeclines?.[bid.regionId] ?? 0) > 0 ||
+                    (data.sovereigntyUnrest?.[bid.regionId] ?? 0) > 0) && (
+                    <p className="text-body-sm text-muted">
+                      Declines: {data.consecutiveDeclines?.[bid.regionId] ?? 0} | Unrest:{" "}
+                      {data.sovereigntyUnrest?.[bid.regionId] ?? 0}
+                    </p>
+                  )}
+                  <div className="flex flex-wrap gap-2">
+                    {(Object.keys(CONCESSION_PRESETS) as SovereigntyConcessionKind[]).map(
+                      (kind) => (
+                        <button
+                          key={kind}
+                          type="button"
+                          disabled={
+                            saving != null || data.actions < CONCESSION_PRESETS[kind].apCost
+                          }
+                          onClick={() => postConcession(bid, { action: "offer_concession", kind })}
+                          className="rounded border border-card-border bg-background px-2.5 py-1 text-body-sm text-foreground disabled:text-muted"
+                        >
+                          {CONCESSION_PRESETS[kind].label} ({CONCESSION_PRESETS[kind].apCost} AP)
+                        </button>
+                      )
+                    )}
+                  </div>
+                  {(data.concessions ?? [])
+                    .filter((c) => c.regionId === bid.regionId && c.status === "active")
+                    .map((c) => (
+                      <div
+                        key={c.id}
+                        className="flex items-center justify-between gap-2 text-body-sm text-muted"
+                      >
+                        <span>
+                          {CONCESSION_PRESETS[c.kind]?.label ?? c.kind} (expires T{c.expiresTurn})
+                        </span>
+                        <button
+                          type="button"
+                          disabled={saving != null}
+                          onClick={() =>
+                            postConcession(bid, {
+                              action: "revoke_concession",
+                              concessionId: c.id,
+                            })
+                          }
+                          className="underline text-error"
+                        >
+                          Revoke
+                        </button>
+                      </div>
+                    ))}
+                </div>
               </>
             ) : (
               <p className="text-body-sm text-muted">

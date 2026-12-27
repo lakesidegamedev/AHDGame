@@ -76,7 +76,7 @@ const NATIONAL_PLEDGES: readonly PolicyPledge[] = [
 ];
 
 export const NATIONAL_PLEDGE_CATALOG: readonly PledgeCatalogEntry[] = (
-  ["US", "CA"] as const
+  ["US", "CA", "DE", "JP"] as const
 ).flatMap((countryId) => {
   const prefix = countryId.toLowerCase();
   return NATIONAL_PLEDGES.map(({ key, law, level, ...copy }) => ({
