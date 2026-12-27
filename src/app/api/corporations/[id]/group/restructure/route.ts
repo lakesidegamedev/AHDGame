@@ -164,6 +164,7 @@ export async function POST(request: Request, { params }: Context) {
       let mergeMeta: Record<string, unknown> | undefined;
       const result = await withAtomicEconomicCommand(db, async (tx) => {
         const [current, state] = await Promise.all([
+          // full-read(corporations): passed to group-restructuring helper reading full corporation state
           corporationsCollection(tx).findOne({ _id: parent._id }),
           getGameState(tx),
         ]);
@@ -253,6 +254,7 @@ export async function POST(request: Request, { params }: Context) {
       let cancelMeta: Record<string, unknown> | undefined;
       const result = await withAtomicEconomicCommand(db, async (tx) => {
         const [current, state] = await Promise.all([
+          // full-read(corporations): passed to group-restructuring helper reading full corporation state
           corporationsCollection(tx).findOne({ _id: parent._id }),
           getGameState(tx),
         ]);
@@ -293,6 +295,7 @@ export async function POST(request: Request, { params }: Context) {
       let expediteMeta: Record<string, unknown> | undefined;
       const result = await withAtomicEconomicCommand(db, async (tx) => {
         const [current, state] = await Promise.all([
+          // full-read(corporations): passed to group-restructuring helper reading full corporation state
           corporationsCollection(tx).findOne({ _id: parent._id }),
           getGameState(tx),
         ]);
@@ -335,6 +338,7 @@ export async function POST(request: Request, { params }: Context) {
       let transferMeta: Record<string, unknown> | undefined;
       const result = await withAtomicEconomicCommand(db, async (tx) => {
         const [current, state] = await Promise.all([
+          // full-read(corporations): passed to group-restructuring helper reading full corporation state
           corporationsCollection(tx).findOne({ _id: parent._id }),
           getGameState(tx),
         ]);
@@ -373,6 +377,7 @@ export async function POST(request: Request, { params }: Context) {
       if (turnGuard) return turnGuard;
       const result = await withAtomicEconomicCommand(db, async (tx) => {
         const [current, state] = await Promise.all([
+          // full-read(corporations): passed to group-restructuring helper reading full corporation state
           corporationsCollection(tx).findOne({ _id: parent._id }),
           getGameState(tx),
         ]);

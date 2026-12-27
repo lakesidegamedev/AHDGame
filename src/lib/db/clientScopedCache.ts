@@ -75,12 +75,23 @@ export function createDbScopedCache<T>(factory?: () => T): DbScopedCache<T> {
 
   const resolve = (db: Db) => {
     const raw = unwrapBoundDb(db);
-    const maybe = raw as unknown as DbWithOptionalClient;
-    const client = maybe && typeof maybe === "object" ? maybe.client : undefined;
-    if (client && typeof client === "object") {
-      return { kind: "client" as const, client, dbName: maybe.databaseName ?? "" };
+    const maybe: DbWithOptionalClient =
+      raw && typeof raw === "object"
+        ? {
+            client:
+              "client" in raw && raw.client && typeof raw.client === "object"
+                ? raw.client
+                : undefined,
+            databaseName:
+              "databaseName" in raw && typeof raw.databaseName === "string"
+                ? raw.databaseName
+                : undefined,
+          }
+        : {};
+    if (maybe.client) {
+      return { kind: "client" as const, client: maybe.client, dbName: maybe.databaseName ?? "" };
     }
-    return { kind: "handle" as const, handle: raw as unknown as object };
+    return { kind: "handle" as const, handle: raw };
   };
 
   const peek = (db: Db): T | undefined => {

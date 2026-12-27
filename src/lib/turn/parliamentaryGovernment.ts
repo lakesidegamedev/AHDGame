@@ -289,16 +289,19 @@ export async function autoAyeNPPsForParliamentaryAppointment(
     const refreshed = await votesColl.findOne({ _id: voteId });
     if (!refreshed || refreshed.status !== "active") return;
     const latestVotes = refreshed.votes ?? {};
-    for (const entry of pending) {
-      if (latestVotes[entry.nppKey]) continue;
-      await votesColl.updateOne(
-        { _id: voteId, [`votes.${entry.nppKey}`]: { $exists: false } },
-        {
-          $set: { [`votes.${entry.nppKey}`]: entry.voteChoice, updatedAt: new Date() },
-          $inc: { [entry.voteChoice === "aye" ? "votesFor" : "votesAgainst"]: entry.weight },
-        }
-      );
-    }
+    const remaining = pending.filter((entry) => !latestVotes[entry.nppKey]);
+    if (remaining.length === 0) return;
+    await votesColl.bulkWrite(
+      remaining.map((entry) => ({
+        updateOne: {
+          filter: { _id: voteId, [`votes.${entry.nppKey}`]: { $exists: false } },
+          update: {
+            $set: { [`votes.${entry.nppKey}`]: entry.voteChoice, updatedAt: new Date() },
+            $inc: { [entry.voteChoice === "aye" ? "votesFor" : "votesAgainst"]: entry.weight },
+          },
+        },
+      }))
+    );
   };
   await applyPendingBatch(vote.votes ?? {}, false);
 }
@@ -386,14 +389,17 @@ export async function autoVoteNPPsForNoConfidence(
   const refreshed = await votesColl.findOne({ _id: voteId });
   if (!refreshed || refreshed.status !== "active") return;
   const latestVotes = refreshed.votes ?? {};
-  for (const entry of pending) {
-    if (latestVotes[entry.nppKey]) continue;
-    await votesColl.updateOne(
-      { _id: voteId, [`votes.${entry.nppKey}`]: { $exists: false } },
-      {
-        $set: { [`votes.${entry.nppKey}`]: entry.voteChoice, updatedAt: new Date() },
-        $inc: { [entry.voteChoice === "aye" ? "votesFor" : "votesAgainst"]: entry.weight },
-      }
-    );
-  }
+  const remaining = pending.filter((entry) => !latestVotes[entry.nppKey]);
+  if (remaining.length === 0) return;
+  await votesColl.bulkWrite(
+    remaining.map((entry) => ({
+      updateOne: {
+        filter: { _id: voteId, [`votes.${entry.nppKey}`]: { $exists: false } },
+        update: {
+          $set: { [`votes.${entry.nppKey}`]: entry.voteChoice, updatedAt: new Date() },
+          $inc: { [entry.voteChoice === "aye" ? "votesFor" : "votesAgainst"]: entry.weight },
+        },
+      },
+    }))
+  );
 }

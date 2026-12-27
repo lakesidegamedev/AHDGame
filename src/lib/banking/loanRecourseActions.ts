@@ -42,6 +42,10 @@ function idHexOf(id: string | ObjectId | null | undefined): string | null {
   return typeof id === "string" ? id : id.toHexString();
 }
 
+async function loadCorporationOwnership(db: Db, id: ObjectId): Promise<Corporation | null> {
+  return corporationsCollection(db).findOne({ _id: id }, { projection: OWNERSHIP_PROJECTION });
+}
+
 async function collectControllingAncestors(
   db: Db,
   startCorp: Corporation
@@ -62,10 +66,7 @@ async function collectControllingAncestors(
     if (!parentRef) break;
     const parentHex = parentRef.corporationId.toHexString();
     if (corpIds.has(parentHex)) break;
-    current = await corporationsCollection(db).findOne(
-      { _id: parentRef.corporationId },
-      { projection: OWNERSHIP_PROJECTION }
-    );
+    current = await loadCorporationOwnership(db, parentRef.corporationId);
   }
 
   return { corpIds, userIds, ceoIds };
