@@ -16,6 +16,8 @@ const resetSchema = z.object({
   bootstrap: z.boolean().optional(),
   mode: z.enum(["vacant", "historical"]).optional(),
   startingParties: z.enum(["default", "none", "no-npps"]).optional(),
+  rpMode: z.boolean().optional(),
+  regionMode: z.enum(["full", "rp"]).optional(),
   skipRegionalCouncil: z.boolean().optional(),
   /**
    * Start the world in a live pre-iteration "founding" phase (chambers vacant +
@@ -97,6 +99,11 @@ export async function POST(request: Request) {
       return errorResponse(400, "No NPPs is available for the 2027 preset");
     const bootstrap = body.bootstrap === true || bootstrapFromQuery;
     const mode: BootstrapMode = body.mode === "vacant" ? "vacant" : "historical";
+    const regionMode: "full" | "rp" =
+      body.regionMode === "rp" || body.rpMode === true ? "rp" : "full";
+    if (regionMode === "rp" && preset !== "2027-default") {
+      return errorResponse(400, "RP mode is available only for the 2027-default preset");
+    }
     const skipRegionalCouncil = body.skipRegionalCouncil === true;
     const iteration = body.iteration;
     const startDate = body.startDate;
@@ -112,6 +119,7 @@ export async function POST(request: Request) {
       mode: bootstrap ? mode : "historical",
       preset,
       startingParties: body.startingParties,
+      regionMode,
       skipRegionalCouncil,
       resetReference: true,
       deleteProfiles,
@@ -132,6 +140,7 @@ export async function POST(request: Request) {
       readiness,
       bootstrap,
       bootstrapMode: bootstrap ? mode : null,
+      regionMode,
       startingParties: body.startingParties ?? (preset === "2019-no-parties" ? "none" : "default"),
       logs,
     });
@@ -168,6 +177,8 @@ async function handleStreamingReset(
   const bootstrapFromQuery = searchParams.get("bootstrap") === "true";
   const bootstrap = body.bootstrap === true || bootstrapFromQuery;
   const mode: BootstrapMode = body.mode === "vacant" ? "vacant" : "historical";
+  const regionMode: "full" | "rp" =
+    body.regionMode === "rp" || body.rpMode === true ? "rp" : "full";
   const skipRegionalCouncil = body.skipRegionalCouncil === true;
   const iteration = body.iteration;
   const startDate = body.startDate;
@@ -189,6 +200,12 @@ async function handleStreamingReset(
 
   if (body.startingParties === "no-npps" && preset !== "2027-default")
     return errorResponse(400, "No NPPs is available for the 2027 preset");
+  if (regionMode === "rp" && preset !== "2027-default") {
+    return new Response(
+      `data: ${JSON.stringify({ type: "error", message: "RP mode is available only for the 2027-default preset" })}\n\n`,
+      { status: 400, headers: { "Content-Type": "text/event-stream" } }
+    );
+  }
   const { admin } = auth;
 
   const stream = new ReadableStream({
@@ -232,6 +249,7 @@ async function handleStreamingReset(
             readiness,
             bootstrap,
             bootstrapMode: bootstrap ? mode : null,
+            regionMode,
             startingParties:
               body.startingParties ?? (preset === "2019-no-parties" ? "none" : "default"),
             logs,

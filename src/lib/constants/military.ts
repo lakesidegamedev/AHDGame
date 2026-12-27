@@ -63,6 +63,8 @@ import { KR_CABINET_SEAT_IDS, KR_MILITARY_BRANCHES } from "@/lib/countries/kr/in
 import { TW_CABINET_SEAT_IDS, TW_MILITARY_BRANCHES } from "@/lib/countries/tw/institutionsFacts";
 import { SA_CABINET_SEAT_IDS, SA_MILITARY_BRANCHES } from "@/lib/countries/sa/institutionsFacts";
 import { IR_CABINET_SEAT_IDS, IR_MILITARY_BRANCHES } from "@/lib/countries/ir/institutionsFacts";
+import { MX_CABINET_SEAT_IDS, MX_MILITARY_BRANCHES } from "@/lib/countries/mx/institutionsFacts";
+import { ZA_CABINET_SEAT_IDS, ZA_MILITARY_BRANCHES } from "@/lib/countries/za/institutionsFacts";
 
 export {
   MILITARY_COUNTRY_SCALE,
@@ -166,6 +168,8 @@ export const MILITARY_BRANCHES_BY_COUNTRY: Record<CountryId, Branch[]> = {
   TW: TW_MILITARY_BRANCHES,
   SA: SA_MILITARY_BRANCHES,
   IR: IR_MILITARY_BRANCHES,
+  MX: MX_MILITARY_BRANCHES,
+  ZA: ZA_MILITARY_BRANCHES,
 };
 
 /**
@@ -218,6 +222,8 @@ export const DEFENSE_POSITION_BY_COUNTRY: Record<CountryId, string | null> = {
   TW: TW_CABINET_SEAT_IDS.defense,
   SA: SA_CABINET_SEAT_IDS.defense,
   IR: IR_CABINET_SEAT_IDS.defense,
+  MX: MX_CABINET_SEAT_IDS.defense,
+  ZA: ZA_CABINET_SEAT_IDS.defense,
 };
 
 /** National readiness tier → global force modifier. */

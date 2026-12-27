@@ -43,6 +43,8 @@ import { KR_IDENTITY } from "@/lib/countries/kr/identity";
 import { TW_IDENTITY } from "@/lib/countries/tw/identity";
 import { SA_IDENTITY } from "@/lib/countries/sa/identity";
 import { IR_IDENTITY } from "@/lib/countries/ir/identity";
+import { MX_IDENTITY } from "@/lib/countries/mx/identity";
+import { ZA_IDENTITY } from "@/lib/countries/za/identity";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { statesCollection } from "@/lib/db/repositories/states";
 
@@ -147,6 +149,8 @@ export const COUNTRY_HISTORICAL_NAMES: Partial<Record<CountryId, readonly string
   TW: TW_IDENTITY.historicalNames,
   SA: SA_IDENTITY.historicalNames,
   IR: IR_IDENTITY.historicalNames,
+  MX: MX_IDENTITY.historicalNames,
+  ZA: ZA_IDENTITY.historicalNames,
 };
 
 export const COUNTRY_MODERN_NAMES: Partial<Record<CountryId, readonly string[]>> = {
@@ -172,6 +176,8 @@ export const COUNTRY_MODERN_NAMES: Partial<Record<CountryId, readonly string[]>>
   TW: TW_IDENTITY.modernNames,
   SA: SA_IDENTITY.modernNames,
   IR: IR_IDENTITY.modernNames,
+  MX: MX_IDENTITY.modernNames,
+  ZA: ZA_IDENTITY.modernNames,
 };
 
 function corridorMidpoint(minOffset: number, maxOffset: number): number {

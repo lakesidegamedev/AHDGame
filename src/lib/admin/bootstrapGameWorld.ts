@@ -106,6 +106,8 @@ import {
   seedTWGovernmentFormation,
   seedSAGovernmentFormation,
   seedIRGovernmentFormation,
+  seedMXGovernmentFormation,
+  seedZAGovernmentFormation,
   seedCnBudgets,
   seedRuBudgets,
   seedUkrBudgets,
@@ -115,6 +117,8 @@ import {
   seedTwBudgets,
   seedSaBudgets,
   seedIrBudgets,
+  seedMxBudgets,
+  seedZaBudgets,
   seedRussiaUkraineWar2027,
   seedFrBudgets,
   seedItBudgets,
@@ -151,6 +155,7 @@ import { seedMacroCountries } from "@/lib/world/macro";
 
 import { isEasternBlocEra } from "@/lib/seeds/presetSelector";
 import { isBackgroundInPreset } from "@/lib/world/eraRoster";
+import { isRpBackgroundCountry } from "@/lib/world/rp/rpModeManifest";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
@@ -190,6 +195,8 @@ export type BootstrapMode = "historical" | "vacant";
 export interface BootstrapOptions {
   /** 1991 only: leave political offices vacant for player-created parties. */
   startingParties?: StartingPartiesMode;
+  /** World region granularity: `"rp"` compresses active nations to 28 macro/single regions. */
+  regionMode?: "full" | "rp";
   db: Db;
   /**
    * The reset run's failure record. When present, the RECOVERABLE blocks below
@@ -223,6 +230,7 @@ export async function bootstrapGameWorld(options: BootstrapOptions) {
   const skipRegionalCouncil = options.skipRegionalCouncil ?? false;
   const resetReference = options.resetReference ?? false;
   const seedOnly = options.seedOnly ?? false;
+  const regionMode = preset === "2027-default" ? (options.regionMode ?? "full") : "full";
   const startingParties = await loadStartingPartiesMode(
     options.db,
     preset,
@@ -277,7 +285,15 @@ export async function bootstrapGameWorld(options: BootstrapOptions) {
     await purgeColdWarRepublicCountries(db);
   }
 
-  await seedAllCountryData(db, resetReference, log, preset, options.run, includeColdWarRepublics);
+  await seedAllCountryData(
+    db,
+    resetReference,
+    log,
+    preset,
+    options.run,
+    includeColdWarRepublics,
+    regionMode
+  );
 
   // All state/cohort population seeds are complete. A reference-only refresh
   // preserves live county stocks; new worlds and explicit reference resets rebuild them.
@@ -299,6 +315,7 @@ export async function bootstrapGameWorld(options: BootstrapOptions) {
         commandEconomyEnabled,
         commandEconomyEnabledBy: "system:bootstrap",
         commandEconomyEnabledAt: new Date().toISOString(),
+        ...(regionMode === "rp" ? { secondProfileEnabled: false } : {}),
       },
     },
     { upsert: true }
@@ -322,6 +339,8 @@ export async function bootstrapGameWorld(options: BootstrapOptions) {
   await seedTwBudgets(db, resetReference, log, preset);
   await seedSaBudgets(db, resetReference, log, preset);
   await seedIrBudgets(db, resetReference, log, preset);
+  await seedMxBudgets(db, resetReference, log, preset);
+  await seedZaBudgets(db, resetReference, log, preset);
   await seedFrBudgets(db, resetReference, log, preset);
   await seedItBudgets(db, resetReference, log, preset);
   await seedEsBudgets(db, resetReference, log, preset);
@@ -410,12 +429,12 @@ export async function bootstrapGameWorld(options: BootstrapOptions) {
     getStartingYearForPreset(preset),
     log,
     options.freshWorld || !existingRegion
-      ? { resetColdWarRepublicRegions: includeColdWarRepublics }
-      : undefined
+      ? { resetColdWarRepublicRegions: includeColdWarRepublics, regionMode }
+      : { regionMode }
   );
   await worldEntityStatesCollection<Document>(db).deleteMany({});
   await federationSettlementApplicationsCollection<Document>(db).deleteMany({});
-  await seedMacroCountries(db, preset, log);
+  await seedMacroCountries(db, preset, log, regionMode);
   await reconcileSignedTariffBills(db);
 
   const { seedColdWarOpeningFiscalSnapshot } =
@@ -428,7 +447,7 @@ export async function bootstrapGameWorld(options: BootstrapOptions) {
 
   // Capture FY2020 baseline snapshot so the budget history dropdown has an initial entry
   await guarded("seedInitialBudgetSnapshots", () => seedInitialBudgetSnapshots(db, log));
-  await seedSeats(db, resetReference, log, preset);
+  await seedSeats(db, resetReference, log, preset, regionMode);
   // US-only, preset-gated. No-ops until per-preset SCOTUS content exists.
   await seedScotus(db, log, preset, resetReference);
   await seedNGGovernors(db, resetReference, log, preset);
@@ -436,7 +455,7 @@ export async function bootstrapGameWorld(options: BootstrapOptions) {
   // Reg/Org bootstrap: every per-(state, party) `statePartyOrg` row exists
   // by this point. Seed registration shares + non-party pool from the
   // curated lane templates for the active preset. Unknown presets skip.
-  await seedRegistrationLanes(db, preset, log);
+  await seedRegistrationLanes(db, preset, log, regionMode);
   // Command-economy state enterprises need plant coverage in every sector, so
   // they are completed once the region GDP seeders above have run.
   await guarded("reconcileCommandEconomySoes", async () => {
@@ -471,7 +490,13 @@ export async function bootstrapGameWorld(options: BootstrapOptions) {
   // worlds are populated too — corps are economic, not political.
   await guarded("seedNppCorporations", async () => {
     const { seedNppCorporations } = await import("@/lib/admin/seed/seedNppCorporations");
-    const r = await seedNppCorporations(db, preset, getStartingYearForPreset(preset), log);
+    const r = await seedNppCorporations(
+      db,
+      preset,
+      getStartingYearForPreset(preset),
+      log,
+      regionMode
+    );
     log(`NPP corporations seeded: ${r.totalSpawned} corps`);
   });
 
@@ -505,7 +530,10 @@ export async function bootstrapGameWorld(options: BootstrapOptions) {
   await gameStateCollection(db).updateOne(
     { _id: "current" },
     {
-      $set: { startingPartiesMode: startingParties },
+      $set: {
+        startingPartiesMode: startingParties,
+        regionMode,
+      },
       ...(noStartingParties && !preIteration ? { $unset: { preIteration: "" as const } } : {}),
     }
   );
@@ -519,6 +547,9 @@ export async function bootstrapGameWorld(options: BootstrapOptions) {
   const bootstrapStatePatch: Record<string, unknown> = {};
   if (gameState.startingPartiesMode !== startingParties) {
     bootstrapStatePatch.startingPartiesMode = startingParties;
+  }
+  if (gameState.regionMode !== regionMode) {
+    bootstrapStatePatch.regionMode = regionMode;
   }
   const { isAnnualAppropriationsDefaultPreset } = await import("@/lib/appropriations/runtimeScope");
   if (isAnnualAppropriationsDefaultPreset(preset)) {
@@ -653,6 +684,7 @@ export async function bootstrapGameWorld(options: BootstrapOptions) {
         byCountry.set(seat.state, list);
       }
       for (const [countryId, seats] of byCountry) {
+        if (isRpBackgroundCountry(preset, countryId, regionMode)) continue;
         const existingExecutive = await electedOfficialsCollection<Document>(db).countDocuments({
           officeType: { $in: ["president", "vicePresident"] },
           countryId,
@@ -672,7 +704,21 @@ export async function bootstrapGameWorld(options: BootstrapOptions) {
     // country-scoped.
     const extraExecutiveSpecs: Array<{
       countryId:
-        "RU" | "FR" | "UKR" | "PL" | "TR" | "IT" | "SE" | "IN" | "AU" | "KR" | "TW" | "SA" | "IR";
+        | "RU"
+        | "FR"
+        | "UKR"
+        | "PL"
+        | "TR"
+        | "IT"
+        | "SE"
+        | "IN"
+        | "AU"
+        | "KR"
+        | "TW"
+        | "SA"
+        | "IR"
+        | "MX"
+        | "ZA";
       feature:
         | "ruAdmin"
         | "frAdmin"
@@ -686,7 +732,9 @@ export async function bootstrapGameWorld(options: BootstrapOptions) {
         | "krAdmin"
         | "twAdmin"
         | "saAdmin"
-        | "irAdmin";
+        | "irAdmin"
+        | "mxAdmin"
+        | "zaAdmin";
       officeTypes: string[];
     }> = [
       {
@@ -754,8 +802,19 @@ export async function bootstrapGameWorld(options: BootstrapOptions) {
         feature: "irAdmin",
         officeTypes: ["president"],
       },
+      {
+        countryId: "MX",
+        feature: "mxAdmin",
+        officeTypes: ["president"],
+      },
+      {
+        countryId: "ZA",
+        feature: "zaAdmin",
+        officeTypes: ["president"],
+      },
     ];
     for (const spec of extraExecutiveSpecs) {
+      if (isRpBackgroundCountry(preset, spec.countryId, regionMode)) continue;
       const seats = getPresetSeats(preset).filter(
         (s) => countryHasFeature(spec.feature, s.state) && spec.officeTypes.includes(s.officeType)
       );
@@ -779,16 +838,22 @@ export async function bootstrapGameWorld(options: BootstrapOptions) {
     await seedFRGovernmentFormation(db, log, preset);
     await seedBRGovernmentFormation(db, log, preset);
     await seedUKRGovernmentFormation(db, log, preset);
-    await seedPLGovernmentFormation(db, log, preset);
+    if (!isRpBackgroundCountry(preset, "PL", regionMode)) {
+      await seedPLGovernmentFormation(db, log, preset);
+    }
     await seedTRGovernmentFormation(db, log, preset);
     await seedITGovernmentFormation(db, log, preset);
-    await seedSEGovernmentFormation(db, log, preset);
+    if (!isRpBackgroundCountry(preset, "SE", regionMode)) {
+      await seedSEGovernmentFormation(db, log, preset);
+    }
     await seedINGovernmentFormation(db, log, preset);
     await seedAUGovernmentFormation(db, log, preset);
     await seedKRGovernmentFormation(db, log, preset);
     await seedTWGovernmentFormation(db, log, preset);
     await seedSAGovernmentFormation(db, log, preset);
     await seedIRGovernmentFormation(db, log, preset);
+    await seedMXGovernmentFormation(db, log, preset);
+    await seedZAGovernmentFormation(db, log, preset);
   }
 
   // Econ-tier democracies (FR/IT/ES/SE/TR) run election cycles but have no
@@ -804,7 +869,8 @@ export async function bootstrapGameWorld(options: BootstrapOptions) {
       db,
       preIteration ? "priors" : "winners",
       log,
-      preset
+      preset,
+      regionMode
     );
     log(
       `Seeded econ-tier rosters (FR/IT/ES/SE/TR): ${econRosters.orgRows} org rows, ` +
@@ -868,7 +934,9 @@ export async function bootstrapGameWorld(options: BootstrapOptions) {
   const forCountry =
     (countryId: string, run: () => Promise<void>): (() => Promise<void>) =>
     async () => {
-      if (!isBackgroundInPreset(preset, countryId)) await run();
+      if (!isRpBackgroundCountry(preset, countryId, regionMode)) {
+        await run();
+      }
     };
   await guarded("electionBattery", () =>
     withElectionGameStateSnapshot(db, async () => {

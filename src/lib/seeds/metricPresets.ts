@@ -29,6 +29,8 @@ import { KR_GEOGRAPHY } from "@/lib/countries/kr/geography";
 import { TW_GEOGRAPHY } from "@/lib/countries/tw/geography";
 import { SA_GEOGRAPHY } from "@/lib/countries/sa/geography";
 import { IR_GEOGRAPHY } from "@/lib/countries/ir/geography";
+import { MX_GEOGRAPHY } from "@/lib/countries/mx/geography";
+import { ZA_GEOGRAPHY } from "@/lib/countries/za/geography";
 
 export type { MetricPresetBundle };
 type PresetBundles = Partial<Record<ResetPresetId, MetricPresetBundle>>;
@@ -72,6 +74,8 @@ export const METRIC_PRESET_BUNDLES: Partial<Record<CountryId, PresetBundles>> = 
   TW: TW_GEOGRAPHY.metricPresets,
   SA: SA_GEOGRAPHY.metricPresets,
   IR: IR_GEOGRAPHY.metricPresets,
+  MX: MX_GEOGRAPHY.metricPresets,
+  ZA: ZA_GEOGRAPHY.metricPresets,
 };
 
 /**

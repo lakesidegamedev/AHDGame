@@ -30,7 +30,7 @@ async function seedWorld(db: Db, countries: string[]) {
 }
 
 describe("2027 preflight shell", () => {
-  it("covers the owner's tiers: US and CA plus UK, DE, JP, CN, RU, FR, BR, UKR, PL, TR, IT, SE, NG, IN, AU, KR, TW, SA, IR", () => {
+  it("covers the owner's tiers: US and CA plus UK, DE, JP, CN, RU, FR, BR, UKR, PL, TR, IT, SE, NG, IN, AU, KR, TW, SA, IR, MX, ZA", () => {
     expect(new Set(fullSimulationCountries(PREFLIGHT_PRESET))).toEqual(
       new Set([
         "US",
@@ -54,6 +54,8 @@ describe("2027 preflight shell", () => {
         "TW",
         "SA",
         "IR",
+        "MX",
+        "ZA",
       ])
     );
     expect(

@@ -172,6 +172,7 @@ export async function GET() {
             wikiDisabled: 1,
             singleplayerConfig: 1,
             currentTurn: 1,
+            regionMode: 1,
           },
         }
       )
@@ -647,7 +648,8 @@ export async function GET() {
       { projection: { testMode: 1, secondProfileEnabled: 1 } }
     );
     const isTestMode = slotConfig?.testMode === true;
-    const secondProfileEnabled = slotConfig?.secondProfileEnabled === true;
+    const isRpMode = (gameState as { regionMode?: "full" | "rp" } | null)?.regionMode === "rp";
+    const secondProfileEnabled = isRpMode ? false : slotConfig?.secondProfileEnabled === true;
     const shouldLoadAllChars =
       user.isAdmin === true ||
       isTestMode ||
@@ -935,6 +937,7 @@ export async function GET() {
         missingDemographics,
         adminCharacters,
         canCreateSecondProfile,
+        secondProfileEnabled,
         imperialCharacter: adminImperialCharacter,
         isImperialMode,
         wikiDisabled,

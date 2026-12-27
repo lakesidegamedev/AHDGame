@@ -1172,7 +1172,9 @@ export interface LegislationType {
     | "kr"
     | "tw"
     | "sa"
-    | "ir";
+    | "ir"
+    | "mx"
+    | "za";
 
   /**
    * Political-legislation v2 (spec §6): the typed law's metric targets,

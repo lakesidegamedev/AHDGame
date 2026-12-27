@@ -128,6 +128,17 @@ export interface MacroCountryState {
   foreignPolicy?: MacroForeignPolicyState;
   /** 2027 background countries only: what the country briefs last saw (see `countryBriefs`). */
   briefMemory?: BriefMemory;
+  /** Last turn on which the bulk background-nation AI batch updated this country. */
+  lastBackgroundBatchTurn?: number;
+  /** Latest policy outlook written by the bulk background-nation AI batch pass. */
+  backgroundPolicyOutlook?: {
+    tradeStance: string;
+    fiscalStance: string;
+    alignmentTilt: number;
+    headline: string;
+    rationale: string;
+    updatedTurn: number;
+  };
   dataQuality: MacroCountryDataQuality;
   lastMacroTickTurn: number | null;
   createdAt: Date;

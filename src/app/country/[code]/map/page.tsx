@@ -2,6 +2,7 @@ import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { getCountryClientConfig } from "@/lib/constants/countryClientConfig";
 import { notFound } from "next/navigation";
 import { getGameStateCore } from "@/lib/gameState";
+import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { getDb } from "@/lib/mongodb";
 import { resolveCountryIdentity } from "@/lib/country/countryIdentity";
 import { loadMapOverview } from "@/lib/api/commands/map/overview/handlers";
@@ -32,18 +33,36 @@ export default async function CountryMapPage({ params }: Props) {
   if (!Object.hasOwn(COUNTRY_CONFIGS, countryId)) notFound();
   const config = getCountryClientConfig(countryId);
   let initialMapData: Awaited<ReturnType<typeof loadMapOverview>> | null = null;
+  let regionMode: "full" | "rp" | undefined;
   try {
     const db = await getDb();
-    initialMapData = db ? await loadMapOverview(db, countryId) : null;
+    if (db) {
+      const [overview, gsDoc] = await Promise.all([
+        loadMapOverview(db, countryId),
+        gameStateCollection<{ _id: string; regionMode?: "full" | "rp" }>(db).findOne(
+          { _id: "current" },
+          { projection: { regionMode: 1 } }
+        ),
+      ]);
+      initialMapData = overview;
+      regionMode = gsDoc?.regionMode;
+    }
   } catch {
     initialMapData = null;
   }
+  const usaGeoUrl =
+    mapVariantFor(countryId) === "us"
+      ? regionMode === "rp"
+        ? "/usa-rp-regions.json"
+        : USA_GEO_URL
+      : undefined;
   return (
     <CountryMapClient
       countryId={countryId}
-      usaGeometryUrl={mapVariantFor(countryId) === "us" ? USA_GEO_URL : undefined}
+      usaGeometryUrl={usaGeoUrl}
       config={{ id: config.id, name: config.name, overviewPath: config.overviewPath }}
       initialMapData={initialMapData}
+      regionMode={regionMode}
     />
   );
 }

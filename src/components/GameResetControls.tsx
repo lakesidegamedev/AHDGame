@@ -165,6 +165,7 @@ export function GameResetControls() {
   const [presets, setPresets] = useState<ResetPreset[]>([]);
   const [selectedPreset, setSelectedPreset] = useState("2019-default");
   const [startingParties, setStartingParties] = useState<"default" | "none" | "no-npps">("default");
+  const [rpMode, setRpMode] = useState(false);
   const [startYear, setStartYear] = useState(2019);
   const [startWeek, setStartWeek] = useState(1);
   // In-progress text in the year/week fields; null shows the committed date.
@@ -236,7 +237,7 @@ export function GameResetControls() {
       "",
       ...config.warningLines.map((line) => `- ${line}`),
       "",
-      `Starting conditions: ${presetName}${startingParties === "no-npps" ? " (No political NPPs in player countries)" : ""}`,
+      `Starting conditions: ${presetName}${startingParties === "no-npps" ? " (No political NPPs in player countries)" : ""}${selectedPreset === "2027-default" && rpMode ? " [RP Mode: 28 regions, 20 open nations]" : ""}`,
       `Reset date: ${startYear}, week ${startWeek}`,
       "",
       "Continue to typed confirmation?",
@@ -273,6 +274,9 @@ export function GameResetControls() {
         body: JSON.stringify({
           ...config.body,
           ...(supportsNoStartingParties(selectedPreset) ? { startingParties } : {}),
+          ...(selectedPreset === "2027-default" && rpMode
+            ? { rpMode: true, regionMode: "rp" as const }
+            : { regionMode: "full" as const }),
           iteration,
           startDate: { year: startYear, week: startWeek },
         }),
@@ -377,6 +381,7 @@ export function GameResetControls() {
 
   const selectConditions = (preset: ResetPreset, variant: string | null) => {
     setSelectedPreset(preset.id);
+    if (preset.id !== "2027-default") setRpMode(false);
     setStartingParties(
       supportsNoStartingParties(preset.id) && variant === "No Parties"
         ? "none"
@@ -580,6 +585,27 @@ export function GameResetControls() {
             );
           })}
         </div>
+
+        {selectedPreset === "2027-default" && (
+          <label className="mt-4 flex cursor-pointer items-start gap-3 rounded-lg border border-card-border bg-background/60 p-3">
+            <input
+              type="checkbox"
+              checked={rpMode}
+              onChange={(event) => setRpMode(event.target.checked)}
+              disabled={loading !== null}
+              className="mt-0.5 h-4 w-4 accent-primary"
+            />
+            <span className="text-body-sm">
+              <span className="font-semibold text-foreground">
+                RP Mode (28 regions, 20 open nations, 1 account)
+              </span>
+              <span className="mt-0.5 block text-muted">
+                Collapses active 2027 nations into 28 macro-regions and runs Canada, Poland, and
+                Sweden as background economies.
+              </span>
+            </span>
+          </label>
+        )}
 
         {selectedPresetData && (
           <p className="mt-3 text-body-sm text-muted">

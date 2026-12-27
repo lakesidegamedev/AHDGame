@@ -36,16 +36,28 @@ export async function initPresidentVoteTally(
 
   let unitIds: string[];
   if (countryId === COUNTRY_CONFIGS.US.id) {
-    // Live (census-updated) EV units; equals the seed until a census reapportions
-    // (P1d-2). Must match the unit set accumulatePresidentVoteTurn uses.
-    const gsDoc = await gameStateCollection<{ _id: string; preset?: string; currentYear?: number }>(
-      db
-    ).findOne({ _id: "current" }, { projection: { preset: 1, currentYear: 1 } });
-    // The live year, not just the preset: the DC (1961) and ME/NE district
-    // (1972/1992) gates key on it. Without it a 1953 world at 1965 ran a
-    // 530-vote college and never gave DC its three.
-    const { electoralVoteUnits } = await loadApportionment(db, gsDoc?.preset, gsDoc?.currentYear);
-    unitIds = electoralVoteUnits.map((u) => u.unitId);
+    // Check for RP macro-regions (all IDs starting with "US_"): pull directly
+    // from live state docs so there is no DC or ME/NE district fallback.
+    const liveUsStates = await statesCollection(db)
+      .find({ countryId: "US" }, { projection: { _id: 1 } })
+      .toArray();
+    const liveUsIds = liveUsStates.map((s) => s._id as string);
+    if (liveUsIds.length > 0 && liveUsIds.every((id) => id.startsWith("US_"))) {
+      unitIds = liveUsIds;
+    } else {
+      // Live (census-updated) EV units; equals the seed until a census reapportions
+      // (P1d-2). Must match the unit set accumulatePresidentVoteTurn uses.
+      const gsDoc = await gameStateCollection<{
+        _id: string;
+        preset?: string;
+        currentYear?: number;
+      }>(db).findOne({ _id: "current" }, { projection: { preset: 1, currentYear: 1 } });
+      // The live year, not just the preset: the DC (1961) and ME/NE district
+      // (1972/1992) gates key on it. Without it a 1953 world at 1965 ran a
+      // 530-vote college and never gave DC its three.
+      const { electoralVoteUnits } = await loadApportionment(db, gsDoc?.preset, gsDoc?.currentYear);
+      unitIds = electoralVoteUnits.map((u) => u.unitId);
+    }
   } else {
     // Non-US presidential races accumulate per region/zone keyed by the
     // country's own `states` doc ids (see accumulateNGPresidentVoteTurn).

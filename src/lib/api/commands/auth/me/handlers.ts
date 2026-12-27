@@ -43,6 +43,7 @@ import { formerUsername } from "@/lib/auth/accountFields/rules";
 import { notificationsCollection } from "@/lib/db/repositories/notifications";
 import { playerMailCollection } from "@/lib/db/repositories/playerMail";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
+import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import {
   canCreateAdditionalCharacter,
   requiresDistinctCountryForSecondProfile,
@@ -338,15 +339,24 @@ export const GET = withNoStore(async () => {
     }
 
     const gameConfigCol = gameConfigCollection(db);
-    const slotConfig =
+    const hasCollection = typeof (db as { collection?: unknown })?.collection === "function";
+    const gameStateCol = hasCollection
+      ? gameStateCollection<{ _id: string; regionMode?: "full" | "rp" }>(db)
+      : null;
+    const [slotConfig, regionState] = await Promise.all([
       typeof gameConfigCol?.findOne === "function"
-        ? await gameConfigCol.findOne(
+        ? gameConfigCol.findOne(
             { _id: "default" },
             { projection: { testMode: 1, secondProfileEnabled: 1 } }
           )
-        : null;
+        : Promise.resolve(null),
+      typeof gameStateCol?.findOne === "function"
+        ? gameStateCol.findOne({ _id: "current" }, { projection: { regionMode: 1 } })
+        : Promise.resolve(null),
+    ]);
     const isTestMode = slotConfig?.testMode === true;
-    const secondProfileEnabled = slotConfig?.secondProfileEnabled === true;
+    const isRpMode = regionState?.regionMode === "rp";
+    const secondProfileEnabled = isRpMode ? false : slotConfig?.secondProfileEnabled === true;
     const shouldInspectAllChars =
       isAdmin || isTestMode || secondProfileEnabled || (user?.activeCharacterCount ?? 0) > 1;
     const charsCol = charactersCollection(db);

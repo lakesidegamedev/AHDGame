@@ -18,8 +18,10 @@ function draftCharterErrorMessage(reason: string): string {
   switch (reason) {
     case "founders-not-3":
       return "Exactly 3 founders required";
+    case "founders-not-2":
+      return "Exactly 2 founders required";
     case "founders-not-unique":
-      return "Founders must be 3 distinct characters";
+      return "Founders must be distinct characters";
     case "proposer-not-founder":
       return "Proposer must be one of the founders";
     case "founder-not-found":

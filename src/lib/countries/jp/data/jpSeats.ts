@@ -112,7 +112,10 @@ export function getJpSangiinClassSeats(
   regionId: string,
   chamberClass: 1 | 2
 ): number {
-  const totalSeats = getJpSangiinSeats(preset)[regionId] ?? 2;
+  const totalSeats =
+    regionId === "JP_ALL"
+      ? getTotalJpSangiinSeats(preset)
+      : (getJpSangiinSeats(preset)[regionId] ?? 2);
   return chamberClass === 1 ? Math.ceil(totalSeats / 2) : Math.floor(totalSeats / 2);
 }
 

@@ -1,7 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { Search, Users } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { Check, Search, Users } from "lucide-react";
 import type { State } from "@/lib/db/types/state";
 import { formatPopulation } from "@/lib/utils/formattersCore";
 import { medianVoterLeanLabel } from "@/lib/regionLean/medianVoterLean";
@@ -57,6 +57,15 @@ export function HomeStatePicker({
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<SortKey>("fit");
 
+  // Single-region countries (e.g. *_ALL in RP mode) have only one valid home
+  // region — auto-select it so players don't get stuck on a pointless picker.
+  const singleState = states.length === 1 ? states[0] : null;
+  useEffect(() => {
+    if (singleState && value !== singleState._id) {
+      onChange(singleState._id);
+    }
+  }, [singleState, value, onChange]);
+
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase();
     const filtered = q ? states.filter((s) => s.name.toLowerCase().includes(q)) : states;
@@ -92,6 +101,48 @@ export function HomeStatePicker({
       }
     });
   }, [states, query, sort, position, playerCounts]);
+
+  if (singleState) {
+    const electorate = electorateOf(singleState);
+    const medianLean = electorate
+      ? medianVoterLeanLabel(electorate.economic, electorate.social)
+      : null;
+    const players = playerCounts[singleState._id] ?? 0;
+    return (
+      <div className="flex items-center gap-3 rounded-xl border border-primary bg-primary/10 p-4 ring-1 ring-primary/30">
+        <span
+          aria-hidden
+          className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground"
+        >
+          <Check className="h-3.5 w-3.5" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="font-mono text-body-sm uppercase tracking-[0.12em] text-muted">
+            National region
+          </p>
+          <p className="truncate text-body font-semibold text-foreground">{singleState.name}</p>
+          {medianLean ? (
+            <p className="mt-0.5 truncate font-mono text-body-sm text-foreground/80">
+              Median Voter Lean: {medianLean}
+            </p>
+          ) : (
+            <p className="mt-0.5 truncate font-mono text-body-sm text-muted">
+              Lean not yet derived
+            </p>
+          )}
+        </div>
+        <div className="flex shrink-0 flex-col items-end gap-1 font-mono text-body-sm">
+          <span className="rounded-md border border-card-border/70 bg-card px-2 py-0.5 font-semibold text-foreground/90">
+            {formatPopulation(singleState.population)}
+          </span>
+          <span className="inline-flex items-center gap-1 text-muted">
+            <Users className="h-3 w-3" aria-hidden />
+            {playersHereSuffix(players)}
+          </span>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-3">

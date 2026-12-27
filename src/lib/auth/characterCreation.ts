@@ -132,13 +132,19 @@ export async function createCharacterForAccount(userId: string, data: CreateChar
 
   const db = await getDb();
   const worldPreset = await getGameStatePresetOrDefault(db);
-  const creationWorld = await gameStateCollection(db).findOne(
+  const creationWorld = await gameStateCollection<{
+    _id: string;
+    resetWorldId?: string;
+    worldEpochId?: string;
+    regionMode?: "full" | "rp";
+  }>(db).findOne(
     { _id: "current" },
-    { projection: { resetWorldId: 1, worldEpochId: 1 } }
+    { projection: { resetWorldId: 1, worldEpochId: 1, regionMode: 1 } }
   );
   const creationWorldId = String(
     creationWorld?.resetWorldId ?? creationWorld?.worldEpochId ?? "legacy"
   );
+  const isRpMode = creationWorld?.regionMode === "rp";
 
   const singleplayerConfig = isSingleplayer()
     ? (
@@ -190,7 +196,7 @@ export async function createCharacterForAccount(userId: string, data: CreateChar
   const activeCount = userDoc?.activeCharacterCount ?? 0;
   const isAdmin = !!userDoc?.isAdmin;
   const isTestMode = !!gameConfig?.testMode;
-  const secondProfileEnabled = gameConfig?.secondProfileEnabled === true;
+  const secondProfileEnabled = isRpMode ? false : gameConfig?.secondProfileEnabled === true;
   const characterLimit = resolveCharacterLimit({ isAdmin, isTestMode, secondProfileEnabled });
 
   if (!isAdmin && !isTestMode && userDoc?.lastRetiredAt instanceof Date) {

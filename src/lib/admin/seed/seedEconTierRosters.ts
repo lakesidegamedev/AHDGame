@@ -1,5 +1,5 @@
 import type { Db } from "mongodb";
-import { isBackgroundInPreset } from "@/lib/world/eraRoster";
+import { isRpBackgroundCountry } from "@/lib/world/rp/rpModeManifest";
 import { getCountryConfig, type CountryId } from "@/lib/constants/countries";
 import {
   getLowerChamberOfficeType,
@@ -275,13 +275,14 @@ export async function seedEconTierRosters(
   seedMode: SeedMode = "winners",
   log: (msg: string) => void = () => {},
   /** World preset. Background countries in it get no NPP roster. */
-  preset?: string
+  preset?: string,
+  regionMode: "full" | "rp" = "full"
 ): Promise<{ nppsCreated: number; officialsCreated: number; orgRows: number }> {
   let nppsCreated = 0;
   let officialsCreated = 0;
   let orgRows = 0;
   for (const countryId of ECON_TIER_ROSTER_COUNTRIES) {
-    if (isBackgroundInPreset(preset, countryId)) continue;
+    if (isRpBackgroundCountry(preset, countryId, regionMode)) continue;
     const r = await seedEconTierRostersForCountry(db, countryId, seedMode, log);
     nppsCreated += r.nppsCreated;
     officialsCreated += r.officialsCreated;

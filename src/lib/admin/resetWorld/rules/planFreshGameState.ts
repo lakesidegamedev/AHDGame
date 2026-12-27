@@ -4,6 +4,7 @@ import { isAnnualAppropriationsDefaultPreset } from "@/lib/appropriations/runtim
 import { PASS_THROUGH_PHASE_IN_TURNS } from "@/lib/corporations/rules/passThroughTax";
 import type { GameIteration, GameState } from "@/lib/db/types/gameState";
 import type { ResetSystem, ResetSystemVersion } from "@/lib/resetVersions/rules";
+import type { RegionMode } from "@/lib/world/rp/rpModeManifest";
 import { DEFAULT_GAME_STATE_FLAGS } from "@/lib/seeds/reference/featureFlagDefaults";
 import { defaultEvilKeirConfig } from "@/lib/antagonist/rules/config";
 import { orderIterations } from "@/lib/wiki/officeIteration";
@@ -20,6 +21,7 @@ export interface FreshGameStateInputs {
   iteration?: GameIteration;
   iterationHistory?: GameIteration[];
   preIteration: boolean;
+  regionMode?: RegionMode;
 }
 
 export function planFreshGameState({
@@ -33,6 +35,7 @@ export function planFreshGameState({
   iteration,
   iterationHistory,
   preIteration,
+  regionMode = "full",
 }: FreshGameStateInputs) {
   const enforce2027Appropriations = isAnnualAppropriationsDefaultPreset(preset);
   const set = {
@@ -76,6 +79,7 @@ export function planFreshGameState({
         }
       : {}),
     startingPartiesMode: startingParties,
+    regionMode: regionMode === "rp" ? "rp" : "full",
     metricsSystemVersion: selectedVersions.metrics,
     legislationSystemVersion: selectedVersions.legislation,
     cabinetSystemVersion: selectedVersions.cabinet,

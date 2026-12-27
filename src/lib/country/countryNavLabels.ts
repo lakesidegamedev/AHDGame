@@ -306,6 +306,20 @@ export const COUNTRY_NAV_LABELS: Record<CountryId, Omit<CountryNavLabels, "id">>
     legislatureName: "Majlis",
     legislaturePath: "/country/ir/legislature",
   },
+  MX: {
+    governmentType: "presidential",
+    executiveLabel: "Mexico City",
+    executivePath: "/country/mx/executive",
+    legislatureName: "Congress of the Union",
+    legislaturePath: "/country/mx/legislature",
+  },
+  ZA: {
+    governmentType: "parliamentaryRepublic",
+    executiveLabel: "Pretoria",
+    executivePath: "/country/za/executive",
+    legislatureName: "Parliament of South Africa",
+    legislaturePath: "/country/za/legislature",
+  },
 };
 
 export function getCountryNavLabels(id: CountryId): CountryNavLabels {

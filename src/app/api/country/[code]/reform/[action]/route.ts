@@ -32,6 +32,7 @@ import { getDb } from "@/lib/mongodb";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { isSittingLeader } from "@/lib/governorOffice/isSittingLeader";
 import { getCurrentTurn } from "@/lib/turn/currentTurn";
+import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import {
   anticorruptionPurgeAction,
   constitutionalAmendmentAction,
@@ -79,12 +80,22 @@ export async function POST(request: Request, { params }: RouteParams) {
       return errorResponse(403, "Only the sitting leader can trigger reform actions");
     }
 
-    const currentTurn = await getCurrentTurn(db);
+    const [currentTurn, regionState] = await Promise.all([
+      getCurrentTurn(db),
+      typeof (db as { collection?: unknown })?.collection === "function"
+        ? gameStateCollection<{ _id: string; regionMode?: "full" | "rp" }>(db).findOne(
+            { _id: "current" },
+            { projection: { regionMode: 1 } }
+          )
+        : Promise.resolve(null),
+    ]);
+    const regionMode: "full" | "rp" = regionState?.regionMode === "rp" ? "rp" : "full";
     const ctx: ReformActionContext = {
       db,
       countryId,
       leaderCharacterId: auth.user.character._id,
       currentTurn,
+      regionMode,
     };
 
     try {

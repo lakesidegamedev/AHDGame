@@ -53,6 +53,8 @@ import { KR_ECONOMY } from "@/lib/countries/kr/economy";
 import { TW_ECONOMY } from "@/lib/countries/tw/economy";
 import { SA_ECONOMY } from "@/lib/countries/sa/economy";
 import { IR_ECONOMY } from "@/lib/countries/ir/economy";
+import { MX_ECONOMY } from "@/lib/countries/mx/economy";
+import { ZA_ECONOMY } from "@/lib/countries/za/economy";
 
 type SectorWeightMap = Partial<Record<OperatingSectorType, number>>;
 
@@ -147,6 +149,8 @@ export const COUNTRY_SECTOR_WEIGHTS: Record<CountryId, SectorWeightMap> = {
   TW: TW_ECONOMY.sectorWeights.base,
   SA: SA_ECONOMY.sectorWeights.base,
   IR: IR_ECONOMY.sectorWeights.base,
+  MX: MX_ECONOMY.sectorWeights.base,
+  ZA: ZA_ECONOMY.sectorWeights.base,
 };
 
 export const STATE_SECTOR_WEIGHT_OVERRIDES: Partial<Record<string, SectorWeightMap>> = {

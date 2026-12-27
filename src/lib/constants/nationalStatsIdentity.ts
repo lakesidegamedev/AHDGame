@@ -25,6 +25,8 @@ import { KR_IDENTITY } from "@/lib/countries/kr/identity";
 import { TW_IDENTITY } from "@/lib/countries/tw/identity";
 import { SA_IDENTITY } from "@/lib/countries/sa/identity";
 import { IR_IDENTITY } from "@/lib/countries/ir/identity";
+import { MX_IDENTITY } from "@/lib/countries/mx/identity";
+import { ZA_IDENTITY } from "@/lib/countries/za/identity";
 
 export interface StatsAccent {
   /** Accent gold/brass. */
@@ -74,6 +76,8 @@ export const NATIONAL_STATS_IDENTITY: Partial<Record<CountryId, StatsIdentity>> 
   TW: TW_IDENTITY.stats,
   SA: SA_IDENTITY.stats,
   IR: IR_IDENTITY.stats,
+  MX: MX_IDENTITY.stats,
+  ZA: ZA_IDENTITY.stats,
 };
 
 /** Neutral fallback for countries without a bespoke identity (e.g. BR, NG). */

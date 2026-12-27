@@ -58,6 +58,7 @@ import { CURRENCY_SYMBOLS, getSeedCurrencyCode } from "@/lib/constants/currencie
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import type { CountryId } from "@/lib/constants/countries";
 import { isPrivateEnterpriseBlocked } from "@/lib/economy/queries/privateEnterpriseGate";
+import { marketEntryMessage } from "@/lib/corporations/rules/marketEntry";
 import { checkForeignInvestmentSanctions } from "@/lib/trade/queries/investmentSanctions";
 import {
   planEquityPrimaryPlacement,
@@ -67,6 +68,7 @@ import {
 } from "@/lib/equities/primaryMarket";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { charactersCollection } from "@/lib/db/repositories/characters";
+import { countryGameStatesCollection } from "@/lib/db/repositories/countryGameStates";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { usersCollection } from "@/lib/db/repositories/users";
 import { corporationCeoVotesCollection } from "@/lib/db/repositories/corporationCeoVotes";
@@ -227,6 +229,16 @@ async function foundCorporationInTransaction({
     { projection: { countryId: 1 } }
   );
   const hostCountryId = (headquartersStateDoc?.countryId ?? corpCountryId) as CountryId;
+  const backgroundMatch = await countryGameStatesCollection(db).findOne(
+    {
+      _id: { $in: [...new Set([corpCountryId, hostCountryId])] },
+      backgroundCountry: true,
+    },
+    { projection: { _id: 1 } }
+  );
+  if (backgroundMatch) {
+    return fail(403, marketEntryMessage("background_country"));
+  }
   const investmentSanction = await checkForeignInvestmentSanctions(db, {
     ownerCountryId: corpCountryId,
     hostCountryId,

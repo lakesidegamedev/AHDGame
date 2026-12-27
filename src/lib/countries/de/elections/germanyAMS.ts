@@ -134,7 +134,12 @@ export async function allocateBundestag(db: Db, cycle: number): Promise<Bundesta
   );
 
   // ─── Phase 4: Per-Land list distribution (overhang clamps to 0) ───────────
-  const landAllocations = allocateListSeatsPerLand(federalAllocation, direct, zweitstimmen);
+  const landAllocations = allocateListSeatsPerLand(
+    federalAllocation,
+    direct,
+    zweitstimmen,
+    bundestagSeats
+  );
 
   // ─── Phase 5: Build candidate map + assign aggregate list officials ───────
   const candidatesByPartyLand = await buildCandidateMap(db, cycle, landAllocations);
@@ -297,9 +302,16 @@ export async function computeZweitstimmen(db: Db, cycle: number): Promise<Zweits
 export function allocateListSeatsPerLand(
   federal: FederalAllocation,
   direct: DirectMandates,
-  zweitstimmen: ZweitstimmenByLand
+  zweitstimmen: ZweitstimmenByLand,
+  /** Optional chamber total cap (used for 1-region DE_ALL so direct + list never exceeds total). */
+  chamberSeatCap?: number
 ): LandListAllocation[] {
   const results: LandListAllocation[] = [];
+  const allLandIds = new Set<string>();
+  for (const byLand of Object.values(zweitstimmen.perLand)) {
+    for (const landId of Object.keys(byLand)) allLandIds.add(landId);
+  }
+  const isSingleAllLand = allLandIds.size === 1 && [...allLandIds][0]!.endsWith("_ALL");
 
   for (const [partyId, totalFederalSeats] of Object.entries(federal.partySeats)) {
     const partyLandVotes = zweitstimmen.perLand[partyId] ?? {};
@@ -317,6 +329,34 @@ export function allocateListSeatsPerLand(
       const directSeats = direct.byPartyLand[partyId]?.[landId] ?? 0;
       const listSeatsAwarded = Math.max(0, quota - directSeats);
       results.push({ partyId, landId, directSeats, listQuotaRaw: quota, listSeatsAwarded });
+    }
+  }
+
+  // On single-region DE_ALL, cap awarded list seats so direct + list never
+  // exceeds the Bundestag total (no double-counting when direct overhang occurs).
+  if (isSingleAllLand) {
+    const cap = chamberSeatCap ?? federal.totalAllocated;
+    let remainingBudget = Math.max(0, cap - direct.totalDirect);
+    const totalRequestedList = results.reduce((sum, r) => sum + r.listSeatsAwarded, 0);
+    if (totalRequestedList > remainingBudget) {
+      const scale = totalRequestedList > 0 ? remainingBudget / totalRequestedList : 0;
+      const scaled = results.map((r) => {
+        const exact = r.listSeatsAwarded * scale;
+        const floored = Math.floor(exact);
+        return { row: r, floored, remainder: exact - floored };
+      });
+      for (const s of scaled) {
+        s.row.listSeatsAwarded = s.floored;
+        remainingBudget -= s.floored;
+      }
+      scaled.sort((a, b) => b.remainder - a.remainder);
+      for (const s of scaled) {
+        if (remainingBudget <= 0) break;
+        if (s.row.listSeatsAwarded < Math.max(0, s.row.listQuotaRaw - s.row.directSeats)) {
+          s.row.listSeatsAwarded += 1;
+          remainingBudget -= 1;
+        }
+      }
     }
   }
 

@@ -61,6 +61,8 @@ export type StartingCountryId = Exclude<
   | "TW"
   | "SA"
   | "IR"
+  | "MX"
+  | "ZA"
 >;
 
 interface StartingEconomyFacts {

@@ -67,7 +67,7 @@ export interface DraftCharterInput {
   countryId: CountryId;
   proposedName: string;
   proposedAbbr: string;
-  /** Exactly 3 unique founder characterIds. */
+  /** Exactly 3 unique founder characterIds in full mode, or 2 in RP mode. */
   foundersCharacterIds: ObjectId[];
   /** Initial platform; clamped to Overton bounds at insertion. */
   platform: PartyCharterPlatform;
@@ -81,6 +81,8 @@ export interface DraftCharterInput {
    * and rejected otherwise.
    */
   foundingCohort?: [FoundingCohortPick, FoundingCohortPick];
+  /** Override world region mode (tests). Defaults to gameState.regionMode. */
+  regionMode?: "full" | "rp";
   now?: Date;
   /** Override the current game turn (tests). Defaults to gameState.currentTurn. */
   currentTurn?: number;
@@ -92,6 +94,7 @@ export type DraftCharterResult =
       ok: false;
       reason:
         | "founders-not-3"
+        | "founders-not-2"
         | "founders-not-unique"
         | "proposer-not-founder"
         | "founder-not-found"
@@ -102,6 +105,22 @@ export type DraftCharterResult =
         | "abbreviation-taken"
         | "cohort-state-not-adjacent";
     };
+
+/** Pure helper returning the required unique human founder count for a party charter. */
+export function requiredCharterFounders(opts: {
+  regionMode?: "full" | "rp";
+  soloTesting?: boolean;
+}): { min: number; max: number; required: number } {
+  if (opts.soloTesting) return { min: 1, max: 3, required: 3 };
+  if (opts.regionMode === "rp") return { min: 2, max: 2, required: 2 };
+  return { min: 3, max: 3, required: 3 };
+}
+
+/** Pure clamp so party-creation state requirements never exceed live country regions. */
+export function clampStatesRequired(statesRequired: number, liveCountryStateCount: number): number {
+  if (!Number.isFinite(liveCountryStateCount) || liveCountryStateCount <= 0) return statesRequired;
+  return Math.min(statesRequired, liveCountryStateCount);
+}
 
 export async function draftCharter(input: DraftCharterInput, db: Db): Promise<DraftCharterResult> {
   try {
@@ -129,12 +148,24 @@ async function draftCharterInTransaction(
   db: Db
 ): Promise<DraftCharterResult> {
   const founders = input.foundersCharacterIds;
+  const gsModeDoc =
+    input.regionMode !== undefined
+      ? null
+      : ((await gameStateCollection(db).findOne(
+          { _id: "current" },
+          { projection: { regionMode: 1 } }
+        )) as (GameState & { regionMode?: "full" | "rp" }) | null);
+  const regionMode: "full" | "rp" | undefined = input.regionMode ?? gsModeDoc?.regionMode;
+  const founderReq = requiredCharterFounders({
+    regionMode,
+    soloTesting: isSoloCharterTestingEnabled(),
+  });
   // Sandbox testers may found alone (1 to 3 founders) when the dedicated
-  // env flag is on; everywhere else exactly 3 are required.
-  const founderCountOk = isSoloCharterTestingEnabled()
-    ? founders.length >= 1 && founders.length <= 3
-    : founders.length === 3;
-  if (!founderCountOk) return { ok: false, reason: "founders-not-3" };
+  // env flag is on; RP worlds require 2 unique founders; full worlds require 3.
+  const founderCountOk = founders.length >= founderReq.min && founders.length <= founderReq.max;
+  if (!founderCountOk) {
+    return { ok: false, reason: regionMode === "rp" ? "founders-not-2" : "founders-not-3" };
+  }
   const seen = new Set<string>();
   for (const cid of founders) {
     const key = cid.toString();
@@ -331,7 +362,7 @@ async function draftCharterInTransaction(
           userId: c.userId,
           type: "charter_invited",
           title: `You were named as a founder of ${name}`,
-          message: `Open the charter to sign or reject. All three founders must sign before the party is ratified.`,
+          message: `Open the charter to sign or reject. All ${founders.length === 2 ? "two" : "three"} founders must sign before the party is ratified.`,
           metadata: {
             charterId: charter._id.toString(),
             characterId: c._id.toString(),

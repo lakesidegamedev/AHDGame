@@ -36,6 +36,8 @@ describe("2027 background countries at bootstrap", () => {
       "TW",
       "SA",
       "IR",
+      "MX",
+      "ZA",
     ] as const;
     const expected = full.reduce((n, id) => n + seatsForCountry("2027-default", id).length, 0);
     expect(seats).toHaveLength(expected);

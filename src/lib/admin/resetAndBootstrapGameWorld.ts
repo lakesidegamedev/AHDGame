@@ -66,6 +66,7 @@ import { runResidueScan } from "@/lib/admin/resetContract/residueScan";
 import { formatResidueViolation } from "@/lib/admin/resetContract/rules/residueScan";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { seedDiagnosticsCollection } from "@/lib/db/repositories/seedDiagnostics";
+import type { RegionMode } from "@/lib/world/rp/rpModeManifest";
 import type { Document } from "mongodb";
 
 /** Turn-runner fence fields an idle fresh world must not inherit. */
@@ -110,6 +111,8 @@ export const IDLE_TURN_FENCE_FILTER = Object.freeze({
 export interface ResetAndBootstrapOptions {
   /** 1991 only: leave political offices vacant for player-created parties. */
   startingParties?: StartingPartiesMode;
+  /** Regional resolution mode for 2027-default (default "full"). */
+  regionMode?: RegionMode;
   db: Db;
   /** "historical" populates real-world officials/NPPs; "vacant" leaves seats empty. */
   mode?: BootstrapMode;
@@ -220,6 +223,8 @@ export async function resetAndBootstrapGameWorld(
   // RESOLVED founding race) could never end the phase, pinning the calendar to
   // the era start forever.
   const startingParties = resolveStartingPartiesMode(preset, options.startingParties);
+  const regionMode: RegionMode =
+    options.regionMode === "rp" && preset === "2027-default" ? "rp" : "full";
   const foundingEligible = !seedOnly && mode === "historical";
   const atPresetAnchor = isPresetAnchorDate(preset, options.startDate);
   if (options.preIteration === true && !atPresetAnchor) {
@@ -237,6 +242,9 @@ export async function resetAndBootstrapGameWorld(
   };
 
   collect(`Starting parties: ${startingParties}`);
+  if (regionMode === "rp") {
+    collect("Region mode: rp (28 macro-regions, 20 open nations)");
+  }
   if (startingParties === "none" && !preIteration) {
     collect(
       "Founding phase disabled: no starting parties; normal player elections advance the calendar."
@@ -351,6 +359,7 @@ export async function resetAndBootstrapGameWorld(
         versionSelectionSnapshot: selectedState,
         preIteration,
         startingParties,
+        regionMode,
         log: collect,
       });
       collect(reset.message);
@@ -397,6 +406,7 @@ export async function resetAndBootstrapGameWorld(
         seedOnly,
         preIteration,
         startingParties,
+        regionMode,
         log: collect,
         run,
       });
@@ -412,6 +422,7 @@ export async function resetAndBootstrapGameWorld(
         finalizeResetGameWorld(db, {
           preset,
           startingParties,
+          regionMode,
           teardown: reset.details,
           deleteProfiles,
           log: collect,

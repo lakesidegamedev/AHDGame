@@ -57,6 +57,9 @@ import { KR_ADJACENCY_MAP } from "@/lib/countries/kr/geographyFacts";
 import { TW_ADJACENCY_MAP } from "@/lib/countries/tw/geographyFacts";
 import { SA_ADJACENCY_MAP } from "@/lib/countries/sa/geographyFacts";
 import { IR_ADJACENCY_MAP } from "@/lib/countries/ir/geographyFacts";
+import { MX_ADJACENCY_MAP } from "@/lib/countries/mx/geographyFacts";
+import { ZA_ADJACENCY_MAP } from "@/lib/countries/za/geographyFacts";
+import { RP_ADJACENCY_MAP } from "@/lib/world/rp/rpModeManifest";
 
 export type AdjacencyMap = Record<string, readonly string[]>;
 
@@ -187,6 +190,8 @@ export const STATE_ADJACENCY: Readonly<Record<CountryId, AdjacencyMap>> = {
   TW: TW_ADJACENCY_MAP,
   SA: SA_ADJACENCY_MAP,
   IR: IR_ADJACENCY_MAP,
+  MX: MX_ADJACENCY_MAP,
+  ZA: ZA_ADJACENCY_MAP,
 };
 
 /**
@@ -198,6 +203,8 @@ export const STATE_ADJACENCY: Readonly<Record<CountryId, AdjacencyMap>> = {
  * the picker options — adjacency does NOT include the input state.
  */
 export function adjacentStates(country: CountryId, stateId: string): readonly string[] {
+  const rpAdj = (RP_ADJACENCY_MAP as Partial<Record<CountryId, AdjacencyMap>>)[country]?.[stateId];
+  if (rpAdj !== undefined) return rpAdj;
   return STATE_ADJACENCY[country]?.[stateId] ?? [];
 }
 

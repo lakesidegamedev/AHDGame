@@ -268,6 +268,8 @@ const ERA_ROSTER_LITERAL = {
       "TW",
       "SA",
       "IR",
+      "MX",
+      "ZA",
     ],
     // Canada's Premiers and provincial legislatures fill at their first elections.
     vacantChambers: ["CA.governor", "CA.provincialLegislature"],
