@@ -19,6 +19,12 @@ import { governmentFormationsCollection } from "@/lib/db/repositories/government
 import { militaryUnitsCollection } from "@/lib/db/repositories/militaryUnits";
 import { nppForeignPolicyDecisionsCollection } from "@/lib/db/repositories/nppForeignPolicyDecisions";
 import { tradeEmbargoesCollection } from "@/lib/db/repositories/tradeEmbargoes";
+import { nationalizeSector } from "@/lib/nationalization/ownershipTransition";
+import {
+  hasAntagonistPressure,
+  resolveForeignNationalizationTarget,
+  type ForeignNationalizationResolution,
+} from "./foreignNationalization";
 import { createShadowPlaceholderHead, resolveAntagonistHead } from "./resolveHead";
 import { submitCrisisDecision } from "@/lib/crises/interactionEngine";
 import { acceptPeace } from "@/lib/military/acceptPeace";
@@ -137,6 +143,15 @@ export const antagonistActionSchema = z.discriminatedUnion("type", [
     body: z.string().trim().min(1).max(1200).optional(),
   }),
   z.object({
+    type: z.literal("nationalize_foreign_asset"),
+    sectorId: z.string().trim().min(1).optional(),
+    targetSectorId: z.string().trim().min(1).optional(),
+    targetCorporationId: z.string().trim().min(1).optional(),
+    corporationId: z.string().trim().min(1).optional(),
+    targetCountryId: countryCodeSchema.optional(),
+    compensationTier: z.enum(["fair", "discounted", "seizure"]).optional(),
+  }),
+  z.object({
     type: z.literal("nuclear_strike"),
     targetCountryId: countryCodeSchema.optional(),
   }),
@@ -148,6 +163,9 @@ export const antagonistActionSchema = z.discriminatedUnion("type", [
 export const antagonistActSchema = z.object({
   action: antagonistActionSchema,
   rationale: z.string().trim().min(1).max(1000),
+  policyGoals: z
+    .union([z.array(z.string().trim().min(1).max(120)).max(4), z.string().trim().min(1).max(400)])
+    .optional(),
   modelUsed: z.string().trim().min(1).max(128).optional(),
   fallbackUsed: z.boolean().optional(),
   dryRun: z.boolean().optional(),
@@ -614,6 +632,21 @@ export async function executeAntagonistAction(
       : undefined;
 
   const targets = extractTargetFields(input.action);
+  let resolvedNationalization: ForeignNationalizationResolution | null = null;
+  if (input.action.type === "nationalize_foreign_asset") {
+    resolvedNationalization = await resolveForeignNationalizationTarget(
+      db,
+      countryId,
+      input.action
+    );
+    if (resolvedNationalization.ok) {
+      targets.targetCountryId = resolvedNationalization.target.ownerCountryId;
+    }
+  }
+  const pressureActive =
+    input.action.type === "nationalize_foreign_asset"
+      ? await hasAntagonistPressure(db, countryId, currentTurn)
+      : false;
   const guardrail = evaluateAntagonistGuardrails({
     config,
     currentTurn,
@@ -626,6 +659,7 @@ export async function executeAntagonistAction(
     debtToGdpRatio: budget?.debtToGdpRatio,
     approvalRating: approval?.approvalRating,
     isNuclearAction: input.action.type === "nuclear_strike",
+    pressureActive,
   });
 
   const selectedChoice = DOMAIN_FOREIGN_POLICY_ACTIONS.has(input.action.type)
@@ -1028,6 +1062,42 @@ export async function executeAntagonistAction(
     acted = true;
     note = "Published diplomatic wire communique.";
     executionStatus = "executed";
+  } else if (action.type === "nationalize_foreign_asset") {
+    if (!resolvedNationalization || !resolvedNationalization.ok) {
+      note =
+        resolvedNationalization && !resolvedNationalization.ok
+          ? resolvedNationalization.error
+          : "No foreign-owned target sector found.";
+      executionStatus = "rejected";
+    } else {
+      const target = resolvedNationalization.target;
+      try {
+        await nationalizeSector(db, {
+          countryId,
+          sectorId: target.sectorId,
+          tier: action.compensationTier ?? "seizure",
+          consequence: {
+            method: "executive",
+            triggers: ["strategic"],
+            turn: currentTurn,
+          },
+        });
+        acted = true;
+        note = `Seized ${target.sectorType} assets from ${target.donorName} (${target.ownerCountryId}).`;
+        executionStatus = "executed";
+        try {
+          await logWireEvent(
+            "country_brief",
+            `${countryName} seized foreign-owned ${target.sectorType} assets from ${target.donorName}`
+          );
+        } catch {
+          // The transfer already landed; a wire failure must not reject it.
+        }
+      } catch (err) {
+        note = err instanceof Error ? err.message : String(err);
+        executionStatus = "rejected";
+      }
+    }
   }
 
   const decisionId = await recordEvilKeirDecision({

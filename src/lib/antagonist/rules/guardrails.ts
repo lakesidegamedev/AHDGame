@@ -24,6 +24,7 @@ export const ANTAGONIST_ACTION_KINDS = [
   "peace_offer_counter",
   "state_announcement",
   "wire_communique",
+  "nationalize_foreign_asset",
   "nuclear_strike",
   "no_action",
 ] as const;
@@ -90,6 +91,7 @@ const BASE_COOLDOWN_TURNS: Readonly<Record<AntagonistActionKind, number>> = Obje
   crisis_lever: 4,
   state_announcement: 4,
   wire_communique: 4,
+  nationalize_foreign_asset: 24,
   nuclear_strike: 48,
 });
 
@@ -142,6 +144,10 @@ export interface AntagonistGuardrailInput {
   debtToGdpRatio?: number;
   approvalRating?: number;
   isNuclearAction?: boolean;
+  /** Active embargo or living-conflict tension pressure around this country. */
+  pressureActive?: boolean;
+  /** Alias for pressureActive kept for external callers. */
+  hasEmbargoOrTensionPressure?: boolean;
 }
 
 export type AntagonistGuardrailBlockReason =
@@ -151,7 +157,8 @@ export type AntagonistGuardrailBlockReason =
   | "action_cooldown_active"
   | "war_readiness_below_threshold"
   | "war_debt_above_threshold"
-  | "war_approval_below_threshold";
+  | "war_approval_below_threshold"
+  | "nationalization_requires_aggression_or_pressure";
 
 export interface AntagonistGuardrailResult {
   allowed: boolean;
@@ -237,6 +244,23 @@ export function evaluateAntagonistGuardrails(
       effectiveCap,
       usedInWindow,
       remainingActionsInWindow: 0,
+      cooldownRemainingTurns: 0,
+    };
+  }
+
+  const pressureActive =
+    input.pressureActive === true || input.hasEmbargoOrTensionPressure === true;
+  if (
+    input.actionKind === "nationalize_foreign_asset" &&
+    input.config.aggression === "cautious" &&
+    !pressureActive
+  ) {
+    return {
+      allowed: false,
+      reason: "nationalization_requires_aggression_or_pressure",
+      effectiveCap,
+      usedInWindow,
+      remainingActionsInWindow,
       cooldownRemainingTurns: 0,
     };
   }

@@ -66,6 +66,94 @@ describe("antagonist guardrails", () => {
     expect(cooldownTurnsForAction("impose_embargo", "opportunistic")).toBe(12);
     expect(cooldownTurnsForAction("impose_embargo", "hawkish")).toBe(9);
     expect(cooldownTurnsForAction("vote_org_yes", "cautious")).toBe(0);
+    expect(cooldownTurnsForAction("nationalize_foreign_asset", "opportunistic")).toBe(24);
+    expect(cooldownTurnsForAction("nationalize_foreign_asset", "cautious")).toBe(36);
+    expect(cooldownTurnsForAction("nationalize_foreign_asset", "hawkish")).toBe(18);
+  });
+
+  it("gates foreign nationalization on aggression or active pressure", () => {
+    const cautious = {
+      ...defaultEvilKeirConfig(),
+      enabled: true,
+      mode: "active" as const,
+      aggression: "cautious" as const,
+    };
+    const blocked = evaluateAntagonistGuardrails({
+      config: cautious,
+      currentTurn: 20,
+      actionKind: "nationalize_foreign_asset",
+      targetCountryId: "US",
+      recentDecisions: [],
+    });
+    expect(blocked.allowed).toBe(false);
+    expect(blocked.reason).toBe("nationalization_requires_aggression_or_pressure");
+
+    const pressured = evaluateAntagonistGuardrails({
+      config: cautious,
+      currentTurn: 20,
+      actionKind: "nationalize_foreign_asset",
+      targetCountryId: "US",
+      recentDecisions: [],
+      pressureActive: true,
+    });
+    expect(pressured.allowed).toBe(true);
+
+    for (const aggression of ["opportunistic", "hawkish"] as const) {
+      expect(
+        evaluateAntagonistGuardrails({
+          config: { ...defaultEvilKeirConfig(), enabled: true, mode: "active", aggression },
+          currentTurn: 20,
+          actionKind: "nationalize_foreign_asset",
+          targetCountryId: "US",
+          recentDecisions: [],
+        }).allowed
+      ).toBe(true);
+    }
+  });
+
+  it("counts nationalization toward the cap and enforces its 24-turn cooldown", () => {
+    const config = {
+      ...defaultEvilKeirConfig(),
+      enabled: true,
+      mode: "active" as const,
+      aggression: "opportunistic" as const,
+      dailyActionCap: 1,
+    };
+    const capBlocked = evaluateAntagonistGuardrails({
+      config,
+      currentTurn: 30,
+      actionKind: "nationalize_foreign_asset",
+      targetCountryId: "US",
+      recentDecisions: [
+        {
+          turn: 20,
+          actionKind: "nationalize_foreign_asset",
+          targetCountryId: "US",
+          acted: true,
+          source: "evil-keir",
+        },
+      ],
+    });
+    expect(capBlocked.reason).toBe("daily_action_cap_reached");
+
+    const cooldownBlocked = evaluateAntagonistGuardrails({
+      config: { ...config, dailyActionCap: 4 },
+      currentTurn: 30,
+      actionKind: "nationalize_foreign_asset",
+      targetCountryId: "US",
+      recentDecisions: [
+        {
+          turn: 20,
+          actionKind: "nationalize_foreign_asset",
+          targetCountryId: "US",
+          acted: true,
+          source: "evil-keir",
+        },
+      ],
+    });
+    expect(cooldownBlocked.allowed).toBe(false);
+    expect(cooldownBlocked.reason).toBe("action_cooldown_active");
+    expect(cooldownBlocked.cooldownRemainingTurns).toBe(14);
   });
 
   it("blocks actions once the rolling 24-turn cap is reached", () => {
