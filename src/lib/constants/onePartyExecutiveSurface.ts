@@ -164,11 +164,42 @@ const SURFACES: Partial<Record<CountryId, OnePartyExecutiveSurface>> = {
   },
 };
 
-export function getOnePartyExecutiveSurface(countryId: CountryId): OnePartyExecutiveSurface {
-  const bespoke = SURFACES[countryId];
-  if (bespoke) return bespoke;
+const ERA_SURFACE_OVERLAYS: Record<
+  string,
+  Partial<Record<CountryId, { headOfStateTitle?: string; heroTagline?: string }>>
+> = {
+  "2027-default": {
+    CN: {
+      headOfStateTitle: "General Secretary & President",
+      heroTagline: "Zhongnanhai · General Secretary, Premier, State Council, and NPC confidence",
+    },
+  },
+};
 
-  const config = getCountryConfig(countryId);
+export function getOnePartyExecutiveSurface(
+  countryId: CountryId,
+  preset?: string
+): OnePartyExecutiveSurface {
+  const bespoke = SURFACES[countryId];
+  if (bespoke) {
+    const overlay = preset ? ERA_SURFACE_OVERLAYS[preset]?.[countryId] : undefined;
+    if (overlay) {
+      return {
+        ...bespoke,
+        headOfStatePlaque: {
+          ...bespoke.headOfStatePlaque,
+          title: overlay.headOfStateTitle ?? bespoke.headOfStatePlaque.title,
+        },
+        hero: {
+          ...bespoke.hero,
+          tagline: overlay.heroTagline ?? bespoke.hero.tagline,
+        },
+      };
+    }
+    return bespoke;
+  }
+
+  const config = getCountryConfig(countryId, preset);
   const surface = getExecutiveSurface(countryId);
   const executiveTitle = config.executiveTitle ?? "Premier";
   const chamberShort = config.legislature?.lowerChamber?.shortName ?? "Congress";

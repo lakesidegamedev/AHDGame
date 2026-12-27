@@ -56,7 +56,7 @@ export const MX_CONFIG: CountryConfig = {
     snapElectionsAllowed: false,
   },
   electionSystems: {
-    lowerChamber: "pr_hareQuota",
+    lowerChamber: "ams",
     upperChamber: "pr_hareQuota",
     headOfState: "fptp",
   },
@@ -121,7 +121,7 @@ export const MX_CONFIG: CountryConfig = {
     abbreviation: "Banxico",
     chairTitle: "Governor of Banxico",
     defaultPrimeRate: 9.0,
-    heroImage: "https://flagcdn.com/w640/mx.png",
+    heroImage: "/static/heroes/countries/mx.webp",
   },
   exchangeName: "BMV",
   usdExchangeRate: 0.05,
@@ -133,12 +133,12 @@ export const MX_CONFIG: CountryConfig = {
     "North America's industrial nearshoring hub balancing USMCA trade ties, energy sovereignty, and welfare-state politics.",
   descriptor:
     "A federal presidential republic led by a President serving a single six-year sexenio alongside a bicameral Congress of 500 deputies and 128 senators.",
-  heroImage: "https://flagcdn.com/w640/mx.png",
+  heroImage: "/static/heroes/countries/mx.webp",
   entryPath: "/country/mx",
   overviewPath: "/country/mx",
   mapPath: "/country/mx/map",
   executivePath: "/country/mx/executive",
-  executiveLabel: "Mexico City",
+  executiveLabel: "Palacio Nacional",
   centralGovernmentLabel: "Federal Budget",
 };
 

@@ -40,7 +40,7 @@ export const AU_CONFIG: CountryConfig = {
       shortName: "House",
       seats: 151,
       description:
-        "151-member House of Representatives elected in single-member divisions for three-year terms.",
+        "151-member House of Representatives elected in single-member divisions by preferential instant-runoff voting for three-year terms.",
       elected: true,
     },
   },
@@ -51,7 +51,7 @@ export const AU_CONFIG: CountryConfig = {
     snapElectionsAllowed: true,
   },
   electionSystems: {
-    lowerChamber: "fptp",
+    lowerChamber: "irv",
     upperChamber: "pr_hareQuota",
     headOfGovernment: "parliamentary",
     headOfState: "ceremonial",
@@ -122,7 +122,7 @@ export const AU_CONFIG: CountryConfig = {
     abbreviation: "RBA",
     chairTitle: "Governor of the RBA",
     defaultPrimeRate: 3.5,
-    heroImage: "https://flagcdn.com/w640/au.png",
+    heroImage: "/static/heroes/countries/au.webp",
   },
   usdExchangeRate: 1 / 1.52,
   currencyCode: "AUD",
@@ -133,7 +133,7 @@ export const AU_CONFIG: CountryConfig = {
     "A resource-rich Indo-Pacific democracy linking mineral exports, AUKUS security commitments, and a competitive Westminster parliament.",
   descriptor:
     "A federal constitutional monarchy with a bicameral Parliament comprising the 151-seat House of Representatives and the 76-seat Senate.",
-  heroImage: "https://flagcdn.com/w640/au.png",
+  heroImage: "/static/heroes/countries/au.webp",
   entryPath: "/country/au",
   overviewPath: "/country/au",
   mapPath: "/country/au/map",

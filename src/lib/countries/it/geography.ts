@@ -1,5 +1,4 @@
 import type { CountryGeography } from "../contract";
-import { modernRegionalPopulation2027 } from "@/lib/seeds/reference/modernRegionalPopulation2027";
 import { itMetricPresets1953 } from "./data/itMetricPresets1953";
 import { itMetricPresets2027 } from "./data/itMetricPresets2027";
 import { itRegionCensusData } from "./data/itRegionCensusData";
@@ -7,6 +6,7 @@ import { itRegionCensusData1953 } from "./data/itRegionCensusData1953";
 import { itRegionCensusData2027 } from "./data/itRegionCensusData2027";
 import { itRegions } from "./data/itRegions";
 import { itRegions1953 } from "./data/itRegions1953";
+import { itRegions2027 } from "./data/itRegions2027";
 import { itStateMetrics } from "./data/itStateMetrics";
 import {
   IT_ADJACENCY_MAP,
@@ -54,7 +54,7 @@ const regionBundles = {
   "1953-default": itRegions1953,
   "1979-default": itRegions,
   "2019-default": itRegions,
-  "2027-default": modernRegionalPopulation2027("IT", itRegions),
+  "2027-default": itRegions2027,
 };
 
 export const IT_GEOGRAPHY: CountryGeography = {

@@ -99,7 +99,7 @@ export const ZA_CONFIG: CountryConfig = {
     abbreviation: "SARB",
     chairTitle: "Governor of the SARB",
     defaultPrimeRate: 7.75,
-    heroImage: "https://flagcdn.com/w640/za.png",
+    heroImage: "/static/heroes/countries/za.webp",
   },
   exchangeName: "JSE",
   usdExchangeRate: 0.054,
@@ -111,7 +111,7 @@ export const ZA_CONFIG: CountryConfig = {
     "Africa's most industrialized democracy navigating coalition governance, critical-minerals exports, and power-grid reform.",
   descriptor:
     "A parliamentary republic governed by a President elected by the unicameral 400-seat proportional National Assembly.",
-  heroImage: "https://flagcdn.com/w640/za.png",
+  heroImage: "/static/heroes/countries/za.webp",
   entryPath: "/country/za",
   overviewPath: "/country/za",
   mapPath: "/country/za/map",

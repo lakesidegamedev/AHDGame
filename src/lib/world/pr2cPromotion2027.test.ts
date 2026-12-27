@@ -26,7 +26,7 @@ import {
   TR_DEPUTIES_2027,
   TR_EXECUTIVE_2027,
 } from "@/lib/countries/tr/data/historicalSeats2027";
-import { itRegions } from "@/lib/countries/it/data/itRegions";
+import { itRegions2027 } from "@/lib/countries/it/data/itRegions2027";
 import { itParties } from "@/lib/countries/it/data/itParties";
 import {
   IT_2027_SEATS,
@@ -113,7 +113,7 @@ describe("PR 2C: PL/TR/IT/SE/NG 2027 NPP promotion contract", () => {
       },
       {
         id: "IT" as const,
-        regions: itRegions,
+        regions: itRegions2027,
         parties: itParties,
         allSeats: IT_2027_SEATS,
         lower: IT_DEPUTIES_2027,

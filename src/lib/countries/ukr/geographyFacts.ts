@@ -85,8 +85,8 @@ export const UKR_ADJACENCY_MAP: AdjacencyMap = {
 export const UKR_MAP_REGISTRY: CountryMapConfig = {
   countryId: "UKR",
   name: "Ukraine",
-  overviewPath: "/country/ua",
-  mapPath: "/country/ua/map",
+  overviewPath: "/country/ukr",
+  mapPath: "/country/ukr/map",
   hasRegionMap: false,
 };
 

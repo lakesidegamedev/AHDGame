@@ -14,7 +14,7 @@
     "governmentType": "parliamentaryRepublic",
     "governmentTypeLabel": "Parliamentary Republic",
     "descriptor": "A federal parliamentary republic with a bicameral Parliament led by the 543-seat Lok Sabha and the 245-seat Rajya Sabha.",
-    "heroImage": "https://flagcdn.com/w640/in.png",
+    "heroImage": "/static/heroes/countries/in.webp",
     "overviewPath": "/country/in",
     "mapPath": "/country/in/map",
     "currencyCode": "INR",
@@ -93,7 +93,7 @@
     "centralBank": {
       "name": "Reserve Bank of India",
       "abbreviation": "RBI",
-      "heroImage": "https://flagcdn.com/w640/in.png",
+      "heroImage": "/static/heroes/countries/in.webp",
       "defaultPrimeRate": 6.5
     },
     "usdExchangeRate": 0.011976047904191617

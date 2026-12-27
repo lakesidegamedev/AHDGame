@@ -12,10 +12,11 @@ export async function buildIrGovernmentFormation(
   db: Db,
   now: Date
 ): Promise<Omit<GovernmentFormation, "createdAt" | "updatedAt">> {
-  const [regions, president, majlisRows] = await Promise.all([
+  const [regions, supremeLeader, president, majlisRows] = await Promise.all([
     statesCollection(db)
       .find({ countryId: "IR" }, { projection: { houseDistricts: 1 } })
       .toArray(),
+    electedOfficialsCollection(db).findOne({ countryId: "IR", officeType: "supremeLeader" }),
     electedOfficialsCollection(db).findOne({ countryId: "IR", officeType: "president" }),
     electedOfficialsCollection(db).find({ countryId: "IR", officeType: "majlisMp" }).toArray(),
   ]);
@@ -66,7 +67,7 @@ export async function buildIrGovernmentFormation(
     formedTurn: formed ? 1 : null,
     collapsedAt: null,
     hosCharacterId: null,
-    hosNppId: president?.nppId ?? null,
-    hosName: president?.characterName ?? null,
+    hosNppId: supremeLeader?.nppId ?? president?.nppId ?? null,
+    hosName: supremeLeader?.characterName ?? president?.characterName ?? null,
   };
 }

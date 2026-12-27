@@ -40,6 +40,7 @@ import {
 import { resolveOppositionLeader } from "@/lib/turn/parliamentary/oppositionLeader";
 import { computeParliamentaryGovernmentTally } from "@/lib/congress/governmentVoteBreakdown";
 import { getGameTime } from "@/lib/time/gameTime";
+import { getGameStatePreset } from "@/lib/db/collections/gameState";
 import { getCountryLeaderStatesCollection } from "@/lib/db/collections/countryLeaderState";
 import {
   getLowerChamberOfficeType,
@@ -123,10 +124,11 @@ function confidenceBandBarClasses(band: ReturnType<typeof classifyConfidenceBand
  * without a bespoke hub. Rendered at `/country/[code]/executive`.
  */
 export async function OnePartyExecutiveHub({ countryId }: { countryId: CountryId }) {
-  const surface = getOnePartyExecutiveSurface(countryId);
   const user = await getAuthUserWithCharacter();
   const db = await getDb();
-  const config = getCountryConfig(countryId);
+  const preset = await getGameStatePreset(db);
+  const surface = getOnePartyExecutiveSurface(countryId, preset);
+  const config = getCountryConfig(countryId, preset);
   const lowerChamberKey = getLowerChamberOfficeType(countryId);
   // Runtime governmentType so a post-Stage-4 conversion hides the OPS
   // Regime Health / Admin tabs immediately. Hard-coding `true` would

@@ -14,12 +14,26 @@
     },
     "officeTypes": [
       {
+        "key": "supremeLeader",
+        "label": "Supreme Leader",
+        "labelPlural": "Supreme Leaders",
+        "isExecutive": true,
+        "isSubNational": false,
+        "isHeadOfState": true
+      },
+      {
         "key": "president",
         "label": "President",
         "labelPlural": "Presidents",
         "isExecutive": true,
-        "isSubNational": false,
-        "isHeadOfState": true
+        "isSubNational": false
+      },
+      {
+        "key": "guardianCouncil",
+        "label": "Guardian Council Member",
+        "labelPlural": "Guardian Council Members",
+        "isExecutive": false,
+        "isSubNational": false
       },
       {
         "key": "majlisMp",

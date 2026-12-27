@@ -139,7 +139,7 @@ const parliamentarySurface: ParliamentaryExecutiveSurface = {
     emptyText: "No MPs elected yet.",
   },
   hero: {
-    image: "https://flagcdn.com/w640/za.png",
+    image: "/static/heroes/countries/za.webp",
     alt: "Flag of South Africa",
     title: "Government of South Africa",
     tagline: "Union Buildings · Cabinet and the National Assembly",

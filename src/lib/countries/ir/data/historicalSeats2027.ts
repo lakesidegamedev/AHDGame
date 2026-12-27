@@ -80,6 +80,7 @@ function expandChamber(
 }
 
 export const IR_EXECUTIVE_2027: HistoricalSeat[] = [
+  { state: "IR", officeType: "supremeLeader", party: "ir_prin" },
   { state: "IR", officeType: "president", party: "ir_ref" },
 ];
 

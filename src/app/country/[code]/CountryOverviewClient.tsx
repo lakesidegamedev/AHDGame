@@ -3,9 +3,9 @@
 import { heroObjectPosition } from "@/lib/images/heroFocus";
 import { useState, useEffect } from "react";
 import Link from "next/link";
-import Image from "next/image";
 import dynamic from "next/dynamic";
 import BackButton from "@/components/BackButton";
+import { CountryFlag } from "@/components/CountryFlag";
 import { HeroImage } from "@/components/HeroImage";
 import { Avatar } from "@/components/Avatar";
 import { Badge } from "@/components/ui/Badge";
@@ -29,7 +29,6 @@ import { SovereignCrisisDecisionPanel } from "@/components/country/SovereignCris
 import { SovereignRecoveryProgressPanel } from "@/components/country/SovereignRecoveryProgressPanel";
 import { RegimeStabilityPanel } from "@/components/country/RegimeStabilityPanel";
 import ImperialHeadOfState from "@/components/imperial/ImperialHeadOfState";
-import { bypassNextImageOptimization } from "@/lib/images/bypassImageOptimization";
 import {
   executiveApiUrl,
   legislatureApiUrl,
@@ -421,8 +420,8 @@ export default function CountryOverviewClient({
   } | null;
 }) {
   const countryName = useCountryDisplayName();
-  const config = COUNTRY_CLIENT_CONFIGS[countryId];
   const activePreset = useActivePreset();
+  const config = getCountryClientConfig(countryId, activePreset);
   const name = identity?.name ?? countryName(countryId);
   const governmentTypeLabel = identity?.governmentTypeLabel ?? config.governmentTypeLabel;
   // RUNTIME, to agree with `useCountryLeadershipData`, which has always resolved
@@ -497,16 +496,7 @@ export default function CountryOverviewClient({
 
             <div className="px-5 pt-5 sm:px-6">
               <div className="flex min-w-0 items-center gap-3">
-                {config.heroImage && (
-                  <Image
-                    src={config.heroImage}
-                    alt={`${name} flag`}
-                    width={48}
-                    height={32}
-                    className="shrink-0 rounded-sm object-cover"
-                    unoptimized={bypassNextImageOptimization(config.heroImage)}
-                  />
-                )}
+                <CountryFlag country={countryId} size="2xl" title={`${name} flag`} />
                 <h1 className="min-w-0 break-words text-display font-bold tracking-tight text-foreground sm:text-display sm:leading-tight">
                   {name}
                 </h1>

@@ -671,6 +671,7 @@ export type EraCountryConfigOverride = Partial<
     | "regionLabel"
     | "regionLabelPlural"
     | "rulingPartyId"
+    | "partyRoleLabels"
     | "headOfStateSelection"
     | "majorPartyIds"
     | "currencyCode"

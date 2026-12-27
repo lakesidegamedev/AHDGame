@@ -9,12 +9,12 @@
     "regionLabelPlural": "Macro-Regions",
     "executiveTitle": "President",
     "executiveRealmPhrase": "Taiwan",
-    "executiveLabel": "Taipei",
+    "executiveLabel": "Presidential Office",
     "executivePath": "/country/tw/executive",
     "governmentType": "presidential",
     "governmentTypeLabel": "Semi-Presidential Republic",
     "descriptor": "A semi-presidential republic with a directly elected President, an appointed Premier, and the unicameral 113-seat Legislative Yuan.",
-    "heroImage": "https://flagcdn.com/w640/tw.png",
+    "heroImage": "/static/heroes/countries/tw.webp",
     "overviewPath": "/country/tw",
     "mapPath": "/country/tw/map",
     "currencyCode": "TWD",
@@ -67,16 +67,12 @@
         "labelPlural": "Governors of the CBC"
       }
     ],
-    "electionSystems": {
-      "lowerChamber": "pr_hareQuota",
-      "headOfGovernment": "fptp",
-      "headOfState": "fptp"
-    },
+    "electionSystems": { "lowerChamber": "ams", "headOfGovernment": "fptp", "headOfState": "fptp" },
     "lowerElectionSystem": { "snapElectionsAllowed": true },
     "centralBank": {
       "name": "Central Bank of the Republic of China (Taiwan)",
       "abbreviation": "CBC",
-      "heroImage": "https://flagcdn.com/w640/tw.png",
+      "heroImage": "/static/heroes/countries/tw.webp",
       "defaultPrimeRate": 2
     },
     "usdExchangeRate": 0.03125

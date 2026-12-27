@@ -33,7 +33,7 @@ const COUNTRY_MAP_PATHS: Record<CountryId, string> = {
   BG: "/country/bg/map",
   BLR: "/country/blr/map",
   CS: "/country/cs/map",
-  UKR: "/country/ua/map",
+  UKR: "/country/ukr/map",
   BAL: "/country/bal/map",
   RU: "/country/ru/map",
   FR: "/country/fr/map",

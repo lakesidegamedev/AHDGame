@@ -19,15 +19,46 @@ export const IT_2027: CountryEraOverride = {
     exchangeKind: "market",
     majorPartyIds: ["fdi", "pd", "m5s", "lega", "fi", "avs"],
     centralBank: {
-      name: "Banca d'Italia",
-      abbreviation: "BdI",
-      chairTitle: "Governor of the Banca d'Italia",
-      defaultPrimeRate: 2.5,
-      heroImage: "https://flagcdn.com/w640/it.png",
+      name: "European Central Bank",
+      abbreviation: "ECB",
+      chairTitle: "President of the ECB",
+      defaultPrimeRate: 2.75,
+      sharedBankId: "ECB",
+      heroImage: "/api/images/hero/ecb",
+    },
+    coalitionThreshold: 201,
+    legislature: {
+      name: "Parliament",
+      path: "/country/it/legislature",
+      bicameral: true,
+      upperChamber: {
+        key: "senato",
+        name: "Senate of the Republic",
+        shortName: "Senato",
+        seats: 200,
+        description:
+          "200 elected senators (plus senators-for-life), elected on a regional basis for five-year terms following the 2020 constitutional reform.",
+        elected: true,
+      },
+      lowerChamber: {
+        key: "cameraDeputati",
+        name: "Chamber of Deputies",
+        shortName: "Camera",
+        seats: 400,
+        description:
+          "400 deputies elected under a mixed-member system for five-year terms following the 2020 constitutional reform.",
+        elected: true,
+      },
+    },
+    electionSystems: {
+      lowerChamber: "ams",
+      upperChamber: "ams",
+      headOfGovernment: "parliamentary",
+      headOfState: "ceremonial",
     },
     tagline:
       "A G7 Eurozone manufacturing power balancing coalition stability, aging demographics, and high sovereign debt.",
     descriptor:
-      "A parliamentary republic governed through Palazzo Chigi and a bicameral Parliament elected on the post-2022 party landscape.",
+      "A parliamentary republic where a Prime Minister governs at the confidence of a 400-seat Chamber and a 200-seat Senate following the 2020 constitutional reform.",
   },
 };
