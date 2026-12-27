@@ -5,20 +5,25 @@ import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficia
 import { statesCollection } from "@/lib/db/repositories/states";
 
 /**
- * Build the TR governmentFormations doc for 2027-default. Links the seated
- * President, Prime Minister, and TBMM seat counts so the NPP governing brain
- * operates from turn 1.
+ * Build the TR governmentFormations doc. In 2027-default (post-2018
+ * presidential system), Turkey has no Prime Minister: the President heads the
+ * government and the President's party is `governingPartyId`. Earlier presets
+ * retain pre-2018 parliamentary Prime Minister handling.
  */
 export async function buildTrGovernmentFormation(
   db: Db,
-  now: Date
+  now: Date,
+  preset: string
 ): Promise<Omit<GovernmentFormation, "createdAt" | "updatedAt">> {
+  const isPresidential2027 = preset === "2027-default";
   const [regions, president, primeMinister, deputyRows] = await Promise.all([
     statesCollection(db)
       .find({ countryId: "TR" }, { projection: { houseDistricts: 1 } })
       .toArray(),
     electedOfficialsCollection(db).findOne({ countryId: "TR", officeType: "president" }),
-    electedOfficialsCollection(db).findOne({ countryId: "TR", officeType: "primeMinister" }),
+    isPresidential2027
+      ? Promise.resolve(null)
+      : electedOfficialsCollection(db).findOne({ countryId: "TR", officeType: "primeMinister" }),
     electedOfficialsCollection(db).find({ countryId: "TR", officeType: "deputy" }).toArray(),
   ]);
 
@@ -26,7 +31,7 @@ export async function buildTrGovernmentFormation(
   const totalSeats =
     regionSeatTotal > 0
       ? regionSeatTotal
-      : getCountryConfig("TR", "2027-default").legislature.lowerChamber.seats;
+      : getCountryConfig("TR", preset).legislature.lowerChamber.seats;
   const majorityThreshold = Math.floor(totalSeats / 2) + 1;
 
   const seatsByParty: Record<string, number> = {};
@@ -36,9 +41,11 @@ export async function buildTrGovernmentFormation(
   }
 
   const hasPresident = president?.nppId != null;
-  const hasPm = primeMinister?.nppId != null;
-  const formed = hasPresident || hasPm;
-  const governingPartyId = formed ? (primeMinister?.party ?? president?.party) || null : null;
+  const hasPm = !isPresidential2027 && primeMinister?.nppId != null;
+  const formed = isPresidential2027 ? hasPresident : hasPresident || hasPm;
+  const governingPartyId = formed
+    ? (isPresidential2027 ? president?.party : (primeMinister?.party ?? president?.party)) || null
+    : null;
   const totalSeatsSupporting = governingPartyId ? (seatsByParty[governingPartyId] ?? 0) : 0;
 
   return {
@@ -53,8 +60,10 @@ export async function buildTrGovernmentFormation(
       : null,
     lostMajority: false,
     pmCharacterId: null,
-    pmNppId: primeMinister?.nppId ?? null,
-    pmName: primeMinister?.characterName ?? president?.characterName ?? null,
+    pmNppId: isPresidential2027 ? null : (primeMinister?.nppId ?? null),
+    pmName: isPresidential2027
+      ? (president?.characterName ?? null)
+      : (primeMinister?.characterName ?? president?.characterName ?? null),
     presidentCharacterId: null,
     presidentNppId: president?.nppId ?? null,
     presidentName: president?.characterName ?? null,

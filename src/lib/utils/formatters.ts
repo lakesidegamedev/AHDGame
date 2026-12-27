@@ -288,6 +288,8 @@ export function electionToLarpYear(
       return (years.inRajyaSabha ?? years.governorStateSenate) + (cycle - 1) * 6;
     case "auHouse":
       return (years.auHouse ?? years.governorStateSenate) + (cycle - 1) * 3;
+    case "auSenate":
+      return (years.auSenate ?? years.governorStateSenate) + (cycle - 1) * 6;
     case "krNationalAssembly":
       return (years.krNationalAssembly ?? years.governorStateSenate) + (cycle - 1) * 4;
     case "legislativeYuan":

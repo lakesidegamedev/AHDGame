@@ -63,4 +63,28 @@ describe("partitionMajorParties (#811)", () => {
     const { third } = partitionMajorParties(cands, set, (c) => c.w);
     expect(third.map((c) => c.party)).toEqual(["uk_conservative"]);
   });
+
+  it("matches live 2027 party abbreviations across expanded RP countries", () => {
+    const cases: Array<[Parameters<typeof getMajorPartiesForRegion>[0], string[], string?]> = [
+      ["IN", ["BJP", "INC"]],
+      ["AU", ["ALP", "LNP"]],
+      ["KR", ["DPK", "PPP"]],
+      ["TW", ["DPP", "KMT"]],
+      ["SA", ["RCB", "VTF"]],
+      ["IR", ["PRN", "REF"]],
+      ["MX", ["MORENA", "PAN"]],
+      ["ZA", ["ANC", "DA"]],
+      ["TR", ["AKP", "CHP", "MHP", "İYİ", "DEM", "YRP"], "2027-default"],
+      ["FR", ["RN", "RE", "LFI", "LR", "EELV"], "2027-default"],
+      ["BR", ["PT", "PL", "MDB", "UNIÃO", "PSD"], "2027-default"],
+      ["RU", ["ER", "KPRF", "LDPR", "SRZP", "NP"], "2027-default"],
+      ["UKR", ["SN", "ES", "BAT", "HOLOS", "PZZH"], "2027-default"],
+    ];
+    for (const [countryId, expectedAbbrs, preset] of cases) {
+      const set = getMajorPartiesForRegion(countryId, undefined, preset);
+      for (const abbr of expectedAbbrs) {
+        expect(set.has(abbr), `${countryId} missing ${abbr}`).toBe(true);
+      }
+    }
+  });
 });

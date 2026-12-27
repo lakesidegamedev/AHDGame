@@ -7,8 +7,9 @@ import type { Bond } from "@/lib/db/types/bond";
 import type { BondMarketPool } from "@/lib/db/types/bondMarketPool";
 import type { FederalBudget } from "@/lib/db/types/budget";
 import { BOND_UNIT_FACE_VALUE, type BondMaturityTurns } from "@/lib/db/types/bond";
-import { getBankId } from "@/lib/centralBank/helpers";
-import { COUNTRY_CONFIGS, getCountryConfig, type CountryId } from "@/lib/constants/countries";
+import { getBankId, resolveDefaultPrimeRate } from "@/lib/centralBank/helpers";
+import { getGameStatePresetOrDefault } from "@/lib/db/collections/gameState";
+import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { COUNTRY_CURRENCY_MAP, type CurrencyCode } from "@/lib/constants/currencies";
 import { resolveCountryCurrencyCode } from "@/lib/currency/govBudgetFields";
 import { readPoolForPrimary } from "@/lib/bonds/primaryMarket";
@@ -71,15 +72,16 @@ async function freezeDisposition(
 ): Promise<MaturityClaim> {
   if (claim.publicFloatDisposition) return claim;
   const countryId = bond.countryId;
+  const preset = await getGameStatePresetOrDefault(db);
   const [pool, centralBank, budget] = await Promise.all([
     maturityWave
       ? (maturityWave.poolByCurrency.get(claim.currencyCode) ?? null)
       : readPoolForPrimary(db, claim.currencyCode),
     countryId && maturityWave
-      ? (maturityWave.centralBankById.get(getBankId(countryId)) ?? null)
+      ? (maturityWave.centralBankById.get(getBankId(countryId, preset)) ?? null)
       : countryId
         ? centralBanksCollection(db).findOne(
-            { _id: getBankId(countryId) },
+            { _id: getBankId(countryId, preset) },
             { projection: { primeRate: 1 } }
           )
         : Promise.resolve(null),
@@ -101,6 +103,7 @@ async function freezeDisposition(
     redeem: !!countryId && maturityWave?.cashRedemptionCountries?.has(countryId),
     now,
     consolidateReplacement,
+    preset,
   });
   await bondsCollection(db).updateOne(
     {
@@ -132,9 +135,11 @@ function buildPublicFloatDisposition(
     redeem?: boolean;
     now: Date;
     consolidateReplacement: boolean;
+    preset?: string;
   }
 ): Disposition {
-  const { pool, centralBank, budget, turn, allowNovation, now, consolidateReplacement } = input;
+  const { pool, centralBank, budget, turn, allowNovation, now, consolidateReplacement, preset } =
+    input;
   const countryId = bond.countryId;
   if (input.redeem && allowNovation && claim.sourcePublicFloat > 0) {
     return { mode: "cash", status: "refused", acceptedUnits: 0, refusal: "funded_redemption" };
@@ -145,8 +150,7 @@ function buildPublicFloatDisposition(
       null)
     : null;
   const primeRate =
-    centralBank?.primeRate ??
-    (countryId ? getCountryConfig(countryId).centralBank.defaultPrimeRate : NaN);
+    centralBank?.primeRate ?? (countryId ? resolveDefaultPrimeRate(countryId, preset) : NaN);
   const couponRate = Number.isFinite(primeRate) ? Math.round(primeRate * 100) / 100 : NaN;
   const plan = planPublicFloatNovation({
     sourceUnits: claim.sourcePublicFloat,

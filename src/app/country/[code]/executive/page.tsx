@@ -6,6 +6,7 @@ import { getExecutiveIdentity } from "@/lib/constants/institutionIdentity";
 import { getExecutiveTermLimit } from "@/lib/elections/executiveTermLimits";
 import { getGameStatePreset } from "@/lib/db/collections/gameState";
 import { getDb } from "@/lib/mongodb";
+import { getGameStatePresetOrDefault } from "@/lib/db/collections/gameState";
 import WhiteHouseClient from "@/app/whitehouse/WhiteHouseClient";
 import { LeaderLegacyPanel } from "@/components/government/LeaderLegacyPanel";
 import { SupplyDocketLink } from "@/components/budget/SupplyDocketLink";
@@ -59,7 +60,7 @@ export default async function ExecutivePage({ params }: PageProps) {
   const [runtime, appropriationsStart, preset] = await Promise.all([
     getCountryState(db, countryId),
     resolveAppropriationsStartTurn(db),
-    getGameStatePreset(db),
+    getGameStatePresetOrDefault(db),
   ]);
   const config = getCountryConfig(countryId, preset);
   const appropriationsEnabled = appropriationsStart !== null;
@@ -98,7 +99,7 @@ export default async function ExecutivePage({ params }: PageProps) {
         chrome={{
           countryName: config.name,
           governmentType: config.governmentType,
-          executiveIdentity: getExecutiveIdentity(countryId),
+          executiveIdentity: getExecutiveIdentity(countryId, preset),
           executiveTermLimit: getExecutiveTermLimit(countryId),
           isUs: countryHasFeature("usUi", config.id),
           legislatureName: config.legislature.name,

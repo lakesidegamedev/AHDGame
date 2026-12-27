@@ -57,7 +57,7 @@ export function buildMarketizationSchedule(): WikiChartSpec {
     xLabel: "Year",
     yLabel: "Marketization level (0 fully planned, 100 fully market)",
     series: [
-      { name: "Russia (Soviet Union)", points: marketizationSteps("RU") },
+      { name: "Russia (USSR before 1992)", points: marketizationSteps("RU") },
       { name: "China", points: marketizationSteps("CN") },
       { name: "Yugoslavia", points: marketizationSteps("YU") },
       { name: "Poland", points: marketizationSteps("PL") },

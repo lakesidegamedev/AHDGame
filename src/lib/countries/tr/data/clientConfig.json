@@ -108,6 +108,7 @@
       "currencyCode": "TRY",
       "exchangeName": "Borsa Istanbul",
       "exchangeKind": "market",
+      "majorPartyIds": ["AKP", "CHP", "MHP", "İYİ", "DEM", "YRP"],
       "legislature": {
         "name": "Grand National Assembly",
         "path": "/country/tr/legislature",
@@ -120,11 +121,37 @@
           "description": "600 deputies elected by proportional representation across multi-member districts to five-year terms (2018 constitutional reform)."
         }
       },
+      "officeTypes": [
+        {
+          "key": "president",
+          "label": "President",
+          "isExecutive": true,
+          "isSubNational": false,
+          "isHeadOfState": true,
+          "labelPlural": "Presidents"
+        },
+        {
+          "key": "deputy",
+          "label": "Deputy",
+          "chamberKey": "milletMeclisi",
+          "isExecutive": false,
+          "isSubNational": false,
+          "labelPlural": "Deputies"
+        },
+        {
+          "key": "centralBankChair",
+          "label": "Governor of the Central Bank of Turkey",
+          "isExecutive": false,
+          "isSubNational": false,
+          "labelPlural": "Governors of the Central Bank of Turkey"
+        }
+      ],
       "electionSystems": {
         "lowerChamber": "pr_dhondt",
         "headOfGovernment": "fptp",
         "headOfState": "fptp"
-      }
+      },
+      "upperElectionSystem": null
     },
     "1991-default": { "usdExchangeRate": 0.00023970377407599706 },
     "1953-default": {

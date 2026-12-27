@@ -20,11 +20,15 @@ import {
   sumCorporateSectorConstructionInProgress,
 } from "@/lib/bonds/corporateCredit";
 import { getMarketSystemModeForDb, marketAtLeast } from "@/lib/market/featureFlag";
-import { buildPrimeRateByCountry } from "@/lib/centralBank/helpers";
+import {
+  buildPrimeRateByCountry,
+  getBankId,
+  resolveDefaultPrimeRate,
+} from "@/lib/centralBank/helpers";
+import { getGameStatePresetOrDefault } from "@/lib/db/collections/gameState";
 import { isBondDefaultCreditPenaltyActive } from "@/lib/bonds/corporateBondDefault";
 import { sumBondPrincipalAnchor, sumBondAnnualInterestAnchor } from "@/lib/bonds/bondPrincipalSum";
 import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
-import { getCountryConfig } from "@/lib/constants/countries";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import {
   anchorToCorpCapital,
@@ -184,9 +188,11 @@ export async function previewRelocationBond(
         }).liquidityScore ?? undefined,
     }
   );
-  const centralBank = centralBanks.find((bank) => bank.countryId === corporation.countryId);
+  const preset = await getGameStatePresetOrDefault(db);
+  const bankId = getBankId(corporation.countryId, preset);
+  const centralBank = centralBanks.find((bank) => String(bank._id) === bankId);
   const primeRate =
-    centralBank?.primeRate ?? getCountryConfig(corporation.countryId).centralBank.defaultPrimeRate;
+    centralBank?.primeRate ?? resolveDefaultPrimeRate(corporation.countryId, preset);
   const expectedInflation = await loadCountryExpectedInflationForBonds(db, corporation.countryId);
   const couponRate = getBondCouponRate(
     primeRate,
