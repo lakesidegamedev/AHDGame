@@ -211,27 +211,17 @@ describe("2027 landing tiers", () => {
     expect(tierOf("250")).toBe("economic"); // France
     expect(tierOf("076")).toBe("economic"); // Brazil
     expect(tierOf("804")).toBe("economic"); // Ukraine
+    expect(tierOf("616")).toBe("economic"); // Poland
+    expect(tierOf("792")).toBe("economic"); // Turkey
+    expect(tierOf("380")).toBe("economic"); // Italy
+    expect(tierOf("752")).toBe("economic"); // Sweden
+    expect(tierOf("566")).toBe("economic"); // Nigeria
   });
 
-  it("leaves the thirteen background countries out of the named tiers", () => {
-    // Ireland, Nigeria, Poland, Hungary, Romania, Bulgaria,
-    // Italy, Spain, Sweden, Turkey, Austria, Finland, Greece.
-    const background = [
-      "372",
-      "566",
-      "616",
-      "348",
-      "642",
-      "100",
-      "380",
-      "724",
-      "752",
-      "792",
-      "040",
-      "246",
-      "300",
-    ];
-    expect(background).toHaveLength(13);
+  it("leaves the eight background countries out of the named tiers", () => {
+    // Ireland, Hungary, Romania, Bulgaria, Spain, Austria, Finland, Greece.
+    const background = ["372", "348", "642", "100", "724", "040", "246", "300"];
+    expect(background).toHaveLength(8);
     for (const id of background) {
       expect(tierOf(id), id).toBe("background");
       // The globe paints them as simulated land, apart from unsimulated grey.
@@ -239,11 +229,11 @@ describe("2027 landing tiers", () => {
     }
   });
 
-  it("names exactly two player, eight economic and no battleground features", () => {
+  it("names exactly two player, thirteen economic and no battleground features", () => {
     // bi: overlay keys duplicate their owners, so count real map features only.
     const real = [...lookup.entries()].filter(([key]) => !key.startsWith("bi:"));
     expect(real.filter(([, tier]) => tier === "player")).toHaveLength(2);
-    expect(real.filter(([, tier]) => tier === "economic")).toHaveLength(8);
+    expect(real.filter(([, tier]) => tier === "economic")).toHaveLength(13);
     expect(real.filter(([, tier]) => tier === "battleground")).toHaveLength(0);
   });
 

@@ -13,6 +13,7 @@ export const ELECTIONS_FEATURES = {
   huElections: ["HU"],
   ieElections: ["IE"],
   jpElections: ["JP"],
+  plElections: ["PL"],
   roElections: ["RO"],
   ruElections: ["RU"],
   trElections: ["TR"],

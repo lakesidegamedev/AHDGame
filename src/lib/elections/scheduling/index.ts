@@ -57,6 +57,7 @@ export {
   ensureTRSenateElections,
 } from "./countries/betaParliaments";
 export { ensureFRPresidentialElection } from "@/lib/countries/fr/elections/perpetual";
+export { ensurePLPresidentialElection } from "@/lib/countries/pl/elections/perpetual";
 export {
   ensureUKRRadaElections,
   ensureUKRPresidentialElection,

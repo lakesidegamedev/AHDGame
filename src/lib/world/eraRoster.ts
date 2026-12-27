@@ -237,7 +237,7 @@ const ERA_ROSTER_LITERAL = {
    *
    * - player: the US and Canada, the countries players can join at launch.
    * - npp: full simulation run by NPPs; each can be opened to players later
-   *   via `enabledForPlayers` without a reseed.
+   *   via `enabledForPlayers` without a reseed (PL is starred player-eligible).
    * - background: outside the full simulation to avoid turning them.
    *
    * No `vacantSeats`: this is a future world with a full authored roster, so a
@@ -247,10 +247,11 @@ const ERA_ROSTER_LITERAL = {
   "2027-default": {
     default: "absent",
     player: ["US", "CA"],
-    npp: ["UK", "DE", "JP", "CN", "RU", "FR", "BR", "UKR"],
+    // PL is starred player-eligible via `enabledForPlayers` without a reseed.
+    npp: ["UK", "DE", "JP", "CN", "RU", "FR", "BR", "UKR", "PL", "TR", "IT", "SE", "NG"],
     // Canada's Premiers and provincial legislatures fill at their first elections.
     vacantChambers: ["CA.governor", "CA.provincialLegislature"],
-    background: ["IE", "NG", "PL", "HU", "RO", "BG", "IT", "ES", "SE", "TR", "AT", "FI", "GR"],
+    background: ["IE", "HU", "RO", "BG", "ES", "AT", "FI", "GR"],
   },
 } satisfies Record<ShippingPreset, EraRosterSpec>;
 

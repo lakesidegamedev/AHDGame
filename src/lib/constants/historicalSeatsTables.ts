@@ -55,6 +55,11 @@ import { RU_2027_SEATS } from "@/lib/countries/ru/data/historicalSeats2027";
 import { UKR_2027_SEATS } from "@/lib/countries/ukr/data/historicalSeats2027";
 import { FR_2027_SEATS } from "@/lib/countries/fr/data/historicalSeats2027";
 import { BR_2027_NATIONAL_SEATS } from "@/lib/countries/br/data/historicalSeats2027";
+import { PL_2027_SEATS } from "@/lib/countries/pl/data/historicalSeats2027";
+import { TR_2027_SEATS } from "@/lib/countries/tr/data/historicalSeats2027";
+import { IT_2027_SEATS } from "@/lib/countries/it/data/historicalSeats2027";
+import { SE_2027_SEATS } from "@/lib/countries/se/data/historicalSeats2027";
+import { NG_2027_SEATS } from "@/lib/countries/ng/data/historicalSeats2027";
 import { UK_COMMONS_1987 } from "@/lib/countries/uk/data/historicalSeats1987";
 import {
   UK_FIRST_MINISTERS_1992,
@@ -478,6 +483,11 @@ export const SEAT_GROUPS_2027: SeatGroups = {
   ...(tierFor("2027-default", "RU") === "absent" ? {} : { RU: RU_2027_SEATS }),
   ...(tierFor("2027-default", "UKR") === "absent" ? {} : { UKR: UKR_2027_SEATS }),
   ...(tierFor("2027-default", "FR") === "absent" ? {} : { FR: FR_2027_SEATS }),
+  ...(tierFor("2027-default", "PL") === "absent" ? {} : { PL: PL_2027_SEATS }),
+  ...(tierFor("2027-default", "TR") === "absent" ? {} : { TR: TR_2027_SEATS }),
+  ...(tierFor("2027-default", "IT") === "absent" ? {} : { IT: IT_2027_SEATS }),
+  ...(tierFor("2027-default", "SE") === "absent" ? {} : { SE: SE_2027_SEATS }),
+  ...(tierFor("2027-default", "NG") === "absent" ? {} : { NG: NG_2027_SEATS }),
 };
 
 export const SEAT_GROUPS_1992: SeatGroups = {

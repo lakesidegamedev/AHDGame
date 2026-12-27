@@ -25,15 +25,29 @@ describe("2027 era config", () => {
     expect(playable).toEqual(["CA", "US"]);
   });
 
-  it("lists two player nations, eight computer-run simulations and thirteen background", () => {
+  it("lists two player nations, thirteen computer-run simulations and eight background", () => {
     const byTier = (tier: string) =>
       config.nations
         .filter((nation) => nation.tier === tier)
         .map((nation) => nation.id)
         .sort();
     expect(byTier("player")).toEqual(["CA", "US"]);
-    expect(byTier("npp")).toEqual(["BR", "CN", "DE", "FR", "JP", "RU", "UK", "UKR"]);
-    expect(byTier("background")).toHaveLength(13);
+    expect(byTier("npp")).toEqual([
+      "BR",
+      "CN",
+      "DE",
+      "FR",
+      "IT",
+      "JP",
+      "NG",
+      "PL",
+      "RU",
+      "SE",
+      "TR",
+      "UK",
+      "UKR",
+    ]);
+    expect(byTier("background")).toHaveLength(8);
     expect(config.nations).toHaveLength(23);
     expect(new Set(config.nations.map((nation) => nation.id)).size).toBe(23);
   });

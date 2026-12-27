@@ -151,6 +151,35 @@ export const SLUG_TO_NAME: Record<string, string> = {
   fr_eelv: "Les Écologistes",
   fr_ps: "Parti socialiste",
   fr_pcf: "Parti communiste français",
+  // ── 2027 Polish Third Republic parties ────────────────────────────────────
+  pl_pis: "Prawo i Sprawiedliwość",
+  pl_ko: "Koalicja Obywatelska",
+  pl_td: "Trzecia Droga",
+  pl_lewica: "Nowa Lewica",
+  pl_konf: "Konfederacja",
+  // ── 2027 Turkish Republic parties ─────────────────────────────────────────
+  tr_akp: "Adalet ve Kalkınma Partisi",
+  tr_chp: "Cumhuriyet Halk Partisi",
+  tr_mhp: "Milliyetçi Hareket Partisi",
+  tr_iyi: "İYİ Parti",
+  tr_dem: "Halkların Eşitlik ve Demokrasi Partisi",
+  tr_yrp: "Yeniden Refah Partisi",
+  // ── 2027 Italian Republic parties ─────────────────────────────────────────
+  it_fdi: "Fratelli d'Italia",
+  it_pd: "Partito Democratico",
+  it_m5s: "Movimento 5 Stelle",
+  it_lega: "Lega",
+  it_fi: "Forza Italia",
+  it_avs: "Alleanza Verdi e Sinistra",
+  // ── 2027 Kingdom of Sweden parties ────────────────────────────────────────
+  se_sap: "Sveriges socialdemokratiska arbetareparti",
+  se_m: "Moderata samlingspartiet",
+  se_sd: "Sverigedemokraterna",
+  se_c: "Centerpartiet",
+  se_v: "Vänsterpartiet",
+  se_kd: "Kristdemokraterna",
+  se_mp: "Miljöpartiet de gröna",
+  se_l: "Liberalerna",
   dd_sed: "Sozialistische Einheitspartei Deutschlands",
   dd_cdu: "Christlich-Demokratische Union (Ost)",
   dd_ldpd: "Liberal-Demokratische Partei Deutschlands",
@@ -464,6 +493,7 @@ export function buildOfficeType(seat: HistoricalSeat): OfficeType | null {
     case "caCommons":
     case "dumaDeputy":
     case "federationCouncilMember":
+    case "sejmDeputy":
       // Beta-parliament office-type keys (FR/IT/ES/SE/TR + ES 1953 Cortes).
       // Multi-seat regional PR; seatsHeld varies per region.
       return { type: seat.officeType, state: seat.state, seatsHeld: seat.seatsHeld ?? 1 };
@@ -842,6 +872,8 @@ export async function seedFromSeats(
       seat.officeType === "federationCouncilMember" ||
       // Ukraine Verkhovna Rada multi-seat regional blocs (2027-default).
       seat.officeType === "radaDeputy" ||
+      // Poland Sejm multi-seat regional blocs (2027-default).
+      seat.officeType === "sejmDeputy" ||
       // Brazilian Federal Senate multi-seat macro-region blocs (2027-default).
       (seat.officeType === "senate" && seat.seatsHeld != null)
     ) {

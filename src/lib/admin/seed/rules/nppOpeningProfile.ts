@@ -87,6 +87,32 @@ const PROFILE_SHAPES_2027: Partial<Record<CountryId, readonly SlotShape[]>> = {
     { sectorCount: 2, plantsPerSector: 2 },
     { sectorCount: 2, plantsPerSector: 1 },
   ],
+  // Compact footprints (8–10 plants across 3 slots) keep 100–150 turn local worldsims fast.
+  PL: [
+    { sectorCount: 2, plantsPerSector: 2 },
+    { sectorCount: 2, plantsPerSector: 1 },
+    { sectorCount: 1, plantsPerSector: 2 },
+  ],
+  TR: [
+    { sectorCount: 2, plantsPerSector: 2 },
+    { sectorCount: 2, plantsPerSector: 2 },
+    { sectorCount: 1, plantsPerSector: 2 },
+  ],
+  IT: [
+    { sectorCount: 2, plantsPerSector: 2 },
+    { sectorCount: 2, plantsPerSector: 2 },
+    { sectorCount: 1, plantsPerSector: 2 },
+  ],
+  SE: [
+    { sectorCount: 2, plantsPerSector: 2 },
+    { sectorCount: 2, plantsPerSector: 1 },
+    { sectorCount: 1, plantsPerSector: 2 },
+  ],
+  NG: [
+    { sectorCount: 2, plantsPerSector: 2 },
+    { sectorCount: 2, plantsPerSector: 1 },
+    { sectorCount: 1, plantsPerSector: 2 },
+  ],
 };
 
 const DEFAULT_PROFILE_SHAPES_2027: readonly SlotShape[] = [

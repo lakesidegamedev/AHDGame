@@ -176,6 +176,8 @@ export interface PresetElectionYears {
   ddVolkskammer: number | null;
   /** First free Polish Sejm election after the Contract Sejm. */
   plSejm?: number | null;
+  /** Polish presidency (2027-default only; 5-year term from the 2025 election). */
+  plPresident?: number | null;
   /** Successor parliamentary elections. Null outside the 1991 preset. */
   csFederalAssembly?: number | null;
   huNationalAssembly?: number | null;
@@ -562,6 +564,7 @@ export const CANONICAL_REAL_ELECTION_YEARS_BY_PRESET: Record<string, PresetElect
     ruDuma: 2031, // five-year term from the 2026 Duma election
     ruPresident: 2030, // six-year term from the 2024 presidential election
     frPresident: 2032, // five-year quinquennat following the 2027 election
+    plPresident: 2030, // five-year term following the 2025 Polish presidential election
     ukrRada: 2029, // deferred wartime cycle past 2027 opening
     ukrPresident: 2029, // deferred wartime cycle past 2027 opening
     ddVolkskammer: null,
@@ -634,6 +637,8 @@ export interface CycleAnchors {
   ruPresident: number | null;
   /** `null` outside the 2027 preset. */
   frPresident: number | null;
+  /** `null` outside the 2027 preset. */
+  plPresident: number | null;
   /** `null` outside the 2027 preset. */
   ukrRada: number | null;
   /** `null` outside the 2027 preset. */
@@ -721,6 +726,7 @@ export function getCycleAnchors(ctx: CycleAnchorContext): CycleAnchors {
     ruDuma: years.ruDuma == null ? null : endOfYear(years.ruDuma, sy, off),
     ruPresident: years.ruPresident == null ? null : endOfYear(years.ruPresident, sy, off),
     frPresident: years.frPresident == null ? null : endOfYear(years.frPresident, sy, off),
+    plPresident: years.plPresident == null ? null : endOfYear(years.plPresident, sy, off),
     ukrRada: years.ukrRada == null ? null : endOfYear(years.ukrRada, sy, off),
     ukrPresident: years.ukrPresident == null ? null : endOfYear(years.ukrPresident, sy, off),
     caCommons: years.caCommons == null ? null : endOfYear(years.caCommons, sy, off),

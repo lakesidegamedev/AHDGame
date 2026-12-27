@@ -13,29 +13,40 @@ import {
 const ALL = Object.keys(COUNTRY_CONFIGS) as CountryId[];
 
 describe("S1 — era roster totality", () => {
-  it("runs the 2027 world as two player, eight NPP-run and thirteen background countries", () => {
+  it("runs the 2027 world as two player, thirteen NPP-run and eight background countries", () => {
     expect(countriesByTier("2027-default", "player")).toEqual(["US", "CA"]);
     expect([...countriesByTier("2027-default", "npp")].sort()).toEqual([
       "BR",
       "CN",
       "DE",
       "FR",
+      "IT",
       "JP",
+      "NG",
+      "PL",
       "RU",
+      "SE",
+      "TR",
       "UK",
       "UKR",
     ]);
     expect(countriesByTier("2027-default", "econ")).toEqual([]);
     expect([...countriesByTier("2027-default", "background")].sort()).toEqual(
-      ["IE", "NG", "PL", "HU", "RO", "BG", "IT", "ES", "SE", "TR", "AT", "FI", "GR"].sort()
+      ["IE", "HU", "RO", "BG", "ES", "AT", "FI", "GR"].sort()
     );
     expect(isRegisteredTier("background")).toBe(true);
     expect(isBackgroundInPreset("2027-default", "FR")).toBe(false);
     expect(isBackgroundInPreset("2027-default", "BR")).toBe(false);
-    expect(isBackgroundInPreset("2027-default", "IT")).toBe(true);
+    expect(isBackgroundInPreset("2027-default", "PL")).toBe(false);
+    expect(isBackgroundInPreset("2027-default", "TR")).toBe(false);
+    expect(isBackgroundInPreset("2027-default", "IT")).toBe(false);
+    expect(isBackgroundInPreset("2027-default", "SE")).toBe(false);
+    expect(isBackgroundInPreset("2027-default", "NG")).toBe(false);
+    expect(isBackgroundInPreset("2027-default", "ES")).toBe(true);
+    expect(isBackgroundInPreset("2027-default", "IE")).toBe(true);
     expect(isBackgroundInPreset("2027-default", "RU")).toBe(false);
     expect(isBackgroundInPreset("2027-default", "UK")).toBe(false);
-    expect(backgroundCountriesFor("2027-default")).toHaveLength(13);
+    expect(backgroundCountriesFor("2027-default")).toHaveLength(8);
   });
 
   it("leaves every other preset without background countries", () => {

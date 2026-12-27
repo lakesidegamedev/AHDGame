@@ -46,8 +46,13 @@ describe("marketedWorld", () => {
       "CN",
       "DE",
       "FR",
+      "IT",
       "JP",
+      "NG",
+      "PL",
       "RU",
+      "SE",
+      "TR",
       "UK",
       "UKR",
     ]);

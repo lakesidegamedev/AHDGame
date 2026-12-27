@@ -484,6 +484,19 @@ export function canonicalTurnsForCycle(params: CanonicalCycleParams): CanonicalC
           startTurn: cycle === 1 ? 1 : endTurn - dur.durationHours,
         };
       }
+      if (countryHasFeature("plElections", countryId)) {
+        if (anchors.plPresident == null) return null;
+        const PL_PRESIDENT_CYCLE_TURNS = 240;
+        const endTurn =
+          cycle === 1
+            ? anchors.plPresident
+            : anchors.plPresident + (cycle - 1) * PL_PRESIDENT_CYCLE_TURNS;
+        return {
+          endTurn,
+          primaryEndTurn: endTurn - dur.generalDurationHours,
+          startTurn: cycle === 1 ? 1 : endTurn - dur.durationHours,
+        };
+      }
       if (countryHasFeature("ukrElections", countryId)) {
         if (anchors.ukrPresident == null) return null;
         const UKR_PRESIDENT_CYCLE_TURNS = 240;

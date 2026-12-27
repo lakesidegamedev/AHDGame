@@ -63,7 +63,8 @@ describe("tier-aware requirements", () => {
   it("requires regional overlays only where the country runs the full simulation", () => {
     expect(dataset("census:BR")?.requiredIn).toContain("2027-default");
     expect(dataset("metricPresets:BR")?.requiredIn).toContain("2027-default");
-    expect(dataset("metricPresets:NG")?.requiredIn).not.toContain("2027-default");
+    expect(dataset("census:NG")?.requiredIn).toContain("2027-default");
+    expect(dataset("metricPresets:NG")?.requiredIn).toContain("2027-default");
     expect(dataset("metricPresets:NG")?.requiredIn).toContain("2019-default");
     for (const countryId of ["US", "UK", "DE", "JP", "CN"]) {
       expect(dataset(`metricPresets:${countryId}`)?.requiredIn, countryId).toContain(
@@ -134,12 +135,12 @@ describe("state figures", () => {
 
   it("skips a country the preset holds as a background country", () => {
     const gaps = stateFigureGaps("2027-default", {
-      NG: {
+      IE: {
         seededIn: ["2027-default"],
         table: { "2027-default": [{ _id: "X" } as never] },
       },
     });
-    expect(backgroundCountriesFor("2027-default")).toContain("NG");
+    expect(backgroundCountriesFor("2027-default")).toContain("IE");
     expect(gaps).toEqual([]);
   });
 });

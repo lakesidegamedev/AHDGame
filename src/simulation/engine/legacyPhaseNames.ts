@@ -82,6 +82,7 @@ export const LEGACY_PHASE_GROUPS: readonly LegacyPhaseGroup[] = [
       "ddGovernorElections",
       "plSejmElections",
       "plSenateElections",
+      "plPresidentialElection",
       "csChamberOfThePeopleElections",
       "csChamberOfNationsElections",
       "huNationalAssemblyElections",

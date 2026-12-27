@@ -33,6 +33,7 @@ export interface HistoricalSeat {
     | "dumaDeputy"
     | "federationCouncilMember"
     | "radaDeputy"
+    | "sejmDeputy"
     // Beta-parliament office-type keys (FR/IT/ES/SE/TR + ES 1953 Cortes).
     | "deputy"
     | "senator"
