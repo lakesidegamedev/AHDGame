@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Figure } from "@/components/ui/Figure";
+import LongTermCrisesStrip from "@/components/world/LongTermCrisesStrip";
 import type { DiplomacyHubSnapshot } from "@/lib/diplomacy/queries/loadDiplomacyHub";
 import type { DiplomacyPreviewResult } from "@/lib/diplomacy/rules/diplomacyPreview";
 
@@ -444,252 +445,259 @@ export default function DiplomacyHubClient({ initialData }: { initialData: Diplo
         )}
 
         {tab === "situation" && (
-          <div className="grid gap-6 lg:grid-cols-3">
-            <div className="space-y-6 lg:col-span-2">
-              <Card
-                title="Hot conflicts & living crises"
-                action={
-                  <span className="text-body-sm text-muted">
-                    {livePeaceOffers} open peace offer{livePeaceOffers === 1 ? "" : "s"}
-                  </span>
-                }
-              >
-                {data.wars.length === 0 && data.livingConflicts.length === 0 ? (
-                  <EmptyState
-                    title="World at relative peace"
-                    description="No active wars or escalated living conflicts are running right now."
-                  />
-                ) : (
-                  <div className="space-y-3">
-                    {data.wars.map((war) => (
-                      <div
-                        key={war.id}
-                        className="flex flex-col gap-2 rounded-lg border border-card-border bg-card-muted p-3 sm:flex-row sm:items-center sm:justify-between"
-                      >
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="font-semibold text-foreground">{war.name}</span>
-                            <Badge color="error">{war.status.replace(/_/g, " ")}</Badge>
-                            {war.warGoal && <Badge color="default">{war.warGoal}</Badge>}
+          <div className="space-y-6">
+            <LongTermCrisesStrip />
+            <div className="grid gap-6 lg:grid-cols-3">
+              <div className="space-y-6 lg:col-span-2">
+                <Card
+                  title="Hot conflicts & living crises"
+                  action={
+                    <span className="text-body-sm text-muted">
+                      {livePeaceOffers} open peace offer{livePeaceOffers === 1 ? "" : "s"}
+                    </span>
+                  }
+                >
+                  {data.wars.length === 0 && data.livingConflicts.length === 0 ? (
+                    <EmptyState
+                      title="World at relative peace"
+                      description="No active wars or escalated living conflicts are running right now."
+                    />
+                  ) : (
+                    <div className="space-y-3">
+                      {data.wars.map((war) => (
+                        <div
+                          key={war.id}
+                          className="flex flex-col gap-2 rounded-lg border border-card-border bg-card-muted p-3 sm:flex-row sm:items-center sm:justify-between"
+                        >
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="font-semibold text-foreground">{war.name}</span>
+                              <Badge color="error">{war.status.replace(/_/g, " ")}</Badge>
+                              {war.warGoal && <Badge color="default">{war.warGoal}</Badge>}
+                            </div>
+                            <div className="mt-1 text-body-sm text-muted">
+                              {war.sideA.join(", ") || "Generated"} vs{" "}
+                              {war.sideB.join(", ") || "Generated"} · Front control{" "}
+                              <span className="font-mono tabular-nums">
+                                {Math.round(war.control)}%
+                              </span>
+                            </div>
                           </div>
-                          <div className="mt-1 text-body-sm text-muted">
-                            {war.sideA.join(", ") || "Generated"} vs{" "}
-                            {war.sideB.join(", ") || "Generated"} · Front control{" "}
-                            <span className="font-mono tabular-nums">
-                              {Math.round(war.control)}%
-                            </span>
-                          </div>
+                          <Link
+                            href={`/world/conflicts/${war.conflictNumber ?? war.id}`}
+                            className="shrink-0"
+                          >
+                            <Button variant="secondary" size="sm">
+                              Open war room
+                            </Button>
+                          </Link>
                         </div>
+                      ))}
+                      {data.livingConflicts.map((lc) => (
+                        <div
+                          key={lc.defKey}
+                          className="flex flex-col gap-2 rounded-lg border border-card-border bg-card-muted p-3 sm:flex-row sm:items-center sm:justify-between"
+                        >
+                          <div>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="font-semibold text-foreground">
+                                {lc.defKey.replace(/_/g, " ")}
+                              </span>
+                              <Badge color="warning">Phase {lc.phaseLevel}</Badge>
+                              <Badge color="default">{lc.status}</Badge>
+                            </div>
+                            <div className="mt-1 text-body-sm text-muted">
+                              Intensity{" "}
+                              <span className="font-mono tabular-nums">
+                                {Math.round(lc.intensity)}
+                              </span>
+                            </div>
+                          </div>
+                          <Link href="/world/crises?view=conflicts" className="shrink-0">
+                            <Button variant="secondary" size="sm">
+                              Inspect flashpoint
+                            </Button>
+                          </Link>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </Card>
+
+                <Card title="Open organization ballots">
+                  {data.pendingBallots.length === 0 ? (
+                    <EmptyState
+                      title="No pending ballots"
+                      description="All organization votes are currently resolved."
+                    />
+                  ) : (
+                    <div className="space-y-2">
+                      {data.pendingBallots.slice(0, 8).map((b) => (
                         <Link
-                          href={`/world/conflicts/${war.conflictNumber ?? war.id}`}
-                          className="shrink-0"
+                          key={b.id}
+                          href={`/world/international-organizations/${b.organizationId}/overview`}
+                          className="flex items-center justify-between gap-3 rounded-lg border border-card-border bg-card-muted px-3 py-2.5 transition-colors hover:border-primary/40"
                         >
-                          <Button variant="secondary" size="sm">
-                            Open war room
-                          </Button>
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2">
+                              <Badge color="info">{b.organizationId}</Badge>
+                              <span className="truncate text-body font-medium text-foreground">
+                                {b.title}
+                              </span>
+                            </div>
+                            <div className="mt-0.5 text-body-sm text-muted">
+                              {b.kind} · {b.voteCount} vote{b.voteCount === 1 ? "" : "s"} cast
+                              {b.closesOnTurn !== null ? ` · closes turn ${b.closesOnTurn}` : ""}
+                            </div>
+                          </div>
+                          <span className="text-muted">→</span>
                         </Link>
-                      </div>
-                    ))}
-                    {data.livingConflicts.map((lc) => (
-                      <div
-                        key={lc.defKey}
-                        className="flex flex-col gap-2 rounded-lg border border-card-border bg-card-muted p-3 sm:flex-row sm:items-center sm:justify-between"
-                      >
-                        <div>
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="font-semibold text-foreground">
-                              {lc.defKey.replace(/_/g, " ")}
-                            </span>
-                            <Badge color="warning">Phase {lc.phaseLevel}</Badge>
-                            <Badge color="default">{lc.status}</Badge>
-                          </div>
-                          <div className="mt-1 text-body-sm text-muted">
-                            Intensity{" "}
-                            <span className="font-mono tabular-nums">
-                              {Math.round(lc.intensity)}
-                            </span>
-                          </div>
-                        </div>
-                        <Link href="/world/crises?view=conflicts" className="shrink-0">
-                          <Button variant="secondary" size="sm">
-                            Inspect flashpoint
-                          </Button>
-                        </Link>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </Card>
-
-              <Card title="Open organization ballots">
-                {data.pendingBallots.length === 0 ? (
-                  <EmptyState
-                    title="No pending ballots"
-                    description="All organization votes are currently resolved."
-                  />
-                ) : (
-                  <div className="space-y-2">
-                    {data.pendingBallots.slice(0, 8).map((b) => (
-                      <Link
-                        key={b.id}
-                        href={`/world/international-organizations/${b.organizationId}/overview`}
-                        className="flex items-center justify-between gap-3 rounded-lg border border-card-border bg-card-muted px-3 py-2.5 transition-colors hover:border-primary/40"
-                      >
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-2">
-                            <Badge color="info">{b.organizationId}</Badge>
-                            <span className="truncate text-body font-medium text-foreground">
-                              {b.title}
-                            </span>
-                          </div>
-                          <div className="mt-0.5 text-body-sm text-muted">
-                            {b.kind} · {b.voteCount} vote{b.voteCount === 1 ? "" : "s"} cast
-                            {b.closesOnTurn !== null ? ` · closes turn ${b.closesOnTurn}` : ""}
-                          </div>
-                        </div>
-                        <span className="text-muted">→</span>
-                      </Link>
-                    ))}
-                  </div>
-                )}
-              </Card>
-            </div>
-
-            <div className="space-y-6">
-              <Card title="Impact preview (before you act)">
-                <div className="space-y-3">
-                  <div className="grid grid-cols-2 gap-2">
-                    <label className="text-body-sm text-muted">
-                      Actor
-                      <select
-                        value={previewActor}
-                        onChange={(e) => setPreviewActor(e.target.value as typeof previewActor)}
-                        className="mt-1 w-full rounded-lg border border-card-border bg-card-muted px-2.5 py-2 text-body text-foreground"
-                      >
-                        {data.countryIds.map((c) => (
-                          <option key={c} value={c}>
-                            {c}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <label className="text-body-sm text-muted">
-                      Target
-                      <select
-                        value={previewTarget}
-                        onChange={(e) => setPreviewTarget(e.target.value as typeof previewTarget)}
-                        className="mt-1 w-full rounded-lg border border-card-border bg-card-muted px-2.5 py-2 text-body text-foreground"
-                      >
-                        {data.countryIds.map((c) => (
-                          <option key={c} value={c}>
-                            {c}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  </div>
-                  <div className="flex gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setPreviewAction("declare_war")}
-                      className={`flex-1 rounded-lg border px-2.5 py-1.5 text-body-sm font-medium ${
-                        previewAction === "declare_war"
-                          ? "border-primary bg-primary/15 text-foreground"
-                          : "border-card-border text-muted hover:text-foreground"
-                      }`}
-                    >
-                      Declare war
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setPreviewAction("impose_embargo")}
-                      className={`flex-1 rounded-lg border px-2.5 py-1.5 text-body-sm font-medium ${
-                        previewAction === "impose_embargo"
-                          ? "border-primary bg-primary/15 text-foreground"
-                          : "border-card-border text-muted hover:text-foreground"
-                      }`}
-                    >
-                      Embargo all
-                    </button>
-                  </div>
-                  <Button
-                    className="w-full"
-                    size="sm"
-                    onClick={runPreview}
-                    isLoading={previewLoading}
-                    disabled={previewActor === previewTarget}
-                  >
-                    Preview consequences
-                  </Button>
-                  {previewError && (
-                    <p className="rounded-lg border border-error/30 bg-error/10 p-2.5 text-body-sm text-error">
-                      {previewError}
-                    </p>
-                  )}
-                  {previewResult && previewResult.action === "declare_war" && (
-                    <div className="space-y-2 rounded-lg border border-card-border bg-card-muted p-3 text-body-sm">
-                      <div className="flex items-center justify-between">
-                        <span className="text-muted">Collective defence</span>
-                        <Badge
-                          color={previewResult.triggersCollectiveDefence ? "error" : "success"}
-                        >
-                          {previewResult.triggersCollectiveDefence
-                            ? `${previewResult.triggeredDefenders.length} allies join`
-                            : "None triggered"}
-                        </Badge>
-                      </div>
-                      <p className="text-foreground">{previewResult.tensionNote}</p>
-                      <p className="text-muted">{previewResult.estimatedApprovalNote}</p>
-                      {previewResult.warnings.map((w, idx) => (
-                        <p key={idx} className="text-warning">
-                          {w}
-                        </p>
                       ))}
                     </div>
                   )}
-                  {previewResult && previewResult.action === "impose_embargo" && (
-                    <div className="space-y-2 rounded-lg border border-card-border bg-card-muted p-3 text-body-sm">
-                      <div className="flex items-center justify-between">
-                        <span className="text-muted">Investment lockout</span>
-                        <Badge
-                          color={previewResult.blocksCrossBorderInvestment ? "warning" : "default"}
+                </Card>
+              </div>
+
+              <div className="space-y-6">
+                <Card title="Impact preview (before you act)">
+                  <div className="space-y-3">
+                    <div className="grid grid-cols-2 gap-2">
+                      <label className="text-body-sm text-muted">
+                        Actor
+                        <select
+                          value={previewActor}
+                          onChange={(e) => setPreviewActor(e.target.value as typeof previewActor)}
+                          className="mt-1 w-full rounded-lg border border-card-border bg-card-muted px-2.5 py-2 text-body text-foreground"
                         >
-                          {previewResult.blocksCrossBorderInvestment ? "Blocked" : "Open"}
-                        </Badge>
+                          {data.countryIds.map((c) => (
+                            <option key={c} value={c}>
+                              {c}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label className="text-body-sm text-muted">
+                        Target
+                        <select
+                          value={previewTarget}
+                          onChange={(e) => setPreviewTarget(e.target.value as typeof previewTarget)}
+                          className="mt-1 w-full rounded-lg border border-card-border bg-card-muted px-2.5 py-2 text-body text-foreground"
+                        >
+                          {data.countryIds.map((c) => (
+                            <option key={c} value={c}>
+                              {c}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    </div>
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setPreviewAction("declare_war")}
+                        className={`flex-1 rounded-lg border px-2.5 py-1.5 text-body-sm font-medium ${
+                          previewAction === "declare_war"
+                            ? "border-primary bg-primary/15 text-foreground"
+                            : "border-card-border text-muted hover:text-foreground"
+                        }`}
+                      >
+                        Declare war
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPreviewAction("impose_embargo")}
+                        className={`flex-1 rounded-lg border px-2.5 py-1.5 text-body-sm font-medium ${
+                          previewAction === "impose_embargo"
+                            ? "border-primary bg-primary/15 text-foreground"
+                            : "border-card-border text-muted hover:text-foreground"
+                        }`}
+                      >
+                        Embargo all
+                      </button>
+                    </div>
+                    <Button
+                      className="w-full"
+                      size="sm"
+                      onClick={runPreview}
+                      isLoading={previewLoading}
+                      disabled={previewActor === previewTarget}
+                    >
+                      Preview consequences
+                    </Button>
+                    {previewError && (
+                      <p className="rounded-lg border border-error/30 bg-error/10 p-2.5 text-body-sm text-error">
+                        {previewError}
+                      </p>
+                    )}
+                    {previewResult && previewResult.action === "declare_war" && (
+                      <div className="space-y-2 rounded-lg border border-card-border bg-card-muted p-3 text-body-sm">
+                        <div className="flex items-center justify-between">
+                          <span className="text-muted">Collective defence</span>
+                          <Badge
+                            color={previewResult.triggersCollectiveDefence ? "error" : "success"}
+                          >
+                            {previewResult.triggersCollectiveDefence
+                              ? `${previewResult.triggeredDefenders.length} allies join`
+                              : "None triggered"}
+                          </Badge>
+                        </div>
+                        <p className="text-foreground">{previewResult.tensionNote}</p>
+                        <p className="text-muted">{previewResult.estimatedApprovalNote}</p>
+                        {previewResult.warnings.map((w, idx) => (
+                          <p key={idx} className="text-warning">
+                            {w}
+                          </p>
+                        ))}
                       </div>
-                      <p className="text-foreground">{previewResult.estimatedImpactNote}</p>
-                      {previewResult.warnings.map((w, idx) => (
-                        <p key={idx} className="text-warning">
-                          {w}
-                        </p>
+                    )}
+                    {previewResult && previewResult.action === "impose_embargo" && (
+                      <div className="space-y-2 rounded-lg border border-card-border bg-card-muted p-3 text-body-sm">
+                        <div className="flex items-center justify-between">
+                          <span className="text-muted">Investment lockout</span>
+                          <Badge
+                            color={
+                              previewResult.blocksCrossBorderInvestment ? "warning" : "default"
+                            }
+                          >
+                            {previewResult.blocksCrossBorderInvestment ? "Blocked" : "Open"}
+                          </Badge>
+                        </div>
+                        <p className="text-foreground">{previewResult.estimatedImpactNote}</p>
+                        {previewResult.warnings.map((w, idx) => (
+                          <p key={idx} className="text-warning">
+                            {w}
+                          </p>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </Card>
+
+                <Card title="Recent diplomatic wire">
+                  {data.wire.length === 0 ? (
+                    <EmptyState
+                      title="Wire is quiet"
+                      description="New diplomatic statements, embargoes, and war notices will appear here."
+                    />
+                  ) : (
+                    <div className="space-y-2.5">
+                      {data.wire.slice(0, 5).map((item) => (
+                        <div
+                          key={item.id}
+                          className="border-b border-card-border pb-2.5 last:border-b-0 last:pb-0"
+                        >
+                          <div className="text-body-sm font-medium text-foreground">
+                            {item.title}
+                          </div>
+                          <p className="mt-0.5 line-clamp-2 text-body-sm text-muted">
+                            {item.excerpt}
+                          </p>
+                        </div>
                       ))}
                     </div>
                   )}
-                </div>
-              </Card>
-
-              <Card title="Recent diplomatic wire">
-                {data.wire.length === 0 ? (
-                  <EmptyState
-                    title="Wire is quiet"
-                    description="New diplomatic statements, embargoes, and war notices will appear here."
-                  />
-                ) : (
-                  <div className="space-y-2.5">
-                    {data.wire.slice(0, 5).map((item) => (
-                      <div
-                        key={item.id}
-                        className="border-b border-card-border pb-2.5 last:border-b-0 last:pb-0"
-                      >
-                        <div className="text-body-sm font-medium text-foreground">{item.title}</div>
-                        <p className="mt-0.5 line-clamp-2 text-body-sm text-muted">
-                          {item.excerpt}
-                        </p>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </Card>
+                </Card>
+              </div>
             </div>
           </div>
         )}
