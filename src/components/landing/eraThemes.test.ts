@@ -89,6 +89,21 @@ describe("2027 era config", () => {
     expect(ERA_CONFIGS["1991"].rosterGrouping).toBeUndefined();
   });
 
+  it("switches to Realpolitik Mode when regionMode is rp while keeping full 2027 unchanged", () => {
+    const rp = getEraConfig(2027, "rp");
+    expect(rp.label).toBe("Realpolitik Mode · 2027");
+    expect(rp.heroHeadline).toContain("Realpolitik Mode");
+    expect(rp.nations.filter((n) => n.tier === "player")).toHaveLength(20);
+    expect(rp.nations.filter((n) => n.tier === "background")).toHaveLength(11);
+    expect(rp.nations.filter((n) => n.tier === "npp")).toHaveLength(0);
+    expect(rp.broadcast?.tierCounts).toEqual({ player: 20, background: 11 });
+    expect(rp.accessMap.CA).toBeUndefined();
+    expect(rp.accessMap.PL).toBeUndefined();
+    expect(rp.accessMap.SE).toBeUndefined();
+    expect(rp.accessMap.CN?.enabledForPlayers).toBe(true);
+    expect(getEraConfig(2027, "full")).toBe(config);
+  });
+
   it("names Canada's institutions in the feature tiles", () => {
     expect(config.tileBodies?.ballot).toContain("House of Commons");
     expect(config.tileBodies?.markets).toContain("Canadian dollar");

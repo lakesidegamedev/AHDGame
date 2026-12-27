@@ -3,6 +3,12 @@
  * Each era defines globe visual style, copy, seed access map, and nations list.
  */
 
+import {
+  RP_ACTIVE_COUNTRIES,
+  RP_DEMOTED_TO_BACKGROUND,
+  isRpMode,
+  type RegionMode,
+} from "@/lib/world/rp/rpModeManifest";
 import { tierFor, type ShippingPreset } from "@/lib/world/eraRoster";
 import type { CountryId } from "@/lib/constants/countries";
 import type { CountryTier } from "./countryTiers";
@@ -588,8 +594,76 @@ export const ERA_CONFIGS: Record<EraId, EraConfig> = {
   },
 };
 
-/** Return the config for the given year. Exact match first, then falls back to 1979. */
-export function getEraConfig(year: number | string): EraConfig {
+const RP_ACTIVE_SET: ReadonlySet<string> = new Set(RP_ACTIVE_COUNTRIES);
+const RP_DEMOTED_SET: ReadonlySet<string> = new Set(RP_DEMOTED_TO_BACKGROUND);
+
+const NATIONS_2027_REALPOLITIK: EraNation[] = [
+  ...RP_ACTIVE_COUNTRIES.map((id) => ({
+    id,
+    name: NATIONS_2027.find((entry) => entry.id === id)?.name ?? id,
+    tier: "player" as const,
+  })),
+  ...NATIONS_2027.filter((entry) => RP_DEMOTED_SET.has(entry.id) || !RP_ACTIVE_SET.has(entry.id)).map(
+    (entry) => ({ id: entry.id, name: entry.name, tier: "background" as const })
+  ),
+];
+
+const ACCESS_2027_REALPOLITIK: Record<string, EraAccess> = Object.fromEntries(
+  RP_ACTIVE_COUNTRIES.map((id) => [id, PLAYER])
+);
+
+const ERA_2027_REALPOLITIK: EraConfig = {
+  id: "2027",
+  year: 2027,
+  label: "Realpolitik Mode · 2027",
+  gameDate: "January 2027",
+  wireframeColor: null,
+  loginTagline: "A geopolitical simulation set in 2027. Twenty open nations in Realpolitik Mode.",
+  heroHeadline: "Realpolitik Mode, set in 2027.",
+  heroDek:
+    "Twenty open nations, twenty-eight macro-regions, and every major power in play. Steer democracies, parliaments, and one-party states through automation, climate pressure, and great-power rivalry to 2050. Every real hour is a game week.",
+  primaryCta: "Sign in with A House Divided",
+  secondaryCta: "Explore the map",
+  eraChips: [
+    "Realpolitik Mode",
+    "20 Open Nations",
+    "28 Macro-Regions",
+    "Bilateral Diplomacy",
+    "Great-Power Rivalry",
+    "Global Crises",
+  ],
+  playSectionDek:
+    "Run for office, lead a cabinet, or command a one-party state across twenty playable nations, from Washington and Beijing to Tokyo, Delhi, and Riyadh.",
+  tileBodies: {
+    stateMetrics:
+      "Track demographics, unemployment, and public trust across 28 macro-regions spanning 20 active powers.",
+    ballot:
+      "Contest national leadership and legislatures across presidential, parliamentary, and one-party political systems.",
+    bills:
+      "Draft legislation on AI, energy, sanctions, defense, and trade, then push it through Congress, Parliament, or state organs.",
+    markets:
+      "Trade global commodities, sovereign bonds, currencies, and state-owned enterprises across twenty interconnected economies.",
+  },
+  worldSectionDek:
+    "{playableCount} major powers are open to players across 28 macro-regions, with Canada, Poland, Sweden, and the rest of the world simulated as background economies. Drag the globe to explore.",
+  closingHeadline: "Pick a nation and enter the world.",
+  closingDek: "A turn resolves every hour, and twenty powers keep moving while you are offline.",
+  closingCta: "Sign in with A House Divided",
+  footerTagline: "A 2027 Realpolitik Mode test world powered by A House Divided.",
+  accessMap: ACCESS_2027_REALPOLITIK,
+  nations: NATIONS_2027_REALPOLITIK,
+  initialRotation: [-15, -24, 0],
+  broadcast: {
+    tierCounts: { player: 20, background: 11 },
+  },
+  rosterGrouping: "tier",
+};
+
+/** Return the config for the given year and optional region mode. */
+export function getEraConfig(year: number | string, regionMode?: RegionMode): EraConfig {
   const key = String(year) as EraId;
+  if (key === "2027" && isRpMode(regionMode)) {
+    return ERA_2027_REALPOLITIK;
+  }
   return ERA_CONFIGS[key] ?? ERA_CONFIGS["1979"];
 }

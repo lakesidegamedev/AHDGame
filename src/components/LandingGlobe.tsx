@@ -17,7 +17,7 @@ import { resolveCountryAvailability } from "@/lib/countryAvailability";
 import type { CountryId, CountryStatus } from "@/lib/constants/countriesCore";
 import { WORLD_MAPPED_COUNTRIES } from "@/lib/worldCountryRegistry";
 import { buildTierLookup, isTierInteractive } from "@/components/landing/countryTiers";
-import { LANDING_MARKERS } from "@/components/landing/landingMarkers";
+import { LANDING_MARKERS, landingMarkerLabel } from "@/components/landing/landingMarkers";
 import {
   buildScene,
   projectPoint,
@@ -52,6 +52,7 @@ export function LandingGlobe({
   markersFromSm = false,
   navigationDisabled = false,
   allowBareZoom = false,
+  eraYear,
   onReady,
 }: {
   countryAccess?: LandingCountryAccess;
@@ -68,6 +69,8 @@ export function LandingGlobe({
   markersFromSm?: boolean;
   navigationDisabled?: boolean;
   allowBareZoom?: boolean;
+  /** Era year used to resolve era-specific pin labels (e.g. Russia vs USSR). */
+  eraYear?: number;
   /** Fires once, after the first frame is on the canvas. */
   onReady?: () => void;
 }) {
@@ -302,7 +305,9 @@ export function LandingGlobe({
           className={`pointer-events-none absolute left-0 top-0 ${markersFromSm ? "hidden sm:block" : ""}`}
         >
           <div className="rounded-lg border border-white/15 bg-black/55 px-2.5 py-1 text-center text-body-sm leading-tight text-white/90 backdrop-blur-sm">
-            <div className="font-semibold uppercase tracking-wide">{marker.label}</div>
+            <div className="font-semibold uppercase tracking-wide">
+              {landingMarkerLabel(id, marker.label, eraYear)}
+            </div>
             <div className="text-white/60">{playerCounts?.[id] ?? 0} playing</div>
           </div>
         </div>

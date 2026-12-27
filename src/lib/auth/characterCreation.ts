@@ -8,6 +8,7 @@ import {
   resolveCharacterLimit,
   validateCharacterCountrySlot,
 } from "@/lib/auth/rules/characterSlots";
+import { isUserAdmittedToWorld } from "@/lib/auth/worldAccess";
 import { appleExemptsDiscordGate } from "@/lib/auth/providerLinkHistory";
 import { NEW_CHARACTER_STARTING_INFLUENCE } from "@shared/constants/formulas";
 import {
@@ -136,15 +137,13 @@ export async function createCharacterForAccount(userId: string, data: CreateChar
     _id: string;
     resetWorldId?: string;
     worldEpochId?: string;
-    regionMode?: "full" | "rp";
   }>(db).findOne(
     { _id: "current" },
-    { projection: { resetWorldId: 1, worldEpochId: 1, regionMode: 1 } }
+    { projection: { resetWorldId: 1, worldEpochId: 1 } }
   );
   const creationWorldId = String(
     creationWorld?.resetWorldId ?? creationWorld?.worldEpochId ?? "legacy"
   );
-  const isRpMode = creationWorld?.regionMode === "rp";
 
   const singleplayerConfig = isSingleplayer()
     ? (
@@ -196,8 +195,20 @@ export async function createCharacterForAccount(userId: string, data: CreateChar
   const activeCount = userDoc?.activeCharacterCount ?? 0;
   const isAdmin = !!userDoc?.isAdmin;
   const isTestMode = !!gameConfig?.testMode;
-  const secondProfileEnabled = isRpMode ? false : gameConfig?.secondProfileEnabled === true;
+  const secondProfileEnabled = gameConfig?.secondProfileEnabled === true;
   const characterLimit = resolveCharacterLimit({ isAdmin, isTestMode, secondProfileEnabled });
+
+  if (
+    !isUserAdmittedToWorld({
+      role: typeof userDoc?.role === "string" ? userDoc.role : undefined,
+      isAdmin,
+      worldAccessGrantedAt: userDoc?.worldAccessGrantedAt as Date | null | undefined,
+    })
+  ) {
+    return errorResponse(403, "An access or invite code is required to join this server.", {
+      code: "WORLD_ACCESS_REQUIRED",
+    });
+  }
 
   if (!isAdmin && !isTestMode && userDoc?.lastRetiredAt instanceof Date) {
     const elapsedMs = Date.now() - userDoc.lastRetiredAt.getTime();

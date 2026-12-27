@@ -73,6 +73,12 @@ function hashIp(ip: string): string | undefined {
 // Errors: 400, 403, 409, 429, 503
 export async function POST(request: Request) {
   try {
+    if (authConfig.brokerSsoOnly()) {
+      return errorResponse(
+        403,
+        "Sign in with your A House Divided account to play on this server."
+      );
+    }
     assertRegistrationVerificationAvailable();
     const db = await getDb();
     const clientIp = await getClientIp();

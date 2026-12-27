@@ -202,7 +202,11 @@ export const BATTLEGROUND_FEATURE_IDS_BY_PRESET: Readonly<Record<string, readonl
 };
 
 /** Economic-Power feature ids for a landing era id (e.g. "1953"). */
-export function economicPowerFeatureIdsForEra(eraId: string): readonly string[] {
+export function economicPowerFeatureIdsForEra(
+  eraId: string,
+  regionMode?: "full" | "rp"
+): readonly string[] {
+  if (eraId === "2027" && regionMode === "rp") return [];
   return ECONOMIC_POWER_FEATURE_IDS_BY_PRESET[`${eraId}-default`] ?? [];
 }
 

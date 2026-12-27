@@ -64,9 +64,18 @@ const LAKESIDE_ERROR_KEYS: Record<string, string> = {
   unified_cohort: "lakesideNotMoved",
 };
 
+const BROKER_ERROR_MESSAGES: Record<string, string> = {
+  broker_unavailable: "Sign-in is temporarily unavailable. Please try again shortly.",
+  broker_state: "Your sign-in session expired. Please try again.",
+  broker_exchange: "Could not verify your A House Divided account. Please try again.",
+  broker_identity: "Your A House Divided account could not be loaded. Please try again.",
+};
+
 interface LoginPageClientProps {
   marginOfVictory: boolean;
   initialMaintenanceMode: boolean;
+  brokerSsoEnabled?: boolean;
+  brokerSsoOnly?: boolean;
   wireframeColor?: string;
   eraLabel?: string;
   eraTagline?: string;
@@ -80,6 +89,8 @@ export default function LoginPageClient({
   marginOfVictory,
   initialMaintenanceMode,
   registrationOpen = true,
+  brokerSsoEnabled = false,
+  brokerSsoOnly = false,
   wireframeColor,
   eraLabel,
   eraTagline,
@@ -122,6 +133,8 @@ export default function LoginPageClient({
       setError(t(`errors.${GOOGLE_ERROR_KEYS[reason] || "googleFailed"}`));
     } else if (reason && LAKESIDE_ERROR_KEYS[reason]) {
       setError(t(`errors.${LAKESIDE_ERROR_KEYS[reason]}`));
+    } else if (reason && BROKER_ERROR_MESSAGES[reason]) {
+      setError(BROKER_ERROR_MESSAGES[reason]);
     } else if (appleStatus === "error" && reason) {
       setError(t(`errors.${APPLE_ERROR_KEYS[reason] || "appleFailed"}`));
     }
@@ -173,6 +186,13 @@ export default function LoginPageClient({
     // Full navigation is required because the route immediately leaves the application for OIDC.
     // eslint-disable-next-line @next/next/no-location-assign-relative-destination
     window.location.href = "/api/auth/oidc/login";
+  };
+
+  const beginBrokerLogin = () => {
+    const returnTo = readReturnTo() || searchParams.get("returnUrl");
+    const target = new URL("/api/auth/broker/login", window.location.origin);
+    if (returnTo) target.searchParams.set("returnTo", returnTo);
+    window.location.assign(`${target.pathname}${target.search}`);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -381,10 +401,44 @@ export default function LoginPageClient({
                 </div>
               )}
 
+              {brokerSsoOnly ? (
+                <div className="mt-7 space-y-4">
+                  <p className="text-body-sm leading-relaxed text-muted">
+                    Use your existing A House Divided account to enter this Realpolitik Mode test
+                    world. Signing out here will not affect your main game session.
+                  </p>
+                  <Button
+                    type="button"
+                    size="lg"
+                    onClick={beginBrokerLogin}
+                    className="w-full"
+                  >
+                    Sign in with A House Divided
+                  </Button>
+                  <p className="text-center text-body-sm text-muted">
+                    Have an access or invite code?{" "}
+                    <Link href="/access" className="font-medium text-primary hover:underline">
+                      Redeem it after signing in
+                    </Link>
+                    .
+                  </p>
+                </div>
+              ) : (
+                <>
               {/* One-click sign-in first: most players use it. Google and
                   Lakeside are hidden inside the store apps, so the rows grow
                   to fill whatever remains. */}
               <div className="mt-7 flex flex-wrap gap-2.5">
+                {brokerSsoEnabled && (
+                  <Button
+                    type="button"
+                    size="lg"
+                    onClick={beginBrokerLogin}
+                    className="basis-full"
+                  >
+                    Sign in with A House Divided
+                  </Button>
+                )}
                 {!marginOfVictory && (
                   <button
                     type="button"
@@ -602,6 +656,8 @@ export default function LoginPageClient({
                     ),
                   })}
                 </p>
+              )}
+                </>
               )}
             </div>
           </div>

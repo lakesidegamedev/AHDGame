@@ -226,6 +226,7 @@ async function handleStreamingReset(
           mode: bootstrap ? mode : "historical",
           preset,
           startingParties: body.startingParties,
+          regionMode,
           skipRegionalCouncil,
           resetReference: true,
           deleteProfiles,

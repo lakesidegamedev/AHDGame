@@ -18,6 +18,11 @@ import { clearAuthCookie, getTrackingCookieOptions, verifyAuth } from "@/lib/aut
 import { isAuthMigrationFenced } from "@/lib/auth/sourceFence";
 import { needsCharacterHint } from "@/lib/auth/characterGate";
 import { setCharacterGateCookie } from "@/lib/auth/characterGateCookie";
+import { authConfig } from "@/lib/config/auth";
+import { applyPendingWorldAccessGrant, isUserAdmittedToWorld } from "@/lib/auth/worldAccess";
+import { needsWorldAccessHint } from "@/lib/auth/worldAccessGate";
+import { setWorldAccessGateCookie } from "@/lib/auth/worldAccessGateCookie";
+import { worldAccessCodesCollection } from "@/lib/db/repositories/worldAccessCodes";
 import { AUTH_COOKIE_NAME } from "@/lib/authCookieName";
 import type { User } from "@/lib/db/types/user";
 import type { ImperialCharacter } from "@/lib/db/types/imperialCharacter";
@@ -43,7 +48,6 @@ import { formerUsername } from "@/lib/auth/accountFields/rules";
 import { notificationsCollection } from "@/lib/db/repositories/notifications";
 import { playerMailCollection } from "@/lib/db/repositories/playerMail";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
-import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import {
   canCreateAdditionalCharacter,
   requiresDistinctCountryForSecondProfile,
@@ -339,24 +343,46 @@ export const GET = withNoStore(async () => {
     }
 
     const gameConfigCol = gameConfigCollection(db);
-    const hasCollection = typeof (db as { collection?: unknown })?.collection === "function";
-    const gameStateCol = hasCollection
-      ? gameStateCollection<{ _id: string; regionMode?: "full" | "rp" }>(db)
-      : null;
-    const [slotConfig, regionState] = await Promise.all([
+    const slotConfig =
       typeof gameConfigCol?.findOne === "function"
-        ? gameConfigCol.findOne(
+        ? await gameConfigCol.findOne(
             { _id: "default" },
             { projection: { testMode: 1, secondProfileEnabled: 1 } }
           )
-        : Promise.resolve(null),
-      typeof gameStateCol?.findOne === "function"
-        ? gameStateCol.findOne({ _id: "current" }, { projection: { regionMode: 1 } })
-        : Promise.resolve(null),
-    ]);
+        : null;
     const isTestMode = slotConfig?.testMode === true;
-    const isRpMode = regionState?.regionMode === "rp";
-    const secondProfileEnabled = isRpMode ? false : slotConfig?.secondProfileEnabled === true;
+    const secondProfileEnabled = slotConfig?.secondProfileEnabled === true;
+    const worldGateEnabled = authConfig.worldAccessGateEnabled();
+    if (worldGateEnabled && !isPreview && user) {
+      user = await applyPendingWorldAccessGrant(db, user);
+    }
+    const worldAccessGranted = isUserAdmittedToWorld({
+      role: user?.role ?? "player",
+      isAdmin: !!isAdmin,
+      worldAccessGrantedAt: user?.worldAccessGrantedAt as Date | null | undefined,
+    });
+    if (worldGateEnabled && !isPreview) {
+      await setWorldAccessGateCookie(
+        cookieStore,
+        needsWorldAccessHint({
+          gateEnabled: true,
+          role: user?.role ?? "player",
+          isAdmin: !!isAdmin,
+          hasWorldAccess: worldAccessGranted,
+        })
+      );
+    }
+    let inviteCodeCount = 0;
+    if (worldGateEnabled && worldAccessGranted && user?._id) {
+      const codesCol = worldAccessCodesCollection(db);
+      if (typeof codesCol?.countDocuments === "function") {
+        inviteCodeCount = await codesCol.countDocuments({
+          kind: "invite",
+          ownerUserId: String(user._id),
+          revokedAt: null,
+        });
+      }
+    }
     const shouldInspectAllChars =
       isAdmin || isTestMode || secondProfileEnabled || (user?.activeCharacterCount ?? 0) > 1;
     const charsCol = charactersCollection(db);
@@ -435,6 +461,15 @@ export const GET = withNoStore(async () => {
           canCreateCharacter,
           secondProfileEnabled,
           occupiedCountryIds,
+          ...(worldGateEnabled
+            ? {
+                worldAccess: {
+                  gateEnabled: true,
+                  granted: worldAccessGranted,
+                  inviteCodeCount,
+                },
+              }
+            : {}),
           isImperial: !!imperialCharacter && isImperialMode,
           forexEnabled,
           referralCount: user?.referralCount ?? 0,
